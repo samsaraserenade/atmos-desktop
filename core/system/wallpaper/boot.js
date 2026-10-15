@@ -2,7 +2,7 @@ import { registerBootHook } from 'atmos-core/core/boot-registry.js';
 import { provideCapability } from 'atmos-core/core/renderer-capabilities.js';
 import { registerSurface } from 'atmos-core/core/surface-registry.js';
 import { registerContextMenuItem } from 'atmos-core/core/context-menu-registry.js';
-import { wallpaperApi, initialize, mount, setWallpaper } from './engine.js';
+import { wallpaperApi, initialize, mount, nextWallpaper, setWallpaper, useFromMain } from './engine.js';
 import { mountWallpaperInteraction } from './interaction.js';
 
 const styleUrl = new URL('./styles.css', import.meta.url).href;
@@ -11,8 +11,11 @@ const icon = '<svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="curre
 function chooseWallpaper() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = 'image/*';
-  input.addEventListener('change', () => input.files?.[0] && setWallpaper(input.files[0]), { once: true });
+  // Images, and MP4 or WebM videos (played from where they are: engine.js).
+  input.accept = 'image/*,video/mp4,video/webm,.mp4,.webm';
+  input.addEventListener('change', () => {
+    if (input.files?.[0]) setWallpaper(input.files[0]).catch(error => console.warn('[wallpaper] not set:', error.message));
+  }, { once: true });
   input.click();
 }
 
@@ -40,11 +43,23 @@ registerBootHook('wallpaper', {
 
     await initialize();
 
-    // rev/wallpaper paste (the copied image) and rev/wallpaper choose, from
-    // Atmos's command bar (command-bar.js). Ctrl+Shift+V did this until
-    // 0.22; it is "paste as plain text" in fields and pages.
+    // Set as Wallpaper in Atmos Files and Atmos Browser: what the main
+    // process read or remembered, made the wallpaper here, and the answer back.
+    const offApply = window.atmosCore?.wallpaper?.onApply?.((id, reply) => {
+      useFromMain(reply).then(
+        () => window.atmosCore.wallpaper.applied(id, null),
+        error => { console.warn('[wallpaper] not set:', error.message); return window.atmosCore.wallpaper.applied(id, error.message.replace(/^wallpaper: /, '')); },
+      ).catch(() => {});
+    });
+    if (offApply) context.onCleanup(offApply);
+
+    // rev/wallpaper choose, next (the next image in the current one's
+    // folder) and paste (the copied image), from Atmos's command bar
+    // (command-bar.js), which shows what `said` resolves to. Ctrl+Shift+V
+    // pasted until 0.22; it is "paste as plain text" in fields and pages.
     context.listen(window, 'atmos:wallpaper', async event => {
       if (event.detail?.action === 'choose') { chooseWallpaper(); return; }
+      if (event.detail?.action === 'next') { event.detail.said = nextWallpaper().catch(error => error.message); return; }
       try {
         const items = await navigator.clipboard.read();
         for (const item of items) {

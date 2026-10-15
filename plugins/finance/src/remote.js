@@ -244,6 +244,10 @@ export async function startVpsPortfolio(context, { publish, remove, setStatus, s
           lastUpdate: Number(source.updated_at_ms) || Number(data.timestamp) || Date.now(),
           errorCount: errors,
           stale: errors > 0,
+          // What failed in its last read, and when its values were last read
+          // in full (server 0.11; before, [] and null).
+          failed: Array.isArray(source.failed) ? source.failed.map(String) : [],
+          confirmedAt: Number(source.confirmed_at_ms) || null,
         });
         setStatus(id, errors > 0 ? 'partial' : 'ok');
       }

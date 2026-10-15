@@ -14,6 +14,21 @@ export function bareUrl(url) {
   return String(url || '').replace(/^https?:\/\//i, '').replace(/^www\./i, '');
 }
 
+// What matching needs of an entry, worked out once (the address bar asks on
+// every keystroke, over up to 20,000 entries): its address bare and lower
+// case, its title lower case, its site. Again only if its title changed.
+const _forms = new WeakMap();
+function formsOf(entry) {
+  let forms = _forms.get(entry);
+  if (!forms || forms.title !== entry.title) {
+    let host = null;
+    try { host = new URL(entry.url).host; } catch { host = null; }
+    forms = { title: entry.title, bare: bareUrl(entry.url).toLowerCase(), titleLower: String(entry.title).toLowerCase(), host };
+    _forms.set(entry, forms);
+  }
+  return forms;
+}
+
 export function createHistory(table, { now = () => Date.now(), maxEntries = 20000, maxAgeDays = 90 } = {}) {
   let entries = null; // url -> entry
   let loading = null;
@@ -73,7 +88,8 @@ export function createHistory(table, { now = () => Date.now(), maxEntries = 2000
     const out = [];
     for (const entry of entries.values()) {
       if (entry.lastVisit >= before) continue;
-      const text = `${entry.title} ${bareUrl(entry.url)}`.toLowerCase();
+      const { titleLower, bare } = formsOf(entry);
+      const text = `${titleLower} ${bare}`;
       if (words.every(word => text.includes(word))) out.push(entry);
     }
     return out.sort(newestFirst).slice(0, limit);
@@ -93,12 +109,14 @@ export function createHistory(table, { now = () => Date.now(), maxEntries = 2000
     const at = now();
     const scored = [];
     for (const entry of entries.values()) {
-      const bare = bareUrl(entry.url).toLowerCase();
-      const title = entry.title.toLowerCase();
+      const { bare, titleLower: title } = formsOf(entry);
       let rank = 0;
+      // A part of the address can start with what was typed only where the
+      // address contains it: the split only then.
+      const inAddress = bare.includes(bareTyped);
       if (bare.startsWith(bareTyped)) rank = 3;
-      else if (bare.split(/[/.?#=&-]/).some(part => part.startsWith(bareTyped))) rank = 2;
-      else if (title.includes(typed) || bare.includes(bareTyped)) rank = 1;
+      else if (inAddress && bare.split(/[/.?#=&-]/).some(part => part.startsWith(bareTyped))) rank = 2;
+      else if (inAddress || title.includes(typed)) rank = 1;
       if (rank) scored.push({ entry, value: rank * 1000 + score(entry, at) });
     }
     return scored.sort((a, b) => b.value - a.value).slice(0, limit).map(item => item.entry);
@@ -110,8 +128,8 @@ export function createHistory(table, { now = () => Date.now(), maxEntries = 2000
     const at = now();
     const bySite = new Map();
     for (const entry of entries.values()) {
-      let host = '';
-      try { host = new URL(entry.url).host; } catch { continue; }
+      const { host } = formsOf(entry);
+      if (host === null) continue;
       const value = score(entry, at);
       const best = bySite.get(host);
       if (!best) bySite.set(host, { entry, value, total: value });

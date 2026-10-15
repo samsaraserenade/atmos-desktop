@@ -1,0 +1,206 @@
+/**
+ * Atmos Files' viewer: an image or a video opened from Files, full screen,
+ * in Atmos's own Fullscreen Viewer (services/fullscreen-viewer, vendored as
+ * it is in core/vendor/fullscreen-viewer: the Atmos page loads only Core's
+ * own files; files-viewer-vendor.test.cjs keeps the copy the same).
+ *
+ *   the set     the other images and videos of the folder, in its order now
+ *               (the view's sort, hidden files and filter as shown)
+ *   moving      ← → (↑ ↓, Page Up/Down, Home/End) and the wheel step through
+ *               them; Shift+wheel zooms (the Fullscreen Viewer's)
+ *   leaving     Esc, or the close button: it and the arrows fade in as the
+ *               pointer moves and out after IDLE_MS still (the pointer too);
+ *               Files gets the keyboard back, with what was selected
+ *
+ * What it shows comes by token (files:media; atmos-files://media/…), made
+ * by the main process only for Files' window, for a file whose content is
+ * an image or a video; kept alive while shown, all let go on closing. A
+ * token that may have gone meanwhile (media-cache.js: not renewed lately,
+ * pushed out by newer ones, or its address failed to load) is asked for
+ * again, never shown broken. The Fullscreen Viewer has no minimise of its
+ * own, so there's none here.
+ *
+ * Space in Files opens it as a quick look (`quick`): in the window, not full
+ * screen; Space or Esc closes it, Enter goes on to the full viewer.
+ */
+import { createFullscreenViewer, findMedia } from '../../vendor/fullscreen-viewer/index.js';
+import { UI } from './icons.js';
+import { displayOf, countLabel } from './model.js';
+import { createMediaCache } from './media-cache.js';
+
+const IDLE_MS = 1800;
+const KEEP_MS = 60 * 1000;
+const WHEEL_COOLDOWN_MS = 180;
+
+/**
+ * Opens the viewer over the whole window: `items` [{ key, path, name }],
+ * starting at `start`, whose media (files:media's answer) is `first`.
+ * `onClose(item)` once it's closed. Returns { close }.
+ */
+export function openViewer({ api, items, start, first, quick = false, onClose = () => {} }) {
+  const doc = document;
+  const overlay = doc.createElement('div');
+  overlay.className = `files-viewer awake${quick ? ' files-viewer-quick' : ''}`;
+  overlay.tabIndex = -1;
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Viewer');
+  overlay.innerHTML = `
+    <div class="files-viewer-stage"></div>
+    <div class="files-viewer-bar">
+      <span class="files-viewer-name"></span>
+      <span class="files-viewer-count"></span>
+      <button type="button" class="files-viewer-close" aria-label="Close (Esc)" title="Close (Esc)">${UI.close}</button>
+    </div>
+    <button type="button" class="files-viewer-step files-viewer-prev" aria-label="Previous" title="Previous (←)">${UI.back}</button>
+    <button type="button" class="files-viewer-step files-viewer-next" aria-label="Next" title="Next (→)">${UI.forward}</button>
+    <div class="files-viewer-error" hidden></div>`;
+  doc.body.append(overlay);
+  const stage = overlay.querySelector('.files-viewer-stage');
+  const errorEl = overlay.querySelector('.files-viewer-error');
+
+  const media = createMediaCache(); // key -> { url, kind, token } | { error }, while its token is good
+  const list = items.map(item => ({ id: item.key, url: '', kind: 'image', alt: displayOf(item.name) }));
+  let index = start;
+  let closed = false;
+  let idle = 0;
+
+  const placed = i => answer => {
+    if (answer?.url) { list[i].url = answer.url; list[i].kind = answer.kind === 'video' ? 'video' : 'image'; }
+    return answer;
+  };
+  const fetchMedia = i => {
+    const item = items[i];
+    if (!item) return Promise.resolve(null);
+    return media.get(item.key, () => api.media(item.path)).then(placed(i));
+  };
+  if (first?.url) void media.put(items[start].key, first).then(placed(start));
+
+  const viewer = createFullscreenViewer(stage, {
+    wheelCooldownMs: WHEEL_COOLDOWN_MS,
+    zoomMin: 1,
+    zoomMax: 8,
+    zoomSensitivity: 0.0015,
+    onOpen: shown,
+    onNavigate: item => { index = list.findIndex(entry => entry.id === item.id); void show(index); },
+  });
+
+  // What's shown: its name and place in the set, a video with its sound, the neighbours made ready.
+  function shown() {
+    const item = items[index];
+    overlay.querySelector('.files-viewer-name').textContent = displayOf(item.name);
+    overlay.querySelector('.files-viewer-count').textContent = items.length > 1 ? `${index + 1} of ${countLabel(items.length)}` : '';
+    overlay.querySelector('.files-viewer-prev').disabled = index === 0;
+    overlay.querySelector('.files-viewer-next').disabled = index === items.length - 1;
+    const element = findMedia(stage);
+    // The Fullscreen Viewer starts a video muted (a chat's way); one you opened plays with its sound.
+    if (element?.tagName === 'VIDEO') { element.muted = false; element.playsInline = true; }
+    void fetchMedia(index - 1);
+    void fetchMedia(index + 1);
+  }
+
+  async function show(i) {
+    if (i < 0 || i >= items.length) return;
+    index = i;
+    const answer = await fetchMedia(i);
+    if (closed || index !== i) return;
+    errorEl.hidden = !answer?.error;
+    if (answer?.error) {
+      stage.replaceChildren();
+      errorEl.textContent = answer.error === 'ENOTMEDIA' ? `“${displayOf(items[i].name)}” isn’t an image or a video that can be shown here` : `“${displayOf(items[i].name)}” can’t be shown`;
+      viewer.open(list, list[i].id);
+      stage.replaceChildren();
+      return;
+    }
+    media.renewed([items[i].key]); // read there as it's shown
+    // The same item already rendered by a wheel step with its address: only the rest to do.
+    const element = findMedia(stage);
+    if (element && element.getAttribute('src') === list[i].url && viewer.current()?.id === list[i].id) { shown(); return; }
+    viewer.open(list, list[i].id);
+  }
+
+  // An address that doesn't load (its token gone there: the computer slept, it was pushed out): asked for
+  // again, once until one loads; only the one shown, and only the address held for it now.
+  const retried = new Set();
+  stage.addEventListener('error', event => {
+    const element = event.target;
+    if (closed || !(element instanceof HTMLImageElement || element instanceof HTMLVideoElement)) return;
+    const i = index, item = items[i];
+    if (!item || element.getAttribute('src') !== media.url(item.key)) return;
+    if (retried.has(item.key)) {
+      errorEl.hidden = false;
+      errorEl.textContent = `\u201c${displayOf(item.name)}\u201d can\u2019t be shown`;
+      return;
+    }
+    retried.add(item.key);
+    media.drop(item.key);
+    list[i].url = '';
+    void show(i);
+  }, true);
+  const loaded = event => {
+    const item = items[index];
+    if (item && event.target.getAttribute?.('src') === media.url(item.key)) retried.delete(item.key);
+  };
+  stage.addEventListener('load', loaded, true);
+  stage.addEventListener('loadeddata', loaded, true);
+
+  // The controls fade in as the pointer moves, out after IDLE_MS still (not while over one).
+  const wake = () => {
+    overlay.classList.add('awake');
+    clearTimeout(idle);
+    idle = setTimeout(() => { if (!overlay.querySelector('.files-viewer-bar:hover, .files-viewer-step:hover')) overlay.classList.remove('awake'); }, IDLE_MS);
+  };
+  overlay.addEventListener('pointermove', wake);
+  wake();
+
+  overlay.querySelector('.files-viewer-close').addEventListener('click', () => close());
+  overlay.querySelector('.files-viewer-prev').addEventListener('click', () => void show(index - 1));
+  overlay.querySelector('.files-viewer-next').addEventListener('click', () => void show(index + 1));
+  // Every key is the viewer's while it's open (Files under it gets none).
+  overlay.addEventListener('keydown', event => {
+    event.stopPropagation();
+    const step = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[event.key];
+    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+    if (step) { event.preventDefault(); wake(); void show(index + step); return; }
+    if (event.key === 'Home') { event.preventDefault(); void show(0); return; }
+    if (event.key === 'End') { event.preventDefault(); void show(items.length - 1); return; }
+    // Space closes a quick look (Space opened it); Enter goes on to the full viewer, full screen.
+    if (quick && event.key === ' ') { event.preventDefault(); close(); return; }
+    if (quick && event.key === 'Enter') { event.preventDefault(); quick = false; wentFull = true; overlay.classList.remove('files-viewer-quick'); api.fullscreen(true).catch(() => {}); return; }
+    if (event.key === ' ') {
+      event.preventDefault();
+      const element = findMedia(stage);
+      if (element?.tagName === 'VIDEO') { if (element.paused) void element.play().catch(() => {}); else element.pause(); }
+      else void show(index + 1);
+    }
+  });
+
+  // What's shown (and its neighbours) kept alive, however long a film plays or waits; those it says it
+  // didn't renew are gone there, so asked for again when next shown.
+  const keep = setInterval(() => {
+    const tokens = [index - 1, index, index + 1].map(i => items[i] && media.token(items[i].key)).filter(Boolean);
+    if (closed || !tokens.length) return;
+    api.mediaKeep(tokens).then(kept => { if (!closed && Array.isArray(kept)) media.kept(tokens, kept); }, () => {});
+  }, KEEP_MS);
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearInterval(keep);
+    clearTimeout(idle);
+    for (const element of stage.querySelectorAll('video')) { element.pause(); element.removeAttribute('src'); element.load(); }
+    viewer.close();
+    viewer.destroy();
+    overlay.remove();
+    api.mediaRelease().catch(() => {});
+    if (wentFull) api.fullscreen(false).catch(() => {});
+    onClose(items[index]);
+  }
+
+  // A quick look stays in the window; Open (and Enter in a quick look) fills the screen.
+  let wentFull = !quick;
+  if (wentFull) api.fullscreen(true).catch(() => {});
+  overlay.focus();
+  void show(start);
+  return { close, get index() { return index; } };
+}

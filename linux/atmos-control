@@ -1,0 +1,273 @@
+#!/usr/bin/env bash
+# Tells the running Atmos one thing, through its control channel
+# ($XDG_RUNTIME_DIR/atmos/control, core/js/core/session-control.cjs):
+#
+#   atmos-control play-pause | next | previous
+#        the media keys (hyprland.lua, sway.conf): Now Playing's rev/play,
+#        rev/next, rev/previous, for whatever its widget shows
+#   atmos-control snip | snip-window | snip-screen
+#        the snipping tool (Super+Shift+S, Print, Shift+Print): an area or a
+#        window, a window, the whole screen; with "-ready" (hyprland.lua's
+#        keys), the pointer is hidden already and the screen can be taken
+#   atmos-control launcher
+#        Super tapped alone (hyprland.lua): Atmos's command bar, opened or closed
+#   atmos-control clipboard
+#        Super+V (hyprland.lua): clipboard history, opened or closed
+#   atmos-control switcher-next | switcher-previous | switcher-commit | switcher-cancel
+#        Alt+Tab, Alt+Shift+Tab, Alt let go or Enter, Esc (hyprland.lua):
+#        Atmos's switcher on, back, chosen, let go (Enter and Esc: Task
+#        View's too)
+#   atmos-control switcher-left | switcher-right | switcher-up | switcher-down
+#        the arrows while Alt+Tab or Task View is open (hyprland.lua)
+#   atmos-control taskview | taskview-close
+#        Super+Tab or the mouse's DPI button (hyprland.lua): Task View, opened
+#        or let go (taskview-close: as Esc)
+#   atmos-control measure-glass
+#        six glass windows moved by Hyprland over the wallpaper for half a
+#        minute: the frame rate and the GPU's use and power, reported in a
+#        toast and ~/.local/state/atmos/glass-measure.json
+#   atmos-control snap-preview-<zone> | snap-preview-none
+#        a window dragged to the screen's edge (hyprland.lua atmosSnap): the
+#        snap preview over where it would go (left, right, top, top-half,
+#        bottom-half, top-left, top-right, bottom-left, bottom-right), or away
+#   atmos-control screen-locked | screen-unlocked
+#   atmos-control square            a window's corners went square or round (Hyprland's
+#                                     own maximising and snapping: hypr.cjs squareSignal)
+#        atmos-lock: the screen locked, and unlocked again (a video
+#        wallpaper is paused meanwhile)
+#   atmos-control open-folder <file:// URI or absolute path>...
+#        a folder another app opens with Atmos Files (its desktop entry,
+#        atmos-files.desktop, Exec=atmos-control open-folder %U; written when
+#        Settings → Panels → Atmos Files → "Open folders from other apps" is
+#        on): one line each, checked again by Atmos before Files goes there
+#   atmos-control reload
+#        rev/reload: Atmos starts again if a newer AppImage has been put in
+#        place since it started (dev-install.sh), else reloads its page
+#   atmos-control weather
+#        read-only, and doesn't need Atmos running: the weather where the
+#        Location service says you are, as one line ("light rain, 12°C");
+#        below
+#   atmos-control portfolio | portfolio hide | portfolio show
+#        read-only, no network: Finance's total and its 24-hour change, as
+#        one line ("$12,345 (+1.2%)"); hide and show switch it off and on
+#        for the terminal (below)
+#
+# Exits 1, saying so, if Atmos isn't there to hear it (within a second).
+# Installed as /usr/bin/atmos-control by the atmos-desktop package (linux/PKGBUILD).
+set -u
+
+# ── weather ──────────────────────────────────────────────────────────────
+# The location is the Location service's (Settings → Appearance → Location),
+# read from its saved state; lat and lon must be plain numbers in range, or
+# nothing is asked. Open-Meteo's forecast API is asked for the current
+# temperature and weather code with those two numbers rounded to 2 decimals
+# (about 1 km), and nothing else: no User-Agent, no cookies, no ~/.curlrc.
+#
+# The answer is kept as one line ($XDG_CACHE_HOME/atmos/weather, yours
+# alone: the time, a hash of the rounded place, the line). Under 30 minutes
+# old it is printed as it is; up to 6 hours old it is printed at once and
+# fetched again in the background; older, from another place or none, the
+# background fetch is waited for a second at most. One fetch at a time,
+# whichever terminals ask (weather.lock, ignored once a minute old). Nothing
+# is logged. No location, no network or no answer: nothing printed, exit 1.
+WEATHER_FRESH=1800 WEATHER_STALE=21600 WEATHER_LOCK_STALE=60
+
+weather_place() { # "lat lon", rounded, or fails
+  local file=${XDG_CONFIG_HOME:-$HOME/.config}/atmos/extension-state/service-location.json json lat lon
+  json=$(head -c 65536 "$file" 2>/dev/null) || return 1
+  lat=$(grep -o '"lat":[^,}]*' <<<"$json") || return 1
+  lon=$(grep -o '"lon":[^,}]*' <<<"$json") || return 1
+  lat=${lat#\"lat\":} lon=${lon#\"lon\":}
+  local number='^-?[0-9]+(\.[0-9]+)?$'
+  [[ $lat =~ $number && $lon =~ $number ]] || return 1
+  local whole_lat=${lat%.*} whole_lon=${lon%.*}
+  whole_lat=${whole_lat#-} whole_lon=${whole_lon#-}
+  (( ${#whole_lat} <= 3 && ${#whole_lon} <= 3 && 10#$whole_lat <= 90 && 10#$whole_lon <= 180 )) || return 1
+  printf '%.2f %.2f\n' "$lat" "$lon"
+}
+
+weather_words() { # WMO weather code → words
+  case "$1" in
+    0) echo "clear sky" ;; 1) echo "mainly clear" ;; 2) echo "partly cloudy" ;; 3) echo "overcast" ;;
+    45) echo "fog" ;; 48) echo "freezing fog" ;;
+    51) echo "light drizzle" ;; 53) echo "drizzle" ;; 55) echo "heavy drizzle" ;;
+    56) echo "light freezing drizzle" ;; 57) echo "freezing drizzle" ;;
+    61) echo "light rain" ;; 63) echo "rain" ;; 65) echo "heavy rain" ;;
+    66) echo "light freezing rain" ;; 67) echo "freezing rain" ;;
+    71) echo "light snow" ;; 73) echo "snow" ;; 75) echo "heavy snow" ;; 77) echo "snow grains" ;;
+    80) echo "light showers" ;; 81) echo "showers" ;; 82) echo "heavy showers" ;;
+    85) echo "light snow showers" ;; 86) echo "snow showers" ;;
+    95) echo "thunderstorm" ;; 96) echo "thunderstorm with hail" ;; 99) echo "thunderstorm with heavy hail" ;;
+  esac
+}
+
+# The background fetch (atmos-control weather --refresh, started detached).
+weather_refresh() {
+  local dir=$1 lat=$2 lon=$3 key=$4 lock=$1/weather.lock answer current temp code words line
+  if ! mkdir "$lock" 2>/dev/null; then
+    local made
+    made=$(stat -c %Y "$lock" 2>/dev/null) || return 1
+    (( $(date +%s) - made > WEATHER_LOCK_STALE )) || return 0
+    rm -rf "$lock" && mkdir "$lock" 2>/dev/null || return 0
+  fi
+  WEATHER_LOCK=$lock # global: the trap runs after this function has returned
+  trap 'rm -rf "$WEATHER_LOCK"' EXIT
+  answer=$(curl -q -fsS --proto =https --max-time 10 --max-filesize 65536 -H 'User-Agent:' -H 'Accept:' \
+    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code" 2>/dev/null) || return 1
+  current=$(sed -n 's/.*"current":{\([^}]*\)}.*/\1/p' <<<"$answer")
+  temp=$(grep -oE '"temperature_2m":-?[0-9]+(\.[0-9]+)?' <<<"$current") || return 1
+  code=$(grep -oE '"weather_code":[0-9]+' <<<"$current")
+  temp=$(printf '%.0f' "${temp#*:}"); [ "$temp" = -0 ] && temp=0
+  words=$(weather_words "${code#*:}")
+  line="${words:+$words, }$temp°C"
+  printf '%s\t%s\t%s\n' "$(date +%s)" "$key" "$line" > "$dir/weather.$$" && mv -f "$dir/weather.$$" "$dir/weather"
+}
+
+atmos_weather() {
+  export LC_ALL=C
+  umask 077
+  local place lat lon key dir=${XDG_CACHE_HOME:-$HOME/.cache}/atmos stamp saved line age i
+  place=$(weather_place) || return 1
+  read -r lat lon <<<"$place"
+  key=$(printf '%s,%s' "$lat" "$lon" | sha256sum | cut -c1-16)
+  mkdir -p -m 700 "$dir" 2>/dev/null || return 1
+  if [ "${1:-}" = --refresh ]; then weather_refresh "$dir" "$lat" "$lon" "$key"; return; fi
+
+  if IFS=$'\t' read -r stamp saved line 2>/dev/null < "$dir/weather" && [[ $stamp =~ ^[0-9]+$ ]] && [ "$saved" = "$key" ] && [ -n "$line" ]; then
+    age=$(( $(date +%s) - stamp ))
+    if (( age >= 0 && age < WEATHER_FRESH )); then printf '%s\n' "$line"; return 0; fi
+    if (( age >= 0 && age < WEATHER_STALE )); then weather_detach; printf '%s\n' "$line"; return 0; fi
+  fi
+  # None worth showing: fetched in the background, waited for a second at most.
+  local before; before=$(date +%s)
+  weather_detach
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 0.1
+    if IFS=$'\t' read -r stamp saved line 2>/dev/null < "$dir/weather" && [[ $stamp =~ ^[0-9]+$ ]] && (( stamp >= before )) && [ "$saved" = "$key" ] && [ -n "$line" ]; then
+      printf '%s\n' "$line"; return 0
+    fi
+  done
+  return 1
+}
+
+weather_detach() { # this script again, as weather --refresh, in a session of its own
+  local self; self=$(readlink -f "${BASH_SOURCE[0]}")
+  if command -v setsid >/dev/null; then
+    setsid -f "$BASH" "$self" weather --refresh </dev/null >/dev/null 2>&1
+  else
+    nohup "$BASH" "$self" weather --refresh </dev/null >/dev/null 2>&1 &
+    disown
+  fi
+}
+
+if [ "${1:-}" = weather ]; then
+  atmos_weather "${2:-}"
+  exit
+fi
+
+# ── portfolio ────────────────────────────────────────────────────────────
+# Finance writes its summary to <userData>/finance/portfolio-summary.json
+# (main.cjs: {"valueUsd":…,"change24hPct":…|null,"updatedAt":<ms>}, nothing
+# else) as the figures update, and removes it in Hide balances, without a
+# server and when Atmos quits. Printed only when the whole file is exactly
+# that, with plain decimals, and the figures are under 15 minutes old;
+# never the file itself. Hidden, and exit 1 with nothing printed, while
+# ~/.config/atmos/hide-balance exists (`portfolio hide`, or touch it) or
+# ATMOS_HIDE_BALANCE=1. Nothing is logged or fetched.
+PORTFOLIO_FRESH_MS=900000
+
+portfolio_commas() { # digits → digits with thousands separators
+  local digits=$1 out=
+  while (( ${#digits} > 3 )); do out=",${digits: -3}$out"; digits=${digits:0:${#digits}-3}; done
+  printf '%s%s' "$digits" "$out"
+}
+
+portfolio_round() { # a plain decimal and a number of places (0 or 1) → "sign magnitude", rounded half away from zero; or fails
+  [[ $1 =~ ^(-?)([0-9]{1,15})(\.([0-9]+))?$ ]] || return 1
+  local sign=${BASH_REMATCH[1]} whole=${BASH_REMATCH[2]} frac=${BASH_REMATCH[4]}00 n
+  if (( $2 == 0 )); then n=$(( 10#$whole + (${frac:0:1} >= 5 ? 1 : 0) ))
+  else n=$(( 10#$whole * 10 + ${frac:0:1} + (${frac:1:1} >= 5 ? 1 : 0) )); fi
+  (( n == 0 )) && sign=
+  printf '%s %s' "${sign:-+}" "$n"
+}
+
+atmos_portfolio() {
+  export LC_ALL=C
+  local config=${XDG_CONFIG_HOME:-$HOME/.config}/atmos
+  local hide=$config/hide-balance file=$config/finance/portfolio-summary.json action=${1:-}
+  case "$action" in
+    hide) mkdir -p "$config" && : > "$hide" && echo "The balance is hidden from the terminal (atmos-control portfolio show: shown again)."; return ;;
+    show)
+      rm -f "$hide" || return 1
+      if [ "${ATMOS_HIDE_BALANCE:-}" = 1 ]; then echo "Shown again, except here: ATMOS_HIDE_BALANCE=1 still hides it."; else echo "The balance is shown in the terminal again."; fi
+      return 0 ;;
+    '') ;;
+    *) echo "usage: atmos-control portfolio [hide|show]" >&2; return 2 ;;
+  esac
+  [ -e "$hide" ] || [ -L "$hide" ] || [ "${ATMOS_HIDE_BALANCE:-}" = 1 ] && return 1
+  [ -f "$file" ] || return 1
+  local json number='-?[0-9]+(\.[0-9]+)?'
+  json=$(head -c 513 "$file" 2>/dev/null) || return 1
+  (( ${#json} <= 512 )) || return 1
+  [[ $json =~ ^\{\"valueUsd\":($number),\"change24hPct\":($number|null),\"updatedAt\":([0-9]{1,14})\}$ ]] || return 1
+  local value=${BASH_REMATCH[1]} change=${BASH_REMATCH[3]} updated=${BASH_REMATCH[5]}
+  local now age
+  now=$(date +%s%3N)
+  age=$(( now - 10#$updated ))
+  (( age <= PORTFOLIO_FRESH_MS && age >= -60000 )) || return 1
+
+  # Whole dollars, "-" before the sign when below zero; the change to a tenth, always signed.
+  local sign dollars line rounded
+  rounded=$(portfolio_round "$value" 0) || return 1
+  read -r sign dollars <<<"$rounded"
+  line="${sign#+}\$$(portfolio_commas "$dollars")"
+  if [ "$change" != null ]; then
+    local tenths
+    rounded=$(portfolio_round "$change" 1) || return 1
+    read -r sign tenths <<<"$rounded"
+    line+=" ($sign$(( tenths / 10 )).$(( tenths % 10 ))%)"
+  fi
+  printf '%s\n' "$line"
+}
+
+if [ "${1:-}" = portfolio ]; then
+  atmos_portfolio "${2:-}"
+  exit
+fi
+
+if [ "${1:-}" = open-folder ]; then
+  shift
+  if (( $# < 1 || $# > 16 )); then echo "usage: atmos-control open-folder <file:// URI or absolute path>... (at most 16)" >&2; exit 2; fi
+  for where in "$@"; do
+    # One line each: a file:// URI or an absolute path, no control characters, not too long.
+    if [[ ! ( $where == file://* || $where == /* ) || ${#where} -gt 8192 || $where =~ [[:cntrl:]] ]]; then
+      echo "atmos-control open-folder: not a file:// URI or an absolute path" >&2; exit 2
+    fi
+  done
+  pipe="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/atmos/control"
+  if [ ! -p "$pipe" ]; then echo "atmos-control: Atmos isn't running in this session" >&2; exit 1; fi
+  if ! timeout 1 bash -c 'pipe=$1; shift; for where in "$@"; do printf "open-folder %s\n" "$where"; done > "$pipe"' _ "$pipe" "$@"; then
+    echo "atmos-control: Atmos didn't answer" >&2; exit 1
+  fi
+  exit 0
+fi
+
+case "${1:-}" in
+  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|taskview|taskview-close|measure-glass|screen-locked|screen-unlocked|square|clipboard|snap-preview-none|snap-preview-left|snap-preview-right|snap-preview-top|snap-preview-top-half|snap-preview-bottom-half|snap-preview-top-left|snap-preview-top-right|snap-preview-bottom-left|snap-preview-bottom-right) ;;
+  *) echo "usage: atmos-control play-pause|next|previous|reload|weather|portfolio [hide|show]|open-folder <uri>|snip|snip-window|snip-screen|launcher|clipboard|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|taskview|taskview-close|measure-glass|screen-locked|screen-unlocked|square|snap-preview-<zone>|snap-preview-none" >&2; exit 2 ;;
+esac
+
+# The snipping tool's key, timed (Atmos's timeline of the snip that follows, in the same log).
+case "$1" in snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready)
+  printf '%s [snip] key: atmos-control %s (at %s ms)\n' "$(date +%H:%M:%S.%3N)" "$1" "$(date +%s%3N)" >> "${XDG_STATE_HOME:-$HOME/.local/state}/atmos/session.log" 2>/dev/null ;;
+esac
+pipe="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/atmos/control"
+if [ ! -p "$pipe" ]; then
+  echo "atmos-control: Atmos isn't running in this session" >&2
+  exit 1
+fi
+# Atmos keeps the pipe open; if it's gone, opening it would wait for ever.
+if ! timeout 1 bash -c 'printf "%s\n" "$1" > "$2"' _ "$1" "$pipe"; then
+  echo "atmos-control: Atmos didn't answer" >&2
+  exit 1
+fi

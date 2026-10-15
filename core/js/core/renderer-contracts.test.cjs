@@ -274,9 +274,13 @@ test('standard context menus render interactive controls with typed values', () 
   assert.match(contextMenu, /entry\.type === 'colors'[\s\S]*?inputs\.map\(input => input\.value\)/);
   assert.match(contextMenu, /entry\.closeOnChange !== false/);
   assert.match(contextMenu, /opts\.title/);
-  assert.match(html, /\.ctx-control-toggle:checked[^{]*\{[^}]*var\(--color-positive/);
-  assert.match(html, /\.ctx-control-row input\[type="range"\]/);
-  assert.match(html, /\.ctx-control-value/);
+  // The menus' styles: their own sheet (css/context-menu.css), for Atmos's page and a panel's window (step 5).
+  const menuCss = fs.readFileSync(path.resolve(appDir, '../css/context-menu.css'), 'utf8');
+  assert.match(html, /<link rel="stylesheet" href="\.\/css\/context-menu\.css">/);
+  assert.match(fs.readFileSync(path.resolve(appDir, '../panel.html'), 'utf8'), /<link rel="stylesheet" href="\.\/css\/context-menu\.css">/);
+  assert.match(menuCss, /\.ctx-control-toggle:checked[^{]*\{[^}]*var\(--color-positive/);
+  assert.match(menuCss, /\.ctx-control-row input\[type="range"\]/);
+  assert.match(menuCss, /\.ctx-control-value/);
 });
 
 test('wallpaper behaviour lives in the Wallpaper system service, not the rest of Core', () => {
@@ -336,8 +340,10 @@ test('shell and panel appearance settings remain independently scoped', () => {
   assert.match(appearance, /defaultPanelBlur: DEFAULT_PANEL_BLUR/);
   assert.match(appearance, /defaultPanelOpacity: DEFAULT_PANEL_OPACITY/);
   assert.match(appearance, /panelOverrides: \{\}/);
-  assert.match(appearance, /'Panel Blur'/);
+  // One Blur for the shell and the panels (the session's Hyprland has one); Panel Opacity stays.
+  assert.doesNotMatch(appearance, /'Panel Blur'/);
   assert.match(appearance, /'Panel Opacity'/);
+  assert.match(appearance, /'--default-panel-blur', `\$\{normalizeShellBlur\(appearanceState\.shellBlur\)\}px`/);
   assert.match(appearance, /mountPanelAppearanceOverrides/);
   assert.match(settings, /mountAppearanceControls\(page, _homeContext, listPanelPlugins\(\)\)/);
   assert.match(registry, /--panel-blur/);
@@ -345,7 +351,7 @@ test('shell and panel appearance settings remain independently scoped', () => {
   assert.match(registry, /panelAppearance: config\.panelAppearance === true/);
   assert.match(appearance, /shellBlur: DEFAULT_SHELL_BLUR/);
   assert.match(appearance, /shellOpacity: DEFAULT_SHELL_OPACITY/);
-  assert.match(appearance, /'Interface Blur'/);
+  assert.match(appearance, /_sliderRow\('Blur', 'app-shell-blur'/);
   assert.match(appearance, /'Interface Opacity'/);
   assert.match(html, /#settings-drawer[\s\S]*--shell-blur/);
   assert.match(html, /#settings-drawer[\s\S]*--shell-opacity/);
@@ -358,8 +364,8 @@ test('shell and panel appearance settings remain independently scoped', () => {
   assert.notEqual(appearance.indexOf('shellOpacity: DEFAULT_SHELL_OPACITY'), appearance.indexOf('defaultPanelOpacity: DEFAULT_PANEL_OPACITY'));
 });
 
-test('panel appearance resolves persisted overrides independently from shell appearance', async () => {
-  const modules = tempModules(['persist.js', 'core/semantic-colors.js', 'core/escape-html.js', 'core/appearance.js']);
+test('panel appearance: persisted overrides; the opacity apart from the shell\'s, the blur the one Blur (Panel Blur\'s saved value unused)', async () => {
+  const modules = tempModules(['persist.js', 'core/semantic-colors.js', 'core/escape-html.js', 'core/font-list.js', 'core/font-picker.js', 'core/appearance.js']);
   const saved = new Map([['samsara_v4', JSON.stringify({
     coreState: {
       appearance: { version: 1, data: {
@@ -389,12 +395,79 @@ test('panel appearance resolves persisted overrides independently from shell app
   persist.load();
 
   assert.deepEqual(appearance.getPanelAppearance('sidebar'), { blur: 11, opacity: 76, overridden: true });
-  assert.deepEqual(appearance.getPanelAppearance('audio-player'), { blur: 24, opacity: 62, overridden: true });
-  assert.deepEqual(appearance.getPanelAppearance('notes-panel'), { blur: 24, opacity: 76, overridden: false });
+  assert.deepEqual(appearance.getPanelAppearance('audio-player'), { blur: 7, opacity: 62, overridden: true });
+  assert.deepEqual(appearance.getPanelAppearance('notes-panel'), { blur: 7, opacity: 76, overridden: false });
   assert.equal(properties.get('--shell-blur'), '7px');
   assert.equal(properties.get('--shell-opacity'), '0.64');
-  assert.equal(properties.get('--default-panel-blur'), '24px');
+  assert.equal(properties.get('--default-panel-blur'), '7px', 'the shell\'s blur: one for everything');
   assert.equal(properties.get('--default-panel-opacity'), '0.76');
+});
+
+test('Interface Tint and Panel Tint: each theme its own, the theme\'s when unset, none with AMOLED', async () => {
+  const modules = tempModules(['persist.js', 'core/semantic-colors.js', 'core/escape-html.js', 'core/font-list.js', 'core/font-picker.js', 'core/appearance.js']);
+  const saved = new Map([['samsara_v4', JSON.stringify({
+    coreState: {
+      appearance: { version: 1, data: {
+        theme: 'atmos-dark',
+        tints: {
+          'atmos-dark': { interface: '#1A2B3C', panel: 'red' },
+          amoled: { interface: '#ffffff' },
+          'no-such-theme': { panel: '#ffffff' },
+        },
+      } },
+    },
+  })]]);
+  global.localStorage = {
+    getItem: key => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, value),
+  };
+  const properties = new Map();
+  global.document = {
+    documentElement: {
+      dataset: {},
+      style: { setProperty: (name, value) => properties.set(name, value) },
+    },
+    fonts: { add() {}, delete() {} },
+  };
+  global.window = new EventTarget();
+  const persist = await import(pathToFileURL(path.join(modules.dir, 'persist.js')).href);
+  const appearance = await import(pathToFileURL(path.join(modules.dir, 'core/appearance.js')).href);
+  persist.load();
+
+  // A bad colour and themes with no tints are dropped as the state loads.
+  assert.deepEqual(JSON.parse(JSON.stringify(appearance.appearanceState.tints)), { 'atmos-dark': { interface: '#1a2b3c' } });
+  assert.equal(properties.get('--surface-rgb'), '26,43,60');
+  assert.equal(properties.get('--panel-tint-rgb'), '0,0,0', 'Panel Tint unset: the theme\'s');
+  assert.deepEqual(appearance.getThemeTint('interface'), { hex: '#1a2b3c', custom: true });
+  assert.deepEqual(appearance.getThemeTint('panel'), { hex: '#000000', custom: false });
+
+  appearance.setThemeTint('panel', '#203040');
+  assert.equal(properties.get('--panel-tint-rgb'), '32,48,64');
+  assert.throws(() => appearance.setThemeTint('panel', 'blue'), TypeError);
+
+  // Atmos Light has its own (none yet); Atmos Dark's come back with it.
+  appearance.setAppTheme('atmos-light');
+  assert.equal(properties.get('--surface-rgb'), '255,255,255');
+  assert.equal(properties.get('--panel-tint-rgb'), '250,250,252');
+  appearance.setThemeTint('interface', '#eeddcc');
+  assert.equal(properties.get('--surface-rgb'), '238,221,204');
+  appearance.setAppTheme('atmos-dark');
+  assert.equal(properties.get('--surface-rgb'), '26,43,60');
+  assert.equal(properties.get('--panel-tint-rgb'), '32,48,64');
+
+  // AMOLED: solid black, a tint not taken.
+  appearance.setAppTheme('amoled');
+  appearance.setThemeTint('interface', '#ffffff');
+  assert.equal(properties.get('--surface-rgb'), '0,0,0');
+  assert.equal(appearance.appearanceState.tints.amoled, undefined);
+
+  // Back to the theme's.
+  appearance.setAppTheme('atmos-dark');
+  appearance.setThemeTint('interface', null);
+  appearance.setThemeTint('panel', null);
+  assert.equal(properties.get('--surface-rgb'), '22,22,24');
+  assert.equal(properties.get('--panel-tint-rgb'), '0,0,0');
+  assert.deepEqual(JSON.parse(JSON.stringify(appearance.appearanceState.tints)), { 'atmos-light': { interface: '#eeddcc' } });
 });
 
 test('Atmos\'s scrollbar is Core\'s: every extension frame and Atmos\'s page get the sidebar\'s', () => {

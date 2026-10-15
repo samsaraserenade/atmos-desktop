@@ -1,0 +1,78 @@
+'use strict';
+/**
+ * The shell's windows may fail without taking Atmos with them for good. A
+ * failure Atmos sees (a shell window's page crashing, or not loading) is
+ * noted and Atmos starts again; a failure that ends Atmos itself before it
+ * can see (Chromium stopping in a shell window's first frames, as 8 October's
+ * did on Hyprland) is found as it starts again: the mark left as the shell's
+ * windows started (kept while they're on, cleared only as Atmos quits as it
+ * should) is still there. Either way, for the rest of this login Atmos runs
+ * with the taskbar in its own window.
+ *
+ * The marks live in the session's runtime folder ($XDG_RUNTIME_DIR/atmos),
+ * each naming the login it's from (Hyprland's instance), so the next login
+ * tries the shell's windows again; Settings turning them on does too (clear).
+ *
+ *   failed()    the shell's windows failed this login: don't start them
+ *   starting()  about to start them: false (and failed() from now on) if
+ *               the last run ended without stopped() (a crash)
+ *   stable()    the mark goes (not used: it stays for the whole run)
+ *   fail(why)   one failed: noted, for failed()
+ *   stopped()   Atmos quitting as it should: the mark goes
+ *   clear()     try them again (Settings): what this login noted goes
+ */
+const path = require('path');
+
+const STARTING = 'shell-windows-starting';
+const FAILED = 'shell-windows-failed';
+
+function createShellGuard({ dir, session = '', fs = require('fs'), now = () => Date.now(), warn = console.warn }) {
+  // Each mark says which login it's from (Hyprland's instance: a new one each
+  // login), first line; one from another login means nothing here, and goes.
+  // (The runtime folder isn't emptied at logout while another session of
+  // yours is open, so the folder alone doesn't say.)
+  const owner = String(session || '').replace(/[\r\n]/g, '').slice(0, 200);
+  const file = name => (dir ? path.join(dir, name) : null);
+  const raw = name => { try { return dir ? String(fs.readFileSync(file(name), 'utf8')).slice(0, 1000) : null; } catch { return null; } };
+  const remove = name => { try { if (dir) fs.rmSync(file(name), { force: true }); } catch { /* gone */ } };
+  /** The mark's lines after its login's, or null when there's none for this login. */
+  const mark = name => {
+    const text = raw(name);
+    if (text === null) return null;
+    const [from, ...rest] = text.split('\n');
+    if (from !== owner) { remove(name); return null; }
+    return rest;
+  };
+  const write = (name, lines) => {
+    if (!dir) return;
+    try {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(file(name), `${[owner, ...lines].join('\n')}\n`, { mode: 0o600 });
+    } catch (error) { warn(`[shell] could not note ${name}: ${error.message}`); }
+  };
+
+  return {
+    failed: () => mark(FAILED) !== null,
+    /** Why they failed this login, as noted (a short line), or ''. */
+    reason: () => (mark(FAILED) || [''])[0],
+    starting() {
+      if (mark(STARTING) !== null) {
+        remove(STARTING);
+        write(FAILED, ['Atmos stopped while the taskbar was a window of its own', String(now())]);
+        return false;
+      }
+      write(STARTING, [`${process.pid} ${now()}`]);
+      return true;
+    },
+    stable() { remove(STARTING); },
+    fail(why) {
+      remove(STARTING);
+      write(FAILED, [String(why || 'a shell window failed').replace(/[\r\n]+/g, ' ').slice(0, 200), String(now())]);
+    },
+    stopped() { remove(STARTING); },
+    /** Try them again (Settings turning them on): what this login noted goes. */
+    clear() { remove(STARTING); remove(FAILED); },
+  };
+}
+
+module.exports = { createShellGuard, STARTING, FAILED };

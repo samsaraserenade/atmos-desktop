@@ -42,6 +42,14 @@ function createVault({ safeStorage, fs, path, crypto, file }) {
       const key = crypto.randomBytes(32);
       return { key, protected: await write(key), created: true };
     }
+    // A protected key while secure storage isn't there (a keyring still
+    // locked, or not started yet at login): it can't be read now, but it
+    // isn't lost. Kept as it is and asked for again next time, as Finance's
+    // connection is (get() keeps no failure). Replacing it, as any failure
+    // here once did, signed you out and lost the history only it opens.
+    if (stored[0] === PROTECTED && !safeStorage.isEncryptionAvailable()) {
+      throw Object.assign(new Error('secure storage isn\'t available yet (is the keyring unlocked?); the vault key is kept for next time'), { code: 'EVAULTLOCKED' });
+    }
     let plainKey = null;
     try {
       if (stored[0] === PROTECTED) {
@@ -52,9 +60,10 @@ function createVault({ safeStorage, fs, path, crypto, file }) {
       if (stored[0] !== PLAIN || stored.length !== 33) throw new Error('vault key file is not recognised');
       plainKey = Buffer.from(stored.subarray(1));
     } catch (error) {
-      // Unreadable (another user's or computer's secure storage, or damaged).
-      // Keep the old file for inspection and start a new key: saved sessions
-      // can't be opened any more, so Matrix Chat asks to sign in again.
+      // Unreadable with secure storage there (another user's or computer's
+      // secure storage, or damaged): it never will be. Keep the old file for
+      // inspection and start a new key: saved sessions can't be opened any
+      // more, so Matrix Chat asks to sign in again.
       console.error('[matrix-chat] vault key unreadable; starting a new one:', error.message);
       await fs.promises.rename(file, `${file}.unreadable-${Date.now()}`).catch(() => {});
       const key = crypto.randomBytes(32);
@@ -72,7 +81,11 @@ function createVault({ safeStorage, fs, path, crypto, file }) {
     }
   }
 
-  /** { key: Uint8Array(32), protected, created, replaced? } — read once per run. */
+  /**
+   * { key: Uint8Array(32), protected, created, replaced? } — read once per
+   * run. Rejects (code EVAULTLOCKED) while secure storage isn't available
+   * for a protected key; the next call reads it again.
+   */
   function get() {
     pending ||= read().catch(error => { pending = null; throw error; });
     return pending.then(result => ({ ...result, key: new Uint8Array(result.key) }));

@@ -21,9 +21,10 @@ import {
 import {
   getAlbums, resolveFile, getFilePath, reconnectFolders, mergeCompilations, setLibrary, library,
   onLibraryUpdate, addFolder, removeFolderByPath, removePickedFolder, rescanFolder, rescanFolders, scanForNewFolders,
-  rescanLibrary, getLibraryStatus, invalidateAlbumsCache,
+  rescanLibrary, getLibraryStatus, invalidateAlbumsCache, picToDataUrl,
 } from './library.js';
 import { persistCover } from './cover-writer.js';
+import { audioFs } from './fs-bridge.js';
 import { createWaveformLoader } from './waveform-loader.js';
 import { restorePlayback } from './restore-playback.js';
 import { handleCommands } from './commands.js';
@@ -64,7 +65,20 @@ function announce() {
     snapshotRevision++;
     atmos.events.emit('engine', snapshot());
     publishNowPlaying();
+    keepOpened();
   });
+}
+
+// Files opened in Atmos Files (1.4.0): readable only while they're queued.
+// As the queue changes, main.cjs is told which are still in it, and lets go
+// of the rest (opened-keep: it can only shrink).
+let keptOpened = null;
+function keepOpened() {
+  const paths = playlist.filter(track => track.opened).map(track => track.path);
+  const key = paths.join('\n');
+  if (key === keptOpened) return;
+  keptOpened = key;
+  audioFs.keepOpened(paths).catch(error => console.warn('[audio-player] opened files:', error?.message));
 }
 
 // ── Now Playing (SDK 1.4) ───────────────────────────────────────────────────
@@ -95,7 +109,8 @@ function publishNowPlaying() {
     if (published) { published = null; atmos.nowPlaying.clear().catch(() => {}); }
     return;
   }
-  const album = albumFor(track);
+  // A song opened from Atmos Files: what its tags and cover said (fillOpened, openedCover).
+  const album = albumFor(track) || (track.opened ? track.meta || null : null);
   const cover = typeof album?.cover === 'string' && ARTWORK.test(album.cover) && album.cover.length < 1_300_000 && album.cover !== rejectedCover ? album.cover : null;
   // Not loaded yet (a queue restored at start): where it will start.
   const position = Math.max(0, Number(now.source ? now.currentTime : audioState.trackPos) || 0);
@@ -193,6 +208,7 @@ export async function loadTrack(index, { play = true, position = 0 } = {}) {
   save('trackIdx', 'trackPos', 'trackKey');
   announce();
   decodeWaveform(track);
+  if (track.opened) void openedCover(track);
   try {
     await audio.load(track.source, { id: track.key || track.name, position, play });
   } catch (error) {
@@ -323,7 +339,79 @@ export function queueTrack(key) {
   return true;
 }
 
-/** Files chosen with the file picker become the playlist. */
+const baseName = file => String(file).split(/[/\\]/).pop().replace(/\.[^/.]+$/, '') || 'Track';
+/** A picked file's playlist entry: by its path (main.cjs choose-files made it readable), or a Blob from before. */
+const pickedTrack = entry => (typeof entry?.path === 'string'
+  ? { name: entry.name || baseName(entry.path), key: null, source: audioFs.mediaUrl(entry.path), path: entry.path }
+  : { name: String(entry?.name || 'Track').replace(/\.[^/.]+$/, ''), key: null, source: entry });
+
+/**
+ * Files chosen in the native file dialog ("Open file"), by path, become the
+ * playlist: paths, not Files, so they can come from a view in another
+ * window (only plain data goes between windows).
+ */
+export async function playPaths(paths) {
+  playbackRevision++;
+  const list = (Array.isArray(paths) ? paths : []).filter(item => typeof item === 'string' && item).map(path => ({ path, name: baseName(path) }));
+  if (!list.length) return false;
+  playlist = list.map(pickedTrack);
+  saveTracks(list);
+  return loadTrack(0);
+}
+
+/**
+ * Files opened in Atmos Files (atmos.files.onOpen, SDK 1.9): the queue,
+ * the one opened first then the others of its folder in Files' order, and
+ * the first plays. Whatever played is replaced, as a file opened elsewhere
+ * does. Not saved for the next start: they're readable only while queued
+ * and Atmos runs, so the saved queue is emptied.
+ */
+export async function playOpened(files) {
+  const list = (Array.isArray(files) ? files : []).filter(file => typeof file?.path === 'string' && file.path.startsWith('/'));
+  if (!list.length) return false;
+  playbackRevision++;
+  playlist = list.map(file => ({
+    name: baseName(file.name || file.path), key: null, source: audioFs.mediaUrl(file.path), path: file.path, opened: true,
+    cover: typeof file.cover?.path === 'string' ? file.cover.path : null, meta: null,
+  }));
+  saveTracks([]);
+  announce();
+  void fillOpened(playlist);
+  return loadTrack(0);
+}
+
+/**
+ * Their titles, artists and albums, read through what Atmos handed over
+ * (main.cjs opened-tags: never by path), 64 at a time; the queue and Now
+ * Playing show them as they come. Nothing if the queue changed meanwhile.
+ */
+async function fillOpened(list) {
+  for (let at = 0; at < list.length && playlist === list; at += 64) {
+    const chunk = list.slice(at, at + 64);
+    const read = await audioFs.openedTags(chunk.map(track => track.path)).catch(() => null);
+    if (!Array.isArray(read) || playlist !== list) return;
+    chunk.forEach((track, index) => {
+      const tags = read[index]?.tags;
+      if (!tags) return;
+      if (typeof tags.title === 'string' && tags.title.trim()) track.name = tags.title.trim();
+      track.meta = { ...track.meta, artist: tags.artist || null, album: tags.album || null };
+    });
+    announce();
+  }
+}
+
+/** Its picture when it plays: its own, else the album cover handed with it (main.cjs opened-cover), as Now Playing's artwork. */
+async function openedCover(track) {
+  if (track.coverAsked) return;
+  track.coverAsked = true;
+  const picture = await audioFs.openedCover(track.path, track.cover).catch(() => null);
+  const cover = picture ? await picToDataUrl(picture) : null;
+  if (!cover || !playlist.includes(track)) return;
+  track.meta = { ...track.meta, cover };
+  announce();
+}
+
+/** Files chosen with a file input become the playlist (a view in this window only: Files don't go between windows). */
 export async function playFiles(files) {
   playbackRevision++;
   const list = [...(files || [])].filter(file => file instanceof Blob);
@@ -337,7 +425,8 @@ export async function playFiles(files) {
 
 function restoreFiles(files, trackIdx, trackPos) {
   if (!files?.length) return;
-  playlist = files.map(file => ({ name: String(file.name || 'Track').replace(/\.[^/.]+$/, ''), key: null, source: file }));
+  playlist = files.filter(entry => entry instanceof Blob || typeof entry?.path === 'string').map(pickedTrack);
+  if (!playlist.length) return;
   const index = Math.max(0, Math.min(trackIdx || 0, playlist.length - 1));
   return loadTrack(index, { play: false, position: trackPos > 0 ? trackPos : 0 });
 }
@@ -407,10 +496,23 @@ async function saveLibraryAndAnnounce() {
 
 // ── Start ───────────────────────────────────────────────────────────────────
 
+// What the views show of playback (playing, the time), told as an event:
+// they may be in another window than the Audio service this plays through.
+// The time at most once a second (the views move it on themselves).
+let playbackToldAt = 0;
+const playbackNow = () => ({ playing: !!now.playing, currentTime: Number(now.currentTime) || 0, duration: Number(now.duration) || 0, source: now.source ?? null });
+function tellPlayback(type) {
+  const at = Date.now();
+  if (type === 'time' && at - playbackToldAt < 1000) return;
+  playbackToldAt = at;
+  void atmos.events.emit('playback', playbackNow())?.catch?.(() => {});
+}
+
 export async function start() {
   audio.onChange(value => {
     const previous = now;
     now = value;
+    tellPlayback(value.type);
     if (value.type === 'ended') {
       // The end of the queue with repeat off: back to the first song, stopped.
       const next = getNextIndex({ ended: true });
@@ -447,12 +549,18 @@ export async function start() {
   // rev/play, rev/next and the rest, from Atmos's command bar.
   handleCommands({ togglePlay, playNext, playPrev, playTrack, playAlbum, status });
 
+  // What Atmos handed over before this engine started (a restart) is let go;
+  // then files opened in Atmos Files play here ("opens": ["audio/*"]).
+  keepOpened();
+  atmos.files?.onOpen(async ({ files }) => (await playOpened(files)) !== false);
+
   await atmos.expose({
     snapshot,
     waveform: () => waveform,
     togglePlay, play, pause, playPrev, playNext, seek, setVolume, toggleShuffle, cycleRepeat,
     loadIndex: index => loadTrack(Number(index)),
-    playAlbum, queueAlbum, playTrack, queueTrack, playFiles,
+    playAlbum, queueAlbum, playTrack, queueTrack, playFiles, playPaths,
+    playback: playbackNow,
     filePath: key => getFilePath(key),
     albumFolder,
     mediaPathForAlbum,

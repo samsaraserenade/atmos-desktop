@@ -14,8 +14,10 @@
  * page whose renderer was taken over. A page's own scripts can't send IPC
  * at all; this is for the renderer that has been.
  *
- * ipc-gate.test.cjs checks that main.js registers nothing except through
- * here. Core's web host has its own gate for its channels (web-host.cjs:
+ * Every channel names the window roles that may call it (window-roles.cjs):
+ * since the Linux session's shell, Atmos has more than one window, and
+ * each gets only what its role needs. ipc-gate.test.cjs checks that
+ * main.js registers nothing except through here, each with its roles. Core's web host has its own gate for its channels (web-host.cjs:
  * `handle` for the Atmos page's, `pageFrom` for a page's own channel).
  */
 const APP_PREFIX = 'atmos-app://local/';
@@ -23,37 +25,58 @@ const APP_PREFIX = 'atmos-app://local/';
 /**
  * Whether an IPC message comes from the Atmos page: a sender outside the
  * browser's sessions (`isWebSession`) whose frame is at atmos-app://local/.
- * When the frame is already gone (a page's last messages as it unloads),
- * its contents' address answers instead.
+ * A message whose frame is already gone is refused: the window's address
+ * says nothing of which of its frames sent it (an extension's frame is in
+ * the same window, and could send and then remove itself). Atmos's pages
+ * send nothing that comes without its frame: their saves as they go are
+ * synchronous, and in Electron 44 every message sent from beforeunload,
+ * pagehide or unload, through a reload, a navigation or a close, still
+ * had its frame.
  */
 function fromAtmosPage(event, { isWebSession = () => false } = {}) {
   const sender = event?.sender;
-  if (!sender || typeof sender.getURL !== 'function') return false;
+  const frame = event?.senderFrame;
+  if (!sender || !frame) return false;
   try {
     if (isWebSession(sender.session)) return false;
-    return String(event.senderFrame?.url || sender.getURL()).startsWith(APP_PREFIX);
+    return String(frame.url).startsWith(APP_PREFIX);
   } catch {
     return false;
   }
 }
 
 /**
- * ipcMain's handle() and on(), answering only senders `isAllowed` accepts.
- * Refused, an invoke rejects with "Not allowed" and a message is dropped;
- * a synchronous one gets `refused` back when the channel gives one (an
- * unanswered sendSync would hold its renderer).
+ * ipcMain's handle() and on(), each channel answering only windows whose
+ * role (window-roles.cjs) is one it names:
+ *
+ *   const page = gated(ipcMain, roles);
+ *   page.handle('terminal:open', [ROLE.desktop], (event, ...args) => …);
+ *
+ * Naming no role is an error when the channel is registered, so a new
+ * channel can't be open to every window by omission. Refused, an invoke
+ * rejects with "Not allowed" and a message is dropped; a synchronous one
+ * gets `refused` back when the channel gives one (an unanswered sendSync
+ * would hold its renderer).
  */
-function pageOnly(ipcMain, isAllowed) {
+function gated(ipcMain, windowRoles) {
+  const { ROLES } = require('./window-roles.cjs');
+  const checked = (channel, roles) => {
+    if (!Array.isArray(roles) || !roles.length) throw new TypeError(`ipc-gate: '${channel}' names no window role`);
+    for (const role of roles) if (!ROLES.has(role)) throw new TypeError(`ipc-gate: '${channel}' names an unknown role '${role}'`);
+    return Object.freeze([...roles]);
+  };
   return {
-    handle(channel, fn) {
+    handle(channel, roles, fn) {
+      const allowed = checked(channel, roles);
       ipcMain.handle(channel, (event, ...args) => {
-        if (!isAllowed(event)) throw new Error('Not allowed');
+        if (!windowRoles.allows(event, allowed)) throw new Error('Not allowed');
         return fn(event, ...args);
       });
     },
-    on(channel, fn, options = {}) {
+    on(channel, roles, fn, options = {}) {
+      const allowed = checked(channel, roles);
       ipcMain.on(channel, (event, ...args) => {
-        if (!isAllowed(event)) {
+        if (!windowRoles.allows(event, allowed)) {
           if ('refused' in options) event.returnValue = options.refused;
           return;
         }
@@ -63,4 +86,4 @@ function pageOnly(ipcMain, isAllowed) {
   };
 }
 
-module.exports = { APP_PREFIX, fromAtmosPage, pageOnly };
+module.exports = { APP_PREFIX, fromAtmosPage, gated };

@@ -30,6 +30,7 @@ const list = document.getElementById('mp-side-queue');
 
 let activeAlbumKey = null;
 let signature = null;
+let queueIndex = null; // the queue's playing row, as drawn
 
 function row(number, title, active, onClick, onMenu) {
   const element = document.createElement('div');
@@ -86,9 +87,23 @@ function renderAlbum(album) {
 }
 
 function renderQueue() {
-  const next = `queue|${player.engine.trackIdx}|${player.engine.playlist.map(track => track.key || track.name).join(',')}`;
-  if (next === signature) return;
+  const next = `queue|${player.engine.playlist.map(track => track.key || track.name).join(',')}`;
+  const index = player.engine.trackIdx;
+  if (next === signature) {
+    // The same queue, another track: its rows stay, the playing one marked.
+    if (index === queueIndex || !player.engine.playlist.length) return;
+    queueIndex = index;
+    [...list.children].forEach((element, at) => {
+      if (element.classList.contains('active') === (at === index)) return;
+      element.classList.toggle('active', at === index);
+      if (at !== index) element.style.removeProperty('--track-progress');
+    });
+    const active = list.querySelector('.active');
+    if (active) requestAnimationFrame(() => active.scrollIntoView({ block: 'nearest' }));
+    return;
+  }
   signature = next;
+  queueIndex = index;
   list.innerHTML = '';
   if (!player.engine.playlist.length) {
     const empty = document.createElement('div');

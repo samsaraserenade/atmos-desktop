@@ -9,7 +9,7 @@
  * It records shapes (key → type) and the values that matter, never timing.
  * `declared` says which extension it runs as:
  *   'all'   declares service:audio, service:wallpaper, service:location,
- *           service:now-playing and "notifications"
+ *           service:now-playing, "notifications" and "midi"
  *   'none'  declares nothing
  * Neither declares a network host, another extension or a library.
  *
@@ -64,7 +64,7 @@ export async function runContract(atmos, { declared }) {
   // What the SDK has.
   report.sdkVersion = atmos.SDK_VERSION;
   report.api = members(atmos).filter(name => name !== 'fake');
-  report.members = Object.fromEntries(['audio', 'wallpaper', 'location', 'state', 'events', 'lifecycle', 'notifications', 'appearance', 'contextMenu', 'clipboard', 'panel', 'commands', 'nowPlaying']
+  report.members = Object.fromEntries(['audio', 'wallpaper', 'location', 'state', 'events', 'lifecycle', 'notifications', 'appearance', 'contextMenu', 'clipboard', 'panel', 'commands', 'nowPlaying', 'shortcuts', 'files', 'midi']
     .map(name => [name, members(atmos[name])]));
   report.extension = members(atmos.extension);
   report.surface = members(atmos.surface).filter(name => typeof atmos.surface[name] !== 'function');
@@ -149,6 +149,29 @@ export async function runContract(atmos, { declared }) {
     report.nowPlaying.badKey = await outcome(() => atmos.nowPlaying.set({ title: 'x', playing: false }, 'no spaces'));
     report.nowPlaying.clear = await outcome(() => atmos.nowPlaying.clear());
   }
+
+  // Shortcuts (1.8): read only, copies, nothing asked. What they are is
+  // Atmos's own table (the fake has none unless given some).
+  report.shortcuts = await outcome(() => {
+    const listed = atmos.shortcuts.list();
+    listed.push({ group: 'mine' });
+    // (The report keeps shapes only: a wrong answer here throws, so it shows.)
+    if (atmos.shortcuts.list().some(section => section?.group === 'mine')) throw new Error('not a copy');
+    if (atmos.shortcuts.list('no-such-group').length !== 0) throw new Error('a group nobody has');
+    return atmos.shortcuts.list('no-such-group');
+  });
+  report.shortcutsBadGroup = await outcome(() => atmos.shortcuts.list(42));
+  // SDK 1.9: neither run declares "opens": onOpen still gives stop() (Atmos refuses it, and the SDK logs that).
+  report.filesOnOpen = await outcome(() => { const stop = atmos.files.onOpen(() => true); const kind = typeof stop; stop(); return kind; });
+  report.filesOnOpenBad = await outcome(() => atmos.files.onOpen('not a function'));
+  // SDK 1.10: a save dialog only just after a click or key in the frame (none here), whatever is declared.
+  report.filesSaveNoClick = await outcome(() => atmos.files.save({ name: 'contract.txt', type: 'text/plain', data: 'contract' }));
+  report.filesSaveBad = await outcome(() => atmos.files.save({ name: 42 }));
+  // SDK 1.11: the clipboard only just after a click or key in the frame, or a choice in its menu (none here).
+  report.clipboardNoClick = await outcome(() => atmos.clipboard.writeText('contract'));
+  // SDK 1.10: MIDI devices, for an extension declaring "midi" (none plugged in here); a frame has no Web MIDI of its own.
+  report.midiInputs = await outcome(() => atmos.midi.inputs());
+  report.midiOnMessage = await outcome(() => { const stop = atmos.midi.onMessage(() => {}); const kind = typeof stop; stop(); return kind; });
 
   // Notifications: whether one was shown depends on the system, not the SDK.
   report.notifications = await outcome(() => atmos.notifications.show({ title: 'Contract', silent: true }));

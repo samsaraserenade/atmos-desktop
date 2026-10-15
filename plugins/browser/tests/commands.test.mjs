@@ -43,15 +43,31 @@ const TABS = { session: { tabs: [
 ], selected: 'b1' } };
 
 test('the commands are declared for Atmos\'s bar, with the Atmos that has it, and all handled', async () => {
-  assert.equal(manifest.engines.atmos, '>=0.21.0', 'atmos.commands is SDK 1.3 (Atmos 0.20.0); atmos.nowPlaying and web.media 1.4 (0.21.0)');
-  assert.deepEqual(manifest.contributes.commands.map(command => command.name), ['new-tab', 'tab', 'close-tab']);
+  assert.equal(manifest.engines.atmos, '>=1.0.0', 'atmos.commands is SDK 1.3 (Atmos 0.20.0); atmos.nowPlaying and web.media 1.4 (0.21.0); and made for Atmos 1.0, the desktop, so Atmos 0.24 on Windows keeps the version it has');
+  assert.deepEqual(manifest.contributes.commands.map(command => command.name), ['new-tab', 'tab', 'close-tab', 'browser-settings']);
   for (const command of manifest.contributes.commands) {
     assert.match(command.name, /^[a-z][a-z0-9-]{0,29}$/);
     assert.ok(command.about.length <= 120);
-    assert.equal(command.suggests, true, `rev/${command.name} lists what it would do`);
+    // Those that take something list what they would do; rev/browser-settings takes nothing.
+    assert.equal(command.suggests === true, command.takesArgs === true, `rev/${command.name}`);
   }
   const { atmos } = await start();
-  assert.deepEqual(atmos.fake.commandsHandled.sort(), ['close-tab', 'new-tab', 'tab']);
+  assert.deepEqual(atmos.fake.commandsHandled.sort(), ['browser-settings', 'close-tab', 'new-tab', 'tab']);
+});
+
+test('rev/browser-settings: a new tab (the one showing, if it is one) with its settings opened, and the panel shows', async () => {
+  const { engine, atmos, run } = await start(TABS);
+  const heard = [];
+  engine.subscribe(change => { if (change.type === 'command') heard.push(change.command); });
+  const before = engine.tabs().length;
+  assert.deepEqual(await run('browser-settings'), { done: 'Showing Atmos Browser’s settings.' });
+  assert.equal(engine.tabs().length, before + 1, 'a page was showing: a new tab for them');
+  assert.equal(engine.selected().kind, 'new');
+  assert.deepEqual(heard, ['browser-settings'], 'the panel is told to open them');
+  await run('browser-settings');
+  assert.equal(engine.tabs().length, before + 1, 'a new tab already showing is used');
+  assert.equal(heard.length, 2);
+  assert.ok(atmos.fake.panelShown >= 2, 'each time the browser shows');
 });
 
 test('rev/new-tab: an empty tab, an address, a search, or a row\'s address; private with its option; the panel shows', async () => {

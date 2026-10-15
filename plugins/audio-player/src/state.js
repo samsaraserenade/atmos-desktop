@@ -97,6 +97,10 @@ function serialize(key) {
 
 const listeners = new Set();
 let loaded = null;
+// What views draw from: every setting but the play position (the engine's
+// own, which views take from the player, never from here).
+const UNSHOWN = new Set(['trackPos']);
+const shown = () => JSON.stringify(Object.keys(defaults).filter(key => !UNSHOWN.has(key)).map(key => audioState[key]));
 
 /**
  * Load the saved settings once and follow changes from other frames. Keys in
@@ -109,8 +113,13 @@ export function loadState({ keep = [] } = {}) {
     atmos.state.onChange(saved => {
       // This frame's own keys, and changes it hasn't saved yet, stay as they are.
       const own = Object.fromEntries([...keep, ...pending].map(key => [key, audioState[key]]));
+      const before = shown();
       applySaved(audioState, saved);
       Object.assign(audioState, own);
+      // The engine saves the play position every few seconds while playing:
+      // a change that leaves everything a view shows as it was (that one,
+      // say) wakes none of them.
+      if (shown() === before) return;
       for (const fn of [...listeners]) {
         try { fn(); } catch (error) { console.error('[audio-player] state listener failed:', error); }
       }

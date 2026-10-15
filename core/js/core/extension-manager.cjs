@@ -48,8 +48,9 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { readPackage, isSafeName, PACKAGE_EXTENSION } = require('./extension-package.cjs');
+const { readPackageInWorker, isSafeName, OBJECT_NAMES, PACKAGE_EXTENSION } = require('./extension-package.cjs');
 const { verifyExtension, verifyAuthorSignature, checkIndexSignature } = require('./extension-signing.cjs');
 const { communityProblem } = require('./extension-trust.cjs');
 const { createHasher, sha256, IGNORED_NAMES } = require('./extension-integrity.cjs');
@@ -62,6 +63,8 @@ const KIND_FOLDER = { plugin: 'plugins', service: 'services' };
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 const MAX_INDEX_BYTES = 4 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 1024 * 1024 * 1024;
+// A package added from a file (installFromFile): read whole, so less.
+const MAX_FILE_BYTES = 256 * 1024 * 1024;
 
 /** Move a folder, copying when a rename can't (another volume). */
 // Moves are renames: whole or not at all, so a retry finds either folder
@@ -255,8 +258,16 @@ function createExtensionManager({
       if (!/^https:\/\//i.test(value)) throw new Error('Sources on the web must use https://');
       return value;
     }
-    if (!path.isAbsolute(value)) throw new Error('Enter the full path of a folder');
-    return path.resolve(value);
+    // "~/folder" is read as a terminal would: in your home folder.
+    const expanded = value === '~' || value.startsWith('~/') ? path.join(os.homedir(), value.slice(1)) : value;
+    if (!path.isAbsolute(expanded)) throw new Error('Enter the full path of a folder, from / (or ~/)');
+    const folder = path.resolve(expanded);
+    // An extension's own folder holds no packages: it's run with Develop from
+    // a folder, which is what was meant (13 October: it was tried here).
+    if (fs.existsSync(path.join(folder, 'extension.json'))) {
+      throw new Error('That folder is an extension, not a source of them: to run it, use Develop from a folder…');
+    }
+    return folder;
   }
 
   /**
@@ -356,11 +367,14 @@ function createExtensionManager({
    * Refuse an index older than the newest one already seen from the same
    * source (its signed "generated" time), and remember a newer one. Someone
    * who controls where a source points can then serve an old, genuinely
-   * signed index to hide updates only until Atmos has seen a newer one.
+   * signed index to hide updates only until Atmos has seen a newer one. One
+   * that doesn't say when it was made is refused too: every packer writes
+   * the time (pack-extensions.cjs buildIndex), and without one any index,
+   * however old, would pass.
    */
   function checkFreshness(location, generated) {
     const time = typeof generated === 'string' ? Date.parse(generated) : NaN;
-    if (!Number.isFinite(time)) return;
+    if (!Number.isFinite(time)) throw new Error('This source\u2019s index doesn\u2019t say when it was made, so it was not used');
     const seen = readJson(files.seen, null)?.sources || {};
     const newest = Date.parse(seen[location] || '');
     if (Number.isFinite(newest) && time < newest) {
@@ -448,7 +462,7 @@ function createExtensionManager({
       let why = null;
       if (official.has(item.id) || builtIn('plugin', item.id) || builtIn('service', item.id)) why = 'an official extension has this id';
       else if ([...present.values()].some(entry => entry.id === item.id && entry.kind !== item.kind)) why = `another installed extension has this id`;
-      else if (bindings[key] && bindings[key].source !== item.source) why = `already installed from ${bindings[key].repo || 'another source'}`;
+      else if (bindings[key] && bindings[key].source !== item.source) why = `already installed from ${bindings[key].repo || (bindings[key].source === 'file' ? 'a file' : 'another source')}`;
       else if (owner.has(key) && owner.get(key) !== item.source) why = 'another repository you added has this id';
       if (why) {
         if (!refused.has(item.source)) refused.set(item.source, []);
@@ -646,7 +660,12 @@ function createExtensionManager({
     // Never more than the signed index says the package is.
     const buffer = await readFrom(item.source, item.file, item.size);
     if (buffer.length !== item.size || sha256(buffer) !== item.sha256) throw new Error(`${item.file} doesn't match the source's index`);
-    const entries = readPackage(buffer);
+    // Inflated on a thread of its own (up to 2 GB): the main process goes on meanwhile.
+    return unpack(item, await readPackageInWorker(buffer));
+  }
+
+  /** A package's files written to staging, checked as its source requires (official, or community). */
+  function unpack(item, entries) {
     const target = path.join(dirs.staging, `${item.kind}-${item.id}-${item.version}`);
     const temp = `${target}.tmp-${process.pid}`;
     fs.rmSync(temp, { recursive: true, force: true });
@@ -687,8 +706,9 @@ function createExtensionManager({
     if (manifest.id !== undefined && manifest.id !== item.id) throw new Error(`${item.file} is ${manifest.id}, not ${item.id}`);
     if (manifest.publisher === 'atmos') throw new Error(`${item.file} says its publisher is Atmos; only official extensions are`);
     // Files neither a signature nor an approval would cover (they're left
-    // out of both), or that Atmos never serves: a package has none.
-    const hidden = listAll(dir).find(rel => rel.split('/').some(part => part.startsWith('.') || IGNORED_NAMES.has(part)));
+    // out of both), or that Atmos never serves, or called after what every
+    // object has ("__proto__"): a package has none.
+    const hidden = listAll(dir).find(rel => rel.split('/').some(part => part.startsWith('.') || IGNORED_NAMES.has(part)) || OBJECT_NAMES.has(rel.split('/').at(-1)));
     if (hidden) throw new Error(`${item.file} contains ${hidden}, which a community package can't have`);
     const problem = communityProblem({ manifest, dir });
     if (problem) throw new Error(`${item.displayName || item.id} can't be installed: ${problem}`);
@@ -713,6 +733,61 @@ function createExtensionManager({
       else out.push(path.relative(base, full).split(path.sep).join('/'));
     }
     return out;
+  }
+
+  /**
+   * A community package from a file you chose (Settings → Extensions → Add
+   * from file), installed at the next start, as every install is. Checked
+   * as a repository's package is (checkCommunityPackage: nothing that could
+   * never be approved, the author's signature, no official key) and its id
+   * as theirs are: never an official one, nor one installed from a
+   * repository (remove that first). Its id, kind and version come from the
+   * index.json beside it (pack.cjs writes both) when that lists this very
+   * file, else from extension.json and the file's name (<id>-<version>.atmos).
+   * It has no source, so it never updates itself; another file of it can
+   * replace it. Returns { changes, status }.
+   */
+  async function installFromFile(filePath) {
+    const file = path.basename(String(filePath || ''));
+    if (!file.endsWith(PACKAGE_EXTENSION)) throw new Error(`Choose a ${PACKAGE_EXTENSION} file (npm run pack makes one)`);
+    let stat;
+    try { stat = fs.statSync(filePath); } catch { throw new Error(`${file} can't be read`); }
+    if (!stat.isFile()) throw new Error(`${file} isn't a file`);
+    if (stat.size > MAX_FILE_BYTES) throw new Error(`${file} is bigger than an extension can be (${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB)`);
+    const buffer = fs.readFileSync(filePath);
+    let entries;
+    try { entries = await readPackageInWorker(buffer); } catch (error) { throw new Error(`${file} isn't an Atmos package (${error.message})`); }
+    const manifestFile = entries.find(entry => entry.name === 'extension.json');
+    let manifest = null;
+    try { manifest = manifestFile ? JSON.parse(manifestFile.data.toString('utf8')) : null; } catch { manifest = null; }
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`${file} has no extension.json that can be read`);
+    if (!isValidVersion(manifest.version)) throw new Error(`${file}'s extension.json has no version`);
+    const hash = sha256(buffer);
+    const listed = (readJson(path.join(path.dirname(filePath), 'index.json'), null)?.packages || [])
+      .find(item => item?.file === file && item.sha256 === hash && item.version === manifest.version) || null;
+    const kind = listed ? listed.kind : 'plugin';
+    const named = file.slice(0, -PACKAGE_EXTENSION.length);
+    const id = listed?.id || (typeof manifest.id === 'string' ? manifest.id
+      : named.endsWith(`-${manifest.version}`) ? named.slice(0, -(manifest.version.length + 1)) : named);
+    if (!KIND_FOLDER[kind]) throw new Error(`${file}'s index.json gives a kind Atmos doesn't have`);
+    if (!VALID_ID.test(id)) throw new Error(`${file} doesn't say which extension it is: name it <id>-<version>${PACKAGE_EXTENSION} (npm run pack does)`);
+    // Its id is its own, as a repository's must be (withoutTakenIds).
+    const present = installedByRef();
+    const official = new Set(knownOfficialIds());
+    for (const entry of present.values()) if (entry.tier !== 'third-party') official.add(entry.id);
+    if (official.has(id) || builtIn('plugin', id) || builtIn('service', id)) throw new Error(`An official extension has the id ${id}`);
+    if ([...present.values()].some(entry => entry.id === id && entry.kind !== kind)) throw new Error(`Another installed extension has the id ${id}`);
+    const bound = communityBindings()[ref(kind, id)];
+    if (bound && bound.source !== 'file') throw new Error(`${manifest.displayName || id} is installed from ${bound.repo ? `github.com/${bound.repo}` : 'a source'}: remove it first to add it from a file`);
+    const item = { kind, id, version: manifest.version, file, displayName: typeof manifest.displayName === 'string' ? manifest.displayName : null, source: 'file', repo: null, community: true };
+    const { dir, community } = unpack(item, entries);
+    const changes = pendingChanges().filter(change => !(change.kind === kind && change.id === id));
+    changes.push({
+      action: 'install', kind, id, version: item.version, reason: 'file', displayName: item.displayName,
+      staged: path.relative(userData, dir), requestedAt: new Date().toISOString(), community: { ...community, file },
+    });
+    writePending(changes);
+    return { changes: [{ kind, id, version: item.version, reason: 'file', community: { ...community, file } }], status: status() };
   }
 
   /**
@@ -948,6 +1023,7 @@ function createExtensionManager({
           if (community) {
             bindings[ref(kind, id)] = {
               source: community.source, repo: community.repo || null, keyId: community.keyId || null,
+              ...(community.source === 'file' && typeof community.file === 'string' ? { file: community.file } : {}),
               lastKey: typeof community.lastKey === 'string' ? community.lastKey : null,
               version: change.version, keyChanged: community.keyChanged === true, installedAt: new Date().toISOString(),
             };
@@ -1201,7 +1277,7 @@ function createExtensionManager({
   }
 
   return {
-    sources, addSource, removeSource, checkForUpdates, status, plan, install, remove, cancel, communityOrigin, installBuiltInRecommendations,
+    sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, remove, cancel, communityOrigin, installBuiltInRecommendations,
     applyPending, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
     setupDone, setupPending, beginSetup, finishSetup, seedPackages, installFromSeed,
     previousRoot: kind => path.join(dirs.previous, kind),

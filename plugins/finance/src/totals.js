@@ -95,6 +95,11 @@ export function convertFromGbp(gbpAmount) {
   return _convertFromGbp(gbpAmount, getOutputCurrency());
 }
 
+/** GBP → US dollars, whatever is shown (the terminal's summary, src/portfolio-summary.js). */
+export function convertGbpToUsd(gbpAmount) {
+  return _convertFromGbp(gbpAmount, 'USD');
+}
+
 // Fired whenever the output currency changes, so consumers holding onto
 // already-converted values (e.g. a plotted chart) can re-express them
 // without re-fetching. Returns an unsubscribe function.
@@ -348,7 +353,7 @@ const _known = value => value == null || value === '' || !Number.isFinite(Number
 
 // Leveraged positions (currently: Hyperliquid perps -- see the backend's
 // connectors/hyperliquid) carry a bunch of their own extra numbers -- funding
-// rate, leverage, entry/mark/liquidation price, margin, 24h fees -- that a
+// rate, leverage, entry/mark/liquidation price, margin, fees -- that a
 // generic "symbol + $ value" composition asset (above) has no room for and
 // has no business knowing about. This walks the raw per-connector holdings
 // directly (same source getPortfolioComposition reduces from) and returns
@@ -402,8 +407,8 @@ export function getFuturesPositions() {
         marginUsed: amount(meta.marginUsed),
         unrealizedPnl: amount(meta.unrealizedPnl),
         fundingRate: _known(meta.fundingRate),
-        funding24h: amount(meta.funding24h),
-        fees24h: amount(meta.fees24h),
+        fundingTotal: amount(meta.fundingTotal),
+        feesTotal: amount(meta.feesTotal),
       });
     }
   }

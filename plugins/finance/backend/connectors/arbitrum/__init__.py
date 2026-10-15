@@ -39,7 +39,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
         raise CollectorError("addresses not configured")
     eth_price = prices.asset_price("ETH", "ethereum")
     holdings: list[dict[str, Any]] = []
-    errors = 0
+    failed: list[str] = []
     for address in watched:
         try:
             holdings.append(holding(
@@ -47,7 +47,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                 meta={"walletAddress": address}, holding_id=f"{address}:native:ETH",
             ))
         except (CollectorError, ValueError, TypeError):
-            errors += 1
+            failed.append("ETH balances")
         for symbol, (contract, decimals) in TOKEN_CONTRACTS.items():
             target = "USDC" if symbol == "USDC.e" else symbol
             try:
@@ -57,5 +57,5 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                     holding_id=f"{address}:token:{contract.lower()}",
                 ))
             except (CollectorError, ValueError, TypeError):
-                errors += 1
-    return collected(holdings, errors, watched)
+                failed.append("token balances")
+    return collected(holdings, failed, watched)

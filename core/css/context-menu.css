@@ -1,0 +1,55 @@
+/* Core's menus (context-menu.js), in Atmos's page and a panel's window
+   (panel.html): moved out of index.html so both use them. */
+.ctx-menu-surface { position:fixed; z-index:1150; min-width:250px; max-width:260px; background:rgba(var(--surface-rgb),var(--shell-opacity, .88)); border:1px solid rgba(var(--ink-rgb),.1); border-radius:10px; padding:5px; backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); box-shadow:0 8px 32px rgba(0,0,0,.7), 0 1px 0 rgba(var(--ink-rgb),.05) inset; opacity:0; pointer-events:none; user-select:none; transform:scale(0.96); transform-origin:top left; transition:opacity .12s ease, transform .12s ease; }
+.ctx-menu-surface.visible { opacity:1; pointer-events:all; transform:scale(1); }
+.ctx-lbl { padding:8px 12px 4px; font-size:.6rem; letter-spacing:.15em; text-transform:uppercase; color:rgba(var(--ink-rgb),.3); font-weight:600; }
+.ctx-sep { height:1px; background:rgba(var(--ink-rgb),.08); margin:4px 0; }
+.ctx-item { position:relative; display:flex; align-items:center; gap:10px; padding:7px 12px; border-radius:6px; font-size:.78rem; color:rgba(var(--ink-rgb),.85); cursor:pointer; transition:background .08s; letter-spacing:.02em; }
+.ctx-item:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
+.ctx-ico { width:16px; height:16px; opacity:.6; flex-shrink:0; }
+.ctx-lbl2 { flex:1; }
+/* Destructive rows ({ tone: 'danger' }) and press-and-hold rows ({ hold: true }):
+   holding fills a bar across the row; letting go early empties it. */
+.ctx-item-danger, .ctx-item-danger:hover { color:var(--color-negative, #f87171); }
+.ctx-item-hold { user-select:none; overflow:hidden; }
+.ctx-item-hold::after { content:''; position:absolute; inset:0 auto 0 0; width:0; border-radius:inherit; background:rgba(var(--ink-rgb),.14); pointer-events:none; transition:width .12s ease; }
+.ctx-item-danger.ctx-item-hold::after { background:color-mix(in srgb, var(--color-negative, #f87171) 26%, transparent); }
+.ctx-item-hold.ctx-holding::after { width:100%; transition:width var(--ctx-hold-ms, 900ms) linear; }
+.ctx-hold-hint { font-size:.62rem; letter-spacing:.08em; text-transform:uppercase; opacity:.55; }
+/* Non-interactive info row inside a menu (an "Artist · 4 tracks" line, a
+   track title header, ...) — generalized from audio-player's own
+   .alb-ctx-meta, which every migrated menu now uses instead of redefining. */
+.ctx-item-meta { opacity:.5; cursor:default; }
+/* A row of small buttons (a quick-reaction row, say): type 'buttons'. */
+.ctx-buttons { display:flex; flex-wrap:wrap; gap:2px; padding:2px 4px; }
+.ctx-button { display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; padding:0 4px; border:none; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.6); font:inherit; font-size:16px; line-height:1; cursor:pointer; }
+.ctx-button:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
+.ctx-button svg { width:16px; height:16px; }
+.ctx-item-meta:hover { background:transparent; color:rgba(var(--ink-rgb),.5); }
+.ctx-control-row { cursor:default; }
+.ctx-control-row input, .ctx-control-row select { font:inherit; color:inherit; }
+.ctx-control-toggle { appearance:none; -webkit-appearance:none; position:relative; width:30px; height:16px; margin:0; flex:0 0 auto; border:1px solid rgba(var(--ink-rgb),.16); border-radius:999px; background:var(--color-neutral, #9ca3af); cursor:pointer; transition:background .16s ease,border-color .16s ease; }
+.ctx-control-toggle::after { content:''; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:rgb(var(--ink-rgb)); opacity:.72; transition:transform .16s ease,opacity .16s ease; }
+.ctx-control-toggle:checked { background:var(--color-positive, #34d399); border-color:var(--color-positive, #34d399); }
+.ctx-control-toggle:checked::after { transform:translateX(14px); opacity:1; }
+.ctx-control-toggle:focus-visible { outline:2px solid var(--color-positive, #34d399); outline-offset:2px; }
+.ctx-control-row input[type="range"] { appearance:none; -webkit-appearance:none; width:92px; min-width:72px; height:14px; margin:0; padding:0; background:transparent; cursor:pointer; accent-color:var(--color-positive, #34d399); }
+.ctx-control-row input[type="range"]::-webkit-slider-runnable-track { height:3px; border-radius:999px; background:rgba(var(--ink-rgb),.18); }
+.ctx-control-row input[type="range"]::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:12px; height:12px; margin-top:-4.5px; border:0; border-radius:50%; background:var(--color-positive, #34d399); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.75); }
+.ctx-control-row input[type="range"]::-moz-range-track { height:3px; border-radius:999px; background:rgba(var(--ink-rgb),.18); }
+.ctx-control-row input[type="range"]::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--color-positive, #34d399); }
+.ctx-control-value { min-width:40px; text-align:right; font-size:.68rem; color:rgba(var(--ink-rgb),.55); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ctx-control-number { display:flex; align-items:center; justify-content:flex-end; gap:4px; color:rgba(var(--ink-rgb),.5); font-size:.68rem; }
+.ctx-control-number input { width:58px; box-sizing:border-box; padding:3px 5px; border:1px solid rgba(var(--ink-rgb),.16); border-radius:4px; background:rgba(var(--ink-rgb),.06); text-align:right; font-variant-numeric:tabular-nums; }
+.ctx-control-number input:focus { outline:1px solid var(--color-positive, #34d399); border-color:var(--color-positive, #34d399); }
+.ctx-control-text { display:flex; flex:1; min-width:0; justify-content:flex-end; }
+.ctx-control-text input { width:100%; max-width:160px; min-width:0; box-sizing:border-box; padding:3px 6px; border:1px solid rgba(var(--ink-rgb),.16); border-radius:4px; background:rgba(var(--ink-rgb),.06); color:inherit; font:inherit; }
+.ctx-control-text input:focus { outline:1px solid var(--color-positive, #34d399); border-color:var(--color-positive, #34d399); }
+.ctx-control-colors { display:flex; align-items:center; justify-content:flex-end; gap:5px; }
+.ctx-control-colors input[type="color"] { appearance:none; -webkit-appearance:none; width:25px; height:18px; padding:0; border:1px solid rgba(var(--ink-rgb),.18); border-radius:4px; background:transparent; cursor:pointer; overflow:hidden; }
+.ctx-control-colors input[type="color"]::-webkit-color-swatch-wrapper { padding:0; }
+.ctx-control-colors input[type="color"]::-webkit-color-swatch { border:0; }
+.ctx-control-colors input[type="color"]::-moz-color-swatch { border:0; }
+
+.ctx-panel { overflow:hidden; max-height:0; opacity:0; transition:max-height .35s cubic-bezier(0.22,1,0.36,1), opacity .2s ease; }
+.ctx-panel.open { max-height:800px; opacity:1; }

@@ -1,10 +1,10 @@
 {
   "apiVersion": 4,
   "engines": {
-    "atmos": ">=0.21.0"
+    "atmos": ">=1.0.0"
   },
   "tier": "first-party",
-  "version": "1.2.2",
+  "version": "1.5.6",
   "publisher": "atmos",
   "runtime": "frame",
   "isolation": "origin",
@@ -31,10 +31,6 @@
         "order": 51
       }
     ],
-    "settings": {
-      "label": "Atmos Browser",
-      "icon": "icon.svg"
-    },
     "boot": {
       "entry": "boot.js"
     },
@@ -59,6 +55,10 @@
         "about": "Close the current tab, or one by name",
         "takesArgs": true,
         "suggests": true
+      },
+      {
+        "name": "browser-settings",
+        "about": "Atmos Browser’s settings, on a new tab"
       }
     ]
   },

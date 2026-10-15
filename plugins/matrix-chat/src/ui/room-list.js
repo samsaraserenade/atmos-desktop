@@ -63,8 +63,11 @@ function labelForRoom(room) {
   return room.name || room.roomId;
 }
 
+// Anything, not only a string (as html-sanitizer.js's): a room's latest
+// message or a member's avatar can be any JSON a member or a homeserver
+// sends, and one that threw here stopped the whole list repainting.
 function escapeHtml(str) {
-  return str
+  return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -195,7 +198,8 @@ function lastMessage(room) {
   for (let i = events.length - 1; i >= 0; i--) {
     const ev = events[i];
     if (ev.getType() === 'm.room.message') {
-      return { body: ev.getContent().body || '', ts: ev.getTs() };
+      const body = ev.getContent()?.body;
+      return { body: typeof body === 'string' ? body : '', ts: ev.getTs() };
     }
   }
   return { body: '', ts: null };
@@ -313,6 +317,19 @@ function loadSpaceChildren(spaceId) {
     });
 }
 
+// A row that can't be drawn (something a member or a homeserver sent that
+// isn't what the spec says) is shown plainly instead, so the rest of the
+// list still paints. `key` is the attribute the row is known by: a room's
+// keeps data-room-id, so it still opens.
+function rowOrPlaceholder(render, key, value) {
+  try {
+    return render();
+  } catch (error) {
+    console.warn('[matrix-chat] a row in the room list couldn\'t be shown:', error);
+    return `<div class="mx-room-row mx-room-row-unshown" ${key}="${escapeHtml(value)}"><div class="mx-room-main"><div class="mx-room-preview">This room couldn't be shown</div></div></div>`;
+  }
+}
+
 // Invites to rooms and spaces (DM requests are in Direct Messages).
 // roomId -> 'accept' | 'decline' while answering, or an error message.
 const inviteStates = new Map();
@@ -323,7 +340,7 @@ function invitesHtml() {
   return `
     <div class="mx-channel-rows mx-invite-rows">
       <div class="mx-request-heading mx-eyebrow">Invites <span>${invites.length}</span></div>
-      ${invites.map(invite => {
+      ${invites.map(invite => rowOrPlaceholder(() => {
         const state = inviteStates.get(invite.roomId);
         const busy = state === 'accept' || state === 'decline';
         const initial = (String(invite.name).replace(/^[#!]/, '').trim()[0] || '#').toUpperCase();
@@ -340,7 +357,7 @@ function invitesHtml() {
               ${state && !busy ? `<div class="mx-request-error" role="alert">${escapeHtml(state)}</div>` : ''}
             </div>
           </div>`;
-      }).join('')}
+      }, 'data-id', `invite:${invite?.roomId}`)).join('')}
     </div>`;
 }
 
@@ -376,7 +393,7 @@ function unjoinedRowsHtml(group) {
   const joined = new Set(getRooms().filter(room => room.getMyMembership?.() === 'join').map(room => room.roomId));
   const rows = state.rooms.filter(child => !joined.has(child.roomId));
   return `
-    ${rows.length ? `<div class="mx-space-more-heading mx-eyebrow">More in this space</div>${rows.map(child => unjoinedRowHtml(child, group.id)).join('')}` : ''}
+    ${rows.length ? `<div class="mx-space-more-heading mx-eyebrow">More in this space</div>${rows.map(child => rowOrPlaceholder(() => unjoinedRowHtml(child, group.id), 'data-id', `unjoined:${child?.roomId}`)).join('')}` : ''}
     ${state.loading && !state.rooms.length ? '<div class="mx-empty">Loading rooms…</div>' : ''}
     ${state.error ? `<div class="mx-empty">${escapeHtml(state.error)}</div>` : ''}`;
 }
@@ -458,12 +475,12 @@ function spacesPaneHtml(entries, activeRoomId) {
               <span class="mx-space-group-chevron" aria-hidden="true">›</span>
             </button>
             <div class="mx-space-group-rooms"${open ? '' : ' hidden'}>
-              ${requests.map(requestRowHtml).join('')}
-              ${group.channels.map(room => channelRowHtml(room, {
+              ${requests.map(room => rowOrPlaceholder(() => requestRowHtml(room), 'data-id', `request:${room.roomId}`)).join('')}
+              ${group.channels.map(room => rowOrPlaceholder(() => channelRowHtml(room, {
                 showAvatar: true,
                 isDM: isDirect,
                 isActive: room.roomId === activeRoomId,
-              })).join('')}
+              }), 'data-room-id', room.roomId)).join('')}
               ${more}
               ${!group.channels.length && !requests.length && !more.trim() ? `<div class="mx-empty">${isDirect ? 'No direct messages yet' : 'No rooms in this space'}</div>` : ''}
             </div>

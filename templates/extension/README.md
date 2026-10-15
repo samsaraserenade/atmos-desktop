@@ -6,7 +6,8 @@ shows the count and asks GitHub how many stars Atmos has. Change anything.
 
 ## Run it
 
-Quit Atmos, then start it with this folder as a developer extension:
+Start Atmos with this folder as a developer extension (with Atmos already
+open, the same command hands it over: say Load when Atmos asks):
 
 ```sh
 # Atmos installed on Windows
@@ -57,7 +58,8 @@ through `atmos.fetch()`, which also works for APIs that send no CORS
 headers. Add `"invokes": ["service:location"]` to read the user's location
 with `atmos.location` (and `"dependencies": { "location": "^1.0.0" }`, so
 the Location service comes with your extension), `"notifications"` under
-`browser` to show notifications, and so on. Atmos refuses anything undeclared, and people see
+`browser` to show notifications, `"webrtc"` there for `RTCPeerConnection`
+(its frames have none without it), and so on. Atmos refuses anything undeclared, and people see
 the list before they approve the extension.
 
 ## Publish it

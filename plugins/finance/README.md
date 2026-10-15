@@ -30,7 +30,7 @@ Finance runs in sandboxed frames, in an origin of its own (`"isolation": "origin
 ```text
 finance/
 ├── extension.json          # frames: panel, six widgets, engine; legacyStorage
-├── main.cjs                # Main process: VPS, cached network fetches
+├── main.cjs                # Main process: VPS, cached network fetches, the terminal's summary
 ├── frame-engine.js         # Background frame: reads the VPS, polls prices and rates, publishes; rev/ commands
 ├── frame-panel.js          # The Finance panel (portfolio and markets charts)
 ├── frame-widget-*.js       # Balance, Performance, Portfolio Connections, Spot, Allocation, Futures
@@ -88,7 +88,10 @@ Python service you run, or a hosted one) and read through Finance's main
 process. The Portfolio Connections widget pairs with a server: paste the
 pairing code the server prints (`atmos-finance:…`), or an address and token.
 Addresses must be `https://`, or `http://` only on Tailscale (100.64.0.0/10)
-or this computer. `main.cjs` checks the server (`/v1/info`, falling back to
+or this computer. Nothing is sent to a plain `http://` Tailscale address
+unless this computer has a Tailscale address itself (Tailscale is up):
+otherwise the token would go out over the ordinary network, so it's refused
+with "Tailscale isn’t connected". `main.cjs` checks the server (`/v1/info`, falling back to
 `/v1/portfolio` on older servers), then keeps the address and token in
 `finance/connection.bin` in Atmos's user-data folder, sealed with the
 system's secure storage (Electron `safeStorage`). The token never reaches a
@@ -162,7 +165,22 @@ not only how much: amounts and the charts' value labels are masked, the
 Spot and Futures widgets say they're hidden instead of listing positions,
 Allocation masks its coins (the exposure lens) and wallet addresses, Movers
 its coins, and neither the picker nor the command bar lists your coins.
-Market prices (the watchlist, the markets chart) stay.
+Market prices (the watchlist, the markets chart) stay. It also hides the
+balance from the terminal (below).
+
+**The terminal greeting** (Finance 1.1.5, Linux): `atmos-control portfolio`
+prints the total and its 24-hour change (`$12,346 (+1.2%)`) from
+`~/.config/atmos/finance/portfolio-summary.json`. The engine works it out
+with each publish, at most once a minute (`src/portfolio-summary.js`: the
+total in US dollars, the DAY tile's change, when the server last updated the
+figures), and `main.cjs` writes it (`summary:write`): only those three
+numbers, 0600 in a 0700 folder, a temporary file renamed over it, at most
+once in 10 s. It answers only Finance's own frames in a window of the Atmos
+page (Core lets nothing else through: Finance shares no handler, and checks
+it again). The file is removed in private mode, when the server is
+disconnected or another is paired, and when Atmos quits; removing Finance
+with its data removes the folder. It is plain text, readable by programs
+running as you, as Finance's history cache already is.
 
 The **Allocation** widget shows where the capital is: by dApp, protocol
 type, exchange, chain, wallet or stable/invested (chosen from the widget's

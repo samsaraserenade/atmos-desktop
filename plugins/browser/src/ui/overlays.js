@@ -40,6 +40,7 @@ export function createOverlays({ engine, root, pageEl, onLayout, focusPage }) {
   const externalGuard = createGuard();
   const noticeGuard = createGuard();
   const openGuards = new Map(); // download id -> the guard on its Open, armed as it finished
+  const openRefused = new Map(); // download id -> why Core didn't open it (a program named as a document, say)
   permission.addEventListener('pointermove', event => permissionGuard.pointer(event));
   external.addEventListener('pointermove', event => externalGuard.pointer(event));
   notice.addEventListener('pointermove', event => noticeGuard.pointer(event));
@@ -77,7 +78,7 @@ export function createOverlays({ engine, root, pageEl, onLayout, focusPage }) {
       h('div', { class: 'br-prompt-title' }, h('strong', { text: siteName(request.origin) }), ' wants to'),
       h('ul', { class: 'br-prompt-list' }, ...request.permissions.map(name => h('li', {}, icon(PERMISSION_ICONS[name] || 'globe'), PERMISSION_WORDS[name] || name))),
       tab.private ? h('div', { class: 'br-prompt-note', text: 'Your answer lasts until the last private tab closes.' })
-        : h('div', { class: 'br-prompt-note', text: 'Remembered for this site. Change it in Settings → Browser.' }),
+        : h('div', { class: 'br-prompt-note', text: 'Remembered for this site. Change it in Browser settings, on a new tab.' }),
       h('div', { class: 'br-prompt-buttons' }, block, allow));
     guardedClick(permissionGuard, block, () => { void engine.answerPermission(tab.id, request.requestId, false); });
     guardedClick(permissionGuard, allow, () => { void engine.answerPermission(tab.id, request.requestId, true); });
@@ -197,6 +198,9 @@ export function createOverlays({ engine, root, pageEl, onLayout, focusPage }) {
           const button = h('button', { class: `br-button small${primary ? ' primary' : ''}`, text: label });
           const run = () => {
             engine.downloadAction(item.id, name).catch(error => {
+              const why = String(error?.message || '').replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
+              // Open refused: why, in place of the button, as Files says it.
+              if (name === 'open' && why) { openRefused.set(item.id, why); renderDownloads(); return; }
               button.textContent = error.message.length > 40 ? 'Can’t' : error.message;
               button.disabled = true;
             });
@@ -211,9 +215,10 @@ export function createOverlays({ engine, root, pageEl, onLayout, focusPage }) {
           guard.arm();
           openGuards.set(item.id, guard);
         }
+        const openable = item.openable && !openRefused.has(item.id);
         if (item.state === 'completed') {
-          if (item.openable) action('Open', 'open', true);
-          action('Show in folder', 'show', !item.openable);
+          if (openable) action('Open', 'open', true);
+          action('Show in folder', 'show', !openable);
         }
         if (item.state === 'progressing') {
           action(item.paused ? 'Resume' : 'Pause', item.paused ? 'resume' : 'pause');
@@ -227,11 +232,12 @@ export function createOverlays({ engine, root, pageEl, onLayout, focusPage }) {
             h('div', { class: 'br-download-name', text: item.name, title: item.path || item.name }),
             h('div', { class: `br-download-status${item.state === 'interrupted' ? ' failed' : ''}`, text: `${statusOf(item)}${item.private ? ' · private tab' : ''}` }),
             item.state === 'progressing' ? h('div', { class: 'br-download-bar' }, h('div', { style: { width: `${Math.round(fraction * 100)}%` } })) : null,
-            item.state === 'completed' && !item.openable ? h('div', { class: 'br-prompt-note', style: { margin: '5px 0 0' }, text: 'Only documents, pictures, music, videos and archives open from here: use Show in folder.' }) : null,
+            item.state === 'completed' && !openable ? h('div', { class: 'br-prompt-note', style: { margin: '5px 0 0' }, text: openRefused.get(item.id) || 'Only documents, pictures, music, videos and archives open from here: use Show in folder.' }) : null,
             actions));
       }));
     }
     for (const id of [...openGuards.keys()]) if (!list.some(item => item.id === id)) openGuards.delete(id);
+    for (const id of [...openRefused.keys()]) if (!list.some(item => item.id === id)) openRefused.delete(id);
     placeDownloads();
   }
   function placeDownloads() {

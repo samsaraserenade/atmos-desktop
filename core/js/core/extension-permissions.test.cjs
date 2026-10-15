@@ -70,3 +70,19 @@ test('"web" is true or false, described, and an update that adds it says so', ()
   assert.deepEqual(permissionsAdded({ web: true }, { web: false }), { web: true });
   assert.equal(permissionsAdded({ web: true }, { web: true }), null);
 });
+
+test('"midi" is Web MIDI, declared and described; system-exclusive messages can\'t be declared', () => {
+  assert.deepEqual(normalizePermissions({ browser: ['midi'] }).browser, ['midi']);
+  assert.ok(describePermissions(normalizePermissions({ browser: ['midi'] })).some(line => /what your MIDI keyboards and controllers play/.test(line)));
+  assert.throws(() => normalizePermissions({ browser: ['midiSysex'] }), /unknown browser permission midiSysex/);
+});
+
+test('"webrtc" is declared and shown at approval; an update that adds it asks again (V6)', () => {
+  assert.deepEqual(normalizePermissions({ browser: ['webrtc'] }).browser, ['webrtc']);
+  assert.deepEqual(describePermissions({ browser: ['webrtc'] }), ['Connect directly to other computers (WebRTC), beyond the sites it lists']);
+  // Not declared: nothing about it, as for any permission it doesn't have.
+  assert.deepEqual(describePermissions({}), ['No special permissions']);
+  assert.deepEqual(permissionsAdded({ browser: ['webrtc'] }, { browser: [] }), { browser: ['webrtc'] });
+  assert.equal(permissionsAdded({ browser: ['webrtc'] }, { browser: ['webrtc'] }), null);
+  assert.throws(() => normalizePermissions({ browser: ['rtc'] }), /unknown browser permission rtc/);
+});

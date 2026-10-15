@@ -1,11 +1,11 @@
 /**
- * electron/services/media-metadata/cover-art.js
+ * services/media-metadata/cover-art.cjs
  * ─────────────────────────────────────────────────────────────────────────────
- * Cover Art Writer — the capability, not the IPC plumbing (see index.js for
+ * Cover Art Writer — the capability, not the IPC plumbing (see main.cjs for
  * that). Supports writing embedded cover art to:
  *
- *   • MP3 / MP2 / MP1 — ID3v2 APIC frame (v2.3, v2.4; PIC in v2.2) [formats/id3.js]
- *   • FLAC            — METADATA_BLOCK_PICTURE             [formats/flac.js]
+ *   • MP3 / MP2 / MP1 — ID3v2 APIC frame (v2.3, v2.4; PIC in v2.2) [formats/id3.cjs]
+ *   • FLAC            — METADATA_BLOCK_PICTURE             [formats/flac.cjs]
  *   • Everything else — sidecar cover.jpg / cover.png alongside the audio file
  *
  * All three paths leave the audio data itself completely untouched. This

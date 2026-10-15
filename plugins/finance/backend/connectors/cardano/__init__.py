@@ -23,7 +23,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
     if not watched:
         raise CollectorError("addresses not configured")
     price = prices.asset_price("ADA", "cardano")
-    holdings, errors = [], 0
+    holdings, failed = [], []
     for address in watched:
         try:
             stake = address.startswith(("stake1", "stake_test1"))
@@ -45,5 +45,5 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                 holding_id=f"{address}:{'stake' if stake else 'native'}:ADA",
             ))
         except (CollectorError, ValueError, TypeError):
-            errors += 1
-    return collected(holdings, errors, watched)
+            failed.append("Koios")
+    return collected(holdings, failed, watched)

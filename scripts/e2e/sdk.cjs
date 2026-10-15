@@ -124,7 +124,19 @@ async function until(check, { timeout = 15000, every = 100 } = {}) {
       return `no result: ${document.getElementById('loc-status').textContent} (${why})`;
     }
     found.click();
-    return (await until(() => (document.getElementById('loc-current').textContent === 'London' ? 'London' : null), 2000)) ?? `shows ${document.getElementById('loc-current').textContent}`;
+    const shown = (await until(() => (document.getElementById('loc-current').textContent === 'London' ? 'London' : null), 2000)) ?? `shows ${document.getElementById('loc-current').textContent}`;
+    if (shown !== 'London') return shown;
+    // Set: only Clear (1.0.2), the place only in the row's tooltip, never drawn; cleared: Detect and Search again (set again after).
+    const visible = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; };
+    const set = { clear: visible('loc-clear'), detect: visible('loc-detect'), search: visible('loc-search-row'), label: visible('loc-current'), title: document.getElementById('loc-current').closest('.atmos-row').title };
+    if (!set.clear || set.detect || set.search || set.label || set.title !== 'Your location: London') return `set: ${JSON.stringify(set)}`;
+    document.getElementById('loc-clear').click();
+    const cleared = await until(() => (visible('loc-detect') && visible('loc-search-row') && !visible('loc-clear') ? 'cleared' : null), 2000);
+    if (!cleared) return `cleared: detect ${visible('loc-detect')}, search ${visible('loc-search-row')}, clear ${visible('loc-clear')}`;
+    document.getElementById('loc-query').value = 'London';
+    document.getElementById('loc-search').requestSubmit();
+    (await until(() => document.querySelector('.loc-result')))?.click();
+    return (await until(() => (document.getElementById('loc-current').textContent === 'London' && !visible('loc-detect') ? 'London' : null), 2000)) ?? 'not set again';
   }) ?? 'not shown';
   await page.screenshot({ path: path.join(out, '15-location-page.png') });
   await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());

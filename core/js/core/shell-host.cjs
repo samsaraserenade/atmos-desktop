@@ -1,0 +1,634 @@
+'use strict';
+/**
+ * The shell's windows in the Atmos session on Hyprland: the taskbar, the
+ * command bar (and, next, Alt+Tab) as windows of their own, pinned over every
+ * other, and Atmos's desktop window an ordinary one over the whole screen
+ * beneath them, so native apps stack with it and its wallpaper shows through
+ * the taskbar.
+ *
+ * The main process makes them (role `shell`: they speak for no extension and
+ * call only the channels the shell needs), and keeps them where they belong
+ * by following the window model (windows.cjs): each shell window floating,
+ * pinned and at its place; the desktop window floating over the whole
+ * screen, beneath the taskbar (back after a page leaves fullscreen); the taskbar off the screen
+ * while a fullscreen window has the keyboard, at its edge while auto-hidden,
+ * grown upwards while a tray popover is open. Hyprland's rules
+ * (linux/hyprland.lua) float them as each window maps; what they missed
+ * (an older hyprland.lua) is put right here. The pin is only here: a rule
+ * goes by title, which any app can take. Every change goes through
+ * hypr.cjs's Lua, by address.
+ */
+const { lua } = require('./hypr.cjs');
+const { SHELL_TITLES, PINNED_SURFACES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SIDEBAR_WIDTH, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, sidebarPlace, snapPreviewPlace, snapLayoutsPlace, snipPlace, taskbarClick } = require('./shell-windows.cjs');
+
+const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
+/** The layouts flyout stays this long once the pointer has left both it and the maximise button (on its way from one to the other). */
+const SNAP_LAYOUTS_LINGER_MS = 400;
+
+function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, workArea = null, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onSidebarJoin = () => {} }) {
+  const windows = new Map();   // surface -> BrowserWindow
+  const asked = new Map();     // `${address} ${kind}` -> { what, at }: the last of each kind asked of a window (place, float, pin…)
+  const minimisedFrom = new Map(); // address -> workspace id it was minimised from
+  const state = { autohide: false, revealed: false, fullscreen: false, grow: 0 };
+  const bar = { shown: false, keyboard: false, previous: null, height: 48 }; // the command bar's window; whether it's open for typing; the window that had the keyboard before it; how tall its page draws
+  let switcherShown = false;                   // Alt+Tab's (and Task View's) window
+  let switcherPrevious = null;                 // the window that had the keyboard before Task View
+  let switcherSize = { width: 160, height: 160 }; // what its page draws
+  // A flyout's window: a taskbar flyout ('taskbar', above its button, `anchor` and `align`), or an Atmos window's snap
+  // layouts ('snap', below its maximise button, `at`; `snapFor` the window, the pointer over the button or the flyout).
+  const flyout = { shown: false, kind: 'taskbar', previous: null, anchor: 0, align: 'right', at: { x: 0, y: 0 }, width: 240, height: 120, snapFor: null, overButton: false, overFlyout: false };
+  // A shell popup with the keyboard (the command bar opened for typing, a
+  // taskbar flyout): while one is open the keyboard doesn't follow the mouse
+  // (hyprland.lua atmosShell.barOpen), or the pointer still over the taskbar
+  // took it back from a flyout as it opened and the flyout closed (October
+  // 2026, the volume); put back only once none is open, whichever closes first.
+  const holdsKeyboard = () => (bar.shown && bar.keyboard === true) || (flyout.shown && flyout.kind === 'taskbar');
+  const keyboardHeldLua = () => lua.barOpen(holdsKeyboard());
+  let lingering = null;
+  const snap = { zone: null, last: null }; // the snap preview: the zone shown (or null), where it last was
+  const snip = { shown: false, previous: null }; // the snipping tool's overlay; the window that had the keyboard before it
+  const sidebar = { shown: false, side: 'right', width: SIDEBAR_WIDTH }; // the sidebar's window (the desktop page's own: step 7a)
+  let screen = null;
+  let quitting = false;
+
+  /** A shell window failed (its page crashed or didn't load, or it couldn't be made): said once. */
+  let failedOnce = false;
+  function failed(surface, why) {
+    if (quitting || failedOnce) return;
+    failedOnce = true;
+    warn(`[shell] ${surface}: ${why}`);
+    onFailure(surface, why);
+  }
+
+  function create(surface) {
+    try {
+      return make(surface);
+    } catch (error) {
+      failed(surface, `its window couldn't be made (${error.message})`);
+      return null;
+    }
+  }
+
+  function make(surface) {
+    // At its size from the start: a window Hyprland resizes after it maps
+    // shows the frame drawn at the old size until the page next changes.
+    const target = targetFor(surface);
+    const geometry = target ? { width: target.width, height: target.height } : surface === 'taskbar' ? { width: 1200, height: TASKBAR_HEIGHT } : surface === 'bar' ? { width: BAR_SIZE.width, height: 48 } : { width: 240, height: 160 };
+    const win = new BrowserWindow({
+      ...geometry,
+      title: SHELL_TITLES[surface],
+      frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: true, skipTaskbar: true,
+      webPreferences: {
+        preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, defaultFontFamily: fontDefaults(),
+        // The snap preview is drawn the moment it comes on the screen (a drag waits for nothing).
+        // The snipping tool's overlay too: it draws its frozen frame while still below the screen.
+        ...(surface === 'snap' || surface === 'snip' ? { backgroundThrottling: false } : {}),
+      },
+    });
+    win.on('page-title-updated', event => event.preventDefault());
+    // Its page gone or not loaded: the shell's windows give way to the taskbar in Atmos's window (main.js, shell-guard.cjs).
+    win.webContents.on('render-process-gone', (_event, details) => {
+      if (details?.reason !== 'clean-exit') failed(surface, `its page stopped (${details?.reason || 'unknown'}, exit ${details?.exitCode ?? '?'})`);
+    });
+    win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+      if (isMainFrame && code !== -3) failed(surface, `its page didn't load (${description || code})`);
+    });
+    roles.assign(win.webContents, { role: ROLE.shell, extensions: [] });
+    void win.loadURL(`atmos-app://local/shell.html?surface=${surface}`);
+    windows.set(surface, win);
+    fixSize(surface, geometry);
+    win.on('closed', () => {
+      if (windows.get(surface) === win) windows.delete(surface);
+      // A shell window gone (a crash): another in a moment.
+      if (!quitting) setTimer(() => { if (!quitting && !windows.has(surface)) create(surface); }, 1000);
+    });
+    return win;
+  }
+
+  /**
+   * A shell window's least and greatest size, both its size now: Hyprland
+   * treats a window whose minimum and maximum are the same as fixed, so no
+   * drag at its edge (nor Super and a right drag) resizes it, and none can
+   * squeeze it to nothing (a drag up from the taskbar's corner did, 8
+   * October, and Chromium ends Atmos on an empty window). Set before Atmos
+   * asks Hyprland for a new size: Hyprland's own placing isn't held to them,
+   * Chromium's drawing is.
+   */
+  function fixSize(surface, size) {
+    const win = windows.get(surface);
+    if (!win || win.isDestroyed() || !size) return;
+    const width = Math.max(1, Math.round(size.width)), height = Math.max(1, Math.round(size.height));
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+    const [minWidth, minHeight] = win.getMinimumSize();
+    const [maxWidth, maxHeight] = win.getMaximumSize();
+    if (minWidth === width && minHeight === height && maxWidth === width && maxHeight === height) return;
+    // Unbounded for a moment, so the minimum is never above the maximum (or the other way round).
+    win.setMaximumSize(0, 0);
+    win.setMinimumSize(width, height);
+    win.setMaximumSize(width, height);
+  }
+
+  /** Ask Hyprland once, not again for a moment (the window model catches up after). */
+  function ask(address, what, text) {
+    // Only the same thing again: a different place asked meanwhile (taller,
+    // then back) is asked at once (a popover opened and closed quickly left
+    // the taskbar tall, 8 October).
+    const key = `${address} ${what.split(' ')[0]}`;
+    const now = Date.now();
+    const last = asked.get(key);
+    if (last && last.what === what && now - last.at < SAME_COMMAND_MS) {
+      // Held back, not dropped: looked at again once it may be asked again,
+      // with the windows read afresh (something else, hyprland.lua's
+      // fullscreen hide, may have moved it since; 9 October: the sidebar
+      // stayed away when its putting back was held here and nothing came after).
+      if (!recheck.has(key)) {
+        recheck.add(key);
+        setTimer(() => { recheck.delete(key); void Promise.resolve(model.resync?.()).catch(() => {}).then(() => arrange()); }, SAME_COMMAND_MS - (now - last.at) + 50);
+      }
+      return false;
+    }
+    asked.set(key, { what, at: now });
+    void hyprEval(text).catch(error => warn(`[shell] ${what} failed: ${error.message}`));
+    return true;
+  }
+  const recheck = new Set(); // asks held back, to look at again
+
+  const ours = window => window.kind === 'atmos' && window.pid === selfPid;
+  const surfaceOf = window => Object.keys(SHELL_TITLES).find(surface => SHELL_TITLES[surface] === window.title) || null;
+
+  function targetFor(surface) {
+    if (!screen) return null;
+    if (surface === 'taskbar') return taskbarPlace(screen, state);
+    const taskbarShown = !state.autohide && !state.fullscreen;
+    if (surface === 'bar') return barPlace(screen, { shown: bar.shown, taskbarShown, height: bar.height });
+    if (surface === 'switcher') return switcherPlace(screen, { shown: switcherShown, ...switcherSize });
+    if (surface === 'flyout') return flyout.kind === 'snap' ? snapLayoutsPlace(screen, { ...flyout, anchor: flyout.at }) : flyoutPlace(screen, { ...flyout, taskbarShown });
+    if (surface === 'snip') return snipPlace(screen, snip);
+    if (surface === 'snap') return snapPreviewPlace(screen, { zone: snap.zone, area: currentArea(), last: snap.last });
+    if (surface === 'sidebar') return sidebarPlace(screen, { ...sidebar, taskbarShown: !state.autohide, fullscreen: state.fullscreen });
+    return null;
+  }
+
+  /** The work area (main's: above the taskbar, beside a shown sidebar), else the screen above the taskbar. */
+  function currentArea() {
+    const given = typeof workArea === 'function' ? workArea() : null;
+    if (given && given.width > 0 && given.height > 0) return given;
+    return screen ? { x: 0, y: 0, width: screen.width, height: Math.max(1, screen.height - (state.autohide ? 0 : TASKBAR_HEIGHT)) } : null;
+  }
+
+  // The sidebar's window: where it should be and why, said in the session's
+  // log each time that changes (9 October: it went unseen now and then);
+  // and each time it's found elsewhere and put back.
+  let sidebarSaid = '';
+  function sidebarWhy(active) {
+    if (!sidebar.shown) return 'hidden: closed';
+    if (state.fullscreen) return `hidden: a fullscreen window has the keyboard (${active?.class || '?'}, workspace ${active?.workspace?.id ?? '?'})`;
+    return `shown on the ${sidebar.side}, ${sidebar.width} wide`;
+  }
+
+  // Where the sidebar's window stands on the taskbar (it stops at the bar's
+  // top, auto-hide off): { side, width }, or null. The taskbar draws no edge
+  // there, so the two read as one glass (js/shell/taskbar.js, css/shell.css).
+  let joinSaid;
+  function tellJoin() {
+    const join = sidebar.shown && !state.autohide && windows.has('sidebar') ? { side: sidebar.side, width: sidebar.width } : null;
+    const said = JSON.stringify(join);
+    if (said === joinSaid) return;
+    joinSaid = said;
+    onSidebarJoin(join);
+  }
+
+  function arrange(list = model.list()) {
+    const active = list.find(window => window.active) || null;
+    const fullscreen = !!active && active.fullscreen === 2 && !(ours(active) && surfaceOf(active));
+    if (fullscreen !== state.fullscreen) state.fullscreen = fullscreen;
+    tellJoin();
+    if (windows.has('sidebar')) {
+      const why = sidebarWhy(active);
+      if (why !== sidebarSaid) { sidebarSaid = why; log(`[shell] sidebar ${why}`); }
+    }
+    for (const window of list) {
+      if (!ours(window)) continue;
+      if (window.title === DESKTOP_TITLE) {
+        if (!window.floating) ask(window.address, 'float', lua.floatWindow(window.address));
+        // The whole screen, beneath the taskbar, as Windows' desktop: its
+        // wallpaper shows through the taskbar's glass (maximised, it would
+        // stop at the taskbar's kept space). Not while a page has made it
+        // fullscreen (a video): back once that ends. Maximised by an older
+        // Atmos: not any more.
+        if (window.fullscreen === 1) ask(window.address, 'unmaximise', lua.fullscreen(window.address, 'maximized', 'unset'));
+        else if (window.fullscreen === 0 && screen) {
+          const whole = { x: 0, y: 0, width: screen.width, height: screen.height };
+          const [x, y] = window.at || [NaN, NaN];
+          const [width, height] = window.size || [NaN, NaN];
+          if (Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(width - whole.width) > 1 || Math.abs(height - whole.height) > 1) {
+            ask(window.address, `place 0,0,${whole.width},${whole.height}`, lua.placeWindow(window.address, whole));
+          }
+        }
+        continue;
+      }
+      const surface = surfaceOf(window);
+      if (!surface) continue;
+      if (!window.floating) ask(window.address, 'float', lua.floatWindow(window.address));
+      // Pinned, all but the snap preview (drawn under the window dragged; hyprland.lua puts it on that workspace):
+      // by address here, as no rule pins them.
+      if (!window.pinned && PINNED_SURFACES.includes(surface)) ask(window.address, 'pin', lua.pinWindow(window.address));
+      const target = targetFor(surface);
+      if (!target) continue;
+      const [x, y] = window.at || [NaN, NaN];
+      const [width, height] = window.size || [NaN, NaN];
+      fixSize(surface, target);
+      const what = `place ${target.x},${target.y},${target.width},${target.height}`;
+      const elsewhere = Math.abs(x - target.x) > 1 || Math.abs(y - target.y) > 1 || Math.abs(width - target.width) > 1 || Math.abs(height - target.height) > 1;
+      // Atmos last put it somewhere else: Hyprland's list may be from before
+      // that (a window's place changing raises no event), so where it says the
+      // window is proves nothing (9 October: the sidebar shown again where the
+      // list still had it, while it was below the screen, stayed unseen).
+      const lastPlace = asked.get(`${window.address} place`);
+      const askedOther = !!lastPlace && lastPlace.what !== what;
+      if (elsewhere || askedOther) {
+        const asking = ask(window.address, what, `${lua.placeWindow(window.address, target)}; ${lua.keepWindow(window.address, target)}`);
+        if (surface === 'sidebar' && asking) {
+          log(`[shell] sidebar placed at ${target.x},${target.y} ${target.width}×${target.height} (Hyprland's list had it at ${x},${y} ${width}×${height}${askedOther && !elsewhere ? `, from before it was ${lastPlace.what.slice(6)}` : ''}; ${sidebarSaid})`);
+          // On the screen: drawn afresh, now and once it has settled (Chromium may have stopped painting it while away).
+          if (target.y < screen.height) for (const delay of [150, 700]) setTimer(() => { const win = windows.get('sidebar'); if (win && !win.isDestroyed()) win.webContents.invalidate(); }, delay);
+        }
+      }
+    }
+  }
+
+  // An app's window, as the taskbar and Alt+Tab treat it: another program's, or a panel's (step 5).
+  const isApp = window => window.kind === 'native' || window.kind === 'panel';
+  const surfaceWindow = surface => model.list().find(window => ours(window) && surfaceOf(window) === surface) || null;
+  const desktopWindow = () => model.list().find(window => ours(window) && window.title === DESKTOP_TITLE) || null;
+
+  /** Hyprland's Lua bringing the desktop window to the front with the keyboard (from minimised too), or ''. */
+  /**
+   * A shell popup's window lost the keyboard as it opened (bar.js and
+   * flyout.js, in their first 600 ms): given it back, once, and said in the
+   * session's log with where it had gone.
+   */
+  function takeKeyboardBack(surface, what) {
+    const window = surfaceWindow(surface);
+    if (!window) return false;
+    const active = model.list().find(item => item.address === model.active());
+    warn(`[shell] ${what} lost the keyboard as it opened (to ${active ? `${active.kind} "${String(active.title).slice(0, 60)}"` : 'nothing'}): taken back`);
+    void hyprEval(`${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}`).catch(() => {});
+    return true;
+  }
+
+  function desktopFocusLua() {
+    const desktop = desktopWindow();
+    if (!desktop) return '';
+    return `${desktop.workspace?.name === MINIMISED ? `${lua.toWorkspace(desktop.address, 1, { follow: true })}; ` : ''}${lua.focusWindow(desktop.address)}; ${lua.raiseWindow(desktop.address)}`;
+  }
+
+  /**
+   * Place a shell window now (not waiting for the window model), note it as
+   * asked, and have hyprland.lua keep it there (atmosShell: put back if
+   * anything else moves or resizes it).
+   */
+  function placeNow(window, target, extra = '') {
+    fixSize(surfaceOf(window), target);
+    asked.set(`${window.address} place`, { what: `place ${target.x},${target.y},${target.width},${target.height}`, at: Date.now() });
+    void hyprEval(`${lua.placeWindow(window.address, target)}${extra ? `; ${extra}` : ''}; ${lua.keepWindow(window.address, target)}`).catch(error => warn(`[shell] place failed: ${error.message}`));
+  }
+
+  async function relayout() {
+    try { screen = await readScreen(); } catch (error) { warn(`[shell] no screen: ${error.message}`); }
+    asked.clear();
+    arrange();
+  }
+
+  model.onChange(list => arrange(list));
+
+  return {
+    /** Make the shell's windows (`surfaces`) and place them. */
+    async start(surfaces = ['taskbar']) {
+      // Alt+Tab's keys off, the mouse's focus back (an Atmos that ended with them open left them on).
+      void hyprEval(`${lua.switcherKeys(false)}; ${lua.barOpen(false)}`).catch(() => {});
+      await relayout();
+      for (const surface of surfaces) if (!windows.has(surface)) create(surface);
+    },
+    relayout,
+    stop() { quitting = true; },
+    /**
+     * rev/restack: the shell's windows put right. The command bar, Alt+Tab
+     * and a flyout let go (the keyboard left where it is), every shell
+     * window and the desktop window placed again, Alt+Tab's keys off.
+     */
+    async rescue() {
+      try { this.hideBar('none'); } catch { /* not there */ }
+      try { this.hideSwitcher(); } catch { /* not there */ }
+      try { this.hideFlyout('none'); } catch { /* not there */ }
+      void hyprEval(`${lua.switcherKeys(false)}; ${lua.barOpen(false)}`).catch(() => {});
+      await relayout();
+      return true;
+    },
+    /** The live webContents of the shell's windows (for broadcasts; not the sidebar's, the desktop page's own). */
+    contents: () => [...windows].filter(([surface, win]) => surface !== 'sidebar' && !win.isDestroyed()).map(([, win]) => win.webContents),
+    /**
+     * A shell window the desktop page made itself (the sidebar's, step 7a):
+     * placed and kept as the others, fixed at its size; the page makes
+     * another if it goes.
+     */
+    adopt(surface, win) {
+      if (!Object.hasOwn(SHELL_TITLES, surface) || !win || win.isDestroyed()) return false;
+      windows.set(surface, win);
+      win.on('closed', () => { if (windows.get(surface) === win) windows.delete(surface); });
+      const target = targetFor(surface);
+      fixSize(surface, target || { width: SIDEBAR_WIDTH, height: 800 });
+      arrange();
+      return true;
+    },
+    /** The sidebar shown or hidden, its side and width (main.js shell:sidebar). */
+    sidebar({ shown, side, width } = {}) {
+      sidebar.shown = shown === true;
+      if (side === 'left' || side === 'right') sidebar.side = side;
+      if (Number.isFinite(width) && width > 0) sidebar.width = Math.round(width);
+      arrange();
+      return { ...sidebar };
+    },
+    /** Auto-hide on or off (Settings → Display). */
+    setAutohide(on) { state.autohide = on === true; state.revealed = false; asked.clear(); arrange(); },
+    /** The taskbar page: { revealed } (the pointer at the bottom edge, or gone), { grow } (a popover's height). */
+    taskbar(patch = {}) {
+      if (typeof patch.revealed === 'boolean') state.revealed = patch.revealed;
+      if (Number.isFinite(patch.grow)) state.grow = Math.max(0, Math.round(patch.grow));
+      arrange();
+      return { ...state };
+    },
+    /**
+     * A click on an app window's taskbar entry (a native window, or a
+     * panel's: step 5), as on Windows: focus it, minimise it when focused,
+     * put it back when minimised. Returns what was done.
+     */
+    taskbarClick(address) {
+      const list = model.list();
+      const window = list.find(item => item.address === address);
+      if (!window || !isApp(window)) return null;
+      const action = taskbarClick(window, { active: model.active() });
+      if (action === 'minimise') {
+        if (Number.isInteger(window.workspace?.id) && window.workspace.id > 0) minimisedFrom.set(address, window.workspace.id);
+        void hyprEval(lua.toWorkspace(address, 'minimised'));
+      } else if (action === 'restore') {
+        const back = minimisedFrom.get(address) || list.find(item => ours(item) && item.title === DESKTOP_TITLE)?.workspace?.id || 1;
+        minimisedFrom.delete(address);
+        void hyprEval(`${lua.toWorkspace(address, Math.max(1, Math.min(99, back)), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`);
+      } else if (action === 'focus') {
+        void hyprEval(`${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`);
+      }
+      return action;
+    },
+    /**
+     * An app's window asked to close (a middle click on its taskbar entry),
+     * as its own close button would: never Atmos's desktop window or the
+     * shell's. Returns whether it was asked.
+     */
+    closeApp(address) {
+      const window = model.list().find(item => item.address === address);
+      if (!window || !isApp(window)) return false;
+      void hyprEval(lua.closeWindow(address)).catch(error => warn(`[shell] closing ${address} failed: ${error.message}`));
+      return true;
+    },
+    /** Bring Atmos's desktop window to the front, with the keyboard (a panel chosen on the taskbar, the command bar). */
+    raiseDesktop() {
+      const text = desktopFocusLua();
+      if (!text) return false;
+      void hyprEval(text);
+      return true;
+    },
+    /**
+     * The command bar's window shown, with the keyboard (`focus`), over
+     * whatever had it; that window is remembered to give the keyboard back to.
+     * Without `focus`: shown only (a flash of what a command did).
+     */
+    showBar({ focus = true } = {}) {
+      const window = surfaceWindow('bar');
+      if (!window || !screen) return false;
+      const active = model.active();
+      if (focus && !bar.shown && active && active !== window.address) bar.previous = active;
+      if (focus) bar.keyboard = true;
+      else if (!bar.shown) bar.keyboard = false;
+      bar.shown = true;
+      // With the keyboard: it stays with the bar as the mouse moves (a click elsewhere still takes it).
+      placeNow(window, targetFor('bar'), focus ? `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}` : lua.raiseWindow(window.address));
+      return true;
+    },
+    /**
+     * The command bar's window took the keyboard back as it opened (it lost it
+     * at once: bar.js's grace). Told in the session's log, with where it went.
+     */
+    refocusBar() {
+      return bar.shown && bar.keyboard === true && takeKeyboardBack('bar', 'the command bar');
+    },
+    /** A taskbar flyout's window took the keyboard back as it opened (flyout.js; the same grace as the bar's). */
+    refocusFlyout() {
+      return flyout.shown && flyout.kind === 'taskbar' && takeKeyboardBack('flyout', 'a taskbar flyout');
+    },
+    /**
+     * The command bar's window away, and the keyboard: 'back' to the window
+     * that had it (if it's still there, else the desktop), 'desktop' (a
+     * command that acts in Atmos's window), or 'none' (it went elsewhere).
+     */
+    hideBar(focus = 'back') {
+      const window = surfaceWindow('bar');
+      bar.shown = false;
+      bar.keyboard = false;
+      const previous = bar.previous && model.list().find(item => item.address === bar.previous && item.address !== window?.address);
+      bar.previous = null;
+      const keyboard = [keyboardHeldLua(), focus === 'none' ? ''
+        : focus === 'back' && previous ? `${lua.focusWindow(previous.address)}`
+          : desktopFocusLua()].filter(Boolean).join('; ');
+      if (window && screen) placeNow(window, targetFor('bar'), keyboard);
+      else if (keyboard) void hyprEval(keyboard).catch(() => {});
+      return true;
+    },
+    /**
+     * Alt+Tab's window shown over everything: the keyboard left where it is
+     * (Alt+Tab), or given to it (`focus`: Task View), the window that had it
+     * remembered.
+     */
+    showSwitcher({ focus = false } = {}) {
+      const window = surfaceWindow('switcher');
+      if (!window || !screen) return false;
+      const active = model.active();
+      if (focus && active && active !== window.address) switcherPrevious = active;
+      switcherShown = true;
+      // Its keys on (Esc, Enter, the arrows) wherever the keyboard is; held (Alt+Tab), Alt coming up chooses.
+      const keys = lua.switcherKeys(true, { holding: !focus });
+      placeNow(window, targetFor('switcher'), focus ? `${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}; ${keys}` : `${lua.raiseWindow(window.address)}; ${keys}`);
+      return true;
+    },
+    /** Away; with `giveBack` (Task View let go), the keyboard back to the window that had it. */
+    hideSwitcher({ giveBack = false } = {}) {
+      const window = surfaceWindow('switcher');
+      switcherShown = false;
+      const previous = giveBack && switcherPrevious && model.list().find(item => item.address === switcherPrevious && item.address !== window?.address);
+      switcherPrevious = null;
+      // Its keys off again, whichever it was.
+      const keyboard = [giveBack ? (previous ? lua.focusWindow(previous.address) : desktopFocusLua()) : '', lua.switcherKeys(false)].filter(Boolean).join('; ');
+      if (window && screen) placeNow(window, targetFor('switcher'), keyboard);
+      else void hyprEval(keyboard).catch(() => {});
+      return true;
+    },
+    /** A panel window's minimise button (step 5): away to the minimised workspace, put back where it was. */
+    minimise(address) {
+      const window = model.list().find(item => item.address === address);
+      if (!window || window.kind !== 'panel' || window.workspace?.name === MINIMISED) return false;
+      if (Number.isInteger(window.workspace?.id) && window.workspace.id > 0) minimisedFrom.set(address, window.workspace.id);
+      void hyprEval(lua.toWorkspace(address, 'minimised'));
+      return true;
+    },
+    /** A window chosen (Alt+Tab): to the front with the keyboard, put back first if minimised. */
+    bringForward(address) {
+      const list = model.list();
+      const window = list.find(item => item.address === address);
+      if (!window || !isApp(window)) return false;
+      if (window.workspace?.name === MINIMISED) {
+        const back = minimisedFrom.get(address) || desktopWindow()?.workspace?.id || 1;
+        minimisedFrom.delete(address);
+        void hyprEval(`${lua.toWorkspace(address, Math.max(1, Math.min(99, back)), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`);
+      } else {
+        void hyprEval(`${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`);
+      }
+      return true;
+    },
+    /** How tall the command bar's page draws (its field and list): the window follows. */
+    barSize(height) {
+      bar.height = Math.max(1, Math.round(height));
+      const window = surfaceWindow('bar');
+      if (bar.shown && window && screen) placeNow(window, targetFor('bar'));
+      return true;
+    },
+    /** What Alt+Tab's page draws: the window follows, centred. */
+    switcherResize({ width, height }) {
+      switcherSize = { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
+      const window = surfaceWindow('switcher');
+      if (switcherShown && window && screen) placeNow(window, targetFor('switcher'));
+      return true;
+    },
+    /**
+     * A taskbar flyout shown above its button (`anchor`: the button's right
+     * edge, or with `align: 'left'` an app's entry's left edge), with the
+     * keyboard; the window that had it remembered.
+     */
+    showFlyout({ anchor, align = 'right' }) {
+      const window = surfaceWindow('flyout');
+      if (!window || !screen) return false;
+      const active = model.active();
+      if (!flyout.shown && active && active !== window.address) flyout.previous = active;
+      clearTimer(lingering);
+      Object.assign(flyout, { shown: true, kind: 'taskbar', snapFor: null, anchor: Math.round(anchor), align: align === 'left' ? 'left' : 'right' });
+      placeNow(window, targetFor('flyout'), `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}`);
+      return true;
+    },
+    /** What the flyout's page draws: the window follows. */
+    flyoutSize({ width, height }) {
+      Object.assign(flyout, { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) });
+      const window = surfaceWindow('flyout');
+      if (flyout.shown && window && screen) placeNow(window, targetFor('flyout'));
+      return true;
+    },
+    /** The flyout away: the keyboard back to the window that had it ('back'), or left where it went ('none'). */
+    hideFlyout(focus = 'back') {
+      const window = surfaceWindow('flyout');
+      const was = flyout.shown;
+      const held = holdsKeyboard();
+      flyout.shown = false;
+      flyout.snapFor = null;
+      clearTimer(lingering);
+      const previous = flyout.previous && model.list().find(item => item.address === flyout.previous && item.address !== window?.address);
+      flyout.previous = null;
+      const keyboard = [held ? keyboardHeldLua() : '', !was || focus === 'none' ? '' : previous ? lua.focusWindow(previous.address) : desktopFocusLua()].filter(Boolean).join('; ');
+      if (window && screen) placeNow(window, targetFor('flyout'), keyboard);
+      return true;
+    },
+    /**
+     * The snap preview (step 8): over `zone`'s part of the work area while a
+     * window dragged is at the screen's edge (hyprland.lua says which:
+     * atmos-control snap-preview-<zone>), or away (null). Never the keyboard;
+     * hyprland.lua has put it on the dragged window's workspace, under it.
+     */
+    snapPreview(zone) {
+      const next = SNAP_ZONES.includes(zone) ? zone : null;
+      const window = surfaceWindow('snap');
+      snap.zone = next;
+      if (!window || !screen) { log(`[snap] preview ${next || 'away'} not shown: ${window ? 'no screen yet' : 'its window isn\'t in Hyprland\'s list'}`); return false; }
+      const target = targetFor('snap');
+      if (next) snap.last = target;
+      // In the session's log, beside hyprland.lua's own "[snap]" lines for the same drag.
+      log(next ? `[snap] preview over ${next} at ${target.x},${target.y} ${target.width}×${target.height} (${window.address})` : `[snap] preview away (${window.address})`);
+      placeNow(window, target);
+      // On the screen: drawn afresh, now and once it has settled (Chromium may have stopped painting it while away).
+      if (next) for (const delay of [0, 120]) setTimer(() => { const win = windows.get('snap'); if (win && !win.isDestroyed()) win.webContents.invalidate(); }, delay);
+      return true;
+    },
+    /**
+     * An Atmos window's snap layouts (the pointer resting on its maximise
+     * button): the flyout's window just below the button (`anchor`, the
+     * middle of its bottom edge on the screen), not taking the keyboard,
+     * for that window (`address`). It goes once the pointer has left both.
+     */
+    showSnapLayouts({ address, anchor }) {
+      const window = surfaceWindow('flyout');
+      if (!window || !screen || !/^0x[0-9a-f]{1,16}$/.test(address ?? '') || !Number.isFinite(anchor?.x) || !Number.isFinite(anchor?.y)) return false;
+      clearTimer(lingering);
+      const held = holdsKeyboard();
+      Object.assign(flyout, { shown: true, kind: 'snap', previous: null, at: { x: Math.round(anchor.x), y: Math.round(anchor.y) }, snapFor: address, overButton: true, overFlyout: false });
+      placeNow(window, targetFor('flyout'), held ? `${keyboardHeldLua()}; ${lua.raiseWindow(window.address)}` : lua.raiseWindow(window.address));
+      return true;
+    },
+    /** The pointer over (or off) the maximise button (`part` 'button') or the layouts flyout ('flyout'). */
+    snapLayoutsPointer(part, inside) {
+      if (!flyout.shown || flyout.kind !== 'snap') return false;
+      if (part === 'button') flyout.overButton = inside === true;
+      else if (part === 'flyout') flyout.overFlyout = inside === true;
+      else return false;
+      clearTimer(lingering);
+      if (!flyout.overButton && !flyout.overFlyout) {
+        lingering = setTimer(() => {
+          if (!flyout.shown || flyout.kind !== 'snap' || flyout.overButton || flyout.overFlyout) return;
+          this.hideFlyout('none');
+          onFlyoutGone();
+        }, SNAP_LAYOUTS_LINGER_MS);
+      }
+      return true;
+    },
+    /** A zone chosen in the layouts flyout: { address, zone } for the window it's for (the flyout gone), or null. */
+    chooseSnap(zone) {
+      if (!flyout.shown || flyout.kind !== 'snap' || !flyout.snapFor || !SNAP_ZONES.includes(zone)) return null;
+      const address = flyout.snapFor;
+      this.hideFlyout('none');
+      log(`[snap] layouts: ${zone} for ${address}`);
+      return { address, zone };
+    },
+    /** The snipping tool's overlay on the screen (its frame drawn already), with the keyboard (Esc). */
+    showSnip() {
+      const window = surfaceWindow('snip');
+      if (!window || !screen) return false;
+      const active = model.active();
+      if (!snip.shown && active && active !== window.address) snip.previous = active;
+      snip.shown = true;
+      placeNow(window, targetFor('snip'), `${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}`);
+      return true;
+    },
+    /** Away again, the keyboard back to the window that had it. */
+    hideSnip() {
+      const window = surfaceWindow('snip');
+      const was = snip.shown;
+      snip.shown = false;
+      const previous = snip.previous && model.list().find(item => item.address === snip.previous && item.address !== window?.address);
+      snip.previous = null;
+      if (window && screen) placeNow(window, targetFor('snip'), was && previous ? lua.focusWindow(previous.address) : '');
+      return true;
+    },
+    /** The snipping tool's overlay is a window Hyprland lists now (made, mapped). */
+    snipReady: () => !!surfaceWindow('snip') && !!screen && windows.has('snip'),
+    /** The overlay's page, for the frame and the choice (main.js). */
+    snipContents: () => { const win = windows.get('snip'); return win && !win.isDestroyed() ? win.webContents : null; },
+    state: () => ({ ...state, screen, bar: { ...bar }, switcherShown, switcherSize: { ...switcherSize }, flyout: { ...flyout }, snap: { ...snap } }),
+  };
+}
+
+module.exports = { createShellHost };

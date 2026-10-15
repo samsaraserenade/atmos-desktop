@@ -10,11 +10,13 @@ test('accordion settings refresh on open and failures preserve core actions', ()
   const start = source.indexOf('export function attachSidebarSection(');
   const end = source.indexOf('export function openSidebar(', start);
   let menu;
+  let openedFor;
   const sandbox = {
     wiredSections: new WeakSet(),
     attachSectionResizeHandle() {}, applySectionHeight() {}, applySidebarPanelScopes() {},
     isDocked: () => null, sectionPanelScope: () => [], listPanelPlugins: () => [],
-    openMenu: (x, y, items) => { menu = items; }, console: { error() {} },
+    // The menu is opened for the right-click itself: in the window it happened in (the sidebar's own).
+    openMenuAt: (event, items) => { openedFor = event; menu = items; }, console: { error() {} },
   };
   vm.createContext(sandbox);
   vm.runInContext(source.slice(start, end).replace('export function', 'function'), sandbox);
@@ -22,7 +24,11 @@ test('accordion settings refresh on open and failures preserve core actions', ()
     const listeners = {};
     const section = { id: 'example', querySelector: () => null, addEventListener: (name, fn) => { listeners[name] = fn; } };
     sandbox.attachSidebarSection(section, { contextMenuItems: provider });
-    return () => listeners.contextmenu({ preventDefault() {}, stopPropagation() {}, clientX: 2, clientY: 3 });
+    return () => {
+      const event = { preventDefault() {}, stopPropagation() {}, clientX: 2, clientY: 3 };
+      listeners.contextmenu(event);
+      assert.equal(openedFor, event);
+    };
   }
   let enabled = true;
   const open = attach(() => [{ id: 'example.toggle', label: enabled ? '✓ Enabled' : 'Enabled', run: () => { enabled = !enabled; } }]);

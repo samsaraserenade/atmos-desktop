@@ -131,6 +131,27 @@ test('the library audit catches entry points, foreign imports, Atmos globals and
   assert.deepEqual(auditLibrary(lib, { allowStorage: ['api.js'] }).filter(p => /persists/.test(p)), []);
 });
 
+test('the audit asks for "webrtc" where an extension makes a peer connection, and only there (V6)', t => {
+  const os = require('node:os');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-webrtc-')), 'caller');
+  t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'vendor'), { recursive: true });
+  const write = (browser, source) => {
+    fs.writeFileSync(path.join(dir, 'extension.json'), JSON.stringify({ permissions: { browser } }));
+    fs.writeFileSync(path.join(dir, 'panel.js'), source);
+  };
+  write([], 'const pc = new RTCPeerConnection();');
+  assert.match(auditExtension(dir).join('\n'), /uses browser 'webrtc' without declaring it \(panel\.js\)/);
+  write(['webrtc'], 'const pc = new window.webkitRTCPeerConnection();');
+  assert.deepEqual(auditExtension(dir), []);
+  write(['webrtc'], 'export {};');
+  assert.deepEqual(auditExtension(dir), ["caller: declares browser 'webrtc' but never uses it"]);
+  // A vendored library's unused call support asks for nothing (Matrix Chat's SDK).
+  write([], 'export {};');
+  fs.writeFileSync(path.join(dir, 'vendor', 'chat.js'), 'new window.RTCPeerConnection({});');
+  assert.deepEqual(auditExtension(dir), []);
+});
+
 test('the audit checks that what an extension shares exists', t => {
   const os = require('node:os');
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-exports-')), 'sharer');

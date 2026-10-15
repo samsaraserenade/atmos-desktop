@@ -146,6 +146,8 @@ export function createToolbar({ engine, root, onLayout, openDownloads, focusPage
         type: 'toggle', id: 'open-links', label: 'Open links from Atmos here', checked: engine.options().openLinks === true,
         run: value => { void engine.setOptions({ openLinks: value === true }); },
       },
+      // On a new tab (its Browser settings card, opened), as rev/browser-settings.
+      { id: 'settings', label: 'Settings', run: () => engine.runCommand('browser-settings') },
     ];
     void atmos.contextMenu.open(x, y, items);
   }

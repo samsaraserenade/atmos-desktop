@@ -66,21 +66,44 @@ for (const [address, prefix] of [
 ]) BLOCKED.addSubnet(address, prefix, 'ipv4');
 for (const [address, prefix] of [
   ['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8], ['2001:db8::', 32], ['100::', 64],
+  ['64:ff9b:1::', 48], // NAT64 for local use (RFC 8215)
 ]) BLOCKED.addSubnet(address, prefix, 'ipv6');
 
-/** The IPv4 address an IPv6 one carries (mapped, NAT64, 6to4), or null. */
+/** An IPv6 address (no brackets or zone) as its eight 16-bit groups, or null. */
+function ipv6Groups(address) {
+  let text = address.toLowerCase();
+  const dotted = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (dotted) {
+    const v4 = dotted.slice(2).map(Number);
+    if (v4.some(part => part > 255)) return null;
+    text = `${dotted[1]}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`;
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? head.length !== 8 : missing < 1) return null;
+  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill('0'), ...tail];
+  return groups.every(group => /^[0-9a-f]{1,4}$/.test(group)) ? groups.map(group => parseInt(group, 16)) : null;
+}
+
+/**
+ * The IPv4 address an IPv6 one carries, however it's written (compatible,
+ * mapped, SIIT's translated ::ffff:0:a.b.c.d, NAT64's well-known prefix,
+ * 6to4), or null.
+ */
 function embeddedIPv4(address) {
-  const lower = address.toLowerCase();
-  const mapped = lower.match(/^(?:0{0,4}:){0,5}(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/)
-    || lower.match(/^64:ff9b::(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return mapped[1];
-  const hex = lower.match(/^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  const sixToFour = lower.match(/^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4}):/);
-  const parts = hex || sixToFour;
-  if (!parts) return null;
-  const high = parseInt(parts[1], 16);
-  const low = parseInt(parts[2], 16);
-  return [high >> 8, high & 255, low >> 8, low & 255].join('.');
+  const groups = ipv6Groups(address);
+  if (!groups) return null;
+  const [a, b, c, d, e, f, g, h] = groups;
+  const zeros = (...values) => values.every(value => value === 0);
+  const v4 = (high, low) => [high >> 8, high & 255, low >> 8, low & 255].join('.');
+  if (zeros(a, b, c, d, e) && (f === 0 || f === 0xffff)) return v4(g, h); // ::a.b.c.d, ::ffff:a.b.c.d
+  if (zeros(a, b, c, d) && e === 0xffff && f === 0) return v4(g, h);      // ::ffff:0:a.b.c.d
+  if (a === 0x64 && b === 0xff9b && zeros(c, d, e, f)) return v4(g, h);   // 64:ff9b::a.b.c.d
+  if (a === 0x2002) return v4(b, c);                                      // 6to4
+  return null;
 }
 
 /** Whether an IP address is one extensions may never reach. */

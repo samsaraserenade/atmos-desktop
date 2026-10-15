@@ -1,8 +1,8 @@
 {
  "format": 1,
- "$comment": "Where Atmos looks for official packages (see core/js/core/extension-manager.cjs). Each source is a folder or an https:// address with a signed index.json. The official one is the latest GitHub release of the public repo: its assets are the .atmos packages and index.json (npm run pack:extensions -- --from <export>). An installed Atmos also offers these in its first-run picker. \"download\" is the page \"Atmos X is available\" opens (the version comes from a source's signed index; the address only ever from here).",
- "download": "https://github.com/samsaraserenade/atmos-desktop/releases/latest",
+ "$comment": "Where Atmos looks for official packages (see core/js/core/extension-manager.cjs). Each source is a folder or an https:// address with a signed index.json. The official one is the public repo's release tagged desktop-latest, which each release of Atmos the desktop (1.0 on) replaces: its assets are the .atmos packages, the AppImage and index.json (npm run pack:extensions -- --from <export>). Not releases/latest: that stays v0.24.0, the last Windows release, so Atmos 0.24 on Windows never hears of the desktop's versions (it would offer an update it can't install). An installed Atmos also offers these in its first-run picker. \"download\" is the page \"Atmos X is available\" opens (the version comes from a source's signed index; the address only ever from here).",
+ "download": "https://github.com/samsaraserenade/atmos-desktop/releases/tag/desktop-latest",
  "sources": [
-  { "name": "Atmos", "location": "https://github.com/samsaraserenade/atmos-desktop/releases/latest/download/" }
+  { "name": "Atmos", "location": "https://github.com/samsaraserenade/atmos-desktop/releases/download/desktop-latest/" }
  ]
 }

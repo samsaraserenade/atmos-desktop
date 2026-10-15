@@ -177,13 +177,13 @@ function createFuturesCard() {
   const liqEl = makeStat('Liquidation');
   const positionValueEl = makeStat('Position Value');
   const fundingRateEl = makeStat('Funding rate');
-  const funding24hEl = makeStat('Funding (24h)');
-  const fees24hEl = makeStat('Fees (24h)');
+  const fundingTotalEl = makeStat('Funding');
+  const feesTotalEl = makeStat('Fees');
 
   card.append(header, grid);
   return {
     card, header, coinEl, valueEl, pnlEl, chevronEl,
-    leverageEl, entryEl, markEl, liqEl, positionValueEl, fundingRateEl, funding24hEl, fees24hEl,
+    leverageEl, entryEl, markEl, liqEl, positionValueEl, fundingRateEl, fundingTotalEl, feesTotalEl,
   };
 }
 
@@ -228,14 +228,14 @@ function updateFuturesCard(entry, position) {
   entry.fundingRateEl.textContent = formatFundingRate(position.fundingRate);
   entry.fundingRateEl.style.color = position.fundingRate == null ? '' : _directionalColor(position.fundingRate >= 0, .85);
 
-  entry.funding24hEl.textContent = formatSignedAmount(position.funding24h);
-  entry.funding24hEl.style.color = position.funding24h == null ? '' : _directionalColor(position.funding24h >= 0, .85);
+  entry.fundingTotalEl.textContent = formatSignedAmount(position.fundingTotal);
+  entry.fundingTotalEl.style.color = position.fundingTotal == null ? '' : _directionalColor(position.fundingTotal >= 0, .85);
 
   // Fees are always a cost -- shown as a negative amount (formatSignedAmount
   // takes the raw signed number, so this negates rather than string-hacks
   // a minus sign onto a formatted string) and colored as a loss, never a gain.
-  entry.fees24hEl.textContent = position.fees24h == null ? '—' : formatSignedAmount(-Math.abs(position.fees24h));
-  entry.fees24hEl.style.color = position.fees24h == null ? '' : _directionalColor(false, .85);
+  entry.feesTotalEl.textContent = position.feesTotal == null ? '—' : formatSignedAmount(-Math.abs(position.feesTotal));
+  entry.feesTotalEl.style.color = position.feesTotal == null ? '' : _directionalColor(false, .85);
 }
 
 // One summary row per balance the derivatives accounts report (a source's

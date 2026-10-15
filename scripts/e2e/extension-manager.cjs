@@ -126,7 +126,7 @@ const r = { home };
     await s.page.evaluate(() => document.getElementById('sidebar-footer-extensions').click());
   });
   await s.page.waitForSelector('.sm-manager-heading', { timeout: 10000 });
-  await s.page.click('[data-manager-action="check"]');
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await waitFor(s.page, () => [...document.querySelectorAll('.sm-manager-row')].some(row => /Sample/.test(row.textContent)));
   await s.page.screenshot({ path: path.join(out, '10-available.png') });
   r['1-available'] = await rows(s.page);
@@ -159,7 +159,7 @@ const r = { home };
   publish('0.9.1');
   s = await launch();
   await openManager(s.page);
-  await s.page.click('[data-manager-action="check"]');
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await waitFor(s.page, () => /Updates/.test(document.getElementById('settings-menu-list').textContent));
   await s.page.screenshot({ path: path.join(out, '30-update.png') });
   r['3-update'] = await rows(s.page);
@@ -190,7 +190,7 @@ const r = { home };
   r['4-afterRemove'] = await sample(s.page);
   r['4-folderGone'] = !fs.existsSync(path.join(cfg, 'plugins', 'sample'));
   await openManager(s.page);
-  await s.page.click('[data-manager-action="check"]');
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await waitFor(s.page, () => document.querySelector('.sm-manager-row[data-key="plugin:sample"] [data-manager-action="install"]'));
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => /Waiting for a restart/.test(document.getElementById('settings-menu-list').textContent));
@@ -210,7 +210,7 @@ const r = { home };
   r['5-afterRemove'] = await sample(s.page);
   await s.page.waitForTimeout(500);
   await openManager(s.page);
-  await s.page.click('[data-manager-action="check"]');
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await waitFor(s.page, () => document.querySelector('.sm-manager-row[data-key="plugin:sample"] [data-manager-action="install"]'));
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => /Waiting for a restart/.test(document.getElementById('settings-menu-list').textContent));
@@ -223,7 +223,7 @@ const r = { home };
   publish('0.9.2');
   fs.appendFileSync(path.join(source, 'sample-0.9.2.atmos'), 'x');
   await openManager(s.page);
-  await s.page.click('[data-manager-action="check"]');
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await waitFor(s.page, () => /Updates/.test(document.getElementById('settings-menu-list').textContent));
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => document.querySelector('.sm-manager-row[data-key="plugin:sample"] .sm-trust-error'));
@@ -232,13 +232,14 @@ const r = { home };
   r['6-pending'] = await s.page.evaluate(async () => (await window.atmosCore.extensionManager.status()).status.pending.length);
 
   // 7. The source's signed index names a newer Atmos: the footer's version
-  //    and Settings → Atmos say so, with a Download button (not pressed: it
-  //    opens the browser at Core's own download page).
+  //    and the top of Settings (Atmos's block, above the page list) say so,
+  //    with a Download button (not pressed: it opens the browser at Core's
+  //    own download page).
   fs.rmSync(path.join(source, 'sample-0.9.2.atmos'));
   buildIndex(source, key.privateKey, 'Test source', { core: { version: '99.0.0' } });
-  await s.page.click('[data-manager-action="check"]');
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openAtmosSettings());
-  await waitFor(s.page, () => /Atmos 99\.0\.0 is available/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, () => /Atmos 99\.0\.0 is available/.test(document.getElementById('sm-atmos').textContent));
   await s.page.screenshot({ path: path.join(out, '70-atmos-update.png') });
   r['7-atmosRow'] = await s.page.evaluate(() => document.querySelector('.sm-manager-row[data-key="atmos"]')?.innerText.replace(/\s+/g, ' ').trim() ?? null);
   r['7-download'] = await s.page.evaluate(() => !!document.querySelector('.sm-manager-row[data-key="atmos"] [data-manager-action="download-atmos"]'));
@@ -249,7 +250,7 @@ const r = { home };
   buildIndex(source, key.privateKey, 'Test source');
   publish('0.9.4', { broken: true });
   await openManager(s.page);
-  await s.page.click('[data-manager-action="check"]');
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await waitFor(s.page, () => /0\.9\.4/.test(document.getElementById('settings-menu-list').textContent));
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => /Update to 0\.9\.4/.test(document.getElementById('settings-menu-list').textContent));

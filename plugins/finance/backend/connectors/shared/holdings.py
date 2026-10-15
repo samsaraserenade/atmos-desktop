@@ -36,11 +36,16 @@ def holding(symbol: str, quantity: float, price: float, kind: str = "invested",
             "value": quantity * price, "kind": kind, "meta": meta}
 
 
-def collected(holdings: list[dict[str, Any]], errors: int = 0,
+def collected(holdings: list[dict[str, Any]], errors: int | list[str] = 0,
               wallet_addresses: list[str] | None = None) -> dict[str, Any]:
     """What a connector's collect() returns. It doesn't name the source: the
-    runner does, from the configuration, so one connector can serve several."""
-    return {"holdings": holdings, "errors": max(0, int(errors)), "wallet_addresses": wallet_addresses or []}
+    runner does, from the configuration, so one connector can serve several.
+    `errors` is a count, or what failed by name ("Jupiter prices"), one name
+    each time: Finance says which parts failed when it has the names."""
+    failed = [str(name) for name in errors] if isinstance(errors, list) else []
+    count = len(failed) if isinstance(errors, list) else max(0, int(errors))
+    return {"holdings": holdings, "errors": count, "failed": list(dict.fromkeys(failed)),
+            "wallet_addresses": wallet_addresses or []}
 
 
 def build_source(source_id: str, label: str, dimensions: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
@@ -80,5 +85,6 @@ def build_source(source_id: str, label: str, dimensions: dict[str, Any], result:
         "label": label,
         "value": sum(item["value"] for item in holdings),
         "error_count": max(0, int(result.get("errors") or 0)),
+        "failed": list(result.get("failed") or []),
         "holdings": holdings,
     }

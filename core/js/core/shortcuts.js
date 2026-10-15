@@ -52,10 +52,11 @@ export function topEscapeLayer() {
   return top;
 }
 
-// Keys typed in the command bar are its own (Esc there clears, then closes it).
-const _ownEscape = target => !!target?.closest?.('#command-bar-field, #command-bar-list, #sidebar-footer.is-commanding');
+// Keys typed in the command bar are its own (Esc there clears, then closes
+// it), and in Appearance's font list (Esc closes only the list).
+const _ownEscape = target => !!target?.closest?.('#command-bar-field, #command-bar-list, #sidebar-footer.is-commanding, .sa-font-pop');
 
-document.addEventListener('keydown', event => {
+function onShortcutKey(event) {
   const id = atmosKeyFor(event);
   if (id) {
     event.preventDefault();
@@ -72,6 +73,12 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   event.stopImmediatePropagation();
   layer.close(event);
-}, true);
+}
+document.addEventListener('keydown', onShortcutKey, true);
+
+/** Atmos's keys and Esc in another document this page draws (the sidebar's or Settings' window: surface-window.js). */
+export function listenForShortcuts(doc) {
+  doc.addEventListener('keydown', onShortcutKey, true);
+}
 
 window.addEventListener('atmos:shortcut', event => runShortcut(String(event.detail?.id || '')));

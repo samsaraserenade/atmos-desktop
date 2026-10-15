@@ -13,12 +13,18 @@
  *   a change; anything else is forgotten. It can only shrink the list.
  * - adopt(): once, when this list is first created, the folders a library
  *   already had are taken over, so existing libraries keep working.
+ * - pickFiles(): the files you chose in its file dialog ("Open file"),
+ *   only from that dialog; each pick replaces the last (they're the
+ *   playlist). Readable as files, not their folders.
  *
  * Stored as JSON in Atmos's data folder (audio-player/library-folders.json).
  */
 
+const MAX_PICKED = 1000;
+
 function createLibraryRoots({ fs, path, file }) {
   let roots = null;   // absolute, resolved paths
+  let files = [];     // files picked in the file dialog (the playlist), absolute, resolved
   let existed = false;
 
   function load() {
@@ -26,10 +32,12 @@ function createLibraryRoots({ fs, path, file }) {
     try {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
       roots = Array.isArray(saved?.folders) ? saved.folders.filter(value => typeof value === 'string' && path.isAbsolute(value)) : [];
+      files = Array.isArray(saved?.files) ? saved.files.filter(value => typeof value === 'string' && path.isAbsolute(value)).slice(0, MAX_PICKED) : [];
       existed = true;
     } catch (error) {
       if (error.code !== 'ENOENT') console.error('[audio-player] library folder list unreadable; starting empty:', error.message);
       roots = [];
+      files = [];
       existed = error.code !== 'ENOENT';
     }
   }
@@ -37,7 +45,7 @@ function createLibraryRoots({ fs, path, file }) {
   function persist() {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const temporary = `${file}.tmp`;
-    fs.writeFileSync(temporary, JSON.stringify({ version: 1, folders: roots }, null, 2));
+    fs.writeFileSync(temporary, JSON.stringify({ version: 1, folders: roots, ...(files.length ? { files } : {}) }, null, 2));
     fs.renameSync(temporary, file);
     existed = true;
   }
@@ -77,6 +85,14 @@ function createLibraryRoots({ fs, path, file }) {
       return resolved;
     },
 
+    /** The files just chosen in the file dialog: these, and no others picked before. */
+    pickFiles(paths) {
+      load();
+      files = (Array.isArray(paths) ? paths : []).map(clean).filter(Boolean).slice(0, MAX_PICKED);
+      persist();
+      return [...files];
+    },
+
     /** Forget every folder not in `folders` (never adds one). */
     keepOnly(folders) {
       load();
@@ -107,6 +123,8 @@ function createLibraryRoots({ fs, path, file }) {
       load();
       const resolved = clean(target);
       if (!resolved) return false;
+      // A file you picked, itself (where it really leads is what you chose).
+      if (files.some(file => same(file, resolved))) return true;
       if (!roots.some(root => insideRoot(resolved, root))) return false;
       const actual = real(resolved);
       if (actual === null) return true;

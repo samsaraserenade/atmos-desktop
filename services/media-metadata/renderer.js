@@ -1,20 +1,14 @@
 /**
  * services/media-metadata/renderer.js
  * ─────────────────────────────────────────────────────────────────────────────
- * Media metadata service — reading/writing tags and cover art on audio
- * files. Privileged operations go to this service's main.cjs through the
- * route the consumer passes to setInvoke(), while tag parsing stays here, same role as js/services/location.js:
- * DOM-free, feature-agnostic, callable by any plugin that needs this
- * capability — not owned by, or aware of, audio-player specifically.
+ * Media metadata service — writing cover art into audio files. The writing
+ * goes to this service's main.cjs through the route the consumer passes to
+ * setInvoke(), same role as js/services/location.js: DOM-free,
+ * feature-agnostic, callable by any plugin that needs this capability — not
+ * owned by, or aware of, audio-player specifically.
  *
- * readTags() (and its jsmediatags loader) moved here from
- * js/plugins/audio-player/library.js — reading raw ID3/tag data off a file
- * has no audio-player-specific decisions in it, unlike library.js's own
- * picToDataUrl(), which crops embedded cover art to a 400x400 square
- * specifically for the album grid and stays a library.js concern.
- *
- * audio-player's library scanner (js/plugins/audio-player/library.js) is
- * the first consumer, but nothing here knows a library scanner exists.
+ * Audio Player is its consumer, but nothing here knows it exists.
+ * readTags() is only a stand-in now (below).
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -53,76 +47,18 @@ export function writeCoverArt(filePath, imageBase64, mimeType) {
   return _invoke('write-cover-art', filePath, imageBase64, mimeType);
 }
 
-// ── jsmediatags loader ───────────────────────────────────────────────────────
-// jsmediatags.min.js is a legacy UMD-style bundle that only ever exposes a
-// plain `window.jsmediatags` global — it has no ES export to import. Loaded
-// here (as a classic script, still a plain global) so any consumer of
-// readTags() gets it lazily on first use, without needing to know it exists.
-// Idempotent and safe to call from multiple entry points.
-let _jsmediatagsPromise = null;
-function _ensureJsMediaTags() {
-  if (window.jsmediatags) return Promise.resolve();
-  if (_jsmediatagsPromise) return _jsmediatagsPromise;
-  _jsmediatagsPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = new URL('./jsmediatags.min.js', import.meta.url).href;
-    script.onload  = () => resolve();
-    script.onerror = () => reject(new Error('failed to load jsmediatags.min.js'));
-    document.head.appendChild(script);
-  });
-  return _jsmediatagsPromise;
-}
-
 /**
- * Normalise the raw jsmediatags output into a flat object we can rely on.
- * jsmediatags exposes its shorthand keys (title, artist, album…) plus the raw
- * ID3 frames by their 4-char frame ID.  TPE2 (Album Artist) is only available
- * via the raw frame ID — it has no shorthand alias.
- */
-function _normaliseTags(raw) {
-  // TPE2 frame value may be a plain string or an object with a .data property
-  const tpe2 = raw.TPE2;
-  const albumArtist = typeof tpe2 === 'string'
-    ? tpe2
-    : (tpe2?.data ?? tpe2?.v ?? raw.band ?? raw.album_artist ?? '');
-
-  return { ...raw, albumArtist };
-}
-
-/**
- * Read ID3/tag data off an audio file — title, artist, album, albumArtist,
- * track number, embedded picture (raw jsmediatags picture object, not yet
- * converted to a displayable image), etc. Returns {} on any failure so
- * callers can always fall back to filename-derived metadata.
+ * Tags aren't read here any more (1.0.5): always {}, as when a file couldn't
+ * be read, so a caller falls back to the file name. This read the first
+ * 256 KB of any audio file through the main process (read-file-bytes) and
+ * parsed it with jsmediatags; nothing called it since Audio Player reads
+ * tags in its own main process (its src/tag-reader.cjs), so the handler and
+ * the parser went. Kept so a consumer that still imports it doesn't break.
  *
- * @param {string} filePath - Absolute OS path to the audio file.
- * @returns {Promise<object>} flat, normalised tag object (possibly empty)
+ * @param {string} _filePath - Absolute OS path to the audio file.
+ * @returns {Promise<object>} {}
  */
-export async function readTags(filePath) {
-  try {
-    await _ensureJsMediaTags();
-  } catch (err) {
-    console.error('[media-metadata]', err.message);
-    return {};
-  }
-
-  // Preferred path: ask the main process to read the raw bytes via IPC, then
-  // feed jsmediatags a Blob. This sidesteps Chromium's file:// XHR restrictions
-  // entirely and works reliably regardless of Electron security settings.
-  if (_invoke) {
-    try {
-      const bytes = await _invoke('read-file-bytes', filePath);
-      if (bytes && bytes.byteLength > 0) {
-        return await new Promise(resolve => {
-          window.jsmediatags.read(new Blob([bytes]), {
-            onSuccess: tag => resolve(_normaliseTags(tag.tags || {})),
-            onError:   ()  => resolve({}),
-          });
-        });
-      }
-    } catch (_e) { /* return the normal empty metadata fallback below */ }
-  }
-
+export async function readTags(_filePath) {
   return {};
 }
 

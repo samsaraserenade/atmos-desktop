@@ -128,7 +128,9 @@ snapshot.freshness;
 ```
 
 State for an unused symbol is retained briefly for fast remounts, then
-evicted from the read model and the candle engine.
+evicted from the read model and the candle engine. Trades for a symbol
+nobody is subscribed to are dropped as they arrive, whatever a feed sends,
+so nothing is kept for them.
 
 ```js
 // market-data:trade

@@ -57,10 +57,10 @@ assert.equal(run('getFuturesDirectionSplit().long'), 500, 'direction split falls
 // R15: the connector's null is "not available", not 0 (Number(null) is 0).
 portfolios.set('hyperliquid', { ...open, holdings: [{ symbol: 'BTC Perp', value: 300, meta: { instrument: 'perp', side: 'long',
   leverage: null, entryPrice: null, markPrice: null, liquidationPrice: null, positionValue: null, marginUsed: null,
-  unrealizedPnl: null, fundingRate: null, funding24h: null, fees24h: null } }] });
+  unrealizedPnl: null, fundingRate: null, fundingTotal: null, feesTotal: null } }] });
 assert.deepEqual(JSON.parse(run('JSON.stringify(getFuturesPositions()[0])')), { coin: 'BTC', connectionId: 'hyperliquid', value: 300, side: 'long',
   leverage: null, entryPrice: null, markPrice: null, liquidationPrice: null, positionValue: null, marginUsed: null,
-  unrealizedPnl: null, fundingRate: null, funding24h: null, fees24h: null }, 'unknown figures stay unknown');
+  unrealizedPnl: null, fundingRate: null, fundingTotal: null, feesTotal: null }, 'unknown figures stay unknown');
 portfolios.set('hyperliquid', { ...open, holdings: [cash(1000)] });
 assert.equal(run('getFuturesSourceTotal()'), 1000);
 assert.equal(run('getPortfolioComposition().cash'), 500);
@@ -123,9 +123,9 @@ assert.deepEqual(rows().map(row => row[2]), ['Perp Balance · HL', 'Earn Balance
 run("convertFromGbp = v => v; getOutputCurrency = () => 'GBP'; symbolForIso = iso => iso === 'GBP' ? '£' : '$';");
 portfolios.clear();
 portfolios.set('hyperliquid', { value: 300, currency: 'USD', lastUpdate: 1, holdings: [{ symbol: 'BTC Perp', value: 300, currency: 'USD',
-  meta: { instrument: 'perp', side: 'long', entryPrice: 50000, positionValue: 1000, marginUsed: 100, unrealizedPnl: -50, funding24h: 10, fees24h: 5 } }] });
+  meta: { instrument: 'perp', side: 'long', entryPrice: 50000, positionValue: 1000, marginUsed: 100, unrealizedPnl: -50, fundingTotal: 10, feesTotal: 5 } }] });
 const futures = JSON.parse(run('JSON.stringify(getFuturesPositions()[0])'));
-assert.deepEqual([futures.value, futures.positionValue, futures.marginUsed, futures.unrealizedPnl, futures.funding24h, futures.fees24h],
+assert.deepEqual([futures.value, futures.positionValue, futures.marginUsed, futures.unrealizedPnl, futures.fundingTotal, futures.feesTotal],
   [240, 800, 80, -40, 8, 4], 'every amount converted, not only the equity');
 assert.equal(futures.entryPrice, 50000, "a price stays in the market's dollars");
 assert.equal(run('getFuturesDirectionSplit().long'), 800, 'exposure in the same currency as its sign');

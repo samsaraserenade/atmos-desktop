@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Makes Atmos your desktop, once the atmos-desktop package is installed: the
+# parts of the system that are yours to decide, so the package leaves them
+# alone. Run it as yourself, not root; it asks for your password (sudo) for
+# the system parts. Run it again any time: it skips what's already done.
+#
+#   atmos-setup              do it
+#   atmos-setup --dry-run    say what it would do, change nothing
+#
+#   1. Makes greetd the login screen (tuigreet, remembering the Atmos
+#      session) in place of gdm, sddm, lightdm or ly, which it switches off.
+#   2. Unlocks gnome-keyring with your login password (PAM), so Atmos's
+#      sign-ins and keys are encrypted.
+#   3. NVIDIA: the packages for Wayland and hardware video, and DRM
+#      modesetting on (it is by default on current drivers).
+#   4. Checks that Chromium's sandbox can run (it needs unprivileged user
+#      namespaces). If not, it warns and says how to turn them on; it changes
+#      nothing there.
+#
+# It never touches disks, partitions or the bootloader. Every file it
+# replaces is kept beside it as <file>.atmos-backup. Installed as
+# /usr/bin/atmos-setup by the atmos-desktop package (linux/PKGBUILD).
+set -euo pipefail
+
+DRY=0
+case "${1:-}" in
+  --dry-run) DRY=1 ;;
+  "") ;;
+  *) printf 'usage: atmos-setup [--dry-run]\n' >&2; exit 2 ;;
+esac
+
+say()  { printf '\033[1m==> %s\033[0m\n' "$*"; }
+note() { printf '    %s\n' "$*"; }
+die()  { printf '\033[31mxx %s\033[0m\n' "$*" >&2; exit 1; }
+warn() { printf '\033[33m!! %s\033[0m\n' "$*" >&2; }
+run()  { if [ "$DRY" = 1 ]; then note "would run: $*"; else "$@"; fi; }
+# Put $1 (a file) at $2 (a system path), keeping what was there.
+put()  {
+  local from=$1 to=$2 mode=${3:-0644}
+  if [ -e "$to" ] && cmp -s "$from" "$to"; then note "$to: already in place"; return; fi
+  if [ -e "$to" ] && [ ! -e "$to.atmos-backup" ]; then run sudo cp -a "$to" "$to.atmos-backup"; fi
+  run sudo install -D -m "$mode" "$from" "$to"
+  note "$to"
+}
+
+[ -f /etc/arch-release ] || die "This is for Arch Linux."
+[ "$(id -u)" != 0 ] || die "Run it as yourself, not root: it asks for your password where it needs it."
+[ -x /usr/bin/atmos-session ] || die "The atmos-desktop package isn't installed: sudo pacman -S atmos-desktop (or linux/install.sh from Atmos's source)."
+[ "$DRY" = 1 ] && say "Dry run: nothing will change"
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+
+# ── 1. The login screen ──────────────────────────────────────────────────
+say "1. greetd, the login screen, with the Atmos session"
+cat > "$tmp/config.toml" <<'TOML'
+# greetd, set up by atmos-setup: tuigreet asks who you are and remembers the
+# session (Atmos); F3 picks another (Atmos on sway, plain Hyprland).
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --remember-session --asterisks --sessions /usr/share/wayland-sessions --cmd /usr/bin/atmos-session"
+user = "greeter"
+TOML
+put "$tmp/config.toml" /etc/greetd/config.toml
+for dm in gdm sddm lightdm ly; do
+  if systemctl is-enabled "$dm.service" >/dev/null 2>&1; then
+    note "$dm is the login screen now: switching it off for greetd"
+    run sudo systemctl disable "$dm.service"
+  fi
+done
+if systemctl is-enabled greetd.service >/dev/null 2>&1; then note "greetd: on already"
+else run sudo systemctl enable greetd.service; fi
+
+# ── 2. The keyring ───────────────────────────────────────────────────────
+say "2. gnome-keyring unlocked with your login password"
+pam=/etc/pam.d/greetd
+if [ -f "$pam" ] && grep -q pam_gnome_keyring "$pam"; then
+  note "$pam: already unlocks gnome-keyring"
+else
+  # After the auth and session lines: your login password unlocks the keyring.
+  { cat "$pam" 2>/dev/null || printf '#%%PAM-1.0\nauth include system-login\naccount include system-login\npassword include system-login\nsession include system-login\n'
+    printf 'auth       optional     pam_gnome_keyring.so\n'
+    printf 'session    optional     pam_gnome_keyring.so auto_start\n'
+  } > "$tmp/greetd.pam"
+  put "$tmp/greetd.pam" "$pam"
+fi
+
+# ── 3. NVIDIA ────────────────────────────────────────────────────────────
+NVIDIA=0
+if lspci 2>/dev/null | grep -qi 'vga.*nvidia\|3d.*nvidia' || [ -d /sys/module/nvidia ]; then NVIDIA=1; fi
+if [ "$NVIDIA" = 1 ]; then
+  say "3. NVIDIA: Wayland, hardware video, DRM modesetting"
+  missing=()
+  for p in nvidia-utils egl-wayland libva-nvidia-driver; do pacman -Qi "$p" >/dev/null 2>&1 || missing+=("$p"); done
+  if [ "${#missing[@]}" -eq 0 ]; then note "packages: all installed"
+  else run sudo pacman -S --needed --noconfirm "${missing[@]}"; fi
+  if [ "$(cat /sys/module/nvidia_drm/parameters/modeset 2>/dev/null || echo ?)" = Y ]; then
+    note "modesetting: on already"
+  else
+    printf 'options nvidia_drm modeset=1 fbdev=1\n' > "$tmp/nvidia.conf"
+    put "$tmp/nvidia.conf" /etc/modprobe.d/atmos-nvidia.conf
+    run sudo mkinitcpio -P
+    note "takes effect after a restart"
+  fi
+else
+  say "3. NVIDIA: no NVIDIA card, nothing to do"
+fi
+
+# ── 4. Chromium's sandbox ────────────────────────────────────────────────
+# The sandbox needs unprivileged user namespaces. Where they're off, the
+# AppImage's launcher starts Atmos with --no-sandbox rather than not at all;
+# Atmos then opens no web pages, and says why (chromium-sandbox.cjs). The
+# kernel's settings are yours, so this only checks.
+say "4. Chromium's sandbox (unprivileged user namespaces)"
+if unshare -Ur true >/dev/null 2>&1; then
+  note "available: Atmos runs sandboxed"
+else
+  warn "Chromium's sandbox can't start here (unshare -Ur true fails), so the AppImage would start Atmos WITHOUT it (--no-sandbox)."
+  warn "A web page that gets past a bug in Chromium could then run programs as you, so Atmos Browser would open no web pages."
+  if [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ]; then
+    note "To turn user namespaces on, now and at every start (kernel.unprivileged_userns_clone is 0, as on linux-hardened):"
+    note "  echo 'kernel.unprivileged_userns_clone = 1' | sudo tee /etc/sysctl.d/60-atmos-userns.conf && sudo sysctl --system"
+  elif [ "$(cat /proc/sys/user/max_user_namespaces 2>/dev/null)" = 0 ]; then
+    note "user.max_user_namespaces is 0: remove what sets it (grep -r max_user_namespaces /etc/sysctl.d), then sudo sysctl --system"
+  else
+    note "Look for what limits unprivileged user namespaces: kernel.unprivileged_userns_clone, user.max_user_namespaces,"
+    note "or AppArmor's kernel.apparmor_restrict_unprivileged_userns (sysctl -a | grep userns)."
+  fi
+  note "Then run atmos-setup again to check, and log out and back in."
+fi
+
+# install.sh and dev-install.sh say what's next themselves.
+[ -n "${ATMOS_FROM_INSTALL:-}" ] && exit 0
+say "Done."
+note "Restart the computer. At the login screen, sign in: the session is Atmos."
+note "Your keyboard layout is the system's (localectl); Settings → Hotkeys → Keyboard changes it."
+note "Escape hatches: Ctrl+Alt+F2 is a text console; F3 at the login screen picks Atmos on sway, or plain Hyprland."
+note "To undo: sudo systemctl disable greetd, and each <file>.atmos-backup put back."

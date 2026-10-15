@@ -65,9 +65,34 @@ test('CSP allows only declared hosts and never other Atmos schemes', () => {
   assert.doesNotMatch(withResources, /bad provider|script-src[^;]*atmos-resource/);
 });
 
+test('WebRTC: the guard comes first in a document, unless the extension declared "webrtc" (V6)', () => {
+  const GUARD = '<script src="/__atmos/no-webrtc.js"></script>';
+  const guarded = text => frames.guardDocument(Buffer.from(text, 'latin1')).toString('latin1');
+  // After a doctype, so the page keeps its mode; whatever its quotes, a doctype ends at its first ">".
+  assert.equal(guarded('<!doctype html>\n<script src="a.js"></script>'), `<!doctype html>${GUARD}\n<script src="a.js"></script>`);
+  assert.equal(guarded('\xEF\xBB\xBF \n<!DOCTYPE html>x'), `\xEF\xBB\xBF \n<!DOCTYPE html>${GUARD}x`);
+  assert.equal(guarded('<!DOCTYPE html PUBLIC "a>b">x'), `<!DOCTYPE html PUBLIC "a>${GUARD}b">x`);
+  // Anything else: before everything, a UTF-16 byte-order mark included (it would turn the guard into other characters).
+  assert.equal(guarded('<script src="a.js"></script>'), `${GUARD}<script src="a.js"></script>`);
+  assert.equal(guarded('\xFF\xFE<\x00'), `${GUARD}\xFF\xFE<\x00`);
+  assert.equal(guarded('<!-- x --><!doctype html>'), `${GUARD}<!-- x --><!doctype html>`);
+  assert.equal(guarded(''), GUARD);
+  // frame.html: the guard before the import map and the SDK, or not at all.
+  const doc = frames.frameDocument();
+  assert.equal(doc.indexOf('<script'), doc.indexOf(GUARD));
+  assert.ok(!frames.frameDocument({ webrtc: true }).includes('no-webrtc'));
+  assert.equal(frames.keepsWebRTC({ browser: ['webrtc'] }), true);
+  for (const permissions of [undefined, {}, { browser: ['media'] }, { browser: ['nonsense'] }]) {
+    assert.equal(frames.keepsWebRTC(permissions), false, JSON.stringify(permissions));
+  }
+  // A document that mustn't run scripts (an SVG of an extension without it).
+  assert.match(frames.frameCsp({ permissions: { browser: ['wasm'] }, scripts: false }), /script-src 'none';/);
+});
+
 test('frames are delegated only the browser features they declare', () => {
   assert.equal(frames.framePermissionsPolicy({}), 'autoplay; clipboard-write; fullscreen');
   assert.equal(frames.framePermissionsPolicy({ browser: ['geolocation', 'media'] }), 'autoplay; clipboard-write; fullscreen; geolocation; camera; microphone');
+  assert.equal(frames.framePermissionsPolicy({ browser: ['midi'] }), 'autoplay; clipboard-write; fullscreen', 'no Web MIDI in a frame: atmos.midi');
 });
 
 test('contributions come from the manifest or convention, as plain text and files only', () => {
@@ -96,13 +121,26 @@ test('contributions come from the manifest or convention, as plain text and file
   ]);
 });
 
-test('settings show on the Appearance page, an official web extension\'s (Atmos Browser) on the Browser page', () => {
+test('V40: a label has nothing in it that can\'t be seen, but what a name in any script needs', () => {
+  assert.equal(frames.plainLabel('​Atmos Browser', 'Fallback'), 'Atmos Browser', 'an official one may say Atmos; the window title decides for community ones');
+  assert.equal(frames.plainLabel('Rec­all⁠﻿', 'Fallback'), 'Recall');
+  assert.equal(frames.plainLabel('​⁣\u{E0020}', 'Fallback'), 'Fallback', 'nothing to see: the fallback');
+  assert.equal(frames.plainLabel('a‮draw', 'Fallback'), 'adraw', 'no bidi overrides');
+  for (const name of ['می‌خوانم', '\u{1F469}‍\u{1F4BB} Code', '❤️ Notes', '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} Games', 'Notes™', 'مرحبا‏!']) {
+    assert.equal(frames.plainLabel(name, 'Fallback'), name, JSON.stringify(name));
+  }
+  const [panel] = frames.describeContributions(entry('third-party', { manifest: { displayName: '​⁠' } }), ['panel.js']);
+  assert.equal(panel.label, 'Hello', 'an unseen name: the id\'s');
+  assert.equal(frames.withoutInvisibles('a\u{E0041}b'), 'ab');
+});
+
+test('settings show on the Appearance page, every extension\'s (Atmos Browser\'s are on its new tab since 1.4.0)', () => {
   const files = ['settings.js'];
   const category = (tier, permissions) => frames.describeContributions(entry(tier, { manifest: { permissions } }), files)
     .find(c => c.surface === 'settings').category;
   assert.equal(category('first-party', {}), 'Appearance');
-  assert.equal(category('first-party', { web: true }), 'Browser');
-  assert.equal(category('third-party', { web: true }), 'Appearance', 'a community extension never gets the browser\'s page');
+  assert.equal(category('first-party', { web: true }), 'Appearance', 'an older Atmos Browser\'s settings: on Appearance, not lost');
+  assert.equal(category('third-party', { web: true }), 'Appearance');
   assert.equal(category('third-party', {}), 'Appearance');
 });
 
@@ -170,6 +208,9 @@ test('paths outside the extension or in private folders are refused', () => {
   assert.equal(frames.safeRelative('/etc/passwd'), null);
   assert.equal(frames.safeRelative('data/keys.json'), null);
   assert.equal(frames.safeRelative('src/../../x.js'), null);
+  // Names the integrity list never hashes are never served, in any case.
+  assert.equal(frames.safeRelative('Thumbs.db'), null);
+  assert.equal(frames.safeRelative('icons/DESKTOP.INI'), null);
   assert.equal(frames.safeRelative('.git/config'), null);
 });
 
@@ -335,7 +376,7 @@ test('commands come from the manifest as plain text, never Atmos\'s own names, a
   ]);
   assert.deepEqual(aliased.map(command => command.aliases), [['pause', 'resume', 'toggle'], undefined],
     'its own and other commands\' names, Atmos\'s, bad ones and repeats dropped; at most 3');
-  assert.deepEqual(frames.CORE_COMMAND_NAMES, ['sidebar', 'sidebar-side', 'settings', 'extensions', 'switch', 'widget', 'wallpaper', 'reload']);
+  assert.deepEqual(frames.CORE_COMMAND_NAMES, ['sidebar', 'sidebar-side', 'settings', 'extensions', 'switch', 'widget', 'theme', 'font', 'wallpaper', 'reload']);
 });
 
 test('bridge: a frame\'s calls to a main.cjs say which frame; Core hears when it goes (R17)', async () => {

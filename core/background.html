@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- The hidden background window: never
+     shown; it holds the boot frames and the hubs in the Atmos session with
+     the shell's windows. Its import map is index.html's, character for
+     character: the page CSP allows that one script by its hash. -->
+<script type="importmap">
+{
+  "imports": {
+    "atmos-core/": "./js/"
+  }
+}
+</script>
+<script src="./js/boot/error-traps.js"></script>
+<title>Atmos Background</title>
+</head>
+<body>
+<script type="module" src="./background.js"></script>
+</body>
+</html>

@@ -66,6 +66,16 @@ def configured_sources(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
             and connectors.connector_for(source_id, values) is not None}
 
 
+def _confirmed_at(old: dict[str, Any]) -> int | None:
+    """When a source's stored values were last read in full (None: never, or
+    unknown: stored before server 0.11)."""
+    if old.get("confirmed_at_ms"):
+        return int(old["confirmed_at_ms"])
+    if old.get("updated_at_ms") and not old.get("error_count"):
+        return int(old["updated_at_ms"])
+    return None
+
+
 def collect_once(config: dict[str, Any], db_path: str) -> dict[str, Any]:
     active = configured_sources(config)
     if not active:
@@ -90,11 +100,14 @@ def collect_once(config: dict[str, Any], db_path: str) -> dict[str, Any]:
                 result = future.result()
                 old = previous_sources.get(source_id)
                 if result.get("error_count", 0) and old:
+                    # The last full read stands, and says what failed this time.
                     result = {
                         "id": source_id,
                         "label": old.get("label") or result["label"],
                         "value": float(old.get("value") or 0),
                         "error_count": int(old.get("error_count") or 0) + int(result["error_count"]),
+                        "failed": result.get("failed") or [],
+                        "confirmed_at_ms": _confirmed_at(old),
                         "holdings": previous_holdings.get(source_id, []),
                     }
                 results[source_id] = result
@@ -105,6 +118,8 @@ def collect_once(config: dict[str, Any], db_path: str) -> dict[str, Any]:
                     "label": old.get("label") or source_id,
                     "value": float(old.get("value") or 0),
                     "error_count": 1,
+                    "failed": [],  # all of it: Finance says the read failed
+                    "confirmed_at_ms": _confirmed_at(old),
                     "holdings": previous_holdings.get(source_id, []),
                 }
                 print(f"collector {source_id} failed: {type(exc).__name__}", file=sys.stderr, flush=True)

@@ -19,7 +19,7 @@ async function run() {
       handle: (name, handler) => handlers.set(name, handler),
       registerResourceProvider: (name, handler) => providers.set(name, handler),
     });
-    assert.deepEqual([...handlers.keys()].sort(), ['network:fetch', 'vps:connect', 'vps:disconnect', 'vps:fetch', 'vps:status', 'vps:test']);
+    assert.deepEqual([...handlers.keys()].sort(), ['network:fetch', 'summary:clear', 'summary:write', 'vps:connect', 'vps:disconnect', 'vps:fetch', 'vps:status', 'vps:test']);
     assert.equal(providers.size, 0, 'no connection plugin files are served any more');
     assert.equal(fs.existsSync(path.join(userData, 'connections')), false, 'no connections folder is created');
     const networkFetch = handlers.get('network:fetch');

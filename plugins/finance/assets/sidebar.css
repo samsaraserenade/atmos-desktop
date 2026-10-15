@@ -102,16 +102,30 @@
 .pt-composition-long { background: var(--pt-long-fill, rgba(52, 211, 153, .25)); }
 .pt-composition-short { background: var(--pt-short-fill, rgba(248, 113, 113, .25)); }
 
+/* The figures and the title below are centred on their letters, not on
+   the font's line box. A line box is the font's ascent plus its descent,
+   each rounded to a whole pixel at the size it's drawn, and where the
+   capitals sit inside it depends on the font and on that rounding. A
+   sidebar widget is drawn at the SDK's zoom (1.15), so at fractional
+   sizes: at 125% the centred line box left "INVESTED" and "LONG / SHORT"
+   with two device pixels more bar below them than above, beside figures
+   that were centred. `text-box: trim-both cap alphabetic` makes each box
+   exactly cap height (capitals and figures only), so centring the box
+   centres the letters, whatever the font and the zoom; without text-box
+   it is the line box centred, as before. Centred with insets and
+   margin:auto rather than a translate. */
 .pt-composition-label {
   position: absolute;
   top: 0;
-  display: flex;
-  align-items: center;
-  height: 100%;
+  bottom: 0;
+  height: fit-content;
+  margin-block: auto;
   /* Matches .watchlist-row's own 14px side padding, so these figures
      line up with the ticker text in the rows directly below, even
      though the bar underneath them now runs edge-to-edge. */
   padding: 0 14px;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -127,12 +141,16 @@
    this is just naming the widget, not data. */
 .pt-composition-title {
   position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  height: 100%;
+  inset: 0;
+  width: fit-content;
+  height: fit-content;
+  margin: auto;
+  /* letter-spacing goes after every letter, the last one too, which
+     would leave the word .045em left of centre: the same .09em on its
+     left balances it. */
+  padding-left: .09em;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
   color: rgba(var(--ink-rgb), .38);
   font-size: .6rem;
   font-weight: 600;

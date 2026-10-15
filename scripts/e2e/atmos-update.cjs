@@ -74,7 +74,9 @@ async function launch(w, { appImage = null } = {}) {
   const stand = appImage ? [`--update-test-appimage=${appImage}`] : ['--update-test-platform=win32'];
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--trusted-keys=${w.trustedFile}`, `--extension-source=${w.source}`, `--update-test-install=${w.record}`, ...stand, '--no-sandbox', '--disable-gpu'],
+    // Its own source alone: never the official one on GitHub (9 October: reached over the network, it answered for
+    // Atmos, so "offline at a new start" read "Up to date" instead of "Couldn't check").
+    args: [repo, `--trusted-keys=${w.trustedFile}`, `--extension-source=${w.source}`, `--update-test-install=${w.record}`, '--no-built-in-sources', ...stand, '--no-sandbox', '--disable-gpu'],
     cwd: repo, env: w.env,
   });
   const logs = []; app.process().stdout.on('data', d => logs.push(String(d))); app.process().stderr.on('data', d => logs.push(String(d)));

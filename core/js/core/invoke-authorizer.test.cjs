@@ -15,7 +15,7 @@ function setup(overrides = {}) {
   };
   const trust = {
     'plugin:finance': { permissions: { invokes: ['service:media-metadata', 'service:no-exports'] } },
-    'service:media-metadata': { permissions: { invokes: [] }, exports: { ipc: { 'read-tags': 'all', 'write-tags': 'official' } } },
+    'service:media-metadata': { permissions: { invokes: [] }, exports: { ipc: { 'read-tags': 'all', 'write-tags': 'official' }, methods: { cover: 'all', tags: 'official' } } },
     'service:no-exports': { permissions: { invokes: [] } },
     'plugin:weather': { permissions: { invokes: ['service:media-metadata', 'service:no-exports'] } },
     'plugin:stopped': { permissions: { invokes: ['service:media-metadata'] } },
@@ -23,7 +23,9 @@ function setup(overrides = {}) {
   };
   const pageEvent = { fromPage: true };
   const authorizer = createInvokeAuthorizer({
-    fromAtmosPage: event => event?.fromPage === true,
+    // A window of Atmos's page; `only` narrows the extensions it may speak for
+    // (window-roles.cjs: a panel window, its own extension).
+    actsFor: (event, ref) => event?.fromPage === true && (!event.only || event.only.includes(ref)),
     entryOf: ref => entries[ref] || null,
     isActive: entry => entry.id !== 'stopped',
     trustOf: entry => trust[`${entry.kind}:${entry.id}`] || null,
@@ -38,6 +40,14 @@ test('only the Atmos page may call, never a frame or a web page', () => {
   assert.equal(authorize({ fromPage: false }, 'plugin:finance', media('read-tags')), 'Not allowed');
   assert.equal(authorize(null, 'plugin:finance', media('read-tags')), 'Not allowed');
   assert.equal(authorize(undefined, 'plugin:finance', media('read-tags')), 'Not allowed');
+});
+
+test('a window speaks only for the extensions its role allows (a panel window: its own)', () => {
+  const { authorize } = setup();
+  const financeWindow = { fromPage: true, only: ['plugin:finance'] };
+  assert.equal(authorize(financeWindow, 'plugin:finance', media('read-tags')), null);
+  assert.equal(authorize(financeWindow, 'plugin:weather', media('read-tags')), 'Not allowed', 'can\'t pass for another extension');
+  assert.equal(authorize(financeWindow, 'service:media-metadata', media('anything')), 'Not allowed', 'nor for the target itself');
 });
 
 test('the caller must be named, as a string stamped by Core’s bridge', () => {
@@ -97,8 +107,8 @@ test('a handler name that only looks like a wildcard is just a name', () => {
 
 test('reachOf: what one extension may use of another', () => {
   const { reachOf, entries } = setup();
-  assert.deepEqual(reachOf(entries['plugin:weather'], 'service:media-metadata'), { ipc: ['read-tags'], events: [], methods: [] });
-  assert.deepEqual(reachOf(entries['plugin:finance'], 'service:media-metadata'), { ipc: ['read-tags', 'write-tags'], events: [], methods: [] });
+  assert.deepEqual(reachOf(entries['plugin:weather'], 'service:media-metadata'), { ipc: ['read-tags'], events: [], methods: ['cover'] });
+  assert.deepEqual(reachOf(entries['plugin:finance'], 'service:media-metadata'), { ipc: ['read-tags', 'write-tags'], events: [], methods: ['cover', 'tags'] });
   assert.deepEqual(reachOf(entries['plugin:finance'], 'service:no-exports'), { ipc: ['*'], events: ['*'], methods: ['*'] });
   assert.deepEqual(reachOf(entries['plugin:finance'], 'service:missing'), { ipc: [], events: [], methods: [] });
   assert.equal(reachOf(entries['plugin:finance'], 'plugin:finance'), null);
@@ -109,4 +119,24 @@ test('the target needn\u2019t be running for the check to pass (extension-host f
   assert.equal(authorize(pageEvent, 'plugin:weather', { kind: 'plugin', id: 'stopped', name: 'x' }), 'plugin:weather is not permitted to invoke plugin:stopped');
   const declared = setup({ trust: { 'plugin:weather': { permissions: { invokes: ['plugin:stopped'] } }, 'plugin:stopped': { permissions: { invokes: [] }, exports: { ipc: { x: 'all' } } } } });
   assert.equal(declared.authorize(declared.pageEvent, 'plugin:weather', { kind: 'plugin', id: 'stopped', name: 'x' }), null);
+});
+
+test('authorizeCall: a method another extension exposed, through the relay, as its window\u2019s bridge checks it', () => {
+  const { authorizeCall } = setup();
+  // Its own, always (an app's window calling its boot frame).
+  assert.equal(authorizeCall('plugin:finance', 'plugin:finance', 'snapshot'), null);
+  assert.equal(authorizeCall('plugin:stopped', 'plugin:stopped', 'x'), null, 'as for its own handlers');
+  // Another's: declared, and shared with the caller's tier.
+  assert.equal(authorizeCall('plugin:finance', 'service:media-metadata', 'tags'), null);
+  assert.equal(authorizeCall('plugin:weather', 'service:media-metadata', 'cover'), null);
+  assert.match(authorizeCall('plugin:weather', 'service:media-metadata', 'tags'), /doesn't share its 'tags' method with community extensions/);
+  assert.match(authorizeCall('plugin:finance', 'service:media-metadata', 'read-tags'), /doesn't share its 'read-tags' method with other/, 'a handler is not a method');
+  assert.equal(authorizeCall('plugin:finance', 'service:no-exports', 'anything'), null, 'no "exports": everything, to official extensions');
+  assert.match(authorizeCall('plugin:weather', 'service:no-exports', 'anything'), /community/);
+  assert.match(authorizeCall('plugin:weather', 'plugin:finance', 'snapshot'), /plugin:weather is not permitted to call plugin:finance/);
+  assert.match(authorizeCall('plugin:stopped', 'service:media-metadata', 'cover'), /not running/);
+  assert.match(authorizeCall('plugin:nobody', 'service:media-metadata', 'cover'), /not running/);
+  for (const [caller, target, method] of [[null, 'plugin:finance', 'x'], ['plugin:finance', null, 'x'], ['plugin:weather', 'service:media-metadata', { toString: () => 'cover' }]]) {
+    assert.equal(authorizeCall(caller, target, method), 'Not allowed');
+  }
 });

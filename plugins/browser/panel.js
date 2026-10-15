@@ -22,6 +22,16 @@ import { commandFor } from './src/shortcuts.js';
 const style = h('link', { rel: 'stylesheet', href: new URL('./assets/browser.css', import.meta.url).href });
 document.head.append(style);
 document.documentElement.dataset.presentation = atmos.surface.presentation || 'full';
+// No window header over the panel (the Atmos session on Linux): no room left for it.
+if (atmos.surface.titlebar === false) document.documentElement.dataset.titlebar = 'none';
+// Its own window's title bar (the Atmos session): the tabs in that row, as
+// Chrome's, Atmos's window buttons over its right end.
+const controls = atmos.surface.windowControls;
+if (controls) {
+  document.documentElement.dataset.windowControls = '';
+  document.documentElement.style.setProperty('--br-controls-w', `${controls.width}px`);
+  document.documentElement.style.setProperty('--br-controls-h', `${controls.height}px`);
+}
 
 const root = h('div', { class: 'br-root' });
 const chrome = h('header', { class: 'br-chrome', dataset: { atmosGlass: 'shell' } });
@@ -32,10 +42,16 @@ root.append(chrome, pageEl);
 document.body.append(root);
 
 const focusPage = id => { void engine.focusPage(id); };
+// What shows in the page's place (renderView, below).
+let current = { key: null, view: null };
+// The new tab's settings asked for (rev/browser-settings, the menu's Settings): opened as it shows.
+const ntp = { openSettings: false };
 const tabstrip = createTabStrip({
   engine,
   onSelected: where => {
     const tab = engine.selected();
+    // A new tab opened for its settings (rev/browser-settings): the keyboard stays in them.
+    if (where !== 'address' && tab?.kind === 'new' && (ntp.openSettings || current.view?.settingsAsked?.())) return;
     if (where === 'address' || tab?.kind === 'new') toolbar.focusAddress();
     else if (tab?.kind === 'page') focusPage(tab.id);
   },
@@ -46,6 +62,28 @@ const toolbar = createToolbar({
   openDownloads: anchor => overlays.toggleDownloads(anchor),
 });
 chrome.append(tabstrip.element, toolbar.element);
+
+// The window's title bar: where the tab strip is empty (beside the new-tab
+// button, up to Atmos's window buttons), the window drags; a double-click
+// there maximises it (Atmos does both).
+if (controls) {
+  let lastDrag = '';
+  const reportDrag = perFrame(() => {
+    const strip = tabstrip.element.getBoundingClientRect();
+    const newTab = tabstrip.element.querySelector('.br-newtab')?.getBoundingClientRect();
+    const from = Math.ceil(newTab ? newTab.right + 4 : strip.left);
+    const to = Math.floor(strip.right - controls.width);
+    const regions = to - from > 8 ? [{ x: from, y: 0, width: to - from, height: Math.round(Math.min(strip.bottom, controls.height)) }] : [];
+    const key = JSON.stringify(regions);
+    if (key === lastDrag) return;
+    lastDrag = key;
+    atmos.surface.setDragRegions(regions).catch(error => console.warn('[browser] setDragRegions:', error.message));
+  });
+  new ResizeObserver(reportDrag).observe(tabstrip.element);
+  new MutationObserver(reportDrag).observe(tabstrip.element, { childList: true, subtree: true });
+  window.addEventListener('resize', reportDrag);
+  reportDrag();
+}
 const overlays = createOverlays({ engine, root, pageEl, onLayout: () => reportSurface(), focusPage });
 atmos.surface.trackGlass();
 
@@ -71,14 +109,14 @@ for (const element of root.querySelectorAll('[data-over]')) overWatch.observe(el
 window.addEventListener('resize', reportSurface);
 
 // ── What shows in the page's place ───────────────────────────────────────────
-let current = { key: null, view: null };
+const renderKey = tab => (tab.kind === 'page' ? `page ${tab.live}`
+  : `${tab.kind} ${tab.id} ${tab.private} ${tab.kind === 'error' ? JSON.stringify([tab.error, tab.typed, tab.canGoBack]) : ''}`);
 function renderView(tab) {
-  const key = tab.kind === 'page' ? `page ${tab.live}`
-    : `${tab.kind} ${tab.id} ${tab.private} ${tab.kind === 'error' ? JSON.stringify([tab.error, tab.typed, tab.canGoBack]) : ''}`;
+  const key = renderKey(tab);
   if (key === current.key) return;
   current.view?.dispose();
   current = { key, view: null };
-  const context = { engine, focusAddress: () => toolbar.focusAddress() };
+  const context = { engine, follow, ntp, focusAddress: () => toolbar.focusAddress() };
   if (tab.kind === 'new') current.view = renderNewTab(viewEl, tab, context);
   else if (tab.kind === 'history') current.view = renderHistory(viewEl, tab, context);
   else if (tab.kind === 'error') current.view = renderProblem(viewEl, tab, context);
@@ -104,7 +142,8 @@ follow(change => {
     case 'tab':
     case 'settings':
       render();
-      if (change.type === 'settings' && current.key?.startsWith('new ')) { current.key = null; render(); }
+      // The new tab's own settings follow by themselves (settings-view.js); its lists and count are read again.
+      if (change.type === 'settings' && current.key?.startsWith('new ')) void current.view?.refresh();
       return;
     case 'find': {
       const tab = engine.tab(change.id);
@@ -125,6 +164,12 @@ follow(change => {
       if (change.command === 'focus-address') toolbar.focusAddress();
       else if (change.command === 'find') overlays.openFind(engine.tab(change.id) || engine.selected());
       else if (change.command === 'downloads') overlays.toggleDownloads(toolbar.downloadsButton);
+      else if (change.command === 'browser-settings') {
+        // A new tab showing (the engine opened one if it had to): its settings opened.
+        const tab = engine.selected();
+        if (tab?.kind === 'new' && current.key === renderKey(tab) && current.view?.openSettings) current.view.openSettings();
+        else { ntp.openSettings = true; render(); }
+      }
       return;
     case 'context-menu': {
       const tab = engine.tab(change.id);

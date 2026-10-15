@@ -238,7 +238,9 @@ function mountMarketChart(root, context, mountOptions = {}) {
     const query = activeQuery;
     snapshotInFlight = true;
     try {
-      const snapshot = await services.market.getSnapshot(query.symbol, { exchanges: query.exchanges });
+      // The price only: the candles (most of a snapshot) aren't read here. An
+      // older Market Data ignores the field and sends them anyway.
+      const snapshot = await services.market.getSnapshot(query.symbol, { exchanges: query.exchanges, fields: 'price' });
       if (generation !== queryGeneration || query.symbol !== activeQuery?.symbol) return;
       const price = snapshot?.price;
       const time = Number(price?.timestamp);
@@ -439,7 +441,8 @@ function mountMarketChart(root, context, mountOptions = {}) {
     const query = activeQuery;
     historySnapshotInFlight = true;
     try {
-      const snapshot = await services.market.getSnapshot(query.symbol, { exchanges: query.exchanges });
+      // The one interval shown (an older Market Data sends them all).
+      const snapshot = await services.market.getSnapshot(query.symbol, { exchanges: query.exchanges, intervalMs: historyIntervalMs });
       if (generation !== queryGeneration || query.symbol !== activeQuery?.symbol) return;
       const byExchange = snapshot?.candlesByExchange || {};
       let exchange = historyExchange;

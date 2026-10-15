@@ -4,13 +4,15 @@
  *
  *   "permissions": {
  *     "network":   ["api.example.com", "*.example.org"] | ["*"],
- *     "browser":   ["geolocation", "clipboard-read", "notifications", "media", "display-capture"],
+ *     "browser":   ["geolocation", "clipboard-read", "notifications", "media", "display-capture", "midi", "webrtc"],
  *     "invokes":   ["service:example-service"],     // other extensions it talks to
  *     "node":      ["fs", "path", "child_process"],  // modules main.cjs requires
  *     "electron":  ["dialog", "shell", "app", "BrowserWindow", "clipboard", "nativeImage", "net"],
  *     "ipc":       true,                              // main.cjs registers IPC handlers
  *     "resources": ["example-art"],                   // atmos-resource:// providers
- *     "web":       true                               // web pages in its panel (atmos.web; official only)
+ *     "web":       true,                              // web pages in its panel (atmos.web; official only)
+ *     "opens":     ["audio/*"]                        // files of these types it opens when you open one
+ *                                                     // in Atmos Files (atmos.files.onOpen; official only)
  *   }
  *
  * Core enforces what passes through it: the Electron objects, IPC and
@@ -23,18 +25,36 @@
  * made before SDK 1.0 load, but means nothing: nothing could use them.
  */
 
-const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'resources', 'web'];
+const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'resources', 'web', 'opens'];
 // "wasm" is not a Chromium permission: it lets the extension's frames
-// compile WebAssembly (their CSP gets 'wasm-unsafe-eval').
-const BROWSER_PERMISSIONS = ['geolocation', 'clipboard-read', 'notifications', 'media', 'display-capture', 'wasm'];
+// compile WebAssembly (their CSP gets 'wasm-unsafe-eval'). "midi" is
+// atmos.midi: what MIDI keyboards and controllers play, channel messages
+// only, input only (the Atmos page opens MIDI; a frame never gets Web MIDI,
+// which Chromium gives only with system-exclusive messages). "webrtc" isn't
+// one either: CSP doesn't cover WebRTC, so STUN and TURN reach any host
+// whatever "network" lists. Without it, Core takes RTCPeerConnection and the
+// rest out of the extension's frames before its code runs (atmos-ext-protocol.cjs).
+const BROWSER_PERMISSIONS = ['geolocation', 'clipboard-read', 'notifications', 'media', 'display-capture', 'wasm', 'midi', 'webrtc'];
 // Electron objects Core can hand to a main.cjs through its context.
 const CONTEXT_ELECTRON = ['app', 'BrowserWindow', 'dialog', 'shell'];
 // Browser permissions every page may use without declaring them.
 const BASELINE_BROWSER = ['clipboard-sanitized-write', 'fullscreen'];
 
 const EMPTY = Object.freeze({
-  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], resources: [], web: false,
+  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], resources: [], web: false, opens: [],
 });
+// "opens": the types of file an extension opens when you open one in Atmos
+// Files: a MIME type or a whole kind ("audio/*"), of the kinds Atmos hands
+// over (never an application/* type: a program is never handed to anything).
+const OPEN_KINDS = ['audio', 'video', 'image', 'text'];
+const OPEN_TYPE = /^(audio|video|image|text)\/(\*|[a-z0-9][a-z0-9.+-]{0,100})$/;
+const MAX_OPEN_TYPES = 32;
+/** Whether the declared `opens` patterns cover a content type (audio/flac by "audio/*" or "audio/flac"). */
+function opensType(patterns, type) {
+  if (typeof type !== 'string' || !Array.isArray(patterns)) return false;
+  const kind = type.split('/')[0];
+  return patterns.some(pattern => pattern === type || pattern === `${kind}/*`);
+}
 
 // A network entry is a host name (a label or more, dots between, no
 // scheme, port, path or spaces), optionally "*." for its subdomains, or "*"
@@ -98,6 +118,7 @@ function normalizePermissions(permissions) {
     provides: list(permissions.provides, 'provides'),
     resources: list(permissions.resources, 'resources'),
     web: permissions.web === true,
+    opens: [...new Set(list(permissions.opens, 'opens').map(type => String(type).toLowerCase()))].sort(),
   };
   const badHosts = normalized.network.filter(entry => !isValidHost(entry));
   if (badHosts.length) {
@@ -105,6 +126,10 @@ function normalizePermissions(permissions) {
   }
   const badBrowser = normalized.browser.filter(name => !BROWSER_PERMISSIONS.includes(name));
   if (badBrowser.length) throw new TypeError(`unknown browser permission ${badBrowser.join(', ')}`);
+  const badOpens = normalized.opens.filter(type => !OPEN_TYPE.test(type));
+  if (badOpens.length || normalized.opens.length > MAX_OPEN_TYPES) {
+    throw new TypeError(`permissions.opens entries are file types like "audio/*" or "audio/flac" (${OPEN_KINDS.join(', ')}), at most ${MAX_OPEN_TYPES}${badOpens.length ? ` (${badOpens.map(entry => JSON.stringify(entry)).join(', ')})` : ''}`);
+  }
   const badInvoke = normalized.invokes.filter(name => !/^(plugin|service):[a-z0-9][a-z0-9-]*$/.test(name));
   if (badInvoke.length) throw new TypeError(`permissions.invokes entries look like "service:id" (${badInvoke.join(', ')})`);
   return normalized;
@@ -141,6 +166,8 @@ const BROWSER_TEXT = {
   media: 'Use your camera or microphone',
   'display-capture': 'Capture your screen',
   wasm: 'Run compiled WebAssembly code',
+  midi: 'Hear what your MIDI keyboards and controllers play',
+  webrtc: 'Connect directly to other computers (WebRTC), beyond the sites it lists',
 };
 
 /**
@@ -157,6 +184,12 @@ function describePermissions(permissions, { hasMain = false, everyHost = false }
   lines.push(...p.electron.map(name => ELECTRON_TEXT[name]).filter(Boolean));
   lines.push(...p.browser.map(name => BROWSER_TEXT[name]));
   if (p.web) lines.push('Show web pages from any site, in a browser session of its own');
+  if (p.opens.length) {
+    const kinds = [...new Set(p.opens.map(type => (type.endsWith('/*') ? `${type.split('/')[0]} files` : type)))];
+    // With audio, the album's cover in a song's folder comes too (that one image, while a song of it does).
+    const covers = p.opens.some(type => type.startsWith('audio/')) ? ', and the album cover beside a song' : '';
+    lines.push(`Open ${kinds.join(', ')} you open in Atmos Files${covers} (only those files, while it has them)`);
+  }
   if (p.network.includes('*')) lines.push('Connect to any website or server');
   else if (p.network.length) {
     const shown = (everyHost ? p.network : p.network.slice(0, 4)).join(', ');
@@ -199,6 +232,8 @@ function permissionsAdded(current, approved) {
   if (hosts.length) added.network = hosts;
   if (now.ipc && !before.ipc) added.ipc = true;
   if (now.web && !before.web) added.web = true;
+  const opens = now.opens.filter(type => !before.opens.includes(type));
+  if (opens.length) added.opens = opens;
   return Object.keys(added).length ? added : null;
 }
 
@@ -372,5 +407,5 @@ function reachOf(caller, target) {
 
 module.exports = {
   BASELINE_BROWSER, CONTEXT_ELECTRON, SYSTEM_INVOKES, normalizePermissions, describePermissions, normalizeExports, exportDetails, describeExports, sharingRisk, levelAllows, reachOf, reaches,
-  isValidHost, hostAllowed, hostCovered, permissionsAdded,
+  isValidHost, hostAllowed, hostCovered, permissionsAdded, opensType, OPEN_KINDS,
 };

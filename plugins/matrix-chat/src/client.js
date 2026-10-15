@@ -482,8 +482,16 @@ export function getReadReceipts(room, eventId) {
     .map(r => ({ userId: r.userId, ts: r.data?.ts ?? 0 }));
 }
 
+// An mxc:// id as the spec has it: a server name (a DNS name or IPv4
+// address, or an IPv6 literal in brackets, with an optional port), then a
+// media id of letters, digits, _ and -. Anything else is refused: an id is
+// anyone's to set (a room member's avatar), and one holding "/", "..", "?"
+// or "#" made the authenticated GET below go to any path on your
+// homeserver, with your token. A name starts with a letter or digit, so
+// it's never "." or "..", which a URL would also take as a step.
+const MXC_ID = /^mxc:\/\/((?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?)\/([A-Za-z0-9_-]+)$/;
 function parseMxc(mxcUrl) {
-  const m = /^mxc:\/\/([^/]+)\/(.+)$/.exec(mxcUrl || '');
+  const m = typeof mxcUrl === 'string' ? MXC_ID.exec(mxcUrl) : null;
   return m ? { serverName: m[1], mediaId: m[2] } : null;
 }
 
@@ -559,11 +567,13 @@ export function fetchMediaBytes(mxcUrl, { width, height, animated = false } = {}
     if (!parsed) throw new Error(`matrix-chat: not an mxc url: ${mxcUrl}`);
 
     const base = client.getHomeserverUrl();
-    const downloadPath = `/_matrix/client/v1/media/download/${parsed.serverName}/${parsed.mediaId}`;
+    // Each part encoded as well, so neither can ever be more than one path segment.
+    const media = `${encodeURIComponent(parsed.serverName)}/${encodeURIComponent(parsed.mediaId)}`;
+    const downloadPath = `/_matrix/client/v1/media/download/${media}`;
 
     if (width && height) {
       const [w, h] = snapThumbnailSize(width, height);
-      const thumbPath = `/_matrix/client/v1/media/thumbnail/${parsed.serverName}/${parsed.mediaId}?width=${w}&height=${h}&method=scale${animated ? '&animated=true' : ''}`;
+      const thumbPath = `/_matrix/client/v1/media/thumbnail/${media}?width=${w}&height=${h}&method=scale${animated ? '&animated=true' : ''}`;
       const thumbRes = await authedFetch(base + thumbPath);
       if (thumbRes.ok) return thumbRes.arrayBuffer();
       // Thumbnail rejected — could be a dimension/method this particular

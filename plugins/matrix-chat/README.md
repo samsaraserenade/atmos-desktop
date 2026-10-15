@@ -25,10 +25,19 @@ matrix-chat/
 
 **Engine and views.** The Matrix connection (sync, encryption, unread
 counts, the notification ping) runs in the background frame, `boot.js`,
-which publishes the engine on its window. The panel and the Rooms widget
-are first-party frames on the same origin, so `src/ui/engine.js` finds it
-with `atmos.background()` and the views call it directly and read its live
-SDK objects: nothing is copied between frames. Every listener a view adds
+which publishes the engine on its window. The panel is a first-party frame
+on the same origin, in the same window, so `src/ui/engine.js` finds it
+with `atmos.background()` and the panel calls it directly and reads its
+live SDK objects: nothing is copied between frames. The Rooms and Account
+widgets may be in another window (Atmos's own, in the Linux session with
+the shell's windows, where the panel and the engine have a window of their
+own), so `engine.js` gives them the same functions through Atmos instead
+(`src/ui/engine-remote.js`): a plain copy (`matrixSnapshot`, from
+`src/engine-api.js`, without session tokens), named calls from a fixed
+list (`matrixCall`; files and bytes as base64; a browser sign-in answered
+by event) and a `matrix-change` event per burst of changes. Verifying this
+device from another one runs in the engine, so the widget only shows the
+emoji and answers. Every listener a view adds
 through `engine.js` is removed when its frame goes. Objects from the engine
 belong to the background frame's realm (use `Array.isArray`, not
 `instanceof`). Which room the panel shows is kept by the engine
@@ -97,6 +106,9 @@ this; they verify with another device or use their recovery key.
   sign in again; your recovery key or another device unlocks message history.
   Display preferences are kept. If the vault key can't be read (another
   computer's or user's secure storage), a new one is made and you sign in again.
+  While secure storage isn't available at all (a keyring still locked, or not
+  started yet at login), the key is kept as it is and Matrix Chat doesn't
+  start; it's read again the next time it's asked for (the next start).
 
 **Who sent this.** `trust-service.js` turns the SDK's per-message verdict
 (`getEncryptionInfoForEvent`) into a line under a message whose sender

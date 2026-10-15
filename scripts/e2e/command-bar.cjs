@@ -134,14 +134,17 @@ const check = (name, ok, detail) => {
     const settings = document.getElementById('settings-menu');
     const box = element => { if (!element?.isConnected) return null; const rect = element.getBoundingClientRect(); return { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height), bottom: Math.round(rect.bottom) }; };
     const firstText = element => (element?.firstChild?.textContent ?? '').trim();
+    // A community extension's name: Core's mark beside it (Q22), read as " [Community]".
+    const marked = (text, element) => `${text}${element?.querySelector('.atmos-community-mark') ? ' [Community]' : ''}`;
     return {
       open: !!input,
       where: field?.isConnected ? (field.classList.contains('is-own') ? 'own bar' : 'panel bar') : footer?.classList.contains('is-commanding') ? 'footer' : null,
       focused: !!input && document.activeElement === input,
       value: input?.value ?? null,
       sidebar: document.body.classList.contains('drawer-open'),
-      rows: [...(list?.querySelectorAll('.command-bar-item-title, .command-bar-note, .command-bar-heading') || [])].map(row => (row.classList.contains('command-bar-item-title') ? firstText(row) : row.textContent.trim())),
-      sources: [...(list?.querySelectorAll('.command-bar-item') || [])].map(item => item.querySelector('.command-bar-item-source')?.textContent.trim() || ''),
+      rows: [...(list?.querySelectorAll('.command-bar-item-title, .command-bar-note, .command-bar-heading') || [])].map(row => (row.classList.contains('command-bar-item-title') ? firstText(row)
+        : row.classList.contains('command-bar-heading') ? marked((row.querySelector('.command-bar-heading-name') || row).textContent.trim(), row) : row.textContent.trim())),
+      sources: [...(list?.querySelectorAll('.command-bar-item') || [])].map(item => marked(item.querySelector('.command-bar-item-source')?.textContent.trim() || '', item)),
       subs: [...(list?.querySelectorAll('.command-bar-item-sub') || [])].map(sub => sub.textContent.trim()),
       active: firstText(list?.querySelector('.command-bar-item.active .command-bar-item-title')) || null,
       danger: [...(list?.querySelectorAll('.command-bar-item.danger .command-bar-item-title') || [])].map(firstText),
@@ -204,16 +207,16 @@ const check = (name, ok, detail) => {
     check('…54 px, as wide as the panel, on its bottom edge',
       now.field && browser && now.field.height === 54 && Math.abs(now.field.width - browser.width) <= 1 && Math.abs(now.field.bottom - browser.bottom) <= 1 && Math.abs(now.field.left - browser.left) <= 1, { field: now.field, browser });
     check('the list rises from it, as wide', now.list && Math.abs(now.list.bottom - now.field.top) <= 1 && now.list.width === now.field.width, { list: now.list, field: now.field });
-    const headings = await page.evaluate(() => [...document.querySelectorAll('#command-bar-list .command-bar-heading')].map(item => item.textContent.trim()));
+    const headings = await page.evaluate(() => [...document.querySelectorAll('#command-bar-list .command-bar-heading')].map(item => `${(item.querySelector('.command-bar-heading-name') || item).textContent.trim()}${item.querySelector('.atmos-community-mark') ? ' [Community]' : ''}`));
     check('every command, under its extension\'s name: the browser\'s first (the panel it\'s for), then Atmos\'s, then the rest by name',
-      JSON.stringify(now.rows.slice(0, 13)) === JSON.stringify(['Atmos Browser', 'rev/new-tab', 'rev/tab', 'rev/close-tab', 'Atmos', 'rev/sidebar', 'rev/sidebar-side', 'rev/settings', 'rev/extensions', 'rev/switch', 'rev/widget', 'rev/wallpaper', 'rev/reload'])
-      && JSON.stringify(headings) === JSON.stringify(['Atmos Browser', 'Atmos', 'Audio Player', 'Command Probe · community', 'Finance', 'Matrix Chat', 'Now Playing'])
+      JSON.stringify(now.rows.slice(0, 15)) === JSON.stringify(['Atmos Browser', 'rev/new-tab', 'rev/tab', 'rev/close-tab', 'Atmos', 'rev/sidebar', 'rev/sidebar-side', 'rev/settings', 'rev/extensions', 'rev/switch', 'rev/widget', 'rev/theme', 'rev/font', 'rev/wallpaper', 'rev/reload'])
+      && JSON.stringify(headings) === JSON.stringify(['Atmos Browser', 'Atmos', 'Audio Player', 'Command Probe [Community]', 'Finance', 'Matrix Chat', 'Now Playing'])
       && now.rows.includes('rev/roll') && now.rows.includes('rev/chart') && now.rows.includes('rev/go') && now.sources.every(source => source === ''), { rows: now.rows, headings, sources: now.sources });
     await page.screenshot({ path: path.join(out, '01-own-bar.png') });
 
     await type('ro');
     now = await state();
-    check('typed, an extension\'s command is there, saying whose (a community one\'s says so)', JSON.stringify(now.rows) === JSON.stringify(['rev/roll']) && now.sources[0] === 'Command Probe · community', now);
+    check('typed, an extension\'s command is there, saying whose (a community one\'s says so)', JSON.stringify(now.rows) === JSON.stringify(['rev/roll']) && now.sources[0] === 'Command Probe [Community]', now);
     await press('Enter');
     now = await state();
     check('Enter on a command that takes something gives it a space', now.value === 'rev/roll ' && now.open, now.value);
@@ -334,7 +337,7 @@ const check = (name, ok, detail) => {
     now = await state();
     check('over a panel that has a bar, Atmos\'s bar lies on it', now.where === 'panel bar' && probeBox && Math.abs(now.field.bottom - probeBox.bottom) <= 1 && now.field.height === 54, { now, probeBox });
     check('its commands come first while it shows, under its name, then Atmos\'s; never Atmos\'s names from it',
-      JSON.stringify(now.rows.slice(0, 16)) === JSON.stringify(['Command Probe · community', 'rev/roll', 'rev/pick', 'rev/wipe', 'rev/step', 'rev/boom', 'rev/look', 'Atmos', 'rev/sidebar', 'rev/sidebar-side', 'rev/settings', 'rev/extensions', 'rev/switch', 'rev/widget', 'rev/wallpaper', 'rev/reload'])
+      JSON.stringify(now.rows.slice(0, 18)) === JSON.stringify(['Command Probe [Community]', 'rev/roll', 'rev/pick', 'rev/wipe', 'rev/step', 'rev/boom', 'rev/look', 'Atmos', 'rev/sidebar', 'rev/sidebar-side', 'rev/settings', 'rev/extensions', 'rev/switch', 'rev/widget', 'rev/theme', 'rev/font', 'rev/wallpaper', 'rev/reload'])
       && now.rows.filter(row => row === 'rev/switch').length === 1, now);
     await page.screenshot({ path: path.join(out, '03-panel-bar.png') });
     await type('rev/roll 3');

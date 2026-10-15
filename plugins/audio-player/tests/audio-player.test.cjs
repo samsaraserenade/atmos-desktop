@@ -140,7 +140,10 @@ test('the waveform paints only while it can change, at the chosen rate', () => {
   const css = read('assets/panel.css');
   assert.match(view, /function vizTick\(timestamp\) \{\s*vizRaf = null;/);
   assert.match(view, /1000 \/ Math\.max\(1, Math\.min\(1000, Number\(audioState\.waveformFps\) \|\| 5\)\)/);
-  assert.match(view, /if \(canPaintViz\(\) && player\.playback\.playing\) vizRaf = requestAnimationFrame\(vizTick\)/);
+  assert.match(view, /if \(!canPaintViz\(\) \|\| !player\.playback\.playing\) return;/);
+  // Between paints it sleeps until the next is nearly due, not on every display frame.
+  assert.match(view, /vizTimer = setTimeout\(\(\) => \{ vizTimer = null; vizRaf = requestAnimationFrame\(vizTick\); \}, wait - VIZ_WAKE_EARLY_MS\)/);
+  assert.match(view, /if \(vizTimer !== null\) clearTimeout\(vizTimer\);/);
   assert.match(view, /vizCanvas\?\.isConnected && !document\.hidden/);
   assert.match(css, /\.mp-alb-card \{[^}]*content-visibility:auto/);
   assert.match(css, /#mp-album-grid\.is-scrolling \.mp-alb-card/);
@@ -151,7 +154,7 @@ test('what plays goes to Now Playing, and its controls come back here', () => {
   const manifest = JSON.parse(read('extension.json'));
   assert.ok(manifest.permissions.invokes.includes('service:now-playing'));
   assert.deepEqual(manifest.dependencies['now-playing'], { version: '^1.1.0', optional: true, recommended: true }, 'installed with Music, removable; 1.1 has Space and rev/play for it');
-  assert.equal(manifest.engines.atmos, '>=0.21.0', 'atmos.nowPlaying is SDK 1.4 (Atmos 0.21.0)');
+  assert.equal(manifest.engines.atmos, '>=1.0.0', 'atmos.nowPlaying is SDK 1.4 (Atmos 0.21.0); and made for Atmos 1.0, the desktop, so Atmos 0.24 on Windows keeps the version it has');
   // Its own Now Playing widget went to the service; the Queue keeps the id it had.
   assert.deepEqual(manifest.contributes.sidebar.map(widget => widget.label), ['Queue', 'Library']);
   assert.equal(manifest.contributes.sidebar[0].legacyId, 'audio-player-queue');
@@ -234,9 +237,14 @@ test('metadata grouping preserves releases, discs, and repeated titles', async (
 
 test('metadata scans retain extended fields and sidecar artwork support', () => {
   const library = read('src/library.js');
-  assert.match(library, /tags\.disc \|\| tags\.disk \|\| tags\.TPOS/);
-  assert.match(library, /tags\.compilation \?\? tags\.TCMP \?\? tags\.cpil/);
-  assert.match(library, /readCoverSidecar/);
+  const reader = read('src/tag-reader.cjs');
+  // The fields, read in the main process (src/tag-reader.cjs): disc and compilation from ID3, MP4 and Vorbis comments.
+  for (const field of [/TPOS: 'disc'/, /TCMP: 'compilation'/, /item\.type === 'cpil'/, /'disk'/, /DISCNUMBER: 'disc'/, /COMPILATION: 'compilation'/]) assert.match(reader, field);
+  assert.match(library, /tags\.disc/);
+  assert.match(library, /tags\.compilation/);
+  // Pictures later, from the song's own or a cover image beside it.
+  assert.match(library, /audioFs\.readCover/);
+  assert.match(read('main.cjs'), /'read-cover'[\s\S]*readCoverSidecar/);
   assert.match(read('main.cjs'), /read-cover-sidecar/);
   assert.match(read('main.cjs'), /choose-cover/);
   assert.match(read('main.cjs'), /defaultPath/);
@@ -245,7 +253,7 @@ test('metadata scans retain extended fields and sidecar artwork support', () => 
   assert.match(read('main.cjs'), /read-tag-fallback/);
   assert.match(read('main.cjs'), /list-files/);
   assert.match(library, /audioFs\.listFiles/);
-  assert.match(library, /_readTagsWithFallback/);
+  assert.match(library, /audioFs\.readTags/);
   assert.match(read('src/cover-editor.js'), /const mimeType = \/\^data:image\\\/png/);
 });
 

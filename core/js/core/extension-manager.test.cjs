@@ -40,7 +40,7 @@ function world(t) {
     const packages = fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, 'utf8')).packages : [];
     packages.push({ kind, id, version, publisher: 'atmos', displayName: id, apiVersion, requires: {}, ...(engines ? { engines } : {}), dependencies, file, size: buffer.length,
       sha256: crypto.createHash('sha256').update(buffer).digest('hex') });
-    fs.writeFileSync(indexFile, JSON.stringify(signIndex({ format: 1, name: 'Test', generated: 'now', packages }, official.privateKey)));
+    fs.writeFileSync(indexFile, JSON.stringify(signIndex({ format: 1, name: 'Test', generated: new Date().toISOString(), packages }, official.privateKey)));
   }
 
   function bundle(kind, id, version, manifestExtra = {}) {
@@ -81,11 +81,11 @@ function world(t) {
     return { manager, catalog, trust, applied, find, entries };
   }
 
-  /** Re-sign the source's index with another "generated" time. */
+  /** Re-sign the source's index with another "generated" time (undefined: none). */
   function resign(generated) {
     const indexFile = path.join(source, 'index.json');
-    const { keyId: _k, signature: _s, ...body } = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
-    fs.writeFileSync(indexFile, JSON.stringify(signIndex({ ...body, generated }, official.privateKey)));
+    const { keyId: _k, signature: _s, generated: _g, ...body } = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+    fs.writeFileSync(indexFile, JSON.stringify(signIndex(generated === undefined ? body : { ...body, generated }, official.privateKey)));
   }
 
   /** Re-sign the source's index with body changes (a "core" entry, say). */
@@ -814,6 +814,31 @@ test('a source can\'t be rolled back to an index older than one already seen', a
   assert.equal((await s.manager.checkForUpdates()).sources[0].ok, true);
   w.resign('2026-10-01T12:00:00.000Z');
   assert.equal((await s.manager.checkForUpdates()).sources[0].ok, false);
+});
+
+test('a signed index that doesn\'t say when it was made is refused (every packer says), however genuinely signed', async t => {
+  const w = world(t);
+  w.publish('plugin', 'sounds', '1.0.0');
+  const s = w.start();
+  w.resign('2026-10-01T12:00:00.000Z');
+  assert.equal((await s.manager.checkForUpdates()).sources[0].ok, true);
+  // An old index, from before indexes said, would otherwise pass for any age.
+  for (const generated of [undefined, null, '', 'now', 'yesterday', 1790000000000, { at: 'now' }]) {
+    w.resign(generated);
+    const status = await s.manager.checkForUpdates();
+    assert.equal(status.sources[0].ok, false, String(generated));
+    assert.match(status.sources[0].error, /doesn’t say when it was made/);
+    assert.equal(status.packages.length, 0);
+  }
+  // One that says is read as before.
+  w.resign('2026-10-02T12:00:00.000Z');
+  assert.equal((await s.manager.checkForUpdates()).sources[0].ok, true);
+  // What the packer writes says when (scripts/pack-extensions.cjs, which the build's after-pack.cjs uses too).
+  const { buildIndex } = require('../../../scripts/pack-extensions.cjs');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-index-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  buildIndex(out, w.stranger.privateKey, 'Test');
+  assert.ok(Number.isFinite(Date.parse(JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8')).generated)));
 });
 
 test('a signed index naming a newer Atmos offers it; an older, equal or malformed one does not', async t => {

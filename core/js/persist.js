@@ -232,7 +232,25 @@ export function onStateLoaded(fn) {
 const STORAGE_KEY_V4 = 'samsara_v4';
 const STORAGE_KEY_V3 = 'samsara_v3';
 
-// ── localStorage ─────────────────────────────────────────────────────────────
+// ── Where the blob lives ──────────────────────────────────────────────────────
+// In Atmos, the main process keeps it (shell-state.cjs, through the preload's
+// atmosCore.shellState), so every window of Atmos's page shares one copy.
+// localStorage is where it lived before (and where it still lives without
+// Atmos's preload, as in the unit tests): read once, the first time the main
+// process has nothing, and then left as it was.
+const _store = () => (typeof window !== 'undefined' && window.atmosCore?.shellState) || null;
+
+// Saves made while the page is going (Ctrl+R, closing, quitting) are written
+// synchronously, so they're on disk before it's gone. Registered when this
+// module loads, before anything that saves as the page unloads.
+let _unloading = false;
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  const going = () => { _unloading = true; };
+  window.addEventListener('beforeunload', going);
+  window.addEventListener('pagehide', going);
+}
+
+// ── Serialising ───────────────────────────────────────────────────────────────
 
 // Assigns obj[key] = getter(), but a throwing getter only drops that one
 // field instead of aborting the whole save. Before this, save() built one
@@ -310,7 +328,10 @@ export function save() {
 
   try {
     const payload = JSON.stringify(out);
-    localStorage.setItem(STORAGE_KEY_V4, payload);
+    const store = _store();
+    if (!store) localStorage.setItem(STORAGE_KEY_V4, payload);
+    else if (_unloading) { if (!store.saveSync(payload)) console.error('[persist] save() failed — the main process did not take the settings'); }
+    else store.save(payload);
   } catch (_e) {
     // At this point `out` is just plain already-resolved values (no
     // getters left to throw), so this only fires for genuine
@@ -318,12 +339,29 @@ export function save() {
     // slipping through, quota exceeded, or private-browsing style
     // storage denial. Individual bad fields never reach this catch
     // anymore; they were already dropped by _safeField() above.
-    console.error('[persist] save() failed — settings were NOT written to localStorage:', _e);
+    console.error('[persist] save() failed — settings were NOT written:', _e);
   }
 }
 
+/** The saved blob's text: the main process's, else (the first time) localStorage's. */
+function _readSaved() {
+  const store = _store();
+  const legacy = () => localStorage.getItem(STORAGE_KEY_V4) || localStorage.getItem(STORAGE_KEY_V3);
+  if (!store) return legacy();
+  const saved = store.load();
+  if (typeof saved?.raw === 'string') return saved.raw;
+  if (saved?.refused) return null;
+  // Nothing kept by the main process yet: this profile's settings from before
+  // they moved there. Handed over at once; localStorage keeps its copy.
+  const raw = legacy();
+  if (raw) {
+    try { store.save(raw); } catch (_e) { console.error('[persist] could not hand the saved settings to the main process:', _e); }
+  }
+  return raw;
+}
+
 export function load() {
-  const raw = localStorage.getItem(STORAGE_KEY_V4) || localStorage.getItem(STORAGE_KEY_V3);
+  const raw = _readSaved();
   if (raw) {
     _applyLoaded(raw);
   } else {

@@ -16,8 +16,8 @@ import {
   acknowledgeRecoveryKey, crossSignThisDevice, fetchAvatarBytes, fetchOwnProfile, getAccountManagementUrl,
   getCurrentDeviceVerification, getDisplayName, getHomeserverUrl, getPendingRecoveryKey, getSavedAccounts,
   getSecureMessagingStatus, getUserId, importRoomKeyFile, logout, onDeviceTrustChange, openLink, removeAccount,
-  requestCurrentDeviceVerification, restoreFromRecoveryKey, saveTextFile, setUpSecureMessaging, switchAccount,
-  updateOwnProfile,
+  restoreFromRecoveryKey, saveTextFile, setUpSecureMessaging, switchAccount,
+  updateOwnProfile, verification, onVerificationChange,
 } from './engine.js';
 import { renderLogin } from './login.js';
 export * from './engine.js';
@@ -326,11 +326,6 @@ function drawDashboard(container, { onLogout, redraw }) {
   const keyFileInput = $('.mx-settings-recovery-file-input');
   let busy = false;
   let roomKeyFile = null; // an exported room-key file waiting for its password
-  let verificationRequest = null;
-  let verifier = null;
-  let sasCallbacks = null;
-  let verificationStarting = false;
-  const startedVerifiers = new WeakSet();
   const refreshTimers = new Set();
 
   const say = (text, error = false) => {
@@ -490,60 +485,41 @@ function drawDashboard(container, { onLogout, redraw }) {
     }
   });
 
-  // Confirm from another device: emoji comparison (SAS).
-  function showSas(callbacks) {
-    sasCallbacks = callbacks;
-    const emoji = callbacks?.sas?.emoji || [];
-    sasEmoji.innerHTML = emoji.map(([symbol, name]) => `<div class="mx-settings-sas-item"><span>${escapeHtml(symbol)}</span><small>${escapeHtml(name)}</small></div>`).join('');
-    sasPanel.hidden = false;
-    say('Compare the emoji on both devices.');
-  }
-
-  async function advanceVerification() {
-    if (!verificationRequest || verificationStarting) return;
-    const phase = verificationRequest.phase;
-    if (phase === 3 && !verifier) {
-      verificationStarting = true;
-      try { verifier = await verificationRequest.startVerification('m.sas.v1'); } finally { verificationStarting = false; }
-    }
-    if (phase === 4 && !verifier) verifier = verificationRequest.verifier;
-    if (verifier && !startedVerifiers.has(verifier)) {
-      startedVerifiers.add(verifier);
-      verifier.on('show_sas', showSas);
-      verifier.on('cancel', () => {
-        if (!alive()) return;
-        sasPanel.hidden = true;
-        say('Verification was cancelled.', true);
-      });
-      verifier.verify().catch(error => {
-        if (!alive() || verificationRequest?.phase === 5) return;
-        say(plainError(error, 'Verification couldn\'t be completed.'), true);
-      });
-    }
-    if (phase === 5) {
+  // Confirm from another device: emoji comparison (SAS), run by the engine
+  // (engine-api.js createVerification), so it carries on if this redraws.
+  let lastPhase = null;
+  function showVerification(state) {
+    if (!alive() || !state) return;
+    const phase = state.phase;
+    if (phase === 'sas' || phase === 'confirming') {
+      sasEmoji.innerHTML = (state.emoji || []).map(([symbol, name]) => `<div class="mx-settings-sas-item"><span>${escapeHtml(symbol)}</span><small>${escapeHtml(name)}</small></div>`).join('');
+      sasPanel.hidden = false;
+      $('[data-action="sas-match"]').disabled = phase === 'confirming';
+      if (phase === 'sas') say(state.error || 'Compare the emoji on both devices.', !!state.error);
+      else say('Confirming…');
+    } else {
       sasPanel.hidden = true;
-      say('Verification was cancelled.', true);
-    } else if (phase === 6) {
-      sasPanel.hidden = true;
-      say('');
-      await refreshSecurity();
-      scheduleRefreshes();
+      if (phase === 'requested') say('Accept the request on your other device.');
+      else if (phase === 'cancelled' && lastPhase && lastPhase !== 'idle' && lastPhase !== 'cancelled') say(state.error || 'Verification was cancelled.', true);
+      else if (phase === 'done' && lastPhase !== 'done') { say(''); void refreshSecurity(); scheduleRefreshes(); }
     }
+    lastPhase = phase;
   }
 
   async function verifyWithAnotherDevice() {
-    if (verificationRequest?.pending) return;
+    if (verification.get()?.phase === 'requested') return;
     sasPanel.hidden = true;
     say('Sending a request…');
+    lastPhase = 'requested';
     try {
-      verificationRequest = await requestCurrentDeviceVerification();
-      verificationRequest.on('change', advanceVerification);
-      say('Accept the request on your other device.');
-      await advanceVerification();
+      showVerification(await verification.start());
     } catch (error) {
       say(plainError(error, 'Couldn\'t start verification.'), true);
     }
   }
+  cleanups.push(onVerificationChange(showVerification));
+  // One under way as this draws (the widget redrew mid-comparison): shown again.
+  if (['requested', 'sas', 'confirming'].includes(verification.get()?.phase)) { lastPhase = 'requested'; showVerification(verification.get()); }
 
   recoveryInput.addEventListener('keydown', event => {
     if (event.key === 'Enter') confirmWithKey($('[data-action="submit-recovery-key"]'));
@@ -568,16 +544,16 @@ function drawDashboard(container, { onLogout, redraw }) {
     'verify-device': () => verifyWithAnotherDevice(),
     'import-key-file': () => keyFileInput.click(),
     'sas-match': button => {
-      if (!sasCallbacks) return;
+      if (verification.get()?.phase !== 'sas') return;
       button.disabled = true;
       say('Confirming…');
-      sasCallbacks.confirm().catch(error => {
+      verification.confirm().catch(error => {
         if (!alive()) return;
         say(plainError(error, 'Couldn\'t confirm verification.'), true);
         button.disabled = false;
       });
     },
-    'sas-mismatch': () => { sasCallbacks?.mismatch(); sasPanel.hidden = true; say('Cancelled: the emoji didn\'t match.', true); },
+    'sas-mismatch': () => { void verification.mismatch(); sasPanel.hidden = true; say('Cancelled: the emoji didn\'t match.', true); },
   };
   root.addEventListener('click', event => {
     // The remove × sits inside a switcher item, so the closest action wins.
@@ -613,8 +589,6 @@ function drawDashboard(container, { onLogout, redraw }) {
     cancelLogout();
     refreshTimers.forEach(clearTimeout);
     refreshTimers.clear();
-    verificationRequest?.off?.('change', advanceVerification);
-    verifier?.off?.('show_sas', showSas);
     for (const fn of cleanups.splice(0)) { try { fn?.(); } catch { /* going anyway */ } }
     root.remove();
   }

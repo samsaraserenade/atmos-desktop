@@ -93,6 +93,25 @@ test('a row per source: its name, value and whether it is reporting', async () =
   assert.ok(view.state.lastUpdate > 0, 'the footer says when the server last reported');
 });
 
+test('a partly reporting row says what failed and when its values are from', async () => {
+  const view = await setUp();
+  view.sources.push({ id: 'solana-wallet' }, { id: 'older' });
+  view.portfolios.set('solana-wallet', {
+    label: 'Solana', value: 5299, currency: 'USD', lastUpdate: Date.now(),
+    failed: ['Jupiter staking', 'Jupiter prices'], confirmedAt: Date.now(),
+  });
+  view.portfolios.set('older', { label: 'Older', value: 1, currency: 'USD', lastUpdate: Date.now(), confirmedAt: Date.now() });
+  view.statuses.set('solana-wallet', 'partial');
+  view.statuses.set('older', 'partial');
+  view.render();
+  const [solana, older] = view.mount.children[0].children;
+  assert.match(solana.title, /^Values from \d\d:\d\d: Jupiter staking and Jupiter prices failed · checked just now$/);
+  assert.match(older.title, /^Values from \d\d:\d\d: its last read failed · checked just now$/, 'the whole read failed');
+  view.portfolios.set('older', { label: 'Older', value: 1, currency: 'USD', lastUpdate: Date.now() });
+  view.render();
+  assert.equal(older.title, 'Partly reporting: its last read failed · checked just now', 'a server before 0.11');
+});
+
 test('right-click leaves a whole source out, and the row says so', async () => {
   const view = await setUp();
   view.sources.push({ id: 'solana-wallet' });

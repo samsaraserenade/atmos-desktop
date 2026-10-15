@@ -12,6 +12,7 @@
  */
 
 import { cleanOptionValues } from './command-list.js';
+import { mayOpenFiles } from '../sdk/extension-tiers.mjs';
 
 const MAX_STATE_BYTES = 1024 * 1024;
 const MENU_TYPES = new Set([undefined, 'separator', 'heading', 'meta', 'select', 'toggle', 'range', 'number', 'text', 'colors', 'buttons']);
@@ -123,10 +124,10 @@ let _bridgeSerial = 0;
 const _pageSession = Math.random().toString(36).slice(2, 8);
 
 // Web pages (atmos.web): what a frame may ask Core to do to one of its tabs.
-const WEB_COMMANDS = new Set(['navigate', 'back', 'forward', 'reload', 'stop', 'zoom', 'find', 'stopFind', 'print', 'mute', 'edit', 'download', 'copyImage', 'focus', 'state', 'shield', 'blocked', 'media']);
+const WEB_COMMANDS = new Set(['navigate', 'back', 'forward', 'reload', 'stop', 'zoom', 'find', 'stopFind', 'print', 'mute', 'edit', 'download', 'copyImage', 'wallpaper', 'focus', 'state', 'shield', 'blocked', 'media']);
 const WEB_MEDIA_ACTIONS = new Set(['toggle', 'next', 'previous', 'seek']);
 const MAX_WEB_URL = 8192;
-const MAX_DOWNLOAD_URL = 2_000_000; // "Save image as…" on a data: image
+const MAX_DOWNLOAD_URL = 2_000_000; // "Save image as…" or "Set as Wallpaper" on a data: image
 const WEB_TAB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 function tabIdOf(value) {
   if (typeof value !== 'string' || !WEB_TAB_ID.test(value)) throw new BridgeError('a tab id is 1–64 letters, digits, - or _', 'TypeError');
@@ -143,6 +144,46 @@ function cleanBarRect(rect) {
     height: Math.max(0, Math.min(200, Math.round(finiteOr(rect.height, 0)))),
   };
   return box.width > 0 && box.height > 0 ? box : null;
+}
+
+// How long after you choose from a frame's own Atmos menu Atmos writes the
+// clipboard for it: as long as Chromium lets a frame write it itself after
+// a click in it (its transient activation), so a "Copy" that fetches first
+// (Matrix Chat's full-size image) still copies.
+export const MENU_COPY_MS = 5000;
+
+/**
+ * Why Atmos won't write the clipboard for a frame now (V7), or null when it
+ * will. Right after a click or key in it, a frame writes the clipboard
+ * itself (the SDK does): Chromium lets only the frame with the keyboard do
+ * that, and only within 5 s of a click or key of its own, which no other
+ * frame can lend it. What Atmos writes is for a choice in that frame's own
+ * Atmos menu, which runs while Atmos's page has the keyboard: within
+ * MENU_COPY_MS of the choice (`menuChosenAt`), while the window the menu
+ * was in still has your click or key (`userActive`: that page's
+ * navigator.userActivation, which no frame's script can set). Which frame
+ * has the keyboard proves nothing: any frame can take it with focus(), no
+ * click of its own needed, just after you clicked in another (checked in
+ * Electron 44). Never for a background frame, which nobody clicks in.
+ */
+export function clipboardRefusal({ surface, name, menuChosenAt = null, userActive = false, now = Date.now() }) {
+  if (surface?.type === 'boot') return 'a background frame can’t write the clipboard: copy from a panel, widget or settings page';
+  const chosenJustNow = Number.isFinite(menuChosenAt) && now - menuChosenAt >= 0 && now - menuChosenAt < MENU_COPY_MS;
+  return userActive === true && chosenJustNow ? null : `the clipboard is written only after you click or type in ${name}`;
+}
+
+/**
+ * Whether Atmos copies text for a frame because you just ran one of its
+ * commands (the command bar's Enter, a media key): within MENU_COPY_MS of
+ * Core asking the frame to run it (`commandRunAt`), as a menu's choice
+ * counts. Only Core asks a frame to run a command (requestCommand), so no
+ * frame's script can make one count. A background frame too, since that's
+ * where an extension's commands usually run; the main process writes it
+ * then, as the background window never has the keyboard. Text only: a
+ * picture would be decoded in the main process.
+ */
+export function commandCopyAllowed({ commandRunAt = null, now = Date.now() }) {
+  return Number.isFinite(commandRunAt) && now - commandRunAt >= 0 && now - commandRunAt < MENU_COPY_MS;
 }
 
 function parseTarget(target) {
@@ -177,6 +218,10 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   let locationWatch = null;
   let webWatch = null;
   let nowPlayingWatch = null;
+  let menuChosenAt = null;         // when you last chose from this frame's own Atmos menu (clipboard.write)
+  const menuChosen = () => { menuChosenAt = Date.now(); };
+  let commandRunAt = null;         // when Core last asked this frame to run one of its commands (clipboard.write)
+  const displayName = String(extension.manifest?.displayName ?? '').trim() || extension.id;
 
   /** Every session and its controls: the official Now Playing service only. */
   const requireNowPlayingService = () => {
@@ -212,6 +257,11 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   };
 
   const may = target => target === self || invokes.has(target);
+  const requireMidi = () => {
+    if (!(extension.permissions?.browser || []).includes('midi')) {
+      throw new BridgeError(`${self} may not hear MIDI devices; declare it in extension.json "permissions.browser" ("midi")`);
+    }
+  };
   const requireTarget = (target, what) => {
     const parsed = parseTarget(target);
     if (!may(target)) {
@@ -300,6 +350,20 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       })).filter(region => region.width > 0 && region.height > 0);
       deps.setGlass(clean);
     },
+    // First-party (unreleased): a panel that is its window's title bar
+    // (surface.windowControls; Atmos Browser's tabs) says where its top row
+    // is empty: [{ x, y, width, height }] in its own pixels. [] clears it.
+    'surface.setDragRegions': regions => {
+      if (surface.type !== 'panel' || extension.tier === 'third-party') throw new BridgeError('only an official panel that is its window\'s title bar has drag regions', 'Error');
+      if (!Array.isArray(regions)) throw new BridgeError('setDragRegions(regions)', 'TypeError');
+      const clean = regions.slice(0, 8).map(region => ({
+        x: Math.round(finiteOr(region?.x, 0)),
+        y: Math.round(finiteOr(region?.y, 0)),
+        width: Math.max(0, Math.round(finiteOr(region?.width, 0))),
+        height: Math.max(0, Math.round(finiteOr(region?.height, 0))),
+      })).filter(region => region.width > 0 && region.height > 0);
+      deps.setDragRegions(clean);
+    },
     // The background layer's Wallpaper service lives in the page; talking
     // to it is declared like any other extension ("invokes": ["service:wallpaper"]).
     'wallpaper.set': file => {
@@ -362,7 +426,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // the service isn't installed).
     'location.get': () => {
       requireTarget(LOCATION, 'read the location from');
-      return deps.location.get();
+      return deps.location.get(self);
     },
     // The official Location service (services/location) itself: what it
     // keeps, published for readers; the location Atmos kept before it; and
@@ -463,9 +527,11 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (!Number.isFinite(x) || !Number.isFinite(y) || !Array.isArray(items)) throw new BridgeError('contextMenu.open(x, y, items)', 'TypeError');
       const clean = cleanMenuItems(items);
       // Controls (toggles, ranges, selects…) report each change as it
-      // happens; a plain row is reported once, when chosen.
-      return deps.openMenu(x, y, clean, change => post({ topic: 'menu', payload: change })).then(choice => {
-        if (typeof choice === 'string') post({ topic: 'menu', payload: choice });
+      // happens; a plain row is reported once, when chosen. Either is your
+      // choice in this frame's menu, after which Atmos writes the clipboard
+      // for it (a "Copy" row).
+      return deps.openMenu(x, y, clean, change => { menuChosen(); post({ topic: 'menu', payload: change }); }).then(choice => {
+        if (typeof choice === 'string') { menuChosen(); post({ topic: 'menu', payload: choice }); }
         return choice;
       });
     },
@@ -518,7 +584,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (disposed) throw new BridgeError(`${self}'s frame went away`, 'Error');
       if (!service) throw new BridgeError(`${target} is not running or exposes nothing`, 'Error');
       if (!service.methods.includes(method)) throw new BridgeError(`${target} does not expose '${method}'`, 'Error');
-      return service.call(method, args);
+      // Who calls, as Atmos knows it (this frame's extension): the method reads it as this.caller.
+      return service.call(method, args, self);
     },
 
     'services.expose': methods => {
@@ -537,10 +604,12 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return `${base}${file}`;
     },
 
-    // The clipboard, written by the Atmos page. A frame can write it itself
-    // only while it has focus; after a choice in an Atmos menu (which runs
-    // in the page) focus is on the page, so a menu's "Copy" comes here.
-    // Text, a PNG image, or both.
+    // The clipboard, written by the Atmos page for a choice in this frame's
+    // own Atmos menu (a menu's "Copy"), just after it: the choice runs while
+    // the page has the keyboard, so the frame can't write it itself then.
+    // Anything else is refused (clipboardRefusal): right after a click or
+    // key in it, the frame writes it itself, as Chromium allows. Text, a PNG
+    // image, or both.
     'clipboard.write': data => {
       const { text, image } = plainObject(data, 'clipboard data');
       if (text != null && (typeof text !== 'string' || text.length > 1_000_000)) throw new BridgeError('clipboard text must be a string', 'TypeError');
@@ -548,13 +617,16 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
         throw new BridgeError('clipboard image must be a PNG Blob', 'TypeError');
       }
       if (text == null && image == null) throw new BridgeError('clipboard.write({ text?, image? }) needs one of them', 'TypeError');
-      const write = deps.clipboardWrite ?? (async ({ text: plain, image: png }) => {
-        if (!png) return navigator.clipboard.writeText(plain);
-        const parts = { 'image/png': png };
-        if (plain != null) parts['text/plain'] = new Blob([plain], { type: 'text/plain' });
-        return navigator.clipboard.write([new ClipboardItem(parts)]);
-      });
-      return write({ text: text ?? null, image: image ?? null });
+      const refused = clipboardRefusal({ surface, name: displayName, menuChosenAt, userActive: deps.userActive?.() === true });
+      // Just after you ran one of its commands: Atmos copies the text, through the main process.
+      if (refused && commandCopyAllowed({ commandRunAt })) {
+        if (text == null) throw new BridgeError('a command copies text only', 'NotAllowedError');
+        if (!deps.commandClipboardWrite) throw new BridgeError('the clipboard isn’t available here', 'Error');
+        return deps.commandClipboardWrite(text);
+      }
+      if (refused) throw new BridgeError(refused, 'NotAllowedError');
+      if (!deps.clipboardWrite) throw new BridgeError('the clipboard isn’t available here', 'Error');
+      return deps.clipboardWrite({ text: text ?? null, image: image ?? null });
     },
 
     // A link to open (the SDK sends link clicks and window.open here):
@@ -565,6 +637,42 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (!/^(https?:|mailto:)/i.test(url)) throw new BridgeError('links.open(url): only http(s) and mailto links open', 'TypeError');
       if (!deps.openLink) return false;
       return deps.openLink(url);
+    },
+
+    // What MIDI keyboards and controllers play (atmos.midi, SDK 1.10): channel
+    // messages only, input only, for an extension declaring "midi" in
+    // "permissions.browser". The page opens MIDI; the frame never does.
+    'midi.listen': () => { requireMidi(); return deps.midi ? deps.midi.listen() : false; },
+    'midi.inputs': () => { requireMidi(); return deps.midi ? deps.midi.inputs() : []; },
+
+    // A file you name (atmos.files.save, SDK 1.10): Atmos's save dialog, right
+    // after a click or key in this frame (main.js checks the timing); then
+    // its bytes, once. The frame never learns the path. Never from a
+    // background frame, which nobody clicks in (it would take a permission).
+    'files.save': async options => {
+      if (surface.type === 'boot') throw new BridgeError('a background frame can’t open a save dialog: save from a panel, widget or settings page', 'NotAllowedError');
+      const { name, type } = options == null ? {} : plainObject(options, 'files.save options');
+      if (name != null && (typeof name !== 'string' || name.length > 255)) throw new BridgeError('files.save({ name }): name must be text', 'TypeError');
+      if (type != null && (typeof type !== 'string' || type.length > 100)) throw new BridgeError('files.save({ type }): type must be a MIME type', 'TypeError');
+      if (!deps.saveFile) throw new BridgeError('saving files isn\u2019t available here', 'Error');
+      const chosen = await deps.saveFile({ name: name ?? '', type: type ?? '' });
+      if (chosen?.refused) throw new BridgeError(chosen.refused, 'NotAllowedError');
+      return chosen ? { token: String(chosen.token), name: String(chosen.name) } : null;
+    },
+    // Its bytes, in two steps: their size first, which the main process
+    // checks with the token (this extension's, still fresh) and its cap, and
+    // answers once no other write of this extension's is in flight; only
+    // then is the Blob read and its bytes sent. So no bytes leave the frame
+    // for a token nobody was given, or for too big a Blob.
+    'files.write': async (token, data) => {
+      if (typeof token !== 'string' || !token) throw new BridgeError('write(data) belongs to a file atmos.files.save() chose', 'TypeError');
+      if (!(typeof Blob !== 'undefined' && data instanceof Blob)) throw new BridgeError('write(data): data must be a Blob, bytes or text', 'TypeError');
+      if (!deps.writeFile) throw new BridgeError('saving files isn\u2019t available here', 'Error');
+      const ready = await deps.writeFile(token, data.size);
+      if (ready?.refused) throw new BridgeError(ready.refused, 'NotAllowedError');
+      const written = await deps.writeFile(token, new Uint8Array(await data.arrayBuffer()));
+      if (written?.refused) throw new BridgeError(written.refused, 'NotAllowedError');
+      return { name: String(written?.name ?? '') };
     },
 
     // System notifications. Chromium refuses the Notification API inside
@@ -614,8 +722,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     'web.do': (tabId, name, ...args) => {
       const web = requireWeb();
       if (!WEB_COMMANDS.has(name)) throw new BridgeError(`unknown web command '${String(name).slice(0, 40)}'`, 'TypeError');
-      if (name === 'navigate' || name === 'download') {
-        if (typeof args[0] !== 'string' || args[0].length > (name === 'download' ? MAX_DOWNLOAD_URL : MAX_WEB_URL)) throw new BridgeError(`web.${name}(tabId, url): url must be text`, 'TypeError');
+      if (name === 'navigate' || name === 'download' || name === 'wallpaper') {
+        if (typeof args[0] !== 'string' || args[0].length > (name === 'navigate' ? MAX_WEB_URL : MAX_DOWNLOAD_URL)) throw new BridgeError(`web.${name}(tabId, url): url must be text`, 'TypeError');
       }
       if (name === 'find' && args[0] != null && typeof args[0] !== 'string') throw new BridgeError('web.find(tabId, text)', 'TypeError');
       if (name === 'copyImage' && !(Number.isFinite(args[0]) && Number.isFinite(args[1]))) throw new BridgeError('web.copyImage(tabId, x, y)', 'TypeError');
@@ -754,6 +862,17 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
     'commands.refresh': () => deps.commands?.refresh(),
 
+    // Files opened in Atmos Files (SDK 1.9, atmos.files.onOpen): only an
+    // official extension that declares their types ("opens") is handed any;
+    // official as the hand-over and trust decide it (sdk/extension-tiers.mjs).
+    'files.onOpen': () => {
+      if (!mayOpenFiles(extension.tier) || !(extension.permissions?.opens || []).length) {
+        throw new BridgeError(`${self} doesn't declare the files it opens ("opens" in its extension.json permissions; official extensions only)`, 'Error');
+      }
+      deps.files?.handleOpen(true);
+    },
+    'files.offOpen': () => { deps.files?.handleOpen(false); },
+
     // Notifications (no reply expected).
     'surface.resize': height => deps.resize?.(Math.max(0, Math.min(4000, Number(height) || 0))),
     'ui.key': init => deps.dispatchKey?.(init),
@@ -772,6 +891,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   function requestCommand(action, name, input, timeout = 15000) {
     return new Promise((resolve, reject) => {
       if (disposed) { reject(new BridgeError(`${self}'s frame went away`, 'Error')); return; }
+      // You ran it: its clipboard.write in the next moments copies (commandCopyAllowed).
+      if (action === 'run') commandRunAt = Date.now();
       const id = nextCommand++;
       const timer = setTimeout(() => {
         commandRequests.delete(id);
@@ -782,6 +903,20 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     });
   }
 
+  /** Hand this frame files opened in Atmos Files (its atmos.files.onOpen): resolves its answer. */
+  function requestOpen(files, timeout = 15000) {
+    return new Promise((resolve, reject) => {
+      if (disposed) { reject(new BridgeError(`${self}'s frame went away`, 'Error')); return; }
+      const id = nextCommand++;
+      const timer = setTimeout(() => {
+        commandRequests.delete(id);
+        reject(new BridgeError(`${self} didn't answer`, 'TimeoutError'));
+      }, timeout);
+      commandRequests.set(id, { resolve, reject, timer });
+      post({ open: id, files });
+    });
+  }
+
   /** This extension's audio channel, once Audio has started; refused if this frame went meanwhile. */
   async function audioChannel() {
     const channel = await deps.audio.channel();
@@ -789,20 +924,21 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     return channel;
   }
 
-  function callFrame(method, args) {
+  function callFrame(method, args, caller = null) {
     return new Promise((resolve, reject) => {
       if (disposed) { reject(new BridgeError('service stopped', 'Error')); return; }
       const call = nextCall++;
       outgoingCalls.set(call, { resolve, reject });
-      post({ call, method, args });
+      post({ call, method, args, caller: typeof caller === 'string' ? caller : null });
     });
   }
 
   async function receive(message) {
     if (disposed || !message || typeof message !== 'object') return;
-    if (message.commandReply !== undefined) {
-      const pending = commandRequests.get(message.commandReply);
-      commandRequests.delete(message.commandReply);
+    if (message.commandReply !== undefined || message.openReply !== undefined) {
+      const replyTo = message.commandReply ?? message.openReply;
+      const pending = commandRequests.get(replyTo);
+      commandRequests.delete(replyTo);
       if (!pending) return;
       clearTimeout(pending.timer);
       if (message.error) pending.reject(new BridgeError(String(message.error.message || 'The command failed').slice(0, 300), 'Error'));
@@ -862,6 +998,17 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     if (calledMain) deps.frameClosed?.(frameId);
   }
 
-  const bridge = { extension, surface, receive, post, dispose, requestCommand };
+  /**
+   * You chose from this sidebar widget's header menu (Core draws it from
+   * surface.setMenu): the frame hears it (an id, or { id, value } from a
+   * control), and Atmos may write the clipboard for it just after.
+   */
+  function headerChoice(payload) {
+    if (disposed) return;
+    menuChosen();
+    post({ topic: 'surfaceMenu', payload });
+  }
+
+  const bridge = { extension, surface, receive, post, dispose, requestCommand, requestOpen, headerChoice };
   return bridge;
 }

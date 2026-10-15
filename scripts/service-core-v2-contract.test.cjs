@@ -77,7 +77,8 @@ serviceTest('service renderer modules and CommonJS entries parse', () => {
 
 serviceTest('privileged services use scoped Core handlers and capabilities', () => {
   const metadataMain = read('media-metadata/main.cjs');
-  assert.match(metadataMain, /context\.handle\('read-file-bytes'/);
+  // read-file-bytes is gone (1.0.5, security V30): nothing asked for it, and it read any audio file.
+  assert.doesNotMatch(metadataMain, /context\.handle\('read-file-bytes'/);
   assert.match(metadataMain, /context\.handle\('write-cover-art'/);
   assert.match(metadataMain, /context\.provide\('media-metadata'/);
   assert.doesNotMatch(metadataMain, /ipcMain\.handle/);
@@ -115,8 +116,8 @@ serviceTest('main-process service entry points register only their Core-owned su
     handle(name, handler) { metadataHandlers.set(name, handler); },
     provide(name, value) { if (name === 'media-metadata') metadataCapability = value; },
   });
-  assert.deepEqual([...metadataHandlers.keys()].sort(), ['read-file-bytes', 'write-cover-art']);
-  assert.equal(typeof metadataCapability?.readFileBytes, 'function');
+  assert.deepEqual([...metadataHandlers.keys()].sort(), ['write-cover-art']);
+  assert.equal(metadataCapability?.readFileBytes, undefined);
   assert.equal(typeof metadataCapability?.writeCoverArt, 'function');
 });
 

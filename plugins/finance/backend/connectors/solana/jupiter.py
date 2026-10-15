@@ -1,4 +1,5 @@
-"""Jupiter: governance-staked JUP, and Jupiter Lock escrows read from their
+"""Jupiter: governance-staked JUP (from its escrow's vault on chain, Jupiter's
+API when the chain can't say), and Jupiter Lock escrows read from their
 on-chain token vaults."""
 
 from __future__ import annotations
@@ -23,6 +24,58 @@ SPL_TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
 SPL_ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
 # address -> (fetched at, response)
 STAKE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+# Staked JUP on chain: Jupiter's locked-voter program (Tribeca's, forked), the
+# JUP DAO's locker, and an Escrow account per staker at the program address
+# ["Escrow", locker, owner], whose token vault holds everything staked or
+# unstaking until it's withdrawn. Checked against a real escrow, 13 Oct 2026:
+# its vault balance was the API's staked plus unstaking, to the last unit.
+VOTER_PROGRAM = "voTpe3tHQ7AjQHMapgSue2HJFAh2cGsdokqN3XqmVSj"
+JUP_LOCKER = "CVMdMd79no569tjc5Sq7kzz8isbfCcFyBS5TLGsrZ5dN"
+ESCROW_DISCRIMINATOR = bytes((31, 213, 123, 187, 186, 22, 218, 155))  # sha256("account:Escrow")[:8]
+JUP_DECIMALS = 6
+
+
+def staked_on_chain(addresses: list[str]) -> dict[str, float]:
+    """Each wallet's staked and unstaking JUP, read from its escrow's token
+    vault on chain: two RPC calls for every wallet together. A wallet with no
+    escrow has none staked. Raises CollectorError when the chain can't say
+    (the caller then asks Jupiter's API)."""
+    locker = chain.base58_decode(JUP_LOCKER)
+    owners = [chain.base58_decode(address) for address in addresses]
+    if any(len(owner) != 32 for owner in owners):
+        raise CollectorError("invalid Solana address")
+    escrows = [chain.program_address([b"Escrow", locker, owner], VOTER_PROGRAM) for owner in owners]
+    response = chain.rpc("getMultipleAccounts", [escrows, {"encoding": "base64", "commitment": "confirmed"}])
+    accounts = (response or {}).get("value")
+    if not isinstance(accounts, list) or len(accounts) != len(escrows):
+        raise CollectorError("Jupiter staking escrows unavailable")
+    staked = {address: 0.0 for address in addresses}
+    vaults: dict[str, str] = {}
+    for address, owner, account in zip(addresses, owners, accounts):
+        if not account:
+            continue  # never staked
+        try:
+            data = base64.b64decode((account.get("data") or [""])[0], validate=True)
+        except (ValueError, TypeError, AttributeError):
+            raise CollectorError("Jupiter staking escrow data is invalid") from None
+        if account.get("owner") != VOTER_PROGRAM or len(data) < 113 or data[:8] != ESCROW_DISCRIMINATOR \
+                or data[8:40] != locker or data[40:72] != owner:
+            raise CollectorError("Jupiter staking escrow data is invalid")
+        vaults[address] = chain.base58_encode(data[73:105])
+    if vaults:
+        response = chain.rpc("getMultipleAccounts", [list(vaults.values()), {"encoding": "base64", "commitment": "confirmed"}])
+        found = (response or {}).get("value")
+        if not isinstance(found, list) or len(found) != len(vaults):
+            raise CollectorError("Jupiter staking vaults unavailable")
+        for address, account in zip(vaults, found):
+            try:
+                data = base64.b64decode(((account or {}).get("data") or [""])[0], validate=True)
+                if len(data) < 72 or chain.base58_encode(data[:32]) != JUP_MINT:
+                    raise ValueError
+                staked[address] = struct.unpack_from("<Q", data, 64)[0] / 10 ** JUP_DECIMALS
+            except (ValueError, TypeError, AttributeError, struct.error):
+                raise CollectorError("Jupiter staking vault data is invalid") from None
+    return staked
 
 
 def staked_amount(address: str, api_key: Any = None) -> tuple[float, bool]:

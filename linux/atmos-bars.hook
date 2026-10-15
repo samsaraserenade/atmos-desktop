@@ -1,0 +1,14 @@
+# Atmos's window bars (the atmos-desktop package): built again for each new
+# Hyprland, which runs from your next login (until then, the Hyprland running
+# keeps its own). Installed as /usr/share/libalpm/hooks/atmos-bars.hook.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = hyprland
+
+[Action]
+Description = Building Atmos's window bars for the new Hyprland...
+When = PostTransaction
+Depends = atmos-desktop
+Exec = /usr/share/atmos/atmos-bars/build.sh /var/lib/atmos

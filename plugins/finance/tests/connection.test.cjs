@@ -149,3 +149,75 @@ test('IPC: status never includes the token; connect saves only a server that ans
   await call('vps:disconnect');
   assert.deepEqual(await call('vps:status'), { configured: false });
 });
+
+// What os.networkInterfaces() gives, on Linux and on Windows, with Tailscale up or not.
+const LINUX = {
+  lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+  wlan0: [{ address: '192.168.1.20', family: 'IPv4', internal: false }, { address: 'fe80::1', family: 'IPv6', internal: false }],
+};
+const LINUX_TAILSCALE = { ...LINUX, tailscale0: [{ address: '100.101.102.103', family: 'IPv4', internal: false }, { address: 'fd7a:115c:a1e0::1', family: 'IPv6', internal: false }] };
+const WINDOWS = { 'Wi-Fi': [{ address: '10.0.0.7', family: 'IPv4', internal: false }], 'Loopback Pseudo-Interface 1': [{ address: '127.0.0.1', family: 'IPv4', internal: true }] };
+const WINDOWS_TAILSCALE = { ...WINDOWS, Tailscale: [{ address: '100.64.0.2', family: 'IPv4', internal: false }] };
+
+test('plain http to a Tailscale address only while this computer has a Tailscale address itself; https and this computer unaffected', () => {
+  const { tailscaleRefusal } = main;
+  const tailnet = 'http://100.86.0.9:8787';
+  assert.equal(tailscaleRefusal(tailnet, LINUX_TAILSCALE), null);
+  assert.equal(tailscaleRefusal(tailnet, WINDOWS_TAILSCALE), null);
+  assert.equal(tailscaleRefusal(tailnet, { tun: [{ address: '100.127.255.254', family: 4 }] }), null, 'Node\'s older numeric family');
+  for (const down of [LINUX, WINDOWS, {}, null, { tailscale0: [{ address: 'fd7a:115c:a1e0::1', family: 'IPv6' }] }, { eth0: [{ address: '100.128.0.1', family: 'IPv4' }] }, { eth0: [{ address: '100.63.255.255', family: 'IPv4' }] }]) {
+    assert.equal(tailscaleRefusal(tailnet, down), 'Tailscale isn’t connected', JSON.stringify(down));
+  }
+  for (const other of ['https://100.86.0.9:8787', 'https://portfolio.test', 'http://127.0.0.1:8787', 'http://localhost:8787']) {
+    assert.equal(tailscaleRefusal(other, LINUX), null, other);
+  }
+});
+
+test('probing a Tailscale address with Tailscale down: refused before anything (the token) is sent', async () => {
+  const sent = [];
+  const fetchImpl = async url => { sent.push(String(url)); return { ok: true, status: 200, json: async () => ({ name: 'atmos-portfolio', sources: 1 }) }; };
+  const tailnet = { baseUrl: 'http://100.86.0.9:8787', token: TOKEN };
+  assert.deepEqual(await probeServer(tailnet, fetchImpl, LINUX), { ok: false, error: 'Tailscale isn’t connected' });
+  assert.deepEqual(sent, []);
+  assert.equal((await probeServer(tailnet, fetchImpl, LINUX_TAILSCALE)).ok, true);
+  assert.equal((await probeServer({ baseUrl: 'https://portfolio.test', token: TOKEN }, fetchImpl, LINUX)).ok, true, 'https: as before');
+  assert.deepEqual(sent, ['http://100.86.0.9:8787/v1/info', 'https://portfolio.test/v1/info']);
+});
+
+test('IPC: with Tailscale down, nothing goes to a plain-http Tailscale server, and it says why', async t => {
+  const dir = tempDir(t);
+  const handlers = new Map();
+  await main({ app: { getPath: () => dir }, handle: (name, handler) => handlers.set(name, handler) });
+  const call = (name, ...args) => handlers.get(name)({}, ...args);
+  const realFetch = globalThis.fetch;
+  const realInterfaces = os.networkInterfaces;
+  t.after(() => { globalThis.fetch = realFetch; os.networkInterfaces = realInterfaces; });
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push([String(url), init.headers.Authorization]);
+    return { ok: true, status: 200, json: async () => ({ name: 'atmos-portfolio', version: '0.6.0', sources: 1, lastUpdate: 1 }), text: async () => '{"points":[]}' };
+  };
+  const code = createPairingCode('http://100.86.0.9:8787', TOKEN);
+
+  os.networkInterfaces = () => LINUX;
+  assert.deepEqual(await call('vps:test', { code }), { ok: false, error: 'Tailscale isn’t connected', address: 'http://100.86.0.9:8787' });
+  assert.equal((await call('vps:connect', { code })).error, 'Tailscale isn’t connected');
+  assert.deepEqual(await call('vps:status'), { configured: false }, 'not saved');
+  assert.deepEqual(sent, []);
+
+  os.networkInterfaces = () => LINUX_TAILSCALE;
+  assert.equal((await call('vps:connect', { code })).ok, true);
+  assert.equal((await call('vps:fetch', '/v1/portfolio')).ok, true);
+  assert.deepEqual(sent.map(([url]) => url), ['http://100.86.0.9:8787/v1/info', 'http://100.86.0.9:8787/v1/portfolio']);
+
+  // Tailscale goes down: the saved server stays, but nothing is sent to it.
+  os.networkInterfaces = () => LINUX;
+  sent.length = 0;
+  assert.deepEqual(await call('vps:fetch', '/v1/portfolio'), { ok: false, status: 0, body: '', error: 'Tailscale isn’t connected' });
+  assert.deepEqual(sent, []);
+  assert.equal((await call('vps:status')).configured, true);
+  // Back up: as before.
+  os.networkInterfaces = () => WINDOWS_TAILSCALE;
+  assert.equal((await call('vps:fetch', '/v1/portfolio')).ok, true);
+  assert.deepEqual(sent, [['http://100.86.0.9:8787/v1/portfolio', `Bearer ${TOKEN}`]]);
+});

@@ -134,7 +134,7 @@ function paintDots() {
 function dotLabel(session) {
   return [session.from, sourceLabel(session)].filter(Boolean).join(' · ');
 }
-// The background frame (boot.js: Space, rev/play) acts on what shows here.
+// The background frame (boot.js: rev/play, rev/next, rev/previous) acts on what shows here.
 const sharePick = () => atmos.events.emit('pick', pick).catch(() => {});
 dotsEl.addEventListener('click', event => {
   event.stopPropagation();

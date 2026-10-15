@@ -117,3 +117,23 @@ test("a picked folder whose real path can't be read doesn't stop the others; the
   assert.equal(roots.contains('/b/Music/Album/song.mp3'), true);
   assert.deepEqual(calls, ['/b/Music/Album/song.mp3', '/b/Music'], 'the folder it is in as written is tried first');
 });
+
+test('files picked in the file dialog ("Open file"): readable themselves, not their folders; each pick replaces the last; kept', () => {
+  const fs = memoryFs();
+  const file = '/data/folders.json';
+  const roots = createLibraryRoots({ fs, path: path.posix, file });
+  roots.add('/home/me/Music');
+  roots.pickFiles(['/home/me/Downloads/one.mp3', '/home/me/Downloads/two.flac', 'relative.mp3']);
+  assert.equal(roots.contains('/home/me/Downloads/one.mp3'), true);
+  assert.equal(roots.contains('/home/me/Downloads/./two.flac'), true);
+  assert.equal(roots.contains('/home/me/Downloads/three.mp3'), false, 'not the folder');
+  assert.equal(roots.contains('/home/me/Downloads'), false);
+  assert.equal(roots.contains('relative.mp3'), false);
+  roots.keepOnly([]);
+  assert.equal(roots.contains('/home/me/Downloads/one.mp3'), true, 'the library\'s folders changing leaves them');
+  const again = createLibraryRoots({ fs, path: path.posix, file });
+  assert.equal(again.contains('/home/me/Downloads/two.flac'), true, 'kept for the next start (the playlist plays again)');
+  again.pickFiles(['/home/me/Downloads/three.mp3']);
+  assert.equal(again.contains('/home/me/Downloads/one.mp3'), false, 'replaced by the next pick');
+  assert.equal(again.contains('/home/me/Downloads/three.mp3'), true);
+});

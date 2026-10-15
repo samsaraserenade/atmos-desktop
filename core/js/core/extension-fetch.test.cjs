@@ -35,10 +35,11 @@ const header = (result, name) => result.headers.find(([key]) => key.toLowerCase(
 
 test('private, local and reserved addresses are blocked; public ones are not', () => {
   for (const address of ['127.0.0.1', '10.1.2.3', '192.168.0.1', '172.16.5.4', '100.100.1.1', '169.254.1.1', '0.0.0.0',
-    '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '64:ff9b::a00:1', '2002:a00:1::1', '[::1]', 'not-an-address']) {
+    '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '64:ff9b::a00:1', '2002:a00:1::1', '[::1]', 'not-an-address',
+    '::ffff:0:127.0.0.1', '::ffff:0:a00:1', '64:ff9b:1::a00:1', '64:ff9b:1:abcd::1', '192.0.0.8', '0:0:0:0:0:ffff:7f00:1']) {
     assert.equal(isBlockedAddress(address), true, address);
   }
-  for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '::ffff:8.8.8.8']) {
+  for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '::ffff:8.8.8.8', '::ffff:0:8.8.8.8', '64:ff9b::808:808']) {
     assert.equal(isBlockedAddress(address), false, address);
   }
 });

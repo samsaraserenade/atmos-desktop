@@ -1,5 +1,6 @@
-// Now Playing's background frame (boot.js): Space, rev/play (rev/pause),
-// rev/next and rev/previous act on what the widget shows, whoever plays it.
+// Now Playing's background frame (boot.js): rev/play (rev/pause), rev/next
+// and rev/previous act on what the widget shows, whoever plays it. Space
+// doesn't (it did until 1.3.0).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,9 +22,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const music = { id: 'plugin:audio-player|main', title: 'One More Time', playing: false, playingSince: null, lastActive: 100, actions: ['toggle', 'next', 'previous'] };
 const video = { id: 'plugin:browser|t1', title: 'A video', playing: true, playingSince: 200, lastActive: 200, actions: ['toggle'] };
 
-test('declared for the bar: rev/play is also rev/pause; Space is its key', () => {
+test('declared for the bar: rev/play is also rev/pause; no key of its own (not Space)', () => {
   assert.deepEqual(manifest.contributes.commands.map(command => [command.name, command.aliases || []]), [['play', ['pause']], ['next', []], ['previous', []]]);
-  assert.deepEqual(manifest.contributes.boot, { entry: 'boot.js', keys: ['Space'] });
+  assert.deepEqual(manifest.contributes.boot, { entry: 'boot.js' });
   assert.deepEqual(atmos.fake.commandsHandled.sort(), ['next', 'play', 'previous']);
 });
 
@@ -32,16 +33,13 @@ test('nothing playing: they say so', async () => {
   await assert.rejects(run('play'), /Nothing is playing in Atmos/);
 });
 
-test('rev/play and Space toggle what shows: the one started last', async () => {
+test('rev/play toggles what shows: the one started last; Space does nothing', async () => {
   atmos.fake.nowPlayingControls.length = 0;
   atmos.fake.showNowPlaying([music, video]);
   assert.deepEqual(await run('play'), { done: 'Paused A video.' });
   atmos.fake.pressKey('Space');
   await settle();
-  assert.deepEqual(atmos.fake.nowPlayingControls, [
-    { id: video.id, action: 'toggle', value: null },
-    { id: video.id, action: 'toggle', value: null },
-  ]);
+  assert.deepEqual(atmos.fake.nowPlayingControls, [{ id: video.id, action: 'toggle', value: null }]);
 });
 
 test('next and previous only where the session takes them', async () => {

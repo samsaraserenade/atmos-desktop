@@ -93,8 +93,7 @@ class SectionTests(unittest.TestCase):
         with patch.object(hl,'_spot_meta',return_value={}), \
              patch.object(hl,'_info',side_effect=info), \
              patch.object(hl,'_funding_rates',return_value={}), \
-             patch.object(hl,'_funding_24h',return_value={}), \
-             patch.object(hl,'_fees_24h',return_value={}), \
+             patch.object(hl,'_fees_since_open',return_value={}), \
              patch.object(hl,'_spot_price',return_value=1):
             result=connectors.collect('hyperliquid-wallet',{'addresses':['test']})
         position=next(h for h in result['holdings'] if h['meta']['instrument']=='perp')

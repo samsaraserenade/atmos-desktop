@@ -12,8 +12,9 @@
 .finance-workspace .finance-plot-surface,
 .finance-workspace .mq-chart-surface {
   background:rgba(var(--surface-rgb),var(--panel-opacity, var(--default-panel-opacity, .69))) !important;
-  backdrop-filter:blur(var(--panel-blur, var(--default-panel-blur, 0px))) saturate(180%);
-  -webkit-backdrop-filter:blur(var(--panel-blur, var(--default-panel-blur, 0px))) saturate(180%);
+  /* In a window of its own Atmos says none (--panel-backdrop): the window is the panel's glass already. */
+  backdrop-filter:var(--panel-backdrop, blur(var(--panel-blur, var(--default-panel-blur, 0px))) saturate(180%));
+  -webkit-backdrop-filter:var(--panel-backdrop, blur(var(--panel-blur, var(--default-panel-blur, 0px))) saturate(180%));
 }
 /* Flush-edge positioning for .portfolio-chart-host (top/left flush, 20px
    right / 14px bottom reserved for the price axis and toolbar) now lives

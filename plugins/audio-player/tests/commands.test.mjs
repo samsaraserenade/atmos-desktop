@@ -71,7 +71,7 @@ const run = (name, input = {}) => atmos.fake.runCommand(name, input);
 const suggest = (name, input = {}) => atmos.fake.suggestCommand(name, input);
 
 test('the commands are declared for Atmos\'s bar, with the Atmos that has it, and all handled', () => {
-  assert.equal(manifest.engines.atmos, '>=0.21.0', 'atmos.commands is SDK 1.3 (Atmos 0.20.0); atmos.nowPlaying 1.4 (0.21.0)');
+  assert.equal(manifest.engines.atmos, '>=1.0.0', 'atmos.commands is SDK 1.3 (Atmos 0.20.0); atmos.nowPlaying 1.4 (0.21.0); and made for Atmos 1.0, the desktop, so Atmos 0.24 on Windows keeps the version it has');
   // Play/pause, next and previous are Now Playing's (services/now-playing), for whatever plays.
   assert.deepEqual(manifest.contributes.commands.map(command => command.name), ['song', 'album']);
   assert.deepEqual(atmos.fake.commandsHandled.sort(), ['album', 'song']);

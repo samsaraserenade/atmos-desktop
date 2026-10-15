@@ -22,7 +22,12 @@ const { resolveContainedPath } = require('./path-security.cjs');
 const { MIME_BY_EXT, mimeFor, readServableFile } = require('./protocol-files.cjs');
 
 // ui.css: Atmos's Settings rows and controls, for frames that opt in (SDK 1.1).
-const SDK_FILES = Object.freeze({ '/__atmos/sdk.js': 'atmos-sdk.js', '/__atmos/frame.js': 'frame.js', '/__atmos/frame.css': 'frame.css', '/__atmos/ui.css': 'ui.css' });
+// no-webrtc.js: the guard at the top of the documents of an extension that
+// doesn't declare "webrtc" (extension-frames.cjs, guardDocument).
+const SDK_FILES = Object.freeze({
+  '/__atmos/sdk.js': 'atmos-sdk.js', '/__atmos/frame.js': 'frame.js', '/__atmos/frame.css': 'frame.css', '/__atmos/ui.css': 'ui.css',
+  '/__atmos/no-webrtc.js': 'no-webrtc.js',
+});
 
 /**
  * Which frame origins may use what of other extensions: a library service's
@@ -90,12 +95,17 @@ function createAtmosExtHandler({
    * may navigate within its origin: its own HTML page, an SVG or a worker's
    * script would otherwise run with no network limits.
    */
-  const policyFor = entry => frames.frameCsp({
+  const policyFor = (entry, { scripts = true } = {}) => frames.frameCsp({
     permissions: trustOf(entry)?.permissions,
     inlineScriptHashes: [frames.IMPORT_MAP_HASH],
     libraryOrigins: libraryOriginsFor(entry),
     resourceProviders: resourceProvidersFor(entry),
+    scripts,
   });
+  // Without "webrtc", every document starts with Core's guard (V6). In the
+  // shared first-party origin, frames can reach one another, so there, as
+  // with the other browser permissions, what one declares the rest could use.
+  const keepsWebRTC = entry => frames.keepsWebRTC(trustOf(entry)?.permissions);
 
   async function serve(request) {
     const url = new URL(request.url);
@@ -107,7 +117,7 @@ function createAtmosExtHandler({
       const [kind, id] = (url.searchParams.get('ext') || '').split(':');
       const entry = owners.find(candidate => candidate.kind === kind && candidate.id === id);
       if (!entry) return new Response('Forbidden', { status: 403 });
-      return new Response(frames.frameDocument(), {
+      return new Response(frames.frameDocument({ webrtc: keepsWebRTC(entry) }), {
         headers: { ...noStore, 'Content-Type': MIME_BY_EXT['.html'], 'Content-Security-Policy': policyFor(entry) },
       });
     }
@@ -165,12 +175,18 @@ function createAtmosExtHandler({
     }
     if (!entry) return new Response('Not found', { status: 404 });
     const filePath = resolveContainedPath(entry.path, file);
-    const buf = filePath ? await readServableFile(filePath, entry.path) : null;
+    let buf = filePath ? await readServableFile(filePath, entry.path) : null;
     if (!buf) return new Response('Not found', { status: 404 });
     // A developer folder changes under Atmos: never serve a stale copy.
     if (entry.source === 'developer') headers['Cache-Control'] = 'no-store';
-    headers['Content-Security-Policy'] = policyFor(entry);
-    return new Response(buf, { headers: { ...headers, 'Content-Type': mimeFor(filePath) } });
+    const type = mimeFor(filePath);
+    // A frame may navigate to its extension's own pages. Without "webrtc",
+    // an HTML one gets the guard first, and an SVG one (which could run a
+    // script of its own, with WebRTC) runs none; as an image it runs none anyway.
+    const guarded = !keepsWebRTC(entry);
+    if (guarded && type.startsWith('text/html')) buf = frames.guardDocument(buf);
+    headers['Content-Security-Policy'] = policyFor(entry, { scripts: !(guarded && type === 'image/svg+xml') });
+    return new Response(buf, { headers: { ...headers, 'Content-Type': type } });
   }
 
   return {

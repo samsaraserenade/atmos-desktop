@@ -3,8 +3,9 @@
  *
  *   engine     the playlist, current track, shuffle, repeat and volume
  *              (the engine's 'engine' event)
- *   playback   playing / currentTime / duration, straight from Atmos's Audio
- *              service (atmos.audio), so time moves without the engine
+ *   playback   playing / currentTime / duration, as the engine tells it
+ *              (the 'playback' event; it plays through Atmos's Audio
+ *              service, maybe in another window); time moves on here
  *   waveform   the current track's waveform (the 'waveform' event)
  *   library    albums and folders, read from the shared IndexedDB whenever
  *              the engine says it changed ('library-changed')
@@ -107,9 +108,9 @@ export function connect() {
     atmos.events.on('waveform', value => { waveform = value || { key: null, data: null, max: 1 }; notify('waveform'); });
     atmos.events.on('library-changed', () => { void reloadLibrary(); });
     atmos.events.on('library-status', value => { libraryStatus = value || libraryStatus; notify('status'); });
-    atmos.audio.onChange(applyPlayback);
+    atmos.events.on('playback', applyPlayback);
     const [snapshot, wave, status, state] = await Promise.all([
-      call('snapshot'), call('waveform'), call('libraryStatus'), atmos.audio.state(), reloadLibrary(),
+      call('snapshot'), call('waveform'), call('libraryStatus'), call('playback'), reloadLibrary(),
     ]);
     applyEngine(snapshot);
     applyPlayback(state);
@@ -134,6 +135,11 @@ export const queueAlbum = albumKey => report(call('queueAlbum', albumKey));
 export const playTrack = (key, name) => report(call('playTrack', key, name));
 export const queueTrack = key => report(call('queueTrack', key));
 export const playFiles = files => report(call('playFiles', [...files]));
+/** "Open file": the native file dialog (main.cjs); what you pick plays, by path. */
+export async function chooseAndPlayFiles() {
+  const paths = await atmos.invoke(SELF, 'choose-files').catch(error => { console.error('[audio-player]', error); return null; });
+  return Array.isArray(paths) && paths.length ? report(call('playPaths', paths)) : false;
+}
 
 export function seek(seconds) {
   playback.currentTime = seconds;

@@ -7,13 +7,14 @@
 // Usage: node scripts/e2e/session.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
-const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow, pageTaskbar } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'session'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
-const { home, env } = isolatedEnv('atmos-session-');
+const { home, env, installRoot } = isolatedEnv('atmos-session-');
+pageTaskbar(installRoot); // the page's taskbar (scripts/e2e/shell-taskbar.cjs drives the shell's)
 const noBundled = path.join(home, 'no-bundled');
 fs.mkdirSync(noBundled);
 
@@ -24,7 +25,7 @@ const check = (name, ok, detail) => { checks[name] = !!ok; if (!ok && detail !==
 /** Start Atmos, wait for it, do `act` on its page, and resolve its exit code. */
 async function exitCode(extraEnv, act) {
   const app = await electron.launch({
-    executablePath: ELECTRON, args: [repo, `--extensions-root=${noBundled}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env: { ...env, ...extraEnv },
+    executablePath: ELECTRON, args: [repo, `--extensions-root=${noBundled}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env: { ...env, HYPRLAND_INSTANCE_SIGNATURE: '', ...extraEnv },
   });
   const page = await atmosWindow(app);
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });

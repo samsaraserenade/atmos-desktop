@@ -482,3 +482,48 @@ html[data-app-theme="amoled"] #mp-side-queue.ap-sidebar-queue { background:trans
 }
 .ap-sidebar-library .lib-status-row { padding:0 14px; }
 .ap-sidebar-library .lib-progress-bar { margin:3px 14px 0; }
+
+/* In a window of its own (the Atmos session): the window is the glass (Core's panel.css, Hyprland's blur behind
+   it), so the bar and the browser draw no tint of their own over it, as Atmos Browser's window. */
+html[data-presentation="window"]:not([data-app-theme="amoled"]) #mp-browser,
+html[data-presentation="window"]:not([data-app-theme="amoled"]) #ap-bar::before,
+html[data-presentation="window"]:not([data-app-theme="amoled"]) .audio-player-panel-bar::before { background:transparent; box-shadow:none; }
+
+/* Nothing in the library yet. */
+#mp-album-grid.is-empty { align-content:center; }
+.mp-empty { grid-column:1 / -1; align-self:center; justify-self:center; margin:auto; padding:48px 24px; max-width:340px; display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; color:rgba(var(--ink-rgb, 255,255,255),.55); }
+.mp-empty-icon { color:rgba(var(--ink-rgb, 255,255,255),.35); margin-bottom:6px; }
+.mp-empty-title { font-size:.95rem; font-weight:600; color:rgba(var(--ink-rgb, 255,255,255),.88); }
+.mp-empty-text { font-size:.75rem; line-height:1.55; }
+.mp-empty-actions { display:flex; gap:8px; margin-top:10px; }
+.mp-empty-btn { font:inherit; font-size:.74rem; padding:8px 16px; border-radius:9px; border:1px solid rgba(var(--ink-rgb, 255,255,255),.14); background:rgba(var(--ink-rgb, 255,255,255),.05); color:rgba(var(--ink-rgb, 255,255,255),.85); cursor:pointer; }
+.mp-empty-btn:hover { background:rgba(var(--ink-rgb, 255,255,255),.1); }
+.mp-empty-btn.primary { background:rgba(var(--ink-rgb, 255,255,255),.88); color:rgb(var(--surface-rgb, 18,18,20)); border-color:transparent; }
+.mp-empty-btn.primary:hover { background:rgb(var(--ink-rgb, 255,255,255)); }
+.mp-empty-btn:focus-visible { outline:2px solid rgba(var(--ink-rgb, 255,255,255),.5); outline-offset:2px; }
+
+/* What plays elsewhere in Atmos (src/elsewhere-view.js): over the browser, its artwork the main image, its controls
+   on the artwork as you hover it. */
+#mp-elsewhere { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:24px; text-align:center; background:inherit; }
+#mp-elsewhere[hidden] { display:none; }
+.mp-else-art { position:relative; width:min(62vmin, 420px); aspect-ratio:1; border-radius:14px; overflow:hidden; background:rgba(var(--ink-rgb, 255,255,255),.05); box-shadow:0 14px 40px rgba(0,0,0,.32); margin-bottom:14px; }
+.mp-else-image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.mp-else-placeholder { position:absolute; inset:0; display:grid; place-items:center; color:rgba(var(--ink-rgb, 255,255,255),.3); }
+.mp-else-image:not([hidden]) + .mp-else-placeholder, .mp-else-placeholder[hidden] { display:none; }
+.mp-else-controls { position:absolute; inset:auto 0 0; display:flex; justify-content:center; align-items:center; gap:14px; padding:18px 12px 16px; background:linear-gradient(transparent, rgba(0,0,0,.6)); opacity:0; transition:opacity .15s; }
+.mp-else-art:hover .mp-else-controls, .mp-else-controls:focus-within { opacity:1; }
+.mp-else-controls button { width:40px; height:40px; border:0; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.14); color:#fff; cursor:pointer; }
+.mp-else-controls button.mp-else-toggle { width:54px; height:54px; background:rgba(255,255,255,.92); color:#111; }
+.mp-else-controls button:hover { background:rgba(255,255,255,.26); }
+.mp-else-controls button.mp-else-toggle:hover { background:#fff; }
+.mp-else-controls button[hidden] { display:none; }
+.mp-else-controls button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.mp-else-title { font-size:1rem; font-weight:600; color:rgba(var(--ink-rgb, 255,255,255),.92); max-width:min(90%, 560px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mp-else-artist { font-size:.8rem; color:rgba(var(--ink-rgb, 255,255,255),.62); }
+.mp-else-from { font-size:.68rem; letter-spacing:.06em; color:rgba(var(--ink-rgb, 255,255,255),.38); }
+.mp-else-library { margin-top:14px; font:inherit; font-size:.72rem; padding:6px 14px; border-radius:8px; border:1px solid rgba(var(--ink-rgb, 255,255,255),.14); background:transparent; color:rgba(var(--ink-rgb, 255,255,255),.7); cursor:pointer; }
+.mp-else-library:hover { background:rgba(var(--ink-rgb, 255,255,255),.07); }
+.mp-else-library[hidden] { display:none; }
+
+/* The browser's own contents stay out of sight beneath it (the window's glass shows through the stage). */
+#mp-browser.has-elsewhere > :not(#mp-elsewhere) { visibility:hidden; }

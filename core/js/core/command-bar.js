@@ -9,6 +9,11 @@
  *       as wide as the panel.
  *   sidebar   the sidebar's footer row (ATMOS · Version) becomes the field;
  *       a closed sidebar opens with it and closes again after.
+ *   window    with the shell's windows (the Atmos session on Hyprland), a
+ *       window of its own above the taskbar (js/shell/bar.js), over any
+ *       app, with the keyboard while it's open (shell-host.cjs showBar,
+ *       hideBar). This page keeps the logic; the window has the field and
+ *       draws the list (command-bar-view.js) from what it's sent.
  *
  * Commands are Atmos's own and those extensions declare (SDK 1.3), listed
  * by what's showing; what's offered for what's typed is command-list.js.
@@ -31,19 +36,30 @@
  * has been in the list a moment.
  */
 import {
-  PREFIX, SETTINGS_PAGES, suggest, cleanSuggestions, cleanResult, cleanOptionValues, parseCommand,
-  textFromExtension, fromAnotherExtension, ownCommand,
+  PREFIX, SETTINGS_PAGES, POWER_COMMANDS, suggest, findRows, cleanSuggestions, cleanResult, cleanOptionValues, parseCommand,
+  textFromExtension, ownCommand, choosableForUser as choosableFor, mergeFollow,
 } from './command-list.js';
-import { activatePanelPlugin, getActivePanelPluginId, listPanelPlugins } from './panel-registry.js';
+import { activatePanelPlugin, getActivePanelPluginId, isWindowedPanel, listPanelPlugins } from './panel-registry.js';
 import { sidebarState } from './sidebar-state.js';
 import { closeSidebar, flipSidebarSide, listSidebarWidgets, openSidebar, runWidgetCommand } from './sidebar-shell.js';
-import { appearanceState } from './appearance.js';
+import { appearanceState, getAppFont, getAppTheme, listAppFonts, listAppThemes, setAppFont, setAppTheme } from './appearance.js';
 import { onShortcut } from './shortcuts.js';
-import { escapeHtml } from './escape-html.js';
+import { showTerminal, terminalAvailable, TERMINAL_PANEL_ID } from './terminal-panel.js';
+import { showFiles, filesAvailableNow, FILES_PANEL_ID } from './files-panel.js';
+import { surfaceWindowsHere } from './surface-window.js';
+import { runScreenshot, screenshotAvailable } from './screenshot.js';
+import { inSession, inShell } from './taskbar.js';
+import { listMarkup, optionsMarkup } from './command-bar-view.js';
 import {
-  commandBarTarget, extensionCommandSources, extensionHasPanel, giveKeyboardBack, requestExtensionCommand, runExtensionCommand,
+  commandBarTarget, extensionCommandSources, extensionHasPanel, extensionPanelId, giveKeyboardBack, requestExtensionCommand, runExtensionCommand,
   showExtensionPanel,
 } from './extension-frame-host.js';
+
+// Where the keyboard goes as the bar closes for a panel: Atmos's window to
+// the front only for a panel shown in it; one with a window of its own comes
+// forward itself, over the other apps, which stay where they are (12 Oct:
+// raising the desktop window, which covers the screen, hid them all).
+const focusFor = panelId => (isWindowedPanel(panelId) ? 'none' : 'desktop');
 
 const BAR_HEIGHT = 54;
 const FLASH_MS = 3200;
@@ -70,11 +86,55 @@ let choiceLost = false;  // the row they chose isn't in the latest answer
 const dangerSince = new Map(); // row key -> when that destructive row first showed
 let open = false;
 let session = 0;         // each opening; what's answered for an earlier one is dropped
-let mode = 'panel';
+let mode = 'panel'; // 'panel' | 'sidebar' (the sidebar's footer) | 'taskbar' (the session's taskbar: the same element) | 'window' (its own)
 let sidebarWasOpen = false;
 let previousFocus = null;
 let opener = null;       // the frame that opened it with text: { iframe, extension, at, text }
 let typedBy = null;      // { extension, text }: what's in the bar came from this extension (its start, and the command's name in it)
+// Whether the power commands are listed: the main process says, once (the Atmos session on Linux).
+let powerCommands = false;
+window.atmosCore?.powerAvailable?.().then(on => { powerCommands = on === true; }, () => {});
+// rev/font's list (the installed fonts and the imported ones) and rev/scale's
+// choices (Settings → Display's, in the Atmos session on Hyprland): read as
+// the bar opens, the list repainted when they come.
+let fontList = null;
+let scaleChoices = null;
+let appList = null; // the installed apps (Linux): typed by name, Enter starts one
+function readSettingsLists() {
+  window.atmosCore?.apps?.list?.().then(list => { appList = Array.isArray(list) ? list : null; if (open) paint(); }, () => {});
+  listAppFonts().then(list => { fontList = list; if (open) paint(); }, () => {});
+  window.atmosCore?.display?.get?.().then(reply => {
+    scaleChoices = reply?.ok ? { choices: (reply.choices || []).map(choice => ({ percent: choice.percent, label: `${choice.percent}%` })), current: reply.current ?? null } : null;
+    if (open) paint();
+  }, () => { scaleChoices = null; });
+}
+// rev/find (fast search): the last answer ({ query, rows } or { query, error }), and what's being asked.
+let found = null;
+let findTimer = null;
+let findSeq = 0;
+let findAsked = null;
+let foundPaths = new Map(); // a result's index id -> its path (checked by the main process), for Shift+Enter
+/** rev/find's question, a moment after typing (the newest only; the main process answers one at a time). */
+function scheduleFind(query) {
+  if (!query || query === found?.query || query === findAsked) return;
+  clearTimeout(findTimer);
+  findTimer = setTimeout(async () => {
+    const seq = ++findSeq;
+    findAsked = query;
+    let answer;
+    try {
+      answer = await window.atmosCore.files.indexSearch(query, { limit: 12 });
+    } catch (error) {
+      answer = { error: /ENOINDEX/.test(String(error?.message)) ? 'ENOINDEX' : 'EFAIL' };
+    }
+    if (seq !== findSeq || !open) return;
+    findAsked = null;
+    if (answer?.stale) return;
+    found = answer?.error ? { query, error: answer.error, rows: found?.rows || [] } : { query, rows: findRows(answer.items) };
+    if (!answer?.error) foundPaths = new Map((answer.items || []).map(item => [String(item.entry), item.path]));
+    paint();
+  }, 30);
+}
 let status = null;       // { text, error }
 let busy = false;
 // An extension's suggestions: the last answer, what's being asked, the
@@ -95,8 +155,24 @@ let enterGo;                // …with the key it was: true Shift+Enter (and go 
 
 const settingsMenu = () => import('./settings-menu.js');
 
+// The bar's own window (mode 'window'): what's typed there arrives here
+// (shell-link 'bar-input') and is kept in this stand-in for the field; what
+// this page puts in the field is sent back, and taken there only if nothing
+// has been typed since (`rev`, the window's count of its own edits).
+const link = inShell ? window.atmosCore?.shellLink || null : null;
+const remote = {
+  value: '', selectionStart: 0, selectionEnd: 0, rev: 0,
+  focus() {}, blur() {}, setAttribute() {},
+  setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
+};
+const caretOf = field => Math.max(0, Math.min(field.selectionEnd ?? field.value.length, field.value.length));
+/** What this page put in the field, to the bar's window. */
+function sendValue() {
+  if (mode === 'window' && open) link?.send('bar', { type: 'value', value: remote.value, caret: caretOf(remote), base: remote.rev });
+}
+
 function panels() {
-  return listPanelPlugins().map(panel => ({ id: panel.id, label: panel.label || panel.id }));
+  return listPanelPlugins().map(panel => ({ id: panel.id, label: panel.label || panel.id, community: panel.community === true }));
 }
 
 function wire(element) {
@@ -108,19 +184,7 @@ function wire(element) {
   element.setAttribute('role', 'combobox');
   element.setAttribute('aria-expanded', 'false');
   element.setAttribute('aria-controls', 'command-bar-list');
-  element.addEventListener('input', () => {
-    activeIndex = 0;
-    chosenKey = null;
-    enterWhenFresh = false;
-    // Typed over what an extension put there: what's left of it is still
-    // its, until no part of a command's name is.
-    if (typedBy && !element.value.startsWith(typedBy.text)) {
-      const kept = sharedStart(typedBy.text, element.value);
-      typedBy = parseCommand(kept).name ? { ...typedBy, text: kept } : null;
-    }
-    if (status && !status.error) status = null;
-    paint();
-  });
+  element.addEventListener('input', () => typed(element));
   element.addEventListener('keydown', onKeydown);
   // Focus going anywhere else (a click on the page, another window) closes it.
   element.addEventListener('blur', () => setTimeout(() => {
@@ -128,6 +192,21 @@ function wire(element) {
     closeBar({ restoreFocus: false });
   }, 0));
   return element;
+}
+
+/** Something typed in the field (`element`: the page's, or the bar window's stand-in). */
+function typed(element) {
+  activeIndex = 0;
+  chosenKey = null;
+  enterWhenFresh = false;
+  // Typed over what an extension put there: what's left of it is still
+  // its, until no part of a command's name is.
+  if (typedBy && !element.value.startsWith(typedBy.text)) {
+    const kept = sharedStart(typedBy.text, element.value);
+    typedBy = parseCommand(kept).name ? { ...typedBy, text: kept } : null;
+  }
+  if (status && !status.error) status = null;
+  paint();
 }
 
 function ensureSidebarInput() {
@@ -173,7 +252,7 @@ function placeField() {
  * sidebar, above the footer, at least 380 px from its edge.
  */
 function position() {
-  if (!listEl) return;
+  if (mode === 'window' || !listEl) return;
   const tallest = Math.min(420, innerHeight * 0.6);
   if (mode === 'panel') {
     if (field?.isConnected) placeField();
@@ -189,6 +268,12 @@ function position() {
     return;
   }
   const rect = footer.getBoundingClientRect();
+  if (mode === 'taskbar') {
+    // Above the taskbar, from its left, opening upwards.
+    listEl.classList.remove('is-below');
+    Object.assign(listEl.style, { left: '8px', width: `${Math.min(720, innerWidth - 16)}px`, top: '', bottom: `${innerHeight - rect.top}px`, maxHeight: '' });
+    return;
+  }
   const width = Math.min(innerWidth - 16, Math.max(rect.width, 380));
   const left = appearanceState.sidebarPosition === 'left' ? rect.left : rect.right - width;
   listEl.classList.remove('is-below');
@@ -215,9 +300,8 @@ function rowKey(row) {
  * were about to type "leave now").
  */
 function choosableForUser(row) {
-  if (typedBy && parseCommand(typedBy.text).name && fromAnotherExtension(row, typedBy.extension)) return false;
-  if (row?.danger && [opener, typedBy].some(by => by && fromAnotherExtension(row, by.extension))) return false;
-  return true;
+  // command-list.js: also never a row that changes a setting (rev/theme, rev/font…).
+  return choosableFor(row, { typedBy, opener });
 }
 
 /** Whether a destructive row has been in the list long enough to run (not a double Enter, nor a click on a row just redrawn there). */
@@ -247,30 +331,35 @@ const goFrom = event => (event?.shiftKey ? true : event?.altKey ? false : undefi
 const optionValue = option => (Object.hasOwn(userOptions, option.id) ? userOptions[option.id] : option.value);
 
 function optionsHtml() {
-  if (!options.length) return '';
-  const chip = (attrs, label, on) => `<button type="button" class="command-bar-chip${on ? ' on' : ''}" ${attrs}>${escapeHtml(label)}</button>`;
-  return `<div class="command-bar-chips">${options.map(option => {
-    const value = optionValue(option);
-    const id = escapeHtml(option.id);
-    if (option.type === 'toggle') return chip(`data-option="${id}" data-toggle`, option.label || option.id, value === true);
-    if (option.type === 'select' && option.style === 'chips') {
-      return `<span class="command-bar-chip-group" role="radiogroup"${option.label ? ` aria-label="${escapeHtml(option.label)}"` : ''}>${option.options
-        .map(choice => chip(`data-option="${id}" data-value="${escapeHtml(choice.value)}" role="radio" aria-checked="${choice.value === value}"`, choice.label, choice.value === value)).join('')}</span>`;
-    }
-    if (option.type === 'select') {
-      return `<label class="command-bar-chip command-bar-chip-select${value ? ' on' : ''}">${option.label ? `<span>${escapeHtml(option.label)}</span>` : ''}
-        <select data-option="${id}"${option.label ? ` aria-label="${escapeHtml(option.label)}"` : ''}>${option.options
-          .map(choice => `<option value="${escapeHtml(choice.value)}"${choice.value === value ? ' selected' : ''}>${escapeHtml(choice.label)}</option>`).join('')}</select></label>`;
-    }
-    const text = String(value ?? '');
-    return `<label class="command-bar-chip command-bar-chip-text on">${option.prefix ? `<span>${escapeHtml(option.prefix)}</span>` : ''}<input data-option="${id}" value="${escapeHtml(text)}" size="${Math.max(6, text.length)}" spellcheck="false"${option.placeholder ? ` placeholder="${escapeHtml(option.placeholder)}"` : ''} aria-label="${escapeHtml(option.label || option.id)}">${option.suffix ? `<span>${escapeHtml(option.suffix)}</span>` : ''}</label>`;
-  }).join('')}</div>`;
+  return optionsMarkup(options, userOptions);
+}
+
+/** What the list shows, as data: drawn here (listMarkup) or by the bar's own window. */
+function listState() {
+  return {
+    rows: rows.map(row => ({
+      heading: row.heading, note: row.note, title: row.title, hint: row.hint, sub: row.sub, source: row.source,
+      action: row.action, icon: row.icon, danger: !!row.danger, stale: !!row.stale,
+      // A community extension's (command-list.js, from Core's record of it): the view draws the mark (Q22).
+      community: row.community === true,
+    })),
+    activeIndex, status: status ? { text: status.text, error: !!status.error } : null, busy,
+    options, userOptions, foot: footText(),
+  };
 }
 
 function paint() {
   if (!open) return;
   const sources = extensionCommandSources(previousFocus);
-  const result = suggest(input.value, { panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, widgets: listSidebarWidgets(), sources, fetched, prefer: preferred });
+  const result = suggest(input.value, {
+    panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, widgets: listSidebarWidgets(), sources, fetched, prefer: preferred,
+    power: powerCommands, terminal: terminalAvailable(), files: filesAvailableNow(), screenshot: powerCommands && screenshotAvailable(),
+    restack: inShell,
+    themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
+    apps: appList ? { list: appList } : null,
+    found,
+  });
+  if (result.parsed.command?.name === 'find' && !result.parsed.command.source) scheduleFind(result.parsed.args.trim());
   // The command a row chose stands while its name does.
   if (preferred && result.parsed.name !== preferred.name) preferred = null;
   rows = result.rows;
@@ -303,6 +392,10 @@ function paint() {
   const showing = new Set(rows.filter(row => row.danger).map(rowKey));
   for (const key of [...dangerSince.keys()]) if (!showing.has(key)) dangerSince.delete(key);
   for (const key of showing) if (!dangerSince.has(key)) dangerSince.set(key, performance.now());
+  if (mode === 'window') {
+    link.send('bar', { type: 'list', state: listState() });
+    return;
+  }
   if (!listEl) {
     listEl = document.createElement('div');
     listEl.id = 'command-bar-list';
@@ -324,24 +417,7 @@ function paint() {
   const editing = listEl.contains(document.activeElement) && document.activeElement.dataset?.option
     ? { id: document.activeElement.dataset.option, start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd }
     : null;
-  listEl.innerHTML = `
-    ${optionsHtml()}
-    ${status ? `<div class="command-bar-status${status.error ? ' is-error' : ''}" role="status">${escapeHtml(status.text)}</div>` : ''}
-    <div class="command-bar-rows">
-      ${rows.map((row, index) => (row.heading !== undefined
-        ? `<div class="command-bar-heading">${escapeHtml(row.heading)}</div>`
-        : row.note !== undefined
-          ? `<div class="command-bar-note">${escapeHtml(row.note)}</div>`
-          : `<button type="button" class="command-bar-item${index === activeIndex ? ' active' : ''}${row.danger ? ' danger' : ''}${row.stale ? ' is-stale' : ''}" data-index="${index}" role="option" aria-selected="${index === activeIndex}" tabindex="-1">
-              <span class="command-bar-item-text">
-                <span class="command-bar-item-title">${escapeHtml(row.title)}${row.hint ? ` <span class="command-bar-item-hint">${escapeHtml(row.hint)}</span>` : ''}</span>
-                ${row.sub ? `<span class="command-bar-item-sub">${escapeHtml(row.sub)}</span>` : ''}
-              </span>
-              ${row.source ? `<span class="command-bar-item-source">${escapeHtml(row.source)}</span>` : ''}
-              ${row.action ? `<span class="command-bar-item-action">${busy && index === activeIndex ? '…' : escapeHtml(row.action)}</span>` : ''}
-            </button>`)).join('')}
-    </div>
-    <div class="command-bar-foot">${footText()}</div>`;
+  listEl.innerHTML = listMarkup(listState());
   input.setAttribute('aria-expanded', 'true');
   position();
   listEl.querySelector('.command-bar-item.active')?.scrollIntoView({ block: 'nearest' });
@@ -395,6 +471,7 @@ function awaitingAnswer() {
 function fill(text) {
   input.value = text;
   input.setSelectionRange(text.length, text.length);
+  sendValue();
   activeIndex = 0;
   chosenKey = null;
   enterWhenFresh = false;
@@ -430,7 +507,7 @@ function choose(index, key, go) {
     return;
   }
   if (step.run?.source) runExtension(step.run, index, go);
-  else if (step.run) run(step.run);
+  else if (step.run) run(step.run, go);
 }
 
 /** One of an extension's commands, in its frame; what it answers decides what the bar does next. */
@@ -479,7 +556,7 @@ async function runExtension({ command, source, args, value }, index, go) {
   if (go === true) {
     // Shift+Enter: done, so to its panel (the keyboard isn't given back to
     // the one the bar was over: that's going away).
-    closeBar({ restoreFocus: false });
+    closeBar({ restoreFocus: false, focus: focusFor(extensionPanelId(source)) });
     showExtensionPanel(source);
     if (reply.done) flash(reply.done, where, FLASH_MS);
     return;
@@ -488,24 +565,42 @@ async function runExtension({ command, source, args, value }, index, go) {
   if (reply.done) flash(reply.done, where, back?.tagName === 'IFRAME' ? FLASH_OVER_FRAME_MS : FLASH_MS);
 }
 
+// The sidebar's: in its own window with the shell's windows (step 7a), so nothing to bring forward.
+const sidebarFocus = () => (surfaceWindowsHere() ? 'back' : 'desktop');
+
 /** Do one of Atmos's commands. The bar closes first; the sidebar goes back as it was unless the command is about it. */
-function run({ command, target }) {
+function run({ command, target }, go = false) {
+  if (command === 'find-open') {
+    // A fast search's result, by its index id: checked again by the main process, then opened as Files
+    // opens anything (a program never run); Shift+Enter, its folder in Atmos Files.
+    const where = barRect();
+    // What it opens comes forward as it opens (an app's window, Files'); till then, where it was.
+    closeBar({ restoreFocus: false, focus: 'back' });
+    const id = Number(target);
+    // Shift+Enter: Atmos Files at its folder (the main process checks the path again, as any path asked for).
+    if (go && foundPaths.has(String(target))) { void showFiles({ path: foundPaths.get(String(target)) }); return; }
+    window.atmosCore.files.indexOpen(id).then(opened => {
+      if (opened?.folder) { void showFiles({ path: opened.folder }); return; }
+      if (opened && opened.ok === false) flash(opened.why === 'program' || opened.why === 'script' ? 'That\u2019s a program: Atmos doesn\u2019t run it from here.' : 'No app opens that.', where);
+    }, error => flash(/ENOENT/.test(String(error?.message)) ? 'It isn\u2019t there any more.' : 'That couldn\u2019t be opened.', where));
+    return;
+  }
   if (command === 'sidebar') {
     const wanted = mode === 'sidebar' ? !sidebarWasOpen : !(sidebarState.open === true);
-    closeBar({ restoreSidebar: false });
+    closeBar({ restoreSidebar: false, focus: sidebarFocus() });
     if (wanted) openSidebar(); else closeSidebar();
     return;
   }
   if (command === 'widget') {
     const where = barRect();
     const at = String(target || '').lastIndexOf(':');
-    closeBar({ restoreSidebar: false });
+    closeBar({ restoreSidebar: false, focus: sidebarFocus() });
     const said = runWidgetCommand(String(target).slice(0, at), String(target).slice(at + 1));
     if (said) flash(said, where);
     return;
   }
   if (command === 'sidebar-side') {
-    closeBar({ restoreSidebar: false });
+    closeBar({ restoreSidebar: false, focus: sidebarFocus() });
     flipSidebarSide();
     return;
   }
@@ -513,8 +608,68 @@ function run({ command, target }) {
     // The wallpaper service (core/system/wallpaper/boot.js) listens. Paste
     // reads the clipboard, which wants the page focused: the bar's field
     // had it, so the keyboard isn't handed back first.
+    const where = barRect();
     closeBar({ restoreFocus: target !== 'paste' });
-    window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail: { action: target === 'choose' ? 'choose' : 'paste' } }));
+    const action = ['choose', 'next', 'paste'].includes(target) ? target : 'choose';
+    const detail = { action, said: null };
+    window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail }));
+    Promise.resolve(detail.said).then(said => { if (said) flash(said, where); }, () => {});
+    return;
+  }
+  // Settings' own setters: saved as Settings saves them (persist.js, the main process's store).
+  // An installed app: Core starts it (main.js apps:launch; Hyprland, on Hyprland).
+  if (command === 'launch') {
+    const where = barRect();
+    // The app's window takes the keyboard as it opens; till then, where it was.
+    closeBar({ restoreFocus: false, focus: 'back' });
+    window.atmosCore?.apps?.launch?.(String(target))
+      .then(reply => { if (reply && reply.ok === false) flash(reply.error || 'It didn\u2019t start', where); })
+      .catch(error => flash(error.message, where));
+    return;
+  }
+  // Never without a choice (an Enter on the name lists them: takesArgs).
+  if (['theme', 'font', 'scale'].includes(command) && !target) return;
+  if (command === 'theme') {
+    closeBar();
+    setAppTheme(String(target));
+    return;
+  }
+  if (command === 'font') {
+    closeBar();
+    setAppFont(String(target));
+    return;
+  }
+  if (command === 'scale') {
+    const where = barRect();
+    closeBar();
+    window.atmosCore?.display?.set?.(Number(target))
+      .then(reply => { if (reply && reply.ok === false) flash(reply.error || 'That didn\u2019t work', where); })
+      .catch(error => flash(error.message, where));
+    return;
+  }
+  if (powerCommands && POWER_COMMANDS.some(item => item.name === command)) {
+    // Said where the bar was if it can't be done (atmos-lock not installed, say).
+    const where = barRect();
+    closeBar({ restoreFocus: false, focus: 'back' });
+    window.atmosCore?.power?.(command)
+      .then(reply => { if (reply && !reply.ok) flash(reply.error || 'That didn’t work', where); })
+      .catch(error => flash(error.message, where));
+    return;
+  }
+  if (command === 'screenshot') {
+    // The bar goes first: slurp's selection is drawn over what's on screen.
+    closeBar({ restoreFocus: false, focus: 'back' });
+    setTimeout(() => { void runScreenshot(target || 'region'); }, 150);
+    return;
+  }
+  if (command === 'terminal') {
+    closeBar({ restoreFocus: false, focus: focusFor(TERMINAL_PANEL_ID) });
+    showTerminal({ newTab: target === 'new' }).catch(error => console.warn('[commands] terminal:', error.message));
+    return;
+  }
+  if (command === 'files') {
+    closeBar({ restoreFocus: false, focus: focusFor(FILES_PANEL_ID) });
+    showFiles({ path: target || null }).catch(error => console.warn('[commands] files:', error.message));
     return;
   }
   if (command === 'reload') {
@@ -522,14 +677,21 @@ function run({ command, target }) {
     window.atmosCore?.reloadAtmos?.();
     return;
   }
+  if (command === 'restack') {
+    const where = barRect();
+    closeBar({ focus: 'none' });
+    Promise.resolve(window.atmosCore?.restackWindows?.()).then(said => flash(typeof said === 'string' ? said : 'Atmos\u2019s windows put right.', where), () => flash('Atmos\u2019s windows couldn\u2019t be put right.', where));
+    return;
+  }
   if (command === 'switch') {
-    closeBar();
+    closeBar({ focus: focusFor(target) });
     try { activatePanelPlugin(target); }
     catch (error) { console.warn('[commands] switch failed:', error.message); }
     return;
   }
   if (command === 'settings' || command === 'extensions') {
-    closeBar({ restoreFocus: false });
+    // Settings' own window (step 7b) comes forward itself; else it's drawn in Atmos's.
+    closeBar({ restoreFocus: false, focus: surfaceWindowsHere() ? 'none' : 'desktop' });
     settingsMenu()
       .then(menu => (command === 'extensions' ? menu.openExtensionManager() : target ? menu.openSettingsPage(target) : menu.openSettingsMenu()))
       .catch(error => console.warn('[commands] settings failed to load:', error.message));
@@ -538,6 +700,7 @@ function run({ command, target }) {
 
 /** Where the bar is now (for what's shown after it closes). */
 function barRect() {
+  if (mode === 'window') return { window: true };
   const rect = (mode === 'panel' ? field : footer)?.getBoundingClientRect();
   return rect && rect.width ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
 }
@@ -545,6 +708,8 @@ function barRect() {
 /** What a command said it did, shown for a moment where the bar was. */
 function flash(text, rect, ms = FLASH_MS) {
   if (!rect) return;
+  // The bar's window shows it (without the keyboard), then goes.
+  if (rect.window) { link?.send('bar', { type: 'flash', text: String(text).slice(0, 600), ms }); return; }
   flashEl?.remove();
   clearTimeout(flashTimer);
   flashEl = document.createElement('div');
@@ -644,18 +809,24 @@ export function isCommandBarOpen() { return open; }
  */
 export function openCommandBar(text = '', { from = null, options: preset = null, source = null } = {}) {
   if (!open) {
+    readSettingsLists();
     // What the last command said has had its moment.
     clearTimeout(flashTimer);
     flashEl?.remove();
     flashEl = null;
-    mode = appearanceState.commandBar === 'sidebar' ? 'sidebar' : 'panel';
+    // In the Atmos session it's always the taskbar's (the footer, moved there: taskbar.js).
+    // With the shell's windows, the taskbar is a window of its own: over the panel until the bar has one too (step 3d).
+    mode = link ? 'window' : inSession ? 'taskbar' : appearanceState.commandBar === 'sidebar' ? 'sidebar' : 'panel';
     const focused = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     previousFocus = from || focused;
     sidebarWasOpen = sidebarState.open === true;
-    if (mode === 'sidebar') {
+    if (mode === 'window') {
+      input = remote;
+      remote.rev = 0;
+    } else if (mode === 'sidebar' || mode === 'taskbar') {
       if (!ensureSidebarInput()) return;
       input = sidebarInput;
-      if (!sidebarWasOpen) openSidebar();
+      if (mode === 'sidebar' && !sidebarWasOpen) openSidebar();
       footer.classList.add('is-commanding');
     } else {
       document.body.append(ensureField());
@@ -668,8 +839,8 @@ export function openCommandBar(text = '', { from = null, options: preset = null,
     fetched = null;
     userOptions = {};
     optionsFor = '';
-    // Settings covers the workspace: the bar is for going somewhere else.
-    settingsMenu().then(menu => { if (menu.isSettingsMenuOpen()) menu.closeSettingsMenu(); }).catch(() => {});
+    // Settings covers the workspace: the bar is for going somewhere else (not its own window, 7b: that stays, as an app's).
+    settingsMenu().then(menu => { if (menu.isSettingsMenuOpen() && !menu.settingsInWindow()) menu.closeSettingsMenu(); }).catch(() => {});
   }
   presetOptions = preset && Object.keys(preset).length ? cleanOptionValues(preset) : null;
   presetSource = presetOptions ? source : null;
@@ -682,11 +853,22 @@ export function openCommandBar(text = '', { from = null, options: preset = null,
   input.setSelectionRange(text.length, text.length);
   activeIndex = 0;
   chosenKey = null;
+  if (mode === 'window') {
+    remote.rev = 0;
+    link.send('bar', { type: 'open', value: text, caret: text.length });
+  }
   paint();
 }
 
-export function closeBar({ restoreSidebar = true, restoreFocus = true } = {}) {
+/**
+ * Close the bar. `restoreFocus`: the keyboard back where it was. With the
+ * bar's own window, `focus` says where the keyboard goes as it goes away:
+ * 'back' (the window that had it), 'desktop' (a command acting in this
+ * window: a panel, Settings, the sidebar) or 'none' (it went elsewhere).
+ */
+export function closeBar({ restoreSidebar = true, restoreFocus = true, focus = restoreFocus ? 'back' : 'desktop' } = {}) {
   if (!open) return;
+  if (mode === 'window') link?.send('bar', { type: 'close', focus });
   open = false;
   busy = false;
   rows = [];
@@ -707,10 +889,8 @@ export function closeBar({ restoreSidebar = true, restoreFocus = true } = {}) {
   listEl = null;
   input?.setAttribute('aria-expanded', 'false');
   if (input) input.value = '';
-  if (mode === 'sidebar') {
-    footer?.classList.remove('is-commanding');
-    if (restoreSidebar && !sidebarWasOpen) closeSidebar();
-  }
+  if (mode === 'sidebar' || mode === 'taskbar') footer?.classList.remove('is-commanding');
+  if (mode === 'sidebar' && restoreSidebar && !sidebarWasOpen) closeSidebar();
   const back = previousFocus;
   previousFocus = null;
   if (restoreFocus && back?.isConnected && typeof back.focus === 'function') {
@@ -729,6 +909,8 @@ export function toggleCommandBar() {
 // Alt+\ from anywhere, even while typing (shortcuts.js; keymap.mjs): the
 // key types nothing then.
 onShortcut('command-bar', () => toggleCommandBar());
+// Super tapped alone, in the Atmos session (hyprland.lua, atmos-control launcher): the same.
+window.atmosCore?.onLauncher?.(() => toggleCommandBar());
 // A web page in Atmos Browser (web-layer.js, from web-policy.cjs's shortcuts).
 window.addEventListener('atmos:command-bar', () => toggleCommandBar());
 // rev/ typed into an extension's field (atmos.commands.open, .field): the
@@ -745,17 +927,72 @@ window.addEventListener('atmos:command-bar-open', event => {
 window.addEventListener('atmos:command-bar-follow', event => {
   const detail = event.detail || {};
   if (!open || !opener || opener.iframe !== detail.from || performance.now() - opener.at > FOLLOW_MS) return;
-  const next = textFromExtension(detail.text);
-  if (input.value !== opener.text || next === opener.text || !next.startsWith(opener.text)) return;
-  input.value = next;
-  opener.text = next;
-  typedBy = { extension: opener.extension, text: next };
-  input.setSelectionRange(next.length, next.length);
-  preferred = ownCommand(parseCommand(next).name, opener.extension, extensionCommandSources(previousFocus)) || preferred;
+  // The bar's own window has the field, and what's been typed there: it puts them together (bar.js).
+  if (mode === 'window') {
+    link.send('bar', { type: 'follow', handed: opener.text, next: textFromExtension(detail.text) });
+    detail.accepted = true;
+    return;
+  }
+  // Typed in the field before the keyboard got here, so before anything typed
+  // here since: put back in that order (mergeFollow).
+  const merged = mergeFollow({ handed: opener.text, value: input.value, next: textFromExtension(detail.text), caret: input.selectionEnd ?? input.value.length });
+  if (!merged) return;
+  input.value = merged.value;
+  opener.text = merged.handed;
+  typedBy = { extension: opener.extension, text: merged.handed };
+  input.setSelectionRange(merged.caret, merged.caret);
+  preferred = ownCommand(parseCommand(merged.value).name, opener.extension, extensionCommandSources(previousFocus)) || preferred;
   activeIndex = 0;
   chosenKey = null;
   detail.accepted = true;
   paint();
+});
+// The bar's own window (mode 'window'): what's typed, pressed and clicked
+// there, as the page's own field and list would have it.
+link?.onMessage((topic, payload) => {
+  if (topic !== 'bar-input' || !open || mode !== 'window') return;
+  const event = { shiftKey: payload.shift === true, altKey: payload.alt === true, isComposing: false, target: input, preventDefault() {}, stopPropagation() {} };
+  if (payload.type === 'input') {
+    remote.value = payload.value;
+    remote.setSelectionRange(payload.caret, payload.caret);
+    remote.rev = payload.rev;
+    // Keys from an extension's field put together with what was typed here (bar.js mergeFollow).
+    if (typeof payload.handed === 'string' && opener) {
+      opener.text = payload.handed;
+      typedBy = { extension: opener.extension, text: payload.handed };
+      preferred = ownCommand(parseCommand(payload.value).name, opener.extension, extensionCommandSources(previousFocus)) || preferred;
+    }
+    typed(remote);
+  } else if (payload.type === 'key') {
+    onKeydown({ ...event, key: payload.key });
+  } else if (payload.type === 'click') {
+    const row = rows[payload.index];
+    if (!row || row.heading !== undefined || row.note !== undefined) return;
+    activeIndex = payload.index;
+    chosenKey = rowKey(rows[payload.index]);
+    if (!seenLongEnough(rows[payload.index])) { hold('click'); return; }
+    choose(payload.index, 'enter', goFrom(event));
+  } else if (payload.type === 'chip') {
+    const option = options.find(item => item.id === payload.id);
+    if (option?.type === 'toggle') userOptions = { ...userOptions, [payload.id]: optionValue(option) !== true };
+    else if (option && payload.value !== null) userOptions = { ...userOptions, [payload.id]: payload.value };
+    paint();
+  } else if (payload.type === 'option') {
+    const option = options.find(item => item.id === payload.id);
+    if (!option) return;
+    userOptions = { ...userOptions, [payload.id]: payload.value.slice(0, 200) };
+    // A choice drawn again at once; a field typed in, asked again once typing stops.
+    if (option.type === 'select') paint();
+    else if (currentAsk) scheduleFetch(currentAsk);
+  } else if (payload.type === 'option-key') {
+    if (payload.key === 'Enter') enter(goFrom(event));
+  } else if (payload.type === 'dismiss') {
+    // A click beside the list: closed, the keyboard back where it was.
+    closeBar();
+  } else if (payload.type === 'blur') {
+    // The keyboard went to another window (a click there): it stays there.
+    closeBar({ restoreFocus: false, focus: 'none' });
+  }
 });
 // An extension's suggestions changed (atmos.commands.refresh), or it began
 // handling a command (its background frame started): ask again about what's typed.
@@ -767,4 +1004,8 @@ window.addEventListener('atmos:command-bar-refresh', event => {
 window.addEventListener('atmos:command-bar-moved', () => { if (open) position(); });
 window.addEventListener('resize', position);
 // The sidebar's wordmark opens it there, when that's where it lives.
-wordmark?.addEventListener('click', () => { if (appearanceState.commandBar === 'sidebar') openCommandBar(); });
+wordmark?.addEventListener('click', () => {
+  // The taskbar's Atmos button: what Super does (open, or close).
+  if (inSession) toggleCommandBar();
+  else if (appearanceState.commandBar === 'sidebar') openCommandBar();
+});

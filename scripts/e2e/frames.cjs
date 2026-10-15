@@ -146,8 +146,11 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
     for (let i = 0; i < 50 && !(page = s.page.frames().find(f => f.url().endsWith('/plugins/hello-frame/escape.html'))); i++) await s.page.waitForTimeout(100);
     if (!page) return 'navigation blocked';
     await page.waitForFunction(() => window.__escape, null, { timeout: 5000 });
-    return page.evaluate(async () => ({ inlineRan: window.__escape.inlineRan, fetch: await window.__escape.fetch, violations: window.__escape.violations }));
+    return page.evaluate(async () => ({ inlineRan: window.__escape.inlineRan, fetch: await window.__escape.fetch, violations: window.__escape.violations, webrtc: window.__escape.webrtc }));
   })().catch(e => e.message);
+  // WebRTC (V6): Hello Frame doesn't declare it (its probes are under panel.);
+  // Hello Service does, and keeps it.
+  r.webrtcDeclared = await frameFor(s.page, 'service:hello-service', 'boot')?.evaluate(() => window.__webrtc).catch(e => e.message) ?? 'no boot frame';
 
   // Memory.
   r.metrics = await s.app.evaluate(({ app }) => {

@@ -4,8 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { serveMedia } = require('./src/media-resource.cjs');
 const { createLibraryRoots } = require('./src/library-roots.cjs');
+const { readTags, readTagsFrom } = require('./src/tag-reader.cjs');
+const { createTagCache } = require('./src/tag-cache.cjs');
 
-const AUDIO_EXTENSIONS = new Set(['mp3', 'flac', 'ogg', 'wav', 'm4a', 'aac', 'opus', 'wma']);
+// The audio it plays: Atmos Files' list (src/audio-types.mjs, a copy of Core's), so it serves all Files sends it.
+const { AUDIO_TYPES } = require('./src/audio-types.mjs');
+
+const AUDIO_EXTENSIONS = new Set(Object.keys(AUDIO_TYPES));
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif']);
 const MAX_TAG_FALLBACK_BYTES = 512 * 1024 * 1024;
 
@@ -61,7 +66,8 @@ async function listDirTree(root, extensions) {
 }
 
 function contentType(filePath) {
-  return ({ mp3: 'audio/mpeg', flac: 'audio/flac', ogg: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', opus: 'audio/ogg', wma: 'audio/x-ms-wma' })[path.extname(filePath).slice(1).toLowerCase()] || 'application/octet-stream';
+  const ext = path.extname(filePath).slice(1).toLowerCase();
+  return Object.hasOwn(AUDIO_TYPES, ext) ? AUDIO_TYPES[ext] : 'application/octet-stream';
 }
 
 function imageContentType(filePath) {
@@ -97,6 +103,30 @@ function readCoverSidecar(filePath, allowed = () => true) {
     } catch (_e) { /* try the next conventional filename */ }
   }
   return null;
+}
+
+// A cover handed with a song from Atmos Files: its format by its first bytes (Atmos checked them too), at most this big.
+const MAX_OPENED_COVER = 10 * 1024 * 1024;
+function pictureFormat(bytes) {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (bytes.length >= 12 && bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+// A tag shown as text: no control characters or direction overrides, at most 200 characters.
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/g;
+const tagText = value => (typeof value === 'string' ? value.replace(UNSAFE_TEXT, '').trim().slice(0, 200) : '') || undefined;
+
+/**
+ * A file opened from Atmos Files read through context.opened only (never
+ * by its path): `read(handle)` with it open, then closed. Rejects if it
+ * wasn't handed over, or has gone or changed since.
+ */
+async function withOpened(opened, file, read) {
+  if (typeof file !== 'string' || !opened?.has(file)) throw new Error('That file wasn\u2019t opened from Atmos Files.');
+  const handle = await opened.open(file);
+  try { return await read(handle); } finally { await handle.close().catch(() => {}); }
 }
 
 function synchsafeSize(bytes) {
@@ -234,7 +264,7 @@ function readTagFallback(filePath) {
   const resolved = path.resolve(filePath);
   const ext = path.extname(resolved).slice(1).toLowerCase();
   if (!AUDIO_EXTENSIONS.has(ext)) throw new Error('A supported media file is required.');
-  if (ext === 'ogg' || ext === 'opus') return { tags: readOggTags(resolved) };
+  if (ext === 'ogg' || ext === 'oga' || ext === 'opus') return { tags: readOggTags(resolved) };
   if (ext === 'flac') return { tags: readFlacTags(resolved) };
   if (ext === 'wav') return { tags: readWavTags(resolved) };
   if (!['mp3', 'aac', 'm4a'].includes(ext)) return null;
@@ -271,11 +301,34 @@ module.exports = context => {
     fs, path, file: path.join(context.app.getPath('userData'), 'audio-player', 'library-folders.json'),
   });
 
+  // A dialog's window: the one that asked, if you can see it; else the one
+  // you're in (the engine asks from the background window, never shown, and
+  // a dialog held to that one may never appear).
+  const dialogOwner = event => {
+    const asking = context.BrowserWindow.fromWebContents(event.sender);
+    if (asking && !asking.isDestroyed() && asking.isVisible()) return asking;
+    return context.BrowserWindow.getFocusedWindow() || undefined;
+  };
+
   context.handle('choose-folder', async event => {
-    const owner = context.BrowserWindow.fromWebContents(event.sender);
+    const owner = dialogOwner(event);
     const result = await context.dialog.showOpenDialog(owner || undefined, { properties: ['openDirectory'] });
     if (result.canceled || !result.filePaths[0]) return null;
     return roots.add(result.filePaths[0]);
+  });
+
+  // "Open file": audio files to play, chosen in the dialog; they become
+  // readable (each pick replaces the last) and come back as paths, which the
+  // engine plays through the resource provider below, wherever its window is.
+  context.handle('choose-files', async event => {
+    const owner = dialogOwner(event);
+    const result = await context.dialog.showOpenDialog(owner || undefined, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Audio', extensions: [...AUDIO_EXTENSIONS] }],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    const chosen = result.filePaths.map(file => path.resolve(file)).filter(file => AUDIO_EXTENSIONS.has(path.extname(file).slice(1).toLowerCase()));
+    return chosen.length ? roots.pickFiles(chosen) : null;
   });
 
   // Keep only the folders the library still uses (can only remove).
@@ -323,15 +376,109 @@ module.exports = context => {
     return true;
   });
 
+  // Songs' tags, many at once (the library's scan, src/library.js): read here
+  // from the files (src/tag-reader.cjs), eight at a time, and kept between
+  // launches by path while a file's modification time and size stay the same
+  // (src/tag-cache.cjs). Each: { tags, hasPicture } or { error }.
+  const tagCache = createTagCache({ fs, path, file: path.join(context.app.getPath('userData'), 'audio-player', 'tag-cache.json') });
+  context.app.on?.('before-quit', () => tagCache.flush());
+  context.handle('read-tags', async (_event, filePaths) => {
+    if (!Array.isArray(filePaths) || filePaths.length > 512) throw new Error('A list of up to 512 media paths is required.');
+    const results = new Array(filePaths.length);
+    let next = 0;
+    async function work() {
+      while (next < filePaths.length) {
+        const index = next++;
+        try {
+          const file = roots.check(filePaths[index]);
+          if (!AUDIO_EXTENSIONS.has(path.extname(file).slice(1).toLowerCase())) throw new Error('A supported media file is required.');
+          const stat = await fs.promises.stat(file);
+          let found = tagCache.get(file, stat);
+          if (!found) {
+            const read = await readTags(file);
+            found = { tags: read.tags, hasPicture: read.hasPicture };
+            tagCache.set(file, stat, found);
+          }
+          results[index] = found;
+        } catch (error) {
+          results[index] = { error: String(error?.message || error).slice(0, 200) };
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(8, filePaths.length) }, work));
+    return results;
+  });
+  // An album's picture, when the library shows it (not while scanning): the
+  // song's own, else a cover image beside it. { data, format } or null.
+  // A song with none of its own is remembered as such until it changes (by
+  // its modification time and size, in the tag cache): the library asks
+  // again after every scan, and its tag would be parsed each time. A file
+  // that couldn't be read at all is asked again (that may pass), and the
+  // image beside it is looked for each time (one may be added).
+  context.handle('read-cover', async (_event, filePath) => {
+    const file = roots.check(filePath);
+    const stat = await fs.promises.stat(file).catch(() => null);
+    if (!stat || !tagCache.noPicture(file, stat)) {
+      let read = null, unreadable = false;
+      try { read = await readTags(file, { picture: true }); } catch (error) { unreadable = Boolean(error?.syscall); }
+      if (read?.picture?.data?.length) return { data: read.picture.data, format: read.picture.format };
+      if (stat?.isFile() && !unreadable) tagCache.setNoPicture(file, stat);
+    }
+    return readCoverSidecar(file, candidate => roots.contains(candidate));
+  });
+
   context.handle('read-cover-sidecar', (_event, filePath) => readCoverSidecar(roots.check(filePath), candidate => roots.contains(candidate)));
   context.handle('read-tag-fallback', (_event, filePath) => readTagFallback(roots.check(filePath)));
 
-  context.registerResourceProvider('audio-player-media', ({ request, pathname }) => (
-    roots.contains(pathname)
-      ? serveMedia(request, pathname, AUDIO_EXTENSIONS, contentType)
-      : new Response('Not in your music library', { status: 403 })
-  ));
+  // Your library's folders and the files you picked; and (1.4.0) a file
+  // opened in Atmos Files (context.opened, "opens": ["audio/*"]): that file
+  // alone, never its folder, opened without following a link, while Audio
+  // Player keeps it (opened-keep, below). Neither widens the other.
+  context.registerResourceProvider('audio-player-media', ({ request, pathname }) => {
+    if (roots.contains(pathname)) return serveMedia(request, pathname, AUDIO_EXTENSIONS, contentType);
+    if (context.opened?.has(pathname)) return serveMedia(request, pathname, AUDIO_EXTENSIONS, contentType, { open: () => context.opened.open(pathname) });
+    return new Response('Not in your music library', { status: 403 });
+  });
+
+  // A song opened from Atmos Files: its title, artist and album, read
+  // through context.opened (that file alone, as Atmos checked it), many at
+  // once. Each: { tags } or { error }.
+  context.handle('opened-tags', async (_event, filePaths) => {
+    if (!Array.isArray(filePaths) || filePaths.length > 512) throw new Error('A list of up to 512 media paths is required.');
+    const results = [];
+    for (const file of filePaths) {
+      try {
+        const read = await withOpened(context.opened, file, handle => readTagsFrom(handle, { extension: path.extname(file) }));
+        results.push({ tags: { title: tagText(read.tags.title), artist: tagText(read.tags.artist), album: tagText(read.tags.album) } });
+      } catch (error) {
+        results.push({ error: String(error?.message || error).slice(0, 200) });
+      }
+    }
+    return results;
+  });
+  // Its picture: its own, else the album cover Atmos handed with it (the
+  // folder's cover.jpg and such: that one image, read through
+  // context.opened while the song is). { data, format } or null.
+  context.handle('opened-cover', async (_event, filePath, coverPath) => {
+    const read = await withOpened(context.opened, filePath, handle => readTagsFrom(handle, { picture: true, extension: path.extname(filePath) })).catch(() => null);
+    if (read?.picture?.data?.length) return { data: read.picture.data, format: read.picture.format };
+    if (typeof coverPath !== 'string' || !context.opened?.has(coverPath)) return null;
+    return withOpened(context.opened, coverPath, async handle => {
+      const { size } = await handle.stat();
+      if (!size || size > MAX_OPENED_COVER) return null;
+      const data = await handle.readFile();
+      const format = pictureFormat(data);
+      return format ? { data, format } : null;
+    }).catch(() => null);
+  });
+
+  // The files from Atmos Files still in the queue (the engine says so as it
+  // changes): the rest are let go. It can only shrink what Atmos handed over.
+  context.handle('opened-keep', (_event, paths) => {
+    context.opened?.keep(Array.isArray(paths) ? paths.filter(value => typeof value === 'string') : []);
+    return true;
+  });
 };
 
 // Pure helpers exposed for regression tests; Atmos still consumes the function above.
-module.exports._test = { directoryExists, imageContentType, parseVorbisComments, readCoverSidecar, synchsafeSize };
+module.exports._test = { directoryExists, imageContentType, parseVorbisComments, readCoverSidecar, synchsafeSize, pictureFormat };

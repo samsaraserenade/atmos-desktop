@@ -1,16 +1,21 @@
 {
   "apiVersion": 4,
   "engines": {
-    "atmos": ">=0.21.0"
+    "atmos": ">=1.0.0"
   },
   "tier": "first-party",
-  "version": "1.1.0",
+  "version": "1.3.1",
   "publisher": "atmos",
   "runtime": "frame",
   "isolation": "origin",
-  "exports": {},
+  "exports": {
+    "methods": {
+      "showing": { "with": "official", "description": "what plays in Atmos besides Music, for Music's window (Audio Player alone)" },
+      "control": { "with": "official", "description": "play/pause, next and previous for what Music's window shows (Audio Player alone)" }
+    }
+  },
   "displayName": "Now Playing",
-  "description": "What's playing in Atmos, from Music, Atmos Browser or any extension that plays something, with its controls: Space, rev/play (rev/pause), rev/next and rev/previous from anywhere.",
+  "description": "What's playing in Atmos, from Music, Atmos Browser or any extension that plays something, with its controls: rev/play (rev/pause), rev/next and rev/previous from anywhere.",
   "requires": {
     "extensions.manifest": 1,
     "extensions.frames": 3
@@ -27,10 +32,7 @@
       }
     ],
     "boot": {
-      "entry": "boot.js",
-      "keys": [
-        "Space"
-      ]
+      "entry": "boot.js"
     },
     "commands": [
       {

@@ -5,6 +5,8 @@ import {
 } from './panel-registry.js';
 import { previewParts } from './web-layer.js';
 import { onEscape, onShortcut } from './shortcuts.js';
+import { isPanelOpen } from './taskbar-panels.js';
+import { communityMarkElement, markedName } from './community-mark.js';
 
 let _initialized = false;
 let _overlay = null;
@@ -21,6 +23,11 @@ const _previews = new Map();
 let _recent = [];
 let _held = false;
 let _keys = null; // where the keyboard goes at once, so Alt coming up is seen
+// With the shell's windows (the Atmos session on Hyprland), Alt+` is
+// Alt+Tab's switcher, the shell's own (it lists the panels too): held from
+// here, and Alt coming up here (or seen by Hyprland) chooses.
+const _inShell = document.documentElement.dataset.shell !== undefined;
+let _shellHeld = false;
 
 function _friendlyId(id) {
   return String(id)
@@ -32,7 +39,8 @@ function _friendlyId(id) {
 
 /** The panels, those shown most recently first, the rest in their own order. */
 function _plugins() {
-  const plugins = listPanelPlugins();
+  // In the Atmos session, the panels open there (the taskbar's), most recent first.
+  const plugins = listPanelPlugins().filter(plugin => isPanelOpen(plugin.id));
   const rank = id => { const index = _recent.indexOf(id); return index === -1 ? Infinity : index; };
   return plugins.map((plugin, index) => ({ plugin, index }))
     .sort((a, b) => rank(a.plugin.id) - rank(b.plugin.id) || a.index - b.index)
@@ -89,6 +97,9 @@ function _activate(pluginId) {
 }
 
 function _schedulePreviewCapture(delay = 550) {
+  // In the shell session Alt+` is the shell's switcher and nothing opens
+  // Task View, so its previews (a full-window capture each) are never seen.
+  if (_inShell) return;
   clearTimeout(_captureTimer);
   _captureTimer = setTimeout(_captureActivePreview, delay);
 }
@@ -154,7 +165,7 @@ async function _withWebPages(preview, bounds) {
 
 async function _captureActivePreview() {
   _captureTimer = null;
-  if (_captureInFlight || _isOpen() || document.getElementById('boot-splash')) {
+  if (_captureInFlight || _isOpen()) {
     _schedulePreviewCapture(700);
     return;
   }
@@ -195,7 +206,7 @@ function _render() {
     card.className = 'task-view-card';
     card.dataset.pluginId = plugin.id;
     card.setAttribute('role', 'option');
-    card.setAttribute('aria-label', `${plugin.label || _friendlyId(plugin.id)}${plugin.id === activeId ? ', current plugin' : ''}`);
+    card.setAttribute('aria-label', `${markedName(plugin.label || _friendlyId(plugin.id), plugin.community)}${plugin.id === activeId ? ', current plugin' : ''}`);
 
     const preview = document.createElement('span');
     preview.className = 'task-view-preview';
@@ -222,6 +233,8 @@ function _render() {
     label.className = 'task-view-label';
     label.textContent = plugin.label || _friendlyId(plugin.id);
     copy.appendChild(label);
+    // A community extension's panel: Core's mark under its name (Q22), on a line of its own, so the name can't push it out.
+    if (plugin.community === true) copy.appendChild(communityMarkElement(document));
     details.appendChild(copy);
 
     if (plugin.id === activeId) {
@@ -253,6 +266,13 @@ function _gridColumns() {
 }
 
 function _onKeydown(event) {
+  // Alt+Shift+` held, with the shell's windows: back one in Alt+Tab's.
+  if (_inShell && _shellHeld && event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === 'Backquote') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void window.atmosCore?.switcher?.hold(true);
+    return;
+  }
   if (!_isOpen()) return;
   // Esc with Alt still held lets go without switching (shortcuts.js's
   // Escape takes it without Alt).
@@ -291,7 +311,12 @@ function _onKeydown(event) {
 }
 
 /** Alt+`: open held on the panel before this one, or move on to the next. */
-function _onSwitcherKey() {
+function _onSwitcherKey(event) {
+  if (_inShell) {
+    _shellHeld = true;
+    void window.atmosCore?.switcher?.hold(event?.shiftKey === true);
+    return;
+  }
   if (_isOpen()) {
     _reveal();
     _select(_selectedIndex + 1, { focus: _isShown() });
@@ -312,6 +337,7 @@ function _onSwitcherKey() {
 
 /** Alt came up: switch to the chosen panel (a held switcher only). */
 function _commitHeld() {
+  if (_shellHeld) { _shellHeld = false; void window.atmosCore?.switcher?.release(); return; }
   if (!_held) return;
   _activate(_cards()[_selectedIndex]?.dataset.pluginId);
 }
@@ -377,7 +403,7 @@ export function initTaskView() {
   document.addEventListener('keyup', event => { if (event.key === 'Alt') _commitHeld(); }, true);
   window.addEventListener('atmos:alt-up', _commitHeld);
   // Alt let go where Atmos couldn't see it: the next pointer or key says so.
-  const altGone = event => { if (_held && !event.altKey) _commitHeld(); };
+  const altGone = event => { if ((_held || _shellHeld) && !event.altKey) _commitHeld(); };
   document.addEventListener('pointermove', altGone, true);
   document.addEventListener('pointerdown', altGone, true);
   // Atmos's window left (Windows' own Alt+Tab): nothing switches.

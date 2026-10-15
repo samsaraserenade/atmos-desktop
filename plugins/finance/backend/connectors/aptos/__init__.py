@@ -36,7 +36,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
     apt_price = prices.asset_price("APT", "aptos")
     quantities: dict[str, float] = {"APT": 0.0, "APT (staked)": 0.0}
     token_prices: dict[str, float] = {"APT": apt_price, "APT (staked)": apt_price}
-    errors = 0
+    failed: list[str] = []
     for address in watched:
         try:
             native = _view("0x1::coin::balance", ["0x1::aptos_coin::AptosCoin"], [address])
@@ -52,7 +52,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                     stake = _view("0x1::delegation_pool::get_stake", [], [pool, address])
                     quantities["APT (staked)"] += sum(int(value or 0) for value in stake) / 1e8
                 except (CollectorError, ValueError, TypeError):
-                    errors += 1
+                    failed.append("staking")
             rows = graph_data.get("current_fungible_asset_balances") or []
             tokens: list[tuple[str, str, float]] = []
             for row in rows:
@@ -69,9 +69,9 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                     quantities[symbol] = quantities.get(symbol, 0.0) + amount
                     token_prices[symbol] = token_price
         except (CollectorError, KeyError, ValueError, TypeError):
-            errors += 1
+            failed.append("balances")
     return collected([
         holding(symbol, quantity, token_prices.get(symbol, 0.0),
                 "cash" if symbol.upper() in STABLE_SYMBOLS else "invested")
         for symbol, quantity in quantities.items()
-    ], errors, watched)
+    ], failed, watched)

@@ -119,6 +119,16 @@ test('market state produces scope-aware, versioned snapshots with freshness', ()
   assert.equal(aggregate.status, 'live');
   assert.equal(aggregate.orderbooks, undefined, 'order books are not part of this release');
   assert.equal(aggregate.analytics, undefined, 'analytics are not part of this release');
+
+  // The price alone (Markets' Stream mode): the same price and status, no candles.
+  const priceOnly = state.getSnapshot('BTCUSDT', { exchanges: ['binance', 'kraken'], fields: 'price' });
+  assert.deepEqual(priceOnly.price, aggregate.price);
+  assert.equal(priceOnly.status, aggregate.status);
+  assert.deepEqual([priceOnly.candles, priceOnly.candlesByExchange], [{}, {}]);
+  // One interval: only its candles.
+  assert.deepEqual(Object.keys(state.getSnapshot('BTCUSDT', { intervalMs: 60_000 }).candles), ['1m']);
+  assert.deepEqual(state.getSnapshot('BTCUSDT', { intervalMs: 300_000 }).candles, {});
+  assert.deepEqual(state.getSnapshot('BTCUSDT', { intervalMs: 300_000 }).candlesByExchange, { binance: {}, kraken: {} });
   now += 1_001;
   assert.equal(state.getSnapshot('BTCUSDT').status, 'stale');
 });
@@ -254,10 +264,14 @@ test('exchange adapters translate trade payloads at their boundary and stream tr
   }
 });
 
-test('Core activation exposes only scoped handlers and market-data capability', async () => {
+test('Core activation exposes only scoped handlers and market-data capability', async t => {
   const handlers = new Map();
   let capability;
   let shutdown;
+  // Its sockets never open (the trade below is handed in).
+  const savedWebSocket = globalThis.WebSocket;
+  globalThis.WebSocket = FakeWebSocket;
+  t.after(() => { globalThis.WebSocket = savedWebSocket; });
   const service = await activate({
     root,
     app: { once: (name, fn) => { assert.equal(name, 'before-quit'); shutdown = fn; } },
@@ -281,6 +295,7 @@ test('Core activation exposes only scoped handlers and market-data capability', 
     assert.ok(service.getSnapshot('BTCUSDT').revision >= event.revision, 'event must be emitted after its state commit');
   });
   const repeatedTrade = { type: 'trade', data: { symbol: 'BTCUSDT', price: 100, quantity: 1, side: 'buy', exchange: 'binance', timestamp: 1, tradeId: 'same' } };
+  capability.subscribe('BTCUSDT', { trades: true, exchanges: ['binance'] }); // trades are kept for subscribed symbols only
   service.ingest(repeatedTrade);
   service.ingest(repeatedTrade);
   assert.equal(trades, 1, 'reconnect duplicates must not inflate candles');
@@ -467,9 +482,10 @@ test('R49: a candle seen from partway through its period becomes the exchange\'s
     // The exchange's candle for `base`, all of it; and the next, as seen here.
     return { ok: true, status: 200, json: async () => [[base, '90', '200', '50', '100', '100'], [base + minute, '101', '103', '99', '102', '3']] };
   };
-  const service = new MarketDataService({ WebSocketImpl: undefined, fetchImpl, logger: { warn() {}, error() {}, log() {} }, candleIntervals: [minute], reconcileDelayMs: 1 });
+  const service = new MarketDataService({ WebSocketImpl: FakeWebSocket, fetchImpl, logger: { warn() {}, error() {}, log() {} }, candleIntervals: [minute], reconcileDelayMs: 1 });
   const awake = setInterval(() => {}, 1_000);
   try {
+    service.subscribe('chart', 'BTCUSDT', { trades: true, exchanges: ['binance'] });
     let id = 0;
     const trade = (at, price, quantity = 1) => service.ingest({ type: 'trade', data: { symbol: 'BTCUSDT', exchange: 'binance', price: String(price), quantity: String(quantity), side: 'buy', timestamp: String(at), tradeId: ++id } });
     trade(base + 50_000, 100);           // watching began 50 s into the candle
@@ -537,9 +553,10 @@ test('R49: a candle closed long after it began is still asked for, a restarted f
     if (fail-- > 0) return { ok: false, status: 503, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => [[base, '90', '200', '50', '100', '100']] };
   };
-  const service = new MarketDataService({ WebSocketImpl: undefined, fetchImpl, logger: { warn() {}, error() {}, log() {} }, candleIntervals: [minute], reconcileDelayMs: 1 });
+  const service = new MarketDataService({ WebSocketImpl: FakeWebSocket, fetchImpl, logger: { warn() {}, error() {}, log() {} }, candleIntervals: [minute], reconcileDelayMs: 1 });
   const awake = setInterval(() => {}, 1_000);
   t.after(() => { clearInterval(awake); service.close(); });
+  service.subscribe('chart', 'BTCUSDT', { trades: true, exchanges: ['binance'] });
   let id = 0;
   const trade = (at, price) => service.ingest({ type: 'trade', data: { symbol: 'BTCUSDT', exchange: 'binance', price: String(price), quantity: '1', side: 'buy', timestamp: String(at), tradeId: ++id } });
   trade(base + 50_000, 100);
@@ -552,4 +569,51 @@ test('R49: a candle closed long after it began is still asked for, a restarted f
   // The socket restarting (a subscription changed): what's forming missed trades.
   service.websockets.emit('status', { exchange: 'binance', status: 'connecting' });
   assert.equal(service.candleEngine.get('BTCUSDT', minute, 'binance').partial, true);
+});
+
+test('0.4.7: a feed\'s trades for symbols nobody subscribed to are dropped, kept nowhere; subscribed ones as before', t => {
+  const service = new MarketDataService({ WebSocketImpl: FakeWebSocket, logger: { warn() {}, error() {}, log() {} }, candleIntervals: [60_000] });
+  t.after(() => service.close());
+  const published = [];
+  service.on('market-data:trade', trade => published.push(trade.symbol));
+  const handle = service.subscribe('chart', 'BTCUSDT', { trades: true, exchanges: ['binance'] });
+  let id = 0;
+  // As the exchange's socket hands them over.
+  const feed = (symbol, price) => service.websockets.emit('event', { type: 'trade', data: { symbol, exchange: 'binance', price, quantity: 1, side: 'buy', timestamp: 1_000 + id, tradeId: ++id } });
+  feed('BTCUSDT', 100);
+  for (let index = 0; index < 5_000; index += 1) feed(`JUNK${index}USDT`, 1);
+  feed('ETHUSDT', 2);
+  feed('BTCUSDT', 101);
+  assert.deepEqual([...service.marketState.symbols.keys()], ['BTCUSDT'], 'state for the subscribed symbol only');
+  assert.deepEqual([...service.seenTradeIds.keys()], ['binance:BTCUSDT']);
+  assert.deepEqual([...service.candleEngine.candles.keys()], ['binance:BTCUSDT:60000']);
+  assert.deepEqual(published, ['BTCUSDT', 'BTCUSDT'], 'nor sent on');
+  const snapshot = service.getSnapshot('BTCUSDT', { exchanges: ['binance'] });
+  assert.equal(snapshot.price.value, 101);
+  assert.equal(snapshot.candlesByExchange.binance['1m'].tradeCount, 2);
+  assert.equal(service.getSnapshot('ETHUSDT').status, 'empty');
+  // Unsubscribed: its trades are dropped too, and what was kept goes after retentionMs, as before.
+  handle.unsubscribe();
+  feed('BTCUSDT', 102);
+  assert.equal(service.getSnapshot('BTCUSDT', { exchanges: ['binance'] }).price.value, 101);
+});
+
+test('0.4.7: MarketState lets go of a symbol nobody subscribed to, as of one unsubscribed; subscribed ones are kept', () => {
+  let now = 1_000_000;
+  const state = new MarketState({ retentionMs: 300_000, now: () => now });
+  const trade = symbol => state.commitTrade({ symbol, exchange: 'binance', price: 1, quantity: 1, side: 'buy', timestamp: now });
+  state.setActiveSymbols(['BTCUSDT']);
+  trade('BTCUSDT');
+  trade('STRAYUSDT'); // committed with no subscription (a late history answer, say)
+  now += 299_999;
+  assert.deepEqual(state.prune(), [], 'kept for retentionMs, as an unsubscribed one is');
+  now += 1;
+  assert.deepEqual(state.prune(), ['STRAYUSDT']);
+  assert.deepEqual([...state.symbols.keys()], ['BTCUSDT']);
+  // Subscribed to after all, before it's let go: kept like any subscribed one.
+  trade('LATEUSDT');
+  state.setActiveSymbols(['BTCUSDT', 'LATEUSDT']);
+  now += 1_000_000;
+  assert.deepEqual(state.prune(), []);
+  assert.deepEqual([...state.symbols.keys()].sort(), ['BTCUSDT', 'LATEUSDT']);
 });

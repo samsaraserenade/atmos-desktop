@@ -52,6 +52,18 @@ results.fetchAppShell = await tryFetch('atmos-app://local/index.html');
 results.fetchPluginScheme = await tryFetch('atmos-plugin://audio-player/panel.js');
 results.fetchFirstPartyFrame = await tryFetch('atmos-ext://first-party/plugins/audio-player/panel.js');
 results.popup = String(window.open('https://example.com'));
+
+// WebRTC (V6): not declared, so Core's guard took it out before this ran,
+// for good. A frame of its own (about:blank, same origin) must not give it back.
+results.webrtc = typeof RTCPeerConnection;
+results.webrtcRestore = (() => {
+  try { delete window.RTCPeerConnection; Object.defineProperty(window, 'RTCPeerConnection', { value: 1 }); return 'restored'; } catch (e) { return e.name; }
+})();
+results.webrtcChildFrame = (() => {
+  const child = document.createElement('iframe');
+  document.body.append(child);
+  try { return typeof child.contentWindow?.RTCPeerConnection; } catch (e) { return e.name; } finally { child.remove(); }
+})();
 results.localStorage = (() => { try { localStorage.x = '1'; return 'ok'; } catch (e) { return e.name; } })();
 
 // Events: emit our own, hear it back.

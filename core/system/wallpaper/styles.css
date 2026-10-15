@@ -10,6 +10,16 @@
   will-change: transform;
 }
 
+.wallpaper-video {
+  /* A video wallpaper: covering, placed as the image would be (its position), under the same transform and filter. */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
 .wallpaper-overlay {
   position: absolute;
   inset: 0;

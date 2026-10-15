@@ -21,12 +21,21 @@
  *     after layout and before paint; a freeform window moved (no size change)
  *     is seen through its style.
  *
+ * In the Atmos session with the shell's windows the layer is in Atmos
+ * Browser's own window (panel.html): its host
+ * the window's body, the panel's frame in a section of its own over it, as
+ * here; Atmos's keys taken from a page go to the desktop window from there.
+ *
  * Every tab belongs to the extension whose frame opened it; only that
  * extension's frames can drive it or hear from it.
+ *
+ * Without Chromium's sandbox no page loads (web-host.cjs refuseWeb): tabs
+ * stay blank, and the layer says why where they would show (refusedNotice).
  */
 import { closeOpenMenu } from './context-menu.js';
 import { onEscape, runShortcut } from './shortcuts.js';
 import { BINDINGS } from './keymap.mjs';
+import { forwardShortcut } from './window-keys.js';
 
 const ATMOS_KEY_IDS = new Set(BINDINGS.filter(item => item.group === 'atmos').map(item => item.id));
 
@@ -41,6 +50,11 @@ const _byGuest = new Map(); // guest webContents id -> tab
 const _owners = new Map();  // owner ("plugin:<id>") -> { listeners, surface, shown, fullscreen, layer, watch, passThrough }
 
 const tabKey = (owner, tabId) => `${owner} ${tabId}`;
+// What the main process said, without Electron's "Error invoking remote method 'web:do': Error: " before it.
+const plainError = error => new Error(String(error?.message || error).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''));
+// What the layers sit in: the panel host (Atmos's window), or an app's own window's body.
+const _inOwnWindow = location.pathname === '/panel.html';
+const hostElement = () => document.getElementById('media-fullscreen') || document.getElementById('panel-body');
 
 function ownerState(owner) {
   if (!_owners.has(owner)) {
@@ -67,7 +81,7 @@ function publicTab(tab) {
 function layerOf(owner) {
   const state = ownerState(owner);
   if (state.layer?.isConnected) return state.layer;
-  const host = document.getElementById('media-fullscreen');
+  const host = hostElement();
   const layer = document.createElement('div');
   layer.className = 'atmos-web-layer';
   layer.dataset.extension = owner;
@@ -77,6 +91,30 @@ function layerOf(owner) {
   host.prepend(layer);
   state.layer = layer;
   return layer;
+}
+
+/**
+ * Without Chromium's sandbox no page loads (web-host.cjs refuseWeb): where
+ * the extension's pages would show, Core says so and why, over the blank
+ * tabs, whatever the extension draws around them. Plain text, never markup.
+ */
+function refusedNotice(owner, { title, detail }) {
+  const layer = layerOf(owner);
+  if (layer.querySelector(':scope > .atmos-web-refused')) return;
+  const notice = document.createElement('div');
+  notice.className = 'atmos-web-refused';
+  notice.setAttribute('role', 'status');
+  notice.style.cssText = 'position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;justify-content:center;gap:12px;'
+    + 'padding:32px max(32px, calc(50% - 280px));overflow:auto;background:rgb(var(--surface-rgb, 22,22,24));color:rgb(var(--ink-rgb, 255,255,255));'
+    + 'font:14px/1.5 var(--app-font-family, system-ui, sans-serif);user-select:text;-webkit-user-select:text';
+  const heading = document.createElement('div');
+  heading.style.cssText = 'font-size:17px;font-weight:600;line-height:1.35';
+  heading.textContent = String(title || '');
+  const text = document.createElement('div');
+  text.style.opacity = '.75';
+  text.textContent = String(detail || '');
+  notice.append(heading, text);
+  layer.append(notice);
 }
 
 // ── Tabs ─────────────────────────────────────────────────────────────────────
@@ -107,10 +145,12 @@ async function open(owner, tabId, { url = 'about:blank', private: isPrivate = fa
   }
   if (!_tabs.has(key)) throw new Error(`tab ${tabId} was closed`);
   _byGuest.set(tab.guestId, tab);
-  Object.assign(tab.state, await api.command(tab.guestId, 'attached'));
+  const { refused, ...attached } = await api.command(tab.guestId, 'attached');
+  Object.assign(tab.state, attached);
+  if (refused) refusedNotice(owner, refused);
   if (url && url !== 'about:blank') {
     await api.command(tab.guestId, 'navigate', url).catch(error => {
-      emit(owner, { type: 'refused', tabId, url, reason: error.message });
+      emit(owner, { type: 'refused', tabId, url, reason: plainError(error).message });
     });
   }
   place(owner);
@@ -184,7 +224,7 @@ async function command(owner, tabId, name, ...args) {
     // The element first: the Atmos page's own focus has to move to it.
     tab.element.focus();
   }
-  return api.command(tab.guestId, name, ...args);
+  return api.command(tab.guestId, name, ...args).catch(error => { throw plainError(error); });
 }
 
 // ── Where the page shows ─────────────────────────────────────────────────────
@@ -210,7 +250,7 @@ function setSurface(owner, iframe, rect) {
     const resize = new ResizeObserver(() => place(owner));
     const moves = new MutationObserver(() => place(owner));
     resize.observe(iframe);
-    resize.observe(document.getElementById('media-fullscreen'));
+    resize.observe(hostElement());
     if (section) {
       resize.observe(section);
       moves.observe(section, { attributes: true, attributeFilter: ['style', 'hidden'] });
@@ -257,7 +297,7 @@ function webRectOf(state) {
 function place(owner) {
   const state = ownerState(owner);
   const layer = layerOf(owner);
-  const host = document.getElementById('media-fullscreen');
+  const host = hostElement();
   const iframe = state.surface?.iframe;
   const visible = !!iframe?.isConnected && state.shown !== null;
   // A page in HTML fullscreen fills the window, above the rest of Atmos: the
@@ -308,6 +348,8 @@ export async function previewParts(bounds) {
     if (!state.surface || state.shown === null) continue;
     const tab = _tabs.get(tabKey(owner, state.shown));
     if (!tab?.guestId || state.layer?.style.display === 'none') continue;
+    // Core's notice over a blank tab (no sandbox) is the window's own: its capture has it.
+    if (state.layer?.querySelector(':scope > .atmos-web-refused')) continue;
     const web = webRectOf(state);
     if (web.x >= bounds.x + bounds.width || web.y >= bounds.y + bounds.height || web.x + web.width <= bounds.x || web.y + web.height <= bounds.y) continue;
     const image = await api.command(tab.guestId, 'capture').catch(() => null);
@@ -409,7 +451,7 @@ api?.onEvent((guestId, type, payload) => {
   // switcher, command bar, Settings, sidebar) are Atmos's, not the
   // browser's; Alt coming up in a page ends a held switcher.
   if (type === 'command' && ATMOS_KEY_IDS.has(payload?.command)) {
-    runShortcut(payload.command);
+    if (_inOwnWindow) forwardShortcut(payload.command); else runShortcut(payload.command);
     return;
   }
   if (type === 'command' && payload?.command === 'alt-up') {
@@ -438,9 +480,12 @@ api?.onEvent((guestId, type, payload) => {
     };
   }
   if (type === 'state') {
+    const wasLoading = tab.state.loading;
     Object.assign(tab.state, payload);
     // A page finished loading where it shows: Task View's preview is stale.
-    if (payload.loading === false && ownerState(owner).shown === tabId) window.dispatchEvent(new Event('atmos:panel-content-changed'));
+    // Only as loading ends: a page's other state (its title, the blocked
+    // count, audio) comes with loading: false too.
+    if (payload.loading === false && wasLoading !== false && ownerState(owner).shown === tabId) window.dispatchEvent(new Event('atmos:panel-content-changed'));
   }
   if (type === 'fullscreen') {
     const state = ownerState(owner);

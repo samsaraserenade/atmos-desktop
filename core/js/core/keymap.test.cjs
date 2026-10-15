@@ -4,6 +4,8 @@
 // Core's, and Settings lists them.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const load = () => import('./keymap.mjs');
 
@@ -56,6 +58,37 @@ test('what a frame is given matches as the table does', async () => {
   assert.deepEqual(JSON.parse(JSON.stringify(forFrames)), forFrames, 'plain data (posted to the frame)');
 });
 
+// A frame's SDK hands Atmos the keys its extension didn't use (any with Ctrl
+// or Alt, F-keys, Esc, a background frame's declared key), and a frame's
+// script can make them up: Atmos's page takes only those a handler of its
+// own takes (shortcuts.js, window-keys.js, task-view.js, panel-window.js).
+test('the keys Atmos\'s page takes from a frame: every one a handler takes, no other', async () => {
+  const keymap = await load();
+  const taken = (init, codes) => keymap.takenFromFrames({ key: '', code: '', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...init }, codes);
+  for (const event of presses(keymap)) {
+    if (keymap.atmosKeyFor(event)) assert.equal(taken(event), true, `Atmos's own: ${JSON.stringify(event)}`);
+  }
+  assert.equal(taken({ key: '`', code: 'Backquote', altKey: true }), true, 'Alt+`, the switcher');
+  assert.equal(taken({ key: '~', code: 'Backquote', altKey: true, shiftKey: true }), true, 'Alt+Shift+`, back one in it');
+  for (const init of [{}, { altKey: true }, { shiftKey: true }]) assert.equal(taken({ key: 'Escape', code: 'Escape', ...init }), true, `Esc ${JSON.stringify(init)}`);
+  assert.equal(taken({ key: 'F11', code: 'F11' }), true, 'F11: a panel\'s window full screen');
+  assert.equal(taken({ key: ' ', code: 'Space' }, ['Space']), true, 'a key a background frame declared');
+  assert.equal(taken({ key: ' ', code: 'Space', shiftKey: true }, new Set(['Space'])), true, 'with Shift too, as its listeners take it');
+  assert.equal(taken({ key: ' ', code: 'Space' }), false, 'Space, when nothing declared it');
+  for (const init of [
+    { key: ' ', code: 'Space', ctrlKey: true }, { key: ' ', code: 'Space', altKey: true },
+    { key: 'r', code: 'KeyR', ctrlKey: true }, { key: 's', code: 'KeyS', ctrlKey: true }, { key: 't', code: 'KeyT', ctrlKey: true },
+    { key: 'F4', code: 'F4', altKey: true }, { key: 'F5', code: 'F5' }, { key: 'Tab', code: 'Tab', altKey: true }, { key: 'a', code: 'KeyA' },
+  ]) {
+    assert.equal(taken(init, ['Space']), false, JSON.stringify(init));
+  }
+  assert.equal(keymap.takenFromFrames(null), false);
+  // The frame host passes on only these, and only from a frame that has the keyboard (its window too).
+  const host = fs.readFileSync(path.join(__dirname, 'extension-frame-host.js'), 'utf8');
+  assert.match(host, /const _hasKeyboard = iframe => iframe\.ownerDocument\.activeElement === iframe && iframe\.ownerDocument\.hasFocus\(\);/);
+  assert.match(host, /dispatchKey\(init\) \{\n\s+if \(_hasKeyboard\(iframe\) && takenFromFrames\(init, _globalKeyCodes\)\) _dispatchKey\(init\);/);
+});
+
 test('Atmos Browser\'s own table (its panel\'s keys) agrees with Core\'s (its pages\' keys)', async () => {
   const keymap = await load();
   const { commandFor } = await import('../../../plugins/browser/src/shortcuts.js');
@@ -71,7 +104,7 @@ test('Atmos Browser\'s own table (its panel\'s keys) agrees with Core\'s (its pa
   assert.ok(compared > 500);
 });
 
-test('Settings lists every shortcut once, with the commands that have none', async () => {
+test('Settings → Hotkeys lists every shortcut once (the commands are the command bar\'s)', async () => {
   const keymap = await load();
   const sections = keymap.shortcutSections();
   assert.deepEqual(sections.map(section => section.title), ['Atmos', 'Atmos Browser']);
@@ -80,8 +113,43 @@ test('Settings lists every shortcut once, with the commands that have none', asy
   for (const row of sections.flatMap(section => section.rows)) assert.ok(row.label && row.display, row.id);
   const browser = sections[1].rows.map(row => row.id);
   assert.ok(browser.includes('new-tab') && browser.includes('tab-1') && !browser.includes('tab-2'), 'Ctrl+1…8 is one row');
-  assert.deepEqual(keymap.KEYLESS_COMMANDS.map(item => item.command), ['rev/sidebar-side', 'rev/wallpaper paste', 'rev/reload']);
+  assert.equal(keymap.KEYLESS_COMMANDS, undefined, 'no list of commands in Settings: each is in the command bar with what it does');
   assert.deepEqual(keymap.displayKeys('Ctrl+L, F6'), [['Ctrl', 'L'], ['F6']]);
   assert.deepEqual(keymap.displayKeys('Ctrl++'), [['Ctrl', '+']]);
   assert.deepEqual(keymap.displayKeys('Alt+\\'), [['Alt', '\\']]);
+});
+
+test('Settings lists the session\'s own keys only in the session', async () => {
+  const { shortcutSections } = await import('./keymap.mjs');
+  const titles = sections => sections.map(section => section.title);
+  assert.deepEqual(titles(shortcutSections()), ['Atmos', 'Atmos Browser'], 'outside it (Windows too)');
+  const session = shortcutSections({ session: true });
+  assert.deepEqual(titles(session), ['Desktop', 'Atmos', 'Atmos Browser']);
+  assert.deepEqual(titles(shortcutSections({ session: true, terminal: true })), ['Desktop', 'Atmos', 'Atmos Browser', 'Terminal'], 'the Terminal\'s where there is one (Linux)');
+  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+V', 'Super+L', 'Super+1, Super+2, Super+3', 'Alt+Tab', 'Super+Tab, the mouse\'s DPI button', 'Super+Shift+Q', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
+});
+
+// Atmos Browser's new tab shows its shortcuts from the same table (the SDK's
+// atmos.shortcuts, from its frame's init): what's drawn, and nothing more.
+test('frames get the shortcuts to show: labels and keys only, the same rows as Settings → Hotkeys', async () => {
+  const keymap = await load();
+  const forFrames = keymap.shortcutsForFrames();
+  assert.deepEqual(forFrames.map(section => section.group), ['atmos', 'browser'], 'never the session\'s own keys');
+  const hotkeys = keymap.shortcutSections();
+  for (const [index, section] of forFrames.entries()) {
+    assert.equal(section.title, hotkeys[index].title);
+    assert.deepEqual(section.rows.map(({ id, label, display }) => ({ id, label, display })), hotkeys[index].rows, `${section.group}: the same rows`);
+    for (const row of section.rows) {
+      assert.deepEqual(Object.keys(row).sort(), ['display', 'id', 'keys', 'label'], 'no match rules, no handlers');
+      assert.deepEqual(row.keys, keymap.displayKeys(row.display));
+      assert.ok(row.keys.flat().every(key => typeof key === 'string' && key.length > 0));
+    }
+  }
+  assert.doesNotThrow(() => JSON.parse(JSON.stringify(forFrames)), 'plain data, as a message carries it');
+  const browser = forFrames.find(section => section.group === 'browser').rows;
+  // Every browser binding Settings shows (the hidden ones are folded into a shown row's keys: F6, F5, Ctrl+2…8).
+  assert.deepEqual(browser.map(row => row.id), keymap.BINDINGS.filter(item => item.group === 'browser' && item.display).map(item => item.id));
+  assert.equal(browser.length, 21);
+  forFrames[1].rows[0].label = 'changed';
+  assert.notEqual(keymap.shortcutsForFrames()[1].rows[0].label, 'changed', 'a copy each time');
 });

@@ -4,7 +4,7 @@
  * in a new tab); right-click to open it elsewhere, rename or remove it.
  */
 import atmos from 'atmos-sdk';
-import { engine, follow } from './src/ui/engine-client.js';
+import { engine, follow } from './src/ui/engine-remote.js';
 import { h, siteIcon, soon } from './src/ui/dom.js';
 import { siteName, displayUrl } from './src/address.js';
 
@@ -42,6 +42,7 @@ function row(item) {
     h('span', { class: 'br-row-title', text: item.title || siteName(item.url) }));
   element.addEventListener('click', event => open(item.url, { newTab: event.ctrlKey || event.metaKey }));
   element.addEventListener('auxclick', event => { if (event.button === 1) open(item.url, { newTab: true }); });
+  element.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
   element.addEventListener('contextmenu', event => {
     event.preventDefault();
     void atmos.contextMenu.open(event.clientX, event.clientY, [

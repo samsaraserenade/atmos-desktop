@@ -7,6 +7,7 @@
  *   new-tab [address or search]   a new tab, going there (private with its option)
  *   tab <name>                    go to one of your tabs
  *   close-tab [name]              close a tab: the one showing, or one by name
+ *   browser-settings              the browser's settings, on a new tab
  *
  * `engine` is src/engine.js's. Rows and results are plain text: Atmos draws
  * them. A row's value is a tab's id, or a key to an address it listed (an
@@ -116,6 +117,13 @@ export function handleCommands(engine) {
       }));
       return { rows: rows.length ? rows : [{ note: 'That can’t be opened as an address or a search.' }], options: privateOption };
     },
+  });
+
+  // rev/browser-settings: its settings live on its new tab (its "Browser settings" card), not in Atmos's Settings.
+  atmos.commands.handle('browser-settings', async () => {
+    engine.runCommand('browser-settings');
+    await atmos.panel.show().catch(() => {});
+    return { done: 'Showing Atmos Browser’s settings.' };
   });
 
   // rev/tab: go to a tab, by name.

@@ -34,3 +34,13 @@ plugins/matrix-chat/data/
 # Package signing keys live outside the repo; never commit one
 *.pem
 *.atmos
+
+# Backups and local secrets: never committed (the Finance backend's example stays)
+*.bak
+.env
+!.env.example
+
+# atmos-bars (linux/atmos-bars): its tests and a local build
+linux/atmos-bars/build/
+linux/atmos-bars/atmos-bars.so
+linux/atmos-bars/atmos-bars.version

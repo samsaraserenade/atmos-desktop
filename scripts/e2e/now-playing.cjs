@@ -19,7 +19,7 @@
 // Usage: node scripts/e2e/now-playing.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow, requireScreenAt100 } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'now-playing'));
@@ -96,6 +96,7 @@ document.getElementById('later').addEventListener('click', () => setTimeout(() =
 async function launch() {
   const app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env });
   const logs = []; app.process().stdout.on('data', d => logs.push(String(d))); app.process().stderr.on('data', d => logs.push(String(d)));
+  await requireScreenAt100(app, 'now-playing.cjs');
   const page = await atmosWindow(app);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

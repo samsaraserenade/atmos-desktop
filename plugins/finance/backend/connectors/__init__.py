@@ -17,7 +17,7 @@ A connector is a package with two things in its __init__.py:
         ],
     }
 
-    def collect(config) -> dict        # shared.collected(holdings, errors, wallet_addresses)
+    def collect(config) -> dict        # shared.collected(holdings, failed, wallet_addresses): failed names what failed
 
 A connector never names its source: the runner does, from the
 configuration, so one connector can serve several sources (two Binance

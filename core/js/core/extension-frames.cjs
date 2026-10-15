@@ -32,6 +32,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const { normalizePermissions } = require('./extension-permissions.cjs');
+const { IGNORED_NAMES } = require('./extension-integrity.cjs');
 
 const SCHEME = 'atmos-ext';
 const RESOURCE_SCHEME = 'atmos-resource';
@@ -40,12 +41,19 @@ const SURFACES = ['panel', 'sidebar', 'settings', 'boot'];
 const CONVENTIONAL_ENTRY = { panel: 'panel.js', sidebar: 'sidebar.js', settings: 'settings.js', boot: 'boot.js' };
 // Folders that are never served to a frame, whatever the extension.
 const UNSERVED_DIRS = new Set(['data', 'tests', 'backups', '_to_delete', '.git']);
+// Names the integrity list passes over (extension-integrity.cjs): never
+// hashed, so never served either. Any case: Windows' file system ignores it.
+const UNHASHED_NAMES = new Set([...IGNORED_NAMES].map(name => name.toLowerCase()));
 // Permissions Policy features a frame is delegated for its browser permissions.
 const FRAME_FEATURES = {
   geolocation: ['geolocation'],
   'clipboard-read': ['clipboard-read'],
   media: ['camera', 'microphone'],
   'display-capture': ['display-capture'],
+  // "midi" gives a frame nothing here: Web MIDI comes only with system-exclusive
+  // messages, so Atmos's page opens it and passes on channel messages (atmos.midi).
+  // Nor does "webrtc": no policy covers it. Without it, its documents start
+  // with Core's guard instead (frameDocument, guardDocument).
 };
 const BASELINE_FEATURES = ['autoplay', 'clipboard-write', 'fullscreen'];
 
@@ -197,12 +205,13 @@ function resourceSources(providers) {
  * are atmos-resource:// providers it may load (its own "resources", and
  * those of extensions it declares in "invokes").
  */
-function frameCsp({ permissions, inlineScriptHashes = [], libraryOrigins = [], resourceProviders = [] }) {
+function frameCsp({ permissions, inlineScriptHashes = [], libraryOrigins = [], resourceProviders = [], scripts = true }) {
   const p = normalizePermissions(permissions);
   const net = [...networkSources(p.network), ...resourceSources(resourceProviders)];
   const directives = {
     'default-src': ["'none'"],
-    'script-src': ["'self'", ...(p.browser.includes('wasm') ? ["'wasm-unsafe-eval'"] : []), ...libraryOrigins, ...inlineScriptHashes.map(hash => `'sha256-${hash}'`)],
+    'script-src': !scripts ? ["'none'"]
+      : ["'self'", ...(p.browser.includes('wasm') ? ["'wasm-unsafe-eval'"] : []), ...libraryOrigins, ...inlineScriptHashes.map(hash => `'sha256-${hash}'`)],
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'", 'data:', 'blob:', ...net],
     'media-src': ["'self'", 'data:', 'blob:', ...net],
@@ -225,9 +234,25 @@ function framePermissionsPolicy(permissions) {
   return [...features].join('; ');
 }
 
-/** Text Core may place in its own UI: no markup characters, bounded length. */
+// What can't be seen and has no use in a name (Unicode's default-ignorable
+// characters): zero-width spaces, the soft hyphen, word joiners, invisible
+// operators, fillers, the bidi controls, tags (but for a flag's, 🏴 and its
+// tags). An extension's name with them can pass for another's, or Atmos's
+// ("\u200bAtmos Browser"). Kept: the zero-width joiner and non-joiner
+// (Persian, Indic scripts and emoji need them), the left-to-right and
+// right-to-left marks, and variation selectors (an emoji's look, a
+// Mongolian letter's form).
+const INVISIBLE = /(\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F})|\p{Default_Ignorable_Code_Point}/gu;
+const KEPT_INVISIBLE = /^[\u061c\u180b-\u180d\u180f\u200c-\u200f\ufe00-\ufe0f\u{E0100}-\u{E01EF}]$/u;
+
+/** `text` without the characters that can't be seen and have no use in a name (INVISIBLE). */
+function withoutInvisibles(text) {
+  return String(text ?? '').replace(INVISIBLE, (found, flag) => (flag || KEPT_INVISIBLE.test(found) ? found : ''));
+}
+
+/** Text Core may place in its own UI: no markup characters, nothing unseen, bounded length. */
 function plainLabel(value, fallback) {
-  const text = typeof value === 'string' ? value.replace(/[<>&"'`\u0000-\u001f]/g, '').trim().slice(0, 60) : '';
+  const text = typeof value === 'string' ? withoutInvisibles(value.replace(/[<>&"'`\u0000-\u001f]/g, '')).trim().slice(0, 60) : '';
   return text || fallback;
 }
 
@@ -240,7 +265,7 @@ function safeRelative(value) {
   if (typeof value !== 'string' || !value || value.length > 200) return null;
   const normalized = path.posix.normalize(value.replace(/\\/g, '/'));
   if (normalized.startsWith('../') || normalized === '..' || path.posix.isAbsolute(normalized)) return null;
-  if (normalized.split('/').some(part => UNSERVED_DIRS.has(part) || part.startsWith('.'))) return null;
+  if (normalized.split('/').some(part => UNSERVED_DIRS.has(part) || part.startsWith('.') || UNHASHED_NAMES.has(part.toLowerCase()))) return null;
   return normalized;
 }
 
@@ -305,11 +330,11 @@ function describeContributions(entry, files) {
       keys: surface === 'boot' && entry.tier !== 'third-party' && Array.isArray(def?.keys)
         ? def.keys.filter(code => typeof code === 'string' && /^[A-Za-z0-9]{1,20}$/.test(code)).slice(0, 8)
         : [],
-      // Where Settings shows a settings contribution: the browser's (an
-      // official extension declaring "web", which only Atmos Browser does)
-      // on a page of its own, the rest on the Appearance page.
-      category: surface !== 'settings' ? ''
-        : (entry.tier !== 'third-party' && manifest.permissions?.web === true ? 'Browser' : 'Appearance'),
+      // Where Settings shows a settings contribution: the Appearance page,
+      // every extension's. (Settings → Browser, for Atmos Browser's, went
+      // when its settings moved to its new tab, Atmos Browser 1.4.0; an
+      // older copy's show on Appearance.)
+      category: surface !== 'settings' ? '' : 'Appearance',
     });
   };
   for (const surface of SURFACES) {
@@ -336,7 +361,7 @@ function describeContributions(entry, files) {
 // are away and show them before a community extension is approved. Core's
 // own names can't be taken.
 // command-list.js CORE_COMMANDS' names (command-list.test.cjs checks they agree).
-const CORE_COMMAND_NAMES = Object.freeze(['sidebar', 'sidebar-side', 'settings', 'extensions', 'switch', 'widget', 'wallpaper', 'reload']);
+const CORE_COMMAND_NAMES = Object.freeze(['sidebar', 'sidebar-side', 'settings', 'extensions', 'switch', 'widget', 'theme', 'font', 'wallpaper', 'reload']);
 const COMMAND_NAME = /^[a-z][a-z0-9-]{0,29}$/;
 const MAX_COMMANDS = 30;
 
@@ -397,9 +422,45 @@ function describeCommands(entry) {
 const IMPORT_MAP = JSON.stringify({ imports: { 'atmos-sdk': '/__atmos/sdk.js' } });
 const IMPORT_MAP_HASH = sha256Base64(IMPORT_MAP);
 
-/** The HTML document every frame starts from; the SDK loads the entry. */
-function frameDocument() {
+// ── WebRTC (V6) ──────────────────────────────────────────────────────────────
+// CSP doesn't cover WebRTC: a peer connection's STUN and TURN servers can be
+// any host, whatever "network" lists. So an extension that doesn't declare
+// "webrtc" has it taken out of its documents by Core's guard
+// (sdk/no-webrtc.js), their first script, before any of its own. The
+// extension writes the rest of its HTML, so the guard can't be one of its
+// own files: Core puts it there as it serves each document.
+const NO_WEBRTC = '<script src="/__atmos/no-webrtc.js"></script>';
+
+/**
+ * Whether an extension keeps WebRTC in its frames: it declared "webrtc".
+ * Anything that can't be read keeps the guard.
+ */
+function keepsWebRTC(permissions) {
+  try { return normalizePermissions(permissions).browser.includes('webrtc'); } catch { return false; }
+}
+
+/**
+ * An HTML file of the extension's own, with the guard as its first script:
+ * after a doctype at its start (so the page keeps its mode), else before
+ * everything. Before everything also means no byte-order mark is read: a
+ * UTF-16 one would otherwise turn the guard into other characters. The
+ * page is served as UTF-8 (protocol-files.cjs), and the guard is ASCII.
+ */
+function guardDocument(bytes) {
+  const head = Buffer.from(bytes.subarray(0, 1024)).toString('latin1');
+  // The tokenizer ends a doctype at its first ">", whatever quotes it has.
+  const doctype = head.match(/^(?:\xEF\xBB\xBF)?[\t\n\f\r ]*<!doctype[\t\n\f\r ][^>]*>/i);
+  const at = doctype ? doctype[0].length : 0;
+  return Buffer.concat([bytes.subarray(0, at), Buffer.from(NO_WEBRTC, 'latin1'), bytes.subarray(at)]);
+}
+
+/**
+ * The HTML document every frame starts from; the SDK loads the entry.
+ * `webrtc`: the extension declared it, so no guard.
+ */
+function frameDocument({ webrtc = false } = {}) {
   return '<!doctype html>\n<html><head><meta charset="utf-8">'
+    + (webrtc ? '' : NO_WEBRTC)
     + `<script type="importmap">${IMPORT_MAP}</script>`
     + '<link rel="stylesheet" href="/__atmos/frame.css">'
     + '<script type="module" src="/__atmos/frame.js"></script>'
@@ -411,5 +472,5 @@ module.exports = {
   isLibrary, resolveRuntime, frameHost, frameOrigin, extensionPath,
   sharedOriginCleanupPatterns, sharedOriginMove, moveDocument, moveCsp, storageHostScript,
   frameCsp, framePermissionsPolicy, describeContributions, describeCommands, CORE_COMMAND_NAMES, frameDocument,
-  safeRelative,
+  keepsWebRTC, guardDocument, safeRelative, plainLabel, withoutInvisibles,
 };

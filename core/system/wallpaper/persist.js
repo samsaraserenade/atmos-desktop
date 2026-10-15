@@ -1,5 +1,5 @@
 import {
-  registerPersist, registerStateNamespace, onStateLoaded, save,
+  registerPersist, registerStateNamespace, onStateLoaded, save, scheduleSave,
 } from 'atmos-core/persist.js';
 
 export const wallpaperState = registerStateNamespace('wallpaper', {
@@ -17,6 +17,9 @@ export const wallpaperState = registerStateNamespace('wallpaper', {
     positionY: 50,
     // No image: the theme's workspace colour shows instead (Remove).
     wallpaperRemoved: false,
+    // A video is the wallpaper (MP4 or WebM): it plays from its own place,
+    // which the main process remembers (wallpaper-source.json), never a copy here.
+    videoWallpaper: false,
     // Set by an extension (atmos.wallpaper.set): which one ("plugin:<id>"),
     // its name for Settings, and what it replaced ('own', 'default' or
     // 'none'; an own image is kept as the 'wallpaper:previous' asset).
@@ -93,7 +96,13 @@ onStateLoaded(() => {
   if (importedLegacyState) save();
 });
 
-export function updateWallpaperState(patch) {
+/**
+ * `soon`: a change that comes in bursts (a slider's every input event, a
+ * Ctrl/Alt+wheel step) is saved once, shortly after the last one (and
+ * before the page goes): save() serialises all of Core's state, imported
+ * fonts included. Everything else is saved at once.
+ */
+export function updateWallpaperState(patch, { soon = false } = {}) {
   Object.assign(wallpaperState, patch);
-  save();
+  if (soon) scheduleSave(); else save();
 }

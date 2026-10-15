@@ -8,8 +8,9 @@
  * (`links.open`), and Atmos decides here:
  *
  *   official or system   opened, as before
- *   community, clicked   opened: its frame has the focus and there was a
- *                        click or key in the Atmos window just now
+ *   community, clicked   opened: its frame has the keyboard and there was a
+ *                        click or key in its window just now (that window's
+ *                        own: main.js, input-clocks.cjs)
  *   community otherwise  asked first ("Weather wants to open …"): from a
  *                        timer, a background frame, or a tap (Electron
  *                        reports no touch inside a frame, so a tapped link
@@ -35,8 +36,8 @@ function externalLink(url) {
 
 /**
  * 'open', 'ask' or 'refuse' for a link from an extension.
- * `focused`: its frame had the focus (the Atmos page says); `actedAt`: the
- * last click or key in the Atmos window (ms).
+ * `focused`: its frame had the keyboard (the Atmos page says); `actedAt`:
+ * the last click or key in the window it's in (ms).
  */
 function linkDecision({ tier, focused = false, actedAt = 0, now = Date.now(), blocked = false, asking = false }) {
   if (tier !== 'third-party') return 'open';

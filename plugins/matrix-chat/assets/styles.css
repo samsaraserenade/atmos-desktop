@@ -792,6 +792,12 @@
   font-family: inherit;
 }
 
+/* A message that couldn't be drawn (renderMessageRowHtml): said plainly,
+   in the faint colour, so it isn't taken for someone's words. */
+.mx-msg-unshown .mx-msg-body {
+  color: var(--mx-fg-faint);
+}
+
 .mx-msg-edited {
   font-size: 10.5px;
   color: var(--mx-fg-faint);

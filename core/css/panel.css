@@ -1,0 +1,137 @@
+/* A panel's own window (panel.html): Core's
+   title bar over one panel (the Terminal, or an extension's frame). The
+   window is see-through; Hyprland blurs what's behind it, as the taskbar's.
+   The Terminal's and the frames' rules are index.html's, the same. */
+* { margin:0; padding:0; box-sizing:border-box; }
+html { height:100%; width:100%; overflow:hidden; background:transparent; font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); --ink-rgb:255,255,255; --surface-rgb:22,22,24; --workspace-rgb:5,5,6; --panel-tint-rgb:0,0,0; color:rgb(var(--ink-rgb)); }
+/* The window is glass, Hyprland's blur behind it (the one Blur, main.js tells Hyprland): its title bar at the
+   interface opacity, as the taskbar and Settings' page list are; what the panel shows under it at Panel Opacity
+   (the panel's own, if it has one: look.js), as the desktop's panels are. Glass Windows off: solid. */
+/* No corners of its own: Hyprland's rounding is the window's one corner (hyprland.lua: 10, and 0 while maximised
+   or snapped, by its own state). Drawn here too, from Atmos's guess at that state, the two disagreed (12 Oct): a
+   square blur behind round corners, or round corners on a maximised window. */
+body { height:100%; overflow:hidden; background:transparent; }
+/* Its edge, as the taskbar's and the sidebar's (css/shell.css): a device pixel of the bare glass all round (a border,
+   so a whole pixel at any scale; what's in the window is placed inside it), then a faint line of the ink, round with
+   Hyprland's corner. None while maximised, borderless or fullscreen. (12 Oct.) */
+body { position:relative; box-sizing:border-box; margin:0; border:1px solid transparent; }
+body::after { content:''; position:absolute; inset:0; z-index:40; border-radius:9px; box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.1); pointer-events:none; }
+html[data-chrome] body { border-width:0; }
+html[data-chrome] body::after { display:none; }
+html[data-square] body::after { border-radius:0; }
+/* Maximised (filling the work area, main.js _tellSquare): no edge either, beside the taskbar and the sidebar. */
+html[data-maximised] body { border-width:0; }
+html[data-maximised] body::after { display:none; }
+html:not([data-glass="off"]):not([data-title-bar]) .panel-body { background:color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent); }
+html[data-glass="off"] body { background:rgb(var(--surface-rgb)); }
+html[data-app-theme="amoled"] body { background:#000; }
+/* What a panel declares as glass, and the Terminal, draw nothing of their own here: the panel's glass under them shows.
+   A panel that is its window's title bar (Atmos Browser's) draws its own top; its glass regions are the panel's glass. */
+html:not([data-glass="off"]):not([data-title-bar]) .atmos-frame-glass { background:transparent !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
+html:not([data-glass="off"])[data-title-bar] .atmos-frame-glass { backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
+html:not([data-glass="off"]) .terminal-panel { background:transparent; }
+/* xterm's own stylesheet paints its viewport black (#000): on glass, nothing behind the text but the window's glass
+   (its tint and opacity the other glass windows', Appearance's); Glass Windows off or AMOLED, the theme's solid colour. */
+html:not([data-glass="off"]):not([data-app-theme="amoled"]) .terminal-panel .xterm .xterm-viewport { background-color:transparent !important; }
+html[data-glass="off"] .terminal-panel .xterm .xterm-viewport { background-color:rgb(var(--workspace-rgb)) !important; }
+html[data-app-theme="amoled"] .terminal-panel, html[data-app-theme="amoled"] .terminal-panel .xterm .xterm-viewport { background:#000 !important; }
+::-webkit-scrollbar { width:var(--atmos-scrollbar-size, 3px); height:var(--atmos-scrollbar-size, 3px); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+::-webkit-scrollbar-button { display:none; width:0; height:0; }
+::-webkit-scrollbar-thumb { background:rgba(var(--ink-rgb), var(--atmos-scrollbar-alpha, .12)); border-radius:2px; }
+::-webkit-scrollbar-thumb:hover { background:rgba(var(--ink-rgb), var(--atmos-scrollbar-hover-alpha, .24)); }
+
+/* The title bar: the panel's icon and name; minimise, maximise, close, as on Windows. Dragged to move.
+   It looks as Settings' page list does: the window's glass, a 1.5 % tint of the ink, a faint line below. */
+html:not([data-title-bar]) .panel-titlebar { background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.07); }
+html:not([data-title-bar])[data-app-theme="amoled"] .panel-titlebar { background:#000; }
+/* Core's title bar: as tall as the sidebar's section headers (index.html .fin-section-label, 38), 12 Oct. */
+html { --titlebar-height:38px; }
+.panel-titlebar { position:absolute; inset:0 0 auto; height:var(--titlebar-height); display:flex; align-items:center; gap:9px; padding-left:12px; user-select:none; -webkit-app-region:drag; color:rgba(var(--ink-rgb),.8); font-size:.76rem; font-weight:500; }
+.panel-titlebar-icon { width:16px; height:16px; flex:0 0 auto; display:flex; }
+.panel-titlebar-icon img { width:16px; height:16px; }
+.panel-titlebar-mask { width:16px; height:16px; background:currentColor; -webkit-mask:var(--panel-icon) center / contain no-repeat; mask:var(--panel-icon) center / contain no-repeat; }
+/* The name gives way (an ellipsis) to a community extension's mark beside it, never the mark to the name. */
+.panel-titlebar-label { flex:0 1 auto; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.panel-titlebar-buttons { display:flex; height:100%; margin-left:auto; -webkit-app-region:no-drag; }
+/* A community extension's mark (community-mark.js; Q22): Core's, beside the name. Not a drag area, so its tooltip
+   shows (a drag area takes the pointer); a double-click on it still maximises (the title bar's own listener). */
+.atmos-community-mark { flex:0 0 auto; display:inline-flex; align-items:center; height:16px; padding:0 6px; box-sizing:border-box; border:1px solid rgba(var(--ink-rgb),.22); border-radius:8px; background:transparent; color:rgba(var(--ink-rgb),.62); font:500 9.5px/1 var(--app-font-family, sans-serif); letter-spacing:.04em; text-transform:none; white-space:nowrap; vertical-align:middle; cursor:default; }
+.panel-titlebar .atmos-community-mark { -webkit-app-region:no-drag; }
+.panel-titlebar-buttons button { width:46px; height:100%; border:0; background:transparent; color:rgba(var(--ink-rgb),.75); display:flex; align-items:center; justify-content:center; cursor:default; }
+.panel-titlebar-buttons button:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
+.panel-titlebar-buttons button[data-action="close"]:hover { background:#c42b1c; color:#fff; }
+.panel-titlebar-buttons svg { width:10px; height:10px; }
+.panel-body { position:absolute; inset:var(--titlebar-height) 0 0; overflow:hidden; }
+/* Its panel is the window's title bar (Atmos Browser's): no title row of Core's; its buttons over the panel's top right; the empty parts of the panel's row drag the window. */
+/* Over a panel that is its window's title bar (Atmos Browser's tabs row): that row's height, as before. */
+html[data-title-bar] .panel-titlebar { height:36px; inset:0 0 auto auto; padding:0; -webkit-app-region:no-drag; z-index:3; }
+html[data-title-bar] .panel-titlebar-icon, html[data-title-bar] .panel-titlebar-label { display:none; }
+html[data-title-bar] .panel-body { inset:0; }
+/* Borderless (maximised, no title bar) and fullscreen: the content to the top, its corners square; the title bar
+   out of sight above, sliding in over the content while the pointer is at the top edge (.panel-reveal). */
+html[data-chrome] .panel-body { inset:0; }
+html[data-chrome] .panel-titlebar { z-index:20; transform:translateY(-100%); transition:transform .16s ease; border-radius:0; box-shadow:0 2px 14px rgba(0,0,0,.28); }
+html[data-chrome][data-title-bar] .panel-titlebar { background:rgba(var(--surface-rgb), var(--shell-opacity, .88)); border-bottom-left-radius:8px; }
+html[data-chrome][data-chrome-peek] .panel-titlebar { transform:none; }
+.panel-reveal { display:none; position:fixed; inset:0 0 auto; height:3px; z-index:21; }
+html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
+/* Maximise held: the button fills from the bottom as the hold runs (borderless when it's full). */
+.panel-titlebar-buttons button[data-action="maximise"] { position:relative; overflow:hidden; }
+.panel-titlebar-buttons button.holding::after { content:''; position:absolute; inset:0; background:rgba(var(--ink-rgb),.18); transform-origin:bottom; animation:panel-hold var(--hold-ms, 450ms) linear forwards; pointer-events:none; }
+@keyframes panel-hold { from { transform:scaleY(0); } to { transform:scaleY(1); } }
+/* In the window's own coordinates (the frame's regions, offset by where it is), not inside the window's edge. */
+.panel-drag-regions { position:fixed; inset:0; pointer-events:none; z-index:2; }
+.panel-drag-region { position:absolute; pointer-events:auto; -webkit-app-region:drag; }
+.panel-body > .atmos-extension-frame { position:absolute; inset:0; }
+/* An app's window (Atmos Browser's): its web pages' layer (web-layer.js) under the panel's section. */
+.panel-body > .panel-section { position:absolute; inset:0; }
+.panel-section > .atmos-extension-frame, .panel-section > .atmos-frame-glass-host { position:absolute; inset:0; }
+
+/* The Terminal (terminal-panel.js). */
+.terminal-panel { position:absolute; inset:0; display:flex; flex-direction:column; background:rgb(var(--workspace-rgb)); color:rgb(var(--ink-rgb)); }
+.terminal-tabs { flex:0 0 36px; display:flex; align-items:center; gap:2px; padding:0 8px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid rgba(var(--ink-rgb),.08); }
+.terminal-tab { display:flex; align-items:center; min-width:0; border-radius:7px; color:rgba(var(--ink-rgb),.55); }
+.terminal-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.8); }
+.terminal-tab.active { background:rgba(var(--ink-rgb),.09); color:rgb(var(--ink-rgb)); }
+.terminal-tab-name { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 4px 6px 11px; border:0; background:none; color:inherit; font:500 .72rem/1 var(--app-font-family, sans-serif); cursor:default; }
+.terminal-tab-close, .terminal-tab-new { width:22px; height:22px; border:0; border-radius:6px; background:none; color:inherit; font-size:15px; line-height:1; cursor:default; }
+.terminal-tab-close { margin-right:4px; opacity:0; }
+.terminal-tab:hover .terminal-tab-close, .terminal-tab.active .terminal-tab-close { opacity:.6; }
+.terminal-tab-close:hover, .terminal-tab-new:hover { opacity:1; background:rgba(var(--ink-rgb),.1); }
+.terminal-tab-new { margin-left:2px; color:rgba(var(--ink-rgb),.55); font-size:17px; }
+:is(.terminal-tab-name, .terminal-tab-close, .terminal-tab-new, .terminal-empty button):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
+.terminal-views { position:relative; flex:1; min-height:0; }
+.terminal-view { position:absolute; inset:8px 6px 6px 12px; }
+.terminal-view[hidden] { display:none; }
+.terminal-empty { position:absolute; inset:36px 0 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; color:rgba(var(--ink-rgb),.5); font-size:.8rem; }
+.terminal-empty[hidden] { display:none; }
+.terminal-empty button { padding:8px 14px; border:1px solid rgba(var(--ink-rgb),.14); border-radius:9px; background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); font:500 .78rem var(--app-font-family, sans-serif); }
+.terminal-empty kbd { margin-left:8px; color:rgba(var(--ink-rgb),.45); font:inherit; font-size:.7rem; }
+
+/* Frames (extension-frame-host.js). */
+.atmos-extension-stopped { position:absolute; inset:0; margin:auto; width:fit-content; height:fit-content; max-width:min(420px, 80%); padding:14px 18px; border-radius:10px; background:rgba(var(--surface-rgb),.82); backdrop-filter:blur(14px); border:1px solid rgba(var(--ink-rgb),.08); text-align:center; font-size:.78rem; line-height:1.6; color:rgba(var(--ink-rgb),.6); }
+.atmos-extension-stopped strong { color:rgba(var(--ink-rgb),.85); font-weight:600; margin-right:.25em; }
+.atmos-extension-frame { display:block; width:100%; height:100%; border:0; background:transparent; }
+/* Glass Core draws under a framed panel ("glass": true, atmos.surface.setGlass). */
+.atmos-frame-glass-host { position:relative; }
+.atmos-frame-glass-host > .atmos-extension-frame { position:relative; z-index:1; }
+.atmos-frame-glass-layer { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
+/* A glass panel straight in the window's body (a community extension's): the body keeps its place under the title
+   bar (the glass host's position:relative would size it to its frame, 150 pixels), and its frame fills it. */
+.panel-body.atmos-frame-glass-host { position:absolute; }
+.panel-body.atmos-frame-glass-host > .atmos-extension-frame { position:absolute; inset:0; }
+.atmos-frame-glass { position:absolute; }
+.atmos-frame-glass[data-material="panel"] {
+  /* The theme's tint (black, or white with Atmos Light, where the ink is dark). */
+  background:color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent);
+  backdrop-filter:blur(var(--panel-blur, var(--default-panel-blur, 0px))) saturate(180%);
+  -webkit-backdrop-filter:blur(var(--panel-blur, var(--default-panel-blur, 0px))) saturate(180%);
+}
+.atmos-frame-glass[data-material="shell"] {
+  background:rgba(var(--surface-rgb, 22,22,24), var(--shell-opacity, .88));
+  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
+  -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
+}
+html[data-app-theme="amoled"] .atmos-frame-glass { backdrop-filter:none; -webkit-backdrop-filter:none; }
+

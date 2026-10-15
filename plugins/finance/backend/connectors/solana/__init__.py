@@ -50,12 +50,12 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
     sol_price = prices.asset_price("SOL", "solana")
     holdings: list[dict[str, Any]] = []
     raw_tokens: dict[tuple[str, str], tuple[float, int]] = {}
-    errors = 0
+    failed: list[str] = []
     try:
         locked_positions = jupiter.lock_positions(config)
     except CollectorError:
         locked_positions = []
-        errors += 1
+        failed.append("Jupiter Lock")
     for address in watched:
         try:
             balance = chain.rpc("getBalance", [address, {"commitment": "confirmed"}])
@@ -79,9 +79,9 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                             previous = raw_tokens.get(key, (0.0, int(token_amount.get("decimals") or 0)))
                             raw_tokens[key] = (previous[0] + amount, int(token_amount.get("decimals") or 0))
                 except (CollectorError, ValueError, TypeError):
-                    errors += 1
+                    failed.append("Solana RPC")
         except (CollectorError, ValueError, TypeError):
-            errors += 1
+            failed.append("Solana RPC")
 
     # All watched wallets share one Jupiter price/metadata batch. Besides
     # avoiding duplicate lookups for a mint held in multiple wallets, this
@@ -101,13 +101,13 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                 if token_price > 0:
                     mint_prices[mint] = token_price
         except (CollectorError, ValueError, TypeError):
-            errors += 1
+            failed.append("Jupiter prices")
     unpriced_mints = [mint for mint in mints if mint not in mint_prices]
     if unpriced_mints:
         try:
             mint_prices.update(pump.curve_prices(unpriced_mints, decimals_by_mint, sol_price))
         except CollectorError:
-            errors += 1
+            failed.append("Pump prices")
     for start in range(0, len(mint_prices), 50):
         chunk = list(mint_prices)[start:start + 50]
         try:
@@ -117,7 +117,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                     symbols[str(item["id"])] = str(item["symbol"])
                     SYMBOL_CACHE[str(item["id"])] = str(item["symbol"])
         except CollectorError:
-            errors += 1
+            failed.append("Jupiter token names")
     for (address, mint), (amount, _) in raw_tokens.items():
         symbol = STABLES.get(mint, symbols.get(mint) or SYMBOL_CACHE.get(mint, mint[:6]))
         token_price = 1.0 if mint in STABLES else mint_prices.get(mint, 0)
@@ -142,11 +142,20 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                 holding_id=f"jupiter-lock:{lock['escrow']}",
             ))
 
+    # Staked JUP from the chain, every wallet at once; Jupiter's API, one
+    # wallet at a time, only when the chain can't say.
+    try:
+        on_chain = jupiter.staked_on_chain(watched)
+    except CollectorError:
+        on_chain = None
     for index, address in enumerate(watched):
-        if index:
+        if on_chain is None and index:
             time.sleep(jupiter.STAKE_REQUEST_SPACING_SECONDS)
         try:
-            amount, stale = jupiter.staked_amount(address, config.get("jupiter_api_key"))
+            if on_chain is not None:
+                amount, stale = on_chain.get(address, 0.0), False
+            else:
+                amount, stale = jupiter.staked_amount(address, config.get("jupiter_api_key"))
             jup_price = mint_prices.get(jupiter.JUP_MINT, 0)
             if amount * jup_price >= DUST_USD:
                 holdings.append(holding(
@@ -155,7 +164,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                     holding_id=f"{address}:stake:JUP",
                 ))
             if stale:
-                errors += 1
+                failed.append("Jupiter staking")
         except CollectorError:
-            errors += 1
-    return collected(holdings, errors)
+            failed.append("Jupiter staking")
+    return collected(holdings, failed)

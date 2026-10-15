@@ -35,6 +35,8 @@ export function pageMenuItems(params, tab, { engine, searchName = 'the web' }) {
       ...(isPageUrl(params.srcURL) ? [{ id: 'image-new-tab', label: 'Open image in new tab', run: () => newTab(params.srcURL) }] : []),
       { id: 'image-save', label: 'Save image as…', run: () => engine.download(id, params.srcURL) },
       ...(params.hasImageContents !== false ? [{ id: 'image-copy', label: 'Copy image', run: () => engine.copyImage(id, params.x, params.y) }] : []),
+      // An Atmos with atmos.web.wallpaper (after 0.24.0); not the page's own blob: images, which Core can't fetch.
+      ...(typeof atmos.web?.wallpaper === 'function' && /^(https?|data):/i.test(params.srcURL) ? [{ id: 'image-wallpaper', label: 'Set as Wallpaper', run: () => engine.setWallpaper(id, params.srcURL) }] : []),
       ...(isPageUrl(params.srcURL) ? [{ id: 'image-copy-address', label: 'Copy image address', run: () => atmos.clipboard.writeText(params.srcURL) }] : []),
     ]);
   } else if ((media === 'video' || media === 'audio') && params.srcURL && isPageUrl(params.srcURL)) {

@@ -22,7 +22,8 @@
  *                 also be about:srcdoc, data: and blob:; Atmos's own schemes,
  *                 files and the browser's internals never; other schemes
  *                 (mailto:, magnet:…) only after asking, and a few that run
- *                 programs on Windows never
+ *                 programs on Windows never; without Chromium's sandbox,
+ *                 no page at all (noPages)
  *   permissions   denied unless the user allowed that site (the page's,
  *                 whichever of its frames asks); fullscreen (a tab's only),
  *                 pointer lock (a tab's, just after a click or key in it)
@@ -131,7 +132,7 @@ function withClientHints(headers = {}, platform = process.platform, chromeVersio
 // Never loaded, top-level or in a frame: Atmos's own schemes, files, the
 // browser's internals and script. (about: and data:/blob: are handled below.)
 const REFUSED_SCHEMES = new Set([
-  'atmos-app:', 'atmos-ext:', 'atmos-resource:', 'atmos-plugin:', 'atmos-service:',
+  'atmos-app:', 'atmos-ext:', 'atmos-resource:', 'atmos-plugin:', 'atmos-service:', 'atmos-files:', 'atmos-wallpaper:',
   'file:', 'filesystem:', 'chrome:', 'chrome-extension:', 'chrome-untrusted:', 'chrome-search:', 'chrome-error:',
   'devtools:', 'javascript:', 'vbscript:', 'view-source:', 'blob:', 'data:', 'about:', 'ws:', 'wss:', 'ftp:',
   'electron:', 'app:', 'jar:', 'res:',
@@ -145,7 +146,35 @@ const NEVER_EXTERNAL = new Set([
   'ms-powerpoint:', 'ms-access:', 'ms-visio:', 'ms-project:', 'ms-publisher:', 'ms-spd:', 'ms-infopath:',
   'ms-settings:', 'ms-appinstaller:', 'ms-cxh:', 'ms-cxh-full:', 'ms-its:', 'mk:', 'its:', 'hcp:', 'ms-help:',
   'shell:', 'mhtml:', 'res:', 'ldap:', 'smb:', 'ms-quick-assist:', 'microsoft-edge:', 'microsoft-edge-holographic:',
+  // On Linux, help viewers (Yelp: ghelp:, help:, man:, info:) open local
+  // documents with script in them (CVE-2025-3155); no web page needs one.
+  'ghelp:', 'help:', 'man:', 'info:',
+  // Network shares the file manager mounts (WebDAV, NFS, AFP): a page could
+  // have your computer connect to a server of its choosing.
+  'dav:', 'nfs:', 'afp:',
 ]);
+
+/**
+ * The address handed to another program once the user said Open. A
+ * mailto: loses its attach and attachment fields: mail programs that honour
+ * them (Thunderbird, Evolution, KMail) would attach a local file the page
+ * named. Everything else goes as it is, field by field (not re-encoded:
+ * mail programs read "+" literally).
+ */
+function externalUrl(url) {
+  const text = String(url);
+  if (!/^mailto:/i.test(text)) return text;
+  const query = text.indexOf('?');
+  if (query < 0) return text;
+  const hash = text.indexOf('#', query);
+  const end = hash < 0 ? text.length : hash;
+  const fields = text.slice(query + 1, end).split('&').filter(field => {
+    let name = field.split('=')[0];
+    try { name = decodeURIComponent(name); } catch { /* as written */ }
+    return !/^\s*attach(ment)?\s*$/i.test(name);
+  });
+  return `${text.slice(0, query)}${fields.length ? `?${fields.join('&')}` : ''}${text.slice(end)}`;
+}
 
 function parseUrl(value) {
   if (typeof value !== 'string' || !value || value.length > 8192) return null;
@@ -159,8 +188,18 @@ function parseUrl(value) {
  *   { action: 'refuse', reason }           never
  * `frame` is 'top' for the page itself, 'sub' for a frame inside it. A
  * frame never gets 'external': only a page the user is on asks.
+ * `noPages`: Chromium's sandbox isn't running (chromium-sandbox.cjs), and
+ * this is why: nothing that would load a document is allowed, with it as
+ * the reason. about:blank (where a tab starts) still is, and other
+ * programs' schemes still ask, as they load nothing here.
  */
-function navigationPolicy(url, { frame = 'top' } = {}) {
+function navigationPolicy(url, { frame = 'top', noPages = null } = {}) {
+  const verdict = addressPolicy(url, frame);
+  if (!noPages || verdict.action !== 'allow' || parseUrl(url).href.toLowerCase() === 'about:blank') return verdict;
+  return { action: 'refuse', reason: String(noPages) };
+}
+
+function addressPolicy(url, frame) {
   const parsed = parseUrl(url);
   if (!parsed) return { action: 'refuse', reason: 'not a valid address' };
   const scheme = parsed.protocol.toLowerCase();
@@ -185,9 +224,9 @@ function navigationPolicy(url, { frame = 'top' } = {}) {
   return { action: 'external', scheme: scheme.slice(0, -1) };
 }
 
-/** A navigation Core starts itself (the address bar, a restored tab): http(s) or about:blank only. */
-function isLoadable(url) {
-  return navigationPolicy(url, { frame: 'top' }).action === 'allow';
+/** A navigation Core starts itself (the address bar, a restored tab): http(s) or about:blank only (`noPages`: about:blank only). */
+function isLoadable(url, { noPages = null } = {}) {
+  return navigationPolicy(url, { frame: 'top', noPages }).action === 'allow';
 }
 
 /** The origin a site setting is kept under: http(s) only. */
@@ -212,25 +251,29 @@ function siteOf(url) {
  * at nothing yet (a new tab). The initiator is never behind, so for a
  * request from the top of the page, it is the page when the two disagree.
  */
-function requestContext({ type, url, frame = null, contentsUrl = '', referrer = '', initiator = '' }) {
+function requestContext({ type, url, frame = null, contentsUrl: tabUrl = '', referrer = '', initiator = '' }) {
   if (type === 'mainFrame') return { pageUrl: url, sourceUrl: url };
+  // The tab's address may be a function, read only when the frame doesn't
+  // say (it's an IPC to the renderer's host for every request otherwise).
+  let read = null;
+  const contentsUrl = () => (typeof tabUrl === 'function' ? (read ??= String(tabUrl() ?? '')) : tabUrl);
   const web = value => (siteOf(value) ? value : '');
   const origin = siteOf(initiator);
   const asking = origin ? `${origin}/` : '';
   // A frame loading: in the context of the page around it.
   if (type === 'subFrame') {
-    const pageUrl = web(frame?.topUrl) || web(contentsUrl) || asking || web(referrer);
+    const pageUrl = web(frame?.topUrl) || web(contentsUrl()) || asking || web(referrer);
     return { pageUrl, sourceUrl: web(frame?.parentUrl) || pageUrl };
   }
   // The page's own document (or a worker of the site's, with no frame).
   if (!frame || frame.isTop) {
-    const known = frame ? frame.url : contentsUrl;
+    const known = frame ? frame.url : contentsUrl();
     if (asking && siteOf(known) !== origin) return { pageUrl: asking, sourceUrl: asking };
-    const pageUrl = web(known) || web(contentsUrl) || web(referrer);
+    const pageUrl = web(known) || web(contentsUrl()) || web(referrer);
     return { pageUrl, sourceUrl: pageUrl };
   }
   // A frame's document: the page is the top frame's; the frame asks.
-  const pageUrl = web(frame.topUrl) || web(contentsUrl);
+  const pageUrl = web(frame.topUrl) || web(contentsUrl());
   return { pageUrl, sourceUrl: asking || web(frame.url) || pageUrl };
 }
 
@@ -404,6 +447,10 @@ function downloadName(suggested, url = '') {
   const clean = value => String(value ?? '')
     .normalize('NFC')
     .replace(/[\u0000-\u001f\u007f‎‏‪-‮⁦-⁩]/g, '')
+    // Other invisible format characters (zero-width spaces, BOM, soft
+    // hyphen, tags) that make one name look like another; a zero-width
+    // joiner stays between two emoji, where it joins them into one.
+    .replace(/\p{Cf}/gu, (char, at, all) => (char === '\u200d' && /\p{Extended_Pictographic}\ufe0f?$/u.test(all.slice(0, at)) && /^\p{Extended_Pictographic}/u.test(all.slice(at + 1)) ? char : ''))
     .split(/[\\/]/).pop()
     .replace(/[<>:"|?*]/g, '_')
     .replace(/^[\s.]+|[\s.]+$/g, '');
@@ -494,14 +541,24 @@ function mouseCommand(mouse) {
 const ICON_PARTITION = 'atmos-browser-icons';
 const ICON_SIZE = 32;
 const ICON_MAX_BYTES = 256 * 1024;
+// Set as Wallpaper's animations are decoded and made a video in a page of
+// this scheme (web-host.cjs wallpaperVideo): WebCodecs' ImageDecoder and
+// VideoEncoder are there only in a secure context, which about:blank isn't.
+// main.js makes it privileged (standard and secure, and nothing more: no
+// fetch, no CORS, no service workers), and only ICON_PARTITION's session
+// serves it: one empty page whose policy loads nothing.
+const DECODER_SCHEME = 'atmos-decoder';
+const DECODER_URL = `${DECODER_SCHEME}://page/`;
+const DECODER_PRIVILEGES = Object.freeze({ standard: true, secure: true });
 
 /** An IPv4 address (as the URL parser writes one) in a range that isn't the public internet. */
 function localIPv4(host) {
   const parts = host.split('.').map(Number);
   if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false;
-  const [a, b] = parts;
+  const [a, b, c] = parts;
   return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
-    || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+    || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19)) || a >= 224
+    || (a === 192 && b === 0 && c === 0); // IETF protocol assignments (DS-Lite's 192.0.0.0/29 among them)
 }
 
 /** An IPv6 address (brackets, a zone and a dotted IPv4 tail allowed) as its eight groups, or null. */
@@ -540,6 +597,7 @@ function localIPv6(text) {
   if (zeros(a, b, c, d, e) && f === 0xffff) return v4(g, h);          // ::ffff:a.b.c.d
   if (zeros(a, b, c, d) && e === 0xffff && f === 0) return v4(g, h);  // ::ffff:0:a.b.c.d
   if (a === 0x64 && b === 0xff9b && zeros(c, d, e, f)) return v4(g, h); // 64:ff9b::a.b.c.d
+  if (a === 0x64 && b === 0xff9b && c === 1) return true;             // 64:ff9b:1::/48, NAT64 for local use (RFC 8215)
   if (a === 0x2002) return v4(b, c);                                  // 6to4
   return (a & 0xfe00) === 0xfc00 || (a & 0xffc0) === 0xfe80 || (a & 0xffc0) === 0xfec0 || (a & 0xff00) === 0xff00;
 }
@@ -561,10 +619,10 @@ const plainHost = parsed => parsed.hostname.toLowerCase().replace(/\.$/, '');
  * private or link-local range, localhost, *.local, a name without a dot)
  * unless the page is on that same host (a local server's own icon, or an
  * intranet site's). A name that only resolves to a local address isn't
- * caught here: web-host.cjs resolves it first (iconLookup). What that
- * leaves: a name that resolves differently by the time it's fetched, and
- * the page's own name doing so (DNS rebinding), for a blind GET without
- * cookies.
+ * caught here: web-host.cjs resolves it first (iconLookup), then connects
+ * to the addresses it checked, so the name resolving differently by then
+ * (DNS rebinding) gains nothing. What that leaves: the page's own name
+ * doing so, for a blind GET without cookies.
  */
 function iconFetchAllowed(iconUrl, pageUrl) {
   const icon = parseUrl(iconUrl);
@@ -663,6 +721,127 @@ function imageDataUrlBytes(url, maxBytes = ICON_MAX_BYTES) {
   return { type: match[1].toLowerCase(), bytes };
 }
 
+/** How many frames a GIF's blocks hold, counted up to 2, or as far as it isn't cut short. */
+function gifFrames(bytes) {
+  if (bytes.length < 13) return 0;
+  let at = 13;
+  if (bytes[10] & 0x80) at += 3 * (2 << (bytes[10] & 7)); // its global colour table
+  // Data sub-blocks: a length byte, then that much, until a 0.
+  const skipBlocks = () => {
+    while (at < bytes.length) {
+      const length = bytes[at];
+      at += 1 + length;
+      if (!length) return true;
+    }
+    return false;
+  };
+  let frames = 0;
+  while (at < bytes.length && frames < 2) {
+    const kind = bytes[at];
+    if (kind === 0x21) { at += 2; if (!skipBlocks()) break; continue; } // an extension: its label, then its blocks
+    if (kind !== 0x2c || at + 10 > bytes.length) break;                // not an image (the trailer, or nonsense)
+    const packed = bytes[at + 9];
+    at += 10;
+    if (packed & 0x80) at += 3 * (2 << (packed & 7));                  // its local colour table
+    at += 1;                                                          // LZW's minimum code size
+    frames += 1;
+    if (!skipBlocks()) break;
+  }
+  return frames;
+}
+
+/**
+ * Whether an image (its bytes, of `type` as wallpaper-source.cjs
+ * imageTypeOf reads them) moves: a GIF of more than one frame, a PNG with
+ * an animation control chunk (APNG), a WebP marked animated, an AVIF image
+ * sequence. Set as Wallpaper draws a still image again (web-host.cjs
+ * wallpaperPng) and makes an animation a video (wallpaperVideo): one frame
+ * of it would be a still wallpaper.
+ */
+function animatedImage(bytes, type) {
+  if (!Buffer.isBuffer(bytes)) return false;
+  if (type === 'image/gif') return gifFrames(bytes) > 1;
+  if (type === 'image/png') {
+    for (let at = 8; at + 8 <= bytes.length;) {
+      const kind = bytes.toString('latin1', at + 4, at + 8);
+      if (kind === 'acTL') return true;
+      if (kind === 'IDAT' || kind === 'IEND') return false;
+      at += 12 + bytes.readUInt32BE(at);
+    }
+    return false;
+  }
+  if (type === 'image/webp') return bytes.length > 20 && bytes.toString('latin1', 12, 16) === 'VP8X' && (bytes[20] & 0x02) !== 0;
+  if (type === 'image/avif') {
+    // Its brands (the file type box's): an image sequence is "avis".
+    const end = bytes.length >= 8 && bytes.toString('latin1', 4, 8) === 'ftyp' ? Math.min(bytes.readUInt32BE(0), bytes.length) : 0;
+    for (let at = 8; at + 4 <= end; at += at === 8 ? 8 : 4) if (bytes.toString('latin1', at, at + 4) === 'avis') return true;
+    return false;
+  }
+  return false;
+}
+
+// Set as Wallpaper on a page's animation: the video Core makes of it
+// (web-host.cjs wallpaperVideo) is at most…
+const WALLPAPER_VIDEO_MAX_MS = 60_000;                // …a minute long…
+const WALLPAPER_VIDEO_MAX_FRAMES = 3600;              // …of 3,600 frames (60 a second, for that minute)…
+const WALLPAPER_VIDEO_MAX_BYTES = 256 * 1024 * 1024;  // …and 256 MB, the file as Core writes it…
+const WALLPAPER_VIDEO_LONG_SIDE = 3840;               // …and 4K, either way round: a larger one is scaled down
+const WALLPAPER_VIDEO_SHORT_SIDE = 2160;
+// VP9, profile 0 (4:2:0, 8 bits), level 5.1 (4K): Chromium encodes it in
+// software, and decodes it on the GPU where it can (VA-API, NVIDIA's too).
+const WALLPAPER_VIDEO_CODEC = 'vp09.00.51.08';
+
+/**
+ * The video's size for an animation `width` × `height`: its own, or scaled
+ * down to fit 4K (3840 × 2160, or 2160 × 3840 for a tall one), its shape
+ * kept; each side even, as 4:2:0 video's are.
+ */
+function wallpaperVideoSize(width, height) {
+  const tall = height > width;
+  const scale = Math.min(1, (tall ? WALLPAPER_VIDEO_SHORT_SIDE : WALLPAPER_VIDEO_LONG_SIDE) / width, (tall ? WALLPAPER_VIDEO_LONG_SIDE : WALLPAPER_VIDEO_SHORT_SIDE) / height);
+  const even = side => Math.max(2, 2 * Math.round(side * scale / 2));
+  return { width: even(width), height: even(height) };
+}
+
+/**
+ * Its bitrate (the encoder's aim, not a limit): 0.15 bits a pixel at 30
+ * frames a second, between 2 and 24 Mbit/s. A minute at 24 is 180 MB.
+ */
+function wallpaperVideoBitrate({ width, height }) {
+  return Math.round(Math.min(24e6, Math.max(2e6, width * height * 30 * 0.15)));
+}
+
+/**
+ * The encoded frames the decoder page gave back ([{ time, key, data }]:
+ * each one's start in microseconds, as VideoEncoder's chunks have it,
+ * whether it's a key frame, its bytes), lasting `duration` microseconds in
+ * all, checked: at least one, at most WALLPAPER_VIDEO_MAX_FRAMES, a key
+ * frame first at 0, each later than the one before (in whole
+ * milliseconds) and before the end, none empty, WALLPAPER_VIDEO_MAX_BYTES
+ * at most together, a minute at most. As webm.cjs webmVideo takes them:
+ * { frames: [{ time (ms), key, data (a Buffer) }], duration (ms) }. Throws
+ * what's wrong.
+ */
+function wallpaperVideoFrames(chunks, duration) {
+  if (!Number.isSafeInteger(duration) || duration <= 0) throw new Error('it has no length');
+  if (duration > WALLPAPER_VIDEO_MAX_MS * 1000) throw new Error('it lasts longer than a minute');
+  if (!Array.isArray(chunks) || !chunks.length) throw new Error('no frames came back');
+  if (chunks.length > WALLPAPER_VIDEO_MAX_FRAMES) throw new Error('too many frames came back');
+  const total = Math.round(duration / 1000);
+  const frames = [];
+  let bytes = 0;
+  for (const chunk of chunks) {
+    const time = Number.isSafeInteger(chunk?.time) && chunk.time >= 0 ? Math.round(chunk.time / 1000) : NaN;
+    if (!(time < total) || (frames.length ? time <= frames.at(-1).time : time !== 0)) throw new Error('its frames came back out of order');
+    if (!ArrayBuffer.isView(chunk.data) || !chunk.data.byteLength) throw new Error('a frame came back empty');
+    if (!frames.length && chunk.key !== true) throw new Error('its first frame isn’t a key frame');
+    bytes += chunk.data.byteLength;
+    if (bytes > WALLPAPER_VIDEO_MAX_BYTES) throw new Error('the video is too large');
+    frames.push({ time, key: chunk.key === true, data: Buffer.from(chunk.data.buffer, chunk.data.byteOffset, chunk.data.byteLength) });
+  }
+  return { frames, duration: total };
+}
+
 /**
  * The decoder's answer, ICON_SIZE² pixels as RGBA (unpremultiplied, as a
  * canvas gives them), as premultiplied BGRA for nativeImage.createFromBitmap;
@@ -690,7 +869,7 @@ function iconBitmap(rgba, size = ICON_SIZE) {
 // cookies, public addresses only) and draws it again as its own JPEG.
 
 const ARTWORK_SIZE = 384;               // pixels a side, as Core draws it again
-const ARTWORK_MAX_BYTES = 1024 * 1024;  // what Core fetches of one
+const ARTWORK_MAX_BYTES = 8 * 1024 * 1024;  // what Core fetches of one (drawn again at ARTWORK_SIZE: a large WebP is fine)
 const MEDIA_ACTIONS = Object.freeze(['toggle', 'next', 'previous', 'seek']);
 
 const mediaText = (value, max) => (typeof value === 'string'
@@ -781,8 +960,10 @@ function webviewAttachment({ fromAtmosPage, params }) {
 
 module.exports = {
   PARTITION, PRIVATE_PARTITION, PARTITIONS, WEB_PREFERENCES, PROMPTED, ZOOM_FACTORS,
-  ICON_PARTITION, ICON_SIZE, ICON_MAX_BYTES, imageDataUrlBytes, iconBitmap, iconFetchAllowed, iconLookup, isLocalAddress,
-  chromeUserAgent, uaBrands, CLIENT_HINTS_FILTER, withClientHints, navigationPolicy, isLoadable, siteOf, requestContext,
+  ICON_PARTITION, ICON_SIZE, ICON_MAX_BYTES, imageDataUrlBytes, iconBitmap, iconFetchAllowed, iconLookup, isLocalAddress, animatedImage,
+  DECODER_SCHEME, DECODER_URL, DECODER_PRIVILEGES,
+  WALLPAPER_VIDEO_MAX_MS, WALLPAPER_VIDEO_MAX_FRAMES, WALLPAPER_VIDEO_MAX_BYTES, WALLPAPER_VIDEO_CODEC, wallpaperVideoSize, wallpaperVideoBitrate, wallpaperVideoFrames,
+  chromeUserAgent, uaBrands, CLIENT_HINTS_FILTER, withClientHints, navigationPolicy, externalUrl, isLoadable, siteOf, requestContext,
   permissionNames, permissionSite, permissionDecision, permissionCheck,
   USER_ACTIVATION_MS, activatesUser, mouseCommand, createActivations, LEAVE_QUIET_MS, LEAVE_ACTED_MS, askBeforeLeaving,
   downloadName, uniqueName, openableDownload, httpsUpgrade, httpsFallbackError, insecureDownload,

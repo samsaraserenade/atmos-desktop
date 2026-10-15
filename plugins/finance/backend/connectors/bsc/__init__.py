@@ -32,7 +32,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
         raise CollectorError("addresses not configured")
     bnb_price = prices.asset_price("BNB", "binancecoin")
     holdings: list[dict[str, Any]] = []
-    errors = 0
+    failed: list[str] = []
     for address in watched:
         try:
             holdings.append(holding(
@@ -40,12 +40,12 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                 meta={"walletAddress": address}, holding_id=f"{address}:native:BNB",
             ))
         except (CollectorError, ValueError, TypeError):
-            errors += 1
+            failed.append("BNB balances")
         try:
             holdings.append(holding(
                 "USDT", evm.erc20_balance(_rpc, USDT_CONTRACT, address, USDT_DECIMALS, "BSC"), 1.0, "cash",
                 meta={"walletAddress": address}, holding_id=f"{address}:token:{USDT_CONTRACT.lower()}",
             ))
         except (CollectorError, ValueError, TypeError):
-            errors += 1
-    return collected(holdings, errors, watched)
+            failed.append("USDT balances")
+    return collected(holdings, failed, watched)

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- A panel's own window (panel-window-host.cjs): Core's title bar and one
+     panel, the Terminal or an extension's. Its import map is index.html's,
+     character for character: the page CSP allows that one script by its
+     hash. -->
+<script type="importmap">
+{
+  "imports": {
+    "atmos-core/": "./js/"
+  }
+}
+</script>
+<script src="./js/boot/error-traps.js"></script>
+<link rel="stylesheet" href="./css/panel.css">
+<link rel="stylesheet" href="./css/context-menu.css">
+<title>Atmos Panel</title>
+</head>
+<body>
+<header class="panel-titlebar">
+  <span class="panel-titlebar-icon" aria-hidden="true"></span>
+  <span class="panel-titlebar-label"></span>
+  <div class="panel-titlebar-buttons">
+    <button type="button" data-action="minimise" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
+    <button type="button" data-action="maximise" aria-label="Maximise" title="Maximise"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
+    <button type="button" data-action="close" aria-label="Close" title="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor" stroke-width="1"/></svg></button>
+  </div>
+</header>
+<main class="panel-body" id="panel-body"></main>
+<script type="module" src="./js/panel/panel-window.js"></script>
+</body>
+</html>

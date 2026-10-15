@@ -1,10 +1,10 @@
 {
   "apiVersion": 4,
   "engines": {
-    "atmos": ">=0.21.0"
+    "atmos": ">=1.0.0"
   },
   "tier": "first-party",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "publisher": "atmos",
   "runtime": "frame",
   "isolation": "origin",

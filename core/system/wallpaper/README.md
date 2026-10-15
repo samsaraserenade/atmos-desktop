@@ -6,7 +6,7 @@ Settings → Appearance, a copied image pasted with `rev/wallpaper paste` and
 temporary visual overrides. With no image (Remove), the theme's workspace
 colour shows instead. The Atmos window is always opaque: the see-through
 window, its See-through mode and opacity, and the click-through that went
-with it were removed in Atmos 0.24 (Wallpaper 1.2.0).
+with it were removed in Atmos 0.24 (Wallpaper 1.2.0; videos since 1.3.0).
 
 Together with the Audio service it makes up Atmos's background layer: the
 two things that run behind every panel for the whole session.
@@ -33,6 +33,20 @@ installed, packaged or switched off.
   (`atmos.wallpaper.restore()`). Anything the user chooses (an image, Use
   default, Remove, a paste) forgets it. `get()`'s `mode` and `opacity` are
   deprecated since SDK 1.7 (always `'wallpaper'` and 100).
+
+A video can be the wallpaper too (MP4 or WebM, at most 4 GB: Settings'
+Choose…, the menu's Set Wallpaper…, `rev/wallpaper next` through a folder).
+It's never copied here: the main process remembers where it is
+(`wallpaper-source.cjs`) and serves it at `atmos-wallpaper://current/<n>`;
+`videoWallpaper` in the saved state says one is the wallpaper. It's drawn as
+a muted, looping `<video>` inside `.wallpaper-image` (the same parallax,
+colour and blur), its thumbnail (`getThumbnail`) a frame of it, and it's
+paused while nobody can see it (the main process says why:
+`wallpaper:visibility`; Atmos's window hidden too). `videoName()` and
+`videoPlaying()` say which and whether. An extension's wallpaper replacing
+a video keeps it as `previous: 'video'`; extensions themselves still set
+images only. Moved or deleted, the video falls back to the image before it,
+or the default.
 
 Its saved state is version 3: version 2 (Atmos 0.23 and older) is migrated
 by dropping `mode` and `opacity`. Removed stays what `wallpaperRemoved`

@@ -22,6 +22,19 @@ const _plugins = new Map();
 let _defaultId  = null; // the panel Atmos opens on: see panel-default.js and ensureDefaultPanelPlugin()
 let _default = null;    // { id, rank }
 let _activeId   = null;
+// In the Atmos session with the shell's windows, the panels with windows of
+// their own: showing one opens (or brings
+// forward) its window; it never mounts here.
+let _windowed = new Set();
+let _openWindow = () => {};
+
+/** The panels that open as windows of their own, and how to open one (app.js). */
+export function setWindowedPanels(ids, open) {
+  _windowed = new Set(Array.isArray(ids) ? ids : []);
+  _openWindow = typeof open === 'function' ? open : () => {};
+}
+/** Whether panel `id` opens as a window of its own. */
+export const isWindowedPanel = id => _windowed.has(id);
 let _activeLifecycle = null;
 let _activeMountContentEl = null;
 const _sectionMounts = new Map();
@@ -126,6 +139,7 @@ export function registerPanelPlugin(id, config) {
  * panel on a plugin whose markup was already torn down above.
  */
 export function activatePanelPlugin(id, sectionId = 'main') {
+  if (_windowed.has(id)) { _openWindow(id); return; }
   if (sectionId !== 'main') {
     assignPanelPlugin(sectionId, id);
     return;
@@ -207,7 +221,9 @@ function _mountPrimary() {
 export function ensureDefaultPanelPlugin() {
   if (_activeId !== null) return;
   if (_defaultId === null) return; // nothing registered yet — caller's problem, not ours
-  activatePanelPlugin(_defaultId);
+  // A panel with a window of its own doesn't open as Atmos starts: the first other one does.
+  const id = _windowed.has(_defaultId) ? [..._plugins.keys()].find(other => !_windowed.has(other)) : _defaultId;
+  if (id) activatePanelPlugin(id);
 }
 
 /**
@@ -240,6 +256,10 @@ function _mountFreeformWindows(host, layout) {
     labelFor: sectionId => {
       const pluginId = sectionId === 'main' ? _activeId : panelState.sections[sectionId];
       return pluginId ? _plugins.get(pluginId)?.label : null;
+    },
+    communityFor: sectionId => {
+      const pluginId = sectionId === 'main' ? _activeId : panelState.sections[sectionId];
+      return pluginId ? _plugins.get(pluginId)?.community === true : false;
     },
     onClose: sectionId => assignPanelPlugin(sectionId, null),
     onMaximize: sectionId => {
@@ -453,7 +473,8 @@ export function assignPanelPlugin(sectionId, pluginId) {
 
 /** For the future switcher UI (icon/label per registered plugin). */
 export function listPanelPlugins() {
-  return [..._plugins.entries()].map(([id, { icon, label, panelAppearance, passThrough, default: isDefault }]) => ({
-    id, icon, label, panelAppearance, passThrough, default: !!isDefault,
+  return [..._plugins.entries()].map(([id, { icon, label, panelAppearance, passThrough, default: isDefault, community }]) => ({
+    // community: a community extension's panel (extension-frame-host.js, from its tier): marked where Core shows its name (Q22).
+    id, icon, label, panelAppearance, passThrough, default: !!isDefault, community: community === true,
   }));
 }

@@ -1,7 +1,7 @@
 // Audio Player in frames and the background layer, end to end: the Wallpaper
 // service carrying over what Background saved, Audio Player carrying over
 // what the in-page version saved, the drawer Atmos moves, playback from the
-// Audio service surviving panel switches, Space, rev/play, rev/next and
+// Audio service surviving panel switches, Space doing nothing, rev/play, rev/next and
 // rev/song in Atmos's command bar (answered by the boot frame), the bar
 // lying on Music's own and rev/ typed in its search handing over, menus with
 // controls and icons, the Queue and Library widgets and the Now Playing
@@ -9,7 +9,7 @@
 // Usage: node scripts/e2e/audio-player.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const { isolatedEnv, forgetFrameState, atmosWindow } = require('./isolate.cjs');
+const { isolatedEnv, forgetFrameState, atmosWindow, editSavedState } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'audio-player'));
@@ -105,19 +105,7 @@ const r = {};
       folders: [{ name: 'Test Album' }],
     });
     await persist.saveAsset('audio-player:waveform-cache', { [trackKeys[2]]: Array.from({ length: 500 }, (_, i) => (i % 50) / 50) });
-    const blob = JSON.parse(localStorage.getItem('samsara_v4') || '{}');
-    blob.extensionState ??= {};
-    blob.extensionState.background = { version: 2, data: { mode: 'wallpaper', opacity: 100, vignette: 40, brightness: 80 } };
-    delete blob.extensionState.wallpaper;
-    blob.extensionState['audio-player'] = { version: 2, data: {
-      vol: 40, shuffleOn: false, repeatMode: 'all', trackIdx: 0, trackKey: null, trackPos: null,
-      seekStyle: 'waveform', waveformFps: 5, audioBarPlacement: 'top', drawerPlacement: 0,
-      albumCoverSize: 120, albumCoverSaturation: 100, albumDim: 50, albumGridSort: 'artist',
-      electronFolders: [{ name: 'Test Album', path: albumDir, root: 'music', rootPath: musicRoot }],
-      seekColor: { mode: 'solid', stops: ['#c084fc', '#818cf8', '#38bdf8'], solid: '#ffffff' },
-    } };
-    localStorage.setItem('samsara_v4', JSON.stringify(blob));
-    Storage.prototype.setItem = () => {}; // nothing else writes before closing
+    // Their settings in Atmos's saved state are planted once Atmos has closed (below).
   }, { albumKey, trackKeys, albumDir, musicRoot, image: png([30, 90, 200]).toString('base64') });
   // This run already started the framed Audio Player, which copied nothing
   // yet and marked the copy done; clear that, as if starting for the first time.
@@ -132,6 +120,19 @@ const r = {};
     request.onerror = () => resolve(false);
   })).catch(() => {});
   await s.app.close();
+  // What the in-page versions left in Atmos's saved state (the main process's file).
+  editSavedState(installRoot, blob => {
+    blob.extensionState ??= {};
+    blob.extensionState.background = { version: 2, data: { mode: 'wallpaper', opacity: 100, vignette: 40, brightness: 80 } };
+    delete blob.extensionState.wallpaper;
+    blob.extensionState['audio-player'] = { version: 2, data: {
+      vol: 40, shuffleOn: false, repeatMode: 'all', trackIdx: 0, trackKey: null, trackPos: null,
+      seekStyle: 'waveform', waveformFps: 5, audioBarPlacement: 'top', drawerPlacement: 0,
+      albumCoverSize: 120, albumCoverSaturation: 100, albumDim: 50, albumGridSort: 'artist',
+      electronFolders: [{ name: 'Test Album', path: albumDir, root: 'music', rootPath: musicRoot }],
+      seekColor: { mode: 'solid', stops: ['#c084fc', '#818cf8', '#38bdf8'], solid: '#ffffff' },
+    } };
+  });
   // Its state file from this setup run goes too (Atmos 0.12 keeps it apart
   // from the page), and so does the readable-folder list its main process
   // may already have created: it takes over a library's folders only when
@@ -255,9 +256,9 @@ const r = {};
   await s.page.waitForTimeout(2500);
   r.advancedTo = (await channelState(s.page)).source;
 
-  // Space in Atmos (focus outside any frame and field): play/pause through
-  // Now Playing's boot frame key, which toggles Music through its controls. (A panel that uses Space itself keeps it while
-  // it has focus.)
+  // Space in Atmos (focus outside any frame and field): nothing. It paused
+  // and played Music through Now Playing until Now Playing 1.3.0; Music
+  // plays on through both presses now.
   await s.page.evaluate(() => { document.activeElement?.blur?.(); document.body.focus(); });
   await s.page.keyboard.press('Space');
   await s.page.waitForTimeout(500);

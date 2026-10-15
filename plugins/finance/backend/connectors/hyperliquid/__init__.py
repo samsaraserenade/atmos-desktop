@@ -1,6 +1,6 @@
 """Hyperliquid accounts, from a public wallet address: spot balances, native
-Earn supply, and open perp positions (Hyperliquid's Info API is read-only
-and needs no key)."""
+Earn supply, and open perp positions, HIP-3 dexes' included (Hyperliquid's
+Info API is read-only and needs no key)."""
 
 from __future__ import annotations
 
@@ -105,16 +105,54 @@ def _spot_price(symbol: str, all_mids: dict[str, Any], spot_meta: dict[str, Any]
     return 0.0
 
 
-FUNDING_WINDOW_MS = 24 * 60 * 60 * 1000
+# HIP-3: besides the first perp dex (""), builders deploy their own (xyz,
+# flx, ...), whose markets are named "<dex>:<coin>" (xyz:NATGAS) and whose
+# positions clearinghouseState only returns when asked for that dex by name.
+# The list changes about as rarely as spotMeta: read once, again every
+# SPOT_META_REFRESH_S. Each dex's collateral token (a spot token index) is
+# read once.
+_PERP_DEXS_CACHE: list[str] | None = None
+_PERP_DEXS_READ_AT = 0.0
+_DEX_COLLATERAL: dict[str, int] = {}
 
 
-def _funding_rates() -> dict[str, float]:
-    """Current per-coin funding rate, keyed by coin name. metaAndAssetCtxs
+def _perp_dexs() -> list[str] | None:
+    """Every perp dex's name, the first one as "". None when it couldn't be
+    read and never was."""
+    global _PERP_DEXS_CACHE, _PERP_DEXS_READ_AT
+    if _PERP_DEXS_CACHE is None or time.monotonic() - _PERP_DEXS_READ_AT >= SPOT_META_REFRESH_S:
+        try:
+            listed = _info({"type": "perpDexs"})
+        except CollectorError:
+            return _PERP_DEXS_CACHE
+        if isinstance(listed, list):
+            _PERP_DEXS_CACHE = [""] + [str(dex["name"]) for dex in listed if isinstance(dex, dict) and dex.get("name")]
+            _PERP_DEXS_READ_AT = time.monotonic()
+    return _PERP_DEXS_CACHE or [""]
+
+
+def _dex_collateral(dex: str) -> int:
+    """The spot token index a dex margins in: USDC (0) for the first one,
+    the deployer's choice (USDC, USDE, USDH, ...) for a HIP-3 one."""
+    if not dex:
+        return 0
+    if dex not in _DEX_COLLATERAL:
+        meta = _info({"type": "meta", "dex": dex})
+        _DEX_COLLATERAL[dex] = int((meta or {}).get("collateralToken") or 0)
+    return _DEX_COLLATERAL[dex]
+
+
+def _dex_body(body: dict[str, Any], dex: str) -> dict[str, Any]:
+    return {**body, "dex": dex} if dex else body
+
+
+def _funding_rates(dex: str = "") -> dict[str, float]:
+    """Current per-coin funding rate on one dex, keyed by coin name. metaAndAssetCtxs
     returns [meta, assetCtxs] as two parallel arrays -- assetCtxs[i]
     corresponds to meta['universe'][i], not to any id in assetCtxs itself,
     so the two have to be zipped together positionally."""
     try:
-        meta, contexts = _info({"type": "metaAndAssetCtxs"})
+        meta, contexts = _info(_dex_body({"type": "metaAndAssetCtxs"}, dex))
     except (CollectorError, ValueError, TypeError):
         return {}
     universe = meta.get("universe") or []
@@ -130,61 +168,82 @@ def _funding_rates() -> dict[str, float]:
     return rates
 
 
-def _funding_24h(address: str) -> dict[str, float]:
-    """Net funding paid (negative) or received (positive) per coin over the
-    last 24h, summed from individual funding events. Best-effort: an empty
-    dict just means the Futures panel won't show a funding-24h figure this
-    poll, not that the position data itself is wrong."""
-    now_ms = int(time.time() * 1000)
-    try:
-        events = _info({
-            "type": "userFunding",
-            "user": address,
-            "startTime": now_ms - FUNDING_WINDOW_MS,
-            "endTime": now_ms,
-        })
-    except (CollectorError, ValueError, TypeError):
-        return {}
-    totals: dict[str, float] = {}
-    for event in events or []:
-        delta = event.get("delta") or {}
-        coin = delta.get("coin")
-        try:
-            amount = float(delta.get("usdc") or 0)
-        except (TypeError, ValueError):
-            continue
-        if coin:
-            totals[coin] = totals.get(coin, 0.0) + amount
-    return totals
+# Fills read so far, per address, of the coins it has a position in: tid ->
+# fill. userFills answers with the newest USER_FILLS_LIMIT only, so a busy
+# account's position can have opened before them; the fills an earlier poll
+# read still count, and once per process the older ones are read by time
+# (Hyperliquid keeps the newest 10000).
+_FILLS: dict[str, dict[Any, dict[str, Any]]] = {}
+_FILLS_BACKFILLED: set[str] = set()
+USER_FILLS_LIMIT = 2000
+FILLS_BACKFILL_PAGES = 5
 
 
-def _fees_24h(address: str) -> dict[str, float]:
-    """Trading fees paid per coin over the last 24h, summed from recent
-    fills. userFills only ever returns a bounded recent-history window (not
-    the full account history), which is exactly the "last little while"
-    figure this is after -- so no explicit time range is requested, just
-    filtered down to the last 24h client-side."""
-    now_ms = int(time.time() * 1000)
+def _fee_since_open(fills: list[dict[str, Any]], size: float) -> tuple[float, bool]:
+    """Fees of one coin's fills (newest first) back to the fill that opened
+    the position now held, and whether that fill was among them: one that
+    started flat, or on the other side (a flip)."""
+    total = 0.0
+    for fill in fills:
+        try:
+            total += float(fill.get("fee") or 0)
+            start = float(fill.get("startPosition") or 0)
+        except (TypeError, ValueError):
+            continue
+        if abs(start) < 1e-9 or (start > 0) != (size > 0):
+            return total, True
+    return total, False
+
+
+def _fees_since_open(address: str, sizes: dict[str, float]) -> dict[str, float]:
+    """Trading fees paid (builder fees included) on each open position since
+    it was opened, keyed by coin. Best-effort: a coin with no fill read has
+    no figure, and one whose opening fill is older than Hyperliquid keeps is
+    the fees of the fills it still has."""
+    known = _FILLS.setdefault(address, {})
+
+    def merge(fills: Any) -> None:
+        for fill in fills if isinstance(fills, list) else []:
+            if isinstance(fill, dict) and fill.get("coin") in sizes:
+                known[fill.get("tid") or (fill.get("hash"), fill.get("time"), fill.get("oid"))] = fill
+
+    def totals() -> tuple[dict[str, float], bool]:
+        by_coin: dict[str, list[dict[str, Any]]] = {}
+        for fill in known.values():
+            by_coin.setdefault(fill["coin"], []).append(fill)
+        result: dict[str, float] = {}
+        missing = False
+        for coin, fills in by_coin.items():
+            fills.sort(key=lambda fill: int(fill.get("time") or 0), reverse=True)
+            result[coin], found = _fee_since_open(fills, sizes[coin])
+            missing = missing or not found
+        return result, missing or not set(sizes) <= set(result)
+
     try:
-        fills = _info({"type": "userFills", "user": address})
+        recent = _info({"type": "userFills", "user": address})
     except (CollectorError, ValueError, TypeError):
-        return {}
-    totals: dict[str, float] = {}
-    for fill in fills or []:
-        try:
-            fill_time = int(fill.get("time") or 0)
-        except (TypeError, ValueError):
-            continue
-        if fill_time < now_ms - FUNDING_WINDOW_MS:
-            continue
-        coin = fill.get("coin")
-        try:
-            fee = float(fill.get("fee") or 0)
-        except (TypeError, ValueError):
-            continue
-        if coin:
-            totals[coin] = totals.get(coin, 0.0) + fee
-    return totals
+        recent = None
+    # Only the coins still open: a closed position's fills don't count again.
+    for tid in [tid for tid, fill in known.items() if fill.get("coin") not in sizes]:
+        del known[tid]
+    merge(recent)
+    result, missing = totals()
+    if missing and isinstance(recent, list) and len(recent) >= USER_FILLS_LIMIT and address not in _FILLS_BACKFILLED:
+        _FILLS_BACKFILLED.add(address)
+        start = 0
+        for _ in range(FILLS_BACKFILL_PAGES):
+            try:
+                page = _info({"type": "userFillsByTime", "user": address, "startTime": start})
+            except (CollectorError, ValueError, TypeError):
+                break
+            if not isinstance(page, list) or not page:
+                break
+            merge(page)
+            start = max(int(fill.get("time") or 0) for fill in page) + 1
+            if len(page) < USER_FILLS_LIMIT:
+                break
+        result, _ = totals()
+    return result
 
 
 def collect(config: dict[str, Any]) -> dict[str, Any]:
@@ -226,12 +285,17 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
         raise CollectorError("addresses not configured")
     wallet_address = watched[0] if len(watched) == 1 else None
 
-    errors = 0
+    failed: list[str] = []
     try:
         all_mids = _info({"type": "allMids"})
     except CollectorError:
         all_mids = None
-    funding_rates = _funding_rates()
+    perp_dexs = _perp_dexs()
+    if perp_dexs is None:
+        # Without the dex list only the first dex's positions are read.
+        failed.append("perp dex list")
+        perp_dexs = [""]
+    funding_rates: dict[str, dict[str, float]] = {}
 
     quantities: dict[str, float] = {}
     prices: dict[str, float] = {}
@@ -263,7 +327,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                 if wallet_address:
                     metas[symbol]["walletAddress"] = wallet_address
         except (CollectorError, ValueError, TypeError):
-            errors += 1
+            failed.append("spot balances")
 
         try:
             # Hyperliquid's Earn page is backed by the native borrow/lend
@@ -286,10 +350,21 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                 totals[0] += current
                 totals[1] += basis
         except (CollectorError, ValueError, TypeError, AttributeError):
-            errors += 1
+            failed.append("Earn")
+
+        # Every perp dex's positions, the first one's and HIP-3's (see
+        # _perp_dexs), with each dex's collateral token.
+        perps: list[tuple[str, dict[str, Any]]] = []
+        for dex in perp_dexs:
+            try:
+                perp = _info(_dex_body({"type": "clearinghouseState", "user": address}, dex))
+                if any(abs(float((ap.get("position") or {}).get("szi") or 0)) >= 1e-9
+                       for ap in (perp.get("assetPositions") or [])):
+                    perps.append((dex, perp))
+            except (CollectorError, ValueError, TypeError, AttributeError):
+                failed.append("perp positions")
 
         try:
-            perp = _info({"type": "clearinghouseState", "user": address})
             # Confirmed directly against a live account (both the
             # Hyperliquid UI's own "Total Equity" and the raw API): this
             # wallet's spot USDC balance (added in the spotClearinghouseState
@@ -298,7 +373,9 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
             # against open positions in real time, so it already carries
             # every open position's locked margin *and* floating
             # unrealized PnL. It's already the account's full net worth on
-            # its own.
+            # its own. The same holds for a HIP-3 dex's positions, in that
+            # dex's collateral token (USDC for xyz): its spot balance's
+            # `hold` is the dex's account value.
             #
             # Two earlier attempts at this got that backwards: first adding
             # `withdrawable`, then netting against clearinghouseState's own
@@ -308,75 +385,90 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
             # equity once, and then each position gets reported *again* as
             # its own holding a few lines down (for the Futures cards).
             # That's the double-count. The fix has nothing to do with any
-            # field on this `perp` object -- it's applied to the spot USDC
+            # field on this `perp` object -- it's applied to the collateral
             # total after the position loop below, by subtracting the
             # positions' own combined equity back out of it.
+            sizes = {
+                str(position.get("coin") or ""): float(position.get("szi") or 0)
+                for _, perp in perps
+                for position in (ap.get("position") or {} for ap in perp.get("assetPositions") or [])
+                if abs(float(position.get("szi") or 0)) >= 1e-9
+            }
+            # Fee history is its own API call -- skipped entirely when
+            # nothing is open.
+            fees = _fees_since_open(address, sizes) if sizes else {}
 
-            open_coins = [
-                str((ap.get("position") or {}).get("coin") or "")
-                for ap in (perp.get("assetPositions") or [])
-                if abs(float((ap.get("position") or {}).get("szi") or 0)) >= 1e-9
-            ]
-            # Funding/fee history is its own pair of API calls -- skip them
-            # entirely when nothing is open, rather than spending two requests
-            # on a wallet that's currently flat on perps.
-            funding_24h = _funding_24h(address) if open_coins else {}
-            fees_24h = _fees_24h(address) if open_coins else {}
+            # Collateral symbol -> the equity its positions hold in it.
+            positions_equity: dict[str, float] = {}
+            for dex, perp in perps:
+                collateral_index = _dex_collateral(dex)
+                collateral = _token_names(_spot_meta() or {}).get(collateral_index) or ("USDC" if collateral_index == 0 else None)
+                if collateral is None:
+                    # Unnamed, its equity can't be netted out: counted twice.
+                    raise CollectorError(f"collateral token {collateral_index} of perp dex {dex} unknown")
+                if dex not in funding_rates:
+                    funding_rates[dex] = _funding_rates(dex)
+                for entry in perp.get("assetPositions") or []:
+                    position = entry.get("position") or {}
+                    size = float(position.get("szi") or 0)
+                    if abs(size) < 1e-9:
+                        continue
+                    coin = str(position.get("coin") or "?")
+                    entry_px = float(position.get("entryPx") or 0)
+                    position_value = float(position.get("positionValue") or 0)
+                    margin_used = float(position.get("marginUsed") or 0)
+                    unrealized = float(position.get("unrealizedPnl") or 0)
+                    liquidation_px = position.get("liquidationPx")
+                    leverage = (position.get("leverage") or {}).get("value")
+                    # Positive is funding paid, as Hyperliquid's own sums go.
+                    funding_paid = (position.get("cumFunding") or {}).get("sinceOpen")
+                    quantity = abs(size)
+                    mark_px = position_value / quantity if quantity > 0 else None
+                    equity = max(0.0, margin_used + unrealized)
+                    positions_equity[collateral] = positions_equity.get(collateral, 0.0) + equity
 
-            positions_equity = 0.0
-            for entry in perp.get("assetPositions") or []:
-                position = entry.get("position") or {}
-                size = float(position.get("szi") or 0)
-                if abs(size) < 1e-9:
-                    continue
-                coin = str(position.get("coin") or "?")
-                entry_px = float(position.get("entryPx") or 0)
-                position_value = float(position.get("positionValue") or 0)
-                margin_used = float(position.get("marginUsed") or 0)
-                unrealized = float(position.get("unrealizedPnl") or 0)
-                liquidation_px = position.get("liquidationPx")
-                leverage = (position.get("leverage") or {}).get("value")
-                quantity = abs(size)
-                mark_px = position_value / quantity if quantity > 0 else None
-                equity = max(0.0, margin_used + unrealized)
-                positions_equity += equity
-
-                symbol = f"{coin} Perp"
-                quantities[symbol] = quantities.get(symbol, 0.0) + quantity
-                prices[symbol] = equity / quantity if quantity > 0 else 0.0
-                kinds[symbol] = "invested"
-                metas[symbol] = {
-                    "instrument": "perp", "group": "perp",
-                    **({"walletAddress": wallet_address} if wallet_address else {}),
-                    "side": "long" if size >= 0 else "short",
-                    "leverage": leverage,
-                    "entryPrice": entry_px or None,
-                    "markPrice": mark_px,
-                    "liquidationPrice": float(liquidation_px) if liquidation_px not in (None, "") else None,
-                    # Notional exposure (size x mark price) -- what the
-                    # position is actually worth/moving on, as opposed to
-                    # marginUsed (what's locked up as collateral for it) or
-                    # the holding's own "value" (marginUsed + unrealizedPnl,
-                    # the equity you'd walk away with -- see the file-level
-                    # docstring for why that one specifically has to stay
-                    # equity-based). The Futures panel shows this instead of
-                    # marginUsed since it's the number that actually answers
-                    # "how much BTC exposure am I carrying".
-                    "positionValue": position_value or None,
-                    "marginUsed": margin_used,
-                    "unrealizedPnl": unrealized,
-                    "fundingRate": funding_rates.get(coin),
-                    "funding24h": funding_24h.get(coin),
-                    "fees24h": fees_24h.get(coin),
-                }
+                    symbol = f"{coin} Perp"
+                    quantities[symbol] = quantities.get(symbol, 0.0) + quantity
+                    prices[symbol] = equity / quantity if quantity > 0 else 0.0
+                    kinds[symbol] = "invested"
+                    metas[symbol] = {
+                        "instrument": "perp", "group": "perp",
+                        **({"walletAddress": wallet_address} if wallet_address else {}),
+                        **({"dex": dex} if dex else {}),
+                        "side": "long" if size >= 0 else "short",
+                        "leverage": leverage,
+                        "entryPrice": entry_px or None,
+                        "markPrice": mark_px,
+                        "liquidationPrice": float(liquidation_px) if liquidation_px not in (None, "") else None,
+                        # Notional exposure (size x mark price) -- what the
+                        # position is actually worth/moving on, as opposed to
+                        # marginUsed (what's locked up as collateral for it) or
+                        # the holding's own "value" (marginUsed + unrealizedPnl,
+                        # the equity you'd walk away with -- see the file-level
+                        # docstring for why that one specifically has to stay
+                        # equity-based). The Futures panel shows this instead of
+                        # marginUsed since it's the number that actually answers
+                        # "how much BTC exposure am I carrying".
+                        "positionValue": position_value or None,
+                        "marginUsed": margin_used,
+                        "unrealizedPnl": unrealized,
+                        "fundingRate": funding_rates[dex].get(coin),
+                        # Since the position was opened: funding received
+                        # (positive) or paid, and trading fees paid.
+                        "fundingTotal": -float(funding_paid) if funding_paid not in (None, "") else None,
+                        "feesTotal": fees.get(coin),
+                    }
 
             # Positions' combined equity is already carried inside the spot
-            # USDC balance (see comment above) -- net it back out so it
+            # collateral balance (see comment above) -- net it back out so it
             # isn't also counted via each position's own holding below.
-            if positions_equity > 0:
-                quantities["USDC"] = max(0.0, quantities.get("USDC", 0.0) - positions_equity)
-                prices.setdefault("USDC", 1.0)
-                kinds["USDC"] = "cash"
+            for collateral, equity in positions_equity.items():
+                if equity <= 0 or (collateral not in quantities and collateral != "USDC"):
+                    continue
+                quantities[collateral] = max(0.0, quantities.get(collateral, 0.0) - equity)
+                if collateral == "USDC":
+                    prices.setdefault("USDC", 1.0)
+                    kinds["USDC"] = "cash"
                 # Marked so the frontend can route this out of the shared
                 # cross-source "USDC" row in Spot (see totals.js's
                 # getPortfolioComposition) -- this figure is specifically
@@ -388,9 +480,9 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                 # and still shown, just via the Futures accordion's own
                 # header total instead (see totals.js's
                 # getFuturesSourceTotal). Idle collateral keeps this label too.
-                metas["USDC"] = {"instrument": "perp-cash", "group": "perp", **({"walletAddress": wallet_address} if wallet_address else {})}
-        except (CollectorError, ValueError, TypeError):
-            errors += 1
+                metas[collateral] = {"instrument": "perp-cash", "group": "perp", **({"walletAddress": wallet_address} if wallet_address else {})}
+        except (CollectorError, ValueError, TypeError, AttributeError):
+            failed.append("perp account")
 
     # Spot and Earn prices. Only those need Hyperliquid's price and token
     # lists: without them a held token reads as $0, so an outage counts as an
@@ -423,7 +515,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
             earn_market_prices[earn_symbol] = _spot_price(symbol, mids, spot_meta)
             unresolved = unresolved or earn_market_prices[earn_symbol] <= 0
         if unresolved and lists_down:
-            errors += 1
+            failed.append("prices")
 
     # Unified-account collateral remains Perp even when every position is closed.
     if "USDC" in quantities:
@@ -444,4 +536,4 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
             "cash" if token_symbol.upper() in STABLE_SYMBOLS else "invested",
             meta={"instrument": "perp-cash", "account": "earn", "group": "earn", **({"walletAddress": wallet_address} if wallet_address else {})},
         ))
-    return collected(holdings, errors)
+    return collected(holdings, failed)

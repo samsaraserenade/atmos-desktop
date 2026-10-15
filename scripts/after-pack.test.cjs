@@ -74,3 +74,37 @@ test('Core\'s list of built-in extensions names Atmos Browser, which release.jso
   for (const id of builtIn.plugins) assert.ok(release.plugins.includes(id), `${id} is built in, so it must be released`);
   for (const id of builtIn.services) assert.ok(release.services.includes(id), `${id} is built in, so it must be released`);
 });
+
+// electron-builder's own code, given package.json's settings: what it would
+// write into the AppImage.
+test('the AppImage\'s own .desktop starts Atmos with Chromium\'s sandbox on', () => {
+  const pkg = require('../package.json');
+  const AppImageTarget = require('app-builder-lib/out/targets/appimage/AppImageTarget').default;
+  const execOf = linux => new AppImageTarget(null, {
+    platformSpecificBuildOptions: linux, config: pkg.build, appInfo: { buildVersion: pkg.version },
+  }, { computeDesktopEntry: (options, exec) => exec }, os.tmpdir()).desktopEntry.value;
+  assert.equal(execOf(pkg.build.linux), 'AppRun %U');
+  // Without "executableArgs" it adds --no-sandbox (no appimage toolset set).
+  const { executableArgs, ...unset } = pkg.build.linux;
+  assert.deepEqual(executableArgs, []);
+  assert.equal(execOf(unset), 'AppRun --no-sandbox %U');
+});
+
+test('the packed Electron\'s fuses: cookies encrypted; Node\'s ways in, and file:\'s extra privileges, off', async () => {
+  const pkg = require('../package.json');
+  const { PlatformPackager } = require('app-builder-lib/out/platformPackager');
+  const { FuseV1Options } = require('@electron/fuses');
+  // What electron-builder flips after afterPack, read as it reads package.json
+  // (a misspelt key would be left out). Nothing in Atmos runs Electron as
+  // Node, takes NODE_OPTIONS or --inspect, or loads a file:// page. The asar
+  // fuses stay unset: asar is off here.
+  const config = await PlatformPackager.prototype.generateFuseConfig.call(null, pkg.build.electronFuses);
+  const flipped = Object.fromEntries(Object.keys(config).filter(key => /^\d+$/.test(key)).map(key => [FuseV1Options[key], config[key]]));
+  assert.deepEqual(flipped, {
+    RunAsNode: false,
+    EnableCookieEncryption: true,
+    EnableNodeOptionsEnvironmentVariable: false,
+    EnableNodeCliInspectArguments: false,
+    GrantFileProtocolExtraPrivileges: false,
+  });
+});

@@ -1,22 +1,19 @@
 import { save, onStateLoaded } from '../persist.js';
 import { sidebarState } from './sidebar-state.js';
 import { appearanceState, setSidebarPosition } from './appearance.js';
-import { openMenu } from './context-menu.js';
+import { openMenuAt, closeMenuIn } from './context-menu.js';
 import { onShortcut } from './shortcuts.js';
-import { getActivePanelPluginId, listPanelPlugins } from './panel-registry.js';
+import { getActivePanelPluginId, listPanelPlugins, isWindowedPanel } from './panel-registry.js';
 import { getRegisteredSections, setSectionEnabled } from './sidebar-registry.js';
+import { sidebarDocument, onSidebarDocument } from './sidebar-document.js';
 
 const LEGACY_ORDER_KEY = 'atmos_section_order';
-const MIDDLE_CLICK_MAX_MS = 250;
-const MIDDLE_CLICK_MOVE_PX = 5;
 // Rows in Atmos's widgets are 28px high. Core uses that rhythm for resize
 // increments and as the smallest compressed section, but leaves untouched
 // sections at their natural content height.
 const DEFAULT_SECTION_RESIZE_STEP = 28;
 const wiredSections = new WeakSet();
 
-let dragging = null;
-let middleClick = null;
 
 function toggleSettings() {
   import('./settings-menu.js')
@@ -32,9 +29,10 @@ function openSettings() {
 
 let footerVersion = null;  // this Atmos's version, once known
 let footerUpdate = null;   // what the footer says about a newer one, if any
+let extensionAttention = []; // what the Extensions button says needs you (describeExtensionAttention)
 
 function renderFooterVersion() {
-  const element = document.getElementById('sidebar-footer-version');
+  const element = sidebarDocument().getElementById('sidebar-footer-version');
   if (!element) return;
   const text = footerVersion ? `Version ${footerVersion}` : 'Version —';
   element.textContent = footerUpdate ? `${text} · ${footerUpdate.short}` : text;
@@ -47,6 +45,18 @@ function renderFooterVersion() {
     element.removeAttribute('role');
     element.removeAttribute('tabindex');
   }
+  // The session's taskbar shows ATMOS alone (no version) and no Extensions
+  // button: a newer Atmos is a dot on its Settings button instead, and what
+  // the Extensions button would say (an approval, an update, a failure) a
+  // dot in the negative colour, both said on hover.
+  const settingsButton = sidebarDocument().getElementById('sidebar-footer-settings');
+  if (settingsButton?.closest('.is-taskbar')) {
+    settingsButton.classList.toggle('has-update', !!footerUpdate && !extensionAttention.length);
+    settingsButton.classList.toggle('has-attention', extensionAttention.length > 0);
+    const said = [footerUpdate?.long, extensionAttention.length ? `Extensions: ${extensionAttention.join(', ')}` : null].filter(Boolean);
+    settingsButton.title = said.length ? `Open Settings · ${said.join(' · ')}` : 'Open Settings';
+    settingsButton.setAttribute('aria-label', settingsButton.title);
+  }
 }
 
 function loadSidebarFooterVersion() {
@@ -54,7 +64,7 @@ function loadSidebarFooterVersion() {
     .then(appVersion => { footerVersion = appVersion || null; })
     .catch(() => { footerVersion = null; })
     .finally(renderFooterVersion);
-  const element = document.getElementById('sidebar-footer-version');
+  const element = sidebarDocument().getElementById('sidebar-footer-version');
   const open = () => {
     if (!footerUpdate) return;
     import('./settings-menu.js')
@@ -77,10 +87,10 @@ function describeAtmosUpdate(summary) {
   return { short: `${version} available`, long: `Atmos ${version} is available` };
 }
 
-function panel() { return document.getElementById('settings-panel-main'); }
-function scrollRegion() { return document.getElementById('sidebar-scroll-region'); }
-function bottomDock() { return document.getElementById('sidebar-bottom-dock'); }
-function topDock() { return document.getElementById('sidebar-top-dock'); }
+function panel() { return sidebarDocument().getElementById('settings-panel-main'); }
+function scrollRegion() { return sidebarDocument().getElementById('sidebar-scroll-region'); }
+function bottomDock() { return sidebarDocument().getElementById('sidebar-bottom-dock'); }
+function topDock() { return sidebarDocument().getElementById('sidebar-top-dock'); }
 function sections() { return [...(panel()?.querySelectorAll('.fin-section') || [])]; }
 
 /**
@@ -133,9 +143,28 @@ function sectionPanelScope(section) {
   return Array.isArray(saved) ? saved : defaultPanelScope(section);
 }
 
+// With the shell's windows, a panel with a window of its own (Matrix Chat's
+// Chat, step 6b) is never this window's active panel: a widget beside it
+// shows while its window was the last app in front instead. Atmos's own
+// windows coming forward (this one, to use the widget) don't change that;
+// another app's, or that window gone, does.
+let _panelWindowInFront = null;
+window.atmosCore?.windows?.onChange?.(list => {
+  if (!Array.isArray(list)) return;
+  const front = list.find(item => item?.active);
+  let next = _panelWindowInFront;
+  if (front?.kind === 'panel' && typeof front.panel === 'string') next = front.panel;
+  else if (front?.kind === 'native') next = null;
+  if (next && !list.some(item => item?.kind === 'panel' && item.panel === next)) next = null;
+  if (next === _panelWindowInFront) return;
+  _panelWindowInFront = next;
+  applySidebarPanelScopes();
+});
+
 /** Re-evaluate every mounted accordion when the active workspace panel changes. */
 export function applySidebarPanelScopes() {
   const activePanelId = getActivePanelPluginId();
+  const inFront = _panelWindowInFront && isWindowedPanel(_panelWindowInFront) ? _panelWindowInFront : null;
   const registeredPanelIds = new Set(listPanelPlugins().map(plugin => plugin.id));
   for (const section of sections()) {
     const scope = sectionPanelScope(section);
@@ -143,7 +172,7 @@ export function applySidebarPanelScopes() {
     // accordion with no route back to its context menu. Treat it as Global
     // until that panel is registered again, while preserving the preference.
     const availableScopes = scope.filter(id => registeredPanelIds.has(id));
-    section.hidden = availableScopes.length > 0 && !availableScopes.includes(activePanelId);
+    section.hidden = availableScopes.length > 0 && !availableScopes.includes(activePanelId) && !(inFront && availableScopes.includes(inFront));
   }
 }
 
@@ -216,7 +245,7 @@ function attachSectionResizeHandle(section) {
     return;
   }
   if (!resizeHandle) {
-    resizeHandle = document.createElement('div');
+    resizeHandle = section.ownerDocument.createElement('div');
     resizeHandle.className = 'fin-section-resize-handle';
     resizeHandle.setAttribute('role', 'separator');
     resizeHandle.setAttribute('aria-orientation', 'horizontal');
@@ -235,7 +264,7 @@ function attachSectionResizeHandle(section) {
     resize = { pointerId: event.pointerId, startY: event.clientY, startHeight, previewHeight: startHeight };
     resizeHandle.setPointerCapture(event.pointerId);
     section.classList.add('resizing');
-    document.body.classList.add('sidebar-section-resizing');
+    sidebarDocument().body.classList.add('sidebar-section-resizing');
   });
   resizeHandle.addEventListener('pointermove', event => {
     if (!resize || event.pointerId !== resize.pointerId) return;
@@ -247,7 +276,7 @@ function attachSectionResizeHandle(section) {
     const height = resize.previewHeight;
     resize = null;
     section.classList.remove('resizing');
-    document.body.classList.remove('sidebar-section-resizing');
+    sidebarDocument().body.classList.remove('sidebar-section-resizing');
     setSectionHeight(section, height);
   };
   resizeHandle.addEventListener('pointerup', finishResize);
@@ -255,7 +284,7 @@ function attachSectionResizeHandle(section) {
     if (!resize || event.pointerId !== resize.pointerId) return;
     resize = null;
     section.classList.remove('resizing');
-    document.body.classList.remove('sidebar-section-resizing');
+    sidebarDocument().body.classList.remove('sidebar-section-resizing');
     applySectionHeight(section);
   });
   resizeHandle.addEventListener('dblclick', event => {
@@ -361,6 +390,7 @@ export function attachSidebarSection(section, { contextMenuItems } = {}) {
   handle?.addEventListener('click', event => {
     if (event.target.closest('.sd-action, .lib-header-actions, .fin-section-header-extra, input, button')) return;
     event.stopPropagation();
+    if (section.dataset.justDragged) { delete section.dataset.justDragged; return; }
     section.classList.toggle('open');
     saveOpenSections();
   });
@@ -388,7 +418,7 @@ export function attachSidebarSection(section, { contextMenuItems } = {}) {
       } catch (error) {
         console.error('[sidebar] context menu settings failed for', section.id, error);
       }
-      openMenu(event.clientX, event.clientY, [
+      openMenuAt(event, [
         { type: 'meta', label },
         { type: 'separator' },
         { type: 'meta', label: 'Show in' },
@@ -419,47 +449,73 @@ export function attachSidebarSection(section, { contextMenuItems } = {}) {
     showMenu();
   });
   applySidebarPanelScopes();
-  section.addEventListener('mousedown', event => {
-    section.draggable = !!(handle && handle.contains(event.target));
-  });
-  section.addEventListener('mouseup', () => { section.draggable = false; });
-  section.addEventListener('dragstart', event => {
-    dragging = section;
-    event.dataTransfer.effectAllowed = 'move';
-    requestAnimationFrame(() => { section.style.opacity = '0.35'; });
-  });
-  section.addEventListener('dragend', () => {
-    section.style.opacity = '';
-    sections().forEach(item => item.classList.remove('drag-over'));
-    dragging = null;
-    saveOrder();
-    applyDockedSections();
-  });
-  section.addEventListener('dragover', event => {
-    if (!dragging || dragging === section || dragging.parentElement !== section.parentElement) return;
-    event.preventDefault();
-    const bounds = section.getBoundingClientRect();
-    sections().forEach(item => item.classList.remove('drag-over'));
-    section.classList.add('drag-over');
-    if (event.clientY > bounds.top + bounds.height / 2) place(section.parentElement, dragging, section.nextElementSibling);
-    else place(section.parentElement, dragging, section);
-  });
-  section.addEventListener('dragleave', () => section.classList.remove('drag-over'));
-  section.addEventListener('drop', event => {
-    event.preventDefault();
-    section.classList.remove('drag-over');
+  handle?.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.target.closest('.sd-action, .lib-header-actions, .fin-section-header-extra, input, button')) return;
+    dragSection(section, handle, event);
   });
 }
 
+/**
+ * Moving a widget by its header, with pointer events: the browser's own
+ * drag and drop goes through the compositor on Wayland, and over a widget's
+ * body its events went into that widget's frame, not here, so a widget only
+ * moved over another's header. The pointer is captured, and frames take no
+ * pointer while it moves. It moves among the widgets of its own place
+ * (the list, or a dock); a click without moving still opens and closes it.
+ */
+function dragSection(section, handle, down) {
+  const startY = down.clientY;
+  let moved = false;
+  try { handle.setPointerCapture(down.pointerId); } catch { /* the pointer's gone */ }
+  const move = event => {
+    if (!moved) {
+      if (Math.abs(event.clientY - startY) < 5) return;
+      moved = true;
+      section.style.opacity = '0.35';
+      sidebarDocument().documentElement.classList.add('sidebar-dragging');
+    }
+    const parent = section.parentElement;
+    const over = [...parent.children].find(item => item !== section && item.matches('.fin-section') && (() => {
+      const box = item.getBoundingClientRect();
+      return event.clientY >= box.top && event.clientY < box.bottom;
+    })());
+    sections().forEach(item => item.classList.toggle('drag-over', item === over));
+    if (!over) return;
+    const box = over.getBoundingClientRect();
+    if (event.clientY > box.top + box.height / 2) place(parent, section, over.nextElementSibling);
+    else place(parent, section, over);
+  };
+  const end = () => {
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointercancel', end);
+    handle.removeEventListener('lostpointercapture', end);
+    if (!moved) return;
+    moved = false;
+    section.dataset.justDragged = '1'; // the click this pointerup makes
+    setTimeout(() => { delete section.dataset.justDragged; }, 0);
+    section.style.opacity = '';
+    sidebarDocument().documentElement.classList.remove('sidebar-dragging');
+    sections().forEach(item => item.classList.remove('drag-over'));
+    saveOrder();
+    applyDockedSections();
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+  handle.addEventListener('lostpointercapture', end);
+}
+
 export function openSidebar() {
-  document.getElementById('settings-drawer')?.classList.add('open');
+  sidebarDocument().getElementById('settings-drawer')?.classList.add('open');
   document.body.classList.add('drawer-open');
   sidebarState.open = true;
   save();
 }
 
 export function closeSidebar() {
-  document.getElementById('settings-drawer')?.classList.remove('open');
+  closeMenuIn(sidebarDocument()); // not left open for the next time it's shown
+  sidebarDocument().getElementById('settings-drawer')?.classList.remove('open');
   document.body.classList.remove('drawer-open');
   sidebarState.open = false;
   save();
@@ -495,8 +551,15 @@ export function flipSidebarSide() {
 // An older event name for the same (e2e scripts).
 window.addEventListener('atmos:toggle-sidebar', () => toggleSidebar());
 
-document.getElementById('sidebar-footer-settings')?.addEventListener('click', event => {
+sidebarDocument().getElementById('sidebar-footer-settings')?.addEventListener('click', event => {
   event.stopPropagation();
+  // The taskbar's Settings with an extension waiting: on the extension manager.
+  if (extensionAttention.length && event.currentTarget.closest('.is-taskbar')) {
+    import('./settings-menu.js')
+      .then(module => module.openExtensionManager())
+      .catch(error => console.warn('[settings] settings menu failed to load:', error.message));
+    return;
+  }
   openSettings();
 });
 
@@ -504,7 +567,7 @@ document.getElementById('sidebar-footer-settings')?.addEventListener('click', ev
 // the negative colour when a community extension waits for approval, an
 // update is available, a change waits for a restart, or an extension failed
 // to load. The tooltip says which.
-const extensionsButton = document.getElementById('sidebar-footer-extensions');
+const extensionsButton = sidebarDocument().getElementById('sidebar-footer-extensions');
 extensionsButton?.addEventListener('click', event => {
   event.stopPropagation();
   import('./settings-menu.js')
@@ -532,8 +595,9 @@ function describeExtensionAttention(summary) {
 }
 
 function showExtensionAttention(summary) {
-  if (!extensionsButton) return;
   const lines = describeExtensionAttention(summary);
+  extensionAttention = lines;
+  if (!extensionsButton) return;
   extensionsButton.classList.toggle('attention', lines.length > 0);
   const label = lines.length ? `Extensions: ${lines.join(', ')}` : 'Extensions';
   extensionsButton.title = label;
@@ -546,51 +610,39 @@ function showManagerSummary(summary) {
   renderFooterVersion();
 }
 
-window.atmosCore?.extensionManager?.onChange?.(payload => showManagerSummary(payload?.summary));
-Promise.resolve(window.atmosCore?.extensionManager?.status?.())
-  .then(payload => showManagerSummary(payload?.summary))
-  .catch(() => {});
-
-loadSidebarFooterVersion();
-
-document.addEventListener('pointerdown', event => {
-  if (event.button !== 1) return;
-  middleClick = {
-    pointerId: event.pointerId, x: event.clientX, y: event.clientY,
-    startedAt: performance.now(), dragged: false,
-  };
-}, true);
-
-document.addEventListener('pointermove', event => {
-  if (!middleClick || event.pointerId !== middleClick.pointerId) return;
-  if (Math.hypot(event.clientX - middleClick.x, event.clientY - middleClick.y) > MIDDLE_CLICK_MOVE_PX) {
-    middleClick.dragged = true;
-  }
-}, true);
-
-document.addEventListener('pointerup', event => {
-  if (event.button !== 1 || !middleClick || event.pointerId !== middleClick.pointerId) return;
-  const gesture = middleClick;
-  middleClick = null;
-  const moved = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > MIDDLE_CLICK_MOVE_PX;
-  if (!gesture.dragged && !moved && performance.now() - gesture.startedAt <= MIDDLE_CLICK_MAX_MS) toggleSettings();
-}, true);
-
-document.addEventListener('pointercancel', event => {
-  if (middleClick?.pointerId === event.pointerId) middleClick = null;
-}, true);
-
-// The mouse back button does nothing in Atmos's own page (it used to switch
-// panels). Chromium treats it as "go back" unless mousedown is cancelled,
-// which would take the page or a frame back through its history. Pages in
-// Atmos Browser are their own web contents and keep it.
-for (const type of ['mousedown', 'mouseup', 'auxclick']) {
-  document.addEventListener(type, event => { if (event.button === 3) event.preventDefault(); });
+// Only in Atmos's own page (index.html), where the sidebar is: a panel's
+// window loads this module too (through the frame host) and may not ask for
+// these (the main process refused them, in the session's log, 9 October).
+if (/\/index\.html$/.test(location.pathname)) {
+  window.atmosCore?.extensionManager?.onChange?.(payload => showManagerSummary(payload?.summary));
+  Promise.resolve(window.atmosCore?.extensionManager?.status?.())
+    .then(payload => showManagerSummary(payload?.summary))
+    .catch(() => {});
+  loadSidebarFooterVersion();
 }
+
+// The back button does nothing, in this page and in the sidebar's window
+// (step 7) alike. The middle button is the page's own: a middle click no
+// longer opens Settings (it did until 15 October 2026), so it scrolls
+// (Chromium's autoscroll, main.js) and pastes where Linux pastes with it.
+const _listening = new WeakSet();
+function listenForPointerGestures(doc) {
+  if (_listening.has(doc)) return;
+  _listening.add(doc);
+  // The mouse back button does nothing in Atmos's own page (it used to switch
+  // panels). Chromium treats it as "go back" unless mousedown is cancelled,
+  // which would take the page or a frame back through its history. Pages in
+  // Atmos Browser are their own web contents and keep it.
+  for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+    doc.addEventListener(type, event => { if (event.button === 3) event.preventDefault(); });
+  }
+}
+listenForPointerGestures(document);
+onSidebarDocument(listenForPointerGestures);
 
 sections().forEach(attachSidebarSection);
 onStateLoaded(() => {
-  const drawer = document.getElementById('settings-drawer');
+  const drawer = sidebarDocument().getElementById('settings-drawer');
   drawer?.classList.toggle('open', sidebarState.open);
   document.body.classList.toggle('drawer-open', sidebarState.open);
   restoreSidebarOrder();
@@ -606,7 +658,7 @@ panel()?.addEventListener('wheel', event => event.stopPropagation(), { passive: 
 
 // ── Widgets by command (rev/widget, command-list.js) ─────────────────────────
 
-const widgetSection = id => document.getElementById(`fin-section-${id}`);
+const widgetSection = id => sidebarDocument().getElementById(`fin-section-${id}`);
 
 /** The sidebar's widgets, in sidebar order: { id, label, enabled, open, docked, away }. */
 export function listSidebarWidgets() {

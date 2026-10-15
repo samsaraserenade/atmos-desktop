@@ -2,8 +2,8 @@
 /**
  * What Atmos's own protocols (atmos-app://, atmos-ext://) serve from disk:
  * a file's type, and its bytes only when it really is a file inside the
- * folder it's served from. Moved out of main.js so it can be unit-tested
- * (protocol-files.test.cjs).
+ * folder it's served from; and a small file's bytes, no more than it may
+ * be. Moved out of main.js so it can be unit-tested (protocol-files.test.cjs).
  */
 const fs = require('fs');
 const path = require('path');
@@ -50,8 +50,10 @@ function mimeFor(filename) {
  * A file's bytes, or null when it's missing or not a file. With `root`,
  * only a file that really is inside it: a symbolic link (or junction)
  * pointing out of an extension's folder would otherwise serve whatever it
- * points at, and links aren't part of the fingerprint a community
- * extension is approved on.
+ * points at, which no fingerprint covers. One that stays inside is served
+ * (a developer folder's node_modules may be links), and the fingerprint a
+ * community extension is approved on hashes it as what it points to, under
+ * its own name (extension-integrity.cjs listFiles).
  */
 async function readServableFile(filePath, root = null) {
   try {
@@ -68,4 +70,34 @@ async function readServableFile(filePath, root = null) {
   }
 }
 
-module.exports = { MIME_BY_EXT, mimeFor, readServableFile };
+/**
+ * A small file's bytes, read at once (a community panel's icon, as main.js
+ * lists the panel windows): null when it's missing, isn't a file, or is
+ * over `max` bytes, which are all that's ever read of it, should it grow
+ * meanwhile. Never waits on a pipe.
+ */
+function readFileAtMost(filePath, max) {
+  let fd;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size > max) return null;
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    throw error;
+  }
+  try {
+    const bytes = Buffer.alloc(max + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const read = fs.readSync(fd, bytes, length, bytes.length - length, length);
+      if (!read) break;
+      length += read;
+    }
+    return length > max ? null : bytes.subarray(0, length);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+module.exports = { MIME_BY_EXT, mimeFor, readServableFile, readFileAtMost };

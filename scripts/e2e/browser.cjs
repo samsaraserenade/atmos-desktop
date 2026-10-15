@@ -48,7 +48,7 @@ async function until(fn, { timeout = 10000, every = 100 } = {}) {
 }
 
 // Local pages only: no proxy for the browser (a proxy couldn't reach them).
-const iso = isolatedEnv('atmos-browser-');
+const iso = isolatedEnv('atmos-browser-', { keepDisplay: true });
 for (const name of Object.keys(iso.env)) if (/^(https?|all|no)_proxy$/i.test(name)) delete iso.env[name];
 const downloads = path.join(iso.home, 'Downloads');
 fs.mkdirSync(downloads, { recursive: true });
@@ -159,8 +159,8 @@ setTimeout(() => {
   // (sidebar-state.js), checked in a launch of its own: the rest was written
   // for the panel at the window's width, and with the sidebar open as Atmos
   // started, a page's HTML fullscreen came out the sidebar's width short,
-  // centred between black bars, for that whole session (under Xvfb; see
-  // HANDOFF). Closed here, it stays closed for the launches below.
+  // centred between black bars, for that whole session (under
+  // Xvfb). Closed here, it stays closed for the launches below.
   {
     const first = await launch();
     const shown = await until(() => first.page.evaluate(() => document.body.classList.contains('drawer-open')
@@ -602,6 +602,28 @@ setTimeout(() => {
     await engine(e => e.selectTab(e.tabs().find(t => t.title === 'Links').id));
     await engine(e => e.dismissNotice(e.selectedId()));
     await wait(400);
+    // The user agent in a cross-site frame (a process of its own) and what it fetches: a Cloudflare check runs in one,
+    // and passed as Electron while the page reloaded as Chrome, asking again (12 Oct: app.userAgentFallback).
+    await go(`${A}/ua-framed`);
+    const pageUa = await until(() => inPage(`${A}/ua-framed`, 'document.getElementById("ua").textContent').catch(() => null), { timeout: 8000 });
+    const framed = await (async () => {
+      for (let tries = 0; tries < 40; tries++) {
+        const found = await app.evaluate(async ({ webContents }) => {
+          const contents = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL().includes('/ua-framed'));
+          const frame = contents?.mainFrame.framesInSubtree.find(item => item !== contents.mainFrame && /\/ua-frame$/.test(item.url));
+          if (!frame) return null;
+          return frame.executeJavaScript('JSON.stringify({ said: window.__ua, sent: document.getElementById("sent")?.textContent, fetched: window.__fetchUa || null })');
+        }).catch(() => null);
+        const value = found ? JSON.parse(found) : null;
+        if (value?.fetched) return value;
+        await wait(150);
+      }
+      return null;
+    })();
+    check('a cross-site frame has the page\'s user agent (Chrome\'s): as it says it, as its navigation and its fetch send it (a Cloudflare check passes)',
+      !!pageUa && /Chrome\/\d+/.test(pageUa) && !!framed && framed.said === pageUa && framed.sent === pageUa && framed.fetched === pageUa, { pageUa, framed });
+    await go(`${A}/links`);
+    await until(() => inPage(`${A}/links`, '!!document.getElementById("frame")').catch(() => false), { timeout: 8000 });
     // A click in a frame of another site (its own process: Electron reports its mouse too).
     const frameProcess = await app.evaluate(({ webContents }, start) => {
       const contents = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL().startsWith(start));
@@ -1350,7 +1372,7 @@ setTimeout(() => {
       closedGone && ['beforeunload', 'pagehide', 'unload'].every(name => closedSaved.includes(name)), { closedGone, closedSaved });
     // (A page that objects to being left can't be closed here: Playwright,
     // attached to every page, takes its dialog and fails. Checked in a bare
-    // Electron: closed, its events run; see CHANGELOG, 1 October.)
+    // Electron: closed, its events run.)
     // A page open as Atmos quits saves the same way (read after the restart).
     await engine((e, url) => e.newTab({ url }), `${A}/unload?tag=quit`);
     await settled('Unload');
@@ -1398,14 +1420,13 @@ setTimeout(() => {
     check('the blocker is back after a restart', (await inPage(`${A}/ads`, 'window.__adLoaded === true')) === false);
     const quitSaved = await inPage(`${A}/ads`, 'Object.keys(localStorage).filter(key => key.startsWith("quit:")).map(key => key.slice(5)).sort()');
     check('a page open as Atmos quit saved first, and it was kept', quitSaved.includes('pagehide'), quitSaved);
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsMenu());
-    await wait(500);
-    await page.evaluate(() => [...document.querySelectorAll('#settings-menu button, #settings-menu [role="tab"], #settings-menu .sm-nav-item')].find(el => /^\s*Browser\s*$/.test(el.textContent))?.click());
-    await wait(1500);
-    const settingsFrame = page.frames().find(f => f.url().includes('ext=plugin%3Abrowser') && f.url().includes('surface=settings'));
-    const settingsText = settingsFrame ? await settingsFrame.evaluate(() => document.body.innerText) : '';
-    check('the settings page shows (Settings → Browser, a page of its own), with the site permission kept', /search engine/i.test(settingsText) && /site permissions/i.test(settingsText) && /location: blocked/i.test(settingsText), settingsText);
-    await page.evaluate(() => document.querySelector('#sm-browser-settings .sm-appearance-contribution-body')?.scrollIntoView());
+    // The browser's settings: on its new tab, in its Browser settings card (Settings → Browser until Atmos Browser 1.4.0).
+    await engine(e => e.runCommand('browser-settings'));
+    const settingsText = await until(async () => (await panel()).evaluate(() => {
+      const card = document.querySelector('.br-ntp-settings');
+      return card?.open && card.querySelector('.br-ntp-settings-body select') ? card.innerText : null;
+    }), { timeout: 8000 });
+    check('the settings show on a new tab (its Browser settings card, unfolded), with the site permission kept', /search engine/i.test(settingsText || '') && /site permissions/i.test(settingsText || '') && /location: blocked/i.test(settingsText || ''), settingsText);
     await wait(400);
     grab('20-settings');
   } catch (error) {

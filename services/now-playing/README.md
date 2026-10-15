@@ -25,6 +25,18 @@ official `service:now-playing`). A control goes back the same way:
 extension, and only for an action it said it takes. No extension sees what
 another plays.
 
+One exception, Atmos's own: Music's window. When nothing of Music's own
+plays, Audio Player's panel shows what plays elsewhere (a video in Atmos
+Browser), and it asks this service, never Atmos: the boot frame exposes
+`showing(since)` and `control(id, action)` (`src/elsewhere.js`), exported to
+official extensions only, and answers Audio Player alone (`this.caller`, as
+Atmos checked it). What it hands over is the session this widget would show,
+Music's own left out: its title, artist and album, where it plays, whether it
+plays, the controls it takes of play/pause, next and previous, and its
+artwork as a JPEG of 512 pixels a side at most (a data: URL, 400 KB at most),
+made here from the image Atmos gave. `showing` answers at once when it
+changed since the revision Music has, else when it does (20 s at most).
+
 What a session can carry is plain text (title, artist, album, where it
 plays), times, a volume and its artwork: a PNG, JPEG, WebP or GIF of 1 MB
 and 4096 pixels a side at most, as Core reads it from its bytes (never SVG,
@@ -58,14 +70,14 @@ nothing else plays. Its name is always on the line under the title, with
 passes for Music. A volume drag sends ten values a second at most, and
 always the one it ended on.
 
-## From anywhere: Space and commands
+## From anywhere: commands
 
 The background frame (`boot.js`, 1.1.0) acts on the session the widget
 shows (the same rule, and the one picked with the dots: the widget tells
-it): **Space** outside fields and buttons (`"keys": ["Space"]`), and in
-Atmos's command bar `rev/play` (also `rev/pause`: one command, SDK 1.6's
-`aliases`), `rev/next` and `rev/previous`, each only when the session takes
-it. Music, a video in Atmos Browser and any extension's alike; Audio Player
+it): in Atmos's command bar `rev/play` (also `rev/pause`: one command, SDK
+1.6's `aliases`), `rev/next` and `rev/previous`, each only when the session
+takes it. Space did the same from anywhere until 1.3.0, a leftover from when
+Atmos was mostly a music player; it's the panel's own key now. Music, a video in Atmos Browser and any extension's alike; Audio Player
 (1.2.3) no longer has its own. With nothing playing, they say so.
 
 ## Gestures

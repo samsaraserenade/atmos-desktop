@@ -5,10 +5,13 @@
  * in Atmos's command bar (src/ui/command-handlers.js), so they work with
  * the panel closed.
  *
- * The panel and the Rooms widget are first-party frames on the same origin
- * as this one, so they use this frame's engine directly
+ * The panel is a first-party frame on the same origin as this one, in the
+ * same window, so it uses this frame's engine directly
  * (atmos.background() → window.__matrixEngine) rather than copying rooms
- * and timelines across by message; see src/ui/engine.js.
+ * and timelines across by message; see src/ui/engine.js. The Rooms and
+ * Account widgets may be in another window (Atmos's own, the panel and this
+ * engine in a window of their own): they read and ask through Atmos
+ * (matrixSnapshot, matrixCall, the 'matrix-change' event; src/engine-api.js).
  */
 import atmos from 'atmos-sdk';
 import { loadState, matrixState, flush, save, STORAGE_VERSION } from './src/state.js';
@@ -19,6 +22,7 @@ import * as preferences from './src/preferences.js';
 import * as relations from './src/relation-index.js';
 import { matrixFetch } from './src/matrix-fetch.js';
 import { initNotifications } from './src/notifications.js';
+import { createEngineApi } from './src/engine-api.js';
 
 // The vault key (OS secure storage, via main.cjs) unlocks saved sessions
 // and encryption databases, so it comes before anything else.
@@ -122,8 +126,15 @@ const view = createView();
 // Switching account reopens that account's last room; signing out shows nothing.
 client.onAccountChange(() => view.showLast());
 
+// The widgets, wherever they are: what they read and ask (src/engine-api.js).
+const api = createEngineApi({
+  client, preferences, state: { matrixState, save }, view,
+  emit: payload => { void atmos.events.emit('matrix-change', payload)?.catch?.(() => {}); },
+});
+await atmos.expose({ matrixSnapshot: () => api.snapshot(), matrixCall: (name, args) => api.call(name, args) });
+
 Object.defineProperty(window, '__matrixEngine', {
-  value: Object.freeze({ client, preferences, relations, state: { matrixState, save }, view }),
+  value: Object.freeze({ client, preferences, relations, state: { matrixState, save }, view, verification: api.verification }),
 });
 
 initNotifications();

@@ -48,6 +48,8 @@
 import { registerCoreStateNamespace, scheduleSave, onStateLoaded } from '../persist.js';
 import { escapeHtml } from './escape-html.js';
 import { getSemanticColors, setSemanticColor, onSemanticColorChange } from './semantic-colors.js';
+import { linuxFontEntries, familyFromId, systemFontStack, SYSTEM_SANS_ID } from './font-list.js';
+import { mountFontPicker } from './font-picker.js';
 
 const APP_FONTS = Object.freeze([
   { id: 'default',   label: 'System Default', stack: `'Segoe UI',Roboto,Helvetica,sans-serif` },
@@ -59,6 +61,17 @@ const APP_FONTS = Object.freeze([
   { id: 'consolas',   label: 'Consolas',       stack: `Consolas,'Courier New',monospace` },
 ]);
 const DEFAULT_APP_FONT_ID = 'default';
+
+// Linux lists the fonts installed (fontconfig, through Core: font-list.js)
+// in place of APP_FONTS, which are Windows's; Default there is JetBrains
+// Mono when it's installed, else fontconfig's sans-serif. js/boot/theme.js
+// applies the same before paint.
+const IS_LINUX = typeof window !== 'undefined' && typeof window.atmosCore?.systemFonts === 'function';
+let _systemFonts = null;
+// Asked in Atmos's own page only (index.html): a panel's window loads this module too, and may not ask.
+const _systemFontsReady = IS_LINUX && /\/index\.html$/.test(location.pathname)
+  ? Promise.resolve(window.atmosCore.systemFonts()).catch(() => null).then(list => { _systemFonts = list; })
+  : Promise.resolve();
 
 // Each theme is just an { ink, surface } pair of "R,G,B" strings (no
 // leading "rgb"/alpha -- callers wrap them in rgba(var(--x-rgb),alpha) or
@@ -75,6 +88,8 @@ const APP_THEMES = Object.freeze([
   { id: 'atmos-light', label: 'Atmos Light', ink: '15,15,18',    surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252' },
 ]);
 const DEFAULT_APP_THEME_ID = 'atmos-dark';
+/** Light or dark: Chromium's colour scheme for a theme (and rev/theme light / dark). */
+const _schemeOf = theme => (theme.id === 'atmos-light' ? 'light' : 'dark');
 const DEFAULT_SHELL_BLUR = 30;
 const DEFAULT_SHELL_OPACITY = 88;
 const DEFAULT_PANEL_BLUR = 0;
@@ -104,6 +119,28 @@ function normalizePanelOpacity(value) {
     : DEFAULT_PANEL_OPACITY;
 }
 
+// Interface Tint and Panel Tint: the colour under the interface's glass (--surface-rgb: the taskbar, sidebar,
+// menus, title bars, Settings' page list) and under the panels' (--panel-tint-rgb), each theme its own, as
+// #rrggbb: { 'atmos-dark': { interface, panel } }. Not set, the theme's. AMOLED has none: it's solid black.
+const TINT_KINDS = Object.freeze(['interface', 'panel']);
+const TINTED_THEMES = Object.freeze(APP_THEMES.filter(theme => theme.id !== 'amoled').map(theme => theme.id));
+const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
+const _hexOf = triplet => `#${triplet.split(',').map(part => Number(part).toString(16).padStart(2, '0')).join('')}`;
+const _tripletOf = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(',');
+
+function normalizeTints(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result = {};
+  for (const id of TINTED_THEMES) {
+    const own = value[id];
+    if (!own || typeof own !== 'object') continue;
+    const tints = {};
+    for (const kind of TINT_KINDS) if (typeof own[kind] === 'string' && HEX_COLOUR.test(own[kind])) tints[kind] = own[kind].toLowerCase();
+    if (Object.keys(tints).length) result[id] = tints;
+  }
+  return result;
+}
+
 function normalizePanelOverrides(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const result = {};
@@ -118,7 +155,12 @@ function normalizePanelOverrides(value) {
 
 // Limits for imported fonts (stored as data URLs in Core state).
 const MAX_CUSTOM_FONTS = 8;
-const MAX_CUSTOM_FONT_BYTES = 2 * 1024 * 1024; // 2MB source file (~2.7MB once base64-encoded for storage)
+const MAX_CUSTOM_FONT_BYTES = 10 * 1024 * 1024; // 10MB source file (~13.4MB once base64-encoded for storage)
+// All of the page's saved state is one localStorage entry, and Chromium keeps
+// about 50M characters per origin (measured on Electron's custom schemes);
+// imported fonts may take 30MB of files together, leaving room for the rest.
+const MAX_CUSTOM_FONTS_TOTAL_BYTES = 30 * 1024 * 1024;
+const _dataUrlBytes = dataUrl => Math.floor(String(dataUrl || '').length * 3 / 4);
 const CUSTOM_FONT_EXTENSIONS = /\.(ttf|otf|woff2?|ttc)$/i;
 const _customFontFaces = new Map(); // id -> FontFace registered with document.fonts this session
 
@@ -135,9 +177,12 @@ export const appearanceState = registerCoreStateNamespace('appearance', {
     commandBar: 'panel',
     shellBlur: DEFAULT_SHELL_BLUR,
     shellOpacity: DEFAULT_SHELL_OPACITY,
+    // Panels as windows of their own (the Atmos session): glass like the taskbar's, or solid.
+    glassWindows: true,
     defaultPanelBlur: DEFAULT_PANEL_BLUR,
     defaultPanelOpacity: DEFAULT_PANEL_OPACITY,
     panelOverrides: {},
+    tints: {},
   },
   hydrate(state, saved) {
     state.fontFamily = typeof saved.fontFamily === 'string' ? saved.fontFamily : DEFAULT_APP_FONT_ID;
@@ -153,9 +198,11 @@ export const appearanceState = registerCoreStateNamespace('appearance', {
       Number.isFinite(saved.shellBlur) ? saved.shellBlur : saved.surfaceBlur,
     );
     state.shellOpacity = normalizeShellOpacity(saved.shellOpacity);
+    state.glassWindows = saved.glassWindows !== false;
     state.defaultPanelBlur = normalizePanelBlur(saved.defaultPanelBlur);
     state.defaultPanelOpacity = normalizePanelOpacity(saved.defaultPanelOpacity);
     state.panelOverrides = normalizePanelOverrides(saved.panelOverrides);
+    state.tints = normalizeTints(saved.tints);
   },
 });
 
@@ -201,15 +248,51 @@ function _registerAllCustomFonts() {
   for (const font of appearanceState.customFonts ?? []) _registerCustomFont(font);
 }
 
-/** Built-ins plus whatever's been imported, in the shape both the picker
- *  and applyAppearance() expect. */
+// An imported font's family as a quoted CSS string. Its name is its file's,
+// so anything can be in it: a backslash and a quote are escaped as
+// cssFamily() (font-list.js) escapes them, and a control character as a CSS
+// escape (a line end would end the string, and the rest be read as CSS).
+// The name stays the one its FontFace has.
+function _importedFamily(label) {
+  const text = String(label).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  return `'${text.replace(/[\x00-\x1f\x7f]/g, char => `\\${char.charCodeAt(0).toString(16)} `)}'`;
+}
+
+/** Built-ins (on Linux, the installed fonts) plus whatever's been
+ *  imported, in the shape both the picker and applyAppearance() expect. */
 function getAllAppFonts() {
   const custom = (appearanceState.customFonts ?? []).map(font => ({
     id: font.id,
     label: font.label,
-    stack: `'${font.label.replace(/'/g, "\\'")}','Segoe UI',sans-serif`,
+    stack: `${_importedFamily(font.label)},${IS_LINUX ? '' : `'Segoe UI',`}sans-serif`,
   }));
-  return [...APP_FONTS, ...custom];
+  return IS_LINUX ? linuxFontEntries(_systemFonts, custom) : [...APP_FONTS, ...custom];
+}
+
+// The font an id names: one listed, or on Linux an installed family saved
+// earlier while the list is still coming.
+function _appFontFor(id) {
+  const all = getAllAppFonts();
+  const listed = all.find(font => font.id === id);
+  if (listed) return listed;
+  if (!IS_LINUX || _systemFonts) return null;
+  if (id === SYSTEM_SANS_ID) return { id, label: 'System Sans-serif', stack: 'sans-serif' };
+  const stack = systemFontStack(familyFromId(id));
+  return stack ? { id, label: familyFromId(id), stack } : null;
+}
+
+/** The themes, for rev/theme: [{ id, label, dark }]. */
+export function listAppThemes() {
+  return APP_THEMES.map(theme => ({ id: theme.id, label: theme.label, dark: _schemeOf(theme) === 'dark' }));
+}
+
+/**
+ * The fonts Settings offers, for rev/font: [{ id, label, group }] (on Linux
+ * the installed ones, once fontconfig has answered; then the imported ones).
+ */
+export async function listAppFonts() {
+  await _systemFontsReady;
+  return getAllAppFonts().map(font => ({ id: font.id, label: font.label, group: font.group || null }));
 }
 
 /** Currently active theme id (e.g. 'atmos-dark'). Read through here
@@ -226,12 +309,22 @@ export function getAppFont() {
   return appearanceState.fontFamily || DEFAULT_APP_FONT_ID;
 }
 
+/**
+ * The current theme's Interface Tint or Panel Tint ('interface' | 'panel'):
+ * { hex, custom } -- its own if one is set, else the theme's colour.
+ */
+export function getThemeTint(kind) {
+  const theme = APP_THEMES.find(t => t.id === getAppTheme()) || APP_THEMES[0];
+  const own = appearanceState.tints?.[theme.id]?.[kind];
+  return Object.freeze({ hex: own || _hexOf(kind === 'panel' ? theme.panelTint : theme.surface), custom: !!own });
+}
+
 /** Resolve the plugin-owned background treatment for a panel. Overrides are sparse, so
  * either value can continue following the app-wide default independently. */
 export function getPanelAppearance(id) {
   const override = appearanceState.panelOverrides?.[id] || {};
   return Object.freeze({
-    blur: Number.isFinite(override.blur) ? normalizePanelBlur(override.blur) : normalizePanelBlur(appearanceState.defaultPanelBlur),
+    blur: Number.isFinite(override.blur) ? normalizePanelBlur(override.blur) : normalizeShellBlur(appearanceState.shellBlur),
     opacity: Number.isFinite(override.opacity) ? normalizePanelOpacity(override.opacity) : normalizePanelOpacity(appearanceState.defaultPanelOpacity),
     overridden: Number.isFinite(override.blur) || Number.isFinite(override.opacity),
   });
@@ -245,6 +338,7 @@ export function getPanelAppearance(id) {
 // so applyAppearance() below notifies this tiny listener set every time
 // it runs.
 const _changeListeners = new Set();
+let _schemeTold = null; // the colour scheme and workspace colour the main process was last told
 
 /** Subscribe to any Appearance-service change (font OR theme) -- fires
  *  whenever applyAppearance() does: on initial state hydration and after
@@ -255,6 +349,12 @@ export function onAppearanceChange(fn) {
   return () => _changeListeners.delete(fn);
 }
 
+// A panel's own window (panel.html) draws with the desktop window's look (js/shell/look.js), never with
+// Appearance's state as that window loads it (the defaults): applied over the look as it loaded and as
+// the installed fonts came, it put the theme's own tints back in every app's window opened after a
+// restart (12 Oct).
+const _followsDesktopLook = typeof location !== 'undefined' && location.pathname === '/panel.html';
+
 /** Applies every current Appearance-service setting -- font AND theme --
  *  as CSS custom properties on <html>. Wired to run once state has
  *  hydrated (see onStateLoaded below), and again any time a setting
@@ -262,27 +362,38 @@ export function onAppearanceChange(fn) {
  *  are cheap, idempotent, and "apply everything Appearance owns" is the
  *  one thing every setter below needs to trigger. */
 export function applyAppearance() {
+  if (_followsDesktopLook) return;
   _registerAllCustomFonts();
-  const font = getAllAppFonts().find(f => f.id === appearanceState.fontFamily);
-  document.documentElement.style.setProperty('--app-font-family', (font || APP_FONTS[0]).stack);
+  const font = _appFontFor(appearanceState.fontFamily) || getAllAppFonts()[0];
+  document.documentElement.style.setProperty('--app-font-family', font.stack);
+  // Glass Windows (the session's windows see-through): said on <html>, which the page's own child windows mirror (Settings', 7b).
+  document.documentElement.dataset.glass = appearanceState.glassWindows === false ? 'off' : 'on';
 
   const theme = APP_THEMES.find(t => t.id === appearanceState.theme) || APP_THEMES[0];
   document.documentElement.style.setProperty('--ink-rgb', theme.ink);
-  document.documentElement.style.setProperty('--surface-rgb', theme.surface);
+  // The theme's own tints, or what Interface Tint and Panel Tint set for it.
+  const tints = appearanceState.tints?.[theme.id] || {};
+  document.documentElement.style.setProperty('--surface-rgb', tints.interface ? _tripletOf(tints.interface) : theme.surface);
   document.documentElement.style.setProperty('--workspace-rgb', theme.workspace);
-  document.documentElement.style.setProperty('--panel-tint-rgb', theme.panelTint);
+  document.documentElement.style.setProperty('--panel-tint-rgb', tints.panel ? _tripletOf(tints.panel) : theme.panelTint);
   document.documentElement.dataset.appTheme = theme.id;
   document.documentElement.style.setProperty('--shell-blur', `${normalizeShellBlur(appearanceState.shellBlur)}px`);
   document.documentElement.style.setProperty('--shell-opacity', (normalizeShellOpacity(appearanceState.shellOpacity) / 100).toFixed(2));
-  document.documentElement.style.setProperty('--default-panel-blur', `${normalizePanelBlur(appearanceState.defaultPanelBlur)}px`);
+  // Panels' blur is the one Blur (the shell's): see the Glass section.
+  document.documentElement.style.setProperty('--default-panel-blur', `${normalizeShellBlur(appearanceState.shellBlur)}px`);
   document.documentElement.style.setProperty('--default-panel-opacity', (normalizePanelOpacity(appearanceState.defaultPanelOpacity) / 100).toFixed(2));
   document.documentElement.dataset.sidebarShadow = appearanceState.sidebarShadowVisible === false ? 'hidden' : 'visible';
   document.documentElement.dataset.sidebarPosition = appearanceState.sidebarPosition === 'left' ? 'left' : 'right';
   document.documentElement.dataset.commandBar = appearanceState.commandBar === 'sidebar' ? 'sidebar' : 'panel';
-  document.documentElement.style.colorScheme = theme.id === 'atmos-light' ? 'light' : 'dark';
+  document.documentElement.style.colorScheme = _schemeOf(theme);
   // Web pages and everything else Chromium draws follow the theme too, and
-  // the window's own background is the workspace colour.
-  window.atmosCore?.setColorScheme?.(document.documentElement.style.colorScheme, theme.workspace);
+  // the window's own background is the workspace colour. Told only when one
+  // of them changes, not on every step of a blur or opacity slider.
+  const scheme = `${document.documentElement.style.colorScheme}|${theme.workspace}`;
+  if (scheme !== _schemeTold) {
+    _schemeTold = scheme;
+    window.atmosCore?.setColorScheme?.(document.documentElement.style.colorScheme, theme.workspace);
+  }
 
   for (const listener of _changeListeners) {
     try { listener(); } catch (error) { console.warn('[appearance] onAppearanceChange listener failed:', error?.message); }
@@ -290,7 +401,7 @@ export function applyAppearance() {
 }
 
 export function setAppFont(id) {
-  const match = getAllAppFonts().find(font => font.id === id);
+  const match = _appFontFor(id);
   appearanceState.fontFamily = match ? match.id : DEFAULT_APP_FONT_ID;
   scheduleSave();
   applyAppearance();
@@ -309,7 +420,13 @@ function setSidebarShadowVisible(visible) {
   applyAppearance();
 }
 
-function setShellBlur(value) {
+export function setGlassWindows(on) {
+  appearanceState.glassWindows = on === true;
+  scheduleSave();
+  applyAppearance();
+}
+
+export function setShellBlur(value) {
   appearanceState.shellBlur = normalizeShellBlur(value);
   scheduleSave();
   applyAppearance();
@@ -321,14 +438,26 @@ function setShellOpacity(value) {
   applyAppearance();
 }
 
-function setDefaultPanelBlur(value) {
-  appearanceState.defaultPanelBlur = normalizePanelBlur(value);
+function setDefaultPanelOpacity(value) {
+  appearanceState.defaultPanelOpacity = normalizePanelOpacity(value);
   scheduleSave();
   applyAppearance();
 }
 
-function setDefaultPanelOpacity(value) {
-  appearanceState.defaultPanelOpacity = normalizePanelOpacity(value);
+/**
+ * Interface Tint or Panel Tint ('interface' | 'panel') for the current
+ * theme: a #rrggbb, or null for the theme's own again. AMOLED has none.
+ */
+export function setThemeTint(kind, hex) {
+  const id = getAppTheme();
+  if (!TINT_KINDS.includes(kind) || !TINTED_THEMES.includes(id)) return;
+  if (hex != null && !(typeof hex === 'string' && HEX_COLOUR.test(hex))) throw new TypeError('appearance: a tint is #rrggbb');
+  const own = { ...(appearanceState.tints?.[id] || {}) };
+  if (hex == null) delete own[kind];
+  else own[kind] = hex.toLowerCase();
+  appearanceState.tints = { ...(appearanceState.tints || {}) };
+  if (Object.keys(own).length) appearanceState.tints[id] = own;
+  else delete appearanceState.tints[id];
   scheduleSave();
   applyAppearance();
 }
@@ -386,11 +515,15 @@ export async function importAppFont(file) {
     throw new Error('Choose a .ttf, .otf, .woff, or .woff2 file');
   }
   if (file.size > MAX_CUSTOM_FONT_BYTES) {
-    throw new Error(`Font file is too large (max ${(MAX_CUSTOM_FONT_BYTES / (1024 * 1024)).toFixed(1)}MB)`);
+    throw new Error(`Font file is too large (max ${MAX_CUSTOM_FONT_BYTES / (1024 * 1024)}MB)`);
   }
   const existing = appearanceState.customFonts ?? [];
   if (existing.length >= MAX_CUSTOM_FONTS) {
     throw new Error(`Remove an imported font first (max ${MAX_CUSTOM_FONTS})`);
+  }
+  const used = existing.reduce((total, font) => total + _dataUrlBytes(font.dataUrl), 0);
+  if (used + file.size > MAX_CUSTOM_FONTS_TOTAL_BYTES) {
+    throw new Error(`Imported fonts can take ${MAX_CUSTOM_FONTS_TOTAL_BYTES / (1024 * 1024)}MB together: remove one first`);
   }
 
   const dataUrl = await _readFileAsDataUrl(file);
@@ -425,6 +558,14 @@ function removeAppFont(id) {
 }
 
 onStateLoaded(applyAppearance);
+// The installed fonts come after start: apply the saved one by its own kind
+// (mono, serif), and draw the list for whoever is showing it.
+const _fontListListeners = new Set();
+_systemFontsReady.then(() => {
+  if (!IS_LINUX) return;
+  applyAppearance();
+  for (const listener of _fontListListeners) listener();
+});
 
 // ── Picker UI: mountAppearanceControls() ────────────────────────────────────
 // A plain mount(body, context) function (same signature a registry
@@ -446,10 +587,10 @@ onStateLoaded(applyAppearance);
  * section here (Wallpaper, the Location service) use the same classes, so every row on
  * the page has the same shape. */
 
-/** A row: label (with an optional hint under it) and its control. */
+/** A row: label and its control; its hint, if any, a tooltip on the row (12 Oct: under the label, it crowded the page). */
 function _row(label, controlHtml, hint = '') {
-  const hintHtml = hint ? `<small>${escapeHtml(hint)}</small>` : '';
-  return `<div class="sa-row"><span class="sa-label">${escapeHtml(label)}${hintHtml}</span><span class="sa-control">${controlHtml}</span></div>`;
+  const title = hint ? ` title="${escapeHtml(hint)}"` : '';
+  return `<div class="sa-row"${title}><span class="sa-label">${escapeHtml(label)}</span><span class="sa-control">${controlHtml}</span></div>`;
 }
 
 /** A slider row: the value is written into the <output> by the sync code. */
@@ -459,6 +600,13 @@ function _sliderRow(label, id, min, max, hint = '') {
 
 function _toggle(id, label) {
   return `<label class="sm-toggle"><input id="${id}" type="checkbox" aria-label="${escapeHtml(label)}"><span class="sm-toggle-track"><span class="sm-toggle-thumb"></span></span></label>`;
+}
+
+/** A tint's swatch (Interface Tint, Panel Tint): the colour picker, what it is, and back to the theme's. */
+function _tintControl(kind, label) {
+  return `<span class="sa-swatches">
+    <button type="button" id="app-${kind}-tint-reset" class="sa-btn sa-btn-icon" title="Back to the theme\u2019s" aria-label="${escapeHtml(label)}: back to the theme\u2019s" hidden>&#8634;</button>
+    <label class="sa-swatch" title="${escapeHtml(label)}"><span class="sa-swatch-dot"><input type="color" id="app-${kind}-tint" aria-label="${escapeHtml(label)}"></span><span id="app-${kind}-tint-value"></span></label></span>`;
 }
 
 function _section(title, bodyHtml) {
@@ -506,7 +654,7 @@ export function mountAppearanceControls(body, context, panels = []) {
     _section('Style', [
       _row('Theme', `<select id="app-theme-select" class="sa-select" aria-label="Theme" title="AMOLED Black uses solid black surfaces and hides the wallpaper while selected."></select>`),
       _row('Font', `
-        <select id="app-font-select" class="sa-select" aria-label="App font"></select>
+        ${IS_LINUX ? '<div id="app-font-picker"></div>' : '<select id="app-font-select" class="sa-select" aria-label="App font"></select>'}
         <button type="button" id="app-font-remove" class="sa-btn sa-btn-icon" title="Remove this imported font" aria-label="Remove this imported font" hidden>&times;</button>
         <button type="button" id="app-font-import" class="sa-btn sa-btn-icon" title="Import a .ttf, .otf, .woff or .woff2 font" aria-label="Import a font file">+</button>
         <input type="file" id="app-font-file" accept=".ttf,.otf,.woff,.woff2" hidden>`),
@@ -523,10 +671,16 @@ export function mountAppearanceControls(body, context, panels = []) {
         <button type="button" data-value="panel" role="radio">In the Panel</button><button type="button" data-value="sidebar" role="radio">In the Sidebar</button></span>`),
     ].join('')),
     _section('Glass', [
-      _sliderRow('Interface Blur', 'app-shell-blur', 0, 60, 'Sidebar, Settings and menus'),
-      _sliderRow('Interface Opacity', 'app-shell-opacity', 0, 100),
-      _sliderRow('Panel Blur', 'app-panel-blur', 0, 60, 'Default for every panel'),
-      _sliderRow('Panel Opacity', 'app-panel-opacity', 0, 100),
+      // One blur for everything see-through: in the Atmos session Hyprland has one (main.js tells it this one),
+      // so the shell's and the panels' are the same (until 0.25 two sliders; Panel Blur's saved value is kept, unused).
+      // Glass Windows first (12 Oct): whether apps' windows are glass at all, before how it looks.
+      // Panels as windows of their own (the Atmos session with the shell's windows): the taskbar's glass, or solid.
+      ...(document.documentElement.dataset.shell !== undefined ? [_row('Glass Windows', _toggle('app-glass-windows', 'Panels in windows of their own see through, blurred, as the taskbar'))] : []),
+      _sliderRow('Blur', 'app-shell-blur', 0, 60, 'Everything see-through: the taskbar, sidebar, menus, Settings, panels'),
+      _sliderRow('Interface Opacity', 'app-shell-opacity', 0, 100, 'The taskbar, sidebar, menus, title bars, Settings\u2019 page list'),
+      _row('Interface Tint', _tintControl('interface', 'Interface tint'), 'The colour under the interface\u2019s glass: this theme\u2019s own'),
+      _sliderRow('Panel Opacity', 'app-panel-opacity', 0, 100, 'What panels and apps show (Terminal, Browser, Settings\u2019 pages): the default for every one'),
+      _row('Panel Tint', _tintControl('panel', 'Panel tint'), 'The colour under the panels\u2019 glass: this theme\u2019s own'),
       '<div class="sa-panel-overrides"></div>',
     ].join('')),
   ].join('');
@@ -586,6 +740,15 @@ export function mountAppearanceControls(body, context, panels = []) {
   context.onCleanup(onAppearanceChange(syncCommandBar));
   _syncOnStateLoaded(context, syncCommandBar);
 
+  const glassToggle = body.querySelector('#app-glass-windows');
+  if (glassToggle) {
+    const syncGlass = () => { glassToggle.checked = appearanceState.glassWindows !== false; };
+    syncGlass();
+    context.listen(glassToggle, 'change', () => setGlassWindows(glassToggle.checked));
+    context.onCleanup(onAppearanceChange(syncGlass));
+    _syncOnStateLoaded(context, syncGlass);
+  }
+
   const shadowToggle = body.querySelector('#app-sidebar-shadow');
   const syncShadowToggle = () => { shadowToggle.checked = appearanceState.sidebarShadowVisible !== false; };
   syncShadowToggle();
@@ -603,12 +766,32 @@ export function mountAppearanceControls(body, context, panels = []) {
   };
   syncAmoled();
   context.onCleanup(onAppearanceChange(syncAmoled));
-  _bindSlider(body, context, 'app-panel-blur', () => normalizePanelBlur(appearanceState.defaultPanelBlur), setDefaultPanelBlur, 'px');
   _bindSlider(body, context, 'app-panel-opacity', () => normalizePanelOpacity(appearanceState.defaultPanelOpacity), setDefaultPanelOpacity, '%');
+  // Tints: the theme's colour until one is picked (each theme its own); none with AMOLED.
+  for (const kind of TINT_KINDS) {
+    const input = body.querySelector(`#app-${kind}-tint`);
+    const dot = input.parentElement;
+    const value = body.querySelector(`#app-${kind}-tint-value`);
+    const reset = body.querySelector(`#app-${kind}-tint-reset`);
+    const sync = () => {
+      const tint = getThemeTint(kind);
+      const solid = getAppTheme() === 'amoled';
+      input.value = tint.hex;
+      dot.style.background = tint.hex;
+      value.textContent = solid ? 'Black' : tint.custom ? tint.hex.toUpperCase() : 'Theme';
+      reset.hidden = !tint.custom || solid;
+      input.disabled = solid;
+    };
+    sync();
+    context.listen(input, 'input', () => { dot.style.background = input.value; setThemeTint(kind, input.value); });
+    context.listen(reset, 'click', () => setThemeTint(kind, null));
+    context.onCleanup(onAppearanceChange(sync));
+    _syncOnStateLoaded(context, sync);
+  }
   mountPanelAppearanceOverrides(body.querySelector('.sa-panel-overrides'), context, panels);
 
   // Font
-  const select = body.querySelector('#app-font-select');
+  const select = IS_LINUX ? _linuxFontSelect(body.querySelector('#app-font-picker'), context) : body.querySelector('#app-font-select');
   const removeBtn = body.querySelector('#app-font-remove');
   const importBtn = body.querySelector('#app-font-import');
   const fileInput = body.querySelector('#app-font-file');
@@ -665,6 +848,32 @@ export function mountAppearanceControls(body, context, panels = []) {
 }
 
 /**
+ * Linux's font picker (font-picker.js) behind the little of a <select> the
+ * Font row uses: .value, .innerHTML (redraws), 'change'.
+ */
+function _linuxFontSelect(host, context) {
+  const changes = new Set();
+  const picker = mountFontPicker(host, context, {
+    entries: getAllAppFonts,
+    current: () => appearanceState.fontFamily || DEFAULT_APP_FONT_ID,
+    choose: id => {
+      setAppFont(id);
+      picker.render();
+      for (const handler of changes) handler();
+    },
+  });
+  const redraw = () => picker.render();
+  _fontListListeners.add(redraw);
+  context.onCleanup(() => _fontListListeners.delete(redraw));
+  return {
+    get value() { return appearanceState.fontFamily || DEFAULT_APP_FONT_ID; },
+    set value(_id) { picker.render(); },
+    set innerHTML(_html) { picker.render(); },
+    addEventListener: (event, handler) => { if (event === 'change') changes.add(handler); },
+  };
+}
+
+/**
  * Per-panel overrides, inside the Glass section: one row per panel that
  * opted into Core's panel appearance, with a Custom toggle; its own blur
  * and opacity sliders show only while Custom is on.
@@ -685,7 +894,7 @@ export function mountPanelAppearanceOverrides(body, context, panels = []) {
       </div>`;
     body.appendChild(row);
     const toggle = row.querySelector('[data-panel-override]');
-    const hint = row.querySelector('.sa-label small');
+    const hintRow = row.querySelector('.sa-row');
     const controls = row.querySelector('[data-panel-controls]');
     const blur = row.querySelector('[data-panel-blur]');
     const opacity = row.querySelector('[data-panel-opacity]');
@@ -695,7 +904,7 @@ export function mountPanelAppearanceOverrides(body, context, panels = []) {
       const resolved = getPanelAppearance(target.id);
       toggle.checked = resolved.overridden;
       controls.hidden = !resolved.overridden;
-      hint.textContent = resolved.overridden ? 'Its own blur and opacity' : 'Uses the panel defaults';
+      hintRow.title = resolved.overridden ? 'Its own blur and opacity' : 'Uses the panel defaults';
       blur.value = String(resolved.blur);
       opacity.value = String(resolved.opacity);
       blurValue.textContent = `${resolved.blur}px`;

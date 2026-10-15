@@ -1,5 +1,5 @@
 /**
- * Types for the Atmos SDK 1.7 (`import atmos from 'atmos-sdk'`).
+ * Types for the Atmos SDK 1.10 (`import atmos from 'atmos-sdk'`).
  *
  * The SDK is what a framed extension uses to talk to Atmos; Atmos serves it
  * to every frame. These typings let an editor check and complete calls; point
@@ -62,6 +62,8 @@ export interface Surface {
   readonly glass: boolean;
   /** @firstParty The panel's drawer, when it declared "drawer". */
   readonly drawer: DrawerState | null;
+  /** Whether Atmos's window header lies over the top of a full panel or a top tile (the space to leave there); false in the Atmos session on Linux, which has none. */
+  readonly titlebar: boolean;
   /** Sidebar widgets: the items Atmos adds to the widget header's right-click menu. Call again when they change. */
   setMenu(items: MenuItem[]): Promise<void>;
   /** Panels with "glass": true: where Atmos draws the frosted glass under the frame, in frame pixels. [] clears it. */
@@ -173,9 +175,16 @@ export declare const contextMenu: ContextMenuApi;
 
 // ── Small things ────────────────────────────────────────────────────────────
 
+/**
+ * The clipboard, only just after you used this frame (1.11): within 5 s of a
+ * click or key in it (the frame writes it itself, as Chromium allows the
+ * frame with the keyboard), or of a choice in its own Atmos menu
+ * (contextMenu.open, setMenu: Atmos writes it). Otherwise, and always from a
+ * background frame, it rejects with a NotAllowedError and nothing is written.
+ */
 export interface ClipboardApi {
-  /** Write text through Atmos (a menu's "Copy" runs while the Atmos page has focus). */
   writeText(text: string): Promise<void>;
+  /** A PNG Blob, optionally with plain text beside it. */
   writeImage(png: Blob, text?: string): Promise<void>;
 }
 export declare const clipboard: ClipboardApi;
@@ -495,6 +504,106 @@ export interface NowPlayingSessionShown {
 /** SDK 1.4 */
 export declare const nowPlaying: NowPlayingApi;
 
+/** A shortcut as Settings → Hotkeys lists it (SDK 1.8). */
+export interface ShortcutRow {
+  id: string;
+  label: string;
+  /** As shown: 'Ctrl+L, F6'. */
+  display: string;
+  /** Each way to press it, as key names: [['Ctrl', 'L'], ['F6']]. */
+  keys: string[][];
+}
+export interface ShortcutSection {
+  /** 'atmos' (anywhere in Atmos) or 'browser' (in Atmos Browser). */
+  group: string;
+  title: string;
+  rows: ShortcutRow[];
+}
+/** SDK 1.8: Atmos's shortcuts, to show. Read only; copies. */
+export interface ShortcutsApi {
+  /** Every group, or the one named ([] for none). */
+  list(group?: string): ShortcutSection[];
+}
+/** SDK 1.8 */
+export declare const shortcuts: ShortcutsApi;
+
+/** A file opened in Atmos Files, handed to your extension (SDK 1.9). */
+export interface OpenedFile {
+  /** Its real path: your main.cjs reads it through context.opened. */
+  path: string;
+  /** Its name, to show. */
+  name: string;
+  /** Its type, read from its first bytes: 'audio/flac'. */
+  type: string;
+  /**
+   * With audio, the album cover in its folder, when there is one (cover,
+   * folder, front, album or albumart; .jpg, .jpeg, .png, .webp; checked as
+   * an image, not a link): readable through context.opened while a song it
+   * came with is, and never on its own. Null when there's none.
+   */
+  cover?: { path: string; type: string } | null;
+}
+/**
+ * SDK 1.9: files you open in Atmos Files, for the extension that declares
+ * their type in "permissions": { "opens": ["audio/*"] } (official only).
+ */
+export interface FilesApi {
+  /**
+   * Take them: the one opened first, then the others of its folder, in
+   * Files' order. Resolve false if you didn't. One handler a frame; returns stop().
+   */
+  onOpen(handler: (opened: { readonly files: readonly OpenedFile[] }) => boolean | void | Promise<boolean | void>): () => void;
+  /**
+   * SDK 1.10: a file the user names in Atmos's save dialog, which opens only
+   * right after a click or a key in this frame (else a NotAllowedError; any
+   * extension, nothing to declare; never from a background frame). Null if
+   * they cancel. Without `data`: `write` it once, within ten minutes
+   * (choose where a song goes, then render it). With `data`: written at
+   * once. `name` is the name they gave it; where it went isn't told.
+   */
+  save(options?: { name?: string; type?: string }): Promise<SaveTarget | null>;
+  save(options: { name?: string; type?: string; data: FileData }): Promise<{ readonly name: string } | null>;
+}
+/** What files.save writes: text, bytes or a Blob. */
+export type FileData = Blob | ArrayBuffer | ArrayBufferView | string;
+/** A file chosen in the save dialog (SDK 1.10), to write once. */
+export interface SaveTarget {
+  readonly name: string;
+  write(data: FileData): Promise<{ readonly name: string }>;
+}
+/** SDK 1.9 */
+export declare const files: FilesApi;
+
+/** A MIDI keyboard or controller (SDK 1.10). */
+export interface MidiInput {
+  id: string;
+  name: string;
+  manufacturer: string;
+  state: 'connected' | 'disconnected';
+}
+/** A message a MIDI device sent (SDK 1.10): a channel message, [status, data1, data2?]. */
+export interface MidiMessage {
+  readonly data: readonly number[];
+  /** The device's name. */
+  readonly input: string;
+  /** When it arrived (ms, as performance.now()). */
+  readonly at: number;
+}
+/**
+ * SDK 1.10: what MIDI keyboards and controllers play. Declare "midi" in
+ * "permissions.browser". Channel messages only (notes, pressure, controls,
+ * program changes, pitch bend), input only, never system-exclusive. Atmos
+ * opens MIDI; a frame has no Web MIDI of its own.
+ */
+export interface MidiApi {
+  onMessage(fn: (message: MidiMessage) => void): Unsubscribe;
+  /** [] where the system has no MIDI. */
+  inputs(): Promise<MidiInput[]>;
+  onInputsChange(fn: (inputs: MidiInput[]) => void): Unsubscribe;
+}
+/** SDK 1.10 */
+export declare const midi: MidiApi;
+
 /** @experimental Not yet seen working on Windows. Needs "notifications" in "permissions.browser". */
 export interface NotificationsApi {
   /** Resolves true once shown, false where the system has none. */
@@ -663,6 +772,8 @@ export interface WebApi {
   download(tabId: string, url: string): Promise<void>;
   /** The image at x, y in the page (a context-menu event's point), onto the clipboard. */
   copyImage(tabId: string, x: number, y: number): Promise<void>;
+  /** The image at `url` as Atmos's wallpaper (Core fetches and checks it). */
+  wallpaper(tabId: string, url: string): Promise<true>;
   focus(tabId: string): Promise<void>;
   state(tabId: string): Promise<WebTabState>;
   /** SDK 1.4: what plays in the page, as its 'media' events say it takes. `value`: seconds, for 'seek'. */
@@ -730,6 +841,12 @@ export interface Atmos {
   readonly commands: CommandsApi;
   /** SDK 1.4 */
   readonly nowPlaying: NowPlayingApi;
+  /** SDK 1.8 */
+  readonly shortcuts: ShortcutsApi;
+  /** SDK 1.9 (save: 1.10) */
+  readonly files: FilesApi;
+  /** SDK 1.10 */
+  readonly midi: MidiApi;
   /** @experimental */
   readonly notifications: NotificationsApi;
   /** @firstParty */

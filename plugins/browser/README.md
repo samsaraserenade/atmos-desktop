@@ -32,11 +32,10 @@ The plugin itself is the browser's UI and its memory:
 |---|---|
 | `boot.js` | The background frame: the engine, alive while Atmos runs, so tabs stay open when the panel is switched away and links from Atmos have somewhere to go. |
 | `src/engine.js` | Tabs and what their pages are doing, history, bookmarks, site icons, downloads, what pages ask; the views follow its changes. |
-| `src/commands.js` | `rev/new-tab`, `rev/tab` and `rev/close-tab` in Atmos's command bar. |
+| `src/commands.js` | `rev/new-tab`, `rev/tab`, `rev/close-tab` and `rev/browser-settings` in Atmos's command bar. |
 | `src/now-playing.js` | What a playing tab shows in Atmos's Now Playing. |
-| `panel.js`, `src/ui/*` | The tab strip, toolbar and address bar, the new-tab page, History, the warning and error pages, prompts, find, downloads, menus. |
+| `panel.js`, `src/ui/*` | The tab strip, toolbar and address bar, the new-tab page (with the settings, `src/ui/settings-view.js`, and the shortcuts), History, the warning and error pages, prompts, find, downloads, menus. |
 | `sidebar.js`, `sidebar-bookmarks.js` | The Tabs and Bookmarks widgets. |
-| `settings.js` | Its settings, on a page of their own: Settings → Browser. |
 | `src/address.js` | What typed text means: an address or a search. |
 | `src/tabs.js`, `src/history.js`, `src/bookmarks.js`, `src/store.js` | The tab list, history, bookmarks, and where they're kept. |
 | `src/search-engines.json` | The search engines offered (DuckDuckGo by default). |
@@ -63,6 +62,32 @@ shows only when nothing else plays: no page takes the widget from Music.
 Artwork is fetched one at a time per tab (a newer one stops the one
 before), four at once in all. Now Playing is a recommended
 dependency: it comes with Atmos Browser.
+
+**The new tab in cards** (1.5.1). Bookmarks, Most visited and History are
+cards as Browser settings and Browser shortcuts are, each folded or open as
+you left it (the lists open at first), from the top left of the page; the
+settings card's icon is a cog.
+
+**Set as Wallpaper** (1.5.0, after Atmos 0.24.0). A right-click on a
+page's image offers it (`atmos.web.wallpaper`): Core fetches the image
+again as it fetches site icons (no cookies, public addresses only, each
+redirect checked, at most 64 MB, a minute), or reads it from its `data:`
+address, checks by its first bytes that it's a PNG, JPEG, GIF, WebP, AVIF
+or BMP image of at most 20,000 pixels a side and 100 million in all, and
+Atmos's page makes it the wallpaper as your own, like a pasted one. A
+still image is decoded in a sandboxed page of Core's, as site icons are,
+and Atmos's page gets Core's PNG of its pixels, never the site's bytes.
+An animation (a GIF, APNG, animated WebP or AVIF sequence) is decoded
+there too, frame by frame, and Chromium's encoder makes it a VP9 video,
+which Core writes as a WebM and Atmos plays as a video wallpaper, looping
+(at most a minute, 3,600 frames and 256 MB; scaled down to 4K; what was
+see-through is the desktop's colour). It's kept in Atmos's own folder
+(`wallpaper-video/`) while it's the wallpaper. An image only signed-in
+users see isn't fetched, nor one on your own network from a page
+elsewhere (the tab says why); a page's own `blob:` images aren't offered.
+On an older Atmos the item isn't there. Not yet: Settings' Restore
+previous after it. A name is fetched from
+the addresses Core checked, however it resolves by then.
 
 ## What it keeps, and where
 
@@ -140,7 +165,8 @@ give it back. (Atmos 0.19.2 measures it; on an older Atmos nothing is said.)
   moved onto it, so a page can't slip it under a click you were making.
 - Downloads get safe file names; Atmos opens only documents, pictures,
   music, videos and archives from its list ("Show in folder" for anything
-  else). A page starts one download on its own, and one more each time you
+  else), and on Linux opens them as Atmos Files does, by what the file is:
+  a program or script named as a document isn't run. A page starts one download on its own, and one more each time you
   click in it; more are stopped, with "Download blocked" and a Download
   button. By default Atmos asks where to save each file.
 - The user agent is Chrome's own, with no Electron or Atmos token, and
@@ -169,9 +195,6 @@ give it back. (Atmos 0.19.2 measures it; on an older Atmos nothing is said.)
   Esc to exit" over it for a few seconds.
 - A page that sets no background gets the browser's own (white, or dark
   for a dark page), not Atmos's wallpaper through it.
-
-The full account is in `docs/ARCHITECTURE.md` ("Web pages") and
-`docs/DECISIONS.md`.
 
 ### Compared with Chrome or Brave
 
@@ -220,7 +243,21 @@ never fire while you type in a page):
 | Escape | Out of a page's fullscreen |
 
 In the address bar, Alt+Enter opens in a new tab and a leading `?` always
-searches.
+searches. The new tab lists them too ("Browser shortcuts", folded at its
+foot), and Settings → Hotkeys with Atmos's own: both from Atmos's one table
+(`core/js/core/keymap.mjs`, read here with the SDK's `atmos.shortcuts`), so
+they can't differ.
+
+## The new tab
+
+Your bookmarks, then the sites you visit most, then what you visited last
+(with "All history"), each a list of rows: a click opens it here,
+Ctrl+click or the middle button in a tab behind, × or the right-click menu
+takes it away. A private tab lists bookmarks only. Below the lists, two
+folded cards: **Browser settings** (below; in two columns when there's
+room; not in a private tab), headed by the search engine and whether ads
+are blocked, and **Browser shortcuts**, the keys above. Each stays open or
+folded as you left it.
 
 ## Commands
 
@@ -232,13 +269,14 @@ in the background frame (`src/commands.js`):
 | `rev/new-tab [address or search]` | A new tab, going there as the address bar would (bookmarks and history listed as you type); its **private** option opens a private tab |
 | `rev/tab <name>` | Go to one of your tabs, by title or address |
 | `rev/close-tab [name]` | Close the current tab, or one by name (Ctrl+Shift+T brings it back; a private tab's row is marked, since once no private tab is open, closed ones can't come back) |
+| `rev/browser-settings` | The browser's settings: a new tab (the one showing, if it is one) with them open. The ⋯ menu's **Settings** does the same |
 
 `rev/new-tab` and `rev/tab` show the browser. Atmos Browser 1.1.0 needs
 Atmos 0.20.0.
 
 ## Settings
 
-Settings → Browser (a page of its own since Atmos 0.19.1; before, a section of Appearance): the search engine; **Open links in
+On the new tab, in its Browser settings card (since Atmos Browser 1.4.0; before, Settings → Browser, and a section of Appearance before Atmos 0.19.1): the search engine; **Open links in
 Atmos Browser** (on by default since Atmos 0.18: links that Atmos and its
 extensions would send to your default browser open in a new tab here
 instead); whether to ask
@@ -246,6 +284,13 @@ where to save each file; **blocking ads and trackers** (on by default), when
 its lists were updated, and the sites where it's off; when tabs are put
 away; site permissions to take back; clearing history, cookies and site
 data, cached files, or site permissions, shields and zoom.
+
+Only where they're drawn moved in 1.4.0: each is kept where it was, so
+nothing was migrated or reset. The search engine and the tabs' choices are
+in the browser's saved state (`settings`); links, downloads and blocking in
+Core's `browser/options.json`; sites' permissions, shields and zoom in
+Core's `browser/sites.json` (`scripts/e2e/browser-settings.cjs` checks it,
+with settings an older Atmos left).
 
 The shield in the address bar shows how many ads and trackers were blocked
 on the page, which sites they came from, and turns blocking off (or on

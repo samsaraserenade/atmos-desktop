@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Atmos (sway)
+Comment=Atmos as the desktop, on sway (the fallback to Hyprland)
+Exec=env ATMOS_COMPOSITOR=sway /usr/bin/atmos-session
+Type=Application
+DesktopNames=sway

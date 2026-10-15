@@ -28,5 +28,8 @@ export const audioFs = {
   },
   readCoverSidecar: async () => null,
   readTagFallback: async () => null,
+  // main.cjs read-tags (many at once) and read-cover, as the library calls them now.
+  readTags: async filePaths => Promise.all(filePaths.map(async filePath => ({ tags: await readTags(filePath), hasPicture: false }))),
+  readCover: async () => null,
   mediaUrl: filePath => `media:${filePath}`,
 };

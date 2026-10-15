@@ -27,6 +27,7 @@
   --br-top: 28px; /* Atmos's title bar over a full panel or a top tile */
 }
 html[data-presentation="window"] { --br-top: 0px; }
+html[data-titlebar="none"] { --br-top: 0px; } /* the Atmos session: no header */
 
 * { box-sizing: border-box; }
 button { font: inherit; color: inherit; }
@@ -38,7 +39,8 @@ html[data-atmos-surface="panel"], html[data-atmos-surface="panel"] body { height
 .br-root { position: relative; height: 100%; display: flex; flex-direction: column; font-size: 12px; color: var(--br-ink); }
 
 .br-chrome { flex-shrink: 0; padding-top: var(--br-top); position: relative; z-index: 2; }
-html[data-presentation="window"] .br-chrome { border-top: 0; }
+/* In a window of its own its top is the window's title bar (Core's buttons at its right): it looks as Settings' page list does, the interface's glass with a 1.5 % tint of the ink and a faint line below (the pages under it are the panel's glass). */
+html[data-presentation="window"] .br-chrome { border-top: 0; background: linear-gradient(rgba(var(--ink-rgb), .015), rgba(var(--ink-rgb), .015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow: inset 0 -1px 0 rgba(var(--ink-rgb), .07); }
 
 .br-icon-button {
   width: 28px; height: 28px; display: grid; place-items: center; flex-shrink: 0;
@@ -52,6 +54,10 @@ html[data-presentation="window"] .br-chrome { border-top: 0; }
 
 /* Tabs */
 .br-tabstrip { display: flex; align-items: center; gap: 4px; height: 34px; padding: 4px 8px 0; }
+/* No header above (the Atmos session): the tabs meet the top of the screen, as Chrome's do when maximised. */
+html[data-titlebar="none"] .br-tabstrip { height: 28px; padding-top: 0; }
+/* Its own window's title bar: the tabs in that row, Atmos's window buttons at its right end. */
+html[data-window-controls] .br-tabstrip { height: var(--br-controls-h); padding-top: calc(var(--br-controls-h) - 28px); padding-right: calc(var(--br-controls-w) + 8px); }
 .br-tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; height: 28px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; flex: 0 1 auto; }
 .br-tabs::-webkit-scrollbar { display: none; }
 .br-tab {
@@ -161,19 +167,56 @@ html[data-presentation="window"] .br-chrome { border-top: 0; }
 .br-ntp-search svg { color: var(--br-ink-3); }
 .br-ntp-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--br-ink); font: inherit; font-size: 14px; }
 .br-ntp-search input::placeholder { color: var(--br-ink-4); }
-.br-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 6px; }
-.br-tile {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 10px 10px 9px;
-  border: 1px solid var(--br-line); border-radius: 8px; background: transparent; color: var(--br-ink-2);
-  text-align: left; cursor: pointer; transition: background .1s, border-color .1s;
-}
-.br-tile:hover { background: var(--br-fill); border-color: var(--br-line-2); color: var(--br-ink); }
-.br-tile-icon { width: 18px; height: 18px; display: grid; place-items: center; color: var(--br-ink-3); }
-.br-tile-icon img { width: 18px; height: 18px; object-fit: contain; border-radius: 3px; }
-.br-tile-title { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; }
-.br-tile-host { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; color: var(--br-ink-4); margin-top: -5px; }
 .br-empty { color: var(--br-ink-4); font-size: 11px; padding: 4px 2px; line-height: 1.5; }
-.br-tiles > .br-empty { grid-column: 1 / -1; }
+/* The new tab's lists: bookmarks, most visited, history (src/ui/pages.js) */
+.br-ntp { position: relative; }
+/* Room for the settings card's two columns (320 each) */
+.br-ntp .br-internal-column { max-width: 760px; }
+.br-ntp-list { display: flex; flex-direction: column; gap: 1px; }
+.br-ntp-list .br-row:focus-visible { outline: 2px solid rgba(var(--ink-rgb), .35); outline-offset: -2px; }
+.br-ntp-list .br-row-time { width: 58px; }
+/* The new tab's cards, folded: Browser settings, Browser shortcuts */
+.br-ntp-card { margin-top: 14px; border: 1px solid var(--br-line); border-radius: 10px; }
+.br-ntp-card:first-of-type { margin-top: 26px; }
+.br-ntp-card > summary {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer; list-style: none;
+  font-size: 11.5px; color: var(--br-ink-2); border-radius: 10px; outline: none;
+}
+.br-ntp-card > summary::-webkit-details-marker { display: none; }
+.br-ntp-card > summary:hover { background: var(--br-fill); color: var(--br-ink); }
+.br-ntp-card > summary:focus-visible { box-shadow: inset 0 0 0 2px rgba(var(--ink-rgb), .3); }
+.br-ntp-card > summary svg { width: 14px; height: 14px; color: var(--br-ink-3); flex-shrink: 0; }
+.br-ntp-card-title { flex-shrink: 0; }
+.br-ntp-card-aside { margin-left: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; color: var(--br-ink-4); font-variant-numeric: tabular-nums; }
+.br-ntp-card-chevron { display: grid; place-items: center; transition: transform .15s; }
+.br-ntp-card-chevron svg { width: 12px; height: 12px; }
+/* 1.5.1: every part of the new tab a card (the lists too), from the top left rather than a centred column */
+.br-ntp.br-internal { align-items: flex-start; padding: 28px 32px 40px; }
+.br-ntp .br-ntp-card:first-of-type { margin-top: 0; }
+.br-ntp .br-ntp-card { margin-top: 10px; }
+.br-ntp .br-ntp-stat { justify-content: flex-start; margin: 0 2px 12px; }
+.br-ntp-card-body { padding: 4px 6px 8px; border-top: 1px solid var(--br-line); }
+.br-ntp-card-body .br-ntp-card-action { margin: 6px 4px 0; }
+.br-ntp-card[open] > summary .br-ntp-card-chevron { transform: rotate(180deg); }
+/* The settings in columns, two when there's room (settings-view.js draws each section) */
+.br-ntp-settings-body.br-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0 18px; padding: 0 2px 6px; font-size: 12px; }
+.br-ntp-settings-body .atmos-section { min-width: 0; }
+/* In columns, no lines between sections (they'd stop at the column's edge): one under the card's header, and room */
+.br-ntp-settings-body.br-settings { border-top: 1px solid var(--br-line); padding-top: 6px; }
+.br-ntp-settings-body .atmos-section + .atmos-section { border-top: 0; }
+.br-ntp-settings-body .atmos-section { padding-bottom: 14px; }
+.br-ntp-settings-body .atmos-label { white-space: nowrap; }
+.br-ntp-settings-body .br-site-row .br-site-origin { min-width: 80px; }
+.br-ntp-shortcuts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 2px 18px; padding: 4px 12px 12px; }
+.br-ntp-shortcut { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+.br-ntp-shortcut-label { min-width: 0; font-size: 11px; color: var(--br-ink-2); }
+.br-ntp-shortcut-keys { display: flex; align-items: center; gap: 3px; flex-shrink: 0; white-space: nowrap; }
+.br-ntp-shortcut-keys kbd {
+  font: inherit; font-size: 10px; line-height: 1; padding: 3px 5px; border-radius: 4px; color: var(--br-ink-2);
+  background: var(--br-fill); border: 1px solid var(--br-line-2); border-bottom-width: 2px;
+}
+.br-keys-plus, .br-keys-or { font-size: 9.5px; color: var(--br-ink-4); }
+.br-keys-or { padding: 0 3px; }
 .br-private-note {
   display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; margin-bottom: 18px;
   border: 1px solid var(--br-line-2); border-radius: 10px; color: var(--br-ink-2); line-height: 1.55; font-size: 12px;
@@ -287,8 +330,7 @@ html[data-atmos-surface="sidebar"] body { font-size: 12px; }
 .br-list .br-row-audio svg { width: 12px; height: 12px; }
 .br-rename { flex: 1; min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--br-line-2); border-radius: 4px; background: var(--br-fill); color: var(--br-ink); font: inherit; font-size: 11.5px; outline: 0; }
 
-/* ── Settings ──────────────────────────────────────────────────────────── */
-html[data-atmos-surface="settings"] body { font-size: 12px; }
+/* ── Settings (on the new tab: src/ui/settings-view.js) ─────────────────── */
 .br-settings .atmos-row .atmos-select { max-width: 200px; }
 .br-site-row { display: flex; align-items: center; gap: 10px; padding: 4px 14px; min-height: 30px; }
 .br-site-row .br-site-origin { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--br-ink-2); }

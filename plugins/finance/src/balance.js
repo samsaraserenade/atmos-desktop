@@ -790,6 +790,15 @@ export function mountBalanceSection(bodyEl, context) {
   document.fonts?.load('100px "Bebas Neue"').then(() => {
     if (_balanceAmountEl) _fitBalanceText(_lastBalanceText, true);
   }).catch(() => {});
+  // And again whenever a font finishes loading, whichever: asked before
+  // sidebar.css (its @font-face) has been read, the load above finds no
+  // face and settles at once, the figure sized by the fallback's far wider
+  // digits, small and centred until something else refits it (a new
+  // currency, hiding and showing it). An imported font loads late too.
+  const refitOnFontLoad = () => { if (_balanceAmountEl) _fitBalanceText(_lastBalanceText, true); };
+  document.fonts?.addEventListener?.('loadingdone', refitOnFontLoad);
+  context.onCleanup(() => document.fonts?.removeEventListener?.('loadingdone', refitOnFontLoad));
+  document.fonts?.ready?.then(refitOnFontLoad).catch(() => {});
   // Custom fonts persist as data URLs in state, but document.fonts itself
   // is reset on every reload -- re-register them before the first paint,
   // and again on hydration in case portfolioState.customBalanceFonts

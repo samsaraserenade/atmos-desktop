@@ -13,9 +13,12 @@
  * snapshot) or after it was reloaded; otherwise each 'engine' event
  * carries only what changed since the last one (registry.js
  * exportEngineState). A view that missed a change asks for a snapshot.
+ *
+ * With each publish the engine also hands main.cjs the portfolio's summary
+ * for the terminal greeting (src/portfolio-summary.js), when it changed.
  */
 
-import { atmos, SELF } from './frame.js';
+import { atmos, SELF, invokeFinance } from './frame.js';
 import { onExternalStateChange } from './persist.js';
 import { historyScopeKey } from '../portfolio-scope.js';
 
@@ -26,8 +29,33 @@ export async function startEngine(context) {
   const registry = await import('../registry.js');
   const totals = await import('../totals.js');
   const watchlist = await import('../../markets/src/watchlist-data.js');
+  const { portfolioSummary } = await import('../portfolio-summary.js');
+  const privacy = await import('../privacy.js');
 
   await registry.initExchanges(context); // VPS and exchange rates
+
+  // The terminal greeting's summary: written when it changes (the figures
+  // once a minute), removed in private mode or without a server, left alone
+  // while loading. main.cjs checks and rate-limits it again.
+  let summarySent = null;
+  const sendSummary = () => {
+    const next = portfolioSummary({
+      privateMode: privacy.isPrivate(),
+      connected: registry.getServerConnection()?.configured === true,
+      total: totals.getTotal(),
+      toUsd: totals.convertGbpToUsd,
+      lastUpdates: [...registry.getAllPortfolios()].map(([, data]) => data?.lastUpdate),
+      history: registry.getRemoteTotalHistory(),
+      toGbp: totals.convertToGbp,
+    });
+    if (next.state === 'wait') return;
+    const key = next.state === 'show' ? JSON.stringify(next.summary) : 'hide';
+    if (key === summarySent) return;
+    summarySent = key;
+    const sent = next.state === 'show' ? invokeFinance('summary:write', next.summary) : invokeFinance('summary:clear');
+    sent.catch(error => { summarySent = null; console.warn('[finance] terminal summary:', error.message); });
+  };
+  context.onCleanup(privacy.onPrivacyChange(sendSummary));
   watchlist.startPolling(context);
 
   const snapshot = sinceRevision => ({
@@ -46,6 +74,7 @@ export async function startEngine(context) {
       sentRevision = payload.portfolio.historyRevision;
       registry.markHistoryPublished(sentRevision);
       atmos.events.emit('engine', payload).catch(error => console.warn('[finance] could not publish:', error.message));
+      sendSummary();
     }, PUBLISH_DELAY_MS);
   };
   context.onCleanup(registry.onEngineChange(publish));

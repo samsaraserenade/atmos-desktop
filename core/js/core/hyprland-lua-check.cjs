@@ -1,0 +1,61 @@
+'use strict';
+/**
+ * Whether the hyprland.lua Hyprland runs this login is the one this Atmos
+ * was made with. Hyprland reads its config once, at login; an update
+ * installed since puts a new Atmos beside the old rules (or an old Atmos
+ * beside new ones) until you log out, and the two can disagree: on 8 October
+ * the sidebar stopped taking clicks. Checked as Atmos starts; on any difference Atmos keeps to its one
+ * window (the taskbar and the sidebar in it), which needs nothing of the
+ * rules, and says "log out to finish updating".
+ *
+ * The running config says what it is (hyprland.lua `atmosLua`): its contract
+ * number, its path and a checksum of its text as it was read (32-bit
+ * FNV-1a). Asked with one fixed line (hypr.cjs `luaReport`), which raises
+ * it as an error so `hyprctl eval` hands it back. Compared with the contract
+ * this Atmos keeps and with the file now at that path.
+ */
+const fs = require('fs');
+
+/** What each side expects of the other; bumped with hyprland.lua's atmosLua.contract (2: snapping, step 8; 3: the snip's pointer hidden in the bind, its overlay window; 4: Atmos's own windows told by address, never found by title: atmosWindows, Security V8). */
+const HYPRLAND_LUA_CONTRACT = 4;
+
+/** 32-bit FNV-1a over bytes, as hyprland.lua sums its own text. */
+function fnv1a(bytes) {
+  let sum = 2166136261;
+  for (const byte of bytes) sum = Math.imul(sum ^ byte, 16777619) >>> 0;
+  return sum;
+}
+
+/**
+ * `hyprctl eval`'s answer to hypr.cjs `luaReport`: { contract, sum, path }
+ * from a hyprland.lua that says it, { contract: 0 } from one that predates
+ * it (no atmosLua), or null when it can't be told (not Hyprland's answer: a
+ * stand-in's "ok", nothing at all).
+ */
+function readLuaReport(answer) {
+  const text = String(answer || '').trim();
+  const said = /atmos-lua (\d{1,6}) (\d{1,10}|-) (\/[^\s'"\n]{1,512}\.lua|-)/.exec(text);
+  if (said) return { contract: Number(said[1]), sum: said[2] === '-' ? null : Number(said[2]), path: said[3] === '-' ? null : said[3] };
+  // A hyprland.lua from before this check: no atmosLua to read (Lua: attempt to index a nil value).
+  if (/^error:/.test(text) && /attempt to index a nil value/.test(text)) return { contract: 0, sum: null, path: null };
+  return null;
+}
+
+/**
+ * Whether they match: { ok: true } or { ok: false, why }. `read(path)` gives
+ * the file's bytes now (null if it can't be read). Nothing to go on (null
+ * report): taken as a match, as before this check.
+ */
+function checkLuaReport(report, { contract = HYPRLAND_LUA_CONTRACT, read = path => { try { return fs.readFileSync(path); } catch { return null; } } } = {}) {
+  if (!report) return { ok: true };
+  if (report.contract !== contract) {
+    return { ok: false, why: report.contract < contract ? 'Hyprland still runs the rules from before this update' : 'Hyprland runs rules newer than this Atmos' };
+  }
+  if (report.path && report.sum !== null) {
+    const now = read(report.path);
+    if (now && fnv1a(now) !== report.sum) return { ok: false, why: `${report.path} changed since you logged in` };
+  }
+  return { ok: true };
+}
+
+module.exports = { HYPRLAND_LUA_CONTRACT, fnv1a, readLuaReport, checkLuaReport };

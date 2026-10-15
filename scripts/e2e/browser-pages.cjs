@@ -45,15 +45,25 @@ function tone(seconds = 2, rate = 8000) {
   return Buffer.concat([header, data]);
 }
 const TONE = tone();
+const LONG_TONE = tone(60); // a minute, not looped: Now Playing's line has room to move
+
+// Images a test gives the server to serve at /img/<name> (a large WebP it made, say).
+const images = new Map(); // name -> { type, bytes }
 
 // Records every request, so the check can see which cookies reached the server.
 function handler(requests, info) {
   return (req, res) => {
     const url = new URL(req.url, 'http://x');
     const host = String(req.headers.host || '').split(':')[0];
-    requests.push({ host, path: url.pathname, query: url.search, cookie: req.headers.cookie || '', agent: req.headers['user-agent'] || '', secure: info.secure });
+    requests.push({ host, path: url.pathname, query: url.search, cookie: req.headers.cookie || '', agent: req.headers['user-agent'] || '', accept: req.headers.accept || '', secure: info.secure });
     res.setHeader('Cache-Control', 'no-store');
     const html = (body, status = 200) => { res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(body); };
+    if (url.pathname.startsWith('/img/') && images.has(url.pathname.slice(5))) {
+      const image = images.get(url.pathname.slice(5));
+      res.writeHead(200, { 'Content-Type': image.type, 'Content-Length': image.bytes.length });
+      res.end(image.bytes);
+      return;
+    }
     switch (url.pathname) {
       case '/favicon.png':
       case '/favicon.ico':
@@ -62,17 +72,60 @@ function handler(requests, info) {
         return;
       // Now Playing: a page that says what it plays (its Media Session),
       // with artwork and a "next" of its own; it plays on a click.
-      case '/media':
+      // ?art=<address>&sizes=<WxH>&type=<image/…>: another artwork (a large WebP, say).
+      case '/media': {
+        const art = JSON.stringify([{ src: url.searchParams.get('art') || '/art.png', sizes: url.searchParams.get('sizes') || '400x400', type: url.searchParams.get('type') || 'image/png' }]).replace(/</g, '\\u003c');
+        const title = JSON.stringify(url.searchParams.get('title') || 'Tone').replace(/</g, '\\u003c');
         html(doc('Tone page', `<button id="play" style="position:absolute;left:20px;top:20px;width:200px;height:60px;font-size:20px">Play</button>
-          <audio id="audio" src="/tone.wav" loop></audio>
+          <audio id="audio" src="${url.searchParams.get('long') ? '/tone-long.wav' : '/tone.wav'}"${url.searchParams.get('long') ? '' : ' loop'}></audio>
           <script>window.__next = 0;
-          navigator.mediaSession.metadata = new MediaMetadata({ title: 'Tone', artist: 'Pages', album: 'E2E', artwork: [{ src: '/art.png', sizes: '400x400', type: 'image/png' }] });
+          navigator.mediaSession.metadata = new MediaMetadata({ title: ${title}, artist: 'Pages', album: 'E2E', artwork: ${art} });
           navigator.mediaSession.setActionHandler('nexttrack', () => { window.__next += 1; });
           document.getElementById('play').onclick = () => document.getElementById('audio').play();</script>`));
+        return;
+      }
+      // A 4K H.264 video (video-decode.cjs): recorded here from an opaque canvas (no alpha: hardware decoders take
+      // none), 4 s at 30 fps, then played muted and looped. window.__video: 'recording', 'playing', or what failed.
+      case '/video':
+        html(doc('Video page', `<video id="video" muted loop playsinline style="width:100%;height:100%;object-fit:contain;background:#000"></video>
+          <script>window.__video = 'recording';
+          (async () => {
+            const mime = 'video/mp4;codecs=avc1.640033';
+            if (!MediaRecorder.isTypeSupported(mime)) { window.__video = 'no recorder for ' + mime; return; }
+            const canvas = document.createElement('canvas'); canvas.width = 3840; canvas.height = 2160;
+            const g = canvas.getContext('2d', { alpha: false });
+            const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 20e6 });
+            const parts = []; recorder.ondataavailable = event => parts.push(event.data);
+            recorder.start();
+            for (let t = 0; t < 120; t++) {
+              g.fillStyle = 'hsl(' + (t * 3) % 360 + ',60%,40%)'; g.fillRect(0, 0, 3840, 2160);
+              g.fillStyle = '#fff'; for (let i = 0; i < 40; i++) g.fillRect((t * 37 + i * 97) % 3840, (i * 53 + t * 11) % 2160, 160, 160);
+              await new Promise(r => requestAnimationFrame(r));
+            }
+            recorder.stop(); await new Promise(r => { recorder.onstop = r; });
+            const video = document.getElementById('video');
+            video.src = URL.createObjectURL(new Blob(parts, { type: 'video/mp4' }));
+            try { await video.play(); window.__video = 'playing'; } catch (error) { window.__video = String(error); }
+          })();</script>`, '<style>html,body{margin:0;height:100%;background:#000}</style>'));
+        return;
+      case '/tone-long.wav':
+        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': LONG_TONE.length });
+        res.end(LONG_TONE);
         return;
       case '/tone.wav':
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': TONE.length });
         res.end(TONE);
+        return;
+      // Artwork that a server negotiates, as YouTube's and Google's do: AVIF to a request that takes it (bytes
+      // that don't decode here, standing in for an AVIF Atmos can't draw), a PNG to any other.
+      case '/negotiated-art':
+        if (/image\/avif/i.test(req.headers.accept || '')) {
+          res.writeHead(200, { 'Content-Type': 'image/avif' });
+          res.end(Buffer.from('\0\0\0\x1cftypavif not really an image', 'latin1'));
+        } else {
+          res.writeHead(200, { 'Content-Type': 'image/png' });
+          res.end(ARTWORK);
+        }
         return;
       case '/art.png':
         res.writeHead(200, { 'Content-Type': 'image/png' });
@@ -196,6 +249,20 @@ function handler(requests, info) {
         return;
       case '/ua':
         html(doc('User agent', `<p id="ua">${esc(req.headers['user-agent'] || '')}</p>`));
+        return;
+      // A cross-site frame (a process of its own, as a Cloudflare check's is): its user agent, as it
+      // says it, as its navigation sent it, and as a fetch of its sends it.
+      case '/ua-framed':
+        html(doc('Framed user agent', `<p id="ua">${esc(req.headers['user-agent'] || '')}</p>
+          <iframe src="http://${host === 'beta.test' ? 'alpha.test' : 'beta.test'}:${info.httpPort()}/ua-frame" width="400" height="80"></iframe>`));
+        return;
+      case '/ua-frame':
+        html(doc('Frame user agent', `<p id="sent">${esc(req.headers['user-agent'] || '')}</p>
+          <script>window.__ua = navigator.userAgent; fetch('/ua-echo').then(r => r.text()).then(text => { window.__fetchUa = text; });</script>`));
+        return;
+      case '/ua-echo':
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        res.end(req.headers['user-agent'] || '');
         return;
       case '/identity': {
         // What the page is told about the browser: the client hints its
@@ -345,6 +412,8 @@ async function startPages() {
     http: host => `http://${host}:${httpPort}`,
     https: host => `https://${host}:${secure.address().port}`,
     close() { plain.close(); secure.close(); },
+    /** Serve `bytes` (an image of `type`) at /img/<name>. */
+    image(name, type, bytes) { images.set(String(name), { type, bytes: Buffer.from(bytes) }); },
   };
 }
 

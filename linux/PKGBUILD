@@ -1,0 +1,102 @@
+# The Atmos session as an Arch package: everything in this folder that
+# makes Atmos the desktop (the session, Hyprland's and sway's config, the
+# lock screen, the file chooser's portal, the helpers and the window bars'
+# source). Atmos itself is the AppImage in ~/.local/share/atmos, which
+# updates itself; the package carries one to start from (atmos-run copies it
+# there the first time). The login screen, the keyring and NVIDIA's settings
+# are yours: `atmos-setup` sets them up once, after the package is in.
+#
+# Three ways to build it:
+#   - From this checkout (install.sh and dev-install.sh): ATMOS_SOURCE_DIR is
+#     the repo's root; the files are taken from there, and no AppImage is
+#     carried (install.sh puts yours in place itself).
+#   - The package a release carries (scripts/build-package.sh, in the public
+#     checkout): the same, with ATMOS_APPIMAGE naming the AppImage built
+#     there, which the package carries. People install it with
+#     `sudo pacman -U <its address>`.
+#   - The AUR's: the public repo's tagged source and the release's AppImage,
+#     both checked against the sums below, filled in at release; until then
+#     the build fails, as it should.
+#
+# Maintainer: Samsara Serenade
+pkgname=atmos-desktop
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Atmos as the desktop: a session on Hyprland with Atmos as the shell'
+arch=('x86_64')
+url='https://github.com/samsaraserenade/atmos-desktop'
+license=('GPL-3.0-only' 'LicenseRef-Atmos-Extension-Exception')
+depends=(
+  hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+  # sway: the fallback session, "Atmos (sway)" at the login screen.
+  sway swaylock
+  hyprlock grim slurp hyprpicker wl-clipboard
+  greetd greetd-tuigreet gnome-keyring libsecret
+  pipewire wireplumber pipewire-pulse libpulse
+  networkmanager
+  noto-fonts noto-fonts-emoji ttf-liberation
+  fuse2 gtk3 nss alsa-lib
+  python python-gobject
+  curl util-linux xkeyboard-config
+  # atmos-bars is built here against the Hyprland installed (and again after each update).
+  gcc pkgconf
+)
+optdepends=(
+  'egl-wayland: NVIDIA cards'
+  'libva-nvidia-driver: video decoded by an NVIDIA card'
+  'foot: a terminal for the plain Hyprland session, if Atmos won'"'"'t start'
+)
+install=atmos-desktop.install
+# Never stripped: the AppImage is an ELF with its files appended, which strip
+# cuts off (125 MB down to 188 KB, a program that can't start).
+options=('!strip' '!debug')
+
+if [ -n "${ATMOS_SOURCE_DIR:-}" ]; then
+  source=()
+  sha256sums=()
+  _linux="$ATMOS_SOURCE_DIR/linux"
+  _appimage=${ATMOS_APPIMAGE:-}
+else
+  source=(
+    "$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+    "Atmos-$pkgver.AppImage::$url/releases/download/v$pkgver/Atmos-$pkgver.AppImage"
+  )
+  sha256sums=('FILLED-IN-AT-RELEASE' 'FILLED-IN-AT-RELEASE')
+  noextract=("Atmos-$pkgver.AppImage")
+  _linux="$pkgname-$pkgver/linux"
+  _appimage="Atmos-$pkgver.AppImage"
+fi
+
+package() {
+  cd "$srcdir"
+  local l="$_linux"
+  # The session's programs.
+  for f in atmos-session atmos-run atmos-lock atmos-control atmos-portal atmos-setup; do
+    install -Dm0755 "$l/$f" "$pkgdir/usr/bin/$f"
+  done
+  # Hyprland's and sway's config, the lock screen, and what the session's README says.
+  install -Dm0644 "$l/hyprland.lua" "$pkgdir/usr/share/atmos/hyprland.lua"
+  install -Dm0644 "$l/hyprlock.conf" "$pkgdir/usr/share/atmos/hyprlock.conf"
+  install -Dm0644 "$l/sway.conf" "$pkgdir/usr/share/atmos/sway.conf"
+  install -Dm0644 "$l/README.md" "$pkgdir/usr/share/atmos/README"
+  # "Atmos" and "Atmos (sway)" at the login screen.
+  install -Dm0644 "$l/atmos.desktop" "$pkgdir/usr/share/wayland-sessions/atmos.desktop"
+  install -Dm0644 "$l/atmos-sway.desktop" "$pkgdir/usr/share/wayland-sessions/atmos-sway.desktop"
+  # Atmos Files as the file chooser: unused until Settings names it.
+  install -Dm0644 "$l/atmos.portal" "$pkgdir/usr/share/xdg-desktop-portal/portals/atmos.portal"
+  install -Dm0644 "$l/org.freedesktop.impl.portal.desktop.atmos.service" \
+    "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.atmos.service"
+  # The window bars' source, built for the Hyprland here as the package
+  # installs and after each Hyprland update (into /var/lib/atmos).
+  install -Dm0755 "$l/atmos-bars/build.sh" "$pkgdir/usr/share/atmos/atmos-bars/build.sh"
+  for f in "$l"/atmos-bars/src/*.cpp "$l"/atmos-bars/src/*.hpp; do
+    install -Dm0644 "$f" "$pkgdir/usr/share/atmos/atmos-bars/src/${f##*/}"
+  done
+  install -Dm0644 "$l/atmos-bars.hook" "$pkgdir/usr/share/libalpm/hooks/atmos-bars.hook"
+  # Atmos to start from, copied to ~/.local/share/atmos at the first login.
+  if [ -n "$_appimage" ]; then
+    install -Dm0755 "$_appimage" "$pkgdir/usr/lib/atmos/Atmos.AppImage"
+  fi
+  install -Dm0644 "$l/../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm0644 "$l/../LICENSE-EXCEPTION.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-EXCEPTION.md"
+}

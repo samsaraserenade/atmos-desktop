@@ -28,15 +28,49 @@ function sha256(buffer) {
 
 // Files the OS or version control adds on its own; they are never served.
 const IGNORED_NAMES = new Set(['.git', '.DS_Store', 'Thumbs.db', 'desktop.ini']);
+// What can be reached through symbolic links, at most: a folder of links to
+// folders of links names more paths than any extension has files.
+const MAX_LINKED = 20000;
 
-/** Relative paths (forward slashes) of every file under root, sorted. */
-function listFiles(root, dir = root, out = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (IGNORED_NAMES.has(entry.name)) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) listFiles(root, full, out);
-    else if (entry.isFile()) out.push(path.relative(root, full).split(path.sep).join('/'));
-  }
+/**
+ * Relative paths (forward slashes) of every file under root, sorted. A
+ * symbolic link that stays inside root is served as what it points to
+ * (protocol-files.cjs), so it's listed as that, under its own name, and
+ * its target's bytes are hashed for it. One pointing out of root, or
+ * nowhere, is never served, and isn't listed; nor a folder link back to a
+ * folder it's in (what it would serve is listed already, under its own name).
+ */
+function listFiles(root) {
+  const out = [];
+  const realRoot = fs.realpathSync(root);
+  const above = new Set([realRoot]); // the real folders the walk is in, for links back to one
+  let linked = 0;
+  const walk = (dir, real, throughLink) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (IGNORED_NAMES.has(entry.name)) continue;
+      const full = path.join(dir, entry.name);
+      let target = path.join(real, entry.name);
+      let isDirectory = entry.isDirectory();
+      let isFile = entry.isFile();
+      let link = throughLink;
+      if (entry.isSymbolicLink()) {
+        try { target = fs.realpathSync(full); } catch { continue; }
+        const inside = path.relative(realRoot, target);
+        if (inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) continue;
+        const stat = fs.statSync(target);
+        isDirectory = stat.isDirectory();
+        isFile = stat.isFile();
+        link = true;
+      }
+      if (link && (isDirectory || isFile) && ++linked > MAX_LINKED) throw new Error(`more than ${MAX_LINKED} files and folders through symbolic links`);
+      if (isDirectory && !above.has(target)) {
+        above.add(target);
+        walk(full, target, link);
+        above.delete(target);
+      } else if (isFile) out.push(path.relative(root, full).split(path.sep).join('/'));
+    }
+  };
+  walk(root, realRoot, false);
   return out.sort();
 }
 
@@ -65,9 +99,14 @@ function createHasher(cacheFile = null) {
     return sha256(fs.readFileSync(full));
   }
 
-  /** { files: { rel: sha256 }, digest } for everything under root. */
+  /**
+   * { files: { rel: sha256 }, digest } for everything under root. `files`
+   * has no prototype, so a file called "__proto__" is a key like any other
+   * (a plain object would drop it, unhashed); the order is a plain
+   * object's, so the digest of every other tree is as it was.
+   */
   function hashTree(root) {
-    const files = {};
+    const files = Object.create(null);
     for (const rel of listFiles(root)) files[rel] = hashFile(path.join(root, rel), rel);
     const digest = sha256(Buffer.from(Object.entries(files).map(([rel, hash]) => `${rel}\0${hash}`).join('\n')));
     return { files, digest };
@@ -118,9 +157,11 @@ function readIntegrityList(extensionsRoot) {
 /** Compare a tree's hashes with the expected ones. Returns a short reason, or null when they match. */
 function compareFiles(actual, expected) {
   if (!expected) return 'not listed in integrity.json';
-  const added = Object.keys(actual).filter(rel => !(rel in expected));
-  const removed = Object.keys(expected).filter(rel => !(rel in actual));
-  const changed = Object.keys(actual).filter(rel => rel in expected && actual[rel] !== expected[rel]);
+  // Their own keys only: "constructor" is in every plain object.
+  const has = (files, rel) => Object.prototype.hasOwnProperty.call(files, rel);
+  const added = Object.keys(actual).filter(rel => !has(expected, rel));
+  const removed = Object.keys(expected).filter(rel => !has(actual, rel));
+  const changed = Object.keys(actual).filter(rel => has(expected, rel) && actual[rel] !== expected[rel]);
   const describe = (label, items) => (items.length ? `${label} ${items.slice(0, 3).join(', ')}${items.length > 3 ? ` and ${items.length - 3} more` : ''}` : null);
   return [describe('changed', changed), describe('added', added), describe('missing', removed)].filter(Boolean).join('; ') || null;
 }

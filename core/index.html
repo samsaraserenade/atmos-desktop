@@ -16,8 +16,10 @@
 }
 </script>
 <link rel="stylesheet" href="./js/core/task-view.css">
+<link rel="stylesheet" href="./css/context-menu.css">
 <script src="./js/boot/error-traps.js"></script>
 <script src="./js/boot/theme.js"></script>
+<script src="./js/boot/session.js"></script>
 <title>ATMOS</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
@@ -32,72 +34,11 @@ html { height:100%; width:100%; overflow:hidden; background:transparent; font-fa
 ::-webkit-scrollbar-thumb { background:rgba(var(--ink-rgb), var(--atmos-scrollbar-alpha, .12)); border-radius:2px; }
 ::-webkit-scrollbar-thumb:hover { background:rgba(var(--ink-rgb), var(--atmos-scrollbar-hover-alpha, .24)); }
 body { height:100%; width:100%; overflow:hidden; background:rgb(var(--surface-rgb)); }
-/* ── Boot splash — Rev centered over the app background until startup
-   finishes (app.js dispatches 'atmos:boot-complete'; see the inline script), same press/release click reaction as the
-   About page, plus a status line and a progress bar pinned to the very
-   bottom of the screen. Fully removed from the DOM once its fade-out
-   finishes (see the inline script by #boot-splash below), so it can never
-   sit invisibly on top of the app eating clicks.
-   Colors read var(--ink-rgb)/--surface-rgb -- the same vars the rest of the
-   app themes off of (see appearance.js) -- rather than a splash-specific
-   palette, so a custom theme is honored here too. Both vars are given a
-   hardcoded fallback right on <html> above (--ink-rgb:255,255,255;
-   --surface-rgb:22,22,24), so even before appearance.js has run a single
-   line, the splash still renders in the app's real default theme colors
-   instead of transparent/black. ── */
-#boot-splash {
-  position: fixed; inset: 0; z-index: 9999; overflow: hidden;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 18px;
-  background: rgb(var(--surface-rgb));
-  opacity: 1; transition: opacity .4s ease;
-}
-#boot-splash.boot-splash-hide { opacity: 0; pointer-events: none; }
-/* The user's actual custom wallpaper (background plugin, IndexedDB asset
-   "background:wallpaper" -- see the inline script below), dimmed way down
-   so it reads as a moody backdrop rather than competing with the mascot/
-   text/bar on top of it. Starts invisible and fades in only once/if that
-   asset is actually found -- no custom wallpaper set (or the asset store
-   isn't reachable yet) just leaves the plain theme surface color above. */
-#boot-splash-bg {
-  position: absolute; inset: 0; z-index: 0;
-  background-size: cover; background-position: center; background-repeat: no-repeat;
-  filter: brightness(.1) saturate(0);
-  opacity: 0; transition: opacity .6s ease;
-}
-#boot-splash-bg.boot-splash-bg-visible { opacity: 1; }
-html[data-app-theme="atmos-light"] #boot-splash-bg {
-  filter: brightness(.72) saturate(.45);
-  opacity: 0;
-}
-html[data-app-theme="atmos-light"] #boot-splash-bg.boot-splash-bg-visible { opacity: .42; }
-#boot-splash-mascot {
-  position: relative; z-index: 1;
-  width: min(180%, 660px); height: min(180%, 660px);
-  object-fit: contain; opacity: .92; cursor: pointer; user-select: none;
-  -webkit-user-drag: none;
-}
-#boot-splash-status {
-  position: relative; z-index: 1;
-  min-height: 1.2em; max-width: 480px; padding: 0 24px;
-  font-size: .78rem; letter-spacing: .01em; text-align: center;
-  color: rgba(var(--ink-rgb),.48);
-  opacity: 0; transition: opacity .25s ease;
-}
-#boot-splash-status.boot-splash-status-visible { opacity: 1; }
-#boot-splash-bar-track {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 1;
-  height: 3px; background: rgba(var(--ink-rgb),.08);
-}
-#boot-splash-bar-fill {
-  height: 100%; width: 0%;
-  background: rgba(var(--ink-rgb),.85);
-  transition-property: width; transition-timing-function: linear;
-}
-
 /* ── Title bar — sole drag region, everything else is untouched ── */
 #titlebar { position:fixed; top:0; left:0; right:0; height:28px; z-index:200; display:flex; align-items:center; justify-content:flex-end; padding:0 8px; -webkit-app-region:drag; background:rgba(0,0,0,0); user-select:none; cursor:grab; }
 #titlebar:active { cursor:grabbing; }
+/* The Atmos session (js/boot/session.js): the page is the desktop, no window header. */
+html[data-session] #titlebar { display:none; }
 .win-controls { display:flex; align-items:center; gap:2px; -webkit-app-region:no-drag; }
 .win-btn { width:28px; height:22px; background:none; border:none; color:rgba(var(--ink-rgb),0.3); font-size:0.8rem; cursor:pointer; border-radius:4px; display:flex; align-items:center; justify-content:center; transition:color 0.12s, background 0.12s, opacity 0.15s; font-family:inherit; line-height:1; padding:0; opacity:0; }
 #titlebar:hover .win-btn { opacity:1; }
@@ -142,9 +83,10 @@ input[type=range].crange::-webkit-slider-thumb:hover { background:rgb(var(--ink-
 #media-fullscreen [data-panel-section="bottom-right"] { grid-column:2; grid-row:2; }
 #media-fullscreen[data-panel-layout="freeform"] { display:block; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-section { position:absolute; display:flex; border:1px solid rgba(var(--ink-rgb),.14); overflow:hidden; }
-#media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar { order:-2; position:relative; z-index:10; width:100%; height:28px; min-height:28px; flex-shrink:0; display:flex; align-items:center; padding:0 5px 0 10px; background:rgba(var(--surface-rgb),.86); border-bottom:1px solid rgba(var(--ink-rgb),.09); color:rgba(var(--ink-rgb),.48); font-size:.58rem; font-weight:650; letter-spacing:.11em; text-transform:uppercase; cursor:move; user-select:none; touch-action:none; -webkit-app-region:no-drag; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar { order:-2; position:relative; z-index:10; width:100%; height:28px; min-height:28px; flex-shrink:0; display:flex; align-items:center; padding:0 5px 0 10px; background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); border-bottom:1px solid rgba(var(--ink-rgb),.07); color:rgba(var(--ink-rgb),.48); font-size:.58rem; font-weight:650; letter-spacing:.11em; text-transform:uppercase; cursor:move; user-select:none; touch-action:none; -webkit-app-region:no-drag; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar::before { content:''; width:5px; height:5px; margin-right:7px; border:1px solid rgba(var(--ink-rgb),.35); }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar .atmos-community-mark { margin-left:8px; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-actions { display:flex; align-items:center; align-self:stretch; margin-left:8px; -webkit-app-region:no-drag; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-action { width:25px; align-self:stretch; display:grid; place-items:center; border:0; border-radius:3px; background:transparent; color:rgba(var(--ink-rgb),.42); font:inherit; cursor:pointer; transition:background .1s,color .1s; -webkit-app-region:no-drag; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-action:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
@@ -180,8 +122,6 @@ html[data-sidebar-position="left"] body.drawer-open #media-fullscreen[data-panel
    library tiles, ...). One definition so every right-click menu in the app
    reads as the same material; a plugin should never redefine these rules
    under its own class name. */
-.ctx-menu-surface { position:fixed; z-index:1150; min-width:250px; max-width:260px; background:rgba(var(--surface-rgb),var(--shell-opacity, .88)); border:1px solid rgba(var(--ink-rgb),.1); border-radius:10px; padding:5px; backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); box-shadow:0 8px 32px rgba(0,0,0,.7), 0 1px 0 rgba(var(--ink-rgb),.05) inset; opacity:0; pointer-events:none; user-select:none; transform:scale(0.96); transform-origin:top left; transition:opacity .12s ease, transform .12s ease; }
-.ctx-menu-surface.visible { opacity:1; pointer-events:all; transform:scale(1); }
 
 /* ── Settings drawer ─────────────────────────────────────────────────────── */
 #settings-drawer {
@@ -214,8 +154,9 @@ html[data-sidebar-shadow="hidden"] #settings-drawer.open { box-shadow: none; }
 #sidebar-scroll-region { flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-bottom:0; }
 #sidebar-top-dock, #sidebar-bottom-dock { flex:0 0 auto; min-height:0; max-height:60%; overflow-y:auto; overscroll-behavior:contain; background:transparent; }
 #settings-panel-main:has(#sidebar-top-dock > .fin-section:not([hidden])):has(#sidebar-bottom-dock > .fin-section:not([hidden])) > :is(#sidebar-top-dock, #sidebar-bottom-dock) { max-height:40%; }
-#sidebar-top-dock:not(:empty) { border-bottom:1px solid rgba(var(--ink-rgb),.12); box-shadow:0 10px 24px rgba(0,0,0,.18); }
-#sidebar-bottom-dock:not(:empty) { border-top:1px solid rgba(var(--ink-rgb),.12); box-shadow:0 -10px 24px rgba(0,0,0,.18); }
+/* A docked widget looks like any other: the same divider as between sections. */
+#sidebar-top-dock:not(:empty) { border-bottom:1px solid rgba(var(--ink-rgb),.06); }
+#sidebar-bottom-dock:not(:empty) { border-top:1px solid rgba(var(--ink-rgb),.06); }
 #sidebar-footer {
   flex:0 0 54px; height:54px; min-height:54px;
   display:flex; align-items:center; justify-content:space-between;
@@ -224,6 +165,54 @@ html[data-sidebar-shadow="hidden"] #settings-drawer.open { box-shadow: none; }
   background:rgba(var(--surface-rgb),.5);
 }
 .sidebar-footer-brand { min-width:0; line-height:1; }
+/* Toasts (toast.js): a card at the bottom, away from an open sidebar. */
+.atmos-toast {
+  position:fixed; bottom:18px; z-index:9500; width:340px; overflow:hidden;
+  border:1px solid rgba(var(--ink-rgb),.12); border-radius:14px;
+  background:rgba(var(--surface-rgb),.97); color:rgb(var(--ink-rgb));
+  box-shadow:0 12px 40px rgba(0,0,0,.45);
+  opacity:0; transform:translateY(10px); transition:opacity .2s ease, transform .2s ease;
+}
+.atmos-toast[data-side="right"] { right:18px; }
+.atmos-toast[data-side="left"] { left:18px; }
+.atmos-toast.is-showing { opacity:1; transform:none; }
+.atmos-toast-image { display:block; width:100%; max-height:200px; object-fit:contain; background:rgba(var(--ink-rgb),.05); border-bottom:1px solid rgba(var(--ink-rgb),.08); }
+.atmos-toast-body { display:flex; align-items:center; gap:10px; padding:11px 10px 11px 14px; }
+.atmos-toast-text { flex:1; min-width:0; }
+.atmos-toast-title { font-size:.78rem; font-weight:600; }
+.atmos-toast.is-error .atmos-toast-title { color:var(--color-negative, #f87171); }
+.atmos-toast-detail { margin-top:3px; font-size:.68rem; color:rgba(var(--ink-rgb),.55); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.atmos-toast-text { cursor:default; }
+.atmos-toast.is-expanded .atmos-toast-detail { white-space:normal; overflow-wrap:anywhere; }
+.atmos-toast-actions { display:flex; align-items:center; gap:4px; }
+.atmos-toast-actions button { padding:6px 11px; border:1px solid rgba(var(--ink-rgb),.14); border-radius:8px; background:rgba(var(--ink-rgb),.06); color:rgb(var(--ink-rgb)); font:500 .72rem var(--app-font-family, sans-serif); }
+.atmos-toast-actions button:hover { background:rgba(var(--ink-rgb),.12); }
+.atmos-toast-actions .atmos-toast-close { padding:4px 8px; border-color:transparent; background:none; color:rgba(var(--ink-rgb),.5); font-size:15px; }
+/* Atmos's viewer for a screenshot (screenshot.js): the picture, fitted. */
+.atmos-image-view { position:fixed; inset:0; z-index:9600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:rgba(0,0,0,.86); }
+.atmos-image-view img { max-width:94vw; max-height:88vh; object-fit:contain; box-shadow:0 10px 50px rgba(0,0,0,.6); }
+.atmos-image-view-name { font-size:.72rem; color:rgba(255,255,255,.6); }
+/* The Terminal panel (terminal-panel.js): tabs above, the shell below, in
+   the theme's workspace colour; xterm.js's own styles come with it. */
+.terminal-panel { position:absolute; inset:0; display:flex; flex-direction:column; background:rgb(var(--workspace-rgb)); color:rgb(var(--ink-rgb)); }
+.terminal-tabs { flex:0 0 36px; display:flex; align-items:center; gap:2px; padding:0 8px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid rgba(var(--ink-rgb),.08); }
+.terminal-tab { display:flex; align-items:center; min-width:0; border-radius:7px; color:rgba(var(--ink-rgb),.55); }
+.terminal-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.8); }
+.terminal-tab.active { background:rgba(var(--ink-rgb),.09); color:rgb(var(--ink-rgb)); }
+.terminal-tab-name { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 4px 6px 11px; border:0; background:none; color:inherit; font:500 .72rem/1 var(--app-font-family, sans-serif); cursor:default; }
+.terminal-tab-close, .terminal-tab-new { width:22px; height:22px; border:0; border-radius:6px; background:none; color:inherit; font-size:15px; line-height:1; cursor:default; }
+.terminal-tab-close { margin-right:4px; opacity:0; }
+.terminal-tab:hover .terminal-tab-close, .terminal-tab.active .terminal-tab-close { opacity:.6; }
+.terminal-tab-close:hover, .terminal-tab-new:hover { opacity:1; background:rgba(var(--ink-rgb),.1); }
+.terminal-tab-new { margin-left:2px; color:rgba(var(--ink-rgb),.55); font-size:17px; }
+:is(.terminal-tab-name, .terminal-tab-close, .terminal-tab-new, .terminal-empty button):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
+.terminal-views { position:relative; flex:1; min-height:0; }
+.terminal-view { position:absolute; inset:8px 6px 6px 12px; }
+.terminal-view[hidden] { display:none; }
+.terminal-empty { position:absolute; inset:36px 0 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; color:rgba(var(--ink-rgb),.5); font-size:.8rem; }
+.terminal-empty[hidden] { display:none; }
+.terminal-empty button { padding:8px 14px; border:1px solid rgba(var(--ink-rgb),.14); border-radius:9px; background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); font:500 .78rem var(--app-font-family, sans-serif); }
+.terminal-empty kbd { margin-left:8px; color:rgba(var(--ink-rgb),.45); font:inherit; font-size:.7rem; }
 .sidebar-footer-name { font-size:.72rem; font-weight:650; letter-spacing:.16em; color:rgba(var(--ink-rgb),.82); }
 .sidebar-footer-version { margin-top:5px; font-size:.52rem; letter-spacing:.06em; color:rgba(var(--ink-rgb),.32); }
 .sidebar-footer-version.update { color:rgb(129,140,248); cursor:pointer; }
@@ -279,6 +268,134 @@ html[data-app-theme="amoled"] .command-bar-field { backdrop-filter:none; -webkit
   font:inherit; font-size:.78rem; letter-spacing:.01em; caret-color:rgba(var(--ink-rgb),.9);
 }
 .sidebar-command-input::placeholder { color:rgba(var(--ink-rgb),.34); }
+/* The Atmos session's taskbar (taskbar.js): the sidebar's footer, moved to the
+   bottom of the screen, the same height and look; panels and the sidebar stop
+   above it. */
+html[data-session] { --taskbar-height:54px; }
+/* With the shell's windows (shell-host.cjs) the taskbar is a window of its
+   own, over this one: this window still covers the whole screen (its
+   wallpaper shows through the taskbar's glass), and panels stop above it. */
+/* The taskbar window has ATMOS, Settings and the version's dot: not again in the sidebar. */
+html[data-session][data-shell] #sidebar-footer { display:none; }
+html[data-session] #media-fullscreen { bottom:var(--taskbar-height); }
+html[data-session] #settings-drawer { bottom:var(--taskbar-height); }
+html[data-session] .atmos-toast { bottom:calc(var(--taskbar-height) + 14px); }
+/* In the session the command bar is always the taskbar's: no choice of where in Appearance. */
+html[data-session] .sa-row:has(#app-command-bar) { display:none; }
+#sidebar-footer.is-taskbar {
+  /* One system: every icon button a square hit box, one gap, one icon size and stroke. */
+  --tb-hit:36px; --tb-gap:4px; --tb-icon:18px; --tb-stroke:1.75;
+  position:fixed; left:0; right:0; bottom:0; z-index:1105;
+  height:var(--taskbar-height); padding:0 8px 0 15px;
+  display:grid; grid-template-columns:auto minmax(0, 1fr) auto; column-gap:14px; align-items:center;
+  /* The hairline as a shadow, not a border: the bar's midline is its true middle. */
+  border-top:0; box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.1);
+  /* The shell's glass, as the sidebar's: Appearance's blur and opacity, live. */
+  background:rgba(var(--surface-rgb),var(--shell-opacity, .88));
+  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
+}
+#sidebar-footer.is-taskbar .sidebar-footer-brand { justify-self:start; }
+#sidebar-footer.is-taskbar .sidebar-footer-name { cursor:pointer; line-height:1; }
+/* Atmos's mark, not the word, in the taskbar (as the taskbar's own window draws it, css/shell.css): the text stays, for a screen reader. */
+#sidebar-footer.is-taskbar .sidebar-footer-name {
+  display:block; width:21px; height:20px; font-size:0; letter-spacing:0;
+  background:rgba(var(--ink-rgb),.82);
+  -webkit-mask:url(./assets/atmos-mark.png) center / contain no-repeat; mask:url(./assets/atmos-mark.png) center / contain no-repeat;
+}
+#sidebar-footer.is-taskbar .sidebar-footer-name:hover { background:rgb(var(--ink-rgb)); }
+/* ATMOS alone, centred on the bar's midline: no version line under it. */
+#sidebar-footer.is-taskbar .sidebar-footer-brand { display:flex; align-items:center; }
+#sidebar-footer.is-taskbar .sidebar-footer-version { display:none; }
+/* A newer Atmos waiting: a dot on Settings (sidebar-shell.js). */
+#sidebar-footer.is-taskbar .taskbar-tray-button.has-update::after { content:''; position:absolute; top:7px; right:7px; width:6px; height:6px; border-radius:50%; background:rgb(129,140,248); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); }
+#sidebar-footer.is-taskbar .taskbar-tray-button.has-attention::after { content:''; position:absolute; top:7px; right:7px; width:6px; height:6px; border-radius:50%; background:var(--color-negative, #f87171); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); }
+.taskbar-panels { min-width:0; display:flex; align-items:center; gap:var(--tb-gap); overflow:hidden; }
+.taskbar-tray { justify-self:end; display:flex; align-items:center; gap:var(--tb-gap); }
+/* Centred panels (Settings → Display → Taskbar), as Windows 11 has them. */
+html[data-taskbar-centre] #sidebar-footer.is-taskbar { grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); padding-left:8px; }
+/* Even padding (the centre is the bar's), ATMOS kept where it was. */
+html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { margin-left:7px; }
+/* Every button and status icon on the bar: the same box, the same icon. */
+#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button, .taskbar-tray-item) {
+  box-sizing:border-box; position:relative; flex:0 0 auto; width:var(--tb-hit); height:var(--tb-hit); margin:0; padding:0;
+  display:grid; place-items:center; border:0; border-radius:8px; background:none;
+  color:rgba(var(--ink-rgb),.8); font:inherit; cursor:default;
+}
+/* A slot that holds a button (Volume, Clock) is the button. */
+#sidebar-footer.is-taskbar .taskbar-tray-item:has(> button) { display:contents; }
+.taskbar-tray-item:empty, #sidebar-footer .taskbar-tray [hidden] { display:none !important; }
+#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button):hover,
+#sidebar-footer.is-taskbar .taskbar-tray-button[aria-expanded="true"] { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
+#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
+#sidebar-footer.is-taskbar :is(.taskbar-icon, .taskbar-entry-icon svg, .taskbar-entry-icon .atmos-extension-icon) {
+  display:block; width:var(--tb-icon); height:var(--tb-icon); flex:0 0 auto; stroke-width:var(--tb-stroke);
+}
+.taskbar-entry-icon { display:grid; place-items:center; }
+/* The panel showing: a short pill under it (Windows 11). */
+#sidebar-footer.is-taskbar .taskbar-entry.active { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
+.taskbar-entry.active::after { content:''; position:absolute; left:50%; bottom:2px; width:14px; height:3px; margin-left:-7px; border-radius:2px; background:rgba(var(--ink-rgb),.85); }
+/* A community extension's panel: a small ring on its icon's corner (the word is in its tooltip; Q22). */
+.taskbar-entry-mark { position:absolute; top:6px; right:6px; width:7px; height:7px; box-sizing:border-box; border:1.5px solid rgba(var(--ink-rgb),.8); border-radius:50%; background:rgb(var(--surface-rgb)); box-shadow:0 0 0 1.5px rgba(var(--surface-rgb),.9); pointer-events:none; }
+.taskbar-network.is-off { color:rgba(var(--ink-rgb),.4) !important; }
+/* The wider ones: as tall, their width their own. */
+#sidebar-footer.is-taskbar .taskbar-clock { width:auto; padding:0 10px; }
+/* The clock: the UI font, figures of one width so it never shifts. */
+#sidebar-footer.is-taskbar .taskbar-clock { display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; font-variant-numeric:tabular-nums; }
+.taskbar-clock-time { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
+.taskbar-clock-date { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
+/* A volume change, on the tray's volume for a moment: a half-opacity fill and the percentage. */
+.taskbar-volume-flash { position:absolute; inset:auto 2px 1px 2px; height:12px; border-radius:4px; overflow:hidden; background:rgba(var(--surface-rgb),.95); opacity:0; transition:opacity .2s; pointer-events:none; }
+.taskbar-volume.is-flashing .taskbar-volume-flash { opacity:1; transition-duration:.06s; }
+.taskbar-volume-fill { position:absolute; inset:0 auto 0 0; background:rgba(var(--ink-rgb),.5); transition:width .12s ease-out; }
+.taskbar-volume-value { position:relative; display:block; text-align:center; font-size:.56rem; line-height:12px; color:rgb(var(--ink-rgb)); font-variant-numeric:tabular-nums; }
+/* The tray's popovers: the volume's slider, the calendar. */
+.taskbar-popover {
+  position:fixed; z-index:1140; min-width:220px; padding:12px; border-radius:12px;
+  border:1px solid rgba(var(--ink-rgb),.1); background:rgba(var(--surface-rgb),var(--shell-opacity, .9));
+  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
+  box-shadow:0 12px 40px rgba(0,0,0,.5); color:rgb(var(--ink-rgb)); font:500 .74rem var(--app-font-family, sans-serif);
+}
+.taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
+.taskbar-slider-row { display:flex; align-items:center; gap:10px; }
+.taskbar-slider-row input[type="range"] { flex:1; accent-color:rgb(var(--ink-rgb)); }
+.taskbar-popover .taskbar-menu-label { margin:6px 10px 2px; font-size:.68rem; color:rgba(var(--ink-rgb),.5); }
+.taskbar-popover .taskbar-menu-item { display:flex; align-items:center; gap:8px; width:100%; box-sizing:border-box; padding:7px 8px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.88); font:inherit; font-size:.76rem; text-align:left; cursor:default; }
+.taskbar-popover .taskbar-menu-item:hover, .taskbar-popover .taskbar-menu-item:focus-visible { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); outline:none; }
+.taskbar-popover .taskbar-menu-tick { width:14px; flex:0 0 14px; color:var(--color-positive, #34d399); text-align:center; }
+.taskbar-popover .taskbar-menu-separator { height:1px; margin:5px 6px; background:rgba(var(--ink-rgb),.1); }
+/* The volume's outputs (speakers, headphones…: taskbar-tray.js renderOutputs). */
+.taskbar-outputs { margin-top:10px; max-width:340px; }
+.taskbar-outputs .taskbar-menu-separator { margin:0 0 6px; }
+.taskbar-outputs .taskbar-menu-label { margin:0 2px 4px; }
+.taskbar-output-text { display:flex; flex-direction:column; min-width:0; }
+.taskbar-output-label, .taskbar-output-detail { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.taskbar-output-detail { font-size:.66rem; color:rgba(var(--ink-rgb),.5); }
+.taskbar-slider-value { min-width:42px; text-align:right; font-variant-numeric:tabular-nums; color:rgba(var(--ink-rgb),.75); }
+.taskbar-mute { width:30px; height:30px; display:grid; place-items:center; border:0; border-radius:8px; background:rgba(var(--ink-rgb),.06); color:rgba(var(--ink-rgb),.75); }
+.taskbar-mute[aria-pressed="true"] { background:rgba(var(--ink-rgb),.18); color:rgb(var(--ink-rgb)); }
+.taskbar-mute svg { width:18px; height:18px; stroke-width:1.75; }
+.taskbar-calendar { width:252px; }
+.taskbar-calendar-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-size:.78rem; }
+.taskbar-calendar-head button { width:28px; height:28px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.7); font-size:16px; }
+.taskbar-calendar-head button:hover { background:rgba(var(--ink-rgb),.08); }
+.taskbar-calendar-grid { display:grid; grid-template-columns:repeat(7, 1fr); gap:2px; text-align:center; font-variant-numeric:tabular-nums; }
+.taskbar-calendar-weekday { padding:4px 0; font-size:.62rem; color:rgba(var(--ink-rgb),.45); }
+.taskbar-calendar-day { padding:6px 0; border-radius:7px; font-size:.72rem; }
+.taskbar-calendar-day.is-other { color:rgba(var(--ink-rgb),.3); }
+.taskbar-calendar-day.is-today { background:rgb(var(--ink-rgb)); color:rgb(var(--surface-rgb)); font-weight:650; }
+/* Auto-hide: the workspace takes the bar's space; the bottom edge brings it back. */
+html[data-taskbar-autohide] :is(#media-fullscreen, #settings-drawer) { bottom:0; }
+html[data-taskbar-autohide] .atmos-toast { bottom:18px; }
+html[data-taskbar-autohide] #sidebar-footer.is-taskbar { transform:translateY(100%); transition:transform .18s ease; }
+html[data-taskbar-autohide] #sidebar-footer.is-taskbar:is(.is-revealed, .is-commanding) { transform:none; }
+.taskbar-edge { display:none; }
+html[data-taskbar-autohide] .taskbar-edge { display:block; position:fixed; left:0; right:0; bottom:0; height:3px; z-index:1104; }
+/* The command bar in place: the wordmark stays, the input takes the rest. */
+#sidebar-footer.is-taskbar.is-commanding :is(.taskbar-panels, .taskbar-tray) { display:none; }
+#sidebar-footer.is-taskbar.is-commanding { box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.22); }
+#sidebar-footer.is-taskbar.is-commanding .sidebar-footer-brand { grid-column:1 / -1; justify-self:stretch; }
+#sidebar-footer.is-taskbar.is-commanding .sidebar-footer-brand { display:flex; align-items:center; gap:14px; flex:1 1 auto; margin-right:0; }
+#sidebar-footer.is-taskbar.is-commanding .sidebar-footer-name { display:block; }
 .command-bar-list {
   position:fixed; z-index:1160; box-sizing:border-box; display:flex; flex-direction:column;
   max-height:min(60vh, 420px); color:rgba(var(--ink-rgb),.9); font-size:12px;
@@ -293,6 +410,8 @@ html[data-app-theme="amoled"] .command-bar-field { backdrop-filter:none; -webkit
 .command-bar-rows::-webkit-scrollbar { display:none; }
 .command-bar-note { padding:8px 10px; color:rgba(var(--ink-rgb),.55); font-size:11.5px; line-height:1.45; }
 .command-bar-heading { padding:8px 10px 4px; color:rgba(var(--ink-rgb),.38); font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; }
+.command-bar-heading:has(.atmos-community-mark) { display:flex; align-items:center; gap:7px; }
+.command-bar-heading-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-status { padding:8px 14px 0; color:rgba(var(--ink-rgb),.6); font-size:11px; }
 .command-bar-status.is-error { color:var(--color-negative, #f87171); }
 .command-bar-item-source { flex:0 0 auto; color:rgba(var(--ink-rgb),.3); font-size:10px; letter-spacing:.02em; }
@@ -322,6 +441,7 @@ html[data-app-theme="amoled"] .command-bar-field { backdrop-filter:none; -webkit
 }
 .command-bar-item:hover, .command-bar-item.active { background:rgba(var(--ink-rgb),.08); }
 .command-bar-item-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.command-bar-item-icon { width:20px; height:20px; flex:none; object-fit:contain; }
 .command-bar-item-title { overflow:hidden; font-size:12.5px; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-item-hint, .command-bar-item-sub { color:rgba(var(--ink-rgb),.4); }
 .command-bar-item-hint { font-size:11px; }
@@ -339,7 +459,8 @@ html[data-app-theme="amoled"] .command-bar-field { backdrop-filter:none; -webkit
 .fin-section-label {
   display: flex; align-items: center; gap: 7px;
   height: 38px; padding: 0 14px;
-  font-size: .6rem; letter-spacing: .12em; text-transform: uppercase;
+  /* A size nearer its icon's (12 Oct: .6rem read small beside it). */
+  font-size: .7rem; letter-spacing: .1em; text-transform: uppercase;
   color: rgba(var(--ink-rgb),.3); font-weight: 600;
   cursor: pointer; user-select: none;
   transition: color .12s;
@@ -347,8 +468,9 @@ html[data-app-theme="amoled"] .command-bar-field { backdrop-filter:none; -webkit
 .fin-section-label:hover { color: rgba(var(--ink-rgb),.55); }
 .fin-section-label svg { opacity: .5; flex-shrink: 0; transition: opacity .12s; }
 .fin-section-label:hover svg { opacity: .75; }
-/* label text takes all available space — pushes everything else to the right */
-.fin-section-name { flex: 1; }
+/* label text takes all available space — pushes everything else to the right; a community extension's mark
+   (Q22) beside it stays whole, the name giving way */
+.fin-section-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* chevron — always rightmost, no auto-margin needed */
 .fin-section-chevron {
   width: 8px; height: 8px; flex-shrink: 0;
@@ -397,7 +519,9 @@ body.sidebar-section-resizing { cursor: ns-resize !important; user-select: none 
 .fin-section.resizing .fin-section-body { transition: none; }
 /* Drag-to-reorder highlight */
 .fin-section.drag-over { box-shadow: 0 -2px 0 rgba(var(--ink-rgb),.2); }
-.fin-section.docked-top, .fin-section.docked-bottom { background:rgba(var(--surface-rgb),.22); }
+/* A widget moving by its header (sidebar-shell.js): frames take no pointer meanwhile. */
+html.sidebar-dragging iframe, html.sidebar-dragging webview { pointer-events: none; }
+html.sidebar-dragging, html.sidebar-dragging * { cursor: grabbing !important; }
 /* Generic slot for any registry-mounted plugin's header controls (see
    sidebar-registry.js's headerExtra wrapping) — right-aligned, hidden
    until the section is open. Core only needs this one selector; it never
@@ -444,9 +568,11 @@ body.sidebar-section-resizing { cursor: ns-resize !important; user-select: none 
   /* Grows on large screens (settings-menu.js settingsScale()); the vw/vh
      limits are divided by it because zoom scales them too. */
   zoom: var(--settings-scale, 1);
-  width: min(780px, calc(92vw / var(--settings-scale, 1))); height: min(560px, calc(84vh / var(--settings-scale, 1)));
+  /* 880: the page list grew from 196 to 294 (a wordmark at its top), the pages keep their width. */
+  width: min(880px, calc(92vw / var(--settings-scale, 1))); height: min(560px, calc(84vh / var(--settings-scale, 1)));
   display: flex; flex-direction: row;
-  background: rgba(var(--surface-rgb),var(--shell-opacity, .88));
+  /* Clear: the page list is the interface's glass, the pages the panels' (.sm-sidebar, .sm-main); the blur behind both. */
+  background: transparent;
   border: 1px solid rgba(var(--ink-rgb),.09);
   border-radius: 14px;
   backdrop-filter: blur(var(--shell-blur, 30px)) saturate(180%);
@@ -459,10 +585,11 @@ body.sidebar-section-resizing { cursor: ns-resize !important; user-select: none 
 
 /* ── Left nav — the Atmos Control Centre pages. ───────────────────────── */
 .sm-sidebar {
-  width: 196px; flex-shrink: 0;
+  width: 294px; flex-shrink: 0;
   display: flex; flex-direction: column;
   padding: 16px 8px;
-  background: rgba(var(--ink-rgb),.015);
+  /* The interface's glass (Interface Opacity), a 1.5 % tint of the ink: what every window's title bar looks like too. */
+  background: linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88));
   border-right: 1px solid rgba(var(--ink-rgb),.07);
   overflow-y: auto;
 }
@@ -501,6 +628,8 @@ body.sidebar-section-resizing { cursor: ns-resize !important; user-select: none 
 
 /* ── Right pane — the active page's content ──────────────────────────── */
 .sm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* The pages: the panels' glass (Panel Opacity), as the Terminal's and Browser's windows show theirs. */
+html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent); }
 .sm-main-header {
   flex-shrink: 0; padding: 12px 12px 6px;
   display: flex; align-items: center;
@@ -552,6 +681,10 @@ body.sidebar-section-resizing { cursor: ns-resize !important; user-select: none 
      with arrow buttons (which also showed past the rounded corner). */
   scrollbar-gutter: stable;
 }
+/* A page a readable column wide, centred, however wide its window (12 Oct: maximised, its rows ran across the
+   screen, sliders and fields with them). The header (search) the same width. */
+#settings-menu-list { padding-left: max(12px, calc((100% - 760px) / 2)); padding-right: max(12px, calc((100% - 760px) / 2)); }
+.sm-main-header { padding-left: max(12px, calc((100% - 760px) / 2)); padding-right: max(12px, calc((100% - 760px) / 2)); }
 #settings-menu-list::-webkit-scrollbar { width: 8px; }
 #settings-menu-list::-webkit-scrollbar-button { display: none; height: 0; }
 #settings-menu-list::-webkit-scrollbar-track { background: transparent; }
@@ -600,6 +733,15 @@ body.sidebar-section-resizing { cursor: ns-resize !important; user-select: none 
 .sm-tier-badge[data-tier="developer"] { background:transparent; border:1px dashed rgba(var(--ink-rgb),.3); }
 .sm-tier-badge[data-tier="signed"] { color:var(--color-positive, #34d399); background:color-mix(in srgb, var(--color-positive, #34d399) 12%, transparent); }
 .sm-tier-badge[data-tier="unsigned"] { color:rgba(251,191,36,.95); background:rgba(251,191,36,.1); }
+/* A community extension's mark (community-mark.js; decision Q22): Core's, beside its name wherever Atmos shows it as
+   one of its own things (a floating panel's title bar, the taskbar, Task View, the command bar, a sidebar widget's
+   header, Settings), outside its frame. Small, outlined, in the ink, so it reads in either theme; css/shell.css and
+   css/panel.css have the same. Where it sits, the name gives way (an ellipsis), never the mark. */
+.atmos-community-mark { flex:0 0 auto; display:inline-flex; align-items:center; height:16px; padding:0 6px; box-sizing:border-box; border:1px solid rgba(var(--ink-rgb),.22); border-radius:8px; background:transparent; color:rgba(var(--ink-rgb),.62); font:500 9.5px/1 var(--app-font-family, sans-serif); letter-spacing:.04em; text-transform:none; white-space:nowrap; vertical-align:middle; cursor:default; }
+.sm-manager-subheading .atmos-community-mark { font-size:9.5px; color:rgba(var(--ink-rgb),.62); }
+/* Settings → Appearance: a community extension's section heading. */
+.sa-heading:has(.atmos-community-mark) { display:flex; align-items:center; gap:8px; }
+.sa-heading-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .atmos-extension-stopped { position:absolute; inset:0; margin:auto; width:fit-content; height:fit-content; max-width:min(420px, 80%); padding:14px 18px; border-radius:10px; background:rgba(var(--surface-rgb),.82); backdrop-filter:blur(14px); border:1px solid rgba(var(--ink-rgb),.08); text-align:center; font-size:.78rem; line-height:1.6; color:rgba(var(--ink-rgb),.6); }
 .atmos-extension-stopped strong { color:rgba(var(--ink-rgb),.85); font-weight:600; margin-right:.25em; }
 .sm-extension-toolbar {
@@ -747,6 +889,8 @@ html[data-app-theme="amoled"] .atmos-drawer-dock-blur { background:#000; backdro
 .sm-source-add { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:1px dashed rgba(var(--ink-rgb),.14); border-radius:10px; background:transparent; color:rgba(var(--ink-rgb),.45); font:inherit; font-size:.68rem; cursor:pointer; text-align:left; transition:color .15s, border-color .15s, background .15s; }
 .sm-source-add:hover { color:rgba(var(--ink-rgb),.8); border-color:rgba(var(--ink-rgb),.28); background:rgba(var(--ink-rgb),.03); }
 .sm-source-add .sm-icon, .sm-manager-add-source .sm-icon { width:30px; height:30px; }
+.sm-source-more { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px; }
+.sm-source-add:disabled { cursor:default; opacity:.6; }
 .sm-manager-add-source { display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid rgba(129,140,248,.3); border-radius:10px; background:rgba(var(--ink-rgb),.02); }
 .sm-manager-add-source input {
   flex: 1; min-width: 0; padding: 7px 10px; border-radius: 7px;
@@ -776,58 +920,67 @@ p.sm-trust-caution { margin: 0 0 8px; }
 .sm-trust-secondary:hover { color: rgba(var(--ink-rgb),.85); background: rgba(var(--ink-rgb),.05); }
 .sm-trust-error { margin-top: 8px; color: rgb(248,113,113); }
 
-/* ── Home ─────────────────────────────────────────────────────────────── */
-/* The app's information, top-left. */
-.sm-home {
-  height: 100%; min-height: 320px;
-  display: flex; flex-direction: row; align-items: flex-start;
-  gap: 28px; padding: 32px;
+/* ── Atmos, at the top of the page list (settings-menu.js _renderAtmos) ──
+   The wordmark, as wide as the list (16px in from its edges), is a button:
+   it opens what's under it (the version and updates), pushing the list down. */
+.sm-atmos { margin: -4px 0 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(var(--ink-rgb),.07); }
+.sm-atmos-toggle {
+  position: relative; display: block; width: 100%; box-sizing: border-box;
+  padding: 10px 8px; border: 0; border-radius: 10px; background: none;
+  color: inherit; font: inherit; cursor: pointer; transition: background .15s;
 }
-.sm-home-info {
-  flex-shrink: 0; width: 260px;
-  display: flex; flex-direction: column; align-items: flex-start;
-  gap: 3px; text-align: left;
-  padding-top: 10px;
+.sm-atmos-toggle:hover { background: rgba(var(--ink-rgb),.04); }
+.sm-atmos-toggle:focus-visible { outline: 2px solid rgba(129,140,248,.6); outline-offset: -2px; }
+.sm-atmos-title { display: block; }
+.sm-atmos-title img { display: block; width: 100%; height: auto; opacity: .92; transition: opacity .15s; }
+.sm-atmos-toggle:hover .sm-atmos-title img, .sm-atmos-toggle[aria-expanded="true"] .sm-atmos-title img { opacity: 1; }
+/* Without the image (it 404'd): the plain wordmark */
+.sm-atmos-title-fallback { display: none; font-size: 1.9rem; font-weight: 300; letter-spacing: .18em; text-align: center; color: rgb(var(--ink-rgb)); }
+.sm-atmos-no-image .sm-atmos-title img { display: none; }
+.sm-atmos-no-image .sm-atmos-title-fallback { display: block; }
+/* Folded, what shouldn't wait: a newer Atmos, no keyring (the accent); couldn't check (a quiet ring) */
+.sm-atmos-dot { position: absolute; top: 7px; right: 6px; width: 8px; height: 8px; border-radius: 50%; display: none; box-sizing: border-box; }
+.sm-atmos-toggle[aria-expanded="false"][data-attention="sandbox"] .sm-atmos-dot,
+.sm-atmos-toggle[aria-expanded="false"][data-attention="update"] .sm-atmos-dot,
+.sm-atmos-toggle[aria-expanded="false"][data-attention="keyring"] .sm-atmos-dot { display: block; background: rgb(129,140,248); box-shadow: 0 0 0 3px rgba(129,140,248,.18); }
+.sm-atmos-toggle[aria-expanded="false"][data-attention="check"] .sm-atmos-dot { display: block; border: 1.5px solid rgba(var(--ink-rgb),.38); }
+/* What's under it, its height following what it holds as it opens and folds */
+.sm-atmos-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease, opacity .18s ease; opacity: 0; }
+.sm-atmos-panel.open { grid-template-rows: 1fr; opacity: 1; }
+.sm-atmos-panel-inner { overflow: hidden; min-height: 0; }
+.sm-atmos-panel-body { padding: 2px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .sm-atmos-panel { transition: none; } }
+.sm-atmos.sm-atmos-highlight .sm-atmos-toggle { background: rgba(129,140,248,.12); }
+.sm-atmos-version { font-size: .64rem; color: rgba(var(--ink-rgb),.4); letter-spacing: .02em; }
+.sm-atmos-updates { display: flex; flex-direction: column; gap: 8px; }
+.sm-atmos-updates:empty { display: none; }
+/* "Up to date · 1 min ago" on one line, "Check now" a small button beside it */
+.sm-atmos-status { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .66rem; color: rgba(var(--ink-rgb),.55); }
+.sm-atmos-state { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sm-atmos-link {
+  flex-shrink: 0; padding: 3px 8px; border: 1px solid rgba(var(--ink-rgb),.12); border-radius: 6px;
+  background: rgba(var(--ink-rgb),.04); font: inherit; font-size: .62rem; color: rgba(var(--ink-rgb),.75); cursor: pointer;
 }
-/* Wordmark sits at the top of the app-information column. */
-.sm-home-title { width: 100%; }
-.sm-home-title img { display: block; width: 100%; height: auto; }
-/* Hidden until the <img> above 404s (see its onerror inline in settings-menu.js) */
-.sm-home-title-fallback {
-  display: none;
-  font-size: 1.1rem; font-weight: 700; color: rgb(var(--ink-rgb)); letter-spacing: .02em;
-}
-.sm-home-version {
-  font-size: .68rem; color: rgba(var(--ink-rgb),.32); letter-spacing: .02em;
-}
-/* Under the version: up to date (one quiet line), or the newer Atmos as a
-   small card with its button; and "Update automatically". */
-.sm-home-updates { width: 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
-.sm-home-updates:empty { display: none; }
-.sm-home-status { font-size: .64rem; color: rgba(var(--ink-rgb),.4); }
-.sm-home-link { padding: 0; border: 0; background: none; font: inherit; color: rgba(var(--ink-rgb),.6); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(var(--ink-rgb),.25); cursor: pointer; }
-.sm-home-link:hover { color: rgb(var(--ink-rgb)); }
-.sm-home-update { margin-top: 6px; padding: 12px 14px; border: 1px solid rgba(129,140,248,.28); border-radius: 10px; background: rgba(129,140,248,.06); display: flex; flex-direction: column; gap: 4px; }
-.sm-home-update-name { font-size: .76rem; color: rgb(var(--ink-rgb)); }
-.sm-home-update-detail { font-size: .64rem; line-height: 1.45; color: rgba(var(--ink-rgb),.5); }
-.sm-home-update .sm-manager-actions { margin-top: 6px; }
-.sm-home-update .sm-trust-error { margin: 2px 0 0; font-size: .64rem; }
-.sm-home-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; margin-top: 4px; border-top: 1px solid rgba(var(--ink-rgb),.07); font-size: .66rem; color: rgba(var(--ink-rgb),.6); }
-.sm-home-auto > span { cursor: help; }
-.sm-home-updates > .sm-trust-error { margin: 0; font-size: .64rem; }
-/* Keyboard shortcuts, beside the app's information (keymap.mjs). */
-/* Below the app's information, the page's full width. */
-.sm-home { height: auto; flex-wrap: wrap; }
-.sm-home-keys { flex: 1 1 100%; min-width: 0; max-width: 640px; margin-left: -14px; }
-.sm-home-keys-title { font-size: .8rem; color: rgb(var(--ink-rgb)); padding: 0 14px; }
-.sm-home-keys-note { font-size: .64rem; color: rgba(var(--ink-rgb),.4); padding: 3px 14px 0; }
+.sm-atmos-link:hover { background: rgba(var(--ink-rgb),.08); color: rgb(var(--ink-rgb)); }
+.sm-atmos-update { padding: 9px 11px; border: 1px solid rgba(129,140,248,.28); border-radius: 9px; background: rgba(129,140,248,.06); display: flex; flex-direction: column; gap: 3px; }
+.sm-atmos-update-name { font-size: .7rem; color: rgb(var(--ink-rgb)); }
+.sm-atmos-update-detail { font-size: .62rem; line-height: 1.45; color: rgba(var(--ink-rgb),.5); }
+.sm-atmos-update .sm-manager-actions { margin-top: 5px; flex-wrap: wrap; }
+.sm-atmos-update .sm-trust-error { margin: 2px 0 0; font-size: .6rem; }
+.sm-atmos-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .66rem; color: rgba(var(--ink-rgb),.6); white-space: nowrap; }
+.sm-atmos-auto > span { cursor: help; }
+.sm-atmos-updates > .sm-trust-error { margin: 0; font-size: .6rem; }
+
+/* ── Hotkeys page: every keyboard shortcut (keymap.mjs) ───────────────── */
+.sm-hotkeys { max-width: 640px; padding: 22px 18px 28px; }
+.sm-hotkeys-title { font-size: .8rem; color: rgb(var(--ink-rgb)); padding: 0 14px; }
+.sm-hotkeys-note { font-size: .64rem; color: rgba(var(--ink-rgb),.4); padding: 3px 14px 0; }
 .sm-keys { flex-wrap: nowrap; white-space: nowrap; gap: 3px; }
-.sm-keys kbd, .sm-keys code {
+.sm-keys kbd {
   font: inherit; font-size: .64rem; line-height: 1; padding: 4px 6px; border-radius: 5px;
   color: rgba(var(--ink-rgb),.8); background: rgba(var(--ink-rgb),.06);
   border: 1px solid rgba(var(--ink-rgb),.1); border-bottom-width: 2px;
 }
-.sm-keys code { font-family: ui-monospace, Consolas, monospace; border-bottom-width: 1px; }
 .sm-keys-plus, .sm-keys-or { font-size: .6rem; color: rgba(var(--ink-rgb),.3); }
 .sm-keys-or { padding: 0 4px; }
 /* ── Appearance page ───────────────────────────────────────────────────────
@@ -863,6 +1016,35 @@ p.sm-trust-caution { margin: 0 0 8px; }
   border: 1px solid rgba(var(--ink-rgb),.12); background: rgba(var(--ink-rgb),.06);
   color: inherit; font: inherit; font-size: .68rem;
 }
+/* Font on Linux (font-picker.js): a button, then a searchable list in a popover. Every other drop-down in
+   Settings is drawn the same (select-picker.js: its <select> hidden, a .sa-pick beside it). */
+.sa-font-picker, .sa-pick { display: contents; }
+.sa-font-button { position: relative; padding-right: 22px; }
+.sa-font-button::after { content: ''; position: absolute; right: 9px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid rgba(var(--ink-rgb),.5); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.sa-font-button:disabled { opacity: .45; cursor: default; }
+.sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: 100%; max-width: none; padding-top: 7px; padding-bottom: 7px; font-size: .7rem; }
+select[data-picker] { display: none !important; }
+.sa-font-button { width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; }
+.sa-font-pop {
+  inset: auto; margin: 0; padding: 6px; display: none; flex-direction: column; gap: 6px; box-sizing: border-box;
+  border: 1px solid rgba(var(--ink-rgb),.12); border-radius: 8px; background: rgba(var(--surface-rgb),.98);
+  color: rgb(var(--ink-rgb)); box-shadow: 0 12px 40px rgba(0,0,0,.45); font-size: .72rem;
+}
+.sa-font-pop:popover-open { display: flex; }
+.sa-font-search {
+  padding: 5px 8px; border-radius: 5px; border: 1px solid rgba(var(--ink-rgb),.14);
+  background: rgba(var(--ink-rgb),.06); color: inherit; font: inherit; outline: none;
+}
+.sa-font-search:focus { border-color: rgba(var(--ink-rgb),.3); }
+.sa-font-list { overflow-y: auto; min-height: 0; flex: 1; }
+.sa-font-group {
+  position: sticky; top: 0; padding: 6px 8px 3px; background: rgb(var(--surface-rgb));
+  font-size: .6rem; letter-spacing: .06em; text-transform: uppercase; color: rgba(var(--ink-rgb),.4);
+}
+.sa-font-option { padding: 5px 8px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.sa-font-option[data-active] { background: rgba(var(--ink-rgb),.09); }
+.sa-font-option[aria-selected="true"] { color: var(--color-positive, #34d399); }
+.sa-font-empty { padding: 10px 8px; color: rgba(var(--ink-rgb),.45); }
 .sa-btn {
   padding: 4px 10px; border-radius: 5px; border: 1px solid rgba(var(--ink-rgb),.12);
   background: rgba(var(--ink-rgb),.06); color: rgba(var(--ink-rgb),.75);
@@ -898,6 +1080,9 @@ p.sm-trust-caution { margin: 0 0 8px; }
   opacity: 0; border: 0; padding: 0; cursor: pointer;
 }
 .sa-swatch:hover .sa-swatch-dot { box-shadow: 0 0 0 2px rgba(var(--ink-rgb),.18); }
+.sa-swatch:has(input:disabled) { opacity: .4; cursor: default; }
+.sa-swatch:has(input:disabled) .sa-swatch-dot { box-shadow: none; }
+.sa-swatch-dot input[type=color]:disabled { cursor: default; }
 .sa-inline-toggle { display: flex; align-items: center; gap: 8px; font-size: .64rem; color: rgba(var(--ink-rgb),.45); cursor: pointer; }
 .sa-panel-overrides:not(:empty) { margin-top: 4px; border-top: 1px dashed rgba(var(--ink-rgb),.07); padding-top: 4px; }
 /* A panel's own sliders, under its row while Custom is on. */
@@ -913,6 +1098,9 @@ p.sm-trust-caution { margin: 0 0 8px; }
   padding: 7px 14px; font-size: .72rem; color: rgba(var(--ink-rgb),.7);
 }
 .sa-details > summary::-webkit-details-marker { display: none; }
+/* The wallpaper's status: the Image row's tooltip (controls.js), under its label only when it's an error. */
+.sa-label small:has(> .wallpaper-image-status:not(.is-error)) { display: none; }
+.wallpaper-image-status.is-error { color: var(--color-negative, #f87171); }
 .sa-details > summary::after {
   content: ''; margin-left: auto; width: 6px; height: 6px;
   border-right: 1.5px solid rgba(var(--ink-rgb),.45); border-bottom: 1.5px solid rgba(var(--ink-rgb),.45);
@@ -991,6 +1179,11 @@ p.sm-trust-caution { margin: 0 0 8px; }
 
 /* ── Panels page (plugin workspace switcher) ───────────────────────────── */
 .sm-panel-layouts { display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 14px; }
+.sm-display-facts { color:rgba(var(--ink-rgb),.6); font-variant-numeric:tabular-nums; }
+.sm-display-approx { margin-left:4px; font-size:.85em; opacity:.6; }
+.sm-display-note { margin-left:14px; font-size:.72rem; color:rgba(var(--ink-rgb),.55); }
+.sm-display-scales { margin-left:14px; }
+.sm-display-note.is-error { color:var(--color-negative, #f87171); }
 .sm-panel-section { display:grid; grid-template-columns:minmax(90px,.7fr) minmax(150px,1fr); align-items:center; gap:12px; padding:10px 12px; border:1px solid rgba(var(--ink-rgb),.07); border-radius:8px; background:rgba(var(--ink-rgb),.025); margin-bottom:7px; }
 .sm-panel-section-name { font-size:.66rem; color:rgba(var(--ink-rgb),.5); letter-spacing:.08em; text-transform:uppercase; }
 .sm-panel-select { width:100%; min-width:0; background:rgb(var(--surface-rgb)); border:1px solid rgba(var(--ink-rgb),.12); border-radius:6px; color:rgba(var(--ink-rgb),.82); padding:7px 9px; font:inherit; font-size:.7rem; outline:none; }
@@ -1019,71 +1212,20 @@ p.sm-trust-caution { margin: 0 0 8px; }
 .sd-action:hover { color: rgba(var(--ink-rgb),.75); }
 
 /* drawer-nav tabs removed — single accordion panel */
-.ctx-lbl { padding:8px 12px 4px; font-size:.6rem; letter-spacing:.15em; text-transform:uppercase; color:rgba(var(--ink-rgb),.3); font-weight:600; }
-.ctx-sep { height:1px; background:rgba(var(--ink-rgb),.08); margin:4px 0; }
-.ctx-item { position:relative; display:flex; align-items:center; gap:10px; padding:7px 12px; border-radius:6px; font-size:.78rem; color:rgba(var(--ink-rgb),.85); cursor:pointer; transition:background .08s; letter-spacing:.02em; }
-.ctx-item:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
-.ctx-ico { width:16px; height:16px; opacity:.6; flex-shrink:0; }
-.ctx-lbl2 { flex:1; }
-/* Destructive rows ({ tone: 'danger' }) and press-and-hold rows ({ hold: true }):
-   holding fills a bar across the row; letting go early empties it. */
-.ctx-item-danger, .ctx-item-danger:hover { color:var(--color-negative, #f87171); }
-.ctx-item-hold { user-select:none; overflow:hidden; }
-.ctx-item-hold::after { content:''; position:absolute; inset:0 auto 0 0; width:0; border-radius:inherit; background:rgba(var(--ink-rgb),.14); pointer-events:none; transition:width .12s ease; }
-.ctx-item-danger.ctx-item-hold::after { background:color-mix(in srgb, var(--color-negative, #f87171) 26%, transparent); }
-.ctx-item-hold.ctx-holding::after { width:100%; transition:width var(--ctx-hold-ms, 900ms) linear; }
-.ctx-hold-hint { font-size:.62rem; letter-spacing:.08em; text-transform:uppercase; opacity:.55; }
-/* Non-interactive info row inside a menu (an "Artist · 4 tracks" line, a
-   track title header, ...) — generalized from audio-player's own
-   .alb-ctx-meta, which every migrated menu now uses instead of redefining. */
-.ctx-item-meta { opacity:.5; cursor:default; }
-/* A row of small buttons (a quick-reaction row, say): type 'buttons'. */
-.ctx-buttons { display:flex; flex-wrap:wrap; gap:2px; padding:2px 4px; }
-.ctx-button { display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; padding:0 4px; border:none; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.6); font:inherit; font-size:16px; line-height:1; cursor:pointer; }
-.ctx-button:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
-.ctx-button svg { width:16px; height:16px; }
-.ctx-item-meta:hover { background:transparent; color:rgba(var(--ink-rgb),.5); }
-.ctx-control-row { cursor:default; }
-.ctx-control-row input, .ctx-control-row select { font:inherit; color:inherit; }
-.ctx-control-toggle { appearance:none; -webkit-appearance:none; position:relative; width:30px; height:16px; margin:0; flex:0 0 auto; border:1px solid rgba(var(--ink-rgb),.16); border-radius:999px; background:var(--color-neutral, #9ca3af); cursor:pointer; transition:background .16s ease,border-color .16s ease; }
-.ctx-control-toggle::after { content:''; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:rgb(var(--ink-rgb)); opacity:.72; transition:transform .16s ease,opacity .16s ease; }
-.ctx-control-toggle:checked { background:var(--color-positive, #34d399); border-color:var(--color-positive, #34d399); }
-.ctx-control-toggle:checked::after { transform:translateX(14px); opacity:1; }
-.ctx-control-toggle:focus-visible { outline:2px solid var(--color-positive, #34d399); outline-offset:2px; }
-.ctx-control-row input[type="range"] { appearance:none; -webkit-appearance:none; width:92px; min-width:72px; height:14px; margin:0; padding:0; background:transparent; cursor:pointer; accent-color:var(--color-positive, #34d399); }
-.ctx-control-row input[type="range"]::-webkit-slider-runnable-track { height:3px; border-radius:999px; background:rgba(var(--ink-rgb),.18); }
-.ctx-control-row input[type="range"]::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:12px; height:12px; margin-top:-4.5px; border:0; border-radius:50%; background:var(--color-positive, #34d399); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.75); }
-.ctx-control-row input[type="range"]::-moz-range-track { height:3px; border-radius:999px; background:rgba(var(--ink-rgb),.18); }
-.ctx-control-row input[type="range"]::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--color-positive, #34d399); }
-.ctx-control-value { min-width:40px; text-align:right; font-size:.68rem; color:rgba(var(--ink-rgb),.55); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.ctx-control-number { display:flex; align-items:center; justify-content:flex-end; gap:4px; color:rgba(var(--ink-rgb),.5); font-size:.68rem; }
-.ctx-control-number input { width:58px; box-sizing:border-box; padding:3px 5px; border:1px solid rgba(var(--ink-rgb),.16); border-radius:4px; background:rgba(var(--ink-rgb),.06); text-align:right; font-variant-numeric:tabular-nums; }
-.ctx-control-number input:focus { outline:1px solid var(--color-positive, #34d399); border-color:var(--color-positive, #34d399); }
-.ctx-control-text { display:flex; flex:1; min-width:0; justify-content:flex-end; }
-.ctx-control-text input { width:100%; max-width:160px; min-width:0; box-sizing:border-box; padding:3px 6px; border:1px solid rgba(var(--ink-rgb),.16); border-radius:4px; background:rgba(var(--ink-rgb),.06); color:inherit; font:inherit; }
-.ctx-control-text input:focus { outline:1px solid var(--color-positive, #34d399); border-color:var(--color-positive, #34d399); }
-.ctx-control-colors { display:flex; align-items:center; justify-content:flex-end; gap:5px; }
-.ctx-control-colors input[type="color"] { appearance:none; -webkit-appearance:none; width:25px; height:18px; padding:0; border:1px solid rgba(var(--ink-rgb),.18); border-radius:4px; background:transparent; cursor:pointer; overflow:hidden; }
-.ctx-control-colors input[type="color"]::-webkit-color-swatch-wrapper { padding:0; }
-.ctx-control-colors input[type="color"]::-webkit-color-swatch { border:0; }
-.ctx-control-colors input[type="color"]::-moz-color-swatch { border:0; }
-
-.ctx-panel { overflow:hidden; max-height:0; opacity:0; transition:max-height .35s cubic-bezier(0.22,1,0.36,1), opacity .2s ease; }
-.ctx-panel.open { max-height:800px; opacity:1; }
 
 /* AMOLED keeps the workspace black even when a wallpaper is set; theme
    switching brings it back. A section a web page shows through
    (.atmos-web-under, web-layer.js) keeps no background: the page is
    beneath it, and the body is black anyway. */
 html[data-app-theme="amoled"] body { background:#000 !important; }
-html[data-app-theme="amoled"] [data-atmos-surface-layer="workspace-background"],
-html[data-app-theme="amoled"] #boot-splash-bg { display:none !important; }
+html[data-app-theme="amoled"] [data-atmos-surface-layer="workspace-background"] { display:none !important; }
 html[data-app-theme="amoled"] #settings-drawer,
 html[data-app-theme="amoled"] #settings-menu-panel,
 html[data-app-theme="amoled"] .ctx-menu-surface,
 html[data-app-theme="amoled"] .panel-window-titlebar,
 html[data-app-theme="amoled"] #media-fullscreen .panel-section:not(.atmos-web-under),
 html[data-app-theme="amoled"] .sm-sidebar,
+html[data-app-theme="amoled"] .sm-main,
 html[data-app-theme="amoled"] .sm-onboarding-steps > div {
   background:#000;
   backdrop-filter:none;
@@ -1096,13 +1238,6 @@ html[data-app-theme="amoled"] #settings-menu {
 </style>
 
 <body>
-<div id="boot-splash">
-  <div id="boot-splash-bg"></div>
-  <img src="assets/Rev2.png" alt="Atmos mascot" id="boot-splash-mascot">
-  <div id="boot-splash-status"></div>
-  <div id="boot-splash-bar-track"><div id="boot-splash-bar-fill"></div></div>
-</div>
-<script src="./js/boot/splash.js"></script>
 <div id="titlebar">
   <div class="win-controls">
     <button class="win-btn" id="win-fullscreen" title="Enter borderless fullscreen" aria-label="Enter borderless fullscreen" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 5V1.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11"/></svg></button>

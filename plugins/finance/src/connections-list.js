@@ -3,7 +3,8 @@
  * reports (its name, what it adds to the portfolio, and a dot for whether it
  * is reporting), then the server itself. Right-click a row to leave the
  * whole source out of the portfolio, or put it back; the row's tooltip says
- * how it's doing. With no server yet, the widget is the pairing form.
+ * how it's doing (partly reporting: what failed, and when its values are
+ * from). With no server yet, the widget is the pairing form.
  *
  * Rows are patched in place, and rebuilt only when the sources change, so
  * the widget can redraw on every portfolio update.
@@ -22,7 +23,6 @@ import { mountConnectionFooter, mountConnectionForm } from './connection-form.js
 const STYLE_ID = 'finance-connections-list-styles';
 const STATUS_TEXT = {
   ok: 'Reporting',
-  partial: 'Partly reporting: some balances are the last confirmed ones',
   error: 'Not reporting: showing the last confirmed value',
 };
 
@@ -67,6 +67,28 @@ function ago(timestamp) {
   return `${Math.round(ms / 86_400_000)} days ago`;
 }
 
+const _failedList = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+const _timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const _dayTimeFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** A time today as 14:05, an earlier one as 11 Oct, 14:05. */
+function clock(timestamp) {
+  const date = new Date(Number(timestamp));
+  return (date.toDateString() === new Date().toDateString() ? _timeFormat : _dayTimeFormat).format(date);
+}
+
+/**
+ * A partly reporting source: the server kept its last full read, so say
+ * when that was and what failed since (server 0.11 says; an older one
+ * doesn't, nor does a read that failed as a whole).
+ */
+function partialText(data) {
+  const failed = Array.isArray(data.failed) && data.failed.length
+    ? `${_failedList.format(data.failed)} failed`
+    : 'its last read failed';
+  return data.confirmedAt ? `Values from ${clock(data.confirmedAt)}: ${failed}` : `Partly reporting: ${failed}`;
+}
+
 /** What each row shows, in the order the server first reported the sources. */
 function sourceRows() {
   const portfolios = getAllPortfolios();
@@ -86,8 +108,11 @@ function sourceRows() {
         included,
         status,
         lastUpdate: Number(data.lastUpdate) || 0,
-        detail: [STATUS_TEXT[status] || 'Waiting for the first report', updated && `updated ${updated}`]
-          .filter(Boolean).join(' · '),
+        detail: [
+          status === 'partial' ? partialText(data) : STATUS_TEXT[status] || 'Waiting for the first report',
+          // (partly reporting: when the server last tried, not when its values are from)
+          updated && `${status === 'partial' ? 'checked' : 'updated'} ${updated}`,
+        ].filter(Boolean).join(' · '),
       };
     });
 }

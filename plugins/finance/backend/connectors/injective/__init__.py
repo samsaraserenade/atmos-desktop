@@ -36,7 +36,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
     if not watched:
         raise CollectorError("addresses not configured")
     price = prices.asset_price("INJ", "injective-protocol")
-    liquid_inj, staked_inj, errors = 0.0, 0.0, 0
+    liquid_inj, staked_inj, failed = 0.0, 0.0, []
     raw_tokens: list[tuple[str, int]] = []
     for address in watched:
         encoded = quote(address, safe="")
@@ -57,15 +57,15 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
                                   for row in unbonding.get("unbonding_responses") or []
                                   for entry in row.get("entries") or [])
             except CollectorError:
-                errors += 1
+                failed.append("unbonding")
             try:
                 rewards = _get(f"/cosmos/distribution/v1beta1/delegators/{encoded}/rewards")
                 staked_inj += sum(float(coin.get("amount") or 0) / 1e18
                                   for coin in rewards.get("total") or [] if coin.get("denom") == "inj")
             except CollectorError:
-                errors += 1
+                failed.append("staking rewards")
         except (CollectorError, ValueError, TypeError):
-            errors += 1
+            failed.append("balances")
 
     quantities: dict[str, float] = {"INJ": liquid_inj, "INJ (staked)": staked_inj}
     token_prices: dict[str, float] = {"INJ": price, "INJ (staked)": price}
@@ -74,7 +74,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
             token_list = http.request(TOKEN_LIST)
         except CollectorError:
             token_list = []
-            errors += 1
+            failed.append("token list")
         metadata = {str(item.get("denom")): item for item in token_list if isinstance(item, dict) and item.get("denom")}
         resolved = []
         for denom, raw_amount in raw_tokens:
@@ -91,7 +91,7 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
             try:
                 cg_prices = prices.coingecko_prices(cg_ids)
             except CollectorError:
-                errors += 1
+                failed.append("CoinGecko prices")
         dex = prices.dex_prices([str(item["address"]) for item in resolved if item["address"]])
         for item in resolved:
             if item["symbol"] in STABLE_SYMBOLS:
@@ -107,4 +107,4 @@ def collect(config: dict[str, Any]) -> dict[str, Any]:
         holding(symbol, quantity, token_prices.get(symbol, 0.0),
                 "cash" if symbol in STABLE_SYMBOLS else "invested")
         for symbol, quantity in quantities.items()
-    ], errors, watched)
+    ], failed, watched)

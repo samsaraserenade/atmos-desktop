@@ -89,11 +89,45 @@ test('the SDK surface: stable, experimental and first-party calls, nothing else'
   assert.ok(Object.isFrozen(atmos));
   assert.deepEqual(Object.keys(atmos).sort(), [
     'SDK_VERSION', 'appearance', 'audio', 'background', 'call', 'clipboard', 'commands', 'contextMenu', 'drawer', 'events', 'expose',
-    'extension', 'fetch', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'notifications', 'nowPlaying', 'panel',
-    'ready', 'state', 'surface', 'wallpaper', 'web',
+    'extension', 'fetch', 'files', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'nowPlaying', 'panel',
+    'ready', 'shortcuts', 'state', 'surface', 'wallpaper', 'web',
   ]);
   assert.equal(atmos.surface.onFileDrop, undefined, 'file drops went with SDK 1.0');
   assert.deepEqual({ ...atmos.extension }, { id: 'hello', kind: 'plugin', tier: 'third-party', version: '1.0.0' });
+});
+
+// SDK 1.8: what Atmos's shortcuts are, to show (Atmos Browser's new tab). Read
+// only: from the frame's init, never a request to Core, and copies.
+test('atmos.shortcuts: the rows Core sent, read only, plain text, never a request', async t => {
+  const shortcuts = [
+    { group: 'atmos', title: 'Atmos', rows: [{ id: 'settings', label: 'Open or close Settings', display: 'Ctrl+`', keys: [['Ctrl', '`']] }] },
+    { group: 'browser', title: 'Atmos Browser', rows: [{ id: 'focus-address', label: 'Go to the address bar', display: 'Ctrl+L, F6', keys: [['Ctrl', 'L'], ['F6']], match: { ctrl: true } }] },
+  ];
+  const { atmos, core } = await connectedSdk(t, { keys: { shortcuts } });
+  let asked = 0;
+  core.addEventListener('message', () => { asked += 1; });
+  assert.ok(Object.isFrozen(atmos.shortcuts));
+  assert.deepEqual(Object.keys(atmos.shortcuts), ['list']);
+  assert.deepEqual(atmos.shortcuts.list().map(section => section.group), ['atmos', 'browser']);
+  const [browser] = atmos.shortcuts.list('browser');
+  assert.deepEqual(browser, { group: 'browser', title: 'Atmos Browser', rows: [{ id: 'focus-address', label: 'Go to the address bar', display: 'Ctrl+L, F6', keys: [['Ctrl', 'L'], ['F6']] }] },
+    'only what is drawn: anything else Core might send is left out');
+  assert.deepEqual(atmos.shortcuts.list('nobody'), []);
+  browser.rows[0].label = 'changed';
+  browser.rows[0].keys[0][0] = 'Alt';
+  assert.equal(atmos.shortcuts.list('browser')[0].rows[0].label, 'Go to the address bar', 'a copy: changing it changes nothing');
+  assert.equal(atmos.shortcuts.list('browser')[0].rows[0].keys[0][0], 'Ctrl');
+  assert.throws(() => atmos.shortcuts.list({ group: 'browser' }), TypeError);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(asked, 0, 'nothing is asked of Core');
+});
+
+test('atmos.shortcuts with an init that has none (an Atmos before 0.25), or nonsense: an empty list, never an error', async t => {
+  const { atmos } = await connectedSdk(t);
+  assert.deepEqual(atmos.shortcuts.list(), []);
+  assert.deepEqual(atmos.shortcuts.list('browser'), []);
+  const odd = await connectedSdk(t, { keys: { shortcuts: [{ group: 'browser', rows: [{ label: 7, keys: 'Ctrl' }, null] }] } });
+  assert.deepEqual(odd.atmos.shortcuts.list('browser'), [{ group: 'browser', title: '', rows: [{ id: '', label: '', display: '', keys: [] }, { id: '', label: '', display: '', keys: [] }] }]);
 });
 
 test('fetch(): fetch()\'s arguments in, a Response out', async t => {
@@ -177,6 +211,50 @@ test('location: get() and onChange() through Core', async t => {
   core.postMessage({ topic: 'location', payload: { lat: 1, lon: 2, label: 'x', mode: 'auto' } });
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.deepEqual(seen, [null]);
+});
+
+// V7 (SDK 1.11): right after a click or key in it, a frame writes the
+// clipboard itself, as Chromium allows only the frame with the keyboard and
+// its own click; otherwise Core decides (a choice in its menu) or refuses.
+test('clipboard (SDK 1.11): the frame\'s own write while it has the keyboard; else Core, whose refusal keeps its name', async t => {
+  const { atmos, core, next, env } = await connectedSdk(t, { surface: { type: 'panel' } });
+  const savedNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const native = [];
+  let nativeRefuses = false;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: { clipboard: {
+    writeText: async text => { if (nativeRefuses) throw Object.assign(new Error('Write permission denied.'), { name: 'NotAllowedError' }); native.push({ text }); },
+    write: async items => { if (nativeRefuses) throw Object.assign(new Error('Document is not focused.'), { name: 'NotAllowedError' }); native.push(...items.map(item => item.parts)); },
+  } } });
+  globalThis.ClipboardItem = class { constructor(parts) { this.parts = parts; } };
+  t.after(() => {
+    if (savedNavigator) Object.defineProperty(globalThis, 'navigator', savedNavigator); else delete globalThis.navigator;
+    delete globalThis.ClipboardItem;
+  });
+  const asked = [];
+  const answer = async (reply = {}) => {
+    const request = await next(message => message.method === 'clipboard.write');
+    asked.push(request.args[0]);
+    core.postMessage({ reply: request.id, ...reply });
+  };
+
+  env.document.hasFocus = () => true;
+  await atmos.clipboard.writeText('typed here');
+  const png = new Blob(['png'], { type: 'image/png' });
+  await atmos.clipboard.writeImage(png, 'alt');
+  assert.deepEqual(native.map(entry => entry.text ?? entry['text/plain']?.constructor.name), ['typed here', 'Blob']);
+  assert.equal(native[1]['image/png'], png);
+  assert.deepEqual(asked, [], 'Core never asked while the frame could write it');
+
+  nativeRefuses = true;
+  const chosen = atmos.clipboard.writeText('a menu\'s Copy');
+  await answer({ result: undefined });
+  await chosen;
+  env.document.hasFocus = () => false;
+  const timer = atmos.clipboard.writeText('a timer');
+  await answer({ error: { name: 'NotAllowedError', message: 'the clipboard is written only after you click or type in Hello' } });
+  await assert.rejects(timer, { name: 'NotAllowedError', message: 'the clipboard is written only after you click or type in Hello' });
+  assert.deepEqual(asked, [{ text: 'a menu\'s Copy' }, { text: 'a timer' }]);
+  assert.equal(native.length, 2);
 });
 
 test('lifecycle: one signal, cleanups last-first, timers and listeners gone when the frame goes', async t => {

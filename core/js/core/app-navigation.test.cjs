@@ -94,6 +94,12 @@ test('guardContents: the page stays on atmos-app; a link elsewhere is handed on,
     return event.prevented;
   };
   assert.equal(navigate('atmos-app://local/index.html'), false);
+  assert.equal(navigate('atmos-app://local/panel.html?panel=x#top'), false);
+  // Another spelling of a page, or another file of the app, is refused and
+  // not handed to another program.
+  assert.equal(navigate('atmos-app://local//index.html'), true);
+  assert.equal(navigate('atmos-app://local/%2Findex.html'), true);
+  assert.equal(navigate('atmos-app://local/js/core/app.js'), true);
   assert.equal(navigate('https://example.com/'), true);
   assert.equal(navigate('atmos-ext://plugin-finance/x'), true);
   assert.equal(navigate('file:///etc/passwd'), true);

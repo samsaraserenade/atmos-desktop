@@ -70,6 +70,30 @@ test('address-bar suggestions put addresses that start with what you typed first
   assert.equal(bareUrl('https://www.example.com/x'), 'example.com/x');
 });
 
+test('suggestions and search follow a title that changes after a visit, and rank as the plain rules say', async () => {
+  const time = { at: 1_000_000, now: () => time.at };
+  const history = createHistory(memoryTable('url'), { now: time.now });
+  const pages = ['https://www.example.com/docs/start', 'https://news.example.org/a-b?c=d', 'http://docs.test/x', 'https://shop.example.com/', 'https://example.net/page.html#docs'];
+  for (const url of pages) await history.visit(url, 'Untitled');
+  await history.setTitle('https://shop.example.com/', 'Docs Shop');
+  // The plain rules, worked out afresh for every entry: what suggest must agree with.
+  const expected = (typed) => {
+    const t = typed.trim().toLowerCase(), b = bareUrl(t);
+    return pages.map(url => {
+      const bare = bareUrl(url).toLowerCase(), title = (url === 'https://shop.example.com/' ? 'Docs Shop' : 'Untitled').toLowerCase();
+      return bare.startsWith(b) ? 3 : bare.split(/[/.?#=&-]/).some(part => part.startsWith(b)) ? 2 : title.includes(t) || bare.includes(b) ? 1 : 0;
+    });
+  };
+  for (const typed of ['docs', 'exa', 'b?c', 'news.', 'shop', 'zzz', 'www.example', 'HTTP://docs']) {
+    const ranks = expected(typed);
+    const want = pages.filter((_, i) => ranks[i]).sort((a, b) => ranks[pages.indexOf(b)] - ranks[pages.indexOf(a)]);
+    const got = (await history.suggest(typed, { limit: 10 })).map(entry => entry.url);
+    assert.deepEqual(new Set(got), new Set(want), typed);
+    assert.deepEqual(got.map(url => ranks[pages.indexOf(url)]), [...got.map(url => ranks[pages.indexOf(url)])].sort((a, b) => b - a), `${typed}: higher ranks first`);
+  }
+  assert.deepEqual((await history.search('docs shop')).map(entry => entry.url), ['https://shop.example.com/'], 'the new title is searched');
+});
+
 test('top sites: one address per site, the most visited sites first', async () => {
   const time = clock();
   const history = createHistory(memoryTable('url'), { now: time.now });

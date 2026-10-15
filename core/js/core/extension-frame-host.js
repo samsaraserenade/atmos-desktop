@@ -12,6 +12,15 @@
  * Each frame gets a private MessagePort on connect; its requests go through
  * extension-bridge.js. Frames of one extension share one origin (storage and
  * process); see core/js/core/extension-frames.cjs for origins and CSP.
+ *
+ * In the Atmos session with the shell's windows this module runs in more than
+ * one window: the desktop window, with the panels, widgets and settings
+ * pages; the hidden background window, with the boot frames the main process
+ * gave it (main.js _bootFrameHome); and (step 5) a panel's own window
+ * (panel.html), with that one panel. They reach each other through the relay
+ * (frame-relay.js): a service call, a command or a key goes to the window
+ * holding the boot frame; every extension's state stays the desktop window's,
+ * and its changes and the extensions' events are told to the other window.
  */
 
 import { readSavedNamespace, forgetStateNamespaces, scheduleSave } from '../persist.js';
@@ -21,6 +30,8 @@ import {
   registerPanelPlugin, activatePanelPlugin, isPanelPluginRegistered, listPanelPlugins, ensureDefaultPanelPlugin, restorePanelWorkspace,
 } from './panel-registry.js';
 import { registerSection, unregisterSection } from './sidebar-registry.js';
+import { channelMessage } from '../sdk/midi-filter.mjs';
+import { surfaceDocument } from './sidebar-document.js';
 import { registerSettingsPanel } from './settings-registry.js';
 import { registerBootHook, runBootHooks } from './boot-registry.js';
 import { onAppearanceChange, appearanceState, getAppFont } from './appearance.js';
@@ -30,12 +41,15 @@ import { getCapability, onCapabilityChange } from './renderer-capabilities.js';
 import { createExtensionBridge } from './extension-bridge.js';
 import { createNowPlayingHub, USED_RECENTLY_MS } from './now-playing.js';
 import { createLocationHub } from './location-hub.js';
+import { createLocationClient } from './location-client.js';
+import { relayAvailable, relayRequest, onPush, onRelay, relayPush } from './frame-relay.js';
 import { forgetEarlierLocation, takeEarlierLocation } from './location-legacy.js';
 import { createPanelDrawer } from './panel-drawer.js';
 import { panelState } from './panel-state.js';
 import { webFor } from './web-layer.js';
 import { onEscape } from './shortcuts.js';
-import { atmosKeysForFrames } from './keymap.mjs';
+import { atmosKeysForFrames, shortcutsForFrames, takenFromFrames } from './keymap.mjs';
+import { isCommunity } from '../sdk/extension-tiers.mjs';
 
 // allow-popups: a link a frame opens in a new window (target="_blank") goes
 // to Atmos's window-open handler, which never opens a window: it hands
@@ -52,7 +66,7 @@ const APPEARANCE_VARS = [
 ];
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/js/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.7.0';
+export const SDK_VERSION = '1.11.0';
 
 const _states = new Map();   // "kind:id" -> { extension, value }: each extension's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
@@ -80,6 +94,29 @@ const _services = {
   delete: target => _exposed.delete(target),
 };
 
+/**
+ * A service held by the other window (step 4c): its methods are checked
+ * there, so every name passes here, and each call goes through the relay
+ * as `caller`. Arguments and results are plain data on the way.
+ */
+function _remoteService(target, caller) {
+  return {
+    methods: { includes: () => true },
+    call: (method, args) => relayRequest('call', caller, target, { method, args: _plainCopy(args) ?? [] }),
+  };
+}
+
+/** The service `target` exposes, for `caller`: here, or (step 4c) through the relay. */
+function _serviceFor(target, caller) {
+  if (_exposed.has(target)) return Promise.resolve(_exposed.get(target));
+  if (_relayed && caller) {
+    if (_inShellDesktop && _elsewhere.has(target)) return Promise.resolve(_remoteService(target, caller));
+    // The background window holds only its boot frames, an app's window its own (Atmos Browser's), a panel's window none: anything else is elsewhere.
+    if (_awayFromDesktop && !_withBootFrame.has(target)) return Promise.resolve(_remoteService(target, caller));
+  }
+  return _awaitService(target);
+}
+
 function _awaitService(target) {
   if (_exposed.has(target)) return Promise.resolve(_exposed.get(target));
   if (!_withBootFrame.has(target)) return Promise.resolve(null);
@@ -91,8 +128,36 @@ function _awaitService(target) {
 }
 let _libraryBases = new Map(); // service id -> URL base
 let _hiddenHost = null;
+// A panel's own window whose panel draws its title bar (Atmos Browser's:
+// its tabs in that row, Chrome's way): Core's window buttons over its top
+// right ({ width, height }), and where its row is empty, to drag the window
+// by (panel-window.js draws those). Null elsewhere.
+let _windowControls = null;
+let _dragRegionsTo = null;
 
 const key = extension => `${extension.kind}:${extension.id}`;
+
+// ── Which window this is (step 4c) ────────────────────────────────────────
+// The background window holds boot frames only; the desktop window, in the
+// session with the shell's windows, starts every frame but the boot frames
+// the background window holds (`_elsewhere`), and reaches those through the
+// relay.
+const _inBackground = location.pathname === '/background.html';
+const _inPanelWindow = location.pathname === '/panel.html';
+const _inShellDesktop = !_inBackground && !_inPanelWindow && document.documentElement.dataset.shell !== undefined && relayAvailable();
+// A window other than the desktop: its frames' state is the desktop window's, its services elsewhere.
+const _awayFromDesktop = _inBackground || _inPanelWindow;
+const _relayed = _awayFromDesktop || _inShellDesktop;
+let _elsewhere = new Set();       // desktop: "kind:id" whose boot frame the background window holds
+const _bootFrames = new Map();    // background: "kind:id" -> its boot frame
+let _registered;                  // resolves once the extensions are registered (relay handlers wait for it)
+const _registeredNow = new Promise(resolve => { _registered = resolve; });
+const _plainCopy = value => {
+  try {
+    const text = JSON.stringify(value === undefined ? null : value);
+    return text === undefined ? undefined : JSON.parse(text);
+  } catch { return undefined; }
+};
 
 const _isTyping = target => !!target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 // Core's own markup for a ticked menu row (frames send plain data only).
@@ -107,28 +172,40 @@ const ICON_ATTRS = new Set([
 ]);
 const _iconCache = new Map();
 
-/** A frame's menu icon as safe SVG markup ('' when it isn't a plain SVG). */
+/**
+ * A frame's menu icon as safe SVG markup ('' when it isn't a plain SVG).
+ * The icon is rebuilt from the parsed one, element by element, so only
+ * allowed shapes and attributes are serialised: comments, CDATA and
+ * processing instructions (which the HTML parser reads differently from
+ * the XML one, and could end early into real markup) never reach the
+ * menu's innerHTML. Markup that carries them is refused outright.
+ */
+const SVG_NS = 'http://www.w3.org/2000/svg';
 function sanitizeMenuIcon(markup) {
   if (typeof markup !== 'string' || !markup.trim().startsWith('<svg') || markup.length > 4000) return '';
   if (_iconCache.has(markup)) return _iconCache.get(markup);
   let out = '';
   try {
+    if (/<[!?]/.test(markup)) throw new Error('markup');
     const source = /\sxmlns=/.test(markup) ? markup : markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
     const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
     const root = doc.documentElement;
-    if (root?.localName === 'svg' && !doc.getElementsByTagName('parsererror').length) {
-      const clean = node => {
-        for (const child of [...node.children]) {
-          if (ICON_TAGS.has(child.localName)) clean(child);
-          else child.remove();
+    if (root?.localName === 'svg' && root.namespaceURI === SVG_NS && !doc.getElementsByTagName('parsererror').length) {
+      const rebuild = node => {
+        const copy = document.createElementNS(SVG_NS, node.localName);
+        for (const attr of node.attributes) {
+          if (attr.namespaceURI || !ICON_ATTRS.has(attr.name) || attr.name === 'xmlns') continue;
+          if (/url\s*\(|javascript:|expression\s*\(/i.test(attr.value)) continue;
+          copy.setAttribute(attr.name, attr.value);
         }
-        for (const attr of [...node.attributes]) {
-          if (!ICON_ATTRS.has(attr.name) || /url\s*\(|javascript:|expression\s*\(/i.test(attr.value)) node.removeAttribute(attr.name);
+        for (const child of node.children) {
+          if (child.namespaceURI === SVG_NS && ICON_TAGS.has(child.localName)) copy.appendChild(rebuild(child));
         }
+        return copy;
       };
-      clean(root);
-      root.setAttribute('class', 'ctx-ico');
-      out = new XMLSerializer().serializeToString(root);
+      const clean = rebuild(root);
+      clean.setAttribute('class', 'ctx-ico');
+      out = new XMLSerializer().serializeToString(clean);
     }
   } catch { out = ''; }
   if (_iconCache.size > 200) _iconCache.clear();
@@ -205,10 +282,94 @@ function _appFontData(id) {
   return font && font.id === id ? font.dataUrl : null;
 }
 
-// What each extension plays, passed to the Now Playing service (atmos.nowPlaying).
+// An image set as the wallpaper from another window (an app's own), at most.
+const WALLPAPER_RELAY_BYTES = 20 * 1024 * 1024;
+
+// What each extension plays, passed to the Now Playing service
+// (atmos.nowPlaying). The hub is in one window: with the shell's windows
+// the background window's (6c), with the Now Playing service's boot frame
+// and Audio Player's engine; otherwise Atmos's one window.
+const _hubHere = _inBackground || !_relayed;
+// Extensions elsewhere you clicked in just now (their window says so with what they set): ref -> when.
+const _clickedElsewhere = new Map();
 const _nowPlaying = createNowPlayingHub({
-  send: (owner, control) => _broadcast(owner, 'nowPlaying.control', control),
-  clickedJustNow: ref => _clickedJustNow(ref),
+  send: (owner, control) => {
+    _broadcast(owner, 'nowPlaying.control', control);
+    // Its frames in another window (Atmos Browser's tabs; a widget in the desktop window): told there.
+    if (_inBackground) relayPush('now-playing:control', { ref: owner, control: _plainCopy(control) ?? null });
+  },
+  clickedJustNow: async ref => Date.now() - (_clickedElsewhere.get(ref) ?? -Infinity) < USED_RECENTLY_MS || _clickedJustNow(ref),
+});
+
+// The sessions as plain data, for the Now Playing service's frames in other
+// windows (its widget): the artwork, a Blob here, as a data: URL (each read
+// once, by its key). In order: a slow read never lets an older list land last.
+const _artworkUrls = new Map(); // artworkKey -> data: URL
+const _blobToDataUrl = blob => new Promise(resolve => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+  reader.onerror = () => resolve(null);
+  reader.readAsDataURL(blob);
+});
+async function _sessionsForElsewhere(list) {
+  const sessions = Array.isArray(list) ? list : [];
+  const keys = new Set();
+  const out = [];
+  for (const session of sessions) {
+    let artwork = null;
+    if (session.artwork instanceof Blob) {
+      const artKey = session.artworkKey || `${session.artwork.type}|${session.artwork.size}`;
+      keys.add(artKey);
+      if (!_artworkUrls.has(artKey)) _artworkUrls.set(artKey, await _blobToDataUrl(session.artwork));
+      artwork = _artworkUrls.get(artKey);
+    }
+    out.push({ ...session, artwork });
+  }
+  for (const artKey of [..._artworkUrls.keys()]) if (!keys.has(artKey)) _artworkUrls.delete(artKey);
+  return _plainCopy(out) ?? [];
+}
+let _sessionsSent = Promise.resolve();
+const _pushSessions = list => { _sessionsSent = _sessionsSent.then(() => _sessionsForElsewhere(list)).then(sessions => relayPush('hub:now-playing', sessions)).catch(() => {}); };
+
+// A data: URL's image back as a Blob (the widget shows a Blob), by its address.
+const _artworkBlobs = new Map();
+function _sessionsFromElsewhere(list) {
+  const seen = new Set();
+  const sessions = (Array.isArray(list) ? list : []).map(session => {
+    const url = typeof session?.artwork === 'string' && session.artwork.startsWith('data:image/') ? session.artwork : null;
+    if (!url) return { ...session, artwork: null };
+    seen.add(url);
+    if (!_artworkBlobs.has(url)) {
+      try {
+        const [head, body] = url.split(',');
+        const bytes = Uint8Array.from(atob(body), ch => ch.charCodeAt(0));
+        _artworkBlobs.set(url, new Blob([bytes], { type: head.slice(5).split(';')[0] }));
+      } catch { _artworkBlobs.set(url, null); }
+    }
+    return { ...session, artwork: _artworkBlobs.get(url) };
+  });
+  for (const url of [..._artworkBlobs.keys()]) if (!seen.has(url)) _artworkBlobs.delete(url);
+  return sessions;
+}
+
+// Another window than the hub's: an extension here says what it plays there
+// (as plain data: its artwork an address, read there), with whether you
+// clicked in it just now; the Now Playing service's frames here follow the
+// sessions and control them from there.
+const _nowPlayingElsewhereFor = extension => ({
+  async set(sessionId, session) {
+    const clicked = await _clickedJustNow(key(extension)).catch(() => false);
+    return relayRequest('hub', key(extension), 'hub:now-playing', { op: 'set', args: { sessionId: String(sessionId), session: _plainCopy(session) ?? null, clicked } });
+  },
+  clear: sessionId => relayRequest('hub', key(extension), 'hub:now-playing', { op: 'clear', args: { sessionId: sessionId == null ? null : String(sessionId) } }),
+  watch(fn) {
+    let alive = true;
+    const off = onPush('hub:now-playing', list => { if (alive) fn(_sessionsFromElsewhere(list)); });
+    relayRequest('hub', 'service:now-playing', 'hub:now-playing', { op: 'sessions', args: null })
+      .then(list => { if (alive) fn(_sessionsFromElsewhere(list)); }, error => console.warn('[now-playing] sessions unavailable:', error.message));
+    return () => { alive = false; off(); };
+  },
+  control: (id, action, value) => relayRequest('hub', 'service:now-playing', 'hub:now-playing', { op: 'control', args: { id: String(id), action: String(action), value: value ?? null } }),
 });
 
 function _broadcast(extensionKey, topic, payload, except = null) {
@@ -221,16 +382,68 @@ function _broadcastAll(topic, payload) {
   for (const extensionKey of _frames.keys()) _broadcast(extensionKey, topic, payload);
 }
 
+// ── MIDI (atmos.midi, SDK 1.10) ──
+// Chromium gives Web MIDI only with system-exclusive messages, so frames
+// never get it (their permissions policy has no "midi"). This page opens
+// MIDI itself, once something listens, and hands the frames here of each
+// extension declaring "midi" what keyboards and controllers send: channel
+// messages alone, input only (sdk/midi-filter.mjs). Main grants this page MIDI
+// only while an extension declaring it runs, and only in a window that holds
+// a frame of one (the desktop window, its panel's, or the background window
+// with its boot frame).
+let _midiAccess = null;            // Promise<MIDIAccess | null>
+const _midiListeners = new Set();  // "kind:id" of the extensions listening here
+const _midiInputs = access => [...access.inputs.values()].map(input => ({
+  id: String(input.id ?? '').slice(0, 80), name: String(input.name || 'MIDI input').slice(0, 80),
+  manufacturer: String(input.manufacturer || '').slice(0, 80), state: input.state === 'connected' ? 'connected' : 'disconnected',
+}));
+function _midiOpen() {
+  if (_midiAccess) return _midiAccess;
+  const asked = navigator.requestMIDIAccess ? navigator.requestMIDIAccess() : Promise.reject(new Error('this Atmos has no Web MIDI'));
+  _midiAccess = asked.then(access => {
+    const wire = () => {
+      for (const input of access.inputs.values()) {
+        input.onmidimessage = event => {
+          const data = channelMessage(event.data);
+          if (!data) return;
+          const payload = { data, input: String(input.name || 'MIDI input').slice(0, 80), at: event.timeStamp };
+          for (const k of _midiListeners) _broadcast(k, 'midi', payload);
+        };
+      }
+    };
+    wire();
+    access.onstatechange = () => {
+      wire();
+      const inputs = _midiInputs(access);
+      for (const k of _midiListeners) _broadcast(k, 'midiInputs', inputs);
+    };
+    return access;
+  }).catch(error => {
+    console.warn('[extension-frames] MIDI isn\u2019t available:', error.message);
+    _midiAccess = null;
+    return null;
+  });
+  return _midiAccess;
+}
+
 let _appearanceQueued = false;
 function _queueAppearanceBroadcast() {
   if (_appearanceQueued) return;
   _appearanceQueued = true;
-  requestAnimationFrame(() => {
+  // Once for a burst of changes, on the next frame; a window that isn't drawing (minimised, not yet
+  // shown) never has one, so a moment later at most: its frames are right when it shows.
+  const send = () => {
+    if (!_appearanceQueued) return;
     _appearanceQueued = false;
     _broadcastAll('appearance', _appearance());
-  });
+  };
+  requestAnimationFrame(send);
+  setTimeout(send, 100);
 }
 onAppearanceChange(_queueAppearanceBroadcast);
+// In a panel's own window the look comes from the desktop page (js/shell/look.js), not this
+// page's Appearance: its frames hear each change too (the theme, the glass), as the Terminal does.
+window.addEventListener('atmos:look-changed', _queueAppearanceBroadcast);
 // A developer folder changed (--dev-extension): take its new permissions
 // and reload its frames. Surfaces added or removed need a restart
 // (Settings says so).
@@ -256,6 +469,8 @@ window.atmosCore?.onDeveloperChange?.(({ kind, id, restart, extension: fresh }) 
 // Community extensions approved while Atmos runs (main.js _loadApprovedNow):
 // start them now rather than at the next start.
 window.atmosCore?.onExtensionsLoaded?.(list => {
+  // One approved while Atmos runs runs in the desktop window until the next start (main.js _backgroundExtensions).
+  if (_awayFromDesktop) return;
   import('./extension-list.js').then(module => module.forgetInstalledLists()).catch(() => {});
   loadApprovedExtensions(Array.isArray(list) ? list : [])
     .then(count => console.log(`[extension-frames] ${count} approved extension${count === 1 ? '' : 's'} loaded`))
@@ -290,7 +505,8 @@ window.addEventListener('blur', () => {
 // unloads. Nothing is shared between extensions, so one can't overwrite
 // another's settings.
 const STATE_WRITE_DELAY_MS = 250;
-const _stateApi = window.atmosCore?.extensionState ?? null;
+// The desktop window's alone (the background window's frames reach it through the relay, step 4c).
+const _stateApi = _awayFromDesktop ? null : window.atmosCore?.extensionState ?? null;
 let _savedStates = {};
 const _stateReady = (async () => {
   try { _savedStates = (await _stateApi?.loadAll?.()) || {}; }
@@ -387,15 +603,63 @@ function _flushStates() {
 window.addEventListener('pagehide', _flushStates);
 window.addEventListener('beforeunload', _flushStates);
 
-function _replaceState(extension, value, from) {
+function _replaceState(extension, value, from, tag = null) {
   const record = _stateFor(extension);
   record.value = structuredClone(value);
   _writeState(key(extension));
   _broadcast(key(extension), 'state', structuredClone(record.value), from);
+  // Its frames in the other windows hear it too (the main process tells only
+  // those that speak for it; `tag`: the change was one of theirs, so not its sender).
+  if (_inShellDesktop) relayPush('state', { ref: key(extension), value: _plainCopy(record.value), tag });
 }
 
+// The same limit as the bridge's (extension-bridge.js checkSize): a change from the other window is checked here.
+const MAX_STATE_CHARS = 1024 * 1024;
+function _checkStateSize(value) {
+  if (JSON.stringify(value).length > MAX_STATE_CHARS) throw new RangeError('state is larger than 1 MB');
+  return value;
+}
+
+// The background window's state calls (step 4c): the desktop window keeps
+// every extension's state; a change made here comes back as a push, which
+// this window's frames hear (but the one that made it).
+const _stateTags = new Map(); // tag -> the bridge whose change it was
+let _nextTag = 1;
+function _tagFor(from) {
+  if (!from) return null;
+  const tag = `t${_nextTag++}`;
+  _stateTags.set(tag, from);
+  setTimeout(() => _stateTags.delete(tag), 60000);
+  return tag;
+}
+const _relayedState = {
+  get: extension => relayRequest('state', key(extension), key(extension), { op: 'get' }),
+  set: (extension, value, from) => relayRequest('state', key(extension), key(extension), { op: 'set', value: _plainCopy(value), tag: _tagFor(from) }),
+  // Merged in the desktop window, in one step there (which checks its size).
+  update: (extension, patch, from) => relayRequest('state', key(extension), key(extension), { op: 'update', patch: _plainCopy(patch), tag: _tagFor(from) }),
+};
+if (_awayFromDesktop) {
+  onPush('state', ({ ref, value, tag } = {}) => {
+    const except = tag ? _stateTags.get(tag) : null;
+    if (tag) _stateTags.delete(tag);
+    _broadcast(ref, 'state', value, except);
+  });
+}
+
+// An extension's events (atmos.events) reach its frames in the other window
+// too: told there as plain data; one that isn't (a Blob) stays in its window.
+function _emitEvent(name, payload) {
+  emit(name, payload);
+  if (!_relayed) return;
+  // The main process tells only the windows that speak for its owner.
+  const plainPayload = _plainCopy(payload);
+  if (plainPayload === undefined) return;
+  relayPush('event', { name, payload: plainPayload });
+}
+if (_relayed) onPush('event', message => { if (typeof message?.name === 'string') emit(message.name, message.payload); });
+
 const _deps = {
-  state: {
+  state: _awayFromDesktop ? _relayedState : {
     async get(extension) {
       await _stateReady;
       return structuredClone(_stateFor(extension).value);
@@ -410,26 +674,51 @@ const _deps = {
       _replaceState(extension, check({ ..._stateFor(extension).value, ...patch }), from);
     },
   },
-  events: { emit, on },
+  events: { emit: _emitEvent, on },
   appearance: _appearance,
   appFontData: _appFontData,
   // `owner` is the calling extension ("plugin:<id>"): the image it sets is
   // recorded as its own, so Atmos keeps what it replaced and only it (or
   // the user, in Settings) can put that back.
+  // In a window other than the desktop (an app's own: Matrix Chat's "set
+  // as wallpaper"), the image goes to the desktop window's Wallpaper
+  // service through the relay, as bytes (a Blob can't go between windows).
   wallpaper: {
     async set(file, owner) {
+      if (_awayFromDesktop) {
+        if (file.size > WALLPAPER_RELAY_BYTES) throw new Error('an image set as the wallpaper from here is 20 MB at most');
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let text = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        await relayRequest('hub', owner, 'hub:wallpaper', { op: 'set', args: { name: String(file.name || 'wallpaper').slice(0, 200), type: file.type, data: btoa(text) } });
+        return;
+      }
       const wallpaper = await _whenCapability('visual.wallpaper', 'Wallpaper');
       if (!wallpaper?.setWallpaperFor) throw new Error('the Wallpaper service is not running');
       const named = file instanceof File ? file : new File([file], 'wallpaper', { type: file.type });
       await wallpaper.setWallpaperFor(owner, _displayName(owner), named);
     },
     async restore(owner) {
+      if (_awayFromDesktop) return relayRequest('hub', owner, 'hub:wallpaper', { op: 'restore', args: null });
       const wallpaper = await _whenCapability('visual.wallpaper', 'Wallpaper');
       return wallpaper.restorePrevious(owner);
     },
-    get: owner => _wallpaperSummary(owner),
+    get: owner => (_awayFromDesktop ? relayRequest('hub', owner, 'hub:wallpaper', { op: 'get', args: null }) : _wallpaperSummary(owner)),
     /** Calls fn with the summary now and whenever the image or mode changes. */
     subscribe(fn, owner) {
+      // Another window: read again each time the desktop window says it changed.
+      if (_awayFromDesktop) {
+        let alive = true;
+        let reading = 0;
+        const read = () => {
+          const mine = ++reading;
+          relayRequest('hub', owner, 'hub:wallpaper', { op: 'get', args: null })
+            .then(summary => { if (alive && mine === reading) fn(summary); }, () => {});
+        };
+        const off = onPush('hub:wallpaper', read);
+        read();
+        return () => { alive = false; off(); };
+      }
       const wallpaper = getCapability('visual.wallpaper');
       if (!wallpaper?.subscribe) return () => {};
       let last = '';
@@ -465,17 +754,18 @@ const _deps = {
   // published; the bridge checks who may read it, and that only the
   // official service publishes.
   location: {
-    get: () => _location.get(),
+    get: caller => _location.get(caller),
     /** Calls fn with the location whenever it changes. Returns the unsubscribe. */
     subscribe: fn => _location.subscribe(fn),
     publish: value => _location.publish(value),
-    /** The location Atmos kept before 0.21 (location-legacy.js). */
-    takeEarlier: () => takeEarlierLocation(),
+    /** The location Atmos kept before 0.21 (location-legacy.js): the desktop window's. */
+    takeEarlier: () => (_inBackground ? relayRequest('state', LOCATION_SERVICE, LOCATION_SERVICE, { op: 'take-earlier' }) : takeEarlierLocation()),
     /**
      * The service has saved it: Atmos's copy goes, once the service's state
      * is on disk (a crash in between would otherwise lose both).
      */
     async forgetEarlier() {
+      if (_inBackground) { await relayRequest('state', LOCATION_SERVICE, LOCATION_SERVICE, { op: 'forget-earlier' }); return; }
       await _saveStateNow(LOCATION_SERVICE);
       forgetEarlierLocation();
     },
@@ -485,7 +775,7 @@ const _deps = {
      * real click in its frame, which the main process saw land there.
      */
     async allowDetect() {
-      if (!(await _clickedJustNow(LOCATION_SERVICE))) throw new Error('Detect works from a click on its button');
+      if (_awayFromDesktop || !(await _clickedJustNow(LOCATION_SERVICE))) throw new Error('Detect works from a click on its button');
       return (await window.atmosCore?.allowLocationDetect?.()) === true;
     },
   },
@@ -514,10 +804,23 @@ const _deps = {
 // The Location service, official (services/location): what it publishes
 // goes to readers through here. Without it running, a read is null at once.
 const LOCATION_SERVICE = 'service:location';
-const _location = createLocationHub({
-  running: () => _framed.get(LOCATION_SERVICE)?.tier !== undefined && _framed.get(LOCATION_SERVICE).tier !== 'third-party'
-    && !_stopped.has(LOCATION_SERVICE) && !_incompatible.has(LOCATION_SERVICE),
-});
+const _locationRunning = () => _framed.get(LOCATION_SERVICE)?.tier !== undefined && _framed.get(LOCATION_SERVICE).tier !== 'third-party'
+  && !_stopped.has(LOCATION_SERVICE) && !_incompatible.has(LOCATION_SERVICE);
+// With the shell's windows, the hub lives in the background window, with the
+// Location service's boot frame (4c); the desktop window reaches it through
+// the relay. A reader there says whether the service runs (its own list), in
+// case its boot frame isn't here.
+let _locationAskedRunning = false;
+const _location = _inShellDesktop || _inPanelWindow
+  ? createLocationClient({ running: _locationRunning, request: relayRequest, onPush })
+  : createLocationHub({
+    running: () => _locationRunning() || (_inBackground && _locationAskedRunning),
+    // In the background window: a wait for the first word shorter than the relay's own (15 s), so a read answers.
+    ...(_inBackground ? { waitMs: 10000 } : {}),
+  });
+if (_inBackground) {
+  _location.subscribe(value => relayPush('hub:location', value));
+}
 
 /**
  * What a frame may know about the wallpaper: its mode and a small copy of
@@ -538,14 +841,14 @@ async function _wallpaperSummary(owner = null) {
 
 /**
  * Whose a command is, as the command bar says: the name cleaned of
- * characters that don't show (a blank name is its id in words), and a
- * community extension marked as one, so none passes for Atmos or another.
+ * characters that don't show (a blank name is its id in words). A community
+ * extension's is marked as one beside it (its source's `community`; the
+ * bar draws Core's mark, Q22), so none passes for Atmos or another.
  */
 function _commandLabel(ref) {
   const clean = _displayName(ref).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
   const id = String(ref).split(':')[1] || String(ref);
-  const name = clean || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-  return _framed.get(ref)?.tier === 'third-party' ? `${name} · community` : name;
+  return clean || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 
 /**
@@ -556,9 +859,12 @@ function _commandLabel(ref) {
  * started only then (or after you used its controls there).
  */
 async function _clickedJustNow(ref) {
+  // Nothing is clicked in the hidden window; a panel's window has no Now Playing or Location of its own.
+  if (_awayFromDesktop) return false;
   const press = await window.atmosCore?.lastClick?.().catch(() => null);
   if (!press || !(press.ago >= 0 && press.ago < USED_RECENTLY_MS)) return false;
-  const hit = document.elementFromPoint(press.x, press.y);
+  // In the window it was in: Atmos's, or one of its page's own (the sidebar's, 7a; Settings', 7b).
+  const hit = (press.surface ? surfaceDocument(press.surface) : document)?.elementFromPoint(press.x, press.y);
   return hit instanceof HTMLIFrameElement && [...(_frames.get(ref) || [])].some(record => record.iframe === hit);
 }
 
@@ -650,6 +956,40 @@ async function _deleteLegacyIndexedDB(patterns) {
   return names;
 }
 
+/**
+ * Whether a frame has the keyboard: it's its page's focus, and its window
+ * has the keyboard. A frame stays its page's activeElement after its window
+ * loses the keyboard (to another window, or another app).
+ */
+const _hasKeyboard = iframe => iframe.ownerDocument.activeElement === iframe && iframe.ownerDocument.hasFocus();
+
+/**
+ * What the main process is told of a frame that asks to do something only
+ * just after you used it (open a link, a save dialog): whether it has the
+ * keyboard, and which window it's in, whose clicks and keys count. This
+ * page's own (null), or one of its child windows ('sidebar', 'settings':
+ * surface-window.js), which has input of its own.
+ */
+function _askingFrom(iframe) {
+  const doc = iframe.ownerDocument;
+  const surface = doc === document ? null : ['sidebar', 'settings'].find(kind => surfaceDocument(kind) === doc) || 'unknown';
+  return { focused: _hasKeyboard(iframe), surface };
+}
+
+/**
+ * Write the clipboard as `view`, the window a frame is in: this page's, or
+ * one of its child windows (the sidebar's, Settings'), which has the
+ * keyboard and the click there, so this page's own would be refused
+ * ("Document is not focused"). Text, a PNG, or both.
+ */
+function _writeClipboard(view, { text, image }) {
+  if (!view) return Promise.reject(new Error('the frame went away'));
+  if (!image) return view.navigator.clipboard.writeText(text);
+  const parts = { 'image/png': image };
+  if (text != null) parts['text/plain'] = new view.Blob([text], { type: 'text/plain' });
+  return view.navigator.clipboard.write([new view.ClipboardItem(parts)]);
+}
+
 function _dispatchKey(init) {
   document.dispatchEvent(new KeyboardEvent('keydown', {
     key: String(init?.key ?? ''), code: String(init?.code ?? ''),
@@ -680,6 +1020,7 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     // where, the commands it handles and its panel's bottom bar.
     type: surface.type, container, extensionKey: key(extension),
     commands: new Map(), // name -> { suggests }
+    opens: false,        // whether it takes files opened in Atmos Files (atmos.files.onOpen)
     bar: null,           // { x, y, width, height } in the frame's pixels
   };
   let resolveReady;
@@ -687,11 +1028,31 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
 
   const deps = {
     ..._deps,
+    // A service another extension exposed, here or (step 4c) in the other window, called as this extension.
+    awaitService: target => _serviceFor(target, key(extension)),
+    // Atmos's page's saved blob is the desktop window's.
+    readLegacyState: namespace => (_awayFromDesktop
+      ? relayRequest('state', key(extension), key(extension), { op: 'legacy', namespace: String(namespace) })
+      : readSavedNamespace(namespace)),
     // atmos.panel.show(): not while this frame runs a command "here" (Alt+Enter).
-    showPanel: target => _showPanel(target, record),
-    // Only a frame the user is interacting with may drive Atmos's UI.
+    // From the background window, the desktop window shows it (its panel is there).
+    showPanel: target => {
+      // A panel's own window: it's showing (its window to the front is the
+      // main process's to do, on a click). An app's engine there (Atmos
+      // Browser's, its window maybe hidden): the desktop window shows it, as
+      // from the background window (it isn't while a command runs "here").
+      if (_inPanelWindow && !(surface.type === 'boot' && key(target) === key(extension))) return key(target) === key(extension);
+      if (!_inBackground && !_inPanelWindow) return _showPanel(target, record);
+      if (!target?.frame?.contributions?.some(item => item.surface === 'panel')) return false;
+      void relayRequest('panel', key(target), key(target), { op: 'show' }).catch(error => console.warn(`[extension-frames] ${key(target)}'s panel:`, error.message));
+      return true;
+    },
+    // Only a frame the user is typing in may drive Atmos's UI, and only with
+    // keys a handler here takes (keymap.mjs): a frame's script can make keys
+    // up. A full screen from F11 is the main process's to check as well
+    // (panel-window-host.cjs control).
     dispatchKey(init) {
-      if (document.activeElement === iframe) _dispatchKey(init);
+      if (_hasKeyboard(iframe) && takenFromFrames(init, _globalKeyCodes)) _dispatchKey(init);
     },
     // Not only while it has the keyboard: the switcher took it at Alt+`.
     altUp() { window.dispatchEvent(new Event('atmos:alt-up')); },
@@ -709,12 +1070,20 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
             chosen = { id: item.id, value };
             onChange?.(chosen);
           },
-        })), { owner: iframe, onClose: () => setTimeout(() => resolve(chosen)) });
+        })), { owner: iframe, doc: iframe.ownerDocument, onClose: () => setTimeout(() => resolve(chosen)) });
       });
     },
     closeOwnMenu() {
       if (openMenuOwner() === iframe) closeOpenMenu();
     },
+    // The clipboard for a choice in this frame's menu (the bridge checks it
+    // was one, just now): only while the window the frame and its menu are
+    // in had your click or key in the last 5 s (Chromium's activation, which
+    // no frame's script can make), and written as that window.
+    userActive: () => iframe.ownerDocument.defaultView?.navigator.userActivation?.isActive === true,
+    clipboardWrite: data => _writeClipboard(iframe.ownerDocument.defaultView, data),
+    // Just after you ran one of its commands (extension-bridge.js commandCopyAllowed): text, by the main process.
+    commandClipboardWrite: text => window.atmosCore?.commandCopy?.(text) ?? Promise.reject(new Error('the clipboard isn’t available here')),
     audio: {
       channel: () => _audioChannel(extension),
       async watch() {
@@ -729,14 +1098,21 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         }
       },
     },
+    // atmos.midi: what MIDI devices play, channel messages only (the bridge has checked "midi").
+    midi: {
+      async listen() { _midiListeners.add(key(extension)); return !!(await _midiOpen()); },
+      async inputs() { const access = await _midiOpen(); return access ? _midiInputs(access) : []; },
+    },
     // atmos.nowPlaying: this extension's sessions (the bridge checks who may).
-    nowPlaying: {
+    nowPlaying: !_hubHere ? _nowPlayingElsewhereFor(extension) : {
       set: (sessionId, session) => _nowPlaying.set({ id: key(extension), name: _displayName(key(extension)), community: extension.tier === 'third-party' }, sessionId, session),
       clear: sessionId => _nowPlaying.clear(key(extension), sessionId),
       watch: fn => _nowPlaying.watch(fn),
       control: (id, action, value) => _nowPlaying.control(id, action, value),
     },
     setSurfaceMenu(items) { record.menuItems = items; },
+    // Files opened in Atmos Files: this frame takes them (the bridge has checked its "opens").
+    files: { handleOpen(on) { record.opens = on === true; } },
     // rev/ commands this frame runs, and its panel's bottom bar (the
     // bridge has checked the names against the manifest).
     commands: {
@@ -763,7 +1139,7 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         // Typing in this frame, not a frame working on its own: it has the
         // keyboard, and the user just did something (Chromium passes a
         // frame's user activation up to this page).
-        if (document.activeElement !== iframe) throw new Error('only the frame you\u2019re typing in can open the command bar');
+        if (iframe.ownerDocument.activeElement !== iframe) throw new Error('only the frame you\u2019re typing in can open the command bar');
         if (navigator.userActivation && !navigator.userActivation.isActive) throw new Error('the command bar opens as you type, not on its own');
         window.dispatchEvent(new CustomEvent('atmos:command-bar-open', { detail: { text, options, from: iframe, extension: key(extension) } }));
       },
@@ -773,12 +1149,23 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
       if (!window.atmosCore?.showExtensionNotification) return Promise.resolve(false);
       return window.atmosCore.showExtensionNotification(extension.kind, extension.id, options);
     },
-    // A link it asks Atmos to open. Whether this frame has the focus (where
-    // your last click or key went) is what lets a community one open
-    // without asking; main.js checks the timing.
+    // A link it asks Atmos to open. Whether this frame has the keyboard
+    // (where your last click or key went) is what lets a community one open
+    // without asking; main.js checks the timing, in this frame's window.
     openLink(url) {
       if (!window.atmosCore?.openExtensionLink) return Promise.resolve(false);
-      return window.atmosCore.openExtensionLink(extension.kind, extension.id, url, { focused: document.activeElement === iframe });
+      return window.atmosCore.openExtensionLink(extension.kind, extension.id, url, _askingFrom(iframe));
+    },
+    // atmos.files.save (SDK 1.10): Atmos's save dialog, only while this frame has the keyboard (main.js checks the click's timing, in its window).
+    saveFile(options) {
+      if (!window.atmosCore?.saveExtensionFile) return Promise.resolve({ refused: 'saving files isn\u2019t available here' });
+      return window.atmosCore.saveExtensionFile(extension.kind, extension.id, options, _askingFrom(iframe));
+    },
+    // Its bytes, as the bridge sends them: their size (a number) first, which
+    // main.js checks with the token; then the bytes (extension-saves.cjs).
+    writeFile(token, data) {
+      if (!window.atmosCore?.writeExtensionFile) return Promise.resolve({ refused: 'saving files isn\u2019t available here' });
+      return window.atmosCore.writeExtensionFile(extension.kind, extension.id, token, data);
     },
     // A panel in a drawer (full workspace) or shown pinned open (tile, window).
     drawer: drawer ? {
@@ -794,6 +1181,17 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     setGlass(regions) {
       if (!glassLayer) throw new Error('only panels declaring "glass" have Core-drawn glass');
       _paintGlass(glassLayer, regions);
+    },
+    // A panel that is its window's title bar: where its top row is empty,
+    // the window is dragged by (and maximised on a double-click). In the
+    // frame's pixels, kept to the row Core's buttons stand in.
+    setDragRegions(regions) {
+      if (surface.type !== 'panel' || !_windowControls || !_dragRegionsTo) throw new Error('only a panel that is its window\'s title bar has drag regions');
+      const frame = iframe.getBoundingClientRect();
+      _dragRegionsTo(regions.map(region => {
+        const y = Math.max(0, region.y), bottom = Math.min(_windowControls.height, region.y + region.height);
+        return { x: frame.left + region.x, y: frame.top + y, width: region.width, height: bottom - y };
+      }).filter(region => region.width > 0 && region.height > 0));
     },
     // Web pages (Atmos Browser), for an official extension declaring "web"
     // (the bridge checks both again): see web-layer.js.
@@ -826,7 +1224,12 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
       deps,
     });
     channel.port1.onmessage = messageEvent => record.bridge.receive(messageEvent.data);
-    iframe.contentWindow.postMessage({
+    // From its parent window, as its SDK requires: this page's, or one of this page's child windows (surface-window.js).
+    const parentWindow = iframe.ownerDocument.defaultView;
+    const post = parentWindow && parentWindow !== window && typeof parentWindow.__atmosPostToFrame === 'function'
+      ? (message, target, ports) => parentWindow.__atmosPostToFrame(iframe.contentWindow, message, target, ports)
+      : (message, target, ports) => iframe.contentWindow.postMessage(message, target, ports);
+    post({
       type: 'atmos:connect',
       init: {
         sdkVersion: SDK_VERSION,
@@ -834,6 +1237,12 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         surface: {
           type: surface.type, id: surface.id, presentation: record.presentation,
           glass: surface.type === 'panel' && !!surface.glass,
+          // Whether Atmos's window header lies over the top of the panel
+          // (false in the Atmos session, where there's none: js/boot/session.js).
+          // A panel's own window: its header is above the panel, not over it.
+          titlebar: document.documentElement.dataset.session === undefined && !_inPanelWindow,
+          // The panel is the window's title bar (Atmos Browser's window): Core's buttons over its top right.
+          ...(surface.type === 'panel' && _windowControls ? { windowControls: { ..._windowControls } } : {}),
           drawer: surface.drawer ? { bar: surface.drawer.bar, ...(drawer ? drawer.state() : _pinnedDrawerState(surface)) } : null,
         },
         entry: `${base}${surface.entry}`,
@@ -845,17 +1254,31 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         // the key itself (never both).
         atmosKeys: atmosKeysForFrames(),
         globalKeys: [..._globalKeyCodes],
+        // The shortcuts to show, as Settings → Hotkeys lists them (SDK 1.8
+        // atmos.shortcuts): labels and keys as text, read only, the same for
+        // every extension.
+        shortcuts: shortcutsForFrames(),
       },
     }, origin, [channel.port2]);
     resolveReady(true);
   }
+  // Its messages come to this window, also from a frame in one of this page's
+  // own child windows (the sidebar's, Settings': surface-window.js passes
+  // them on).
   window.addEventListener('message', onMessage);
 
   // A panel's own blur and opacity (Settings → Appearance → Individual
-  // Panels) are set on Core's panel element; pass them on to the frame.
+  // Panels) are set on Core's panel element; pass them on to the frame. In
+  // a panel's own window that window paints the panel's material once
+  // (panel.css .panel-body, at the panel's opacity and blur, as Atmos
+  // Browser shows): the frame is told none, so a layer it paints with them
+  // (Finance's chart surfaces, Music's drawer) isn't a second one. Nor is a
+  // backdrop filter (`--panel-backdrop`: none): in a frame it samples the
+  // window's own layer and paints it again (measured: 0.69 became 0.90).
   let stopPanelVars = null;
   if (surface.type === 'panel') {
     const sendPanelVars = () => {
+      if (_inPanelWindow) { record.bridge?.post({ topic: 'appearance', payload: { vars: { '--panel-opacity': '0', '--panel-blur': '0px', '--panel-backdrop': 'none' } } }); return; }
       const style = getComputedStyle(container);
       const vars = {};
       for (const name of ['--panel-blur', '--panel-opacity']) {
@@ -890,9 +1313,12 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     _frames.get(key(extension))?.delete(record);
     // Its last frame gone (stopped, turned off): what it played goes too.
     if (!_frames.get(key(extension))?.size) {
-      _nowPlaying.forget(key(extension));
+      if (_hubHere) _nowPlaying.forget(key(extension));
+      // The hub elsewhere: what it set from here goes (not what its boot frame elsewhere plays).
+      else if (!_inPanelWindow && !_elsewhere.has(key(extension))) void relayRequest('hub', key(extension), 'hub:now-playing', { op: 'clear', args: { sessionId: null } }).catch(() => {});
       // The Location service gone (its last frame): nothing to read until it's back.
-      if (key(extension) === LOCATION_SERVICE) _location.forget();
+      // (Not its settings page closing here while its boot frame runs in the background window.)
+      if (key(extension) === LOCATION_SERVICE && !_elsewhere.has(LOCATION_SERVICE)) _location.forget();
     }
     iframe.remove();
     if (glassLayer) {
@@ -914,8 +1340,8 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     post: message => record.bridge?.post(message),
     /** The widget header's menu, as the frame last set it; choosing runs the frame's item. */
     menuItems: () => record.menuItems.map(item => toCoreMenuItem(item, {
-      choose: (id = item.id) => record.bridge?.post({ topic: 'surfaceMenu', payload: id }),
-      change: value => record.bridge?.post({ topic: 'surfaceMenu', payload: { id: item.id, value } }),
+      choose: (id = item.id) => record.bridge?.headerChoice(id),
+      change: value => record.bridge?.headerChoice({ id: item.id, value }),
       tickInLabel: true,
     })),
     dispose,
@@ -1105,6 +1531,9 @@ function _registerContribution(extension, surface) {
     registerPanelPlugin(surface.id, {
       label: surface.label,
       icon,
+      // A community extension's (its tier, the main process's record): its
+      // name is marked wherever Core shows it (community-mark.js, Q22).
+      community: isCommunity(extension.tier),
       default: surface.default,
       // Atmos Browser, which Atmos ships with: the panel Atmos opens on.
       builtIn: extension.builtIn === true,
@@ -1138,6 +1567,8 @@ function _registerContribution(extension, surface) {
       label: surface.label,
       // Which extension it comes from, for Settings → Sidebar's groups.
       owner: extension.manifest?.displayName || extension.id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
+      // A community extension's: its header, and its group in Settings → Sidebar, marked (Q22).
+      community: isCommunity(extension.tier),
       icon: icon || '',
       order: surface.order,
       defaultEnabled: surface.defaultEnabled,
@@ -1158,6 +1589,8 @@ function _registerContribution(extension, surface) {
     registerSettingsPanel(surface.id, {
       label: surface.label,
       icon,
+      // A community extension's: its section's heading in Settings marked (Q22).
+      community: isCommunity(extension.tier),
       category: surface.category || undefined,
       order: surface.order,
       mount(bodyEl, context) {
@@ -1169,6 +1602,20 @@ function _registerContribution(extension, surface) {
   } else if (surface.surface === 'boot') {
     _withBootFrame.add(key(extension));
     for (const code of surface.keys || []) _globalKeyCodes.add(code);
+    // Its boot frame is the background window's (step 4c): the keys it
+    // declared, pressed here, go there.
+    if (_elsewhere.has(key(extension))) {
+      if (surface.keys?.length) {
+        const codes = new Set(surface.keys);
+        document.addEventListener('keydown', event => {
+          if (!codes.has(event.code) || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+          if (_isTyping(event.target)) return;
+          event.preventDefault();
+          void relayRequest('key', 'core', key(extension), { code: event.code }).catch(error => console.warn(`[extension-frames] ${key(extension)}'s key:`, error.message));
+        });
+      }
+      return;
+    }
     registerBootHook(`${extension.kind}:${extension.id}`, {
       order: surface.order,
       async run() {
@@ -1181,9 +1628,11 @@ function _registerContribution(extension, surface) {
         }
         // Lives for the whole session: background work and services' exposed methods.
         const frame = _createFrame(extension, { ...surface, type: 'boot' }, _hiddenHost, { hidden: true });
+        _bootFrames.set(key(extension), frame);
         // Keys it declared ("keys": ["Space"]) pressed anywhere in Atmos
         // outside a text field (frames pass on keys that aren't typing).
-        if (surface.keys?.length) {
+        // In the background window they come from the desktop's (the relay).
+        if (surface.keys?.length && !_inBackground) {
           const codes = new Set(surface.keys);
           document.addEventListener('keydown', event => {
             if (!codes.has(event.code) || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -1205,11 +1654,58 @@ function _registerContribution(extension, surface) {
  * Register every surface of every active framed extension. Call after
  * persistence has loaded and before panels are restored and boot hooks run.
  */
-export function loadFramedExtensions({ plugins = [], services = [] } = {}) {
+export function loadFramedExtensions({ plugins = [], services = [], elsewhere = [] } = {}) {
   // Only libraries that load this session can be imported: one switched off,
   // missing a dependency or failed is absent, so optional consumers can tell.
   _libraryBases = new Map();
-  return _registerFramed({ plugins, services });
+  // The boot frames the background window holds (step 4c): not started here.
+  if (_inShellDesktop) _elsewhere = new Set(Array.isArray(elsewhere) ? elsewhere : []);
+  const count = _registerFramed({ plugins, services });
+  _registered();
+  return count;
+}
+
+/**
+ * A panel's own window (panel.html; step 5): its extension's panel, in
+ * `container`, filling the window. The main process lists only that
+ * extension and the libraries. Returns the frame, or null.
+ */
+export function mountPanelWindow({ plugins = [], services = [], panel, container, globalKeys = [], boot = false, windowControls = null, onDragRegions = null }) {
+  if (windowControls && Number.isFinite(windowControls.width) && Number.isFinite(windowControls.height)) {
+    _windowControls = { width: Math.round(windowControls.width), height: Math.round(windowControls.height) };
+    _dragRegionsTo = typeof onDragRegions === 'function' ? onDragRegions : null;
+  }
+  _libraryBases = new Map();
+  // The keys boot frames declared (none now; Now Playing's Space went in 1.3.0): the frame hands them over here too (window-keys.js passes them on).
+  for (const code of Array.isArray(globalKeys) ? globalKeys : []) if (typeof code === 'string') _globalKeyCodes.add(code);
+  for (const service of services) {
+    if (service.libraryBase && service.active !== false && service.enabled !== false) _libraryBases.set(service.id, service.libraryBase);
+  }
+  for (const extension of [...services.map(item => ({ ...item, kind: 'service' })), ...plugins.map(item => ({ ...item, kind: 'plugin' }))]) {
+    if (extension.runtime !== 'frame' || extension.active === false || extension.enabled === false || !extension.frame) continue;
+    _framed.set(key(extension), extension);
+    const surface = extension.frame.contributions.find(item => item.surface === 'panel' && item.id === panel);
+    // A drawer panel (Music's, 6c): pinned open, as in a tile (its frame hears _pinnedDrawerState).
+    if (!surface) continue;
+    if (!checkExtensionCompatibility(extension.manifest || {}, `${extension.kind} '${extension.id}'`).compatible) continue;
+    // An app's window (Atmos Browser's, step 6): its engine too, its boot
+    // frame, in this page, so its panel reaches it as before (background()).
+    const bootSurface = boot ? extension.frame.contributions.find(item => item.surface === 'boot') : null;
+    if (bootSurface) {
+      _withBootFrame.add(key(extension));
+      const host = document.createElement('div');
+      host.id = 'atmos-extension-boot-frames';
+      host.hidden = true;
+      document.body.appendChild(host);
+      _hiddenHost = host;
+      _bootFrames.set(key(extension), _createFrame(extension, { ...bootSurface, type: 'boot' }, host, { hidden: true }));
+    }
+    _registered();
+    // In a window of its own: presented as a window (Atmos draws the window and its glass around it).
+    return _createFrame(extension, { ...surface, type: 'panel' }, container, { presentation: 'window' });
+  }
+  _registered();
+  return null;
 }
 
 /**
@@ -1259,6 +1755,8 @@ function _registerFramed({ plugins = [], services = [] }) {
     }
     _incompatible.delete(key(extension));
     for (const surface of extension.frame.contributions) {
+      // The background window holds boot frames, and nothing else.
+      if (_inBackground && surface.surface !== 'boot') continue;
       // A community extension's widgets after every official one's: on an
       // id both want, the official one keeps it (and its saved place).
       if (surface.surface === 'sidebar' && extension.tier === 'third-party') { communityWidgets.push([extension, surface]); continue; }
@@ -1284,6 +1782,7 @@ export function stopExtensions(refs = []) {
     const extension = _framed.get(ref);
     if (!extension || _stopped.has(ref)) continue;
     _stopped.add(ref);
+    _midiListeners.delete(ref);
     count += 1;
     for (const record of [...(_frames.get(ref) || [])]) record.stop?.();
     _exposed.delete(ref);
@@ -1387,7 +1886,7 @@ export function commandBarTarget(focused = null) {
 
 /**
  * The rev/ commands extensions declare, with how much of each is showing:
- *   [{ extension: "plugin:<id>", label, rank, commands: [{ name, args, about, takesArgs, suggests }] }]
+ *   [{ extension: "plugin:<id>", label, community (Core's record: marked, Q22), rank, commands: [{ name, args, about, takesArgs, suggests }] }]
  * rank: 0 the panel the bar is for, 1 another panel showing, 2 a widget
  * showing, 4 nothing showing (Atmos's own commands sit at 3).
  */
@@ -1402,7 +1901,7 @@ export function extensionCommandSources(focused = null) {
     if (target?.extensionKey === ref) rank = 0;
     else if (records.some(record => record.type === 'panel')) rank = 1;
     else if (records.some(record => record.type === 'sidebar')) rank = 2;
-    out.push({ extension: ref, label: _commandLabel(ref), rank, commands: commands.map(command => ({ ...command })) });
+    out.push({ extension: ref, label: _commandLabel(ref), community: isCommunity(extension.tier), rank, commands: commands.map(command => ({ ...command })) });
   }
   return out.sort((a, b) => a.rank - b.rank);
 }
@@ -1429,6 +1928,11 @@ export function showExtensionPanel(ref) {
   return extension ? _showPanel(extension) : false;
 }
 
+/** An extension's panel's id, or null (the command bar: whether that panel opens as a window of its own). */
+export function extensionPanelId(ref) {
+  return _framed.get(ref)?.frame?.contributions?.find(item => item.surface === 'panel')?.id || null;
+}
+
 /** Whether an extension has a panel to go to (the command bar offers Shift+Enter for its commands). */
 export function extensionHasPanel(ref) {
   return !!_framed.get(ref)?.frame?.contributions?.some(item => item.surface === 'panel');
@@ -1451,6 +1955,9 @@ function _commandFrame(ref, name) {
 export async function runExtensionCommand(ref, name, input, { go } = {}) {
   const record = go === false ? _commandFrame(ref, name) : null;
   if (record) _panelHolds.set(record, (_panelHolds.get(record) || 0) + 1);
+  // Run "here" by its boot frame in the background window: its panel isn't shown meanwhile either.
+  const heldElsewhere = go === false && !record && _elsewhere.has(ref);
+  if (heldElsewhere) _elsewhereHolds.set(ref, (_elsewhereHolds.get(ref) || 0) + 1);
   let late = false;
   try {
     return await requestExtensionCommand(ref, name, 'run', go === undefined ? input : { ...input, go });
@@ -1465,7 +1972,30 @@ export async function runExtensionCommand(ref, name, input, { go } = {}) {
       };
       if (late) setTimeout(release, HOLD_AFTER_TIMEOUT_MS); else release();
     }
+    if (heldElsewhere) {
+      const release = () => {
+        const left = (_elsewhereHolds.get(ref) || 1) - 1;
+        if (left) _elsewhereHolds.set(ref, left); else _elsewhereHolds.delete(ref);
+      };
+      if (late) setTimeout(release, HOLD_AFTER_TIMEOUT_MS); else release();
+    }
   }
+}
+
+// Extensions whose boot frame in the background window runs a command "here" now: ref -> how many.
+const _elsewhereHolds = new Map();
+
+/** A command for a boot frame in the background window: as requestCommand does, within `timeout`. */
+function _commandElsewhere(ref, name, action, input, timeout) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const error = new Error(`${_commandLabel(ref)} didn\u2019t answer in time`);
+      error.name = 'TimeoutError';
+      reject(error);
+    }, timeout);
+    relayRequest('command', 'core', ref, { action, name, input: _plainCopy(input) ?? null })
+      .then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 }
 
 /**
@@ -1476,6 +2006,8 @@ export async function runExtensionCommand(ref, name, input, { go } = {}) {
  */
 export function requestExtensionCommand(ref, name, action, input, { timeout = action === 'suggest' ? 2000 : 15000 } = {}) {
   const record = _commandFrame(ref, name);
+  // Handled by its boot frame in the background window (step 4c), with nothing showing here that handles it.
+  if (!record && _inShellDesktop && _elsewhere.has(ref)) return _commandElsewhere(ref, name, action, input, timeout);
   if (!record) {
     const what = _commandLabel(ref);
     return Promise.reject(new Error(_framed.has(ref) && !_stopped.has(ref) && !_incompatible.has(ref) ? `Open ${what} to use rev/${name}.` : `${what} isn't running.`));
@@ -1487,4 +2019,141 @@ export function requestExtensionCommand(ref, name, action, input, { timeout = ac
 /** For tests and diagnostics: the frames currently open, by extension. */
 export function listExtensionFrames() {
   return [..._frames].map(([extensionKey, records]) => ({ extension: extensionKey, frames: records.size }));
+}
+
+// ── Files opened in Atmos Files (SDK 1.9; "opens") ─────────────────────────
+// The main process hands them to the window holding the extension's boot
+// frame (the relay's main-only "open", whatever the windows): the frame of
+// that extension that called atmos.files.onOpen, its boot frame first.
+// It answers { handled }; what it does with them is its own.
+onRelay('open', async ({ caller, target, payload }) => {
+  if (caller !== 'core') throw new Error('only Atmos hands over files');
+  await _registeredNow;
+  const order = record => (record.type === 'boot' ? 0 : record.type === 'panel' ? 1 : 2);
+  const record = [..._frames.get(target) || []].filter(item => item.bridge && item.opens).sort((a, b) => order(a) - order(b))[0];
+  if (!record) throw new Error(`${_commandLabel(target)} isn't taking files now`);
+  const result = await record.bridge.requestOpen(_plainCopy(payload.files) ?? []);
+  return { handled: result !== false };
+});
+
+// ── The relay's requests this window answers (step 4c) ────────────────────
+// Each waits until the extensions are registered here. The main process has
+// checked who asks and the shape of what it sends.
+if (_relayed) {
+  // A method a boot frame exposed, held here.
+  onRelay('call', async ({ caller, target, payload }) => {
+    await _registeredNow;
+    const service = await _awaitService(target);
+    if (!service) throw new Error(`${target} is not running or exposes nothing`);
+    if (!service.methods.includes(payload.method)) throw new Error(`${target} does not expose '${payload.method}'`);
+    // The caller the main process checked (the asking window speaks for it).
+    const result = await service.call(payload.method, payload.args, caller);
+    return _plainCopy(result) ?? null;
+  });
+}
+if (_inBackground || _inPanelWindow) {
+  // The command bar's (in the desktop window), for a boot frame here (an app's window: its own).
+  onRelay('command', async ({ target, payload }) => {
+    await _registeredNow;
+    return _plainCopy(await requestExtensionCommand(target, payload.name, payload.action, payload.input)) ?? null;
+  });
+  // A key a boot frame here declared, pressed in the desktop window.
+  onRelay('key', async ({ target, payload }) => {
+    await _registeredNow;
+    _bootFrames.get(target)?.post({ topic: 'key', payload: { code: payload.code } });
+    return null;
+  });
+}
+if (_relayed && !_inBackground) {
+  // What Now Playing asks of an extension here (Atmos Browser's tabs; a widget playing in the desktop window).
+  onPush('now-playing:control', message => {
+    if (typeof message?.ref === 'string' && _framed.has(message.ref)) _broadcast(message.ref, 'nowPlaying.control', message.control);
+  });
+}
+if (_inBackground) {
+  // The Location hub (step 4b), with the Location service's boot frame (4c),
+  // and Now Playing's (6c): what extensions elsewhere play (who they are, the
+  // main process says), and the Now Playing service's widget elsewhere.
+  onRelay('hub', async ({ caller, target, payload, info }) => {
+    if (target === 'hub:now-playing') {
+      const args = payload.args;
+      if (payload.op === 'set') {
+        if (args.clicked === true) _clickedElsewhere.set(caller, Date.now());
+        await _nowPlaying.set({ id: caller, name: String(info?.name || _displayName(caller)), community: info?.community === true }, args.sessionId, args.session);
+        return null;
+      }
+      if (payload.op === 'clear') { await _nowPlaying.clear(caller, args.sessionId ?? null); return null; }
+      if (payload.op === 'sessions') return new Promise(resolve => { const off = _nowPlaying.watch(list => { queueMicrotask(() => off?.()); resolve(_sessionsForElsewhere(list)); }); });
+      if (payload.op === 'control') { _nowPlaying.control(args.id, args.action, args.value ?? null); return null; }
+      throw new Error(`no ${payload.op} here`);
+    }
+    if (target !== 'hub:location') throw new Error(`${target} isn't here`);
+    const args = payload.args;
+    if (payload.op === 'get') { _locationAskedRunning = args.running === true; return _location.get(); }
+    if (payload.op === 'publish') { _locationAskedRunning = true; return _location.publish(args.value); }
+    if (payload.op === 'forget') { _locationAskedRunning = false; _location.forget(); return null; }
+    throw new Error(`no ${payload.op} here`);
+  });
+  _registeredNow.then(() => { _nowPlaying.watch(_pushSessions); });
+  // An app's window gone (quit): what it played goes from Now Playing (main.js says so).
+  onPush('app:gone', message => { if (typeof message?.ref === 'string') _nowPlaying.forget(message.ref); });
+}
+if (_inShellDesktop) {
+  // Every extension's state, kept here, for its frames in the background window.
+  onRelay('state', async ({ caller, payload }) => {
+    await _registeredNow;
+    const extension = _framed.get(caller);
+    if (!extension) throw new Error(`${caller} isn't running`);
+    if (payload.op === 'legacy') return _plainCopy(readSavedNamespace(payload.namespace)) ?? null;
+    if (payload.op === 'take-earlier') return takeEarlierLocation();
+    if (payload.op === 'forget-earlier') { await _saveStateNow(LOCATION_SERVICE); forgetEarlierLocation(); return null; }
+    await _stateReady;
+    if (payload.op === 'get') return _plainCopy(_stateFor(extension).value) ?? {};
+    if (payload.op === 'set') { _replaceState(extension, _checkStateSize(payload.value), null, payload.tag ?? null); return null; }
+    if (payload.op === 'update') {
+      _replaceState(extension, _checkStateSize({ ..._stateFor(extension).value, ...payload.patch }), null, payload.tag ?? null);
+      return null;
+    }
+    throw new Error(`no ${payload.op} here`);
+  });
+  // A boot frame there showing its panel (atmos.panel.show()); not while it runs a command "here".
+  onRelay('panel', async ({ caller }) => {
+    await _registeredNow;
+    if (_elsewhereHolds.get(caller)) return false;
+    return _showPanel(_framed.get(caller));
+  });
+  // Now Playing's hub, for its service's boot frame there, and for an app in
+  // its own window (Atmos Browser's tabs): what it plays, as it would here.
+  // The Wallpaper service, for an app in its own window (Matrix Chat's "set
+  // as wallpaper"), as it would here: an image of its own, which only it may put back.
+  onRelay('hub', async ({ caller, target, payload }) => {
+    if (target === 'hub:wallpaper') {
+      await _registeredNow;
+      const extension = _framed.get(caller);
+      if (!extension || !(extension.permissions?.invokes || []).includes('service:wallpaper')) throw new Error(`${caller} may not set the wallpaper`);
+      if (payload.op === 'restore') return _deps.wallpaper.restore(caller);
+      if (payload.op === 'get') return _plainCopy(await _wallpaperSummary(caller)) ?? null;
+      const { name, type, data } = payload.args;
+      const bytes = Uint8Array.from(atob(data), ch => ch.charCodeAt(0));
+      await _deps.wallpaper.set(new File([bytes], name, { type }), caller);
+      return null;
+    }
+    throw new Error(`${target} isn't here`);
+  });
+  // The wallpaper changed: the other windows read it again (hub:wallpaper get).
+  let wallpaperWatched = false;
+  const watchWallpaper = () => {
+    const wallpaper = getCapability('visual.wallpaper');
+    if (!wallpaper?.subscribe || wallpaperWatched) return;
+    wallpaperWatched = true;
+    let last = '';
+    wallpaper.subscribe(state => {
+      const signature = `${state.mode}|${state.opacity}|${state.image}|${state.setBy}|${!!state.previous}`;
+      if (signature === last) return;
+      last = signature;
+      relayPush('hub:wallpaper', null);
+    });
+  };
+  watchWallpaper();
+  onCapabilityChange('visual.wallpaper', watchWallpaper, { immediate: false });
 }

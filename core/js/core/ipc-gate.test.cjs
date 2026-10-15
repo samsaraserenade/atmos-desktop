@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { fromAtmosPage, pageOnly, APP_PREFIX } = require('./ipc-gate.cjs');
+const { fromAtmosPage, gated, APP_PREFIX } = require('./ipc-gate.cjs');
+const { ROLE, createWindowRoles } = require('./window-roles.cjs');
 
 const ATMOS = `${APP_PREFIX}index.html`;
 const atmosSession = { name: 'default' };
@@ -18,8 +19,8 @@ function event({ url = ATMOS, frameUrl = url, session = atmosSession, noFrame = 
 test('only the Atmos page itself: not an extension\'s frame, not a web page, whatever it claims', () => {
   const allowed = e => fromAtmosPage(e, { isWebSession });
   assert.equal(allowed(event()), true);
-  // Its last messages as it unloads, its frame already gone: its contents' address.
-  assert.equal(allowed(event({ noFrame: true })), true);
+  // The frame already gone: refused, whatever the window's address (an extension's frame shares it).
+  assert.equal(allowed(event({ noFrame: true })), false);
   assert.equal(allowed(event({ frameUrl: 'atmos-ext://first-party-plugin-browser/__atmos/frame.html' })), false, 'an extension\'s frame');
   assert.equal(allowed(event({ frameUrl: 'about:blank' })), false, 'a blank frame of the page');
   assert.equal(allowed(event({ url: 'https://example.com/', session: webSession })), false, 'a tab');
@@ -30,29 +31,38 @@ test('only the Atmos page itself: not an extension\'s frame, not a web page, wha
   assert.equal(allowed(event({ url: 'atmos-app://local.evil/', noFrame: true })), false);
   assert.equal(allowed({}), false);
   assert.equal(allowed({ sender: { getURL() { throw new Error('destroyed'); } } }), false);
+  assert.equal(allowed({ sender: { session: atmosSession, getURL: () => ATMOS }, senderFrame: { get url() { throw new Error('Render frame was disposed'); } } }), false, 'a frame disposed as it\'s read');
 });
 
-test('handle() rejects and on() drops a refused sender; a refused sendSync still gets an answer', async () => {
+test('handle() rejects and on() drops a window without the role; a refused sendSync still gets an answer', async () => {
   const handlers = new Map();
   const ipcMain = {
     handle: (channel, fn) => handlers.set(`handle ${channel}`, fn),
     on: (channel, fn) => handlers.set(`on ${channel}`, fn),
   };
-  const page = pageOnly(ipcMain, e => fromAtmosPage(e, { isWebSession }));
+  const roles = createWindowRoles({ fromAtmosPage: e => fromAtmosPage(e, { isWebSession }) });
+  const page = gated(ipcMain, roles);
+  let nextId = 1;
+  const windowEvent = (options = {}) => { const e = event(options); e.sender.id = options.id ?? nextId++; return e; };
+  const atmos = windowEvent({ id: 100 });
+  roles.assign(atmos.sender, { role: ROLE.desktop });
   const ran = [];
-  page.handle('capture', (e, rect) => { ran.push(['capture', rect]); return 'image'; });
-  page.on('close', () => ran.push(['close']));
-  page.on('save-sync', e => { e.returnValue = true; }, { refused: false });
-  const tab = () => event({ url: 'https://example.com/', session: webSession });
+  page.handle('capture', [ROLE.desktop], (e, rect) => { ran.push(['capture', rect]); return 'image'; });
+  page.on('close', [ROLE.desktop], () => ran.push(['close']));
+  page.on('save-sync', [ROLE.desktop], e => { e.returnValue = true; }, { refused: false });
+  const tab = () => windowEvent({ url: 'https://example.com/', session: webSession });
+  const unassigned = () => windowEvent();  // Atmos's page in a window main gave no role
 
-  assert.equal(await handlers.get('handle capture')(event(), { x: 1 }), 'image');
+  assert.equal(await handlers.get('handle capture')(atmos, { x: 1 }), 'image');
   assert.throws(() => handlers.get('handle capture')(tab(), { x: 1 }), /Not allowed/);
+  assert.throws(() => handlers.get('handle capture')(unassigned(), { x: 1 }), /Not allowed/);
   handlers.get('on close')(tab());
-  handlers.get('on close')(event());
+  handlers.get('on close')(unassigned());
+  handlers.get('on close')(atmos);
   const refused = tab();
   handlers.get('on save-sync')(refused);
   assert.equal(refused.returnValue, false);
-  const accepted = event();
+  const accepted = windowEvent({ id: 100 });
   handlers.get('on save-sync')(accepted);
   assert.equal(accepted.returnValue, true);
   const dropped = tab();
@@ -61,19 +71,47 @@ test('handle() rejects and on() drops a refused sender; a refused sendSync still
   assert.deepEqual(ran, [['capture', { x: 1 }], ['close']]);
 });
 
+test('a channel must name the roles that may call it, from the known list', () => {
+  const page = gated({ handle() {}, on() {} }, { allows: () => true });
+  assert.throws(() => page.handle('x', [], () => {}), /names no window role/);
+  assert.throws(() => page.handle('x', undefined, () => {}), /names no window role/);
+  assert.throws(() => page.on('x', ['desktop', 'admin'], () => {}), /unknown role 'admin'/);
+  assert.throws(() => page.handle('x', () => {}), /names no window role/, 'the old two-argument form is refused');
+});
+
 test('main.js registers every channel through the gate, and the window controls among them', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
   const direct = [...source.matchAll(/ipcMain\s*\.\s*(handle|handleOnce|on|once|addListener|prependListener)\s*\(/g)];
   assert.deepEqual(direct.map(match => match[0]), [], 'no ipcMain registration outside ipc-gate.cjs');
-  assert.match(source, /const _page = pageOnly\(ipcMain, event => _fromAtmosPage\(event\)\);/);
+  assert.match(source, /const _page = gated\(ipcMain, _roles\);/);
+  // Every registration names its roles, as a list of ROLE.<name> (window-roles.cjs).
+  // (Atmos Files' helper, _filesHandle, registers each of its channels with its own roles: `channel` there.)
+  const registrations = [...source.matchAll(/_page\.(?:handle|on)\((`[^`]+`|'[^']+'|channel),\s*(\[[^\]]*\]|[^,]+?),\s*(?:async\s*)?(?:\(|[a-z_]+\s*=>)/g)];
+  assert.equal(registrations.length, [...source.matchAll(/_page\.(?:handle|on)\(/g)].length, 'every _page registration has the (channel, roles, handler) shape');
+  for (const [, channel, roles] of registrations) {
+    assert.match(roles, /^\[\s*ROLE\.[a-z]+(?:\s*,\s*ROLE\.[a-z]+)*\s*\]$/, `${channel} names its roles (${roles})`);
+  }
   const channels = new Set([...source.matchAll(/_page\.(?:handle|on)\('([^']+)'/g)].map(match => match[1]));
   for (const name of [...source.matchAll(/_managerHandler\('([^']+)'/g)].map(match => match[1])) channels.add(`extensions:${name}`);
+  // Atmos Files' channels: through _filesHandle, which asks _mayUseFiles first (its window alone).
+  const filesChannels = [...source.matchAll(/_filesHandle\('([^']+)'/g)].map(match => match[1]);
+  assert.ok(filesChannels.length >= 20 && filesChannels.every(channel => channel.startsWith('files:')));
+  assert.match(source, /function _filesHandle\(channel, run, \{ desktop = false \} = \{\}\) \{\n  _page\.handle\(channel, \[ROLE\.desktop, ROLE\.panel\], async \(event, \.\.\.args\) => \{\n    if \(!_mayUseFiles\(event, desktop\)\) return/);
+  // The desktop window (its command bar) may also ask fast search and open its results; no other channel gives it that.
+  const desktopToo = [...source.matchAll(/\}, \{ desktop: true \}\);/g)].map(match => /^_filesHandle\('([^']+)'/.exec(source.slice(source.lastIndexOf("_filesHandle('", match.index)))[1]);
+  assert.deepEqual(desktopToo.sort(), ['files:index-open', 'files:index-search']);
+  assert.match(source, /return record\?\.role === ROLE\.desktop && \(desktop \|\| !_panelWindows\);/);
+  for (const channel of filesChannels) channels.add(channel);
+  // The file index (Phase 1): its status Files' window's alone (the gate above); its switch Settings' (the desktop window) alone.
+  for (const channel of ['files:index-status', 'files:index-rings', 'files:index-planet', 'files:index-files', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
+  for (const channel of ['files:index', 'files:set-index']) assert.match(source, new RegExp(`_page\\.handle\\('${channel}', \\[ROLE\\.desktop\\],`), `${channel}: the desktop window only`);
   for (const channel of [
     'toggle-fullscreen', 'app:version', 'is-fullscreen', 'is-maximized', 'task-view:capture-preview', 'appearance:color-scheme',
     'win-minimize', 'win-maximize', 'win-close',
     'plugins:list', 'services:list', 'extension-state:load-all', 'extension-state:save', 'extension-state:save-sync', 'extensions:set-enabled',
     'extensions:approve', 'extensions:revoke', 'extensions:restart', 'extensions:notify', 'extensions:open-link', 'extensions:fetch', 'extensions:fetch-abort',
     'extensions:open-root', 'extensions:manager-status', 'extensions:install', 'location:allow-detect',
+    'power:available', 'power:run',
   ]) {
     assert.ok(channels.has(channel), `${channel} goes through the gate`);
   }
@@ -84,6 +122,8 @@ test('main.js registers every channel through the gate, and the window controls 
   const web = fs.readFileSync(path.join(__dirname, 'web-host.cjs'), 'utf8');
   const webChannels = new Set([...web.matchAll(/handle\('(web:[^']+)'/g)].map(match => match[1]));
   for (const channel of used) assert.ok(channels.has(channel) || webChannels.has(channel), `${channel} (used by the page) is gated`);
+  // Atmos Files' calls go through its own helper in the preload (call('files:…')).
+  for (const [, channel] of preload.matchAll(/call\('(files:[^']+)'/g)) assert.ok(filesChannels.includes(channel), `${channel} (Files) is gated`);
   // The see-through window is gone (Atmos 0.24): nothing makes the window
   // transparent, click-through or resizable from the page.
   for (const channel of ['window-effects:get', 'window-effects:set-transparent', 'set-window-click-through', 'window-resize:start', 'window-resize:update', 'window-resize:end']) {

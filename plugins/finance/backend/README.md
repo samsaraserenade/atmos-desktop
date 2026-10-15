@@ -170,13 +170,20 @@ The BSC source reads native BNB and Binance-Peg BSC USDT directly through
 chain RPC. It does not depend on the anonymous Ankr portfolio indexer, which
 may reject uncredentialed requests.
 
-Solana collection includes governance-staked and unstaking JUP through
-Jupiter's legacy portfolio endpoint, plus configured Jupiter Lock escrows read
-directly from their on-chain token vaults. Locked balances therefore follow
-claims automatically without duplicating tokens received by the wallet.
-Successful staking responses are cached for five minutes, and the last
-confirmed position is retained across temporary Jupiter failures. An optional
-Jupiter API key remains confined to the protected provider configuration.
+Solana collection includes governance-staked and unstaking JUP, read from
+each wallet's escrow in Jupiter's locked-voter program (`voTpe3…`, the JUP
+locker `CVMdMd…`): the escrow at `["Escrow", locker, owner]` names its token
+vault, whose balance is everything staked or unstaking until withdrawn. Every
+wallet's escrow comes in one RPC call and their vaults in one more; a wallet
+without an escrow has none staked (0.11.1: Jupiter's portfolio endpoint had
+been answering 503 for days). Only when the chain can't say does it ask
+Jupiter's legacy portfolio endpoint, whose successful answers are cached for
+five minutes, the last confirmed position kept across its failures.
+Configured Jupiter Lock escrows are read directly from their on-chain token
+vaults too. Locked balances therefore follow claims automatically without
+duplicating tokens received by the wallet. A Jupiter API key (a server key:
+the keyless limit refuses a collection's burst of price and token-name calls
+with 429) remains confined to the protected provider configuration.
 When Jupiter has no price for a wallet token, the collector also checks the
 mint's official Pump bonding-curve account. Incomplete, SOL-paired Pump tokens
 are valued from their on-chain virtual reserves and the existing SOL/USD price;

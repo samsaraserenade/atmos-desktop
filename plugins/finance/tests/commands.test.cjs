@@ -48,7 +48,7 @@ async function start({ marketData = true, charts = 1, mode = 'markets', interval
 
 test('the commands are declared for Atmos\'s bar, with the Atmos that has it, and both handled', async () => {
   assert.equal(manifest.apiVersion, 4);
-  assert.equal(manifest.engines.atmos, '>=0.20.0', 'atmos.commands is SDK 1.3 (Atmos 0.20.0)');
+  assert.equal(manifest.engines.atmos, '>=1.0.0', 'atmos.commands is SDK 1.3 (Atmos 0.20.0); and made for Atmos 1.0, the desktop, so Atmos 0.24 on Windows keeps the version it has');
   assert.deepEqual(manifest.contributes.commands.map(command => command.name), ['chart', 'timeframe', 'portfolio']);
   for (const command of manifest.contributes.commands) {
     assert.match(command.name, /^[a-z][a-z0-9-]{0,29}$/);

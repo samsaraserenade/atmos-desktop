@@ -1,8 +1,11 @@
 
 
+import { sidebarDocument } from './sidebar-document.js';
 import { save, onStateLoaded } from '../persist.js';
 import { createLifecycleScope } from './lifecycle.js';
 import { sidebarState } from './sidebar-state.js';
+import { escapeHtml } from './escape-html.js';
+import { communityMarkHtml } from './community-mark.js';
 import {
   attachSidebarSection, restoreSidebarOpenState, restoreSidebarOrder,
 } from './sidebar-shell.js';
@@ -20,7 +23,7 @@ const CHEVRON_SVG = `<svg class="fin-section-chevron" viewBox="0 0 24 24" fill="
  *   to key off, same as the static HTML sections rely on their own `id`.
  * @param {object} def
  * @param {number} [def.order=0] - sort position among dynamic sections.
- * @param {string} def.icon - SVG markup shown left of the label.
+ * @param {string} def.icon - SVG markup, for lists of the sections (Settings); the header itself shows the name alone (12 Oct).
  * @param {string} def.label - section title text.
  * @param {string} [def.headerExtra] - extra markup in the label row (e.g.
  *   an inline add-input). Automatically wrapped in a `.fin-section-header-extra`
@@ -90,6 +93,7 @@ export function getRegisteredSections() {
       id,
       label:   def.label || id,
       owner:   def.owner || null,
+      community: def.community === true,
       icon:    def.icon,
       order:   def.order ?? 0,
       enabled: sidebarState.enabled[id] ?? def.defaultEnabled ?? true,
@@ -112,7 +116,7 @@ export function unregisterSection(id) {
 function _mount(id, def) {
   if (mountedEls.has(id)) return; // already mounted — avoid double-mounting
 
-  const host = document.getElementById('sidebar-scroll-region');
+  const host = sidebarDocument().getElementById('sidebar-scroll-region');
   if (!host) { console.warn('[sidebar-registry] #sidebar-scroll-region not found in DOM'); return; }
 
   const section = document.createElement('div');
@@ -125,8 +129,8 @@ function _mount(id, def) {
   if (Array.isArray(def.showIn)) section.dataset.defaultScope = JSON.stringify(def.showIn);
   section.innerHTML = `
     <div class="fin-section-label">
-      ${def.icon || ''}
-      <span class="fin-section-name">${def.label || id}</span>
+      <span class="fin-section-name">${escapeHtml(def.label || id)}</span>
+      ${def.community === true ? communityMarkHtml() : ''}
       ${def.headerExtra ? `<div class="fin-section-header-extra">${def.headerExtra}</div>` : ''}
       ${CHEVRON_SVG}
     </div>

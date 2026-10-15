@@ -1,16 +1,24 @@
 // Now Playing's background frame: play/pause, next and previous for
-// whatever the widget shows (src/choose.js), from anywhere in Atmos: Space
-// (outside fields and buttons) and rev/play (also rev/pause), rev/next,
-// rev/previous. Music, a tab in Atmos Browser or any extension's session,
+// whatever the widget shows (src/choose.js), from anywhere in Atmos:
+// rev/play (also rev/pause), rev/next, rev/previous. (Space did it too until
+// 1.3.0, from when Atmos was mostly a music player; Space is the panel's now.) Music, a tab in Atmos Browser or any extension's session,
 // through its own controls (atmos.nowPlaying.control).
 import atmos from 'atmos-sdk';
 import { chooseSession, pickExpired } from './src/choose.js';
+import { createElsewhere } from './src/elsewhere.js';
 
 let sessions = [];
 let pick = null; // { id, at }: one chosen with the widget's dots
+const elsewhere = createElsewhere({ control: (id, action) => atmos.nowPlaying.control(id, action) });
 atmos.nowPlaying.sessions(list => {
   sessions = Array.isArray(list) ? list : [];
   if (pickExpired(sessions, pick)) pick = null;
+  elsewhere.update(sessions);
+});
+// What plays besides Music, for Music's window (Audio Player alone: this.caller, as Atmos checked it).
+void atmos.expose({
+  showing(since) { return elsewhere.showing(this.caller, since); },
+  control(id, action) { return elsewhere.control(this.caller, id, action); },
 });
 atmos.events.on('pick', value => { pick = value && typeof value.id === 'string' ? value : null; });
 
@@ -38,9 +46,6 @@ async function skip(action) {
   return { done: action === 'next' ? 'Next.' : 'Previous.' };
 }
 
-atmos.surface.onKey(({ code }) => {
-  if (code === 'Space') toggle().catch(error => console.warn('[now-playing]', error.message));
-});
 atmos.commands.handle('play', () => toggle());
 atmos.commands.handle('next', () => skip('next'));
 atmos.commands.handle('previous', () => skip('previous'));

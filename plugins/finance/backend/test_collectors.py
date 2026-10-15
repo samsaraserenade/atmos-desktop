@@ -246,6 +246,100 @@ class CollectorTests(unittest.TestCase):
         self.assertAlmostEqual(positions[0]["quantity"], 9.999996)
         self.assertEqual(positions[0]["vesting_end"], 1_800_000_600)
 
+    # Staked JUP on chain: two wallets (32-byte addresses), the first with an escrow.
+    def _staking_chain(self, amount=2_639_652_037, escrow_owner=None, locker=None, mint=None):
+        staker = chain.base58_encode(bytes(range(1, 33)))
+        other = chain.base58_encode(bytes(range(100, 132)))
+        escrow = chain.program_address([b"Escrow", chain.base58_decode(jupiter.JUP_LOCKER), chain.base58_decode(staker)], jupiter.VOTER_PROGRAM)
+        vault_bytes = bytes(range(140, 172))
+        escrow_data = bytearray(322)
+        escrow_data[:8] = jupiter.ESCROW_DISCRIMINATOR
+        escrow_data[8:40] = chain.base58_decode(locker or jupiter.JUP_LOCKER)
+        escrow_data[40:72] = chain.base58_decode(escrow_owner or staker)
+        escrow_data[73:105] = vault_bytes
+        struct.pack_into("<Q", escrow_data, 105, amount)
+        vault_data = bytearray(165)
+        vault_data[:32] = chain.base58_decode(mint or jupiter.JUP_MINT)
+        struct.pack_into("<Q", vault_data, 64, amount)
+        asked = []
+
+        def rpc(method, params):
+            asked.append((method, params[0]))
+            if method == "getMultipleAccounts" and params[0][0] == escrow:
+                return {"value": [{"owner": jupiter.VOTER_PROGRAM, "data": [base64.b64encode(escrow_data).decode(), "base64"]}, None]}
+            if method == "getMultipleAccounts" and params[0] == [chain.base58_encode(vault_bytes)]:
+                return {"value": [{"owner": jupiter.SPL_TOKEN_PROGRAM, "data": [base64.b64encode(vault_data).decode(), "base64"]}]}
+            if method == "getBalance":
+                return {"value": 0}
+            if method == "getTokenAccountsByOwner":
+                return {"value": []}
+            self.fail(f"unexpected RPC: {method}")
+        return staker, other, escrow, rpc, asked
+
+    def test_staked_jup_is_read_from_the_escrow_vault_on_chain(self):
+        staker, other, escrow, rpc, asked = self._staking_chain()
+        with patch.object(chain, "rpc", side_effect=rpc):
+            self.assertEqual(jupiter.staked_on_chain([staker, other]), {staker: 2639.652037, other: 0.0})
+        self.assertEqual(asked[0][1][0], escrow, "the escrow at [\"Escrow\", locker, owner]")
+        self.assertEqual(len(asked), 2, "every wallet in one call, then the vaults in one")
+
+    def test_staked_jup_escrow_that_isnt_the_wallets_is_refused(self):
+        for broken in ({"escrow_owner": chain.base58_encode(bytes(range(200, 232)))},
+                       {"locker": jupiter.VOTER_PROGRAM},
+                       {"mint": jupiter.SPL_TOKEN_PROGRAM}):
+            staker, other, _, rpc, _ = self._staking_chain(**broken)
+            with patch.object(chain, "rpc", side_effect=rpc), self.assertRaises(CollectorError):
+                jupiter.staked_on_chain([staker, other])
+
+    def test_solana_staking_comes_from_the_chain_without_jupiters_staking_api(self):
+        staker, other, _, rpc, _ = self._staking_chain()
+
+        def request(url, **kwargs):
+            if "/price/v3?" in url:
+                return {jupiter.JUP_MINT: {"usdPrice": 2}}
+            if "/tokens/v2/search?" in url:
+                return [{"id": jupiter.JUP_MINT, "symbol": "JUP"}]
+            self.fail(f"Jupiter's API asked: {url}")
+
+        with patch.object(prices, "asset_price", return_value=100), \
+             patch.object(chain, "rpc", side_effect=rpc), \
+             patch.object(http, "request", side_effect=request), \
+             patch.object(solana.time, "sleep") as sleep:
+            source = connectors.collect("solana-wallet", {"addresses": [staker, other]})
+        self.assertEqual(source["error_count"], 0)
+        staked = [h for h in source["holdings"] if h["symbol"] == "JUP (staked)"]
+        self.assertEqual(len(staked), 1)
+        self.assertAlmostEqual(staked[0]["quantity"], 2639.652037)
+        self.assertEqual(staked[0]["id"], f"{staker}:stake:JUP")
+        sleep.assert_not_called()
+
+    def test_solana_staking_falls_back_to_jupiters_api_when_the_chain_cant_say(self):
+        staker, other, escrow, rpc, _ = self._staking_chain()
+
+        def failing(method, params):
+            if method == "getMultipleAccounts":
+                raise CollectorError("Solana RPC unavailable")
+            return rpc(method, params)
+        staking_calls = []
+
+        def request(url, **kwargs):
+            if "/price/v3?" in url:
+                return {jupiter.JUP_MINT: {"usdPrice": 2}}
+            if "/tokens/v2/search?" in url:
+                return [{"id": jupiter.JUP_MINT, "symbol": "JUP"}]
+            if "/portfolio/v1/staked-jup/" in url:
+                staking_calls.append(url)
+                return {"stakedAmount": "1", "unstaking": []}
+            self.fail(f"unexpected URL: {url}")
+
+        with patch.object(prices, "asset_price", return_value=100), \
+             patch.object(chain, "rpc", side_effect=failing), \
+             patch.object(http, "request", side_effect=request), \
+             patch.object(solana.time, "sleep"):
+            source = connectors.collect("solana-wallet", {"addresses": [staker, other]})
+        self.assertEqual(source["error_count"], 0)
+        self.assertEqual(len(staking_calls), 2)
+
     def test_failed_source_keeps_previous_value(self):
         server.ingest(self.db, {"sources": [{
             "id": "cardano-wallet", "label": "ADA", "value": 42,
@@ -257,6 +351,60 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(frame["total"], 42)
         self.assertEqual(frame["error_count"], 1)
         self.assertEqual(frame["sources"][0]["holdings"][0]["id"], "stake1x:native:ADA")
+
+    def test_solana_says_what_failed(self):
+        def request(url, **kwargs):
+            if "/price/v3?" in url:
+                return {jupiter.JUP_MINT: {"usdPrice": 2}}
+            if "/tokens/v2/search?" in url:
+                return [{"id": jupiter.JUP_MINT, "symbol": "JUP"}]
+            raise CollectorError("provider returned HTTP 429")
+
+        with patch.object(prices, "asset_price", return_value=100), \
+             patch.object(chain, "rpc", side_effect=[{"value": 0}, {"value": []}, {"value": []}]), \
+             patch.object(http, "request", side_effect=request):
+            source = connectors.collect("solana-wallet", {"addresses": ["wallet"]})
+        self.assertEqual(source["error_count"], 1)
+        self.assertEqual(source["failed"], ["Jupiter staking"])
+
+    def test_a_held_back_source_says_what_failed_and_when_it_was_last_read_in_full(self):
+        server.ingest(self.db, {"ts_ms": 1_000, "sources": [{
+            "id": "solana-wallet", "label": "Solana", "value": 42,
+            "holdings": [{"id": "w:native:SOL", "symbol": "SOL", "value": 42}],
+        }]})
+        config = {"sources": {"solana-wallet": {"enabled": True, "addresses": ["w"]}}}
+        failing = {"id": "solana-wallet", "label": "Solana", "value": 30, "error_count": 2,
+                   "failed": ["Jupiter staking", "Jupiter prices"], "holdings": []}
+        with patch.object(connectors, "collect", return_value=failing):
+            collectors.collect_once(config, self.db)
+            collectors.collect_once(config, self.db)
+        source = server.latest(self.db)["sources"][0]
+        self.assertEqual(source["value"], 42, "the last full read stands")
+        self.assertEqual(source["failed"], ["Jupiter staking", "Jupiter prices"])
+        self.assertEqual(source["confirmed_at_ms"], 1_000, "still the full read's, two polls on")
+        self.assertGreater(source["updated_at_ms"], 1_000)
+
+        with patch.object(connectors, "collect", side_effect=CollectorError("no")):
+            collectors.collect_once(config, self.db)
+        source = server.latest(self.db)["sources"][0]
+        self.assertEqual((source["failed"], source["confirmed_at_ms"]), ([], 1_000), "the whole read failed")
+
+        with patch.object(connectors, "collect", return_value={**failing, "error_count": 0, "failed": []}):
+            frame = collectors.collect_once(config, self.db)
+        source = server.latest(self.db)["sources"][0]
+        self.assertEqual((source["failed"], source["confirmed_at_ms"]), ([], frame["ts_ms"]))
+
+    def test_a_sample_names_what_failed_in_a_few_short_words(self):
+        frame = server.clean_frame({"ts_ms": 5_000, "sources": [
+            {"id": "a", "error_count": 1, "failed": ["x" * 100, 7, "  two\nlines ", "two lines", *map(str, range(20))],
+             "confirmed_at_ms": 9_000},
+            {"id": "b", "error_count": 0, "failed": ["ignored"], "confirmed_at_ms": 1},
+        ]})
+        a, b = frame["sources"]
+        self.assertEqual(a["failed"][:2], ["x" * server.MAX_FAILED_NAME, "two lines"])
+        self.assertEqual(len(a["failed"]), server.MAX_FAILED_NAMES)
+        self.assertIsNone(a["confirmed_at_ms"], "never later than the sample")
+        self.assertEqual((b["failed"], b["confirmed_at_ms"]), ([], 5_000), "a full read is its own")
 
     def test_config_omits_disabled_and_unknown_sources(self):
         config = {"sources": {

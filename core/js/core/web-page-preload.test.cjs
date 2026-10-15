@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { installChromeMembers, applyFilters, applyScrollbar, PAGE_SCROLLBAR_CSS, collectTokens, watchTokens, SCRIPTLET_WORLD, SCRIPTLET_WORLD_CSP, MAX_LENGTH, MAX_BATCH_CHARS } = require('./web-page-preload.cjs');
+const { installChromeMembers, applyFilters, applyScrollbar, PAGE_SCROLLBAR_CSS, collectTokens, watchTokens, SCRIPTLET_WORLD, SCRIPTLET_WORLD_CSP, MAX_LENGTH, MAX_BATCH_CHARS, MAX_BATCHES } = require('./web-page-preload.cjs');
 
 // The page's location, which loadTimes() reads (Node has none).
 globalThis.location = { protocol: 'https:' };
@@ -147,6 +147,34 @@ test('a batch of tokens has a bound on its characters, the rest wait for the nex
 });
 
 
+test('a changed class or id scans that element only; an added node once; watching stops when Core\'s budget is spent', () => {
+  const sent = [];
+  const timers = { queue: [], setTimeout(fn) { this.queue.push(fn); return this.queue.length; } };
+  let scans = 0;
+  const counted = node => ({ ...node, querySelectorAll: () => { scans += 1; return node.querySelectorAll(); } });
+  const body = counted(element({ classes: ['page'], children: [element({ classes: ['inner'] })] }));
+  const doc = { readyState: 'complete', documentElement: element({}), addEventListener() {} };
+  let callback = null;
+  let disconnected = false;
+  class Observer { constructor(fn) { callback = fn; } observe() {} disconnect() { disconnected = true; } }
+  watchTokens({ ipcRenderer: { invoke: (_channel, batch) => { sent.push(batch); return Promise.resolve(null); } }, webFrame: {}, doc, Observer, timers });
+  scans = 0;
+  callback([{ type: 'attributes', target: body }, { type: 'attributes', target: body }]);
+  assert.equal(scans, 0, 'a class toggled on <body> rescans nothing under it');
+  callback([{ type: 'childList', addedNodes: [body] }, { type: 'childList', addedNodes: [body] }, { type: 'attributes', target: body }]);
+  assert.equal(scans, 1, 'a node added twice in one burst is scanned once');
+  while (timers.queue.length) timers.queue.shift()();
+  for (let i = 0; i < MAX_BATCHES; i += 1) { callback([{ type: 'childList', addedNodes: [element({ classes: [`c${i}`] })] }]); while (timers.queue.length) timers.queue.shift()(); }
+  callback([{ type: 'childList', addedNodes: [element({ classes: ['late'] })] }]);
+  assert.equal(disconnected, true);
+  assert.ok(sent.length <= MAX_BATCHES + 1);
+});
+
+test('the preload stops at the same number of batches Core answers', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, 'web-host.cjs'), 'utf8');
+  assert.equal(Number(/const TOKEN_MESSAGES = (\d+);/.exec(source)?.[1]), MAX_BATCHES);
+});
+
 test('pages get Atmos\'s thin scrollbar, as a user stylesheet a page\'s own styles override', () => {
   const calls = [];
   applyScrollbar({ webFrame: { insertCSS: (css, options) => calls.push([css, options.cssOrigin]) } });
@@ -263,6 +291,35 @@ test('a page\'s media is reported once something audible plays; muted video neve
   page.fire('playing', song);
   page.flush();
   assert.equal(page.sent.length, count);
+});
+
+test('the position said again when it\'s more than a second off (a loop starting over) and every 5 s while it plays, not otherwise', t => {
+  let now = 1_000_000;
+  t.mock.method(Date, 'now', () => now);
+  const page = mediaPage();
+  const song = new FakeMedia('audio');
+  page.elements.push(song);
+  song.paused = false;
+  page.fire('play', song);
+  page.flush();
+  const sends = () => page.sent.length;
+  const first = sends();
+  now += 1000; song.currentTime = 1.1;   // as Core moves it on
+  page.fire('playing', song); page.flush();
+  assert.equal(sends(), first, 'where Core has it: nothing');
+  now += 1000; song.currentTime = 0.1;   // a loop started over (no event says so)
+  page.fire('playing', song); page.flush();
+  assert.equal(sends(), first + 1, 'more than a second off: said again');
+  assert.equal(page.sent.at(-1)[1].position, 0.1);
+  now += 5200; song.currentTime = 5.3;   // on course, but 5 s since
+  page.fire('playing', song); page.flush();
+  assert.equal(sends(), first + 2, 'every 5 s while it plays');
+  song.paused = true;
+  page.fire('pause', song); page.flush();
+  const paused = sends();
+  now += 10000;
+  page.fire('playing', song); page.flush();
+  assert.equal(sends(), paused, 'paused: not again');
 });
 
 test('the widget\'s controls: the page\'s own handlers where it has them, else the element', () => {

@@ -9,8 +9,11 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
+// Anything, not only a string: event content comes from room members and
+// homeservers, and a number or an object where the spec says text threw
+// here, which stopped the whole room (or the room list) drawing.
 export function escapeHtml(str) {
-  return str
+  return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

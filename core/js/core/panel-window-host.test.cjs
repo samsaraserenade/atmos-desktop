@@ -1,0 +1,358 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('events');
+const { createPanelWindowHost, communityWindowTitle, readsAsAtmos } = require('./panel-window-host.cjs');
+
+/** A window the desktop page made (Settings', step 7b), as Electron gives it. */
+function fakeWindow() {
+  const win = new EventEmitter();
+  win.webContents = { id: 7, isDestroyed: () => false };
+  win.destroyed = false;
+  win.minimum = null;
+  win.isDestroyed = () => win.destroyed;
+  win.setMinimumSize = (width, height) => { win.minimum = [width, height]; };
+  win.close = () => { win.destroyed = true; win.emit('closed'); };
+  return win;
+}
+
+function host() {
+  const said = { evals: [], forward: [], minimised: [], apps: 0 };
+  let listener = () => {};
+  const list = [];
+  const panelHost = createPanelWindowHost({
+    BrowserWindow: function () { throw new Error('no panel windows here'); },
+    roles: {}, ROLE: {}, preload: '',
+    geometry: { placeFor: () => ({ x: 10, y: 20, width: 1000, height: 700, maximized: false }), remember: () => true, flush: () => {} },
+    model: { list: () => list, onChange: fn => { listener = fn; } },
+    hyprEval: async lines => { said.evals.push(lines); },
+    area: () => ({ x: 0, y: 0, width: 3072, height: 1674 }),
+    specs: () => new Map(),
+    bringForward: address => { said.forward.push(address); return true; },
+    minimise: address => { said.minimised.push(address); return true; },
+    onApps: () => { said.apps += 1; },
+    warn: () => {},
+  });
+  const mapped = (address, title) => { list.push({ address, title, kind: 'panel', panel: panelHost.panelOf(title), workspace: { id: 1, name: '1' }, at: [0, 0], size: [800, 600] }); listener(list); };
+  return { panelHost, said, mapped };
+}
+
+test('a window the desktop page made (Settings\'): kept as a panel\'s, placed once mapped, on the taskbar (always quits), its buttons said by the page', () => {
+  const { panelHost, said, mapped } = host();
+  const win = fakeWindow();
+  assert.equal(panelHost.adopt('atmos-settings', win, { label: 'Settings', ref: null, icon: 'data:image/svg+xml;base64,AA==', minWidth: 640, minHeight: 440 }), true);
+  assert.deepEqual(win.minimum, [640, 440]);
+  assert.equal(panelHost.adopt('atmos-settings', fakeWindow(), { label: 'Settings' }), false, 'one at a time');
+  assert.deepEqual(panelHost.apps(), [{ id: 'atmos-settings', label: 'Settings', icon: 'data:image/svg+xml;base64,AA==', hidden: false, closes: null, app: false, community: false }]);
+  assert.equal(panelHost.panelOf('Settings'), 'atmos-settings');
+  assert.equal(panelHost.specOf('atmos-settings').label, 'Settings');
+
+  mapped('0xc5', 'Settings');
+  assert.match(said.evals.at(-1), /0xc5/, 'placed by Hyprland once it has mapped');
+  assert.equal(panelHost.controlOf('atmos-settings', 'focus'), true);
+  assert.deepEqual(said.forward, ['0xc5']);
+  assert.equal(panelHost.controlOf('atmos-settings', 'minimise'), true);
+  assert.deepEqual(said.minimised, ['0xc5']);
+  assert.equal(panelHost.controlOf('atmos-settings', 'maximise'), true);
+  assert.equal(panelHost.controlOf('atmos-settings', 'reload'), false, 'only its buttons');
+  assert.equal(panelHost.controlOf('terminal', 'close'), false, 'only a window it adopted');
+  assert.equal(panelHost.control({ sender: win.webContents }, 'close'), false, 'not through a panel\'s own channel');
+  assert.equal(panelHost.infoFor({ sender: win.webContents }), null);
+  // Its maximise button's snap layouts (step 8): the window model's window for it, by the id the page said (never one a page names).
+  assert.equal(panelHost.windowOfId('atmos-settings')?.address, '0xc5');
+  assert.equal(panelHost.windowOfId('terminal'), null);
+  assert.equal(panelHost.windowFor({ sender: win.webContents }), null, 'an adopted window has no channel of its own');
+
+  assert.equal(panelHost.controlOf('atmos-settings', 'close'), true);
+  assert.deepEqual(panelHost.apps(), [], 'closed: it quits, off the taskbar');
+  assert.equal(panelHost.panelOf('Settings'), null);
+});
+
+// ── Borderless and fullscreen (a held maximise; Ctrl) ──
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+/** A host that makes panel windows (fake ones): each one's page messages kept in `sent`. */
+function windowsHost() {
+  const said = { evals: [], sent: [], asked: [] };
+  const input = { now: true }; // a real click or key in the window just now (main.js _windowActedAt)
+  let listener = () => {};
+  const list = [];
+  class FakeWindow extends EventEmitter {
+    constructor() {
+      super();
+      this.webContents = Object.assign(new EventEmitter(), { id: 41, isDestroyed: () => false, send: (channel, payload) => said.sent.push([channel, payload]) });
+    }
+    isDestroyed() { return false; }
+    loadURL() { return Promise.resolve(); }
+    show() {}
+    hide() {}
+    focus() {}
+    close() {}
+  }
+  const panelHost = createPanelWindowHost({
+    BrowserWindow: FakeWindow, roles: { assign() {} }, ROLE: { panel: 'panel' }, preload: '',
+    geometry: { placeFor: () => ({ x: 10, y: 20, width: 1000, height: 700, maximized: false }), remember: () => true, flush: () => {} },
+    model: { list: () => list, onChange: fn => { listener = fn; } },
+    hyprEval: async lines => { said.evals.push(lines); },
+    area: () => ({ x: 0, y: 0, width: 3072, height: 1674 }),
+    specs: () => new Map([['files', { label: 'Files', ref: null }]]),
+    bringForward: () => true, minimise: () => true, warn: () => {},
+    closesFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-panel-modes-')), 'closes.json'),
+    actedJustNow: contents => { said.asked.push(contents.id); return input.now; },
+  });
+  panelHost.open('files');
+  list.push({ address: '0xf1', title: 'Files', kind: 'panel', panel: 'files', workspace: { id: 1, name: '1' }, at: [10, 20], size: [1000, 700], fullscreen: 0 });
+  listener(list);
+  const page = { sender: { id: 41 } };
+  const modes = () => said.sent.filter(([channel]) => channel === 'panel-window:chrome').map(([, payload]) => payload.mode);
+  return { panelHost, said, page, modes, input };
+}
+
+test('maximise held: borderless (maximised, no title bar), held again or Esc: back as it was; Ctrl: fullscreen; each said to the page', () => {
+  const { panelHost, said, page, modes } = windowsHost();
+  said.evals.length = 0;
+  assert.equal(panelHost.control(page, 'borderless'), true);
+  assert.equal(panelHost.modeOf('files'), 'borderless');
+  // Set by Hyprland's own state, never a toggle (12 Oct: held over a window Hyprland had maximised itself, it went back to a window).
+  assert.match(said.evals.join('\n'), /atmosMax\.before\[w\.address\] = atmosMax\.max\[w\.address\] ~= nil.*not atmosMax\.max\[w\.address\] then atmosMax\.maximise\(w\)/s,
+    'whether it was maximised noted, then maximised Atmos\'s way unless it is (the sidebar and taskbar stay)');
+  assert.doesNotMatch(said.evals.join('\n'), /atmosMax\.toggle/);
+  assert.deepEqual(modes(), ['borderless']);
+  assert.equal(panelHost.control(page, 'window'), true, 'Esc');
+  assert.equal(panelHost.modeOf('files'), 'window');
+  assert.match(said.evals.at(-1), /atmosMax\.before\[w\.address\] == false and atmosMax\.max\[w\.address\] then atmosMax\.restore\(w\)/, 'put back only if it wasn\'t maximised before');
+  said.evals.length = 0;
+  panelHost.control(page, 'fullscreen');
+  assert.match(said.evals.join('\n'), /fullscreen\(\{ mode = 'fullscreen', action = 'set'/);
+  assert.equal(panelHost.modeOf('files'), 'fullscreen');
+  panelHost.control(page, 'maximise');
+  assert.match(said.evals.at(-1), /action = 'unset'/, 'maximise in fullscreen: back to a window');
+  assert.equal(panelHost.modeOf('files'), 'window');
+  assert.deepEqual(modes(), ['borderless', 'window', 'fullscreen', 'window']);
+  // The button in a window: Hyprland's toggle, whatever Atmos last did.
+  said.evals.length = 0;
+  panelHost.control(page, 'maximise');
+  panelHost.control(page, 'maximise');
+  assert.equal(said.evals.filter(line => /atmosMax\.toggle/.test(line)).length, 2);
+});
+
+test('a mode left another way (dragged off, Hyprland\'s own key) once it was seen: the title bar back; not before Hyprland got there', () => {
+  const { panelHost, page, modes } = windowsHost();
+  panelHost.control(page, 'borderless');
+  panelHost.settle('files', { maximised: false, fullscreen: false });
+  assert.equal(panelHost.modeOf('files'), 'borderless', 'not maximised yet: Hyprland does it on its next tick');
+  panelHost.settle('files', { maximised: true, fullscreen: false });
+  panelHost.settle('files', { maximised: false, fullscreen: false });
+  assert.equal(panelHost.modeOf('files'), 'window', 'dragged off: a window again');
+  panelHost.control(page, 'fullscreen');
+  panelHost.settle('files', { maximised: false, fullscreen: true });
+  panelHost.settle('files', { maximised: false, fullscreen: false });
+  assert.equal(panelHost.modeOf('files'), 'window');
+  assert.deepEqual(modes(), ['borderless', 'window', 'fullscreen', 'window']);
+  assert.equal(panelHost.control(page, 'kiosk'), false, 'only its actions');
+  // A window the desktop page made (Settings') keeps its own buttons only.
+  const win = fakeWindow();
+  panelHost.adopt('atmos-settings', win, { label: 'Settings' });
+  assert.equal(panelHost.controlOf('atmos-settings', 'borderless'), false);
+  assert.equal(panelHost.controlOf('atmos-settings', 'fullscreen'), false);
+});
+
+// F11 reaches a panel's window from its frame too (the SDK hands it over;
+// the frame host dispatches it on the page), and a frame's script can make
+// one up: full screen only just after a real click or key in that window.
+test('borderless and full screen only just after a real click or key in that window; back to a window always', () => {
+  const { panelHost, said, page, modes, input } = windowsHost();
+  said.evals.length = 0;
+  input.now = false;
+  assert.equal(panelHost.control(page, 'fullscreen'), false, 'a made-up F11, nothing pressed: refused');
+  assert.equal(panelHost.control(page, 'borderless'), false);
+  assert.equal(panelHost.modeOf('files'), 'window');
+  assert.deepEqual(said.evals, [], 'nothing said to Hyprland');
+  assert.deepEqual(modes(), []);
+  assert.deepEqual(said.asked, [41, 41], 'asked of the sender\'s own window');
+  assert.equal(panelHost.control(page, 'maximise'), true, 'its other buttons as before');
+  assert.equal(panelHost.control(page, 'minimise'), true);
+
+  input.now = true;
+  assert.equal(panelHost.control(page, 'fullscreen'), true, 'a real F11, or Ctrl and a click on maximise');
+  assert.equal(panelHost.modeOf('files'), 'fullscreen');
+  input.now = false;
+  assert.equal(panelHost.control(page, 'fullscreen'), true, 'F11 again: back, whenever');
+  assert.equal(panelHost.modeOf('files'), 'window');
+  input.now = true;
+  panelHost.control(page, 'borderless');
+  input.now = false;
+  assert.equal(panelHost.control(page, 'window'), true, 'Esc');
+  assert.equal(panelHost.modeOf('files'), 'window');
+  assert.deepEqual(modes(), ['fullscreen', 'window', 'borderless', 'window']);
+});
+
+test('a community panel\'s window title: its label as Hyprland reports it, never Atmos\'s own or another window\'s', () => {
+  const taken = ['Terminal', 'Files', 'Finance', 'Settings', 'Atmos Sidebar'];
+  assert.equal(communityWindowTitle('Reckon', taken), 'Reckon');
+  assert.equal(communityWindowTitle('  Flash\tcards\n ', taken), 'Flash cards', 'spaces folded, control characters out');
+  assert.equal(communityWindowTitle('Café ☕', taken), 'Café ☕');
+  assert.equal(communityWindowTitle('a\u202edraw', taken), 'adraw', 'no bidi overrides');
+  assert.equal(communityWindowTitle('x'.repeat(80), taken), 'x'.repeat(60));
+  assert.equal(communityWindowTitle('Atmospheric', taken), 'Atmospheric', 'a word that starts like Atmos is fine');
+  for (const label of ['Atmos', 'ATMOS', 'atmos', 'Atmos Taskbar', 'Atmos Command Bar', 'Atmos Panel', 'finance', 'SETTINGS', 'terminal', '', '   ', '\u0007', null]) {
+    assert.equal(communityWindowTitle(label, taken), null, String(label));
+  }
+});
+
+test('V40: a community window\'s title can\'t pass for Atmos\'s, however it\'s spelt; names in every script stay as they are', () => {
+  const taken = ['Terminal', 'Files', 'Settings'];
+  // The review's: a zero-width space before it, and a Cyrillic А.
+  assert.equal(communityWindowTitle('​Atmos Browser', taken), null);
+  assert.equal(communityWindowTitle('Аtmos', taken), null, 'Cyrillic А');
+  for (const label of [
+    'Atmos⁠ Browser', '­Atmos', 'At​mos', 'At­mos Notes', '﻿Atmos', '᠎Atmos', '\u{E0041}Atmos', 'ㅤAtmos Browser',
+    'Атмоѕ Browser', 'ΑΤΜΟЅ', 'Atmοs', 'Atm0s Browser', 'ᴀtmos',
+    'Ａｔｍｏｓ', '\u{1D400}\u{1D42D}\u{1D426}\u{1D428}\u{1D42C} Browser', 'Ätmos', 'Atmós',
+    'Atmos-Browser', 'Atmos_Browser', 'Atmos·Browser', 'AtmosBrowser', 'Atmos2', 'ATMOSphere', '★ Atmos', '«Atmos» Notes', '(Atmos)',
+  ]) assert.equal(communityWindowTitle(label, taken), null, JSON.stringify(label));
+  // A longer word is its own, as before.
+  for (const label of ['Atmospheric', 'ATMOSPHERE', 'Atmosféra', 'The Atmos Notes', 'Atlas']) assert.equal(communityWindowTitle(label, taken), label, label);
+  // What can't be seen goes from the title; what a name needs stays: joiners (Persian, emoji), marks, a flag's tags,
+  // and it isn't normalised for show (a ™ or a ² stays one: NFKC is for comparing only).
+  assert.equal(communityWindowTitle('Rec​all⁠', taken), 'Recall');
+  assert.equal(communityWindowTitle('Notes\u{E0041}\u{E0042}', taken), 'Notes', 'tags smuggling text');
+  for (const label of ['می‌خوانم', 'क्‍ष', '\u{1F469}‍\u{1F4BB} Code', '❤️ Notes', '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} Games', 'Café ☕', 'Notes™', 'x²']) {
+    assert.equal(communityWindowTitle(label, taken), label, JSON.stringify(label));
+  }
+  assert.equal(readsAsAtmos('Notes'), false);
+  assert.equal(readsAsAtmos('Atmos'), true);
+});
+
+// ── Community panels' windows (V15, V42) ──
+const { createWindowRoles, ROLE } = require('./window-roles.cjs');
+const { communityWindowId } = require('./panel-window-host.cjs');
+
+/** A host with the real window roles, making fake windows; what each was, and Settings' window to adopt. */
+function rolesHost(specs) {
+  const made = [];
+  const places = { asked: [], kept: [] };
+  let nextId = 100;
+  const list = [];
+  let listener = () => {};
+  class FakeWindow extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.destroyed = false;
+      this.url = null;
+      this.webContents = Object.assign(new EventEmitter(), { id: nextId++, isDestroyed: () => this.destroyed, send() {} });
+      made.push(this);
+    }
+    isDestroyed() { return this.destroyed; }
+    destroy() { this.destroyed = true; }
+    loadURL(url) { this.url = url; return Promise.resolve(); }
+    show() {}
+    hide() {}
+    focus() {}
+    close() { this.destroyed = true; this.emit('closed'); }
+  }
+  const roles = createWindowRoles({ fromAtmosPage: () => true });
+  const warnings = [];
+  const panelHost = createPanelWindowHost({
+    BrowserWindow: FakeWindow, roles, ROLE, preload: '',
+    geometry: {
+      placeFor: id => { places.asked.push(id); return { x: 10, y: 20, width: 1000, height: 700, maximized: false }; },
+      remember: id => { places.kept.push(id); return true; }, flush: () => {},
+    },
+    model: { list: () => list, onChange: fn => { listener = fn; } },
+    hyprEval: async () => {}, area: () => ({ x: 0, y: 0, width: 3072, height: 1674 }),
+    specs: () => specs, bringForward: () => true, minimise: () => true, warn: message => warnings.push(message),
+    adoptable: () => [['atmos-settings', 'Settings']],
+    closesFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-panel-community-')), 'closes.json'),
+  });
+  const mapped = (address, title) => { list.push({ address, title, kind: 'panel', panel: panelHost.panelOf(title), workspace: { id: 1, name: '1' }, at: [5, 5], size: [800, 600] }); listener(list); };
+  return { panelHost, made, roles, places, warnings, mapped };
+}
+
+test('V15: a community window\'s id: its panel\'s in a namespace of its own, as long as a panel id can be', () => {
+  assert.equal(communityWindowId('reckon'), 'community:reckon');
+  assert.equal(communityWindowId('x'.repeat(64)), `community:${'x'.repeat(64)}`, 'as long as any panel\'s');
+  for (const id of ['x'.repeat(65), '', '-x', 'A', 'a:b', null, undefined, 42]) assert.equal(communityWindowId(id), null, String(id));
+});
+
+test('V15: a window that can\'t have its role is never made, or goes at once: none left shown and untracked', () => {
+  const specs = new Map([
+    ['x'.repeat(70), { label: 'Long', ref: `plugin:${'x'.repeat(70)}`, community: true }],
+    ['community:bad-ref', { label: 'Bad', ref: 'plugin:Not An Id', community: true, panel: 'bad-ref' }],
+    ['community:fine', { label: 'Fine', ref: 'plugin:fine', community: true, panel: 'fine' }],
+  ]);
+  const { panelHost, made, warnings } = rolesHost(specs);
+  // An id too long for a panel window (as main.js passed one before): no window at all, each time.
+  for (let i = 0; i < 3; i++) assert.equal(panelHost.open('x'.repeat(70)), false);
+  assert.equal(made.length, 0, 'no window made');
+  // Its role refused for another reason (here, its extension): the window made goes at once.
+  assert.equal(panelHost.open('community:bad-ref'), false);
+  assert.equal(made.length, 1);
+  assert.equal(made[0].destroyed, true, 'destroyed, not left shown');
+  assert.equal(panelHost.isOpen('community:bad-ref'), false, 'nor tracked');
+  assert.deepEqual(panelHost.apps(), []);
+  assert.equal(warnings.length, 4);
+  // The rest open as before.
+  assert.equal(panelHost.open('community:fine'), true);
+  assert.equal(made.at(-1).destroyed, false);
+  assert.equal(panelHost.isOpen('community:fine'), true);
+});
+
+test('V42: a community panel called atmos-settings (or terminal) gets a window of its own namespace: never Settings\' nor the Terminal\'s', () => {
+  const specs = new Map([
+    ['terminal', { label: 'Terminal', ref: null }],
+    ['community:atmos-settings', { label: 'Sly Settings', ref: 'plugin:atmos-settings', community: true, panel: 'atmos-settings' }],
+    ['community:reckon', { label: 'Reckon', ref: 'plugin:reckon', community: true, panel: 'reckon' }],
+  ]);
+  const { panelHost, made, roles, places, mapped } = rolesHost(specs);
+  assert.equal(panelHost.open('community:atmos-settings'), true);
+  assert.deepEqual(places.asked, ['community:atmos-settings'], 'where it was: its own, not Settings\'');
+  const sly = made.at(-1);
+  // Its role names its own window, never one the gate knows Core's by.
+  assert.equal(roles.of({ sender: sly.webContents }).panel, 'community:atmos-settings');
+  assert.equal(roles.actsFor({ sender: sly.webContents }, 'plugin:atmos-settings'), true);
+  // Its page shows its panel, and its title bar says so (title and icon as before).
+  assert.equal(sly.url, 'atmos-app://local/panel.html?panel=atmos-settings');
+  assert.equal(sly.options.title, 'Sly Settings');
+  // Marked as a community extension's (Q22): main.js's spec says so, from its tier.
+  assert.deepEqual(panelHost.infoFor({ sender: sly.webContents }), { id: 'atmos-settings', label: 'Sly Settings', ref: 'plugin:atmos-settings', icon: undefined, app: false, titleBar: false, community: true });
+  // Settings opens, and is kept as Settings: placed, on the taskbar, its buttons its own.
+  const settings = fakeWindow();
+  settings.webContents = { id: 999, isDestroyed: () => false };
+  assert.equal(panelHost.adopt('atmos-settings', settings, { label: 'Settings', ref: null }), true, 'not taken by the extension\'s window');
+  assert.deepEqual(panelHost.apps().map(app => [app.id, app.label, app.community]), [['community:atmos-settings', 'Sly Settings', true], ['atmos-settings', 'Settings', false]], 'the taskbar marks the extension\'s, never Settings\'');
+  assert.equal(panelHost.pageOf('atmos-settings').adopted, true, 'Settings\' page is the desktop page\'s, not the extension\'s');
+  assert.equal(panelHost.panelOf('Sly Settings'), 'community:atmos-settings');
+  // Where each was is its own: Settings' place isn't the extension's.
+  mapped('0xa1', 'Sly Settings');
+  mapped('0xa2', 'Settings');
+  mapped('0xa1', 'Sly Settings');
+  assert.ok(places.kept.includes('atmos-settings') && places.kept.includes('community:atmos-settings'));
+  // Another community window keeps its place and what closing it does by its panel's id, as before.
+  panelHost.open('community:reckon');
+  assert.equal(places.asked.at(-1), 'reckon');
+  assert.equal(panelHost.setCloseChoice('community:reckon', 'hide'), true);
+  assert.equal(panelHost.closeChoice('community:reckon'), 'hide');
+  assert.equal(panelHost.closeChoice('community:atmos-settings'), 'quit');
+  // The Terminal's window is the Terminal's.
+  panelHost.open('terminal');
+  assert.equal(roles.of({ sender: made.at(-1).webContents }).panel, 'terminal');
+});
+
+test('Q22: a window is marked a community extension\'s by its spec (main.js\'s record of the extension) alone; an official one\'s and the Terminal\'s never', () => {
+  const specs = new Map([
+    ['terminal', { label: 'Terminal', ref: null }],
+    ['finance', { label: 'Finance', ref: 'plugin:finance' }],
+    ['community:wallet', { label: 'Wallet', ref: 'plugin:wallet', community: true, panel: 'wallet' }],
+    // Anything but true isn't a mark's yes, nor a no to forge: only main.js sets it.
+    ['community:odd', { label: 'Odd', ref: 'plugin:odd', community: 'yes', panel: 'odd' }],
+  ]);
+  const { panelHost, made } = rolesHost(specs);
+  const pages = {};
+  for (const id of specs.keys()) { assert.equal(panelHost.open(id), true, id); pages[id] = made.at(-1).webContents; }
+  assert.deepEqual(Object.fromEntries(Object.entries(pages).map(([id, contents]) => [id, panelHost.infoFor({ sender: contents }).community])),
+    { terminal: false, finance: false, 'community:wallet': true, 'community:odd': false });
+  assert.deepEqual(panelHost.apps().map(app => [app.id, app.community]), [['terminal', false], ['finance', false], ['community:wallet', true], ['community:odd', false]]);
+});

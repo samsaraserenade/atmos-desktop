@@ -171,25 +171,51 @@ test('async directory handlers preserve direct-file and recursive-tree semantics
   assert.ok(tree.every(entry => entry.hasMatchingFiles));
 });
 
-test('concurrent tracks in one album share a single artwork conversion', async () => {
+test('an album\'s songs are shown before its picture, and its picture is read and converted once (lazily, from one of its songs)', async () => {
   const grouping = await importSource('src/metadata-grouping.js');
   const library = source('src/library.js');
-  const code = library.slice(library.indexOf('async function batchProcess('), library.indexOf('// ── Add / remove folders'));
-  let conversions = 0;
+  const code = library.slice(library.indexOf('const TAGS_PER_CALL'), library.indexOf('// ── Add / remove folders'));
+  let conversions = 0, coverReads = 0, tagCalls = 0;
+  const shown = [];
   const state = { library: { albums: {}, folders: [] } };
   const dependencies = {
-    BATCH_SIZE: 2, library: state.library,
-    _readTagsWithFallback: async () => ({ artist: 'Artist', album: 'Album', picture: { data: [1] } }),
+    library: state.library, performance: { now: () => Date.now() },
+    audioFs: {
+      readTags: async paths => { tagCalls++; return paths.map(() => ({ tags: { artist: 'Artist', album: 'Album' }, hasPicture: true })); },
+      readCover: async () => { coverReads++; return { data: [1], format: 'image/jpeg' }; },
+    },
     ...grouping, albumKey: grouping.albumKey, _stripFeat: grouping.stripFeaturedArtists,
     picToDataUrl: async () => { conversions++; await Promise.resolve(); return 'data:cover'; },
-    setLibStatus() {}, setLibProgress() {}, invalidateAlbumsCache() {},
-    mergeCompilations: grouping.mergeSplitAlbums, persistLibrary() {}, announce() {}, setTimeout() {},
+    setLibStatus() {}, setLibProgress() {}, invalidateAlbumsCache() {}, console,
+    mergeCompilations: grouping.mergeSplitAlbums, persistLibrary: async () => {},
+    announce() { shown.push(Object.values(state.library.albums).map(album => `${album.tracks.length}:${album.cover || '-'}`).join()); },
+    setTimeout() {},
   };
   const build = new Function('deps', `const { ${Object.keys(dependencies).join(',')} } = deps; ${code}; return buildFromFiles;`)(dependencies);
-  await build([1, 2, 3].map(i => ({ key: `album/${i}.mp3`, filePath: `C:/music/album/${i}.mp3` })));
+  await build([1, 2, 3].map(i => ({ key: `album/${i}.mp3`, filePath: `/music/album/${i}.mp3` })));
+  assert.equal(tagCalls, 1, 'the songs\' tags in one call');
+  assert.equal(shown[0], '3:-', 'shown with its songs before its picture');
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(coverReads, 1);
   assert.equal(conversions, 1);
   const albums = Object.values(state.library.albums);
   assert.equal(albums.length, 1);
   assert.equal(albums[0].tracks.length, 3);
   assert.equal(albums[0].cover, 'data:cover');
+  assert.equal(shown.at(-1), '3:data:cover', 'and again once its picture came');
+});
+
+test('Music shows what plays elsewhere only when nothing of its own plays (its own first), and not once "Library" put it away', async () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'elsewhere-view.js'), 'utf8');
+  const rule = source.slice(source.indexOf('export function showsElsewhere'), source.indexOf('/** Follow what plays elsewhere'));
+  const showsElsewhere = new Function(`${rule.replace('export function', 'function')}; return showsElsewhere;`)();
+  const video = { id: 'plugin:browser|t1', playing: true };
+  assert.equal(showsElsewhere({ other: video, localPlaying: false, localLoaded: false }), true, 'nothing of Music\'s: the video');
+  assert.equal(showsElsewhere({ other: video, localPlaying: true, localLoaded: true }), false, 'Music playing: Music');
+  assert.equal(showsElsewhere({ other: video, localPlaying: false, localLoaded: true }), true, 'Music paused, the video playing: the video');
+  assert.equal(showsElsewhere({ other: { ...video, playing: false }, localPlaying: false, localLoaded: true }), false, 'both paused: Music\'s song stays');
+  assert.equal(showsElsewhere({ other: { ...video, playing: false }, localPlaying: false, localLoaded: false }), true, 'nothing of Music\'s, the video paused: still shown, to resume');
+  assert.equal(showsElsewhere({ other: video, localPlaying: false, localLoaded: false, putAway: video.id }), false, '"Library": put away');
+  assert.equal(showsElsewhere({ other: null, localPlaying: false, localLoaded: false }), false);
 });

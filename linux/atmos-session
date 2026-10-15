@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# The Atmos session (/usr/share/wayland-sessions/atmos.desktop): Hyprland
+# with Atmos's own config (/usr/share/atmos/hyprland.lua), which starts
+# atmos-run, which keeps Atmos running fullscreen. ATMOS_COMPOSITOR=sway
+# runs sway with /usr/share/atmos/sway.conf instead (the fallback).
+# Installed as /usr/bin/atmos-session by the atmos-desktop package (linux/PKGBUILD).
+#
+# NVIDIA: the variables Hyprland's wiki lists for NVIDIA cards ("Nvidia"
+# page), set only when NVIDIA's driver is loaded. Check that page when
+# something looks wrong: these move between driver versions.
+set -u
+
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=atmos
+
+if [ -d /sys/module/nvidia_drm ]; then
+  export LIBVA_DRIVER_NAME=nvidia
+  export __GLX_VENDOR_LIBRARY_NAME=nvidia
+  export NVD_BACKEND=direct
+fi
+
+# Electron (Atmos) as a Wayland client; atmos-run falls back to XWayland
+# with ATMOS_X11=1 (see /usr/share/atmos/README).
+export ELECTRON_OZONE_PLATFORM_HINT=wayland
+
+# The keyboard layout, for Hyprland (hyprland.lua reads these three), sway
+# and every app (XKB_DEFAULT_* are xkbcommon's own defaults): the one
+# Settings → Hotkeys → Keyboard chose (display.conf: "keyboard-layout de",
+# "keyboard-variant nodeadkeys"), else the system's, as the Arch installer or
+# `localectl` set it: /etc/vconsole.conf's XKBLAYOUT (systemd 258 and later),
+# the X11 file localectl writes, or the console's KEYMAP through systemd's
+# own table (uk is gb there); else us. The options (a key to switch between
+# two layouts, say) are always the system's. Only XKB's characters pass.
+# (ATMOS_ETC, ATMOS_KBD_MODEL_MAP and ATMOS_SESSION_DRY: for
+# atmos-session.test.cjs.)
+ETC=${ATMOS_ETC:-/etc}
+KBD_MODEL_MAP=${ATMOS_KBD_MODEL_MAP:-/usr/share/systemd/kbd-model-map}
+# KEY=value from a shell-style file (vconsole.conf), quotes taken off.
+shell_value() { [ -r "$1" ] && sed -n "s/^[[:space:]]*$2=//p" "$1" | tail -n 1 | tr -d "\"'"; }
+# Option "XkbLayout" "gb" from an X11 file.
+xorg_value() { [ -r "$1" ] && sed -n "s/^[[:space:]]*Option[[:space:]]*\"$2\"[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$1" | tail -n 1; }
+# A line of display.conf: "keyboard-layout gb".
+display_value() { [ -r "$1" ] && sed -n "s/^[[:space:]]*$2[[:space:]]\+\([^[:space:]]*\)[[:space:]]*$/\1/p" "$1" | tail -n 1; }
+keyboard_layout() {
+  local display="${XDG_CONFIG_HOME:-$HOME/.config}/atmos/display.conf"
+  local vconsole="$ETC/vconsole.conf" xorg="$ETC/X11/xorg.conf.d/00-keyboard.conf"
+  local layout variant options keymap row
+  layout=$(display_value "$display" keyboard-layout)
+  if [ -n "$layout" ]; then variant=$(display_value "$display" keyboard-variant)
+  else
+    layout=$(shell_value "$vconsole" XKBLAYOUT); variant=$(shell_value "$vconsole" XKBVARIANT)
+    if [ -z "$layout" ]; then layout=$(xorg_value "$xorg" XkbLayout); variant=$(xorg_value "$xorg" XkbVariant); fi
+    keymap=$(shell_value "$vconsole" KEYMAP)
+    if [ -z "$layout" ] && [ -n "$keymap" ] && [ -r "$KBD_MODEL_MAP" ]; then
+      # consolelayout  xlayout  xmodel  xvariant  xoptions ("-": none)
+      row=$(awk -v k="$keymap" '!/^#/ && $1 == k { print $2, $4; exit }' "$KBD_MODEL_MAP")
+      layout=${row%% *}; variant=${row#* }; [ "$variant" = - ] && variant=
+    fi
+  fi
+  options=$(shell_value "$vconsole" XKBOPTIONS)
+  [ -n "$options" ] || options=$(xorg_value "$xorg" XkbOptions)
+  # Up to four layouts (XKB's limit), each with its variant or none.
+  [[ $layout =~ ^[a-z0-9_]+(,[a-z0-9_]+){0,3}$ ]] || { layout=us; variant=; }
+  [[ $variant =~ ^[A-Za-z0-9_-]*(,[A-Za-z0-9_-]*){0,3}$ ]] || variant=
+  [[ $options =~ ^[A-Za-z0-9_:+-]+(,[A-Za-z0-9_:+-]+)*$ ]] && [ "${#options}" -le 256 ] || options=
+  export XKB_DEFAULT_LAYOUT=$layout
+  if [ -n "$variant" ]; then export XKB_DEFAULT_VARIANT=$variant; else unset XKB_DEFAULT_VARIANT; fi
+  if [ -n "$options" ]; then export XKB_DEFAULT_OPTIONS=$options; else unset XKB_DEFAULT_OPTIONS; fi
+}
+keyboard_layout
+
+if [ -n "${ATMOS_SESSION_DRY:-}" ]; then
+  printf 'XKB_DEFAULT_LAYOUT=%s\nXKB_DEFAULT_VARIANT=%s\nXKB_DEFAULT_OPTIONS=%s\n' "$XKB_DEFAULT_LAYOUT" "${XKB_DEFAULT_VARIANT:-}" "${XKB_DEFAULT_OPTIONS:-}"
+  exit 0
+fi
+
+if [ "${ATMOS_COMPOSITOR:-hyprland}" = sway ]; then
+  export XDG_CURRENT_DESKTOP=sway
+  exec sway --config "${ATMOS_SWAY_CONFIG:-/usr/share/atmos/sway.conf}"
+fi
+
+export XDG_CURRENT_DESKTOP=Hyprland
+CONFIG=${ATMOS_HYPRLAND_CONFIG:-/usr/share/atmos/hyprland.lua}
+# start-hyprland (Hyprland 0.53+) watches Hyprland and recovers it; plain
+# Hyprland where it isn't there.
+if command -v start-hyprland >/dev/null 2>&1; then
+  exec start-hyprland -- --config "$CONFIG"
+fi
+exec Hyprland --config "$CONFIG"

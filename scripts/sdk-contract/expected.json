@@ -1,7 +1,7 @@
 {
   "all": {
     "declared": "all",
-    "sdkVersion": "1.7.0",
+    "sdkVersion": "1.11.0",
     "api": [
       "SDK_VERSION",
       "appearance",
@@ -16,16 +16,19 @@
       "expose",
       "extension",
       "fetch",
+      "files",
       "invoke",
       "legacy",
       "library",
       "lifecycle",
       "listen",
       "location",
+      "midi",
       "notifications",
       "nowPlaying",
       "panel",
       "ready",
+      "shortcuts",
       "state",
       "surface",
       "wallpaper",
@@ -105,6 +108,18 @@
         "onControl",
         "sessions",
         "set"
+      ],
+      "shortcuts": [
+        "list"
+      ],
+      "files": [
+        "onOpen",
+        "save"
+      ],
+      "midi": [
+        "inputs",
+        "onInputsChange",
+        "onMessage"
       ]
     },
     "extension": [
@@ -118,6 +133,7 @@
       "glass",
       "id",
       "presentation",
+      "titlebar",
       "type"
     ],
     "state": {
@@ -241,6 +257,13 @@
         "ok": "undefined"
       }
     },
+    "shortcuts": {
+      "ok": "array"
+    },
+    "shortcutsBadGroup": {
+      "error": "TypeError",
+      "saysWhatToDeclare": false
+    },
     "notifications": {
       "ok": "boolean"
     },
@@ -267,11 +290,36 @@
     "webRefused": {
       "error": "AtmosPermissionError",
       "saysWhatToDeclare": false
+    },
+    "filesOnOpen": {
+      "ok": "string"
+    },
+    "filesOnOpenBad": {
+      "error": "TypeError",
+      "saysWhatToDeclare": false
+    },
+    "filesSaveNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "filesSaveBad": {
+      "error": "TypeError",
+      "saysWhatToDeclare": false
+    },
+    "clipboardNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "midiOnMessage": {
+      "ok": "string"
+    },
+    "midiInputs": {
+      "ok": "array"
     }
   },
   "none": {
     "declared": "none",
-    "sdkVersion": "1.7.0",
+    "sdkVersion": "1.11.0",
     "api": [
       "SDK_VERSION",
       "appearance",
@@ -286,16 +334,19 @@
       "expose",
       "extension",
       "fetch",
+      "files",
       "invoke",
       "legacy",
       "library",
       "lifecycle",
       "listen",
       "location",
+      "midi",
       "notifications",
       "nowPlaying",
       "panel",
       "ready",
+      "shortcuts",
       "state",
       "surface",
       "wallpaper",
@@ -375,6 +426,18 @@
         "onControl",
         "sessions",
         "set"
+      ],
+      "shortcuts": [
+        "list"
+      ],
+      "files": [
+        "onOpen",
+        "save"
+      ],
+      "midi": [
+        "inputs",
+        "onInputsChange",
+        "onMessage"
       ]
     },
     "extension": [
@@ -388,6 +451,7 @@
       "glass",
       "id",
       "presentation",
+      "titlebar",
       "type"
     ],
     "state": {
@@ -451,6 +515,13 @@
         "saysWhatToDeclare": false
       }
     },
+    "shortcuts": {
+      "ok": "array"
+    },
+    "shortcutsBadGroup": {
+      "error": "TypeError",
+      "saysWhatToDeclare": false
+    },
     "notifications": {
       "error": "AtmosPermissionError",
       "saysWhatToDeclare": false
@@ -478,6 +549,32 @@
     "webRefused": {
       "error": "AtmosPermissionError",
       "saysWhatToDeclare": false
+    },
+    "filesOnOpen": {
+      "ok": "string"
+    },
+    "filesOnOpenBad": {
+      "error": "TypeError",
+      "saysWhatToDeclare": false
+    },
+    "filesSaveNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "filesSaveBad": {
+      "error": "TypeError",
+      "saysWhatToDeclare": false
+    },
+    "clipboardNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "midiOnMessage": {
+      "ok": "string"
+    },
+    "midiInputs": {
+      "error": "AtmosPermissionError",
+      "saysWhatToDeclare": true
     }
   }
 }

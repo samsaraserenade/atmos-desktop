@@ -31,7 +31,7 @@ import {
   resolveEffectiveContent,
   previewText,
   senderLabel,
-  renderMessageHtml,
+  renderMessageRowHtml,
   renderTimeline,
   prependOlderEvents,
   appendEvents,
@@ -439,7 +439,8 @@ export function renderRoomView(contentEl, room) {
     // than being recomputed against neighbors here.
     const grouped = rowEl.classList.contains('mx-msg-grouped');
     const container = document.createElement('div');
-    container.innerHTML = renderMessageHtml(ev, room, grouped);
+    // A malformed edit gives the plain "couldn't be shown" row, not a throw.
+    container.innerHTML = renderMessageRowHtml(ev, room, grouped);
     const newRow = container.firstElementChild;
     revokeMediaUrls(rowEl);
     rowEl.replaceWith(newRow);

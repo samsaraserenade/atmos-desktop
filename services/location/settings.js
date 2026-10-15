@@ -15,13 +15,13 @@ document.head.append(Object.assign(document.createElement('link'), { rel: 'style
 document.body.innerHTML = `
   <section class="atmos-section">
     <div class="atmos-row">
-      <span class="atmos-label">Your Location <small id="loc-current"></small></span>
+      <span class="atmos-label">Your Location <small id="loc-current" hidden></small></span>
       <span class="atmos-control">
         <button type="button" class="atmos-button" id="loc-detect">Detect</button>
         <button type="button" class="atmos-button" id="loc-clear">Clear</button>
       </span>
     </div>
-    <div class="atmos-row">
+    <div class="atmos-row" id="loc-search-row">
       <span class="atmos-label">Search</span>
       <span class="atmos-control">
         <form id="loc-search" class="loc-search" role="search">
@@ -50,7 +50,13 @@ function say(message, kind = '') {
 let location = null;
 function render() {
   current.textContent = location ? location.label : 'Not set. Atmos only reads your location when you press Detect';
+  // Where you are only on hover, as the row's tooltip, never on the page (1.0.1: for privacy, and a calmer page).
+  current.closest('.atmos-row').title = location ? `Your location: ${location.label}` : current.textContent;
+  // Set: only Clear (1.0.2); Detect and Search come back once it's cleared.
   clear.hidden = !location;
+  detect.hidden = !!location;
+  $('loc-search-row').hidden = !!location;
+  if (location) results.replaceChildren();
 }
 /**
  * Shown here at once (Atmos tells a frame only of other frames' changes);
@@ -89,7 +95,8 @@ detect.addEventListener('click', async () => {
     try { label = placeName(await (await atmos.fetch(reverseUrl(lat, lon))).json()); } catch { /* the coordinates, then */ }
     const next = cleanLocation({ mode: 'auto', lat, lon, label });
     await save(next);
-    say(`Set to ${next.label}`, 'ok');
+    // Where, only in the row's tooltip (1.0.1): never said on the page.
+    say('Location set', 'ok');
   } catch (error) {
     say(error.message, 'err');
   } finally {

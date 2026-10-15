@@ -114,12 +114,16 @@ const MAX_PER_BATCH = { classes: 1000, ids: 1000, hrefs: 300 };
 // a batch at a time only to be thrown away there.
 const MAX_LENGTH = { classes: 256, ids: 256, hrefs: 1024 };
 const MAX_BATCH_CHARS = 128 * 1024; // all of one batch
+// The batches Core answers per page (web-host.cjs TOKEN_MESSAGES): past
+// them, watching the page any longer only costs it.
+const MAX_BATCHES = 400;
 
 /**
- * The class names, ids and links of `root` and what's under it, new ones
- * only, into `pending` (sets); `seen` remembers them for the page.
+ * The class names, ids and links of `root` and what's under it (`deep`; or
+ * of `root` alone), new ones only, into `pending` (sets); `seen` remembers
+ * them for the page.
  */
-function collectTokens(root, seen, pending) {
+function collectTokens(root, seen, pending, deep = true) {
   if (!root || root.nodeType !== 1) return;
   const add = (kind, value) => {
     if (!value || typeof value !== 'string' || value.length > MAX_LENGTH[kind] || seen[kind].has(value) || seen[kind].size >= MAX_SEEN) return;
@@ -133,7 +137,7 @@ function collectTokens(root, seen, pending) {
     if (element.localName === 'a' && typeof element.href === 'string' && /^https?:/i.test(element.href)) add('hrefs', element.href);
   };
   visit(root);
-  if (root.querySelectorAll) for (const element of root.querySelectorAll('[id],[class],a[href]')) visit(element);
+  if (deep && root.querySelectorAll) for (const element of root.querySelectorAll('[id],[class],a[href]')) visit(element);
 }
 
 /** Watch the page's DOM and ask for the styles its new class names, ids and links call for. */
@@ -167,13 +171,26 @@ function watchTokens({ ipcRenderer, webFrame, doc = document, Observer = Mutatio
   function schedule() {
     if (!timer) timer = timers.setTimeout(flush, batches ? BATCH_MS : FIRST_BATCH_MS);
   }
-  const take = root => { collectTokens(root, seen, pending); schedule(); };
-  new Observer(records => {
+  const full = () => MAX_SEEN <= Math.min(seen.classes.size, seen.ids.size, seen.hrefs.size);
+  const take = (root, deep = true) => { collectTokens(root, seen, pending, deep); schedule(); };
+  const observer = new Observer(records => {
+    // Nothing more can be sent (Core's budget for the page spent), or kept:
+    // stop watching rather than scan the page for nothing.
+    if (batches >= MAX_BATCHES || full()) { observer.disconnect?.(); return; }
+    // An added node: it and what's under it, once however many records
+    // name it. A changed class, id or link: that element only, since
+    // nothing under it changed (a class toggled on <body> would otherwise
+    // rescan the whole document, once per record).
+    const added = new Set();
+    const changed = new Set();
     for (const record of records) {
-      if (record.type === 'attributes') take(record.target);
-      else for (const node of record.addedNodes) take(node);
+      if (record.type === 'attributes') changed.add(record.target);
+      else for (const node of record.addedNodes) added.add(node);
     }
-  }).observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id', 'href'] });
+    for (const node of added) take(node);
+    for (const node of changed) if (!added.has(node)) take(node, false);
+  });
+  observer.observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id', 'href'] });
   // And everything there is once the document is parsed.
   const whole = () => take(doc.documentElement);
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', whole, { once: true });
@@ -241,6 +258,7 @@ const MEDIA_CONTROL = 'atmos-web:media-control';
 const MEDIA_EVENTS = ['play', 'playing', 'pause', 'ended', 'emptied', 'durationchange', 'loadedmetadata', 'seeked', 'volumechange'];
 const REPORT_EVERY_MS = 250;   // a report at most this often
 const CHECK_EVERY_MS = 2000;   // and a look at the metadata this often, once something played
+const POSITION_EVERY_MS = 5000; // the position said again this often while it plays
 
 /**
  * In the page's world, before its scripts: setActionHandler still does what
@@ -355,10 +373,14 @@ function watchMedia({ ipcRenderer, contextBridge, doc = document, nav = navigato
   function send() {
     timer = null;
     const report = snapshot();
-    // Unchanged but for the position moving on as it plays: Core moves it on itself.
+    // Unchanged but for the position moving on as it plays: Core moves it on
+    // itself. Said again when it's more than a second from where Core has it
+    // (a jump, a loop starting over: no event says so) and every few seconds
+    // while it plays, so Now Playing's line never drifts or sticks.
     const key = JSON.stringify(report && { ...report, position: null });
     const moved = report && sent === key && report.position != null && lastPosition != null
-      && Math.abs(report.position - (lastPosition + (report.playing ? (Date.now() - sentAt) / 1000 : 0))) > 2;
+      && (Math.abs(report.position - (lastPosition + (report.playing ? (Date.now() - sentAt) / 1000 : 0))) > 1
+        || (report.playing && Date.now() - sentAt >= POSITION_EVERY_MS));
     if (key === sent && !moved) return;
     sent = key;
     sentAt = Date.now();
@@ -437,4 +459,4 @@ if (electron && typeof electron === 'object') {
   }
 }
 
-if (typeof module === 'object' && module) module.exports = { installChromeMembers, collectTokens, watchTokens, applyFilters, applyScrollbar, PAGE_SCROLLBAR_CSS, SCRIPTLET_WORLD, SCRIPTLET_WORLD_CSP, MAX_LENGTH, MAX_BATCH_CHARS, installMediaSessionRelay, watchMedia, PAGE_MEDIA, MEDIA_CONTROL };
+if (typeof module === 'object' && module) module.exports = { installChromeMembers, collectTokens, watchTokens, applyFilters, applyScrollbar, PAGE_SCROLLBAR_CSS, SCRIPTLET_WORLD, SCRIPTLET_WORLD_CSP, MAX_LENGTH, MAX_BATCH_CHARS, MAX_BATCHES, installMediaSessionRelay, watchMedia, PAGE_MEDIA, MEDIA_CONTROL };

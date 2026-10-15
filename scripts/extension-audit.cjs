@@ -54,7 +54,7 @@ function scanExtension(dir) {
   const id = path.basename(dir);
   const exclude = Array.isArray(manifest.auditExclude) ? manifest.auditExclude : [];
   const used = {
-    node: new Set(), electron: new Set(), ipc: false, web: false,
+    node: new Set(), electron: new Set(), ipc: false, web: false, opens: false,
     provides: new Set(), resources: new Set(),
     browser: new Set(), network: new Set(), invokes: new Set(), handles: new Set(),
   };
@@ -100,12 +100,17 @@ function scanExtension(dir) {
         [/\bnew Notification\(|Notification\.requestPermission|\bnotifications\.show\(/, 'notifications'],
         [/getUserMedia\(/, 'media'],
         [/getDisplayMedia\(/, 'display-capture'],
+        [/requestMIDIAccess\(|\batmos\.midi\.|\bmidi\.onMessage\(/, 'midi'],
+        // Without "webrtc", Core takes it out of the extension's frames (V6).
+        [/\b(?:webkit)?RTCPeerConnection\b/, 'webrtc'],
       ];
       for (const [pattern, permission] of browser) {
         if (pattern.test(source)) { used.browser.add(permission); note('browser', permission, rel); }
       }
       // Web pages in its panel (Atmos Browser): atmos.web, or the SDK's `web` imported.
       if (/\batmos\.web\b|\bimport\s*\{[^}]*\bweb\b[^}]*\}\s*from\s*['"]atmos-sdk['"]/.test(source)) { used.web = true; note('web', 'true', rel); }
+      // Files opened in Atmos Files (SDK 1.9): atmos.files.onOpen in a frame.
+      if (/\batmos\.files\??\.onOpen\b|\bfiles\??\.onOpen\b/.test(source)) { used.opens = true; note('opens', 'onOpen', rel); }
     }
     // Compiling WebAssembly (often inside a vendored library) needs "wasm".
     if (!main && /\bWebAssembly\.(?:instantiate|compile)|\.wasm['"`]/.test(source)) { used.browser.add('wasm'); note('browser', 'wasm', rel); }
@@ -145,6 +150,7 @@ function auditExtension(dir) {
   missing('electron', used.electron, value => declared.electron.includes(value));
   if (used.ipc && !declared.ipc) problems.push(`${id}: registers IPC handlers without "ipc": true (${where['ipc:true'].join(', ')})`);
   if (used.web && !declared.web) problems.push(`${id}: uses atmos.web without "web": true (${where['web:true'].slice(0, 3).join(', ')})`);
+  if (used.opens && !declared.opens.length) problems.push(`${id}: takes opened files (atmos.files.onOpen) without declaring their types in "opens" (${where['opens:onOpen'].slice(0, 3).join(', ')})`);
   missing('provides', used.provides, value => declared.provides.includes(value));
   missing('resources', used.resources, value => declared.resources.includes(value));
   missing('browser', used.browser, value => declared.browser.includes(value));
@@ -166,6 +172,7 @@ function auditExtension(dir) {
   unused('browser', declared.browser, used.browser);
   if (declared.ipc && !used.ipc) problems.push(`${id}: declares "ipc": true but registers no IPC handlers`);
   if (declared.web && !used.web) problems.push(`${id}: declares "web": true but never uses atmos.web`);
+  if (declared.opens.length && !used.opens) problems.push(`${id}: declares "opens" but never takes files (atmos.files.onOpen)`);
 
   // What it shares with other extensions must exist: the IPC handlers it
   // registers.

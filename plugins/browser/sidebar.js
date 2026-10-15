@@ -3,7 +3,7 @@
  * go to it (the browser panel comes up); × closes it, the speaker mutes it.
  */
 import atmos from 'atmos-sdk';
-import { engine, follow } from './src/ui/engine-client.js';
+import { engine, follow } from './src/ui/engine-remote.js';
 import { h, icon, siteIcon, tabLabel, soon } from './src/ui/dom.js';
 import { displayUrl } from './src/address.js';
 
@@ -26,6 +26,7 @@ function row(tab) {
     void atmos.panel.show();
   });
   element.addEventListener('auxclick', event => { if (event.button === 1) engine.closeTab(tab.id); });
+  element.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
   close.addEventListener('click', event => { event.stopPropagation(); engine.closeTab(tab.id); });
   audio?.addEventListener('click', event => { event.stopPropagation(); void engine.mute(tab.id, !tab.muted); });
   element.addEventListener('contextmenu', event => {

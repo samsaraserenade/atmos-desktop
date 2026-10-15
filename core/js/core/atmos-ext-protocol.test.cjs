@@ -8,7 +8,8 @@ const frames = require('./extension-frames.cjs');
 const { createAtmosExtHandler, createFrameAccess, SDK_FILES } = require('./atmos-ext-protocol.cjs');
 
 // Extensions on disk: a community plugin, a first-party one in the shared
-// origin, an isolated first-party one, and a first-party library service.
+// origin, an isolated first-party one, a first-party library service, and
+// a community plugin that declares "webrtc".
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-ext-'));
 const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
 write('plugins/weather/panel.js', 'export const weather = 1;');
@@ -21,12 +22,15 @@ write('plugins/weather/tests/a.test.js', 'x');
 write('plugins/weather/.env', 'SECRET=1');
 write('plugins/finance/panel.js', 'export const finance = 1;');
 write('plugins/matrix/panel.js', 'export const matrix = 1;');
+write('plugins/calls/page.html', '<!doctype html><script src="call.js"></script>');
+write('plugins/calls/icon.svg', '<svg/>');
 write('services/charting/chart.js', 'export const chart = 1;');
 write('outside.txt', 'not an extension file');
 write('sdk/atmos-sdk.js', '// sdk');
 write('sdk/frame.js', '// frame');
 write('sdk/frame.css', '/* frame */');
 write('sdk/ui.css', '/* ui */');
+write('sdk/no-webrtc.js', '// no webrtc');
 write('move.js', '// move');
 let symlinked = true;
 try { fs.symlinkSync(path.join(root, 'outside.txt'), path.join(root, 'plugins/weather/escape.js')); } catch { symlinked = false; }
@@ -38,11 +42,13 @@ const weather = ext('plugin', 'weather', 'third-party', { source: 'developer' })
 const finance = ext('plugin', 'finance', 'first-party');
 const matrix = ext('plugin', 'matrix', 'first-party', { manifest: { isolation: 'origin' } });
 const charting = ext('service', 'charting', 'first-party', { manifest: { library: true } });
+const calls = ext('plugin', 'calls', 'third-party');
 const trust = new Map([
   [weather, { permissions: { network: ['api.open-meteo.com'], invokes: ['service:charting'], resources: ['weather-maps', 'weather-maps'] } }],
   [finance, { permissions: { invokes: ['service:charting'] } }],
   [matrix, { permissions: {} }],
   [charting, { permissions: {} }],
+  [calls, { permissions: { browser: ['webrtc'] } }],
 ]);
 
 const services = { charting };
@@ -55,7 +61,7 @@ function access({ entries = [weather, finance, matrix], inactive = [] } = {}) {
   });
 }
 
-function handler({ move = null, entries = [weather, finance, matrix], inactive = [], errors = [] } = {}) {
+function handler({ move = null, entries = [weather, finance, matrix, calls], inactive = [], errors = [] } = {}) {
   const rules = access({ entries, inactive });
   return createAtmosExtHandler({
     framedEntries: () => { if (entries === 'boom') throw new Error('catalog unreadable'); return entries; },
@@ -80,6 +86,8 @@ async function get(url, { origin, ...options } = {}) {
 const W = 'atmos-ext://plugin-weather';
 const FP = 'atmos-ext://first-party';
 const MX = 'atmos-ext://first-party-plugin-matrix';
+const CL = 'atmos-ext://plugin-calls';
+const GUARD = '<script src="/__atmos/no-webrtc.js"></script>';
 
 test('the hosts are what Core gives each extension', () => {
   assert.equal(frames.frameOrigin(weather), W);
@@ -149,7 +157,7 @@ test('a kind or an id Atmos doesn’t have is not found', async () => {
 test('a frame’s document carries its own extension’s policy, and only on its own origin', async () => {
   const doc = await get(`${W}/__atmos/frame.html?ext=plugin:weather`);
   assert.equal(doc.status, 200);
-  assert.equal(doc.body, frames.frameDocument());
+  assert.equal(doc.body, frames.frameDocument({ webrtc: false }));
   assert.equal(doc.headers.get('cache-control'), 'no-store');
   const csp = doc.headers.get('content-security-policy');
   assert.match(csp, /default-src 'none'/);
@@ -167,17 +175,60 @@ test('every file an extension serves carries its policy, so its own pages and wo
   const policy = (await get(`${W}/__atmos/frame.html?ext=plugin:weather`)).headers.get('content-security-policy');
   // A frame may navigate within its origin: its own HTML page, an SVG, or a
   // worker's script would otherwise run with no network limits.
-  for (const file of ['page.html', 'icon.SVG', 'panel.js', 'blob.bin']) {
+  for (const file of ['page.html', 'panel.js', 'blob.bin']) {
     const response = await get(`${W}/plugins/weather/${file}`);
     assert.equal(response.status, 200, file);
     assert.equal(response.headers.get('content-security-policy'), policy, file);
   }
+  // Its SVG too, and it runs no script (V6, below).
+  const svgPolicy = (await get(`${W}/plugins/weather/icon.SVG`)).headers.get('content-security-policy');
+  assert.equal(svgPolicy, policy.replace(/script-src [^;]*/, "script-src 'none'"));
   const financePolicy = (await get(`${FP}/__atmos/frame.html?ext=plugin:finance`)).headers.get('content-security-policy');
   assert.equal((await get(`${FP}/plugins/finance/panel.js`)).headers.get('content-security-policy'), financePolicy);
   // A library's modules carry the library's own policy, never its importer's.
   const library = await get(`${FP}/services/charting/chart.js`, { origin: W });
   assert.doesNotMatch(library.headers.get('content-security-policy'), /open-meteo/);
   assert.match(library.headers.get('content-security-policy'), /default-src 'none'/);
+});
+
+test('without "webrtc", every document starts with Core’s guard, before any of the extension’s scripts (V6)', async () => {
+  // frame.html: the guard is its first script, ahead of the import map and the SDK.
+  const doc = (await get(`${W}/__atmos/frame.html?ext=plugin:weather`)).body;
+  assert.ok(doc.indexOf(GUARD) > 0);
+  assert.equal(doc.indexOf('<script'), doc.indexOf(GUARD));
+  // Its own HTML page: the guard first, the page's own scripts after it, same length otherwise.
+  const page = await get(`${W}/plugins/weather/page.html`);
+  assert.equal(page.body, `${GUARD}<script>fetch("https://anywhere.example/")</script>`);
+  assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8');
+  // An SVG document could run a script of its own: it runs none.
+  assert.match((await get(`${W}/plugins/weather/icon.SVG`)).headers.get('content-security-policy'), /script-src 'none'/);
+  // Its scripts and other files are as they are.
+  assert.equal((await get(`${W}/plugins/weather/panel.js`)).body, 'export const weather = 1;');
+  // First-party extensions too, in the shared origin and in their own.
+  assert.ok((await get(`${FP}/__atmos/frame.html?ext=plugin:finance`)).body.includes(GUARD));
+  assert.ok((await get(`${MX}/__atmos/frame.html?ext=plugin:matrix`)).body.includes(GUARD));
+  // The guard is served to every origin that has an extension, as Core’s other files.
+  const guard = await get(`${W}/__atmos/no-webrtc.js`);
+  assert.equal(guard.body, '// no webrtc');
+  assert.equal(guard.headers.get('content-type'), 'text/javascript; charset=utf-8');
+});
+
+test('an extension that declares "webrtc" keeps it: no guard, its pages as they are (V6)', async () => {
+  const doc = await get(`${CL}/__atmos/frame.html?ext=plugin:calls`);
+  assert.equal(doc.body, frames.frameDocument({ webrtc: true }));
+  assert.ok(!doc.body.includes('no-webrtc'));
+  assert.equal((await get(`${CL}/plugins/calls/page.html`)).body, '<!doctype html><script src="call.js"></script>');
+  assert.doesNotMatch((await get(`${CL}/plugins/calls/icon.svg`)).headers.get('content-security-policy'), /script-src 'none'/);
+});
+
+test('an extension whose trust can’t be read gets the guard', async () => {
+  const unknown = ext('plugin', 'weather', 'third-party');
+  const response = await createAtmosExtHandler({
+    framedEntries: () => [unknown], trustOf: () => null,
+    libraryService: () => null, libraryOriginsFor: () => [], resourceProvidersFor: () => [], originMayUseLibrary: () => false,
+    sdkDir: path.join(root, 'sdk'), originMoveScript: path.join(root, 'move.js'),
+  }).handle({ url: `${W}/__atmos/frame.html?ext=plugin:weather`, headers: new Headers() });
+  assert.ok((await response.text()).includes(GUARD));
 });
 
 test('Core’s SDK files, to origins that have an extension', async () => {

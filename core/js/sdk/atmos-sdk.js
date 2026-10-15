@@ -19,8 +19,9 @@
  *                 setGlass, trackGlass), state, events, appearance,
  *                 contextMenu, clipboard, panel, invoke, listen, call,
  *                 expose, library, wallpaper, audio, fetch, location,
- *                 lifecycle, commands (1.3), nowPlaying (1.4), ready,
- *                 SDK_VERSION
+ *                 lifecycle, commands (1.3), nowPlaying (1.4),
+ *                 shortcuts (1.8), files (1.9; save 1.10), midi (1.10),
+ *                 ready, SDK_VERSION
  *   experimental  notifications (not yet seen working on Windows)
  *   first-party   drawer, surface.onKey, background(), legacy.*, web,
  *                 nowPlaying.sessions/control (the Now Playing service's),
@@ -32,7 +33,7 @@
  * The SDK itself is MIT-licensed (LICENSE beside this file).
  */
 
-export const SDK_VERSION = '1.7.0';
+export const SDK_VERSION = '1.11.0';
 
 let port = null;
 let nextId = 1;
@@ -44,6 +45,7 @@ let exposed = null;             // methods offered by a service's boot frame
 let menuActions = new Map();    // the open context menu's item id -> run()
 const headerActions = new Map(); // sidebar header menu item id -> run()
 const commandHandlers = new Map(); // rev/ command name -> { run, suggest } (atmos.commands.handle)
+let openHandler = null;             // what takes files opened in Atmos Files (atmos.files.onOpen)
 let stopBar = null;                 // the frame's bar for the command bar, while one is declared (atmos.commands.bar)
 
 let resolveReady;
@@ -95,13 +97,31 @@ async function answerCall(message) {
   try {
     const method = exposed && Object.hasOwn(exposed, message.method) ? exposed[message.method] : null;
     if (typeof method !== 'function') throw new Error(`'${message.method}' is not exposed`);
-    send({ callReply: message.call, result: await method(...(message.args || [])) });
+    // `this.caller`: the extension calling, as Atmos checked it ('plugin:<id>' or 'service:<id>').
+    const context = Object.freeze({ caller: typeof message.caller === 'string' ? message.caller : null });
+    send({ callReply: message.call, result: await method.apply(context, message.args || []) });
   } catch (error) {
     send({ callReply: message.call, error: { name: error?.name, message: error?.message } });
   }
 }
 
 /** Atmos's command bar asks this frame to run a command, or what to list for it. */
+/** Atmos hands this frame files opened in Atmos Files (atmos.files.onOpen). */
+async function answerOpen(message) {
+  try {
+    if (typeof openHandler !== 'function') throw new Error('This frame takes no files');
+    const files = (Array.isArray(message.files) ? message.files : []).map(file => Object.freeze({
+      path: String(file?.path ?? ''), name: String(file?.name ?? ''), type: String(file?.type ?? ''),
+      // The album cover in its folder, readable with it (main.cjs: context.opened), or null.
+      cover: typeof file?.cover?.path === 'string' ? Object.freeze({ path: file.cover.path, type: String(file.cover.type ?? '') }) : null,
+    }));
+    const result = await openHandler(Object.freeze({ files: Object.freeze(files) }));
+    send({ openReply: message.open, result: result !== false });
+  } catch (error) {
+    send({ openReply: message.open, error: { name: error?.name, message: error?.message } });
+  }
+}
+
 async function answerCommand(message) {
   try {
     const handler = commandHandlers.get(message.name);
@@ -126,6 +146,8 @@ function onMessage(event) {
     answerCall(message);
   } else if (message.command !== undefined) {
     answerCommand(message);
+  } else if (message.open !== undefined) {
+    answerOpen(message);
   } else if (message.topic) {
     if (message.topic === 'appearance') applyAppearance(message.payload);
     if (message.topic === 'measure') { measureSize?.(); return; }
@@ -233,6 +255,9 @@ function hasVisibleContent() {
   return false;
 }
 
+/** How much bigger a sidebar widget's frame draws than its own CSS says. */
+const SIDEBAR_ZOOM = 1.15;
+
 function watchSize(type) {
   let last = -1;
   let queued = false;
@@ -305,7 +330,7 @@ function forwardKeys() {
     const typing = event.target?.closest?.('input, textarea, select, [contenteditable]');
     const control = event.target?.closest?.('button, a[href], [role="button"], summary');
     const shortcut = event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key);
-    // A key an extension's background frame declared (Audio Player's Space),
+    // A key an official extension's background frame declared (none now),
     // outside fields and buttons: Atmos's then, not the frame's (it doesn't
     // also scroll), unless the frame's own code took it above.
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
@@ -440,6 +465,10 @@ export function __connect() {
       Object.freeze(extension);
       Object.assign(surface, init.surface);
       document.documentElement.dataset.atmosSurface = surface.type;
+      // A sidebar widget's content a size up (12 Oct: its text read small beside the headers Atmos
+      // draws): the whole frame, so every widget's own sizes keep their proportions. Its height is
+      // measured as drawn (watchSize), so its section fits it.
+      if (surface.type === 'sidebar') document.documentElement.style.zoom = String(SIDEBAR_ZOOM);
       applyAppearance(init.appearance);
       for (const message of queue.splice(0)) port.postMessage(message);
       if (surface.type === 'boot') {
@@ -468,8 +497,17 @@ export const extension = {};
 
 /**
  * This frame's surface: { type: 'panel'|'sidebar'|'settings'|'boot', id,
- * presentation: 'full'|'tile'|'window'|null, glass, drawer }. A layout
- * change recreates the frame, so `presentation` is fixed for its lifetime.
+ * presentation: 'full'|'tile'|'window'|null ('window' also in a panel's
+ * own window, the Atmos session), glass, drawer, titlebar }. A
+ * layout change recreates the frame, so `presentation` is fixed for its
+ * lifetime. `titlebar` (new, unreleased): whether Atmos's window header lies over
+ * the top of a full panel or a top tile, the space a panel leaves at its
+ * top; false in the Atmos session on Linux, which has no header, and in a
+ * panel's own window. `windowControls` (first-party, unreleased): { width,
+ * height } when the panel is its window's title bar (Atmos Browser's window
+ * in the Atmos session): Core's window buttons stand over its top right, that
+ * wide and tall; keep clear of them, and say where the row is empty
+ * (setDragRegions) so the window can be dragged there.
  */
 export const surface = {
   /**
@@ -488,6 +526,13 @@ export const surface = {
    * in this frame's pixels. Leave those areas transparent in the frame.
    */
   setGlass: regions => ask('surface.setGlass', regions),
+  /**
+   * First-party (unreleased): a panel that is its window's title bar
+   * (surface.windowControls): where its top row is empty, in this frame's
+   * pixels ([{ x, y, width, height }]): dragging there moves the window, a
+   * double-click maximises it. [] clears it.
+   */
+  setDragRegions: regions => ask('surface.setDragRegions', regions),
   /**
    * The same, kept up to date for you: every element with a
    * data-atmos-glass="panel|shell" attribute (optionally
@@ -615,14 +660,35 @@ export const contextMenu = Object.freeze({
 });
 
 /**
- * The clipboard. A frame that has focus can use navigator.clipboard itself;
- * an action chosen from an Atmos menu (contextMenu.open, setMenu) runs
- * while the Atmos page has focus, so copy through here instead.
+ * The clipboard, only just after you used this frame (1.11). Right after a
+ * click or a key in it, the frame writes it itself: Chromium lets only the
+ * frame with the keyboard do that, within 5 s of a click or key of its own.
+ * An action chosen from this frame's Atmos menu (contextMenu.open, setMenu)
+ * runs while the Atmos page has the keyboard, so Atmos writes it then, just
+ * after the choice. Anything else (a timer, a background frame, a click in
+ * another frame) is refused with a NotAllowedError, and nothing is written.
  */
+async function writeClipboard(data) {
+  if (document.hasFocus()) {
+    try {
+      if (data.image == null) await navigator.clipboard.writeText(data.text);
+      else {
+        const parts = { 'image/png': data.image };
+        if (data.text != null) parts['text/plain'] = new Blob([data.text], { type: 'text/plain' });
+        await navigator.clipboard.write([new ClipboardItem(parts)]);
+      }
+      return;
+    } catch {
+      // No click or key here just now (or not a PNG): Atmos says why, or writes it for a menu's choice.
+    }
+  }
+  return ask('clipboard.write', data);
+}
+
 export const clipboard = Object.freeze({
-  writeText: text => ask('clipboard.write', { text: String(text) }),
+  writeText: text => writeClipboard({ text: String(text) }),
   /** A PNG Blob, optionally with plain text beside it. */
-  writeImage: (png, text) => ask('clipboard.write', text == null ? { image: png } : { image: png, text: String(text) }),
+  writeImage: (png, text) => writeClipboard(text == null ? { image: png } : { image: png, text: String(text) }),
 });
 
 /** This extension's panel. */
@@ -664,6 +730,8 @@ export function call(target, method, ...args) {
  * From boot.js: offer methods to call(). The extension's own panel and
  * widgets can always call them ('plugin:<own id>'); other extensions need
  * the target in "permissions.invokes", and the method in "exports.methods".
+ * A method declared with `function` reads who calls as `this.caller`
+ * ('plugin:<id>', as Atmos checked it).
  */
 export function expose(methods) {
   if (!methods || typeof methods !== 'object') throw new TypeError('atmos.expose: methods must be an object');
@@ -1184,6 +1252,7 @@ export async function background({ timeout = 15000 } = {}) {
  *                                   and keeps it when it objects: unsaved changes)
  *   show(tabId | null)              which tab's page the panel shows
  *   navigate/back/forward/reload/stop/zoom/find/stopFind/print/mute/edit/download/copyImage/focus/state
+ *   wallpaper(tabId, url)           the image at url as Atmos's wallpaper (Core fetches it)
  *   media(tabId, action, value)     what plays in the page (1.4): toggle, next, previous, seek
  *   shield(tabId, on)               the site's shield: block its ads and trackers, or not
  *   blocked(tabId)                  what was blocked on the tab's page
@@ -1218,6 +1287,8 @@ export const web = Object.freeze({
   download: (tabId, url) => webAsk(tabId, 'download', url),
   /** Copies the image at x, y in the page (a context-menu event's point). */
   copyImage: (tabId, x, y) => webAsk(tabId, 'copyImage', x, y),
+  /** The image at `url` (a context-menu event's srcURL) as Atmos's wallpaper, the user's own: Core fetches it (no cookies, public addresses) and checks it's an image. */
+  wallpaper: (tabId, url) => webAsk(tabId, 'wallpaper', url),
   focus: tabId => webAsk(tabId, 'focus'),
   state: tabId => webAsk(tabId, 'state'),
   /** 1.4: what plays in the page: 'toggle', 'next', 'previous', 'seek' (value: seconds). Its 'media' events say which it takes. */
@@ -1308,10 +1379,140 @@ const nowPlayingApi = Object.freeze({
 
 export { nowPlayingApi as nowPlaying };
 
+/**
+ * atmos.shortcuts (1.8): Atmos's keyboard shortcuts as Settings → Hotkeys
+ * lists them, to show in an extension's own page (Atmos Browser's new tab
+ * shows its own). Read only: what's drawn, nothing that changes a key or
+ * says anything about other extensions; Atmos sends the same rows to every
+ * frame as it connects, so nothing is asked.
+ *
+ *   list(group?)   [{ group, title, rows: [{ id, label, display, keys }] }]:
+ *                  'atmos' (anywhere in Atmos) and 'browser' (in Atmos
+ *                  Browser); a group's name: that one only ([] for none).
+ *                  `keys`: each way to press it, as key names
+ *                  ('Ctrl+L, F6' → [['Ctrl', 'L'], ['F6']]). Copies: change
+ *                  them as you like.
+ */
+const shortcutText = (value, max = 300) => (typeof value === 'string' ? value.slice(0, max) : '');
+const shortcutsApi = Object.freeze({
+  list(group) {
+    if (group !== undefined && typeof group !== 'string') throw new TypeError('atmos.shortcuts.list(group?)');
+    const sections = Array.isArray(init?.shortcuts) ? init.shortcuts : [];
+    return sections
+      .filter(section => group === undefined || section?.group === group)
+      .map(section => ({
+        group: shortcutText(section?.group, 40),
+        title: shortcutText(section?.title, 80),
+        rows: (Array.isArray(section?.rows) ? section.rows : []).map(row => ({
+          id: shortcutText(row?.id, 80),
+          label: shortcutText(row?.label),
+          display: shortcutText(row?.display, 80),
+          keys: (Array.isArray(row?.keys) ? row.keys : []).map(way => (Array.isArray(way) ? way.map(key => shortcutText(key, 40)) : [])),
+        })),
+      }));
+  },
+});
+
+export { shortcutsApi as shortcuts };
+
+/**
+ * atmos.files (1.9): files you open in Atmos Files, handed to the extension
+ * that opens their type. Declare the types in extension.json
+ * "permissions": { "opens": ["audio/*"] } (a MIME type, or a kind with
+ * "/*": audio, video, image, text; official extensions only).
+ *
+ *   onOpen(handler)   handler({ files: [{ path, name, type }] }), the one
+ *       opened first, then the others of its folder in the order Files
+ *       shows them; resolve false to say you didn't take them. `path` is
+ *       the file's real path: your main.cjs reads exactly these files
+ *       through context.opened (has, open, keep, list), for as long as you
+ *       keep them (context.opened.keep with the ones you still use), never
+ *       their folder; Atmos lets them go when it, or you, restart. Returns
+ *       stop(). One handler a frame; your boot frame's is asked first.
+ */
+/** Data to write, as a Blob (text, bytes, a Blob). */
+function asBlob(data, type) {
+  if (typeof Blob !== 'undefined' && data instanceof Blob) return data;
+  if (typeof data === 'string') return new Blob([data], { type: type || 'text/plain' });
+  if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return new Blob([data], { type: type || 'application/octet-stream' });
+  throw new TypeError('write(data): data must be a Blob, an ArrayBuffer, a typed array or text');
+}
+
+/*
+ * save({ name?, type?, data? }) (1.10): a file you name in Atmos's save
+ *     dialog, which opens only right after a click or a key in this frame
+ *     (a NotAllowedError otherwise, and from a background frame). Resolves
+ *     null if you cancel; else { name, write(data) }: write it once,
+ *     within ten minutes (render a song after choosing where it goes).
+ *     With `data`, written at once: resolves { name } or null. `name` is
+ *     the file's name as you chose it; where it went stays yours.
+ */
+const filesApi = Object.freeze({
+  async save(options = {}) {
+    const { name, type, data } = options && typeof options === 'object' ? options : {};
+    const blob = data === undefined ? null : asBlob(data, type);
+    const chosen = await ask('files.save', { name: name ?? null, type: type ?? (blob?.type || null) });
+    if (!chosen) return null;
+    let written = false;
+    const write = async content => {
+      if (written) throw new Error('This file was written already: save another');
+      written = true;
+      return ask('files.write', chosen.token, asBlob(content, type));
+    };
+    if (blob) { await write(blob); return Object.freeze({ name: chosen.name }); }
+    return Object.freeze({ name: chosen.name, write });
+  },
+  onOpen(handler) {
+    if (typeof handler !== 'function') throw new TypeError('atmos.files.onOpen(handler): handler must be a function');
+    openHandler = handler;
+    ask('files.onOpen').catch(error => {
+      if (openHandler === handler) openHandler = null;
+      console.error('[atmos-sdk] cannot take opened files:', error.message);
+    });
+    return () => {
+      if (openHandler !== handler) return;
+      openHandler = null;
+      notify('files.offOpen');
+    };
+  },
+});
+
+export { filesApi as files };
+
+/**
+ * atmos.midi (1.10): what MIDI keyboards and controllers play, for an
+ * extension declaring "midi" in extension.json "permissions.browser".
+ * Channel messages only (notes, pressure, controls, program changes, pitch
+ * bend), input only: never system-exclusive or other system messages. Atmos
+ * opens MIDI itself; a frame gets no Web MIDI of its own.
+ *   onMessage(fn)       fn({ data: [status, data1, data2?], input, at }) for
+ *                       each message; returns stop()
+ *   inputs()            resolves [{ id, name, manufacturer, state }] ([] where
+ *                       the system has no MIDI)
+ *   onInputsChange(fn)  a device plugged in or out: fn(inputs)
+ */
+const midiApi = Object.freeze({
+  onMessage(fn) {
+    if (typeof fn !== 'function') throw new TypeError('atmos.midi.onMessage(fn): fn must be a function');
+    const stop = subscribe('midi', fn);
+    ask('midi.listen').catch(error => { stop(); console.error('[atmos-sdk] cannot hear MIDI:', error.message); });
+    return stop;
+  },
+  inputs: () => ask('midi.inputs'),
+  onInputsChange(fn) {
+    if (typeof fn !== 'function') throw new TypeError('atmos.midi.onInputsChange(fn): fn must be a function');
+    const stop = subscribe('midiInputs', fn);
+    ask('midi.listen').catch(error => { stop(); console.error('[atmos-sdk] cannot hear MIDI:', error.message); });
+    return stop;
+  },
+});
+
+export { midiApi as midi };
+
 const atmos = Object.freeze({
   SDK_VERSION, ready, extension, surface, state, events, appearance, contextMenu, clipboard, panel,
   invoke, listen, call, expose, library, wallpaper, audio, fetch: atmosFetch, location: locationApi, lifecycle,
-  commands: commandsApi, nowPlaying: nowPlayingApi,
+  commands: commandsApi, nowPlaying: nowPlayingApi, shortcuts: shortcutsApi, files: filesApi, midi: midiApi,
   notifications,
   drawer, legacy, background, web,
 });

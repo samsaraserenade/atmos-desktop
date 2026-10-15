@@ -18,6 +18,7 @@ import * as player from './client.js';
 import { openCoverEditor, initCoverEditor } from './cover-editor.js';
 import { applyCoverSize, applyCoverSaturation, applyDimAmount, applyDisplayPreferences } from './panel-settings.js';
 import { injectPanelMarkup } from './panel-template.js';
+import { mountElsewhere } from './elsewhere-view.js';
 
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
@@ -311,9 +312,15 @@ function watchCanvas() {
 }
 
 // Paint only while something can visibly change, at most at the chosen rate.
+// Between paints the loop sleeps (a timer to just before the next is due,
+// then a frame), not wakes on every display frame: at 5 fps on a 144 Hz
+// screen that was 144 wakeups a second for 5 paints.
 let vizRaf = null;
+let vizTimer = null;
 let vizNextPaintAt = 0;
 let vizForce = false;
+const VIZ_SLEEP_MIN_MS = 20; // closer than this to the next paint: the next frame
+const VIZ_WAKE_EARLY_MS = 8; // the timer ends this much before it, for the frame after
 
 const vizInterval = () => 1000 / Math.max(1, Math.min(1000, Number(audioState.waveformFps) || 5));
 const canPaintViz = () => !!(vizCanvas?.isConnected && !document.hidden && mediaOpen && audioState.seekStyle !== 'classic');
@@ -328,18 +335,25 @@ function vizTick(timestamp) {
     else do { vizNextPaintAt += interval; } while (vizNextPaintAt <= timestamp + 0.5);
   }
   vizForce = false;
-  if (canPaintViz() && player.playback.playing) vizRaf = requestAnimationFrame(vizTick);
+  if (!canPaintViz() || !player.playback.playing) return;
+  const wait = vizNextPaintAt - timestamp;
+  if (wait < VIZ_SLEEP_MIN_MS) { vizRaf = requestAnimationFrame(vizTick); return; }
+  vizTimer = setTimeout(() => { vizTimer = null; vizRaf = requestAnimationFrame(vizTick); }, wait - VIZ_WAKE_EARLY_MS);
 }
 
 function startVizLoop(force = false) {
   if (!canPaintViz()) return;
   if (force) vizForce = true;
-  if (vizRaf === null) vizRaf = requestAnimationFrame(vizTick);
+  // Asked to paint now (forced): not after the sleep.
+  if (force && vizTimer !== null) { clearTimeout(vizTimer); vizTimer = null; }
+  if (vizRaf === null && vizTimer === null) vizRaf = requestAnimationFrame(vizTick);
 }
 
 function stopVizLoop() {
   if (vizRaf !== null) cancelAnimationFrame(vizRaf);
+  if (vizTimer !== null) clearTimeout(vizTimer);
   vizRaf = null;
+  vizTimer = null;
   vizNextPaintAt = 0;
   vizForce = false;
 }
@@ -611,8 +625,20 @@ function renderAlbumGrid() {
     for (const key of glowCache.keys()) if (!live.has(key)) glowCache.delete(key);
   }
   grid.innerHTML = '';
+  grid.classList.toggle('is-empty', !albums.length);
   if (!albums.length) {
-    grid.innerHTML = '<div style="color:rgba(var(--ink-rgb, 255,255,255),0.2);font-size:0.68rem;letter-spacing:0.08em;padding:20px 4px;align-self:center;">No albums yet — add a folder in the Library widget</div>';
+    // Nothing in the library yet: a calm place to start, never an empty pane.
+    grid.innerHTML = `<div class="mp-empty" role="group" aria-label="No music yet">
+      <svg class="mp-empty-icon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      <div class="mp-empty-title">No music yet</div>
+      <div class="mp-empty-text">Open the folder your music is in, and its albums show here.</div>
+      <div class="mp-empty-actions">
+        <button type="button" class="mp-empty-btn primary" data-empty-action="folder">Open folder</button>
+        <button type="button" class="mp-empty-btn" data-empty-action="file">Open file</button>
+      </div>
+    </div>`;
+    grid.querySelector('[data-empty-action="folder"]').addEventListener('click', () => { void player.call('addFolder').catch(error => console.error('[audio-player]', error)); });
+    grid.querySelector('[data-empty-action="file"]').addEventListener('click', () => { void player.chooseAndPlayFiles(); });
     return;
   }
   for (const album of albums) {
@@ -764,11 +790,12 @@ function wire() {
     event.target.value = '';
     if (files.length) void player.playFiles(files).then(renderBrowser);
   });
-  // Right-click on the track name opens the file picker.
+  // Right-click on the track name opens the file dialog (the system's: what
+  // you pick plays by path, so the engine may be in another window).
   $('mp-track-meta').addEventListener('contextmenu', event => {
     event.preventDefault();
     event.stopPropagation();
-    upload.click();
+    void player.chooseAndPlayFiles().then(played => { if (played) renderBrowser(); });
   });
 
   $('mp-track-name').addEventListener('click', event => { event.stopPropagation(); openSearch(); });
@@ -875,6 +902,8 @@ async function handOverDrawer() {
 }
 
 export async function mountPlayer() {
+  // In a window of its own (the Atmos session), that window is the glass: Music draws no tint of its own over it (panel.css).
+  document.documentElement.dataset.presentation = atmos.surface?.presentation || 'full';
   await player.connect();
   const bar = document.createElement('div');
   bar.id = 'ap-bar';
@@ -888,6 +917,9 @@ export async function mountPlayer() {
   extras.id = 'ap-overlays';
   document.body.replaceChildren(drawer, extras);
   injectPanelMarkup(bar, content, extras);
+  // What plays elsewhere in Atmos, over the browser, when nothing of Music's own plays (src/elsewhere-view.js).
+  const browserArea = document.getElementById('mp-browser');
+  if (browserArea) mountElsewhere(browserArea);
   // The browser scrolls itself; wheel over it doesn't move the drawer.
   content.dataset.atmosDrawerScroll = '';
   // Atmos's command bar (Ctrl+\) opens over this bar when the keyboard is here.

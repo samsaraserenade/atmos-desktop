@@ -190,3 +190,41 @@ test('a sign-in is written before it is used, and a logout while it is written t
   assert.deepEqual(revoked, ['j-refresh'], 'its device ended');
   controls.authMetadata = null;
 });
+
+test('an mxc:// id is checked against the spec and encoded: nothing but its own media is fetched (V24)', async () => {
+  controls.init = async () => {};
+  matrixState.matrixSessions = [session('m')];
+  await api.switchAccount('@m:test');
+  api.getClient().getAccessToken = () => 'm-token';
+  const { default: atmos } = await import('./fake-environment.mjs');
+  const invoke = atmos.invoke;
+  const asked = [];
+  atmos.invoke = async (_target, name, request) => {
+    if (name === 'fetch') asked.push([request.url, Object.fromEntries(request.headers).authorization]);
+    return { ok: true, status: 200, statusText: 'OK', headers: [], body: new Uint8Array([1]).buffer };
+  };
+  try {
+    for (const id of ['mxc://example.org/abc_DEF-123', 'mxc://matrix.example.org:8448/abc', 'mxc://[2001:db8::1]:8448/abc', 'mxc://127.0.0.1/x']) {
+      assert.equal((await api.fetchMediaBytes(id)).byteLength, 1, id);
+    }
+    await api.fetchMediaBytes('mxc://example.org/thumb', { width: 40, height: 40 });
+    for (const id of [
+      'mxc://example.org/../../../_matrix/client/v3/account/whoami',
+      'mxc://example.org/..', 'mxc://../abc', 'mxc://./abc', 'mxc://example.org/a/b', 'mxc://example.org/abc/',
+      'mxc://example.org/abc?access_token=x', 'mxc://example.org/abc#x', 'mxc://example.org?x/abc', 'mxc://example.org#/abc',
+      'mxc://example.org/abc%2F..', 'mxc://example.org/a.b', 'mxc://example.org/abc def', 'mxc://example.org/',
+      'mxc://example.org:port/abc', 'mxc://[evil/abc', 'mxc://user@example.org/abc', 'MXC://example.org/abc',
+      'https://example.org/abc', '', 42, null, { toString: () => 'mxc://example.org/abc' },
+    ]) await assert.rejects(api.fetchMediaBytes(id), /not an mxc url/, String(id));
+  } finally {
+    atmos.invoke = invoke;
+  }
+  assert.deepEqual(asked, [
+    ['https://test/_matrix/client/v1/media/download/example.org/abc_DEF-123', 'Bearer m-token'],
+    ['https://test/_matrix/client/v1/media/download/matrix.example.org%3A8448/abc', 'Bearer m-token'],
+    ['https://test/_matrix/client/v1/media/download/%5B2001%3Adb8%3A%3A1%5D%3A8448/abc', 'Bearer m-token'],
+    ['https://test/_matrix/client/v1/media/download/127.0.0.1/x', 'Bearer m-token'],
+    ['https://test/_matrix/client/v1/media/thumbnail/example.org/thumb?width=96&height=96&method=scale', 'Bearer m-token'],
+  ], 'each good one as its own media; none of the others asked for at all');
+  api.logout();
+});

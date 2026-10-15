@@ -9,7 +9,7 @@
 // Usage: node scripts/e2e/finance.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
-const { isolatedEnv, forgetFrameState, atmosWindow } = require('./isolate.cjs');
+const { isolatedEnv, forgetFrameState, atmosWindow, editSavedState } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'finance'));
@@ -38,6 +38,26 @@ async function launch({ vps = true } = {}) {
   return { app, page, errors };
 }
 const financeFrames = page => page.frames().filter(f => f.url().includes('ext=plugin%3Afinance'));
+
+// The terminal greeting's summary (main.cjs, src/portfolio-summary.js): the
+// file as it is, and what `atmos-control portfolio` makes of it, in this
+// run's home. Waits up to `timeout` for it to be there (or gone).
+const SUMMARY = path.join(installRoot, 'finance', 'portfolio-summary.json');
+async function summaryState(want = null, timeout = 20000) {
+  const until = Date.now() + timeout;
+  while (want !== null && fs.existsSync(SUMMARY) !== want && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 250));
+  if (!fs.existsSync(SUMMARY)) return { exists: false };
+  const saved = JSON.parse(fs.readFileSync(SUMMARY, 'utf8'));
+  const printed = require('child_process').spawnSync('bash', [path.join(repo, 'linux', 'atmos-control'), 'portfolio'], {
+    env: { HOME: home, XDG_CONFIG_HOME: env.XDG_CONFIG_HOME, PATH: '/usr/bin:/bin' }, encoding: 'utf8',
+  });
+  return {
+    exists: true, keys: Object.keys(saved), types: Object.values(saved).map(value => (value === null ? 'null' : typeof value)),
+    fileMode: (fs.statSync(SUMMARY).mode & 0o777).toString(8), dirMode: (fs.statSync(path.dirname(SUMMARY)).mode & 0o777).toString(8),
+    folder: fs.readdirSync(path.dirname(SUMMARY)).sort(),
+    printed: /^-?\$[0-9,]+( \([+-][0-9]+\.[0-9]%\))?\n$/.test(printed.stdout) ? 'a balance line' : JSON.stringify(printed.stdout), status: printed.status,
+  };
+}
 async function frameFor(page, title, timeout = 15000) {
   const until = Date.now() + timeout;
   while (Date.now() < until) {
@@ -63,18 +83,7 @@ const step = message => { if (process.env.E2E_STEPS) console.error('[step]', mes
   let s = await launch({ vps: false });
   step('seeding the page');
   await s.page.evaluate(async () => {
-    const blob = JSON.parse(localStorage.getItem('samsara_v4') || '{}');
-    blob.extensionState ??= {};
-    // No outputCurrency here: it is still in the Currency service's old namespace.
-    blob.extensionState.currency = { version: 1, data: { outputCurrency: 'EUR' } };
-    blob.extensionState['portfolio-tracker'] = { version: 1, data: {
-      tickerEnabled: { 'wallet-b': false }, miniChartVisible: true,
-      chartMode: 'portfolio', customBalanceFonts: [], balanceFontFamily: 'bebas',
-    } };
-    blob.extensionState.watchlist = { version: 1, data: { tickers: ['BTC', 'ETH', 'SOL'], activeT: 'SOL', tickerSource: {}, cgIdCache: {} } };
-    blob.extensionState.markets = { version: 2, data: { lastQuery: 'SOLUSDT overview', exchanges: ['binance'], recentQueries: [] } };
-    delete blob.extensionState.finance;
-    localStorage.setItem('samsara_v4', JSON.stringify(blob));
+    // The three namespaces in Atmos's saved state are planted once Atmos has closed (below).
     localStorage.setItem('atmos:charting-instance:e2e-probe', JSON.stringify({ seeded: true }));
     await new Promise((resolve, reject) => {
       const request = indexedDB.open('samsara_db', 1);
@@ -107,6 +116,19 @@ const step = message => { if (process.env.E2E_STEPS) console.error('[step]', mes
   }
   step('await s.app.close();');
   await s.app.close();
+  // What the in-page Finance left in Atmos's saved state (the main process's file).
+  editSavedState(installRoot, blob => {
+    blob.extensionState ??= {};
+    // No outputCurrency here: it is still in the Currency service's old namespace.
+    blob.extensionState.currency = { version: 1, data: { outputCurrency: 'EUR' } };
+    blob.extensionState['portfolio-tracker'] = { version: 1, data: {
+      tickerEnabled: { 'wallet-b': false }, miniChartVisible: true,
+      chartMode: 'portfolio', customBalanceFonts: [], balanceFontFamily: 'bebas',
+    } };
+    blob.extensionState.watchlist = { version: 1, data: { tickers: ['BTC', 'ETH', 'SOL'], activeT: 'SOL', tickerSource: {}, cgIdCache: {} } };
+    blob.extensionState.markets = { version: 2, data: { lastQuery: 'SOLUSDT overview', exchanges: ['binance'], recentQueries: [] } };
+    delete blob.extensionState.finance;
+  });
   // Its state file from this setup run goes too (Atmos 0.12 keeps it apart from the page).
   forgetFrameState(installRoot, 'plugin', 'finance');
 
@@ -201,7 +223,9 @@ const step = message => { if (process.env.E2E_STEPS) console.error('[step]', mes
   }).catch(e => e.message);
   const fitBefore = await balanceFit();
   const pickerBefore = await pickerContents();
+  r.summary = { shown: await summaryState(true) };
   await togglePrivate(true);
+  r.summary.hidden = await summaryState(false);
   const spotFrame = await frameFor(s.page, 'Spot');
   r.privateMode = {
     balance: await text(balance),
@@ -229,6 +253,7 @@ const step = message => { if (process.env.E2E_STEPS) console.error('[step]', mes
     picker: { before: pickerBefore, private: await pickerContents() },
   };
   await togglePrivate(false);
+  r.summary.shownAgain = await summaryState(true);
   r.privateMode.balanceAfter = await text(balance);
   r.privateMode.spotAfter = await text(spotFrame);
   r.privateMode.fit = { before: fitBefore, after: await balanceFit() };
@@ -359,18 +384,31 @@ const step = message => { if (process.env.E2E_STEPS) console.error('[step]', mes
     await mark('Balance');
     await mark('Spot');
     await mark('Performance');
-    // Drag Spot below Performance (dragstart, dragover, dragend), as a mouse does.
-    const moved = await s.page.evaluate(([spotSel, perfSel]) => {
-      const spot = document.querySelector(spotSel)?.closest('.fin-section');
-      const perf = document.querySelector(perfSel)?.closest('.fin-section');
-      if (!spot || !perf || spot.parentElement !== perf.parentElement) return 'not side by side';
-      const data = new DataTransfer();
-      spot.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: data }));
-      const box = perf.getBoundingClientRect();
-      perf.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data, clientX: box.left + 10, clientY: box.bottom - 2 }));
-      spot.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: data }));
-      return [...spot.parentElement.querySelectorAll(':scope > .fin-section')].indexOf(spot) > [...perf.parentElement.querySelectorAll(':scope > .fin-section')].indexOf(perf) ? 'moved' : 'not moved';
-    }, [sectionOf('Spot'), sectionOf('Performance')]);
+    // Drag Spot below Performance by its header with the mouse, letting go
+    // over Performance's frame (the browser's own drag and drop never got
+    // there: its events went into the frame); a drag isn't a click.
+    const moved = await (async () => {
+      const boxes = await s.page.evaluate(([spotSel, perfSel]) => {
+        const spot = document.querySelector(spotSel)?.closest('.fin-section');
+        const perf = document.querySelector(perfSel)?.closest('.fin-section');
+        if (!spot || !perf || spot.parentElement !== perf.parentElement) return null;
+        const header = spot.querySelector('.fin-section-label').getBoundingClientRect();
+        const target = perf.getBoundingClientRect();
+        return { x: header.left + header.width / 2, y: header.top + header.height / 2, toY: target.bottom - 4, open: spot.classList.contains('open') };
+      }, [sectionOf('Spot'), sectionOf('Performance')]);
+      if (!boxes) return 'not side by side';
+      await s.page.mouse.move(boxes.x, boxes.y);
+      await s.page.mouse.down();
+      await s.page.mouse.move(boxes.x, boxes.toY, { steps: 12 });
+      await s.page.mouse.up();
+      return s.page.evaluate(([spotSel, perfSel, wasOpen]) => {
+        const spot = document.querySelector(spotSel).closest('.fin-section');
+        const perf = document.querySelector(perfSel).closest('.fin-section');
+        const order = [...spot.parentElement.querySelectorAll(':scope > .fin-section')];
+        if (spot.classList.contains('open') !== wasOpen) return 'toggled by the drag';
+        return order.indexOf(spot) > order.indexOf(perf) ? 'moved' : 'not moved';
+      }, [sectionOf('Spot'), sectionOf('Performance'), boxes.open]);
+    })();
     await s.page.waitForTimeout(1500);
     r.rearranging = {
       moved,
@@ -637,6 +675,7 @@ const step = message => { if (process.env.E2E_STEPS) console.error('[step]', mes
   await connections3.evaluate(() => [...document.querySelectorAll('.fin-conn button')].find(b => b.textContent === 'Disconnect')?.click());
   await connections3.evaluate(() => [...document.querySelectorAll('.fin-conn button')].find(b => /Click again/.test(b.textContent))?.click());
   r.connection.afterDisconnect = await waitForText(connections3, /Pairing code/);
+  r.summary.afterDisconnect = await summaryState(false);
   r.connection.filesAfterDisconnect = [
     fs.existsSync(path.join(installRoot, 'finance', 'connection.bin')), fs.existsSync(path.join(installRoot, 'portfolio-vps.json')),
   ];
@@ -653,6 +692,8 @@ const step = message => { if (process.env.E2E_STEPS) console.error('[step]', mes
   r.connection.infoCalls = (await s.app.evaluate(() => globalThis.__vpsCalls))['/v1/info'] || 0;
   r.connection.sealedAgain = fs.existsSync(path.join(installRoot, 'finance', 'connection.bin'));
   r.connection.errors = s.errors;
+  r.summary.afterPairing = await summaryState(true, 30000);
   await s.app.close();
+  r.summary.afterQuit = await summaryState(false, 5000);
   console.log(JSON.stringify(r, null, 1));
 })().catch(e => { console.error(e); process.exit(1); });

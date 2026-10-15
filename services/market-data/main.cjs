@@ -131,6 +131,10 @@ class MarketDataService extends EventEmitter {
     try {
       if (event.type !== 'trade') return;
       const trade = normalize('trade', event.data);
+      // Only symbols someone has subscribed to. A feed can send others (one
+      // it shouldn't, or a stream still closing), and what was kept for
+      // those was never let go: only a symbol once subscribed times out.
+      if (!this.marketState.activeSymbols.has(trade.symbol)) return;
       if (this._isDuplicateTrade(trade)) return;
       const candleResult = this.candleEngine.ingest(trade);
       const commit = this.marketState.commitTrade(trade, candleResult.updates, candleResult.closed);
@@ -295,8 +299,10 @@ class MarketDataService extends EventEmitter {
     const normalized = normalizeSymbol(symbol);
     const exchanges = options.exchanges || (options.exchange ? [options.exchange] : undefined);
     if (exchanges !== undefined && !Array.isArray(exchanges)) throw new TypeError('snapshot exchanges must be an array');
+    const fields = options.fields === 'price' ? 'price' : null;
+    const intervalMs = Number.isSafeInteger(options.intervalMs) && options.intervalMs > 0 ? options.intervalMs : null;
     this._evict(this.marketState.prune());
-    return this.marketState.getSnapshot(normalized, { exchanges: exchanges?.map(exchange => String(exchange).toLowerCase()) });
+    return this.marketState.getSnapshot(normalized, { exchanges: exchanges?.map(exchange => String(exchange).toLowerCase()), fields, intervalMs });
   }
   getHistory(symbol, options = {}) {
     const normalized = normalizeSymbol(symbol);

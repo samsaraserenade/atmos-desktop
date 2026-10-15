@@ -1,8 +1,12 @@
 /**
  * The views' way into the Matrix engine, which runs in Matrix Chat's
- * background frame (boot.js). The panel and the Rooms widget are frames on
- * the same origin, so they call its functions and read its live SDK objects
- * (rooms, events) directly; nothing is copied across.
+ * background frame (boot.js). The panel is a frame on the same origin, in
+ * the same window, so it calls its functions and reads its live SDK
+ * objects (rooms, events) directly; nothing is copied across. The Rooms
+ * and Account widgets may be in another window than the engine (Atmos's
+ * own, while the Chat panel and the engine have a window of their own), so
+ * they reach it through Atmos (engine-remote.js: a copy, named calls, an
+ * event per change), with the same functions here.
  *
  * Two things to keep in mind in the views:
  *   - Objects from the engine belong to the background frame's realm, so
@@ -24,7 +28,9 @@ async function findEngine() {
   return background.__matrixEngine;
 }
 
-export const engine = await findEngine();
+export const engine = ['sidebar', 'settings'].includes(atmos.surface.type)
+  ? (await import('./engine-remote.js')).remoteEngine
+  : await findEngine();
 
 const live = new Set();
 function tracked(subscribe) {
@@ -79,6 +85,10 @@ export const {
 } = p;
 
 export const { relationsForEvent } = engine.relations;
+
+/** Verifying this device from another of yours, run in the engine (engine-api.js): { get, start, confirm, mismatch }; and its changes. */
+export const verification = engine.verification;
+export const onVerificationChange = tracked(engine.verification.subscribe);
 export const { matrixState, save } = engine.state;
 
 /** What the panel shows ({ type: 'none' } or { type: 'room', roomId }), shared by the panel, the sidebar widget and rev/ commands. */

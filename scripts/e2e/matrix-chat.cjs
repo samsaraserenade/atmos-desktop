@@ -11,7 +11,7 @@
 // Usage: node scripts/e2e/matrix-chat.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
-const { isolatedEnv, savedFrameState, forgetFrameState, atmosWindow } = require('./isolate.cjs');
+const { isolatedEnv, savedFrameState, forgetFrameState, atmosWindow, editSavedState } = require('./isolate.cjs');
 const { createHomeserver } = require('./fake-homeserver.cjs');
 
 const repo = path.resolve(__dirname, '../..');
@@ -248,18 +248,18 @@ const r = {};
       request.onsuccess = () => { request.result.close(); resolve(); };
       request.onerror = () => resolve();
     });
-    const blob = JSON.parse(localStorage.getItem('samsara_v4') || '{}');
+    // Its settings in Atmos's saved state are planted once Atmos has closed (below).
+  }, { homeserver });
+  r.seededDatabases = await pageDatabases(s.page);
+  await s.app.close();
+  editSavedState(installRoot, blob => {
     blob.extensionState ??= {};
     const session = { homeserver, userId: '@tester:test', accessToken: 'old-token', deviceId: 'OLDDEVICE' };
     blob.extensionState['matrix-chat'] = { version: 1, data: {
       matrixSession: session, matrixSessions: [session], matrixCryptoStoreOwner: '@tester:test',
       showUsernames: true, chatScale: 1.1, notificationSound: true, railOrder: ['!room:test'],
     } };
-    localStorage.setItem('samsara_v4', JSON.stringify(blob));
-    Storage.prototype.setItem = () => {}; // nothing else writes before closing
-  }, { homeserver });
-  r.seededDatabases = await pageDatabases(s.page);
-  await s.app.close();
+  });
   // This setup run's framed Matrix Chat saved its own state already; forget
   // it, so the next start takes what the page left, as on a first start.
   forgetFrameState(installRoot, 'plugin', 'matrix-chat');

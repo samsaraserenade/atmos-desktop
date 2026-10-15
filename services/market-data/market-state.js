@@ -66,6 +66,9 @@ class MarketState {
     if (!state) {
       state = { symbol, revision: 0, updatedAt: 0, exchanges: new Map() };
       this.symbols.set(symbol, state);
+      // One nobody has subscribed to (history arriving after it was let
+      // go, say) is let go as an unsubscribed one is, after retentionMs.
+      if (!this.activeSymbols.has(symbol) && !this.inactiveSince.has(symbol)) this.inactiveSince.set(symbol, this.now());
     }
     let provider = state.exchanges.get(exchange);
     if (!provider) {
@@ -142,10 +145,11 @@ class MarketState {
   // into one continuous, gap-checked series: `history` is every bar
   // strictly before the returned candle, so [...candle.history, candle] is
   // always the full ascending series with no duplicate or missing bar.
-  _candlesForProvider(value) {
+  _candlesForProvider(value, onlyIntervalMs = null) {
     const result = {};
     const intervals = new Set([...value.candles.keys(), ...value.candleHistory.keys()]);
     for (const intervalMs of intervals) {
+      if (onlyIntervalMs != null && intervalMs !== onlyIntervalMs) continue;
       const history = value.candleHistory.get(intervalMs) || [];
       const forming = value.candles.get(intervalMs);
       const latestCandle = forming || history[history.length - 1];
@@ -185,7 +189,14 @@ class MarketState {
     return evicted;
   }
 
-  getSnapshot(symbol, { exchanges } = {}) {
+  /**
+   * `fields: 'price'`: the price, status and freshness only, its candles
+   * left out (empty), which are most of a snapshot's size and its cost
+   * (Markets' Stream mode reads only the price, several times a second).
+   * `intervalMs`: the candles of that interval only.
+   */
+  getSnapshot(symbol, { exchanges, fields = null, intervalMs = null } = {}) {
+    const priceOnly = fields === 'price';
     const state = this.symbols.get(symbol);
     const selected = exchanges == null
       ? [...new Set([...this.providers.keys(), ...(state ? state.exchanges.keys() : [])])]
@@ -193,7 +204,7 @@ class MarketState {
     const exchangeStates = selected.map(exchange => [exchange, state?.exchanges.get(exchange)]);
     const available = exchangeStates.filter(([, value]) => value);
     const trades = Object.fromEntries(available.filter(([, value]) => value.latestTrade).map(([exchange, value]) => [exchange, clone(value.latestTrade)]));
-    const candlesByExchange = Object.fromEntries(available.map(([exchange, value]) => [exchange, this._candlesForProvider(value)]));
+    const candlesByExchange = priceOnly ? {} : Object.fromEntries(available.map(([exchange, value]) => [exchange, this._candlesForProvider(value, intervalMs)]));
     const latestTrade = latest(Object.values(trades));
     const asOf = state?.updatedAt || 0;
     const ageMs = asOf ? Math.max(0, this.now() - asOf) : null;
@@ -220,7 +231,7 @@ class MarketState {
       price: latestTrade ? { value: latestTrade.price, exchange: latestTrade.exchange, timestamp: latestTrade.timestamp } : null,
       latestTrade,
       tradesByExchange: trades,
-      candles: aggregateCandles(available.flatMap(([, value]) => [...value.candles.values()])),
+      candles: priceOnly ? {} : aggregateCandles(available.flatMap(([, value]) => [...value.candles.values()].filter(candle => intervalMs == null || candle.intervalMs === intervalMs))),
       candlesByExchange,
       providers: providerStates,
       freshness,

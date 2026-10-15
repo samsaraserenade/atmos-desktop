@@ -3,13 +3,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 
-async function serveMedia(request, pathname, extensions, contentType) {
+/**
+ * A track's bytes, with byte ranges. `open` (a file opened in Atmos Files:
+ * context.opened.open) opens it instead of the path: that file alone,
+ * without following a link, and only while it's the one Atmos checked.
+ */
+async function serveMedia(request, pathname, extensions, contentType, { open = null } = {}) {
   if (!path.isAbsolute(pathname) || !extensions.has(path.extname(pathname).slice(1).toLowerCase())) {
     return new Response('Invalid media path', { status: 400 });
   }
   let handle;
   try {
-    handle = await fs.promises.open(pathname, 'r');
+    handle = open ? await open() : await fs.promises.open(pathname, 'r');
     const stat = await handle.stat();
     if (!stat.isFile()) return new Response('Not found', { status: 404 });
     let start = 0;
@@ -46,7 +51,7 @@ async function serveMedia(request, pathname, extensions, contentType) {
     handle = null;
     return new Response(Readable.toWeb(stream), options);
   } catch (error) {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return new Response('Not found', { status: 404 });
+    if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES', 'ECHANGED'].includes(error.code)) return new Response('Not found', { status: 404 });
     throw error;
   } finally {
     if (handle) await handle.close();

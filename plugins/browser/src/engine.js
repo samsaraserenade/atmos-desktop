@@ -798,6 +798,11 @@ export function createEngine({ atmos, store, engines, now = () => Date.now(), ti
       case 'print': void onLive(id, () => web.print(id)); return true;
       case 'bookmark': if (tab) void toggleBookmark(id); return true;
       case 'history': openHistory(); return true;
+      // The browser's settings, on a new tab (the one showing, else a new one): the panel opens them.
+      case 'browser-settings':
+        if (view(tab)?.kind !== 'new' || tab.private) newTab({});
+        emit({ type: 'command', command: 'browser-settings' });
+        return true;
       default:
     }
     if (/^tab-[1-8]$/.test(command)) {
@@ -1023,6 +1028,13 @@ export function createEngine({ atmos, store, engines, now = () => Date.now(), ti
     edit: (id, action) => onLive(id, () => web.edit(id, action)),
     download: (id, url) => onLive(id, () => web.download(id, url)),
     copyImage: (id, x, y) => onLive(id, () => web.copyImage(id, x, y)),
+    // Set as Wallpaper on a page's image (Core fetches it): why not, left on the tab as a notice.
+    setWallpaper: (id, url) => onLive(id, () => web.wallpaper(id, url).catch(error => {
+      const why = String(error?.message || '').replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') || 'it didn’t work';
+      rt(id).notice = { id: ++noticeSerial, text: `Not set as the wallpaper: ${why}` };
+      emit({ type: 'tab', id });
+      return null;
+    })),
     focusPage: id => onLive(id, () => web.focus(id)),
     find, stopFind,
     answerPermission, dismissPermission, answerExternal, dismissNotice, noticeAction,

@@ -5,7 +5,7 @@
  *
  * The npm test:* scripts, then each extension's own tests/ folder, found by
  * looking, so an extension added or left out of an export needs no change
- * here. An extension with its own package.json "test" script (Matrix Chat)
+ * here, and each community extension's own `npm test` (community/). An extension with its own package.json "test" script (Matrix Chat)
  * runs that, after `npm ci` in its folder. The Finance backend's Python
  * tests run when Python 3 is on the PATH. The end-to-end scripts
  * (scripts/e2e) are not included: they need Electron and a display.
@@ -92,6 +92,18 @@ for (const kind of ['plugins', 'services']) {
     }
     const files = testFiles(dir);
     if (files.length) run(`${kind}/${id}`, nodeTests(files));
+  }
+}
+
+// Community extensions (community/<id>): each is a standalone extension made
+// with `npm run new:extension`, tested against the SDK's fake Atmos in its
+// own .atmos-sdk/ by its own `npm test`. They have no dependencies to install.
+const community = path.join(repo, 'community');
+if (fs.existsSync(community)) {
+  for (const id of fs.readdirSync(community).sort()) {
+    const dir = path.join(community, id);
+    if (!fs.statSync(dir).isDirectory() || !fs.existsSync(path.join(dir, 'package.json'))) continue;
+    run(`community/${id}`, ['npm', ['test', '--silent']], { cwd: dir, shell: process.platform === 'win32' });
   }
 }
 

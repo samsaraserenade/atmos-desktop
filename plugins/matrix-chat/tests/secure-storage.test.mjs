@@ -59,6 +59,46 @@ test('vault key: a plainly stored key is protected once secure storage exists; a
   assert.ok(fs.readdirSync(path.dirname(file)).some(name => name.startsWith('vault-key.bin.unreadable-')));
 });
 
+test('vault key: secure storage not there yet (a locked or late keyring) keeps the key and is asked again; only a real decrypt failure replaces it (V25)', async () => {
+  const file = tempFile();
+  const first = await createVault({ safeStorage: fakeSafeStorage(), fs, path, crypto, file }).get();
+  const before = fs.readFileSync(file);
+  // The next start: the keyring isn't up. decryptString would fail too, as Electron's does.
+  let available = false;
+  let decrypts = 0;
+  const lateKeyring = {
+    ...fakeSafeStorage(),
+    isEncryptionAvailable: () => available,
+    decryptString: buffer => {
+      decrypts++;
+      if (!available) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.');
+      return fakeSafeStorage().decryptString(buffer);
+    },
+  };
+  const vault = createVault({ safeStorage: lateKeyring, fs, path, crypto, file });
+  await assert.rejects(vault.get(), { code: 'EVAULTLOCKED', message: /secure storage isn't available yet/ });
+  await assert.rejects(vault.get(), { code: 'EVAULTLOCKED' }, 'still not there');
+  assert.equal(decrypts, 0, 'not even tried');
+  assert.deepEqual(fs.readFileSync(file), before, 'the file is kept as it was');
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['vault-key.bin'], 'nothing put aside, nothing new');
+  // The keyring comes up: the same vault reads the same key.
+  available = true;
+  const later = await vault.get();
+  assert.deepEqual(later.key, first.key);
+  assert.equal(later.created, false);
+  assert.equal(later.replaced, undefined);
+  // With secure storage there, a key it can't open (another computer's) is replaced, as before.
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([1]), Buffer.from('another computer')]));
+  const replaced = await createVault({ safeStorage: lateKeyring, fs, path, crypto, file }).get();
+  assert.equal(replaced.replaced, true);
+  assert.notDeepEqual(replaced.key, first.key);
+  // A plainly stored key still opens without secure storage.
+  const plainFile = tempFile();
+  const plain = await createVault({ safeStorage: fakeSafeStorage(false), fs, path, crypto, file: plainFile }).get();
+  available = false;
+  assert.deepEqual((await createVault({ safeStorage: lateKeyring, fs, path, crypto, file: plainFile }).get()).key, plain.key);
+});
+
 test('vault key: a failed write keeps the key (R20)', async () => {
   const file = tempFile();
   const plain = await createVault({ safeStorage: fakeSafeStorage(false), fs, path, crypto, file }).get();

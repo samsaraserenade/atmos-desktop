@@ -339,6 +339,9 @@ export async function fetchTickers() {
   }
   const symbols = trackedSymbols();
   if (!symbols.length) { notify(); return; }
+  // Every 15 s, mostly the same prices: the engine publishes (and the panel
+  // and every widget redraw) only when what they show changed.
+  const before = JSON.stringify(tickerData);
   recheckSources(symbols);
   const unknown = symbols.filter(symbol => !watchlistState.tickerSource[symbol]);
   if (unknown.length) {
@@ -355,7 +358,7 @@ export async function fetchTickers() {
     const price = portfolioPriceFor(symbol);
     if (price != null) tickerData[symbol] = { price, change: null, source: 'portfolio' };
   }
-  notify();
+  if (JSON.stringify(tickerData) !== before) notify();
 }
 
 export function startPolling(context) {

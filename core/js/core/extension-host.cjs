@@ -20,6 +20,10 @@ const CORE_CAPABILITIES = new Map(Object.entries({
   'state.namespaced': 1,
   'settings.appearance-contributions': 1,
   'extensions.frames': 3, // the SDK level before SDK 1.0 (2: listen, shortcut; 3: menus, notifications, wallpaper, audio, drawers, boot keys…)
+  // Files opened in Atmos Files handed to an extension that declares their type ("opens", SDK 1.9: atmos.files.onOpen; context.opened).
+  'files.open': 1,
+  'files.save': 1, // a file the user names in Atmos's save dialog, after a click (atmos.files.save, SDK 1.10)
+  'midi.input': 1, // what MIDI devices play, channel messages only ("midi"; atmos.midi, SDK 1.10)
 }));
 
 // How long a main.cjs activate() may take before Atmos gives up on it and
@@ -126,6 +130,15 @@ function createExtensionHost(dependencies) {
     return registrations.get(ref);
   };
 
+  // Files handed over from Atmos Files ("opens"; files.open): ref -> Map(real
+  // path -> { dev, ino, of }). Exactly those files, in memory only (gone when
+  // Atmos stops), dropped when the extension lets go of them (keep), when
+  // it's restarted or switched off (dropOpened), or withdrawn. `of`: for a
+  // file that comes with others (an album's cover with its songs), those;
+  // it goes when the last of them goes, and is never kept on its own.
+  const openedFiles = new Map();
+  const openedOf = ref => openedFiles.get(ref) || new Map();
+
   // The extension frames that called a main.cjs (R17): every call comes
   // through the Atmos page, so event.sender is the page, which outlives
   // them. "senderId frameId" -> { sender, emitter, destroyed, view }.
@@ -203,12 +216,15 @@ function createExtensionHost(dependencies) {
     const granted = Object.fromEntries(CONTEXT_ELECTRON
       .filter(name => permissions.electron.includes(name) && dependencies[name] !== undefined)
       .map(name => [name, dependencies[name]]));
+    const ref = `${kind}:${id}`;
     return {
       ...granted,
       kind,
       id,
       root,
       permissions,
+      // The files Atmos Files handed over ("opens"): only with that permission.
+      ...(permissions.opens.length ? { opened: openedFacet(ref) } : {}),
       handle(name, handler) {
         live();
         if (!permissions.ipc) deny('register IPC handlers ("ipc": true)');
@@ -273,6 +289,89 @@ function createExtensionHost(dependencies) {
     return activateEntries(kind, _foldersIn(root), options);
   }
 
+  /**
+   * What a main.cjs that declares "opens" gets as context.opened: the files
+   * Atmos Files handed it, by their real paths (as Core resolved them).
+   *   has(path)     whether exactly that file was handed over (never a folder, never what's under it)
+   *   open(path)    the file opened read-only without following a link, and
+   *                 only if it's still the same file (device and inode) Core
+   *                 checked: a FileHandle, else a rejection
+   *   keep(paths)   the ones it still has (its queue): the rest are let go; never adds
+   *                 (a cover handed with songs stays while one of them does)
+   *   list()        the paths it has now
+   */
+  function openedFacet(ref) {
+    const fs = dependencies.fs || require('fs');
+    return Object.freeze({
+      has: value => typeof value === 'string' && openedOf(ref).has(value),
+      async open(value) {
+        const known = typeof value === 'string' ? openedOf(ref).get(value) : null;
+        if (!known) throw Object.assign(new Error('That file wasn\u2019t opened from Atmos Files'), { code: 'EACCES' });
+        const handle = await fs.promises.open(value, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+        try {
+          const stat = await handle.stat();
+          if (!stat.isFile() || stat.dev !== known.dev || stat.ino !== known.ino) throw Object.assign(new Error('It changed since'), { code: 'ECHANGED' });
+          return handle;
+        } catch (error) {
+          await handle.close().catch(() => {});
+          throw error;
+        }
+      },
+      keep(values) {
+        const still = new Set(Array.isArray(values) ? values.filter(value => typeof value === 'string') : []);
+        const mine = openedOf(ref);
+        for (const [value, known] of [...mine]) if (!known.of && !still.has(value)) mine.delete(value);
+        settle(ref);
+      },
+      list: () => [...openedOf(ref).keys()],
+    });
+  }
+
+  /**
+   * Files Atmos Files hands to `ref` (main.js; checked there: the window,
+   * the extension's "opens", each file's content): [{ path, dev, ino }],
+   * real paths of regular files. Added to what it has.
+   */
+  function grantOpened(ref, files) {
+    if (registrations.get(ref)?.revoked) return 0;
+    const mine = openedFiles.get(ref) || new Map();
+    let added = 0;
+    for (const file of Array.isArray(files) ? files : []) {
+      if (typeof file?.path !== 'string' || !path.isAbsolute(file.path) || !Number.isFinite(file.dev) || !Number.isFinite(file.ino)) continue;
+      // `of`: the files it comes with (a cover with its songs), handed in the same call; it lives as long as one of them.
+      const of = Array.isArray(file.of) ? file.of.filter(value => typeof value === 'string' && value !== file.path) : null;
+      if (of && !of.length) continue;
+      const before = mine.get(file.path);
+      if (of && before && !before.of) continue; // handed itself before: it stays as it was
+      const together = of && before?.of && before.dev === file.dev && before.ino === file.ino ? new Set([...before.of, ...of]) : of ? new Set(of) : null;
+      mine.set(file.path, { dev: file.dev, ino: file.ino, of: together });
+      added++;
+    }
+    if (mine.size) openedFiles.set(ref, mine);
+    settle(ref);
+    return added;
+  }
+  // What comes with others goes once none of them is left.
+  function settle(ref) {
+    const mine = openedFiles.get(ref);
+    if (!mine) return;
+    for (const [value, known] of [...mine]) {
+      if (!known.of) continue;
+      for (const other of [...known.of]) if (!mine.has(other) || mine.get(other).of) known.of.delete(other);
+      if (!known.of.size) mine.delete(value);
+    }
+    if (!mine.size) openedFiles.delete(ref);
+  }
+  /** Every file handed to `ref` let go (it was restarted, switched off or withdrawn). */
+  function dropOpened(ref) { openedFiles.delete(ref); }
+  /** These files of `ref`'s let go (a hand-over it didn't take). */
+  function releaseOpened(ref, paths) {
+    const mine = openedFiles.get(ref);
+    if (!mine) return;
+    for (const value of Array.isArray(paths) ? paths : []) mine.delete(value);
+    settle(ref);
+  }
+
   /** Withdraw what a failed extension registered, and refuse anything later. */
   function withdraw(kind, id) {
     const own = registrationsOf(kind, id);
@@ -283,6 +382,7 @@ function createExtensionHost(dependencies) {
     }
     for (const name of own.providers) resourceProviders.delete(name);
     own.channels.clear(); own.providers.clear();
+    dropOpened(`${kind}:${id}`);
   }
 
   /** activate(), or a rejection once `timeoutMs` passes without it settling. */
@@ -397,7 +497,10 @@ function createExtensionHost(dependencies) {
     });
   }
 
-  return { activateRoot, activateEntries, registerResourceProtocol, scopedChannel, supersededServices, frameClosed };
+  return {
+    activateRoot, activateEntries, registerResourceProtocol, scopedChannel, supersededServices, frameClosed,
+    grantOpened, dropOpened, releaseOpened, openedPaths: ref => [...openedOf(ref).keys()],
+  };
 }
 
 module.exports = { createExtensionHost, orderExtensions, checkCompatibility, CORE_API_VERSION, ACTIVATION_TIMEOUT_MS };

@@ -1,1 +1,1 @@
-{ "apiVersion": 3, "displayName": "Hello Service", "permissions": {}, "exports": { "methods": { "greet": "all" } } }
+{ "apiVersion": 3, "displayName": "Hello Service", "permissions": { "browser": ["webrtc"] }, "exports": { "methods": { "greet": "all" } } }

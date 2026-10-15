@@ -11,9 +11,13 @@ async function loadBridge(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-bridge-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
-  fs.copyFileSync(path.join(__dirname, 'extension-bridge.js'), path.join(dir, 'extension-bridge.js'));
-  fs.copyFileSync(path.join(__dirname, 'command-list.js'), path.join(dir, 'command-list.js'));
-  return import(pathToFileURL(path.join(dir, 'extension-bridge.js')).href);
+  // As in core/js: core/ beside sdk/ (the bridge imports ../sdk/extension-tiers.mjs).
+  fs.mkdirSync(path.join(dir, 'core'));
+  fs.mkdirSync(path.join(dir, 'sdk'));
+  fs.copyFileSync(path.join(__dirname, 'extension-bridge.js'), path.join(dir, 'core', 'extension-bridge.js'));
+  fs.copyFileSync(path.join(__dirname, 'command-list.js'), path.join(dir, 'core', 'command-list.js'));
+  fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'extension-tiers.mjs'), path.join(dir, 'sdk', 'extension-tiers.mjs'));
+  return import(pathToFileURL(path.join(dir, 'core', 'extension-bridge.js')).href);
 }
 
 function harness(createExtensionBridge, { extension = {}, surface = { type: 'panel' }, deps = {} } = {}) {
@@ -217,10 +221,13 @@ test('menus: a button row carries plain buttons, and the chosen button\'s id com
   assert.equal(posted.filter(message => message.topic === 'menu').at(-1).payload, 'react-2');
 });
 
-test('clipboard: text or a PNG, written by the page', async t => {
+test('clipboard: text or a PNG, written by the page for a menu\'s choice', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   const written = [];
-  const { request } = harness(createExtensionBridge, { deps: { clipboardWrite: data => { written.push(data); } } });
+  const { request } = harness(createExtensionBridge, {
+    deps: { clipboardWrite: data => { written.push(data); }, userActive: () => true, openMenu: () => Promise.resolve('copy') },
+  });
+  await request('contextMenu.open', 0, 0, [{ id: 'copy', label: 'Copy' }]);
   assert.equal((await request('clipboard.write', { text: 'C:/Music/a.flac' })).error, undefined);
   const png = new Blob([new Uint8Array([137, 80])], { type: 'image/png' });
   assert.equal((await request('clipboard.write', { image: png })).error, undefined);
@@ -228,6 +235,104 @@ test('clipboard: text or a PNG, written by the page', async t => {
   assert.equal((await request('clipboard.write', {})).error.name, 'TypeError');
   assert.equal((await request('clipboard.write', { text: 42 })).error.name, 'TypeError');
   assert.deepEqual(written.map(entry => [entry.text, entry.image?.type ?? null]), [['C:/Music/a.flac', null], [null, 'image/png']]);
+});
+
+// V7: any frame could have the clipboard written at any time, a community
+// one with no permissions too (swapping an address you'd just copied), and
+// clipboard history kept each write. Chromium lets a frame write it itself
+// only with the keyboard and a click or key of its own in the last 5 s;
+// Atmos writes it only for a choice in that frame's own menu, just after it.
+test('clipboard (V7): refused unless just after a choice in this frame\'s own menu, in a window that had your click or key', async t => {
+  const { createExtensionBridge, clipboardRefusal, MENU_COPY_MS } = await loadBridge(t);
+  const panel = { type: 'panel' };
+  const notNow = 'the clipboard is written only after you click or type in Weather';
+  assert.equal(MENU_COPY_MS, 5000);
+  assert.equal(clipboardRefusal({ surface: panel, name: 'Weather', menuChosenAt: 1000, userActive: true, now: 1000 }), null);
+  assert.equal(clipboardRefusal({ surface: panel, name: 'Weather', menuChosenAt: 1000, userActive: true, now: 5999 }), null, 'a Copy that fetches first');
+  assert.equal(clipboardRefusal({ surface: panel, name: 'Weather', menuChosenAt: 1000, userActive: true, now: 6000 }), notNow, 'too long after');
+  assert.equal(clipboardRefusal({ surface: panel, name: 'Weather', menuChosenAt: 1000, userActive: false, now: 1000 }), notNow, 'its window had no click or key');
+  assert.equal(clipboardRefusal({ surface: panel, name: 'Weather', menuChosenAt: null, userActive: true, now: 1000 }), notNow, 'no menu chosen');
+  assert.equal(clipboardRefusal({ surface: panel, name: 'Weather', menuChosenAt: 2000, userActive: true, now: 1000 }), notNow, 'the clock went back');
+  assert.equal(clipboardRefusal({ surface: { type: 'boot' }, name: 'Weather', menuChosenAt: 1000, userActive: true, now: 1000 }),
+    'a background frame can’t write the clipboard: copy from a panel, widget or settings page');
+
+  let now = 100_000;
+  t.mock.method(Date, 'now', () => now);
+  let active = true;
+  let choice = 'copy';
+  const written = [];
+  const deps = {
+    clipboardWrite: data => { written.push(data.text); }, userActive: () => active,
+    openMenu: (x, y, items, onChange) => { if (choice === 'size') { onChange({ id: 'size', value: 3 }); return Promise.resolve({ id: 'size', value: 3 }); } return Promise.resolve(choice); },
+  };
+  const community = { tier: 'third-party', id: 'weather', manifest: { displayName: 'Weather' } };
+  const { bridge, request, posted } = harness(createExtensionBridge, { extension: community, deps });
+  const copy = async text => (await request('clipboard.write', { text })).error;
+
+  const refused = await copy('a timer');
+  assert.deepEqual([refused.name, refused.message], ['NotAllowedError', notNow], 'nothing chosen: refused, with the extension\'s name');
+  await request('contextMenu.open', 0, 0, [{ id: 'copy', label: 'Copy' }]);
+  assert.equal(await copy('chosen'), undefined, 'a choice in its menu');
+  now += MENU_COPY_MS - 1;
+  assert.equal(await copy('after a fetch'), undefined, 'still, just under 5 s on');
+  now += 1;
+  assert.equal((await copy('later'))?.name, 'NotAllowedError', '5 s on: refused');
+
+  choice = null;
+  await request('contextMenu.open', 0, 0, [{ id: 'copy', label: 'Copy' }]);
+  assert.equal((await copy('dismissed'))?.name, 'NotAllowedError', 'a menu closed with nothing chosen is no choice');
+  choice = 'size';
+  await request('contextMenu.open', 0, 0, [{ id: 'size', label: 'Size', type: 'range' }]);
+  assert.equal(await copy('control'), undefined, 'a control changed in its menu is a choice');
+  active = false;
+  assert.equal((await copy('no click'))?.name, 'NotAllowedError', 'its window\'s click or key gone (or never real)');
+  active = true;
+
+  now += MENU_COPY_MS;
+  bridge.headerChoice('copy-all');
+  assert.deepEqual(posted.at(-1), { topic: 'surfaceMenu', payload: 'copy-all' }, 'the frame hears its header menu\'s choice');
+  assert.equal(await copy('header'), undefined, 'a choice in its widget\'s header menu');
+
+  // Another frame's choice, even its own extension's, lends this one nothing.
+  now += MENU_COPY_MS;
+  const other = harness(createExtensionBridge, { extension: community, deps });
+  choice = 'copy';
+  await other.request('contextMenu.open', 0, 0, [{ id: 'copy', label: 'Copy' }]);
+  assert.equal((await copy('borrowed'))?.name, 'NotAllowedError', 'another frame\'s menu');
+  assert.deepEqual(written, ['chosen', 'after a fetch', 'control', 'header'], 'nothing written when refused');
+
+  // Never from a background frame (it opens no menus).
+  const boot = harness(createExtensionBridge, { extension: community, surface: { type: 'boot' }, deps });
+  boot.bridge.headerChoice('copy');
+  const fromBoot = (await boot.request('clipboard.write', { text: 'boot' })).error;
+  assert.deepEqual([fromBoot.name, fromBoot.message], ['NotAllowedError', 'a background frame can’t write the clipboard: copy from a panel, widget or settings page']);
+  assert.equal(written.length, 4);
+
+  // An extension with no display name is named by its id.
+  const plain = harness(createExtensionBridge, { extension: { tier: 'third-party', id: 'notes' }, deps });
+  assert.equal((await plain.request('clipboard.write', { text: 'x' })).error.message, 'the clipboard is written only after you click or type in notes');
+});
+
+test('clipboard (V7): the fake Atmos as Atmos: just after a click or a menu\'s choice, never from a background frame', async t => {
+  const { createFakeAtmos } = await import(pathToFileURL(path.join(__dirname, '..', 'sdk', 'testing', 'fake-atmos.mjs')).href);
+  let now = 100_000;
+  t.mock.method(Date, 'now', () => now);
+  const panel = createFakeAtmos();
+  await assert.rejects(panel.clipboard.writeText('a timer'), { name: 'NotAllowedError', message: 'the clipboard is written only after you click or type in example' });
+  panel.fake.click();
+  await panel.clipboard.writeText('clicked');
+  now += 5000;
+  await assert.rejects(panel.clipboard.writeImage(new Blob(['x'], { type: 'image/png' })), { name: 'NotAllowedError' }, '5 s on');
+  panel.fake.chooseFromMenu('copy');
+  let copied = null;
+  await panel.contextMenu.open(0, 0, [{ id: 'copy', label: 'Copy', run: () => { copied = panel.clipboard.writeText('chosen'); } }]);
+  await copied;
+  assert.deepEqual(panel.fake.clipboard.map(entry => entry.text), ['clicked', 'chosen']);
+
+  const background = createFakeAtmos({ surface: { type: 'boot' } });
+  background.fake.click();
+  await assert.rejects(background.clipboard.writeText('boot'), { name: 'NotAllowedError' });
+  assert.deepEqual(background.fake.clipboard, []);
 });
 
 test('sidebar header menus: sidebar widgets only, cleaned', async t => {
@@ -391,6 +496,18 @@ test('a service call waiting for its service to start is dropped if the frame go
   assert.match(reply?.error?.message || '', /went away/);
 });
 
+test('a service\'s method hears who calls (this frame\'s extension, as Atmos knows it), never what the frame says', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const calls = [];
+  const service = { methods: ['showing'], call: (method, args, caller) => { calls.push({ method, args, caller }); return 'ok'; } };
+  const { request } = harness(createExtensionBridge, {
+    extension: { permissions: { invokes: ['service:now-playing'] }, frame: { reach: { 'service:now-playing': { ipc: [], events: [], methods: ['showing'], resources: [] } } } },
+    deps: { services: new Map([['service:now-playing', service]]) },
+  });
+  assert.equal((await request('call', 'service:now-playing', 'showing', { caller: 'plugin:audio-player' })).result, 'ok');
+  assert.deepEqual(calls, [{ method: 'showing', args: [{ caller: 'plugin:audio-player' }], caller: 'plugin:probe' }], 'its own extension, whatever it passes');
+});
+
 test('fetch: declared https hosts only, stamped with the caller, abortable, cleaned up with the frame', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   const calls = [];
@@ -505,6 +622,10 @@ test('web pages: official extensions declaring "web" only; tab ids, commands and
   assert.equal((await official.request('web.do', 'tab-1', 'executeJavaScript', 'alert(1)')).error.name, 'TypeError', 'only the listed commands');
   assert.equal((await official.request('web.do', 'tab-1', 'navigate', 42)).error.name, 'TypeError');
   assert.equal((await official.request('web.do', 'tab-1', 'copyImage', 'x', 1)).error.name, 'TypeError');
+  assert.equal((await official.request('web.do', 'tab-1', 'wallpaper', { url: 'https://a.example/x.png' })).error.name, 'TypeError', 'Set as Wallpaper takes an address');
+  assert.equal((await official.request('web.do', 'tab-1', 'wallpaper', `data:image/png;base64,${'A'.repeat(2_000_001)}`)).error.name, 'TypeError', 'not past a data: image\'s limit');
+  await official.request('web.do', 'tab-1', 'wallpaper', 'https://a.example/x.png');
+  assert.deepEqual(calls.at(-1), ['do', 'tab-1', 'wallpaper', 'https://a.example/x.png']);
   await official.request('web.do', 'tab-1', 'find', 'text', { forward: true }, 'extra');
   assert.deepEqual(calls.at(-1), ['do', 'tab-1', 'find', 'text', { forward: true }], 'at most two arguments cross');
   await official.request('web.setSurface', { x: 1.4, y: 2, width: -5, height: 10, over: [{ x: 0, y: 0, width: 5, height: 5 }, { x: 0, y: 0, width: 0, height: 9 }, ...Array(10).fill({ x: 1, y: 1, width: 1, height: 1 })], evil: true });
@@ -540,6 +661,69 @@ test('links.open: http(s) and mailto only, handed to Core (which decides whether
   assert.deepEqual(opened, ['https://example.com/a', 'mailto:me@example.com']);
   const noCore = harness(createExtensionBridge, {});
   assert.equal((await noCore.request('links.open', 'https://example.com/')).result, false);
+});
+
+// Atmos's save dialog opens only just after a click or key in the asking
+// frame (main.js checks it, in that frame's own window). Nobody clicks in a
+// background frame: it never opens one, here or in the fake Atmos.
+test('files.save: a panel, widget or settings page asks Core; a background frame never does', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const asked = [];
+  const saveFile = async options => { asked.push(options); return { token: 'a'.repeat(32), name: 'Song.wav' }; };
+  for (const type of ['panel', 'sidebar', 'settings']) {
+    const { request } = harness(createExtensionBridge, { extension: { tier: 'third-party' }, surface: { type }, deps: { saveFile } });
+    assert.deepEqual((await request('files.save', { name: 'Song', type: 'audio/wav' })).result, { token: 'a'.repeat(32), name: 'Song.wav' }, type);
+  }
+  assert.equal(asked.length, 3);
+  const notNow = harness(createExtensionBridge, { deps: { saveFile: async () => ({ refused: 'atmos.files.save() needs a click or a key in your frame just before' }) } });
+  assert.equal((await notNow.request('files.save', {})).error.name, 'NotAllowedError', 'no click: Core refuses');
+  for (const tier of ['third-party', 'first-party']) {
+    const boot = harness(createExtensionBridge, { extension: { tier }, surface: { type: 'boot' }, deps: { saveFile } });
+    const refused = await boot.request('files.save', { name: 'Song', type: 'audio/wav' });
+    assert.deepEqual([refused.error.name, refused.error.message], ['NotAllowedError', 'a background frame can’t open a save dialog: save from a panel, widget or settings page'], tier);
+  }
+  assert.equal(asked.length, 3, 'never asked Core');
+
+  const { createFakeAtmos } = await import(pathToFileURL(path.join(__dirname, '..', 'sdk', 'testing', 'fake-atmos.mjs')).href);
+  const panel = createFakeAtmos();
+  panel.fake.click();
+  assert.deepEqual({ ...await panel.files.save({ name: 'x', data: 'x' }) }, { name: 'x' });
+  const background = createFakeAtmos({ surface: { type: 'boot' } });
+  background.fake.click();
+  await assert.rejects(background.files.save({ name: 'x', data: 'x' }), { name: 'NotAllowedError' }, 'the fake Atmos as Atmos');
+  assert.deepEqual(background.fake.saved, []);
+});
+
+// A Blob of any size used to be read, and its bytes copied into the main
+// process, before the token was checked there: now its size goes first.
+test('files.write: the size first, checked with the token by Core; the Blob is read only then', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const sent = [];
+  const writeFile = async (token, data) => {
+    sent.push(typeof data === 'number' ? ['size', token, data] : ['bytes', token, [...data]]);
+    if (token !== 'chosen') return { refused: 'that file was chosen too long ago, or written already: save it again' };
+    return typeof data === 'number' ? (data > 8 ? { refused: 'a file is 1 GB at most' } : { ready: true }) : { name: 'Song.wav' };
+  };
+  const { request } = harness(createExtensionBridge, { extension: { tier: 'third-party' }, deps: { writeFile } });
+  let reads = 0;
+  const blob = content => {
+    const made = new Blob([content]);
+    const read = made.arrayBuffer.bind(made);
+    made.arrayBuffer = () => { reads += 1; return read(); };
+    return made;
+  };
+  assert.deepEqual((await request('files.write', 'chosen', blob('RIFF'))).result, { name: 'Song.wav' });
+  assert.deepEqual(sent, [['size', 'chosen', 4], ['bytes', 'chosen', [82, 73, 70, 70]]]);
+  assert.equal(reads, 1);
+
+  sent.length = 0;
+  const unknown = await request('files.write', 'made-up', blob('x'.repeat(4096)));
+  assert.deepEqual([unknown.error.name, unknown.error.message], ['NotAllowedError', 'that file was chosen too long ago, or written already: save it again']);
+  const big = await request('files.write', 'chosen', blob('too big a file'));
+  assert.deepEqual([big.error.name, big.error.message], ['NotAllowedError', 'a file is 1 GB at most']);
+  assert.deepEqual(sent, [['size', 'made-up', 4096], ['size', 'chosen', 14]], 'only their sizes went');
+  assert.equal(reads, 1, 'neither Blob was read');
+  assert.equal((await request('files.write', 'chosen', 'text')).error.name, 'TypeError', 'the SDK makes a Blob of text');
 });
 
 test('commands: only declared ones are handled, a panel says where its bar is, and the bar opens with clean text', async t => {
@@ -694,4 +878,33 @@ test('nowPlaying (SDK 1.4): set and clear with "invokes": ["service:now-playing"
   assert.deepEqual(calls.at(-1), ['control', 'plugin:x|main', 'seek', 12]);
   service.bridge.dispose();
   assert.equal(watcher, null, 'the service frame went: it stops hearing');
+});
+
+test('just after you ran one of its commands, Atmos copies its text, from any frame, the background one too (Q4, Reckon\'s rev/calc)', async t => {
+  const { createExtensionBridge, commandCopyAllowed, MENU_COPY_MS } = await loadBridge(t);
+  assert.equal(commandCopyAllowed({ commandRunAt: 1000, now: 1000 }), true);
+  assert.equal(commandCopyAllowed({ commandRunAt: 1000, now: 1000 + MENU_COPY_MS - 1 }), true);
+  assert.equal(commandCopyAllowed({ commandRunAt: 1000, now: 1000 + MENU_COPY_MS }), false, 'too long after');
+  assert.equal(commandCopyAllowed({ commandRunAt: null, now: 1000 }), false, 'no command run');
+  assert.equal(commandCopyAllowed({ commandRunAt: 2000, now: 1000 }), false, 'the clock went back');
+
+  let now = 100_000;
+  t.mock.method(Date, 'now', () => now);
+  const copied = [];
+  const deps = { commandClipboardWrite: text => { copied.push(text); return true; }, clipboardWrite: () => { throw new Error('never the page'); }, userActive: () => false };
+  const community = { tier: 'third-party', id: 'reckon', manifest: { displayName: 'Reckon' } };
+  const { bridge, request } = harness(createExtensionBridge, { extension: community, surface: { type: 'boot' }, deps });
+  const copy = async data => (await request('clipboard.write', data)).error;
+
+  assert.equal((await copy({ text: 'a timer' }))?.name, 'NotAllowedError', 'no command run: refused');
+  bridge.requestCommand('suggest', 'calc', { args: '' }).catch(() => {});
+  assert.equal((await copy({ text: 'listing' }))?.name, 'NotAllowedError', 'listing a command\'s rows is no run');
+  bridge.requestCommand('run', 'calc', { args: '2^10' }).catch(() => {});
+  assert.equal(await copy({ text: '1024' }), undefined, 'just after rev/calc: copied');
+  assert.deepEqual(copied, ['1024'], 'by the main process (the background window never has the keyboard)');
+  assert.equal((await copy({ image: new Blob([new Uint8Array([1])], { type: 'image/png' }) }))?.message, 'a command copies text only');
+  now += MENU_COPY_MS;
+  assert.equal((await copy({ text: 'later' }))?.name, 'NotAllowedError', '5 s on: refused');
+  assert.deepEqual(copied, ['1024']);
+  bridge.dispose();
 });

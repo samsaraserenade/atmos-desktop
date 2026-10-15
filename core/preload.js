@@ -4,11 +4,243 @@
  * Exposes the narrow Core and extension bridges via contextBridge.
  */
 console.log('[preload] loading...');
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // ── Context bridge ────────────────────────────────────────────────────────────
 
+// Atmos's own saved state is the main process's (shell-state.cjs). It is read
+// once as the page starts, synchronously: js/boot/theme.js peeks at it
+// before the first paint and persist.js takes the same copy, so the
+// (possibly large) blob crosses only once.
+let _bootShellState = null;
+
+/** A button's place in its window as plain numbers ({ x, y, width, height }), or null. */
+const plainRect = box => (box && typeof box === 'object'
+  ? { x: Number(box.x), y: Number(box.y), width: Number(box.width), height: Number(box.height) }
+  : null);
+
 contextBridge.exposeInMainWorld('atmosCore', {
+  // Every window Hyprland manages (windows.cjs), in the Atmos session on
+  // Hyprland; null elsewhere. For the shell's taskbar and Alt+Tab.
+  windows: {
+    list: () => ipcRenderer.invoke('windows:list'),
+    // The taskbar (shell windows only): a native window's entry clicked.
+    click: address => ipcRenderer.invoke('windows:click', String(address)),
+    // The taskbar: an app's window asked to close (a middle click on its entry).
+    close: address => ipcRenderer.invoke('windows:close', String(address)),
+    onChange: callback => {
+      const listener = (_event, list) => callback(list);
+      ipcRenderer.on('windows:changed', listener);
+      return () => ipcRenderer.removeListener('windows:changed', listener);
+    },
+  },
+  // The user's own wallpaper's source (wallpaper-source.cjs): the file chosen
+  // (its path, read here: the page can't), the next image or video in its
+  // folder, a video played from its place, and whether anyone can see it.
+  wallpaper: {
+    remember: file => {
+      let filePath = null;
+      try { filePath = file ? webUtils.getPathForFile(file) || null : null; } catch { filePath = null; }
+      return ipcRenderer.invoke('wallpaper:remember', filePath);
+    },
+    next: () => ipcRenderer.invoke('wallpaper:next'),
+    // A video chosen: played from its own place (the main process serves it); { url, name, type } or { error }.
+    useVideo: file => {
+      let filePath = null;
+      try { filePath = file ? webUtils.getPathForFile(file) || null : null; } catch { filePath = null; }
+      return ipcRenderer.invoke('wallpaper:video', filePath);
+    },
+    // The video wallpaper remembered (as Atmos starts): { url, name, type }, or null.
+    currentVideo: () => ipcRenderer.invoke('wallpaper:current-video'),
+    // Set as Wallpaper from elsewhere (Files, Atmos Browser): what the main
+    // process read or remembered, to show (as rev/wallpaper next's); and
+    // the answer, null once it shows, else what went wrong.
+    onApply: callback => {
+      const listener = (_event, id, reply) => callback(id, reply);
+      ipcRenderer.on('wallpaper:apply', listener);
+      return () => ipcRenderer.removeListener('wallpaper:apply', listener);
+    },
+    applied: (id, error) => ipcRenderer.invoke('wallpaper:applied', id, error ?? null),
+    // Whether anyone can see the wallpaper ({ visible, why }); and each change (a video waits while nobody can).
+    visibility: () => ipcRenderer.invoke('wallpaper:visibility'),
+    onVisibility: callback => {
+      const listener = (_event, value) => callback(value);
+      ipcRenderer.on('wallpaper:visibility', listener);
+      return () => ipcRenderer.removeListener('wallpaper:visibility', listener);
+    },
+  },
+  // The installed apps (desktop-entries.cjs), Linux only: the command bar lists and starts them.
+  apps: {
+    list: () => ipcRenderer.invoke('apps:list'),
+    launch: id => ipcRenderer.invoke('apps:launch', String(id)),
+  },
+  // Between the desktop window and the shell's windows (shell-windows.cjs):
+  // what each may tell the other, passed on by the main process.
+  // Between Atmos's page windows for extension frames (frame-relay.cjs,
+  // js/core/frame-relay.js): a request to the window holding its target,
+  // and this window's replies to requests for what it holds.
+  frameRelay: {
+    request: (kind, caller, target, payload = null) => ipcRenderer.invoke('frames:relay', { kind: String(kind), caller: String(caller), target: String(target), payload }),
+    onRequest: callback => {
+      const listener = (_event, message) => callback(message);
+      ipcRenderer.on('frames:relay', listener);
+      return () => ipcRenderer.removeListener('frames:relay', listener);
+    },
+    reply: (id, ok, value = null) => ipcRenderer.send('frames:relay-reply', ok
+      ? { id: Number(id), ok: true, result: value }
+      : { id: Number(id), ok: false, error: String(value ?? 'failed').slice(0, 300) }),
+    // The desktop window: the extensions whose boot frames the background window holds (4c).
+    elsewhere: () => ipcRenderer.invoke('frames:elsewhere'),
+    // Telling the other windows (a hub's value, an extension's state or event); and hearing it.
+    push: (topic, payload = null) => ipcRenderer.send('frames:push', { topic: String(topic), payload }),
+    onPush: callback => {
+      const listener = (_event, message) => callback(message?.topic, message?.payload);
+      ipcRenderer.on('frames:push', listener);
+      return () => ipcRenderer.removeListener('frames:push', listener);
+    },
+  },
+  // One of Atmos's own keys pressed in a panel's or the shell's window: the desktop window acts on it (window-keys.js).
+  atmosShortcut: (id, code = null) => ipcRenderer.send('shell:shortcut', String(id), code === null ? null : String(code)),
+  // rev/restack: every Atmos window put right (main.js shell:restack). Resolves what was done, in words.
+  restackWindows: () => ipcRenderer.invoke('shell:restack'),
+  // The sidebar shown, hidden, resized or moved: its width kept clear on its side of the screen ({ shown, side, width }).
+  // Its own child windows (surface-window.js; the sidebar's, Settings'): the
+  // name the main process allows each by this run (the desktop window only).
+  surfaceWindow: {
+    name: kind => { try { return ipcRenderer.sendSync('surface-window:name', String(kind)); } catch { return null; } },
+    // Its window's buttons, and bringing it forward when opened again (Settings'): minimise, maximise, close, focus.
+    control: (kind, action) => ipcRenderer.invoke('surface-window:control', String(kind), String(action)),
+    // Its maximise button's snap layouts (step 8): the pointer resting on it (the button's place in the window), or gone (null).
+    snapLayouts: (kind, button) => ipcRenderer.invoke('surface-window:snap-layouts', String(kind), plainRect(button)),
+    // One of them maximised or snapped (Settings'): its corners square, or round again; `maximised`: filling the work area.
+    onSquare: callback => {
+      const listener = (_event, kind, square, maximised) => callback(String(kind), square === true, maximised === true);
+      ipcRenderer.on('surface-window:square', listener);
+      return () => ipcRenderer.removeListener('surface-window:square', listener);
+    },
+  },
+  shellSidebar: state => ipcRenderer.invoke('shell:sidebar', { shown: state?.shown === true, side: state?.side === 'left' ? 'left' : 'right', width: Number(state?.width) || 0 }),
+  // Panels as windows of their own (step 5): the desktop opens them; a panel's window has its title bar.
+  panelWindow: {
+    list: () => ipcRenderer.invoke('panel-window:list'),
+    // The list again, as a community extension starts or stops while Atmos runs: [panel id].
+    onChanged: callback => {
+      const listener = (_event, ids) => callback(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []);
+      ipcRenderer.on('panel-window:changed', listener);
+      return () => ipcRenderer.removeListener('panel-window:changed', listener);
+    },
+    open: (id, options = {}) => ipcRenderer.invoke('panel-window:open', String(id), { newTab: options?.newTab === true, path: typeof options?.path === 'string' ? options.path : null }),
+    info: () => ipcRenderer.invoke('panel-window:info'),
+    control: action => ipcRenderer.invoke('panel-window:control', String(action)),
+    // Its maximise button's snap layouts (step 8): the pointer resting on it (the button's place in the window), or gone (null).
+    snapLayouts: button => ipcRenderer.invoke('panel-window:snap-layouts', plainRect(button)),
+    // Maximised or snapped (or fullscreen): its corners square, as Hyprland's (true), or round again (false); `maximised`: filling the work area.
+    onSquare: callback => {
+      const listener = (_event, square, maximised) => callback(square === true, maximised === true);
+      ipcRenderer.on('panel-window:square', listener);
+      return () => ipcRenderer.removeListener('panel-window:square', listener);
+    },
+    // Its mode: 'window', 'borderless' (maximised, no title bar) or 'fullscreen' (its title bar hidden in both).
+    onChrome: callback => {
+      const listener = (_event, chrome) => callback(['window', 'borderless', 'fullscreen'].includes(chrome?.mode) ? chrome.mode : 'window');
+      ipcRenderer.on('panel-window:chrome', listener);
+      return () => ipcRenderer.removeListener('panel-window:chrome', listener);
+    },
+    onNewTab: callback => {
+      const listener = () => callback();
+      ipcRenderer.on('panel-window:new-tab', listener);
+      return () => ipcRenderer.removeListener('panel-window:new-tab', listener);
+    },
+  },
+  // Why the shell's windows gave way to the taskbar in this window this login (shell-guard.cjs), or null.
+  shellFellBack: () => ipcRenderer.invoke('shell:fell-back'),
+  // An update waiting for a log-out: the rules Hyprland runs aren't this Atmos's (hyprland-lua-check.cjs). Why, or null.
+  updatePending: () => ipcRenderer.invoke('session:update-pending'),
+  // The command bar's window (js/shell/bar.js): away once a flash has been shown.
+  commandBarWindow: {
+    hide: () => ipcRenderer.invoke('bar:hide'),
+    // It lost the keyboard in its first moments (Hyprland settling): taken back, once.
+    refocus: () => ipcRenderer.invoke('bar:refocus'),
+    // How tall its page draws: the window follows (each shell window is the size of what it draws).
+    size: height => ipcRenderer.invoke('bar:size', Number(height)),
+  },
+  // The snipping tool's overlay (js/shell/snip.js): the frozen frame to draw, then "drawn", then the choice (or none).
+  snipOverlay: {
+    onFrame: callback => {
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('snip:frame', listener);
+      return () => ipcRenderer.removeListener('snip:frame', listener);
+    },
+    drawn: token => ipcRenderer.invoke('snip:drawn', Number(token)),
+    pick: (token, rect) => ipcRenderer.invoke('snip:pick', Number(token), rect && typeof rect === 'object'
+      ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
+  },
+  // A taskbar flyout (js/shell/flyout.js): the taskbar asks for one; its page says its size, or closes it.
+  flyout: {
+    open: request => ipcRenderer.invoke('flyout:open', request),
+    size: (width, height) => ipcRenderer.invoke('flyout:size', { width: Number(width), height: Number(height) }),
+    close: (focus = 'back') => ipcRenderer.invoke('flyout:close', focus === 'none' ? 'none' : 'back'),
+    // It lost the keyboard as it opened (Hyprland settling): given it back, once.
+    refocus: () => ipcRenderer.invoke('flyout:refocus'),
+    // The snap layouts flyout (step 8): the pointer over it or not; a zone chosen for the window it's for.
+    snapPointer: inside => ipcRenderer.invoke('flyout:snap-pointer', inside === true),
+    snap: zone => ipcRenderer.invoke('flyout:snap', String(zone)),
+  },
+  // Text an extension copies just after you ran one of its commands (extension-bridge.js commandCopyAllowed).
+  commandCopy: text => ipcRenderer.invoke('clipboard:command-copy', String(text)),
+  // Clipboard history (Super+V; clipboard-history.cjs): the flyout's (js/shell/flyout.js) choices, Settings → Display's switch.
+  clipboardHistory: {
+    paste: id => ipcRenderer.invoke('clipboard:paste', String(id)),
+    pin: (id, on) => ipcRenderer.invoke('clipboard:pin', String(id), on === true),
+    remove: id => ipcRenderer.invoke('clipboard:remove', String(id)),
+    clear: () => ipcRenderer.invoke('clipboard:clear'),
+    setOn: on => ipcRenderer.invoke('clipboard:set-on', on === true),
+    state: () => ipcRenderer.invoke('clipboard:state'),
+  },
+  // The apps with windows of their own (panel-window-host.cjs; step 6), from
+  // the taskbar: one running in the background shown again, quit, or what
+  // closing its window does ('hide' | 'quit').
+  appWindows: {
+    show: id => ipcRenderer.invoke('app-window:show', String(id)),
+    quit: id => ipcRenderer.invoke('app-window:quit', String(id)),
+    setCloses: (id, value) => ipcRenderer.invoke('app-window:closes', String(id), value === 'hide' ? 'hide' : 'quit'),
+  },
+  // Alt+Tab's window (js/shell/switcher.js): the entry clicked.
+  switcher: {
+    pick: index => ipcRenderer.invoke('switcher:pick', Number(index)),
+    cancel: () => ipcRenderer.invoke('switcher:cancel'),
+    // Alt+` in Atmos's window, with the shell's windows: Alt+Tab's switcher held (back: Shift), and let go (Alt up).
+    hold: back => ipcRenderer.invoke('switcher:hold', back === true),
+    release: () => ipcRenderer.invoke('switcher:release'),
+    size: (width, height) => ipcRenderer.invoke('switcher:size', { width: Number(width), height: Number(height) }),
+  },
+  shellLink: {
+    send: (topic, payload = null) => ipcRenderer.send('shell:send', String(topic), payload),
+    onMessage: callback => {
+      const listener = (_event, topic, payload) => callback(topic, payload);
+      ipcRenderer.on('shell:message', listener);
+      return () => ipcRenderer.removeListener('shell:message', listener);
+    },
+    // A shell window as it starts: what the desktop last said.
+    state: () => ipcRenderer.invoke('shell:state'),
+  },
+  // The shell's taskbar window: the pointer at its edge (auto-hide), a popover's height.
+  taskbar: {
+    place: patch => ipcRenderer.invoke('taskbar:place', patch && typeof patch === 'object' ? { ...patch } : {}),
+  },
+  shellState: {
+    /** The saved blob for the first paint: { raw, revision }; kept for load(). */
+    peek: () => (_bootShellState ??= ipcRenderer.sendSync('shell-state:load')),
+    /** The saved blob as persist.js loads it: { raw, revision }. */
+    load: () => {
+      const state = _bootShellState ?? ipcRenderer.sendSync('shell-state:load');
+      _bootShellState = null;
+      return state;
+    },
+    save: raw => ipcRenderer.send('shell-state:save', String(raw)),
+    /** As the page unloads: on disk before it goes. */
+    saveSync: raw => ipcRenderer.sendSync('shell-state:save-sync', String(raw)) === true,
+  },
   getAppVersion:    ()                   => ipcRenderer.invoke('app:version'),
   listPlugins:      ()                   => ipcRenderer.invoke('plugins:list'),
   listServices:     ()                   => ipcRenderer.invoke('services:list'),
@@ -33,6 +265,209 @@ contextBridge.exposeInMainWorld('atmosCore', {
   },
   capturePanelPreview: rect               => ipcRenderer.invoke('task-view:capture-preview', rect),
   reloadAtmos:         ()                 => ipcRenderer.send('atmos:reload'),
+  // The power commands, in the Atmos session on Linux only (power.cjs).
+  powerAvailable:      ()                 => ipcRenderer.invoke('power:available'),
+  power:               action             => ipcRenderer.invoke('power:run', String(action)),
+  // The fonts installed (system-fonts.cjs), on Linux only: Appearance's font picker.
+  systemFonts: process.platform === 'linux' ? () => ipcRenderer.invoke('fonts:system') : null,
+  // The taskbar's tray (session-tray.cjs), in the Atmos session on Linux.
+  tray: {
+    network:     ()      => ipcRenderer.invoke('tray:network'),
+    volume:      ()      => ipcRenderer.invoke('tray:volume'),
+    setVolume:   percent => ipcRenderer.invoke('tray:set-volume', Number(percent)),
+    toggleMute:  ()      => ipcRenderer.invoke('tray:toggle-mute'),
+    // The outputs (speakers, headphones…), and one chosen: { outputs, volume } after, or null.
+    outputs:     ()      => ipcRenderer.invoke('tray:outputs'),
+    setOutput:   (sink, port = null) => ipcRenderer.invoke('tray:set-output', { sink: String(sink), port: port == null ? null : String(port) }),
+    onNetwork:   callback => {
+      const listener = (_event, network) => callback(network);
+      ipcRenderer.on('tray:network-changed', listener);
+      return () => ipcRenderer.removeListener('tray:network-changed', listener);
+    },
+  },
+  // Settings → Display → Scale (display-scale.cjs), in the Atmos session on Hyprland.
+  display: {
+    get: ()      => ipcRenderer.invoke('display:get'),
+    set: percent => ipcRenderer.invoke('display:set', Number(percent)),
+    // The taskbar hiding itself (display.conf; Hyprland's kept space).
+    autohide:    ()  => ipcRenderer.invoke('display:autohide'),
+    setAutohide: on  => ipcRenderer.invoke('display:set-autohide', on === true),
+    taskbar:     ()  => ipcRenderer.invoke('display:taskbar'),
+    setCentre:   on  => ipcRenderer.invoke('display:set-centre', on === true),
+    // The taskbar (and later the command bar and Alt+Tab) as windows of their own; from the next start.
+    setShellWindows: on => ipcRenderer.invoke('display:set-shell-windows', on === true),
+  },
+  // Settings → Appearance → Cursor (cursor-theme.cjs), in the Atmos session on Hyprland: the themes, and one chosen.
+  cursor: {
+    get: ()     => ipcRenderer.invoke('cursor:get'),
+    set: choice => ipcRenderer.invoke('cursor:set', { theme: choice?.theme === undefined ? undefined : String(choice.theme), size: choice?.size === undefined ? undefined : Number(choice.size) }),
+  },
+  // Settings → Hotkeys → Keyboard (keyboard-layout.cjs), in the Atmos session on Hyprland: the layouts, and one chosen.
+  keyboard: {
+    get: ()     => ipcRenderer.invoke('keyboard:get'),
+    set: choice => ipcRenderer.invoke('keyboard:set', { layout: String(choice?.layout ?? ''), variant: String(choice?.variant ?? '') }),
+  },
+  // The snipping tool (snip.cjs), in the Atmos session on Linux: rev/screenshot, and what was taken.
+  snip: {
+    run:     mode     => ipcRenderer.invoke('snip:run', String(mode || 'region')),
+    image:   id       => ipcRenderer.invoke('snip:image', Number(id)),
+    onDone:  callback => {
+      const listener = (_event, shot) => callback(shot);
+      ipcRenderer.on('snip:done', listener);
+      return () => ipcRenderer.removeListener('snip:done', listener);
+    },
+    onError: callback => {
+      const listener = (_event, message) => callback(String(message));
+      ipcRenderer.on('snip:error', listener);
+      return () => ipcRenderer.removeListener('snip:error', listener);
+    },
+  },
+  // Atmos Files (core/js/files; its file service: files-host.cjs), on Linux
+  // only; the main process answers only Files' own window. Each call
+  // resolves its value or rejects with an Error carrying the main
+  // process's code (EACCES, EEXIST…).
+  files: process.platform === 'linux' ? (() => {
+    const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args).then(reply => {
+      if (reply?.ok) return reply.value;
+      throw Object.assign(new Error(String(reply?.code || 'EFAIL')), { code: String(reply?.code || 'EFAIL') });
+    });
+    const on = (channel, map) => callback => {
+      const listener = (_event, ...args) => callback(...map(...args));
+      ipcRenderer.on(channel, listener);
+      return () => ipcRenderer.removeListener(channel, listener);
+    };
+    return {
+      places: () => call('files:places'),
+      list: (request, where) => call('files:list', Number(request), where),
+      cancelList: request => call('files:list-cancel', Number(request)),
+      infos: (dir, names) => call('files:infos', dir, names),
+      open: where => call('files:open', where),
+      media: where => call('files:media', where),
+      mediaKeep: tokens => call('files:media-keep', Array.isArray(tokens) ? tokens.map(String) : []),
+      mediaRelease: () => call('files:media-release'),
+      fullscreen: on => call('files:fullscreen', on === true),
+      thumbs: (tab, where, names) => call('files:thumbs', String(tab), where, Array.isArray(names) ? names : []),
+      releaseThumbs: tab => call('files:thumbs-release', String(tab)),
+      folderInfo: where => call('files:folder-info', where),
+      audioInfo: where => call('files:audio-info', where),
+      appsFor: where => call('files:apps-for', where),
+      openWith: (where, id) => call('files:open-with', where, String(id)),
+      wallpaper: where => call('files:wallpaper', where),
+      // Audio to the Atmos app that opens it ("opens"): the opened file first, then the folder's others.
+      playAudio: paths => call('files:play-audio', Array.isArray(paths) ? paths : []),
+      switchOn: ref => call('files:switch-on', String(ref)),
+      mkdir: (parent, name) => call('files:mkdir', parent, String(name)),
+      rename: (where, name) => call('files:rename', where, String(name)),
+      trash: paths => call('files:trash', paths),
+      trashList: () => call('files:trash-list'),
+      restore: items => call('files:restore', items),
+      plan: (sources, destination, mode) => call('files:plan', sources, destination, mode === 'move' ? 'move' : 'copy'),
+      paste: (plan, answers) => call('files:paste', String(plan), answers),
+      // Drag and drop: { items: [{ path, id }] } or { uris: [...] }, into a folder (or null: the Trash).
+      dropSources: (what, destination) => call('files:drop-sources', what, destination ?? null),
+      dropPlan: (id, mode) => call('files:drop-plan', String(id), mode === 'move' ? 'move' : 'copy'),
+      dropTrash: id => call('files:drop-trash', String(id)),
+      device: where => call('files:device', where),
+      // Search by name under a folder: { id }; batches and its end come as events.
+      searchStart: (tab, ask) => call('files:search-start', String(tab), ask),
+      searchCancel: id => call('files:search-cancel', String(id)),
+      cancel: () => call('files:cancel'),
+      undo: () => call('files:undo'),
+      canUndo: () => call('files:can-undo'),
+      watch: (tab, where) => call('files:watch', String(tab), where),
+      unwatch: tab => call('files:unwatch', String(tab)),
+      bookmark: (where, label = '') => call('files:bookmark', where, String(label)),
+      unbookmark: where => call('files:unbookmark', where),
+      renameBookmark: (where, label) => call('files:rename-bookmark', where, String(label)),
+      prefs: () => call('files:prefs'),
+      setPrefs: change => call('files:set-prefs', change),
+      copyText: text => call('files:copy-text', String(text)),
+      takePending: () => call('files:take-pending'),
+      // Files' picker window (the file chooser): what it's asked (with its nonce), and what was chosen for that request
+      // (its nonce; { paths, folder, name, filter }, or null: cancelled).
+      pickRequest: () => call('files:pick-request'),
+      pickAnswer: (nonce, chosen) => call('files:pick-answer', String(nonce ?? ''), chosen === null ? null : {
+        paths: Array.isArray(chosen?.paths) ? chosen.paths.slice(0, 4096) : [],
+        folder: chosen?.folder ?? null, name: typeof chosen?.name === 'string' ? chosen.name : null,
+        filter: Number.isInteger(chosen?.filter) ? chosen.filter : null,
+      }),
+      // Settings' switch (the desktop window).
+      enabled: () => ipcRenderer.invoke('files:enabled'),
+      setEnabled: on => ipcRenderer.invoke('files:set-enabled', on === true),
+      // "Open folders from other apps" (files-handler.cjs): { on, available, isDefault, previous, error? }.
+      handler: () => ipcRenderer.invoke('files:handler'),
+      setHandler: on => ipcRenderer.invoke('files:set-handler', on === true),
+      // The file chooser: Atmos Files for every app's Open and Save dialogs (files-chooser.cjs).
+      chooser: () => ipcRenderer.invoke('files:chooser'),
+      setChooser: on => ipcRenderer.invoke('files:set-chooser', on === true),
+      // "Index my files" (files-index.cjs): Settings' switch and options; the window's status and its progress.
+      index: () => ipcRenderer.invoke('files:index'),
+      setIndex: change => ipcRenderer.invoke('files:set-index', {
+        ...(typeof change?.on === 'boolean' ? { on: change.on } : {}),
+        ...(typeof change?.includeRepos === 'boolean' ? { includeRepos: change.includeRepos } : {}),
+        ...(typeof change?.fts === 'boolean' ? { fts: change.fts } : {}),
+      }),
+      indexStatus: () => call('files:index-status'),
+      indexRings: () => call('files:index-rings'),
+      indexPlanet: facet => call('files:index-planet', facet && typeof facet === 'object' ? { key: String(facet.key), value: String(facet.value) } : null),
+      indexFiles: ask => call('files:index-files', ask && typeof ask === 'object' ? {
+        filters: Array.isArray(ask.filters) ? ask.filters.slice(0, 8).map(facet => ({ key: String(facet?.key), value: String(facet?.value) })) : [],
+        offset: Number(ask.offset) || 0, limit: Number(ask.limit) || 100, sort: String(ask.sort || 'recent'),
+      } : null),
+      indexOpen: id => call('files:index-open', Number(id)),
+      // Fast search (Files' search box, the command bar's rev/find): { items, dropped, matched, capped, problems, ms } or { stale }.
+      indexSearch: (query, options) => call('files:index-search', String(query), { limit: Number(options?.limit) || 200 }),
+      onIndexProgress: on('files:index-progress', status => [status && typeof status === 'object' ? status : {}]),
+      onChunk: on('files:chunk', (request, entries) => [Number(request), Array.isArray(entries) ? entries : []]),
+      // A listing's end, after its last chunk (files:list's reply may come before them).
+      onListed: on('files:listed', request => [Number(request)]),
+      onChanged: on('files:changed', (tab, change) => [String(tab), change || {}]),
+      onProgress: on('files:progress', (plan, progress) => [String(plan), progress || {}]),
+      onPending: on('files:pending', () => []),
+      onSearchBatch: on('files:search-batch', (tab, id, items, progress) => [String(tab), String(id), Array.isArray(items) ? items : [], progress || {}]),
+      onSearchDone: on('files:search-done', (tab, id, summary) => [String(tab), String(id), summary || {}]),
+      onThumb: on('files:thumb', (tab, where, name, url) => [String(tab), where, name, typeof url === 'string' ? url : null]),
+    };
+  })() : null,
+  // The terminal panel (terminal-panel.js; its shells: terminal-host.cjs), on Linux only.
+  terminal: process.platform === 'linux' ? {
+    open:   size                => ipcRenderer.invoke('terminal:open', { cols: Number(size?.cols) || 80, rows: Number(size?.rows) || 24 }),
+    write:  (id, data)          => ipcRenderer.send('terminal:write', Number(id), String(data)),
+    resize: (id, cols, rows)    => ipcRenderer.send('terminal:resize', Number(id), Number(cols), Number(rows)),
+    close:  id                  => ipcRenderer.send('terminal:close', Number(id)),
+    focus:  focused             => ipcRenderer.send('terminal:focus', focused === true),
+    copy:   text                => ipcRenderer.send('terminal:copy', String(text)),
+    paste:  ()                  => ipcRenderer.invoke('terminal:paste'),
+    onData: callback => {
+      const listener = (_event, id, data) => callback(id, data);
+      ipcRenderer.on('terminal:data', listener);
+      return () => ipcRenderer.removeListener('terminal:data', listener);
+    },
+    onExit: callback => {
+      const listener = (_event, id, code) => callback(id, code);
+      ipcRenderer.on('terminal:exit', listener);
+      return () => ipcRenderer.removeListener('terminal:exit', listener);
+    },
+  } : null,
+  // Super tapped alone, in the Atmos session on Linux (session-control.cjs): the command bar.
+  onLauncher: callback => {
+    const listener = () => callback();
+    ipcRenderer.on('atmos:launcher', listener);
+    return () => ipcRenderer.removeListener('atmos:launcher', listener);
+  },
+  // A media key from the compositor ('play-pause' | 'next' | 'previous'), in the Atmos session on Linux (session-control.cjs).
+  onMediaKey: callback => {
+    const listener = (_event, key) => { if (['play-pause', 'next', 'previous'].includes(key)) callback(key); };
+    ipcRenderer.on('media:key', listener);
+    return () => ipcRenderer.removeListener('media:key', listener);
+  },
+  // The system volume as it changes ({ percent, muted, first }), in the Atmos session on Linux
+  // (volume-watch.cjs); `first`: the first reading, not a change (PipeWire up after the tray looked).
+  onVolumeChange: callback => {
+    const listener = (_event, value) => callback({ percent: Number(value?.percent) || 0, muted: value?.muted === true, first: value?.first === true });
+    ipcRenderer.on('volume:changed', listener);
+    return () => ipcRenderer.removeListener('volume:changed', listener);
+  },
   setColorScheme:      (scheme, workspace) => ipcRenderer.send('appearance:color-scheme', scheme === 'light' ? 'light' : 'dark', String(workspace ?? '')),
   minimize:         ()                   => ipcRenderer.send('win-minimize'),
   maximize:         ()                   => ipcRenderer.send('win-maximize'),
@@ -48,6 +483,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
   frameClosed: frame => ipcRenderer.send('extensions:frame-closed', String(frame)),
   showExtensionNotification: (kind, id, options) => ipcRenderer.invoke('extensions:notify', kind, id, options),
   openExtensionLink: (kind, id, url, info) => ipcRenderer.invoke('extensions:open-link', kind, id, url, info),
+  // atmos.files.save (SDK 1.10): Atmos's save dialog for a frame, then its bytes for the file chosen.
+  saveExtensionFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:save-file', kind, id, options, info),
+  writeExtensionFile: (kind, id, token, bytes) => ipcRenderer.invoke('extensions:write-file', kind, id, token, bytes),
   // { x, y, ago }: the Atmos window's last mouse-button press (Now Playing).
   lastClick: () => ipcRenderer.invoke('atmos:last-click'),
   // A framed extension's atmos.fetch(), made by the main process on its
@@ -115,6 +553,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
     cancel:        (kind, id)              => ipcRenderer.invoke('extensions:cancel', kind, id),
     addSource:     location                => ipcRenderer.invoke('extensions:add-source', location),
     removeSource:  location                => ipcRenderer.invoke('extensions:remove-source', location),
+    // Atmos asks which file or folder (the page never names a path).
+    addFromFile:   ()                      => ipcRenderer.invoke('extensions:add-file'),
+    developFolder: ()                      => ipcRenderer.invoke('extensions:develop-folder'),
     takeDataCleanup: ()                    => ipcRenderer.invoke('extensions:take-data-cleanup'),
     frameFailed:   (kind, id, reason)      => ipcRenderer.invoke('extensions:frame-failed', kind, id, reason),
     setup:         ()                      => ipcRenderer.invoke('extensions:setup'),

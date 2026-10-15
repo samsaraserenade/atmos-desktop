@@ -93,9 +93,9 @@
           "items": { "type": "string", "pattern": "^(\\*|(\\*\\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\\.[a-z0-9-]*[a-z][a-z0-9-]*)$" }
         },
         "browser": {
-          "description": "Browser permissions (\"wasm\" lets its frames compile WebAssembly).",
+          "description": "Browser permissions (\"wasm\" lets its frames compile WebAssembly; \"midi\" is atmos.midi: what MIDI devices play, input only; \"webrtc\" keeps RTCPeerConnection in its frames, which reaches any host, so without it Atmos takes WebRTC out of them).",
           "type": "array",
-          "items": { "enum": ["geolocation", "clipboard-read", "notifications", "media", "display-capture", "wasm"] }
+          "items": { "enum": ["geolocation", "clipboard-read", "notifications", "media", "display-capture", "wasm", "midi", "webrtc"] }
         },
         "invokes": {
           "description": "Other extensions it talks to: \"plugin:<id>\" or \"service:<id>\". The system services: \"service:audio\", \"service:wallpaper\", \"service:location\".",

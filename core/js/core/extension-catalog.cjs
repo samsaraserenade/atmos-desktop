@@ -53,6 +53,7 @@ const path = require('path');
 const { orderExtensions } = require('./extension-host.cjs');
 const { checkSignature } = require('./extension-signing.cjs');
 const { compareVersions, isValidVersion } = require('./extension-version.cjs');
+const { withoutInvisibles } = require('./extension-frames.cjs');
 
 const TIERS = Object.freeze(['system', 'first-party', 'third-party']);
 const KINDS = Object.freeze({ plugins: 'plugin', services: 'service' });
@@ -240,7 +241,91 @@ function createExtensionCatalog({
     return replacement;
   }
 
-  return { list, find, useFallback, refresh: () => cache.clear() };
+  /**
+   * A developer folder handed over while Atmos runs (a second start with
+   * --dev-extension, or Settings' Develop from a folder): added to the list
+   * as one given at the start would be. Returns { entry }, or { problem }
+   * when it can't be: not a folder named by an id, an extension.json that
+   * can't be read, or an id already here in either kind (installed, Atmos's,
+   * or another folder: a developer folder only loads on its own, as at the
+   * start; and an installed copy's data, at its id's origin, stays its own).
+   * With `add: false`, only checked: { entry } is what it would add.
+   */
+  function addDeveloperFolder(kind, folder, { add = true } = {}) {
+    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    const resolved = path.resolve(String(folder || ''));
+    const id = path.basename(resolved);
+    let isFolder = false;
+    try { isFolder = fs.statSync(resolved).isDirectory(); } catch { isFolder = false; }
+    if (!VALID_ID.test(id) || !isFolder) return { problem: 'it must be a folder whose name is its id (lowercase letters, numbers and hyphens)' };
+    const taken = [...list('plugins'), ...list('services')].find(entry => entry.id === id);
+    if (taken?.source === 'developer' && path.resolve(taken.path) === resolved) {
+      return { problem: `it is loaded already${taken.kind === KINDS[kind] ? '' : ` (as a ${taken.kind})`}`, entry: taken };
+    }
+    if (taken) {
+      const whose = taken.source === 'developer' ? 'another developer folder'
+        : taken.source === 'installed' || taken.source === 'previous' ? 'an installed extension'
+          : 'an extension that comes with Atmos';
+      return { problem: `${whose} has the id '${id}'${taken.source === 'installed' ? '; remove it (Settings → Extensions) to develop it from a folder' : ''}` };
+    }
+    const entry = candidateFor(kind, id, 'developer', resolved);
+    if (!entry.manifest || entry.manifest.invalid) return { problem: `its extension.json can't be read (${entry.manifest?.error || 'missing'})` };
+    if (add) list(kind).push(entry);
+    return { entry };
+  }
+
+  return { list, find, useFallback, addDeveloperFolder, refresh: () => cache.clear() };
 }
 
-module.exports = { createExtensionCatalog, TIERS };
+// ── Developer folders handed over (main.js _offerDeveloperFolders) ─────────
+
+const LINE_ESCAPES = Object.freeze({ '\n': '\\n', '\r': '\\r', '\t': '\\t' });
+
+/**
+ * Someone else's text (a folder's path, the name its extension.json gives)
+ * as one line in a dialog: what would start a new line, turn text around
+ * or can't be seen (controls, line separators, format characters but the
+ * joiners a script needs, and the characters names are cleaned of:
+ * extension-frames.cjs withoutInvisibles) shown as an escape ("\n",
+ * "\u{202E}"), so a name can't put words of its own under it, nor a path
+ * pass for another.
+ */
+function oneLine(text) {
+  return [...String(text ?? '')].map(character => {
+    if (LINE_ESCAPES[character]) return LINE_ESCAPES[character];
+    const unseen = /[\p{Cc}\p{Zl}\p{Zp}]/u.test(character) || (/\p{Cf}/u.test(character) && !/[\u200c\u200d]/.test(character))
+      || withoutInvisibles(character) === '';
+    return unseen ? `\\u{${character.codePointAt(0).toString(16).toUpperCase()}}` : character;
+  }).join('');
+}
+
+/** "Can't load <path>: <why>." for each folder refused, one a line. */
+function refusedFolders(refused) {
+  return refused.map(item => `Can't load ${oneLine(item.path)}: ${oneLine(item.problem)}.`).join('\n');
+}
+
+/**
+ * The question asked before developer folders handed to a running Atmos
+ * load: { message, detail }. `ready`: [{ kind, folder, entry, asks,
+ * problem }], each said with its name, kind and id, its path on one line,
+ * and what its extension.json asks for, as the approval screen says it
+ * (`asks`: the trust check's permissionSummary), or why it won't load
+ * (`problem`). Then those `refused`, and why to say no.
+ */
+function developerFolderQuestion(ready, refused = []) {
+  const nameOf = entry => oneLine(String(entry.manifest?.displayName || entry.id).slice(0, 80));
+  return {
+    message: ready.length === 1 ? `Load ${nameOf(ready[0].entry)} from a folder?` : `Load ${ready.length} extensions from folders?`,
+    detail: [
+      ...ready.map(({ kind, folder, entry, asks = [], problem = null }) => [
+        `${nameOf(entry)} (${kind === 'services' ? 'service' : 'plugin'} '${entry.id}')`,
+        oneLine(folder),
+        problem ? `It won't load: ${oneLine(problem)}.` : ['It asks to:', ...asks.map(line => `\u2022 ${oneLine(line)}`)].join('\n'),
+      ].join('\n')),
+      refusedFolders(refused),
+      'A developer folder runs without your approval and reloads as its files change, until Atmos restarts. Something just started Atmos asking for this: load it only if that was you.',
+    ].filter(Boolean).join('\n\n'),
+  };
+}
+
+module.exports = { createExtensionCatalog, TIERS, oneLine, refusedFolders, developerFolderQuestion };

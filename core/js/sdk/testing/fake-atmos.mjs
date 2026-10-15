@@ -27,6 +27,8 @@
  */
 
 import { normalizeSession, readArtwork, sessionKey } from '../now-playing-checks.mjs';
+import { mayOpenFiles } from '../extension-tiers.mjs';
+import { channelMessage } from '../midi-filter.mjs';
 
 const clone = value => (value === undefined ? undefined : structuredClone(value));
 
@@ -54,7 +56,7 @@ function toResponse(answer) {
  * @param {object} [options]
  * @param {{ id?: string, kind?: string, tier?: string, version?: string }} [options.extension]
  * @param {{ type?: string, id?: string, presentation?: string|null }} [options.surface]
- * @param {object} [options.permissions]    as in extension.json: network, invokes, browser (and web, first-party)
+ * @param {object} [options.permissions]    as in extension.json: network, invokes, browser (and web, opens: first-party)
  * @param {object} [options.state]          the saved state to start from
  * @param {object|Function} [options.fetch] URL → answer, or (request) => answer
  * @param {object|null} [options.location]  { lat, lon, label, mode } or null
@@ -62,6 +64,7 @@ function toResponse(answer) {
  *                                          `opacity` given is taken and ignored, as Atmos does since SDK 1.7
  * @param {object} [options.appearance]
  * @param {Array<{ name: string }>} [options.commands]  as in extension.json "contributes.commands" (SDK 1.3)
+ * @param {Array<object>} [options.shortcuts]  what atmos.shortcuts.list() gives (SDK 1.8): [{ group, title, rows }]; none by default
  */
 export function createFakeAtmos(options = {}) {
   const extension = Object.freeze({ id: 'example', kind: 'plugin', tier: 'third-party', version: '0.0.0', ...options.extension });
@@ -204,6 +207,7 @@ export function createFakeAtmos(options = {}) {
       edit: guard('edit', tabId => { page(tabId); }),
       download: guard('download', tabId => { page(tabId); }),
       copyImage: guard('copyImage', tabId => { page(tabId); }),
+      wallpaper: guard('wallpaper', tabId => { page(tabId); return true; }),
       focus: guard('focus', tabId => { page(tabId); }),
       media: guard('media', (tabId, action, value) => {
         page(tabId);
@@ -249,7 +253,43 @@ export function createFakeAtmos(options = {}) {
     };
   }
 
+  let openHandler = null; // atmos.files.onOpen's (SDK 1.9)
+  let lastClick = 0;        // fake.click(): atmos.files.save needs one just before (SDK 1.10)
+  let usedAt = 0;           // fake.click(), or a choice from contextMenu.open: the clipboard is written only within 5 s (SDK 1.11)
+  let commandRunAt = 0;     // fake.runCommand(): its text is copied within 5 s too, from any frame (SDK 1.11)
+  let midiListening = false; // atmos.midi.onMessage called (SDK 1.10)
+  let midiInputs = [];
+  let saveAnswer;           // what the save dialog gives back (undefined: the name suggested)
+  const mayWriteClipboard = ({ image = false } = {}) => {
+    // Just after you ran one of its commands: text, from any frame.
+    if (Date.now() - commandRunAt < 5000) {
+      if (image) throw Object.assign(new Error('a command copies text only'), { name: 'NotAllowedError' });
+      return;
+    }
+    if (atmos.surface.type === 'boot') {
+      throw Object.assign(new Error('a background frame can’t write the clipboard: copy from a panel, widget or settings page'), { name: 'NotAllowedError' });
+    }
+    if (!(Date.now() - usedAt < 5000)) {
+      throw Object.assign(new Error(`the clipboard is written only after you click or type in ${extension.id}`), { name: 'NotAllowedError' });
+    }
+  };
+  const opensType = type => {
+    const kind = String(type).split('/')[0];
+    return mayOpenFiles(extension.tier) && (permissions.opens || []).some(pattern => pattern === type || pattern === `${kind}/*`);
+  };
   const fake = {
+    /**
+     * Atmos Files opening files for this extension (SDK 1.9): what its
+     * atmos.files.onOpen handler answers (true unless it resolved false).
+     * Refused as Atmos refuses it: a type it doesn't declare in
+     * "permissions.opens", or a community extension.
+     */
+    async openFiles(files) {
+      const list = clone(files).map(file => ({ path: String(file.path), name: String(file.name ?? String(file.path).split('/').pop()), type: String(file.type) }));
+      if (!list.length || !list.every(file => opensType(file.type))) throw new AtmosPermissionError(`${self} doesn't declare the files it opens ("opens" in its extension.json permissions; official extensions only)`);
+      if (!openHandler) throw new Error(`${self} isn't taking files now`);
+      return (await openHandler(Object.freeze({ files: Object.freeze(list.map(Object.freeze)) }))) !== false;
+    },
     /** The saved state now. */
     get state() { return clone(saved); },
     /** Web pages (first-party): { pages, surface, shown, calls, options, adsAllowed }. */
@@ -287,6 +327,28 @@ export function createFakeAtmos(options = {}) {
     notifications: [],
     /** What the clipboard was given. */
     clipboard: [],
+    /**
+     * A MIDI keyboard playing (atmos.midi, SDK 1.10): `data` [status, data1,
+     * data2?] reaches atmos.midi.onMessage, through the same filter as Atmos's
+     * (channel messages only). Returns whether it passed.
+     */
+    playMidi(data, input = 'Fake keyboard') {
+      const passed = channelMessage(data);
+      if (passed && midiListening) deliver('midi', { data: passed, input: String(input), at: Date.now() });
+      return !!passed;
+    },
+    /** The MIDI devices atmos.midi.inputs() lists (and onInputsChange hears when set). */
+    get midiInputs() { return clone(midiInputs); },
+    set midiInputs(list) { midiInputs = clone(list); if (midiListening) deliver('midiInputs', clone(midiInputs)); },
+    /** Files saved through atmos.files.save (SDK 1.10): [{ name, type, data: Blob }]. */
+    saved: [],
+    /**
+     * A click or key in the frame, as the user's (atmos.files.save opens its
+     * dialog, and the clipboard is written, only just after one). `answer`:
+     * the name the save dialog gives back, or null for Cancel (default: the
+     * name suggested).
+     */
+    click({ answer } = {}) { lastClick = usedAt = Date.now(); saveAnswer = answer; },
     /** Times atmos.panel.show() was called. */
     panelShown: 0,
     /** rev/ commands (SDK 1.3): the element atmos.commands.bar() was given (null after stop()). */
@@ -301,6 +363,7 @@ export function createFakeAtmos(options = {}) {
     async runCommand(name, input = {}) {
       const handler = commandHandlers.get(name);
       if (!handler) throw new Error(`rev/${name} isn't handled (atmos.commands.handle())`);
+      commandRunAt = Date.now();
       return clone(await handler.run({ args: '', value: null, options: {}, ...clone(input) }));
     },
     /** What a handled command lists for input { args, options }, as the bar would ask. */
@@ -409,11 +472,11 @@ export function createFakeAtmos(options = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.7.0',
+    SDK_VERSION: '1.11.0',
     ready: Promise.resolve({ extension }),
     extension,
     surface: {
-      type: 'panel', id: extension.id, presentation: 'full', glass: false, drawer: null, ...options.surface,
+      type: 'panel', id: extension.id, presentation: 'full', glass: false, drawer: null, titlebar: true, ...options.surface,
       setMenu: async items => { fake.headerMenu = items; },
       setGlass: async regions => { fake.glass = regions; },
       trackGlass: () => () => {},
@@ -443,14 +506,16 @@ export function createFakeAtmos(options = {}) {
         const choice = menuChoices.length ? menuChoices.shift() : null;
         const id = choice && typeof choice === 'object' ? choice.id : choice;
         const item = (items || []).find(candidate => candidate.id === id);
+        if (choice != null) usedAt = Date.now();
         if (item?.run) choice && typeof choice === 'object' ? item.run(choice.value) : item.run();
         return choice;
       },
       close: async () => {},
     },
+    // SDK 1.11: only within 5 s of a click (fake.click()) or a choice from a menu (fake.chooseFromMenu()), as Atmos, and never from a background frame.
     clipboard: {
-      writeText: async text => { fake.clipboard.push({ text: String(text) }); },
-      writeImage: async (png, text) => { fake.clipboard.push({ image: png, text }); },
+      writeText: async text => { mayWriteClipboard(); fake.clipboard.push({ text: String(text) }); },
+      writeImage: async (png, text) => { mayWriteClipboard({ image: Date.now() - usedAt >= 5000 }); fake.clipboard.push({ image: png, text }); },
     },
     panel: { show: async () => { fake.panelShown += 1; } },
     commands: {
@@ -566,6 +631,55 @@ export function createFakeAtmos(options = {}) {
         onChange: fn => follow('audio', 'service:audio', 'play audio through', 'audio', fn),
       };
     })(),
+    files: {
+      onOpen(handler) {
+        if (typeof handler !== 'function') throw new TypeError('atmos.files.onOpen(handler): handler must be a function');
+        // Atmos refuses a frame that doesn't declare "opens" (or a community one): the SDK logs it and takes nothing.
+        if (!(permissions.opens || []).length || !mayOpenFiles(extension.tier)) {
+          console.error('[atmos-sdk] cannot take opened files:', `${self} doesn't declare the files it opens ("opens" in its extension.json permissions; official extensions only)`);
+          return () => {};
+        }
+        openHandler = handler;
+        return () => { if (openHandler === handler) openHandler = null; };
+      },
+      // SDK 1.10: only just after a click (fake.click()), as Atmos, and never from a background frame; the answer is fake.click's.
+      async save(options = {}) {
+        if (atmos.surface.type === 'boot') {
+          throw Object.assign(new Error('a background frame can’t open a save dialog: save from a panel, widget or settings page'), { name: 'NotAllowedError' });
+        }
+        const { name, type, data } = options && typeof options === 'object' ? options : {};
+        if (name != null && typeof name !== 'string') throw new TypeError('files.save({ name }): name must be text');
+        if (type != null && typeof type !== 'string') throw new TypeError('files.save({ type }): type must be a MIME type');
+        const toBlob = content => {
+          if (content instanceof Blob) return content;
+          if (typeof content === 'string') return new Blob([content], { type: type || 'text/plain' });
+          if (content instanceof ArrayBuffer || ArrayBuffer.isView(content)) return new Blob([content], { type: type || 'application/octet-stream' });
+          throw new TypeError('write(data): data must be a Blob, an ArrayBuffer, a typed array or text');
+        };
+        const blob = data === undefined ? null : toBlob(data);
+        if (!(Date.now() - lastClick < 5000)) {
+          throw Object.assign(new Error('atmos.files.save() needs a click or a key in your frame just before'), { name: 'NotAllowedError' });
+        }
+        lastClick = 0;
+        const chosen = saveAnswer === undefined ? (String(name ?? '').trim() || 'Untitled') : saveAnswer;
+        if (chosen == null) return null;
+        let written = false;
+        const write = async content => {
+          if (written) throw new Error('This file was written already: save another');
+          written = true;
+          fake.saved.push({ name: chosen, type: type || null, data: toBlob(content) });
+          return Object.freeze({ name: chosen });
+        };
+        if (blob) { await write(blob); return Object.freeze({ name: chosen }); }
+        return Object.freeze({ name: chosen, write });
+      },
+    },
+    shortcuts: {
+      list(group) {
+        if (group !== undefined && typeof group !== 'string') throw new TypeError('atmos.shortcuts.list(group?)');
+        return clone((options.shortcuts || []).filter(section => group === undefined || section.group === group));
+      },
+    },
     nowPlaying: {
       async set(session, key = 'main') {
         const refused = needs('service:now-playing', 'show what it plays in');
@@ -647,6 +761,26 @@ export function createFakeAtmos(options = {}) {
         const handle = setInterval(fn, delay, ...args);
         timers.add(handle);
         return handle;
+      },
+    },
+    midi: {
+      onMessage(fn) {
+        if (typeof fn !== 'function') throw new TypeError('atmos.midi.onMessage(fn): fn must be a function');
+        if (!(permissions.browser || []).includes('midi')) {
+          console.error('[atmos-sdk] cannot hear MIDI:', `${self} may not hear MIDI devices; declare it in extension.json "permissions.browser" ("midi")`);
+          return () => {};
+        }
+        midiListening = true;
+        return on('midi', fn);
+      },
+      inputs: async () => ((permissions.browser || []).includes('midi')
+        ? clone(midiInputs)
+        : refuse(`${self} may not hear MIDI devices; declare it in extension.json "permissions.browser" ("midi")`)),
+      onInputsChange(fn) {
+        if (typeof fn !== 'function') throw new TypeError('atmos.midi.onInputsChange(fn): fn must be a function');
+        if (!(permissions.browser || []).includes('midi')) return () => {};
+        midiListening = true;
+        return on('midiInputs', fn);
       },
     },
     notifications: {

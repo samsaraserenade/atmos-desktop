@@ -1,0 +1,28 @@
+# The atmos-desktop package's steps as pacman installs, upgrades and removes it.
+
+# Atmos's window bars, built for the Hyprland here (a minute; only when its
+# source or Hyprland changed since). A failed build changes nothing else:
+# apps keep no title bar.
+_bars() {
+  /usr/share/atmos/atmos-bars/build.sh --if-needed /var/lib/atmos \
+    || echo "atmos-bars couldn't be built (above): apps keep no title bar; the rest of Atmos is unaffected"
+}
+
+post_install() {
+  _bars
+  echo "Atmos is installed. Run atmos-setup once (as yourself, not root): it makes"
+  echo "greetd the login screen with the Atmos session, unlocks your keyring at"
+  echo "login and checks what your graphics card and Chromium's sandbox need."
+}
+
+post_upgrade() {
+  _bars
+  echo "Log out and back in for the new session files to take effect."
+}
+
+post_remove() {
+  rm -f /var/lib/atmos/atmos-bars.so /var/lib/atmos/atmos-bars.version /var/lib/atmos/atmos-bars.source
+  rmdir /var/lib/atmos 2>/dev/null || true
+  echo "greetd is still the login screen with the settings atmos-setup made;"
+  echo "\"sudo systemctl disable greetd\" and enable your own to change it."
+}

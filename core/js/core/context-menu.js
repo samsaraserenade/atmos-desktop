@@ -10,6 +10,7 @@
 
 import { listContextMenuItems } from './context-menu-registry.js';
 import { onEscape } from './shortcuts.js';
+import { menuPosition } from './menu-position.js';
 
 const menu = document.getElementById('ctx-menu');
 const extensionItems = document.getElementById('ctx-extension-items');
@@ -271,10 +272,15 @@ function renderMenuRow(container, entry, closeFn) {
 function positionAt(el, x, y) {
   el.style.cssText = 'left:0;top:0;visibility:hidden';
   el.classList.add('visible');
-  const width = el.offsetWidth;
-  const height = el.offsetHeight;
-  el.style.left = `${x + width > innerWidth - 8 ? x - width : x}px`;
-  el.style.top = `${y + height > innerHeight - 8 ? y - height : y}px`;
+  // Within the window it's in (Atmos's, the sidebar's or Settings' own, a
+  // panel's), on whichever side of the pointer fits (menu-position.js).
+  const view = el.ownerDocument.defaultView || window;
+  const { left, top, maxHeight } = menuPosition({
+    x, y, width: el.offsetWidth, height: el.offsetHeight, viewWidth: view.innerWidth, viewHeight: view.innerHeight,
+  });
+  if (maxHeight !== null) { el.style.maxHeight = `${maxHeight}px`; el.style.overflowY = 'auto'; }
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
   el.style.visibility = '';
 }
 
@@ -339,6 +345,9 @@ document.addEventListener('click', event => {
 // opts.className: extra class(es) on the menu surface, for a plugin that
 //   needs a wider/narrower menu than the 250–260px default.
 // opts.owner: what opened it (an extension's <iframe>), see openMenuOwner().
+// opts.doc: the document it opens in (default this one): the sidebar's or
+//   Settings' window, which this page draws (surface-window.js); x, y are
+//   in that window. For a right-click, openMenuAt(event, …) says both.
 // opts.onClose: called when the menu closes for ANY reason (item click,
 //   outside click, Escape, or a new openMenu() call replacing this one) —
 //   for a plugin that mirrors "is a menu open" into its own state (e.g. to
@@ -351,6 +360,23 @@ export function closeOpenMenu() {
   _openMenu?.close();
 }
 
+/** The open menu closed if it's in `doc` (the sidebar's window going away, say). */
+export function closeMenuIn(doc) {
+  if (_openMenu && _openMenu.element.ownerDocument === doc) _openMenu.close();
+}
+
+/**
+ * A menu where `event` happened, in the window it happened in. With the
+ * shell's windows the sidebar and Settings are windows of their own that
+ * this page draws: a menu opened in this page's document at the event's
+ * coordinates was drawn in Atmos's desktop window, under every app's window
+ * and at the sidebar's offset from the screen's left (October 2026).
+ */
+export function openMenuAt(event, items, opts = {}) {
+  const doc = event?.target?.ownerDocument || event?.view?.document || document;
+  return openMenu(event.clientX, event.clientY, items, { ...opts, doc });
+}
+
 /** What opened the current menu (opts.owner), e.g. an extension's frame. */
 export function openMenuOwner() {
   return _openMenu?.owner ?? null;
@@ -359,18 +385,19 @@ export function openMenuOwner() {
 export function openMenu(x, y, items, opts = {}) {
   closeOpenMenu();
 
-  const el = document.createElement('div');
+  const doc = opts.doc || document;
+  const el = doc.createElement('div');
   el.className = 'ctx-menu-surface' + (opts.className ? ` ${opts.className}` : '');
   if (opts.before) el.appendChild(opts.before);
   if (opts.title) renderMenuRow(el, { type: 'heading', label: opts.title }, () => close());
   for (const entry of items || []) renderMenuRow(el, entry, () => close());
-  document.body.appendChild(el);
+  doc.body.appendChild(el);
   positionAt(el, x, y);
 
   function close() {
     if (_openMenu?.element !== el) return;
     el.remove();
-    document.removeEventListener('pointerdown', onOutside, true);
+    doc.removeEventListener('pointerdown', onOutside, true);
     _openMenu = null;
     opts.onClose?.();
   }
@@ -379,7 +406,7 @@ export function openMenu(x, y, items, opts = {}) {
   // pointer reacts to its own click/contextmenu, so opening a second menu
   // (or clicking through to something else) doesn't fight this one for
   // ordering — same contract the plugins this replaces already relied on.
-  document.addEventListener('pointerdown', onOutside, true);
+  doc.addEventListener('pointerdown', onOutside, true);
 
   _openMenu = { element: el, close, owner: opts.owner ?? null };
   return { element: el, close };

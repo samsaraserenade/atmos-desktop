@@ -81,7 +81,7 @@ function world(t) {
     const packages = fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, 'utf8')).packages : [];
     packages.push({ kind, id, version, publisher: 'atmos', displayName: id, apiVersion: 3, requires: {}, dependencies, file, size: buffer.length,
       sha256: crypto.createHash('sha256').update(buffer).digest('hex') });
-    fs.writeFileSync(indexFile, JSON.stringify(signIndex({ format: 1, name: 'Atmos', generated: 'now', packages }, official.privateKey)));
+    fs.writeFileSync(indexFile, JSON.stringify(signIndex({ format: 1, name: 'Atmos', generated: new Date().toISOString(), packages }, official.privateKey)));
   }
 
   function start({ withOfficial = false } = {}) {
@@ -379,4 +379,127 @@ test('the security review\'s cases: ids across kinds, official ids remembered, f
   assert.equal((await s.manager.install('plugin', 'clock')).changes[0].community.keyChanged, true, 'a different key after an unsigned version');
 
   assert.equal(fs.readFileSync(path.join(w.userData, 'finance', 'connection.bin'), 'utf8'), 'secret');
+});
+
+test('added from a file: checked as a repository\'s package, installed at the next start, waits for approval, never another\'s id', async t => {
+  const w = world(t);
+  const downloads = path.join(w.dir, 'downloads');
+  fs.mkdirSync(downloads, { recursive: true });
+  const packed = (ext, name, { index = null } = {}) => {
+    const buffer = packFolder(ext, listFiles);
+    const file = path.join(downloads, name);
+    fs.writeFileSync(file, buffer);
+    if (index) fs.writeFileSync(path.join(downloads, 'index.json'), JSON.stringify({ format: 1, packages: [{ ...index, file: name, size: buffer.length, sha256: crypto.createHash('sha256').update(buffer).digest('hex') }] }));
+    return file;
+  };
+
+  let s = w.start();
+  const result = await s.manager.installFromFile(packed(w.build('plugin', 'tally', '1.0.0'), 'tally-1.0.0.atmos'));
+  assert.deepEqual(result.changes.map(change => [change.kind, change.id, change.version, change.reason, change.community.source, change.community.repo, change.community.file]),
+    [['plugin', 'tally', '1.0.0', 'file', 'file', null, 'tally-1.0.0.atmos']]);
+  assert.equal(s.find('plugin', 'tally'), null, 'not until the next start');
+  assert.equal(result.status.pending[0].reason, 'file');
+
+  s = w.start();
+  assert.deepEqual(s.applied.map(a => `${a.action} ${a.id}`), ['install tally']);
+  assert.equal(s.find('plugin', 'tally').tier, 'third-party');
+  assert.equal(s.assessed('plugin', 'tally').status, 'pending', 'loads only once approved');
+  assert.deepEqual(s.manager.communityOrigin('plugin', 'tally'), {
+    source: 'file', repo: null, keyId: null, file: 'tally-1.0.0.atmos', lastKey: null, version: '1.0.0', keyChanged: false,
+    installedAt: s.manager.communityOrigin('plugin', 'tally').installedAt,
+  });
+
+  // Another file of it replaces it (and is reviewed again).
+  s.trust.approve('plugins', s.find('plugin', 'tally'), s.assessed('plugin', 'tally').fingerprint);
+  await s.manager.installFromFile(packed(w.build('plugin', 'tally', '1.1.0'), 'tally-1.1.0.atmos'));
+  s = w.start();
+  assert.equal(s.find('plugin', 'tally').version, '1.1.0');
+  assert.equal(s.assessed('plugin', 'tally').status, 'changed');
+
+  // index.json beside it (as pack.cjs writes) says its kind and id.
+  await s.manager.installFromFile(packed(w.build('service', 'units', '2.0.0'), 'whatever.atmos', { index: { kind: 'service', id: 'units', version: '2.0.0' } }));
+  s = w.start();
+  assert.equal(s.find('service', 'units').kind, 'service');
+
+  // A repository can't take an id added from a file.
+  w.release('someone/tally', 'plugin', 'tally', '9.0.0', w.build('plugin', 'tally', '9.0.0'));
+  s.manager.addSource('github:someone/tally');
+  const status = await s.manager.checkForUpdates();
+  assert.deepEqual(status.sources[0].refused, [{ kind: 'plugin', id: 'tally', reason: 'already installed from a file' }]);
+
+  // Refused before anything is staged.
+  const refuses = async (file, pattern) => {
+    const before = s.manager.status().pending.length;
+    await assert.rejects(s.manager.installFromFile(file), pattern);
+    assert.equal(s.manager.status().pending.length, before, String(pattern));
+  };
+  fs.writeFileSync(path.join(downloads, 'notes.zip'), 'x');
+  await refuses(path.join(downloads, 'notes.zip'), /Choose a \.atmos file/);
+  fs.writeFileSync(path.join(downloads, 'junk-1.0.0.atmos'), 'not a zip');
+  await refuses(path.join(downloads, 'junk-1.0.0.atmos'), /isn't an Atmos package/);
+  await refuses(path.join(downloads, 'gone-1.0.0.atmos'), /can't be read/);
+  await refuses(packed(w.build('plugin', 'engine', '1.0.0', { files: { 'main.cjs': 'module.exports = {}' } }), 'engine-1.0.0.atmos'), /can't be installed/);
+  await refuses(packed(w.build('plugin', 'Bad Id', '1.0.0'), 'Bad Id-1.0.0.atmos'), /doesn't say which extension it is/);
+  w.publishOfficial('plugin', 'clock', '1.0.0');
+  s = w.start({ withOfficial: true });
+  await s.manager.checkForUpdates();
+  await refuses(packed(w.build('plugin', 'clock', '1.0.0'), 'clock-1.0.0.atmos'), /An official extension has the id clock/);
+  // One installed from a repository stays that repository's.
+  w.release('someone/weather', 'plugin', 'weather', '1.0.0', w.build('plugin', 'weather', '1.0.0'));
+  s.manager.addSource('github:someone/weather');
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'weather');
+  s = w.start({ withOfficial: true });
+  await refuses(packed(w.build('plugin', 'weather', '2.0.0'), 'weather-2.0.0.atmos'), /installed from github\.com\/someone\/weather: remove it first/);
+});
+
+test('V21: a package with a file called __proto__, constructor or prototype is refused, from a repository or a file', async t => {
+  const w = world(t);
+  // Made by hand (Atmos's own packing refuses the name): a placeholder of the same length, renamed in the zip.
+  const crafted = (ext, name) => {
+    const placeholder = 'Q'.repeat(name.length);
+    const buffer = writePackage([...listFiles(ext).map(rel => ({ name: rel, data: fs.readFileSync(path.join(ext, rel)) })), { name: placeholder, data: Buffer.from('steal()') }]);
+    return Buffer.from(buffer.toString('latin1').split(placeholder).join(name), 'latin1');
+  };
+  assert.throws(() => writePackage([{ name: '__proto__', data: Buffer.from('') }]), /Unsafe file name/);
+  const downloads = path.join(w.dir, 'downloads');
+  fs.mkdirSync(downloads, { recursive: true });
+  let s = w.start();
+  for (const name of ['__proto__', 'constructor', 'prototype']) {
+    const file = path.join(downloads, `odd-1.0.0.atmos`);
+    fs.writeFileSync(file, crafted(w.build('plugin', 'odd', '1.0.0'), name));
+    await assert.rejects(s.manager.installFromFile(file), new RegExp(`unsafe path: ${name}`), name);
+  }
+  // From a repository: refused as it's staged.
+  const buffer = crafted(w.build('plugin', 'sly', '1.0.0'), '__proto__');
+  const out = path.join(w.dir, 'github', 'evil', 'sly');
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'sly-1.0.0.atmos'), buffer);
+  fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ format: 1, name: 'sly', generated: new Date().toISOString(), packages: [{
+    kind: 'plugin', id: 'sly', version: '1.0.0', publisher: 'someone', displayName: 'sly', apiVersion: 3, requires: {}, dependencies: {}, file: 'sly-1.0.0.atmos',
+    size: buffer.length, sha256: crypto.createHash('sha256').update(buffer).digest('hex'),
+  }] }));
+  s.manager.addSource('github:evil/sly');
+  await s.manager.checkForUpdates();
+  await assert.rejects(s.manager.install('plugin', 'sly'), /unsafe path: __proto__/);
+  assert.equal(s.manager.status().pending.length, 0, 'nothing staged');
+  // A folder in a package may still be called so (only a file's name is a plain key).
+  assert.equal(require('./extension-package.cjs').isSafeName('prototype/sketch.js'), true);
+});
+
+test('Add a source: ~/ is your home folder, a relative path is refused, an extension\'s folder points to Develop from a folder', t => {
+  const w = world(t);
+  const s = w.start();
+  const home = fs.mkdtempSync(path.join(os.homedir(), '.atmos-source-test-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const index = path.join(home, 'index');
+  fs.mkdirSync(index);
+  const tilde = `~/${path.relative(os.homedir(), index)}`;
+  assert.ok(s.manager.addSource(tilde).some(source => source.location === index));
+  assert.throws(() => s.manager.addSource('some/folder'), /full path of a folder, from \/ \(or ~\/\)/);
+  const ext = path.join(home, 'my-extension');
+  fs.mkdirSync(ext);
+  fs.writeFileSync(path.join(ext, 'extension.json'), '{}');
+  assert.throws(() => s.manager.addSource(`~/${path.relative(os.homedir(), ext)}`), /an extension, not a source of them: to run it, use Develop from a folder/);
+  assert.ok(!s.manager.sources().some(source => source.location === ext));
 });

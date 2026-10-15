@@ -1,0 +1,14 @@
+{
+  "name": "atmos-terminal-pty",
+  "version": "1.0.0",
+  "private": true,
+  "description": "node-pty for Atmos's Terminal panel (core/js/core/terminal-host.cjs), on Linux only: npm skips this package, and node-pty with it, everywhere else, so the Windows build never installs or compiles it.",
+  "license": "MIT",
+  "os": [
+    "linux"
+  ],
+  "main": "index.js",
+  "dependencies": {
+    "node-pty": "1.1.0"
+  }
+}

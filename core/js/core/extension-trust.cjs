@@ -54,10 +54,18 @@ const LOADABLE = new Set(['verified', 'unverified', 'approved', 'developer']);
 const MAIN_PROCESS_KEYS = ['node', 'electron', 'ipc', 'provides', 'resources'];
 // Permissions only official extensions can have, though their frames use them:
 // web pages (atmos.web) cross a trust boundary Core keeps for Atmos Browser.
-const OFFICIAL_ONLY_KEYS = ['web'];
+// Files handed over from Atmos Files ("opens") go to an official extension only, as web pages do.
+// Which tiers are official, and these keys: sdk/extension-tiers.mjs, the one rule every gate uses.
+const { OFFICIAL_ONLY_KEYS, isOfficial } = require('../sdk/extension-tiers.mjs');
 
 function isLoadable(status) {
   return LOADABLE.has(status);
+}
+
+/** Of `permissions` (normalized), those an extension of `tier` may not have (official only): [key]. */
+function officialOnlyAsked(permissions, tier) {
+  if (isOfficial(tier)) return [];
+  return OFFICIAL_ONLY_KEYS.filter(key => (Array.isArray(permissions[key]) ? permissions[key].length > 0 : permissions[key] === true));
 }
 
 /**
@@ -76,7 +84,7 @@ function communityProblem({ manifest, dir, permissionError = null }) {
   if (fs.existsSync(path.join(dir, 'main.cjs'))) return 'Only official, signed extensions can run main-process code (main.cjs)';
   const mainOnly = MAIN_PROCESS_KEYS.filter(key => (key === 'ipc' ? permissions.ipc : permissions[key].length));
   if (mainOnly.length) return `It asks for main-process permissions (${mainOnly.join(', ')}), which only official, signed extensions can have`;
-  const officialOnly = OFFICIAL_ONLY_KEYS.filter(key => permissions[key] === true);
+  const officialOnly = officialOnlyAsked(permissions, 'third-party');
   if (officialOnly.length) return `It asks for permissions (${officialOnly.join(', ')}) only official, signed extensions can have`;
   return null;
 }
@@ -103,7 +111,21 @@ function createExtensionTrust({
   approvalsFile, hashCacheFile = null, bundledRoot, trustedKeys = new Map(), warn = message => console.warn(message),
   compatibility = () => ({ compatible: true, reason: null }),
 }) {
-  const hasher = createHasher(hashCacheFile);
+  const fileHasher = createHasher(hashCacheFile);
+  // While assessAll runs, each folder's hashes are worked out once: a
+  // community extension's author signature and its approval fingerprint
+  // hash the same files. Each caller gets its own copy of the list (one
+  // takes signature.json out of it). Nothing is remembered past the call.
+  let trees = null;
+  const hasher = {
+    hashTree(root) {
+      if (!trees) return fileHasher.hashTree(root);
+      if (!trees.has(root)) trees.set(root, fileHasher.hashTree(root));
+      const tree = trees.get(root);
+      return { files: { ...tree.files }, digest: tree.digest };
+    },
+    save: () => fileHasher.save(),
+  };
   const integrityLists = new Map();
   const results = new Map();
 
@@ -256,6 +278,12 @@ function createExtensionTrust({
    * manager's failedUpdate): it falls back as one that can't load does.
    */
   function assessAll(catalog, { refuse = () => null } = {}) {
+    trees = new Map();
+    try { assessEvery(catalog, refuse); } finally { trees = null; }
+    hasher.save();
+  }
+
+  function assessEvery(catalog, refuse) {
     for (const kind of ['plugins', 'services']) {
       for (let entry of [...catalog.list(kind)]) {
         let result = assess(kind, entry);
@@ -273,7 +301,6 @@ function createExtensionTrust({
         results.set(`${entry.kind}:${entry.id}`, result);
       }
     }
-    hasher.save();
   }
 
   /**
@@ -330,4 +357,4 @@ function createExtensionTrust({
   return { assess, assessAll, reassess, get, approve, revoke };
 }
 
-module.exports = { createExtensionTrust, communityProblem };
+module.exports = { createExtensionTrust, communityProblem, officialOnlyAsked };

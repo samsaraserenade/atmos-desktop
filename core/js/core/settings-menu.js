@@ -6,12 +6,14 @@
  * from discovery metadata, so Atmos never needs to import an extension's
  * settings module merely to let the user disable that extension.
  *
- * The left navigation is entirely Core-owned: Atmos, Appearance, Sidebar,
- * Panels, Browser, Extensions and System. Extensions is one page: Atmos's
- * own update, approvals, updates, what's available and the sources at the
+ * The left navigation is entirely Core-owned: Atmos itself at its top (the
+ * wordmark, the version, its updates: _renderAtmos), then Appearance,
+ * Sidebar, Panels, Display, Hotkeys, Extensions and System. Extensions is
+ * one page: approvals, updates, what's available and the sources at the
  * top, then the installed plugins and services, each split into Official
  * and Community. Extension cards expose lifecycle controls rather than
- * extension-owned preference forms.
+ * extension-owned preference forms. Atmos Browser's settings are on its
+ * own new-tab page.
  *
  * Distinct from #settings-drawer (the "Sidebar" ctx-menu item) on purpose:
  * the sidebar is non-modal, always-visible widget content, driven by
@@ -38,8 +40,15 @@
 
 import { getRegisteredSections, setSectionEnabled } from './sidebar-registry.js';
 import { escapeHtml } from './escape-html.js';
+import { communityMarkElement, communityMarkHtml, markedName } from './community-mark.js';
+import { filesAvailable, setFilesEnabled } from './files-panel.js';
+import { FILES_ICON } from './files-icon.mjs';
 import { onEscape } from './shortcuts.js';
-import { displayKeys, KEYLESS_COMMANDS, shortcutSections } from './keymap.mjs';
+import { surfaceWindowsHere, openSurfaceWindow, drawTitleBar } from './surface-window.js';
+import { displayKeys, shortcutSections } from './keymap.mjs';
+import { terminalAvailable } from './terminal-panel.js';
+import { upgradeSelects } from './select-picker.js';
+import { applyTaskbarAutohide, applyTaskbarCentre } from './taskbar.js';
 import {
   PANEL_LAYOUTS, listPanelPlugins, getPanelLayout, getPanelSections,
   setPanelLayout, assignPanelPlugin,
@@ -51,15 +60,13 @@ import {
   listSettingsPanels, mountSettingsPanel, unmountSettingsPanel,
 } from './settings-registry.js';
 
-// The first static page, handled directly by _renderNav()/_renderList().
-// Declared up top since _activeCategory's default below references it.
-const _HOME_PAGE_ID = '__home__';
+// Static pages, handled directly by _renderNav()/_renderList().
 const _ONBOARDING_PAGE_ID = '__onboarding__';
 
-// Second static, non-registry page — same reasoning as _HOME_PAGE_ID above:
-// which widgets show in the always-visible sidebar is a core concern
-// (owned by sidebar-registry.js), not a plugin's own settings UI, so it
-// doesn't belong to the Plugins/Services lifecycle controls either.
+// A static, non-registry page: which widgets show in the always-visible
+// sidebar is a core concern (owned by sidebar-registry.js), not a plugin's
+// own settings UI, so it doesn't belong to the Plugins/Services lifecycle
+// controls either.
 const _SIDEBAR_PAGE_ID = '__sidebar__';
 
 // Third static, non-registry page — same reasoning again: which plugin
@@ -71,26 +78,28 @@ const _SIDEBAR_PAGE_ID = '__sidebar__';
 // row shell as everything else in this file rather than introducing a new
 // pattern — see _renderPanelsPage().
 const _PANELS_PAGE_ID = '__panels__';
+const _DISPLAY_PAGE_ID = '__display__';
+// Settings → Display: the whole screen's scale, in the Atmos session on Linux only.
+let _inSession = false;
+window.atmosCore?.powerAvailable?.().then(on => { _inSession = on === true; if (_overlay?.classList.contains('open')) _render(); }, () => {});
+const _DISPLAY_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>`;
 
-// Fourth static, non-registry page -- pulled the Theme/App Font controls
-// out of the Atmos page (see _renderHome()) into their own destination so
-// Atmos is just the "what version is this, what does it look like" page
-// again, rather than doubling as the app-wide appearance settings.
+// Theme, fonts, glass, the wallpaper: the page Settings opens on.
 const _APPEARANCE_PAGE_ID = '__appearance__';
+// Every keyboard shortcut (keymap.mjs): Desktop (in the session), Atmos's,
+// Atmos Browser's.
+const _HOTKEYS_PAGE_ID = '__hotkeys__';
 // The extension manager: install, update and remove packages from sources
 // (extension-manager.cjs in the main process), opened from the footer's
 // Extensions button too.
 const _EXTENSIONS_PAGE_ID = '__extensions__';
-// Atmos Browser's settings: a page of their own above Extensions, since the
-// browser is what Atmos is built around (extension-frames.cjs gives its
-// settings contribution the "Browser" category).
-const _BROWSER_PAGE_ID = '__browser__';
 // Atmos's own capabilities (Audio, Wallpaper): always on. Every
 // other plugin and service is on the Extensions page.
 const _SYSTEM_PAGE_ID = 'System';
 
 let _overlay    = null;
 let _navEl      = null;
+let _atmosEl    = null; // Atmos itself, above the page list (_renderAtmos)
 let _listEl     = null;
 let _headerEl   = null;
 let _headerActionsEl = null; // the page's own buttons, beside the search box
@@ -102,10 +111,10 @@ let _extensions = { Plugins: [], Services: [] };
 const _approvedThisSession = new Set();
 
 // Which Core-owned page is currently showing. Persists across opens/closes
-// within a session so re-opening
-// Settings doesn't dump you back on the first page. Starts on Home, same
-// as Obsidian opening on "General".
-let _activeCategory = _HOME_PAGE_ID;
+// within a session so re-opening Settings doesn't dump you back on the
+// first page. Starts on Appearance: the most common reason to open it, and
+// a page that needs no network.
+let _activeCategory = _APPEARANCE_PAGE_ID;
 
 // Current search text, scoped to the active page only (matches how the
 // nav already scopes everything else — searching one page's rows, not a
@@ -123,15 +132,10 @@ const _FALLBACK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 
 const _SYSTEM_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.55 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3v-4h.09A1.7 1.7 0 0 0 4.6 8.55a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.09A1.7 1.7 0 0 0 15.45 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.12.38.33.72.6 1 .3.28.68.42 1.1.4H21v4h-.09A1.7 1.7 0 0 0 19.4 15z"/></svg>`;
 
-const _BROWSER_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>`;
+const _HOTKEYS_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`;
 const _PACKAGE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>`;
 
 const _SEARCH_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
-
-// The Atmos page is a utility destination, so it uses the same restrained
-// outline language as the rest of the settings navigation rather than the
-// full-colour application icon.
-const _INFO_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>`;
 
 // Nav icon for the Sidebar page — a panel with a distinct left column, i.e.
 // literally what the always-visible sidebar looks like next to the rest of
@@ -143,11 +147,10 @@ const _SIDEBAR_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentC
 const _PANELS_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`;
 const _ONBOARDING_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>`;
 
-// Nav icon for the Appearance page -- a paint brush, distinct from the
-// info-circle Atmos glyph above it.
+// Nav icon for the Appearance page -- a paint brush.
 const _APPEARANCE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.37 2.63 14 7l-1.5 4L9 13.5l-3.5 3.5 3.5 3.5L12.5 17l4-1.5 4.37-4.37a2.12 2.12 0 0 0-3-3z"/><path d="M9 13.5 3 21"/></svg>`;
 
-// ── Home ─────────────────────────────────────────────────────────────────
+// ── Atmos, at the top of the page list ───────────────────────────────────
 const APP_NAME = 'ATMOS';
 
 
@@ -158,11 +161,10 @@ const APP_NAME = 'ATMOS';
 let _appVersion = null;
 let _versionPromise = null;
 
-// Cleanup callbacks registered by whatever's currently mounted on the Home
-// page (see mountAppearanceControls() below) -- run and cleared at the top
-// of every _renderHome() call, so navigating away and back (or the version
-// fetch triggering a second render, see _loadVersion() below) never piles
-// up duplicate onStateLoaded subscriptions.
+// Cleanup callbacks registered by whatever's currently mounted on a page
+// (see mountAppearanceControls() below) -- run and cleared as each page is
+// drawn, so navigating away and back never piles up duplicate
+// onStateLoaded subscriptions.
 let _pageCleanups = [];
 function _clearPageCleanups() {
   for (const cleanup of _pageCleanups) { try { cleanup(); } catch (_error) { /* best effort */ } }
@@ -181,11 +183,8 @@ function _loadVersion() {
   _versionPromise = Promise.resolve(window.atmosCore?.getAppVersion?.())
     .then(version => { _appVersion = version || null; })
     .catch(() => { _appVersion = null; })
-    .then(() => {
-      // If Home is already showing (version arrives after first paint),
-      // re-render it so the placeholder gets replaced in place.
-      if (_overlay && _activeCategory === _HOME_PAGE_ID) _renderHome();
-    });
+    // The version arrives after the first paint: drawn again in place.
+    .then(() => { if (_overlay) _renderAtmos(); });
   return _versionPromise;
 }
 
@@ -219,6 +218,15 @@ function _build() {
           <div class="sm-sidebar-title">Settings</div>
           <button id="settings-menu-close" aria-label="Close">&times;</button>
         </div>
+        <div class="sm-atmos" id="sm-atmos">
+          <button type="button" class="sm-atmos-toggle" id="sm-atmos-toggle" aria-expanded="false" aria-controls="sm-atmos-panel">
+            <span class="sm-atmos-title"><img alt="${APP_NAME}"><span class="sm-atmos-title-fallback">${APP_NAME}</span></span>
+            <span class="sm-atmos-dot" aria-hidden="true"></span>
+          </button>
+          <div class="sm-atmos-panel" id="sm-atmos-panel" role="region" aria-labelledby="sm-atmos-toggle">
+            <div class="sm-atmos-panel-inner"><div class="sm-atmos-panel-body" id="sm-atmos-body"></div></div>
+          </div>
+        </div>
         <div class="sm-nav" id="sm-nav"></div>
       </div>
       <div class="sm-main">
@@ -232,9 +240,12 @@ function _build() {
         <div id="settings-menu-list"></div>
       </div>
     </div>`;
+  // Every drop-down here drawn as Appearance → Font is (select-picker.js), Chromium's own list never.
+  upgradeSelects(_overlay);
   document.body.appendChild(_overlay);
 
   _navEl      = _overlay.querySelector('#sm-nav');
+  _atmosEl    = _overlay.querySelector('#sm-atmos');
   _listEl     = _overlay.querySelector('#settings-menu-list');
   _headerEl   = _overlay.querySelector('.sm-main-header');
   _headerActionsEl = _overlay.querySelector('#sm-header-actions');
@@ -248,19 +259,70 @@ function _build() {
     _renderList();
   });
 
-  onEscape({ priority: 70, isOpen: () => _overlay.classList.contains('open'), close: () => closeSettingsMenu() });
+  // The wordmark has a dark-ink render for a light theme (a flat PNG, not an SVG).
+  const wordmarkImg = _atmosEl.querySelector('.sm-atmos-title img');
+  wordmarkImg.src = _wordmarkSrc();
+  // Without the image, the text (a listener, not an onerror attribute: the
+  // page's Content-Security-Policy refuses inline handlers).
+  wordmarkImg.addEventListener('error', () => { _atmosEl.classList.add('sm-atmos-no-image'); });
+  onAppearanceChange(() => { wordmarkImg.src = _wordmarkSrc(); });
+  _wireAtmosActions();
+  _showAtmosOpen();
+
+  // Esc closes it over Atmos's window; its own window (7b) stays, as an app's does.
+  onEscape({ priority: 70, isOpen: () => !_window && _overlay.classList.contains('open'), close: () => closeSettingsMenu() });
+}
+
+// ── Its own window (the Atmos session with the shell's windows, step 7b) ──
+// Settings is an app's window there: Core's title bar, the glass, an entry on
+// the taskbar while it's open. It's a child window of this page
+// (surface-window.js), so this code goes on drawing it, with Atmos's one copy
+// of what it shows; its element moves there and back. Closing it quits it.
+const _GEAR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+let _window = null;   // { win, doc } while it's open
+let _opening = null;  // its window on its way
+
+/** Shown in its own window: opened (drawn once its element is there: a frame moved between documents loads again), or brought forward. */
+function _showInWindow(draw) {
+  if (_window) {
+    draw();
+    void window.atmosCore?.surfaceWindow?.control?.('settings', 'focus')?.catch?.(() => false);
+    return;
+  }
+  if (_opening) return;
+  _opening = openSurfaceWindow('settings').then(surface => {
+    _opening = null;
+    if (!surface) { draw(); _overlay.classList.add('open'); return; } // none to be had: over Atmos's window, as before
+    _window = surface;
+    surface.doc.title = 'Settings';
+    drawTitleBar(surface.doc, 'settings', { label: 'Settings', iconSvg: _GEAR_ICON });
+    surface.doc.body.append(surface.doc.adoptNode(_overlay));
+    _overlay.classList.add('open');
+    draw();
+    surface.onGone(() => {
+      if (_window !== surface) return;
+      _window = null;
+      // Its pages' frames end with it; its element back here, closed, for next time.
+      _clearPageCleanups();
+      _listEl.replaceChildren();
+      _overlay.classList.remove('open');
+      document.body.append(document.adoptNode(_overlay));
+    });
+  }, error => {
+    _opening = null;
+    console.error('[settings] its window didn\u2019t open:', error);
+  });
 }
 
 function _renderNav() {
   _navEl.innerHTML = '';
 
-  // Fall back to Home if a stale session value no longer names a page.
-  const browserSettings = _browserSettingsPanels();
-  const validPages = new Set([_HOME_PAGE_ID, _APPEARANCE_PAGE_ID, _SIDEBAR_PAGE_ID, _PANELS_PAGE_ID, _EXTENSIONS_PAGE_ID, _SYSTEM_PAGE_ID]);
-  if (browserSettings.length) validPages.add(_BROWSER_PAGE_ID);
+  // Fall back to Appearance if a stale session value no longer names a page.
+  const validPages = new Set([_APPEARANCE_PAGE_ID, _SIDEBAR_PAGE_ID, _PANELS_PAGE_ID, _HOTKEYS_PAGE_ID, _EXTENSIONS_PAGE_ID, _SYSTEM_PAGE_ID]);
   if (_onboardingVisible) validPages.add(_ONBOARDING_PAGE_ID);
+  if (_inSession) validPages.add(_DISPLAY_PAGE_ID);
   if (!_activeCategory || !validPages.has(_activeCategory)) {
-    _activeCategory = _HOME_PAGE_ID;
+    _activeCategory = _APPEARANCE_PAGE_ID;
   }
 
   if (_onboardingVisible) {
@@ -280,21 +342,21 @@ function _renderNav() {
     _navEl.appendChild(onboardingItem);
   }
 
-  const homeItem = document.createElement('div');
-  homeItem.className = 'sm-nav-item' + (_activeCategory === _HOME_PAGE_ID ? ' active' : '');
-  homeItem.innerHTML = `
-    <span class="sm-nav-icon">${_INFO_NAV_ICON}</span>
-    <span class="sm-nav-label">Atmos</span>
-    ${_manager?.summary?.atmosUpdate ? '<span class="sm-nav-count sm-nav-attention" aria-label="A newer Atmos">1</span>' : ''}`;
-  homeItem.addEventListener('click', () => {
-    if (_activeCategory === _HOME_PAGE_ID) return;
-    _activeCategory = _HOME_PAGE_ID;
+  // Panels first (12 Oct: above Appearance).
+  const panelsItem = document.createElement('div');
+  panelsItem.className = 'sm-nav-item' + (_activeCategory === _PANELS_PAGE_ID ? ' active' : '');
+  panelsItem.innerHTML = `
+    <span class="sm-nav-icon">${_PANELS_NAV_ICON}</span>
+    <span class="sm-nav-label">Panels</span>`;
+  panelsItem.addEventListener('click', () => {
+    if (_activeCategory === _PANELS_PAGE_ID) return;
+    _activeCategory = _PANELS_PAGE_ID;
     _searchTerm = '';
     _searchEl.value = '';
     _renderNav();
     _renderList();
   });
-  _navEl.appendChild(homeItem);
+  _navEl.appendChild(panelsItem);
 
   const appearanceItem = document.createElement('div');
   appearanceItem.className = 'sm-nav-item' + (_activeCategory === _APPEARANCE_PAGE_ID ? ' active' : '');
@@ -331,43 +393,43 @@ function _renderNav() {
   });
   _navEl.appendChild(sidebarItem);
 
-  const panelsItem = document.createElement('div');
-  panelsItem.className = 'sm-nav-item' + (_activeCategory === _PANELS_PAGE_ID ? ' active' : '');
-  panelsItem.innerHTML = `
-    <span class="sm-nav-icon">${_PANELS_NAV_ICON}</span>
-    <span class="sm-nav-label">Panels</span>`;
-  panelsItem.addEventListener('click', () => {
-    if (_activeCategory === _PANELS_PAGE_ID) return;
-    _activeCategory = _PANELS_PAGE_ID;
-    _searchTerm = '';
-    _searchEl.value = '';
-    _renderNav();
-    _renderList();
-  });
-  _navEl.appendChild(panelsItem);
 
-  const workspaceDivider = document.createElement('div');
-  workspaceDivider.className = 'sm-nav-divider';
-  workspaceDivider.setAttribute('aria-hidden', 'true');
-  _navEl.appendChild(workspaceDivider);
-
-  // Atmos Browser, while it runs (switched off, it has no settings to show).
-  if (browserSettings.length) {
-    const browserItem = document.createElement('div');
-    browserItem.className = 'sm-nav-item' + (_activeCategory === _BROWSER_PAGE_ID ? ' active' : '');
-    browserItem.innerHTML = `
-      <span class="sm-nav-icon">${_BROWSER_NAV_ICON}</span>
-      <span class="sm-nav-label">Browser</span>`;
-    browserItem.addEventListener('click', () => {
-      if (_activeCategory === _BROWSER_PAGE_ID) return;
-      _activeCategory = _BROWSER_PAGE_ID;
+  if (_inSession) {
+    const displayItem = document.createElement('div');
+    displayItem.className = 'sm-nav-item' + (_activeCategory === _DISPLAY_PAGE_ID ? ' active' : '');
+    displayItem.innerHTML = `
+    <span class="sm-nav-icon">${_DISPLAY_NAV_ICON}</span>
+    <span class="sm-nav-label">Display</span>`;
+    displayItem.addEventListener('click', () => {
+      if (_activeCategory === _DISPLAY_PAGE_ID) return;
+      _activeCategory = _DISPLAY_PAGE_ID;
       _searchTerm = '';
       _searchEl.value = '';
       _renderNav();
       _renderList();
     });
-    _navEl.appendChild(browserItem);
+    _navEl.appendChild(displayItem);
   }
+
+  const hotkeysItem = document.createElement('div');
+  hotkeysItem.className = 'sm-nav-item' + (_activeCategory === _HOTKEYS_PAGE_ID ? ' active' : '');
+  hotkeysItem.innerHTML = `
+    <span class="sm-nav-icon">${_HOTKEYS_NAV_ICON}</span>
+    <span class="sm-nav-label">Hotkeys</span>`;
+  hotkeysItem.addEventListener('click', () => {
+    if (_activeCategory === _HOTKEYS_PAGE_ID) return;
+    _activeCategory = _HOTKEYS_PAGE_ID;
+    _searchTerm = '';
+    _searchEl.value = '';
+    _renderNav();
+    _renderList();
+  });
+  _navEl.appendChild(hotkeysItem);
+
+  const workspaceDivider = document.createElement('div');
+  workspaceDivider.className = 'sm-nav-divider';
+  workspaceDivider.setAttribute('aria-hidden', 'true');
+  _navEl.appendChild(workspaceDivider);
 
   const managerItem = document.createElement('div');
   const attention = _managerAttentionCount();
@@ -491,7 +553,7 @@ function _renderPickerOffline(reason) {
     await window.atmosCore.extensionManager.finishSetup([]).catch(() => {});
     _setup = { needed: false };
     _onboardingVisible = false;
-    _activeCategory = _HOME_PAGE_ID;
+    _activeCategory = _APPEARANCE_PAGE_ID;
     closeSettingsMenu();
   });
 }
@@ -538,7 +600,7 @@ function _renderPicker(plugins) {
       _setup = { needed: false };
       if (list.length) return window.atmosCore.restartAtmos();
       _onboardingVisible = false;
-      _activeCategory = _HOME_PAGE_ID;
+      _activeCategory = _APPEARANCE_PAGE_ID;
       closeSettingsMenu();
     } catch (error) {
       _listEl.querySelector('.sm-picker-error').textContent = String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -551,61 +613,101 @@ function _renderPicker(plugins) {
   _listEl.querySelector('[data-picker="skip"]').addEventListener('click', event => finish([], event.currentTarget));
 }
 
-function _renderHome() {
-  _headerEl.classList.add('sm-no-search');
-  _clearPageCleanups();
+const _wordmarkSrc = () => (getAppTheme() === 'atmos-light' ? 'assets/blacktitle.png' : 'assets/title.png');
 
-  // Wordmark image sits where the plain "ATMOS" text used to — falls back
-  // to that same text (hidden by default) if assets/title.png 404s. The
-  // app icon itself no longer duplicates here — it already shows next to
-  // "About" in the sidebar nav (see _renderNav()), so title+version now
-  // sit at the top of this column instead of below it.
-  // The wordmark is a flat PNG (not currentColor-able like an SVG icon),
-  // so a light theme needs its own dark-ink render of it rather than a CSS
-  // filter -- assets/blacktitle.png is that counterpart to assets/title.png.
-  const wordmarkSrc = getAppTheme() === 'atmos-light' ? 'assets/blacktitle.png' : 'assets/title.png';
-  _listEl.innerHTML = `
-    <div class="sm-home">
-      <div class="sm-home-info">
-        <div class="sm-home-title">
-          <img src="${wordmarkSrc}" alt="${APP_NAME}">
-          <div class="sm-home-title-fallback">${APP_NAME}</div>
-        </div>
-        <div class="sm-home-version">${_appVersion ? `Version ${_appVersion}` : 'Version —'}</div>
-        <div class="sm-home-updates">${_atmosHomeHtml()}${_keyringHtml()}</div>
-      </div>
-      ${_shortcutsHtml()}
-    </div>`;
+/**
+ * Atmos itself, at the top of the page list on every page: the wordmark, a
+ * button that opens what's under it (the version, whether it's up to date
+ * and "Check now", a newer version and what to do about it, "Update
+ * automatically", no sandbox or no keyring if there's none), pushing the
+ * page list down. Folded, a dot beside the wordmark says what shouldn't
+ * wait: no sandbox, a newer Atmos or no keyring (the accent), or a check
+ * that couldn't reach the source (a quiet ring). Open or folded is kept
+ * per viewer. What's under it is drawn again as the version arrives and as
+ * the extension manager says what changed (_setManager, _managerRequest);
+ * the button and its state never are, so nothing moves while you use it.
+ */
+const _ATMOS_OPEN_KEY = 'atmos:settings-atmos-open';
+let _atmosOpen = (() => { try { return localStorage.getItem(_ATMOS_OPEN_KEY) === '1'; } catch { return false; } })();
 
-  // Theme still affects the wordmark shown on this page even though its
-  // own controls moved to the Appearance page (see _renderAppearancePage()
-  // below) -- keep repainting it in place via the same pub/sub so a theme
-  // change elsewhere doesn't require leaving and re-entering this page.
-  const wordmarkImg = _listEl.querySelector('.sm-home-title img');
-  // Without the image, the text fallback. (A listener, not an onerror
-  // attribute: the page's Content-Security-Policy refuses inline handlers.)
-  wordmarkImg?.addEventListener('error', () => {
-    wordmarkImg.style.display = 'none';
-    if (wordmarkImg.nextElementSibling) wordmarkImg.nextElementSibling.style.display = 'block';
-  });
-  _pageCleanups.push(onAppearanceChange(() => {
-    if (wordmarkImg) wordmarkImg.src = getAppTheme() === 'atmos-light' ? 'assets/blacktitle.png' : 'assets/title.png';
-  }));
-
-  _wireManagerActions();
+/** What the folded block should still say: 'sandbox', 'update', 'keyring', 'check' (couldn't), or null. */
+function _atmosAttention() {
+  const summary = _manager?.summary;
+  if (!summary) return null;
+  if (summary.sandboxOff) return 'sandbox';
+  if (summary.atmosUpdate) return 'update';
+  if (summary.keyringMissing) return 'keyring';
+  if (_manager.status?.checkedAt && summary.reached === false && !_managerBusy.has('check')) return 'check';
+  return null;
 }
 
-// Settings → Atmos, beside the version: every keyboard shortcut, from the
-// same table the keys come from (keymap.mjs), and the commands without one.
+const _ATTENTION_WORDS = { sandbox: 'no sandbox: web pages are off', update: 'a newer Atmos is waiting', keyring: 'no keyring', check: 'couldn\u2019t check for updates' };
+
+function _showAtmosOpen({ focus = false } = {}) {
+  if (!_atmosEl) return;
+  const toggle = _atmosEl.querySelector('.sm-atmos-toggle');
+  const panel = _atmosEl.querySelector('.sm-atmos-panel');
+  toggle.setAttribute('aria-expanded', String(_atmosOpen));
+  panel.classList.toggle('open', _atmosOpen);
+  // Folded, nothing in it takes the keyboard.
+  panel.inert = !_atmosOpen;
+  if (focus && _atmosOpen) panel.querySelector('button, input')?.focus({ preventScroll: true });
+}
+
+/** Open (or fold) what's under the wordmark; kept for next time. */
+function _setAtmosOpen(open, options) {
+  _atmosOpen = !!open;
+  try { localStorage.setItem(_ATMOS_OPEN_KEY, _atmosOpen ? '1' : '0'); } catch { /* per viewer only */ }
+  _showAtmosOpen(options);
+}
+
+function _renderAtmos() {
+  if (!_atmosEl) return;
+  const body = _atmosEl.querySelector('#sm-atmos-body');
+  // What had the keyboard here ("Check now", the switch) keeps it.
+  const doc = _atmosEl.ownerDocument;
+  const focusables = () => [...body.querySelectorAll('input, button')];
+  const focused = body.contains(doc.activeElement) ? focusables().indexOf(doc.activeElement) : -1;
+  body.innerHTML = `
+    <div class="sm-atmos-version">${_appVersion ? `Version ${escapeHtml(_appVersion)}` : 'Version —'}</div>
+    <div class="sm-atmos-updates">${_sandboxHtml()}${_atmosUpdateHtml()}${_keyringHtml()}</div>`;
+  if (focused >= 0) focusables()[focused]?.focus({ preventScroll: true });
+  const attention = _atmosAttention();
+  const toggle = _atmosEl.querySelector('.sm-atmos-toggle');
+  if (attention) toggle.dataset.attention = attention;
+  else delete toggle.dataset.attention;
+  const label = `Atmos${_appVersion ? ` ${_appVersion}` : ''}: version and updates${attention ? ` (${_ATTENTION_WORDS[attention]})` : ''}`;
+  toggle.setAttribute('aria-label', label);
+  toggle.title = label;
+}
+
+/** Its button and what's under it: listened for once, on the element they're drawn in. */
+function _wireAtmosActions() {
+  _atmosEl.querySelector('.sm-atmos-toggle').addEventListener('click', () => _setAtmosOpen(!_atmosOpen));
+  _atmosEl.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-manager-action]');
+    if (button && _atmosEl.contains(button)) _onManagerAction(event, button);
+  });
+  _atmosEl.addEventListener('change', event => {
+    if (!event.target.matches?.('.sm-manager-row[data-key="atmos-auto"] input[type="checkbox"]')) return;
+    const on = event.target.checked;
+    _managerRequest('atmos-auto', api => api.setAtmosAutoUpdate(on));
+  });
+}
+
+// Settings → Hotkeys: every keyboard shortcut, from the same table the keys
+// come from (keymap.mjs). The commands are in the command bar, each with
+// what it does.
 function _keysHtml(display) {
   return displayKeys(display)
     .map(keys => keys.map(key => `<kbd>${escapeHtml(key)}</kbd>`).join('<span class="sm-keys-plus">+</span>'))
     .join('<span class="sm-keys-or">or</span>');
 }
 
-function _shortcutsHtml() {
-  const sections = shortcutSections().map(section => `
-    <section class="sa-section">
+function _renderHotkeysPage() {
+  _headerEl.classList.add('sm-no-search');
+  const sections = shortcutSections({ session: _inSession, terminal: terminalAvailable() }).map(section => `
+    <section class="sa-section" data-group="${escapeHtml(section.group)}">
       <div class="sa-heading">${escapeHtml(section.title)}</div>
       ${section.rows.map(row => `
         <div class="sa-row sm-keys-row" data-shortcut="${escapeHtml(row.id)}">
@@ -613,20 +715,58 @@ function _shortcutsHtml() {
           <span class="sa-control sm-keys">${_keysHtml(row.display)}</span>
         </div>`).join('')}
     </section>`).join('');
-  const commands = `
-    <section class="sa-section">
-      <div class="sa-heading">Commands</div>
-      ${KEYLESS_COMMANDS.map(item => `
-        <div class="sa-row sm-keys-row">
-          <span class="sa-label">${escapeHtml(item.label)}</span>
-          <span class="sa-control sm-keys"><code>${escapeHtml(item.command)}</code></span>
-        </div>`).join('')}
-    </section>`;
-  return `<div class="sm-home-keys" aria-label="Keyboard shortcuts">
-    <div class="sm-home-keys-title">Keyboard shortcuts</div>
-    <div class="sm-home-keys-note">Atmos's keys work everywhere: in every panel, in text fields and in web pages.</div>
-    ${sections}${commands}
+  _listEl.innerHTML = `<div class="sm-hotkeys" aria-label="Keyboard shortcuts">
+    <div class="sm-hotkeys-title">Keyboard shortcuts</div>
+    <div class="sm-hotkeys-note">Atmos's keys work everywhere: in every panel, in text fields and in web pages. Atmos Browser's work in the browser, and its new tab lists them too; the Terminal's, in the Terminal.</div>
+    ${sections}
   </div>`;
+  if (_inSession && window.atmosCore?.keyboard) void _renderKeyboardSection(_listEl.querySelector('.sm-hotkeys'));
+}
+
+// Settings → Hotkeys → Keyboard, in the Atmos session on Hyprland: the
+// layout every keyboard types with, and its variant (keyboard-layout.cjs
+// applies and saves them; until one is chosen, the system's, as the
+// installer set it). Drawn above the shortcuts once the main process lists
+// xkeyboard-config's layouts.
+const KEYBOARD_HINT = 'For every keyboard, at once; kept for your next login.';
+async function _renderKeyboardSection(page) {
+  if (!page) return;
+  const section = document.createElement('section');
+  section.className = 'sa-section sm-keyboard';
+  page.insertBefore(section, page.querySelector('.sa-section'));
+  const state = await window.atmosCore.keyboard.get().catch(error => ({ ok: false, error: error.message }));
+  if (!section.isConnected) return;
+  if (!state.ok) { section.remove(); return; }
+  // The system's own when it isn't one on offer (two layouts, "ru,us"): shown first, as it is.
+  const offered = state.layouts.some(item => item.name === state.layout);
+  const layouts = offered ? state.layouts : [{ name: state.layout, description: `${state.layout} (the system's)` }, ...state.layouts];
+  const variantOptions = layout => [{ name: '', description: 'Standard' }, ...(state.variants[layout] || [])]
+    .map(item => `<option value="${escapeHtml(item.name)}"${item.name === (layout === state.layout ? state.variant : '') ? ' selected' : ''}>${escapeHtml(item.description)}</option>`).join('');
+  section.innerHTML = `
+    <div class="sa-heading">Keyboard</div>
+    <div class="sa-row" title="${KEYBOARD_HINT}"><span class="sa-label">Layout</span>
+      <span class="sa-control"><select class="sa-select sm-keyboard-layout" aria-label="Keyboard layout">${layouts.map(item => `<option value="${escapeHtml(item.name)}"${item.name === state.layout ? ' selected' : ''}>${escapeHtml(item.description)}</option>`).join('')}</select></span></div>
+    <div class="sa-row" title="${KEYBOARD_HINT}"><span class="sa-label">Variant</span>
+      <span class="sa-control"><select class="sa-select sm-keyboard-variant" aria-label="Keyboard variant">${variantOptions(state.layout)}</select></span></div>
+    <div class="sm-display-note sm-keyboard-note" role="status" hidden></div>`;
+  const layout = section.querySelector('.sm-keyboard-layout'), variant = section.querySelector('.sm-keyboard-variant'), note = section.querySelector('.sm-keyboard-note');
+  variant.disabled = !offered;
+  const choose = async () => {
+    layout.disabled = variant.disabled = true;
+    const result = await window.atmosCore.keyboard.set({ layout: layout.value, variant: variant.value }).catch(error => ({ ok: false, error: error.message }));
+    note.hidden = false;
+    note.classList.toggle('is-error', !result.ok);
+    const name = layout.selectedOptions[0]?.textContent || result.layout;
+    note.textContent = result.ok
+      ? (result.applied?.hyprland ? `${name}: typing with it now, and kept for your next login.` : `${name}: kept for your next login (Hyprland didn’t take it now).`)
+      : result.error;
+    if (result.ok) { state.layout = result.layout; state.variant = result.variant; }
+    else { layout.value = state.layout; variant.innerHTML = variantOptions(state.layout); }
+    layout.disabled = false;
+    variant.disabled = !state.layouts.some(item => item.name === layout.value);
+  };
+  layout.addEventListener('change', () => { variant.innerHTML = variantOptions(layout.value); void choose(); });
+  variant.addEventListener('change', choose);
 }
 
 // Settings → Appearance: Core's Theme, Sidebar and Glass sections
@@ -638,6 +778,7 @@ function _renderAppearancePage() {
   _listEl.innerHTML = `<div class="sm-appearance" id="sm-appearance-controls"></div>`;
   const page = _listEl.querySelector('#sm-appearance-controls');
   mountAppearanceControls(page, _homeContext, listPanelPlugins());
+  if (_inSession && window.atmosCore?.cursor) void _renderCursorSection(page);
 
   const contributions = listSettingsPanels().filter(panel => panel.category === 'Appearance');
   for (const contribution of contributions) {
@@ -645,7 +786,12 @@ function _renderAppearancePage() {
     section.className = 'sa-section sm-appearance-contribution';
     const heading = document.createElement('div');
     heading.className = 'sa-heading';
-    heading.textContent = contribution.label || contribution.id;
+    // A community extension's section: Core's mark beside its heading, outside its frame (Q22).
+    const name = document.createElement('span');
+    name.className = 'sa-heading-name';
+    name.textContent = contribution.label || contribution.id;
+    heading.append(name);
+    if (contribution.community === true) heading.append(communityMarkElement(heading.ownerDocument));
     const body = document.createElement('div');
     body.className = 'sm-appearance-contribution-body';
     section.append(heading, body);
@@ -655,26 +801,42 @@ function _renderAppearancePage() {
   }
 }
 
-/** Settings contributions for the Browser page (Atmos Browser's). */
-function _browserSettingsPanels() {
-  return listSettingsPanels().filter(panel => panel.category === 'Browser');
-}
-
-// Settings → Browser: Atmos Browser's own settings (search engine, links,
-// downloads, ads and trackers, tabs, site permissions, clearing data), the
-// whole page, its sections drawn by the browser itself.
-function _renderBrowserPage() {
-  _headerEl.classList.add('sm-no-search');
-  _clearPageCleanups();
-  _listEl.innerHTML = '<div class="sm-appearance sm-browser-settings" id="sm-browser-settings"></div>';
-  const page = _listEl.querySelector('#sm-browser-settings');
-  for (const contribution of _browserSettingsPanels()) {
-    const body = document.createElement('div');
-    body.className = 'sm-appearance-contribution-body';
-    page.appendChild(body);
-    mountSettingsPanel(contribution.id, body);
-    _pageCleanups.push(() => unmountSettingsPanel(contribution.id));
-  }
+// Settings → Appearance → Cursor, in the Atmos session on Hyprland: the
+// pointer's theme (the XCursor themes in ~/.local/share/icons, ~/.icons and
+// /usr/share/icons) and size, for every window; cursor-theme.cjs applies and
+// saves them. Drawn after the rest of the page, as the main process lists.
+// Its hint, as a tooltip on its rows (12 Oct: hints under labels crowded the page); what a change did is said under them.
+const CURSOR_HINT = 'For every window, at once; kept for your next login.';
+async function _renderCursorSection(page) {
+  const section = document.createElement('section');
+  section.className = 'sa-section sm-cursor';
+  page.insertBefore(section, page.querySelector('.sm-appearance-contribution'));
+  const state = await window.atmosCore.cursor.get().catch(error => ({ ok: false, error: error.message }));
+  if (!section.isConnected) return;
+  if (!state.ok) { section.remove(); return; }
+  const themes = state.themes.includes(state.theme) ? state.themes : [state.theme, ...state.themes];
+  section.innerHTML = `
+    <div class="sa-heading">Cursor</div>
+    <div class="sa-row" title="${CURSOR_HINT}"><span class="sa-label">Theme</span>
+      <span class="sa-control"><select class="sa-select sm-cursor-theme" aria-label="Cursor theme">${themes.map(name => `<option value="${escapeHtml(name)}"${name === state.theme ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></span></div>
+    <div class="sa-row" title="${CURSOR_HINT}"><span class="sa-label">Size</span>
+      <span class="sa-control"><select class="sa-select sm-cursor-size" aria-label="Cursor size">${state.sizes.map(size => `<option value="${size}"${size === state.size ? ' selected' : ''}>${size}${size === 24 ? ' (normal)' : ''}</option>`).join('')}</select></span></div>
+    <div class="sm-display-note sm-cursor-note" role="status" hidden></div>`;
+  const theme = section.querySelector('.sm-cursor-theme'), size = section.querySelector('.sm-cursor-size'), note = section.querySelector('.sm-cursor-note');
+  const choose = async () => {
+    theme.disabled = size.disabled = true;
+    const result = await window.atmosCore.cursor.set({ theme: theme.value, size: Number(size.value) }).catch(error => ({ ok: false, error: error.message }));
+    note.hidden = false;
+    note.classList.toggle('is-error', !result.ok);
+    note.textContent = result.ok
+      ? (result.applied?.hyprland ? `${result.theme} at ${result.size}: changed everywhere, and kept for your next login.` : `${result.theme} at ${result.size}: kept for your next login (Hyprland didn’t take it now).`)
+      : result.error;
+    if (!result.ok) { theme.value = state.theme; size.value = String(state.size); }
+    else { state.theme = result.theme; state.size = result.size; }
+    theme.disabled = size.disabled = false;
+  };
+  theme.addEventListener('change', choose);
+  size.addEventListener('change', choose);
 }
 
 // The Extensions, System, Plugins, Services and Sidebar pages show their
@@ -728,15 +890,17 @@ function _renderSidebarPage() {
       <span class="sm-manager-actions">${_viewToggleHtml()}</span>
     </div>`;
 
-  // Grouped by the extension each widget comes from, in sidebar order.
+  // Grouped by the extension each widget comes from, in sidebar order. A
+  // community extension's group is its own, never one with an official
+  // extension's name (it may call itself "Atmos Browser"), and marked (Q22).
   const groups = new Map();
   for (const widget of widgets) {
-    const owner = widget.owner || 'Atmos';
-    if (!groups.has(owner)) groups.set(owner, []);
-    groups.get(owner).push(widget);
+    const key = `${widget.community ? 'community' : 'official'}:${widget.owner || 'Atmos'}`;
+    if (!groups.has(key)) groups.set(key, { owner: widget.owner || 'Atmos', community: widget.community === true, items: [] });
+    groups.get(key).items.push(widget);
   }
-  for (const [owner, items] of groups) {
-    _listEl.insertAdjacentHTML('beforeend', `<div class="sm-manager-subheading">${escapeHtml(owner)}<span>${items.length}</span></div>`);
+  for (const { owner, community, items } of groups.values()) {
+    _listEl.insertAdjacentHTML('beforeend', `<div class="sm-manager-subheading">${escapeHtml(owner)}${community ? communityMarkHtml() : ''}<span>${items.length}</span></div>`);
     const group = document.createElement('div');
     group.className = 'sm-card-group';
     for (const { id, icon, label, enabled } of items) {
@@ -762,8 +926,146 @@ function _renderSidebarPage() {
   _applyView();
 }
 
+// Settings → Display: the screen, and Scale (display-scale.cjs: applied at
+// once through Hyprland, kept for the next login). Atmos's own zoom is
+// separate: this is the whole screen's.
+let _displayNote = null; // what the last change did, said under the choices
+
+async function _renderDisplayPage() {
+  _headerEl.classList.add('sm-no-search');
+  const display = window.atmosCore?.display;
+  const state = display ? await display.get() : { ok: false, error: 'Not available here' };
+  if (_activeCategory !== _DISPLAY_PAGE_ID) return; // moved on while it asked
+  if (!state.ok) {
+    _listEl.innerHTML = `<div id="settings-menu-empty">${escapeHtml(state.error)}</div>`;
+    return;
+  }
+  const { monitor, choices, current } = state;
+  _listEl.innerHTML = `
+    <section class="sa-section">
+      <div class="sa-heading">Screen</div>
+      <div class="sa-row"><span class="sa-label">${escapeHtml(monitor.description || monitor.name)}</span>
+        <span class="sa-control sm-display-facts">${monitor.width}×${monitor.height} · ${Math.round(monitor.refreshRate || 0)} Hz</span></div>
+    </section>
+    <section class="sa-section">
+      <div class="sa-heading">Scale</div>
+      <div class="sm-sidebar-page-hint">How big everything on the screen is. It changes at once and stays for your next login. Atmos's own zoom is separate.</div>
+      <div class="sm-panel-layouts sm-display-scales" role="radiogroup" aria-label="Scale">
+        ${choices.map(choice => `<button type="button" class="sd-pill${choice.percent === current ? ' active' : ''}" role="radio" aria-checked="${choice.percent === current}" data-percent="${choice.percent}"
+          title="Desktop ${choice.width}×${choice.height}${choice.exact ? '' : ` (${choice.percent}% can’t divide this screen into whole pixels: ${Math.round(choice.scale * 1000) / 10}%)`}">${choice.percent}%${choice.exact ? '' : ` <span class="sm-display-approx">≈${Math.round(choice.scale * 1000) / 10}%</span>`}</button>`).join('')}
+      </div>
+      <div class="sm-display-note${_displayNote?.error ? ' is-error' : ''}" role="status">${escapeHtml(_displayNote?.text || (current ? `Now ${current}%: the desktop is ${Math.round(monitor.width / monitor.scale)}×${Math.round(monitor.height / monitor.scale)}.` : `Now ${Math.round(monitor.scale * 1000) / 10}%, not one of these.`))}</div>
+    </section>
+    <section class="sa-section">
+      <div class="sa-heading">Taskbar</div>
+      <div class="sa-row sm-display-autohide" title="It comes back when the pointer touches the bottom of the screen, or with Super. Windows then use the whole screen."><span class="sa-label">Hide the taskbar automatically</span>
+        <span class="sa-control">${_toggleHtml(state.autohide === true, 'Hide the taskbar automatically')}</span></div>
+      <div class="sa-row sm-display-centre" title="As Windows 11 has them, rather than after ATMOS."><span class="sa-label">Centre the panels</span>
+        <span class="sa-control">${_toggleHtml(state.centre === true, 'Centre the panels')}</span></div>
+      <div class="sa-row sm-display-shell" title="Other apps' windows sit beside Atmos's and show on the taskbar; Atmos's window is beneath it. Off: the taskbar is in Atmos's window, as before. From the next time Atmos starts."><span class="sa-label">The taskbar as a window of its own</span>
+        <span class="sa-control">${_toggleHtml(state.shellWindows !== false, 'The taskbar as a window of its own')}</span></div>
+      <div class="sa-row sm-display-shell-restart" hidden><span class="sa-label">Atmos starts again to change it</span>
+        <span class="sa-control"><button type="button" class="sa-btn">Restart Atmos</button></span></div>
+    </section>
+    <section class="sa-section sm-display-clipboard" hidden>
+      <div class="sa-heading">Clipboard</div>
+      <div class="sa-row sm-clipboard-on" title="Super+V shows what you've copied (the last 25), to paste again. Kept in memory only, never what a password manager marks secret; pinned items are kept on disk."><span class="sa-label">Clipboard history</span>
+        <span class="sa-control">${_toggleHtml(false, 'Clipboard history')}</span></div>
+      <div class="sa-row sm-clipboard-clear" title="Pinned items stay"><span class="sa-label">Clear clipboard history</span>
+        <span class="sa-control"><button type="button" class="sa-btn">Clear</button></span></div>
+    </section>`;
+  _displayNote = null;
+  const autohide = _listEl.querySelector('.sm-display-autohide input');
+  autohide?.addEventListener('change', async () => {
+    autohide.disabled = true;
+    const result = await display.setAutohide(autohide.checked);
+    if (result.ok) applyTaskbarAutohide(result.autohide);
+    else autohide.checked = !autohide.checked;
+    autohide.disabled = false;
+  });
+  const shellWindows = _listEl.querySelector('.sm-display-shell input');
+  shellWindows?.addEventListener('change', async () => {
+    shellWindows.disabled = true;
+    const result = await display.setShellWindows?.(shellWindows.checked);
+    if (!result?.ok) shellWindows.checked = !shellWindows.checked;
+    // Atmos starts again to change it: offered when what's saved isn't what runs.
+    const restart = _listEl.querySelector('.sm-display-shell-restart');
+    if (restart && result?.ok) restart.hidden = result.shellWindows === result.running;
+    shellWindows.disabled = false;
+  });
+  // Restarting with it on tries it again, even after it gave way this login (shell-guard.cjs).
+  _listEl.querySelector('.sm-display-shell-restart button')?.addEventListener('click', async () => {
+    if (shellWindows?.checked) await display.setShellWindows?.(true);
+    void window.atmosCore?.restartAtmos?.();
+  });
+  // It gave way this login (it stopped working): said here, with the restart that tries it again.
+  // An update waiting for a log-out comes first: a restart doesn't help with that.
+  void Promise.all([window.atmosCore?.updatePending?.().catch(() => null), window.atmosCore?.shellFellBack?.()]).then(([pending, why]) => {
+    const restart = _listEl?.querySelector('.sm-display-shell-restart');
+    if (pending && restart) {
+      restart.querySelector('.sa-label').textContent = `Log out to finish updating (${pending}). Until then the taskbar and sidebar are in Atmos's window.`;
+      restart.querySelector('.sa-control').hidden = true;
+      restart.hidden = false;
+      return;
+    }
+    if (!why || !restart || !shellWindows?.checked) return;
+    restart.querySelector('.sa-label').textContent = `Its own window stopped working this login (${why}). Restart Atmos to try it again.`;
+    restart.hidden = false;
+  }, () => {});
+  // Clipboard history (Super+V): only with the shell's windows, where its flyout is.
+  const clipboard = window.atmosCore?.clipboardHistory;
+  void clipboard?.state().then(state => {
+    const section = _listEl?.querySelector('.sm-display-clipboard');
+    if (!section || !state?.available || _activeCategory !== _DISPLAY_PAGE_ID) return;
+    const on = section.querySelector('.sm-clipboard-on input');
+    const clear = section.querySelector('.sm-clipboard-clear button');
+    on.checked = state.on === true;
+    on.closest('.sm-toggle').title = on.checked ? 'On' : 'Off';
+    clear.disabled = !state.on || !state.count;
+    section.hidden = false;
+    on.addEventListener('change', async () => {
+      on.disabled = true;
+      const result = await clipboard.setOn(on.checked).catch(() => null);
+      if (!result?.ok) on.checked = !on.checked;
+      on.closest('.sm-toggle').title = on.checked ? 'On' : 'Off';
+      clear.disabled = !on.checked;
+      on.disabled = false;
+    });
+    clear.addEventListener('click', async () => {
+      clear.disabled = true;
+      await clipboard.clear().catch(() => {});
+    });
+  }, () => {});
+  const centre = _listEl.querySelector('.sm-display-centre input');
+  centre?.addEventListener('change', async () => {
+    centre.disabled = true;
+    const result = await display.setCentre(centre.checked);
+    if (result.ok) applyTaskbarCentre(result.centre);
+    else centre.checked = !centre.checked;
+    centre.disabled = false;
+  });
+  _listEl.querySelectorAll('[data-percent]').forEach(button => button.addEventListener('click', async () => {
+    const percent = Number(button.dataset.percent);
+    if (percent === current) return;
+    _listEl.querySelectorAll('[data-percent]').forEach(other => { other.disabled = true; });
+    const result = await display.set(percent);
+    _displayNote = result.ok
+      ? { text: `Now ${percent}%${result.exact ? '' : ` (≈${Math.round(result.scale * 1000) / 10}%)`}: the desktop is ${result.width}×${result.height}. Kept for your next login.` }
+      : { text: result.error, error: true };
+    if (_activeCategory === _DISPLAY_PAGE_ID) void _renderDisplayPage();
+  }));
+}
+
 function _renderPanelsPage() {
   _headerEl.classList.add('sm-no-search');
+
+  // With the shell's windows each panel is a window of its own: no workspace to lay out (12 Oct: its
+  // layouts and sections, unused, gone from here); what's left is Atmos Files'.
+  if (surfaceWindowsHere()) {
+    _listEl.innerHTML = '';
+    _renderFilesSwitch();
+    return;
+  }
 
   const panels = listPanelPlugins();
 
@@ -797,7 +1099,7 @@ function _renderPanelsPage() {
     const select = document.createElement('select');
     select.className = 'sm-panel-select';
     if (section.id !== 'main' || activeLayout === 'freeform') select.add(new Option('Empty', ''));
-    for (const panel of panels) select.add(new Option(panel.label || panel.id, panel.id));
+    for (const panel of panels) select.add(new Option(markedName(panel.label || panel.id, panel.community), panel.id));
     select.value = section.pluginId || '';
     select.addEventListener('change', () => {
       try {
@@ -811,6 +1113,182 @@ function _renderPanelsPage() {
     row.appendChild(select);
     _listEl.appendChild(row);
   }
+  _renderFilesSwitch();
+}
+
+/** What the file index is doing, in a line (Settings; Files' status line says the same). */
+function describeIndex(state) {
+  if (!state) return '';
+  const n = value => Number(value || 0).toLocaleString();
+  if (state.error === 'EINVAL') return 'Switch Atmos Files on first';
+  if (!state.on) return '';
+  if (state.state === 'error') return 'The index stopped with an error; switch it off and on to start again';
+  if (state.state === 'stopped') return 'The index isn\u2019t running (Atmos Files is off, or it stopped); switch it off and on to start again';
+  if (state.state === 'scanning' && !state.stats) return `Indexing\u2026 ${n(state.pass?.seen)} found so far`;
+  const stats = state.stats;
+  if (!stats) return 'Starting\u2026';
+  const live = state.watch?.mode === 'timer'
+    ? `Live updates are paused (${state.watch.reason === 'too-many-folders' ? 'more folders than Atmos may watch' : 'the system has no watches left'}); it\u2019s checked every few minutes instead`
+    : 'Kept up to date as files change';
+  const files = state.includeRepos
+    ? `${n(stats.filesOutside + stats.filesInRepos)} files, ${n(stats.filesInRepos)} of them in ${n(stats.projects)} code projects`
+    : `${n(stats.filesOutside)} files, plus ${n(stats.filesInRepos)} in ${n(stats.projects)} code projects`;
+  return `${files}. ${live}.`;
+}
+
+/**
+ * Settings → Panels: Atmos Files' switch (Linux). Off, Files isn't offered:
+ * no rev/files, its window closes and its channels answer nothing
+ * (files-prefs.cjs).
+ */
+function _renderFilesSwitch() {
+  if (!window.atmosCore?.files) return;
+  const list = _listEl;
+  void filesAvailable().then(on => {
+    if (_listEl !== list || list.querySelector('[data-key="atmos-files"]')) return;
+    list.insertAdjacentHTML('beforeend', `
+      <div class="sm-manager-subheading">Atmos</div>
+      <div class="sm-card-group">
+        <div class="sm-card${on ? '' : ' disabled'}" data-key="atmos-files">
+          <div class="sm-card-main">
+            <div class="sm-icon">${FILES_ICON}</div>
+            <div class="sm-card-text">
+              <div class="sm-card-name">Atmos Files</div>
+              <div class="sm-card-detail">Atmos\u2019s file browser (${escapeHtml('rev/files')})</div>
+            </div>
+            ${_toggleHtml(on, 'Show Atmos Files')}
+          </div>
+        </div>
+        <div class="sm-card${on ? '' : ' disabled'}" data-key="atmos-files-handler">
+          <div class="sm-card-main">
+            <div class="sm-icon">${FILES_ICON}</div>
+            <div class="sm-card-text">
+              <div class="sm-card-name">Open folders from other apps</div>
+              <div class="sm-card-detail">A folder another app opens (a browser\u2019s \u201cShow in folder\u201d, say) opens in Atmos Files</div>
+            </div>
+            ${_toggleHtml(false, 'Open folders from other apps in Atmos Files')}
+          </div>
+        </div>
+        <div class="sm-card disabled" data-key="atmos-files-chooser">
+          <div class="sm-card-main">
+            <div class="sm-icon">${FILES_ICON}</div>
+            <div class="sm-card-text">
+              <div class="sm-card-name">Pick and save files with Atmos Files</div>
+              <div class="sm-card-detail">Every app\u2019s Open and Save dialogs (browsers, Discord, Atmos\u2019s own) show Atmos Files; GTK\u2019s dialog while Atmos isn\u2019t running</div>
+            </div>
+            ${_toggleHtml(false, 'Pick and save files with Atmos Files')}
+          </div>
+        </div>
+        <div class="sm-card disabled" data-key="atmos-files-index">
+          <div class="sm-card-main">
+            <div class="sm-icon">${FILES_ICON}</div>
+            <div class="sm-card-text">
+              <div class="sm-card-name">Index my files</div>
+              <div class="sm-card-detail">Atmos keeps a list of the names, sizes and dates of the files in your home folder (never what\u2019s in them), on this computer only, so Atmos Files can show them by kind, date and folder. Hidden folders, other drives and build folders are left out. Switching it off deletes the list.</div>
+              <div class="sm-card-detail" data-role="index-state"></div>
+            </div>
+            ${_toggleHtml(false, 'Index my files')}
+          </div>
+        </div>
+        <div class="sm-card disabled" data-key="atmos-files-index-repos">
+          <div class="sm-card-main">
+            <div class="sm-icon">${FILES_ICON}</div>
+            <div class="sm-card-text">
+              <div class="sm-card-name">Count files in code projects</div>
+              <div class="sm-card-detail">A folder with git in it counts as one project. Its files are still found, but left out of the kinds and dates unless this is on</div>
+            </div>
+            ${_toggleHtml(false, 'Count files in code projects')}
+          </div>
+        </div>
+        <div class="sm-card disabled" data-key="atmos-files-index-fts">
+          <div class="sm-card-main">
+            <div class="sm-icon">${FILES_ICON}</div>
+            <div class="sm-card-text">
+              <div class="sm-card-name">Fast name search</div>
+              <div class="sm-card-detail">An extra index for finding files by any part of their name; it makes the index about half as big again</div>
+            </div>
+            ${_toggleHtml(false, 'Fast name search')}
+          </div>
+        </div>
+      </div>`);
+    const card = list.querySelector('[data-key="atmos-files"]');
+    const handlerCard = list.querySelector('[data-key="atmos-files-handler"]');
+    const handlerBox = handlerCard.querySelector('input[type="checkbox"]');
+    const handlerDetail = handlerCard.querySelector('.sm-card-detail');
+    const handlerText = handlerDetail.textContent;
+    // What xdg-mime says now; why it can't be on (atmos-control not installed, Files off).
+    const showHandler = state => {
+      const filesOn = card.querySelector('input[type="checkbox"]').checked;
+      handlerBox.checked = !!state?.on;
+      handlerBox.disabled = !filesOn || state?.available === false;
+      handlerCard.classList.toggle('disabled', !filesOn || !state?.on);
+      handlerDetail.textContent = state?.error ? `That didn\u2019t work: ${state.message || state.error}`
+        : state?.available === false ? 'Needs atmos-control (linux/install.sh)' : handlerText;
+    };
+    const readHandler = () => window.atmosCore.files.handler?.().then(showHandler, () => showHandler(null));
+    void readHandler();
+    // The file chooser (files-chooser.cjs): your portals.conf naming Atmos's backend; why it can't be on.
+    const chooserCard = list.querySelector('[data-key="atmos-files-chooser"]');
+    const chooserBox = chooserCard.querySelector('input[type="checkbox"]');
+    const chooserDetail = chooserCard.querySelector('.sm-card-detail');
+    const chooserText = chooserDetail.textContent;
+    const showChooser = state => {
+      const filesOn = card.querySelector('input[type="checkbox"]').checked;
+      chooserBox.checked = !!state?.on;
+      chooserBox.disabled = !filesOn || !state || (!state.on && (!state.installed || state.foreign || !state.desktop));
+      chooserCard.classList.toggle('disabled', !filesOn || !state?.on);
+      chooserDetail.textContent = state?.error ? `That didn\u2019t work: ${state.message || state.error}`
+        : !state ? chooserText
+        : !state.installed ? 'Needs Atmos\u2019s portal backend (linux/install.sh)'
+        : state.foreign ? 'You have your own portals config for this desktop: Atmos leaves it alone'
+        : state.on && state.restarted === false ? `${chooserText}. Log out and in for apps open now to use it`
+        : chooserText;
+    };
+    const readChooser = () => window.atmosCore.files.chooser?.().then(showChooser, () => showChooser(null));
+    void readChooser();
+    chooserBox.addEventListener('change', async event => {
+      chooserBox.disabled = true;
+      showChooser(await window.atmosCore.files.setChooser(event.target.checked).catch(() => null));
+    });
+    // "Index my files" and its two options: what the index says now, and its progress while it builds.
+    const indexCards = ['atmos-files-index', 'atmos-files-index-repos', 'atmos-files-index-fts'].map(key => list.querySelector(`[data-key="${key}"]`));
+    const [indexBox, reposBox, ftsBox] = indexCards.map(each => each.querySelector('input[type="checkbox"]'));
+    const indexState = indexCards[0].querySelector('[data-role="index-state"]');
+    let indexPoll = 0;
+    const showIndex = state => {
+      const filesOn = card.querySelector('input[type="checkbox"]').checked;
+      const on = !!state?.on;
+      indexBox.checked = on; reposBox.checked = !!state?.includeRepos; ftsBox.checked = !!state?.fts;
+      indexBox.disabled = !filesOn || !state;
+      reposBox.disabled = ftsBox.disabled = !filesOn || !on;
+      indexCards[0].classList.toggle('disabled', !filesOn || !on);
+      for (const each of indexCards.slice(1)) each.classList.toggle('disabled', !filesOn || !on);
+      indexState.textContent = describeIndex(state);
+      clearTimeout(indexPoll);
+      if (on && state?.state !== 'ready' && state?.state !== 'error' && _listEl === list) indexPoll = setTimeout(readIndex, 1000);
+    };
+    const readIndex = () => window.atmosCore.files.index?.().then(showIndex, () => showIndex(null));
+    void readIndex();
+    const setIndex = async change => {
+      for (const box of [indexBox, reposBox, ftsBox]) box.disabled = true;
+      showIndex(await window.atmosCore.files.setIndex(change).catch(() => null));
+    };
+    indexBox.addEventListener('change', () => void setIndex({ on: indexBox.checked }));
+    reposBox.addEventListener('change', () => void setIndex({ includeRepos: reposBox.checked }));
+    ftsBox.addEventListener('change', () => void setIndex({ fts: ftsBox.checked }));
+    card.querySelector('input[type="checkbox"]').addEventListener('change', async event => {
+      const now = await setFilesEnabled(event.target.checked).catch(() => !event.target.checked);
+      event.target.checked = now;
+      card.classList.toggle('disabled', !now);
+      void readHandler();
+      void readChooser();
+      void readIndex();
+    });
+    handlerBox.addEventListener('change', async event => {
+      handlerBox.disabled = true;
+      showHandler(await window.atmosCore.files.setHandler(event.target.checked).catch(() => null));
+    });
+  });
 }
 
 /**
@@ -895,7 +1373,8 @@ function _communityLines(extension) {
   const origin = extension.origin;
   lines.push(origin?.repo
     ? `From github.com/${escapeHtml(origin.repo)}`
-    : 'Added by hand (not from a source)');
+    : typeof origin?.file === 'string' ? `Added from a file${origin.file ? ` (${escapeHtml(origin.file)})` : ''}: it doesn’t update itself`
+      : 'Added by hand (not from a source)');
   const signature = extension.authorSignature;
   if (signature?.status === 'signed') lines.push(`Signed by its author, key ${escapeHtml(signature.keyId)}`);
   else if (signature) lines.push(`Not signed${signature.reason ? ` (${escapeHtml(signature.reason.replace(/^It is /, 'it is '))})` : ''}: Atmos can’t tell who made it, or whether an update comes from the same person`);
@@ -1190,18 +1669,13 @@ function _renderList() {
     return;
   }
 
-  if (_activeCategory === _HOME_PAGE_ID) {
-    _renderHome();
+  if (_activeCategory === _HOTKEYS_PAGE_ID) {
+    _renderHotkeysPage();
     return;
   }
 
   if (_activeCategory === _APPEARANCE_PAGE_ID) {
     _renderAppearancePage();
-    return;
-  }
-
-  if (_activeCategory === _BROWSER_PAGE_ID) {
-    _renderBrowserPage();
     return;
   }
 
@@ -1220,6 +1694,11 @@ function _renderList() {
     return;
   }
 
+  if (_activeCategory === _DISPLAY_PAGE_ID) {
+    void _renderDisplayPage();
+    return;
+  }
+
   _renderSystemPage();
 }
 
@@ -1235,8 +1714,9 @@ function _render() {
  */
 function _redrawKeepingState() {
   const typed = [..._listEl.querySelectorAll('input[type="text"], input:not([type])')].map(input => input.value);
-  const focused = document.activeElement && _listEl.contains(document.activeElement)
-    ? [..._listEl.querySelectorAll('input, button, select')].indexOf(document.activeElement) : -1;
+  const active = _listEl.ownerDocument.activeElement;
+  const focused = active && _listEl.contains(active)
+    ? [..._listEl.querySelectorAll('input, button, select')].indexOf(active) : -1;
   const openDetails = new Set([..._listEl.querySelectorAll('[data-key] details[open]')]
     .map(details => `${details.closest('[data-key]').dataset.key}|${[...details.closest('[data-key]').querySelectorAll('details')].indexOf(details)}`));
   const scroll = _listEl.scrollTop;
@@ -1304,7 +1784,8 @@ function _setManager(payload) {
   if (!payload?.status) return;
   _manager = { status: payload.status, summary: payload.summary };
   if (!_overlay?.classList.contains('open')) return;
-  if (_activeCategory === _EXTENSIONS_PAGE_ID || _activeCategory === _HOME_PAGE_ID) _redrawKeepingState();
+  _renderAtmos();
+  if (_activeCategory === _EXTENSIONS_PAGE_ID) _redrawKeepingState();
   else _renderNav();
 }
 
@@ -1326,6 +1807,7 @@ async function _loadManager() {
 async function _managerRequest(key, run) {
   _managerBusy.add(key);
   _managerError = null;
+  _renderAtmos();
   _renderList();
   try {
     const payload = await run(window.atmosCore.extensionManager);
@@ -1336,7 +1818,8 @@ async function _managerRequest(key, run) {
     return null;
   } finally {
     _managerBusy.delete(key);
-    if (_activeCategory === _EXTENSIONS_PAGE_ID || _activeCategory === _HOME_PAGE_ID) _renderList();
+    _renderAtmos();
+    if (_activeCategory === _EXTENSIONS_PAGE_ID) _renderList();
   }
 }
 
@@ -1458,6 +1941,20 @@ function _leftUnused(extension, installed, pendingByKey) {
 }
 
 /**
+ * Chromium's sandbox off (main.js, chromium-sandbox.cjs): Atmos Browser
+ * opens no web pages, so say so, and why, first under the version.
+ */
+function _sandboxHtml() {
+  const off = _manager?.summary?.sandboxOff;
+  if (!off) return '';
+  return `
+    <div class="sm-atmos-update sm-manager-row" data-key="sandbox">
+      <div class="sm-atmos-update-name">No sandbox: web pages are off</div>
+      <div class="sm-atmos-update-detail">${escapeHtml(off.title)}. ${escapeHtml(off.detail)}</div>
+    </div>`;
+}
+
+/**
  * Linux without a keyring Chromium can use (main.js _keyringMissing):
  * cookies and what extensions seal are kept under a fixed key, so say so,
  * once, under the version.
@@ -1466,14 +1963,14 @@ function _keyringHtml() {
   const missing = _manager?.summary?.keyringMissing;
   if (!missing) return '';
   return `
-    <div class="sm-home-update sm-manager-row" data-key="keyring">
-      <div class="sm-home-update-name">No keyring</div>
-      <div class="sm-home-update-detail">Atmos found no keyring to lock your sign-ins with, so cookies, Finance’s server token and Matrix Chat’s keys are saved without real encryption. Start Atmos with a keyring unlocked at login: the Atmos session does, with gnome-keyring.</div>
+    <div class="sm-atmos-update sm-manager-row" data-key="keyring">
+      <div class="sm-atmos-update-name">No keyring</div>
+      <div class="sm-atmos-update-detail">Atmos found no keyring to lock your sign-ins with, so cookies, Finance’s server token and Matrix Chat’s keys are saved without real encryption. Start Atmos with a keyring unlocked at login: the Atmos session does, with gnome-keyring.</div>
     </div>`;
 }
 
 /**
- * Settings → Atmos, under the version: whether it's up to date, or the
+ * Atmos, under the version (top of the page list): whether it's up to date, or the
  * newer version and what to do about it, and "Update automatically". A
  * newer version comes from a source's signed index; an installed copy on
  * Windows, or an AppImage on Linux, downloads it, checks it and installs it
@@ -1481,7 +1978,7 @@ function _keyringHtml() {
  * source), any other copy offers the download page (the main process opens
  * it).
  */
-function _atmosHomeHtml() {
+function _atmosUpdateHtml() {
   if (!window.atmosCore?.extensionManager || !_manager) return '';
   const { status, summary } = _manager;
   const atmos = summary.atmos || {};
@@ -1493,7 +1990,7 @@ function _atmosHomeHtml() {
   let detail;
   let actions = '';
   const auto = atmos.canInstall ? `
-    <div class="sm-home-auto sm-manager-row" data-key="atmos-auto">
+    <div class="sm-atmos-auto sm-manager-row" data-key="atmos-auto">
       <span title="${atmos.perMachine
         ? 'Downloads new versions in the background; Restart to update installs them'
         : 'Downloads new versions in the background and installs them when you quit'}">Update automatically</span>
@@ -1508,7 +2005,7 @@ function _atmosHomeHtml() {
     else if (summary.reached === false) state = `<span title="${escapeHtml(firstError || '')}">Couldn't check</span>`;
     else state = `Up to date · ${escapeHtml(_formatWhen(status.checkedAt))}`;
     return `
-      <div class="sm-home-status sm-manager-row" data-key="atmos">${updated}${state}${_managerBusy.has('check') ? '' : ' · <button type="button" class="sm-home-link" data-manager-action="check">Check now</button>'}</div>
+      <div class="sm-atmos-status sm-manager-row" data-key="atmos"><span class="sm-atmos-state">${updated}${state}</span>${_managerBusy.has('check') ? '' : '<button type="button" class="sm-atmos-link" data-manager-action="check">Check now</button>'}</div>
       ${_managerErrorHtml('check')}
       ${auto}`;
   } else {
@@ -1548,9 +2045,9 @@ function _atmosHomeHtml() {
     }
   }
   return `
-    <div class="sm-home-update sm-manager-row" data-key="atmos">
-      <div class="sm-home-update-name">${name}</div>
-      <div class="sm-home-update-detail">${detail}</div>
+    <div class="sm-atmos-update sm-manager-row" data-key="atmos">
+      <div class="sm-atmos-update-name">${name}</div>
+      <div class="sm-atmos-update-detail">${detail}</div>
       ${actions ? `<div class="sm-manager-actions">${actions}</div>` : ''}
       ${_managerErrorHtml('atmos')}${_managerErrorHtml('atmos-page')}
     </div>
@@ -1619,6 +2116,9 @@ let _extensionsMode = 'installed';
 const _MODE_INSTALLED_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>`;
 const _MODE_SOURCES_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>`;
 
+const _FILE_ADD_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15h6"/></svg>`;
+const _FOLDER_DEVELOP_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m10 11-2 2 2 2M14 11l2 2-2 2"/></svg>`;
+
 /** Settings → Extensions switched to its sources: where packages come from, and adding one. */
 function _renderSourcesList(status, sections) {
   const shown = status.sources.filter(source => _matchesSearch(source.name || '', source.location));
@@ -1629,13 +2129,19 @@ function _renderSourcesList(status, sections) {
       ${_addingSource ? `
         <form class="sm-manager-add-source">
           <span class="sm-icon">${_SOURCE_ADD_ICON}</span>
-          <input type="text" placeholder="A GitHub repository (github.com/owner/repo), a folder, or an https:// address" aria-label="New source">
+          <input type="text" placeholder="A GitHub repository (github.com/owner/repo), or a folder or https:// address of signed packages" aria-label="New source">
           ${_button('add-source', 'Add', { key: 'source', primary: true, busyLabel: 'Checking…' })}
           <button type="button" class="sm-trust-secondary" data-manager-action="cancel-add-source">Cancel</button>
         </form>
         ${_managerErrorHtml('source')}`
         : `<button type="button" class="sm-source-add" data-manager-action="show-add-source"><span class="sm-icon">${_SOURCE_ADD_ICON}</span>Add a source</button>`}
       <p class="sm-source-hint">A GitHub repository adds community extensions from its latest release. They run sandboxed, load only once you approve them, and ask again after every update.</p>
+      <div class="sm-source-more">
+        <button type="button" class="sm-source-add" data-manager-action="add-file"${_managerBusy.has('file') ? ' disabled' : ''}><span class="sm-icon">${_FILE_ADD_ICON}</span>${_managerBusy.has('file') ? 'Checking…' : 'Add from a file…'}</button>
+        <button type="button" class="sm-source-add" data-manager-action="develop-folder"${_managerBusy.has('folder') ? ' disabled' : ''}><span class="sm-icon">${_FOLDER_DEVELOP_ICON}</span>Develop from a folder…</button>
+      </div>
+      ${_managerErrorHtml('file')}${_managerErrorHtml('folder')}
+      <p class="sm-source-hint">A file (<code>npm run pack</code> makes one) is checked as a repository's package is, installed when Atmos restarts, then reviewed; it doesn't update itself. A folder you're writing an extension in loads now, without approval, and reloads as you change it, until Atmos restarts.</p>
     </div>`);
   _listEl.innerHTML = sections.join('');
   _wireManagerActions();
@@ -1714,7 +2220,8 @@ function _renderExtensionManagerPage() {
       const what = change.action === 'remove'
         ? `Remove${change.deleteData ? ', and delete its data' : ', keeping its data'}`
         : `${change.reason === 'update' ? 'Update to' : change.reason === 'dependency' ? 'Install (needed by another extension)' : change.reason === 'recommended' ? 'Install (comes with another extension)' : 'Install'} ${change.version}`;
-      const fromRepo = change.community?.repo ? ` · from ${escapeHtml(change.community.repo)}, you’ll review it after the restart` : '';
+      const fromRepo = change.community?.repo ? ` · from ${escapeHtml(change.community.repo)}, you’ll review it after the restart`
+        : change.community?.source === 'file' ? ' · from a file, you’ll review it after the restart' : '';
       sections.push(_managerRow({
         key,
         name: escapeHtml(change.displayName || change.id),
@@ -1817,83 +2324,107 @@ function _wireManagerActions() {
     _searchEl.value = '';
     _renderList();
   }));
-  _listEl.querySelector('.sm-manager-row[data-key="atmos-auto"] input[type="checkbox"]')?.addEventListener('change', event => {
-    const on = event.target.checked;
-    _managerRequest('atmos-auto', api => api.setAtmosAutoUpdate(on));
-  });
-
   _listEl.querySelector('.sm-manager-add-source')?.addEventListener('submit', event => {
     event.preventDefault();
     _listEl.querySelector('.sm-manager-add-source [data-manager-action="add-source"]')?.click();
   });
 
-  [..._listEl.querySelectorAll('[data-manager-action]'), ..._headerActionsEl.querySelectorAll('[data-manager-action]')].forEach(button => button.addEventListener('click', event => {
-    event.preventDefault();
-    const action = button.dataset.managerAction;
-    const row = button.closest('[data-key]');
-    const key = row?.dataset.key;
-    const [kind, id] = (key || '').split(':');
-    if (action === 'restart') return window.atmosCore?.restartAtmos?.();
-    if (action === 'review') return openExtensionCard(kind, id);
-    if (action === 'check') return _managerRequest('check', api => api.checkForUpdates());
-    if (action === 'download-atmos') return _managerRequest('atmos', api => api.openAtmosDownload());
-    if (action === 'atmos-page') return _managerRequest('atmos-page', api => api.openAtmosDownload());
-    if (action === 'get-atmos') return _managerRequest('atmos', api => api.downloadAtmosUpdate());
-    if (action === 'install-atmos') return _managerRequest('atmos', api => api.installAtmosUpdate());
-    if (action === 'install') return _managerRequest(key, api => api.install(kind, id));
-    if (action === 'install-optional') {
-      const target = button.closest('[data-target]')?.dataset.target || '';
-      const [targetKind, targetId] = target.split(':');
-      return _managerRequest(target, api => api.install(targetKind, targetId));
-    }
-    if (action === 'cancel') return _managerRequest(key, api => api.cancel(kind, id));
-    if (action === 'ask-remove') { _confirmRemove = key; _managerError = null; return _renderList(); }
-    if (action === 'keep') { _confirmRemove = null; return _renderList(); }
-    if (action === 'remove') {
-      const deleteData = row.querySelector('input[value="delete"]')?.checked === true;
-      const also = [...row.querySelectorAll('input[data-also-remove]:checked')].map(input => input.dataset.alsoRemove.split(':'));
-      // The extension first, so what only it needed is free to go.
-      return _managerRequest(key, async api => {
-        let payload = await api.remove(kind, id, { deleteData });
-        for (const [alsoKind, alsoId] of also) payload = await api.remove(alsoKind, alsoId, { deleteData });
-        return payload;
-      }).then(payload => {
-        if (payload) _confirmRemove = null;
-        _renderList();
-      });
-    }
-    if (action === 'remove-source') {
-      const location = button.closest('[data-location]')?.dataset.location;
-      return _managerRequest('source', api => api.removeSource(location));
-    }
-    if (action === 'show-add-source') {
-      _addingSource = true;
-      _managerError = null;
+  [..._listEl.querySelectorAll('[data-manager-action]'), ..._headerActionsEl.querySelectorAll('[data-manager-action]')]
+    .forEach(button => button.addEventListener('click', event => _onManagerAction(event, button)));
+}
+
+/** A manager button pressed: on a page, or in Atmos's own block above the page list. */
+function _onManagerAction(event, button) {
+  event.preventDefault();
+  const action = button.dataset.managerAction;
+  const row = button.closest('[data-key]');
+  const key = row?.dataset.key;
+  const [kind, id] = (key || '').split(':');
+  if (action === 'restart') return window.atmosCore?.restartAtmos?.();
+  if (action === 'review') return openExtensionCard(kind, id);
+  if (action === 'check') return _managerRequest('check', api => api.checkForUpdates());
+  if (action === 'download-atmos') return _managerRequest('atmos', api => api.openAtmosDownload());
+  if (action === 'atmos-page') return _managerRequest('atmos-page', api => api.openAtmosDownload());
+  if (action === 'get-atmos') return _managerRequest('atmos', api => api.downloadAtmosUpdate());
+  if (action === 'install-atmos') return _managerRequest('atmos', api => api.installAtmosUpdate());
+  if (action === 'install') return _managerRequest(key, api => api.install(kind, id));
+  if (action === 'install-optional') {
+    const target = button.closest('[data-target]')?.dataset.target || '';
+    const [targetKind, targetId] = target.split(':');
+    return _managerRequest(target, api => api.install(targetKind, targetId));
+  }
+  if (action === 'cancel') return _managerRequest(key, api => api.cancel(kind, id));
+  if (action === 'ask-remove') { _confirmRemove = key; _managerError = null; return _renderList(); }
+  if (action === 'keep') { _confirmRemove = null; return _renderList(); }
+  if (action === 'remove') {
+    const deleteData = row.querySelector('input[value="delete"]')?.checked === true;
+    const also = [...row.querySelectorAll('input[data-also-remove]:checked')].map(input => input.dataset.alsoRemove.split(':'));
+    // The extension first, so what only it needed is free to go.
+    return _managerRequest(key, async api => {
+      let payload = await api.remove(kind, id, { deleteData });
+      for (const [alsoKind, alsoId] of also) payload = await api.remove(alsoKind, alsoId, { deleteData });
+      return payload;
+    }).then(payload => {
+      if (payload) _confirmRemove = null;
       _renderList();
-      return _listEl.querySelector('.sm-manager-add-source input')?.focus();
-    }
-    if (action === 'cancel-add-source') { _addingSource = false; _managerError = null; return _renderList(); }
-    if (action === 'add-source') {
-      const input = _listEl.querySelector('.sm-manager-add-source input');
-      const value = input?.value || '';
-      return _managerRequest('source', api => api.addSource(value)).then(payload => {
-        if (payload) { _addingSource = false; _renderList(); }
-        else {
-          const again = _listEl.querySelector('.sm-manager-add-source input');
-          if (again) { again.value = value; again.focus(); }
-        }
-      });
-    }
-    return undefined;
-  }));
+    });
+  }
+  if (action === 'remove-source') {
+    const location = button.closest('[data-location]')?.dataset.location;
+    return _managerRequest('source', api => api.removeSource(location));
+  }
+  // Atmos asks which file or folder; once added, the list shows it (waiting for a restart, or running).
+  if (action === 'add-file' || action === 'develop-folder') {
+    const key = action === 'add-file' ? 'file' : 'folder';
+    return _managerRequest(key, api => (action === 'add-file' ? api.addFromFile() : api.developFolder())).then(payload => {
+      if (!payload || payload.canceled) return;
+      _extensionsMode = 'installed';
+      _renderList();
+    });
+  }
+  if (action === 'show-add-source') {
+    _addingSource = true;
+    _managerError = null;
+    _renderList();
+    return _listEl.querySelector('.sm-manager-add-source input')?.focus();
+  }
+  if (action === 'cancel-add-source') { _addingSource = false; _managerError = null; return _renderList(); }
+  if (action === 'add-source') {
+    const input = _listEl.querySelector('.sm-manager-add-source input');
+    const value = input?.value || '';
+    return _managerRequest('source', api => api.addSource(value)).then(payload => {
+      if (payload) { _addingSource = false; _renderList(); }
+      else {
+        const again = _listEl.querySelector('.sm-manager-add-source input');
+        if (again) { again.value = value; again.focus(); }
+      }
+    });
+  }
+  return undefined;
 }
 
 // ── Public API ───────────────────────────────────────────────────────────
 
-/** Settings, opened on Atmos's own page: its version and updates (the footer's version). */
+/**
+ * Settings, for Atmos's version and updates (the footer's version, the
+ * reminder of an update left waiting): they're at the top of the page list,
+ * on every page, so Settings opens where it was, that block scrolled into
+ * view and lit for a moment.
+ */
 export function openAtmosSettings() {
-  _activeCategory = _HOME_PAGE_ID;
   openSettingsMenu();
+  const light = () => {
+    if (!_atmosEl?.isConnected) return false;
+    _setAtmosOpen(true);
+    _atmosEl.scrollIntoView({ block: 'nearest' });
+    _atmosEl.classList.remove('sm-atmos-highlight');
+    void _atmosEl.offsetWidth;
+    _atmosEl.classList.add('sm-atmos-highlight');
+    setTimeout(() => _atmosEl.classList.remove('sm-atmos-highlight'), 1600);
+    return true;
+  };
+  // Its own window may still be opening.
+  if (!light()) setTimeout(light, 400);
 }
 
 /** Settings, opened on the extension manager (the footer's Extensions button). */
@@ -1903,14 +2434,16 @@ export function openExtensionManager() {
 }
 
 // Settings' pages by the names the command bar uses (command-list.js:
-// SETTINGS_PAGES). Browser shows only when Atmos Browser has settings.
+// SETTINGS_PAGES). "atmos" (the page it used to have) is Atmos's block at the
+// top of the page list: Settings where it was, that block shown.
 const _PAGES_BY_NAME = Object.freeze({
-  atmos: _HOME_PAGE_ID, appearance: _APPEARANCE_PAGE_ID, sidebar: _SIDEBAR_PAGE_ID, panels: _PANELS_PAGE_ID,
-  browser: _BROWSER_PAGE_ID, extensions: _EXTENSIONS_PAGE_ID, system: _SYSTEM_PAGE_ID,
+  appearance: _APPEARANCE_PAGE_ID, sidebar: _SIDEBAR_PAGE_ID, panels: _PANELS_PAGE_ID,
+  hotkeys: _HOTKEYS_PAGE_ID, extensions: _EXTENSIONS_PAGE_ID, system: _SYSTEM_PAGE_ID,
 });
 
 /** Settings, opened on a page by name (rev/settings appearance); an unknown name opens where it was. */
 export function openSettingsPage(name) {
+  if (String(name || '').toLowerCase() === 'atmos') { openAtmosSettings(); return; }
   const page = _PAGES_BY_NAME[String(name || '').toLowerCase()];
   if (page) _activeCategory = page;
   openSettingsMenu();
@@ -1919,10 +2452,16 @@ export function openSettingsPage(name) {
 export function openSettingsMenu() {
   _build();
   _loadVersion();
-  _render();
+  const draw = () => {
+    _render();
+    _renderAtmos();
+    _refreshExtensions();
+    void _loadManager();
+  };
+  // Its own window in the Atmos session; opened again while it's open, that window comes forward.
+  if (surfaceWindowsHere()) { _showInWindow(draw); return; }
+  draw();
   _overlay.classList.add('open');
-  _refreshExtensions();
-  void _loadManager();
 }
 
 export function openOnboardingSettings() {
@@ -1932,6 +2471,7 @@ export function openOnboardingSettings() {
 }
 
 export function closeSettingsMenu() {
+  if (_window) { _window.win.close(); return; }
   _overlay?.classList.remove('open');
 }
 
@@ -1941,5 +2481,8 @@ export function toggleSettingsMenu() {
 }
 
 export function isSettingsMenuOpen() {
-  return !!_overlay?.classList.contains('open');
+  return !!_window || !!_opening || !!_overlay?.classList.contains('open');
 }
+
+/** Whether Settings is (or is becoming) a window of its own (7b), not over Atmos's window. */
+export const settingsInWindow = () => !!_window || !!_opening;

@@ -123,5 +123,102 @@ class HyperliquidOutageTests(unittest.TestCase):
         self.assertEqual(frame["sources"][0]["value"], 100)
 
 
+class HyperliquidHip3Tests(unittest.TestCase):
+    """HIP-3: a builder-deployed dex's positions (xyz:NATGAS) are read too,
+    with funding and fees since the position opened."""
+
+    def setUp(self):
+        hl._PERP_DEXS_CACHE = None
+        hl._PERP_DEXS_READ_AT = 0.0
+        hl._DEX_COLLATERAL.clear()
+        hl._FILLS.clear()
+        hl._FILLS_BACKFILLED.clear()
+
+    tearDown = setUp
+
+    @staticmethod
+    def natgas(fills):
+        def info(payload):
+            kind, dex = payload["type"], payload.get("dex", "")
+            if kind == "perpDexs":
+                return [None, {"name": "xyz"}]
+            if kind == "meta":
+                return {"collateralToken": 0}
+            if kind == "metaAndAssetCtxs":
+                universe = [{"name": "xyz:NATGAS"}] if dex == "xyz" else [{"name": "BTC"}]
+                return [{"universe": universe}, [{"funding": "0.0005"}]]
+            if kind == "spotClearinghouseState":
+                return {"balances": [{"coin": "USDC", "total": "6000", "hold": "1100"}]}
+            if kind == "borrowLendUserState":
+                return {"tokenToState": []}
+            if kind == "clearinghouseState":
+                if dex != "xyz":
+                    return {"assetPositions": []}
+                return {"assetPositions": [{"position": {
+                    "coin": "xyz:NATGAS", "szi": "3000", "entryPx": "3.38", "positionValue": "11400",
+                    "marginUsed": "1140", "unrealizedPnl": "-40", "liquidationPx": "3.2",
+                    "leverage": {"type": "isolated", "value": 10},
+                    "cumFunding": {"allTime": "9", "sinceOpen": "4.5", "sinceChange": "0"}}}]}
+            if kind == "userFills":
+                return fills()
+            if kind == "userFillsByTime":
+                return []
+            return {}
+        return info
+
+    def collect(self, info):
+        spot_meta = {"tokens": [{"index": 0, "name": "USDC"}], "universe": []}
+        with patch.object(hl, "_info", side_effect=info), patch.object(hl, "_spot_meta", return_value=spot_meta):
+            return hl.collect({"addresses": ["0xhl"]})
+
+    def test_a_hip3_position_is_read_and_its_equity_netted_from_usdc(self):
+        fills = lambda: [
+            {"coin": "xyz:NATGAS", "tid": 3, "time": 30, "fee": "1", "startPosition": "2000"},
+            {"coin": "xyz:NATGAS", "tid": 2, "time": 20, "fee": "2", "startPosition": "0"},
+            # The position before, closed: not this one's.
+            {"coin": "xyz:NATGAS", "tid": 1, "time": 10, "fee": "50", "startPosition": "-500"},
+            {"coin": "BTC", "tid": 0, "time": 25, "fee": "7", "startPosition": "0"},
+        ]
+        result = self.collect(self.natgas(fills))
+        self.assertEqual(result["errors"], 0)
+        holdings = {item["symbol"]: item for item in result["holdings"]}
+        self.assertEqual(set(holdings), {"USDC", "xyz:NATGAS Perp"})
+        self.assertAlmostEqual(holdings["xyz:NATGAS Perp"]["value"], 1100)
+        self.assertAlmostEqual(holdings["USDC"]["value"], 4900, msg="the position's equity counted once")
+        meta = holdings["xyz:NATGAS Perp"]["meta"]
+        self.assertEqual((meta["dex"], meta["side"], meta["fundingRate"]), ("xyz", "long", 0.0005))
+        self.assertEqual(meta["fundingTotal"], -4.5, "paid since open")
+        self.assertEqual(meta["feesTotal"], 3, "fees since the fill that opened it")
+
+    def test_fees_of_a_position_older_than_the_newest_fills_are_read_by_time(self):
+        recent = [{"coin": "xyz:NATGAS", "tid": 5000 + i, "time": 5000 + i, "fee": "1", "startPosition": "100"}
+                  for i in range(hl.USER_FILLS_LIMIT)]
+        older = [{"coin": "xyz:NATGAS", "tid": 10, "time": 10, "fee": "5", "startPosition": "0"},
+                 {"coin": "xyz:NATGAS", "tid": 11, "time": 11, "fee": "5", "startPosition": "50"}]
+        info = self.natgas(lambda: recent)
+        asked = []
+        def with_history(payload):
+            if payload["type"] == "userFillsByTime":
+                asked.append(payload["startTime"])
+                return older if payload["startTime"] == 0 else []
+            return info(payload)
+        meta = {item["symbol"]: item["meta"] for item in self.collect(with_history)["holdings"]}["xyz:NATGAS Perp"]
+        self.assertEqual(meta["feesTotal"], hl.USER_FILLS_LIMIT + 10)
+        self.assertEqual(asked, [0])
+        # The fills read stay: the next poll needs no history.
+        meta = {item["symbol"]: item["meta"] for item in self.collect(with_history)["holdings"]}["xyz:NATGAS Perp"]
+        self.assertEqual(meta["feesTotal"], hl.USER_FILLS_LIMIT + 10)
+        self.assertEqual(asked, [0])
+
+    def test_an_unread_dex_list_is_an_error(self):
+        info = self.natgas(lambda: [])
+        def no_dexes(payload):
+            if payload["type"] == "perpDexs":
+                raise CollectorError("perpDexs unavailable")
+            return info(payload)
+        result = self.collect(no_dexes)
+        self.assertGreater(result["errors"], 0, "the last snapshot stands rather than one without HIP-3")
+
+
 if __name__ == "__main__":
     unittest.main()

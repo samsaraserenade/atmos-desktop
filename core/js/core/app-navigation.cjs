@@ -20,6 +20,22 @@ function isAppUrl(url) {
   return typeof url === 'string' && (url === APP_ORIGIN || url.startsWith(`${APP_ORIGIN}/`));
 }
 
+// The pages Atmos's windows load, by their exact path. main.js's atmos-app
+// handler gives each its policy by the file it resolves to; the page's own
+// navigations may reach only these, never another spelling of one (a
+// doubled or encoded slash) or any other file of the app.
+const APP_PAGES = new Set(['/', '/index.html', '/panel.html', '/background.html', '/shell.html']);
+
+/** Whether `url` is one of Atmos's own pages at its exact path (any query or fragment). */
+function isAppPageUrl(url) {
+  if (!isAppUrl(url)) return false;
+  try {
+    return APP_PAGES.has(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
 function originOf(url) {
   try {
     const parsed = new URL(url);
@@ -55,15 +71,21 @@ function frameNavigationAllowed(url, initiator, mainFrame) {
  * hands a link to another program; `attachWebview` decides <webview>s
  * (web-host.cjs); `warn` logs.
  */
-function guardContents(contents, { openExternally, attachWebview, warn = console.warn }) {
-  contents.setWindowOpenHandler(({ url }) => {
-    openExternally(url);
+function guardContents(contents, { openExternally, attachWebview, openChild = () => null, warn = console.warn }) {
+  // A child window of the page's own (the sidebar's, Settings': main.js
+  // allows it by a name made up each run, `openChild`); every other
+  // window.open goes to the browser.
+  contents.setWindowOpenHandler(details => {
+    const child = openChild(contents, details);
+    if (child) return { action: 'allow', overrideBrowserWindowOptions: child };
+    openExternally(details.url);
     return { action: 'deny' };
   });
   contents.on('will-navigate', (event, url) => {
-    if (isAppUrl(url)) return;
+    if (isAppPageUrl(url)) return;
     event.preventDefault();
-    openExternally(url);
+    if (isAppUrl(url)) warn('[main] blocked navigation to', url);
+    else openExternally(url);
   });
   // Refused everywhere except the Atmos page's own web layer, and there
   // only in the browser's sessions, starting blank, with fixed preferences.
@@ -77,4 +99,4 @@ function guardContents(contents, { openExternally, attachWebview, warn = console
   });
 }
 
-module.exports = { APP_ORIGIN, EXTERNAL_PROTOCOLS, isAppUrl, originOf, mayOpenExternally, frameNavigationAllowed, guardContents };
+module.exports = { APP_ORIGIN, APP_PAGES, EXTERNAL_PROTOCOLS, isAppUrl, isAppPageUrl, originOf, mayOpenExternally, frameNavigationAllowed, guardContents };

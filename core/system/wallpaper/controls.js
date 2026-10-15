@@ -1,7 +1,7 @@
 // Wallpaper's section of Settings → Appearance. Uses the Appearance page's
 // shared row classes (.sa-row, .sa-slider…, styled in Core's index.html).
 import { wallpaperState } from './persist.js';
-import { imageKind, removeWallpaper, restorePrevious, setState, setWallpaper, subscribe, useDefaultWallpaper } from './engine.js';
+import { imageKind, removeWallpaper, restorePrevious, setState, setWallpaper, subscribe, useDefaultWallpaper, videoName } from './engine.js';
 
 const adjustments = [
   ['parallaxStrength', 'Parallax', 0, 100, '%'],
@@ -24,30 +24,40 @@ export function mountControls(body, context) {
       <button type="button" class="sa-btn wallpaper-default">Use default</button>
       <button type="button" class="sa-btn wallpaper-remove">Remove</button>`, '<span class="wallpaper-image-status"></span>')}
     <details class="sa-details">
-      <summary>Adjustments <small>parallax, blur, colour</small></summary>
+      <summary title="Parallax, blur, colour">Adjustments</summary>
       ${adjustments.map(([key, label, min, max]) => row(label, `
         <span class="sa-slider">
           <input type="range" class="crange" data-wallpaper-key="${key}" min="${min}" max="${max}" step="1" aria-label="Wallpaper ${label.toLowerCase()}">
           <output></output>
         </span>`)).join('')}
     </details>
-    <input class="wallpaper-file" type="file" accept="image/*" hidden>`;
+    <input class="wallpaper-file" type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" hidden>`;
 
   const input = body.querySelector('.wallpaper-file');
   const removeButton = body.querySelector('.wallpaper-remove');
   const defaultButton = body.querySelector('.wallpaper-default');
   const restoreButton = body.querySelector('.wallpaper-restore');
   const imageStatus = body.querySelector('.wallpaper-image-status');
+  // What the wallpaper is now: the Image row's tooltip, as Settings' hints are (12 Oct); said under its
+  // label only when something went wrong.
+  const imageRow = imageStatus.closest('.sa-row');
+  const say = (text, error = false) => {
+    imageStatus.textContent = text;
+    imageStatus.classList.toggle('is-error', error);
+    imageRow.title = error ? '' : text;
+  };
 
   // Image
   const renderImage = () => {
     const kind = imageKind();
     // An extension's image: say whose, and offer what it replaced.
     const setBy = wallpaperState.setBy ? wallpaperState.setByName || wallpaperState.setBy : null;
-    imageStatus.textContent = setBy ? `Set by ${setBy}`
-      : kind === 'own' ? 'Your own image' : kind === 'default' ? 'The Atmos default' : 'None';
+    const video = videoName();
+    say(setBy ? `Set by ${setBy}`
+      : video ? `Your own video: ${video}` : kind === 'own' ? 'Your own image' : kind === 'default' ? 'The Atmos default' : 'None');
     restoreButton.hidden = !(setBy && wallpaperState.previous);
-    restoreButton.title = wallpaperState.previous === 'own' ? 'Put back your own image'
+    restoreButton.title = wallpaperState.previous === 'video' ? 'Put back your own video'
+      : wallpaperState.previous === 'own' ? 'Put back your own image'
       : wallpaperState.previous === 'default' ? 'Put back the Atmos default' : 'Go back to no wallpaper';
     defaultButton.hidden = kind === 'default';
     removeButton.hidden = kind === 'none';
@@ -55,7 +65,7 @@ export function mountControls(body, context) {
   context.listen(restoreButton, 'click', async () => {
     restoreButton.disabled = true;
     try { await restorePrevious(); }
-    catch (error) { console.error('[wallpaper] restore failed:', error); imageStatus.textContent = error.message.replace(/^wallpaper: /, ''); }
+    catch (error) { console.error('[wallpaper] restore failed:', error); say(error.message.replace(/^wallpaper: /, ''), true); }
     finally { restoreButton.disabled = false; }
   });
   context.listen(defaultButton, 'click', async () => {
@@ -74,7 +84,9 @@ export function mountControls(body, context) {
   context.listen(input, 'change', async () => {
     const file = input.files?.[0];
     input.value = '';
-    if (file) await setWallpaper(file);
+    if (!file) return;
+    try { await setWallpaper(file); }
+    catch (error) { console.warn('[wallpaper] not set:', error.message); say(error.message.replace(/^wallpaper: /, ''), true); }
   });
 
   // Adjustments

@@ -68,6 +68,7 @@ test('pages: http, https and about:blank only', () => {
   assert.equal(action('about:config'), 'refuse');
   for (const url of [
     'atmos-app://local/index.html', 'atmos-ext://first-party-plugin-browser/__atmos/frame.html', 'atmos-resource://audio-player-media/x',
+    'atmos-files://media/0123abcd', 'atmos-wallpaper://current/1',
     'file:///etc/passwd', 'file://C:/Windows/win.ini', 'chrome://settings', 'chrome-extension://abc/x.html', 'devtools://devtools/bundled/inspector.html',
     'javascript:alert(1)', 'JavaScript:alert(1)', 'view-source:https://example.com', 'data:text/html,<p>x', 'blob:https://example.com/uuid',
     'filesystem:https://example.com/temporary/x', 'ws://example.com/', 'ftp://example.com/',
@@ -84,9 +85,45 @@ test('frames inside a page may also be about:srcdoc, data: and blob:, never Atmo
   for (const url of ['https://example.com/', 'about:blank', 'about:srcdoc', 'data:text/html,x', 'blob:https://example.com/1']) {
     assert.equal(action(url, 'sub'), 'allow', url);
   }
-  for (const url of ['atmos-app://local/', 'atmos-ext://first-party/x', 'atmos-resource://x/y', 'file:///C:/', 'chrome://gpu', 'javascript:1', 'mailto:a@b.c']) {
+  for (const url of ['atmos-app://local/', 'atmos-ext://first-party/x', 'atmos-resource://x/y', 'atmos-files://thumb/x', 'atmos-wallpaper://current/1',
+    'file:///C:/', 'chrome://gpu', 'javascript:1', 'mailto:a@b.c']) {
     assert.equal(action(url, 'sub'), 'refuse', url);
   }
+});
+
+test('without Chromium\'s sandbox (noPages) nothing that loads a document is allowed, top or frame; about:blank is, other programs still ask', () => {
+  const noPages = 'Atmos can’t safely open web pages here: Chromium’s sandbox isn’t running';
+  for (const url of ['https://example.com/', 'http://localhost:8080/', 'HTTPS://EXAMPLE.COM']) {
+    assert.deepEqual(navigationPolicy(url, { noPages }), { action: 'refuse', reason: noPages }, url);
+    assert.deepEqual(navigationPolicy(url, { frame: 'sub', noPages }), { action: 'refuse', reason: noPages }, url);
+    assert.equal(isLoadable(url, { noPages }), false, url);
+  }
+  for (const url of ['about:srcdoc', 'data:text/html,x', 'blob:https://example.com/1']) {
+    assert.deepEqual(navigationPolicy(url, { frame: 'sub', noPages }), { action: 'refuse', reason: noPages }, url);
+  }
+  assert.deepEqual(navigationPolicy('about:blank', { noPages }), { action: 'allow' });
+  assert.deepEqual(navigationPolicy('ABOUT:BLANK', { frame: 'sub', noPages }), { action: 'allow' });
+  assert.equal(isLoadable('about:blank', { noPages }), true);
+  // Refused for their own reasons, and handed on as before (they load nothing here).
+  assert.deepEqual(navigationPolicy('file:///etc/passwd', { noPages }), navigationPolicy('file:///etc/passwd'));
+  assert.deepEqual(navigationPolicy('mailto:a@b.c', { noPages }), { action: 'external', scheme: 'mailto' });
+  // With the sandbox, as ever.
+  assert.equal(isLoadable('https://example.com/', { noPages: null }), true);
+});
+
+test('Atmos Files\' and the wallpaper\'s schemes are Atmos\'s own: refused, never handed to another program', () => {
+  for (const url of ['atmos-files://media/0123abcd', 'ATMOS-FILES://thumb/x', 'atmos-wallpaper://current/1']) {
+    assert.deepEqual(navigationPolicy(url), { action: 'refuse', reason: `${url.split('//')[0].toLowerCase()} addresses aren't opened in Atmos Browser` }, url);
+  }
+});
+
+test('a mailto: handed on loses its attach fields; the rest goes as written', () => {
+  const { externalUrl } = require('./web-policy.cjs');
+  assert.equal(externalUrl('mailto:a@b.c?subject=Hi%20there&attach=/etc/passwd&body=x+y'), 'mailto:a@b.c?subject=Hi%20there&body=x+y');
+  assert.equal(externalUrl('MAILTO:a@b.c?ATTACHMENT=~/.ssh/id_rsa'), 'MAILTO:a@b.c');
+  assert.equal(externalUrl('mailto:a@b.c?%61ttach=/x&cc=d@e.f#top'), 'mailto:a@b.c?cc=d@e.f#top');
+  assert.equal(externalUrl('mailto:a@b.c'), 'mailto:a@b.c');
+  assert.equal(externalUrl('magnet:?xt=urn:btih:abc&attach=x'), 'magnet:?xt=urn:btih:abc&attach=x', 'only mailto: is changed');
 });
 
 test('other schemes ask before another program opens them, except ones that run programs', () => {
@@ -94,8 +131,15 @@ test('other schemes ask before another program opens them, except ones that run 
   assert.deepEqual(navigationPolicy('magnet:?xt=urn:btih:abc'), { action: 'external', scheme: 'magnet' });
   assert.equal(action('tel:+441234'), 'external');
   assert.equal(action('steam://run/1'), 'external');
-  for (const url of ['ms-msdt:/id PCWDiagnostic', 'search-ms:query=x', 'ms-officecmd:x', 'ms-settings:privacy', 'shell:startup', 'vbscript:x']) {
+  for (const url of ['ms-msdt:/id PCWDiagnostic', 'search-ms:query=x', 'ms-officecmd:x', 'ms-settings:privacy', 'shell:startup', 'vbscript:x',
+    'ghelp:///proc/self/cwd/x', 'help:gnome-help', 'man:ls', 'info:coreutils',
+    // Network shares a file manager would mount: never a server a page chose.
+    'dav://files.example.com/share', 'DAV://files.example.com/', 'nfs://files.example.com/export', 'afp://files.example.com/share', 'smb://files.example.com/share']) {
     assert.equal(action(url), 'refuse', url);
+  }
+  // What you chose to keep: these still ask, then go to their program.
+  for (const url of ['ssh://me@example.com', 'sftp://example.com/home', 'davs://files.example.com/share', 'apt:firefox', 'vscode://file/home/me/x.js']) {
+    assert.equal(action(url), 'external', url);
   }
   // A drive letter parses as a one-letter scheme; handed to the system it
   // would open (or run) the file.
@@ -112,6 +156,18 @@ test('a site setting is kept per http(s) origin', () => {
   assert.equal(policy.siteOf('file:///x'), null);
   assert.equal(policy.siteOf('about:blank'), null);
   assert.equal(policy.siteOf('nonsense'), null);
+});
+
+test('a request\'s tab address is read only when its frame doesn\'t say', () => {
+  let reads = 0;
+  const tab = () => { reads += 1; return 'https://alpha.example/news'; };
+  const top = { url: 'https://alpha.example/news', topUrl: 'https://alpha.example/news', parentUrl: '', isTop: true };
+  policy.requestContext({ type: 'mainFrame', url: 'https://alpha.example/', contentsUrl: tab });
+  policy.requestContext({ type: 'script', url: 'https://ads.example/a.js', frame: top, contentsUrl: tab, initiator: 'https://alpha.example' });
+  assert.equal(reads, 0);
+  assert.deepEqual(policy.requestContext({ type: 'script', url: 'https://ads.example/a.js', contentsUrl: tab }),
+    { pageUrl: 'https://alpha.example/news', sourceUrl: 'https://alpha.example/news' });
+  assert.equal(reads, 1, 'and once, however often it\'s needed');
 });
 
 test('a request\'s page and document: its initiator when the browser hasn\'t caught up with a navigation', () => {
@@ -300,7 +356,7 @@ test('a site\'s icon is fetched only from a public address, unless the page is o
   assert.equal(policy.iconFetchAllowed('http://192.168.1.2/favicon.ico', 'http://192.168.1.1/'), false);
   // Every way of writing a local IPv4 address in IPv6, and the other local IPv6 ranges.
   for (const icon of ['http://[::127.0.0.1]/x.png', 'http://[::ffff:0:127.0.0.1]/x.png', 'http://[64:ff9b::10.0.0.1]/x.png', 'http://[fec0::1]/x.png',
-    'http://[2002:c0a8:101::1]/x.png', 'http://[ff02::1]/x.png', 'http://[::]/x.png']) {
+    'http://[2002:c0a8:101::1]/x.png', 'http://[ff02::1]/x.png', 'http://[::]/x.png', 'http://[64:ff9b:1::808:808]/x.png', 'http://192.0.0.8/x.png']) {
     assert.equal(policy.iconFetchAllowed(icon, page), false, icon);
   }
   assert.equal(policy.iconFetchAllowed('http://[64:ff9b::8.8.8.8]/x.png', page), true);
@@ -329,6 +385,9 @@ test('download names: no folders, no forbidden characters or device names, bound
   assert.equal(policy.downloadName('..\\..\\evil.dll'), 'evil.dll');
   assert.equal(policy.downloadName('a<b>c:d"e|f?g*h.txt'), 'a_b_c_d_e_f_g_h.txt');
   assert.equal(policy.downloadName('CON.txt'), '_CON.txt');
+  // Invisible format characters go (a zero-width joiner stays inside an emoji).
+  assert.equal(policy.downloadName('in\u200bvoice\ufeff.pdf\u00ad'), 'invoice.pdf');
+  assert.equal(policy.downloadName('a\u200db \u{1F468}\u200d\u{1F469}.png'), 'ab \u{1F468}\u200d\u{1F469}.png');
   assert.equal(policy.downloadName('lpt1'), '_lpt1');
   assert.equal(policy.downloadName('con.tar.gz'), '_con.tar.gz');
   assert.equal(policy.downloadName('  .hidden. '), 'hidden');
@@ -474,6 +533,100 @@ test('what the icon decoder returns is only ever 32×32 pixels, premultiplied BG
   assert.deepEqual([...bgra.subarray(0, 4)], [50, 100, 200, 255]);
   assert.deepEqual([...bgra.subarray(4, 8)], [25, 50, 100, 128]);
   assert.deepEqual([...bgra.subarray(8, 12)], [0, 0, 0, 0]);
+});
+
+/** A GIF of `frames` 1×1 frames, made by hand: header, a 2-colour table, an extension, then the frames. */
+function gif(frames, { loop = true } = {}) {
+  const parts = [Buffer.from('GIF89a'), Buffer.from([1, 0, 1, 0, 0x80, 0, 0]), Buffer.from([0, 0, 0, 255, 255, 255])];
+  if (loop) parts.push(Buffer.from([0x21, 0xff, 11, ...Buffer.from('NETSCAPE2.0'), 3, 1, 0, 0, 0]));
+  for (let i = 0; i < frames; i += 1) {
+    parts.push(Buffer.from([0x21, 0xf9, 4, 0, 10, 0, 0, 0]));                // its delay
+    parts.push(Buffer.from([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, i === 1 ? 0x80 : 0])); // the second with a colour table of its own
+    if (i === 1) parts.push(Buffer.from([255, 0, 0, 0, 0, 255]));
+    parts.push(Buffer.from([2, 2, 0x44, 0x01, 0]));
+  }
+  parts.push(Buffer.from([0x3b]));
+  return Buffer.concat(parts);
+}
+
+test('an image that moves is told from a still one by its own bytes: GIF, APNG, WebP, AVIF', () => {
+  const { animatedImage } = policy;
+  assert.equal(animatedImage(gif(1), 'image/gif'), false);
+  assert.equal(animatedImage(gif(1, { loop: false }), 'image/gif'), false);
+  assert.equal(animatedImage(gif(2), 'image/gif'), true);
+  assert.equal(animatedImage(gif(3, { loop: false }), 'image/gif'), true);
+  assert.equal(animatedImage(gif(2).subarray(0, 60), 'image/gif'), false, 'cut short in its first frame');
+  // PNG: an animation control chunk before the image data.
+  const chunk = (type, data = Buffer.alloc(0)) => Buffer.concat([Buffer.from([0, 0, 0, data.length]), Buffer.from(type), data, Buffer.alloc(4)]);
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = chunk('IHDR', Buffer.alloc(13));
+  assert.equal(animatedImage(Buffer.concat([signature, ihdr, chunk('acTL', Buffer.alloc(8)), chunk('IDAT'), chunk('IEND')]), 'image/png'), true);
+  assert.equal(animatedImage(Buffer.concat([signature, ihdr, chunk('IDAT'), chunk('acTL', Buffer.alloc(8)), chunk('IEND')]), 'image/png'), false, 'after the image data it counts for nothing');
+  assert.equal(animatedImage(Buffer.concat([signature, ihdr, chunk('tEXt', Buffer.from('a\0b')), chunk('IDAT'), chunk('IEND')]), 'image/png'), false);
+  // WebP: the extended header's animation flag.
+  const webp = flags => Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8X'), Buffer.from([10, 0, 0, 0, flags]), Buffer.alloc(9)]);
+  assert.equal(animatedImage(webp(0x02), 'image/webp'), true);
+  assert.equal(animatedImage(webp(0x10), 'image/webp'), false, 'alpha only');
+  assert.equal(animatedImage(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(20)]), 'image/webp'), false);
+  // AVIF: an image sequence's brand, major or compatible.
+  const ftyp = (...brands) => {
+    const body = Buffer.concat([Buffer.from(brands[0]), Buffer.alloc(4), ...brands.slice(1).map(brand => Buffer.from(brand))]);
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(8 + body.length);
+    return Buffer.concat([size, Buffer.from('ftyp'), body, Buffer.alloc(16)]);
+  };
+  assert.equal(animatedImage(ftyp('avis', 'avif', 'mif1'), 'image/avif'), true);
+  assert.equal(animatedImage(ftyp('avif', 'mif1', 'avis'), 'image/avif'), true);
+  assert.equal(animatedImage(ftyp('avif', 'mif1', 'miaf'), 'image/avif'), false);
+  // Never animated, or not an image here.
+  assert.equal(animatedImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg'), false);
+  assert.equal(animatedImage('GIF89a', 'image/gif'), false);
+});
+
+test('an animation\'s video: its own size, or scaled down to fit 4K either way round, its shape kept, each side even', () => {
+  const { wallpaperVideoSize: size } = policy;
+  assert.deepEqual(size(640, 360), { width: 640, height: 360 });
+  assert.deepEqual(size(3840, 2160), { width: 3840, height: 2160 });
+  assert.deepEqual(size(7680, 4320), { width: 3840, height: 2160 });
+  assert.deepEqual(size(5000, 3000), { width: 3600, height: 2160 }, 'a 5:3 one by its height');
+  assert.deepEqual(size(8000, 1000), { width: 3840, height: 480 }, 'a wide one by its width');
+  assert.deepEqual(size(2160, 3840), { width: 2160, height: 3840 }, 'a tall screen\'s 4K');
+  assert.deepEqual(size(3000, 5000), { width: 2160, height: 3600 });
+  assert.deepEqual(size(4000, 4000), { width: 2160, height: 2160 }, 'square: by the short side');
+  assert.deepEqual(size(481, 271), { width: 482, height: 272 }, 'odd sides made even');
+  assert.deepEqual(size(1, 1), { width: 2, height: 2 });
+  assert.deepEqual(size(20000, 5000), { width: 3840, height: 960 });
+  // Its bitrate: by its pixels, between 2 and 24 Mbit/s.
+  assert.equal(policy.wallpaperVideoBitrate({ width: 480, height: 270 }), 2_000_000);
+  assert.equal(policy.wallpaperVideoBitrate({ width: 1920, height: 1080 }), 9_331_200);
+  assert.equal(policy.wallpaperVideoBitrate({ width: 3840, height: 2160 }), 24_000_000);
+});
+
+test('an animation\'s encoded frames, checked before Core writes its video: in order from a key frame at 0, a minute and its caps at most', () => {
+  const { wallpaperVideoFrames: frames, WALLPAPER_VIDEO_MAX_FRAMES, WALLPAPER_VIDEO_MAX_BYTES } = policy;
+  const chunk = (time, key = false, data = new Uint8Array([1, 2, 3])) => ({ time, key, data });
+  const checked = frames([chunk(0, true), chunk(100_000), chunk(140_000), chunk(5_000_000, true)], 5_070_000);
+  assert.equal(checked.duration, 5070, 'milliseconds');
+  assert.deepEqual(checked.frames.map(frame => [frame.time, frame.key, Buffer.isBuffer(frame.data), frame.data.length]),
+    [[0, true, true, 3], [100, false, true, 3], [140, false, true, 3], [5000, true, true, 3]]);
+  assert.equal(frames([chunk(0, true)], 60_000_000).duration, 60_000, 'a minute exactly');
+  const refused = (chunks, duration) => { try { frames(chunks, duration); return null; } catch (error) { return error.message; } };
+  assert.equal(refused([chunk(0, true)], 60_000_001), 'it lasts longer than a minute');
+  assert.equal(refused([chunk(0, true)], 0), 'it has no length');
+  assert.equal(refused([chunk(0, true)], 1.5), 'it has no length');
+  assert.equal(refused([], 1000), 'no frames came back');
+  assert.equal(refused('frames', 1000), 'no frames came back');
+  assert.equal(refused(Array.from({ length: WALLPAPER_VIDEO_MAX_FRAMES + 1 }, (_, index) => chunk(index * 1000, !index)), 60_000_000), 'too many frames came back');
+  assert.equal(refused([chunk(0, false), chunk(1000, true)], 2_000_000), 'its first frame isn’t a key frame');
+  assert.equal(refused([chunk(1000, true)], 2_000_000), 'its frames came back out of order', 'the first not at 0');
+  assert.equal(refused([chunk(0, true), chunk(2000), chunk(1000)], 3_000_000), 'its frames came back out of order');
+  assert.equal(refused([chunk(0, true), chunk(1000), chunk(1400)], 3_000_000), 'its frames came back out of order', 'the same millisecond');
+  assert.equal(refused([chunk(0, true), chunk(3_000_000)], 3_000_000), 'its frames came back out of order', 'one at the end');
+  assert.equal(refused([chunk(0, true), chunk(-1000)], 3_000_000), 'its frames came back out of order');
+  assert.equal(refused([chunk(0, true), { time: 1000, key: false, data: new Uint8Array(0) }], 3_000_000), 'a frame came back empty');
+  assert.equal(refused([chunk(0, true), { time: 1000, key: false, data: [1, 2] }], 3_000_000), 'a frame came back empty');
+  const large = new Uint8Array(new ArrayBuffer(WALLPAPER_VIDEO_MAX_BYTES / 2 + 1));
+  assert.equal(refused([chunk(0, true, large), chunk(1000, false, large)], 3_000_000), 'the video is too large');
 });
 
 test('automatic https: plain http to a public name on its usual port, unless found to have none', () => {

@@ -21,6 +21,11 @@ function formatTime(ts) {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+// A content field shown as text (body, filename): the string, else nothing.
+// The spec says they're strings, but a room member or a homeserver can send
+// any JSON, and a number body threw while drawing and stopped the room.
+const textOf = value => (typeof value === 'string' ? value : '');
+
 // Renders the static (synchronous) markup for one message event. Media
 // messages get a placeholder <a>/<img>/<video> with data-event-id and no
 // src yet — hydrateMedia() fills those in afterward, since resolving/
@@ -41,10 +46,11 @@ function renderEventBody(ev, content) {
   // `body` that actually differs from `filename` does. Older events
   // from before captions existed have no `filename` field at all and
   // fall back to `body` for the displayed name, same as before.
+  const body = textOf(content.body);
   const hasSeparateFilename = typeof content.filename === 'string' && content.filename.length > 0;
-  const filename = escapeHtml(hasSeparateFilename ? content.filename : (content.body || 'file'));
-  const caption = hasSeparateFilename && content.body && content.body !== content.filename
-    ? content.body
+  const filename = escapeHtml(hasSeparateFilename ? content.filename : (body || 'file'));
+  const caption = hasSeparateFilename && body && body !== content.filename
+    ? body
     : '';
   const captionHtml = caption
     ? `<span class="mx-msg-caption">${linkifyText(caption)}</span>`
@@ -121,8 +127,7 @@ function renderEventBody(ev, content) {
       : content.formatted_body;
     return `<span class="mx-msg-body">${sanitizeHtml(html)}</span>`;
   }
-  const body = isReply ? stripReplyFallback(content.body || '') : (content.body || '');
-  return `<span class="mx-msg-body">${linkifyText(body)}</span>`;
+  return `<span class="mx-msg-body">${linkifyText(isReply ? stripReplyFallback(body) : body)}</span>`;
 }
 
 // Whether the timeline is currently scrolled to (or within `threshold` of)
@@ -715,8 +720,8 @@ export function previewText(content) {
   if (content.msgtype === 'm.image') return '🖼 Image';
   if (content.msgtype === 'm.video') return '📹 Video';
   if (content.msgtype === 'm.audio') return '🎵 Audio';
-  if (content.msgtype === 'm.file') return `📎 ${content.body || 'File'}`;
-  const text = (content.body || '').replace(/\s+/g, ' ').trim();
+  if (content.msgtype === 'm.file') return `📎 ${textOf(content.body) || 'File'}`;
+  const text = textOf(content.body).replace(/\s+/g, ' ').trim();
   return text.length > 80 ? `${text.slice(0, 80)}…` : text;
 }
 
@@ -951,6 +956,49 @@ export function renderMessageHtml(ev, room, grouped = false) {
     + `</div>`;
 }
 
+// The rows for `events`, in order, each grouped (or not) with the one
+// above it; `prevEv` is the event already shown above the first. Each is
+// drawn on its own: one that can't be (something a room member or a
+// homeserver sent that isn't what the spec says) becomes a plain row
+// saying so, keyed by its id, and the next starts a new group. Before,
+// one such event stopped the whole room drawing. `last` is the event of
+// the last row, or null when that one couldn't be drawn.
+function messageRowsHtml(events, room, prevEv = null) {
+  const html = events.map(ev => {
+    try {
+      const { content } = resolveEffectiveContent(ev, room);
+      const row = renderMessageHtml(ev, room, isGroupedWithPrevious(ev, prevEv, content));
+      prevEv = ev;
+      return row;
+    } catch (error) {
+      console.warn('[matrix-chat] a message couldn\'t be shown:', error);
+      prevEv = null;
+      return unshownMessageHtml(ev);
+    }
+  }).join('');
+  return { html, last: prevEv };
+}
+
+// The same for one row drawn again in place (an edit landing,
+// room-view.js's rerenderMessage): the message, or the plain row.
+export function renderMessageRowHtml(ev, room, grouped = false) {
+  try {
+    return renderMessageHtml(ev, room, grouped);
+  } catch (error) {
+    console.warn('[matrix-chat] a message couldn\'t be shown:', error);
+    return unshownMessageHtml(ev);
+  }
+}
+
+function unshownMessageHtml(ev) {
+  let id = '';
+  try { id = escapeHtml(ev.getId() || ''); } catch { /* left without an id */ }
+  return `<div class="mx-msg mx-msg-unshown" data-msg-id="${id}">`
+    + `<div class="mx-msg-gutter"></div>`
+    + `<div class="mx-msg-content"><span class="mx-msg-body">This message couldn't be shown</span></div>`
+    + `</div>`;
+}
+
 // stickToBottom: true for the normal "new message arrived" / initial-load
 // case (scroll to show the latest). false when called after paginating
 // older history in — jumping back to the bottom after loading history
@@ -1011,15 +1059,10 @@ export function prependOlderEvents(listEl, room, windowSize) {
   const newOlder = allEvents.slice(total - targetCount, total - currentCount);
 
   const oldFirstRow = listEl.firstElementChild;
-  const oldFirstEv = oldFirstRow ? findEventById(room, oldFirstRow.dataset.msgId) : null;
+  const oldFirstEv = oldFirstRow && !oldFirstRow.classList.contains('mx-msg-unshown')
+    ? findEventById(room, oldFirstRow.dataset.msgId) : null;
 
-  let prevEv = null;
-  const html = newOlder.map(ev => {
-    const { content } = resolveEffectiveContent(ev, room);
-    const grouped = isGroupedWithPrevious(ev, prevEv, content);
-    prevEv = ev;
-    return renderMessageHtml(ev, room, grouped);
-  }).join('');
+  const { html, last: prevEv } = messageRowsHtml(newOlder, room);
 
   const container = document.createElement('div');
   container.innerHTML = html;
@@ -1032,12 +1075,19 @@ export function prependOlderEvents(listEl, room, windowSize) {
   for (const el of newEls) listEl.insertBefore(el, listEl.firstChild);
 
   if (oldFirstRow && oldFirstEv && prevEv) {
-    const { content: oldFirstContent } = resolveEffectiveContent(oldFirstEv, room);
-    const shouldGroup = isGroupedWithPrevious(oldFirstEv, prevEv, oldFirstContent);
-    const wasGrouped = oldFirstRow.classList.contains('mx-msg-grouped');
-    if (shouldGroup !== wasGrouped) {
+    // Redrawn in its new group only if it still can be; else left as it is.
+    let rebuiltHtml = null;
+    try {
+      const { content: oldFirstContent } = resolveEffectiveContent(oldFirstEv, room);
+      const shouldGroup = isGroupedWithPrevious(oldFirstEv, prevEv, oldFirstContent);
+      const wasGrouped = oldFirstRow.classList.contains('mx-msg-grouped');
+      if (shouldGroup !== wasGrouped) rebuiltHtml = renderMessageHtml(oldFirstEv, room, shouldGroup);
+    } catch (error) {
+      console.warn('[matrix-chat] a message couldn\'t be regrouped:', error);
+    }
+    if (rebuiltHtml) {
       const rebuiltWrap = document.createElement('div');
-      rebuiltWrap.innerHTML = renderMessageHtml(oldFirstEv, room, shouldGroup);
+      rebuiltWrap.innerHTML = rebuiltHtml;
       const rebuilt = rebuiltWrap.firstElementChild;
       // oldFirstRow is about to be discarded in favour of `rebuilt` — same
       // situation trimRenderedWindow() handles when it evicts a row, and it
@@ -1087,14 +1137,8 @@ export function renderTimeline(listEl, room, { stickToBottom = true, windowSize 
   // Walked in order so each message only ever looks at the one
   // immediately above it — same "chain" isGroupedWithPrevious expects,
   // not an all-pairs comparison.
-  let prevEv = null;
   revokeAllMediaUrls(listEl);
-  listEl.innerHTML = visible.map(ev => {
-    const { content } = resolveEffectiveContent(ev, room);
-    const grouped = isGroupedWithPrevious(ev, prevEv, content);
-    prevEv = ev;
-    return renderMessageHtml(ev, room, grouped);
-  }).join('');
+  listEl.innerHTML = messageRowsHtml(visible, room).html;
 
   const target = stickToBottom
     ? listEl.scrollHeight - listEl.clientHeight
@@ -1127,15 +1171,12 @@ export function appendEvents(listEl, room, events) {
   // any — so the first message of this batch can still bundle under
   // whatever's already on screen (two messages sent moments apart each
   // arrive as their own live event, not as a single batch).
+  // (Never under a row that couldn't be drawn: it has no header to share.)
   const lastRow = listEl.lastElementChild;
-  let prevEv = lastRow ? findEventById(room, lastRow.dataset.msgId) : null;
+  const prevEv = lastRow && !lastRow.classList.contains('mx-msg-unshown')
+    ? findEventById(room, lastRow.dataset.msgId) : null;
 
-  const html = events.map(ev => {
-    const { content } = resolveEffectiveContent(ev, room);
-    const grouped = isGroupedWithPrevious(ev, prevEv, content);
-    prevEv = ev;
-    return renderMessageHtml(ev, room, grouped);
-  }).join('');
+  const { html } = messageRowsHtml(events, room, prevEv);
 
   // Build the new nodes in a detached container first, then move them
   // into the live timeline — keeps this symmetric with renderTimeline's

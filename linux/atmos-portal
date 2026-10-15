@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Atmos Files as the desktop's file chooser (docs/ATMOS_FILES.md, "The file chooser").
+
+An xdg-desktop-portal backend (org.freedesktop.impl.portal.FileChooser), run
+by D-Bus when the portal first asks (its service file:
+/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.atmos.service;
+its portal file: /usr/share/xdg-desktop-portal/portals/atmos.portal). The
+portal sends it every app's "open a file", "save as" and "save these files"
+once your portals.conf names it (Settings -> Panels -> Atmos Files, "Pick and
+save files with Atmos Files": files-chooser.cjs writes that file).
+
+Each request goes to Atmos on its picker socket ($XDG_RUNTIME_DIR/atmos/
+picker.sock: files-picker.cjs) as one JSON line, and its one-line answer
+comes back as the portal's: the file URIs chosen, or cancelled. When Atmos
+isn't there (not running, Files off, another session), or turns a request
+down, the request goes to GTK's backend instead
+(org.freedesktop.impl.portal.desktop.gtk), as if Atmos weren't installed: a
+file dialog always comes.
+
+Nothing here reads or writes a file: what's chosen is chosen in Atmos Files,
+and checked there.
+"""
+import json
+import os
+import socket
+import sys
+import threading
+
+import gi
+gi.require_version('Gio', '2.0')
+from gi.repository import Gio, GLib  # noqa: E402
+
+BUS_NAME = 'org.freedesktop.impl.portal.desktop.atmos'
+# The only caller a backend has: xdg-desktop-portal, which owns this name.
+PORTAL_NAME = 'org.freedesktop.portal.Desktop'
+GTK_NAME = 'org.freedesktop.impl.portal.desktop.gtk'
+OBJECT_PATH = '/org/freedesktop/portal/desktop'
+CHOOSER = 'org.freedesktop.impl.portal.FileChooser'
+REQUEST = 'org.freedesktop.impl.portal.Request'
+METHODS = {'OpenFile': 'open', 'SaveFile': 'save', 'SaveFiles': 'save-files'}
+MAX_LINE = 64 * 1024
+CONNECT_SECONDS = 2.0
+
+_ARGS = ''.join(f'<arg type="{t}" name="{n}" direction="{d}"/>' for t, n, d in (
+    ('o', 'handle', 'in'), ('s', 'app_id', 'in'), ('s', 'parent_window', 'in'), ('s', 'title', 'in'),
+    ('a{sv}', 'options', 'in'), ('u', 'response', 'out'), ('a{sv}', 'results', 'out')))
+CHOOSER_XML = f'<node><interface name="{CHOOSER}">' + ''.join(
+    f'<method name="{name}">{_ARGS}</method>' for name in METHODS) + '</interface></node>'
+REQUEST_XML = f'<node><interface name="{REQUEST}"><method name="Close"/></interface></node>'
+
+
+def socket_path(env=os.environ):
+    """Atmos's picker socket: $XDG_RUNTIME_DIR/atmos/picker.sock, or /run/user/<uid>/..."""
+    runtime = env.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'
+    return os.path.join(runtime, 'atmos', 'picker.sock')
+
+
+def text_of_bytes(value):
+    """A path the portal gives as bytes (ay, NUL-terminated) as text, or None when it isn't UTF-8."""
+    if value is None:
+        return None
+    raw = bytes(value).rstrip(b'\0')
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError:
+        return None
+
+
+def filter_of(value):
+    """A portal filter (name, [(0 glob | 1 mime, pattern)]) as Atmos's { name, globs, mimes }."""
+    name, patterns = value
+    return {
+        'name': str(name),
+        'globs': [str(pattern) for kind, pattern in patterns if kind == 0],
+        'mimes': [str(pattern) for kind, pattern in patterns if kind == 1],
+    }
+
+
+def request_of(method, app_id, title, options, byte_options=None):
+    """
+    What Atmos is asked (files-pick.cjs cleanRequest checks it again), from the
+    portal's call. `byte_options`: current_folder, current_file and files read
+    from the GVariant itself (PyGObject's unpack of a bytestring in a{sv} can
+    hand back freed memory); else taken from `options`.
+    """
+    if byte_options is not None:
+        options = {**options, **byte_options}
+    kind = METHODS[method]
+    filters = [filter_of(item) for item in options.get('filters', [])]
+    current = options.get('current_filter')
+    current_filter = None
+    if current is not None:
+        wanted = filter_of(current)
+        for index, item in enumerate(filters):
+            if item['name'] == wanted['name']:
+                current_filter = index
+                break
+        if current_filter is None:
+            filters.insert(0, wanted)
+            current_filter = 0
+    request = {
+        'kind': kind,
+        'app': str(app_id),
+        'title': str(title),
+        'multiple': bool(options.get('multiple', False)),
+        'directory': bool(options.get('directory', False)),
+        'filters': filters,
+    }
+    if current_filter is not None:
+        request['currentFilter'] = current_filter
+    if options.get('accept_label'):
+        request['acceptLabel'] = str(options['accept_label']).replace('_', '')
+    if options.get('current_name'):
+        request['currentName'] = str(options['current_name'])
+    folder = text_of_bytes(options.get('current_folder'))
+    if folder is None and options.get('current_file') is not None:
+        current_file = text_of_bytes(options.get('current_file'))
+        if current_file:
+            folder = os.path.dirname(current_file)
+            request.setdefault('currentName', os.path.basename(current_file))
+    if folder:
+        request['currentFolder'] = folder
+    if kind == 'save-files':
+        request['files'] = [name for name in (text_of_bytes(item) for item in options.get('files', [])) if name]
+    return request
+
+
+def results_of(answer, request):
+    """Atmos's answer as the portal's (response, results), or None: give the request to GTK."""
+    if not isinstance(answer, dict) or answer.get('response') not in (0, 1, 2):
+        return None
+    if answer['response'] == 1:
+        return 1, {}
+    if answer['response'] == 2:
+        return None
+    uris = answer.get('uris')
+    if not isinstance(uris, list) or not uris or not all(isinstance(uri, str) and uri.startswith('file:///') for uri in uris):
+        return None
+    results = {'uris': GLib.Variant('as', uris)}
+    # The filter chosen, by its place in the list sent: Atmos counts the filters it left out
+    # (files-picker.cjs), so this is the app's own filter even when one before it wasn't shown.
+    index = answer.get('filter')
+    filters = request.get('filters', [])
+    if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(filters):
+        chosen = filters[index]
+        patterns = [(0, glob) for glob in chosen['globs']] + [(1, mime) for mime in chosen['mimes']]
+        results['current_filter'] = GLib.Variant('(sa(us))', (chosen['name'], patterns))
+    if request['kind'] != 'open':
+        results['writable'] = GLib.Variant('b', True)
+    return 0, results
+
+
+def bytes_options(variant):
+    """current_folder, current_file (ay) and files (aay) from the a{sv} GVariant itself, as bytes."""
+    found = {}
+    for key in ('current_folder', 'current_file'):
+        value = variant.lookup_value(key, GLib.VariantType.new('ay'))
+        if value is not None:
+            found[key] = value.get_data_as_bytes().get_data()
+    files = variant.lookup_value('files', GLib.VariantType.new('aay'))
+    if files is not None:
+        found['files'] = [files.get_child_value(i).get_data_as_bytes().get_data() for i in range(files.n_children())]
+    return found
+
+
+class Asked:
+    """One request: Atmos's socket while it's being answered (closed to cancel), or GTK's handle once forwarded."""
+
+    def __init__(self, handle):
+        self.handle = handle
+        self.sock = None
+        self.forwarded = False
+        self.closed = False
+        self.registration = None
+
+    def close(self):
+        self.closed = True
+        if self.sock is not None:
+            try:
+                self.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+def ask_atmos(asked, request, path):
+    """Atmos's one-line answer to `request`, or None (not there, or no answer); cancelled once it's closed."""
+    # Closed (Request.Close) before it got this far: Atmos is never asked, no chooser shown.
+    if asked.closed:
+        return {'response': 1}
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(CONNECT_SECONDS)
+        sock.connect(path)
+    except OSError:
+        return None
+    asked.sock = sock
+    try:
+        # Closed while it connected: Close found no socket to shut, so nothing is sent. (Closed
+        # from now on, Close shuts the socket, and Atmos's chooser goes as it hangs up.)
+        if asked.closed:
+            return {'response': 1}
+        sock.settimeout(None)  # a person is choosing: no limit
+        sock.sendall((json.dumps(request) + '\n').encode('utf-8'))
+        data = b''
+        while b'\n' not in data and len(data) <= MAX_LINE:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        line = data.split(b'\n', 1)[0]
+        return json.loads(line.decode('utf-8')) if line else ({'response': 1} if asked.closed else None)
+    except (OSError, ValueError):
+        return {'response': 1} if asked.closed else None
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+class Portal:
+    def __init__(self, connection):
+        self.connection = connection
+        self.asked = {}
+        self.portal_owner = None
+        chooser = Gio.DBusNodeInfo.new_for_xml(CHOOSER_XML).interfaces[0]
+        self.request_info = Gio.DBusNodeInfo.new_for_xml(REQUEST_XML).interfaces[0]
+        connection.register_object(OBJECT_PATH, chooser, self.on_call, None, None)
+        Gio.bus_watch_name_on_connection(connection, PORTAL_NAME, Gio.BusNameWatcherFlags.NONE, self.portal_appeared, self.portal_vanished)
+
+    def portal_appeared(self, connection, name, owner):
+        self.portal_owner = owner
+
+    def portal_vanished(self, connection, name):
+        self.portal_owner = None
+
+    def from_portal(self, sender):
+        """Whether a call comes from xdg-desktop-portal itself (the owner of its name), not any other
+        program on the session bus: a backend answers the portal only, which has asked the app."""
+        if self.portal_owner is None:
+            # Started by the portal's first call: the watch may not have said yet.
+            try:
+                reply = self.connection.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetNameOwner',
+                                                  GLib.Variant('(s)', (PORTAL_NAME,)), GLib.VariantType.new('(s)'), Gio.DBusCallFlags.NONE, 2000, None)
+                self.portal_owner = reply.unpack()[0]
+            except GLib.Error:
+                return False
+        return sender == self.portal_owner
+
+    def on_call(self, connection, sender, path, interface, method, params, invocation):
+        if not self.from_portal(sender):
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'Only the desktop portal may ask')
+            return
+        if interface != CHOOSER or method not in METHODS:
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.UnknownMethod', method)
+            return
+        # The bytestrings first, from the GVariant itself: PyGObject's unpack of one in a{sv}
+        # leaves freed memory where it was (seen 12 Oct: a folder read as garbage).
+        byte_options = bytes_options(params.get_child_value(4))
+        handle, app_id, parent_window, title, options = params.unpack()
+        asked = Asked(handle)
+        self.asked[handle] = asked
+        try:
+            asked.registration = connection.register_object(handle, self.request_info, self.on_request, None, None)
+        except GLib.Error:
+            asked.registration = None
+        try:
+            request = request_of(method, app_id, title, options, byte_options)
+        except (KeyError, TypeError, ValueError):
+            request = None
+        if request is None:
+            self.forward(asked, method, params, invocation)
+            return
+
+        def work():
+            answer = ask_atmos(asked, request, socket_path())
+            GLib.idle_add(self.answered, asked, method, params, invocation, request, answer)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def answered(self, asked, method, params, invocation, request, answer):
+        results = results_of(answer, request)
+        if results is None and not asked.closed:
+            self.forward(asked, method, params, invocation)
+        else:
+            self.finish(asked)
+            response, values = results if results is not None else (1, {})
+            invocation.return_value(GLib.Variant('(ua{sv})', (response, values)))
+        return False
+
+    def forward(self, asked, method, params, invocation):
+        """The request given to GTK's backend, its answer returned as it comes."""
+        asked.forwarded = True
+
+        def done(connection, result):
+            try:
+                reply = connection.call_finish(result)
+            except GLib.Error:
+                reply = GLib.Variant('(ua{sv})', (2, {}))
+            self.finish(asked)
+            invocation.return_value(reply)
+
+        self.connection.call(GTK_NAME, OBJECT_PATH, CHOOSER, method, params, GLib.VariantType.new('(ua{sv})'),
+                             Gio.DBusCallFlags.NONE, GLib.MAXINT, None, done)
+
+    def on_request(self, connection, sender, path, interface, method, params, invocation):
+        if not self.from_portal(sender):
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'Only the desktop portal may ask')
+            return
+        asked = self.asked.get(path)
+        if asked is not None and method == 'Close':
+            if asked.forwarded:
+                connection.call(GTK_NAME, path, REQUEST, 'Close', None, None, Gio.DBusCallFlags.NONE, -1, None, None)
+            else:
+                asked.close()
+        invocation.return_value(None)
+
+    def finish(self, asked):
+        self.asked.pop(asked.handle, None)
+        if asked.registration:
+            self.connection.unregister_object(asked.registration)
+            asked.registration = None
+
+
+def main():
+    loop = GLib.MainLoop()
+    portal = {}
+
+    def acquired(connection, name):
+        portal['it'] = Portal(connection)
+
+    def lost(connection, name):
+        loop.quit()
+
+    Gio.bus_own_name(Gio.BusType.SESSION, BUS_NAME, Gio.BusNameOwnerFlags.NONE, acquired, None, lost)
+    loop.run()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

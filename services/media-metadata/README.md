@@ -1,6 +1,6 @@
 # Media Metadata service
 
-Reads tags from audio files and writes cover art into them.
+Writes cover art into audio files.
 
 ## Contract
 
@@ -14,25 +14,24 @@ metadata.setInvoke((channel, ...args) => atmos.invoke('service:media-metadata', 
 ```
 
 Audio Player does this in its engine frame (`src/media-metadata.js`). Until `setInvoke()` is
-called, `readTags()` returns `{}` and `writeCoverArt()` fails. The library
-follows the library rules in ATMOS_CORE_INTEGRATION.md § 5.
+called, `writeCoverArt()` fails. The library follows the library rules in
+ATMOS_CORE_INTEGRATION.md § 5.
 
 Renderer exports:
 
-- `readTags(filePath)` — reads the first 256 KB of the file through the main
-  process and parses it with the bundled `jsmediatags.min.js`. Returns
-  jsmediatags' tag object (title, artist, album, track, raw frames, embedded
-  picture) plus a normalised `albumArtist`, or `{}` on any failure so callers
-  can fall back to the filename.
 - `writeCoverArt(filePath, imageBase64, mimeType)` — JPEG or PNG. Resolves
   `{ ok, sidecar?, ext?, error? }`.
-- `setInvoke(fn)` — route the two calls above through
-  `fn(channel, ...args)`.
+- `setInvoke(fn)` — route the call above through `fn(channel, ...args)`.
+- `readTags(filePath)` — always `{}` since 1.0.5, so a caller falls back to
+  the file name. It read the first 256 KB of any audio file through the main
+  process (`read-file-bytes`) and parsed it with jsmediatags; nothing called
+  it once Audio Player read tags in its own main process, so the handler and
+  the parser went. Kept so a consumer that imports it doesn't break.
 
-Service side (`main.cjs`): scoped IPC handlers `read-file-bytes` and `write-cover-art`, and
-the `media-metadata` capability for other extensions. Paths must be absolute.
-Both handlers are shared with official extensions only (`"exports"`), since
-they take any path.
+Service side (`main.cjs`): the scoped IPC handler `write-cover-art`, and the
+`media-metadata` capability (`writeCoverArt`) for other extensions. Paths
+must be absolute and name real audio files. The handler is shared with
+official extensions only (`"exports"`), since it takes any such path.
 
 ## Cover art
 

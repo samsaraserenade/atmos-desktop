@@ -24,8 +24,10 @@ const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 const SDK_FILES = [
   'atmos-sdk.d.ts',
   'extension.schema.json',
+  'extension-tiers.mjs',
   'LICENSE',
   'now-playing-checks.mjs',
+  'midi-filter.mjs',
   'pack.cjs',
   'testing/fake-atmos.mjs',
   'testing/register.mjs',
@@ -132,7 +134,7 @@ function main() {
 
 Next:
   cd "${folder}" && npm test             # its tests, in Node
-  npm start -- --dev-extension="${folder}"   # from this repo: Atmos with it loaded (quit Atmos first)
+  npm start -- --dev-extension="${folder}"   # from this repo: Atmos with it loaded (Atmos open: it asks you to load it)
 
 Its README says more.`);
   } catch (error) {

@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Atmos, kept running in the Atmos session (the compositor's config starts
+# this: hyprland.lua at "hyprland.start", exec in sway.conf). Installed as
+# /usr/bin/atmos-run by the atmos-desktop package (linux/PKGBUILD).
+#
+#   exit 0    you quit Atmos: the session ends (back to the login screen)
+#   exit 75   Atmos restarts itself (an update, Restart to apply): again at once
+#   other     it crashed: again after a second; five crashes inside a minute
+#             and it stops, saying so (Ctrl+Alt+Delete logs out)
+#
+# Atmos's console goes to ~/.local/state/atmos/session.log (the start
+# before: session.log.1), to be read after a crash.
+#
+# ATMOS_SESSION=1 tells Atmos the session restarts it (main.js), so it
+# exits with 75 rather than starting a second copy itself.
+set -u
+
+APPIMAGE=${ATMOS_APPIMAGE:-$HOME/.local/share/atmos/Atmos.AppImage}
+export ATMOS_SESSION=1
+
+# The first login after the atmos-desktop package is installed: Atmos copied
+# from the one the package carries to your own folder, a file you own, so it
+# can update itself from then on. Never over one that's there.
+SEED=${ATMOS_APPIMAGE_SEED:-/usr/lib/atmos/Atmos.AppImage}
+seed_note=
+if [ ! -e "$APPIMAGE" ] && [ -f "$SEED" ]; then
+  if [ "${ATMOS_RUN_DRY:-0}" = 1 ]; then seed_note="would copy $SEED"
+  elif mkdir -p "$(dirname "$APPIMAGE")" && install -m 0755 "$SEED" "$APPIMAGE.new" && mv -f "$APPIMAGE.new" "$APPIMAGE"; then seed_note="copied $SEED"
+  else seed_note="couldn't copy $SEED"; fi
+fi
+
+args=(--password-store=gnome-libsecret)
+if [ "${ATMOS_X11:-0}" = 1 ]; then
+  args+=(--ozone-platform=x11)          # through XWayland (NVIDIA fallback)
+else
+  args+=(--ozone-platform=wayland)
+fi
+
+# Video decoded by the NVIDIA GPU (VA-API through nvidia-vaapi-driver), when
+# it's installed: Atmos Browser's videos, Now Playing's, a video wallpaper.
+# Chromium 152 (Electron 44) has VA-API decoding on by default on Linux
+# (AcceleratedVideoDecoder, AcceleratedVideoDecodeLinuxGL) but skips any
+# nvidia-drm device unless VaapiOnNvidiaGPUs is on (media_switches.cc,
+# vaapi_wrapper.cc LoadDrmFD); it takes the render node of the GPU it calls
+# active, which with an AMD iGPU beside the card isn't NVIDIA's, so the
+# NVIDIA render node is named (--hardware-video-device-path). For 4K60
+# video it takes the CPU's part from over a core to under a tenth of one.
+# Atmos alone gets these (not Hyprland, games or Steam); your own
+# LIBVA_DRIVER_NAME / NVD_BACKEND are kept. ATMOS_VAAPI=0 turns it off.
+# (Each NVIDIA render node, by driver: the first one found.)
+nvidia_render_node() {
+  local sys=${ATMOS_SYS:-/sys} node driver
+  for node in "$sys"/class/drm/renderD*; do
+    [ -e "$node" ] || continue
+    driver=$(readlink -f "$node/device/driver" 2>/dev/null) || continue
+    if [ "${driver##*/}" = nvidia ]; then echo "/dev/dri/${node##*/}"; return 0; fi
+  done
+  return 1
+}
+video_note="video decoding: software"
+if [ "${ATMOS_VAAPI:-1}" != 0 ] && [ -e "${ATMOS_VAAPI_DRIVER:-/usr/lib/dri/nvidia_drv_video.so}" ] && video_node=$(nvidia_render_node); then
+  export LIBVA_DRIVER_NAME=${LIBVA_DRIVER_NAME:-nvidia}
+  export NVD_BACKEND=${NVD_BACKEND:-direct}
+  args+=(--enable-features=VaapiOnNvidiaGPUs "--hardware-video-device-path=$video_node")
+  video_note="video decoding: NVIDIA (VA-API $LIBVA_DRIVER_NAME, $NVD_BACKEND backend, $video_node)"
+fi
+# ATMOS_RUN_DRY=1: what Atmos would be started with, and nothing started (linux/atmos-run.test.cjs).
+if [ "${ATMOS_RUN_DRY:-0}" = 1 ]; then
+  printf 'arg %s\n' "${args[@]}"
+  printf 'env LIBVA_DRIVER_NAME=%s\nenv NVD_BACKEND=%s\nnote %s\n' "${LIBVA_DRIVER_NAME:-}" "${NVD_BACKEND:-}" "$video_note"
+  [ -n "$seed_note" ] && printf 'seed %s\n' "$seed_note"
+  exit 0
+fi
+
+# The compositor's own programs, each found once in the system's folders,
+# never through PATH (a folder of yours put in front could stand in for one):
+# the first of these folders that has it as an executable file
+# (core/js/core/system-bin.cjs does the same). Not found: not run.
+SYSTEM_BIN=(/usr/bin /bin /usr/local/bin /run/current-system/sw/bin /usr/sbin)
+find_bin() {
+  local dir
+  for dir in "${SYSTEM_BIN[@]}"; do
+    if [ -f "$dir/$1" ] && [ -x "$dir/$1" ]; then printf '%s\n' "$dir/$1"; return 0; fi
+  done
+  return 1
+}
+hyprctl=$(find_bin hyprctl)
+swaymsg=$(find_bin swaymsg)
+swaynag=$(find_bin swaynag)
+
+end_session() {
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -n "$hyprctl" ]; then exec "$hyprctl" dispatch exit; fi
+  if [ -n "${SWAYSOCK:-}" ] && [ -n "$swaymsg" ]; then exec "$swaymsg" exit; fi
+  exit 0
+}
+say() {
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -n "$hyprctl" ]; then "$hyprctl" notify 3 600000 "rgb(ff5555)" "$1" >/dev/null 2>&1
+  elif [ -n "${SWAYSOCK:-}" ] && [ -n "$swaynag" ]; then "$swaynag" -m "$1" >/dev/null 2>&1 &
+  fi
+  echo "atmos-run: $1" >&2
+}
+
+# What Atmos says (its console: the shell's windows, Hyprland's answers) is
+# kept, so a crash can be read afterwards: the last start's in session.log,
+# the one before in session.log.1.
+logdir="${XDG_STATE_HOME:-$HOME/.local/state}/atmos"
+# Yours alone (made private here, not by umask, which Atmos would inherit).
+mkdir -p -m 700 "$logdir" 2>/dev/null
+log="$logdir/session.log"
+crashes=()
+while :; do
+  [ -f "$log" ] && mv -f "$log" "$log.1" 2>/dev/null
+  if (umask 077; echo "atmos-run: starting Atmos $(date -Is); $video_note${seed_note:+; $seed_note}" >"$log") 2>/dev/null; then :; else log=/dev/null; fi
+  seed_note=
+  "$APPIMAGE" "${args[@]}" "$@" >>"$log" 2>&1
+  code=$?
+  echo "atmos-run: Atmos exited with $code $(date -Is)" >>"$log" 2>/dev/null
+  case $code in
+    0) end_session ;;
+    75) continue ;;
+  esac
+  now=$(date +%s)
+  recent=()
+  for at in "${crashes[@]}"; do (( now - at < 60 )) && recent+=("$at"); done
+  crashes=("${recent[@]}" "$now")
+  if (( ${#crashes[@]} >= 5 )); then
+    say "Atmos keeps stopping (exit $code). Ctrl+Alt+Delete logs out; Ctrl+Alt+F2 is a console."
+    exit "$code"
+  fi
+  sleep 1
+done

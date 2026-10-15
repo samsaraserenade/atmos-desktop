@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "0.10.0"
+VERSION = "0.11.1"
 API_VERSION = 1
 PAIRING_PREFIX = "atmos-finance:"
 DEFAULT_DB = "/var/lib/atmos-portfolio/portfolio.sqlite3"
@@ -205,6 +205,13 @@ def migrate(db_path: str) -> None:
             for column in ("spot", "perp"):
                 if column not in columns:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} REAL")
+        # What failed in a source's last read (JSON names), and when its
+        # values were last read in full (0.11).
+        columns = _column_names(db, "source_status")
+        if "failed" not in columns:
+            db.execute("ALTER TABLE source_status ADD COLUMN failed TEXT")
+        if "confirmed_at_ms" not in columns:
+            db.execute("ALTER TABLE source_status ADD COLUMN confirmed_at_ms INTEGER")
         if "meta" not in _column_names(db, "holdings_history"):
             db.execute("ALTER TABLE holdings_history ADD COLUMN meta TEXT")
         if "holding_id" not in _column_names(db, "holdings_history"):
@@ -317,6 +324,26 @@ def _clean_holding_meta(raw_meta: object) -> str | None:
 # newest, and its holdings the current ones (ingest), until then. The
 # collector stamps samples with this computer's clock.
 MAX_SAMPLE_AHEAD_MS = 5 * 60_000
+# What failed in a source's read: at most this many names, each this long.
+MAX_FAILED_NAMES = 8
+MAX_FAILED_NAME = 40
+
+
+def _clean_failed(raw: object) -> list[str]:
+    """What failed in a source's read: a few short names."""
+    if not isinstance(raw, list):
+        return []
+    names = [" ".join(str(name).split())[:MAX_FAILED_NAME] for name in raw if isinstance(name, str)]
+    return list(dict.fromkeys(name for name in names if name))[:MAX_FAILED_NAMES]
+
+
+def _clean_confirmed(raw: object, ts_ms: int) -> int | None:
+    """When a held-back source was last read in full: a time no later than the sample's."""
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if 0 < value <= ts_ms else None
 
 
 def clean_frame(raw: dict) -> dict:
@@ -367,12 +394,15 @@ def clean_frame(raw: dict) -> dict:
                 perp_value += holding["value"]
         if perp_value > source_value + max(0.01, source_value * 1e-8):
             raise ValueError("perp equity exceeds source total")
+        error_count = max(0, int(item.get("error_count") or 0))
         sources.append(
             {
                 "id": source_id,
                 "label": str(item.get("label") or source_id)[:64],
                 "value": source_value, "spot": source_value - perp_value, "perp": perp_value,
-                "error_count": max(0, int(item.get("error_count") or 0)),
+                "error_count": error_count,
+                "failed": _clean_failed(item.get("failed")) if error_count else [],
+                "confirmed_at_ms": ts_ms if not error_count else _clean_confirmed(item.get("confirmed_at_ms"), ts_ms),
                 "holdings": holdings,
             }
         )
@@ -439,9 +469,10 @@ def ingest(db_path: str, raw: dict) -> dict:
             db.execute("DELETE FROM current_holdings")
         for source in frame["sources"]:
             db.execute(
-                "INSERT OR REPLACE INTO source_status (source_id,label,value,currency,updated_at_ms,error_count,spot,perp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO source_status (source_id,label,value,currency,updated_at_ms,error_count,spot,perp,failed,confirmed_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (source["id"], source["label"], source["value"], frame["currency"],
-                 frame["ts_ms"], source["error_count"], source["spot"], source["perp"]),
+                 frame["ts_ms"], source["error_count"], source["spot"], source["perp"],
+                 json.dumps(source["failed"]) if source["failed"] else None, source["confirmed_at_ms"]),
             )
             db.execute("DELETE FROM current_holdings WHERE source_id = ?", (source["id"],))
             db.executemany(
@@ -472,6 +503,15 @@ def _holding_row(row: sqlite3.Row) -> dict:
     return item
 
 
+def _source_row(row: sqlite3.Row) -> dict:
+    item = dict(row)
+    try:
+        item["failed"] = _clean_failed(json.loads(item["failed"])) if item.get("failed") else []
+    except (TypeError, ValueError):
+        item["failed"] = []
+    return item
+
+
 def latest(db_path: str) -> dict:
     with connect(db_path) as db:
         # One read transaction: a collection committing between the three
@@ -479,7 +519,7 @@ def latest(db_path: str) -> dict:
         # poll's holdings).
         db.execute("BEGIN")
         sample = db.execute("SELECT * FROM portfolio_samples ORDER BY ts_ms DESC LIMIT 1").fetchone()
-        sources = [dict(row) for row in db.execute("SELECT * FROM source_status ORDER BY value DESC")]
+        sources = [_source_row(row) for row in db.execute("SELECT * FROM source_status ORDER BY value DESC")]
         holdings = [_holding_row(row) for row in db.execute("SELECT * FROM current_holdings ORDER BY value DESC")]
     if sample is None:
         return {"timestamp": None, "total": 0, "invested": 0, "cash": 0,

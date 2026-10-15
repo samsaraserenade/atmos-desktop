@@ -1,10 +1,10 @@
 {
   "apiVersion": 4,
   "engines": {
-    "atmos": ">=0.21.0"
+    "atmos": ">=1.0.0"
   },
   "tier": "first-party",
-  "version": "1.2.3",
+  "version": "1.5.4",
   "publisher": "atmos",
   "runtime": "frame",
   "isolation": "origin",
@@ -13,7 +13,8 @@
   "description": "A music player for your own library, in a drawer at the bottom of the screen.",
   "requires": {
     "extensions.manifest": 1,
-    "extensions.frames": 3
+    "extensions.frames": 3,
+    "files.open": 1
   },
   "contributes": {
     "panel": {
@@ -104,6 +105,9 @@
     "ipc": true,
     "resources": [
       "audio-player-media"
+    ],
+    "opens": [
+      "audio/*"
     ],
     "invokes": [
       "service:audio",

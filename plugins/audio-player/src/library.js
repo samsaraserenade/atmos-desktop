@@ -24,15 +24,14 @@ import {
   normaliseMetadataText,
   stripFeaturedArtists,
 } from './metadata-grouping.js';
+import { AUDIO_EXTENSIONS as AUDIO_LIST } from './audio-types.mjs';
 
-import { readTags } from './media-metadata.js';
 
-// Mirrors preload.js's own internal AUDIO_EXTS list (used by walkDir()) —
-// kept as a separate, plugin-owned copy rather than reaching into preload's
-// internals. electronFS.listDirTree() is a generic, extension-agnostic
-// primitive; deciding *which* extensions count as "audio" is this plugin's
-// business, not core's.
-const AUDIO_EXTENSIONS = ['mp3', 'flac', 'ogg', 'wav', 'm4a', 'aac', 'opus', 'wma'];
+// The audio the library lists: Audio Player's copy of Atmos Files' list
+// (audio-types.mjs), so the library and Open in Atmos Files play the same
+// files. electronFS.listDirTree() is a generic, extension-agnostic
+// primitive; main.cjs takes only these.
+const AUDIO_EXTENSIONS = [...AUDIO_LIST];
 
 // ── Module state ──────────────────────────────────────────────────────────────
 
@@ -162,30 +161,42 @@ export function albumKey(trackArtist, album, albumArtist, trackKey = '') {
   return buildAlbumKey(trackArtist, album, albumArtist, trackKey);
 }
 
-function picToDataUrl(picture) {
-  if (!picture?.data) return Promise.resolve(null);
+/**
+ * A track's embedded picture as a 400 px square JPEG data URL (or the
+ * picture itself, as a data URL, when it can't be drawn; null without one).
+ * Decoded with createImageBitmap, off the page's thread, from the bytes
+ * themselves: no base64 string built a character at a time, no full-size
+ * data URL decoded by an <img>.
+ */
+export async function picToDataUrl(picture) {
+  if (!picture?.data) return null;
+  let blob;
+  try { blob = new Blob([new Uint8Array(picture.data)], { type: picture.format || '' }); } catch (_e) { return null; }
+  try {
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const SIZE = 400;
+      const c = document.createElement('canvas');
+      c.width = SIZE; c.height = SIZE;
+      const scale = Math.max(SIZE / bitmap.width, SIZE / bitmap.height);
+      const w = bitmap.width * scale;
+      const h = bitmap.height * scale;
+      c.getContext('2d').drawImage(bitmap, (SIZE - w) / 2, (SIZE - h) / 2, w, h);
+      return c.toDataURL('image/jpeg', 0.88);
+    } finally { bitmap.close(); }
+  } catch (_e) {
+    return blobDataUrl(blob);
+  }
+}
+
+/** A Blob as a data: URL, or null. */
+function blobDataUrl(blob) {
   return new Promise(resolve => {
     try {
-      const bytes = new Uint8Array(picture.data);
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      const fullDataUrl = `data:${picture.format};base64,${btoa(bin)}`;
-
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const SIZE = 400;
-          const c = document.createElement('canvas');
-          c.width = SIZE; c.height = SIZE;
-          const scale = Math.max(SIZE / img.naturalWidth, SIZE / img.naturalHeight);
-          const w = img.naturalWidth  * scale;
-          const h = img.naturalHeight * scale;
-          c.getContext('2d').drawImage(img, (SIZE - w) / 2, (SIZE - h) / 2, w, h);
-          resolve(c.toDataURL('image/jpeg', 0.88));
-        } catch (_e) { resolve(fullDataUrl); }
-      };
-      img.onerror = () => resolve(fullDataUrl);
-      img.src = fullDataUrl;
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
     } catch (_e) { resolve(null); }
   });
 }
@@ -268,37 +279,6 @@ function _dropFolders(names) {
 
 // ── Metadata extraction ───────────────────────────────────────────────────────
 
-const BATCH_SIZE = 2;
-
-function _hasUsefulTags(tags) {
-  return Boolean(tags && (tags.title || tags.artist || tags.album || tags.albumArtist || tags.track || tags.picture));
-}
-
-function _parseFallbackBytes(bytes) {
-  if (!bytes || !window.jsmediatags) return Promise.resolve({});
-  return new Promise(resolve => {
-    window.jsmediatags.read(new Blob([bytes]), {
-      onSuccess: tag => resolve(tag.tags || {}),
-      onError: () => resolve({}),
-    });
-  });
-}
-
-async function _readTagsWithFallback(filePath) {
-  const primary = await readTags(filePath);
-  const supplementExt = filePath.split('.').pop().toLowerCase();
-  const needsNativeSupplement = ['flac', 'ogg', 'opus', 'wav'].includes(supplementExt);
-  if (_hasUsefulTags(primary) && !needsNativeSupplement) return primary;
-  try {
-    const fallback = await audioFs.readTagFallback(filePath);
-    if (fallback?.tags && _hasUsefulTags(fallback.tags)) return { ...primary, ...fallback.tags, picture: primary.picture || fallback.tags.picture };
-    if (fallback?.bytes) {
-      const parsed = await _parseFallbackBytes(fallback.bytes);
-      if (_hasUsefulTags(parsed)) return parsed;
-    }
-  } catch (_e) { /* retain the filename-based fallback below */ }
-  return primary || {};
-}
 
 /**
  * Merge split compilation entries in-place.
@@ -312,23 +292,19 @@ export function mergeCompilations(albumMap) {
   return mergeSplitAlbums(albumMap);
 }
 
-async function batchProcess(items, fn, onProgress) {
-  let done = 0;
-  const total = items.length;
-  for (let i = 0; i < total; i += BATCH_SIZE) {
-    await Promise.all(
-      items.slice(i, i + BATCH_SIZE).map(async item => {
-        await fn(item);
-        onProgress(++done, total);
-      })
-    );
-  }
-}
+// Songs read per call to the main process (main.cjs read-tags, which reads
+// eight files at a time and keeps what it read between launches).
+const TAGS_PER_CALL = 128;
+// While a scan runs, the albums found so far are shown at most this often, and saved less often.
+const SHOW_EVERY_MS = 300;
+const SAVE_EVERY_MS = 1500;
 
 /**
  * Read the files' tags and add their albums to the library. `replace`, if
  * given, runs just before they're added: a rescan drops what it replaces
- * only once the new set is read.
+ * only once the new set is read. A first scan shows albums as they're found;
+ * pictures come after, a few at a time (_fillCovers), kept from before for
+ * an album that's still there.
  */
 async function buildFromFiles(fileEntries, { replace } = {}) {
   // A physical file must produce exactly one metadata record, even if stale
@@ -340,73 +316,93 @@ async function buildFromFiles(fileEntries, { replace } = {}) {
   }
   fileEntries = [...uniqueByPath.values()];
 
-  const total    = fileEntries.length;
+  const total = fileEntries.length;
   const albumMap = {};
-  const sidecarCache = new Map();
-  const coverCache = new Map();
+  const coverFrom = new Map(); // album key -> a song of it with a picture (or beside a cover image)
+  const before = { ...library.albums }; // as it was: its covers kept for albums still there
+  const streaming = !replace;
+  let shownAt = 0, savedAt = performance.now();
 
   setLibStatus(`Scanning 0 of ${total}…`);
   setLibProgress(0);
 
-  await batchProcess(
-    fileEntries,
-    async ({ key, filePath }) => {
-      const tags   = await _readTagsWithFallback(filePath);
+  for (let i = 0; i < total; i += TAGS_PER_CALL) {
+    const batch = fileEntries.slice(i, i + TAGS_PER_CALL);
+    let read = [];
+    try { read = await audioFs.readTags(batch.map(entry => entry.filePath)); } catch (error) { console.warn('[audio-player] tags not read:', error.message); }
+    batch.forEach(({ key, filePath }, index) => {
+      const tags = read[index]?.tags || {};
       const artist      = cleanMetadataText(tags.artist, 'Unknown Artist');
-      const albumArtist = cleanMetadataText(tags.albumArtist || tags.aART || tags['Album Artist'] || tags.TPE2);
+      const albumArtist = cleanMetadataText(tags.albumArtist);
       const album       = cleanMetadataText(tags.album, 'Unknown Album');
       const title       = cleanMetadataText(tags.title, key.split('/').pop().replace(/\.[^/.]+$/, ''));
-      const num         = metadataNumber(tags.track || tags.TRCK);
-      const disc        = metadataNumber(tags.disc || tags.disk || tags.TPOS);
-      const compilation = metadataFlag(tags.compilation ?? tags.TCMP ?? tags.cpil);
-      const rawDate     = tags.date || tags.year || tags.TDRC || tags.TYER;
-      const releaseDate = metadataReleaseDate(rawDate);
-      const year        = metadataNumber(rawDate);
-      let picture       = tags.picture || null;
-      if (!picture) {
-        const directory = filePath.replace(/[\\/][^\\/]+$/, '');
-        if (!sidecarCache.has(directory)) {
-          sidecarCache.set(directory, audioFs.readCoverSidecar(filePath).catch(() => null));
-        }
-        picture = await sidecarCache.get(directory);
-      }
+      const num         = metadataNumber(tags.track);
+      const disc        = metadataNumber(tags.disc);
+      const compilation = metadataFlag(tags.compilation);
+      const releaseDate = metadataReleaseDate(tags.date);
+      const year        = metadataNumber(tags.date);
       const k = albumKey(artist, album, albumArtist, key);
-      // Share the in-flight conversion across tracks in the same album.
-      if (picture && !coverCache.has(k)) {
-        coverCache.set(k, picToDataUrl(picture).then(cover => {
-          if (!cover) coverCache.delete(k);
-          return cover;
-        }));
-      }
-      const cover = coverCache.has(k) ? await coverCache.get(k) : null;
-
       // Display artist: prefer albumArtist so the card shows "Parcels" not "Parcels; Dean Dawson"
-      const displayArtist = albumArtist
-        ? _stripFeat(albumArtist) || albumArtist
-        : artist;
-
-      if (!albumMap[k]) albumMap[k] = { album, artist: displayArtist, year, releaseDate, cover: null, tracks: [] };
-      if (!albumMap[k].cover && cover) albumMap[k].cover = cover;
+      const displayArtist = albumArtist ? _stripFeat(albumArtist) || albumArtist : artist;
+      if (!albumMap[k]) albumMap[k] = { album, artist: displayArtist, year, releaseDate, cover: before[k]?.cover || null, tracks: [] };
       albumMap[k].tracks.push({ title, artist, albumArtist, num, disc, compilation, year, releaseDate, key });
-    },
-    (done, tot) => {
-      setLibStatus(`Scanning ${done} of ${tot}…`);
-      setLibProgress(done / tot);
+      // Its picture later: a song with one of its own, else any (a cover image may lie beside it).
+      if (read[index]?.hasPicture && !coverFrom.get(k)?.own) coverFrom.set(k, { file: filePath, own: true });
+      else if (!coverFrom.has(k)) coverFrom.set(k, { file: filePath, own: false });
+    });
+    const done = Math.min(total, i + batch.length);
+    setLibStatus(`Scanning ${done} of ${total}…`);
+    setLibProgress(done / total);
+    // Shown as they're found (a first scan; a rescan swaps in once it's read).
+    const now = performance.now();
+    if (streaming && (now - shownAt >= SHOW_EVERY_MS || done === total)) {
+      shownAt = now;
+      for (const album of Object.values(albumMap)) album.tracks.sort(compareTracks);
+      Object.assign(library.albums, albumMap);
+      invalidateAlbumsCache();
+      if (now - savedAt >= SAVE_EVERY_MS) { savedAt = now; persistLibrary(); }
+      announce();
     }
-  );
+  }
 
   Object.values(albumMap).forEach(a => a.tracks.sort(compareTracks));
-
   mergeCompilations(albumMap);
   replace?.();
+  // Albums shown while scanning that merging folded into others (split compilations): gone.
+  if (streaming) for (const key of Object.keys(library.albums)) if (!(key in albumMap) && !(key in before)) delete library.albums[key];
   Object.assign(library.albums, albumMap);
   invalidateAlbumsCache();
   setLibStatus(`✓ ${total} track${total !== 1 ? 's' : ''} imported`);
   setLibProgress(1);
   setTimeout(() => { setLibStatus(''); setLibProgress(0); }, 2500);
 
-  persistLibrary();
+  await persistLibrary();
   announce();
+  void _fillCovers(albumMap, coverFrom);
+}
+
+/**
+ * Albums' pictures, after their songs are shown: three read at once from a
+ * song of each (the main process: its own picture, else a cover image
+ * beside it), made 400 px squares here, saved and shown as they come.
+ */
+let _coverRun = 0;
+async function _fillCovers(albumMap, coverFrom) {
+  const run = ++_coverRun;
+  const queue = Object.keys(albumMap).filter(key => !albumMap[key].cover && coverFrom.has(key));
+  let changed = false, shownAt = performance.now();
+  async function work() {
+    while (queue.length && run === _coverRun) {
+      const key = queue.shift();
+      const picture = await audioFs.readCover(coverFrom.get(key).file).catch(() => null);
+      const cover = picture ? await picToDataUrl(picture) : null;
+      const album = library.albums[key];
+      if (cover && album && !album.cover) { album.cover = cover; changed = true; }
+      if (changed && performance.now() - shownAt >= 1000) { shownAt = performance.now(); changed = false; invalidateAlbumsCache(); persistLibrary(); announce(); }
+    }
+  }
+  await Promise.all([work(), work(), work()]);
+  if (changed && run === _coverRun) { invalidateAlbumsCache(); await persistLibrary(); announce(); }
 }
 
 // ── Add / remove folders ──────────────────────────────────────────────────────

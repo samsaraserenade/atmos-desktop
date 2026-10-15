@@ -15,7 +15,7 @@ const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'theme'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
-const { home, env } = isolatedEnv('atmos-theme-');
+const { home, env, installRoot } = isolatedEnv('atmos-theme-');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const report = { home, checks: {}, details: {} };
@@ -24,15 +24,20 @@ const check = (name, ok, detail) => {
   if (!ok && detail !== undefined) report.details[name] = detail;
 };
 
-(async () => {
-  const app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env,
+const errors = [];
+let app = null, page = null;
+async function launch() {
+  app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env,
     // Playwright emulates a light prefers-color-scheme by default; Atmos's own is what's checked.
     colorScheme: 'no-override' });
-  const page = await atmosWindow(app);
-  const errors = [];
+  page = await atmosWindow(app);
   page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 1280, height: 800 }).catch(() => {});
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 45000 });
+}
+
+(async () => {
+  await launch();
   await wait(1500);
   try {
     const theme = id => page.evaluate(async value => (await import('atmos-core/core/appearance.js')).setAppTheme(value), id);
@@ -106,6 +111,56 @@ const check = (name, ok, detail) => {
     });
     await wait(300);
     await page.screenshot({ path: path.join(out, '02-appearance-wallpaper.png') });
+
+    // Interface Tint and Panel Tint (Settings → Appearance → Glass): picked, the page list and the pages take them; each theme its own; back to the theme's.
+    const tinted = () => page.evaluate(() => {
+      const value = id => document.querySelector(id);
+      return {
+        rows: ['Interface Tint', 'Panel Tint'].filter(label => [...document.querySelectorAll('#settings-menu .sa-label')].some(row => row.firstChild?.textContent === label)),
+        interface: value('#app-interface-tint-value')?.textContent, panel: value('#app-panel-tint-value')?.textContent,
+        resets: [value('#app-interface-tint-reset')?.hidden, value('#app-panel-tint-reset')?.hidden],
+        disabled: value('#app-interface-tint')?.disabled,
+        sidebar: getComputedStyle(value('#settings-menu .sm-sidebar')).backgroundImage + ' / ' + getComputedStyle(value('#settings-menu .sm-sidebar')).backgroundColor,
+        pages: getComputedStyle(value('#settings-menu .sm-main')).backgroundColor,
+        surface: document.documentElement.style.getPropertyValue('--surface-rgb'), panelTint: document.documentElement.style.getPropertyValue('--panel-tint-rgb'),
+      };
+    });
+    const pick = (kind, hex) => page.evaluate(([kind, hex]) => {
+      const input = document.querySelector(`#app-${kind}-tint`);
+      input.value = hex;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, [kind, hex]);
+    const untinted = await tinted();
+    check('Settings → Appearance → Glass: Interface Tint and Panel Tint, the theme\'s until picked', untinted.rows.length === 2
+      && untinted.interface === 'Theme' && untinted.panel === 'Theme' && untinted.resets.every(Boolean) && untinted.surface === '22,22,24', untinted);
+    await pick('interface', '#203a5c');
+    await pick('panel', '#3c1020');
+    await wait(200);
+    const picked = await tinted();
+    check('picked: the page list (Interface Opacity) and the pages (Panel Opacity) take them', picked.interface === '#203A5C' && picked.panel === '#3C1020'
+      && picked.resets.every(hidden => !hidden) && picked.surface === '32,58,92' && picked.panelTint === '60,16,32'
+      && /rgba?\(32, 58, 92/.test(picked.sidebar) && /(rgba?\(60, 16, 32|color\(srgb 0\.235)/.test(picked.pages), picked);
+    const savedTints = await page.evaluate(async () => {
+      (await import('atmos-core/persist.js')).save();
+      return JSON.parse(window.atmosCore.shellState.load().raw).coreState.appearance.data.tints;
+    });
+    check('saved, as Atmos Dark\'s', savedTints?.['atmos-dark']?.interface === '#203a5c' && savedTints?.['atmos-dark']?.panel === '#3c1020', savedTints);
+    await theme('atmos-light');
+    await wait(200);
+    const lightTints = await tinted();
+    check('Atmos Light has its own: the theme\'s colours', lightTints.interface === 'Theme' && lightTints.surface === '255,255,255' && lightTints.panelTint === '250,250,252', lightTints);
+    await theme('amoled');
+    await wait(200);
+    const amoledTints = await tinted();
+    check('AMOLED: no tints (solid black), the swatches off', amoledTints.disabled === true && amoledTints.interface === 'Black' && amoledTints.surface === '0,0,0' && amoledTints.resets.every(Boolean), amoledTints);
+    await theme('atmos-dark');
+    await wait(200);
+    const back = await tinted();
+    await page.evaluate(() => { document.querySelector('#app-interface-tint-reset').click(); document.querySelector('#app-panel-tint-reset').click(); });
+    await wait(200);
+    const reset = await tinted();
+    check('Atmos Dark\'s come back with it; ↺ back to the theme\'s', back.surface === '32,58,92' && back.panelTint === '60,16,32'
+      && reset.interface === 'Theme' && reset.panel === 'Theme' && reset.surface === '22,22,24' && reset.panelTint === '0,0,0', { back, reset });
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
     check('Settings → Appearance → Wallpaper: no See-through, no Transparent Window, no Opacity', settings && settings.image === 'None'
       && !settings.seeThrough && settings.modeButtons === 0 && !settings.windowToggle
@@ -122,20 +177,19 @@ const check = (name, ok, detail) => {
     check('mode \'transparent\' (and an opacity) still taken, and change nothing; an unknown mode still refused',
       deprecated.mode === 'wallpaper' && deprecated.opacity === 100 && deprecated.kind === 'none' && deprecated.typo === 'TypeError', deprecated);
 
-    // A wallpaper as Atmos 0.23 saved it (version 2), then a restart (a reload).
+    // A wallpaper as Atmos 0.23 saved it (version 2), then a restart. Atmos's
+    // saved state is the main process's file (shell-state.cjs), so this is a
+    // real restart: quit, put 0.23's wallpaper into the file, start again.
     const after023 = async data => {
-      await page.evaluate(async wallpaper => {
+      const raw = await page.evaluate(async () => {
         (await import('atmos-core/persist.js')).save();
-        const blob = JSON.parse(localStorage.getItem('samsara_v4') || '{}');
-        blob.extensionState = { ...(blob.extensionState || {}), wallpaper: { version: 2, data: wallpaper } };
-        localStorage.setItem('samsara_v4', JSON.stringify(blob));
-        // As 0.23 left it on disk: the page going away saves its own state,
-        // so nothing more is written to it until the reload.
-        const setItem = Storage.prototype.setItem;
-        Storage.prototype.setItem = function (key, value) { if (key !== 'samsara_v4') setItem.call(this, key, value); };
-      }, data);
-      await page.reload();
-      await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 45000 });
+        return window.atmosCore.shellState.load().raw;
+      });
+      await app.close();
+      const blob = JSON.parse(raw || '{}');
+      blob.extensionState = { ...(blob.extensionState || {}), wallpaper: { version: 2, data } };
+      fs.writeFileSync(path.join(installRoot, 'shell-state.json'), JSON.stringify(blob));
+      await launch();
       await wait(800);
       return page.evaluate(async () => {
         const engine = await import('./system/wallpaper/engine.js');
@@ -154,7 +208,7 @@ const check = (name, ok, detail) => {
     check('See-through at 0% saved before the removed flag existed is removed', beforeFlag.removed === true && beforeFlag.kind === 'none' && beforeFlag.vignette === 12, beforeFlag);
     const stored = await page.evaluate(async () => {
       (await import('atmos-core/persist.js')).save();
-      return JSON.parse(localStorage.getItem('samsara_v4')).extensionState.wallpaper;
+      return JSON.parse(window.atmosCore.shellState.load().raw).extensionState.wallpaper;
     });
     check('saved again as version 3, with no mode or opacity', stored.version === 3 && !('mode' in stored.data) && !('opacity' in stored.data) && stored.data.wallpaperRemoved === true, stored);
     await page.screenshot({ path: path.join(out, '03-after-migration.png') });
@@ -168,7 +222,7 @@ const check = (name, ok, detail) => {
   report.failed = Object.entries(report.checks).filter(([, ok]) => !ok).map(([name]) => name);
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({ summary: report.summary, failed: report.failed, error: report.error, errors }, null, 2));
-  await app.close().catch(() => {});
+  await app?.close().catch(() => {});
   fs.rmSync(home, { recursive: true, force: true });
   process.exit(passed === total && !report.error && total > 0 ? 0 : 1);
 })();

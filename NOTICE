@@ -26,6 +26,12 @@ keeps its own licence; see those files and their packages. In particular:
   @ghostery/adblocker        Atmos Browser's filter engine (an npm package,
                              with its dependencies): Mozilla Public License
                              2.0, Ghostery GmbH.
+  core/vendor/xterm/          xterm.js and its fit add-on, the Terminal
+                             panel's: MIT, the xterm.js authors
+                             (core/vendor/xterm/LICENSE).
+  core/js/core/taskbar-icons.js
+                             The taskbar's icons, Feather's
+                             (feathericons.com): MIT, Cole Bemis.
   core/js/core/web-adblock-resources.json
                              uBlock Origin's scriptlets and redirect
                              resources (as converted by Ghostery's

@@ -9,7 +9,7 @@ const { createHasher, listFiles } = require('./extension-integrity.cjs');
 const {
   trustedKeyEntry, loadTrustedKeys, signExtension, checkSignature, verifyExtension, canonicalJson, SIGNATURE_FILE,
 } = require('./extension-signing.cjs');
-const { writePackage, readPackage, packFolder, unpackTo, isSafeName } = require('./extension-package.cjs');
+const { writePackage, readPackage, readPackageInWorker, packFolder, unpackTo, isSafeName, LIMITS } = require('./extension-package.cjs');
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-signing-'));
@@ -137,6 +137,12 @@ test('packages round-trip, are reproducible, and refuse unsafe paths', t => {
   assert.throws(() => unpackTo(first, out), /already exists/);
 
   for (const bad of ['../x', '/etc/passwd', 'C:/x', 'a\\b', 'a//b', './a', 'a/../b']) assert.equal(isSafeName(bad), false, bad);
+  // Names Windows reads as something else: an NTFS stream, a device, a trailing dot or space.
+  for (const bad of ['a.js:x', 'icons/a.svg:$DATA', 'nul', 'con.txt', 'sub/COM1.js', 'lpt9', 'a.js.', 'a.js ', 'dir./a']) assert.equal(isSafeName(bad), false, bad);
+  for (const good of ['a.js', 'console.js', 'icons/null.svg', 'com10.js', '.hidden', 'a.b.c']) assert.equal(isSafeName(good), true, good);
+  // V21: a file called after what every object has (a list keyed by name dropped "__proto__", unhashed); a folder may be.
+  for (const bad of ['__proto__', 'constructor', 'prototype', 'sub/__proto__', 'a/b/constructor']) assert.equal(isSafeName(bad), false, bad);
+  for (const good of ['constructor.js', 'prototype/sketch.js', '__proto__.txt', 'Prototype']) assert.equal(isSafeName(good), true, good);
   assert.throws(() => writePackage([{ name: '../evil', data: Buffer.from('') }]), /Unsafe/);
 
   // Hand-craft an entry named ../evil and check reading refuses it.
@@ -148,4 +154,43 @@ test('packages round-trip, are reproducible, and refuse unsafe paths', t => {
   corrupt[40] ^= 0xff;
   assert.throws(() => readPackage(corrupt));
   assert.throws(() => readPackage(Buffer.from('not a zip')), /Not a package/);
+});
+
+test('V22: a package read on a worker thread: the same entries, limits and errors, and the asking thread goes on meanwhile', async () => {
+  const files = [
+    { name: 'extension.json', data: Buffer.from('{"version":"1.0.0"}') },
+    { name: 'a/b.js', data: Buffer.from('x'.repeat(5000)) },
+    { name: 'empty.txt', data: Buffer.alloc(0) },
+    { name: 'ünï.txt', data: Buffer.from('u') },
+    { name: 'stored.bin', data: crypto.randomBytes(3000) }, // doesn't deflate: stored
+  ];
+  const zip = writePackage(files);
+  const plain = entries => entries.map(({ name, data }) => [name, Buffer.isBuffer(data), data.toString('base64')]);
+  // A package in a slice of a larger buffer (as read or downloaded) reads the same.
+  const inside = Buffer.concat([Buffer.from('junk'), zip]).subarray(4);
+  const read = await readPackageInWorker(inside);
+  assert.deepEqual(plain(read), plain(readPackage(zip)));
+  assert.equal(read.find(entry => entry.name === 'a/b.js').data.toString(), 'x'.repeat(5000));
+  assert.equal(inside.length, zip.length, 'the caller\'s buffer is still its own');
+
+  // Its errors are readPackage's.
+  await assert.rejects(readPackageInWorker(Buffer.from('not a zip')), /Not a package/);
+  const evil = writePackage([{ name: 'Qxxxxxx', data: Buffer.from('boom') }]);
+  await assert.rejects(readPackageInWorker(Buffer.from(evil.toString('latin1').split('Qxxxxxx').join('../evil'), 'latin1')), /unsafe path: \.\.\/evil/);
+  const corrupt = Buffer.from(zip);
+  corrupt[40] ^= 0xff;
+  await assert.rejects(readPackageInWorker(corrupt), /corrupt|damaged|invalid/i);
+  // And its limits: the same, or those given.
+  assert.deepEqual(LIMITS, { entries: 20000, entryBytes: 512 * 1024 * 1024, totalBytes: 2 * 1024 * 1024 * 1024 });
+  await assert.rejects(readPackageInWorker(zip, { ...LIMITS, entryBytes: 4000 }), /a\/b\.js is too large/);
+  await assert.rejects(readPackageInWorker(zip, { ...LIMITS, totalBytes: 6000 }), /Package is too large/);
+  await assert.rejects(readPackageInWorker(zip, { ...LIMITS, entries: 3 }), /too many files/);
+
+  // 64 MB inflated from a package of a few hundred KB: this thread's timers run while it's done.
+  const big = writePackage([{ name: 'zeros.bin', data: Buffer.alloc(64 * 1024 * 1024) }]);
+  let ticks = 0;
+  const timer = setInterval(() => { ticks += 1; }, 1);
+  const [zeros] = await readPackageInWorker(big).finally(() => clearInterval(timer));
+  assert.equal(zeros.data.length, 64 * 1024 * 1024);
+  assert.ok(ticks > 0, 'this thread wasn\'t held up');
 });

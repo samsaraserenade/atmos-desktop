@@ -10,7 +10,7 @@
 //     sees them; Tab, Ctrl+Tab and Ctrl+Shift+V are left alone;
 //   - Escape closes what's on top only (a menu over Settings);
 //   - Ctrl+R in an extension's frame reloads that frame, not Atmos;
-//   - rev/sidebar-side; Settings → Atmos listing the shortcuts.
+//   - rev/sidebar-side; Settings → Hotkeys listing the shortcuts (and no commands).
 // Usage: node scripts/e2e/keys.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -21,7 +21,7 @@ const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'keys'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
-const { home, env } = isolatedEnv('atmos-keys-');
+const { home, env } = isolatedEnv('atmos-keys-', { keepDisplay: true });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check, { timeout = 8000, every = 100 } = {}) {
   const deadline = Date.now() + timeout;
@@ -203,17 +203,21 @@ const check = (name, ok, detail) => {
     await wait(300);
     const afterOne = await ui();
     check('Esc closes the menu over Settings, not Settings', !afterOne.menu && afterOne.settings, afterOne);
-    await page.screenshot({ path: path.join(out, '02-settings-atmos-shortcuts.png') });
+    await page.locator('#settings-menu .sm-nav-item', { hasText: 'Hotkeys' }).first().click();
+    await wait(300);
+    await page.screenshot({ path: path.join(out, '02-settings-hotkeys.png') });
     const listed = await page.evaluate(() => ({
       rows: [...document.querySelectorAll('.sm-keys-row')].map(row => [row.querySelector('.sa-label')?.textContent.trim(), [...row.querySelectorAll('kbd, code')].map(key => key.textContent).join(' ')]),
-      title: document.querySelector('.sm-home-keys-title')?.textContent,
+      title: document.querySelector('.sm-hotkeys-title')?.textContent,
+      groups: [...document.querySelectorAll('.sm-hotkeys .sa-heading')].map(heading => heading.textContent),
+      commands: document.querySelectorAll('#settings-menu code').length,
     }));
     report.details.listed = listed.rows.slice(0, 8);
-    check('Settings → Atmos lists the keyboard shortcuts', listed.title === 'Keyboard shortcuts'
+    check('Settings → Hotkeys lists the keyboard shortcuts, Atmos Browser\'s too, and no commands (they\'re the command bar\'s)', listed.title === 'Keyboard shortcuts'
       && listed.rows.some(([label, keys]) => /Switch panels/.test(label) && keys === 'Alt `')
       && listed.rows.some(([, keys]) => keys === 'Ctrl Shift `')
-      && listed.rows.some(([, keys]) => keys === 'rev/sidebar-side')
-      && listed.rows.some(([label]) => label === 'New tab'), listed);
+      && listed.groups.includes('Atmos Browser')
+      && listed.rows.some(([label]) => label === 'New tab') && listed.commands === 0, listed);
     await x.key('Escape');
     await wait(400);
     check('a second Esc closes Settings', !(await ui()).settings);

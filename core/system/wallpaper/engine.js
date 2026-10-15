@@ -19,11 +19,23 @@ let imageEl = null;
 let overlayEl = null;
 let persistentImage = DEFAULT_IMAGE;
 let persistentObjectUrl = null;
+// A video wallpaper (MP4 or WebM): played from its own place on disk through
+// the main process (atmos-wallpaper://current/<n>), never copied here;
+// { url, name } while it's the wallpaper. Drawn as a muted, looping <video>
+// inside the image's element, so the same parallax, colour and blur apply.
+let persistentVideo = null;
+let videoEl = null;
+// Why nobody can see the wallpaper now (the main process says: a fullscreen
+// window, another workspace, a window over all of it, the screen locked), or
+// null. A video waits meanwhile.
+let hiddenWhy = null;
+const VIDEO_NAME = /\.(mp4|webm)$/i;
+const isVideoFile = file => file instanceof Blob && (String(file.type).startsWith('video/') || VIDEO_NAME.test(String(file.name || '')));
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
 function effective() {
-  const value = { ...wallpaperState, image: persistentImage };
+  const value = { ...wallpaperState, image: persistentVideo ? '' : persistentImage, video: persistentVideo ? persistentVideo.name : null };
   for (const override of temporary.values()) Object.assign(value, override);
   return value;
 }
@@ -33,8 +45,14 @@ function paint() {
   applyWallpaperPresentation();
   if (!imageEl || !overlayEl) return;
   imageEl.style.backgroundImage = value.image ? `url("${String(value.image).replaceAll('"', '\\"')}")` : 'none';
+  syncVideo(value);
   imageEl.style.backgroundPosition = `${value.positionX}% ${value.positionY}%`;
-  imageEl.style.filter = `brightness(${value.brightness / 100}) contrast(${value.contrast / 100}) hue-rotate(${value.hue}deg) saturate(${value.glassSaturation / 100})`;
+  // A filter that changes nothing is no filter: no extra pass over a
+  // full-screen texture. Nor a layer of its own while nothing moves it
+  // (parallax off, the default).
+  const plain = value.brightness === 100 && value.contrast === 100 && value.hue === 0 && value.glassSaturation === 100;
+  imageEl.style.filter = plain ? 'none' : `brightness(${value.brightness / 100}) contrast(${value.contrast / 100}) hue-rotate(${value.hue}deg) saturate(${value.glassSaturation / 100})`;
+  imageEl.style.willChange = value.parallaxStrength > 0 ? 'transform' : 'auto';
   overlayEl.style.background = `radial-gradient(circle, rgba(0,0,0,0) 30%, rgba(0,0,0,${value.vignette / 100}) 100%)`;
   // Avoid a full-window backdrop-filter compositor pass at the default 0px.
   // Saturation is handled by the image filter above.
@@ -47,10 +65,68 @@ function replacePersistentObjectUrl(blob) {
   if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
   persistentObjectUrl = URL.createObjectURL(blob);
   persistentImage = persistentObjectUrl;
+  persistentVideo = null;
 }
+
+/** A video as the wallpaper ({ url, name } from the main process): the image's copy let go. */
+function showVideo(video) {
+  if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
+  persistentObjectUrl = null;
+  persistentImage = '';
+  persistentVideo = { url: String(video.url), name: String(video.name || 'Video') };
+}
+
+/** The <video> as the wallpaper says: made, given its address and place, or taken away. */
+function syncVideo(value) {
+  if (!imageEl) return;
+  // A temporary image (an extension's preview) shows instead, while it's set.
+  const url = persistentVideo && !temporaryImage() ? persistentVideo.url : null;
+  if (!url) {
+    if (videoEl) { videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load(); videoEl.remove(); videoEl = null; }
+    return;
+  }
+  if (!videoEl) {
+    videoEl = document.createElement('video');
+    videoEl.className = 'wallpaper-video';
+    videoEl.muted = true;
+    videoEl.defaultMuted = true;
+    videoEl.loop = true;
+    videoEl.playsInline = true;
+    videoEl.disablePictureInPicture = true;
+    videoEl.disableRemotePlayback = true;
+    // Its frames drawn for the thumbnail (the main process allows Atmos's page to).
+    videoEl.crossOrigin = 'anonymous';
+    videoEl.setAttribute('aria-hidden', 'true');
+    videoEl.addEventListener('error', () => console.warn('[wallpaper] the video can\'t be played:', videoEl?.error?.message || videoEl?.error?.code));
+    imageEl.append(videoEl);
+  }
+  if (videoEl.getAttribute('src') !== url) videoEl.src = url;
+  videoEl.style.objectPosition = `${value.positionX}% ${value.positionY}%`;
+  playIfSeen();
+}
+
+/** Played while anyone can see it; paused while nobody can (or Atmos's window is hidden). */
+function playIfSeen() {
+  if (!videoEl) return;
+  const seen = !hiddenWhy && document.visibilityState !== 'hidden';
+  if (seen && videoEl.paused) videoEl.play().catch(error => { if (error?.name !== 'AbortError') console.warn('[wallpaper] the video didn\'t start:', error.message); });
+  else if (!seen && !videoEl.paused) videoEl.pause();
+}
+
+/** Whether a video wallpaper is playing now (false with none). */
+export function videoPlaying() { return !!videoEl && !videoEl.paused; }
+/** The video wallpaper's name, or null. */
+export function videoName() { return persistentVideo?.name ?? null; }
 
 export async function initialize() {
   if (wallpaperState.wallpaperRemoved === true) persistentImage = '';
+  // A video: from its place, if it's still there and still a video; else the image or default below.
+  if (wallpaperState.videoWallpaper === true && wallpaperState.wallpaperRemoved !== true) {
+    const video = await Promise.resolve(window.atmosCore?.wallpaper?.currentVideo?.()).catch(() => null);
+    if (video?.url) { showVideo(video); paint(); return; }
+    console.warn('[wallpaper] the video wallpaper isn\'t there any more (moved, gone, or not a video now): the image before it, or the default');
+    updateWallpaperState({ videoWallpaper: false });
+  }
   let blob = await loadAsset(ASSET_KEY);
   for (const legacyKey of LEGACY_ASSET_KEYS) {
     if (blob) break;
@@ -73,6 +149,13 @@ export function mount(host, context) {
   overlayEl = host.querySelector('.wallpaper-overlay');
   paint();
 
+  // Whether anyone can see it (the main process, in the Atmos session), and Atmos's window hidden or shown.
+  const seen = value => { hiddenWhy = value && value.visible === false ? String(value.why || 'hidden') : null; playIfSeen(); };
+  void Promise.resolve(window.atmosCore?.wallpaper?.visibility?.()).then(seen, () => {});
+  const offVisibility = window.atmosCore?.wallpaper?.onVisibility?.(seen);
+  if (offVisibility) context.onCleanup(offVisibility);
+  context.listen(document, 'visibilitychange', playIfSeen);
+
   let frame = null;
   context.onCleanup(() => { if (frame) cancelAnimationFrame(frame); });
   context.listen(document, 'mousemove', event => {
@@ -91,6 +174,7 @@ export function mount(host, context) {
     else setState({ positionX: clamp(Number(wallpaperState.positionX) + step, 0, 100) });
   }, { passive: false });
   context.onCleanup(() => {
+    if (videoEl) { videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load(); videoEl = null; }
     imageEl = null;
     overlayEl = null;
     if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
@@ -104,7 +188,7 @@ const SEE_THROUGH_GONE = Object.freeze({ mode: 'wallpaper', opacity: 100 });
 
 export function getState() { return Object.freeze({ ...effective(), ...SEE_THROUGH_GONE }); }
 export function getPersistentState() {
-  return Object.freeze({ ...wallpaperState, image: persistentImage, ...SEE_THROUGH_GONE });
+  return Object.freeze({ ...wallpaperState, image: persistentVideo ? '' : persistentImage, video: persistentVideo ? persistentVideo.name : null, ...SEE_THROUGH_GONE });
 }
 
 let warnedSeeThrough = false;
@@ -127,8 +211,8 @@ export function setState(patch) {
   if (patch.hue != null) next.hue = clamp(patch.hue, -180, 180);
   if (patch.positionX != null) next.positionX = clamp(patch.positionX, 0, 100);
   if (patch.positionY != null) next.positionY = clamp(patch.positionY, 0, 100);
-  updateWallpaperState(next);
-  if (next.parallaxStrength === 0 && imageEl) imageEl.style.transform = 'translate3d(0,0,0) scale(1.1)';
+  updateWallpaperState(next, { soon: true });
+  if (next.parallaxStrength === 0 && imageEl) imageEl.style.transform = 'scale(1.1)';
   paint();
 }
 
@@ -144,14 +228,66 @@ async function forgetPrevious() {
   updateWallpaperState({ setBy: null, setByName: null, previous: null });
 }
 
-/** The user's own image (Settings, a paste). */
-export async function setWallpaper(file) {
+/**
+ * The user's own image (Settings, a paste, rev/wallpaper). Where it came from
+ * is remembered by the main process (wallpaper-source.cjs) for
+ * rev/wallpaper next: a chosen file's folder; a pasted image has none.
+ * `remembered`: it came from the main process (useFromMain), which
+ * remembers where it came from itself.
+ */
+export async function setWallpaper(file, { remembered = false } = {}) {
+  if (isVideoFile(file)) return setVideoWallpaper(file);
   checkImage(file);
   if (!await saveAsset(ASSET_KEY, file)) throw new Error('wallpaper: wallpaper could not be saved');
   await forgetPrevious();
-  updateWallpaperState({ wallpaperRemoved: false });
+  updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: false });
   replacePersistentObjectUrl(file);
   paint();
+  if (!remembered) await Promise.resolve(window.atmosCore?.wallpaper?.remember?.(file)).catch(() => {});
+}
+
+/**
+ * A video chosen (Settings' Choose…, the menu's Set Wallpaper…): the main
+ * process checks it (MP4 or WebM, at most 4 GB, a file of yours) and
+ * remembers where it is; it plays from there. What was saved here for an
+ * image is let go.
+ */
+async function setVideoWallpaper(file) {
+  const reply = await Promise.resolve(window.atmosCore?.wallpaper?.useVideo?.(file)).catch(error => ({ error: error.message }));
+  if (!reply?.url) throw new Error(`wallpaper: ${reply?.error || 'a video can be the wallpaper only in Atmos\'s own window'}`);
+  await deleteAsset(ASSET_KEY);
+  await forgetPrevious();
+  showVideo(reply);
+  updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: true });
+  paint();
+}
+
+/** rev/wallpaper next: the next image or video in the current one's folder. Resolves what to say when there is none, else null. */
+export async function nextWallpaper() {
+  const reply = await window.atmosCore?.wallpaper?.next?.();
+  if (!reply || reply.error) return reply?.error || 'There is no next wallpaper here.';
+  if (reply.video && !reply.video.url) return 'That video can\'t be played.';
+  await useFromMain(reply);
+  return null;
+}
+
+/**
+ * An image or a video the main process read or remembered (rev/wallpaper
+ * next; Set as Wallpaper in Atmos Files and Atmos Browser), as your own: an
+ * image as { name, type, bytes }, a video as { name, type, video: { url, name } }.
+ */
+export async function useFromMain(reply) {
+  if (reply?.video) {
+    if (!reply.video.url) throw new Error('wallpaper: that video can\'t be played');
+    await deleteAsset(ASSET_KEY);
+    await forgetPrevious();
+    showVideo(reply.video);
+    updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: true });
+    paint();
+    return;
+  }
+  if (!reply?.bytes) throw new Error('wallpaper: no image');
+  await setWallpaper(new File([reply.bytes], String(reply.name || 'wallpaper'), { type: String(reply.type || '') }), { remembered: true });
 }
 
 /**
@@ -164,7 +300,8 @@ export async function setWallpaperFor(owner, name, file) {
   checkImage(file);
   let previous = wallpaperState.previous;
   if (!wallpaperState.setBy || !previous) {
-    previous = imageKind();
+    // A video is kept where it is (the main process still remembers it): only its being the wallpaper is kept here.
+    previous = persistentVideo ? 'video' : imageKind();
     if (previous === 'own') {
       const current = await loadAsset(ASSET_KEY);
       if (!current || !await saveAsset(PREVIOUS_KEY, current)) throw new Error('wallpaper: the current wallpaper could not be kept, so it was not replaced');
@@ -173,7 +310,7 @@ export async function setWallpaperFor(owner, name, file) {
     }
   }
   if (!await saveAsset(ASSET_KEY, file)) throw new Error('wallpaper: wallpaper could not be saved');
-  updateWallpaperState({ wallpaperRemoved: false, setBy: owner, setByName: String(name || owner), previous });
+  updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: false, setBy: owner, setByName: String(name || owner), previous });
   replacePersistentObjectUrl(file);
   paint();
 }
@@ -192,10 +329,17 @@ export async function restorePrevious(owner = null) {
     if (!await saveAsset(ASSET_KEY, blob)) throw new Error('wallpaper: wallpaper could not be saved');
     replacePersistentObjectUrl(blob);
     updateWallpaperState({ wallpaperRemoved: false });
+  } else if (previous === 'video') {
+    const video = await Promise.resolve(window.atmosCore?.wallpaper?.currentVideo?.()).catch(() => null);
+    if (!video?.url) throw new Error('wallpaper: the previous video is no longer there');
+    await deleteAsset(ASSET_KEY);
+    showVideo(video);
+    updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: true });
   } else {
     if (!await deleteAsset(ASSET_KEY)) throw new Error('wallpaper: wallpaper could not be restored');
     if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
     persistentObjectUrl = null;
+    persistentVideo = null;
     persistentImage = previous === 'default' ? DEFAULT_IMAGE : '';
     updateWallpaperState({ wallpaperRemoved: previous === 'none' });
   }
@@ -212,7 +356,8 @@ export async function removeWallpaper() {
   if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
   persistentObjectUrl = null;
   persistentImage = '';
-  updateWallpaperState({ wallpaperRemoved: true });
+  persistentVideo = null;
+  updateWallpaperState({ wallpaperRemoved: true, videoWallpaper: false });
   paint();
 }
 
@@ -224,12 +369,14 @@ export async function useDefaultWallpaper() {
   if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
   persistentObjectUrl = null;
   persistentImage = DEFAULT_IMAGE;
-  updateWallpaperState({ wallpaperRemoved: false });
+  persistentVideo = null;
+  updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: false });
   paint();
 }
 
-/** Which image is showing: 'own', 'default' or 'none'. */
+/** Which wallpaper is showing: 'own' (an image or a video of yours, or an extension's), 'default' or 'none'. */
 export function imageKind() {
+  if (persistentVideo) return 'own';
   if (!persistentImage) return 'none';
   return persistentImage === DEFAULT_IMAGE ? 'default' : 'own';
 }
@@ -254,9 +401,10 @@ export function subscribe(listener, options = {}) {
 // without being able to load the page's own blob: URL (framed extensions).
 const thumbnails = new Map(); // image URL -> Promise<data URL | null>
 export function getThumbnail(width = 320) {
+  const size = Math.max(16, Math.min(640, Math.round(Number(width) || 320)));
+  if (persistentVideo && !temporaryImage()) return videoThumbnail(size);
   const image = effective().image;
   if (!image) return Promise.resolve(null);
-  const size = Math.max(16, Math.min(640, Math.round(Number(width) || 320)));
   const cacheKey = `${size}|${image}`;
   if (!thumbnails.has(cacheKey)) {
     if (thumbnails.size > 8) thumbnails.clear();
@@ -279,7 +427,44 @@ export function getThumbnail(width = 320) {
   return thumbnails.get(cacheKey);
 }
 
+/** An image a temporary override shows instead of the wallpaper, or null. */
+function temporaryImage() {
+  for (const override of temporary.values()) if (override.image) return override.image;
+  return null;
+}
+
+/** A video wallpaper's thumbnail: its frame now (the first one it has, once loaded), as a JPEG data: URL; cached per video. */
+function videoThumbnail(size) {
+  const cacheKey = `${size}|${persistentVideo.url}`;
+  if (thumbnails.has(cacheKey)) return thumbnails.get(cacheKey);
+  if (thumbnails.size > 8) thumbnails.clear();
+  const made = new Promise(resolve => {
+    const draw = () => {
+      try {
+        const video = videoEl;
+        if (!video || !video.videoWidth) { resolve(null); return; }
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = Math.max(1, Math.round(size * video.videoHeight / Math.max(1, video.videoWidth)));
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      } catch (error) {
+        console.warn('[wallpaper] no thumbnail from the video:', error.message);
+        resolve(null);
+      }
+    };
+    if (videoEl && videoEl.readyState >= 2) { draw(); return; }
+    if (!videoEl) { resolve(null); return; }
+    const timer = setTimeout(() => { videoEl?.removeEventListener('loadeddata', ready); resolve(null); }, 5000);
+    const ready = () => { clearTimeout(timer); draw(); };
+    videoEl.addEventListener('loadeddata', ready, { once: true });
+  });
+  // A failure isn't kept: asked again, it tries again.
+  thumbnails.set(cacheKey, made.then(url => { if (!url) thumbnails.delete(cacheKey); return url; }));
+  return thumbnails.get(cacheKey);
+}
+
 export const wallpaperApi = Object.freeze({
-  getState, getPersistentState, setState, setWallpaper, setWallpaperFor, restorePrevious, removeWallpaper, useDefaultWallpaper, imageKind,
+  getState, getPersistentState, setState, setWallpaper, setWallpaperFor, restorePrevious, removeWallpaper, useDefaultWallpaper, imageKind, videoName, videoPlaying,
   setTemporaryEffects, clearTemporaryEffects, subscribe, getThumbnail,
 });

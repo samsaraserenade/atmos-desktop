@@ -196,6 +196,7 @@ test('the engine reloads the history for a change of scope, not for any setting'
   const emitted = [];
   let revision = 1;
   let engineChanged = null;
+  let lastUpdate = 1_700_000_000_000;
   const registry = synthetic(context, {
     initExchanges: async () => {},
     onEngineChange: fn => { engineChanged = fn; return () => {}; },
@@ -203,13 +204,28 @@ test('the engine reloads the history for a change of scope, not for any setting'
     markHistoryPublished: value => published.push(value),
     refreshRemoteHistory: async () => { refreshes.push(scope); },
     reconnectPortfolio: async () => true,
+    // The terminal's summary (made-up figures): one server, one source updated a minute ago.
+    getServerConnection: () => ({ configured: true }),
+    getAllPortfolios: () => new Map([['vps', { lastUpdate }]]),
+    getRemoteTotalHistory: () => [{ t: 1_699_913_600_000, value: 1000, currency: 'USD' }, { t: 1_700_000_000_000, value: 1050, currency: 'USD' }],
   });
+  const invoked = [];
+  let privateMode = false;
+  let privacyListener = null;
   const mirror = await load('src/host/mirror.js', context, {
-    './frame.js': synthetic(context, { atmos: { events: { emit: async (name, payload) => emitted.push(plain(payload)) } }, SELF: 'plugin:finance' }),
+    './frame.js': synthetic(context, {
+      atmos: { events: { emit: async (name, payload) => emitted.push(plain(payload)) } }, SELF: 'plugin:finance',
+      invokeFinance: async (channel, ...args) => { invoked.push(plain([channel, ...args])); },
+    }),
     './persist.js': synthetic(context, { onExternalStateChange: fn => { settingsListener = fn; return () => {}; } }),
     '../portfolio-scope.js': synthetic(context, { historyScopeKey: () => scope }),
     '../registry.js': registry,
-    '../totals.js': synthetic(context, { exportRates: () => ({}) }),
+    '../totals.js': synthetic(context, {
+      exportRates: () => ({}), getTotal: () => ({ ready: true, liveCount: 1, pendingCount: 0, gbp: 840 }),
+      convertGbpToUsd: gbp => gbp * 1.25, convertToGbp: value => value * 0.8,
+    }),
+    '../portfolio-summary.js': await load('src/portfolio-summary.js', context),
+    '../privacy.js': synthetic(context, { isPrivate: () => privateMode, onPrivacyChange: fn => { privacyListener = fn; return () => {}; } }),
     '../../markets/src/watchlist-data.js': synthetic(context, { startPolling() {}, onUpdate: () => () => {}, tickerData: {}, fetchTickers: async () => {} }),
   });
   const cleanups = [];
@@ -232,6 +248,31 @@ test('the engine reloads the history for a change of scope, not for any setting'
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.deepEqual(emitted.map(payload => payload.portfolio.since), [-1, 1]);
   assert.deepEqual(published, [1, 2]);
+
+  // The terminal's summary: sent with the first publish, not again while it's the same.
+  const summary = { valueUsd: 1050, change24hPct: 5, updatedAt: 1_700_000_000_000 };
+  assert.deepEqual(invoked, [['summary:write', summary]]);
+  // Hide balances: removed at once, and not written while it's on.
+  privateMode = true;
+  privacyListener();
+  await settle();
+  engineChanged();
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(invoked.slice(1), [['summary:clear']]);
+  privateMode = false;
+  privacyListener();
+  await settle();
+  assert.deepEqual(invoked.slice(2), [['summary:write', summary]], 'shown again');
+
+  // The server's next collection, the figures the same: written again with its
+  // time, so a quiet market doesn't make the greeting call it stale.
+  lastUpdate += 60_000;
+  engineChanged();
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(invoked.slice(3), [['summary:write', { ...summary, updatedAt: lastUpdate }]]);
+  engineChanged(); // a watchlist tick: nothing new for the summary
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(invoked.length, 4);
 });
 
 test('views draw new samples by appending them, and reconvert all of it for new rates', () => {

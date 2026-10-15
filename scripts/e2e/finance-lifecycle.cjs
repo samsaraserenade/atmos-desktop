@@ -26,7 +26,7 @@
 // Usage: node scripts/e2e/finance-lifecycle.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path');
-const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow, editSavedState } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'finance-lifecycle'));
@@ -204,14 +204,11 @@ const r = { home };
   // A watchlist symbol that isn't held (so its row opens a chart), left in
   // the page the way an older in-page Finance would have; Finance copies it
   // on its first run.
-  await s.page.evaluate(() => {
-    const blob = JSON.parse(localStorage.getItem('samsara_v4') || '{}');
+  await s.app.close();
+  editSavedState(cfg, blob => {
     blob.extensionState ??= {};
     blob.extensionState.watchlist = { version: 1, data: { tickers: ['BTC', 'ETH', 'SOL'], activeT: 'SOL', tickerSource: {}, cgIdCache: {} } };
-    localStorage.setItem('samsara_v4', JSON.stringify(blob));
-    Storage.prototype.setItem = () => {};
   });
-  await s.app.close();
 
   // 2. Finance with Market Data; pair with the VPS; save a value.
   step('2');
