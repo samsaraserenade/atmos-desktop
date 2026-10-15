@@ -161,8 +161,11 @@ test('changes: added, changed, removed; a project made and unmade', t => {
   t.after(() => store.close());
   scan(store, tree.dir);
   tree.file('Documents/b.txt'); tree.file('Documents/a.txt', 'x'.repeat(20000));
+  // y.c made before x.c goes, so it can't be given x.c's inode (ext4 on
+  // GitHub's runners reused it, and the index rightly took it for x.c moved).
+  tree.file('work/y.c');
   fs.rmSync(path.join(tree.dir, 'work', 'x.c'));
-  tree.file('work/y.c'); tree.mkdir('work/.git');
+  tree.mkdir('work/.git');
   const counts = scan(store, tree.dir);
   assert.equal(counts.added, 2);
   assert.equal(counts.removed, 1);
