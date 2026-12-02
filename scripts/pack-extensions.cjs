@@ -296,6 +296,9 @@ function uncommitted(root, selected) {
  */
 function ignoredPacked(root, selected, filters) {
   const paths = selected.map(({ kind, id }) => `${kind}/${id}`);
+  // No extensions (the shell released alone): nothing of theirs packed. Without
+  // paths git would list every ignored file in the checkout (dist/ and all).
+  if (!paths.length) return [];
   const listed = spawnSync('git', ['ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...paths], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (listed.status !== 0) return [];
   return listed.stdout.split('\0').filter(Boolean).filter(file => {
