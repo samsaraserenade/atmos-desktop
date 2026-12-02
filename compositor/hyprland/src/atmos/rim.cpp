@@ -119,7 +119,12 @@ void main() {
         discard;
     vec2  toward = pointer - px;
     float dist   = length(toward);
-    float lit    = clamp(shape * max(0.0, dot(n, toward / max(dist, 1.0))) * exp(-dist / reach) * alpha * strength, 0.0, 1.0);
+    // How much light reaches here, then a soft limit rather than a hard one (2 Dec 2026: "on the taskbar it fades out
+    // but on the launcher its full bright"): clamped, a strong style (Ambient's 1.4) was at its brightest everywhere
+    // within ~100 points, so a short edge near the pointer, the launcher's, lit flat. Softly, the nearest point is
+    // always the brightest and the fall-off shows on any edge.
+    float energy = max(0.0, dot(n, toward / max(dist, 1.0))) * exp(-dist / reach) * strength;
+    float lit    = clamp(shape * alpha * (1.0 - exp(-2.0 * energy)), 0.0, 1.0);
     if (lit <= 0.002)
         discard;
     vec3 tint = ink;
@@ -171,9 +176,9 @@ void main() {
         if (window->metadata().title() == TASKBAR) {
             double from = box.x;
             if (const auto shows = standingOn(box))
-                // From under the launcher's own line: whichever of the two windows is drawn over the other, the corner where
-                // their lines meet is drawn.
-                from = std::max(from, shows->x + shows->w - width);
+                // From the launcher's right edge on: its own line comes down through this one (below), so the corner is
+                // its alone. Drawn by both, the light added up there (2 Dec 2026: "a 1pixel overlap").
+                from = std::max(from, shows->x + shows->w);
             return CRegion{from, box.y - out, std::max(0.0, box.x + box.w - from), line};
         }
         if (window->metadata().title() == LAUNCHER) {

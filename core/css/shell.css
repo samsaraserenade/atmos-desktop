@@ -73,7 +73,7 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
    lit above a grey column, tried and not liked (11 Nov: "underline", of four square ways). */
 #sidebar-footer.is-taskbar .taskbar-entry .taskbar-entry-icon { opacity:.6; transition:opacity .12s ease; }
 #sidebar-footer.is-taskbar .taskbar-entry:is(.active, :hover, :focus-visible, .is-dragging) .taskbar-entry-icon { opacity:1; }
-#sidebar-footer.is-taskbar .taskbar-tray-item:hover { background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); }
+#sidebar-footer.is-taskbar .taskbar-tray-item:not(.taskbar-clock):hover { background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); }
 #sidebar-footer.is-taskbar .taskbar-entry:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 #sidebar-footer.is-taskbar :is(.taskbar-icon, .taskbar-entry-icon svg, .taskbar-entry-icon .atmos-extension-icon, .taskbar-entry-icon img) {
   display:block; width:var(--tb-icon); height:var(--tb-icon); flex:0 0 auto; stroke-width:var(--tb-stroke);
