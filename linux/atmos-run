@@ -39,10 +39,18 @@ if [ ! -e "$APPIMAGE" ] && [ -f "$SEED" ]; then
 fi
 
 args=(--password-store=gnome-libsecret)
+hold_display=0
 if [ "${ATMOS_X11:-0}" = 1 ]; then
   args+=(--ozone-platform=x11)          # through XWayland (NVIDIA fallback)
 else
   args+=(--ozone-platform=wayland)
+  # XWayland starts when an X11 app first connects (the compositor starts it
+  # lazily). Chromium's GPU process opens DISPLAY as it starts (its GPU info,
+  # NVIDIA's Vulkan driver), which would start XWayland at every login for
+  # nothing: Atmos starts without DISPLAY, is handed it as ATMOS_DISPLAY, and
+  # main.js gives it back to everything Atmos launches (start_atmos: only an
+  # Atmos whose main.js does, or apps it launched couldn't reach X).
+  [ -n "${DISPLAY:-}" ] && hold_display=1
 fi
 
 # Video decoded by the NVIDIA GPU (VA-API through nvidia-vaapi-driver), when
@@ -73,10 +81,14 @@ if [ "${ATMOS_VAAPI:-1}" != 0 ] && [ -e "${ATMOS_VAAPI_DRIVER:-/usr/lib/dri/nvid
   args+=(--enable-features=VaapiOnNvidiaGPUs "--hardware-video-device-path=$video_node")
   video_note="video decoding: NVIDIA (VA-API $LIBVA_DRIVER_NAME, $NVD_BACKEND backend, $video_node)"
 fi
+# Whether the unpacked Atmos in $1 gives DISPLAY back to what it launches (main.js, 2.0.4 on).
+gives_display_back() { grep -qs 'process.env.ATMOS_DISPLAY' "$1/resources/app/core/main.js"; }
 # ATMOS_RUN_DRY=1: what Atmos would be started with, and nothing started (linux/atmos-run.test.cjs).
 if [ "${ATMOS_RUN_DRY:-0}" = 1 ]; then
   printf 'arg %s\n' "${args[@]}"
   printf 'env LIBVA_DRIVER_NAME=%s\nenv NVD_BACKEND=%s\nnote %s\n' "${LIBVA_DRIVER_NAME:-}" "${NVD_BACKEND:-}" "$video_note"
+  printf 'display %s\n' "$([ "$hold_display" = 1 ] && echo held || echo kept)"
+  [ -n "${ATMOS_RUN_DRY_APP:-}" ] && printf 'app %s\n' "$(gives_display_back "$ATMOS_RUN_DRY_APP" && echo gives-back || echo doesnt)"
   [ -n "$seed_note" ] && printf 'seed %s\n' "$seed_note"
   [ "$start_locked" = 1 ] && printf 'locked first\n'
   exit 0
@@ -188,7 +200,9 @@ unpack_atmos() {
 # As the AppImage's own runtime starts it, so Atmos sees what it always has
 # (main.js: APPIMAGE names the file it updates; terminal-host.cjs: APPDIR is left out of what a terminal gets).
 start_atmos() {
-  if [ -n "$unpacked" ]; then
+  if [ -n "$unpacked" ] && [ "$hold_display" = 1 ] && gives_display_back "$unpacked"; then
+    env -u DISPLAY ATMOS_DISPLAY="$DISPLAY" APPIMAGE="$APPIMAGE" APPDIR="$unpacked" ARGV0="$APPIMAGE" OWD="$PWD" "$unpacked/AppRun" "$@"
+  elif [ -n "$unpacked" ]; then
     APPIMAGE=$APPIMAGE APPDIR=$unpacked ARGV0=$APPIMAGE OWD=$PWD "$unpacked/AppRun" "$@"
   else
     "$APPIMAGE" "$@"

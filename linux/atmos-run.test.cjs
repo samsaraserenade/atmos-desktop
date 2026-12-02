@@ -238,3 +238,22 @@ test('quitting Atmos ends the session in the compositor\'s own words (Lua: hl.ds
   assert.match(text, /"\$hyprctl" dispatch "hl\.dsp\.exit\(\)"/);
   assert.doesNotMatch(text, /dispatch exit\b/);
 });
+
+test('DISPLAY is held back from Atmos (its GPU process would wake XWayland), only from one that gives it back', () => {
+  const lines = env => spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, 'state'), ATMOS_RUN_DRY: '1', ...env } })
+    .stdout.trim().split('\n');
+  const pick = (env, key) => lines(env).find(line => line.startsWith(`${key} `))?.slice(key.length + 1);
+  assert.equal(pick({ DISPLAY: ':0' }, 'display'), 'held', 'Wayland: held back');
+  assert.equal(pick({ DISPLAY: ':0', ATMOS_X11: '1' }, 'display'), 'kept', 'through XWayland: Atmos needs it');
+  assert.equal(pick({}, 'display'), 'kept', 'none to hand over');
+  const app = (name, main) => {
+    const dir = path.join(home, name);
+    fs.mkdirSync(path.join(dir, 'resources/app/core'), { recursive: true });
+    if (main !== null) fs.writeFileSync(path.join(dir, 'resources/app/core/main.js'), main);
+    return dir;
+  };
+  const mainNow = fs.readFileSync(path.join(__dirname, '../core/main.js'), 'utf8').split('\n').slice(0, 5).join('\n');
+  assert.equal(pick({ DISPLAY: ':0', ATMOS_RUN_DRY_APP: app('new', mainNow) }, 'app'), 'gives-back', 'this main.js gives it back');
+  assert.equal(pick({ DISPLAY: ':0', ATMOS_RUN_DRY_APP: app('old', "const { app } = require('electron');\n") }, 'app'), 'doesnt', 'an older Atmos keeps DISPLAY');
+  assert.equal(pick({ DISPLAY: ':0', ATMOS_RUN_DRY_APP: app('none', null) }, 'app'), 'doesnt', 'no main.js where expected: kept');
+});

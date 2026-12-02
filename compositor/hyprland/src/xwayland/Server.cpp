@@ -181,6 +181,14 @@ static void startServer(void* data) {
         LOG(Log::ERR, "The XWayland server could not start! XWayland will not work...");
 }
 
+// Atmos: an X11 app connecting to one of the X sockets, the first time: Xwayland starts now (it takes the
+// connection waiting there), not at login (2 Dec 2026: 160 MB idle on an NVIDIA PC with no X11 app open).
+static int xSocketActivity(int fd, uint32_t mask, void* data) {
+    if (g_pXWayland->m_server)
+        g_pXWayland->m_server->socketActivity();
+    return 0;
+}
+
 static int xwaylandReady(int fd, uint32_t mask, void* data) {
     return g_pXWayland->m_server->ready(fd, mask);
 }
@@ -287,15 +295,31 @@ void CXWaylandServer::die() {
     m_xwaylandClient = nullptr;
 }
 
+void CXWaylandServer::socketActivity() {
+    for (auto& source : m_xFDReadEvents) {
+        if (source)
+            wl_event_source_remove(source);
+        source = nullptr;
+    }
+    LOG(Log::DEBUG, "XWayland: an X11 client is connecting, starting the server");
+    if (!start())
+        LOG(Log::ERR, "The XWayland server could not start! XWayland will not work...");
+}
+
 bool CXWaylandServer::create() {
     if (!tryOpenSockets())
         return false;
 
     setenv("DISPLAY", m_displayName.c_str(), true);
 
-    // TODO: lazy mode
-
-    m_idleSource = wl_event_loop_add_idle(g_pCompositor->m_wlEventLoop, ::startServer, nullptr);
+    // Atmos: lazy, as wlroots does it. The sockets are open and DISPLAY is set; the server starts when the first
+    // client connects (xSocketActivity). ATMOS_XWAYLAND_EAGER=1 starts it at once, as before.
+    if (const char* eager = getenv("ATMOS_XWAYLAND_EAGER"); eager && std::string_view{eager} == "1") {
+        m_idleSource = wl_event_loop_add_idle(g_pCompositor->m_wlEventLoop, ::startServer, nullptr);
+        return true;
+    }
+    for (size_t i = 0; i < m_xFDs.size(); ++i)
+        m_xFDReadEvents[i] = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, m_xFDs[i].get(), WL_EVENT_READABLE, ::xSocketActivity, nullptr);
 
     return true;
 }

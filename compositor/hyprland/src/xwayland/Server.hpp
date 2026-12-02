@@ -26,6 +26,9 @@ class CXWaylandServer {
 
     wl_client* m_xwaylandClient = nullptr;
 
+    // Atmos: the first X11 client at a socket, Xwayland not yet running (lazy start).
+    void socketActivity();
+
   private:
     bool                                          tryOpenSockets();
     void                                          runXWayland(Hyprutils::OS::CFileDescriptor& notifyFD);
