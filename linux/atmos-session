@@ -85,9 +85,48 @@ keyboard_layout() {
 }
 keyboard_layout
 
+# The compositor opens only the GPUs a screen is plugged into (AQ_DRM_DEVICES,
+# its backend's list): each one it opens is set up for screens (an AMD or
+# Intel iGPU beside the card the screens are on, for nothing). Only on a desktop, where a screen moved to
+# the motherboard's port mid-session is rare (logging in again finds it): a
+# laptop's external ports are often on the GPU its own screen isn't, so it
+# keeps them all, as does a machine where no screen is seen (one switched
+# off) or every GPU has one. ATMOS_ALL_GPUS=1 opens them all; an
+# AQ_DRM_DEVICES of your own is kept. (ATMOS_SYS and ATMOS_EGL_VENDORS:
+# stand-ins, for atmos-session.test.cjs.)
+screen_gpus() {
+  local sys=${ATMOS_SYS:-/sys} card status lit=() all=0
+  [ "${ATMOS_ALL_GPUS:-0}" = 1 ] || [ -n "${AQ_DRM_DEVICES:-}" ] && return 0
+  compgen -G "$sys/class/power_supply/BAT*" >/dev/null && return 0
+  for card in "$sys"/class/drm/card*; do
+    [[ ${card##*/} =~ ^card[0-9]+$ ]] || continue
+    all=$((all + 1))
+    for status in "$card"/"${card##*/}"-*/status "$card"-*/status; do
+      [ "$(cat "$status" 2>/dev/null)" = connected ] && { lit+=("/dev/dri/${card##*/}"); break; }
+    done
+  done
+  [ "${#lit[@]}" -ge 1 ] || return 0
+  if [ "${#lit[@]}" -lt "$all" ]; then AQ_DRM_DEVICES=$(IFS=:; echo "${lit[*]}"); export AQ_DRM_DEVICES; fi
+  # Every screen on NVIDIA: EGL (libglvnd) asked only NVIDIA's library.
+  # Otherwise Mesa's is asked too, and lists its software GPU (llvmpipe),
+  # which loads Mesa and LLVM (~96 MiB) into the compositor and Atmos for a
+  # GPU nothing draws on. Vulkan and GLX are their own; yours is kept.
+  local dev vendor
+  [ -z "${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ] || return 0
+  for dev in "${lit[@]}"; do
+    [ "$(basename "$(readlink -f "$sys/class/drm/${dev##*/}/device/driver")")" = nvidia ] || return 0
+  done
+  for vendor in "${ATMOS_EGL_VENDORS:-/usr/share/glvnd/egl_vendor.d}"/*nvidia*.json; do
+    [ -f "$vendor" ] && { export __EGL_VENDOR_LIBRARY_FILENAMES=$vendor; return 0; }
+  done
+}
+screen_gpus
+
 if [ -n "${ATMOS_SESSION_DRY:-}" ]; then
   printf 'XKB_DEFAULT_LAYOUT=%s\nXKB_DEFAULT_VARIANT=%s\nXKB_DEFAULT_OPTIONS=%s\n' "$XKB_DEFAULT_LAYOUT" "${XKB_DEFAULT_VARIANT:-}" "${XKB_DEFAULT_OPTIONS:-}"
   printf 'ATMOS_START_LOCKED=%s\n' "${ATMOS_START_LOCKED:-}"
+  printf 'AQ_DRM_DEVICES=%s\n' "${AQ_DRM_DEVICES:-}"
+  printf 'EGL_VENDOR=%s\n' "${__EGL_VENDOR_LIBRARY_FILENAMES:-}"
   exit 0
 fi
 

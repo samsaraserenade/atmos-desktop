@@ -81,6 +81,13 @@ if [ "${ATMOS_VAAPI:-1}" != 0 ] && [ -e "${ATMOS_VAAPI_DRIVER:-/usr/lib/dri/nvid
   args+=(--enable-features=VaapiOnNvidiaGPUs "--hardware-video-device-path=$video_node")
   video_note="video decoding: NVIDIA (VA-API $LIBVA_DRIVER_NAME, $NVD_BACKEND backend, $video_node)"
 fi
+# Every screen on NVIDIA (atmos-session then names NVIDIA's EGL library
+# alone): Atmos told NVIDIA's render node. Left to choose, its main process
+# opened the first one, an idle AMD iGPU's, and loading Mesa's driver for it
+# left LLVM behind (~90 MiB, never unloaded: 2 Dec 2026).
+if [[ ${__EGL_VENDOR_LIBRARY_FILENAMES:-} == *nvidia* ]] && render_node=$(nvidia_render_node); then
+  args+=("--render-node-override=$render_node")
+fi
 # Whether the unpacked Atmos in $1 gives DISPLAY back to what it launches (main.js, 2.0.4 on).
 gives_display_back() { grep -qs 'process.env.ATMOS_DISPLAY' "$1/resources/app/core/main.js"; }
 # ATMOS_RUN_DRY=1: what Atmos would be started with, and nothing started (linux/atmos-run.test.cjs).

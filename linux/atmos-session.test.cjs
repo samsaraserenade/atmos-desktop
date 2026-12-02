@@ -175,3 +175,53 @@ test('the session is Atmos\'s compositor ("Atmos", and greetd\'s --locked login)
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+/** The GPUs the compositor is told to open on a stand-in /sys: cards as { name: [connector statuses] }. */
+function gpus(cards, { battery = false, env = {}, drivers = {}, egl = ['10_nvidia.json', '50_mesa.json'], key = 'AQ_DRM_DEVICES' } = {}) {
+  const sys = path.join(root, `sys-${++machines}`);
+  const vendors = path.join(sys, 'egl_vendor.d');
+  fs.mkdirSync(vendors, { recursive: true });
+  for (const name of egl) fs.writeFileSync(path.join(vendors, name), '{}');
+  for (const [card, statuses] of Object.entries(cards)) {
+    fs.mkdirSync(path.join(sys, 'class/drm', card, 'device'), { recursive: true });
+    const driver = path.join(sys, 'bus/pci/drivers', drivers[card] || 'amdgpu');
+    fs.mkdirSync(driver, { recursive: true });
+    fs.symlinkSync(driver, path.join(sys, 'class/drm', card, 'device', 'driver'));
+    statuses.forEach((status, i) => {
+      fs.mkdirSync(path.join(sys, 'class/drm', `${card}-HDMI-A-${i + 1}`), { recursive: true });
+      fs.writeFileSync(path.join(sys, 'class/drm', `${card}-HDMI-A-${i + 1}`, 'status'), `${status}\n`);
+    });
+  }
+  fs.mkdirSync(path.join(sys, 'class/power_supply', battery ? 'BAT0' : 'AC'), { recursive: true });
+  const result = spawnSync('bash', [SCRIPT], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, HOME: root, ATMOS_SESSION_DRY: '1', ATMOS_ETC: root, ATMOS_KBD_MODEL_MAP: path.join(root, 'none'), ATMOS_SYS: sys, ATMOS_EGL_VENDORS: vendors, ...env },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const value = result.stdout.split('\n').find(line => line.startsWith(`${key}=`)).slice(key.length + 1);
+  return key === 'EGL_VENDOR' ? path.basename(value) : value;
+}
+
+test('the compositor opens only the GPUs a screen is on: an iGPU without one would load Mesa for nothing', () => {
+  assert.equal(gpus({ card1: ['disconnected', 'disconnected'], card2: ['connected', 'disconnected'] }), '/dev/dri/card2', 'the screen on the card: the iGPU left out');
+  assert.equal(gpus({ card0: ['connected'], card1: ['connected'] }), '', 'a screen on each: both (nothing said)');
+  assert.equal(gpus({ card0: ['connected'], card1: ['disconnected'], card2: ['connected'] }), '/dev/dri/card0:/dev/dri/card2', 'two of three');
+  assert.equal(gpus({ card1: ['disconnected'], card2: ['disconnected'] }), '', 'no screen seen (switched off): all of them');
+  assert.equal(gpus({ card0: ['connected'] }), '', 'one GPU: nothing to leave out');
+  assert.equal(gpus({ card0: ['connected'], card1: ['disconnected'] }, { battery: true }), '', 'a laptop keeps its other GPU (its external ports)');
+  assert.equal(gpus({ card1: ['disconnected'], card2: ['connected'] }, { env: { ATMOS_ALL_GPUS: '1' } }), '', 'ATMOS_ALL_GPUS=1: all');
+  assert.equal(gpus({ card1: ['disconnected'], card2: ['connected'] }, { env: { AQ_DRM_DEVICES: '/dev/dri/card1' } }), '/dev/dri/card1', 'your own kept');
+});
+
+test('every screen on NVIDIA: EGL asks only NVIDIA\'s library (Mesa\'s would load its software GPU and LLVM)', () => {
+  const egl = (cards, options = {}) => gpus(cards, { key: 'EGL_VENDOR', ...options });
+  const nvidia = { card2: 'nvidia' };
+  assert.equal(egl({ card1: ['disconnected'], card2: ['connected'] }, { drivers: nvidia }), '10_nvidia.json', 'the iGPU idle, the screen on NVIDIA');
+  assert.equal(egl({ card0: ['connected'] }, { drivers: { card0: 'nvidia' } }), '10_nvidia.json', 'NVIDIA alone');
+  assert.equal(egl({ card1: ['connected'], card2: ['connected'] }, { drivers: nvidia }), '', 'a screen on the iGPU too: Mesa needed');
+  assert.equal(egl({ card0: ['connected'] }), '', 'AMD alone: Mesa');
+  assert.equal(egl({ card1: ['disconnected'], card2: ['connected'] }, { drivers: nvidia, egl: ['50_mesa.json'] }), '', 'no NVIDIA library to name');
+  assert.equal(egl({ card2: ['connected'] }, { drivers: nvidia, battery: true }), '', 'a laptop: left as it is');
+  assert.equal(egl({ card2: ['connected'] }, { drivers: nvidia, env: { ATMOS_ALL_GPUS: '1' } }), '', 'ATMOS_ALL_GPUS=1: left as it is');
+  assert.equal(egl({ card2: ['connected'] }, { drivers: nvidia, env: { __EGL_VENDOR_LIBRARY_FILENAMES: '/x/mine.json' } }), 'mine.json', 'yours kept');
+});

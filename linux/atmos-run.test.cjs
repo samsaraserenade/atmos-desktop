@@ -257,3 +257,10 @@ test('DISPLAY is held back from Atmos (its GPU process would wake XWayland), onl
   assert.equal(pick({ DISPLAY: ':0', ATMOS_RUN_DRY_APP: app('old', "const { app } = require('electron');\n") }, 'app'), 'doesnt', 'an older Atmos keeps DISPLAY');
   assert.equal(pick({ DISPLAY: ':0', ATMOS_RUN_DRY_APP: app('none', null) }, 'app'), 'doesnt', 'no main.js where expected: kept');
 });
+
+test('every screen on NVIDIA (EGL NVIDIA\'s alone): Atmos is told NVIDIA\'s render node, not the iGPU\'s it would open first', () => {
+  const egl = { __EGL_VENDOR_LIBRARY_FILENAMES: '/usr/share/glvnd/egl_vendor.d/10_nvidia.json' };
+  assert.ok(dry({ ...machine('only-nv', ['amdgpu', 'nvidia']), ...egl }).args.includes('--render-node-override=/dev/dri/renderD129'));
+  assert.ok(!dry(machine('mixed', ['amdgpu', 'nvidia'])).args.some(arg => arg.startsWith('--render-node-override')), 'Mesa in use: Atmos chooses');
+  assert.ok(!dry({ ...machine('amd-only', ['amdgpu']), ...egl }).args.some(arg => arg.startsWith('--render-node-override')), 'no NVIDIA node: nothing said');
+});
