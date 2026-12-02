@@ -332,6 +332,19 @@ test('scriptlet arguments arrive as the list wrote them, as JSON: no "%" decodin
   assert.equal(page.run('typeof injected'), 'undefined', 'an argument is only ever a string');
 });
 
+test('the builder is given the lists\' files, not their text, and reads them itself', async t => {
+  const payloads = [];
+  const { adblock, dir } = blocker(t, { build: payload => { payloads.push(payload); return buildEngine(payload); } });
+  await adblock.start();
+  assert.equal(payloads.length, 1);
+  for (const list of payloads[0].lists) {
+    assert.equal(list.text, undefined, list.id);
+    assert.equal(list.file, path.join(dir, 'lists', `${list.id}.txt`));
+    assert.ok(fs.existsSync(list.file));
+  }
+  assert.deepEqual(adblock.match({ url: 'https://ads.test/x.js', type: 'script', sourceUrl: 'https://alpha.test/' }), { cancel: true, blocked: true });
+});
+
 test('a restart loads the kept engine: no download, no parse', async t => {
   const dir = folder(t);
   const first = blocker(t, { dir });

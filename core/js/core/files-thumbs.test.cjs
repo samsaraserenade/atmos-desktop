@@ -13,8 +13,13 @@ const { spawn, spawnSync } = require('node:child_process');
 const T = require('./files-thumbs.cjs');
 const X = require('./files-sandbox.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const fsp = fs.promises;
-const temp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-thumbs-')));
+const temp = () => fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-thumbs-')));
 const DAY = 24 * 3600 * 1000;
 
 // A real PNG of w×h (RGB, plain rows): enough for the cache's checks and for ffmpeg.
@@ -144,8 +149,8 @@ test('ffmpeg\'s command: told the format, files only, one frame, scaled to 128, 
   const image = T.thumbnailCommand('image', 'png_pipe').join(' ');
   assert.match(image, /-protocol_whitelist file -f png_pipe -max_pixels \d+ -i file:\/in\/input/);
   assert.ok(Number(image.match(/-max_pixels (\d+)/)[1]) >= T.MAX_PIXELS);
-  assert.match(image, /-frames:v 1 -vf scale=128:128:force_original_aspect_ratio=decrease:flags=bilinear -threads 1 -f image2pipe -c:v png -$/);
-  assert.match(T.thumbnailCommand('video', 'mov').join(' '), /-vf scale=128:128:[^ ]*,thumbnail=30 /);
+  assert.match(image, /-frames:v 1 -vf scale=w=min\(128\\,iw\):h=min\(128\\,ih\):force_original_aspect_ratio=decrease:flags=bilinear -threads 1 -f image2pipe -c:v png -$/);
+  assert.match(T.thumbnailCommand('video', 'mov').join(' '), /-vf scale=w=min\(128\\,iw\)[^ ]*,thumbnail=30 /);
   assert.deepEqual(T.tagsCommand('flac').slice(-1), ['file:/in/input']);
 });
 
@@ -170,17 +175,25 @@ test('store: the spec\'s keys and Software added, 0600 in 0700 folders, put in p
   const src = path.join(temp(), 'a b.png');
   fs.writeFileSync(src, png(500, 300));
   const meta = metaOf(src);
-  const file = await cache.store(meta, png(128, 77));
+  const { file, width, height } = await cache.store(meta, png(128, 77));
   assert.equal(file, path.join(root, 'normal', `${meta.key}.png`));
+  assert.deepEqual([width, height], [128, 77]);
   const info = T.pngInfo(fs.readFileSync(file));
   assert.deepEqual(info.text, { 'Thumb::URI': meta.uri, 'Thumb::MTime': meta.mtime, 'Thumb::Size': meta.size, Software: 'Atmos Files' });
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  for (const dir of ['', 'normal', 'fail', 'fail/atmos-files-1']) assert.equal(fs.statSync(path.join(root, dir)).mode & 0o777, 0o700, dir || 'thumbnails');
+  for (const dir of ['', 'normal', 'x-large', 'fail', 'fail/atmos-files-1']) assert.equal(fs.statSync(path.join(root, dir)).mode & 0o777, 0o700, dir || 'thumbnails');
   assert.deepEqual(fs.readdirSync(path.join(root, 'normal')), [`${meta.key}.png`], 'no temporary file left');
   await assert.rejects(cache.store(meta, png(129, 10)), { code: 'EBADPNG' }, 'never bigger than normal');
   await assert.rejects(cache.store(meta, Buffer.from('text')), { code: 'EBADPNG' });
   await assert.rejects(cache.store(meta, png(64, 64).subarray(0, -5)), { code: 'EBADPNG' }, 'cut short');
-  assert.deepEqual(await cache.lookup(meta), { state: 'hit', file });
+  assert.deepEqual(await cache.lookup(meta), { state: 'hit', file, width: 128, height: 77 });
+  // The Immersive view's size: x-large/, at most 512 a side; the views' own size doesn't stand in for it.
+  assert.deepEqual(await cache.lookup(meta, 'xlarge'), { state: 'miss' });
+  const large = await cache.store(meta, png(512, 307), 'xlarge');
+  assert.equal(large.file, path.join(root, 'x-large', `${meta.key}.png`));
+  assert.deepEqual(await cache.lookup(meta, 'xlarge'), { state: 'hit', file: large.file, width: 512, height: 307 });
+  await assert.rejects(cache.store(meta, png(513, 10), 'xlarge'), { code: 'EBADPNG' }, 'never bigger than x-large');
+  assert.deepEqual(await cache.lookup(meta), { state: 'hit', file, width: 128, height: 77 }, 'normal still its own');
 });
 
 test('lookup: valid only for the file as it is (MTime, Size); stale made again and replaced; failure markers until it changes', async () => {
@@ -220,7 +233,7 @@ test('another program\'s thumbnail: used when strictly valid (PNG, ≤ 256 px, �
   const keys = { 'Thumb::URI': meta.uri, 'Thumb::MTime': meta.mtime, 'Thumb::Size': meta.size, Software: 'GNOME::ThumbnailFactory' };
   const put = (dir, bytes) => { fs.mkdirSync(path.join(root, dir), { recursive: true }); fs.writeFileSync(path.join(root, dir, `${meta.key}.png`), bytes); };
   put('large', png(256, 170, keys));
-  assert.deepEqual(await cache.lookup(meta), { state: 'hit', file: path.join(root, 'large', `${meta.key}.png`) });
+  assert.deepEqual(await cache.lookup(meta), { state: 'hit', file: path.join(root, 'large', `${meta.key}.png`), width: 256, height: 170 });
   for (const [why, bytes] of [
     ['too big a side', png(257, 10, keys)],
     ['another URI', png(64, 64, { ...keys, 'Thumb::URI': 'file:///elsewhere.jpg' })],
@@ -268,7 +281,7 @@ test(`pruning (${T.PRUNE_RULE}): never another program's thumbnail, an untagged 
     place('normal', 'notes.png', png(128, 128, ourKeys)),
     place('normal', `${hex(14)}.PNG`, png(128, 128, ourKeys)),
     place('fail/gnome-thumbnail-factory', `${hex(15)}.png`, T.tinyPng(ourKeys)),
-    place('x-large', `${hex(16)}.png`, png(128, 128, ourKeys)),
+    place('xx-large', `${hex(16)}.png`, png(128, 128, ourKeys)),
     place('', `${hex(17)}.png`, png(128, 128, ourKeys)),
   ];
   // A link named like ours, to a tagged file outside: neither the link nor what it points to goes.
@@ -430,7 +443,7 @@ test('the largest images allowed, through the real sandbox: a thumbnail or a cle
     const name = path.basename(c.file);
     const meta = T.thumbMeta(c.file, fs.statSync(c.file));
     const state = (await cache.lookup(meta)).state;
-    const thumb = results.get(name) ? T.pngInfo(fs.readFileSync(results.get(name))) : null;
+    const thumb = results.get(name) ? T.pngInfo(fs.readFileSync(results.get(name).file)) : null;
     report.push(`${name}: ${state}${thumb ? ` ${thumb.width}×${thumb.height}` : ''} (${timing.get(name)} ms in all)`);
     assert.equal(state === 'hit' ? 'thumb' : state, c.expect, name);
     if (thumb) assert.ok(Math.max(thumb.width, thumb.height) === 128);
@@ -440,4 +453,23 @@ test('the largest images allowed, through the real sandbox: a thumbnail or a cle
   assert.ok(started.length >= cases.length);
   assert.deepEqual([...started, ...inside].filter(alive), [], 'no bwrap, ffmpeg or prlimit of these left');
   assert.ok(fs.existsSync(path.join(root, 'normal')));
+});
+
+test('never enlarged: a picture smaller than the size asked is made at its own size (normal and x-large), a larger one shrunk to fit', async () => {
+  const { cache } = cacheAt();
+  const dir = temp();
+  const make = (name, size) => { const file = path.join(dir, name); spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `testsrc2=s=${size}`, '-frames:v', '1', file]); return file; };
+  const small = make('small.png', '200x150'), tiny = make('tiny.png', '90x60'), big = make('big.png', '2000x1000');
+  const sandbox = X.createSandbox({ spawn });
+  const results = new Map();
+  const thumbnailer = T.createThumbnailer({ cache, sandbox, fsp, onDone: (o, t, name, made) => results.set(name, made) });
+  const items = size => [small, tiny, big].map(file => ({ name: `${size}:${path.basename(file)}`, real: file, stat: fs.statSync(file), size }));
+  thumbnailer.want(1, 'a', [...items('xlarge'), ...items('normal')]);
+  const t0 = Date.now();
+  while (results.size < 6) { assert.ok(Date.now() - t0 < 60000, 'never hangs'); await new Promise(resolve => setTimeout(resolve, 50)); }
+  const sizes = Object.fromEntries([...results].map(([name, made]) => [name, made && [made.width, made.height]]));
+  assert.deepEqual(sizes, {
+    'xlarge:small.png': [200, 150], 'xlarge:tiny.png': [90, 60], 'xlarge:big.png': [512, 256],
+    'normal:small.png': [128, 96], 'normal:tiny.png': [90, 60], 'normal:big.png': [128, 64],
+  });
 });

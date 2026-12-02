@@ -8,11 +8,14 @@
 //     close), the glass, resizable down to 760×440; not over the desktop;
 //   - placed by Hyprland once it has mapped, on the taskbar with its icon
 //     (its menu: Quit alone) and in Alt+Tab;
-//   - opened again (the page, the taskbar's gear, rev/settings) while open:
+//   - opened again (the page, rev/settings) while open:
 //     the same window, brought forward, on the page asked for;
 //   - its title bar's maximise and minimise go through Hyprland;
-//   - what it changes applies everywhere at once: Glass Windows off there
-//     makes it, the taskbar and a panel's window solid;
+//   - what it changes applies everywhere at once: the look's Glass at all
+//     opacity there makes it and the taskbar solid;
+//   - Appearance there: the Theme and the wallpaper, then Bars, Headers and
+//     Windows (each Opacity and Tint); what one thing has otherwise (a shadow
+//     made on the taskbar, on an app) told to Hyprland, not listed there;
 //   - an extension's settings page works in it (its frame connected);
 //   - Esc in Atmos's window leaves it open; the command bar leaves it open;
 //   - closed: it quits (its window and taskbar entry gone), opened again fine;
@@ -24,6 +27,10 @@ const { isolatedEnv, atmosWindow, pageTaskbar } = require('./isolate.cjs');
 const { lua } = require('../../core/js/core/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
+// Location isn't part of the shell (28 Oct: an optional service): where it isn't here, its settings window is left out.
+const EXTENSIONS = optionalExtensionsRoot();
+const LOCATION = fs.existsSync(path.join(EXTENSIONS, 'services', 'location', 'extension.json'));
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-settings'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -57,7 +64,7 @@ async function withAtmos({ shellWindows }, act) {
   await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+    args: [repo, `--extensions-root=${EXTENSIONS}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     cwd: repo,
     env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
   });
@@ -127,14 +134,14 @@ const mapSettings = hypr => {
         glass: getComputedStyle(document.body).backgroundColor,
         titlebar: getComputedStyle(document.querySelector('.atmos-surface-titlebar')).backgroundColor,
         rail: getComputedStyle(document.querySelector('.sm-sidebar')).backgroundColor,
-        pages: getComputedStyle(document.querySelector('.sm-main')).backgroundColor,
+        pages: getComputedStyle(document.querySelector('#sm-main')).backgroundColor,
         opacities: [getComputedStyle(document.documentElement).getPropertyValue('--shell-opacity').trim(), getComputedStyle(document.documentElement).getPropertyValue('--default-panel-opacity').trim()],
         nav: document.querySelectorAll('.sm-nav-item').length,
       })) : null;
       const made = await settingsWindows(app);
-      check('opened: a window of its own ("Settings"), not over the desktop window; Core\'s title bar (its name and icon, minimise, maximise, close); the glass (title bar and page list at Interface Opacity, the pages at Panel Opacity); resizable down to 760×440',
+      check('opened: a window of its own ("Settings"), not over the desktop window; Core\'s title bar (its name and icon, minimise, maximise, close); the glass (its title bar the Bars\', its page list and pages the Windows\'); resizable down to 760×440',
         !!own && !inDesktop && look?.label === 'Settings' && look.icon && JSON.stringify(look.buttons) === JSON.stringify(['minimise', 'maximise', 'close']) && look.open && look.backdrop === 'none'
-        && look.glass === 'rgba(0, 0, 0, 0)' && alphaOf(look.titlebar) === Number(look.opacities[0]) && alphaOf(look.rail) === Number(look.opacities[0])
+        && look.glass === 'rgba(0, 0, 0, 0)' && alphaOf(look.titlebar) === Number(look.opacities[0]) && Math.abs(alphaOf(look.rail) - Number(look.opacities[1])) < 0.011
         && Math.abs(alphaOf(look.pages) - Number(look.opacities[1])) < 0.011 && look.nav > 3 && made.length === 1 && made[0].min.join() === '760,440' && made[0].resizable,
         { own: !!own, inDesktop, look, made });
       await own?.screenshot({ path: path.join(out, 'settings-window.png') }).catch(() => {});
@@ -142,7 +149,7 @@ const mapSettings = hypr => {
       current = 'placed, the taskbar, Alt+Tab';
       const placed = await told(hypr, 'hl.dsp.window.move', 0) && hypr.evals.some(item => item.includes("'0xc5'") || item.includes('"0xc5"') || item.includes('0xc5'));
       const taskbar = shellPage(app, 'taskbar');
-      const onTaskbar = await waitFor(() => taskbar.evaluate(() => [...document.querySelectorAll('.taskbar-entry[data-kind="app"]')].map(entry => ({ id: entry.dataset.id, label: entry.getAttribute('aria-label'), icon: !!entry.querySelector('img') }))), list => list.some?.(entry => entry.label === 'Settings'));
+      const onTaskbar = await waitFor(() => taskbar.evaluate(() => [...document.querySelectorAll('.taskbar-entry[data-kind="app"]')].map(entry => ({ id: entry.dataset.id, label: entry.getAttribute('aria-label'), icon: !!entry.querySelector('.atmos-extension-icon[style*="data:image/"]') }))), list => list.some?.(entry => entry.label === 'Settings' && entry.icon));
       check('placed by Hyprland once it has mapped; on the taskbar with its icon', placed && onTaskbar.some?.(entry => entry.label === 'Settings' && entry.icon), { onTaskbar, evals: hypr.evals.filter(item => item.includes('0xc5')).slice(0, 3) });
       fs.writeFileSync(path.join(hypr.runtime, 'atmos', 'control'), 'switcher-next\n');
       const switcher = shellPage(app, 'switcher');
@@ -158,11 +165,6 @@ const mapSettings = hypr => {
       const once = (await settingsWindows(app)).length;
       const onAppearance = await own.evaluate(() => document.querySelector('.sm-nav-item.active')?.textContent.trim() || '');
       check('opened again while it\'s open (rev/settings appearance): the same window, brought forward, on the page asked for', focused && once === 1 && /Appearance/.test(onAppearance), { focused, once, onAppearance, evals: hypr.evals.slice(mark) });
-      mark = hypr.evals.length;
-      await taskbar.click('#sidebar-footer-settings');
-      const gear = await told(hypr, '0xc5', mark);
-      await sleep(400);
-      check('…the taskbar\'s gear too: brought forward, no second window', gear && (await settingsWindows(app)).length === 1, hypr.evals.slice(mark));
 
       current = 'its title bar';
       mark = hypr.evals.length;
@@ -173,23 +175,110 @@ const mapSettings = hypr => {
       check('its title bar: maximise (Atmos\'s, through Hyprland) and minimise', maximised && minimised, hypr.evals.slice(mark));
 
       current = 'applied everywhere';
-      const glassOf = async target => target.evaluate(() => document.documentElement.dataset.glass || null).catch(() => null);
-      await own.evaluate(() => { const toggle = document.querySelector('#app-glass-windows'); toggle.checked = false; toggle.dispatchEvent(new Event('change', { bubbles: true })); });
-      const solid = await waitFor(async () => [await glassOf(own), await glassOf(taskbar)], ([settings, bar]) => settings === 'off' && bar === 'off', 40, 150);
-      const solidBody = await own.evaluate(() => getComputedStyle(document.body).backgroundColor);
-      await own.evaluate(() => { const toggle = document.querySelector('#app-glass-windows'); toggle.checked = true; toggle.dispatchEvent(new Event('change', { bubbles: true })); });
-      const glassAgain = await waitFor(async () => [await glassOf(own), await glassOf(taskbar)], ([settings, bar]) => settings === 'on' && bar === 'on', 40, 150);
-      check('what it changes applies everywhere at once: Glass Windows off there makes it and the taskbar solid, and on again',
-        solid?.[0] === 'off' && solid[1] === 'off' && /^rgb\(/.test(solidBody) && glassAgain?.[0] === 'on' && glassAgain[1] === 'on', { solid, solidBody, glassAgain });
+      // Settings → Appearance (29 Oct: Bars, Headers, Windows): Windows and Bars at 100, the taskbar and Settings both
+      // solid at once; back as they were, glass again.
+      const opacities = async () => [
+        await own.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--default-panel-opacity').trim()).catch(() => null),
+        await taskbar.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--taskbar-opacity').trim()).catch(() => null),
+      ];
+      const glassTo = (key, value) => own.evaluate(([key, to]) => {
+        const slider = document.querySelector(`#sm-pages #app-${key}-opacity`);
+        const was = slider.value;
+        slider.value = String(to ?? was);
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        return was;
+      }, [key, value]);
+      const before = await opacities();
+      const was = { windows: await glassTo('windows', 100), bars: await glassTo('bars', 100) };
+      const solid = await waitFor(opacities, ([settings, bar]) => Number(settings) === 1 && Number(bar) === 1, 40, 150);
+      await glassTo('windows', Number(was.windows));
+      await glassTo('bars', Number(was.bars));
+      const glassAgain = await waitFor(opacities, ([settings, bar]) => Number(settings) === Number(was.windows) / 100 && Number(bar) === Number(was.bars) / 100, 40, 150);
+      check('what it changes applies everywhere at once: Windows and Bars at 100 there make Settings and the taskbar solid, and back (70, 88), glass',
+        before.every(value => Number(value) < 1) && was.windows === '70' && was.bars === '88' && !!solid && !!glassAgain, { before, solid, glassAgain, was });
 
-      current = 'an extension\'s settings page';
-      // (Atmos Browser's were the example until its settings moved to its new tab: now Location's, on Appearance.)
-      await settingsCall(page, 'openSettingsPage', 'appearance');
-      const frame = await waitFor(async () => {
-        const found = own.frames().find(f => f.url().includes('ext=service%3Alocation') && f.url().includes('surface=settings'));
-        return found ? await found.evaluate(() => document.body.innerText.trim().length).catch(() => 0) : 0;
-      }, length => length > 0, 80, 200);
-      check('an extension\'s settings work in it (Location\'s, on Appearance: its frame connected and drawn)', frame > 0, { frame, frames: own.frames().map(f => f.url()).slice(0, 6) });
+      if (LOCATION) {
+        current = 'an extension\'s settings page';
+        // 28 Oct ("it's confusing as fuck to have individual plugin controls inside of Atmos settings"): an extension's
+        // settings are its own window's. Location has no panel: its card's Settings opens a window for them alone.
+        await settingsCall(page, 'openSettingsPage', 'extensions');
+        const settingsButton = await waitFor(() => own.evaluate(() => !!document.querySelector('.sm-extension-card[data-key="service:location"] [data-extension-settings]')), Boolean, 60, 200);
+        await own.click('.sm-extension-card[data-key="service:location"] [data-extension-settings]');
+        const locationWindow = () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=settings%3Aservice-location')) || null;
+        const frame = await waitFor(async () => {
+          const found = locationWindow()?.frames().find(f => f.url().includes('ext=service%3Alocation') && f.url().includes('surface=settings'));
+          return found ? await found.evaluate(() => document.body.innerText.trim().length).catch(() => 0) : 0;
+        }, length => length > 0, 80, 200);
+        const windowSeen = await locationWindow()?.evaluate(() => ({ title: document.title, gear: !!document.querySelector('[data-settings]'), sheet: !!document.querySelector('.panel-settings') })).catch(() => null);
+        const inSettings = await own.evaluate(() => !!document.querySelector('#sm-pages iframe[src*="ext=service%3Alocation"], .sm-extension-settings iframe'));
+        check('an extension with no window: its card\'s Settings opens a window for its settings alone ("Location settings", its frame drawn there, no ⚙), never in Settings',
+          settingsButton && frame > 0 && windowSeen?.title === 'Location settings' && windowSeen.sheet && !windowSeen.gear && !inSettings, { settingsButton, frame, windowSeen, inSettings });
+        await locationWindow()?.screenshot({ path: path.join(out, 'location-settings.png') }).catch(() => {});
+        await settingsCall(page, 'openSettingsPage', 'appearance');
+
+      }
+      current = 'Appearance in its window';
+      // 29 Oct: its heading; on the left the Theme and the wallpaper's; on the right Bars and Windows, each Opacity
+      // and Tint (Windows its Corners too); nothing listed of what one thing has otherwise (its inspector's), no
+      // extension's, no board, no Display page.
+      const appearanceSeen = await own.evaluate(() => {
+        const page = document.querySelector('#sm-pages [data-page="__appearance__"]');
+        const headings = column => [...column.querySelectorAll(':scope > .sa-section > .sa-heading')].map(heading => heading.textContent.trim());
+        const columns = [...page.querySelectorAll('.sm-look > .sm-look-column')];
+        return {
+          heading: page.querySelector('.sm-page-title')?.textContent.trim(),
+          columns: columns.map(headings),
+          rows: Object.fromEntries([...page.querySelectorAll('.sa-section[data-card]')].map(section => [section.dataset.card, [...section.querySelectorAll('.sa-row > .sa-label')].map(label => label.textContent.trim())])),
+          mode: [...page.querySelectorAll('#app-mode button')].map(button => `${button.dataset.value}${button.classList.contains('active') ? '*' : ''}`),
+          extensions: [...page.querySelectorAll('.sm-appearance-contribution')].map(card => card.dataset.card),
+          exceptions: !!document.querySelector('[data-section="exceptions"], [data-exception]'),
+          board: !!document.querySelector('.sm-board, .sm-board-host'),
+          display: [...document.querySelectorAll('#settings-menu-panel .sm-nav-label')].map(label => label.textContent.trim()).includes('Display'),
+        };
+      });
+      check('Appearance in its window: its heading; on the left the Theme (Mode, Accent, Font, Font colour, Positive, Negative, Blur) and the wallpaper\'s; on the right Bars and Windows (Opacity, Tint, Shadow; Windows its Corners); nothing listed of one thing\'s own, no board, no Display page',
+        appearanceSeen.heading === 'Appearance' && JSON.stringify(appearanceSeen.columns) === JSON.stringify([['Theme', 'Wallpaper'], ['Bars', 'Windows']])
+        && appearanceSeen.rows.theme?.join() === 'Mode,Accent,Font,Font colour,Positive,Negative,Blur' && appearanceSeen.rows.bars?.join() === 'Opacity,Tint,Shadow'
+        && appearanceSeen.rows.windows?.join() === 'Opacity,Tint,Shadow,Corners'
+        && appearanceSeen.mode.join() === 'dark*,light,amoled' && appearanceSeen.extensions.join() === 'contribution:wallpaper'
+        && !appearanceSeen.exceptions && !appearanceSeen.board && !appearanceSeen.display, appearanceSeen);
+      await own.screenshot({ path: path.join(out, 'settings-appearance.png') }).catch(() => {});
+
+      current = 'Backdrop Shadow on the taskbar';
+      // Made on the taskbar (its inspector's switch: the same call): Hyprland told by role (hyprland.lua
+      // atmosShadow); off again the same way.
+      let shadowMark = hypr.evals.length;
+      await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets([...look.getShadowTargets(), 'taskbar']); });
+      const shadowOn = await told(hypr, 'atmosShadow.set({ taskbar = true }, {})', shadowMark);
+      check('Backdrop Shadow on the taskbar: Hyprland told by role', shadowOn, hypr.evals.slice(shadowMark));
+      shadowMark = hypr.evals.length;
+      await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets(look.getShadowTargets().filter(id => id !== 'taskbar')); });
+      const shadowOff = await told(hypr, 'atmosShadow.set({ taskbar = false }, {})', shadowMark);
+      check('…off again: Hyprland told', shadowOff, hypr.evals.slice(shadowMark));
+
+      current = 'every window\'s shadow';
+      // Appearance → Windows → Shadow (29 Oct): every window that isn't one of the shell's, Hyprland told; off again.
+      shadowMark = hypr.evals.length;
+      await own.click('#sm-pages #app-windows-shadow');
+      const everyOn = await told(hypr, 'atmosShadow.set({ taskbar = false }, {}, true)', shadowMark);
+      const markOn = hypr.evals.length;
+      await own.click('#sm-pages #app-windows-shadow');
+      const everyOff = await told(hypr, 'atmosShadow.set({ taskbar = false }, {})', markOn);
+      check('Appearance → Windows → Shadow: every window\'s, Hyprland told; off again', everyOn && everyOff, hypr.evals.slice(shadowMark));
+
+      current = 'Backdrop Shadow on an app';
+      // An app opens (another process's window): a target; the shadow on it, Hyprland told its class; off again.
+      hypr.clients = [...hypr.clients, hypr.client('0xd1', 'Notes', { class: 'org.example.Notes', pid: 4242, size: [800, 600] })];
+      hypr.send('openwindow>>d1,1,org.example.Notes,Notes');
+      const appTarget = await waitFor(() => page.evaluate(async () => !!(await import('atmos-core/core/bindings.js')).getTarget('app:org.example.Notes')), Boolean, 50, 200);
+      shadowMark = hypr.evals.length;
+      await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets([...look.getShadowTargets(), 'app:org.example.Notes']); });
+      const toApp = await told(hypr, "['org.example.Notes'] = true", shadowMark);
+      check('an app open: Backdrop Shadow on it, Hyprland told its class', appTarget && toApp, { appTarget, evals: hypr.evals.slice(shadowMark) });
+      shadowMark = hypr.evals.length;
+      await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets(look.getShadowTargets().filter(id => id !== 'app:org.example.Notes')); });
+      const undone = await told(hypr, 'atmosShadow.set({ taskbar = false }, {})', shadowMark);
+      check('…off it again, Hyprland told', undone, hypr.evals.slice(shadowMark));
 
       current = 'Esc and the command bar';
       await page.keyboard.press('Escape');

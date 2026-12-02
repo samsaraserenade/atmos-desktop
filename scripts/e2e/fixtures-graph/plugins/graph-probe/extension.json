@@ -1,0 +1,28 @@
+{
+  "apiVersion": 3,
+  "tier": "first-party",
+  "version": "1.0.0",
+  "publisher": "atmos",
+  "runtime": "frame",
+  "isolation": "origin",
+  "exports": {},
+  "displayName": "Graph Probe",
+  "description": "An extension with inputs and outputs on Settings' board, for the end-to-end checks (settings-graph.cjs).",
+  "requires": {
+    "extensions.frames": 1,
+    "settings.bindings": 1
+  },
+  "contributes": {
+    "panel": { "label": "Graph Probe", "icon": "icon.svg" },
+    "boot": { "entry": "boot.js" },
+    "inputs": [
+      { "id": "accent", "type": "colour", "label": "Accent", "value": "#8edccd" },
+      { "id": "speed", "type": "number", "label": "Speed", "min": 0, "max": 10, "step": 1, "value": 3 },
+      { "id": "background", "type": "glass", "label": "Background" }
+    ],
+    "outputs": [
+      { "id": "level", "type": "number", "label": "Level", "min": 0, "max": 100 }
+    ]
+  },
+  "permissions": {}
+}

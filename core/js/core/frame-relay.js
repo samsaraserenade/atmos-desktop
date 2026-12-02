@@ -49,7 +49,7 @@ relay?.onRequest(async message => {
   const handler = handlers.get(message?.kind);
   if (!handler) { relay.reply(message?.id, false, `nothing here answers ${String(message?.kind).slice(0, 40)}`); return; }
   try {
-    relay.reply(message.id, true, await handler({ caller: message.caller, target: message.target, payload: message.payload, info: message.info ?? null }));
+    relay.reply(message.id, true, await handler({ caller: message.caller, target: message.target, payload: message.payload }));
   } catch (error) {
     relay.reply(message.id, false, error?.message || 'failed');
   }

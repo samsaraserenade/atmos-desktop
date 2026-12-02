@@ -4,7 +4,8 @@ const entries = new Map();
 
 export function registerContextMenuItem(id, def) {
   if (!id || entries.has(id)) throw new Error(`context-menu-registry: invalid or duplicate id '${id}'`);
-  if (!def?.label || typeof def?.run !== 'function') {
+  // A divider between groups ({ type: 'separator', order }) has neither.
+  if (def?.type !== 'separator' && (!def?.label || typeof def?.run !== 'function')) {
     throw new Error(`context-menu-registry: '${id}' requires label and run()`);
   }
   entries.set(id, def);

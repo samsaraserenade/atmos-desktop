@@ -97,7 +97,9 @@ It fits Atmos's space theme (Liftoff, the Eagle, Exosphere).
   default; a future SDK permission could grant a scoped query (e.g. a music
   extension reading `type:audio`).
 - The index and embeddings stay on the machine. Nothing is uploaded.
-- Atmos Files never deletes; deleting goes to the trash (v1 rule).
+- Deleting goes to the Trash. Only in the Trash can something be deleted
+  for good (Delete permanently, Empty Trash), and only after a confirmation
+  (29 Nov 2026; before then Files never deleted at all).
 - Provenance (download URLs) is personal data: kept in the index only,
   never in tags written to files unless the user chooses.
 
@@ -132,11 +134,11 @@ the closest to this for local files).
 A normal file browser first, built so the index, the orbit and the views
 can plug in later. In Core, like the Terminal: `core/js/core/files-*.cjs`
 (the main process: paths and their rules, places, listing, the Trash,
-copy/move, undo, watching, Open, the viewer's media, the hand-over to an
-app) and `core/js/files` (the window). Steps: 0a the file service, 0b the
+copy/move, undo, watching, Open, the viewer's media, Atmos's player)
+and `core/js/files` (the window). Steps: 0a the file service, 0b the
 window and Open, then Open by type (Atmos's viewer for images and video,
-the app that declares a type for the rest: SDK 1.9 `"opens"`, Audio Player
-first), 0c thumbnails and Space preview (reusing the viewer and its
+Atmos's player for audio since 29 November 2026; before, songs were handed
+to Music through SDK 1.9 `"opens"`), 0c thumbnails and Space preview (reusing the viewer and its
 tokens), 0d drag and drop and the folder handler, 0e search, e2e, docs.
 Entries carry `id` (device:inode) so the index can key on it. Phase 0 is
 done (10 October 2026): what Files does now, its keys, its limits, the
@@ -244,7 +246,7 @@ from. Out to other apps: the selected files as `text/uri-list` `file://`
 URIs, nothing else (from the Trash, nothing). A drop elsewhere in the
 window does nothing; nothing is ever opened or run by a drop.
 
-**The folder handler.** Settings → Panels → Atmos Files → "Open folders
+**The folder handler.** Settings → Files → "Open folders
 from other apps", off by default (and switched off with Atmos Files). On
 (`files-handler.cjs`): writes `$XDG_DATA_HOME/applications/atmos-files.desktop`
 (`MimeType=inode/directory;`, `Exec=<atmos-control> open-folder %U`,
@@ -271,15 +273,14 @@ ShowItems (select the items) and ShowItemProperties, each URI checked as
 the control channel's are; and settling who owns the name when Nautilus
 or another file manager is running (first come keeps it).
 
-**Covers for opened songs** (Audio Player 1.5.0). Opened from Files, a
-song shows its own title, artist and album (read through the grant), and
-in Now Playing its own picture, else the album cover in its folder
-(`files-host.cjs` `folderCover`: `cover`, `folder`, `front`, `album`,
-`albumart`; `.jpg .jpeg .png .webp`, any case; a regular file, not a link,
-at most 10 MB, an image by its first bytes), handed over as one more exact
-file, pinned by device and inode, that lives as long as one of its songs'
-grants (`extension-host.cjs` `grantOpened`'s `of`). The folder is never
-listed or granted.
+**Covers for opened songs.** A song opened from Files plays in Atmos's
+own player (`player.cjs`, Files' player bar; 29 November 2026: Music, the
+extension it was handed to through `"opens"`, deleted). Its title, artist
+and album are read in the sandbox; its picture is the album cover in its
+folder (`files-host.cjs` `folderCover`: `cover`, `folder`, `front`,
+`album`, `albumart`; `.jpg .jpeg .png .webp`, any case; a regular file,
+not a link, at most 10 MB, an image by its first bytes). Nothing is
+handed to an extension.
 
 ### 0e: search by name (10 October 2026)
 
@@ -329,17 +330,22 @@ By name only: what's inside files (content search) is a later phase.
 ## Phase 0: what Atmos Files does now
 
 Done (0a–0e): a file browser in Core with list, grid and compact views of
-any size (drawn only where on screen), tabs, places, bookmarks (GTK's
+any size (drawn only where on screen; since 30 November one view in
+sections and Details, see "Sections"), tabs, places, bookmarks (GTK's
 file), the path bar, hidden files, a per-folder view; new folder, rename,
 copy and move (`cp -a`, gentle onto FAT/exFAT/NTFS) with progress, Cancel
 and Replace / Keep both / Skip; the freedesktop Trash (with drives'
 Trashes) and Restore; undo; watching folders; Open by type (Atmos's viewer
-for images and video, Audio Player for audio with its tags and folder
+for images and video, Atmos's player for audio with its tags and folder
 cover, the default app for the rest; programs and scripts never run), Open
 with; thumbnails made in a sandbox, in the shared freedesktop cache; Space
 for a quick look; drag and drop inside Files and with other apps; the
 folder handler for other apps (`atmos-control open-folder`); search by
-name; Set as Wallpaper (right-click an image or an MP4/WebM video).
+name; Set as Wallpaper (right-click an image or an MP4/WebM video). It
+opens in the folder you were last in (`files-prefs.json` `last`; home the
+first time, or if that folder's gone); the file chooser there too (the
+folder you last chose from), unless the app asks for a folder of its own
+other than your home.
 
 Not done, or not possible yet:
 
@@ -372,12 +378,14 @@ Not done, or not possible yet:
 | Space | Quick look (Space or Esc closes it; ← → step; Enter full screen) |
 | Alt+Enter | Properties |
 | F2 | Rename |
-| Delete | To the Trash (nothing is ever deleted) |
+| Delete | To the Trash; in the Trash, asks, then deletes for good |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
+| Ctrl+Shift+C | Copy the path of what's chosen (nothing chosen: of the folder) |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+N | New folder |
-| Ctrl+D | Bookmark the folder |
-| Ctrl+1, Ctrl+2, Ctrl+3 | List, grid, compact |
+| Ctrl+D | Add the folder to Places |
+| Ctrl+1 | Details (the list with columns), on and off |
+| Ctrl+= / Ctrl+-, Ctrl and the wheel | Larger / smaller (sections) |
 | Ctrl+H | Hidden files |
 | Ctrl+F | The filter box |
 | Ctrl+Shift+F | Search subfolders, on or off (the index off) |
@@ -449,17 +457,16 @@ panel windows; `ipc-gate.test.cjs` checks every channel is gated):
 - `files:thumbs`, `files:thumbs-release`: thumbnail tokens for a tab (by name in a folder, or whole paths for search results, each checked as a read).
 - `files:folder-info`, `files:audio-info`: Space's folder size (capped) and a song's tags (ffprobe in the sandbox).
 - `files:search-start`, `files:search-cancel`: search by name in a utility process; one a tab, four a window; Atmos's own folders excluded.
-- `files:mkdir`, `files:rename`, `files:trash`, `files:trash-list`, `files:restore`: changes only where `mayWrite`/`mayChange` allow (home and your drives; never Atmos's data, caches or thumbnail cache, never your home itself).
+- `files:mkdir`, `files:rename`, `files:trash`, `files:trash-list`, `files:restore`, `files:erase`, `files:empty-trash`: changes only where `mayWrite`/`mayChange` allow (home and your drives; never Atmos's data, caches or thumbnail cache, never your home itself).
 - `files:plan`, `files:paste`, `files:cancel`: copy and move (`cp` by execFile; nothing overwritten: Replace trashes first); a copy's source must be `mayGive` (never Atmos's own data or caches).
 - `files:drop-sources`, `files:drop-plan`, `files:drop-trash`, `files:device`: drops checked in main (`files-drop.cjs`); the window acts on an id.
-- `files:undo`, `files:can-undo`: the window's own journal only.
-- `files:bookmark`, `files:unbookmark`, `files:rename-bookmark`: GTK's bookmarks file (temp file, renamed).
+- `files:undo`: the window's own journal only.
+- `files:bookmark`, `files:unbookmark`, `files:rename-bookmark`, `files:move-bookmark`: GTK's bookmarks file (temp file, renamed): the sidebar's added Places.
 - `files:prefs`, `files:set-prefs`, `files:take-pending`, `files:copy-text`, `files:fullscreen`: settings, folders asked for from outside, the clipboard (text, ≤ 1 MB), the window's fullscreen.
 - `files:wallpaper`: Set as Wallpaper (`files-host.cjs` `wallpaper`): a regular file it may read, opened `O_NOFOLLOW`, its real path UTF-8, its real name one the wallpaper takes (not a dot file) and its first bytes that kind's (`wallpaper-source.cjs` `wallpaperKind`: PNG, JPEG, GIF, WebP, AVIF, BMP; MP4, WebM); an image read whole from that fd (≤ 128 MB) and handed to the desktop window as bytes, a video remembered and played from its place (`atmos-wallpaper:`); the path kept for `rev/wallpaper next` (`wallpaper-source.json`). Nothing written beside the file.
-- `files:play-audio`, `files:switch-on`: the hand-over to the official extension that declares `"opens"` (`files-handover.cjs`).
 - `files:enabled`, `files:set-enabled`, `files:handler`, `files:set-handler`: the desktop window only (Settings).
 - `files:index-status` (Files' window) and the event `files:index-progress`: the file index's state (Phase 1), numbers only, never a name. `files:index`, `files:set-index`: the desktop window only (Settings' "Index my files" and its two options).
-- `files:index-search` (fast search): Files' window, and the desktop window (its command bar's `rev/find`) whether panel windows are open or not (`_filesHandle(…, { desktop: true })`, with `files:index-open`; no other channel gives the desktop window that); the query checked (`files-search-query.cjs` `parseQuery`: ≤ 200 characters, no control characters, ≤ 16 terms) before it's asked; one question at a time a window (an older one waiting answered `{ stale }`, never asked); every result (a file, a folder or a link, as the index says) checked by `indexRows` (also: no hidden name on the way, as the index never holds one) before anyone sees it; the ranges marking its words checked as numbers within its name. `files:index-open` from the command bar: the row checked again (`indexRow`), then opened as Files opens anything (a program never run).
+- `files:index-search` (fast search): Files' window, and the desktop window (its command bar's `rev/find`) whether panel windows are open or not (`_filesHandle(…, { desktop: true })`, with `files:index-open`; no other channel gives the desktop window that); the query checked (`files-search-query.cjs` `parseQuery`: ≤ 200 characters, no control characters, ≤ 16 terms) before it's asked; one question at a time a window (an older one waiting answered `{ stale }`, never asked); every result (a file, a folder or a link, as the index says) checked by `indexRows` (also: no hidden name on the way unless Settings' "Include hidden folders" is on, the main process's own setting, never asked of the window; Atmos's own folders refused either way) before anyone sees it; the ranges marking its words checked as numbers within its name. `files:index-open` from the command bar: the row checked again (`indexRow`), then opened as Files opens anything (a program never run), or (`{ show: true }`, Shift+Enter) its folder in Files with it chosen, through `itemToShow` as any "Show in folder".
 - `files:index-rings`, `files:index-planet`, `files:index-files`, `files:index-open` (Phase 1, stage 2): the index's questions (`files-query.cjs`, in its own process); the facet checked before it's asked; the answers checked after (`cleanRings`, `cleanPlanet`); every file row checked as a typed path and more (`indexRows`, `indexRow`: plain path, inside home, not Atmos's own, no link on the way, the same device and inode now) before the window sees it or anything is opened.
 
 Tokens (`files-media.cjs`, `atmos-files://`, privileges standard/secure/stream, not fetch or CORS):
@@ -470,16 +477,17 @@ Tokens (`files-media.cjs`, `atmos-files://`, privileges standard/secure/stream, 
 Sandbox (`files-sandbox.cjs`, for ffmpeg thumbnails and ffprobe tags):
 `prlimit --as=1073741824 --cpu=15 --core=0 --nofile=64 -- ionice -c 3 -- bwrap --unshare-all --die-with-parent --new-session --clearenv --setenv PATH /usr/bin --ro-bind /usr /usr` (+ `/lib`, `/lib64`, `/bin`, `/sbin` links, `ld.so.cache`, `/proc`, `/dev`, a tmpfs `/tmp`) `--ro-bind-fd 3 /in/input --remount-ro / --chdir /tmp --seccomp 4 -- <ffmpeg|ffprobe …>`; seccomp: x86_64 only, the x32 calls refused, `DENIED` answered EPERM (sockets, ptrace, process_vm_readv/writev, kcmp, pidfd_getfd, mount and the mount API, pivot_root, chroot, unshare, setns, keyrings, bpf, perf_event_open, userfaultfd, io_uring, modules, kexec, file handles, uselib, personality, acct, swap, reboot, quotactl, fanotify_init). Input checked first (regular file, `O_NOFOLLOW|O_NONBLOCK`, first bytes, ≤ 64 MB, ≤ 20,000 px a side, ≤ 100 MP); stderr never logged.
 
-Grants into Audio Player (`extension-host.cjs` `grantOpened`, `context.opened`): exact real paths of the checked audio, pinned by device and inode, opened `O_NOFOLLOW`; each folder's cover (`folderCover`: fixed names, an image by content, not a link, ≤ 10 MB) as one more exact file that lives with its songs; never a folder; let go by `keep`, a refused hand-over, a restart, switching off, Atmos stopping; the relay's `open` is main-only and shape-checked.
+Grants into extensions: none. Files hands nothing over (audio plays in Atmos's player since 29 Nov 2026), and the SDK's `"opens"` machinery (`grantOpened`, `context.opened`, `atmos.files.onOpen`) went in SDK 1.19.
 
 Drops (`files-drop.cjs`): Files' own items by path and `device:inode`; other apps' `file://` URIs only (no other scheme, host only `localhost`, no NUL, no whitespace, ≤ 8,192 characters; one bad refuses all); each there now (`lstat`, not followed), `mayRead` and `mayGive`; the destination `resolveInto` (`mayWrite`); held 2 minutes, at most 4 a window, used once by that window.
 
 The folder handler (`files-handler.cjs`, Settings, off by default): writes `$XDG_DATA_HOME/applications/atmos-files.desktop` (temp file renamed; never over one that isn't marked `X-Atmos-Files=1`); runs `xdg-mime query default inode/directory`, `xdg-mime default atmos-files.desktop inode/directory`, and off `xdg-mime default <the one before> inode/directory` (execFile, argument arrays, only HOME/XDG variables passed); `atmos-control open-folder` writes one checked line (`file://` or absolute, no control characters, ≤ 8,192) to the 0600 control pipe; main checks it as a read (`folderToOpen`).
 
-The file index (Phase 1; `files-index*.cjs`): its own utility process (`files-index-worker.cjs`; PATH alone in its environment; umask 077; nice 19, and `ionice -c 3 -p` by the main process); no network use; reads names and `lstat` only, never a file's contents; never follows a link, never crosses onto another device, never walks hidden folders, `SKIP_DIRS` or Atmos's own folders (`policy.guarded()`, which now includes the index's own folder, so Files never trashes, changes or copies it out); caps of 5,000,000 entries, 64 deep, 20 minutes a pass. Its file `$XDG_DATA_HOME/atmos/files-index/index.sqlite` (folder 0700, refused if it's a link or not yours; files 0600), opened by that process alone. **The index is never an authority**: it hands the main process numbers in Stage 1, and in Stage 2 paths, each of which is checked exactly as a path typed by hand (`resolveRead`, `O_NOFOLLOW`, device and inode, first bytes) before anything is opened, shown, thumbnailed, dragged or handed on; an index path is never a token or a grant by itself.
+The file index (Phase 1; `files-index*.cjs`): its own utility process (`files-index-worker.cjs`; PATH alone in its environment; umask 077; nice 19, and `ionice -c 3 -p` by the main process); no network use; reads names and `lstat` only, never a file's contents; never follows a link, never crosses onto another device, never walks hidden folders (unless "Include hidden folders"; even then never `.git` and the like, the Trash or `$XDG_CACHE_HOME`), `SKIP_DIRS` or Atmos's own folders (`policy.guarded()`, which now includes the index's own folder, so Files never trashes, changes or copies it out); caps of 5,000,000 entries, 64 deep, 20 minutes a pass. Its file `$XDG_DATA_HOME/atmos/files-index/index.sqlite` (folder 0700, refused if it's a link or not yours; files 0600), opened by that process alone. **The index is never an authority**: it hands the main process numbers in Stage 1, and in Stage 2 paths, each of which is checked exactly as a path typed by hand (`resolveRead`, `O_NOFOLLOW`, device and inode, first bytes) before anything is opened, shown, thumbnailed, dragged or handed on; an index path is never a token or a grant by itself.
 
-Every delete Files makes (nothing of yours is ever deleted; the Trash moves, never unlinks):
+Every delete Files makes (nothing of yours is deleted outside the Trash; trashing moves, never unlinks):
 
+- `files-trash.cjs` erase (Delete permanently, Empty Trash; `files:erase`, `files:empty-trash`): only an entry the Trash lists now, by its Trash and its name in `files/` (no `/`, `.` or `..`), its device and inode the ones the window saw; walked with `lstat`, never through a link (a link is unlinked itself), never onto another file system mounted inside (EBUSY); your read-only folders in it made writable to be emptied; then its `info/<name>.trashinfo` and directorysizes line. The window asks every time, Cancel the default. Not undoable.
 - `files-trash.cjs` restore: unlinks the restored item's own `info/<name>.trashinfo`, only in that Trash's `info/`, only after the item is back, only if it is a regular file.
 - `files-thumbs.cjs` prune: unlinks thumbnails only if a regular file directly in `normal/`, `large/` or `fail/atmos-files-1/`, named `<32 hex>.png`, tagged `Software=Atmos Files` (checked again just before), older than 30 days or the oldest past 500 MB; at most once a day.
 - `files-handler.cjs` off: unlinks `atmos-files.desktop` only if it is a regular file marked `X-Atmos-Files=1`.
@@ -503,13 +511,16 @@ content facts and your own tags. Layers, each testable alone:
 
 ### Stage 1: the index (11 October 2026)
 
-Settings → Panels → Atmos Files → **Index my files**, off by default ("Atmos
+Settings → Files → **Index my files**, off by default ("Atmos
 keeps a list of the names, sizes and dates of the files in your home
 folder (never what's in them), on this computer only, so Atmos Files can
 show them by kind, date and folder. Hidden folders, other drives and build
-folders are left out. Switching it off deletes the list."). Two options
-under it, off by default: **Count files in code projects**, and **Fast
-name search** (a trigram full-text index of names: built only when on,
+folders are left out. Switching it off deletes the list."; since 17
+October: "…so Atmos Files and rev/find can find them by name, kind, date
+and folder. Other drives and build folders are left out, and hidden
+folders unless you include them below…"). Options under it, off by
+default: **Count files in code projects**, **Include hidden folders**
+(17 October, under fast search), and **Fast name search** (a trigram full-text index of names: built only when on,
 dropped when off; about 1.7× the index's size on a home measured). Turning
 "Index my files" off stops its process and deletes the index; so does
 Atmos starting while it's off (anything left of one). Atmos Files switched
@@ -540,9 +551,11 @@ off stops the index but keeps it (its own switch deletes it).
   folders still to visit are saved with it, so a first build stopped
   midway goes on from there.
 - **Kept current.** A full pass (every entry `lstat`'ed) when it starts
-  and every 15 minutes; inotify (`fs.watch`) on every folder indexed, a
-  change gathered for 0.4 s (at most 3 s) and just those folders looked
-  at again; and above **500,000 entries** the timer's passes skip a folder
+  and every hour (every 5 minutes without watches); inotify (`fs.watch`) on every folder indexed, a
+  change gathered for 0.4 s (at most 3 s) and just the names it said
+  changed looked at again (a whole folder when it can't say, past 1,000
+  names, or for what can change the folder itself: a subfolder, `.git`, a
+  manifest); and above **500,000 entries** the timer's passes skip a folder
   whose mtime hasn't changed since it was last listed. Why only then: a
   folder's mtime changes when something in it is added, removed or
   renamed, not when a file in it is edited in place, so a pruned pass
@@ -552,8 +565,8 @@ off stops the index but keeps it (its own switch deletes it).
   for pruning (a second change in the same clock tick wouldn't move its
   mtime; git does the same). **Watches** cost one of your inotify watches
   a folder (`fs.inotify.max_user_watches`, shared with every app): at
-  most 100,000, or half the system's limit if that's less (read as the
-  index starts), so other apps always have watches left; past that, or
+  most 50,000, or a quarter of the system's limit if that's less (read
+  as the index starts), so other apps always have most of them; past that, or
   when the system says there are none left, every watch is given back
   and the timer's passes come every 5 minutes instead, and Files' status
   line says "Index: live updates paused" (its tooltip why). Back to live
@@ -572,7 +585,8 @@ off stops the index but keeps it (its own switch deletes it).
 
 #### What the index leaves out
 
-Hidden files and folders (a dot name); folders on another device than
+Hidden files and folders (a dot name), unless "Include hidden folders" is
+on (see Fast search, Hidden folders); folders on another device than
 your home's (so `/mnt/windows` and anything mounted under home); links'
 targets (a link is recorded as a link, by name, never followed);
 Atmos's own folders (`~/.config/atmos`, `~/.cache/atmos`, the thumbnail
@@ -792,6 +806,72 @@ in 1.7 s; typing "summer beach" 4.1–4.6 ms a key after the first letter
 miss 9.5 ms (one scan of the whole string), `ext:png` 11 ms, `in:music
 beach` 1.3 ms.
 
+#### Hidden folders (17 October 2026)
+
+You searched `rev/find "terraria"` and got nothing: every one of the 22
+names with it in your home was in a hidden folder (the game in
+`~/.local/share/Steam`, its saves in `~/.local/share/Terraria`, its
+launcher in `~/.local/share/applications`), and the index left them all
+out. You chose a switch, off by default: Settings → Files
+→ **Include hidden folders** ("Find what's in folders whose names start
+with a dot too: games and apps' data in ~/.local/share, settings in
+~/.config. Caches, the Trash and git's own files stay out; results there
+come after the rest").
+
+- **What's still left out** with it on (`files-index-facts.cjs`):
+  `SKIP.hidden`, version control's own workings (`.git`, `.hg`, `.svn`,
+  `.bzr`, `.jj`: still looked for, so a project is still one), and any
+  `.Trash*`; `$XDG_CACHE_HOME` and `$XDG_DATA_HOME/Trash` (main.js passes
+  their real paths as excluded, when they're inside home); everything
+  `SKIP.always` names (its dot names too); and `SKIP.inHidden`, only
+  inside a hidden folder: the caches apps rewrite all the time and that
+  inotify would chase (`Cache`, `Code Cache`, `GPUCache`, the `Dawn…`
+  caches, `GrShaderCache`, `ShaderCache`, `Service Worker`,
+  `CacheStorage`, `blob_storage`, `IndexedDB`, `Local Storage`, `Session
+  Storage`, `Crashpad`, Steam's `shadercache`, Firefox's `cache2` and
+  `startupCache`). A folder of yours called `Cache` elsewhere stays in.
+  Atmos's own folders stay out as before.
+- **Turning it on or off** (`files-index-worker.cjs`): the option goes to
+  the running index; the next pass is a whole one (never pruned, even
+  past 500,000 entries) and lets the hidden names in, or leaves them out
+  so their rows go. The index keeps which way its last whole pass went
+  (meta `hidden`), so a change made while it isn't running gets the same
+  whole pass when it starts; a pass stopped part way keeps which way it
+  was walking with where it was (meta `pending`: `{ hidden, from }`; an
+  older index's plain list is read as hidden names out), and is resumed
+  only the same way, else started again from the root.
+- **The main process's check** (`files-index-results.cjs`): a hidden name
+  on a result's way passes only while the switch is on (`_indexChecks()`
+  in main.js, read from Files' prefs, never from the window); off, such
+  a row is still refused as forged. Atmos's own folders are refused
+  either way (tested: `files-index-hostile.test.cjs`).
+- **Ranking**: in the same tier, what's hidden or in a hidden folder
+  comes after what isn't (after the code-project rule); a better tier
+  still comes first, so `terraria` lists a `Terraria` folder in
+  `~/.local/share` before a file that only starts with it in `~/Games`.
+- **Files' window**: results inside hidden folders show as any other; a
+  result whose own name is hidden (`.bashrc`) follows Files' "Show
+  hidden files" (Ctrl+H), as everywhere in Files.
+- **Measured** (17 October, counts only): your home with hidden folders
+  in, before `SKIP.inHidden`, about 144,000 entries outside Atmos's own
+  folders (about 118,000 under `~/.local/share`) and about 20,000
+  folders: well inside the watch budget.
+
+**rev/find, fixed and filled in the same day.** Shift+Enter ("show in
+folder") sent the file's own path down `rev/files`' way, which takes
+folders, so Files was asked to open a file as a folder and nothing was
+chosen; it now goes through `files:index-open` with `{ show: true }`
+(checked as Enter's, then `itemToShow`, as Atmos Browser's "Show in
+folder"), and the keys line says so. The note for nothing found quoted
+a quoted query twice (`“"terraria"”`); it's now "Nothing in your home
+matches …" with the bar's quotes only when the query has none, and,
+while hidden folders are out, where to include them. What the search
+didn't understand (`size:huge`) is said ("Not understood, so left
+out"), as Files' status line says it; and past the 12 rows it shows,
+how many more it found ("1,340 more: type more of the name to narrow it
+down"; "And more" when the search stopped counting). (`command-list.js`
+`findAnswer`.)
+
 #### A FUSE view later (not built)
 
 `~/Views/<key>:<value>/` (and `…/<key>:<value>+<key>:<value>/` for
@@ -887,7 +967,7 @@ always comes. Its bytestrings (current_folder, current_file, files) are
 read from the GVariant itself: PyGObject's unpack of one inside `a{sv}`
 handed back freed memory (12 October).
 
-Nothing uses it until **Settings → Panels → Atmos Files → "Pick and save
+Nothing uses it until **Settings → Files → "Pick and save
 files with Atmos Files"** (off by default, `files-chooser.cjs`) writes
 `$XDG_CONFIG_HOME/xdg-desktop-portal/<desktop>-portals.conf`: the system's
 own config for your desktop with the FileChooser given to `atmos;gtk`,
@@ -900,3 +980,145 @@ backend on a bus of its own with no services to start (nothing of your
 session, no display), calling it as the portal does, against a stand-in
 for Atmos's socket; and its parts without D-Bus or GObject (a stand-in for
 gi): a request closed before Atmos is asked, the filter given back.
+
+## Tags (24 November 2026)
+
+Stage 4's own tags, built small and quiet: Files looks as it did until you
+use them. You asked for a booru's tagging without a booru's look.
+
+- **Where they live.** On the file: the extended attribute
+  `user.xdg.tags`, UTF-8, comma-separated (KDE's). `files-tags.cjs` reads
+  and writes it with the attr tools (getfattr, setfattr; coreutils needs
+  them), never through a shell, on a descriptor `files-host.cjs` opened
+  itself (`O_NOFOLLOW`; a folder `O_DIRECTORY`) after `changeable()` (not
+  the Trash, not Atmos's own) and checked against the lstat (device and
+  inode): the tool is handed it as fd 3 and works on `/proc/self/fd/3`.
+  Links and anything but files and folders: `ENOTSUP`. A value is written
+  as hex (`-v 0x…`), so nothing in it is read as an option or an encoding.
+- **What a tag is** (`cleanTag`): NFC, lower case, single spaces, at most
+  64 characters; no comma (the separator), no `"` (a search quotes a tag
+  with spaces), no control or direction characters; not starting with `-`
+  or `#` (a search's "not" and "tag": "#racing" typed is "racing"). 64 a
+  file. Another program's value is cleaned the same way when read.
+- **The index's mirror.** User facts `tag:<tag>` (`files-index-store.cjs`
+  `setTags`, `tagged`, `tagCounts`), keyed by the entry (device and inode:
+  a rename or a move keeps them). Two ways in: Files tells the index what
+  it wrote (`set-tags`, by device and inode, at once); and between passes
+  the index reads the attribute of every entry it hasn't read yet, 400 at
+  a time with one `getfattr` (`readMany`; names that aren't UTF-8 can't be
+  passed and are left out), from the lowest id up (`meta.tagsReadTo`), so
+  an index made after a move to another disk, or a file tagged by another
+  program and then copied or moved in, is found. A tag another program
+  adds to a file the index has already read is seen only when that file is
+  next new to it.
+- **Search.** `#tag`, `-#tag`, `#"two words"` in fast search's syntax
+  (`files-search-query.cjs`; a quoted `"#name"` is a name), with words and
+  filters too. The worker narrows the names list to the entries with every
+  tag asked (`files-index-names.cjs` `allow`, looked at one by one) and
+  leaves out those with a `-#` tag (`deny`). With tags, up to 1,000
+  results (200 otherwise).
+- **The window.** Alt+T or Tags… in the menu: the chosen items' tags as
+  plain rows (× on hover; "2 of 3" for one only some have) and a field
+  that offers your tags as you type (Enter or a comma adds; each change is
+  written at once). The sidebar's Tags group (only with the index on): a
+  tag is a search for it, its count in its tooltip; files dragged from
+  Files onto one are tagged. Properties: a Tags row. A tag search is shown
+  in sections as a folder is (its pictures as tiles).
+- **Channels** (Files' window alone): `files:tags` (every tag and its
+  count, each checked again), `files:tags-of`, `files:set-tags` (1,000
+  files and 32 tags at once at most).
+
+### Folders and tags
+
+The folder stays the root: where a file is, the one place every program
+sees. Tags are a layer over it, for what a file is, across folders. Folder
+names aren't copied into tags (thousands of tags, stale as soon as a file
+moves); the index knows each file's folder, so a search takes both
+(`in:Pictures #holiday`). Two ways across, both on request: a folder's
+**Tag everything inside…** (`files-host.cjs` `tagInside`: walked without
+following a link, hidden names left out, 20,000 files at most, read and
+written in batches by `readManyAsync` and `writeMany`, one `setfattr -h` a
+few hundred files with the same tags; the index told), and the editor
+offering up to three folder names as tags as you type (fast search's
+`type:folder`, marked "folder"; nothing written until one is picked).
+
+### The window's title bar
+
+Files' own window has its tabs as the title bar, as the Terminal's: the tab
+row across the top (over the sidebar), always shown, the window's buttons
+at its right end, its empty part a drag region stopping short of them, a
+double-click maximising (`.files-titled`). The file chooser's window keeps
+Core's title row. The quick look opens under the tab row.
+
+## Sections (30 November 2026)
+
+You: "multiple views that change the entire screen might not be the ideal
+solution", wanting the looks kept with "efficient and professional files
+app UX"; mocked up first, then "go for it". The five views (list, grid,
+compact, Immersive, Albums) are gone. Every folder (and tag search)
+is one view in the shape of what's in it (`view.js` mode `sections`;
+`model.js` `arrangeSections`, `albumsHere`; `files-app.js` `arrange`):
+
+- **Folders** first, as a strip of chips (icon and name); **albums** as
+  covers; **pictures and videos** as justified rows; **songs**, then
+  **the rest**, as list rows (name, modified, size, type). Each keeps the
+  sort. A label over each ("Pictures and videos · 15") only when a place
+  holds two kinds or more.
+- **Albums** (the index's `albumsUnder`, as the Albums view had): where
+  most of a folder's folders hold albums (Music, an artist), every album
+  under it is a cover; elsewhere only its folders that are albums
+  themselves, which then aren't chips too. Home, with one music folder
+  among many, shows none. A click opens the album's panel as before; Enter
+  plays it.
+- **A folder that is an album** (its songs, or its disc folders, and no
+  other albums) is headed by its cover, name, artist and year from its
+  tags, its song count and **Play** (its songs from the first); its songs
+  first, its pictures (the cover) and the rest below.
+- **Size**: one setting, 0–4 (`files-prefs.cjs` `zoom`, 2 at first): the
+  slider in the toolbar, Ctrl+= / Ctrl+-, Ctrl and the wheel, Larger /
+  Smaller in the menu. Pictures' rows 120–360 px high (at most 55% of the
+  view), covers 118–228 px; at 0 everything is a row. From Details a size
+  change goes back to sections.
+- **A search by name** stays one list of rows in its order, the best
+  first, its words marked (the sections would split the ranking).
+- **Details** (Ctrl+1, the button beside the slider, the menu's toggle):
+  the flat list with sortable columns, a search's Folder column; for every
+  tab (`files-prefs.cjs` `view`: `sections` or `details`; the old five
+  read as sections). The Trash is always Details.
+- **Layout** (`view.js` `buildLayout`): every item's box worked out at
+  once (x, y, width, height) and the rows they're in, so only what's on
+  screen is drawn. Pictures' rows as Immersive's were: pictures go into a
+  row until the height they'd fill the section's width at (12 px in from
+  each side) drops to the size's; that row is that height, its last
+  picture ending exactly at the edge, 1 px between pictures and rows; the
+  last row isn't stretched. Shapes from each thumbnail (3:2 until known, a
+  video 16:9), laid out again as they come with the item at the top kept
+  in place; thumbnails asked 40 items past the screen.
+- **Keys**: ← → the one before and after; ↑ ↓ the nearest across in the
+  row above or below, into the next section too; Page Up / Down the same a
+  screen away (`neighbour`). Shift ranges run in the order shown (folders,
+  albums, pictures, songs, the rest).
+- **Thumbnails**: pictures and videos as tiles (size 2 and up) and covers
+  get the x-large (512 px) ones, the rest normal (128); crossing size 2
+  asks for the tab's thumbnails again. Never enlarged. A picture's name is
+  kept on its tile unseen, for renaming in place (F2).
+
+## Drives (24 November 2026)
+
+At the foot of the sidebar: the file system, then every drive Files lists
+(`files-places.cjs` `drives`: under `/run/media/<you>`, `/media`, `/mnt`),
+each with a thin bar of how full it is and "X free of Y" (`statfs`, through
+the gate). A removable one has an eject button (on hover).
+
+USB sticks and cards are mounted as they're plugged in
+(`files-removable.cjs`): lsblk's hot-pluggable partitions (or a stick
+formatted whole) with a filesystem Files reads and of 100 MiB or more (a
+stick's own boot partition, Ventoy's VTOYEFI, is left alone), mounted with
+`udisksctl mount --no-user-interaction` as you (polkit lets the person at
+the computer mount removable drives) under `/run/media/<you>/<label>`.
+Watched through `/dev`, scanned 0.8 s after it settles; Files' windows told
+(`files:places-changed`). Each device is tried once until it's plugged in
+again, so an ejected stick isn't mounted straight back. Eject
+(`files:eject`): tabs inside it go home, every partition of the stick
+unmounted, then the stick powered off. Without udisks2 (the package now
+depends on it) nothing is mounted, said once in the log.

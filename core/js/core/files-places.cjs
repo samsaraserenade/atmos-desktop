@@ -160,7 +160,17 @@ function renameBookmark(text, where, label) {
   return joined(lines);
 }
 
+/** The file with `where`'s bookmark moved one place up (`step` -1) or down (+1) among the bookmarks. */
+function moveBookmark(text, where, step) {
+  const { lines, bookmarks } = parseBookmarks(text);
+  const at = bookmarks.findIndex(mark => mark.path === where);
+  const other = bookmarks[at + (step < 0 ? -1 : 1)];
+  if (at < 0 || !other) return joined(lines);
+  const here = bookmarks[at].line;
+  [lines[here], lines[other.line]] = [lines[other.line], lines[here]];
+  return joined(lines);
+}
+
 module.exports = {
-  USER_DIRS, MAX_BOOKMARKS,
-  userDirs, parseMountinfo, drives, uriOf, pathOfUri, parseBookmarks, addBookmark, removeBookmark, renameBookmark,
+  userDirs, parseMountinfo, drives, uriOf, pathOfUri, parseBookmarks, addBookmark, removeBookmark, renameBookmark, moveBookmark,
 };

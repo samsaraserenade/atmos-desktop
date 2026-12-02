@@ -9,15 +9,14 @@
 //   brought forward from the taskbar; Finance chosen again from the taskbar
 //   or Alt+Tab got the keyboard but stayed drawn under the desktop window,
 //   and the sidebar beside it was black.
-//   - Finance maximised from its title bar fills the work area beside the
-//     sidebar, floating (Atmos's maximise, not Hyprland's), and the
-//     sidebar stays drawn beside it;
+//   - Finance maximised from its title bar fills the work area, floating
+//     (Atmos's maximise, not Hyprland's);
 //   - the desktop window brought forward (its panel on the taskbar), then
 //     Finance from the taskbar: Finance on top and taking the click;
 //   - the same with Alt+Tab;
 //   - Finance asking to be maximised itself (an app's request) is made
 //     Atmos's maximise the same way;
-//   - the sidebar hidden: the maximised window follows the work area;
+//   - the taskbar set to hide itself: the maximised window follows the work area;
 //   - rev/restack: a stuck state (a window Hyprland maximised, another let
 //     over it) put right: what's drawn on top is the window with the
 //     keyboard, and takes the clicks; the maximised one Atmos's way.
@@ -28,6 +27,7 @@ const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow, installCommunityPanel, showCommunityPanel } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-stacking'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -83,7 +83,7 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
     app = await electron.launch({
       executablePath: ELECTRON,
-      args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
       cwd: repo,
       env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
     });
@@ -96,13 +96,8 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     lastFocus = '0xa1';
     const desktop = fn => page.evaluate(fn);
 
-    current = 'the sidebar shown';
-    await desktop(async () => (await import('atmos-core/core/sidebar-shell.js')).openSidebar());
-    const sidebarWidth = await desktop(async () => Math.round((await import('atmos-core/core/sidebar-document.js')).sidebarDocument().getElementById('settings-drawer').offsetWidth));
-    await sleep(800);
-
     current = 'Finance\'s window';
-    const financeId = await desktop(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Finance')?.id ?? null);
+    const financeId = await desktop(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Sable')?.id ?? null);
     await page.evaluate(id => import('atmos-core/core/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
     let finance = null;
     for (let i = 0; i < 100 && !finance; i++) {
@@ -110,9 +105,9 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
       if (!finance || !(await finance.evaluate(() => window.__atmosPanelReady === true).catch(() => false))) { finance = null; await sleep(100); }
     }
     // Hyprland maps it, gives it the keyboard; Atmos hears of it.
-    await ask(`map 0xb1 ${pid} 100 80 1100 700 1 1 atmos Finance`);
+    await ask(`map 0xb1 ${pid} 100 80 1100 700 1 1 atmos Sable`);
     await ask('eval local w; for _, c in ipairs(hl.get_windows()) do if c.address == \'0xb1\' then w = c end end; hl.dispatch(hl.dsp.focus({ window = w }))');
-    send('openwindow>>b1,1,atmos,Finance');
+    send('openwindow>>b1,1,atmos,Sable');
     await afterwards();
     await sleep(1200);
     await ask('tick');
@@ -123,18 +118,17 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     await ask('tick');
     const clients = JSON.parse(await ask('clients'));
     const max = clients.find(item => item.address === '0xb1');
-    const sidebarDrawn = await ask('top 2950 600');
     // Its corners square, Hyprland's (set_prop) and its own page's.
     await ask('tick'); await ask('tick');
     const rounding = JSON.parse(await ask('window 0xb1')).rounding;
     send('movewindowv2>>b1,1,1');
     const squarePage = await finance.waitForFunction(() => document.documentElement.hasAttribute('data-square'), null, { timeout: 4000 }).then(() => true, () => false);
     const radius = await finance.evaluate(() => getComputedStyle(document.body).borderTopLeftRadius);
-    // The page draws no corners of its own (panel.css, 12 Oct): Hyprland's rounding is the window's one corner.
-    check('…its corners square while maximised: Hyprland\'s rounding 0 (the page draws none of its own)', rounding === '0' && squarePage && radius === '0px', { rounding, squarePage, radius });
-    check('Finance maximised fills the work area beside the sidebar, floating, Atmos\'s maximise (not Hyprland\'s); the sidebar still drawn beside it',
-      max?.at?.[0] === 0 && max?.size?.[0] === 3072 - sidebarWidth && max?.size?.[1] === 1728 - 54 && max.fullscreen === 0 && max.floating === true && sidebarDrawn === '0xa1',
-      { max, sidebarWidth, sidebarDrawn });
+    // The page's corner follows Hyprland's (panel.css): what's inside clipped to its edge's curve while round (24 Oct).
+    check('…its corners square while maximised: Hyprland\'s rounding 0, and its page\'s', rounding === '0' && squarePage && radius === '0px', { rounding, squarePage, radius });
+    check('Finance maximised fills the work area, floating, Atmos\'s maximise (not Hyprland\'s)',
+      max?.at?.[0] === 0 && max?.size?.[0] === 3072 && max?.size?.[1] === 1728 - 54 && max.fullscreen === 0 && max.floating === true,
+      { max });
 
     current = 'the desktop forward, Finance back from the taskbar';
     const taskbar = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar'));
@@ -158,7 +152,7 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     const switcher = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=switcher'));
     for (let i = 0; i < 12; i++) {
       const lit = await waitFor(() => switcher.evaluate(() => document.querySelector('.switcher-entry.active .switcher-entry-label')?.textContent ?? null), Boolean);
-      if (lit === 'Finance') break;
+      if (lit === 'Sable') break;
       fs.writeFileSync(path.join(runtime, 'atmos', 'control'), 'switcher-next\n');
       await sleep(250);
     }
@@ -178,19 +172,32 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     send('movewindowv2>>b1,1,1');
     const roundAgain = await finance.waitForFunction(() => !document.documentElement.hasAttribute('data-square'), null, { timeout: 4000 }).then(() => true, () => false);
     const roundingBack = JSON.parse(await ask('window 0xb1')).rounding;
-    check('…and round again once put back: the rule\'s rounding (the page still draws none of its own, so the two never disagree)', roundAgain && roundingBack === 'rule' && await finance.evaluate(() => getComputedStyle(document.body).borderTopLeftRadius) === '0px', { roundAgain, roundingBack });
+    const radiusBack = await finance.evaluate(() => getComputedStyle(document.body).borderTopLeftRadius);
+    check('…and round again once put back: the theme\'s corners (10) said by value (Hyprland\'s "unset" left 0), and its page\'s (10 px, the line inside its bare glass 9)', roundAgain && roundingBack === '10' && radiusBack === '10px', { roundAgain, roundingBack, radiusBack });
+
+    current = 'the corners at 16';
+    // Settings → Appearance → Style → Corners on Atmos Dark: a copy of it, yours, with them; every window told (27 Oct).
+    await desktop(async () => (await import('atmos-core/core/appearance.js')).setWindowCorners(16));
+    const roundingSixteen = await waitFor(async () => { await ask('tick'); return JSON.parse(await ask('window 0xb1')).rounding; }, value => value === '16', 40, 150);
+    const radiusSixteen = await waitFor(() => finance.evaluate(() => getComputedStyle(document.body).borderTopLeftRadius), value => value === '16px', 40, 150);
+    const themeSixteen = await desktop(async () => (await import('atmos-core/core/appearance.js')).getThemeColours().label);
+    await desktop(async () => (await import('atmos-core/core/appearance.js')).setAppTheme('atmos-dark'));
+    const roundingTen = await waitFor(async () => { await ask('tick'); return JSON.parse(await ask('window 0xb1')).rounding; }, value => value === '10', 40, 150);
+    check('the corners set to 16 (Settings → Appearance → Style): Atmos Dark (mine) made with them, Hyprland told (Finance\'s window 16) and its page drawn at 16 px; Atmos Dark again, 10',
+      roundingSixteen === '16' && radiusSixteen === '16px' && themeSixteen === 'Atmos Dark (mine)' && roundingTen === '10', { roundingSixteen, radiusSixteen, themeSixteen, roundingTen });
     await ask('request-max 0xb1');
     await ask('tick');
     await afterwards();
     const asked = JSON.parse(await ask('clients')).find(item => item.address === '0xb1');
-    const sidebarAfterAsk = await ask('top 2950 600');
-    check('…put back from where it was; then the app itself asking to be maximised: Atmos\'s maximise too, the sidebar still drawn',
-      back?.size?.[0] < 3072 - sidebarWidth && asked?.fullscreen === 0 && asked?.size?.[0] === 3072 - sidebarWidth && sidebarAfterAsk === '0xa1', { back, asked, sidebarAfterAsk });
+    check('…put back from where it was; then the app itself asking to be maximised: Atmos\'s maximise too',
+      back?.size?.[0] < 3072 && asked?.fullscreen === 0 && asked?.size?.[0] === 3072, { back, asked });
 
-    current = 'the sidebar hidden';
-    await desktop(async () => (await import('atmos-core/core/sidebar-shell.js')).closeSidebar());
-    const followed = await waitFor(async () => JSON.parse(await ask('clients')).find(item => item.address === '0xb1'), item => item?.size?.[0] === 3072, 40, 150);
-    check('the sidebar hidden: the maximised window follows the work area (all of the width)', followed?.size?.[0] === 3072 && followed?.at?.[0] === 0, followed);
+    current = 'the taskbar hiding itself';
+    await desktop(() => window.atmosCore.display.setAutohide(true));
+    const followed = await waitFor(async () => JSON.parse(await ask('clients')).find(item => item.address === '0xb1'), item => item?.size?.[1] === 1728, 40, 150);
+    await desktop(() => window.atmosCore.display.setAutohide(false));
+    const followedBack = await waitFor(async () => JSON.parse(await ask('clients')).find(item => item.address === '0xb1'), item => item?.size?.[1] === 1728 - 54, 40, 150);
+    check('the taskbar set to hide itself: the maximised window follows the work area (all of the height), and back', followed?.size?.[1] === 1728 && followed?.at?.[1] === 0 && followedBack?.size?.[1] === 1728 - 54, { followed, followedBack });
 
     current = 'rev/restack';
     // Stuck, as Hyprland itself would leave it: Finance put back, then

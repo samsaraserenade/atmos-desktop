@@ -2,16 +2,17 @@
  * The Atmos session's control channel, on Linux: a named pipe,
  * $XDG_RUNTIME_DIR/atmos/control (yours only: the folder is 0700, the pipe
  * 0600), that linux/atmos-control writes one word to. Hyprland's media keys
- * (play-pause, next, previous: Now Playing's rev/play, rev/next,
- * rev/previous), the snipping tool's (snip, snip-window, snip-screen:
+ * (play-pause, next, previous: preload.js onMediaKey), the snipping tool's (snip, snip-window, snip-screen:
  * snip.cjs), Super tapped alone (launcher: the command bar) and
  * dev-install.sh's reload come this way; and a folder another app opens
  * with Atmos Files (its desktop entry runs `atmos-control open-folder
  * <URI>`: one line "open-folder file:///…" or "open-folder /…", checked
  * in main.js before Files goes there); and the title bars Atmos puts on
- * apps' windows (linux/atmos-bars: a Hyprland plugin, which writes here
- * itself) say the pointer resting on a window's maximise button and leaving
+ * apps' windows (Atmos's compositor, compositor/hyprland/src/atmos, which
+ * writes here itself) say the pointer resting on a window's maximise button and leaving
  * it ("snap-layouts 0x… x y", "snap-layouts-leave 0x…"): its snap layouts.
+ * Super and a right-click on a window (hyprland.lua atmosInspect) says
+ * "inspect-0x…-x-y": the inspector for what's there (look-inspector.js).
  * Anything else written there is ignored.
  *
  * Opened read-write so it never waits for a writer and never ends when one
@@ -57,10 +58,13 @@ const MAX_LINE = 8192;
 const openFolderLine = line => line.startsWith(OPEN_FOLDER) && line.length <= OPEN_FOLDER.length + MAX_LINE
   && /^(file:\/\/|\/)/.test(line.slice(OPEN_FOLDER.length)) && !/[\u0000-\u001f\u007f]/.test(line);
 
-// An app's window's maximise button (linux/atmos-bars): the pointer resting on it, the snap layouts' place
+// An app's window's maximise button (the compositor's title bar): the pointer resting on it, the snap layouts' place
 // below it in layout points; and the pointer gone from it. A window's address, two integers; nothing else.
 const SNAP_LAYOUTS = /^snap-layouts (0x[0-9a-f]{1,16}) (-?\d{1,6}) (-?\d{1,6})$/;
 const SNAP_LAYOUTS_LEAVE = /^snap-layouts-leave (0x[0-9a-f]{1,16})$/;
+// Super and a right-click (hyprland.lua atmosInspect): the window there and where, in layout points. One word: the
+// compositor (hl.atmos.tell) and atmos-control pass words alone.
+const INSPECT = /^inspect-(0x[0-9a-f]{1,16})-(\d{1,6})-(\d{1,6})$/;
 
 /**
  * What's been written, line by line: { commands, rest }, `rest` being a line
@@ -73,7 +77,7 @@ function readCommands(text, rest = '') {
   const commands = [];
   for (const raw of lines) {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    if (openFolderLine(line) || SNAP_LAYOUTS.test(line) || SNAP_LAYOUTS_LEAVE.test(line)) commands.push(line);
+    if (openFolderLine(line) || SNAP_LAYOUTS.test(line) || SNAP_LAYOUTS_LEAVE.test(line) || INSPECT.test(line)) commands.push(line);
     else if (CONTROL_COMMANDS.includes(line.trim())) commands.push(line.trim());
   }
   return { commands, rest: unfinished };
@@ -85,6 +89,11 @@ function snapLayoutsOf(command) {
   if (shown) return { address: shown[1], at: { x: Number(shown[2]), y: Number(shown[3]) } };
   const left = SNAP_LAYOUTS_LEAVE.exec(command);
   return left ? { address: left[1], leave: true } : null;
+}
+/** An inspect command: { address, at: { x, y } }, or null for any other command. */
+function inspectOf(command) {
+  const found = typeof command === 'string' ? INSPECT.exec(command) : null;
+  return found ? { address: found[1], at: { x: Number(found[2]), y: Number(found[3]) } } : null;
 }
 /** An open-folder command's URI or path, or null for any other command. */
 const openFolderOf = command => (typeof command === 'string' && openFolderLine(command) ? command.slice(OPEN_FOLDER.length) : null);
@@ -139,4 +148,4 @@ function fileReplaced(before, now) {
   return !!before && !!now && (now.ino !== before.ino || now.mtimeMs !== before.mtimeMs || now.size !== before.size);
 }
 
-module.exports = { openFolderOf, snapLayoutsOf, CONTROL_COMMANDS, controlPath, readCommands, listenForControl, stampFile, fileReplaced };
+module.exports = { openFolderOf, snapLayoutsOf, inspectOf, CONTROL_COMMANDS, controlPath, readCommands, listenForControl, stampFile, fileReplaced };

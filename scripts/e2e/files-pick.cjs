@@ -18,13 +18,14 @@
 //   - Cancel, and Esc: cancelled; hanging up: the window goes;
 //   - what isn't a request: refused, no window.
 // And "Show in folder" from elsewhere in Atmos (shell.showItemInFolder, as
-// Atmos Browser's downloads and Music use it): Files there, the file chosen.
+// Atmos Browser's downloads use it): Files there, the file chosen.
 // Usage: node scripts/e2e/files-pick.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow, requireScreen } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'files-pick'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -74,7 +75,7 @@ function ask(socketPath, request) {
   const xdg = { XDG_DATA_HOME: path.join(home, '.local', 'share'), XDG_CACHE_HOME: path.join(home, '.cache'), XDG_CONFIG_HOME: path.join(home, '.config'), XDG_STATE_HOME: path.join(home, '.local', 'state') };
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+    args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     cwd: repo,
     env: { ...env, ...xdg, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
   });
@@ -179,6 +180,17 @@ function ask(socketPath, request) {
     await picker.click('.files-pick-accept');
     answer = await request.answer;
     check('save-files: the folder\'s paths for the names', answer?.response === 0 && JSON.stringify(answer.uris) === JSON.stringify([`file://${docs}/Inner/one.txt`, `file://${docs}/Inner/two.txt`]), answer);
+    await pickerGone();
+
+    current = 'where it was last';
+    // Asked with nothing better than your home (Atmos's own wallpaper picker, a page's file input): where you
+    // last chose from (Inner, just now), not home.
+    request = ask(socketPath, { kind: 'open', currentFolder: home });
+    picker = await pickerPage();
+    const lastShown = await waitFor(() => names(picker), list => list.includes('deep.png'), 30, 100);
+    check('asked to start in your home: in the folder you last chose from instead', lastShown.includes('deep.png') && !lastShown.includes('Documents'), lastShown);
+    await picker.click('.files-pick-cancel').catch(() => {});
+    await request.answer;
     await pickerGone();
 
     current = 'cancel';

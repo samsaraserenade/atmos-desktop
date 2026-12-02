@@ -1,5 +1,5 @@
-// Links from a community extension (the A5 fix), with a probe extension
-// approved like any community one:
+// Links from a sandboxed extension (the A5 fix), with a probe extension
+// approved like any sandboxed one:
 //
 //  1. window.open from the frame with no click: Atmos asks ("Link Probe
 //     wants to open example.com"); Don't open opens nothing.
@@ -32,7 +32,7 @@ const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'extension-links'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
-const { home, env, installRoot } = isolatedEnv('atmos-links-');
+const { home, env, installRoot } = isolatedEnv('atmos-links-', { keepDisplay: true });
 
 const probe = path.join(installRoot, 'plugins', 'link-probe');
 fs.mkdirSync(probe, { recursive: true });
@@ -61,7 +61,7 @@ const r = { home };
   r.approve = await s.page.evaluate(async () => {
     const p = (await window.atmosCore.listPlugins()).find(e => e.id === 'link-probe');
     await window.atmosCore.approveExtension('plugin', 'link-probe', p.fingerprint);
-    return `${p.tier}/${p.status}`;
+    return `${p.access}/${p.status}`;
   });
   await s.app.close();
 
@@ -112,7 +112,7 @@ const r = { home };
 
   // 3. No click, Open.
   await focusWindow();
-  await xclick(origin.x + 1130, origin.y + 300); // a click outside the frame (the sidebar): focus leaves it
+  await xclick(origin.x + 1130, origin.y + 300); // a click outside the frame: focus leaves it
   await s.page.waitForTimeout(5500);
   await answer({ response: 0, checkboxChecked: false });
   await frame.evaluate(() => { window.open('https://example.com/asked'); });
@@ -134,7 +134,7 @@ const r = { home };
   await s.app.close();
 
   const last = r['5-form'];
-  r.ok = r.sandbox === 'allow-scripts allow-same-origin allow-forms'
+  r.ok = r.sandbox === 'allow-scripts allow-same-origin allow-forms allow-pointer-lock'
     && r['1-noClick'].asked.length === 1 && /^Link Probe wants to open example\.com$/.test(r['1-noClick'].asked[0]) && r['1-noClick'].opened.length === 0
     && r['1-question'].defaultId === 1
     && r['2-click'].opened.includes('https://example.com/clicked') && r['2-click'].asked.length === 1

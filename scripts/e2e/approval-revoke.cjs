@@ -1,13 +1,12 @@
-// Removing a community extension's approval stops it at once:
+// Removing a sandboxed extension's approval stops it at once:
 //
-//  1. Approved, it loads without a restart: its panel, its sidebar widget
-//     and its background frame are running (a counter the background frame
-//     keeps ticking proves it), and the background frame plays a looping
-//     tone on its audio channel.
-//  2. Remove approval in Settings: every frame of it goes, its widget
-//     leaves the sidebar, its panel says it stopped, its files are no
-//     longer served, the counter stops, its audio stops (R37), and its card
-//     says so with no "Restart to apply".
+//  1. Approved, it loads without a restart: its panel and its background
+//     frame are running (a counter the background frame keeps ticking proves
+//     it), and the background frame plays a looping tone on an <audio> of its
+//     own.
+//  2. Remove approval in Settings: every frame of it goes, its panel says it
+//     stopped, its files are no longer served, the counter stops, its audio
+//     stops (R37), and its card says so with no "Restart to apply".
 //  3. Approve again: "Approved again. It starts when Atmos restarts."
 //  4. After a restart it runs again.
 // Usage: node scripts/e2e/approval-revoke.cjs [outDir]   (see scripts/e2e/README.md)
@@ -25,11 +24,9 @@ const probe = path.join(installRoot, 'plugins', 'stop-probe');
 fs.mkdirSync(probe, { recursive: true });
 fs.writeFileSync(path.join(probe, 'extension.json'), JSON.stringify({
   apiVersion: 4, version: '1.0.0', publisher: 'someone', displayName: 'Stop Probe',
-  permissions: { invokes: ['service:audio'] },
-  contributes: { panel: { label: 'Stop Probe' }, sidebar: [{ label: 'Stop Probe widget' }], boot: {} },
+  contributes: { panel: { label: 'Stop Probe' }, boot: {} },
 }));
 fs.writeFileSync(path.join(probe, 'panel.js'), "document.body.innerHTML = '<p style=\"padding:40px;font-size:24px\">Stop Probe panel</p>';\n");
-fs.writeFileSync(path.join(probe, 'sidebar.js'), "document.body.innerHTML = '<p style=\"padding:8px\">Stop Probe widget</p>';\n");
 fs.writeFileSync(path.join(probe, 'boot.js'), `import atmos from 'atmos-sdk';
 let n = 0;
 setInterval(() => { n += 1; atmos.state.set({ ticks: n }); }, 300);
@@ -42,7 +39,10 @@ text(0, 'RIFF'); view.setUint32(4, 36 + samples * 2, true); text(8, 'WAVE'); tex
 view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true);
 view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, samples * 2, true);
 for (let i = 0; i < samples; i++) view.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 12000), true);
-atmos.audio.load(new Blob([bytes], { type: 'audio/wav' }), { id: 'tone', loop: true, play: true }).catch(error => console.warn('stop-probe audio:', error.message));
+const sound = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+sound.loop = true;
+document.body.append(sound);
+sound.play().catch(error => console.warn('stop-probe audio:', error.message));
 `);
 
 async function launch() {
@@ -64,10 +64,8 @@ const ticks = page => page.evaluate(async () => {
   const entry = all?.['plugin:stop-probe'] ?? all?.['plugin-stop-probe'] ?? Object.entries(all || {}).find(([k]) => k.includes('stop-probe'))?.[1];
   return entry?.data?.ticks ?? entry?.ticks ?? null;
 }).catch(() => null);
-const widget = page => page.evaluate(() => [...document.querySelectorAll('.fin-section-name')].some(el => /Stop Probe widget/.test(el.textContent)));
-// Whether its audio channel (in the Atmos page's Audio service) is playing.
-const playing = page => page.evaluate(async () => (await import('atmos-core/core/renderer-capabilities.js')).getCapability('media.audio')
-  ?.listChannels().find(item => item.owner === 'plugin:stop-probe')?.playing ?? null);
+// Whether anything in Atmos is making a sound, as Chromium hears it: only this probe plays here.
+const playing = app => app.evaluate(({ webContents }) => webContents.getAllWebContents().some(contents => contents.isCurrentlyAudible()));
 
 const r = { home };
 (async () => {
@@ -81,9 +79,8 @@ const r = { home };
   });
   await s.page.waitForTimeout(1500);
   await s.page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('stop-probe'));
-  await s.page.evaluate(() => document.getElementById('settings-drawer')?.classList.add('open'));
   await s.page.waitForTimeout(1500);
-  r['1-running'] = { status: await status(s.page), frames: await frames(s.page), widget: await widget(s.page), ticks: await ticks(s.page), playing: await playing(s.page) };
+  r['1-running'] = { status: await status(s.page), frames: await frames(s.page), ticks: await ticks(s.page), playing: await playing(s.app) };
   await s.page.screenshot({ path: path.join(out, '10-running.png') });
 
   // 2. Remove approval from its card in Settings.
@@ -101,10 +98,10 @@ const r = { home };
   const t2 = await ticks(s.page);
   r['2-ticks'] = [t1, t2];
   r['2-stopped'] = {
-    status: await status(s.page), frames: await frames(s.page), widget: await widget(s.page),
+    status: await status(s.page), frames: await frames(s.page),
     note: await s.page.evaluate(() => document.querySelector('.atmos-extension-stopped')?.textContent || null),
     ticksStill: t1 !== null && t1 === t2,
-    playing: await playing(s.page),
+    playing: await playing(s.app),
     served: await s.page.evaluate(async () => {
       const p = (await window.atmosCore.listPlugins()).find(e => e.id === 'stop-probe');
       try { return (await fetch(`${p.frame.origin}/panel.js`)).status; } catch (error) { return 'refused'; }
@@ -129,9 +126,9 @@ const r = { home };
   r['4-after'] = { status: await status(s.page), frames: await frames(s.page) };
   await s.app.close();
 
-  r.ok = r['1-approve'].includes('stop-probe') && r['1-running'].status === 'approved/active' && r['1-running'].frames >= 2 && r['1-running'].widget
+  r.ok = r['1-approve'].includes('stop-probe') && r['1-running'].status === 'approved/active' && r['1-running'].frames >= 2
     && /It has stopped/.test(r['2-card'] || '') && !r['2-restartButton']
-    && r['2-stopped'].frames === 0 && !r['2-stopped'].widget && /Stop Probe stopped/.test(r['2-stopped'].note || '')
+    && r['2-stopped'].frames === 0 && /Stop Probe stopped/.test(r['2-stopped'].note || '')
     && r['1-running'].ticks > 0 && r['2-stopped'].ticksStill && r['1-running'].playing === true && r['2-stopped'].playing !== true && r['3-approveVisible'] && /Approved again/.test(r['3-card'] || '') && r['2-stopped'].served !== 200 && /off\/stopped/.test(r['2-stopped'].status)
     && r['4-after'].status === 'approved/active' && r['4-after'].frames >= 1;
 })().catch(error => { r.error = error.stack || String(error); }).finally(() => {

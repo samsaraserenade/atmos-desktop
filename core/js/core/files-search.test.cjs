@@ -13,6 +13,11 @@ const { spawn } = require('node:child_process');
 const { matcher, search } = require('./files-search-worker.cjs');
 const { createFilesHost } = require('./files-host.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const owner = { key: 21 };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const until = async (check, ms = 10000) => {
@@ -51,7 +56,7 @@ test('by name: a case-blind part of it, ranked (the whole name, its start, elsew
 });
 
 test('the walk: every folder under it, breadth first; a link never walked into (a loop is harmless); hidden only when asked; excluded never', () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-search-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-search-')));
   plant(root, {
     'report.pdf': '', 'Docs/Report 2026.odt': '', 'Docs/old/annual-report.txt': '', 'Docs/notes.txt': '',
     '.hidden/report-secret.txt': '', '.report-dotfile': '', 'Atmos/config/report-settings.json': '', 'Deep/a/b/c/d/e/report-deep.txt': '',
@@ -77,7 +82,7 @@ test('the walk: every folder under it, breadth first; a link never walked into (
 });
 
 test('kind and time: images, videos, audio, documents, folders; modified since; a folder that can\'t be read counted, not fatal', { skip: process.getuid?.() === 0 && 'root reads everything' }, () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-search-kinds-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-search-kinds-')));
   plant(root, { 'trip.jpg': '', 'trip.mp4': '', 'trip.flac': '', 'trip.pdf': '', 'trip/': null, 'trip.zip': '', 'locked/trip-inside.jpg': '' });
   const kinds = ask => walk(root, { query: 'trip', ...ask }).names;
   assert.deepEqual(kinds({ type: 'images' }), ['locked/trip-inside.jpg', 'trip.jpg']);
@@ -98,7 +103,7 @@ test('kind and time: images, videos, audio, documents, folders; modified since; 
 
 /** A Files host over a home of its own (never the real one). */
 function host() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-search-host-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-search-host-')));
   const home = path.join(root, 'home');
   fs.mkdirSync(path.join(home, '.config', 'atmos'), { recursive: true });
   fs.mkdirSync(path.join(home, '.cache', 'atmos'), { recursive: true });
@@ -139,7 +144,7 @@ test('through the host, in a process of its own: 6,000 files, the right ones fou
 });
 
 test('the test gate: the walk waits at it before each folder, never past its time; unset, nothing is looked at', () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-search-gate-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-search-gate-')));
   plant(root, { 'report.txt': '', 'Docs/report-2.txt': '' });
   const gate = path.join(root, 'gate');
   fs.writeFileSync(gate, '');
@@ -159,7 +164,7 @@ test('cancelled at once: by the window, by a new search in the tab, by the windo
   const { home, files } = host();
   plant(home, { 'Small/d1/x.txt': '', 'Small/d2/x.txt': '' });
   // Every search here held at the gate (files-search-worker.cjs) until it's cancelled: still running, however fast the walk.
-  const gate = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-search-gate-')), 'gate');
+  const gate = path.join(tempDir(path.join(os.tmpdir(), 'atmos-search-gate-')), 'gate');
   fs.writeFileSync(gate, '');
   process.env.ATMOS_TEST_SEARCH_GATE = gate;
   t.after(() => { delete process.env.ATMOS_TEST_SEARCH_GATE; });

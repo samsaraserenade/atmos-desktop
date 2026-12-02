@@ -18,7 +18,7 @@ const contractFile = path.join(repo, 'scripts', 'sdk-contract', 'contract.js');
 const expected = JSON.parse(fs.readFileSync(path.join(repo, 'scripts', 'sdk-contract', 'expected.json'), 'utf8'));
 
 const PERMISSIONS = {
-  all: { invokes: ['service:audio', 'service:wallpaper', 'service:location', 'service:now-playing'], browser: ['notifications', 'midi'] },
+  all: { invokes: ['service:wallpaper', 'service:location'], browser: ['notifications', 'midi'] },
   none: {},
 };
 
@@ -99,4 +99,8 @@ function differences(want, got, at = '') {
   r.errors = errors;
   await app.close();
   console.log(JSON.stringify(r, null, 2));
+  // A difference fails the run (18 Nov: Atmos's atmos.extension had had a standIn since 21 Oct, which
+  // expected.json and the fake lacked, and the run still passed).
+  const differing = ['all', 'none'].some(declared => Object.values(r[declared]).some(list => list.length));
+  if (differing || errors.length) process.exitCode = 1;
 })().catch(error => { console.error(error); process.exit(1); });

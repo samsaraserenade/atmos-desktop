@@ -90,22 +90,28 @@ app.whenReady().then(async () => {
     await command(id, 'navigate', url);
     return id;
   }
-  const privateSession = session.fromPartition('atmos-browser-private');
+  // Each private browsing has a session of its own (web-policy.cjs privatePartition).
+  const sessionOf = id => webContents.fromId(id)?.session;
 
   // R27. Clearing the last private session takes a while (made slow here,
-  // as a big profile is); a private page opened meanwhile keeps its cookie.
-  const clear = privateSession.clearStorageData.bind(privateSession);
-  privateSession.clearStorageData = async (...args) => { await wait(1500); return clear(...args); };
+  // as a big profile is); a private page opened meanwhile is in the next
+  // private browsing's session, with its cookie and nothing of the last.
   const first = await tab(`${origin}/page?tag=first`, { private: true });
   await until(() => webContents.fromId(first)?.getURL().includes('tag=first'));
+  const firstSession = sessionOf(first);
+  const clear = firstSession.clearStorageData.bind(firstSession);
+  firstSession.clearStorageData = async (...args) => { await wait(1500); return clear(...args); };
   await command(first, 'close');
   const second = await tab(`${origin}/page?tag=second`, { private: true });
   const ended = await until(() => events.some(event => event.type === 'private-ended'), 10000);
   await until(() => webContents.fromId(second)?.getURL().includes('tag=second'));
-  const cookies = await privateSession.cookies.get({});
-  check('a private page opened while the last one\'s session is cleared keeps its cookie (R27)', ended && cookies.some(cookie => cookie.value === 'second'),
+  const secondSession = sessionOf(second);
+  const cookies = await secondSession.cookies.get({});
+  check('a private page opened while the last one\'s session is cleared keeps its cookie, in a session of its own (R27)',
+    ended && secondSession !== firstSession && session.fromPartition('persist:atmos-browser') !== secondSession && cookies.some(cookie => cookie.value === 'second'),
     { ended, cookies: cookies.map(cookie => cookie.value) });
-  check('…and the one before is gone', !cookies.some(cookie => cookie.value === 'first'));
+  check('…and the one before is gone', !cookies.some(cookie => cookie.value === 'first')
+    && await until(async () => (await firstSession.cookies.get({})).length === 0, 5000));
 
   // R29. A private download still running when private browsing ends.
   await command(second, 'navigate', `${origin}/file?name=secret.bin`);
@@ -134,7 +140,7 @@ app.whenReady().then(async () => {
   await leaves;
   const endedOnClose = await until(() => events.some(event => event.type === 'private-ended'), 10000);
   await until(() => webContents.fromId(next)?.getURL().includes('tag=next'));
-  const jar = (await privateSession.cookies.get({})).map(cookie => cookie.value);
+  const jar = (await sessionOf(next).cookies.get({})).map(cookie => cookie.value);
   check('a private page opened while the last one is still closing doesn\'t get what it kept (R27)', endedOnClose && jar.includes('next') && !jar.includes('leaving'),
     { endedOnClose, jar });
   await command(next, 'close');
@@ -142,15 +148,16 @@ app.whenReady().then(async () => {
 
   // R27. A clearing that never ends holds new private pages only a while.
   testOptions.privateEndMs = 1000;
-  const clearCache = privateSession.clearCache.bind(privateSession);
-  privateSession.clearCache = () => new Promise(() => {});
   const stuck = await tab(`${origin}/page?tag=stuck`, { private: true });
   await until(() => webContents.fromId(stuck)?.getURL().includes('tag=stuck'));
+  const stuckSession = sessionOf(stuck);
+  const clearCache = stuckSession.clearCache.bind(stuckSession);
+  stuckSession.clearCache = () => new Promise(() => {});
   await command(stuck, 'close');
   const asked = Date.now();
   const unstuck = await Promise.race([tab(`${origin}/page?tag=unstuck`, { private: true }), wait(8000).then(() => null)]);
   check('a clearing that never ends holds a new private page only a while (R27)', unstuck !== null, { seconds: (Date.now() - asked) / 1000 });
-  privateSession.clearCache = clearCache;
+  stuckSession.clearCache = clearCache;
   if (unstuck !== null) await command(unstuck, 'close');
 
   // R29. One cut off part-way after private browsing ended (resumable, so

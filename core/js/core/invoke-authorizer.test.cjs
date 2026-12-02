@@ -7,11 +7,11 @@ const { createInvokeAuthorizer } = require('./invoke-authorizer.cjs');
 // community extension, with what each declares and shares.
 function setup(overrides = {}) {
   const entries = {
-    'plugin:finance': { kind: 'plugin', id: 'finance', tier: 'first-party' },
-    'service:media-metadata': { kind: 'service', id: 'media-metadata', tier: 'first-party' },
-    'service:no-exports': { kind: 'service', id: 'no-exports', tier: 'first-party' },
-    'plugin:weather': { kind: 'plugin', id: 'weather', tier: 'third-party' },
-    'plugin:stopped': { kind: 'plugin', id: 'stopped', tier: 'third-party' },
+    'plugin:finance': { kind: 'plugin', id: 'finance', access: 'full' },
+    'service:media-metadata': { kind: 'service', id: 'media-metadata', access: 'full' },
+    'service:no-exports': { kind: 'service', id: 'no-exports', access: 'full' },
+    'plugin:weather': { kind: 'plugin', id: 'weather', access: 'sandboxed' },
+    'plugin:stopped': { kind: 'plugin', id: 'stopped', access: 'sandboxed' },
   };
   const trust = {
     'plugin:finance': { permissions: { invokes: ['service:media-metadata', 'service:no-exports'] } },
@@ -82,7 +82,7 @@ test('a handler shared with everyone reaches community extensions; one shared wi
   assert.equal(authorize(pageEvent, 'plugin:finance', media('read-tags')), null);
   assert.equal(authorize(pageEvent, 'plugin:finance', media('write-tags')), null);
   assert.equal(authorize(pageEvent, 'plugin:weather', media('read-tags')), null);
-  assert.match(authorize(pageEvent, 'plugin:weather', media('write-tags')), /doesn't share its 'write-tags' handler with community extensions/);
+  assert.match(authorize(pageEvent, 'plugin:weather', media('write-tags')), /doesn't share its 'write-tags' handler with sandboxed extensions/);
   assert.match(authorize(pageEvent, 'plugin:finance', media('delete-everything')), /doesn't share its 'delete-everything' handler with other extensions/);
 });
 
@@ -90,7 +90,7 @@ test('with no "exports" block: everything to official extensions, nothing to com
   const { authorize, pageEvent } = setup();
   const target = { kind: 'service', id: 'no-exports', name: 'anything' };
   assert.equal(authorize(pageEvent, 'plugin:finance', target), null);
-  assert.match(authorize(pageEvent, 'plugin:weather', target), /community/);
+  assert.match(authorize(pageEvent, 'plugin:weather', target), /sandboxed/);
 });
 
 test('a malformed "exports" block shares nothing, and a missing trust record grants nothing', () => {
@@ -126,13 +126,13 @@ test('authorizeCall: a method another extension exposed, through the relay, as i
   // Its own, always (an app's window calling its boot frame).
   assert.equal(authorizeCall('plugin:finance', 'plugin:finance', 'snapshot'), null);
   assert.equal(authorizeCall('plugin:stopped', 'plugin:stopped', 'x'), null, 'as for its own handlers');
-  // Another's: declared, and shared with the caller's tier.
+  // Another's: declared, and shared with the caller's access.
   assert.equal(authorizeCall('plugin:finance', 'service:media-metadata', 'tags'), null);
   assert.equal(authorizeCall('plugin:weather', 'service:media-metadata', 'cover'), null);
-  assert.match(authorizeCall('plugin:weather', 'service:media-metadata', 'tags'), /doesn't share its 'tags' method with community extensions/);
+  assert.match(authorizeCall('plugin:weather', 'service:media-metadata', 'tags'), /doesn't share its 'tags' method with sandboxed extensions/);
   assert.match(authorizeCall('plugin:finance', 'service:media-metadata', 'read-tags'), /doesn't share its 'read-tags' method with other/, 'a handler is not a method');
   assert.equal(authorizeCall('plugin:finance', 'service:no-exports', 'anything'), null, 'no "exports": everything, to official extensions');
-  assert.match(authorizeCall('plugin:weather', 'service:no-exports', 'anything'), /community/);
+  assert.match(authorizeCall('plugin:weather', 'service:no-exports', 'anything'), /sandboxed/);
   assert.match(authorizeCall('plugin:weather', 'plugin:finance', 'snapshot'), /plugin:weather is not permitted to call plugin:finance/);
   assert.match(authorizeCall('plugin:stopped', 'service:media-metadata', 'cover'), /not running/);
   assert.match(authorizeCall('plugin:nobody', 'service:media-metadata', 'cover'), /not running/);

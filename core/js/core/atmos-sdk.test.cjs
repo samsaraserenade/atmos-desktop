@@ -33,7 +33,7 @@ function fakeFrameGlobals() {
 }
 
 /** Load a fresh copy of the SDK, connect it, and give back Core's end of the port. */
-async function connectedSdk(t, { extension = { id: 'hello', kind: 'plugin', tier: 'third-party', version: '1.0.0' }, surface = { type: 'boot' }, keys = {} } = {}) {
+async function connectedSdk(t, { extension = { id: 'hello', kind: 'plugin', access: 'sandboxed', version: '1.0.0' }, surface = { type: 'boot' }, keys = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-sdk-'));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
   fs.copyFileSync(SDK, path.join(dir, 'atmos-sdk.js'));
@@ -88,12 +88,12 @@ test('the SDK surface: stable, experimental and first-party calls, nothing else'
   const { atmos } = await connectedSdk(t);
   assert.ok(Object.isFrozen(atmos));
   assert.deepEqual(Object.keys(atmos).sort(), [
-    'SDK_VERSION', 'appearance', 'audio', 'background', 'call', 'clipboard', 'commands', 'contextMenu', 'drawer', 'events', 'expose',
-    'extension', 'fetch', 'files', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'nowPlaying', 'panel',
+    'SDK_VERSION', 'appearance', 'background', 'bindings', 'call', 'clipboard', 'commands', 'contextMenu', 'events', 'expose',
+    'extension', 'fetch', 'files', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'panel',
     'ready', 'shortcuts', 'state', 'surface', 'wallpaper', 'web',
   ]);
   assert.equal(atmos.surface.onFileDrop, undefined, 'file drops went with SDK 1.0');
-  assert.deepEqual({ ...atmos.extension }, { id: 'hello', kind: 'plugin', tier: 'third-party', version: '1.0.0' });
+  assert.deepEqual({ ...atmos.extension }, { id: 'hello', kind: 'plugin', access: 'sandboxed', version: '1.0.0' });
 });
 
 // SDK 1.8: what Atmos's shortcuts are, to show (Atmos Browser's new tab). Read
@@ -213,6 +213,31 @@ test('location: get() and onChange() through Core', async t => {
   assert.deepEqual(seen, [null]);
 });
 
+// 18 Nov: two listeners of one event in a frame (Finance's views both follow
+// 'strategy'): one stopping left the other hearing nothing, as Atmos was told
+// to stop sending it. Only the last one's stop tells Atmos, as listen() does.
+test('events.on: Atmos stops sending an event only when the frame\'s last listener of it goes', async t => {
+  const { atmos, core, next } = await connectedSdk(t);
+  let unsubscribes = 0;
+  core.addEventListener('message', event => { if (event.data?.method === 'events.unsubscribe') unsubscribes += 1; });
+  const heard = { a: [], b: [] };
+  const stopA = atmos.events.on('strategy', payload => heard.a.push(payload));
+  const stopB = atmos.events.on('strategy', payload => heard.b.push(payload));
+  for (let i = 0; i < 2; i++) {
+    const subscribe = await next(message => message.method === 'events.subscribe');
+    core.postMessage({ reply: subscribe.id, result: undefined });
+  }
+  stopA();
+  core.postMessage({ topic: 'event:strategy', payload: 1 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(heard, { a: [], b: [1] });
+  assert.equal(unsubscribes, 0, 'b still listens: Atmos keeps sending');
+  stopB();
+  const unsubscribed = await next(message => message.method === 'events.unsubscribe');
+  assert.deepEqual(unsubscribed.args, ['strategy']);
+  assert.equal(unsubscribes, 1);
+});
+
 // V7 (SDK 1.11): right after a click or key in it, a frame writes the
 // clipboard itself, as Chromium allows only the frame with the keyboard and
 // its own click; otherwise Core decides (a choice in its menu) or refuses.
@@ -288,40 +313,6 @@ test('lifecycle: one signal, cleanups last-first, timers and listeners gone when
   let late = false;
   atmos.lifecycle.onCleanup(() => { late = true; });
   assert.equal(late, true, 'a cleanup added after the frame went runs at once');
-});
-
-test('nowPlaying (SDK 1.4): set, clear and the controls this extension hears; the service\'s sessions and controls', async t => {
-  const { atmos, core, next } = await connectedSdk(t);
-  assert.deepEqual(Object.keys(atmos.nowPlaying).sort(), ['clear', 'control', 'onControl', 'sessions', 'set']);
-  const art = new Blob([new Uint8Array(4)], { type: 'image/png' });
-  const set = atmos.nowPlaying.set({ title: 'One', playing: true, artwork: art }, 'tab-1');
-  const asked = await next(message => message.method === 'nowPlaying.set');
-  assert.equal(asked.args[0].title, 'One');
-  assert.ok(asked.args[0].artwork instanceof Blob, 'artwork goes as it is');
-  assert.equal(asked.args[1], 'tab-1');
-  core.postMessage({ reply: asked.id, result: undefined });
-  await set;
-  atmos.nowPlaying.set({ title: 'Two', playing: false });
-  assert.equal((await next(message => message.method === 'nowPlaying.set' && message.args[0].title === 'Two')).args[1], null, 'no key: Core\'s "main"');
-  atmos.nowPlaying.clear();
-  assert.deepEqual((await next(message => message.method === 'nowPlaying.clear')).args, [null]);
-
-  const heard = [];
-  const stop = atmos.nowPlaying.onControl(control => heard.push(control));
-  core.postMessage({ topic: 'nowPlaying.control', payload: { key: 'tab-1', action: 'toggle', value: null } });
-  await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual(heard, [{ key: 'tab-1', action: 'toggle', value: null }]);
-  stop();
-  assert.throws(() => atmos.nowPlaying.onControl(null), TypeError);
-
-  const lists = [];
-  atmos.nowPlaying.sessions(list => lists.push(list));
-  assert.ok(await next(message => message.method === 'nowPlaying.sessions'));
-  core.postMessage({ topic: 'nowPlaying.sessions', payload: [{ id: 'plugin:x|main' }] });
-  await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual(lists, [[{ id: 'plugin:x|main' }]]);
-  atmos.nowPlaying.control('plugin:x|main', 'seek', 30);
-  assert.deepEqual((await next(message => message.method === 'nowPlaying.control')).args, ['plugin:x|main', 'seek', 30]);
 });
 
 test('commands (SDK 1.3): a handled command runs and lists in this frame when Core asks, and answers once', async t => {
@@ -544,4 +535,37 @@ test('keys: Atmos\'s are taken before the extension sees them, even typing; a de
   // Ctrl+R goes on (main.js reloads the frame); the next message is it, not Space or Tab.
   press({ key: 'r', code: 'KeyR', ctrlKey: true });
   assert.equal((await next(message => message.method === 'ui.key')).args[0].key, 'r');
+});
+
+test('bindings (SDK 1.13): its inputs as Atmos tells them, their custom properties set and taken away; an output given a value', async t => {
+  const { atmos, core, next, env } = await connectedSdk(t, { keys: { inputs: { inputs: { accent: '#112233', speed: 2 }, vars: { '--atmos-input-accent': '#112233' } } } });
+  assert.deepEqual(await atmos.bindings.inputs(), { accent: '#112233', speed: 2 }, 'what it started with: not asked');
+  const props = new Map();
+  env.document.documentElement.style = { setProperty: (name, value) => props.set(name, value), removeProperty: name => props.delete(name), colorScheme: '' };
+  const seen = [];
+  const stop = atmos.bindings.onInputs((inputs, changed) => seen.push([inputs, changed]));
+  core.postMessage({ topic: 'inputs', payload: { inputs: { accent: '#445566', speed: 2 }, vars: { '--atmos-input-speed': '2x', '--not ours': 'x' } } });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(seen, [[{ accent: '#445566', speed: 2 }, ['accent']]]);
+  assert.equal(props.get('--atmos-input-speed'), '2x');
+  assert.equal(props.has('--not ours'), false, 'only its own kind of property');
+  core.postMessage({ topic: 'inputs', payload: { inputs: { accent: '#445566', speed: 3 }, vars: {} } });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(props.has('--atmos-input-speed'), false, 'one no longer made: taken away');
+  assert.deepEqual(seen[1][1], ['speed']);
+  stop();
+  assert.deepEqual(await atmos.bindings.inputs(), { accent: '#445566', speed: 3 });
+  const setting = atmos.bindings.set('level', 40);
+  const asked = await next(message => message.method === 'bindings.set');
+  assert.deepEqual(asked.args, ['level', 40]);
+  core.postMessage({ reply: asked.id, result: null });
+  assert.equal(await setting, null);
+});
+
+test('bindings (SDK 1.13): a frame told nothing at its start asks for its inputs', async t => {
+  const { atmos, core, next } = await connectedSdk(t);
+  const reading = atmos.bindings.inputs();
+  const asked = await next(message => message.method === 'bindings.inputs');
+  core.postMessage({ reply: asked.id, result: { inputs: { on: true }, vars: { '--atmos-input-on': '1' } } });
+  assert.deepEqual(await reading, { on: true });
 });

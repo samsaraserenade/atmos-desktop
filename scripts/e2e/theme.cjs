@@ -12,6 +12,7 @@ const fs = require('fs'), path = require('path');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'theme'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -27,7 +28,7 @@ const check = (name, ok, detail) => {
 const errors = [];
 let app = null, page = null;
 async function launch() {
-  app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env,
+  app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env,
     // Playwright emulates a light prefers-color-scheme by default; Atmos's own is what's checked.
     colorScheme: 'no-override' });
   page = await atmosWindow(app);
@@ -86,7 +87,7 @@ async function launch() {
 
     // No see-through window: nothing in Settings → Appearance or on the page's bridge for it.
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsMenu());
-    await page.evaluate(() => [...document.querySelectorAll('#settings-menu .sm-nav-item')].find(item => /Appearance/.test(item.textContent))?.click());
+    await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item[title="Appearance"]')?.click());
     let settings = null;
     for (let tries = 0; tries < 50 && !settings; tries++) {
       settings = await page.evaluate(() => {
@@ -95,7 +96,8 @@ async function launch() {
         const menu = document.querySelector('#settings-menu');
         return {
           image: status.textContent,
-          seeThrough: /See-through|Transparent Window/i.test(menu.textContent),
+          // The Wallpaper section's (Glass's hints say "see-through" of the interface, 18 Oct).
+          seeThrough: /See-through/i.test(status.closest('.sa-section')?.textContent || '') || /Transparent Window/i.test(menu.textContent),
           modeButtons: menu.querySelectorAll('[data-wallpaper-mode]').length,
           windowToggle: !!menu.querySelector('.wallpaper-window-effects'),
           sliders: [...menu.querySelectorAll('[data-wallpaper-key]')].map(slider => slider.dataset.wallpaperKey),
@@ -112,55 +114,66 @@ async function launch() {
     await wait(300);
     await page.screenshot({ path: path.join(out, '02-appearance-wallpaper.png') });
 
-    // Interface Tint and Panel Tint (Settings → Appearance → Glass): picked, the page list and the pages take them; each theme its own; back to the theme's.
-    const tinted = () => page.evaluate(() => {
-      const value = id => document.querySelector(id);
+    // The theme's colours every app reads (Settings → Appearance → Theme: Font colour, Positive, Negative; 29 Oct,
+    // when the Colours card went: no Background, no Neutral, the Background stays the mode's): a theme's look, so
+    // picked on Atmos Dark they make Atmos Dark (mine), chosen; Atmos's own themes stay as they are; AMOLED Black's
+    // text is Atmos's, its Positive yours. The Tint, wired to the menus at half: half of it there.
+    const themeColours = () => page.evaluate(async () => {
+      const row = id => document.querySelector(`#sm-pages #app-colour-${id}`);
+      const appearance = await import('atmos-core/core/appearance.js');
+      const root = document.documentElement.style;
       return {
-        rows: ['Interface Tint', 'Panel Tint'].filter(label => [...document.querySelectorAll('#settings-menu .sa-label')].some(row => row.firstChild?.textContent === label)),
-        interface: value('#app-interface-tint-value')?.textContent, panel: value('#app-panel-tint-value')?.textContent,
-        resets: [value('#app-interface-tint-reset')?.hidden, value('#app-panel-tint-reset')?.hidden],
-        disabled: value('#app-interface-tint')?.disabled,
-        sidebar: getComputedStyle(value('#settings-menu .sm-sidebar')).backgroundImage + ' / ' + getComputedStyle(value('#settings-menu .sm-sidebar')).backgroundColor,
-        pages: getComputedStyle(value('#settings-menu .sm-main')).backgroundColor,
-        surface: document.documentElement.style.getPropertyValue('--surface-rgb'), panelTint: document.documentElement.style.getPropertyValue('--panel-tint-rgb'),
+        rows: [...document.querySelectorAll('#sm-pages input[type="color"][id^="app-colour-"]')].map(input => input.id.replace('app-colour-', '')),
+        card: document.querySelectorAll('#sm-pages [data-section="colours"], #sm-pages [data-theme-source], #sm-pages [data-colour-add]').length,
+        picked: row('positive')?.value, hex: document.querySelector('#sm-pages #app-colour-positive-value')?.textContent,
+        textLocked: row('text')?.disabled, positiveLocked: row('positive')?.disabled,
+        surface: root.getPropertyValue('--surface-rgb'), panelTint: root.getPropertyValue('--panel-tint-rgb'), positive: root.getPropertyValue('--color-positive'),
+        theme: appearance.getAppTheme(), themeLabel: appearance.getThemeColours()?.label,
       };
     });
-    const pick = (kind, hex) => page.evaluate(([kind, hex]) => {
-      const input = document.querySelector(`#app-${kind}-tint`);
-      input.value = hex;
+    const ownPick = (source, hex) => page.evaluate(([name, value]) => {
+      const input = document.querySelector(`#sm-pages #app-colour-${name}`);
+      input.value = value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
-    }, [kind, hex]);
-    const untinted = await tinted();
-    check('Settings → Appearance → Glass: Interface Tint and Panel Tint, the theme\'s until picked', untinted.rows.length === 2
-      && untinted.interface === 'Theme' && untinted.panel === 'Theme' && untinted.resets.every(Boolean) && untinted.surface === '22,22,24', untinted);
-    await pick('interface', '#203a5c');
-    await pick('panel', '#3c1020');
+    }, [source, hex]);
+    const ownAtFirst = await themeColours();
+    check('Settings → Appearance → Theme: Font colour, Positive and Negative, Atmos Dark\'s; no Colours card', ownAtFirst.rows.join() === 'text,positive,negative' && ownAtFirst.card === 0
+      && ownAtFirst.picked === '#34d399' && ownAtFirst.hex === '#34D399' && ownAtFirst.surface === '22,22,24' && ownAtFirst.positive === '#34d399', ownAtFirst);
+    await ownPick('positive', '#00ff88');
     await wait(200);
-    const picked = await tinted();
-    check('picked: the page list (Interface Opacity) and the pages (Panel Opacity) take them', picked.interface === '#203A5C' && picked.panel === '#3C1020'
-      && picked.resets.every(hidden => !hidden) && picked.surface === '32,58,92' && picked.panelTint === '60,16,32'
-      && /rgba?\(32, 58, 92/.test(picked.sidebar) && /(rgba?\(60, 16, 32|color\(srgb 0\.235)/.test(picked.pages), picked);
-    const savedTints = await page.evaluate(async () => {
+    const ownPicked = await themeColours();
+    check('a Positive picked on Atmos Dark: Atmos Dark (mine) made and chosen with it, everything takes it; its Background Atmos Dark\'s still',
+      ownPicked.theme !== 'atmos-dark' && ownPicked.themeLabel === 'Atmos Dark (mine)' && ownPicked.surface === '22,22,24' && ownPicked.positive === '#00ff88'
+      && ownPicked.hex === '#00FF88' && ownPicked.panelTint === '0,0,0', ownPicked);
+    const ownSavedColours = await page.evaluate(async () => {
       (await import('atmos-core/persist.js')).save();
-      return JSON.parse(window.atmosCore.shellState.load().raw).coreState.appearance.data.tints;
+      const appearance = JSON.parse(window.atmosCore.shellState.load().raw).coreState.appearance.data;
+      const own = appearance.customThemes?.find(item => item.id === appearance.theme);
+      return { theme: appearance.theme, surface: own?.surface, positive: own?.positive };
     });
-    check('saved, as Atmos Dark\'s', savedTints?.['atmos-dark']?.interface === '#203a5c' && savedTints?.['atmos-dark']?.panel === '#3c1020', savedTints);
+    check('saved as that theme\'s', ownSavedColours.surface === '22,22,24' && ownSavedColours.positive === '#00ff88' && ownSavedColours.theme === ownPicked.theme, ownSavedColours);
     await theme('atmos-light');
     await wait(200);
-    const lightTints = await tinted();
-    check('Atmos Light has its own: the theme\'s colours', lightTints.interface === 'Theme' && lightTints.surface === '255,255,255' && lightTints.panelTint === '250,250,252', lightTints);
+    const ownLight = await themeColours();
+    check('Atmos Light: its own colours', ownLight.surface === '255,255,255' && ownLight.panelTint === '250,250,252' && ownLight.positive === '#34d399', ownLight);
     await theme('amoled');
     await wait(200);
-    const amoledTints = await tinted();
-    check('AMOLED: no tints (solid black), the swatches off', amoledTints.disabled === true && amoledTints.interface === 'Black' && amoledTints.surface === '0,0,0' && amoledTints.resets.every(Boolean), amoledTints);
+    const ownAmoled = await themeColours();
+    check('AMOLED: black, its Font colour not to be changed (its Positive yours)', ownAmoled.textLocked === true && ownAmoled.positiveLocked === false && ownAmoled.surface === '0,0,0', ownAmoled);
     await theme('atmos-dark');
     await wait(200);
-    const back = await tinted();
-    await page.evaluate(() => { document.querySelector('#app-interface-tint-reset').click(); document.querySelector('#app-panel-tint-reset').click(); });
+    const ownAtmosDark = await themeColours();
+    await theme(ownPicked.theme);
     await wait(200);
-    const reset = await tinted();
-    check('Atmos Dark\'s come back with it; ↺ back to the theme\'s', back.surface === '32,58,92' && back.panelTint === '60,16,32'
-      && reset.interface === 'Theme' && reset.panel === 'Theme' && reset.surface === '22,22,24' && reset.panelTint === '0,0,0', { back, reset });
+    const ownBack = await themeColours();
+    await page.evaluate(async () => (await import('atmos-core/core/bindings.js')).bind('tint', 'menus#tint', { level: 50 }));
+    await wait(200);
+    const ownTinted = await themeColours();
+    await page.evaluate(async () => (await import('atmos-core/core/bindings.js')).unbindInput('menus', 'tint'));
+    check('Atmos Dark itself as it was; Atmos Dark (mine)\'s come back with it; its Tint wired to the menus at half: half of it there',
+      ownAtmosDark.surface === '22,22,24' && ownAtmosDark.positive === '#34d399' && ownBack.surface === '22,22,24' && ownBack.positive === '#00ff88'
+      && ownTinted.surface === '81,73,135', { ownAtmosDark, ownBack, ownTinted });
+    await theme('atmos-dark');
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
     check('Settings → Appearance → Wallpaper: no See-through, no Transparent Window, no Opacity', settings && settings.image === 'None'
       && !settings.seeThrough && settings.modeButtons === 0 && !settings.windowToggle
@@ -202,8 +215,8 @@ async function launch() {
     check('0.23\'s Remove (See-through at 0%, removed) stays removed: the workspace colour, its other settings kept',
       removed.removed === true && removed.kind === 'none' && removed.image === 'none' && removed.body === 'rgb(5, 5, 6)' && removed.vignette === 33, removed);
     const chosenAfter = await after023({ mode: 'transparent', opacity: 0, wallpaperRemoved: false });
-    check('an image chosen after a Remove (See-through at 0%, not removed) shows',
-      chosenAfter.removed === false && chosenAfter.kind === 'default' && /atmos-background\.jpg/.test(chosenAfter.image || ''), chosenAfter);
+    check('See-through at 0%, not removed, and no image of its own: not removed, and nothing to show',
+      chosenAfter.removed === false && chosenAfter.kind === 'none' && chosenAfter.image === 'none', chosenAfter);
     const beforeFlag = await after023({ mode: 'transparent', opacity: 0, vignette: 12 });
     check('See-through at 0% saved before the removed flag existed is removed', beforeFlag.removed === true && beforeFlag.kind === 'none' && beforeFlag.vignette === 12, beforeFlag);
     const stored = await page.evaluate(async () => {

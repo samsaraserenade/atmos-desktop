@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { framePopup, popupBarHtml, inkFor, rgbOf, BAR_HEIGHT, CLOSE_URL } = require('./web-popup-frame.cjs');
+const { framePopup, popupPlace, popupBarHtml, inkFor, rgbOf, BAR_HEIGHT, CLOSE_URL } = require('./web-popup-frame.cjs');
 
 test('the bar runs no script, loads nothing, and has one link: its close button', () => {
   const html = popupBarHtml({ title: 'accounts.google.com — Sign in', background: '#050506' });
@@ -128,4 +128,27 @@ test("the window's title is the page's, and the bar shows it", () => {
   assert.match(decodeURIComponent(made.window.webContents.loaded[1]), /Sign in - Google Accounts<\/span>/);
   framed.setTitle('accounts.google.com — Sign in - Google Accounts');
   assert.equal(made.window.webContents.loaded.length, 2, 'the same title: the bar stays');
+});
+
+// ── What a page's window.open features may decide (none of it but a place) ──
+
+test("a pop-up is shown, framed by Atmos, and placed only inside its opener's window, whatever the features asked", () => {
+  const { BrowserWindow, WebContentsView, page, closePage, made } = fakes();
+  // What Electron passes createWindow: the page's parsed features, then Core's own options over them.
+  const asked = { ...options(page), show: false, frame: true, alwaysOnTop: true, fullscreen: true, kiosk: true, opacity: 0, closable: false, skipTaskbar: true, transparent: true, x: -5000, y: 99999 };
+  framePopup({ BrowserWindow, WebContentsView, options: asked, closePage, bounds: { x: 100, y: 50, width: 1200, height: 800 } });
+  const opened = made.window.options;
+  assert.equal(opened.show, true, 'show=no is never a hidden window');
+  assert.equal(opened.frame, false, "Atmos's bar, never the page's choice");
+  for (const key of ['alwaysOnTop', 'fullscreen', 'kiosk', 'opacity', 'closable', 'skipTaskbar', 'transparent']) assert.equal(opened[key], undefined, key);
+  assert.deepEqual([opened.x, opened.y], [100, 50 + 800 - (600 + BAR_HEIGHT)], 'pulled inside the opener');
+});
+
+test('popupPlace: a place inside the opener kept, one outside pulled in, none (or no opener) left to the system', () => {
+  const bounds = { x: 0, y: 0, width: 1000, height: 800 };
+  assert.deepEqual(popupPlace({ x: 200, y: 100, width: 400, height: 300 }, bounds), { x: 200, y: 100 });
+  assert.deepEqual(popupPlace({ x: 900, y: -40, width: 400, height: 300 }, bounds), { x: 600, y: 0 });
+  assert.deepEqual(popupPlace({ x: 10, y: 10, width: 2000, height: 300 }, bounds), { x: 0, y: 10 }, 'wider than the opener: its left edge');
+  assert.deepEqual(popupPlace({ width: 400, height: 300 }, bounds), {});
+  assert.deepEqual(popupPlace({ x: 1, y: 1, width: 400, height: 300 }, null), {});
 });

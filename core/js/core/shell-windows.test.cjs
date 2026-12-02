@@ -8,6 +8,9 @@ const SCREEN = { width: 3072, height: 1728 }; // 3840×2160 at 125%
 test('the taskbar: along the bottom; grown for a popover; its edge only while auto-hidden; away for fullscreen', () => {
   assert.deepEqual(taskbarPlace(SCREEN), { x: 0, y: 1674, width: 3072, height: 54 });
   assert.deepEqual(taskbarPlace(SCREEN, { grow: 360 }), { x: 0, y: 1314, width: 3072, height: 414 });
+  assert.deepEqual(taskbarPlace(SCREEN, { fill: true }), { x: 0, y: 0, width: 3072, height: 1728 }, 'the shutdown animation: the whole screen');
+  assert.deepEqual(taskbarPlace(SCREEN, { fill: true, autohide: true }), { x: 0, y: 0, width: 3072, height: 1728 });
+  assert.ok(taskbarPlace(SCREEN, { fill: true, fullscreen: true }).y > 1728, 'a fullscreen window still wins');
   assert.deepEqual(taskbarPlace(SCREEN, { grow: 99999 }).height, 654, 'grows at most 600');
   assert.deepEqual(taskbarPlace(SCREEN, { autohide: true }), { x: 0, y: 1726, width: 3072, height: 54 }, 'the bottom 2 points left to bring it back');
   assert.deepEqual(taskbarPlace(SCREEN, { autohide: true, revealed: true }), { x: 0, y: 1674, width: 3072, height: 54 });
@@ -38,17 +41,20 @@ test('only the messages each side takes, each in its shape', () => {
   assert.equal(checkMessage(TO_SHELL, 'panels', { list: Array.from({ length: 65 }, (_, i) => ({ id: `p${i}`, label: 'x', icon: '' })) }), null, 'at most 64');
   assert.equal(checkMessage(TO_SHELL, 'panels', { list: [{ id: 'x', label: 'x', icon: 'y'.repeat(9000) }] }), null, 'an icon too big');
   assert.equal(checkMessage(TO_SHELL, 'panel-activate', { id: 'x' }), null, 'a desktop topic isn\'t a shell one');
+  assert.deepEqual(checkMessage(TO_SHELL, 'wallpaper-tone', { rgb: [59, 66, 78] }).payload.rgb, [59, 66, 78]);
+  assert.equal(checkMessage(TO_SHELL, 'wallpaper-tone', { rgb: null }).payload.rgb, null, 'no wallpaper');
+  for (const rgb of [[1, 2], [1, 2, 3, 4], [1, 2, 256], [-1, 2, 3], [1.5, 2, 3], ['1', '2', '3'], 'red', undefined]) assert.equal(checkMessage(TO_SHELL, 'wallpaper-tone', { rgb }), null, JSON.stringify(rgb));
   // A community extension's panel (Q22): marked by a boolean, nothing else.
   const marked = [{ ...list[0], id: 'wallet', label: 'Atmos Wallet', community: true }];
   assert.deepEqual(checkMessage(TO_SHELL, 'panels', { list: marked }).payload.list, marked);
   for (const community of ['true', 1, null, {}]) assert.equal(checkMessage(TO_SHELL, 'panels', { list: [{ ...marked[0], community }] }), null, JSON.stringify(community));
   assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention' }).payload.state, 'attention');
   assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'pwned' }), null);
+  assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention', said: 'Extensions: Dice didn\'t load' }).payload.said, 'Extensions: Dice didn\'t load');
+  assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention', said: 7 }), null);
   const look = { theme: 'atmos-light', scheme: 'light', tokens: { ink: '15,15,18', surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252' }, font: "'JetBrains Mono', sans-serif", shellOpacity: 0.88, shellBlur: 30 };
   assert.deepEqual(checkMessage(TO_SHELL, 'appearance', look).payload, look);
-  // Panels' own windows: glass or solid (Settings → Appearance → Glass Windows).
-  assert.equal(checkMessage(TO_SHELL, 'appearance', { ...look, glassWindows: false }).payload.glassWindows, false);
-  // What panels and apps show in their windows: Panel Opacity, and a panel's own (by its id, 64 at most).
+  // What panels and apps show in their windows: solid unless a panel has its own (by its id, 64 at most).
   const withPanels = { ...look, panelOpacity: 0.67, panelOpacities: { 'audio-player': 0.5, terminal: 1 } };
   assert.deepEqual(checkMessage(TO_SHELL, 'appearance', withPanels).payload, withPanels);
   // Atmos's semantic colours, for apps in their own windows (Finance's candles): #rrggbb only.
@@ -57,8 +63,11 @@ test('only the messages each side takes, each in its shape', () => {
   for (const semantic of [{ positive: 'red' }, { positive: '#22c55e; x:url(y)' }, { positive: 'rgb(1,2,3)' }, { danger: '#ffffff' }, ['#ffffff'], 'x']) {
     assert.equal(checkMessage(TO_SHELL, 'appearance', { ...look, semantic }), null, JSON.stringify(semantic));
   }
+  // Every window's corners (27 Oct): whole px, 0 to 24.
+  for (const corners of [0, 10, 24]) assert.equal(checkMessage(TO_SHELL, 'appearance', { ...look, corners }).payload.corners, corners);
+  for (const corners of [-1, 25, 1.5, '10', '10px; x:url(y)', null]) assert.equal(checkMessage(TO_SHELL, 'appearance', { ...look, corners }), null, JSON.stringify(corners));
   for (const bad of [{ ...look, scheme: 'sepia' }, { ...look, tokens: { ...look.tokens, ink: 'red; background:url(x)' } }, { ...look, font: 'x; } body { display:none' },
-    { ...look, font: 'url(https://evil)' }, { ...look, shellOpacity: 2 }, { ...look, shellBlur: -1 }, { ...look, theme: '' }, { ...look, glassWindows: 'yes' },
+    { ...look, font: 'url(https://evil)' }, { ...look, shellOpacity: 2 }, { ...look, shellBlur: -1 }, { ...look, theme: '' },
     { ...look, panelOpacity: 1.5 }, { ...look, panelOpacity: '0.5' }, { ...look, panelOpacities: { 'bad id;': 0.5 } }, { ...look, panelOpacities: { terminal: -1 } },
     { ...look, panelOpacities: [0.5] }, { ...look, panelOpacities: Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`p${i}`, 0.5])) }]) {
     assert.equal(checkMessage(TO_SHELL, 'appearance', bad), null, JSON.stringify(bad).slice(0, 80));
@@ -73,14 +82,13 @@ test('each shell window has a title of its own, none Atmos\'s desktop window\'s'
   assert.ok(!titles.includes('ATMOS') && !titles.includes('Atmos'));
 });
 
-test('the command bar\'s window: above the taskbar from its left; at the edge with the taskbar away; hidden below', () => {
+test('the launcher\'s window: standing on the taskbar at the screen\'s left edge; on the screen\'s edge with the taskbar away; hidden below', () => {
   const { barPlace } = require('./shell-windows.cjs');
-  assert.deepEqual(barPlace(SCREEN, { shown: true }), { x: 8, y: 1728 - 54 - 8 - 48, width: 720, height: 48 }, 'the field alone');
-  assert.deepEqual(barPlace(SCREEN, { shown: true, height: 300 }), { x: 8, y: 1728 - 54 - 8 - 300, width: 720, height: 300 }, 'as tall as its list');
+  assert.deepEqual(barPlace(SCREEN, { shown: true }), { x: 0, y: 1728 - 54, width: 560, height: 54 }, 'the field alone, in the taskbar\'s row');
+  assert.deepEqual(barPlace(SCREEN, { shown: true, height: 300 }), { x: 0, y: 1728 - 300, width: 560, height: 300 }, 'as tall as its list');
   assert.equal(barPlace(SCREEN, { shown: true, height: 9999 }).height, 480, 'at most 480');
-  assert.equal(barPlace(SCREEN, { shown: true, taskbarShown: false, height: 300 }).y, 1728 - 8 - 300);
   assert.ok(barPlace(SCREEN).y > 1728 + 1000, 'off the screen, never unmapped');
-  assert.ok(barPlace({ width: 600, height: 400 }, { shown: true }).width <= 584, 'within a small screen');
+  assert.ok(barPlace({ width: 500, height: 400 }, { shown: true }).width <= 500, 'within a small screen');
 });
 
 test('the command bar\'s messages, each way, in their shapes', () => {
@@ -95,7 +103,7 @@ test('the command bar\'s messages, each way, in their shapes', () => {
     { type: 'key', key: 'F5', rev: 0 }, { type: 'key', key: 'Enter', shift: 'yes', rev: 0 },
     { type: 'click', index: -1 }, { type: 'run', command: 'shutdown' }, { type: '__proto__' }, null, 'input',
   ]) assert.equal(checkMessage(TO_DESKTOP, 'bar-input', bad), null, JSON.stringify(bad));
-  const state = { rows: [{ title: 'Theme', sub: 'Light', icon: null, danger: false }], activeIndex: 0, status: null, busy: false, options: [], userOptions: {}, foot: '↑↓ choose' };
+  const state = { rows: [{ title: 'Theme', sub: 'Light', icon: null, glyph: 'theme', mark: '<svg></svg>', danger: false }], activeIndex: 0, status: null, busy: false, options: [], userOptions: {} };
   assert.ok(ok(TO_SHELL, 'bar', { type: 'list', state }));
   // A row or heading of a community extension's (Q22): marked by a boolean only.
   assert.ok(ok(TO_SHELL, 'bar', { type: 'list', state: { ...state, rows: [{ heading: 'Wallet', community: true }, { title: 'rev/pay', source: 'Wallet', community: true }] } }));
@@ -132,31 +140,20 @@ test('a flyout: above the taskbar, by its button\'s edge, within the screen, the
 
 test('a flyout asked for: only its kinds, a number for where, an app\'s windows as data', () => {
   const { checkFlyout } = require('./shell-windows.cjs');
-  assert.deepEqual(checkFlyout({ kind: 'calendar', anchor: 3064 }), { kind: 'calendar', anchor: 3064, align: 'right', data: null });
   const windows = { title: 'Steam', windows: [{ address: '0xb2', label: 'Steam', icon: null, active: true, minimised: false }] };
   assert.deepEqual(checkFlyout({ kind: 'windows', anchor: 200, align: 'left', data: windows }).data, windows);
   for (const bad of [
-    { kind: 'eval', anchor: 1 }, { kind: 'volume', anchor: 'x' }, { kind: 'volume', anchor: 1, align: 'up' },
+    { kind: 'eval', anchor: 1 }, { kind: 'calendar', anchor: 1 }, { kind: 'volume', anchor: 'x' }, { kind: 'volume', anchor: 1, align: 'up' },
     { kind: 'windows', anchor: 1, data: { title: 'x', windows: [] } },
     { kind: 'windows', anchor: 1, data: { title: 'x', windows: [{ address: 'b2; os.exit()', label: 'x', icon: null }] } },
     { kind: 'windows', anchor: 1, data: { title: 'x', windows: [{ address: '0xb2', label: { evil: 1 }, icon: null }] } },
-    { kind: 'app', anchor: 1, data: { id: '../x' } }, { kind: 'app', anchor: 1, data: null },
+    { kind: 'app', anchor: 1, data: { key: '../x' } }, { kind: 'app', anchor: 1, data: null }, { kind: 'app', anchor: 1, data: { id: 'browser' } },
+    { kind: 'app', anchor: 1, data: { key: 'window:0xb2' } }, { kind: 'app', anchor: 1, data: { key: 'class:Foot' } }, { kind: 'app', anchor: 1, data: { key: "class:x'); os.exit()" } },
     null, 'volume',
   ]) assert.equal(checkFlyout(bad), null, JSON.stringify(bad));
-  // An app's menu: which app only (what it shows is the main process's own).
-  assert.deepEqual(checkFlyout({ kind: 'app', anchor: 300, align: 'left', data: { id: 'browser', label: '<img onerror>', closes: 'quit' } }).data, { id: 'browser' });
-});
-
-test('the sidebar\'s window: its width on its side, down to the taskbar; below the screen when hidden or under a fullscreen window', () => {
-  const { sidebarPlace, SIDEBAR_WIDTH, OFF_SCREEN } = require('./shell-windows.cjs');
-  assert.equal(SIDEBAR_WIDTH, 290);
-  assert.deepEqual(sidebarPlace(SCREEN, { shown: true }), { x: 2782, y: 0, width: 290, height: 1674 });
-  assert.deepEqual(sidebarPlace(SCREEN, { shown: true, side: 'left', width: 400 }), { x: 0, y: 0, width: 400, height: 1674 });
-  assert.deepEqual(sidebarPlace(SCREEN, { shown: true, taskbarShown: false }).height, 1728, 'the taskbar hidden: the screen\'s height');
-  assert.deepEqual(sidebarPlace(SCREEN, { shown: false }), { x: 2782, y: 1728 + OFF_SCREEN, width: 290, height: 1674 }, 'hidden: off the screen, its size kept');
-  assert.equal(sidebarPlace(SCREEN, { shown: true, fullscreen: true }).y, 1728 + OFF_SCREEN, 'a fullscreen window wins');
-  assert.equal(sidebarPlace(SCREEN, { shown: true, width: 99999 }).width, 3072, 'never wider than the screen');
-  assert.equal(sidebarPlace(SCREEN, { shown: true, width: 0 }).width, 290, 'no width said: its own');
+  // An app's menu: which app only, by its key (what it shows is the main process's own).
+  assert.deepEqual(checkFlyout({ kind: 'app', anchor: 300, align: 'left', data: { key: 'panel:browser', label: '<img onerror>', closes: 'quit', pinned: true } }).data, { key: 'panel:browser' });
+  assert.deepEqual(checkFlyout({ kind: 'app', anchor: 300, align: 'left', data: { key: 'class:org.mozilla.firefox' } }).data, { key: 'class:org.mozilla.firefox' });
 });
 
 test('snapping\'s zones: halves and quarters of the work area that meet exactly, "top" all of it; nothing else', () => {
@@ -198,4 +195,26 @@ test('the snap layouts: today\'s split layouts, each filling its little screen w
   assert.equal(snapLayoutsPlace(SCREEN, { shown: true, anchor: { x: 3060, y: 40 }, width: 480, height: 80 }).x, SCREEN.width - 8 - 480, 'kept on the screen');
   assert.equal(snapLayoutsPlace(SCREEN, { shown: true, anchor: { x: 1000, y: 1700 }, width: 480, height: 80 }).y, SCREEN.height - 8 - 80, 'no room below: above the screen\'s bottom');
   assert.equal(snapLayoutsPlace(SCREEN, { shown: false, anchor: { x: 1000, y: 120 } }).y, SCREEN.height + 4000);
+});
+
+test('the effects\' window (SDK 1.12): the work area, never behind the taskbar\'s or the sidebar\'s glass; pinned; away below the screen, at its size, under a fullscreen window', () => {
+  const { effectsPlace, OFF_SCREEN } = require('./shell-windows.cjs');
+  const area = { x: 290, y: 0, width: 2782, height: 1674 };
+  assert.deepEqual(effectsPlace(SCREEN, { shown: true, area }), area, 'beside a sidebar on the left, above the taskbar');
+  assert.deepEqual(effectsPlace(SCREEN, { shown: true }), { x: 0, y: 0, width: 3072, height: 1728 }, 'no work area known: the screen');
+  assert.deepEqual(effectsPlace(SCREEN, { shown: true, fullscreen: true, area }), { ...area, y: 1728 + OFF_SCREEN });
+  assert.deepEqual(effectsPlace(SCREEN, { area }), { ...area, y: 1728 + OFF_SCREEN });
+  assert.equal(SHELL_TITLES.effects, 'Atmos Effects');
+  assert.ok(PINNED_SURFACES.includes('effects'), 'pinned over the apps (hyprland.lua keeps it under the other pinned ones)');
+});
+
+test('the inspector\'s window (27 Oct): beside the point clicked, its size what it draws, kept on the screen; pinned; away below it', () => {
+  const { inspectorPlace, OFF_SCREEN } = require('./shell-windows.cjs');
+  assert.deepEqual(inspectorPlace(SCREEN, { shown: true, at: { x: 1000, y: 500 }, width: 320, height: 260 }), { x: 1014, y: 514, width: 320, height: 260 }, 'right of the pointer and below it');
+  assert.equal(inspectorPlace(SCREEN, { shown: true, at: { x: 2900, y: 500 }, width: 320, height: 260 }).x, 2900 - 14 - 320, 'no room on the right: left of it');
+  assert.equal(inspectorPlace(SCREEN, { shown: true, at: { x: 1000, y: 1700 }, width: 320, height: 260 }).y, 1728 - 54 - 8 - 260, 'clicked on the taskbar: above it, never over it');
+  assert.equal(inspectorPlace(SCREEN, { shown: true, at: { x: 1000, y: 500 }, width: 320, height: 5000 }).height, 700, 'never taller than a flyout');
+  assert.deepEqual(inspectorPlace(SCREEN, { at: { x: 1000, y: 500 }, width: 320, height: 260 }), { x: 0, y: 1728 + OFF_SCREEN, width: 320, height: 260 });
+  assert.equal(SHELL_TITLES.inspector, 'Atmos Inspector');
+  assert.ok(PINNED_SURFACES.includes('inspector'), 'on every workspace, over the apps');
 });

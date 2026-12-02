@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Package a community extension for a GitHub release (Atmos SDK).
+ * Package an extension for a GitHub release (Atmos SDK).
  *
  *   node .atmos-sdk/pack.cjs                    unsigned
  *   node .atmos-sdk/pack.cjs --key <file>       signed with your key
@@ -28,7 +28,8 @@
  * new key or read an encrypted one.
  *
  * Options: --id <id> (default: package.json's "name", else the folder's),
- * --kind plugin|service (default: plugin), --out <folder> (default: dist).
+ * --kind plugin|service (default: plugin), --out <folder> (default: dist),
+ * --exclude a,b (more of its top-level folders or files to leave out).
  * Left out of the package: anything whose name starts with a dot,
  * node_modules, tests, the output folder, package.json, package-lock.json
  * and jsconfig.json.
@@ -50,7 +51,7 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const args = { key: null, newKey: null, id: null, kind: 'plugin', out: 'dist', dir: process.cwd() };
+  const args = { key: null, newKey: null, id: null, kind: 'plugin', out: 'dist', dir: process.cwd(), exclude: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const value = () => { if (!argv[i + 1]) fail(`${arg} needs a value`); return argv[i += 1]; };
@@ -60,6 +61,7 @@ function parseArgs(argv) {
     else if (arg === '--kind') args.kind = value();
     else if (arg === '--out') args.out = value();
     else if (arg === '--dir') args.dir = value();
+    else if (arg === '--exclude') args.exclude = value().split(',').map(name => name.trim()).filter(Boolean);
     else fail(`unknown option ${arg}`);
   }
   if (!['plugin', 'service'].includes(args.kind)) fail('--kind is plugin or service');
@@ -79,13 +81,13 @@ const sha256 = buffer => crypto.createHash('sha256').update(buffer).digest('hex'
 const keyIdFor = publicKey => sha256(publicKey.export({ type: 'spki', format: 'der' })).slice(0, 16);
 
 /** The extension's files: [relative path with forward slashes], sorted. */
-function packageFiles(root, outDir) {
+function packageFiles(root, outDir, extraLeftOut = []) {
   const out = [];
   const walk = dir => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.name.startsWith('.') || path.resolve(full) === path.resolve(outDir)) continue;
-      if (dir === root && LEFT_OUT.has(entry.name)) continue;
+      if (dir === root && (LEFT_OUT.has(entry.name) || extraLeftOut.includes(entry.name))) continue;
       if (entry.name === 'node_modules') continue;
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile()) out.push(path.relative(root, full).split(path.sep).join('/'));
@@ -184,10 +186,10 @@ function pack(argv = process.argv.slice(2)) {
   if (!VALID_ID.test(id)) fail(`'${id}' isn't a valid id (lowercase letters, numbers and hyphens); pass --id`);
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version || '')) fail('extension.json needs a "version" like 1.0.0');
   if (typeof manifest.publisher !== 'string' || !manifest.publisher) fail('extension.json needs a "publisher" (your name or handle)');
-  if (manifest.publisher === 'atmos') fail('"publisher": "atmos" is for official extensions; use your own name');
-  if (fs.existsSync(path.join(root, 'main.cjs'))) fail('community extensions can\'t have a main.cjs (main-process code is for official extensions)');
+  // Atmos checks the key: only one of its own may say this, and it refuses the package otherwise.
+  if (manifest.publisher === 'atmos' && !args.key && !args.newKey) fail('"publisher": "atmos" is for Atmos\'s own keys; sign with one (--key), or use your own name');
 
-  const names = packageFiles(root, outDir).filter(name => name !== 'signature.json');
+  const names = packageFiles(root, outDir, args.exclude).filter(name => name !== 'signature.json');
   if (!names.includes('extension.json')) fail('extension.json would be left out');
   const files = names.map(name => ({ name, data: fs.readFileSync(path.join(root, ...name.split('/'))) }));
   const keyFile = args.newKey ? newKey(args.newKey, root) : args.key;

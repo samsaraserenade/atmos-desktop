@@ -7,11 +7,12 @@ const M = require('./files-media.cjs');
 const a = { key: 1 }, b = { key: 2 };
 function clock() { let at = 1000; return { now: () => at, add: ms => { at += ms; } }; }
 
-test('only images and videos are viewed', () => {
+test('only images and videos are viewed, and audio played (the player\'s)', () => {
   assert.equal(M.viewKind('image/png'), 'image');
   assert.equal(M.viewKind('image/svg+xml'), 'image');
   assert.equal(M.viewKind('video/x-matroska'), 'video');
-  for (const type of ['text/plain', 'application/x-desktop', 'audio/flac', 'image/', 'image/png; x', null]) assert.equal(M.viewKind(type), null, String(type));
+  assert.equal(M.viewKind('audio/flac'), 'audio');
+  for (const type of ['text/plain', 'application/x-desktop', 'audio/', 'image/', 'image/png; x', null]) assert.equal(M.viewKind(type), null, String(type));
 });
 
 test('byte ranges: one range, clamped to the file; a suffix; what can\'t be met said so', () => {
@@ -103,4 +104,15 @@ test('what a file is, by its first bytes (never its name)', () => {
   for (const other of [text('just text, named as a picture'), text('\x7fELF\x02\x01\x01'), text('[Desktop Entry]\nExec=x'), text('#!/bin/sh\n'), text('<html><svg></svg></html>'), text('\0\0\0\x18ftypM4A \0\0'), text('ab')]) {
     assert.equal(M.sniff(other), null, JSON.stringify(other.toString('latin1').slice(0, 20)));
   }
+});
+
+test('minting stays quick with thousands of tokens: no sort of them all each time', () => {
+  const tokens = M.createMediaTokens({ max: 4096 });
+  const started = process.hrtime.bigint();
+  for (let n = 0; n < 20000; n++) tokens.mint(a, { real: `/${n}.png`, type: 'image/png', group: 't' });
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.equal(tokens.size(), 4096, 'the oldest went');
+  assert.ok(ms < 2000, `20,000 mints took ${ms.toFixed(0)} ms`);
+  tokens.release(a, 't');
+  assert.equal(tokens.size(), 0);
 });

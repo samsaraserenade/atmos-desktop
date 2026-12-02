@@ -217,4 +217,4 @@ function isWebm(bytes) {
   return !!segment && segment.value !== null && headerEnd + 4 + segment.length + segment.value === bytes.length;
 }
 
-module.exports = { webmVideo, isWebm, readVint, CODECS };
+module.exports = { webmVideo, isWebm, readVint };

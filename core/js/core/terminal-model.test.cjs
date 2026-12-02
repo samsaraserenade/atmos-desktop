@@ -83,7 +83,7 @@ test('the keys of Linux\'s terminals: Ctrl+Shift for the terminal\'s, Ctrl alone
 test('tab names', async () => {
   const { tabLabel } = await load();
   assert.equal(tabLabel({ title: '', number: 2 }), 'Terminal 2');
-  assert.equal(tabLabel({ title: '  reverie@atmos:~  ', number: 1 }), 'reverie@atmos:~');
+  assert.equal(tabLabel({ title: '  you@atmos:~  ', number: 1 }), 'you@atmos:~');
   assert.equal(tabLabel({ title: 'x'.repeat(40), number: 1 }).length, 28);
 });
 
@@ -120,4 +120,58 @@ test('the shells are Atmos\'s own: no extension, frame or web page reaches them'
   assert.ok(channels.length >= 7);
   for (const channel of channels) assert.match(channel, /^_page\./, channel);
   assert.doesNotMatch(read('preload.js'), /node-pty|child_process/);
+});
+
+test('what can be pressed in a line: web addresses, without what ended the sentence', async () => {
+  const { linksIn } = await load();
+  const web = text => linksIn(text).filter(link => link.kind === 'web').map(link => link.target);
+  assert.deepEqual(web('see https://example.com/a.'), ['https://example.com/a']);
+  assert.deepEqual(web('(https://example.com/a), http://b.org:8080/c?d=e&f=g#h!'), ['https://example.com/a', 'http://b.org:8080/c?d=e&f=g#h']);
+  assert.deepEqual(web('https://en.wikipedia.org/wiki/Foo_(bar) and (https://en.wikipedia.org/wiki/Foo_(bar))'), ['https://en.wikipedia.org/wiki/Foo_(bar)', 'https://en.wikipedia.org/wiki/Foo_(bar)']);
+  assert.deepEqual(web('│ https://example.com/a │'), ['https://example.com/a'], 'a full-screen program\'s frame isn\'t part of it');
+  assert.deepEqual(web('"https://example.com/a" <https://example.com/b>'), ['https://example.com/a', 'https://example.com/b']);
+  assert.deepEqual(web('nothing here, https:// nor xhttp://example.com nor ftp://example.com'), []);
+  const [link] = linksIn('at https://example.com/a.');
+  assert.deepEqual([link.start, link.end], [3, 24], 'by where it is in the line, the full stop left out');
+});
+
+test('what can be pressed in a line: anything that may be a path, with a slash', async () => {
+  const { linksIn } = await load();
+  const paths = text => linksIn(text).filter(link => link.kind === 'path').map(link => link.target);
+  assert.deepEqual(paths('/etc/hosts ~/notes.txt ./a ../b core/main.js ../..'), ['/etc/hosts', '~/notes.txt', './a', '../b', 'core/main.js', '../..']);
+  assert.deepEqual(paths('core/main.js:12:3 (core/x.js:9) core/y.js: core/z.js.'), ['core/main.js', 'core/x.js', 'core/y.js', 'core/z.js']);
+  assert.deepEqual(paths('word README.md / // ~root/x'), [], 'no slash, only slashes, another\'s home');
+  assert.deepEqual(paths('see https://example.com/a/b/c'), [], 'an address is not a path too');
+  assert.equal(paths(Array.from({ length: 40 }, (_, i) => `a/${i}`).join(' ')).length, 16, 'a bounded number asked for');
+  const [link] = linksIn('x core/main.js:12: y');
+  assert.deepEqual([link.start, link.end], [2, 17], 'the line number pressed with it, not the colon after');
+  assert.deepEqual(linksIn(''), []);
+  assert.deepEqual(linksIn(undefined), []);
+});
+
+test('what a link goes to: the web and files, nothing else a program might print', async () => {
+  const { linkTarget } = await load();
+  assert.deepEqual(linkTarget('https://example.com/a b'), { kind: 'web', href: 'https://example.com/a%20b' });
+  assert.equal(linkTarget('mailto:a@example.com').kind, 'web');
+  assert.deepEqual(linkTarget('file:///home/r/a.txt'), { kind: 'file' });
+  for (const refused of ['javascript:alert(1)', 'data:text/html,x', 'atmos-app://local/', 'smb://x/y', 'vscode://file/x', 'not a uri', '', null]) {
+    assert.equal(linkTarget(refused), null, String(refused));
+  }
+});
+
+test('a press on a link: a click opens it, but not what a click means otherwise', async () => {
+  const { linkPress } = await load();
+  assert.equal(linkPress({}), 'soon', 'waits to see it isn\'t a double click');
+  assert.equal(linkPress({ ctrl: true }), 'now');
+  assert.equal(linkPress({ clicks: 2 }), null, 'a double click selects a word');
+  assert.equal(linkPress({ clicks: 3 }), null);
+  assert.equal(linkPress({ dragged: true }), null, 'a drag selects');
+  assert.equal(linkPress({ dragged: true, ctrl: true }), null);
+  assert.equal(linkPress({ hadSelection: true }), null, 'a click to clear a selection');
+  assert.equal(linkPress({ hadSelection: true, ctrl: true }), 'now');
+  assert.equal(linkPress({ mouseTaken: true }), null, 'the click is the program\'s');
+  assert.equal(linkPress({ mouseTaken: true, ctrl: true }), 'now');
+  for (const button of [1, 2]) assert.equal(linkPress({ button }), null, 'middle pastes; right is its own');
+  assert.equal(linkPress({ otherModifier: true }), null, 'Shift extends a selection; Alt moves the cursor');
+  assert.equal(linkPress({ otherModifier: true, ctrl: true }), null);
 });

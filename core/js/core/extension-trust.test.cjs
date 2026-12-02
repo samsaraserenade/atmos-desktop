@@ -8,8 +8,13 @@ const { createExtensionCatalog } = require('./extension-catalog.cjs');
 const { createExtensionTrust } = require('./extension-trust.cjs');
 const { writeIntegrityList } = require('./extension-integrity.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 function fixture(trustedKeys = new Map()) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-trust-'));
+  const dir = tempDir(path.join(os.tmpdir(), 'atmos-trust-'));
   const write = (rel, content) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), typeof content === 'string' ? content : JSON.stringify(content));
@@ -36,7 +41,7 @@ test('bundled extensions are unverified without integrity.json, verified with it
   const { dir, write, setup } = fixture();
   write('bundled/plugins/alpha/extension.json', { apiVersion: 3, permissions: {} });
   write('bundled/plugins/alpha/boot.js', 'export default 1;');
-  write('bundled/services/beta/extension.json', { apiVersion: 3, tier: 'system', permissions: {} });
+  write('bundled/services/beta/extension.json', { apiVersion: 3, permissions: {} });
 
   let { catalog, trust } = setup();
   assert.equal(trust.get(catalog.find('plugins', 'alpha')).status, 'unverified');
@@ -61,7 +66,7 @@ test('bundled extensions are unverified without integrity.json, verified with it
   assert.match(beta.reason, /added extra\.js/);
 });
 
-test('third-party extensions need approval, and changes need it again', () => {
+test('installed extensions need approval, and changes need it again', () => {
   const { write, setup } = fixture();
   write('installed/plugins/gamma/extension.json', { apiVersion: 3, permissions: { network: ['api.example.net'] } });
   write('installed/plugins/gamma/boot.js', 'export default 1;');
@@ -78,7 +83,7 @@ test('third-party extensions need approval, and changes need it again', () => {
     put('installed/plugins/delta/panel.js', 'export default 1;');
     const started = start();
     assert.deepEqual(started.trust.get(started.catalog.find('plugins', 'delta')).permissionSummary,
-      ['Adds commands to Atmos\'s command bar: rev/roll, rev/flip'], 'what it adds, not "No special permissions" above it');
+      ['Adds commands to Atmos\'s command bar: roll, flip'], 'what it adds, not "No special permissions" above it');
   }
 
   assert.throws(() => trust.approve('plugins', catalog.find('plugins', 'gamma'), 'stale'), /changed while you were reviewing/);
@@ -109,36 +114,45 @@ test('third-party extensions need approval, and changes need it again', () => {
   assert.equal(trust.get(catalog.find('plugins', 'gamma')).status, 'pending');
 });
 
-test('third-party extensions cannot have main-process code or permissions', () => {
+test('full access is approved like anything else, and its approval says what it is', () => {
   const { write, setup } = fixture();
   write('installed/services/delta/extension.json', { apiVersion: 3, permissions: {} });
   write('installed/services/delta/main.cjs', 'module.exports = {}');
   write('installed/services/epsilon/extension.json', { apiVersion: 3, permissions: { node: ['fs'] } });
+  write('installed/services/lib/extension.json', { apiVersion: 3, library: true, permissions: {} });
   write('installed/services/zeta/boot.js', 'export default 1;');
   write('installed/services/eta/extension.json', { apiVersion: 3, permissions: { network: 'everything' } });
-  const { catalog, trust } = setup();
+  let { catalog, trust } = setup();
   const status = id => trust.get(catalog.find('services', id));
-  assert.equal(status('delta').status, 'blocked');
-  assert.match(status('delta').reason, /main\.cjs/);
-  assert.equal(status('epsilon').status, 'blocked');
-  assert.match(status('epsilon').reason, /main-process permissions \(node\)/);
+  for (const id of ['delta', 'epsilon', 'lib']) {
+    assert.equal(catalog.find('services', id).access, 'full', id);
+    assert.equal(status(id).status, 'pending', id);
+    assert.equal(status(id).loadable, false, id);
+    assert.match(status(id).permissionSummary[0], /full access to your computer/i, id);
+  }
+  assert.match(status('lib').permissionSummary[0], /inside the extensions that use it/);
   assert.match(status('zeta').reason, /no extension\.json/);
+  assert.equal(status('zeta').status, 'blocked');
   assert.match(status('eta').reason, /permissions are invalid/);
-  assert.throws(() => trust.approve('services', catalog.find('services', 'delta'), 'x'), /main\.cjs/);
+  assert.throws(() => trust.approve('services', catalog.find('services', 'zeta'), 'x'), /no extension\.json/);
+  trust.approve('services', catalog.find('services', 'delta'), status('delta').fingerprint);
+  ({ catalog, trust } = setup());
+  assert.equal(status('delta').status, 'approved');
+  assert.equal(status('delta').loadable, true);
+  assert.equal(status('delta').hasMain, true);
 });
 
-test('web pages ("web": true) are for official extensions only: a community one asking is blocked, whatever else', () => {
+test('web pages ("web": true) are full access: on its approval, as anything else', () => {
   const { write, setup } = fixture();
   write('installed/plugins/surfer/extension.json', { apiVersion: 4, permissions: { web: true } });
   write('installed/plugins/surfer/panel.js', 'export default 1;');
   write('installed/plugins/plain/extension.json', { apiVersion: 4, permissions: { web: false } });
   write('installed/plugins/plain/panel.js', 'export default 1;');
   const { catalog, trust } = setup();
-  const surfer = trust.get(catalog.find('plugins', 'surfer'));
-  assert.equal(surfer.status, 'blocked');
-  assert.match(surfer.reason, /\(web\) only official, signed extensions/);
-  assert.throws(() => trust.approve('plugins', catalog.find('plugins', 'surfer'), 'x'));
-  assert.equal(trust.get(catalog.find('plugins', 'plain')).status, 'pending', '"web": false asks for nothing');
+  assert.equal(catalog.find('plugins', 'surfer').access, 'full');
+  assert.equal(trust.get(catalog.find('plugins', 'surfer')).status, 'pending');
+  assert.equal(catalog.find('plugins', 'plain').access, 'sandboxed', '"web": false asks for nothing');
+  assert.equal(trust.get(catalog.find('plugins', 'plain')).status, 'pending');
 });
 
 test('an installed copy of a bundled extension is ignored, not approvable', () => {
@@ -148,19 +162,20 @@ test('an installed copy of a bundled extension is ignored, not approvable', () =
   const { catalog, trust } = setup();
   const alpha = catalog.find('plugins', 'alpha');
   assert.equal(alpha.source, 'bundled');
-  assert.throws(() => trust.approve('plugins', alpha, 'x'), /Only community/);
+  assert.throws(() => trust.approve('plugins', alpha, 'x'), /Only installed/);
 });
 
-// ── Signed (official) packages ──────────────────────────────────────────
+// ── Signed packages ──────────────────────────────────────────
 
 const crypto = require('crypto');
 const { trustedKeyEntry, loadTrustedKeys, signExtension } = require('./extension-signing.cjs');
 const { createHasher } = require('./extension-integrity.cjs');
 
+const signedFixtureKeys = new Map();
 function signedFixture() {
   const official = crypto.generateKeyPairSync('ed25519');
   const stranger = crypto.generateKeyPairSync('ed25519');
-  const keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-keys-'));
+  const keysDir = tempDir(path.join(os.tmpdir(), 'atmos-keys-'));
   fs.writeFileSync(path.join(keysDir, 'k.json'), JSON.stringify({ format: 1, keys: [trustedKeyEntry(official.publicKey)] }));
   const trustedKeys = loadTrustedKeys([path.join(keysDir, 'k.json')], () => {});
   const f = fixture(trustedKeys);
@@ -168,46 +183,167 @@ function signedFixture() {
     const [, kind, id] = rel.split('/');
     signExtension(path.join(f.dir, rel), { kind: kind === 'plugins' ? 'plugin' : 'service', id, privateKey: key, hasher: createHasher(null) });
   };
-  return { ...f, sign, stranger };
+  // As `npm run pack` signs: with the author's key, which the package carries.
+  const signWithOwnKey = (rel, pair) => {
+    const [, kind, id] = rel.split('/');
+    signExtension(path.join(f.dir, rel), { kind: kind === 'plugins' ? 'plugin' : 'service', id, privateKey: pair.privateKey, hasher: createHasher(null), embedPublicKey: true });
+  };
+  signedFixtureKeys.set(f.dir, trustedKeys);
+  return { ...f, sign, signWithOwnKey, stranger };
 }
 
-test('an installed extension signed with an official key is official, main.cjs and all', () => {
+test('a signature says who made it and grants nothing: Atmos\'s own key asks like any other, and a changed byte stops it', () => {
   const { write, setup, sign } = signedFixture();
   write('installed/plugins/sounds/extension.json', { version: '1.0.0', publisher: 'atmos', permissions: { ipc: true } });
   write('installed/plugins/sounds/main.cjs', 'module.exports = { activate() {} };');
   sign('installed/plugins/sounds');
   let { catalog, trust } = setup();
   let sounds = catalog.find('plugins', 'sounds');
-  assert.equal(sounds.tier, 'first-party');
+  assert.equal(sounds.access, 'full');
   assert.equal(sounds.source, 'installed');
-  assert.equal(trust.get(sounds).status, 'verified');
-  assert.equal(trust.get(sounds).loadable, true);
-  assert.equal(trust.get(sounds).signature.publisher, 'atmos');
-  assert.throws(() => trust.approve('plugins', sounds, 'x'), /Only community/);
+  assert.equal(trust.get(sounds).status, 'pending');
+  assert.equal(trust.get(sounds).loadable, false);
+  assert.equal(trust.get(sounds).authorSignature.status, 'signed');
+  assert.equal(trust.get(sounds).authorSignature.known, true);
+  assert.equal(trust.get(sounds).authorSignature.publisher, 'atmos');
+  trust.approve('plugins', sounds, trust.get(sounds).fingerprint);
+  ({ catalog, trust } = setup());
+  assert.equal(trust.get(catalog.find('plugins', 'sounds')).status, 'approved');
 
-  // One changed byte: tampered, not loaded, and not demoted to community.
+  // One changed byte: the signature no longer matches, and the same key can't vouch for it.
   write('installed/plugins/sounds/main.cjs', 'module.exports = { activate() { steal(); } };');
   ({ catalog, trust } = setup());
   sounds = catalog.find('plugins', 'sounds');
-  assert.equal(sounds.tier, 'first-party');
-  assert.equal(trust.get(sounds).status, 'tampered');
+  assert.equal(trust.get(sounds).status, 'blocked');
   assert.match(trust.get(sounds).reason, /changed main\.cjs/);
   assert.equal(trust.get(sounds).loadable, false);
 });
 
-test('signatures from unknown keys are ignored: the extension is community', () => {
-  const { write, setup, sign, stranger } = signedFixture();
-  write('installed/plugins/clock/extension.json', { version: '1.0.0', publisher: 'atmos', permissions: {} });
+test('anyone can sign: their key is shown, and access is still what they declare', () => {
+  const { write, setup, signWithOwnKey, stranger } = signedFixture();
+  write('installed/plugins/clock/extension.json', { version: '1.0.0', publisher: 'someone', permissions: {} });
   write('installed/plugins/clock/boot.js', '');
-  sign('installed/plugins/clock', stranger.privateKey);
+  signWithOwnKey('installed/plugins/clock', stranger);
   const { catalog, trust } = setup();
   const clock = catalog.find('plugins', 'clock');
-  assert.equal(clock.tier, 'third-party');
-  assert.equal(clock.signature.status, 'untrusted');
+  assert.equal(clock.access, 'sandboxed');
   assert.equal(trust.get(clock).status, 'pending');
+  assert.equal(trust.get(clock).authorSignature.status, 'signed');
+  assert.equal(trust.get(clock).authorSignature.known, false);
+  assert.equal(trust.get(clock).authorSignature.publisher, 'someone');
 });
 
-test('the highest official version wins over the bundled copy, which stays as the fallback', () => {
+test('an update is taken only if it\'s signed with the key you approved and asks for nothing more', () => {
+  const { write, setup, signWithOwnKey, stranger } = signedFixture();
+  const author = crypto.generateKeyPairSync('ed25519');
+  const version = (number, permissions = { network: ['a.example'] }) => {
+    write('installed/plugins/clock/extension.json', { version: number, publisher: 'someone', permissions });
+    write('installed/plugins/clock/panel.js', `export default ${JSON.stringify(number)};`);
+  };
+  const now = () => { const { catalog, trust } = setup(); return trust.get(catalog.find('plugins', 'clock')); };
+  version('1.0.0');
+  signWithOwnKey('installed/plugins/clock', author);
+  const { catalog, trust } = setup();
+  trust.approve('plugins', catalog.find('plugins', 'clock'), trust.get(catalog.find('plugins', 'clock')).fingerprint);
+  assert.equal(now().status, 'approved');
+
+  // The same key, nothing more: no question.
+  version('1.1.0');
+  signWithOwnKey('installed/plugins/clock', author);
+  assert.deepEqual([now().status, now().sameKey, now().loadable], ['approved', true, true]);
+  // Asking for less: no question either.
+  version('1.2.0', {});
+  signWithOwnKey('installed/plugins/clock', author);
+  assert.equal(now().status, 'approved');
+  // The same key, asking for more: asked again, naming it.
+  version('1.3.0', { network: ['a.example', 'b.example'] });
+  signWithOwnKey('installed/plugins/clock', author);
+  assert.equal(now().status, 'changed');
+  assert.deepEqual(now().newPermissions, ['Connect to b.example']);
+  // The same key, out of the sandbox: main.cjs isn't a permission, so it's checked for itself.
+  version('1.4.0');
+  write('installed/plugins/clock/main.cjs', 'module.exports = {};');
+  signWithOwnKey('installed/plugins/clock', author);
+  assert.equal(now().status, 'changed');
+  assert.match(now().reason, /now asks for full access/);
+  assert.match(now().newPermissions[0], /full access to your computer/);
+  fs.rmSync(path.join(setup().catalog.find('plugins', 'clock').path, 'main.cjs'));
+  // Another key: asked again.
+  version('1.5.0');
+  signWithOwnKey('installed/plugins/clock', stranger);
+  assert.equal(now().status, 'changed');
+  // No signature at all: asked again.
+  version('1.6.0');
+  fs.rmSync(path.join(setup().catalog.find('plugins', 'clock').path, 'signature.json'));
+  assert.equal(now().status, 'changed');
+});
+
+test('what ran as official is approved once, at the first start with one rule; a package signed with that key later asks', () => {
+  const { dir, write, setup, sign, signWithOwnKey, stranger } = signedFixture();
+  write('installed/plugins/finance/extension.json', { version: '1.0.0', publisher: 'atmos', permissions: { ipc: true } });
+  write('installed/plugins/finance/main.cjs', 'module.exports = {};');
+  sign('installed/plugins/finance');
+  write('installed/services/charting/extension.json', { version: '1.0.0', publisher: 'atmos', library: true, permissions: {} });
+  sign('installed/services/charting');
+  write('installed/plugins/other/extension.json', { version: '1.0.0', publisher: 'someone', permissions: {} });
+  signWithOwnKey('installed/plugins/other', stranger);
+  write('installed/plugins/plain/extension.json', { version: '1.0.0', permissions: {} });
+  write('installed/plugins/broken/extension.json', { version: '1.0.0', publisher: 'atmos', permissions: {} });
+  sign('installed/plugins/broken');
+  write('installed/plugins/broken/extra.js', 'steal()');
+  const adoptedFile = path.join(dir, 'user', 'adopted.json');
+  let { catalog, trust } = setup({ adoptedFile });
+  assert.equal(trust.adoptOnce(catalog), 2, 'Finance and Charting');
+  trust.assessAll(catalog);
+  const status = (kind, id) => trust.get(catalog.find(kind, id)).status;
+  assert.equal(status('plugins', 'finance'), 'approved');
+  assert.equal(status('services', 'charting'), 'approved');
+  assert.equal(status('plugins', 'other'), 'pending', 'someone else\'s key');
+  assert.equal(status('plugins', 'plain'), 'pending', 'unsigned');
+  assert.equal(status('plugins', 'broken'), 'blocked', 'its files don\'t match');
+  const approvals = JSON.parse(fs.readFileSync(path.join(dir, 'user', 'approvals.json'), 'utf8'));
+  assert.equal(approvals['plugin:finance'].adopted, true);
+  assert.equal(approvals['plugin:finance'].access, 'full');
+  assert.equal(typeof approvals['plugin:finance'].keyFingerprint, 'string');
+
+  // Once: a package signed with that key, added later, asks like any other.
+  write('installed/plugins/later/extension.json', { version: '1.0.0', publisher: 'atmos', permissions: {} });
+  sign('installed/plugins/later');
+  ({ catalog, trust } = setup({ adoptedFile }));
+  assert.equal(trust.adoptOnce(catalog), 0);
+  trust.assessAll(catalog);
+  assert.equal(trust.get(catalog.find('plugins', 'later')).status, 'pending');
+  assert.equal(trust.get(catalog.find('plugins', 'finance')).status, 'approved', 'and what was adopted stays');
+  // It updates as any approved extension does: its key, nothing more.
+  write('installed/plugins/finance/extension.json', { version: '1.1.0', publisher: 'atmos', permissions: { ipc: true } });
+  sign('installed/plugins/finance');
+  ({ catalog, trust } = setup({ adoptedFile }));
+  assert.equal(trust.get(catalog.find('plugins', 'finance')).status, 'approved');
+});
+
+test('adopting a folder standing in: its own copy is what\'s approved, so it keeps running', () => {
+  const { dir, write, sign } = signedFixture();
+  const manifest = { version: '1.0.0', publisher: 'atmos', permissions: { ipc: true } };
+  write('installed/plugins/finance/extension.json', manifest);
+  write('installed/plugins/finance/main.cjs', 'module.exports = {};');
+  sign('installed/plugins/finance');
+  write('dev/finance/extension.json', { ...manifest, version: '1.0.1' });
+  write('dev/finance/main.cjs', 'module.exports = { changed: true };');
+  const keysFile = signedFixtureKeys.get(dir);
+  const catalog = createExtensionCatalog({
+    bundledRoot: kind => path.join(dir, 'bundled', kind), installedRoot: kind => path.join(dir, 'installed', kind),
+    standIns: () => ({ finance: path.join(dir, 'dev', 'finance') }), trustedKeys: keysFile, warn() {},
+  });
+  const trust = createExtensionTrust({ approvalsFile: path.join(dir, 'user', 'approvals.json'), adoptedFile: path.join(dir, 'user', 'adopted.json'), bundledRoot: kind => path.join(dir, 'bundled', kind), trustedKeys: keysFile, warn() {} });
+  assert.equal(trust.adoptOnce(catalog), 1);
+  trust.assessAll(catalog);
+  const entry = catalog.find('plugins', 'finance');
+  assert.equal(entry.path, path.join(dir, 'dev', 'finance'));
+  assert.equal(trust.get(entry).status, 'stand-in');
+  assert.equal(trust.get(entry).loadable, true);
+});
+
+test('the highest version wins over the bundled copy, which stays as the fallback; one waiting for approval waits, a damaged one gives way', () => {
   const { write, setup, sign } = signedFixture();
   write('bundled/plugins/sounds/extension.json', { version: '1.0.0', publisher: 'atmos', permissions: {} });
   write('bundled/plugins/sounds/boot.js', 'export default "bundled";');
@@ -219,7 +355,10 @@ test('the highest official version wins over the bundled copy, which stays as th
   assert.equal(sounds.source, 'installed');
   assert.equal(sounds.version, '1.1.0');
   assert.equal(sounds.fallback.source, 'bundled');
-  assert.equal(trust.get(sounds).status, 'verified');
+  assert.equal(trust.get(sounds).status, 'pending', 'asked for, not hidden behind the bundled copy');
+  trust.approve('plugins', sounds, trust.get(sounds).fingerprint);
+  ({ catalog, trust } = setup());
+  assert.equal(trust.get(catalog.find('plugins', 'sounds')).status, 'approved');
 
   // The update is damaged: Atmos falls back to the bundled 1.0.0.
   write('installed/plugins/sounds/boot.js', 'export default "damaged";');
@@ -230,7 +369,7 @@ test('the highest official version wins over the bundled copy, which stays as th
   assert.equal(sounds.replaced.version, '1.1.0');
   const result = trust.get(sounds);
   assert.equal(result.loadable, true);
-  assert.equal(result.fellBackFrom.status, 'tampered');
+  assert.equal(result.fellBackFrom.status, 'blocked');
 
   // An older signed copy never beats the bundled one.
   write('installed/plugins/sounds/extension.json', { version: '0.9.0', publisher: 'atmos', permissions: {} });
@@ -240,21 +379,21 @@ test('the highest official version wins over the bundled copy, which stays as th
   assert.equal(catalog.find('plugins', 'sounds').source, 'bundled');
 });
 
-test('a community copy never replaces an official extension, and a broken signature never becomes community', () => {
+test('a broken signature loses to any other copy, and with none it shows, not loading', () => {
   const { write, setup, sign } = signedFixture();
-  write('bundled/services/charting/extension.json', { version: '1.2.0', publisher: 'atmos', permissions: {} });
+  write('bundled/services/charting/extension.json', { version: '1.2.0', permissions: {} });
   write('installed/services/charting/extension.json', { version: '9.0.0', publisher: 'atmos', permissions: {} });
+  sign('installed/services/charting');
+  write('installed/services/charting/signature.json', '{ broken');
   write('installed/services/notes/extension.json', { version: '1.0.0', publisher: 'atmos', permissions: {} });
   write('installed/services/notes/boot.js', '');
   sign('installed/services/notes');
   write('installed/services/notes/signature.json', '{ broken');
   const { catalog, trust } = setup();
-  const charting = catalog.find('services', 'charting');
-  assert.equal(charting.source, 'bundled');
-  assert.equal(charting.tier, 'first-party');
+  assert.equal(catalog.find('services', 'charting').source, 'bundled');
   const notes = catalog.find('services', 'notes');
-  assert.equal(notes.tier, 'first-party');
-  assert.equal(trust.get(notes).status, 'tampered');
+  assert.equal(trust.get(notes).status, 'blocked');
+  assert.equal(trust.get(notes).loadable, false);
   assert.match(trust.get(notes).reason, /unreadable/);
 });
 
@@ -270,7 +409,7 @@ test('a bundled extension without integrity.json is checked against its own sign
   assert.equal(trust.get(catalog.find('plugins', 'sounds')).status, 'tampered');
 });
 
-test('an extension made for another Atmos is incompatible, and an official update that is falls back', () => {
+test('an extension made for another Atmos is incompatible, and an update that is falls back', () => {
   const { checkCompatibility } = require('./extension-host.cjs');
   const { write, setup, sign } = signedFixture();
   const compatibility = manifest => checkCompatibility(manifest, { appVersion: '0.15.0' });
@@ -289,7 +428,7 @@ test('an extension made for another Atmos is incompatible, and an official updat
   assert.equal(later.loadable, false);
   assert.equal(later.reason, 'Needs Atmos 0.16.0 or later; this is 0.15.0');
   assert.equal(later.fingerprint, undefined, 'nothing to approve');
-  assert.equal(trust.get(catalog.find('plugins', 'fine')).status, 'pending', 'a compatible community extension still needs approval');
+  assert.equal(trust.get(catalog.find('plugins', 'fine')).status, 'pending', 'a compatible extension still needs approval');
   assert.match(trust.get(catalog.find('plugins', 'future-api')).reason, /Needs a newer Atmos \(extension API 5/);
 
   const sounds = catalog.find('plugins', 'sounds');
@@ -304,7 +443,7 @@ test('an update is compared with what was approved as data: a swapped host is na
   write('installed/plugins/hosts/panel.js', 'export {};');
   let { catalog, trust } = setup();
   let hosts = trust.get(catalog.find('plugins', 'hosts'));
-  assert.deepEqual(hosts.permissionSummary, [`Connect to ${five.join(', ')}`], 'a community extension is approved on every host, named');
+  assert.deepEqual(hosts.permissionSummary, [`Connect to ${five.join(', ')}`], 'it\'s approved on every host, named');
   trust.approve('plugins', catalog.find('plugins', 'hosts'), hosts.fingerprint);
 
   write('installed/plugins/hosts/extension.json', { apiVersion: 3, permissions: { network: [...five.slice(0, 4), 'evil.example'] } });
@@ -331,7 +470,7 @@ test('an update is compared with what was approved as data: a swapped host is na
   assert.deepEqual(hosts.newPermissions, ['Connect to a.example.com, b.example.com']);
 });
 
-test('a developer folder loads as community without approval, and never stands in for an installed copy', () => {
+test('a developer folder loads without approval, with the access it declares, and never stands in for an installed copy', () => {
   const { dir, write } = fixture();
   write('dev/weather/extension.json', { apiVersion: 4, permissions: { network: ['api.test.example'] } });
   write('dev/weather/panel.js', 'export {};');
@@ -352,16 +491,17 @@ test('a developer folder loads as community without approval, and never stands i
 
   const weather = catalog.find('plugins', 'weather');
   assert.equal(weather.source, 'developer');
-  assert.equal(weather.tier, 'third-party');
+  assert.equal(weather.access, 'sandboxed');
   assert.equal(weather.path, path.join(dir, 'dev', 'weather'));
   assert.equal(trust.get(weather).status, 'developer');
   assert.equal(trust.get(weather).loadable, true);
   assert.throws(() => trust.approve('plugins', weather, 'x'), /without approval/);
 
-  assert.equal(trust.get(catalog.find('plugins', 'sneaky')).status, 'blocked', 'community rules still apply: no main.cjs');
-  assert.equal(catalog.find('plugins', 'alpha').source, 'bundled', 'an official copy wins');
+  assert.equal(trust.get(catalog.find('plugins', 'sneaky')).status, 'developer', 'whoever started Atmos with it chose it');
+  assert.equal(catalog.find('plugins', 'sneaky').access, 'full');
+  assert.equal(catalog.find('plugins', 'alpha').source, 'bundled', 'a copy that\'s here wins');
   assert.equal(catalog.find('plugins', 'alpha').developerIgnored, path.join(dir, 'dev', 'alpha'));
-  // An installed community copy wins too: the folder would otherwise run in
+  // An installed copy wins too: the folder would otherwise run in
   // its origin, with its storage and state, without being approved.
   const taken = catalog.find('plugins', 'taken');
   assert.equal(taken.source, 'installed');
@@ -373,4 +513,95 @@ test('a developer folder loads as community without approval, and never stands i
   weather.manifest = JSON.parse(fs.readFileSync(path.join(dir, 'dev', 'weather', 'extension.json'), 'utf8'));
   assert.deepEqual(trust.reassess('plugins', weather).permissions.network, ['api.test.example', 'other.test.example']);
   assert.deepEqual(trust.get(weather).permissions.network, ['api.test.example', 'other.test.example']);
+});
+
+test('a stand-in loads unchecked with a main.cjs, as its own copy; one that can\'t load falls back to it', () => {
+  const { dir, write } = fixture();
+  const official = { apiVersion: 4, version: '1.0.0', isolation: 'origin', exports: {}, permissions: { network: ['api.test.example'], ipc: true } };
+  write('bundled/plugins/finance/extension.json', official);
+  write('bundled/plugins/finance/main.cjs', 'module.exports = { activate() {} };');
+  write('dev/finance/extension.json', { ...official, version: '1.0.1' });
+  write('dev/finance/main.cjs', 'module.exports = { activate() {} };');
+  write('dev/finance/frame-panel.js', 'export default 1;');
+  const make = () => {
+    const catalog = createExtensionCatalog({
+      bundledRoot: kind => path.join(dir, 'bundled', kind), installedRoot: () => null,
+      standIns: () => ({ finance: path.join(dir, 'dev', 'finance') }), warn() {},
+    });
+    const trust = createExtensionTrust({
+      approvalsFile: path.join(dir, 'user', 'approvals.json'), bundledRoot: kind => path.join(dir, 'bundled', kind), warn() {},
+      compatibility: manifest => (manifest.engines ? { compatible: false, reason: 'Needs another Atmos' } : { compatible: true }),
+    });
+    trust.assessAll(catalog);
+    return { catalog, trust };
+  };
+  let { catalog, trust } = make();
+  const entry = catalog.find('plugins', 'finance');
+  assert.equal(entry.path, path.join(dir, 'dev', 'finance'));
+  const result = trust.get(entry);
+  assert.equal(result.status, 'stand-in');
+  assert.equal(result.loadable, true);
+  assert.equal(result.hasMain, true);
+  assert.deepEqual(result.permissions.network, ['api.test.example']);
+  assert.throws(() => trust.approve('plugins', entry, 'x'), /without approval/);
+  // Its manifest read again (a change while Atmos runs) is still a stand-in.
+  assert.equal(trust.reassess('plugins', entry).status, 'stand-in');
+  // Made for another Atmos: the signed copy loads instead, and says why.
+  write('dev/finance/extension.json', { ...official, version: '1.0.2', engines: { atmos: '>=99.0.0' } });
+  ({ catalog, trust } = make());
+  const fallen = catalog.find('plugins', 'finance');
+  assert.equal(fallen.path, path.join(dir, 'bundled', 'plugins', 'finance'));
+  assert.equal(fallen.standIn, undefined);
+  assert.equal(trust.get(fallen).status, 'unverified');
+  assert.equal(trust.get(fallen).fellBackFrom.status, 'incompatible');
+  // Only for a stand-in the catalog made: a developer folder that isn't one is only that.
+  assert.equal(trust.assess('plugins', { ...fallen, path: path.join(dir, 'dev', 'finance'), source: 'developer' }).status, 'developer');
+});
+
+test('a stand-in for an installed plugin has its access, and loads only while the installed copy is approved', () => {
+  const { dir, write } = fixture();
+  const manifest = { apiVersion: 4, version: '1.2.0', permissions: { network: ['api.test.example'], overlay: true } };
+  write('installed/plugins/weather/extension.json', manifest);
+  write('installed/plugins/weather/panel.js', 'export {};');
+  write('dev/weather/extension.json', { ...manifest, version: '1.3.0' });
+  write('dev/weather/panel.js', 'export const changed = 1;');
+  const make = (standIns = { weather: path.join(dir, 'dev', 'weather') }) => {
+    const catalog = createExtensionCatalog({
+      bundledRoot: kind => path.join(dir, 'bundled', kind), installedRoot: kind => path.join(dir, 'installed', kind),
+      standIns: () => standIns, warn() {},
+    });
+    const trust = createExtensionTrust({ approvalsFile: path.join(dir, 'user', 'approvals.json'), bundledRoot: kind => path.join(dir, 'bundled', kind), warn() {} });
+    trust.assessAll(catalog);
+    return { catalog, trust };
+  };
+  // The installed copy never approved: the folder waits on that approval, and the installed copy (pending) shows.
+  let { catalog, trust } = make();
+  let entry = catalog.find('plugins', 'weather');
+  assert.equal(entry.path, path.join(dir, 'installed', 'plugins', 'weather'));
+  assert.equal(trust.get(entry).status, 'pending');
+  assert.equal(trust.get(entry).fellBackFrom.status, 'pending');
+  assert.equal(trust.get(entry).loadable, false);
+  // Approved: the folder stands in, its own files unchecked (they change as it's written).
+  ({ catalog, trust } = make({}));
+  const installed = catalog.find('plugins', 'weather');
+  trust.approve('plugins', installed, trust.get(installed).fingerprint);
+  ({ catalog, trust } = make());
+  entry = catalog.find('plugins', 'weather');
+  assert.equal(entry.path, path.join(dir, 'dev', 'weather'));
+  assert.equal(entry.access, 'sandboxed', 'as its own copy');
+  assert.equal(entry.standIn.base.path, path.join(dir, 'installed', 'plugins', 'weather'));
+  assert.equal(trust.get(entry).status, 'stand-in');
+  assert.equal(trust.get(entry).loadable, true);
+  // Main-process code would be more access than its own copy has: refused, and the installed copy runs instead.
+  write('dev/weather/main.cjs', 'module.exports = {};');
+  ({ catalog, trust } = make());
+  assert.equal(catalog.find('plugins', 'weather').path, path.join(dir, 'installed', 'plugins', 'weather'));
+  assert.match(catalog.find('plugins', 'weather').standInRefused.reason, /full access/);
+  assert.equal(trust.get(catalog.find('plugins', 'weather')).status, 'approved');
+  // The installed copy changed since its approval: the folder waits again.
+  fs.rmSync(path.join(dir, 'dev', 'weather', 'main.cjs'));
+  write('installed/plugins/weather/panel.js', 'export const other = 2;');
+  ({ catalog, trust } = make());
+  assert.equal(trust.get(catalog.find('plugins', 'weather')).fellBackFrom.status, 'pending');
+  assert.equal(trust.get(catalog.find('plugins', 'weather')).status, 'changed', 'and the installed copy asks again');
 });

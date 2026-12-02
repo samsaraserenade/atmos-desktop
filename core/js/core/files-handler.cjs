@@ -121,4 +121,4 @@ function createFolderHandler({ fs, execFile, dataHome, env, control }) {
   };
 }
 
-module.exports = { MIME, DESKTOP_ID, MARK, desktopEntry, createFolderHandler };
+module.exports = { DESKTOP_ID, MARK, desktopEntry, createFolderHandler };

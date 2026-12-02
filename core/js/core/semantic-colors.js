@@ -1,4 +1,8 @@
-/** Core-owned semantic colors for any plugin: status, feedback, or numeric changes. */
+/**
+ * Core-owned semantic colors for any plugin: status, feedback, or numeric changes. Since 22 Oct each theme's own
+ * ("the semantic colors aren't theme dependant"): appearance.js provides them (provideSemanticColors) and says when
+ * they change (semanticColorsChanged); what's kept here is the one set from before, read once by its migration.
+ */
 import { registerCoreStateNamespace, scheduleSave, onStateLoaded } from '../persist.js';
 
 const DEFAULT_SEMANTIC_COLORS = Object.freeze({
@@ -25,10 +29,26 @@ const state = registerCoreStateNamespace('semantic-colors', {
   },
 });
 
-export function getSemanticColors() { return { ...state }; }
+// The theme's (appearance.js): { get() → { positive, negative, neutral }, set(role, hex) }.
+let provider = null;
+let told = '';
+/** Where the colours come from now: the theme showing. */
+export function provideSemanticColors(next) {
+  provider = next && typeof next.get === 'function' ? next : null;
+}
+/** The theme's colours may have changed: whoever listens is told if they did. */
+export function semanticColorsChanged() {
+  if (JSON.stringify(getSemanticColors()) !== told) emit();
+}
+
+export function getSemanticColors() {
+  const own = provider?.get();
+  return own ? { positive: own.positive, negative: own.negative, neutral: own.neutral } : { ...state };
+}
 
 export function setSemanticColor(role, hex) {
-  if (!Object.hasOwn(DEFAULT_SEMANTIC_COLORS, role) || !validHex(hex) || state[role] === hex) return;
+  if (!Object.hasOwn(DEFAULT_SEMANTIC_COLORS, role) || !validHex(hex) || getSemanticColors()[role] === hex) return;
+  if (provider?.set) { provider.set(role, hex); return; }
   state[role] = hex;
   scheduleSave(); // colour pickers fire on every drag step
   emit();
@@ -40,7 +60,9 @@ export function onSemanticColorChange(listener) {
 }
 
 function emit() {
-  for (const [role, color] of Object.entries(state)) {
+  const now = getSemanticColors();
+  told = JSON.stringify(now);
+  for (const [role, color] of Object.entries(now)) {
     globalThis.document?.documentElement?.style.setProperty(`--color-${role}`, color);
   }
   for (const listener of listeners) {
@@ -49,16 +71,5 @@ function emit() {
   }
 }
 
-
-export function classifyChange(change) {
-  if (change == null || change === 0 || !Number.isFinite(Number(change))) return 'flat';
-  return change > 0 ? 'up' : 'down';
-}
-
-/** Explicit neutral overrides continue to work; otherwise use the shared neutral. */
-export function colorForChange(change, flatColor = state.neutral) {
-  const direction = classifyChange(change);
-  return direction === 'up' ? state.positive : direction === 'down' ? state.negative : flatColor;
-}
 
 onStateLoaded(emit);

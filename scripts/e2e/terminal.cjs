@@ -2,12 +2,15 @@
 // no extensions (so it's the only panel and Atmos opens on it): a login
 // shell in the home folder answering what's typed, without the AppImage's
 // environment; Ctrl+R the shell's (history search), not a reload of Atmos;
-// Atmos's own keys (Ctrl+Shift+`, Alt+\) still Atmos's while it has the
+// Atmos's own keys (Alt+`, Alt+\) still Atmos's while it has the
 // keyboard, the shell never getting them; Ctrl+Shift+V pasting the
 // clipboard and Ctrl+Shift+C copying a selection; tabs (Ctrl+Shift+T, exit
 // closing one, Ctrl+Shift+W, the empty state); Ctrl+W the shell's, Ctrl+Tab,
 // Alt+2, Ctrl+Shift+PageDown and Ctrl+= / Ctrl+0 the terminal's; rev/terminal new from the
-// command bar; a reload ending the page's shells.
+// command bar; a reload ending the page's shells; links: a web address and a
+// link a program made (OSC 8) opening in the browser on a click, a path shown
+// in Files, what's printed never followed past those, and a click's other
+// meanings (a double click, a drag, a program's mouse) left alone.
 // Usage: node scripts/e2e/terminal.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -40,6 +43,25 @@ async function waitForText(page, pattern, timeout = 10000) {
 }
 const tabCount = page => page.evaluate(() => document.querySelectorAll('.terminal-tab').length);
 /** The shells Atmos's main process started (its children running bash). */
+/** The middle of a character of `word`, as drawn on the lowest row that has it (`at`: which character). */
+const spotOf = (page, word, at = 3) => page.evaluate(({ word, at }) => {
+  const rows = [...document.querySelectorAll('.terminal-view:not([hidden]) .xterm-rows > div')].reverse();
+  const row = rows.find(element => element.textContent.includes(word));
+  if (!row) return null;
+  let index = row.textContent.indexOf(word) + at;
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (index < node.length) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + 1);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    index -= node.length;
+  }
+  return null;
+}, { word, at });
 const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).sort();
 
 (async () => {
@@ -77,12 +99,6 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     await page.keyboard.press('Control+g');
 
     // ── Atmos's own keys stay Atmos's ──
-    const sidebarBefore = await page.evaluate(() => document.body.classList.contains('drawer-open'));
-    await page.keyboard.press('Control+Shift+Backquote');
-    await sleep(400);
-    check('Ctrl+Shift+` opens or closes the sidebar from the terminal', (await page.evaluate(() => document.body.classList.contains('drawer-open'))) !== sidebarBefore);
-    await page.keyboard.press('Control+Shift+Backquote');
-    await sleep(400);
     await page.locator('.terminal-view:not([hidden]) .xterm').click();
     await page.keyboard.down('Alt');
     await page.keyboard.press('Backquote');
@@ -90,11 +106,13 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     check('Alt+` shows the switcher from the terminal', await page.evaluate(() => !!document.querySelector('.task-view-card')));
     await page.keyboard.up('Alt');
     await sleep(400);
+    // Alt up chose the panel beside it (Files): back to the Terminal.
+    await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('terminal'));
+    await sleep(400);
     await page.locator('.terminal-view:not([hidden]) .xterm').click();
     await page.keyboard.press('Control+Backquote');
     await sleep(500);
-    check('Ctrl+` opens Settings from the terminal', await page.evaluate(() => !!document.querySelector('#settings-menu .sm-nav-item.active')));
-    await page.keyboard.press('Control+Backquote');
+    check('Ctrl+` doesn\'t open Settings from the terminal: it has no key', !(await page.evaluate(() => document.querySelector('#settings-menu')?.classList.contains('open') ?? false)));
     await sleep(500);
     await page.locator('.terminal-view:not([hidden]) .xterm').click();
     await page.keyboard.press('Alt+Backslash');
@@ -128,6 +146,142 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     await sleep(300);
     const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
     check('Ctrl+Shift+C copies the selection', copied === 'copyme7531', copied);
+
+    // ── Links ── (the browser and the file manager stood in for: nothing here leaves the test)
+    await app.evaluate(({ shell }) => {
+      globalThis.__opened = [];
+      globalThis.__shown = [];
+      shell.openExternal = async url => { globalThis.__opened.push(url); };
+      shell.showItemInFolder = full => { globalThis.__shown.push(full); };
+    });
+    fs.writeFileSync(path.join(home, 'links-note.txt'), 'x');
+    const taken = async () => {
+      await sleep(450); // past the wait for a double click
+      return app.evaluate(() => {
+        const out = { opened: globalThis.__opened, shown: globalThis.__shown };
+        globalThis.__opened = [];
+        globalThis.__shown = [];
+        return out;
+      });
+    };
+    const pointing = () => page.evaluate(() => !!document.querySelector('.terminal-view:not([hidden]) .xterm-cursor-pointer'));
+    /** The pointer brought to `word`, by way of another cell (xterm looks for a link only as it enters a new one): whether it's a link. */
+    const reach = async (word, at) => {
+      const spot = await spotOf(page, word, at);
+      if (!spot) return { spot: null, link: false };
+      await page.mouse.move(spot.x, spot.y + 120);
+      await sleep(80);
+      await page.mouse.move(spot.x, spot.y);
+      await page.waitForFunction(() => !!document.querySelector('.terminal-view:not([hidden]) .xterm-cursor-pointer'), null, { timeout: 1200 }).catch(() => {});
+      return { spot, link: await pointing() };
+    };
+    const run = async (command, seen) => {
+      await page.keyboard.type(`clear; ${command}`);
+      await page.keyboard.press('Enter');
+      await waitForText(page, seen);
+    };
+
+    await run("echo 'see https://example.com/atmos-link. and more'", /^see https:\/\/example\.com\/atmos-link/m);
+    const onWeb = await reach('example.com/atmos-link');
+    const onPlain = await reach('and more');
+    check('over a web address the pointer says it can be pressed; over other text it doesn\'t', onWeb.link && !onPlain.link, { onWeb, onPlain });
+    let at = await reach('example.com/atmos-link');
+    await page.screenshot({ path: path.join(out, 'link-hover.png') });
+    await page.mouse.click(at.spot.x, at.spot.y);
+    let result = await taken();
+    check('a click opens it in the browser, without the full stop after it', result.opened.length === 1 && result.opened[0] === 'https://example.com/atmos-link', result);
+
+    at = await reach('example.com/atmos-link');
+    await page.mouse.dblclick(at.spot.x, at.spot.y);
+    result = await taken();
+    check('a double click on it selects a word, and opens nothing', at.link && result.opened.length === 0 && await page.evaluate(() => !!document.querySelector('.terminal-view:not([hidden]) .xterm-selection div')), result);
+    at = await reach('example.com/atmos-link');
+    await page.mouse.click(at.spot.x, at.spot.y);
+    result = await taken();
+    check('a click that clears a selection opens nothing', at.link && result.opened.length === 0, { at, result });
+
+    at = await reach('example.com/atmos-link');
+    await page.mouse.down();
+    await page.mouse.move(at.spot.x + 40, at.spot.y, { steps: 4 });
+    await page.mouse.up();
+    result = await taken();
+    check('a drag along it selects, and opens nothing', at.link && result.opened.length === 0, { at, result });
+    at = await reach('and more'); // the selection cleared by a click off the link
+    await page.mouse.click(at.spot.x, at.spot.y);
+    at = await reach('example.com/atmos-link');
+    await page.mouse.click(at.spot.x, at.spot.y, { button: 'right' });
+    result = await taken();
+    check('a right click on it opens nothing', at.link && result.opened.length === 0, { at, result });
+    // Without moving: a right click leaves the link pressable.
+    await page.keyboard.down('Control');
+    await page.mouse.click(at.spot.x, at.spot.y);
+    await page.keyboard.up('Control');
+    const ctrlAtOnce = await app.evaluate(() => globalThis.__opened.length);
+    result = await taken();
+    check('Ctrl+click opens it, at once', ctrlAtOnce === 1 && result.opened.length === 1, { ctrlAtOnce, result });
+
+    // A program that takes the mouse: a click is the program's, Ctrl+click still opens.
+    await run("printf '\\033[?1000h'; echo 'see https://example.com/atmos-mouse now'", /^see https:\/\/example\.com\/atmos-mouse/m);
+    at = await reach('example.com/atmos-mouse');
+    await page.mouse.click(at.spot.x, at.spot.y);
+    const taking = await taken();
+    await page.keyboard.down('Control');
+    await page.mouse.click(at.spot.x, at.spot.y);
+    await page.keyboard.up('Control');
+    const ctrlTaking = await taken();
+    check('in a program that takes the mouse a click is its own, and Ctrl+click opens the link', at.link && taking.opened.length === 0 && ctrlTaking.opened.length === 1, { taking, ctrlTaking });
+    await page.keyboard.press('Control+u');
+    await run("printf '\\033[?1000l'; echo mouse-off", /^mouse-off/m);
+
+    // A long address wrapped over rows: all of it, from either row.
+    const long = `https://example.com/${'long'.repeat(70)}`;
+    await run(`echo '${long} end'`, /^https:\/\/example\.com\/long/m);
+    at = await reach('longlong', 0);
+    await page.mouse.click(at.spot.x, at.spot.y);
+    result = await taken();
+    check('an address wrapped over rows opens whole', result.opened.length === 1 && result.opened[0] === long, result);
+
+    // A link a program made (OSC 8): where it goes shown, followed only to the web and files.
+    // (Its words hyphenated: xterm draws an underlined space as a no-break space.)
+    await run("printf '\\033]8;;https://example.com/where-it-goes\\033\\\\press-this-one\\033]8;;\\033\\\\\\n'", /^press-this-one/m);
+    at = await reach('press-this-one');
+    const titled = await page.evaluate(() => document.querySelector('.terminal-view:not([hidden])').title);
+    await page.mouse.click(at.spot.x, at.spot.y);
+    result = await taken();
+    check('a link a program made: where it goes shows on hover, a click goes there', at.link && titled === 'https://example.com/where-it-goes' && result.opened.length === 1 && result.opened[0] === 'https://example.com/where-it-goes', { titled, result });
+    await run("printf '\\033]8;;javascript:alert(1)\\033\\\\script-here\\033]8;;\\033\\\\ \\033]8;;smb://x/y\\033\\\\share-here\\033]8;;\\033\\\\\\n'", /^script-here/m);
+    for (const word of ['script-here', 'share-here']) {
+      at = await reach(word);
+      if (at.spot) await page.mouse.click(at.spot.x, at.spot.y);
+    }
+    result = await taken();
+    check('a link to anything else (javascript:, smb:) is followed nowhere', at.link && result.opened.length === 0 && result.shown.length === 0, result);
+    await run(`printf '\\033]8;;file://${require('os').hostname()}${home}/links-note.txt\\033\\\\listed-here\\033]8;;\\033\\\\ \\033]8;;file://elsewhere${home}/links-note.txt\\033\\\\remote-here\\033]8;;\\033\\\\\\n'`, /^listed-here/m);
+    at = await reach('listed-here');
+    await page.mouse.click(at.spot.x, at.spot.y);
+    const fileLink = await taken();
+    at = await reach('remote-here');
+    await page.mouse.click(at.spot.x, at.spot.y);
+    const remoteLink = await taken();
+    check('a file:// link of this machine is shown in Files; of another machine\'s, not', fileLink.shown.length === 1 && fileLink.shown[0] === path.join(home, 'links-note.txt') && fileLink.opened.length === 0 && remoteLink.shown.length === 0, { fileLink, remoteLink });
+
+    // Paths: only what's there, whole, shown rather than opened.
+    await run("cd ~; echo \"abs $HOME/links-note.txt:12:3 tilde ~/links-note.txt rel ./links-note.txt none no/such/file.txt\"", /^abs /m);
+    const paths = {};
+    for (const [name, word] of [['abs', 'links-note.txt:12:3'], ['tilde', '~/links-note.txt'], ['rel', './links-note.txt']]) {
+      at = await reach(word);
+      paths[name] = at.link;
+      if (at.spot) await page.mouse.click(at.spot.x, at.spot.y);
+      paths[`${name}Shown`] = (await taken()).shown;
+    }
+    const expected = path.join(home, 'links-note.txt');
+    check('a path printed that\'s there, absolute, with ~ or relative to the shell\'s folder, with its line number: shown in Files', ['abs', 'tilde', 'rel'].every(name => paths[name] && paths[`${name}Shown`].length === 1 && paths[`${name}Shown`][0] === expected), paths);
+    const onMissing = await reach('no/such/file.txt');
+    if (onMissing.spot) await page.mouse.click(onMissing.spot.x, onMissing.spot.y);
+    result = await taken();
+    check('a path that isn\'t there is no link', !!onMissing.spot && !onMissing.link && result.shown.length === 0, { onMissing, result });
+    await page.mouse.move(2, 2);
+    await run('echo copyme7531', /^copyme7531/m); // what the tabs' checks below look for, as before these
 
     // ── Tabs ──
     const before = shells(mainPid);

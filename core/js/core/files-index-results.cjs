@@ -11,8 +11,10 @@
  *     no trailing '/', within PATH_MAX and NAME_MAX (files-paths.cjs);
  *   - inside the folder indexed (your home's real path), never inside one
  *     of Atmos's own (its data, caches, the thumbnail cache, the index) or
- *     /proc /sys /dev, and no hidden name on the way under it (the index
- *     never holds one: a row that does was put there by hand);
+ *     /proc /sys /dev, and, unless hidden files and folders are indexed
+ *     (Settings' "Include hidden folders": `hidden`, the main process's
+ *     own setting, never the window's), no hidden name on the way under it
+ *     (the index then holds none: a row that does was put there by hand);
  *   - every folder on the way a real one (its parent's real path is its
  *     parent: no link in the way);
  *   - there now, lstat'ed (never followed): what the index says it is (a
@@ -45,16 +47,16 @@ function plainPath(bytes) {
  * `guarded()` Atmos's own real folders (async).
  */
 function createIndexResults({ fsp, policy, root, guarded }) {
-  /** One row ({ id, path, dev, ino }) checked: its entry, or null. */
-  async function check(row, { top, never, reals = null } = {}) {
+  /** One row ({ id, path, dev, ino }) checked: its entry, or null. `hidden`: hidden names may be on its way. */
+  async function check(row, { top, never, reals = null, hidden = false } = {}) {
     const where = row?.path;
     if (!plainPath(where) || !Number.isSafeInteger(row.id) || !Number.isFinite(row.dev) || !Number.isFinite(row.ino)) return null;
     const kind = row.kind === 1 ? 'folder' : row.kind === 2 ? 'link' : row.kind == null || row.kind === 0 ? 'file' : null;
     if (!kind) return null;
     const home = top ?? await root();
     if (!P.isInside(where, home) || where === home) return null;
-    // Never a hidden name on the way: the index doesn't hold them (a row that does is forged).
-    if (where.slice(home.length + 1).split('/').some(name => name.startsWith('.'))) return null;
+    // A hidden name on the way only when they're indexed (else the index doesn't hold them: a row that does is forged).
+    if (!hidden && where.slice(home.length + 1).split('/').some(name => name.startsWith('.'))) return null;
     const own = never ?? await guarded();
     if (own.some(folder => P.isInside(where, folder)) || !policy.mayRead(where)) return null;
     const parent = posix.dirname(where);
@@ -75,12 +77,14 @@ function createIndexResults({ fsp, policy, root, guarded }) {
       path: P.toIpc(where), name: P.toIpc(name), rel: P.toIpc(folder), rank: 0, depth: folder ? folder.split('/').length : 0,
       kind, target, size: kind === 'folder' ? 0 : stat.size, mtime: stat.mtimeMs, id: P.identity(stat),
       exec: kind === 'file' && (stat.mode & 0o111) !== 0, hidden: name.startsWith('.'), entry: row.id,
+      // A folder's size: the index's total of everything indexed under it (a number only, for the Size column).
+      ...(kind === 'folder' && Number.isFinite(row.total) && row.total >= 0 ? { total: row.total } : {}),
     };
   }
   return {
     check,
     /** Rows checked, in their order: { items, dropped } (what failed counted, never named). */
-    async rows(rows) {
+    async rows(rows, { hidden = false } = {}) {
       const list = Array.isArray(rows) ? rows : [];
       const top = await root();
       const never = await guarded();
@@ -89,7 +93,7 @@ function createIndexResults({ fsp, policy, root, guarded }) {
       const reals = new Map();
       const checked = new Array(list.length).fill(null);
       let next = 0;
-      const worker = async () => { while (next < list.length) { const at = next++; checked[at] = await check(list[at], { top, never, reals }); } };
+      const worker = async () => { while (next < list.length) { const at = next++; checked[at] = await check(list[at], { top, never, reals, hidden }); } };
       await Promise.all(Array.from({ length: Math.min(CHECKS_AT_ONCE, list.length) }, worker));
       const items = checked.filter(Boolean);
       return { items, dropped: list.length - items.length };

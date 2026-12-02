@@ -13,9 +13,9 @@ export const PANEL_LAYOUTS = Object.freeze([
 
 export const panelState = registerCoreStateNamespace('panel', {
   version: 5,
-  defaults: { activePlugin: null, layout: 'single', sections: {}, splits: {}, windows: {}, hiddenFreeform: [], drawers: {} },
+  defaults: { activePlugin: null, layout: 'single', sections: {}, splits: {}, windows: {}, hiddenFreeform: [] },
   migrateLegacy(defaults, blob) {
-    return { activePlugin: blob?.activePanelPlugin ?? defaults.activePlugin, layout: 'single', sections: {}, splits: {}, windows: {}, hiddenFreeform: [], drawers: {} };
+    return { activePlugin: blob?.activePanelPlugin ?? defaults.activePlugin, layout: 'single', sections: {}, splits: {}, windows: {}, hiddenFreeform: [] };
   },
   hydrate(state, saved) {
     state.activePlugin = typeof saved.activePlugin === 'string' ? saved.activePlugin : null;
@@ -41,14 +41,6 @@ export const panelState = registerCoreStateNamespace('panel', {
     state.hiddenFreeform = Array.isArray(saved.hiddenFreeform)
       ? saved.hiddenFreeform.filter(id => id === 'main')
       : [];
-    // Drawer panels (see panel-drawer.js): where each one's drawer rests
-    // (0 open – 1 bar – 2 hidden) and whether its bar is docked at the bottom.
-    state.drawers = saved.drawers && typeof saved.drawers === 'object'
-      ? Object.fromEntries(Object.entries(saved.drawers).map(([id, value]) => [id, {
-          placement: Number.isFinite(value?.placement) ? Math.max(0, Math.min(2, value.placement)) : null,
-          bar: value?.bar === 'bottom' ? 'bottom' : 'top',
-        }]))
-      : {};
   },
 });
 

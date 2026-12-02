@@ -105,4 +105,4 @@ function createDrops({ fsp, policy, paths, now = Date.now }) {
   return { sources, take };
 }
 
-module.exports = { MAX_DROPPED, droppedPath, uriList, createDrops };
+module.exports = { droppedPath, uriList, createDrops };

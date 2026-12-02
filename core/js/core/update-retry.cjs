@@ -63,4 +63,4 @@ function createUpdateRetry({ check, setTimer = setTimeout, clearTimer = clearTim
   };
 }
 
-module.exports = { createUpdateRetry, RETRY_DELAYS_MS, NETWORK_SETTLE_MS };
+module.exports = { createUpdateRetry, RETRY_DELAYS_MS };

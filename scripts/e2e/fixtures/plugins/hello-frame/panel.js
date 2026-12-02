@@ -5,7 +5,7 @@ const results = window.__results = { surface: atmos.surface.type, presentation: 
 document.body.innerHTML = `
   <main style="padding:32px;display:grid;gap:12px">
     <h2 style="margin:0;font-weight:500">Hello from a sandboxed frame</h2>
-    <p style="margin:0;color:rgba(var(--ink-rgb),.6)">${atmos.extension.kind} · ${atmos.extension.id} · ${atmos.extension.tier}</p>
+    <p style="margin:0;color:rgba(var(--ink-rgb),.6)">${atmos.extension.kind} · ${atmos.extension.id} · ${atmos.extension.access}</p>
     <div id="visits"></div>
   </main>`;
 
@@ -24,9 +24,9 @@ results.ink = getComputedStyle(document.documentElement).getPropertyValue('--ink
 
 // SDK calls: a declared service works, undeclared targets are refused.
 results.greet = await atmos.call('service:hello-service', 'greet', 'Sam').catch(e => `ERR ${e.message}`);
-results.invokeUndeclared = await atmos.invoke('plugin:audio-player', 'anything').catch(e => `${e.name}: ${e.message}`);
+results.invokeUndeclared = await atmos.invoke('plugin:finance', 'anything').catch(e => `${e.name}: ${e.message}`);
 // Declared, but not shared with community extensions: refused.
-results.invokeUnshared = await atmos.invoke('service:media-metadata', 'read-file-bytes', '/etc/hostname').then(() => 'read', e => `${e.name}: ${e.message}`);
+results.invokeUnshared = await atmos.invoke('service:market-data', 'snapshot', { symbol: 'BTC' }).then(() => 'read', e => `${e.name}: ${e.message}`);
 results.invokeMatrixFetch = await atmos.invoke('plugin:matrix-chat', 'fetch', { requestId: 'x', url: 'http://127.0.0.1:1/' }).then(() => 'relayed', e => `${e.name}: ${e.message}`);
 results.listenUnshared = await new Promise(resolve => {
   const origError = console.error;
@@ -38,7 +38,7 @@ results.notifyUndeclared = await atmos.notifications.show({ title: 'Hello' }).th
 results.listenUndeclared = await new Promise(resolve => {
   const origError = console.error;
   console.error = (...args) => { console.error = origError; resolve(args.join(' ')); };
-  atmos.events.on('audio-player:changed', () => {});
+  atmos.events.on('finance:changed', () => {});
   setTimeout(() => resolve('no error'), 1000);
 });
 
@@ -47,10 +47,10 @@ results.csp = [];
 document.addEventListener('securitypolicyviolation', e => results.csp.push(`${e.violatedDirective} ${e.blockedURI}`));
 const tryFetch = url => fetch(url).then(r => `ok ${r.status}`, () => 'blocked');
 results.fetchUndeclared = await tryFetch('https://evil.example.org/x');
-results.fetchResource = await tryFetch('atmos-resource://audio-player-media/anything');
+results.fetchResource = await tryFetch('atmos-resource://some-provider/anything');
 results.fetchAppShell = await tryFetch('atmos-app://local/index.html');
-results.fetchPluginScheme = await tryFetch('atmos-plugin://audio-player/panel.js');
-results.fetchFirstPartyFrame = await tryFetch('atmos-ext://first-party/plugins/audio-player/panel.js');
+results.fetchPluginScheme = await tryFetch('atmos-plugin://finance/panel.js');
+results.fetchFirstPartyFrame = await tryFetch('atmos-ext://first-party/plugins/finance/panel.js');
 results.popup = String(window.open('https://example.com'));
 
 // WebRTC (V6): not declared, so Core's guard took it out before this ran,
@@ -75,8 +75,8 @@ results.event = await new Promise(resolve => {
 
 // A library service imported into this frame.
 try {
-  const metadata = await import(await atmos.library('service:media-metadata', 'renderer.js'));
-  results.library = typeof metadata.readTags === 'function' && typeof metadata.setInvoke === 'function' ? 'ok' : 'ERR missing exports';
+  const marketData = await import(await atmos.library('service:market-data', 'api.js'));
+  results.library = typeof marketData.getSnapshot === 'function' && typeof marketData.setBridge === 'function' ? 'ok' : 'ERR missing exports';
 } catch (error) {
   results.library = `ERR ${error.message}`;
 }

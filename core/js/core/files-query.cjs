@@ -25,7 +25,6 @@
  * against the disk: the main process checks each path before anything is
  * done with it (files-host.cjs indexRows).
  */
-const F = require('./files-index-facts.cjs');
 
 const LIMITS = Object.freeze({
   maxFilters: 4,        // facets in one question (how deep a planet's moons are followed)
@@ -186,4 +185,4 @@ function cleanPlanet(reply, asked) {
   return { key: asked.key, value: asked.value, count: count(reply?.count), bytes: count(reply?.bytes), recent: count(reply?.recent), moons, sampled: reply?.sampled === true };
 }
 
-module.exports = { LIMITS, RING_KEYS, SORTS, createQuery, checkFacet, checkFilters, cleanRings, cleanPlanet, KEYS: F.KEYS };
+module.exports = { LIMITS, RING_KEYS, createQuery, checkFacet, checkFilters, cleanRings, cleanPlanet };

@@ -9,7 +9,8 @@
 #             and it stops, saying so (Ctrl+Alt+Delete logs out)
 #
 # Atmos's console goes to ~/.local/state/atmos/session.log (the start
-# before: session.log.1), to be read after a crash.
+# before: session.log.1), to be read after a crash; at most 64 MB of it
+# (past that, its last 16 MB in session.log.trimmed).
 #
 # ATMOS_SESSION=1 tells Atmos the session restarts it (main.js), so it
 # exits with 75 rather than starting a second copy itself.
@@ -17,6 +18,14 @@ set -u
 
 APPIMAGE=${ATMOS_APPIMAGE:-$HOME/.local/share/atmos/Atmos.AppImage}
 export ATMOS_SESSION=1
+
+# Started at boot without a password asked (atmos-session --locked: greetd's
+# first login, atmos-setup): the lock screen first, and Atmos only once it's
+# unlocked (below). Once: a restart of Atmos later isn't a start at boot, and
+# nothing Atmos starts is told.
+start_locked=0
+[ "${ATMOS_START_LOCKED:-}" = 1 ] && start_locked=1
+unset ATMOS_START_LOCKED
 
 # The first login after the atmos-desktop package is installed: Atmos copied
 # from the one the package carries to your own folder, a file you own, so it
@@ -37,7 +46,7 @@ else
 fi
 
 # Video decoded by the NVIDIA GPU (VA-API through nvidia-vaapi-driver), when
-# it's installed: Atmos Browser's videos, Now Playing's, a video wallpaper.
+# it's installed: Atmos Browser's videos, a video wallpaper.
 # Chromium 152 (Electron 44) has VA-API decoding on by default on Linux
 # (AcceleratedVideoDecoder, AcceleratedVideoDecodeLinuxGL) but skips any
 # nvidia-drm device unless VaapiOnNvidiaGPUs is on (media_switches.cc,
@@ -69,12 +78,13 @@ if [ "${ATMOS_RUN_DRY:-0}" = 1 ]; then
   printf 'arg %s\n' "${args[@]}"
   printf 'env LIBVA_DRIVER_NAME=%s\nenv NVD_BACKEND=%s\nnote %s\n' "${LIBVA_DRIVER_NAME:-}" "${NVD_BACKEND:-}" "$video_note"
   [ -n "$seed_note" ] && printf 'seed %s\n' "$seed_note"
+  [ "$start_locked" = 1 ] && printf 'locked first\n'
   exit 0
 fi
 
-# The compositor's own programs, each found once in the system's folders,
-# never through PATH (a folder of yours put in front could stand in for one):
-# the first of these folders that has it as an executable file
+# The compositor's own programs, never through PATH (a folder of yours put
+# in front could stand in for one). Sway's each found once in the system's
+# folders: the first of these that has it as an executable file
 # (core/js/core/system-bin.cjs does the same). Not found: not run.
 SYSTEM_BIN=(/usr/bin /bin /usr/local/bin /run/current-system/sw/bin /usr/sbin)
 find_bin() {
@@ -84,7 +94,9 @@ find_bin() {
   done
   return 1
 }
-hyprctl=$(find_bin hyprctl)
+# Hyprctl is Atmos's compositor's own, beside it (atmos-session runs it from there).
+hyprctl=/usr/lib/atmos/compositor/bin/hyprctl
+[ -x "$hyprctl" ] || hyprctl=
 swaymsg=$(find_bin swaymsg)
 swaynag=$(find_bin swaynag)
 
@@ -107,18 +119,107 @@ logdir="${XDG_STATE_HOME:-$HOME/.local/state}/atmos"
 # Yours alone (made private here, not by umask, which Atmos would inherit).
 mkdir -p -m 700 "$logdir" 2>/dev/null
 log="$logdir/session.log"
+# Kept under LOG_CAP while Atmos runs (a login lasts days; Atmos and
+# Hyprland's rules append to it): looked at every LOG_EVERY seconds, and past
+# the cap its last LOG_KEEP go to session.log.trimmed and it starts again
+# empty. Both append (O_APPEND), so they go on at its new end.
+LOG_CAP=${ATMOS_LOG_CAP:-67108864} LOG_KEEP=${ATMOS_LOG_KEEP:-16777216} LOG_EVERY=${ATMOS_LOG_EVERY:-60}
+trim_log() {
+  local size
+  size=$(stat -c %s "$log" 2>/dev/null) || return 0
+  (( size > LOG_CAP )) || return 0
+  (umask 077; tail -c "$LOG_KEEP" "$log" > "$log.trimmed") 2>/dev/null
+  : > "$log"
+  echo "atmos-run: session.log passed $LOG_CAP bytes $(date -Is): the last $LOG_KEEP before this are in session.log.trimmed" >> "$log"
+}
+
+# The lock screen before Atmos, at boot (start_locked, above): the password
+# typed there also unlocks your keyring (/etc/pam.d/atmos-lock), before
+# Atmos asks it for your sign-ins. If the screen can't be locked, or the lock
+# screen goes away without being unlocked, the session ends, back to the
+# login screen, which asks the password itself. (ATMOS_LOCK: for
+# atmos-run.test.cjs.)
+lock_note=
+if [ "$start_locked" = 1 ]; then
+  lock=${ATMOS_LOCK:-$(find_bin atmos-lock)}
+  if [ -n "$lock" ] && "$lock" wait; then
+    lock_note="unlocked at $(date -Is)"
+  else
+    [ -f "$log" ] && mv -f "$log" "$log.1" 2>/dev/null
+    (umask 077; echo "atmos-run: the lock screen at boot didn't open, or went away without being unlocked $(date -Is): the session ends" >"$log") 2>/dev/null
+    end_session
+  fi
+fi
+
+# Atmos unpacked once beside its AppImage, and started from there: from the
+# AppImage itself, every start waits on its FUSE mount, and every file read
+# later goes through it (3 November, a warm start to the first window: 1,060 ms
+# from the AppImage, 234 ms unpacked; unpacking, once for each new AppImage, took
+# 0.84 s). The AppImage stays what's installed, and what an update replaces:
+# a new one is unpacked at its first start and the old copy goes. Anything not
+# as expected (not an AppImage, no room, a crash) starts the AppImage, as it
+# always did. ATMOS_UNPACK=0 turns it off.
+UNPACK_ROOT=${ATMOS_UNPACK_ROOT:-$(dirname "$APPIMAGE")/unpacked}
+unpacked= unpack_note=
+unpack_atmos() {
+  unpacked=
+  [ "${ATMOS_UNPACK:-1}" != 0 ] || return 0
+  # An AppImage says so at byte 8 ("AI", type 2): only one is run to unpack itself.
+  [ "$(od -An -tx1 -j8 -N3 "$APPIMAGE" 2>/dev/null | tr -d ' ')" = 414902 ] || return 0
+  local stamp dir work old
+  stamp=$(stat -c '%Y-%s-%i' "$APPIMAGE" 2>/dev/null) || return 0
+  dir=$UNPACK_ROOT/$stamp
+  if [ ! -x "$dir/AppRun" ]; then
+    mkdir -p -m 700 "$UNPACK_ROOT" 2>/dev/null || return 0
+    work=$(mktemp -d "$UNPACK_ROOT/.new.XXXXXX" 2>/dev/null) || return 0
+    # Whole or not at all: moved into place only once it's all there.
+    if (cd "$work" && "$APPIMAGE" --appimage-extract >/dev/null 2>&1) && [ -x "$work/squashfs-root/AppRun" ] && mv "$work/squashfs-root" "$dir"; then
+      unpack_note="unpacked into $dir"
+    fi
+    rm -rf "$work"
+    [ -x "$dir/AppRun" ] || return 0
+    # The copies before it, and any cut short: nothing's running from them (Atmos has exited, or never started).
+    for old in "$UNPACK_ROOT"/* "$UNPACK_ROOT"/.new.*; do
+      [ -e "$old" ] && [ "$old" != "$dir" ] && rm -rf "$old"
+    done
+  fi
+  unpacked=$dir
+}
+# As the AppImage's own runtime starts it, so Atmos sees what it always has
+# (main.js: APPIMAGE names the file it updates; terminal-host.cjs: APPDIR is left out of what a terminal gets).
+start_atmos() {
+  if [ -n "$unpacked" ]; then
+    APPIMAGE=$APPIMAGE APPDIR=$unpacked ARGV0=$APPIMAGE OWD=$PWD "$unpacked/AppRun" "$@"
+  else
+    "$APPIMAGE" "$@"
+  fi
+}
+
 crashes=()
 while :; do
   [ -f "$log" ] && mv -f "$log" "$log.1" 2>/dev/null
-  if (umask 077; echo "atmos-run: starting Atmos $(date -Is); $video_note${seed_note:+; $seed_note}" >"$log") 2>/dev/null; then :; else log=/dev/null; fi
-  seed_note=
-  "$APPIMAGE" "${args[@]}" "$@" >>"$log" 2>&1
+  unpack_note=
+  unpack_atmos
+  if (umask 077; echo "atmos-run: starting Atmos $(date -Is); $video_note${unpacked:+; from $unpacked}${unpack_note:+; $unpack_note}${seed_note:+; $seed_note}${lock_note:+; $lock_note}" >"$log") 2>/dev/null; then :; else log=/dev/null; fi
+  seed_note= lock_note=
+  watcher=
+  if [ "$log" != /dev/null ]; then
+    # Its sleep waited on, so the kill below ends both (none left holding atmos-run's output).
+    (trap 'kill "$nap" 2>/dev/null; exit 0' TERM
+     while :; do sleep "$LOG_EVERY" & nap=$!; wait "$nap"; trim_log; done) </dev/null >/dev/null 2>&1 &
+    watcher=$!
+  fi
+  start_atmos "${args[@]}" "$@" >>"$log" 2>&1
   code=$?
+  # The watcher started above, by its own pid (never a pattern).
+  if [ -n "$watcher" ]; then kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null; fi
   echo "atmos-run: Atmos exited with $code $(date -Is)" >>"$log" 2>/dev/null
   case $code in
     0) end_session ;;
     75) continue ;;
   esac
+  # It crashed: from the AppImage for the rest of this login, in case it's the unpacked copy.
+  ATMOS_UNPACK=0
   now=$(date +%s)
   recent=()
   for at in "${crashes[@]}"; do (( now - at < 60 )) && recent+=("$at"); done

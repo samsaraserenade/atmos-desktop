@@ -12,7 +12,6 @@
  */
 
 import { cleanOptionValues } from './command-list.js';
-import { mayOpenFiles } from '../sdk/extension-tiers.mjs';
 
 const MAX_STATE_BYTES = 1024 * 1024;
 const MENU_TYPES = new Set([undefined, 'separator', 'heading', 'meta', 'select', 'toggle', 'range', 'number', 'text', 'colors', 'buttons']);
@@ -38,6 +37,31 @@ function checkSize(value) {
 }
 
 const finiteOr = (value, fallback) => (Number.isFinite(value) ? value : fallback);
+/**
+ * What's wrong with an effect's window art (surface.setWindowArt), or null.
+ * main.js checks it again (window-art.cjs cleanArt) before any of it is drawn.
+ */
+function windowArtProblem(art) {
+  if (!Array.isArray(art)) return 'a list of art';
+  if (art.length > 64) return 'at most 64 windows\' art';
+  for (const one of art) {
+    if (!one || typeof one !== 'object') return 'each art an object';
+    const { id, scale, width, height, palette, pixels } = one;
+    if (!Number.isInteger(id) || id < 1) return 'id: a window\'s id from surface.onWindows';
+    if (!Number.isInteger(scale) || scale < 1 || scale > 8) return 'scale: 1 to 8 points a pixel';
+    if (!Number.isInteger(width) || width < 1 || width > 1024) return 'width: 1 to 1024 pixels';
+    if (!Number.isInteger(height) || height < 1 || height > 32) return 'height: 1 to 32 pixels';
+    if (height * scale > 96) return 'at most 96 points high (height × scale)';
+    if (!Array.isArray(palette) || palette.length < 1 || palette.length > 16) return 'palette: 1 to 16 colours';
+    if (!palette.every(colour => typeof colour === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(colour))) return 'palette: colours as #rrggbb or #rrggbbaa';
+    const bytes = pixels instanceof Uint8Array || pixels instanceof Uint8ClampedArray || Array.isArray(pixels);
+    if (!bytes || pixels.length !== width * height) return 'pixels: a Uint8Array of width × height';
+    for (let i = 0; i < pixels.length; i++) {
+      if (!Number.isInteger(pixels[i]) || pixels[i] < 0 || pixels[i] >= palette.length) return 'pixels: each an index into the palette';
+    }
+  }
+  return null;
+}
 
 /**
  * Menu items a frame may put in an Atmos menu: plain data, known types only.
@@ -96,12 +120,9 @@ function cleanMenuItems(items) {
   });
 }
 
-/** Wallpaper and audio calls go to system services, location reads through Core to the Location service; declared like any other. */
+/** Wallpaper calls go to the system service, location reads through Core to the Location service; declared like any other. */
 const WALLPAPER = 'service:wallpaper';
-const AUDIO = 'service:audio';
 const LOCATION = 'service:location';
-// What an extension plays goes to this official service (atmos.nowPlaying).
-const NOW_PLAYING = 'service:now-playing';
 
 /**
  * Whether `host` is covered by a normalised "permissions.network" list
@@ -152,6 +173,12 @@ function cleanBarRect(rect) {
 // (Matrix Chat's full-size image) still copies.
 export const MENU_COPY_MS = 5000;
 
+// How long another extension's call to a service's method may wait for its
+// answer: a service that never answers can't hang its callers for ever
+// (each call waiting is kept until then). An extension's calls to its own
+// background frame wait as long as they take (Finance's lab runs long ones).
+export const SERVICE_CALL_MS = 120_000;
+
 /**
  * Why Atmos won't write the clipboard for a frame now (V7), or null when it
  * will. Right after a click or key in it, a frame writes the clipboard
@@ -168,6 +195,8 @@ export const MENU_COPY_MS = 5000;
  */
 export function clipboardRefusal({ surface, name, menuChosenAt = null, userActive = false, now = Date.now() }) {
   if (surface?.type === 'boot') return 'a background frame can’t write the clipboard: copy from a panel, widget or settings page';
+  // An effect (SDK 1.12) is never clicked or typed in either.
+  if (surface?.type === 'effect') return 'an effect can’t write the clipboard: copy from a panel, widget or settings page';
   const chosenJustNow = Number.isFinite(menuChosenAt) && now - menuChosenAt >= 0 && now - menuChosenAt < MENU_COPY_MS;
   return userActive === true && chosenJustNow ? null : `the clipboard is written only after you click or type in ${name}`;
 }
@@ -194,7 +223,7 @@ function parseTarget(target) {
 
 /**
  * @param {object} options
- * @param {{id, kind, tier, permissions}} options.extension
+ * @param {{id, kind, access, permissions}} options.extension
  * @param {{type, contribution}} options.surface
  * @param {(message: object) => void} options.post   sends to the frame
  * @param {object} options.deps  Core services (see extension-frame-host.js)
@@ -204,7 +233,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   const invokes = new Set(extension.permissions?.invokes || []);
   const subscriptions = new Map(); // event name -> unsubscribe
   const mainListeners = new Map();  // "target channel" -> unsubscribe
-  const outgoingCalls = new Map(); // call id -> { resolve, reject }
+  const outgoingCalls = new Map(); // call id -> { resolve, reject, timer }
   const commandRequests = new Map(); // command request id -> { resolve, reject, timer }
   let nextCommand = 1;
   const fetches = new Set();       // this frame's atmos.fetch() requests in flight
@@ -213,47 +242,30 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   let calledMain = false;          // told the main process of this frame (invoke)
   let nextCall = 1;
   let disposed = false;
+  let windowArtSet = false;
   const waitingCalls = new Set(); // calls waiting for their service to start: cancelled if the frame goes
   let wallpaperWatch = null;
   let locationWatch = null;
   let webWatch = null;
-  let nowPlayingWatch = null;
   let menuChosenAt = null;         // when you last chose from this frame's own Atmos menu (clipboard.write)
   const menuChosen = () => { menuChosenAt = Date.now(); };
   let commandRunAt = null;         // when Core last asked this frame to run one of its commands (clipboard.write)
   const displayName = String(extension.manifest?.displayName ?? '').trim() || extension.id;
 
-  /** Every session and its controls: the official Now Playing service only. */
-  const requireNowPlayingService = () => {
-    if (self !== NOW_PLAYING || extension.tier === 'third-party') {
-      throw new BridgeError(`only Atmos's Now Playing service sees what extensions play`);
-    }
-    if (!deps.nowPlaying) throw new BridgeError('Now Playing is unavailable here', 'Error');
-  };
-  // The Location service itself (official): it says where you are.
+  // The Location service itself: it says where you are.
   const requireLocationService = () => {
-    if (self !== LOCATION || extension.tier === 'third-party') {
+    if (self !== LOCATION || extension.access === 'sandboxed') {
       throw new BridgeError(`only Atmos's Location service sets the location`);
     }
   };
 
-  /** Web pages: an official extension that declares "web": true, and Core's web layer to show them. */
+  /** Web pages: an extension that declares "web": true, and Core's web layer to show them. */
   const requireWeb = () => {
-    if (extension.tier === 'third-party' || extension.permissions?.web !== true) {
-      throw new BridgeError(`${self} may not show web pages; that takes "web": true in its permissions, for official extensions`);
+    if (extension.access === 'sandboxed' || extension.permissions?.web !== true) {
+      throw new BridgeError(`${self} may not show web pages; that takes "web": true in its permissions`);
     }
     if (!deps.web) throw new BridgeError('web pages are unavailable here', 'Error');
     return deps.web;
-  };
-
-  /** What a frame may ask its audio channel to load. */
-  const audioSource = source => {
-    if (typeof Blob !== 'undefined' && source instanceof Blob) return source;
-    let url = null;
-    try { url = typeof source === 'string' ? new URL(source) : null; } catch { url = null; }
-    const providers = extension.frame?.resourceProviders || [];
-    if (url?.protocol === 'atmos-resource:' && providers.includes(url.hostname)) return url.href;
-    throw new BridgeError('audio.load(source) takes a Blob, or an atmos-resource:// URL from a provider the extension registers or invokes', 'TypeError');
   };
 
   const may = target => target === self || invokes.has(target);
@@ -270,7 +282,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     return parsed;
   };
   // What another extension shares with this one (its "exports", filtered
-  // by this extension's tier in the main process): { ipc, events, methods,
+  // by this extension's access in the main process): { ipc, events, methods,
   // resources }. Everything of its own is open to it.
   const reach = extension.frame?.reach || {};
   // ["*"]: everything (an official target that doesn't list its exports yet).
@@ -278,7 +290,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     const list = reach[target]?.[kind] || [];
     return target === self || list.includes('*') || list.includes(name);
   };
-  const whom = extension.tier === 'third-party' ? 'community extensions' : 'other extensions';
+  const whom = extension.access === 'sandboxed' ? 'sandboxed extensions' : 'other extensions';
   const NOUNS = { ipc: 'handler', events: 'events', methods: 'method' };
   const requireShared = (target, kind, name) => {
     if (!shares(target, kind, name)) {
@@ -327,13 +339,21 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     'appearance.get': () => deps.appearance(),
     'appearance.fontData': id => deps.appFontData?.(String(id)) ?? null,
 
-    // Items for the Atmos menu on a sidebar widget's header (right-click).
-    // Replaces the previous set; the frame hears the chosen id.
-    'surface.setMenu': items => {
-      if (surface.type !== 'sidebar') throw new BridgeError('only sidebar widgets have a header menu', 'Error');
-      if (!Array.isArray(items)) throw new BridgeError('setMenu(items)', 'TypeError');
-      deps.setSurfaceMenu?.(cleanMenuItems(items));
+    // SDK 1.13. Its inputs and outputs on Settings' board (extension.json
+    // "contributes.inputs", "contributes.outputs"): what's wired into its
+    // inputs, else their own values; one of its outputs given a value, which
+    // goes along whatever you wired it to. Nothing else of Atmos's is read
+    // this way.
+    'bindings.inputs': () => deps.bindings?.inputs(extension) ?? { inputs: {}, vars: {} },
+    'bindings.set': (output, value) => {
+      const outputs = extension.frame?.bindings?.outputs || [];
+      if (typeof output !== 'string' || !outputs.some(item => item.id === output)) {
+        throw new BridgeError(`'${String(output).slice(0, 40)}' isn't one of ${self}'s outputs; declare it in extension.json "contributes.outputs"`, 'Error');
+      }
+      if (!deps.bindings) throw new BridgeError('inputs and outputs are unavailable here', 'Error');
+      return deps.bindings.set(extension, output, value);
     },
+
     // Where Core should draw glass under a panel that declares "glass":
     // [{ x, y, width, height, material: 'panel'|'shell', radius }], in the
     // frame's own pixels. [] clears it.
@@ -350,11 +370,23 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       })).filter(region => region.width > 0 && region.height > 0);
       deps.setGlass(clean);
     },
-    // First-party (unreleased): a panel that is its window's title bar
+    // SDK 1.12. An effect's pixel art on the apps' windows' tops (Weather's
+    // settled snow): [{ id, scale, width, height, palette, pixels }], drawn by
+    // Atmos with each window (window-art.cjs, its compositor's src/atmos/artwork.cpp).
+    // Replaces the previous set; [] clears it. Resolves whether Atmos draws it
+    // (false: not the Atmos session, or on sway; the effect draws it itself).
+    'surface.setWindowArt': art => {
+      if (surface.type !== 'effect') throw new BridgeError('only an effect puts art on windows', 'Error');
+      const problem = windowArtProblem(art);
+      if (problem) throw new BridgeError(`setWindowArt: ${problem}`, problem.startsWith('at most') ? 'RangeError' : 'TypeError');
+      windowArtSet = art.length > 0;
+      return Promise.resolve(deps.setWindowArt?.(art)).then(drawn => drawn === true, () => false);
+    },
+    // Full access (unreleased): a panel that is its window's title bar
     // (surface.windowControls; Atmos Browser's tabs) says where its top row
     // is empty: [{ x, y, width, height }] in its own pixels. [] clears it.
     'surface.setDragRegions': regions => {
-      if (surface.type !== 'panel' || extension.tier === 'third-party') throw new BridgeError('only an official panel that is its window\'s title bar has drag regions', 'Error');
+      if (surface.type !== 'panel' || extension.access === 'sandboxed') throw new BridgeError('only a full-access panel that is its window\'s title bar has drag regions', 'Error');
       if (!Array.isArray(regions)) throw new BridgeError('setDragRegions(regions)', 'TypeError');
       const clean = regions.slice(0, 8).map(region => ({
         x: Math.round(finiteOr(region?.x, 0)),
@@ -388,39 +420,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (!wallpaperWatch) wallpaperWatch = deps.wallpaper.subscribe(value => post({ topic: 'wallpaper', payload: value }), self);
     },
 
-    // The background layer's Audio service: this extension's own channel
-    // ("invokes": ["service:audio"]). Every frame of the extension hears it.
-    // audioChannel() waits for the Audio service if it hasn't started yet,
-    // and refuses if this frame went meanwhile.
-    'audio.load': async (source, options) => {
-      requireTarget(AUDIO, 'play audio through');
-      const { id = null, position = 0, play = false, loop = false } = options && typeof options === 'object' ? options : {};
-      return (await audioChannel()).load(audioSource(source), {
-        id: id == null ? null : String(id).slice(0, 500),
-        position: Math.max(0, Number(position) || 0),
-        play: play === true,
-        loop: loop === true,
-      });
-    },
-    'audio.play': async () => { requireTarget(AUDIO, 'play audio through'); return (await audioChannel()).play(); },
-    'audio.pause': async () => { requireTarget(AUDIO, 'play audio through'); (await audioChannel()).pause(); },
-    'audio.seek': async seconds => {
-      requireTarget(AUDIO, 'play audio through');
-      if (!Number.isFinite(seconds)) throw new BridgeError('audio.seek(seconds)', 'TypeError');
-      (await audioChannel()).seek(seconds);
-    },
-    'audio.volume': async value => {
-      requireTarget(AUDIO, 'play audio through');
-      if (!Number.isFinite(value)) throw new BridgeError('audio.setVolume(0–1)', 'TypeError');
-      (await audioChannel()).setVolume(value);
-    },
-    'audio.stop': async () => { requireTarget(AUDIO, 'play audio through'); (await audioChannel()).stop(); },
-    'audio.state': async () => { requireTarget(AUDIO, 'play audio through'); return (await audioChannel()).state(); },
-    'audio.subscribe': async () => {
-      requireTarget(AUDIO, 'play audio through');
-      await deps.audio.watch();
-    },
-
     // The Location service, read-only ("invokes": ["service:location"]):
     // { lat, lon, label, mode }, or null when the user hasn't set one (or
     // the service isn't installed).
@@ -428,7 +427,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       requireTarget(LOCATION, 'read the location from');
       return deps.location.get(self);
     },
-    // The official Location service (services/location) itself: what it
+    // The Location service (services/location) itself: what it
     // keeps, published for readers; the location Atmos kept before it; and
     // its Detect button, which lets its frame use the browser's location
     // for a moment.
@@ -452,34 +451,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     'location.subscribe': () => {
       requireTarget(LOCATION, 'follow the location from');
       if (!locationWatch) locationWatch = deps.location.subscribe(value => post({ topic: 'location', payload: value }));
-    },
-
-    // atmos.nowPlaying (SDK 1.4): what this extension plays, for the Now
-    // Playing service ("invokes": ["service:now-playing"]). Core checks the
-    // session and stamps it with this extension (now-playing.js); controls
-    // come back to this extension's frames as topic 'nowPlaying.control'.
-    'nowPlaying.set': async (session, key) => {
-      requireTarget(NOW_PLAYING, 'show what it plays in');
-      try { await deps.nowPlaying.set(key ?? 'main', session); }
-      catch (error) { throw new BridgeError(error.message, error.name === 'RangeError' ? 'RangeError' : 'TypeError'); }
-    },
-    'nowPlaying.clear': async key => {
-      requireTarget(NOW_PLAYING, 'show what it plays in');
-      if (key != null && typeof key !== 'string') throw new BridgeError('atmos.nowPlaying.clear(key?)', 'TypeError');
-      await deps.nowPlaying.clear(key ?? null);
-    },
-    // The Now Playing service itself, official: every session, and the
-    // controls it sends to one (only those its extension takes).
-    'nowPlaying.sessions': () => {
-      requireNowPlayingService();
-      // Asked again (another listener in the frame): the list again, at once.
-      nowPlayingWatch?.();
-      nowPlayingWatch = deps.nowPlaying.watch(list => post({ topic: 'nowPlaying.sessions', payload: list }));
-    },
-    'nowPlaying.control': (id, action, value) => {
-      requireNowPlayingService();
-      try { deps.nowPlaying.control(id, action, value ?? null); }
-      catch (error) { throw new BridgeError(error.message, error.name === 'TypeError' ? 'TypeError' : 'Error'); }
     },
 
     // atmos.fetch(): an HTTP request the main process makes for the frame,
@@ -630,7 +601,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
 
     // A link to open (the SDK sends link clicks and window.open here):
-    // http(s) or mailto only. Official extensions' open; a community one's
+    // http(s) or mailto only. Extensions with full access' open; a sandboxed one's
     // opens after a click in its frame and otherwise asks (main.js).
     'links.open': url => {
       if (typeof url !== 'string' || !url || url.length > MAX_WEB_URL) throw new BridgeError('links.open(url): url must be text', 'TypeError');
@@ -651,6 +622,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // background frame, which nobody clicks in (it would take a permission).
     'files.save': async options => {
       if (surface.type === 'boot') throw new BridgeError('a background frame can’t open a save dialog: save from a panel, widget or settings page', 'NotAllowedError');
+      if (surface.type === 'effect') throw new BridgeError('an effect can’t open a save dialog: save from a panel, widget or settings page', 'NotAllowedError');
       const { name, type } = options == null ? {} : plainObject(options, 'files.save options');
       if (name != null && (typeof name !== 'string' || name.length > 255)) throw new BridgeError('files.save({ name }): name must be text', 'TypeError');
       if (type != null && (typeof type !== 'string' || type.length > 100)) throw new BridgeError('files.save({ type }): type must be a MIME type', 'TypeError');
@@ -693,14 +665,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       });
     },
 
-    // A panel that lives in a drawer ("drawer" on the panel contribution).
-    // In a tile or floating window it is pinned open and commands do nothing.
-    'drawer.command': (name, value) => {
-      if (!surface.drawer) throw new BridgeError(`${self} ${surface.type} is not a drawer ("drawer" on the panel contribution)`, 'Error');
-      if (typeof name !== 'string') throw new BridgeError('drawer command', 'TypeError');
-      return deps.drawer ? deps.drawer.command(name, value) : null;
-    },
-
     'frame.loadFailed': message => {
       deps.frameLoadFailed?.(extension, surface.type, typeof message === 'string' ? message.slice(0, 200) : '');
     },
@@ -709,7 +673,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (!deps.showPanel?.(extension)) throw new BridgeError(`${self} has no panel`, 'Error');
     },
 
-    // Web pages (Atmos Browser): official extensions declaring "web": true.
+    // Web pages (Atmos Browser): extensions with full access declaring "web": true.
     // Core's web layer and the main process decide what a page may do; these
     // only check who asks and the shape of what they send.
     'web.open': (tabId, options) => {
@@ -782,7 +746,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return requireWeb().clearData({ cookies: cookies === true, cache: cache === true, siteSettings: siteSettings === true });
     },
 
-    // One-off copy of data a first-party extension stored in the Atmos page
+    // One-off copy of data an extension with full access stored in the Atmos page
     // before it moved into a frame. Only databases its manifest lists.
     // An entry is a database name (all of it), or { name, keys } for only
     // the records whose (string) keys match: exact, or "prefix*".
@@ -791,14 +755,14 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       const entry = Array.isArray(declared)
         ? declared.find(item => item === name || (item && typeof item === 'object' && item.name === name))
         : null;
-      if (extension.tier === 'third-party' || !entry || typeof name !== 'string') {
+      if (extension.access === 'sandboxed' || !entry || typeof name !== 'string') {
         throw new BridgeError(`${self} may only read legacy databases listed in "legacyStorage.indexedDB"`);
       }
       const keys = typeof entry === 'object' ? (Array.isArray(entry.keys) ? entry.keys.filter(key => typeof key === 'string' && key && key !== '*') : []) : null;
       return deps.readLegacyIndexedDB(name, keys);
     },
 
-    // Delete databases a first-party extension left in the Atmos page when
+    // Delete databases an extension with full access left in the Atmos page when
     // it moved into a frame and starts afresh there, listed in
     // "legacyStorage.deleteIndexedDB" (a name, or "prefix*" of at least 4
     // characters). Resolves the names deleted.
@@ -807,7 +771,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       const patterns = Array.isArray(declared)
         ? declared.filter(item => typeof item === 'string' && (!item.includes('*') || (item.indexOf('*') === item.length - 1 && item.length > 4)))
         : [];
-      if (extension.tier === 'third-party' || !patterns.length) {
+      if (extension.access === 'sandboxed' || !patterns.length) {
         throw new BridgeError(`${self} may only delete legacy databases listed in "legacyStorage.deleteIndexedDB"`);
       }
       return deps.deleteLegacyIndexedDB(patterns);
@@ -817,7 +781,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // Atmos page, listed in "legacyStorage.state". Resolves its saved data or null.
     'legacy.readState': namespace => {
       const declared = extension.manifest?.legacyStorage?.state;
-      if (extension.tier === 'third-party' || !Array.isArray(declared) || !declared.includes(namespace)) {
+      if (extension.access === 'sandboxed' || !Array.isArray(declared) || !declared.includes(namespace)) {
         throw new BridgeError(`${self} may only read legacy state namespaces listed in "legacyStorage.state"`);
       }
       return deps.readLegacyState(namespace);
@@ -831,7 +795,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       const declared = extension.manifest?.legacyStorage?.localStorage;
       const wanted = Array.isArray(keys) ? keys : [keys];
       const allowed = key => typeof key === 'string' && declared.includes(key) && (!key.includes('*') || (key.endsWith('*') && key.indexOf('*') === key.length - 1 && key.length > 4));
-      if (extension.tier === 'third-party' || !Array.isArray(declared) || !wanted.every(allowed)) {
+      if (extension.access === 'sandboxed' || !Array.isArray(declared) || !wanted.every(allowed)) {
         throw new BridgeError(`${self} may only read legacy localStorage keys listed in "legacyStorage.localStorage"`);
       }
       return deps.readLegacyLocalStorage(wanted);
@@ -862,26 +826,12 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
     'commands.refresh': () => deps.commands?.refresh(),
 
-    // Files opened in Atmos Files (SDK 1.9, atmos.files.onOpen): only an
-    // official extension that declares their types ("opens") is handed any;
-    // official as the hand-over and trust decide it (sdk/extension-tiers.mjs).
-    'files.onOpen': () => {
-      if (!mayOpenFiles(extension.tier) || !(extension.permissions?.opens || []).length) {
-        throw new BridgeError(`${self} doesn't declare the files it opens ("opens" in its extension.json permissions; official extensions only)`, 'Error');
-      }
-      deps.files?.handleOpen(true);
-    },
-    'files.offOpen': () => { deps.files?.handleOpen(false); },
-
     // Notifications (no reply expected).
     'surface.resize': height => deps.resize?.(Math.max(0, Math.min(4000, Number(height) || 0))),
     'ui.key': init => deps.dispatchKey?.(init),
     // Alt came up in the frame (a held switcher, Alt+`, switches).
     'ui.altup': () => deps.altUp?.(),
     'ui.pointerdown': () => deps.closeMenus?.(),
-    'drawer.wheel': (deltaY, deltaMode) => {
-      if (surface.drawer && Number.isFinite(deltaY)) deps.drawer?.wheel(deltaY, deltaMode);
-    },
   };
 
   /**
@@ -903,32 +853,15 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     });
   }
 
-  /** Hand this frame files opened in Atmos Files (its atmos.files.onOpen): resolves its answer. */
-  function requestOpen(files, timeout = 15000) {
-    return new Promise((resolve, reject) => {
-      if (disposed) { reject(new BridgeError(`${self}'s frame went away`, 'Error')); return; }
-      const id = nextCommand++;
-      const timer = setTimeout(() => {
-        commandRequests.delete(id);
-        reject(new BridgeError(`${self} didn't answer`, 'TimeoutError'));
-      }, timeout);
-      commandRequests.set(id, { resolve, reject, timer });
-      post({ open: id, files });
-    });
-  }
-
-  /** This extension's audio channel, once Audio has started; refused if this frame went meanwhile. */
-  async function audioChannel() {
-    const channel = await deps.audio.channel();
-    if (disposed) throw new BridgeError(`${self}'s frame went away`, 'Error');
-    return channel;
-  }
-
   function callFrame(method, args, caller = null) {
     return new Promise((resolve, reject) => {
       if (disposed) { reject(new BridgeError('service stopped', 'Error')); return; }
       const call = nextCall++;
-      outgoingCalls.set(call, { resolve, reject });
+      const timer = typeof caller === 'string' && caller !== self ? setTimeout(() => {
+        outgoingCalls.delete(call);
+        reject(new BridgeError(`${self} didn't answer ${method}() within ${SERVICE_CALL_MS / 1000} s`, 'TimeoutError'));
+      }, SERVICE_CALL_MS) : null;
+      outgoingCalls.set(call, { resolve, reject, timer });
       post({ call, method, args, caller: typeof caller === 'string' ? caller : null });
     });
   }
@@ -949,6 +882,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       const pending = outgoingCalls.get(message.callReply);
       outgoingCalls.delete(message.callReply);
       if (!pending) return;
+      clearTimeout(pending.timer);
       if (message.error) pending.reject(new BridgeError(message.error.message, message.error.name || 'Error'));
       else pending.resolve(message.result);
       return;
@@ -979,13 +913,13 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     locationWatch = null;
     webWatch?.();
     webWatch = null;
-    nowPlayingWatch?.();
-    nowPlayingWatch = null;
+    // An effect that goes takes its art off the windows.
+    if (windowArtSet) { windowArtSet = false; Promise.resolve(deps.setWindowArt?.([])).catch(() => {}); }
     // A panel that goes takes its page with it (the tab stays open).
     if (surface.type === 'panel' && deps.web) { try { deps.web.clearSurface(); } catch { /* not a web panel */ } }
     for (const requestId of fetches) deps.fetchAbort?.(self, requestId);
     fetches.clear();
-    for (const pending of outgoingCalls.values()) pending.reject(new BridgeError('service stopped', 'Error'));
+    for (const pending of outgoingCalls.values()) { clearTimeout(pending.timer); pending.reject(new BridgeError('service stopped', 'Error')); }
     outgoingCalls.clear();
     for (const cancel of waitingCalls) cancel();
     waitingCalls.clear();
@@ -998,17 +932,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     if (calledMain) deps.frameClosed?.(frameId);
   }
 
-  /**
-   * You chose from this sidebar widget's header menu (Core draws it from
-   * surface.setMenu): the frame hears it (an id, or { id, value } from a
-   * control), and Atmos may write the clipboard for it just after.
-   */
-  function headerChoice(payload) {
-    if (disposed) return;
-    menuChosen();
-    post({ topic: 'surfaceMenu', payload });
-  }
-
-  const bridge = { extension, surface, receive, post, dispose, requestCommand, requestOpen, headerChoice };
+  const bridge = { extension, surface, receive, post, dispose, requestCommand };
   return bridge;
 }

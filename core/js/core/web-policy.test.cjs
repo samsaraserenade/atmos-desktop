@@ -33,26 +33,23 @@ test('every page runs sandboxed, isolated, with web security, no Node, no preloa
 });
 
 test('a Chrome user agent, with no Electron or Atmos in it', () => {
-  const windows = policy.chromeUserAgent('win32', '152.0.7890.12');
-  assert.equal(windows, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36');
-  assert.match(policy.chromeUserAgent('darwin', '152.1'), /\(Macintosh; Intel Mac OS X 10_15_7\).*Chrome\/152\.0\.0\.0/);
-  assert.match(policy.chromeUserAgent('linux', '152.1'), /\(X11; Linux x86_64\)/);
-  for (const ua of [windows, policy.chromeUserAgent()]) assert.doesNotMatch(ua, /electron|atmos/i);
+  const ua = policy.chromeUserAgent('152.0.7890.12');
+  assert.equal(ua, 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36');
+  for (const made of [ua, policy.chromeUserAgent()]) assert.doesNotMatch(made, /electron|atmos/i);
 });
 
 test('the user agent client hints are Chromium\'s, for its major version', () => {
   // As Chromium 141 and Electron 44 (Chromium 152) report them.
   assert.deepEqual(policy.uaBrands('141.0.7390.37'), [{ brand: 'Chromium', version: '141' }, { brand: 'Not?A_Brand', version: '8' }]);
   assert.deepEqual(policy.uaBrands('152.0.7977.130'), [{ brand: 'Not?A_Brand', version: '24' }, { brand: 'Chromium', version: '152' }]);
-  const headers = policy.withClientHints({ 'User-Agent': 'x', Accept: '*/*' }, 'win32', '141.0.7390.37');
+  const headers = policy.withClientHints({ 'User-Agent': 'x', Accept: '*/*' }, '141.0.7390.37');
   assert.equal(headers['sec-ch-ua'], '"Chromium";v="141", "Not?A_Brand";v="8"');
   assert.equal(headers['sec-ch-ua-mobile'], '?0');
-  assert.equal(headers['sec-ch-ua-platform'], '"Windows"');
+  assert.equal(headers['sec-ch-ua-platform'], '"Linux"');
   assert.equal(headers['User-Agent'], 'x');
-  assert.equal(policy.withClientHints({}, 'darwin', '152')['sec-ch-ua-platform'], '"macOS"');
   // Hints already there are left alone.
   const sent = { 'Sec-CH-UA': '"Chromium";v="152"' };
-  assert.equal(policy.withClientHints(sent, 'win32', '152'), sent);
+  assert.equal(policy.withClientHints(sent, '152'), sent);
   // Navigations to secure origins: a page's own requests have them already.
   assert.deepEqual([...policy.CLIENT_HINTS_FILTER.types], ['mainFrame', 'subFrame']);
   assert.ok(policy.CLIENT_HINTS_FILTER.urls.every(url => /^(https:\/\/\*|http:\/\/(localhost|127\.0\.0\.1))\//.test(url)));
@@ -460,12 +457,11 @@ test('the browser\'s shortcuts are taken before the page; single keys never are'
   assert.equal(key('\\', { control: true, code: 'Backslash' }), null, 'Ctrl+\\ is the page\'s since 0.22');
   assert.equal(key('#', { alt: true, code: 'Backslash' }), null, 'UK\'s # key, where US has \\');
   // The key left of 1, whatever it types there: Alt the switcher, Ctrl
-  // Settings, Ctrl+Shift the sidebar.
   assert.equal(key('`', { alt: true, code: 'Backquote' }), 'switcher');
   assert.equal(key('Dead', { alt: true, code: 'Backquote' }), 'switcher', 'a layout where it is a dead key');
-  assert.equal(key('`', { control: true, code: 'Backquote' }), 'settings');
-  assert.equal(key('¬', { control: true, shift: true, code: 'Backquote' }), 'sidebar', 'UK');
-  assert.equal(key('~', { control: true, shift: true, code: 'Backquote' }), 'sidebar', 'US');
+  assert.equal(key('`', { control: true, code: 'Backquote' }), null, 'Settings has no key');
+  assert.equal(key('¬', { control: true, shift: true, code: 'Backquote' }), null, 'went with the sidebar: UK');
+  assert.equal(key('~', { control: true, shift: true, code: 'Backquote' }), null, 'US');
   assert.equal(key('`', { alt: true, control: true, code: 'Backquote' }), null, 'AltGr there types a character');
   assert.equal(key('`', { alt: true, shift: true, code: 'Backquote' }), null, 'Alt+Shift+` is the switcher\'s own, once open');
   assert.equal(key('`', { code: 'Backquote' }), null, 'a plain ` is typing');

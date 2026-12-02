@@ -10,7 +10,7 @@
  *   npm run keys:show -- <file>     print the key's id and whether Atmos trusts it
  *
  * Keep <file> somewhere separate from the repo, and keep a backup copy of
- * it and its passphrase: without them no further official package can be
+ * it and its passphrase: without them no further package from Atmos's source can be
  * signed until an Atmos update ships a new key.
  */
 const crypto = require('crypto');
@@ -39,7 +39,7 @@ async function create(file) {
   fs.writeFileSync(file, pem, { mode: 0o600, flag: 'wx' });
 
   const list = JSON.parse(fs.readFileSync(TRUSTED, 'utf8'));
-  const entry = trustedKeyEntry(publicKey, { publisher: 'atmos', official: true });
+  const entry = trustedKeyEntry(publicKey, { publisher: 'atmos', release: true });
   list.keys.push(entry);
   fs.writeFileSync(TRUSTED, `${JSON.stringify(list, null, 1)}\n`);
 
@@ -47,7 +47,7 @@ async function create(file) {
   console.log(`  private key (encrypted): ${file}`);
   console.log(`  public key added to:     ${path.relative(repo, TRUSTED)} (commit this)`);
   console.log('Back up the key file and its passphrase somewhere separate. Without them, no');
-  console.log('further official package can be signed until an Atmos update ships a new key.');
+  console.log('further package from Atmos\'s source can be signed until an Atmos update ships a new key.');
 }
 
 async function show(file) {
@@ -55,7 +55,7 @@ async function show(file) {
   const key = await loadSigningKey(path.resolve(file));
   const id = keyIdFor(crypto.createPublicKey(key));
   const trusted = loadTrustedKeys([TRUSTED]).get(id);
-  console.log(`key ${id}: ${trusted ? `trusted${trusted.official ? ' (official)' : ''}${trusted.revoked ? ', revoked' : ''}` : 'not in core/trusted-keys.json'}`);
+  console.log(`key ${id}: ${trusted ? `trusted${trusted.release ? ' (release)' : ''}${trusted.revoked ? ', revoked' : ''}` : 'not in core/trusted-keys.json'}`);
 }
 
 const [command, file] = process.argv.slice(2);

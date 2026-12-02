@@ -13,10 +13,15 @@ const { execFileSync } = require('node:child_process');
 const T = require('./files-trash.cjs');
 const { identity } = require('./files-paths.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const uid = process.getuid();
 const DATE = new Date(2026, 9, 10, 18, 5, 9);
 function setup() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-trash-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-files-trash-')));
   const home = path.join(root, 'home');
   const drive = path.join(root, 'drive');
   fs.mkdirSync(home); fs.mkdirSync(drive);
@@ -214,6 +219,7 @@ test('spec: directorysizes: a trashed folder\'s disk use (as du -B1), its info\'
   fs.writeFileSync(path.join(home, 'loose.txt'), 'z');
   const moved = await trash.trash(album, fs.lstatSync(album));
   await trash.trash(path.join(home, 'loose.txt'), fs.lstatSync(path.join(home, 'loose.txt')));
+  await trash.settled();
 
   const text = fs.readFileSync(path.join(homeTrash, 'directorysizes'), 'utf8');
   const du = Number(execFileSync('du', ['-B1', '-s', path.join(homeTrash, 'files', 'My Album')]).toString().split('\t')[0]);
@@ -242,4 +248,47 @@ test('the Trash itself can\'t go to the Trash', async () => {
   const files = path.join(homeTrash, 'files', 'x');
   await assert.rejects(trash.trash(files, fs.lstatSync(files)), { code: 'EINVAL' });
   assert.equal(identity(fs.lstatSync(files)), identity(fs.lstatSync(files)));
+});
+
+test('erase: deletes for good what\'s in the Trash (and its .trashinfo and directorysizes line), never what a link inside points to', async () => {
+  const { home, root, trash, homeTrash } = setup();
+  const keep = path.join(root, 'outside.txt');
+  fs.writeFileSync(keep, 'keep me');
+  const album = path.join(home, 'album');
+  fs.mkdirSync(path.join(album, 'locked', 'deep'), { recursive: true });
+  fs.writeFileSync(path.join(album, 'locked', 'deep', 'a.flac'), 'a');
+  fs.symlinkSync(keep, path.join(album, 'link-to-outside'));
+  fs.symlinkSync(root, path.join(album, 'link-to-root'));
+  fs.chmodSync(path.join(album, 'locked', 'deep'), 0o500);
+  fs.chmodSync(path.join(album, 'locked'), 0o500);
+  const moved = await trash.trash(album, fs.lstatSync(album));
+  await trash.settled();
+  assert.match(fs.readFileSync(path.join(homeTrash, 'directorysizes'), 'utf8'), /album/);
+  await trash.erase(moved.trash, moved.name, { expectId: moved.id });
+  assert.equal(fs.existsSync(path.join(homeTrash, 'files', 'album')), false);
+  assert.equal(fs.existsSync(path.join(homeTrash, 'info', 'album.trashinfo')), false);
+  assert.doesNotMatch(fs.readFileSync(path.join(homeTrash, 'directorysizes'), 'utf8'), /album/);
+  assert.equal(fs.readFileSync(keep, 'utf8'), 'keep me', 'a link\'s target is never touched');
+  assert.equal((await trash.list([{ dir: homeTrash, top: null }])).length, 0);
+});
+
+test('erase: a file, a link, a damaged entry (no info); refuses names out of files/ and a changed entry', async () => {
+  const { home, root, trash, homeTrash } = setup();
+  const keep = path.join(root, 'target.txt');
+  fs.writeFileSync(keep, 'keep');
+  fs.writeFileSync(path.join(home, 'a.txt'), 'a');
+  fs.symlinkSync(keep, path.join(home, 'l'));
+  const a = await trash.trash(path.join(home, 'a.txt'), fs.lstatSync(path.join(home, 'a.txt')));
+  const l = await trash.trash(path.join(home, 'l'), fs.lstatSync(path.join(home, 'l')));
+  fs.writeFileSync(path.join(homeTrash, 'files', 'orphan'), 'o');
+  await assert.rejects(trash.erase(a.trash, '../info'), { code: 'EINVAL' });
+  await assert.rejects(trash.erase(a.trash, '..'), { code: 'EINVAL' });
+  await assert.rejects(trash.erase(a.trash, a.name, { expectId: 'not-it' }), { code: 'ECHANGED' });
+  await trash.erase(a.trash, a.name, { expectId: a.id });
+  await trash.erase(l.trash, l.name);
+  await trash.erase(homeTrash, 'orphan');
+  assert.equal(fs.readFileSync(keep, 'utf8'), 'keep');
+  assert.deepEqual(fs.readdirSync(path.join(homeTrash, 'files')), []);
+  assert.deepEqual(fs.readdirSync(path.join(homeTrash, 'info')), []);
+  assert.ok(fs.existsSync(path.join(homeTrash, 'files')), 'the Trash\'s own folders stay');
 });

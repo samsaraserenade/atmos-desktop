@@ -9,9 +9,13 @@ const { createFilesHost } = require('./files-host.cjs');
 const { createWatch } = require('./files-watch.cjs');
 
 const owner = { key: 7 };
-// A home of its own under the system's temp folder: never the real one.
+// A home of its own under the system's temp folder: never the real one. Each removed as the tests end
+// (left behind, their 20 000 files apiece filled /tmp's inodes on 15 October).
+const roots = [];
+process.on('exit', () => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
 function setup({ sandbox = null } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-host-')));
+  roots.push(root);
   const home = path.join(root, 'home');
   const configHome = path.join(home, '.config');
   for (const dir of ['Documents', 'Pictures', '.config/atmos', '.cache/thumbnails']) fs.mkdirSync(path.join(home, dir), { recursive: true });
@@ -130,6 +134,29 @@ test('the Trash listed, and restored from it (and that undone: back to the Trash
   assert.deepEqual(await host.restore(owner, [{ trash: '/etc', name: 'passwd' }, { trash: listed[0].trash, name: '../x' }]), [{ ok: false, code: 'ENOENT' }, { ok: false, code: 'EINVAL' }]);
 });
 
+test('Delete permanently and Empty Trash: only what the Trash lists; undo of the trashing then fails, harmlessly', async () => {
+  const { home, host } = setup();
+  const a = path.join(home, 'Pictures', 'a.png'), b = path.join(home, 'Pictures', 'b.png'), c = path.join(home, 'Pictures', 'c.png');
+  for (const file of [a, b, c]) fs.writeFileSync(file, 'x');
+  await host.trash(owner, [a]);
+  let listed = await host.trashList();
+  assert.deepEqual(await host.erase(owner, [{ trash: listed[0].trash, name: listed[0].name, id: listed[0].id }]), [{ ok: true }]);
+  assert.equal((await host.trashList()).length, 0);
+  assert.ok(!fs.existsSync(a));
+  const undone = await host.undo(owner);
+  assert.equal(undone.undone, 0);
+  assert.ok(!fs.existsSync(a), 'nothing comes back from nowhere');
+  // Never anything outside a Trash, whatever the window sends.
+  assert.deepEqual(await host.erase(owner, [{ trash: path.join(home, 'Pictures'), name: 'b.png' }, { trash: listed[0].trash, name: '../../../../Pictures/b.png' }]), [{ ok: false, code: 'ENOENT' }, { ok: false, code: 'EINVAL' }]);
+  assert.ok(fs.existsSync(b));
+  await assert.rejects(host.erase(owner, []), { code: 'EINVAL' });
+  await host.trash(owner, [b, c]);
+  assert.equal((await host.trashList()).length, 2);
+  assert.deepEqual(await host.emptyTrash(owner), [{ ok: true }, { ok: true }]);
+  assert.equal((await host.trashList()).length, 0);
+  assert.deepEqual(await host.emptyTrash(owner), []);
+});
+
 test('paste a copy, undo it: the copy to the Trash, the original untouched', async () => {
   const { home, host } = setup();
   const file = path.join(home, 'Documents', 'cv.pdf');
@@ -171,6 +198,28 @@ test('watching a folder: the names that changed, said once; closing the window s
   assert.equal(changes.length, 1);
 });
 
+test('a watch asked for and then let go (or asked again) before it was made is never made', async () => {
+  const { home, host } = setup();
+  const docs = path.join(home, 'Documents');
+  const pics = path.join(home, 'Pictures');
+  const said = { docs: [], pics: [], closed: [] };
+  // Unwatched while its path was being checked (the tab closed as its folder finished listing).
+  const asked = host.watch(owner, 'tab1', docs, change => said.closed.push(change));
+  host.unwatch(owner, 'tab1');
+  await asked;
+  // Asked twice in a row (the tab moved on at once): only the second is watched.
+  const first = host.watch(owner, 'tab2', docs, change => said.docs.push(change));
+  const second = host.watch(owner, 'tab2', pics, change => said.pics.push(change));
+  await Promise.all([first, second]);
+  fs.writeFileSync(path.join(docs, 'd.txt'), 'd');
+  fs.writeFileSync(path.join(pics, 'p.txt'), 'p');
+  const until = Date.now() + 2000;
+  while (!said.pics.length && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(said, { docs: [], pics: [{ names: ['p.txt'] }], closed: [] });
+  host.closeOwner(owner);
+});
+
 test('without inotify, the folder is polled (its modification time)', async () => {
   const timers = [];
   let mtime = 1;
@@ -192,6 +241,7 @@ test('without inotify, the folder is polled (its modification time)', async () =
 
 test('copying onto FAT, exFAT or NTFS (from the mount table) uses cp\'s gentle flags; elsewhere cp -a', async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-host-')));
+  roots.push(root);
   const home = path.join(root, 'home');
   const stick = path.join(home, 'stick');
   const ntfs = path.join(home, 'windows');
@@ -234,6 +284,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 test('the viewer\'s media: a token for an image (its content, not its name), served by it, gone with the window', async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-host-')));
+  roots.push(root);
   const home = path.join(root, 'home');
   fs.mkdirSync(path.join(home, 'Pictures'), { recursive: true });
   fs.writeFileSync(path.join(home, 'Pictures', 'dot.png'), PNG);
@@ -256,24 +307,6 @@ test('the viewer\'s media: a token for an image (its content, not its name), ser
   await assert.rejects(host.media(owner, '/proc/self/environ'), { code: 'EACCES' });
   host.closeOwner(owner);
   assert.equal((await host.serve(new Request(shown.url))).status, 404, 'the window gone: its tokens too');
-});
-
-test('audio to hand over: each checked by its first bytes, the others skipped, real paths, at most 1,000', async () => {
-  const { home, host } = setup();
-  const music = path.join(home, 'Music');
-  fs.mkdirSync(music);
-  fs.writeFileSync(path.join(music, 'a.flac'), Buffer.from('fLaC\0\0\0\x22'));
-  fs.writeFileSync(path.join(music, 'b.mp3'), Buffer.from('ID3\x04\0\0\0\0\0\0'));
-  fs.writeFileSync(path.join(music, 'fake.mp3'), 'text named as a song');
-  fs.symlinkSync(path.join(music, 'b.mp3'), path.join(music, 'link.mp3'));
-  const checked = await host.checkAudio([path.join(music, 'a.flac'), path.join(music, 'fake.mp3'), path.join(music, 'link.mp3'), music, '/proc/self/environ']);
-  assert.deepEqual(checked.files.map(file => [file.path, file.type]), [[path.join(music, 'a.flac'), 'audio/flac'], [path.join(music, 'b.mp3'), 'audio/mpeg']], 'a link as the file it leads to');
-  assert.equal(checked.firstOk, true);
-  assert.deepEqual(checked.skipped, { ENOTAUDIO: 2, EACCES: 1 }, 'the fake and the folder; /proc refused');
-  assert.equal((await host.checkAudio([path.join(music, 'fake.mp3'), path.join(music, 'a.flac')])).firstOk, false, 'the one opened isn\'t audio: nothing plays in its place');
-  const many = await host.checkAudio(Array.from({ length: 1003 }, () => path.join(music, 'a.flac')));
-  assert.equal(many.files.length, 1000);
-  assert.equal(many.skipped.ELIMIT, 3);
 });
 
 test('Set as Wallpaper: an image read whole, a video only checked, each by its first bytes and its real name; others refused', async () => {
@@ -374,6 +407,26 @@ test('thumbnails: one finished after its tab left the folder never reaches it (a
   await host.thumbs(owner, 't', docs, [], (name, url) => pushed.push(['docs', name, url]));
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.deepEqual(pushed, []);
+});
+
+test('thumbnails: asked for, then let go (or asked again) before the ask was looked through: nothing made for it', async () => {
+  const sandbox = fakeSandbox();
+  const { home, host } = setup({ sandbox });
+  const pics = path.join(home, 'Pictures');
+  for (const name of ['a.png', 'b.png', 'c.png']) fs.writeFileSync(path.join(pics, name), png(64, 64));
+  const pushed = [];
+  // The tab left the folder (or closed) as it asked.
+  const left = host.thumbs(owner, 't', pics, ['a.png', 'b.png'], name => pushed.push(name));
+  host.releaseThumbs(owner, 't');
+  assert.deepEqual(await left, []);
+  // It scrolled: the newer range is what's made, not the older over it.
+  const older = host.thumbs(owner, 'u', pics, ['a.png', 'b.png'], name => pushed.push(`old ${name}`));
+  const newer = host.thumbs(owner, 'u', pics, ['c.png'], name => pushed.push(name));
+  await Promise.all([older, newer]);
+  await until(() => pushed.length === 1);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.deepEqual(pushed, ['c.png']);
+  assert.equal(sandbox.calls.length, 1);
 });
 
 test('thumbnails: no sandbox here (another architecture, no bwrap): none made, nothing decoded, said once', async () => {

@@ -27,10 +27,10 @@
  *
  * 3. Atmos's thin scrollbar instead of Windows' (PAGE_SCROLLBAR_CSS).
  *
- * 4. What plays, for Now Playing (watchMedia): the Media Session metadata
+ * 4. What plays (watchMedia): the Media Session metadata
  *    the page set and its media elements' state, sent to Core
  *    (`atmos-web:page-media`, which Core checks and bounds), and the
- *    widget's controls back (`atmos-web:media-control`): play/pause, next,
+ *    extension's controls back (`atmos-web:media-control`): play/pause, next,
  *    previous and seek, through the page's own Media Session handlers where
  *    it has them, as Chrome's media controls do, else on the media element.
  *    To call those handlers, setActionHandler is wrapped in the page's world
@@ -230,7 +230,7 @@ function applyFilters({ ipcRenderer, webFrame }, where = globalThis.location) {
 }
 
 /**
- * Atmos's scrollbar in web pages: the sidebar's (frame.css), 3 px with no
+ * Atmos's scrollbar in web pages (frame.css), 3 px with no
  * track or arrows, in a grey that shows on light and dark pages alike (a
  * page's background isn't Atmos's theme). The bar is 8 px wide so it's easy
  * to grab, and the thumb draws 3 px of it, 6 px under the pointer. A user
@@ -251,7 +251,7 @@ function applyScrollbar({ webFrame }) {
   try { webFrame.insertCSS(PAGE_SCROLLBAR_CSS, { cssOrigin: 'user' }); } catch { /* no document to style */ }
 }
 
-// ── What plays (Now Playing) ────────────────────────────────────────────────
+// ── What plays ──────────────────────────────────────────────────────────────
 
 const PAGE_MEDIA = 'atmos-web:page-media';
 const MEDIA_CONTROL = 'atmos-web:media-control';
@@ -317,7 +317,7 @@ function installMediaSessionRelay(token) {
 }
 
 /**
- * Watch what plays in the page and report it; take the widget's controls.
+ * Watch what plays in the page and report it; take the extension's controls.
  * `nav`, `doc`, `timers`: the page's, unless a test gives its own.
  */
 function watchMedia({ ipcRenderer, contextBridge, doc = document, nav = navigator, timers = globalThis, token = null }) {
@@ -376,7 +376,7 @@ function watchMedia({ ipcRenderer, contextBridge, doc = document, nav = navigato
     // Unchanged but for the position moving on as it plays: Core moves it on
     // itself. Said again when it's more than a second from where Core has it
     // (a jump, a loop starting over: no event says so) and every few seconds
-    // while it plays, so Now Playing's line never drifts or sticks.
+    // while it plays, so what the extension shows never drifts or sticks.
     const key = JSON.stringify(report && { ...report, position: null });
     const moved = report && sent === key && report.position != null && lastPosition != null
       && (Math.abs(report.position - (lastPosition + (report.playing ? (Date.now() - sentAt) / 1000 : 0))) > 1

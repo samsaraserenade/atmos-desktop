@@ -27,6 +27,5 @@
   cursor: pointer;
 }
 .hello-count:hover { background: rgba(var(--ink-rgb), 0.16); }
-.hello-widget { padding: 8px 12px 10px; display: grid; gap: 6px; }
 .hello-row { display: flex; justify-content: space-between; color: rgba(var(--ink-rgb), 0.7); }
 .hello-row strong { color: rgb(var(--ink-rgb)); font-weight: 600; }

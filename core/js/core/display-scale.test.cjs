@@ -7,6 +7,11 @@ const os = require('os');
 const path = require('path');
 const { reservedLua, snapSteps, scaleChoices, readMonitor, scaleLua, pointerLua, SCALE_OPTIONS, scaleFileText, readDisplayConf, updateDisplayConf, createDisplayScale } = require('./display-scale.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 test('Hyprland\'s rule: whole pixels, in 120ths, the nearest', () => {
   // This PC's screen: 3840×2160.
   const choices = scaleChoices(3840, 2160).map(({ percent, steps, exact, width, height }) => [percent, steps, exact, `${width}x${height}`]);
@@ -72,7 +77,9 @@ test('set: applied through hyprctl eval, then saved for the next login', async (
   assert.deepEqual(await display.set(175), { percent: 175, scale: 200 / 120, width: 2304, height: 1296, exact: false });
   assert.deepEqual(calls.at(-1), ['eval', 'hl.monitor({ output = "", scale = 200/120 }); hl.config({ input = { sensitivity = 120/200 - 1 } })']);
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\n');
-  await assert.rejects(display.set(130), /Not one of the scales/);
+  // One of your own: snapped as Hyprland would (130% of 3840×2160: 160/120, whole pixels), its own range only.
+  assert.deepEqual(await display.set(130), { percent: 130, scale: 160 / 120, width: 2880, height: 1620, exact: false });
+  for (const bad of [99, 301, 125.5, NaN]) await assert.rejects(display.set(bad), /A scale is 100% to 300%/, String(bad));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -94,7 +101,7 @@ test('display.conf: one setting changed, the other kept', () => {
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\ntaskbar-autohide 1\n');
   updateDisplayConf(file, { autohide: false });
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\n');
-  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, centre: false, shellWindows: true, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null });
+  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, centre: false, shellWindows: true, liquidGlass: false, edgeLight: false, edgeLightStyle: 'line', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null });
   // The shell's windows are on unless turned off; the line written only when off.
   assert.equal(readDisplayConf('shell-windows 0\n').shellWindows, false);
   assert.equal(readDisplayConf('shell-windows 1\n').shellWindows, true);
@@ -156,12 +163,13 @@ test('the mouse: each scale sent with sensitivity 1/scale - 1, one count a real 
   }
 });
 
-test('display.conf: the cursor\'s theme and size, kept with the rest; a name with a path or quotes, or a size not offered, never', () => {
+test('display.conf: the cursor\'s theme and size, kept with the rest; a name with a path or quotes, or a size out of range, never', () => {
   const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
-  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, centre: false, shellWindows: true, cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null });
+  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, centre: false, shellWindows: true, liquidGlass: false, edgeLight: false, edgeLightStyle: 'line', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null });
   assert.equal(readDisplayConf('cursor-theme Bibata Modern Ice').cursorTheme, 'Bibata Modern Ice');
   for (const bad of ['../../etc', 'a/b', 'x"); os.exit(', '.hidden', '']) assert.equal(readDisplayConf(`cursor-theme ${bad}`).cursorTheme, null, bad);
-  for (const bad of ['23', '0', '200']) assert.equal(readDisplayConf(`cursor-size ${bad}`).cursorSize, null, bad);
+  for (const bad of ['15', '0', '200']) assert.equal(readDisplayConf(`cursor-size ${bad}`).cursorSize, null, bad);
+  assert.equal(readDisplayConf('cursor-size 23').cursorSize, 23, 'a size of your own');
   assert.equal(displayConfText({ scale: 1.25, cursorTheme: 'BreezeX-Dark', cursorSize: 32 }), 'scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 32\n');
   assert.equal(displayConfText({ cursorTheme: 'a/../b', cursorSize: 7 }), '', 'never written');
 });
@@ -176,10 +184,30 @@ test('display.conf: the keyboard layout and variant, kept with the rest; only XK
   assert.equal(displayConfText({ scale: 1.25, keyboardLayout: 'de', keyboardVariant: 'nodeadkeys' }), 'scale 1.25\nkeyboard-layout de\nkeyboard-variant nodeadkeys\n');
   assert.equal(displayConfText({ keyboardVariant: 'dvorak' }), '', 'a variant alone: never written');
   assert.equal(displayConfText({ keyboardLayout: 'x"y' }), '', 'never written');
-  // Another setting changed later keeps it (Settings → Display, the cursor).
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-display-conf-')), 'display.conf');
+  // Another setting changed later keeps it (Settings → Desktop's taskbar, the cursor).
+  const file = path.join(tempDir(path.join(os.tmpdir(), 'atmos-display-conf-')), 'display.conf');
   updateDisplayConf(file, { keyboardLayout: 'fr' });
   updateDisplayConf(file, { scale: 1.5 });
   updateDisplayConf(file, { cursorSize: 32 });
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.5\ncursor-size 32\nkeyboard-layout fr\n');
+});
+
+test('Liquid glass: off unless "liquid-glass 1", kept with the rest of display.conf', () => {
+  const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
+  assert.equal(readDisplayConf('scale 1.25\n').liquidGlass, false);
+  assert.equal(readDisplayConf('liquid-glass 1\n').liquidGlass, true);
+  assert.equal(readDisplayConf('liquid-glass 0\n').liquidGlass, false);
+  const text = displayConfText({ scale: 1.25, autohide: true, centre: false, liquidGlass: true });
+  assert.match(text, /^liquid-glass 1$/m);
+  assert.deepEqual({ ...readDisplayConf(text), cursorTheme: null }, { ...readDisplayConf(text) }, 'read back');
+  assert.equal(readDisplayConf(text).autohide, true, 'the rest kept');
+  assert.doesNotMatch(displayConfText({ scale: 1.25, liquidGlass: false }), /liquid/);
+  assert.equal(readDisplayConf('edge-light 1\n').edgeLight, true, 'Edge light');
+  assert.match(displayConfText({ edgeLight: true, liquidGlass: true }), /^liquid-glass 1\nedge-light 1\n$/);
+  // Its style (edge-light-presets.cjs): saved by name unless it's the first (a line); anything else read as that.
+  assert.equal(readDisplayConf('edge-light 1\nedge-light-style halo\n').edgeLightStyle, 'halo', 'a style');
+  assert.equal(readDisplayConf('edge-light-style ../../etc\n').edgeLightStyle, 'line', 'not a style: the first');
+  assert.match(displayConfText({ edgeLight: true, edgeLightStyle: 'prism' }), /^edge-light 1\nedge-light-style prism\n$/);
+  assert.equal(displayConfText({ edgeLight: true, edgeLightStyle: 'line' }), 'edge-light 1\n');
+  assert.equal(displayConfText({ edgeLightStyle: 'nope' }), '');
 });

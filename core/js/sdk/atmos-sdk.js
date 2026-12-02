@@ -1,5 +1,5 @@
 /**
- * Atmos SDK 1.4 — the only way a framed extension talks to Atmos.
+ * Atmos SDK — the only way a framed extension talks to Atmos.
  *
  *   import atmos from 'atmos-sdk';
  *
@@ -18,22 +18,23 @@
  *   stable        extension, surface (type, id, presentation, setMenu,
  *                 setGlass, trackGlass), state, events, appearance,
  *                 contextMenu, clipboard, panel, invoke, listen, call,
- *                 expose, library, wallpaper, audio, fetch, location,
- *                 lifecycle, commands (1.3), nowPlaying (1.4),
- *                 shortcuts (1.8), files (1.9; save 1.10), midi (1.10),
+ *                 expose, library, wallpaper, fetch, location,
+ *                 lifecycle, commands (1.3),
+ *                 shortcuts (1.8), files (save, 1.10), midi (1.10),
+ *                 effects (1.12: the "effect" surface, surface.onWindows, surface.setWindowArt),
+ *                 bindings (1.13: inputs and outputs on Settings' board),
  *                 ready, SDK_VERSION
- *   experimental  notifications (not yet seen working on Windows)
- *   first-party   drawer, surface.onKey, background(), legacy.*, web,
- *                 nowPlaying.sessions/control (the Now Playing service's),
+ *   experimental  notifications
+ *   full access   surface.onKey, background(), legacy.*, web,
  *                 location.publish/takeEarlier/forgetEarlier/allowDetect
  *                 (the Location service's) — for
- *                 official extensions; Atmos refuses them to community
+ *                 extensions with full access; Atmos refuses them to community
  *                 ones, and they may change in a minor version
  *
  * The SDK itself is MIT-licensed (LICENSE beside this file).
  */
 
-export const SDK_VERSION = '1.11.0';
+export const SDK_VERSION = '1.19.0';
 
 let port = null;
 let nextId = 1;
@@ -43,9 +44,7 @@ const pending = new Map();
 const topics = new Map();       // topic -> Set<fn>
 let exposed = null;             // methods offered by a service's boot frame
 let menuActions = new Map();    // the open context menu's item id -> run()
-const headerActions = new Map(); // sidebar header menu item id -> run()
 const commandHandlers = new Map(); // rev/ command name -> { run, suggest } (atmos.commands.handle)
-let openHandler = null;             // what takes files opened in Atmos Files (atmos.files.onOpen)
 let stopBar = null;                 // the frame's bar for the command bar, while one is declared (atmos.commands.bar)
 
 let resolveReady;
@@ -69,6 +68,15 @@ function ask(method, ...args) {
 /** A message Atmos doesn't answer. */
 function notify(method, ...args) {
   send({ method, args });
+}
+
+// What an effect was last told of the windows (surface.onWindows), for a listener added later.
+let lastWindows = null;
+/** Atmos's word on the windows, as plain numbers. */
+function plainWindows(payload) {
+  const number = value => (Number.isFinite(value) ? value : 0);
+  const windows = Array.isArray(payload?.windows) ? payload.windows.slice(0, 64).map(window => Object.freeze({ id: number(window?.id), x: number(window?.x), y: number(window?.y), width: number(window?.width), height: number(window?.height) })) : [];
+  return Object.freeze({ shown: payload?.shown !== false, floor: Number.isFinite(payload?.floor) ? payload.floor : null, windows: Object.freeze(windows) });
 }
 
 function subscribe(topic, fn) {
@@ -106,22 +114,6 @@ async function answerCall(message) {
 }
 
 /** Atmos's command bar asks this frame to run a command, or what to list for it. */
-/** Atmos hands this frame files opened in Atmos Files (atmos.files.onOpen). */
-async function answerOpen(message) {
-  try {
-    if (typeof openHandler !== 'function') throw new Error('This frame takes no files');
-    const files = (Array.isArray(message.files) ? message.files : []).map(file => Object.freeze({
-      path: String(file?.path ?? ''), name: String(file?.name ?? ''), type: String(file?.type ?? ''),
-      // The album cover in its folder, readable with it (main.cjs: context.opened), or null.
-      cover: typeof file?.cover?.path === 'string' ? Object.freeze({ path: file.cover.path, type: String(file.cover.type ?? '') }) : null,
-    }));
-    const result = await openHandler(Object.freeze({ files: Object.freeze(files) }));
-    send({ openReply: message.open, result: result !== false });
-  } catch (error) {
-    send({ openReply: message.open, error: { name: error?.name, message: error?.message } });
-  }
-}
-
 async function answerCommand(message) {
   try {
     const handler = commandHandlers.get(message.name);
@@ -146,18 +138,12 @@ function onMessage(event) {
     answerCall(message);
   } else if (message.command !== undefined) {
     answerCommand(message);
-  } else if (message.open !== undefined) {
-    answerOpen(message);
   } else if (message.topic) {
     if (message.topic === 'appearance') applyAppearance(message.payload);
+    if (message.topic === 'inputs') { applyInputs(message.payload); publish('inputs', inputsNow); return; }
     if (message.topic === 'measure') { measureSize?.(); return; }
     if (message.topic === 'keyboardBack') { keyboardBack(); return; }
-    if (message.topic === 'drawerVisible') { setDrawerVisible(message.payload); return; }
-    if (message.topic === 'drawer') drawerState = Object.freeze({ ...drawerState, ...message.payload });
-    if (message.topic === 'surfaceMenu') {
-      const { id, value, isSelect } = menuChoice(message.payload);
-      try { isSelect ? headerActions.get(id)?.(value) : headerActions.get(id)?.(); } catch (error) { console.error('[atmos-sdk] header menu action failed:', error); }
-    }
+    if (message.topic === 'windows') { lastWindows = plainWindows(message.payload); publish('windows', lastWindows); return; }
     if (message.topic === 'menu') {
       // A plain row once; a control (toggle, range…) on every change while
       // the menu stays open. The actions are dropped when the menu closes.
@@ -214,6 +200,24 @@ function plainMenuItem(item, index, actions) {
   return plain;
 }
 
+// This extension's inputs as Atmos last told them (atmos.bindings, SDK 1.13), and the custom properties they make
+// on this document ('--atmos-input-<name>'): each set as it changes, one no longer made taken away.
+let inputsNow = null;
+let inputVars = new Set();
+function applyInputs(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  inputsNow = Object.freeze({ ...(payload.inputs || {}) });
+  const root = document.documentElement;
+  const next = new Set();
+  for (const [name, value] of Object.entries(payload.vars || {})) {
+    if (!/^--atmos-input-[a-z0-9-]+$/.test(name)) continue;
+    root.style.setProperty(name, String(value));
+    next.add(name);
+  }
+  for (const name of inputVars) if (!next.has(name)) root.style.removeProperty(name);
+  inputVars = next;
+}
+
 function applyAppearance(appearance) {
   if (!appearance) return;
   const root = document.documentElement;
@@ -255,9 +259,6 @@ function hasVisibleContent() {
   return false;
 }
 
-/** How much bigger a sidebar widget's frame draws than its own CSS says. */
-const SIDEBAR_ZOOM = 1.15;
-
 function watchSize(type) {
   let last = -1;
   let queued = false;
@@ -281,7 +282,7 @@ function watchSize(type) {
     }
   };
   // Chromium stops rendering a frame it considers hidden (a collapsed
-  // sidebar section, the closed sidebar), and ResizeObserver waits for
+  // settings page), and ResizeObserver waits for
   // rendering. DOM changes, loads and Core's requests still arrive, and
   // measuring forces layout, so those keep the height current meanwhile.
   const soon = () => { if (!queued) { queued = true; queueMicrotask(report); } };
@@ -309,7 +310,7 @@ const sendKey = event => notify('ui.key', {
 
 function forwardKeys() {
   // Atmos's own keys (Alt+` the switcher, Alt+\ the command bar, Ctrl+`
-  // Settings, Ctrl+Shift+` the sidebar) are taken first, before anything of
+  // Settings) are taken first, before anything of
   // the extension's sees them (this runs before its code loads, and the
   // window's capture phase comes first), even while typing: an extension
   // can't take them, and none of them types anything.
@@ -330,7 +331,7 @@ function forwardKeys() {
     const typing = event.target?.closest?.('input, textarea, select, [contenteditable]');
     const control = event.target?.closest?.('button, a[href], [role="button"], summary');
     const shortcut = event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key);
-    // A key an official extension's background frame declared (none now),
+    // A key an extension with full access's background frame declared (none now),
     // outside fields and buttons: Atmos's then, not the frame's (it doesn't
     // also scroll), unless the frame's own code took it above.
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
@@ -381,38 +382,10 @@ function keyboardBack() {
   }
 }
 
-// ── Drawer panels ────────────────────────────────────────────────────────────
-let drawerState = null;
-
-function setDrawerVisible(px) {
-  if (Number.isFinite(px)) document.documentElement.style.setProperty('--atmos-drawer-visible-h', `${Math.max(0, px)}px`);
-}
-
-function armDrawer() {
-  // Wheel and swipes outside the frame's own scrolling areas move the
-  // drawer, as they do on the workspace around it.
-  const scrolls = target => target?.closest?.('[data-atmos-drawer-scroll]');
-  document.addEventListener('wheel', event => {
-    if (event.ctrlKey || drawerState?.locked || scrolls(event.target)) return;
-    notify('drawer.wheel', event.deltaY, event.deltaMode);
-  }, { passive: true });
-  let touchY = null;
-  document.addEventListener('touchstart', event => {
-    touchY = scrolls(event.target) ? null : event.touches[0]?.clientY ?? null;
-  }, { passive: true });
-  document.addEventListener('touchend', event => {
-    if (touchY === null || drawerState?.locked) return;
-    const dy = touchY - (event.changedTouches[0]?.clientY ?? touchY);
-    touchY = null;
-    if (dy > 20) drawer.expand();
-    else if (dy < -20) drawer.collapse();
-  }, { passive: true });
-}
-
 /**
  * Links leave through Atmos: a click on a link to an http(s) or mailto
  * address, and window.open with one, become links.open, so Atmos opens
- * them (in Atmos Browser or the system browser). A community extension's
+ * them (in Atmos Browser or the system browser). A sandboxed extension's
  * frames can't open windows themselves; a link that didn't come from a
  * click in this frame asks the user first. A handler that already called
  * preventDefault() keeps the click.
@@ -465,23 +438,16 @@ export function __connect() {
       Object.freeze(extension);
       Object.assign(surface, init.surface);
       document.documentElement.dataset.atmosSurface = surface.type;
-      // A sidebar widget's content a size up (12 Oct: its text read small beside the headers Atmos
-      // draws): the whole frame, so every widget's own sizes keep their proportions. Its height is
-      // measured as drawn (watchSize), so its section fits it.
-      if (surface.type === 'sidebar') document.documentElement.style.zoom = String(SIDEBAR_ZOOM);
       applyAppearance(init.appearance);
+      applyInputs(init.inputs);
       for (const message of queue.splice(0)) port.postMessage(message);
       if (surface.type === 'boot') {
         // Lets this extension's own views find this frame (see background()).
         Object.defineProperty(window, '__atmosBackground', { value: `${extension.kind}:${extension.id}` });
       }
-      if (surface.type === 'sidebar' || surface.type === 'settings') watchSize(surface.type);
+      if (surface.type === 'settings') watchSize(surface.type);
       forwardKeys();
       routeLinks();
-      if (surface.drawer) {
-        drawerState = Object.freeze({ ...surface.drawer });
-        if (!drawerState.locked) { armDrawer(); setDrawerVisible(drawerState.visible); }
-      }
       resolveReady(init);
       resolve(init);
     });
@@ -492,33 +458,24 @@ export function __connect() {
 
 // ── Stable ───────────────────────────────────────────────────────────────────
 
-/** Which extension this frame belongs to: { id, kind, tier, version }. */
+/** Which extension this frame belongs to: { id, kind, access, version, standIn }. */
 export const extension = {};
 
 /**
- * This frame's surface: { type: 'panel'|'sidebar'|'settings'|'boot', id,
+ * This frame's surface: { type: 'panel'|'settings'|'boot'|'effect', id,
  * presentation: 'full'|'tile'|'window'|null ('window' also in a panel's
- * own window, the Atmos session), glass, drawer, titlebar }. A
+ * own window, the Atmos session), glass, titlebar }. A
  * layout change recreates the frame, so `presentation` is fixed for its
  * lifetime. `titlebar` (new, unreleased): whether Atmos's window header lies over
  * the top of a full panel or a top tile, the space a panel leaves at its
  * top; false in the Atmos session on Linux, which has no header, and in a
- * panel's own window. `windowControls` (first-party, unreleased): { width,
+ * panel's own window. `windowControls` (full access, unreleased): { width,
  * height } when the panel is its window's title bar (Atmos Browser's window
  * in the Atmos session): Core's window buttons stand over its top right, that
  * wide and tall; keep clear of them, and say where the row is empty
  * (setDragRegions) so the window can be dragged there.
  */
 export const surface = {
-  /**
-   * Sidebar widgets: the items Atmos adds to this widget's header menu
-   * (right-click on its title); same item shapes as contextMenu.open().
-   * Call again whenever they change (a `checked` flag, say).
-   */
-  setMenu(items) {
-    headerActions.clear();
-    return ask('surface.setMenu', (items || []).map((item, index) => plainMenuItem(item, index, headerActions)));
-  },
   /**
    * Panels declaring "glass": true — Core draws the frosted material under
    * the frame (a frame's own backdrop-filter can't blur the wallpaper).
@@ -527,7 +484,7 @@ export const surface = {
    */
   setGlass: regions => ask('surface.setGlass', regions),
   /**
-   * First-party (unreleased): a panel that is its window's title bar
+   * Full access (unreleased): a panel that is its window's title bar
    * (surface.windowControls): where its top row is empty, in this frame's
    * pixels ([{ x, y, width, height }]): dragging there moves the window, a
    * double-click maximises it. [] clears it.
@@ -549,13 +506,27 @@ export const surface = {
       for (const element of document.querySelectorAll('[data-atmos-glass]')) {
         const rect = element.getBoundingClientRect();
         if (!rect.width || !rect.height || !element.isConnected) continue;
+        const own = getComputedStyle(element);
+        if (own.visibility === 'hidden') continue;
         const [top = 0, right = 0, bottom = 0, left = 0] = (element.dataset.atmosGlassInset || '')
           .split(/\s+/).filter(Boolean).map(Number).map(value => (Number.isFinite(value) ? value : 0));
+        const box = { left: rect.left + left, top: rect.top + top, right: rect.right - right, bottom: rect.bottom - bottom };
+        // Only where it shows: none while it, or what holds it, is faded out; cut to what clips it. A bar
+        // hidden by sliding away and fading (Finance's toolbar) stayed as glass over the chart below it (17 Oct).
+        let faded = Number(own.opacity) === 0;
+        for (let at = element.parentElement; at && !faded && at !== document.documentElement; at = at.parentElement) {
+          const style = getComputedStyle(at);
+          if (Number(style.opacity) === 0) { faded = true; break; }
+          if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+          const clip = at.getBoundingClientRect();
+          if (style.overflowX !== 'visible') { box.left = Math.max(box.left, clip.left); box.right = Math.min(box.right, clip.right); }
+          if (style.overflowY !== 'visible') { box.top = Math.max(box.top, clip.top); box.bottom = Math.min(box.bottom, clip.bottom); }
+        }
+        if (faded || box.right <= box.left || box.bottom <= box.top) continue;
         regions.push({
-          x: rect.left + left, y: rect.top + top,
-          width: rect.width - left - right, height: rect.height - top - bottom,
+          x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top,
           material: element.dataset.atmosGlass === 'shell' ? 'shell' : 'panel',
-          radius: parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0,
+          radius: parseFloat(own.borderTopLeftRadius) || 0,
         });
       }
       const next = JSON.stringify(regions);
@@ -580,23 +551,76 @@ export const surface = {
     mutations.observe(document.documentElement, {
       subtree: true, childList: true, attributes: true, attributeFilter: ['data-atmos-glass', 'data-atmos-glass-inset', 'class', 'hidden'],
     });
+    // A glass element (or one holding one) in a transition: a transform moves it with no size an observer sees
+    // (Finance's toolbar sliding away), so measured each frame while it runs, a second at most.
+    let following = 0;
+    const follow = () => {
+      if (!following) return; // stopped
+      measure();
+      if (performance.now() < following) requestAnimationFrame(follow);
+      else following = 0;
+    };
+    const transitionRun = event => {
+      const target = event.target;
+      if (!(target instanceof Element) || !(target.matches('[data-atmos-glass]') || target.querySelector('[data-atmos-glass]'))) return;
+      if (!following) requestAnimationFrame(follow);
+      following = performance.now() + 1000;
+    };
     window.addEventListener('resize', queue);
     document.addEventListener('scroll', queue, true);
+    document.addEventListener('transitionrun', transitionRun, true);
+    document.addEventListener('transitionend', queue, true);
     watch();
     queue();
     return () => {
       mutations.disconnect();
       resize.disconnect();
+      following = 0;
       window.removeEventListener('resize', queue);
       document.removeEventListener('scroll', queue, true);
+      document.removeEventListener('transitionrun', transitionRun, true);
+      document.removeEventListener('transitionend', queue, true);
       ask('surface.setGlass', []).catch(() => {});
     };
   },
   /**
-   * First-party. Boot frames: a key declared on the boot contribution
+   * Full access. Boot frames: a key declared on the boot contribution
    * ("keys": ["Space"]) was pressed: fn({ code }).
    */
   onKey: fn => subscribe('key', fn),
+  /**
+   * SDK 1.12. An effect (the "effect" surface, over your windows): where the
+   * apps' windows are, now and as they change: fn({ shown, floor, workspace, windows }).
+   * `windows` is [{ id, x, y, width, height }], bottom to top, in this
+   * frame's pixels (CSS), title bars included: where they are, never whose.
+   * `id` is the effects' own number for a window, the same while it lives
+   * (so you can follow it as it moves). `floor` is the top of Atmos's bar
+   * along the bottom while it's there (else null). `workspace` is the shown
+   * workspace's number (a window gone while it stays the same was closed or
+   * minimised, not left on another). `shown` is false while
+   * the effect can't be seen (a fullscreen window, the screen locked): stop
+   * drawing until it's true again. Returns a function that stops listening.
+   */
+  onWindows(fn) {
+    const off = subscribe('windows', fn);
+    if (lastWindows) queueMicrotask(() => { try { fn(lastWindows); } catch (error) { console.error('[atmos-sdk] windows listener failed:', error); } });
+    return off;
+  },
+  /**
+   * SDK 1.12. An effect: pixel art on the apps' windows' tops (snow settled
+   * on them, say), drawn by Atmos with each window, so it moves with it
+   * exactly and whatever is over the window is over it too. `art` is
+   * [{ id, scale, width, height, palette, pixels }]: `id` a window's from
+   * onWindows; `width` × `height` pixels (at most 1024 × 32), each `scale`
+   * points square (1–8, at most 96 points high in all), sitting on the
+   * window's top (its title bar's) from its left edge, cut at its right;
+   * `palette` up to 16 colours, '#rrggbb' or '#rrggbbaa' ('#00000000' for
+   * none); `pixels` a Uint8Array, a palette index per pixel, rows top to
+   * bottom. Replaces what this effect set before; [] clears it (as the
+   * effect stopping does). Resolves true when Atmos draws it, false when it
+   * can't here (draw it yourself then, at the windows' places).
+   */
+  setWindowArt: art => ask('surface.setWindowArt', art),
 };
 
 /**
@@ -623,8 +647,41 @@ export const events = Object.freeze({
     const unsubscribe = subscribe(`event:${name}`, fn);
     const subscribed = ask('events.subscribe', name);
     subscribed.catch(error => { unsubscribe(); console.error(`[atmos-sdk] cannot listen to '${name}':`, error.message); });
-    return () => { unsubscribe(); notify('events.unsubscribe', name); };
+    // Atmos stops sending the event only when this frame's last listener for it goes, as listen() does (18 Nov:
+    // one listener's stop silenced every other listener of the same event in the frame).
+    return () => {
+      unsubscribe();
+      if (!topics.get(`event:${name}`)?.size) notify('events.unsubscribe', name);
+    };
   },
+});
+
+/**
+ * SDK 1.13. This extension's inputs and outputs on Settings' board, as its extension.json declares them
+ * ("contributes.inputs", "contributes.outputs"). An input is a value it reads: its own (where it starts, or what
+ * you set on its card) until you wire something into it -- a variable of yours, a glass, another extension's
+ * output -- and then that. Each also sets custom properties on this document: --atmos-input-<name> (a colour's
+ * -rgb too; a glass's -opacity and -rgb). An output is a value it gives; you wire it to whatever takes one.
+ * It reads nothing else of Atmos's this way.
+ */
+export const bindings = Object.freeze({
+  /** Its inputs now: { name: value }. */
+  async inputs() {
+    if (inputsNow) return { ...inputsNow };
+    applyInputs(await ask('bindings.inputs'));
+    return { ...(inputsNow || {}) };
+  },
+  /** Called with all of its inputs, and which changed, as any of them changes. Returns its stop. */
+  onInputs(fn) {
+    let last = inputsNow ? { ...inputsNow } : null;
+    return subscribe('inputs', now => {
+      const changed = Object.keys(now || {}).filter(name => !last || JSON.stringify(last[name]) !== JSON.stringify(now[name]));
+      last = { ...now };
+      fn({ ...now }, changed);
+    });
+  },
+  /** One of its outputs given a value (a number, a colour '#rrggbb', true or false, a choice's value, a glass). */
+  set: (output, value) => ask('bindings.set', output, value),
 });
 
 /** Current theme: { theme, colorScheme, vars, font }. Frames are themed automatically. */
@@ -764,37 +821,6 @@ export const wallpaper = Object.freeze({
   onChange(fn) {
     const unsubscribe = subscribe('wallpaper', fn);
     ask('wallpaper.subscribe').catch(error => { unsubscribe(); console.error('[atmos-sdk] cannot follow the wallpaper:', error.message); });
-    return unsubscribe;
-  },
-});
-
-/**
- * The background layer's Audio service: this extension's own playback
- * channel, living in Atmos for the whole session (it keeps playing whatever
- * frames come and go). Needs "invokes": ["service:audio"].
- *
- *   load(source, { id, position, play, loop })  source: a Blob/File, or an
- *        atmos-resource:// URL from a provider the extension registers;
- *        id: your own label for it (a track key), reported back as `id`;
- *        loop: start over at the end, without a gap and without 'ended'
- *   play() pause() seek(seconds) setVolume(0–1) stop()
- *   state()       { type, id, source, loop, playing, currentTime, duration,
- *                 volume, ended, error } (source: the same label as id, its
- *                 name before SDK 1.1)
- *   onChange(fn)  the same on every change, in every frame of the extension
- *                 (type: source, loaded, play, pause, time, ended, volume, error)
- */
-export const audio = Object.freeze({
-  load: (source, options) => ask('audio.load', source, options),
-  play: () => ask('audio.play'),
-  pause: () => ask('audio.pause'),
-  seek: seconds => ask('audio.seek', seconds),
-  setVolume: value => ask('audio.volume', value),
-  stop: () => ask('audio.stop'),
-  state: () => ask('audio.state'),
-  onChange(fn) {
-    const unsubscribe = subscribe('audio', fn);
-    ask('audio.subscribe').catch(error => { unsubscribe(); console.error('[atmos-sdk] cannot follow audio:', error.message); });
     return unsubscribe;
   },
 });
@@ -1131,8 +1157,8 @@ export { commandsApi as commands };
 
 /**
  * System notifications (the Notification API doesn't work in frames).
- * Needs "notifications" in "permissions.browser". Experimental: not yet
- * seen working on Windows.
+ * Needs "notifications" in "permissions.browser". Experimental (none in
+ * the Atmos session, which shows no notifications).
  *   show({ title, body?, tag?, silent? })  resolves true once shown, false
  *                                          where the system has none
  *   onClick(({ tag }) => ...)              the user clicked one of this
@@ -1145,49 +1171,13 @@ export const notifications = Object.freeze({
   onClick: fn => subscribe('notificationClick', fn),
 });
 
-// ── First-party ──────────────────────────────────────────────────────────────
-// For official extensions. Atmos refuses them to community ones (a drawer and
-// boot keys aren't given to them; background() and legacy.* are refused),
+// ── Full access ──────────────────────────────────────────────────────────────
+// For extensions with full access. Atmos refuses them to sandboxed ones (boot
+// keys aren't given to them; background() and legacy.* are refused),
 // and they may change in a minor version.
 
 /**
- * A panel declared with "drawer": { "bar": 54 } lives in a drawer that
- * slides up from the bottom of the full workspace; Atmos moves it. The frame
- * lays out the bar (bar px high) at the top of its document, or at the
- * bottom when the bar is docked, and the browser in the rest. While the
- * drawer moves, --atmos-drawer-visible-h on :root is the visible height
- * of the browser.
- *
- * Wheel and swipes in the frame move the drawer, except over elements marked
- * data-atmos-drawer-scroll (which scroll themselves). Escape twice closes it.
- * With "keys": true, characters typed on the workspace while the drawer is
- * open arrive through onKey(fn({ key })) and the frame takes focus.
- * In a tile or floating window the drawer is pinned open (state.locked) and
- * the commands do nothing.
- *
- *   state        { open, expanded, placement, barPlacement, locked, bar }
- *                (pinned open, --atmos-drawer-visible-h is unset: use
- *                 var(--atmos-drawer-visible-h, calc(100vh - <bar>px)))
- *   onChange(fn) open/expanded/bar placement changes
- */
-export const drawer = Object.freeze({
-  get state() { return drawerState; },
-  onChange: fn => subscribe('drawer', () => fn(drawerState)),
-  onKey: fn => subscribe('drawerKey', fn),
-  open: () => ask('drawer.command', 'open'),
-  close: () => ask('drawer.command', 'close'),
-  /** Raise fully open. */
-  expand: () => ask('drawer.command', 'expand'),
-  /** Back down to just the bar. */
-  collapse: () => ask('drawer.command', 'collapse'),
-  /** 'top' (bar leads the drawer) or 'bottom' (bar docked, browser revealed upward). */
-  setBarPlacement: placement => ask('drawer.command', 'bar', placement),
-  /** 0 = fully open, 1 = bar only, 2 = hidden. Atmos remembers it; for carrying over an old position. */
-  setPlacement: placement => ask('drawer.command', 'placement', placement),
-});
-
-/**
- * One-off migration for first-party extensions that moved into a frame:
+ * One-off migration for extensions with full access that moved into a frame:
  * read a database they stored in the Atmos page, listed in the manifest's
  * "legacyStorage": { "indexedDB": [...] }. Resolves with
  * { version, stores: { name: [[key, value], ...] } } or null.
@@ -1203,7 +1193,7 @@ export const legacy = Object.freeze({
 });
 
 /**
- * First-party extensions only: the `window` of this extension's own boot
+ * Full access extensions only: the `window` of this extension's own boot
  * frame, so a panel or widget can use live objects the boot frame holds
  * (a network client, say) instead of copying them through call(). An
  * extension's frames share one origin, so this is a same-origin window in
@@ -1227,7 +1217,7 @@ function findBackground() {
 
 export async function background({ timeout = 15000 } = {}) {
   await ready;
-  if (extension.tier === 'third-party') throw new Error('background() is for first-party extensions');
+  if (extension.access === 'sandboxed') throw new Error('background() is for extensions with full access');
   if (surface.type === 'boot') return window;
   const deadline = Date.now() + timeout;
   for (;;) {
@@ -1239,7 +1229,7 @@ export async function background({ timeout = 15000 } = {}) {
 }
 
 /**
- * First-party (SDK 1.2): web pages, for an official extension declaring
+ * Full access (SDK 1.2): web pages, for an extension with full access declaring
  * "web": true in its permissions (Atmos Browser). Core shows each open tab's
  * page in the extension's panel, where the panel says (setSurface), in the
  * browser's own session and under Core's policy: navigation, pop-ups,
@@ -1336,49 +1326,6 @@ export const web = Object.freeze({
   clearData: what => ask('web.clearData', what),
 });
 
-// ── atmos.nowPlaying (1.4) ──────────────────────────────────────────────────
-/**
- * What this extension is playing, shown in Atmos's Now Playing widget (the
- * Now Playing service). Needs "invokes": ["service:now-playing"]. Atmos
- * shows the session you started last; with several, dots switch between
- * them. Atmos checks every field: text is shown as text, artwork is an
- * image (no SVG, nothing it would fetch), and a control reaches only this
- * extension, and only one listed in `actions`.
- *
- *   set(session, key?)   { title, artist?, album?, from?, artwork?, duration?,
- *                        position?, playing, actions?, volume? }: artwork a
- *                        PNG/JPEG/WebP/GIF Blob or data: URL (1 MB at most);
- *                        duration and position in seconds (set again when
- *                        playback jumps; Atmos moves the position on while
- *                        playing); actions some of toggle, next, previous,
- *                        seek, volume; volume 0–100. `key` names one of
- *                        several (a tab, say): 'main' by default
- *   clear(key?)          that session ends; no key: all of this extension's
- *   onControl(fn)        fn({ key, action, value }) when you use the widget:
- *                        value is seconds for seek, 0–100 for volume
- *
- * A session ends by itself when the extension's frames stop.
- */
-const nowPlayingApi = Object.freeze({
-  set: (session, key) => ask('nowPlaying.set', session, key ?? null),
-  clear: key => ask('nowPlaying.clear', key ?? null),
-  onControl: fn => {
-    if (typeof fn !== 'function') throw new TypeError('atmos.nowPlaying.onControl(fn)');
-    return subscribe('nowPlaying.control', fn);
-  },
-  /** The Now Playing service only: fn(sessions) now and whenever one changes. */
-  sessions(fn) {
-    if (typeof fn !== 'function') throw new TypeError('atmos.nowPlaying.sessions(fn)');
-    const unsubscribe = subscribe('nowPlaying.sessions', fn);
-    ask('nowPlaying.sessions').catch(error => { unsubscribe(); console.error('[atmos-sdk] cannot follow Now Playing:', error.message); });
-    return unsubscribe;
-  },
-  /** The Now Playing service only: ask a session's extension to do something it takes. */
-  control: (id, action, value) => ask('nowPlaying.control', id, action, value ?? null),
-});
-
-export { nowPlayingApi as nowPlaying };
-
 /**
  * atmos.shortcuts (1.8): Atmos's keyboard shortcuts as Settings → Hotkeys
  * lists them, to show in an extension's own page (Atmos Browser's new tab
@@ -1415,21 +1362,6 @@ const shortcutsApi = Object.freeze({
 
 export { shortcutsApi as shortcuts };
 
-/**
- * atmos.files (1.9): files you open in Atmos Files, handed to the extension
- * that opens their type. Declare the types in extension.json
- * "permissions": { "opens": ["audio/*"] } (a MIME type, or a kind with
- * "/*": audio, video, image, text; official extensions only).
- *
- *   onOpen(handler)   handler({ files: [{ path, name, type }] }), the one
- *       opened first, then the others of its folder in the order Files
- *       shows them; resolve false to say you didn't take them. `path` is
- *       the file's real path: your main.cjs reads exactly these files
- *       through context.opened (has, open, keep, list), for as long as you
- *       keep them (context.opened.keep with the ones you still use), never
- *       their folder; Atmos lets them go when it, or you, restart. Returns
- *       stop(). One handler a frame; your boot frame's is asked first.
- */
 /** Data to write, as a Blob (text, bytes, a Blob). */
 function asBlob(data, type) {
   if (typeof Blob !== 'undefined' && data instanceof Blob) return data;
@@ -1438,8 +1370,10 @@ function asBlob(data, type) {
   throw new TypeError('write(data): data must be a Blob, an ArrayBuffer, a typed array or text');
 }
 
-/*
- * save({ name?, type?, data? }) (1.10): a file you name in Atmos's save
+/**
+ * atmos.files (1.10):
+ *
+ *   save({ name?, type?, data? }): a file you name in Atmos's save
  *     dialog, which opens only right after a click or a key in this frame
  *     (a NotAllowedError otherwise, and from a background frame). Resolves
  *     null if you cancel; else { name, write(data) }: write it once,
@@ -1461,19 +1395,6 @@ const filesApi = Object.freeze({
     };
     if (blob) { await write(blob); return Object.freeze({ name: chosen.name }); }
     return Object.freeze({ name: chosen.name, write });
-  },
-  onOpen(handler) {
-    if (typeof handler !== 'function') throw new TypeError('atmos.files.onOpen(handler): handler must be a function');
-    openHandler = handler;
-    ask('files.onOpen').catch(error => {
-      if (openHandler === handler) openHandler = null;
-      console.error('[atmos-sdk] cannot take opened files:', error.message);
-    });
-    return () => {
-      if (openHandler !== handler) return;
-      openHandler = null;
-      notify('files.offOpen');
-    };
   },
 });
 
@@ -1511,9 +1432,9 @@ export { midiApi as midi };
 
 const atmos = Object.freeze({
   SDK_VERSION, ready, extension, surface, state, events, appearance, contextMenu, clipboard, panel,
-  invoke, listen, call, expose, library, wallpaper, audio, fetch: atmosFetch, location: locationApi, lifecycle,
-  commands: commandsApi, nowPlaying: nowPlayingApi, shortcuts: shortcutsApi, files: filesApi, midi: midiApi,
-  notifications,
-  drawer, legacy, background, web,
+  invoke, listen, call, expose, library, wallpaper, fetch: atmosFetch, location: locationApi, lifecycle,
+  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, midi: midiApi,
+  bindings, notifications,
+  legacy, background, web,
 });
 export default atmos;

@@ -2,9 +2,9 @@
 // scripts/e2e/fixtures/official), through Settings → Extensions:
 //
 //  1. A local source (a folder with a signed index.json and .atmos packages,
-//     as pack:extensions writes them). The footer's Extensions button opens
-//     the page; Sample is Available; Install stages it, the button
-//     turns the attention colour and asks for a restart.
+//     as pack:extensions writes them). Settings → Extensions has Sample
+//     Available; Install stages it, and the Atmos button's dot turns the
+//     attention colour and asks for a restart.
 //  2. After the restart it loads as Official from the installed folder. A
 //     value saved in its state stands in for its data.
 //  3. 0.9.1 is published: the update shows (nothing downloads until
@@ -16,7 +16,7 @@
 //  6. A package changed on the source after its index was signed is refused
 //     with the reason shown.
 //  7. The index names a newer Atmos: "Atmos 99.0.0 is available" on the
-//     page and in the footer's tooltip.
+//     page and on the Atmos button's dot.
 //  8. A signed 0.9.4 whose background frame fails to load: it loads, its
 //     frame fails, Settings says the update didn't start; at the next start
 //     the kept 0.9.1 runs instead (R4).
@@ -62,9 +62,10 @@ publish('0.9.0');
 // Bundled extensions as in the repo (Sample isn't one).
 const bundled = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-bundled-'));
 for (const kind of ['plugins', 'services']) {
+  if (!fs.existsSync(path.join(repo, kind))) continue;
   fs.cpSync(path.join(repo, kind), path.join(bundled, kind), { recursive: true, filter: src => !/node_modules|[\\/]tests[\\/]|_to_delete|backups/.test(src) });
 }
-for (const id of fs.readdirSync(path.join(repo, 'services'))) {
+for (const id of fs.existsSync(path.join(repo, 'services')) ? fs.readdirSync(path.join(repo, 'services')) : []) {
   const nm = path.join(repo, 'services', id, 'node_modules');
   if (fs.existsSync(nm)) fs.symlinkSync(nm, path.join(bundled, 'services', id, 'node_modules'), 'dir');
 }
@@ -86,13 +87,15 @@ async function launch() {
 }
 const sample = page => page.evaluate(async () => {
   const p = (await window.atmosCore.listPlugins()).find(item => item.id === 'sample');
-  return p ? `${p.tier}/${p.status}/${p.active ? 'active' : 'off'} ${p.source} ${p.version}` : null;
+  return p ? `${p.access}/${p.status}/${p.active ? 'active' : 'off'} ${p.source} ${p.version}` : null;
 });
-const footer = page => page.evaluate(() => {
-  const b = document.getElementById('sidebar-footer-extensions');
-  return b ? { attention: b.classList.contains('attention'), title: b.title } : null;
+// What the Atmos button's dot says (atmos-status.js): not a session here, so no taskbar to draw it on.
+const dot = page => page.evaluate(async () => {
+  let now = null;
+  (await import('atmos-core/core/atmos-status.js')).onAtmosDot(value => { now = value; });
+  return now;
 });
-/** Open Settings → Extensions from the footer button (opening the sidebar drawer first). */
+/** Open Settings → Extensions. */
 async function openManager(page, shot) {
   await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionManager());
   await page.waitForSelector('.sm-manager-heading', { timeout: 10000 });
@@ -110,6 +113,14 @@ const sampleState = async page => {
   if (!frame) return 'no frame';
   return frame.evaluate(async () => (await (await import('atmos-sdk')).default.state.get()).e2eMarker ?? null);
 };
+/** What's installed waits for you: approve Sample (a sandboxed one loads at once). */
+async function approveSample(page) {
+  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('extensions'));
+  await page.waitForSelector('.sm-extension-card[data-key="plugin:sample"] [data-trust-action="approve"]', { state: 'attached', timeout: 20000 });
+  await page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:sample"] [data-trust-action="approve"]').click());
+  for (let at = 0; at < 100 && !page.frames().some(f => f.url().includes('ext=plugin%3Asample') && f.url().includes('surface=boot')); at += 1) await page.waitForTimeout(200);
+  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
+}
 async function setSampleState(page, value) {
   const frame = page.frames().find(f => f.url().includes('ext=plugin%3Asample') && f.url().includes('surface=boot'));
   await frame.evaluate(async v => (await import('atmos-sdk')).default.state.update({ e2eMarker: v }), value);
@@ -122,10 +133,7 @@ const r = { home };
   // 1. Available → Install.
   let s = await launch();
   r['1-before'] = await sample(s.page);
-  await s.page.click('#sidebar-footer-extensions').catch(async () => {
-    await s.page.evaluate(() => document.getElementById('sidebar-footer-extensions').click());
-  });
-  await s.page.waitForSelector('.sm-manager-heading', { timeout: 10000 });
+  await openManager(s.page);
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await waitFor(s.page, () => [...document.querySelectorAll('.sm-manager-row')].some(row => /Sample/.test(row.textContent)));
   await s.page.screenshot({ path: path.join(out, '10-available.png') });
@@ -134,23 +142,16 @@ const r = { home };
   await waitFor(s.page, () => /Waiting for a restart/.test(document.getElementById('settings-menu-list').textContent));
   await s.page.screenshot({ path: path.join(out, '11-pending.png') });
   r['1-pending'] = await rows(s.page);
-  r['1-footer'] = await footer(s.page);
-  // The footer button in the open sidebar, in the attention colour.
-  await s.page.evaluate(async () => {
-    (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu();
-    document.getElementById('settings-drawer')?.classList.add('open');
-  });
-  await s.page.waitForTimeout(600);
-  const footerBox = await s.page.locator('#sidebar-footer').boundingBox();
-  if (footerBox) await s.page.screenshot({ path: path.join(out, '12-footer.png'), clip: { x: footerBox.x, y: footerBox.y - 10, width: footerBox.width, height: footerBox.height + 20 } });
-  r['1-footerColour'] = await s.page.evaluate(() => getComputedStyle(document.getElementById('sidebar-footer-extensions')).color);
+  r['1-dot'] = await dot(s.page);
   r['1-errors'] = s.errors;
   await s.app.close();
 
   // 2. Installed and running; save a value in its state.
   s = await launch();
   r['2-after'] = await sample(s.page);
-  r['2-footer'] = await footer(s.page);
+  r['2-dot'] = await dot(s.page);
+  await approveSample(s.page);
+  r['2-approved'] = await sample(s.page);
   await setSampleState(s.page, 'kept');
   r['2-state'] = await sampleState(s.page);
   await s.app.close();
@@ -163,7 +164,7 @@ const r = { home };
   await waitFor(s.page, () => /Updates/.test(document.getElementById('settings-menu-list').textContent));
   await s.page.screenshot({ path: path.join(out, '30-update.png') });
   r['3-update'] = await rows(s.page);
-  r['3-footer'] = await footer(s.page);
+  r['3-dot'] = await dot(s.page);
   r['3-downloadedBeforeUpdate'] = fs.existsSync(path.join(userData, 'extension-staging')) ? fs.readdirSync(path.join(userData, 'extension-staging')) : [];
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => /Update to 0\.9\.1/.test(document.getElementById('settings-menu-list').textContent));
@@ -231,7 +232,7 @@ const r = { home };
   r['6-error'] = await s.page.evaluate(() => document.querySelector('.sm-manager-row[data-key="plugin:sample"] .sm-trust-error')?.textContent);
   r['6-pending'] = await s.page.evaluate(async () => (await window.atmosCore.extensionManager.status()).status.pending.length);
 
-  // 7. The source's signed index names a newer Atmos: the footer's version
+  // 7. The source's signed index names a newer Atmos: the Atmos button's dot
   //    and the top of Settings (Atmos's block, above the page list) say so,
   //    with a Download button (not pressed: it opens the browser at Core's
   //    own download page).
@@ -243,10 +244,12 @@ const r = { home };
   await s.page.screenshot({ path: path.join(out, '70-atmos-update.png') });
   r['7-atmosRow'] = await s.page.evaluate(() => document.querySelector('.sm-manager-row[data-key="atmos"]')?.innerText.replace(/\s+/g, ' ').trim() ?? null);
   r['7-download'] = await s.page.evaluate(() => !!document.querySelector('.sm-manager-row[data-key="atmos"] [data-manager-action="download-atmos"]'));
-  r['7-footer'] = await s.page.evaluate(() => { const v = document.getElementById('sidebar-footer-version'); return { text: v.textContent, title: v.title }; });
+  r['7-dot'] = await dot(s.page);
   r['errors'] = s.errors;
 
   // 8. An update that loads but doesn't start: its background frame throws.
+  //    (Removed and installed again since step 2, so it's asked for again: approved here.)
+  await approveSample(s.page);
   buildIndex(source, key.privateKey, 'Test source');
   publish('0.9.4', { broken: true });
   await openManager(s.page);

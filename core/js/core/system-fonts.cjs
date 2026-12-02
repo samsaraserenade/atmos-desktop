@@ -87,4 +87,4 @@ async function defaultFamilies(run) {
   return families;
 }
 
-module.exports = { GROUPS, plainFamily, readFontList, listSystemFonts, defaultFamilies };
+module.exports = { plainFamily, readFontList, listSystemFonts, defaultFamilies };

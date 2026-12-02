@@ -131,3 +131,55 @@ test('main.js registers every channel through the gate, and the window controls 
   }
   assert.doesNotMatch(source, /\btransparent\s*:|setIgnoreMouseEvents/, 'the window is opaque and takes its own clicks');
 });
+
+test('a developer stand-in is set only by the user: the page asks, main shows the folder picker and the warning, nothing else writes it', () => {
+  const core = path.join(__dirname, '..', '..');
+  const source = fs.readFileSync(path.join(core, 'main.js'), 'utf8');
+  // Both channels answer the Atmos page only (an extension's frame is refused: the first test).
+  const handler = name => {
+    const start = source.indexOf(`_page.handle('extensions:${name}', [ROLE.desktop], `);
+    assert.ok(start >= 0, `extensions:${name} goes through the gate, for the desktop window only (no background or panel window, where extensions' frames are)`);
+    return source.slice(start, source.indexOf('\n});', start));
+  };
+  const choose = handler('choose-stand-in');
+  // The page sends an id, never a folder: the folder comes from the system's
+  // own picker, and is stored only after the warning's second button.
+  assert.match(choose, /^_page\.handle\('extensions:choose-stand-in', \[ROLE\.desktop\], async \(event, id\) =>/);
+  // _choose: the system's folder picker, over Settings' window (main.js).
+  assert.match(source, /function _choose\(event, options\) \{[^}]*dialog\.showOpenDialog\(/);
+  const picker = choose.indexOf('await _choose(event, pick)');
+  const warning = choose.indexOf('dialog.showMessageBox(');
+  const refused = choose.indexOf('if (response !== 1) return null;');
+  const stored = choose.indexOf('_extensionPreferences.setStandIn(base.id, folder)');
+  assert.ok(picker > 0 && picker < warning && warning < refused && refused < stored, 'picker, then warning, then stored');
+  assert.match(choose, /const folder = path\.resolve\(picked\.filePaths\[0\]\);/);
+  assert.match(choose, /standInProblem\(/, 'the folder is checked before the question');
+  assert.match(handler('clear-stand-in'), /_extensionPreferences\.clearStandIn\(id\)/);
+  // Nothing else in Core writes it.
+  const writers = [];
+  const walk = dir => {
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, item.name);
+      if (item.isDirectory()) { if (item.name !== 'vendor' && item.name !== 'node_modules') walk(full); continue; }
+      if (!/\.(c|m)?js$/.test(item.name) || /\.test\.c?js$/.test(item.name)) continue;
+      const text = fs.readFileSync(full, 'utf8');
+      if (/setStandIn\(|developerStandIns/.test(text)) writers.push(path.relative(core, full).replace(/\\/g, '/'));
+    }
+  };
+  walk(core);
+  assert.deepEqual(writers.sort(), ['js/core/extension-preferences.cjs', 'main.js']);
+  assert.equal(source.match(/setStandIn\(/g).length, 1, 'main.js stores it in one place');
+  // What extensions reach (their frames' bridge and SDK, a main.cjs's
+  // context, their own IPC channels, the files Core serves them) has no
+  // way to it.
+  for (const file of ['js/core/extension-bridge.js', 'js/sdk/atmos-sdk.js', 'js/sdk/frame.js', 'js/core/extension-host.cjs', 'js/core/atmos-ext-protocol.cjs', 'js/core/invoke-authorizer.cjs']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(core, file), 'utf8'), /stand-in|StandIn|extension-preferences/, file);
+  }
+  const { createExtensionHost } = require('./extension-host.cjs');
+  assert.match(createExtensionHost({}).scopedChannel('plugin', 'finance', 'choose-stand-in'), /^atmos-extension:plugin:finance:/);
+  // No flag sets it: the catalog's stand-ins are the preferences file's.
+  const session = source.slice(source.indexOf('function _standInsThisSession()'), source.indexOf('\n}', source.indexOf('function _standInsThisSession()')));
+  assert.match(session, /createExtensionPreferences\(_PREFERENCES_FILE\)\.standIns\(\)/);
+  assert.doesNotMatch(session, /argv|env/);
+  assert.match(source, /standIns: _standInsThisSession,/);
+});

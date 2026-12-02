@@ -37,7 +37,7 @@ const { webmVideo, isWebm } = require('./webm.cjs');
 // Every tab and pop-up gets this preload, and no other: it gives
 // window.chrome Chrome's members (Google's sign-in refuses a Chrome without
 // them), asks for the ad blocker's styles and scriptlets for its own page,
-// and says what plays in it (Now Playing), over the channels below. It
+// and says what plays in it (atmos.web 'media'), over the channels below. It
 // holds nothing else.
 const PAGE_PRELOAD = path.join(__dirname, 'web-page-preload.cjs');
 const PAGE_FILTERS = 'atmos-web:page-filters';   // sync: as a page starts
@@ -47,6 +47,13 @@ const MEDIA_CONTROL = 'atmos-web:media-control'; // Core to the page: play/pause
 const TOKEN_MESSAGES = 400;                      // per page load (the preload stops there too: MAX_BATCHES)
 const MEDIA_MESSAGES_PER_SECOND = 8;             // a page's reports of what plays
 const ARTWORK_FETCHES = 4;                       // artwork downloads at once, all tabs (one per tab)
+const ICON_FETCHES = 4;                          // site icons fetched at once, all tabs (one per tab: a newer one stops the one before)
+const ICON_WAITING = 100;                        // …and waiting their turn
+const ICON_FAILED_MS = 5 * 60_000;               // an icon that couldn't be fetched isn't asked for again this long
+const TITLE_MS = 250;                            // a page's new titles passed on at most this often (a title ticker)
+const POPUP_TITLE_MS = 1000;                     // …and a pop-up's (its bar is a page loaded again)
+const LEAVE_INTENT_MS = 2000;                    // where a page was being sent, for "Leave site?" to send it there after asking
+const LEAVE_BYPASS_MS = 5000;                    // "Leave" answered: the page's next objection within this is let go
 const ARTWORK_DECODES = 4;                       // and waiting to be drawn
 const USER_STARTED_MS = 5000;                    // a page that starts playing this soon after you acted in it: you started it
 // Filter lists download in a session of their own (in memory, nothing in it).
@@ -75,10 +82,6 @@ const EXPECTED_DOWNLOAD_MS = 60 * 1000;          // a download Core asked a page
 // its own, so the page's scripts can't replace what it calls. Not Electron's
 // (999) nor the ad blocker's scriptlets' (1024, web-page-preload.cjs).
 const CORE_WORLD = 1025;
-// Pop-up windows in a frame of Atmos's own, with its close button
-// (web-popup-frame.cjs): on Linux, where the Atmos session's compositor
-// draws no title bar.
-const FRAMED_POPUPS = process.platform === 'linux';
 
 // Run in the icon decoder's page (see decodeIcon): the image drawn into a
 // square canvas, fitted and centred (or, for artwork, filling it, cut to
@@ -285,6 +288,27 @@ function systemCa() {
   return trustedCa;
 }
 
+/**
+ * `fn` at once, and then at most once every `ms`: calls meanwhile are one
+ * call at the end of it. For what a page can change as fast as it likes.
+ */
+function everyAtMost(ms, fn) {
+  let timer = null;
+  let again = false;
+  const later = () => {
+    timer = null;
+    if (!again) return;
+    again = false;
+    run();
+  };
+  const run = () => {
+    fn();
+    timer = setTimeout(later, ms);
+    timer.unref?.();
+  };
+  return () => { if (timer) again = true; else run(); };
+}
+
 const wallpaperFits = ({ width, height }) => width <= WALLPAPER_MAX_SIDE && height <= WALLPAPER_MAX_SIDE && width * height <= WALLPAPER_MAX_PIXELS;
 const tooLargeForWallpaper = ({ width, height }) => `That image is ${width} × ${height} pixels: the wallpaper takes at most ${WALLPAPER_MAX_SIDE.toLocaleString('en-GB')} a side and ${WALLPAPER_MAX_PIXELS / 1e6} million in all`;
 // What a decoder page's script threw, as the user is told it.
@@ -415,19 +439,27 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
   const downloadReady = new Set();   // webContents ids that may start one download on their own
   const expectedDownloads = new Map(); // "id\nurl" -> until when: downloads Core asked for (a menu's Save)
   const leaveRefusedAt = new Map();  // webContents id -> when "Leave site?" was last answered Cancel
+  const leaveIntents = new Map();    // webContents id -> { go(): send it there again, at }: where it was last being sent
+  const leaveBypass = new Map();     // webContents id -> when "Leave" was answered: its next objection is let go
+  const leaveAsking = new Set();     // webContents ids with a "Leave site?" up
   const coreActedAt = new Map();     // webContents id -> when the user last moved it from the browser (address bar, Back…)
   let quitting = false;              // Atmos is quitting: its windows close next
-  let privateEnding = null;          // the last private session being cleared (endPrivateSession)
+  let privateEnding = null;          // the last private browsing's session being cleared (endPrivateSession)
   const endsPrivate = new Set();     // webContents ids whose closing ended private browsing (closePage)
-  app.on('before-quit', () => { quitting = true; });
+  const popupNames = new Map();      // a pop-up's name (window.open's target) -> { contents, opener: the tab's id }
+  // The blocker's count since it last saved (up to 30 s) too (28 Oct: it was lost on quit), its hourly check stopped.
+  app.on('before-quit', () => { quitting = true; settings.flush(); adblock?.flush(); adblock?.stop(); });
   let adblock = null;                // web-adblock.cjs, made with the sessions
 
   // The browser's two sessions, made and set up the first time a page
   // attaches (configureSessions), never before: an Atmos without a web
   // extension doesn't get a browser partition's databases on disk.
-  let webSessions = null; // { ordinary, private }
-  const isWebSession = candidate => !!candidate && !!webSessions && (candidate === webSessions.ordinary || candidate === webSessions.private);
-  const isPrivateSession = candidate => !!candidate && !!webSessions && candidate === webSessions.private;
+  let webSessions = null; // { ordinary, private: this private browsing's, privatePartition: its name }
+  // Every private browsing's session this run (endPrivateSession starts a new one): pages may still be closing in the last.
+  const privateSessions = new Set();
+  let privateBrowsings = 0;
+  const isWebSession = candidate => !!candidate && !!webSessions && (candidate === webSessions.ordinary || privateSessions.has(candidate));
+  const isPrivateSession = candidate => !!candidate && privateSessions.has(candidate);
 
   /**
    * The window a page's events go to: the one holding its tab (the Atmos
@@ -891,6 +923,48 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     return fail('too many redirects');
   }
 
+  // Site icons fetched: one per tab (a page changing its icon again stops
+  // the fetch before), ICON_FETCHES at once for all tabs, the rest waiting
+  // their turn, and one that failed not asked for again for a while. A page
+  // rewriting its <link rel=icon> in a loop had Core make a request (a
+  // lookup, a connection) for each, all at once.
+  const iconFetches = new Map();  // webContents id -> its icon fetch's AbortController
+  const iconFailed = new Map();   // "p|url" -> until when it isn't asked for again
+  const iconTurns = [];           // fetches waiting for one of ICON_FETCHES
+  let iconFetching = 0;
+  async function iconTurn(signal) {
+    while (iconFetching >= ICON_FETCHES) {
+      if (iconTurns.length >= ICON_WAITING) return false;
+      await new Promise(resolve => iconTurns.push(resolve));
+      // Stopped while waiting: its turn goes to the next.
+      if (signal.aborted) { if (iconFetching < ICON_FETCHES) iconTurns.shift()?.(); return false; }
+    }
+    iconFetching += 1;
+    return true;
+  }
+  function iconDone() {
+    iconFetching -= 1;
+    iconTurns.shift()?.();
+  }
+  async function fetchTabIcon(contents, url, key) {
+    if ((iconFailed.get(key) || 0) > Date.now()) return null;
+    const id = contents.id;
+    iconFetches.get(id)?.abort();
+    const controller = new AbortController();
+    iconFetches.set(id, controller);
+    let image = null;
+    try {
+      if (!(await iconTurn(controller.signal))) return null;
+      try { image = await fetchIcon(contents.session, url, contents.getURL(), policy.ICON_MAX_BYTES, controller.signal); } finally { iconDone(); }
+    } finally { if (iconFetches.get(id) === controller) iconFetches.delete(id); }
+    if (controller.signal.aborted) return null;
+    if (!image) {
+      if (iconFailed.size >= 500) iconFailed.clear();
+      iconFailed.set(key, Date.now() + ICON_FAILED_MS);
+    }
+    return image;
+  }
+
   async function sendFavicon(contents, favicons) {
     const url = (favicons || []).find(candidate => /^(https?:|data:image\/)/i.test(candidate));
     if (!url) return;
@@ -899,7 +973,7 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     if (!dataUrl) {
       let image = /^data:/i.test(url) ? policy.imageDataUrlBytes(url) : null;
       if (!image && /^https?:/i.test(url) && policy.iconFetchAllowed(url, contents.getURL())) {
-        image = await fetchIcon(contents.session, url, contents.getURL());
+        image = await fetchTabIcon(contents, url, key);
       }
       // One at a time, and not an endless queue of them.
       if (!image || iconsWaiting >= 20) return;
@@ -914,11 +988,11 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     send(contents.id, 'favicon', { dataUrl, pageUrl: contents.getURL() });
   }
 
-  // ── What a page plays (Now Playing) ───────────────────────────────────────
+  // ── What a page plays ─────────────────────────────────────────────────────
   // The page's preload reports it (PAGE_MEDIA, checked in web-policy.cjs);
   // Core adds the artwork, fetched and drawn again as a site icon is, and
-  // tells the tab's extension ('media'). Atmos Browser shows it in Now
-  // Playing and sends the widget's controls back (atmos.web.media).
+  // tells the tab's extension ('media'), which can send controls back
+  // (atmos.web.media).
 
   // Artwork has a queue of its own (site icons don't wait behind it), and
   // few at once: a tab fetches one (a newer src aborts the one before), and
@@ -1399,6 +1473,15 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
           const read = name => Number((features.match(new RegExp(`(?:^|,)\\s*${name}\\s*=\\s*(\\d+)`, 'i')) || [])[1]);
           return { width: read('width'), height: read('height') };
         };
+        // A name a pop-up of another tab already has (window.open's target):
+        // Electron would load this address into that window, wherever it is
+        // and in whichever session (a private tab's sign-in in your ordinary
+        // one), its names being one list for all of Atmos. A tab reuses only
+        // its own pop-ups' names, as a browser keeps names to the pages that
+        // opened them; anyone else's becomes a tab.
+        const name = String(details.frameName || '');
+        const named = name ? popupNames.get(name) : null;
+        if (named && !named.contents.isDestroyed() && named.opener !== guestId) { openTab(); return { action: 'deny' }; }
         const wanted = size(details.features || '');
         const overrideBrowserWindowOptions = {
           width: Math.max(320, Math.min(1400, wanted.width || 520)),
@@ -1410,7 +1493,10 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
           title: policy.siteOf(details.url) || 'Atmos Browser',
           webPreferences: { ...policy.WEB_PREFERENCES, preload: PAGE_PRELOAD },
         };
-        if (!FRAMED_POPUPS) return { action: 'allow', overrideBrowserWindowOptions };
+        // The window is always Core's to make (createWindow), from these
+        // options alone: Electron's own would take whatever else the page's
+        // features asked for (frame=no, alwaysOnTop, fullscreen, kiosk,
+        // show=no, opacity…). Its place only inside the opener's window.
         return {
           action: 'allow',
           overrideBrowserWindowOptions,
@@ -1418,12 +1504,18 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
             // A link opened as a window (Shift+click) comes without a page
             // made for it: a tab, as other links.
             if (!options.webContents) { openTab(); return undefined; }
-            const framed = framePopup({
-              BrowserWindow, WebContentsView, options, closePage,
-              background: windowFor(guestId)?.getBackgroundColor() ?? undefined,
-            });
-            watchPopup(framed.window, framed.contents, framed.setTitle);
-            return framed.contents;
+            const opener = windowFor(guestId);
+            const bounds = opener && !opener.isDestroyed() ? opener.getBounds() : null;
+            // In a frame of Atmos's own, with its close button (web-popup-frame.cjs): Atmos's compositor draws
+            // no title bar on it.
+            const made = framePopup({ BrowserWindow, WebContentsView, options, closePage, bounds, background: opener?.getBackgroundColor() ?? undefined });
+            if (name) {
+              const entry = { contents: made.contents, opener: guestId };
+              popupNames.set(name, entry);
+              made.contents.once('destroyed', () => { if (popupNames.get(name) === entry) popupNames.delete(name); });
+            }
+            watchPopup(made.window, made.contents, made.setTitle);
+            return made.contents;
           },
         };
       }
@@ -1436,7 +1528,6 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
         send(guestId, 'open-tab', { url: details.url, background: details.disposition === 'background-tab', private: isPrivateSession(contents.session) });
       }
     });
-    contents.on('did-create-window', win => watchPopup(win));
     contents.on('will-navigate', details => {
       const verdict = policy.navigationPolicy(details.url, { frame: 'top', noPages });
       if (verdict.action === 'allow') return;
@@ -1461,25 +1552,59 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     // used it). Closing it (a tab, or Atmos) goes ahead once its last
     // events have run (closePage). Leaving it for another address, Back or
     // a reload asks first, as Chrome does: Electron's default cancels
-    // without a word, so a link or the address bar did nothing. Electron
-    // needs the answer at once, so the question holds all of Atmos while
-    // it's up: it names the site, and after a Cancel the page stays without
+    // without a word, so a link or the address bar did nothing. The
+    // question names the site, and after a Cancel the page stays without
     // asking for half a minute, unless you act yourself (web-policy.cjs,
     // askBeforeLeaving), so a page can't bring it back again and again.
+    //
+    // Electron wants the answer at once, and a dialog waited for there
+    // holds all of Atmos (and every page's requests, which wait on this
+    // thread) while it's up. So the page stays for now, the question is
+    // asked without waiting, and "Leave" sends it again where it was going
+    // (leaveIntents: the address bar, Back, Forward, a reload), its
+    // objection then let go once. Where that isn't known (the page's own
+    // link or script: its beforeunload runs before the browser hears where
+    // it goes), the question waits as before.
     contents.on('will-prevent-unload', event => {
-      if (closing.has(contents.id)) { event.preventDefault(); return; }
+      const id = contents.id;
+      if (closing.has(id)) { event.preventDefault(); return; }
       // Being put to sleep, nobody asked to leave it: it stays (sleepPage).
-      if (sleeping.has(contents.id)) { sleeping.get(contents.id)(false); return; }
-      const actedAt = Math.max(activations.lastAt(contents.id), coreActedAt.get(contents.id) || 0);
-      if (!policy.askBeforeLeaving({ refusedAt: leaveRefusedAt.get(contents.id) || 0, actedAt, now: Date.now() })) return;
-      const owner = (contents.getType() === 'window' && BrowserWindow.fromWebContents(contents)) || windowFor(contents.id);
+      if (sleeping.has(id)) { sleeping.get(id)(false); return; }
+      const bypass = leaveBypass.get(id);
+      leaveBypass.delete(id);
+      // Where it was being sent: this objection's, whatever comes of it.
+      const intent = leaveIntents.get(id);
+      leaveIntents.delete(id);
+      if (bypass && Date.now() - bypass < LEAVE_BYPASS_MS) { event.preventDefault(); return; }
+      const actedAt = Math.max(activations.lastAt(id), coreActedAt.get(id) || 0);
+      if (!policy.askBeforeLeaving({ refusedAt: leaveRefusedAt.get(id) || 0, actedAt, now: Date.now() })) return;
+      // One question at a time: meanwhile it stays.
+      if (leaveAsking.has(id)) return;
+      const owner = (contents.getType() === 'window' && BrowserWindow.fromWebContents(contents)) || windowFor(id);
       const site = (() => { try { return new URL(contents.getURL()).host; } catch { return ''; } })();
       const question = {
         type: 'question', buttons: ['Leave', 'Cancel'], defaultId: 0, cancelId: 1, noLink: true,
         title: 'Leave site?', message: site ? `Leave ${site}?` : 'Leave site?', detail: 'Changes you made may not be saved.',
       };
-      const answer = owner && !owner.isDestroyed() ? dialog.showMessageBoxSync(owner, question) : dialog.showMessageBoxSync(question);
-      if (answer === 0) { leaveRefusedAt.delete(contents.id); event.preventDefault(); } else leaveRefusedAt.set(contents.id, Date.now());
+      const parent = owner && !owner.isDestroyed() ? owner : null;
+      const answered = leave => {
+        if (leave) leaveRefusedAt.delete(id); else leaveRefusedAt.set(id, Date.now());
+      };
+      if (!intent || Date.now() - intent.at > LEAVE_INTENT_MS || typeof dialog.showMessageBox !== 'function') {
+        const answer = parent ? dialog.showMessageBoxSync(parent, question) : dialog.showMessageBoxSync(question);
+        answered(answer === 0);
+        if (answer === 0) event.preventDefault();
+        return;
+      }
+      leaveAsking.add(id);
+      const asked = parent ? dialog.showMessageBox(parent, question) : dialog.showMessageBox(question);
+      Promise.resolve(asked).then(({ response } = {}) => {
+        answered(response === 0);
+        if (response !== 0 || contents.isDestroyed()) return;
+        leaveBypass.set(id, Date.now());
+        intent.go();
+      }, error => console.warn('[web] "Leave site?":', error?.message || error))
+        .finally(() => leaveAsking.delete(id));
     });
     // Web Bluetooth, and a device picker Electron would otherwise answer with the first device.
     contents.on('select-bluetooth-device', (event, _devices, callback) => { event.preventDefault(); callback(''); });
@@ -1529,14 +1654,19 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
       selectionText: String(params.selectionText || '').slice(0, 500), isEditable: params.isEditable,
       editFlags: { ...params.editFlags }, pageURL: params.pageURL,
     }));
-    for (const name of ['did-start-loading', 'did-stop-loading', 'page-title-updated', 'audio-state-changed', 'dom-ready']) {
+    for (const name of ['did-start-loading', 'did-stop-loading', 'audio-state-changed', 'dom-ready']) {
       contents.on(name, () => sendState(contents));
     }
+    // A title a page changes many times a second (a ticker), passed on a
+    // few times a second: each goes to Atmos Browser's frames and its history.
+    contents.on('page-title-updated', everyAtMost(TITLE_MS, () => sendState(contents)));
     contents.on('did-start-navigation', details => {
       if (details.isMainFrame && !details.isSameDocument) {
         // A new navigation (not a redirect of one): whatever was being
-        // tried over https before is over. Comes before its request.
+        // tried over https before is over. Comes before its request. Past
+        // its page's beforeunload: nothing for "Leave site?" to send again.
         endUpgrade(guestId);
+        leaveIntents.delete(guestId);
         navigations.set(guestId, (navigations.get(guestId) || 0) + 1);
         dropRequestsOf(guestId);
         resetBlocked(guestId);
@@ -1600,7 +1730,9 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
       const page = contents.getTitle();
       setTitle(page && page !== contents.getURL() ? `${site} — ${page}` : site);
     };
-    contents.on('page-title-updated', event => { event.preventDefault(); title(); });
+    // Its page's titles a few times a second at most; a new site at once.
+    const retitle = everyAtMost(POPUP_TITLE_MS, title);
+    contents.on('page-title-updated', event => { event.preventDefault(); retitle(); });
     contents.on('did-navigate', title);
     title();
     // Its own close button (or Atmos quitting) is the user acting, though
@@ -1624,7 +1756,9 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     dropRequestsOf(guestId);
     resetBlocked(guestId);
     mediaOf.get(guestId)?.fetch?.abort();
-    for (const map of [tokenBudget, navigations, budgetFor, leaveRefusedAt, coreActedAt, mediaOf]) map.delete(guestId);
+    iconFetches.get(guestId)?.abort();
+    for (const map of [tokenBudget, navigations, budgetFor, leaveRefusedAt, leaveIntents, leaveBypass, coreActedAt, mediaOf]) map.delete(guestId);
+    leaveAsking.delete(guestId);
     activations.forget(guestId);
     downloadReady.delete(guestId);
     for (const key of [...expectedDownloads.keys()]) if (key.startsWith(`${guestId}\n`)) expectedDownloads.delete(key);
@@ -1656,8 +1790,8 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
       try { contents.close({ waitForBeforeUnload: true }); } catch { done(); }
     });
     // The last private page closing: private browsing ends as it goes. A
-    // private page opened while it runs its last events waits for that,
-    // rather than sharing what this one kept (R27).
+    // private page opened while it runs its last events goes into the next
+    // private browsing's session, sharing nothing this one kept (R27).
     if (!already && live.get(id)?.private && ![...live].some(([other, entry]) => other !== id && entry.private && !closing.has(other))) {
       endsPrivate.add(id);
       void endPrivateSession(gone);
@@ -1707,117 +1841,64 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
   const closePages = (host = null) => Promise.all(openTabs(host).map(closePage));
 
   /**
-   * The last private tab closed: everything it kept goes (once `after`,
-   * the page going, is done). A private page opened meanwhile waits for
-   * it (R27: 'web:do'), or the clearing would take what that page keeps;
-   * one more closing after it clears again. A clearing that hasn't ended
-   * in PRIVATE_END_MS lets them go on (nothing else would, until a restart).
+   * The last private tab closed: private browsing ends. Private pages from
+   * now on go into a new session (privatePartition): a page opened while
+   * this one still closes (R27) shares nothing with it, and nothing the
+   * network kept that clearing can't reach (HSTS and the like) carries
+   * over, as a browser throws an incognito profile away. What Core keeps
+   * for private pages (site choices, http-only hosts, icons, downloads)
+   * goes now, before a new private page can add to it; once `after`, the
+   * page going, is done, the old session's storage is cleared too, to
+   * give its memory back (given up on after PRIVATE_END_MS: nothing waits
+   * for it), and the browser is told.
    */
   function endPrivateSession(after = null) {
     const limit = testOptions.privateEndMs || PRIVATE_END_MS;
+    const ended = configureSessions().private;
+    newPrivateSession();
+    forgetPrivateBrowsing();
     const ending = (privateEnding || Promise.resolve()).then(() => after).then(() => {
+      send(null, 'private-ended');
       let timer = null;
       const late = new Promise(resolve => {
-        timer = setTimeout(() => { console.warn('[web] the private session is taking long to clear; private pages go on'); resolve(); }, limit);
+        timer = setTimeout(() => { console.warn('[web] the last private session is taking long to clear'); resolve(); }, limit);
       });
-      return Promise.race([clearPrivateSession().finally(() => clearTimeout(timer)), late]);
+      return Promise.race([clearPrivateSession(ended).finally(() => clearTimeout(timer)), late]);
     })
       .catch(error => console.warn('[web] could not end private browsing:', error.message))
       .finally(() => { if (privateEnding === ending) privateEnding = null; });
     privateEnding = ending;
     return ending;
   }
-  async function clearPrivateSession() {
-    const privateSession = configureSessions().private;
+  function forgetPrivateBrowsing() {
     settings.clearPrivate();
     httpOnly.private.clear();
-    for (const cache of [faviconCache, artworkCache]) for (const key of [...cache.keys()]) if (key.startsWith('p|')) cache.delete(key);
+    for (const cache of [faviconCache, artworkCache, iconFailed]) for (const key of [...cache.keys()]) if (key.startsWith('p|')) cache.delete(key);
     for (const [id, entry] of [...downloads]) {
       if (!entry.record.private) continue;
       // One still running is forgotten once it ends (R29: startDownload).
       if (entry.record.state === 'progressing') entry.forget = true;
       else { downloads.delete(id); send(null, 'download-removed', { id }); }
     }
+  }
+  async function clearPrivateSession(privateSession) {
     try {
       await privateSession.clearStorageData();
       await privateSession.clearCache();
       await privateSession.clearAuthCache();
       await privateSession.clearHostResolverCache();
-      // Its connections too: one kept open would carry over to the next
-      // private session (the in-memory session lives as long as Atmos).
+      // Its connections too (the in-memory session lives as long as Atmos).
       await privateSession.closeAllConnections();
     } catch (error) { console.warn('[web] could not clear the private session:', error.message); }
-    send(null, 'private-ended');
   }
 
   // ── Sessions ─────────────────────────────────────────────────────────────
   /** The browser's sessions, made and given their handlers the first time they're needed. */
   function configureSessions() {
     if (webSessions) return webSessions;
-    webSessions = { ordinary: session.fromPartition(policy.PARTITION), private: session.fromPartition(policy.PRIVATE_PARTITION) };
-    const userAgent = policy.chromeUserAgent();
-    for (const ses of [webSessions.ordinary, webSessions.private]) {
-      const isPrivate = ses === webSessions.private;
-      ses.setUserAgent(userAgent);
-      // Ads and trackers: every request a page makes, and the $csp of documents.
-      ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (details, callback) => {
-        // No sandbox, no pages: nothing reaches the network for one.
-        if (noPages) return callback({ cancel: true });
-        if (details.resourceType === 'mainFrame') {
-          let upgraded = null;
-          try { upgraded = upgradeRequest(details, isPrivate); } catch (error) { console.warn('[web] https:', error.message); }
-          if (upgraded) return callback({ redirectURL: upgraded });
-        }
-        let verdict = {};
-        try { verdict = blockRequest(details, isPrivate); } catch (error) { console.warn('[web] blocking:', error.message); }
-        callback(verdict);
-      });
-      ses.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'], types: ['mainFrame', 'subFrame'] }, (details, callback) => {
-        // An upgraded page answered over https: no falling back on a timer.
-        if (details.resourceType === 'mainFrame') clearTimeout(upgrades.get(details.webContentsId)?.timer);
-        let verdict = {};
-        try { verdict = addListCsp(details, isPrivate); } catch (error) { console.warn('[web] list CSP:', error.message); }
-        callback(verdict);
-      });
-      const filter = policy.CLIENT_HINTS_FILTER;
-      ses.webRequest.onBeforeSendHeaders({ urls: [...filter.urls], types: [...filter.types] }, (details, callback) => {
-        callback({ requestHeaders: policy.withClientHints(details.requestHeaders) });
-      });
-      // A permission is the page's, whichever of its frames asks (named and
-      // kept for the site you're on: web-policy.cjs, permissionSite).
-      const settingFor = origin => permissionName => settings.permission(origin, permissionName, { private: isPrivate });
-      const isTab = contents => !!contents && live.get(contents.id)?.tab === true;
-      ses.setPermissionRequestHandler((contents, permission, callback, details) => {
-        const topUrl = contents?.getURL?.() || '';
-        const origin = policy.permissionSite(permission, { requestingUrl: details?.requestingUrl || topUrl, topUrl });
-        const activated = !!contents && Date.now() - activations.lastAt(contents.id) < policy.USER_ACTIVATION_MS;
-        const decision = policy.permissionDecision(permission, details || {}, settingFor(origin), { origin, tab: isTab(contents), activated });
-        if (decision === 'allow') {
-          // The cursor is about to go: say whose page took it and how to get it back.
-          if (permission === 'pointerLock') send(contents.id, 'pointer-lock', {});
-          return callback(true);
-        }
-        // Only a tab asks: a pop-up has no browser around it to ask in.
-        if (decision === 'deny' || !isTab(contents)) return callback(false);
-        askPermission(contents, origin, policy.permissionNames(permission, details || {}), callback);
-      });
-      // Electron passes no contents for a frame of another origin, nor for
-      // notifications; then the page is the embedding origin it names (the
-      // top-level page's), or, for the page itself, the one asking.
-      ses.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
-        const requestingUrl = requestingOrigin || details?.requestingUrl || '';
-        const topUrl = details?.embeddingOrigin || contents?.getURL?.() || requestingUrl;
-        const origin = policy.permissionSite(permission, { requestingUrl, topUrl });
-        return policy.permissionCheck(permission, details || {}, settingFor(origin), { origin, tab: isTab(contents) });
-      });
-      ses.setDevicePermissionHandler(() => false);
-      ses.setDisplayMediaRequestHandler((_request, callback) => callback({}));
-      ses.setBluetoothPairingHandler?.((_details, callback) => callback({ confirmed: false }));
-      ses.on('select-hid-device', (event, _details, callback) => { event.preventDefault(); callback(); });
-      ses.on('select-serial-port', (event, _ports, _contents, callback) => { event.preventDefault(); callback(''); });
-      ses.on('select-usb-device', (event, _details, callback) => { event.preventDefault(); callback(); });
-      ses.on('will-download', (event, item, contents) => startDownload(event, item, contents, isPrivate));
-    }
+    webSessions = { ordinary: session.fromPartition(policy.PARTITION), private: null, privatePartition: null };
+    setUpSession(webSessions.ordinary, false);
+    newPrivateSession();
     // The blocker loads what it kept (or fetches its lists) now, off to the side.
     adblocker();
     if (blockAdsOn()) void adblock.start();
@@ -1834,6 +1915,79 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     app.on('before-quit', flush);
     setInterval(checkMemory, MEMORY_CHECK_MS).unref?.();
     return webSessions;
+  }
+  /** The next private browsing's session, made and given the browser's handlers: private pages attach to it from now on. */
+  function newPrivateSession() {
+    privateBrowsings += 1;
+    const name = policy.privatePartition(privateBrowsings);
+    const ses = session.fromPartition(name);
+    privateSessions.add(ses);
+    setUpSession(ses, true);
+    webSessions.private = ses;
+    webSessions.privatePartition = name;
+    return ses;
+  }
+  /** A browser session's handlers: requests, permissions, devices, downloads. */
+  function setUpSession(ses, isPrivate) {
+    ses.setUserAgent(policy.chromeUserAgent());
+    // Ads and trackers: every request a page makes, and the $csp of documents.
+    ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (details, callback) => {
+      // No sandbox, no pages: nothing reaches the network for one.
+      if (noPages) return callback({ cancel: true });
+      if (details.resourceType === 'mainFrame') {
+        let upgraded = null;
+        try { upgraded = upgradeRequest(details, isPrivate); } catch (error) { console.warn('[web] https:', error.message); }
+        if (upgraded) return callback({ redirectURL: upgraded });
+      }
+      let verdict = {};
+      try { verdict = blockRequest(details, isPrivate); } catch (error) { console.warn('[web] blocking:', error.message); }
+      callback(verdict);
+    });
+    ses.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'], types: ['mainFrame', 'subFrame'] }, (details, callback) => {
+      // An upgraded page answered over https: no falling back on a timer.
+      if (details.resourceType === 'mainFrame') clearTimeout(upgrades.get(details.webContentsId)?.timer);
+      let verdict = {};
+      try { verdict = addListCsp(details, isPrivate); } catch (error) { console.warn('[web] list CSP:', error.message); }
+      callback(verdict);
+    });
+    const filter = policy.CLIENT_HINTS_FILTER;
+    ses.webRequest.onBeforeSendHeaders({ urls: [...filter.urls], types: [...filter.types] }, (details, callback) => {
+      callback({ requestHeaders: policy.withClientHints(details.requestHeaders) });
+    });
+    // A permission is the page's, whichever of its frames asks (named and
+    // kept for the site you're on: web-policy.cjs, permissionSite).
+    const settingFor = origin => permissionName => settings.permission(origin, permissionName, { private: isPrivate });
+    const isTab = contents => !!contents && live.get(contents.id)?.tab === true;
+    ses.setPermissionRequestHandler((contents, permission, callback, details) => {
+      const topUrl = contents?.getURL?.() || '';
+      const origin = policy.permissionSite(permission, { requestingUrl: details?.requestingUrl || topUrl, topUrl });
+      const activated = !!contents && Date.now() - activations.lastAt(contents.id) < policy.USER_ACTIVATION_MS;
+      const decision = policy.permissionDecision(permission, details || {}, settingFor(origin), { origin, tab: isTab(contents), activated });
+      if (decision === 'allow') {
+        // The cursor is about to go: say whose page took it and how to get it back.
+        if (permission === 'pointerLock') send(contents.id, 'pointer-lock', {});
+        return callback(true);
+      }
+      // Only a tab asks: a pop-up has no browser around it to ask in.
+      if (decision === 'deny' || !isTab(contents)) return callback(false);
+      askPermission(contents, origin, policy.permissionNames(permission, details || {}), callback);
+    });
+    // Electron passes no contents for a frame of another origin, nor for
+    // notifications; then the page is the embedding origin it names (the
+    // top-level page's), or, for the page itself, the one asking.
+    ses.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
+      const requestingUrl = requestingOrigin || details?.requestingUrl || '';
+      const topUrl = details?.embeddingOrigin || contents?.getURL?.() || requestingUrl;
+      const origin = policy.permissionSite(permission, { requestingUrl, topUrl });
+      return policy.permissionCheck(permission, details || {}, settingFor(origin), { origin, tab: isTab(contents) });
+    });
+    ses.setDevicePermissionHandler(() => false);
+    ses.setDisplayMediaRequestHandler((_request, callback) => callback({}));
+    ses.setBluetoothPairingHandler?.((_details, callback) => callback({ confirmed: false }));
+    ses.on('select-hid-device', (event, _details, callback) => { event.preventDefault(); callback(); });
+    ses.on('select-serial-port', (event, _ports, _contents, callback) => { event.preventDefault(); callback(''); });
+    ses.on('select-usb-device', (event, _details, callback) => { event.preventDefault(); callback(); });
+    ses.on('will-download', (event, item, contents) => startDownload(event, item, contents, isPrivate));
   }
 
   // ── Automatic https ───────────────────────────────────────────────────────
@@ -2069,11 +2223,12 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
   /**
    * The user sent a page somewhere from the browser (the address bar, Back,
    * a reload): "Leave site?" may ask (askBeforeLeaving), and what it loads
-   * may be a download.
+   * may be a download. `go`: doing it again, for "Leave site?" (leaveIntents).
    */
-  function userMoved(contents) {
+  function userMoved(contents, go = null) {
     coreActedAt.set(contents.id, Date.now());
     downloadReady.add(contents.id);
+    if (go) leaveIntents.set(contents.id, { go, at: Date.now() });
   }
 
   const commands = {
@@ -2081,13 +2236,28 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
       const verdict = policy.navigationPolicy(String(url), { frame: 'top', noPages });
       if (verdict.action === 'external') { askExternal(contents, String(url), verdict.scheme); return 'external'; }
       if (verdict.action !== 'allow') throw new Error(verdict.reason);
-      userMoved(contents);
-      contents.loadURL(String(url)).catch(() => { /* reported through did-fail-load */ });
+      const go = () => contents.loadURL(String(url)).catch(() => { /* reported through did-fail-load */ });
+      userMoved(contents, go);
+      go();
       return 'loading';
     },
-    back: contents => { if (contents.navigationHistory.canGoBack()) { userMoved(contents); contents.navigationHistory.goBack(); } },
-    forward: contents => { if (contents.navigationHistory.canGoForward()) { userMoved(contents); contents.navigationHistory.goForward(); } },
-    reload: (contents, options) => { userMoved(contents); return options?.hard ? contents.reloadIgnoringCache() : contents.reload(); },
+    back: contents => {
+      if (!contents.navigationHistory.canGoBack()) return;
+      const go = () => contents.navigationHistory.goBack();
+      userMoved(contents, go);
+      go();
+    },
+    forward: contents => {
+      if (!contents.navigationHistory.canGoForward()) return;
+      const go = () => contents.navigationHistory.goForward();
+      userMoved(contents, go);
+      go();
+    },
+    reload: (contents, options) => {
+      const go = () => (options?.hard ? contents.reloadIgnoringCache() : contents.reload());
+      userMoved(contents, go);
+      return go();
+    },
     stop: contents => { endUpgrade(contents.id); contents.stop(); },
     zoom: (contents, direction) => zoom(contents, ['in', 'out', 'reset'].includes(direction) ? direction : 'reset'),
     // options.findNext: the next match of the search already made (Enter
@@ -2156,7 +2326,7 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     },
     focus: contents => contents.focus(),
     state: contents => state(contents),
-    // Now Playing's controls, for what plays in the page: play/pause, next,
+    // Controls for what plays in the page (atmos.web.media): play/pause, next,
     // previous, seek (seconds). The page's preload does it (web-page-preload.cjs).
     media(contents, action, value) {
       if (!policy.MEDIA_ACTIONS.includes(action)) throw new Error(`unknown media action ${String(action).slice(0, 20)}`);
@@ -2217,16 +2387,11 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
   });
 
   handle('web:do', async (id, name, ...args) => {
-    let contents = guestOf(id);
+    const contents = guestOf(id);
     if (!contents) throw new Error('That page is closed');
     if (!Object.hasOwn(commands, name)) throw new Error(`unknown command ${name}`);
-    // A private page opened as the last one's session is cleared goes
-    // nowhere until that's done (R27).
-    if (privateEnding && isPrivateSession(contents.session)) {
-      await privateEnding;
-      contents = guestOf(id);
-      if (!contents) throw new Error('That page is closed');
-    }
+    // A private page opened as the last one's session is cleared needn't
+    // wait for it (R27): it's in a session of its own (endPrivateSession).
     return commands[name](contents, ...args);
   });
   handle('web:downloads', () => [...downloads.values()].map(({ record }) => ({ ...record })).reverse());
@@ -2296,12 +2461,14 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
       console.warn('[web] refused a <webview>:', verdict.reason);
       return;
     }
-    // Its session has the browser's handlers before its page exists.
-    configureSessions();
+    // Its session has the browser's handlers before its page exists; a
+    // private tab's is this private browsing's own (newPrivateSession).
+    const { privatePartition } = configureSessions();
+    const partition = verdict.webPreferences.partition === policy.PRIVATE_PARTITION ? privatePartition : verdict.webPreferences.partition;
     for (const key of Object.keys(webPreferences)) delete webPreferences[key];
-    Object.assign(webPreferences, verdict.webPreferences, { preload: PAGE_PRELOAD });
+    Object.assign(webPreferences, verdict.webPreferences, { partition, preload: PAGE_PRELOAD });
     for (const key of Object.keys(params)) delete params[key];
-    Object.assign(params, verdict.params);
+    Object.assign(params, verdict.params, { partition });
   }
 
   /**
@@ -2325,7 +2492,7 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
 
   /**
    * shell.openExternal for everything in the main process, Core's own code
-   * and official main.cjs alike, goes through openLink first, so "Open links
+   * and main.cjs alike, goes through openLink first, so "Open links
    * in Atmos Browser" covers every link Atmos would send to the system browser.
    */
   function routeShell() {
@@ -2338,7 +2505,7 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     try { owner = JSON.parse(fs.readFileSync(ownerFile, 'utf8')).ref; } catch { return false; }
     if (owner !== ref) return false;
     if (webSessions) {
-      for (const ses of [webSessions.ordinary, webSessions.private]) {
+      for (const ses of [webSessions.ordinary, ...privateSessions]) {
         try { await ses.clearStorageData(); await ses.clearCache(); } catch { /* best effort */ }
       }
     } else {
@@ -2357,10 +2524,7 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
     attachWebview,
     configureSessions,
     openLink,
-    openExternal,
     routeShell,
-    /** When the Atmos window last had a click or key (its page or a frame in it), in ms. */
-    atmosActedAt: () => activations.lastAt('atmos'),
     /**
      * Where and when the Atmos window last had a mouse button pressed:
      * { x, y, at } in its page's pixels, as Chromium reported it (a frame

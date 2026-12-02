@@ -14,6 +14,7 @@ test('FNV-1a as hyprland.lua sums its text (32 bits)', () => {
 
 test('the running config\'s report read from hyprctl eval\'s answer', () => {
   assert.deepEqual(readLuaReport(`error: atmos-lua 1 ${sum} /usr/share/atmos/hyprland.lua`), { contract: 1, sum, path: '/usr/share/atmos/hyprland.lua' });
+  assert.deepEqual(readLuaReport(`error: atmos-lua 1 ${sum} /home/a/Atmos Public/linux/hyprland.lua`), { contract: 1, sum, path: '/home/a/Atmos Public/linux/hyprland.lua' }, 'a path with a space');
   assert.deepEqual(readLuaReport('error: atmos-lua 1 - -'), { contract: 1, sum: null, path: null }, 'no checksum (no debug library)');
   assert.deepEqual(readLuaReport('error: [string "local a = atmosLua; error(..."]:1: attempt to index a nil value (local \'a\')'), { contract: 0, sum: null, path: null }, 'a config from before the check');
   assert.equal(readLuaReport('ok'), null, 'a stand-in: can\'t be told');

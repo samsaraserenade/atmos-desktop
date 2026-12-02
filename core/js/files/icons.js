@@ -13,13 +13,22 @@ export const UI = Object.freeze({
   back: ui('<path d="M15 5l-7 7 7 7"/>'),
   forward: ui('<path d="M9 5l7 7-7 7"/>'),
   up: ui('<path d="M12 19V5M5 12l7-7 7 7"/>'),
+  down: ui('<path d="M12 5v14M5 12l7 7 7-7"/>'),
   refresh: ui('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
   search: ui('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>'),
   subfolders: ui('<path d="M4 4v12.5a1.5 1.5 0 0 0 1.5 1.5H10M4 9h6"/><rect x="11.5" y="6.5" width="8.5" height="5" rx="1.3"/><rect x="11.5" y="15.5" width="8.5" height="5" rx="1.3"/>'),
   showFolder: ui('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.5v6M9.5 14l2.5 2.5 2.5-2.5"/>'),
   list: ui('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.4"/>'),
-  grid: ui('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
-  compact: ui('<path d="M4 6h6M14 6h6M4 12h6M14 12h6M4 18h6M14 18h6"/>'),
+  // The size slider's ends (sections' zoom): small things, a large one.
+  zoomSmall: ui('<rect x="5" y="5" width="5" height="5" rx="1"/><rect x="14" y="5" width="5" height="5" rx="1"/><rect x="5" y="14" width="5" height="5" rx="1"/><rect x="14" y="14" width="5" height="5" rx="1"/>'),
+  zoomLarge: ui('<rect x="4" y="4" width="16" height="16" rx="2.5"/>'),
+  // Immersive: pictures of their own widths, edge to edge, in rows.
+  previous: ui('<path d="M7 5v14"/><path d="M19 5.5v13L9 12z" fill="currentColor"/>'),
+  nextSong: ui('<path d="M17 5v14"/><path d="M5 5.5v13L15 12z" fill="currentColor"/>'),
+  play: ui('<path d="M7 4.8v14.4L19 12z" fill="currentColor"/>'),
+  pause: ui('<path d="M7.5 5h3v14h-3zM13.5 5h3v14h-3z" fill="currentColor" stroke="none"/>'),
+  shuffle: ui('<path d="M3 7h3.5c2.5 0 3.5 1.5 5 5s2.5 5 5 5H21"/><path d="M3 17h3.5c1.4 0 2.3-.5 3.1-1.4M14.4 8.4C15.2 7.5 16.1 7 17.5 7H21"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/>'),
+  repeat: ui('<path d="M4 11V9.5A2.5 2.5 0 0 1 6.5 7H20"/><path d="M17 4l3 3-3 3"/><path d="M20 13v1.5a2.5 2.5 0 0 1-2.5 2.5H4"/><path d="M7 20l-3-3 3-3"/>'),
   more: ui('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
   plus: ui('<path d="M12 5v14M5 12h14"/>'),
   close: ui('<path d="M6 6l12 12M18 6 6 18"/>'),
@@ -34,9 +43,13 @@ export const UI = Object.freeze({
   music: ui('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
   trash: ui('<path d="M4.5 7h15M10 4h4a1 1 0 0 1 1 1v2H9V5a1 1 0 0 1 1-1zM6.5 7l1 12a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-12"/><path d="M10.2 11v6M13.8 11v6"/>'),
   drive: ui('<rect x="3" y="7" width="18" height="10" rx="2.5"/><path d="M7 12h.01M16 12h2" stroke-width="2"/>'),
+  // Eject: a triangle over a bar (a removable drive, safe to pull out).
+  eject: ui('<path d="M12 5.5 5.5 13h13z"/><path d="M5.5 17.5h13"/>'),
   usb: ui('<path d="M9 3h6v6H9zM7 9h10v9a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z"/><path d="M11 5.5h.01M13 5.5h.01"/>'),
   root: ui('<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>'),
   bookmark: ui('<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/>'),
+  // A tag (Atmos Files' tags): a label's outline and its hole.
+  tag: ui('<path d="M4 4.8V11a1.5 1.5 0 0 0 .44 1.06l7.6 7.6a1.5 1.5 0 0 0 2.12 0l5.5-5.5a1.5 1.5 0 0 0 0-2.12l-7.6-7.6A1.5 1.5 0 0 0 11 4H4.8a.8.8 0 0 0-.8.8z"/><circle cx="8.4" cy="8.4" r="1.3"/>'),
   folder: ui('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>'),
   restore: ui('<path d="M4 11a8 8 0 1 1 2.3 5.7"/><path d="M4 4v7h7"/>'),
   sortUp: ui('<path d="M12 18V6M7 11l5-5 5 5"/>'),
@@ -60,7 +73,7 @@ const PAGE = '<path class="fi-page" d="M13 4.5h16.5l8.5 8.5v28.5a2 2 0 0 1-2 2H1
 const page = mark => `<svg class="fi" viewBox="0 0 48 48" aria-hidden="true">${PAGE}<g class="fi-mark">${mark}</g></svg>`;
 const FOLDER = '<path class="fi-folder-back" d="M4 13a3 3 0 0 1 3-3h10.5l4 4H41a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path class="fi-folder-front" d="M4 19.5a3 3 0 0 1 3-3h34a3 3 0 0 1 3 3V37a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/>';
 
-export const KIND = Object.freeze({
+const KIND = Object.freeze({
   folder: `<svg class="fi fi-folder" viewBox="0 0 48 48" aria-hidden="true">${FOLDER}</svg>`,
   'folder-link': `<svg class="fi fi-folder" viewBox="0 0 48 48" aria-hidden="true">${FOLDER}<path class="fi-badge" d="M20 33.5c0-4 3-6.5 7.5-6.5H30m-3-3 3 3-3 3"/></svg>`,
   file: page(''),

@@ -33,6 +33,7 @@ test('read from Hyprland: Atmos\'s windows by process, the rest native, most rec
   assert.equal(list[2].kind, 'native');
   assert.deepEqual(list[2].workspace, { id: 2, name: '2' });
   assert.equal(model.active(), '0xb');
+  assert.equal(list[0].monitor, 0, 'its monitor kept (a pinned one left on none reads -1: shell-host.cjs monitorBack)');
 });
 
 test('focus and titles follow events at once; a closed window goes; anything else re-reads', async () => {
@@ -100,4 +101,38 @@ test('step 5: Atmos\'s panel windows, by the title main gave them, are kind \'pa
   assert.equal(model.list()[0].kind, 'atmos');
   model.onEvent({ type: 'title', address: '0xa', title: 'Terminal' });
   assert.deepEqual([model.list()[0].kind, model.list()[0].panel], ['panel', 'terminal']);
+});
+
+test('an app retitling many times a second is told at most every 200 ms: the first at once, the last at the end; anything else at once, with it', async () => {
+  let clock = 1000;
+  const timers = [];
+  const state = { clients: [client('0xa', { focusHistoryID: 0 }), client('0xb', { focusHistoryID: 1, title: 'Terminal', class: 'atmos', pid: SELF })] };
+  const model = createWindowModel({
+    readClients: async () => state.clients, selfPid: SELF, warn: () => {}, now: () => clock,
+    panelOf: title => (title === 'Terminal' ? 'terminal' : null),
+    setTimer: (fn, ms) => { const timer = { fn, at: clock + ms }; timers.push(timer); return timer; },
+    clearTimer: timer => { const i = timers.indexOf(timer); if (i >= 0) timers.splice(i, 1); },
+  });
+  await model.resync();
+  const seen = [];
+  model.onChange(list => seen.push(list.find(window => window.address === '0xa').title));
+  for (let i = 1; i <= 30; i++) { clock += 5; model.onEvent({ type: 'title', address: '0xa', title: `progress ${i}%` }); }
+  assert.deepEqual(seen, ['progress 1%'], 'the first at once, the rest waiting');
+  assert.equal(timers.length, 1, 'one wait');
+  clock = timers[0].at;
+  timers.shift().fn();
+  assert.deepEqual(seen, ['progress 1%', 'progress 30%'], 'the last at the end');
+  // A title waiting goes with anything else told meanwhile (the focus moving), not again after.
+  clock += 10;
+  model.onEvent({ type: 'title', address: '0xa', title: 'done' });
+  assert.equal(timers.length, 1);
+  model.onEvent({ type: 'active', address: '0xb' });
+  assert.deepEqual(seen.slice(-1), ['done']);
+  assert.equal(timers.length, 0, 'nothing left to tell');
+  // One of Atmos's own windows becoming a panel's or not is told at once.
+  const before = seen.length;
+  clock += 1;
+  model.onEvent({ type: 'title', address: '0xb', title: 'Sign in' });
+  assert.equal(seen.length, before + 1);
+  assert.equal(model.list().find(window => window.address === '0xb').kind, 'atmos');
 });

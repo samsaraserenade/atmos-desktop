@@ -44,7 +44,11 @@ app.whenReady().then(async () => {
   // Core's web host, its IPC handlers kept here; "Leave site?" recorded.
   const handlers = new Map();
   const dialogs = [];
-  const dialog = { ...electron.dialog, showMessageBoxSync: (...args) => { dialogs.push(args.at(-1)?.message); return 1; } };
+  const dialog = {
+    ...electron.dialog,
+    showMessageBoxSync: (...args) => { dialogs.push(args.at(-1)?.message); return 1; },
+    showMessageBox: async (...args) => { dialogs.push(args.at(-1)?.message); return { response: 1 }; },
+  };
   const host = createWebHost({
     ...electron, dialog,
     ipcMain: { on: (...args) => electron.ipcMain.on(...args), handle: (channel, fn) => handlers.set(channel, fn) },

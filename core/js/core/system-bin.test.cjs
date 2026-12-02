@@ -99,11 +99,11 @@ test('atmos-lock runs nothing by name: each program through find_bin', { skip: n
   const lines = fs.readFileSync(path.join(LINUX, 'atmos-lock'), 'utf8').split('\n').filter(line => !/^\s*#/.test(line));
   const code = lines.join('\n');
   assert.doesNotMatch(code, /command -v/);
-  for (const tool of ['pgrep', 'id', 'readlink', 'tr', 'grep', 'sleep', 'setsid', 'systemctl', 'hyprlock', 'swaylock', 'seq', 'bash']) {
+  for (const tool of ['pgrep', 'id', 'readlink', 'tr', 'grep', 'sleep', 'setsid', 'systemctl', 'mkdir', 'mv', 'hyprlock', 'swaylock', 'seq', 'bash']) {
     // As a command: at a line's start, after $( or a pipe, &&, ||, ; or "do".
     assert.doesNotMatch(code, new RegExp(`(^|\\$\\(|[|&;]\\s*|\\bdo\\s+)\\s*${tool}\\b(?![-=])`, 'm'), tool);
   }
-  assert.match(code, /for tool in pgrep id readlink tr grep sleep setsid systemctl; do/);
+  assert.match(code, /for tool in pgrep id readlink tr grep sleep setsid systemctl mkdir mv; do/);
   assert.match(code, /locker=\$\(find_bin hyprlock\)/);
   assert.match(code, /locker=\$\(find_bin swaylock\)/);
 });

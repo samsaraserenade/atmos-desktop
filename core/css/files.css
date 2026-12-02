@@ -18,7 +18,23 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-app button { font:inherit; color:inherit; }
 
 /* The sidebar. */
-.files-sidebar { overflow-y:auto; padding:8px 8px 14px; background:rgba(var(--ink-rgb),.025); border-right:1px solid rgba(var(--ink-rgb),.07); scrollbar-width:thin; }
+.files-sidebar { display:flex; flex-direction:column; overflow-y:auto; padding:8px 8px 14px; background:rgba(var(--ink-rgb),.025); border-right:1px solid rgba(var(--ink-rgb),.07); scrollbar-width:thin; }
+/* Drives at the foot of the sidebar (files-app.js drawDrives): each with a thin bar of how full it is and
+   what's free under its name; a removable one's eject button on hover. */
+.files-drives { margin-top:auto; padding-top:10px; }
+.files-drive { position:relative; }
+.files-drive .files-place { height:auto; min-height:30px; padding:6px 10px; align-items:flex-start; }
+.files-drive .files-place > svg { margin-top:1px; }
+.files-drive-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
+.files-drive-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; unicode-bidi:isolate; }
+.files-drive-bar { display:block; height:3px; border-radius:2px; background:rgba(var(--ink-rgb),.1); overflow:hidden; }
+.files-drive-bar i { display:block; height:100%; border-radius:2px; background:color-mix(in srgb, var(--files-accent) 80%, transparent); }
+.files-drive-bar i.full { background:#e0634f; }
+.files-drive-free { font-size:.66rem; color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.files-drive-eject { position:absolute; top:5px; right:6px; display:grid; place-items:center; width:22px; height:22px; padding:0; border:0; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.55); opacity:0; cursor:default; }
+.files-drive:hover .files-drive-eject, .files-drive-eject:focus-visible { opacity:1; }
+.files-drive-eject:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
+.files-drive-eject svg { width:13px; height:13px; }
 .files-place-heading { margin:14px 10px 5px; font-size:.64rem; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:rgba(var(--ink-rgb),.4); }
 .files-place-group:first-child .files-place-heading { margin-top:6px; }
 .files-place { display:flex; align-items:center; gap:10px; width:100%; height:30px; padding:0 10px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.78); text-align:left; cursor:default; }
@@ -42,12 +58,36 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-tab:hover .files-tab-close, .files-tab.active .files-tab-close { opacity:.6; }
 .files-tab-close:hover, .files-tab-new:hover { opacity:1; background:rgba(var(--ink-rgb),.1); }
 .files-tab-new { color:rgba(var(--ink-rgb),.55); }
+/* Files' own window: its tabs are the window's title bar (panel-window.js, files-app.js titleBar), as the
+   Terminal's and Atmos Browser's: a row across the top over the sidebar too, tabs standing on its bottom
+   edge, the window's buttons at its right end. The row's empty part drags the window; it stops short of the
+   buttons (a margin: drag regions go by order in the page, not by what's on top), the line under it drawn
+   by the app's ::before so it runs under them too. */
+.files-app.files-titled { grid-template-rows:36px minmax(0,1fr); }
+.files-app.files-titled::before { content:''; position:absolute; inset:0 0 auto; height:36px; pointer-events:none; background:rgba(var(--ink-rgb),.025); box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.07); }
+.files-titled > .files-tabs { position:relative; grid-column:1 / -1; height:36px; align-items:flex-end; gap:2px; margin-right:var(--panel-controls-w, 138px); padding:8px 8px 0; border-bottom:0; user-select:none; -webkit-app-region:drag; }
+.files-titled > .files-sidebar, .files-titled > .files-main { grid-row:2; }
+.files-titled .files-tab { position:relative; gap:7px; flex:0 1 190px; min-width:38px; max-width:220px; height:28px; padding:0 5px 0 9px; border-radius:6px 6px 0 0; color:rgba(var(--ink-rgb),.5); -webkit-app-region:no-drag; }
+.files-titled .files-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.75); }
+.files-titled .files-tab.active { background:rgba(var(--ink-rgb),.09); color:rgb(var(--ink-rgb)); }
+.files-titled .files-tab.active::after { content:''; position:absolute; left:8px; right:8px; bottom:0; height:1px; background:rgba(var(--ink-rgb),.5); }
+.files-tab-icon { flex:none; display:grid; place-items:center; width:14px; height:14px; color:inherit; opacity:.8; }
+.files-tab-icon svg { width:13px; height:13px; }
+.files-titled .files-tab-name { padding:0; font:400 11.5px/28px var(--app-font-family, sans-serif); letter-spacing:.01em; text-align:left; }
+.files-titled .files-tab-close { width:18px; height:18px; margin:0; border-radius:4px; }
+.files-titled .files-tab-close svg { width:12px; height:12px; }
+.files-titled .files-tab-new { width:26px; height:26px; margin:0 0 1px 2px; -webkit-app-region:no-drag; }
 
 .files-toolbar { flex:0 0 46px; display:flex; align-items:center; gap:6px; padding:0 10px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
-.files-nav, .files-views { display:flex; gap:2px; }
-.files-views { padding:2px; border-radius:9px; background:rgba(var(--ink-rgb),.04); }
+.files-nav { display:flex; gap:2px; }
 .files-tool { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.72); cursor:default; }
-.files-views .files-tool { width:28px; height:26px; }
+/* The size (sections' zoom: view.js) as a slider between its two marks; faint in Details. Details, lit when on. */
+.files-zoom { flex:0 0 auto; display:flex; align-items:center; gap:6px; padding:0 4px; color:rgba(var(--ink-rgb),.5); }
+.files-zoom svg { width:13px; height:13px; }
+.files-zoom input { width:92px; margin:0; accent-color:var(--files-accent); }
+.files-zoom.off { opacity:.45; }
+.files-details.active { background:color-mix(in srgb, var(--files-accent) 20%, transparent); color:var(--files-accent); }
+@container (max-width: 760px) { .files-zoom input { width:60px; } }
 .files-tool svg { width:17px; height:17px; }
 .files-tool:hover:not(:disabled) { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
 .files-tool:disabled { opacity:.28; }
@@ -101,23 +141,49 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-scroller:focus .files-item.focused.selected { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--files-accent) 85%, transparent); }
 .files-item.cut { opacity:.45; }
 .files-item.hidden-file .files-icon, .files-item.hidden-file .files-name { opacity:.62; }
+/* Pictures and videos in sections: alone, 1 px apart (view.js lays the rows out); the marks drawn over them; the name kept unseen (renaming goes over it). */
+.files-item[data-shape="media"] { border-radius:0; overflow:hidden; background:rgba(var(--ink-rgb),.045); }
+.files-item[data-shape="media"]:hover, .files-item[data-shape="media"].selected,
+.files-scroller:focus .files-item[data-shape="media"].focused { background:rgba(var(--ink-rgb),.045); box-shadow:none; }
+.files-item[data-shape="media"] .files-thumb { display:block; width:100%; height:100%; object-fit:cover; border-radius:0; box-shadow:none; }
+.files-item[data-shape="media"]::after { content:''; position:absolute; inset:0; pointer-events:none; }
+.files-item[data-shape="media"]:hover::after { background:rgba(255,255,255,.07); }
+.files-item[data-shape="media"].selected::after { background:color-mix(in srgb, var(--files-accent) 16%, transparent); box-shadow:inset 0 0 0 3px var(--files-accent); }
+.files-scroller:focus .files-item[data-shape="media"].focused::after { box-shadow:inset 0 0 0 2px rgba(255,255,255,.85); }
+.files-scroller:focus .files-item[data-shape="media"].focused.selected::after { box-shadow:inset 0 0 0 3px var(--files-accent), inset 0 0 0 4px rgba(255,255,255,.7); }
+.files-item[data-shape="media"].files-drop-target::after { box-shadow:inset 0 0 0 3px var(--files-accent); }
+.files-item[data-shape="media"] > .files-icon { position:absolute; inset:0; color:rgba(var(--ink-rgb),.5); }
+.files-item[data-shape="media"] > .files-icon svg { width:44px; height:44px; }
+.files-item[data-shape="media"] > .files-name { position:absolute; left:6px; right:6px; bottom:4px; height:20px; opacity:0; pointer-events:none; }
+.files-play { position:absolute; right:8px; bottom:8px; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:rgba(0,0,0,.5); color:#fff; pointer-events:none; }
+.files-play svg { width:12px; height:12px; margin-left:2px; }
 .files-name { overflow:hidden; text-overflow:ellipsis; unicode-bidi:isolate; }
 .files-icon { display:flex; align-items:center; justify-content:center; }
 
-.files-view[data-mode="list"] .files-item { display:flex; align-items:center; }
-.files-view[data-mode="list"] .files-cell { display:flex; align-items:center; min-width:0; padding:0 10px; white-space:nowrap; overflow:hidden; color:rgba(var(--ink-rgb),.55); font-size:.73rem; }
-.files-view[data-mode="list"] .files-cell.files-col-name { gap:9px; color:inherit; font-size:.78rem; }
-.files-view[data-mode="list"] .files-col-name .files-name { white-space:nowrap; }
-.files-view[data-mode="list"] .files-icon svg { width:20px; height:20px; }
+/* A row (Details, and songs and the rest in sections): name, (a search's folder,) modified, size, type. */
+.files-item[data-shape="row"] { display:flex; align-items:center; }
+.files-item[data-shape="row"] .files-cell { display:flex; align-items:center; min-width:0; padding:0 10px; white-space:nowrap; overflow:hidden; color:rgba(var(--ink-rgb),.55); font-size:.73rem; }
+.files-item[data-shape="row"] .files-cell.files-col-name { gap:9px; color:inherit; font-size:.78rem; }
+.files-item[data-shape="row"] .files-col-name .files-name { white-space:nowrap; }
+.files-item:is([data-shape="row"], [data-shape="chip"]) .files-icon svg { width:20px; height:20px; }
 
-.files-view[data-mode="grid"] .files-item { display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 6px 6px; text-align:center; }
-.files-view[data-mode="grid"] .files-icon svg { width:64px; height:64px; }
-.files-view[data-mode="grid"] .files-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; width:100%; word-break:break-word; font-size:.74rem; line-height:1.3; }
-.files-view[data-mode="grid"] .files-item.selected .files-name { -webkit-line-clamp:4; }
+/* A folder in sections: a chip, its icon and name. */
+.files-item[data-shape="chip"] { display:flex; align-items:center; gap:9px; padding:0 12px 0 10px; background:rgba(var(--ink-rgb),.045); }
+.files-item[data-shape="chip"]:hover { background:rgba(var(--ink-rgb),.08); }
+.files-item[data-shape="chip"].selected { background:color-mix(in srgb, var(--files-accent) 20%, transparent); }
+.files-item[data-shape="chip"] .files-name { white-space:nowrap; }
 
-.files-view[data-mode="compact"] .files-item { display:flex; align-items:center; gap:8px; padding:0 9px; }
-.files-view[data-mode="compact"] .files-icon svg { width:20px; height:20px; }
-.files-view[data-mode="compact"] .files-name { white-space:nowrap; }
+/* Sections' labels ("Folders · 3"), over their items when a place holds two kinds or more. */
+.files-section-label { position:absolute; left:0; right:0; top:0; display:flex; align-items:flex-end; padding:0 16px 8px; box-sizing:border-box; font-size:.63rem; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:rgba(var(--ink-rgb),.45); pointer-events:none; }
+/* A folder that is an album: its cover, name, artist and Play, over its songs. */
+.files-hero { position:absolute; left:0; right:0; top:0; display:flex; align-items:center; gap:18px; padding:0 16px; box-sizing:border-box; }
+.files-hero .files-cover { width:112px; height:112px; margin:0; border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.38); }
+.files-hero-text { display:flex; flex-direction:column; align-items:flex-start; gap:3px; min-width:0; }
+.files-hero-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1.05rem; font-weight:650; }
+.files-hero .files-sub { font-size:.74rem; }
+.files-hero-play { margin-top:9px; display:flex; align-items:center; gap:6px; padding:6px 15px 6px 11px; border:0; border-radius:999px; background:var(--files-accent); color:#fff; font:inherit; font-size:.74rem; font-weight:600; cursor:default; }
+.files-hero-play:hover { filter:brightness(1.1); }
+.files-hero-play svg { width:13px; height:13px; }
 
 /* The icons: a page with the kind's mark in its tint, or a folder in two blues. */
 .fi { overflow:visible; }
@@ -171,10 +237,30 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-dialog dd { overflow-wrap:anywhere; unicode-bidi:isolate; }
 .files-dialog input { width:100%; height:32px; margin-bottom:14px; padding:0 9px; border-radius:8px; border:1px solid color-mix(in srgb, var(--files-accent) 60%, transparent); background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); font:inherit; outline:none; }
 .files-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+/* Tags (Alt+T): the chosen items' tags as plain rows, a × on hover; the field offers your tags as you type. */
+.files-tags .files-tags-about { margin-bottom:10px; }
+.files-tags-list { display:flex; flex-direction:column; gap:1px; max-height:228px; overflow:auto; margin:0 -4px 10px; }
+.files-tags-row { display:flex; align-items:center; gap:10px; min-height:28px; padding:0 3px 0 8px; border-radius:7px; font-size:.78rem; }
+.files-tags-row:hover { background:rgba(var(--ink-rgb),.05); }
+.files-tags-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; }
+.files-tags-part { color:rgba(var(--ink-rgb),.45); font-size:.7rem; font-variant-numeric:tabular-nums; }
+.files-tags-remove { display:grid; place-items:center; width:22px; height:22px; padding:0; border:0; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.5); opacity:0; cursor:default; }
+.files-tags-row:hover .files-tags-remove, .files-tags-remove:focus-visible { opacity:1; }
+.files-tags-remove:hover { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
+.files-tags-remove svg { width:12px; height:12px; }
+.files-tags-empty { padding:4px 8px; color:rgba(var(--ink-rgb),.45); font-size:.76rem; }
+.files-tags-field { position:relative; }
+.files-tags-suggest { position:absolute; left:0; right:0; top:36px; z-index:1; padding:4px; border-radius:9px; background:rgba(var(--surface-rgb),.99); border:1px solid rgba(var(--ink-rgb),.1); box-shadow:0 12px 32px rgba(0,0,0,.35); }
+.files-tags-option { display:flex; justify-content:space-between; gap:12px; padding:5px 8px; border-radius:6px; font-size:.76rem; }
+.files-tags-option.active, .files-tags-option:hover { background:color-mix(in srgb, var(--files-accent) 20%, transparent); }
+.files-tags-option span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; }
+.files-tags-option span:last-child { color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; }
 .files-dialog-actions button { padding:7px 14px; border-radius:8px; border:1px solid rgba(var(--ink-rgb),.14); background:rgba(var(--ink-rgb),.06); font-weight:500; cursor:default; }
 .files-dialog-actions button:hover { background:rgba(var(--ink-rgb),.12); }
 .files-dialog-actions button.primary { background:color-mix(in srgb, var(--files-accent) 85%, transparent); border-color:transparent; color:#fff; }
 .files-dialog-actions button.primary:hover { background:var(--files-accent); }
+.files-dialog-actions button.danger { color:var(--color-negative, #f87171); border-color:color-mix(in srgb, var(--color-negative, #f87171) 40%, transparent); }
+.files-dialog-actions button.danger:hover { background:color-mix(in srgb, var(--color-negative, #f87171) 18%, transparent); }
 /* Choosing (the file chooser: files-pick.cjs): a bar along the bottom, the name to save as, what's shown, Cancel and Open / Save. */
 .files-pickbar { flex:0 0 auto; display:flex; align-items:center; gap:10px; padding:10px 12px; border-top:1px solid rgba(var(--ink-rgb),.08); font-size:.74rem; }
 .files-pick-asker { flex:0 1 auto; min-width:0; max-width:32%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; color:rgba(var(--ink-rgb),.82); }
@@ -190,7 +276,6 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-pickbar button.primary:hover:not(:disabled) { background:var(--files-accent); }
 .files-pickbar button:disabled { opacity:.45; }
 .files-rename { position:absolute; z-index:6; height:26px; padding:3px 6px; border-radius:6px; border:1px solid color-mix(in srgb, var(--files-accent) 90%, transparent); background:rgb(var(--surface-rgb)); color:rgb(var(--ink-rgb)); font:inherit; outline:none; box-shadow:0 4px 16px rgba(0,0,0,.35); }
-textarea.files-rename { height:44px; resize:none; text-align:center; font-size:.74rem; line-height:1.3; }
 
 /* Menus: Atmos's (context-menu.css), a little wider for file names. */
 .files-menu { min-width:220px; }
@@ -233,14 +318,14 @@ textarea.files-rename { height:44px; resize:none; text-align:center; font-size:.
 /* Thumbnails (files-thumbs.cjs: made in the sandbox, served by token): in the icon's place, the picture whole. */
 .files-icon.files-has-thumb { overflow:hidden; }
 .files-thumb { display:block; object-fit:contain; border-radius:3px; image-rendering:auto; }
-.files-view[data-mode="list"] .files-thumb, .files-view[data-mode="compact"] .files-thumb { width:20px; height:20px; }
-.files-view[data-mode="grid"] .files-thumb { width:64px; height:64px; box-shadow:0 1px 4px rgba(0,0,0,.35); }
-.files-view[data-mode="grid"] .files-icon.files-has-thumb { width:64px; height:64px; }
+.files-item:is([data-shape="row"], [data-shape="chip"]) .files-thumb { width:20px; height:20px; }
 
 /* A quick look (Space): the viewer in the window, under its title bar (the window's own buttons stay), its rounded corners below; Space or Esc closes it. */
 .files-viewer.files-viewer-quick { border-radius:0 0 10px 10px; background:rgba(0,0,0,.92); }
 /* Under the title bar, inside the window's 1 px edge (panel.css). */
 html:not([data-title-bar]) .files-viewer.files-viewer-quick { top:calc(var(--titlebar-height, 38px) + 1px); }
+/* Files' own window, its tabs the title bar (.files-titled): a quick look under that row, the tabs and the window's buttons still there. */
+html[data-title-bar] .files-viewer.files-viewer-quick { top:37px; }
 html[data-square] .files-viewer.files-viewer-quick { border-radius:0; }
 .files-dialog.files-quick { width:min(420px, calc(100% - 40px)); }
 
@@ -264,3 +349,66 @@ html[data-square] .files-viewer.files-viewer-quick { border-radius:0; }
 /* Fast search (the file index on): where a result's words are in its name; no subfolders toggle (it searches all of your home). */
 .files-name mark.files-match { background:color-mix(in srgb, var(--files-accent) 28%, transparent); color:inherit; border-radius:3px; padding:0 1px; margin:0 -1px; }
 .files-app[data-index="on"] :is(.files-subfolders, .files-search-filters) { display:none; }
+
+/* Albums (29 Nov): folders of songs as covers (in sections), and an album opened in a panel at the right with its songs. */
+.files-item[data-shape="cover"] { display:flex; flex-direction:column; gap:3px; padding:0; border-radius:8px; background:none; box-shadow:none; }
+.files-item[data-shape="cover"]:hover, .files-item[data-shape="cover"].selected,
+.files-scroller:focus .files-item[data-shape="cover"].focused { background:none; box-shadow:none; }
+.files-cover { position:relative; display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:1; flex:0 0 auto; margin-bottom:5px; border-radius:6px; overflow:hidden; background:rgba(var(--ink-rgb),.06); color:rgba(var(--ink-rgb),.35); box-shadow:0 2px 10px rgba(0,0,0,.28); transition:transform .18s ease, box-shadow .18s ease; }
+.files-cover svg { width:42%; height:42%; }
+.files-cover .files-thumb { width:100%; height:100%; object-fit:cover; border-radius:0; box-shadow:none; }
+.files-item[data-shape="cover"]:hover .files-cover { transform:translateY(-2px); box-shadow:0 8px 22px rgba(0,0,0,.38); }
+.files-item[data-shape="cover"].selected .files-cover { box-shadow:0 0 0 3px var(--files-accent), 0 8px 22px rgba(0,0,0,.38); }
+.files-scroller:focus .files-item[data-shape="cover"].focused .files-cover { box-shadow:0 0 0 2px rgba(255,255,255,.8), 0 8px 22px rgba(0,0,0,.38); }
+.files-item[data-shape="cover"] .files-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.76rem; font-weight:600; }
+.files-sub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.7rem; color:rgba(var(--ink-rgb),.55); }
+
+.files-album { position:absolute; z-index:4; top:0; right:0; bottom:0; width:min(380px, 46%); display:flex; flex-direction:column; overflow:auto; padding:46px 20px 18px; background:rgba(var(--surface-rgb),.97); border-left:1px solid rgba(var(--ink-rgb),.08); box-shadow:-18px 0 40px rgba(0,0,0,.25); }
+.files-album[hidden] { display:none; }
+.files-album-close { position:absolute; top:10px; right:10px; width:28px; height:28px; display:flex; align-items:center; justify-content:center; border:0; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.6); cursor:default; }
+.files-album-close:hover { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
+.files-album-close svg { width:16px; height:16px; }
+.files-album .files-cover { width:100%; margin-bottom:16px; border-radius:8px; box-shadow:0 10px 34px rgba(0,0,0,.42); }
+.files-album h2 { margin:0; font-size:1.02rem; font-weight:650; line-height:1.3; overflow-wrap:anywhere; }
+.files-album-meta { margin-top:3px; font-size:.74rem; color:rgba(var(--ink-rgb),.58); }
+.files-album-play { align-self:flex-start; margin:14px 0 10px; display:flex; align-items:center; gap:6px; padding:7px 16px 7px 12px; border:0; border-radius:999px; background:var(--files-accent); color:#fff; font:inherit; font-size:.76rem; font-weight:600; cursor:default; }
+.files-album-play svg { width:14px; height:14px; }
+.files-album-play:hover { filter:brightness(1.08); }
+.files-album-tracks { display:flex; flex-direction:column; }
+.files-album-track { display:grid; grid-template-columns:26px 1fr auto; align-items:center; gap:8px; padding:7px 8px; border:0; border-radius:6px; background:none; color:inherit; font:inherit; font-size:.76rem; text-align:left; cursor:default; }
+.files-album-track:hover, .files-album-track:focus-visible { background:rgba(var(--ink-rgb),.07); outline:none; }
+.files-album-track span:first-child, .files-album-track span:last-child { color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; }
+.files-album-track span:nth-child(2) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.files-album-flying { position:fixed; z-index:20; margin:0; pointer-events:none; transition:transform .34s cubic-bezier(.2,.8,.2,1); transform-origin:0 0; }
+/* An album open: the grid narrower, beside the panel, not under it. */
+.files-body.files-album-open .files-view { margin-right:min(380px, 46%); }
+.files-album-disc { margin:12px 8px 4px; font-size:.68rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:rgba(var(--ink-rgb),.5); }
+.files-album-disc:first-child { margin-top:2px; }
+
+/* The player bar (Atmos's player, 29 Nov): under the folders, what's playing and its controls. */
+.files-player { flex:0 0 auto; display:grid; grid-template-columns:auto minmax(120px, 240px) auto 1fr auto; align-items:center; gap:14px; padding:8px 14px; border-top:1px solid rgba(var(--ink-rgb),.08); background:rgba(var(--ink-rgb),.025); }
+.files-player[hidden] { display:none; }
+.files-player-cover { width:40px; height:40px; padding:0; border:0; border-radius:5px; overflow:hidden; display:flex; align-items:center; justify-content:center; background:rgba(var(--ink-rgb),.07); color:rgba(var(--ink-rgb),.45); cursor:default; box-shadow:0 1px 6px rgba(0,0,0,.3); }
+.files-player-cover svg { width:20px; height:20px; }
+.files-player-cover img { width:100%; height:100%; object-fit:cover; display:block; }
+.files-player-text { display:flex; flex-direction:column; min-width:0; gap:1px; }
+.files-player-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.76rem; font-weight:600; }
+.files-player-artist { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.7rem; color:rgba(var(--ink-rgb),.55); }
+.files-player-controls { display:flex; align-items:center; gap:2px; }
+.files-player-controls svg { width:16px; height:16px; }
+.files-player-toggle { width:34px; height:34px; border-radius:999px; background:rgba(var(--ink-rgb),.1); }
+.files-player-toggle:hover { background:rgba(var(--ink-rgb),.16); }
+.files-player-seek { display:flex; height:36px; align-items:center; gap:10px; min-width:0; font-size:.68rem; color:rgba(var(--ink-rgb),.5); font-variant-numeric:tabular-nums; }
+.files-player-tools { display:flex; align-items:center; gap:2px; }
+.files-player-tools svg { width:16px; height:16px; }
+.files-player-tools .files-tool.active { color:var(--files-accent); }
+.files-player-repeat { position:relative; }
+.files-player-repeat b { display:none; position:absolute; right:3px; bottom:2px; font-size:.5rem; font-weight:700; }
+.files-player-repeat.one b { display:block; }
+.files-player-volume { margin-right:6px; font-size:.68rem; color:rgba(var(--ink-rgb),.6); opacity:0; transition:opacity .2s; white-space:nowrap; }
+.files-player-volume.shown { opacity:1; }
+.files-album-track.current { background:color-mix(in srgb, var(--files-accent) 16%, transparent); }
+.files-album-track.current span:nth-child(2) { font-weight:600; }
+.files-queue-clear { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); padding:6px 14px; }
+.files-player-track { position:relative; flex:1; height:100%; cursor:default; touch-action:none; }
+.files-player-wave { position:absolute; inset:0; width:100%; height:100%; display:block; }

@@ -1,5 +1,5 @@
 'use strict';
-// Every bundled extension — system, first-party, whatever its tier — must
+// Every bundled extension, whatever its access, must
 // declare exactly the permissions its code uses. A new require('child_process')
 // or an unlisted API host fails here instead of slipping in unnoticed.
 const test = require('node:test');
@@ -10,7 +10,8 @@ const { auditExtension, auditLibrary } = require('./extension-audit.cjs');
 
 const repo = path.resolve(__dirname, '..');
 // The bundled plugins and services, and the system services (part of Core, in core/system).
-const extensions = ['plugins', 'services', path.join('core', 'system')].flatMap(kind =>
+// (A folder that isn't here, as in the public repo, where the shell is released alone, has none.)
+const extensions = ['plugins', 'services', path.join('core', 'system')].filter(kind => fs.existsSync(path.join(repo, kind))).flatMap(kind =>
   fs.readdirSync(path.join(repo, kind), { withFileTypes: true })
     .filter(entry => entry.isDirectory() && fs.existsSync(path.join(repo, kind, entry.name, 'extension.json')))
     .map(entry => path.join(kind, entry.name)));
@@ -19,11 +20,11 @@ const refOf = relative => {
   return `${parts[0] === 'plugins' ? 'plugin' : 'service'}:${parts.at(-1)}`;
 };
 
-test('bundled extensions have a tier and declare their permissions', () => {
+test('bundled extensions say nothing of their own access, and declare their permissions', () => {
   for (const relative of extensions) {
     const manifest = JSON.parse(fs.readFileSync(path.join(repo, relative, 'extension.json'), 'utf8'));
     const inCore = relative.startsWith(path.join('core', 'system'));
-    assert.equal(manifest.tier, inCore ? 'system' : 'first-party', `${relative}: tier must be ${inCore ? 'system (it is in core/system)' : 'first-party (system services live in core/system)'}`);
+    assert.equal(manifest.tier, undefined, `${relative}: access comes from what it declares, not from saying so`);
     assert.ok(manifest.permissions && typeof manifest.permissions === 'object', `${relative}: missing "permissions"`);
   }
 });
@@ -152,6 +153,24 @@ test('the audit asks for "webrtc" where an extension makes a peer connection, an
   assert.deepEqual(auditExtension(dir), []);
 });
 
+test('the audit asks for "invokes" where an extension reaches another by name, never for its own (28 Oct: it never asked)', t => {
+  const os = require('node:os');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-invokes-')), 'caller');
+  t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));
+  fs.mkdirSync(dir, { recursive: true });
+  const write = (invokes, source) => {
+    fs.writeFileSync(path.join(dir, 'extension.json'), JSON.stringify({ permissions: { invokes } }));
+    fs.writeFileSync(path.join(dir, 'panel.js'), source);
+  };
+  write([], "await atmos.invoke('service:market-data', 'quote', 'BTC');");
+  assert.match(auditExtension(dir).join('\n'), /uses invokes 'service:market-data' without declaring it \(panel\.js\)/);
+  write(['service:market-data'], "atmos.listen('service:market-data', 'tick', () => {}); await library('service:market-data', 'index.js');");
+  assert.deepEqual(auditExtension(dir), []);
+  // Its own handlers and boot frame need nothing.
+  write([], "await invoke('plugin:caller', 'read'); await call('plugin:caller', 'state');");
+  assert.deepEqual(auditExtension(dir), []);
+});
+
 test('the audit checks that what an extension shares exists', t => {
   const os = require('node:os');
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-exports-')), 'sharer');
@@ -165,8 +184,8 @@ test('the audit checks that what an extension shares exists', t => {
   assert.deepEqual(auditExtension(dir), [
     "sharer: shares IPC handler 'read-any-file' (\"exports.ipc\") but never registers it",
   ]);
-  write({ ipc: { 'read-tags': 'official' }, resources: { art: 'official' } });
+  write({ ipc: { 'read-tags': 'full' }, resources: { art: 'full' } });
   assert.deepEqual(auditExtension(dir), ['sharer: unknown exports "resources" (use ipc, events, methods)']);
   write({ ipc: { 'read-tags': 'everyone' } });
-  assert.deepEqual(auditExtension(dir), ['sharer: exports.ipc.read-tags must be "official" or "all"']);
+  assert.deepEqual(auditExtension(dir), ['sharer: exports.ipc.read-tags must be "full" or "all"']);
 });

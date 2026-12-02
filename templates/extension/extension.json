@@ -5,12 +5,9 @@
   "version": "0.1.0",
   "publisher": "{{publisher}}",
   "displayName": "{{name}}",
-  "description": "A panel with a counter and a sidebar widget that asks GitHub for Atmos's stars.",
+  "description": "A panel with a counter.",
   "contributes": {
-    "panel": { "label": "{{name}}", "icon": "icon.svg", "glass": true },
-    "sidebar": [{ "label": "{{name}}", "icon": "icon.svg", "showIn": [] }]
+    "panel": { "label": "{{name}}", "icon": "icon.svg", "glass": true }
   },
-  "permissions": {
-    "network": ["api.github.com"]
-  }
+  "permissions": {}
 }

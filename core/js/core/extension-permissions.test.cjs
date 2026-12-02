@@ -58,7 +58,7 @@ test('everyHost names every host; otherwise four and a count', () => {
   const six = ['a.example.com', 'b.example.com', 'c.example.com', 'd.example.com', 'e.example.com', 'f.example.com'];
   assert.deepEqual(describePermissions({ network: six }), ['Connect to a.example.com, b.example.com, c.example.com, d.example.com and 2 more']);
   assert.deepEqual(describePermissions({ network: six }, { everyHost: true }), [`Connect to ${six.join(', ')}`]);
-  assert.deepEqual(describePermissions({ invokes: ['service:location', 'service:audio'] }), ['Play audio', 'Know your location, as set in Atmos']);
+  assert.deepEqual(describePermissions({ invokes: ['service:location'] }), ['Know your location, as set in Atmos']);
 });
 
 test('"web" is true or false, described, and an update that adds it says so', () => {
@@ -85,4 +85,14 @@ test('"webrtc" is declared and shown at approval; an update that adds it asks ag
   assert.deepEqual(permissionsAdded({ browser: ['webrtc'] }, { browser: [] }), { browser: ['webrtc'] });
   assert.equal(permissionsAdded({ browser: ['webrtc'] }, { browser: ['webrtc'] }), null);
   assert.throws(() => normalizePermissions({ browser: ['rtc'] }), /unknown browser permission rtc/);
+});
+
+test('"overlay" (SDK 1.12): an effect over your windows, said at approval; an update that adds it asks again', () => {
+  assert.equal(normalizePermissions({ overlay: true }).overlay, true);
+  assert.equal(normalizePermissions({}).overlay, false);
+  assert.throws(() => normalizePermissions({ overlay: 'yes' }), /permissions.overlay must be true or false/);
+  assert.deepEqual(describePermissions({ overlay: true }), ['Draw effects over your windows (it sees only where they are, never what’s in them, and never takes a click or a key)']);
+  assert.deepEqual(permissionsAdded({ overlay: true }, {}), { overlay: true });
+  assert.equal(permissionsAdded({ overlay: true }, { overlay: true }), null);
+  assert.equal(permissionsAdded({}, { overlay: true }), null, 'dropping it asks nothing');
 });

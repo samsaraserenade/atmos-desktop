@@ -1,6 +1,6 @@
 /**
  * The system services: Wallpaper and Audio, part of Atmos itself
- * (core/system/<id>). (Location is an official service since 0.21,
+ * (core/system/<id>). (Location is an service since 0.21,
  * services/location; Core keeps only what hands it to readers.) Core loads their modules directly, in the same phases
  * as the rest of the page starts: their state before the saved state is
  * read, their Appearance settings once it is, and their boot hooks (the
@@ -36,7 +36,7 @@ export function loadSystemSettings() {
   return _load(['wallpaper/settings.js']);
 }
 
-/** Register their boot hooks (Audio, then Wallpaper: the background layer). */
+/** Register their boot hooks (Wallpaper: the background layer). */
 export function loadSystemBoot() {
-  return _load(['audio/boot.js', 'wallpaper/boot.js']);
+  return _load(['wallpaper/boot.js']);
 }

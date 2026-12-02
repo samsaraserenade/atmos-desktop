@@ -3,11 +3,10 @@
   "displayName": "Hello Frame",
   "permissions": {
     "network": ["api.example.net"],
-    "invokes": ["service:hello-service", "service:media-metadata", "plugin:matrix-chat"]
+    "invokes": ["service:hello-service", "service:market-data", "plugin:matrix-chat"]
   },
   "contributes": {
     "panel": { "label": "Hello Frame", "icon": "icon.svg" },
-    "sidebar": { "label": "Hello Widget" },
     "settings": { "label": "Hello Frame" }
   }
 }

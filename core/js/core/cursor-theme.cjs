@@ -15,7 +15,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { CURSOR_THEME_NAME, CURSOR_SIZES, readDisplayConf, updateDisplayConf } = require('./display-scale.cjs');
+const { CURSOR_THEME_NAME, CURSOR_SIZES, CURSOR_MIN, CURSOR_MAX, cursorSizeOk, readDisplayConf, updateDisplayConf } = require('./display-scale.cjs');
+const { HYPRCTL } = require('./hypr.cjs');
 
 /** Where cursor themes are, as XCursor looks: yours first, then the system's. */
 function cursorThemeDirs(env = process.env) {
@@ -44,10 +45,10 @@ function listCursorThemes(dirs) {
 
 /**
  * run(file, args) → Promise<{ code, stdout, stderr }>; file: display.conf.
- *   get()               → { themes, theme, size, sizes }
+ *   get()               → { themes, theme, size, sizes, range: { min, max } }
  *   set({ theme, size }) → applied and saved; { theme, size, applied: { hyprland, gtk } }
  */
-function createCursorTheme({ run, file, env = process.env, dirs = cursorThemeDirs(env), hyprctl = '/usr/bin/hyprctl', gsettings = '/usr/bin/gsettings' }) {
+function createCursorTheme({ run, file, env = process.env, dirs = cursorThemeDirs(env), hyprctl = HYPRCTL, gsettings = '/usr/bin/gsettings' }) {
   const saved = () => { try { return readDisplayConf(fs.readFileSync(file, 'utf8')); } catch { return readDisplayConf(''); } };
   /** What's in use: as saved, else as the session started (hyprland.lua's variables), else XCursor's own default. */
   function current() {
@@ -58,12 +59,12 @@ function createCursorTheme({ run, file, env = process.env, dirs = cursorThemeDir
   }
   return {
     get() {
-      return { themes: listCursorThemes(dirs), ...current(), sizes: [...CURSOR_SIZES] };
+      return { themes: listCursorThemes(dirs), ...current(), sizes: [...CURSOR_SIZES], range: { min: CURSOR_MIN, max: CURSOR_MAX } };
     },
     async set({ theme, size } = {}) {
       const want = { ...current(), ...(theme !== undefined ? { theme } : {}), ...(size !== undefined ? { size: Number(size) } : {}) };
       if (!CURSOR_THEME_NAME.test(String(want.theme)) || !listCursorThemes(dirs).includes(want.theme)) throw new Error('No such cursor theme');
-      if (!CURSOR_SIZES.includes(want.size)) throw new Error('No such cursor size');
+      if (!cursorSizeOk(want.size)) throw new Error(`A cursor size is ${CURSOR_MIN} to ${CURSOR_MAX}`);
       // Hyprland's cursor, and every window it draws the cursor for.
       const hypr = await run(hyprctl, ['setcursor', want.theme, String(want.size)]);
       const hyprland = hypr.code === 0 && /^ok\b/.test(String(hypr.stdout).trim());

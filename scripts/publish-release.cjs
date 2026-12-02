@@ -113,7 +113,12 @@ async function main() {
     for (const file of exported) {
       const target = path.join(dest, file);
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.copyFileSync(path.join(out, file), target);
+      const source = path.join(out, file);
+      // A link git tracks (the compositor's deps have one) stays a link.
+      if (fs.lstatSync(source).isSymbolicLink()) {
+        fs.rmSync(target, { force: true });
+        fs.symlinkSync(fs.readlinkSync(source), target);
+      } else fs.copyFileSync(source, target);
     }
     const listFile = path.join(staging, 'paths.txt');
     fs.writeFileSync(listFile, [...exported, ...removed].join('\n'));
@@ -133,7 +138,7 @@ async function main() {
     const lockChanged = staged.split('\n').some(line => line.split('\t').pop() === 'package-lock.json');
     if (needsInstall(dest, lockChanged)) {
       console.log(`publish: npm ci in the public checkout (${lockChanged ? 'package-lock.json changed' : 'not installed whole'})`);
-      const install = spawnSync('npm', ['ci'], { cwd: dest, encoding: 'utf8', maxBuffer: 1 << 26, shell: process.platform === 'win32' });
+      const install = spawnSync('npm', ['ci'], { cwd: dest, encoding: 'utf8', maxBuffer: 1 << 26 });
       if (install.status !== 0) {
         console.error(`${install.stdout || ''}${install.stderr || ''}`.trim().split('\n').slice(-20).join('\n'));
         restore();
@@ -143,8 +148,10 @@ async function main() {
     const changed = new Set(staged.split('\n').map(line => line.split('\t').pop()));
     const tests = [
       { cmd: 'npm', args: ['run', '-s', 'test:core'], cwd: dest },
-      { cmd: 'npm', args: ['run', '-s', 'test:services'], cwd: dest },
       { cmd: 'npm', args: ['run', '-s', 'test:permissions'], cwd: dest },
+      // The session's files and the extension kit are released too (18 Nov: only core and permissions were tested).
+      { cmd: 'npm', args: ['run', '-s', 'test:linux'], cwd: dest },
+      { cmd: 'npm', args: ['run', '-s', 'test:sdk'], cwd: dest },
       ...release.plugins.map(id => pluginTestRun(dest, id)).filter(Boolean),
       ...(release.services || []).map(id => pluginTestRun(dest, id, 'services')).filter(Boolean),
     ];
@@ -152,16 +159,18 @@ async function main() {
       const lockFile = path.relative(dest, path.join(cwd, 'package-lock.json')).split(path.sep).join('/');
       if (install && needsInstall(cwd, changed.has(lockFile))) {
         console.log(`publish: npm ci in ${path.relative(dest, cwd)} (its own dependencies, for its tests)`);
-        const own = spawnSync('npm', ['ci'], { cwd, encoding: 'utf8', maxBuffer: 1 << 26, shell: process.platform === 'win32' });
+        const own = spawnSync('npm', ['ci'], { cwd, encoding: 'utf8', maxBuffer: 1 << 26 });
         if (own.status !== 0) {
           console.error(`${own.stdout || ''}${own.stderr || ''}`.trim().split('\n').slice(-20).join('\n'));
           restore();
           fail(`npm ci failed in ${path.relative(dest, cwd)} of the public checkout; its files have been put back as they were (the next publish tries it again).`);
         }
       }
-      const result = spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32' });
+      const result = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
       if (result.status !== 0) {
-        console.error((result.stdout || '').split('\n').filter(line => /^not ok|^# (pass|fail)/.test(line)).join('\n'));
+        const failed = (result.stdout || '').split('\n').filter(line => /^not ok|^# (pass|fail)/.test(line)).join('\n');
+        // No "not ok" line (a crash, a test that never reported): the end of what it said.
+        console.error(failed.includes('not ok') ? failed : [result.error?.message, (result.stdout || '').slice(-3000), (result.stderr || '').slice(-3000)].filter(Boolean).join('\n'));
         restore();
         fail(`tests failed in the public checkout (${path.relative(dest, cwd) || '.'}: ${cmd} ${args.join(' ')}); it has been put back as it was.`);
       }

@@ -15,7 +15,7 @@
 --   eval <lua>                            what Atmos sent ("ok")
 --   clients                               the windows, as hyprctl clients -j
 --   map <addr> <pid> <x> <y> <w> <h> <floating 0|1> <ws> <class> <title…>
---   click <x> <y>                         a click there (who took it)
+--   click <x> <y>                         a click there (who took it): the left button's binds, the focus, the raise
 --   top <x> <y>                           the window drawn on top there
 --   request-max <addr>                    the app asks to be maximised
 --   focused                               which window has the keyboard
@@ -29,6 +29,7 @@
 --   window <addr>                         one window, as clients gives it
 --   stack                                 what's drawn on the active workspace, bottom to top
 --   area                                  the work area Atmos last said (atmosMax.area)
+-- A window given the keyboard says so ("window.active", with Hyprland's reason: 3 from hl.dsp.focus, 5 a click).
 -- What hyprland.lua runs through atmos-control is written to $ATMOS_CONTROL
 -- (the run's control pipe), as atmos-control would.
 -- Usage: lua scripts/e2e/hypr-model.lua linux/hyprland.lua
@@ -54,6 +55,11 @@ end
 local function toTop(w)
   for i, address in ipairs(z) do if address == w.address then table.remove(z, i) break end end
   table.insert(z, w.address)
+end
+-- alter_zorder "bottom" (WindowState.cpp lower): the bottom of the stack (extensions' effects' window, under the other pinned ones).
+local function toBottom(w)
+  for i, address in ipairs(z) do if address == w.address then table.remove(z, i) break end end
+  table.insert(z, 1, w.address)
 end
 -- setNoMembersAboveFullscreen
 local function settle(id)
@@ -83,6 +89,12 @@ local function view(w)
     local v = object(function(k)
       if k == 'at' or k == 'size' then local p = w[k]; return p and { x = p[1], y = p[2] } or nil end
       if k == 'workspace' then return w.workspace and { id = w.workspace.id, name = w.workspace.name or tostring(w.workspace.id) } or nil end
+      -- As clients gives it: 0 the window with the keyboard, then down the stack.
+      if k == 'focus_history_id' then
+        if w == focused then return 0 end
+        for i, address in ipairs(z) do if address == w.address then return #z - i + 1 end end
+        return nil
+      end
       return w[k]
     end, function(k, value) w[k] = value end)
     views[w] = v
@@ -102,8 +114,8 @@ end)
 local function views_of(list) local out = {}; for i, w in ipairs(list) do out[i] = view(w) end; return out end
 
 local function emit(name, w, ...) if events[name] then events[name](view(w), ...) end end
--- Hyprland's own maximised and fullscreen sizes (the work area as the
--- sidebar leaves it at 290 on the right; the screen), and back after.
+-- Hyprland's own maximised and fullscreen sizes (a work area narrower than
+-- Atmos's maximise, so the two can't be mistaken; the screen), and back after.
 local WORK_AREA, SCREEN = { 0, 0, 2782, 1674 }, { 0, 0, 3072, 1728 }
 local function setFullscreen(w, mode)
   if (w.fullscreen or 0) == mode then return end
@@ -166,7 +178,15 @@ hl = setmetatable({
     local pipe = os.getenv('ATMOS_CONTROL')
     if word and pipe then local f = io.open(pipe, 'a'); if f then f:write(word, '\n'); f:close() end end
   end,
-  timer = function(fn) table.insert(timers, fn); return {} end,
+  -- A oneshot runs at the next tick, then is gone; a repeat at every tick.
+  timer = function(fn, opts)
+    if type(opts) == 'table' and opts.type == 'oneshot' then
+      local entry
+      entry = function() for i, t in ipairs(timers) do if t == entry then table.remove(timers, i) break end end fn() end
+      table.insert(timers, entry)
+    else table.insert(timers, fn) end
+    return {}
+  end,
   get_windows = function() return views_of(windows) end,
   get_active_window = function() return view(focused) end,
   get_active_workspace = function() return activeWorkspace end,
@@ -175,24 +195,43 @@ hl = setmetatable({
   get_cursor_pos = function() return { x = cursor.x, y = cursor.y } end,
   dispatch = function(d)
     local a, w = d.arg, real(d.arg.window)
-    if d.dispatcher == 'focus' and w then focus(w)
-    elseif d.dispatcher == 'window.alter_zorder' and w then toTop(w)
+    if d.dispatcher == 'focus' and w then focus(w); emit('window.active', w, 3) -- Desktop::FOCUS_REASON_DISPATCH_FOCUSWINDOW
+    elseif d.dispatcher == 'window.alter_zorder' and w then if a.mode == 'bottom' then toBottom(w) else toTop(w) end
     elseif d.dispatcher == 'window.fullscreen' and w then
       local mode = a.mode == 'maximized' and 1 or 2
       if a.action == 'unset' then setFullscreen(w, 0)
       elseif a.action == 'set' then setFullscreen(w, mode)
       else setFullscreen(w, (w.fullscreen or 0) == mode and 0 or mode) end
     elseif d.dispatcher == 'window.set_prop' and w then
+      -- As Hyprland 0.56: a value replaces the rule's too (COverridableVar's operator=), so after one, "unset"
+      -- leaves the config's default (rounding 0), never the rule's again.
       w.props = w.props or {}
-      w.props[a.prop] = a.value ~= 'unset' and a.value or nil
+      w.props[a.prop] = a.value
     elseif d.dispatcher == 'window.move' and w and a.workspace then
       local id = tonumber(a.workspace)
+      local from = w.workspace and w.workspace.id
       w.workspace = { id = id or -98, name = id and tostring(id) or tostring(a.workspace) }
+      -- A floating window put on a workspace it wasn't on comes onto the screen (DefaultFloatingAlgorithm::movedTarget:
+      -- fitBoxInWorkArea, Hyprland's own work area).
+      if w.floating and id and id >= 1 and from ~= id then
+        w.at = { math.max(WORK_AREA[1], math.min(w.at[1], WORK_AREA[1] + WORK_AREA[3] - w.size[1])),
+                 math.max(WORK_AREA[2], math.min(w.at[2], WORK_AREA[2] + WORK_AREA[4] - w.size[2])) }
+      end
+    elseif d.dispatcher == 'window.move' and w and a.relative then w.at = { w.at[1] + a.x, w.at[2] + a.y }
     elseif d.dispatcher == 'window.move' and w then w.at = { a.x, a.y }
     elseif d.dispatcher == 'window.resize' and w then w.size = { a.x, a.y } end
   end,
   dsp = setmetatable({ window = setmetatable({}, { __index = function(_, k) return dispatcher('window.' .. k) end }) },
     { __index = function(_, k) return dispatcher(k) end }),
+  -- Atmos's compositor's own functions (hl.atmos: its bars, glass, canvas and zoom), answering as it does with
+  -- nothing to act on: no bar on any window, no Atmos to tell (atmos-control instead).
+  atmos = (function()
+    local atmos = { height = function() return 0 end }
+    for _, name in ipairs({ 'style', 'state', 'art', 'glass', 'tell', 'follow', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
+      atmos[name] = function() return false end
+    end
+    return atmos
+  end)(),
 }, { __index = function(_, k) error('hl.' .. k .. ' is not in the model') end })
 dofile(arg[1])
 -- Snapping's lines for the session's log: to $ATMOS_SNAP_LOG (the run's own), never a home's session.log.
@@ -236,7 +275,9 @@ for line in io.lines() do
   elseif verb == 'clients' then answer = clients()
   elseif verb == 'map' then
     local address, pid, x, y, w, h, floating, ws, class, title = rest:match('^(%S+) (%d+) (-?%d+) (-?%d+) (%d+) (%d+) ([01]) (%d+) (%S+) (.*)$')
-    local window = { address = address, pid = tonumber(pid), at = { tonumber(x), tonumber(y) }, size = { tonumber(w), tonumber(h) },
+    -- Hyprland's stable id: counted up from 0x18000000 (Window.cpp windowIDCounter), never another's.
+    stableIds = (stableIds or 0x18000000) + 1
+    local window = { address = address, stable_id = stableIds, pid = tonumber(pid), at = { tonumber(x), tonumber(y) }, size = { tonumber(w), tonumber(h) },
       floating = floating == '1', workspace = { id = tonumber(ws) }, class = class, title = title, fullscreen = 0, pinned = false, allowed_over_fullscreen = true }
     table.insert(windows, window)
     table.insert(z, address)
@@ -246,7 +287,15 @@ for line in io.lines() do
   elseif verb == 'click' then
     local x, y = rest:match('^(%-?%d+) (%-?%d+)$')
     local w = topAt(tonumber(x), tonumber(y))
-    if w then focus(w); answer = w.address else answer = 'none' end
+    -- As Hyprland: the left button's binds first, then the focus said (FOCUS_REASON_CLICK), then a floating window
+    -- clicked brought to the top (InputManager.cpp processMouseDownNormal), on every press.
+    if binds['mouse:272'] then cursor = { x = tonumber(x), y = tonumber(y) }; binds['mouse:272']() end
+    if w then
+      if focused ~= w then focus(w); emit('window.active', w, 5) end
+      if w.floating then toTop(w) end
+      answer = w.address
+    else answer = 'none' end
+    if binds['mouse:272 (release)'] then binds['mouse:272 (release)']() end
   elseif verb == 'top' then
     local x, y = rest:match('^(%-?%d+) (%-?%d+)$')
     local w = topAt(tonumber(x), tonumber(y))
@@ -276,7 +325,7 @@ for line in io.lines() do
     if binds[rest] then binds[rest]() else answer = 'no bind ' .. rest end
   elseif verb == 'window' then
     local w = byAddress(rest)
-    answer = w and json({ address = w.address, at = w.at, size = w.size, workspace = { id = w.workspace.id, name = w.workspace.name or tostring(w.workspace.id) }, fullscreen = w.fullscreen or 0, pinned = w.pinned or false, rounding = w.props and w.props.rounding or 'rule' }) or 'none'
+    answer = w and json({ address = w.address, at = w.at, size = w.size, workspace = { id = w.workspace.id, name = w.workspace.name or tostring(w.workspace.id) }, fullscreen = w.fullscreen or 0, pinned = w.pinned or false, rounding = w.props and w.props.rounding or 'rule', border = w.props and w.props.border_size or 'rule' }) or 'none'
   elseif verb == 'area' then
     local a = atmosMax and atmosMax.area
     answer = a and json({ x = a.x, y = a.y, width = a.width, height = a.height }) or 'none'

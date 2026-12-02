@@ -18,7 +18,7 @@
       }
     },
     "version": { "description": "The extension's own version, MAJOR.MINOR.PATCH.", "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$" },
-    "publisher": { "description": "Who publishes it (\"atmos\" is reserved for official extensions).", "type": "string" },
+    "publisher": { "description": "Who made it, shown beside it (\"atmos\" only with one of Atmos's own keys).", "type": "string" },
     "displayName": { "description": "Its name in Settings, and the default label of its surfaces.", "type": "string", "maxLength": 60 },
     "description": { "description": "One line for Settings and the extension manager.", "type": "string" },
     "library": { "description": "true for a service that is a library: code other extensions import, with no lifecycle, UI or state.", "type": "boolean" },
@@ -41,18 +41,15 @@
       }
     },
     "contributes": {
-      "description": "Its surfaces. Without it, the conventional entry files (panel.js, sidebar.js, settings.js, boot.js) are used.",
+      "description": "Its surfaces. Without it, the conventional entry files (panel.js, settings.js, boot.js, effect.js) are used.",
       "type": "object",
       "properties": {
         "panel": { "oneOf": [{ "type": "boolean" }, { "$ref": "#/definitions/panel" }] },
-        "sidebar": {
-          "oneOf": [
-            { "type": "boolean" },
-            { "$ref": "#/definitions/sidebar" },
-            { "type": "array", "items": { "$ref": "#/definitions/sidebar" } }
-          ]
-        },
         "settings": { "oneOf": [{ "type": "boolean" }, { "$ref": "#/definitions/surface" }] },
+        "effect": {
+          "description": "SDK 1.12: a frame the size of the screen, drawn over your windows in Atmos's effects window (rain, snow…): above the apps, under the taskbar, the sidebar and Atmos's popups. It never takes a click or a key; it hears where the windows are (atmos.surface.onWindows). Needs \"permissions\": { \"overlay\": true }.",
+          "oneOf": [{ "type": "boolean" }, { "$ref": "#/definitions/surface" }]
+        },
         "boot": {
           "oneOf": [
             { "type": "boolean" },
@@ -79,6 +76,18 @@
             },
             "additionalProperties": false
           }
+        },
+        "inputs": {
+          "description": "SDK 1.13: values it reads (atmos.bindings.inputs()), each its own until you wire something into it on Settings' board -- a variable, a glass, another extension's output. Each also sets --atmos-input-<id> on its frames. At most 16. Nothing else of Atmos's is read this way.",
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/definitions/binding" }
+        },
+        "outputs": {
+          "description": "SDK 1.13: values it gives (atmos.bindings.set()), wired on Settings' board to whatever takes one. At most 8.",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/definitions/binding" }
         }
       },
       "additionalProperties": false
@@ -98,21 +107,21 @@
           "items": { "enum": ["geolocation", "clipboard-read", "notifications", "media", "display-capture", "wasm", "midi", "webrtc"] }
         },
         "invokes": {
-          "description": "Other extensions it talks to: \"plugin:<id>\" or \"service:<id>\". The system services: \"service:audio\", \"service:wallpaper\", \"service:location\".",
+          "description": "Other extensions it talks to: \"plugin:<id>\" or \"service:<id>\". The system services: \"service:wallpaper\", \"service:location\".",
           "type": "array",
           "items": { "type": "string", "pattern": "^(plugin|service):[a-z0-9][a-z0-9-]*$" }
         },
-        "node": { "description": "Official extensions only: modules main.cjs requires.", "type": "array", "items": { "type": "string" } },
-        "electron": { "description": "Official extensions only: Electron APIs main.cjs uses.", "type": "array", "items": { "type": "string" } },
-        "ipc": { "description": "Official extensions only: main.cjs registers IPC handlers or sends events.", "type": "boolean" },
-        "resources": { "description": "Official extensions only: atmos-resource:// providers main.cjs registers (for its own frames).", "type": "array", "items": { "type": "string" } },
+        "node": { "description": "Full access: modules main.cjs requires.", "type": "array", "items": { "type": "string" } },
+        "electron": { "description": "Full access: Electron APIs main.cjs uses.", "type": "array", "items": { "type": "string" } },
+        "ipc": { "description": "Full access: main.cjs registers IPC handlers or sends events.", "type": "boolean" },
         "provides": { "description": "Ignored since SDK 1.0 (kept so older packages load).", "type": "array", "items": { "type": "string" } },
-        "web": { "description": "Official extensions only (Atmos 0.17, SDK 1.2): web pages in its panel through atmos.web, in the browser's own session (Atmos Browser).", "type": "boolean" }
+        "web": { "description": "Full access (Atmos 0.17, SDK 1.2): web pages in its panel through atmos.web, in the browser's own session (Atmos Browser).", "type": "boolean" },
+        "overlay": { "description": "SDK 1.12: its effect (contributes.effect) drawn over your windows, in Atmos's effects window: above the apps, under the taskbar, the sidebar and Atmos's popups, never taking a click or a key. Without it, the effect isn't shown.", "type": "boolean" }
       },
       "additionalProperties": false
     },
     "exports": {
-      "description": "What it shares with other extensions: \"official\" (official extensions) or \"all\" (community ones too), or { \"with\", \"description\" }.",
+      "description": "What it shares with other extensions: \"full\" (extensions with full access) or \"all\" (sandboxed ones too), or { \"with\", \"description\" }.",
       "type": "object",
       "properties": {
         "ipc": { "$ref": "#/definitions/shared" },
@@ -121,8 +130,9 @@
       },
       "additionalProperties": false
     },
-    "isolation": { "description": "Official extensions: \"origin\" gives it an origin of its own.", "enum": ["origin"] },
-    "tier": { "description": "Ignored by Atmos (where the extension comes from decides).", "type": "string" },
+    "isolation": { "description": "Extensions with full access: \"origin\" gives it an origin of its own.", "enum": ["origin"] },
+    "backend": { "description": "Where its main.cjs runs: \"main\" (the default) inside Atmos's main process, \"process\" in a process of its own, where what it does can't hold the desktop up (its context there: safeStorage and dialog answer with promises; no BrowserWindow, resource providers or opened files).", "enum": ["main", "process"] },
+    "tier": { "description": "Ignored by Atmos (what an extension declares decides what it may do).", "type": "string" },
     "requires": { "description": "Before SDK 1.0: Core capabilities it needs. Use \"engines\" instead.", "type": ["object", "array"] },
     "runtime": { "description": "Ignored since Atmos 0.12 (every extension runs in frames).", "type": "string" },
     "legacyStorage": { "description": "First-party: data it kept elsewhere before moving into frames.", "type": "object" },
@@ -132,6 +142,27 @@
     "supersedesServices": { "type": "array", "items": { "type": "string" } }
   },
   "definitions": {
+    "binding": {
+      "description": "An input or output: its id, its type and its kind of value. A glass input has no value of its own: unwired, the panels' glass.",
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+        "type": { "enum": ["number", "colour", "color", "toggle", "choice", "glass"] },
+        "label": { "type": "string", "maxLength": 60 },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "enum": ["", "px", "%", "deg", "s", "ms", "x"] },
+        "options": {
+          "description": "A choice's: two to 32, each a value (letters, digits and . _ : -) and a label.",
+          "type": "array", "minItems": 2, "maxItems": 32,
+          "items": { "type": "object", "required": ["value"], "properties": { "value": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$" }, "label": { "type": "string", "maxLength": 60 } }, "additionalProperties": false }
+        },
+        "value": { "description": "Where it starts: a number in its range, a colour #rrggbb, true or false, one of its options." }
+      },
+      "additionalProperties": false
+    },
     "surface": {
       "type": "object",
       "properties": {
@@ -148,35 +179,19 @@
         "shortcut": { "description": "Ignored since Atmos 0.19.1 (panel keys are gone); accepted so older manifests stay valid.", "type": "string", "maxLength": 2, "deprecated": true },
         "shortcutToggles": { "description": "Ignored since Atmos 0.19.1.", "type": "boolean", "deprecated": true },
         "glass": { "description": "Atmos draws frosted glass under the frame where it says (atmos.surface.trackGlass).", "type": "boolean" },
-        "drawer": {
-          "description": "First-party: the panel lives in a drawer sliding up from the bottom of the workspace.",
-          "type": "object",
-          "properties": { "bar": { "type": "number" }, "keys": { "type": "boolean" } }
-        },
         "legacyId": { "description": "First-party: the id it had before frames.", "type": "string" }
-      }
-    },
-    "sidebar": {
-      "allOf": [{ "$ref": "#/definitions/surface" }],
-      "properties": {
-        "id": { "description": "A second widget's own id.", "type": "string" },
-        "defaultEnabled": { "type": "boolean" },
-        "defaultHeight": { "type": "number" },
-        "resizable": { "type": "boolean" },
-        "showIn": { "description": "The panels it shows beside at first ([]: every panel).", "type": "array", "items": { "type": "string" } },
-        "legacyId": { "type": "string" }
       }
     },
     "shared": {
       "type": "object",
       "additionalProperties": {
         "oneOf": [
-          { "description": "Who may use it: \"official\" (official extensions) or \"all\" (community ones too).", "enum": ["official", "all"] },
+          { "description": "Who may use it: \"full\" (extensions with full access) or \"all\" (sandboxed ones too).", "enum": ["full", "official", "all"] },
           {
             "description": "Atmos 0.16 (SDK 1.1): who may use it, and what it gives in plain words, shown in Settings and the approval prompt.",
             "type": "object",
             "properties": {
-              "with": { "enum": ["official", "all"] },
+              "with": { "enum": ["full", "official", "all"] },
               "description": { "type": "string", "minLength": 1, "maxLength": 200 }
             },
             "required": ["with"],

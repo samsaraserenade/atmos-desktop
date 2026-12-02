@@ -8,7 +8,6 @@
     "invokes": ["service:location"]
   },
   "contributes": {
-    "panel": { "label": "SDK Probe" },
-    "sidebar": { "label": "SDK Probe", "showIn": [] }
+    "panel": { "label": "SDK Probe" }
   }
 }

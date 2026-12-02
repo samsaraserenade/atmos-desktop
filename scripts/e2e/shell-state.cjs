@@ -16,6 +16,7 @@ const fs = require('fs'), path = require('path'), http = require('http');
 const { isolatedEnv, atmosWindow, pageTaskbar } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-state'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -31,7 +32,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
 
 let app = null, page = null;
 async function launch() {
-  app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'], cwd: repo, env: { ...env, HYPRLAND_INSTANCE_SIGNATURE: '' } });
+  app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'], cwd: repo, env: { ...env, HYPRLAND_INSTANCE_SIGNATURE: '' } });
   page = await atmosWindow(app);
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 45000 });
 }

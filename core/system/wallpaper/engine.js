@@ -1,7 +1,10 @@
 import { createEventScope } from 'atmos-core/core/events.js';
 import { deleteAsset, loadAsset, saveAsset } from 'atmos-core/persist.js';
+import { averageOf } from 'atmos-core/core/wallpaper-tone.js';
 import { wallpaperState, updateWallpaperState } from './persist.js';
 import { applyWallpaperPresentation } from './interaction.js';
+import { ADJUSTMENTS } from './adjustments.js';
+import { valueOf, inputChanged } from 'atmos-core/core/bindings.js';
 
 const events = createEventScope('wallpaper');
 const temporary = new Map();
@@ -11,13 +14,10 @@ const PREVIOUS_KEY = 'wallpaper:previous';
 // Where the image was kept before: as the Background plugin, and before that.
 const LEGACY_ASSET_KEYS = ['background:wallpaper', 'background'];
 
-// The image Atmos shows until you choose your own or remove it (Core's
-// assets, served with the Atmos page).
-const DEFAULT_IMAGE = new URL('assets/atmos-background.jpg', document.baseURI).href;
-
 let imageEl = null;
 let overlayEl = null;
-let persistentImage = DEFAULT_IMAGE;
+// Your own image, once it's read (initialize): nothing until then, and with none, the theme's workspace colour.
+let persistentImage = '';
 let persistentObjectUrl = null;
 // A video wallpaper (MP4 or WebM): played from its own place on disk through
 // the main process (atmos-wallpaper://current/<n>), never copied here;
@@ -34,14 +34,34 @@ const isVideoFile = file => file instanceof Blob && (String(file.type).startsWit
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
-function effective() {
+/**
+ * What shows: each adjustment as its input is (bindings.js: a wire's value, else yours, saved), then what an
+ * extension shows for a while (setTemporaryEffects) over it; `forAWhile` false leaves that out (your own).
+ */
+function effective({ forAWhile = true } = {}) {
   const value = { ...wallpaperState, image: persistentVideo ? '' : persistentImage, video: persistentVideo ? persistentVideo.name : null };
-  for (const override of temporary.values()) Object.assign(value, override);
+  for (const { key, input } of ADJUSTMENTS) value[key] = valueOf('wallpaper', input) ?? wallpaperState[key];
+  if (forAWhile) for (const override of temporary.values()) Object.assign(value, override);
   return value;
 }
 
+// The colour adjustments as a CSS filter; a filter that changes nothing is none.
+function filterOf(value) {
+  const plain = value.brightness === 100 && value.contrast === 100 && value.hue === 0 && value.glassSaturation === 100;
+  return plain ? 'none' : `brightness(${value.brightness / 100}) contrast(${value.contrast / 100}) hue-rotate(${value.hue}deg) saturate(${value.glassSaturation / 100})`;
+}
+
+// The parallax showing (the pointer's moves read it), and how many times the wallpaper was drawn (setState draws
+// it once, whether a wire's watcher did or not).
+let parallaxNow = 0;
+let paints = 0;
+
 function paint() {
+  paints += 1;
   const value = effective();
+  // Parallax off now (yours, or a wire's): the image back in place.
+  if (value.parallaxStrength <= 0 && parallaxNow > 0 && imageEl) imageEl.style.transform = 'scale(1.1)';
+  parallaxNow = Number(value.parallaxStrength) || 0;
   applyWallpaperPresentation();
   if (!imageEl || !overlayEl) return;
   imageEl.style.backgroundImage = value.image ? `url("${String(value.image).replaceAll('"', '\\"')}")` : 'none';
@@ -50,8 +70,7 @@ function paint() {
   // A filter that changes nothing is no filter: no extra pass over a
   // full-screen texture. Nor a layer of its own while nothing moves it
   // (parallax off, the default).
-  const plain = value.brightness === 100 && value.contrast === 100 && value.hue === 0 && value.glassSaturation === 100;
-  imageEl.style.filter = plain ? 'none' : `brightness(${value.brightness / 100}) contrast(${value.contrast / 100}) hue-rotate(${value.hue}deg) saturate(${value.glassSaturation / 100})`;
+  imageEl.style.filter = filterOf(value);
   imageEl.style.willChange = value.parallaxStrength > 0 ? 'transform' : 'auto';
   overlayEl.style.background = `radial-gradient(circle, rgba(0,0,0,0) 30%, rgba(0,0,0,${value.vignette / 100}) 100%)`;
   // Avoid a full-window backdrop-filter compositor pass at the default 0px.
@@ -114,17 +133,16 @@ function playIfSeen() {
 }
 
 /** Whether a video wallpaper is playing now (false with none). */
-export function videoPlaying() { return !!videoEl && !videoEl.paused; }
+function videoPlaying() { return !!videoEl && !videoEl.paused; }
 /** The video wallpaper's name, or null. */
 export function videoName() { return persistentVideo?.name ?? null; }
 
 export async function initialize() {
-  if (wallpaperState.wallpaperRemoved === true) persistentImage = '';
-  // A video: from its place, if it's still there and still a video; else the image or default below.
+  // A video: from its place, if it's still there and still a video; else the image below.
   if (wallpaperState.videoWallpaper === true && wallpaperState.wallpaperRemoved !== true) {
     const video = await Promise.resolve(window.atmosCore?.wallpaper?.currentVideo?.()).catch(() => null);
     if (video?.url) { showVideo(video); paint(); return; }
-    console.warn('[wallpaper] the video wallpaper isn\'t there any more (moved, gone, or not a video now): the image before it, or the default');
+    console.warn('[wallpaper] the video wallpaper isn\'t there any more (moved, gone, or not a video now): the image before it, if any');
     updateWallpaperState({ videoWallpaper: false });
   }
   let blob = await loadAsset(ASSET_KEY);
@@ -136,10 +154,8 @@ export async function initialize() {
       await deleteAsset(legacyKey);
     }
   }
-  // Your own image, else the default, unless the wallpaper was removed.
-  if (wallpaperState.wallpaperRemoved === true) persistentImage = '';
-  else if (blob) replacePersistentObjectUrl(blob);
-  else persistentImage = DEFAULT_IMAGE;
+  // Your own image, unless the wallpaper was removed.
+  if (wallpaperState.wallpaperRemoved !== true && blob) replacePersistentObjectUrl(blob);
   paint();
 }
 
@@ -159,10 +175,11 @@ export function mount(host, context) {
   let frame = null;
   context.onCleanup(() => { if (frame) cancelAnimationFrame(frame); });
   context.listen(document, 'mousemove', event => {
-    if (wallpaperState.parallaxStrength <= 0 || frame) return;
+    if (parallaxNow <= 0 || frame) return;
     frame = requestAnimationFrame(() => {
       frame = null;
-      const divisor = 2000 / wallpaperState.parallaxStrength;
+      if (parallaxNow <= 0) return;
+      const divisor = 2000 / parallaxNow;
       imageEl.style.transform = `translate3d(${(innerWidth / 2 - event.pageX) / divisor}px, ${(innerHeight / 2 - event.pageY) / divisor}px, 0) scale(1.1)`;
     });
   });
@@ -202,18 +219,17 @@ export function setState(patch) {
     warnedSeeThrough = true;
     console.warn('[wallpaper] mode \'transparent\' and opacity are deprecated and do nothing: Atmos has no see-through window');
   }
-  if (patch.parallaxStrength != null) next.parallaxStrength = clamp(patch.parallaxStrength, 0, 100);
-  if (patch.glassBlur != null) next.glassBlur = clamp(patch.glassBlur, 0, 50);
-  if (patch.glassSaturation != null) next.glassSaturation = clamp(patch.glassSaturation, 0, 200);
-  if (patch.vignette != null) next.vignette = clamp(patch.vignette, 0, 100);
-  if (patch.brightness != null) next.brightness = clamp(patch.brightness, 10, 100);
-  if (patch.contrast != null) next.contrast = clamp(patch.contrast, 50, 150);
-  if (patch.hue != null) next.hue = clamp(patch.hue, -180, 180);
+  // Each adjustment within its range (adjustments.js), a number only.
+  for (const { key, min, max } of ADJUSTMENTS) {
+    if (patch[key] != null && Number.isFinite(Number(patch[key]))) next[key] = clamp(patch[key], min, max);
+  }
   if (patch.positionX != null) next.positionX = clamp(patch.positionX, 0, 100);
   if (patch.positionY != null) next.positionY = clamp(patch.positionY, 0, 100);
   updateWallpaperState(next, { soon: true });
-  if (next.parallaxStrength === 0 && imageEl) imageEl.style.transform = 'scale(1.1)';
-  paint();
+  // Yours changed: what follows the wallpaper's inputs hears (bindings.js), and it's drawn (by their watchers, or here).
+  const before = paints;
+  inputChanged();
+  if (paints === before) paint();
 }
 
 function checkImage(file) {
@@ -295,7 +311,7 @@ export async function useFromMain(reply) {
  * once: after several extensions in a row, the one kept is still what the
  * user had. `owner` is "plugin:<id>", `name` what Settings calls it.
  */
-export async function setWallpaperFor(owner, name, file) {
+async function setWallpaperFor(owner, name, file) {
   if (typeof owner !== 'string' || !owner) throw new TypeError('wallpaper: an extension wallpaper needs its owner');
   checkImage(file);
   let previous = wallpaperState.previous;
@@ -340,7 +356,7 @@ export async function restorePrevious(owner = null) {
     if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
     persistentObjectUrl = null;
     persistentVideo = null;
-    persistentImage = previous === 'default' ? DEFAULT_IMAGE : '';
+    persistentImage = '';
     updateWallpaperState({ wallpaperRemoved: previous === 'none' });
   }
   await deleteAsset(PREVIOUS_KEY);
@@ -361,24 +377,9 @@ export async function removeWallpaper() {
   paint();
 }
 
-/** Back to Atmos's default image: your own is deleted, and the wallpaper shows again. */
-export async function useDefaultWallpaper() {
-  if (!await deleteAsset(ASSET_KEY)) throw new Error('wallpaper: wallpaper could not be reset');
-  await forgetPrevious();
-  for (const legacyKey of LEGACY_ASSET_KEYS) await deleteAsset(legacyKey);
-  if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
-  persistentObjectUrl = null;
-  persistentImage = DEFAULT_IMAGE;
-  persistentVideo = null;
-  updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: false });
-  paint();
-}
-
-/** Which wallpaper is showing: 'own' (an image or a video of yours, or an extension's), 'default' or 'none'. */
+/** Which wallpaper is showing: 'own' (an image or a video of yours, or an extension's) or 'none'. */
 export function imageKind() {
-  if (persistentVideo) return 'own';
-  if (!persistentImage) return 'none';
-  return persistentImage === DEFAULT_IMAGE ? 'default' : 'own';
+  return persistentVideo || persistentImage ? 'own' : 'none';
 }
 
 export function setTemporaryEffects(owner, effects = {}) {
@@ -387,7 +388,7 @@ export function setTemporaryEffects(owner, effects = {}) {
   paint();
 }
 
-export function clearTemporaryEffects(owner) {
+function clearTemporaryEffects(owner) {
   if (temporary.delete(owner)) paint();
 }
 
@@ -464,7 +465,92 @@ function videoThumbnail(size) {
   return thumbnails.get(cacheKey);
 }
 
+/**
+ * What the lock screen's still is drawn from (lock-look.js), as text: drawn again only when this changes. Your own
+ * wallpaper, not what an extension shows over it for a while.
+ */
+export function stillKey() {
+  const value = effective({ forAWhile: false });
+  return JSON.stringify([value.image, value.video, value.positionX, value.positionY, filterOf(value), value.vignette]);
+}
+
+/**
+ * Your own wallpaper as it shows, for the lock screen (lock-look.js): drawn `width`×`height` as the page draws it
+ * (covering, at its position, its colour adjustments and its vignette), a JPEG Blob. null with none (removed), or
+ * when it can't be drawn (a video with no frame yet). Not its parallax, glass blur, or anything shown for a while.
+ */
+async function drawStill(width, height) {
+  const value = effective({ forAWhile: false });
+  let source = null;
+  if (persistentVideo) {
+    if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return null;
+    source = videoEl;
+  } else if (value.image) {
+    source = await new Promise(resolve => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = value.image;
+    });
+  }
+  if (!source) return null;
+  const sourceWidth = source.videoWidth || source.naturalWidth, sourceHeight = source.videoHeight || source.naturalHeight;
+  if (!sourceWidth || !sourceHeight) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  const scale = Math.max(width / sourceWidth, height / sourceHeight);
+  const drawnWidth = sourceWidth * scale, drawnHeight = sourceHeight * scale;
+  context.filter = filterOf(value);
+  context.drawImage(source, (width - drawnWidth) * value.positionX / 100, (height - drawnHeight) * value.positionY / 100, drawnWidth, drawnHeight);
+  context.filter = 'none';
+  // The vignette as the overlay's radial-gradient(circle, …): clear to 30 %, its strength at the farthest corner.
+  const gradient = context.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.hypot(width / 2, height / 2));
+  gradient.addColorStop(0.3, 'rgba(0,0,0,0)');
+  gradient.addColorStop(1, `rgba(0,0,0,${value.vignette / 100})`);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, width, height);
+  return canvas;
+}
+
+/** The wallpaper's average colour as it shows, [r, g, b]; null with none (or a video with no frame yet). */
+export async function averageColour() {
+  const canvas = await drawStill(16, 9);
+  if (!canvas) return null;
+  return averageOf(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data);
+}
+
+/**
+ * The wallpaper's average colour in each cell of a `cols` × `rows` grid across the screen, as it shows, row by row
+ * from the top left: [[r, g, b], …]; null with none (or a video with no frame yet). For the ambient edge light
+ * (tone.js; core/js/core/edge-light-presets.cjs).
+ */
+export async function colourGrid(cols, rows) {
+  const CELL = 8;
+  const canvas = await drawStill(cols * CELL, rows * CELL);
+  if (!canvas) return null;
+  const context = canvas.getContext('2d');
+  const cells = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) cells.push(averageOf(context.getImageData(col * CELL, row * CELL, CELL, CELL).data));
+  }
+  return cells.every(Boolean) ? cells : null;
+}
+
+export async function renderStill(width, height) {
+  const canvas = await drawStill(width, height);
+  if (!canvas) return null;
+  return new Promise(resolve => {
+    try { canvas.toBlob(blob => resolve(blob), 'image/jpeg', 0.9); } catch (error) { console.warn('[wallpaper] no still for the lock screen:', error.message); resolve(null); }
+  });
+}
+
 export const wallpaperApi = Object.freeze({
-  getState, getPersistentState, setState, setWallpaper, setWallpaperFor, restorePrevious, removeWallpaper, useDefaultWallpaper, imageKind, videoName, videoPlaying,
+  getState, getPersistentState, setState, setWallpaper, setWallpaperFor, restorePrevious, removeWallpaper, imageKind, videoName, videoPlaying,
   setTemporaryEffects, clearTemporaryEffects, subscribe, getThumbnail,
 });
+
+/** Drawn again: an input of the wallpaper changed (boot.js watches them). */
+export const repaint = () => paint();

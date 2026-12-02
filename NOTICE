@@ -15,10 +15,6 @@ Parts with a licence of their own:
 
   core/js/sdk/               MIT (core/js/sdk/LICENSE), so extension authors
                              can use and bundle the SDK freely.
-  plugins/finance/backend/   GNU Affero General Public License, version 3
-                             (plugins/finance/backend/LICENSE): anyone who
-                             runs a modified portfolio server for others
-                             over a network must offer them its source.
 
 Third-party code included in Atmos (vendored libraries and npm packages)
 keeps its own licence; see those files and their packages. In particular:
@@ -32,6 +28,20 @@ keeps its own licence; see those files and their packages. In particular:
   core/js/core/taskbar-icons.js
                              The taskbar's icons, Feather's
                              (feathericons.com): MIT, Cole Bemis.
+  compositor/hyprland/       Atmos's compositor: Hyprland, forked at
+                             0.57.2 (compositor/README.md), BSD 3-Clause,
+                             vaxerski and the Hyprland contributors
+                             (compositor/hyprland/LICENSE). Atmos's window
+                             bars in it (src/atmos, and the lines marked
+                             "Atmos:") are Atmos's own, under the licence
+                             above.
+  compositor/deps/           The libraries it's built with, each with its
+                             LICENSE: aquamarine, hyprutils, hyprcursor,
+                             hyprgraphics, hyprwire, hyprwayland-scanner and
+                             hyprland-protocols, BSD 3-Clause, Hypr
+                             Development; hyprlang, GNU Lesser General Public
+                             License, version 3, Hypr Development; glaze,
+                             MIT, Stephen Berry.
   core/js/core/web-adblock-resources.json
                              uBlock Origin's scriptlets and redirect
                              resources (as converted by Ghostery's

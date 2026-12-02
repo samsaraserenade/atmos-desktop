@@ -1,7 +1,7 @@
 /**
  * The terminal panel's pure parts (terminal-panel.js), tested on their own:
- * its colours from Atmos's theme, what its keys do, its tabs' names, and
- * what a paste may carry.
+ * its colours from Atmos's theme, what its keys do, its tabs' names, what a
+ * paste may carry, and what in its text can be pressed.
  */
 
 // The 16 ANSI colours: black, red, green, yellow, blue, magenta, cyan,
@@ -95,6 +95,89 @@ export function tabLabel({ title, number }) {
   const text = String(title || '').replace(/\s+/g, ' ').trim();
   if (!text) return `Terminal ${number}`;
   return text.length > 28 ? `${text.slice(0, 27)}…` : text;
+}
+
+// What a web address or a path printed in a terminal can't hold: a space, quotes, and the
+// box drawing a full-screen program frames its text with. A word for a path stops at
+// brackets and a shell's punctuation too.
+const WEB_IN_TEXT = /\bhttps?:\/\/[^\s"'<>`\\^{|}─-▟]+/gi;
+const WORD_IN_TEXT = /[^\s"'<>`\\^{|}()[\],;=*?$&─-▟]+/g;
+// Paths in one line of text checked at once (each is asked of the main process).
+const MOST_PATHS = 16;
+const CLOSES = Object.freeze({ ')': '(', ']': '[' });
+
+/** A web address without what ended the sentence around it; a closing bracket stays if the address opened it. */
+function trimmedAddress(text) {
+  let end = text.length;
+  while (end > 0) {
+    const last = text[end - 1];
+    const opener = CLOSES[last];
+    const shut = opener && text.slice(0, end).split(last).length > text.slice(0, end).split(opener).length;
+    if (!shut && !/[.,:;!?*_~]/.test(last)) break;
+    end--;
+  }
+  return text.slice(0, end);
+}
+
+/** The path in a word as a program printed it (core/main.js:12:3 is core/main.js), or null. Only with a slash: "word" alone isn't one. */
+function printedPath(word) {
+  const match = /^([^:]+)(?::\d+(?::\d+)?)?:?$/.exec(word);
+  if (!match) return null;
+  const path = match[1].replace(/([^./])\.$/, '$1');
+  if (!path.includes('/') || /^\/+$/.test(path) || (path.startsWith('~') && !path.startsWith('~/'))) return null;
+  return path;
+}
+
+/**
+ * What a link in a terminal goes to: { kind: 'web', href } for the browser, { kind:
+ * 'file' } for a file:// link (`ls --hyperlink`), or null. A terminal's text comes from
+ * whatever a program printed, so nothing else is followed: no javascript:, no other
+ * program's scheme.
+ */
+export function linkTarget(uri) {
+  let url;
+  try { url = new URL(uri); } catch { return null; }
+  if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:') return { kind: 'web', href: url.href };
+  return url.protocol === 'file:' ? { kind: 'file' } : null;
+}
+
+/**
+ * The web addresses and possible paths in a line of a terminal's text, by where they are
+ * in it: { start, end, kind: 'web' | 'path', target }. A path is only a candidate: it's a
+ * link once the main process finds it there (terminal-host.cjs locate).
+ */
+export function linksIn(text) {
+  const links = [];
+  for (const match of String(text ?? '').matchAll(WEB_IN_TEXT)) {
+    const address = trimmedAddress(match[0]);
+    if (linkTarget(address)) links.push({ start: match.index, end: match.index + address.length, kind: 'web', target: address });
+  }
+  let paths = 0;
+  for (const match of String(text ?? '').matchAll(WORD_IN_TEXT)) {
+    if (paths === MOST_PATHS) break;
+    const end = match.index + match[0].length;
+    if (links.some(link => link.kind === 'web' && match.index < link.end && link.start < end)) continue;
+    const path = printedPath(match[0]);
+    if (!path) continue;
+    paths++;
+    // The whole word pressed, its line number too; only the path is looked for.
+    links.push({ start: match.index, end: match.index + match[0].replace(/[.:]$/, '').length, kind: 'path', target: path });
+  }
+  return links.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * What a press on a link does: 'now', 'soon' (once it's clear it isn't a double click,
+ * which selects a word), or null. A click opens it, unless it was to clear a selection,
+ * was a drag, or the program running takes the mouse: Ctrl+click opens it there too.
+ * The other buttons and modifiers keep their own meaning (middle pastes, Shift extends
+ * a selection), xterm tells a link of any button's release.
+ */
+export function linkPress({ button = 0, ctrl = false, otherModifier = false, clicks = 1, dragged = false, hadSelection = false, mouseTaken = false } = {}) {
+  if (button !== 0 || otherModifier || dragged) return null;
+  if (ctrl) return 'now';
+  if (mouseTaken || hadSelection || clicks > 1) return null;
+  return 'soon';
 }
 
 /**

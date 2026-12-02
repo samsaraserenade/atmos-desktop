@@ -6,6 +6,11 @@ const os = require('os');
 const path = require('path');
 const { readXkbList, createKeyboardLayout } = require('./keyboard-layout.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 // A few lines of xkeyboard-config's evdev.lst, as written there.
 const EVDEV = `! model
   pc105           Generic 105-key PC
@@ -28,7 +33,7 @@ const EVDEV = `! model
 `;
 
 function setup({ display = null, env = {} } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-keyboard-'));
+  const root = tempDir(path.join(os.tmpdir(), 'atmos-keyboard-'));
   const rules = path.join(root, 'evdev.lst');
   fs.writeFileSync(rules, EVDEV);
   const file = path.join(root, 'atmos', 'display.conf');
@@ -69,7 +74,7 @@ test('chosen: Hyprland told, the apps Atmos starts after, saved for the next log
 });
 
 test('Hyprland not taking it now: still saved for the next login, and said', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-keyboard-'));
+  const root = tempDir(path.join(os.tmpdir(), 'atmos-keyboard-'));
   fs.writeFileSync(path.join(root, 'evdev.lst'), EVDEV);
   const keyboard = createKeyboardLayout({ rules: path.join(root, 'evdev.lst'), file: path.join(root, 'display.conf'), env: {}, run: async () => ({ code: 1, stdout: '', stderr: 'no' }) });
   assert.deepEqual((await keyboard.set({ layout: 'de' })).applied, { hyprland: false });

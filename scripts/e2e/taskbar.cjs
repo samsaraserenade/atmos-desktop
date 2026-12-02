@@ -10,6 +10,7 @@ const fs = require('fs'), path = require('path');
 const { isolatedEnv, atmosWindow, pageTaskbar } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'taskbar'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -34,7 +35,7 @@ async function withAtmos(session, act) {
   fs.mkdirSync(runtime, { mode: 0o700 });
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+    args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     cwd: repo,
     env: { ...env, ...(session ? { ATMOS_SESSION: '1' } : {}), XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: '' },
   });
@@ -56,7 +57,7 @@ async function withAtmos(session, act) {
 
 /** The header's state: the element, anything that drags the window, what's at the top strip, Browser's --br-top. */
 async function header(page) {
-  // Atmos Browser's panel (its sidebar widgets are frames of it too).
+  // Atmos Browser's panel.
   const browser = page.frames().find(frame => /plugin%3Abrowser&surface=panel/.test(frame.url()));
   for (let i = 0; i < 50 && !(await browser?.evaluate(() => !!document.querySelector('.br-chrome')).catch(() => false)); i++) await sleep(200);
   const brTop = await browser?.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--br-top').trim()).catch(() => null);
@@ -81,36 +82,27 @@ async function header(page) {
       const state = await header(page);
       check('in the session: no window header', state.session && !state.titlebar, state);
       check('…nothing that drags the window', state.drags.length === 0, state.drags);
-      check('…the top strip is the panel\'s own (a click there reaches it)', /atmos-extension-frame/.test(state.topStrip || ''), state.topStrip);
-      check('…Atmos Browser leaves no room for a header (--br-top 0px)', state.brTop === '0px', state.brTop);
-      check('…its tabs meet the top of the screen (no gap above them)', state.tabTop === 0, state.tabTop);
       await page.screenshot({ path: path.join(out, 'after-session.png') });
 
       // ── The bar: the footer, along the bottom; space above it; the tray's order ──
       const layout = await page.evaluate(() => {
         const box = element => { const r = element?.getBoundingClientRect(); return r ? { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), height: Math.round(r.height) } : null; };
         const bar = document.getElementById('sidebar-footer');
-        document.body.classList.contains('drawer-open') || window.dispatchEvent(new Event('atmos:toggle-sidebar'));
         return {
           window: { width: innerWidth, height: innerHeight },
-          bar: box(bar), inSidebar: !!bar?.closest('#settings-drawer'), isTaskbar: bar?.classList.contains('is-taskbar'),
+          bar: box(bar), isTaskbar: bar?.classList.contains('is-taskbar'),
           panels: box(document.getElementById('media-fullscreen')),
           tray: [...(bar?.querySelectorAll('.taskbar-tray > [data-tray]') || [])].map(element => element.dataset.tray),
           brand: bar?.querySelector('.sidebar-footer-name')?.textContent,
         };
       });
-      await sleep(400);
-      const drawer = await page.evaluate(() => { const r = document.getElementById('settings-drawer').getBoundingClientRect(); return { bottom: Math.round(r.bottom), open: document.body.classList.contains('drawer-open') }; });
       const H = layout.window.height;
-      check('the taskbar: the footer, out of the sidebar, along the bottom, 54 px', layout.isTaskbar && !layout.inSidebar && layout.bar.bottom === H && layout.bar.height === 54 && layout.bar.left === 0 && layout.bar.right === layout.window.width, layout);
+      check('the taskbar: along the bottom, 54 px', layout.isTaskbar && layout.bar.bottom === H && layout.bar.height === 54 && layout.bar.left === 0 && layout.bar.right === layout.window.width, layout);
       check('…with ATMOS on its left', layout.brand === 'ATMOS', layout.brand);
       check('panels stop above it', layout.panels.bottom === H - 54, layout.panels);
-      check('the sidebar stops above it', drawer.open && drawer.bottom === H - 54, drawer);
-      check('the tray, in order: Network, Volume, Notifications, Settings, Clock (no Extensions button)',
-        JSON.stringify(layout.tray) === JSON.stringify(['network', 'volume', 'notifications', 'settings', 'clock']), layout.tray);
-      await page.screenshot({ path: path.join(out, 'taskbar-sidebar.png') });
-      await page.evaluate(() => window.dispatchEvent(new Event('atmos:toggle-sidebar')));
-      await sleep(300);
+      check('the tray: the clock alone (Settings, Extensions and the sound are in the launcher)',
+        JSON.stringify(layout.tray) === JSON.stringify(['clock']), layout.tray);
+      await page.screenshot({ path: path.join(out, 'taskbar.png') });
 
       // ── The command bar in place: the wordmark, Alt+\, Super (launcher) ──
       const commanding = () => page.evaluate(() => {
@@ -153,11 +145,20 @@ async function header(page) {
       };
       const first = await entries();
       check('the bar lists the panel showing', first.length === 1 && first[0].endsWith('*'), first);
-      const browserId = first[0].replace('*', '');
-      await go('music');
+      const firstId = first[0].replace('*', '');
+      // The first listed opens at start (the first registered, Atmos Browser, when no panel says "default"); two
+      // more from the bar.
+      const second = firstId === 'browser' ? 'finance' : 'browser';
+      if (firstId !== 'browser') await go('browser');
+      // Atmos Browser's panel showing: what it leaves for a header.
+      const shown = await header(page);
+      check('…the top strip is the panel\'s own (a click there reaches it)', /atmos-extension-frame/.test(shown.topStrip || ''), shown.topStrip);
+      check('…Atmos Browser leaves no room for a header (--br-top 0px)', shown.brTop === '0px', shown.brTop);
+      check('…its tabs meet the top of the screen (no gap above them)', shown.tabTop === 0, shown.tabTop);
+      if (second !== 'browser') await go(second);
       await go('chat');
       const three = await entries();
-      check('opened from the command bar: added at the end', three.length === 3 && three[0] === browserId && three[2].endsWith('*'), three);
+      check('opened from the command bar: added at the end', three.length === 3 && three[0] === firstId && three[2].endsWith('*'), three);
       const look = await page.evaluate(() => {
         const bar = document.getElementById('sidebar-footer');
         const mid = bar.getBoundingClientRect().top + bar.getBoundingClientRect().height / 2;
@@ -168,30 +169,28 @@ async function header(page) {
           titles: buttons.map(button => button.title),
           pills: buttons.map(button => getComputedStyle(button, '::after').content !== 'none'),
           active: buttons.map(button => button.classList.contains('active')),
-          version: getComputedStyle(bar.querySelector('.sidebar-footer-version')).display,
+          version: !!bar.querySelector('.sidebar-footer-version'),
           wordmarkOff: Math.abs((name.top + name.height / 2) - mid),
-          glass: { bar: [getComputedStyle(bar).backgroundColor, getComputedStyle(bar).backdropFilter], sidebar: [getComputedStyle(document.getElementById('settings-drawer')).backgroundColor, getComputedStyle(document.getElementById('settings-drawer')).backdropFilter] },
         };
       });
       check('panels as icons only, each named on hover', look.labels.length === 0 && look.titles.every(Boolean) && look.titles.length === 3, look);
       check('a pill under the one showing, and only it', JSON.stringify(look.pills) === JSON.stringify(look.active), look);
-      check('ATMOS alone, on the bar\'s midline (no version)', look.version === 'none' && look.wordmarkOff <= 0.5, look);
-      check('the shell\'s glass, as the sidebar\'s', JSON.stringify(look.glass.bar) === JSON.stringify(look.glass.sidebar), look.glass);
+      check('ATMOS alone, on the bar\'s midline (no version)', !look.version && look.wordmarkOff <= 0.5, look);
       const live = await page.evaluate(() => {
-        document.documentElement.style.setProperty('--shell-blur', '12px');
-        document.documentElement.style.setProperty('--shell-opacity', '0.6');
+        document.documentElement.style.setProperty('--taskbar-blur', '12px');
+        document.documentElement.style.setProperty('--taskbar-opacity', '0.6');
         const style = getComputedStyle(document.getElementById('sidebar-footer'));
         return [style.backdropFilter, style.backgroundColor];
       });
       check('…following Appearance\'s blur and opacity live', live[0] === 'blur(12px) saturate(1.8)' && /0\.6\)$/.test(live[1]), live);
-      await page.evaluate(() => { document.documentElement.style.removeProperty('--shell-blur'); document.documentElement.style.removeProperty('--shell-opacity'); });
-      const [musicId, chatId] = [three[1], three[2].replace('*', '')];
-      await page.click(`#sidebar-footer .taskbar-entry[data-id="${browserId}"]`);
+      await page.evaluate(() => { document.documentElement.style.removeProperty('--taskbar-blur'); document.documentElement.style.removeProperty('--taskbar-opacity'); });
+      const [secondId, thirdId] = [three[1], three[2].replace('*', '')];
+      await page.click(`#sidebar-footer .taskbar-entry[data-id="${firstId}"]`);
       await sleep(800);
-      await page.click(`#sidebar-footer .taskbar-entry[data-id="${musicId}"]`);
+      await page.click(`#sidebar-footer .taskbar-entry[data-id="${secondId}"]`);
       await sleep(800);
       const after = await entries();
-      check('switching (clicks): the order stays (click by position)', JSON.stringify(after.map(e => e.replace('*', ''))) === JSON.stringify([browserId, musicId, chatId]) && after[1].endsWith('*'), after);
+      check('switching (clicks): the order stays (click by position)', JSON.stringify(after.map(e => e.replace('*', ''))) === JSON.stringify([firstId, secondId, thirdId]) && after[1].endsWith('*'), after);
       await page.keyboard.down('Alt');
       await page.keyboard.press('Backquote');
       await sleep(400);
@@ -199,16 +198,16 @@ async function header(page) {
       await page.keyboard.press('Escape'); // with Alt held: closes without switching
       await page.keyboard.up('Alt');
       await sleep(600);
-      check('Alt+` lists the open ones, most recent first', JSON.stringify(switcher) === JSON.stringify([musicId, browserId, chatId]), switcher);
-      await page.click(`#sidebar-footer .taskbar-entry[data-id="${chatId}"]`, { button: 'right' });
+      check('Alt+` lists the open ones, most recent first', JSON.stringify(switcher) === JSON.stringify([secondId, firstId, thirdId]), switcher);
+      await page.click(`#sidebar-footer .taskbar-entry[data-id="${thirdId}"]`, { button: 'right' });
       await sleep(500);
       const closedBehind = await entries();
-      check('right-click closes one (not showing: nothing else changes)', JSON.stringify(closedBehind) === JSON.stringify([browserId, `${musicId}*`].map(String)), closedBehind);
+      check('right-click closes one (not showing: nothing else changes)', JSON.stringify(closedBehind) === JSON.stringify([firstId, `${secondId}*`].map(String)), closedBehind);
       const showing = (await entries()).find(entry => entry.endsWith('*')).replace('*', '');
       await page.click(`#sidebar-footer .taskbar-entry[data-id="${showing}"]`, { button: 'middle' });
       await sleep(900);
       const closedShowing = await entries();
-      check('middle-click closes the one showing; the previous comes back', JSON.stringify(closedShowing) === JSON.stringify([`${browserId}*`]), closedShowing);
+      check('middle-click closes the one showing; the previous comes back', JSON.stringify(closedShowing) === JSON.stringify([`${firstId}*`]), closedShowing);
       await page.keyboard.down('Alt');
       await page.keyboard.press('Backquote');
       await sleep(400);
@@ -216,55 +215,32 @@ async function header(page) {
       await page.keyboard.press('Escape');
       await page.keyboard.up('Alt');
       await sleep(400);
-      check('…and the switcher drops them too', JSON.stringify(switcherAfter) === JSON.stringify([browserId]), switcherAfter);
-      await page.click(`#sidebar-footer .taskbar-entry[data-id="${browserId}"]`, { button: 'right' });
+      check('…and the switcher drops them too', JSON.stringify(switcherAfter) === JSON.stringify([firstId]), switcherAfter);
+      await page.click(`#sidebar-footer .taskbar-entry[data-id="${firstId}"]`, { button: 'right' });
       await sleep(400);
-      check('the last one open can\'t be closed', JSON.stringify(await entries()) === JSON.stringify([`${browserId}*`]));
-      await go('music');
-      check('a closed one opened again goes at the end', JSON.stringify(await entries()) === JSON.stringify([browserId, `${musicId}*`]), await entries());
+      check('the last one open can\'t be closed', JSON.stringify(await entries()) === JSON.stringify([`${firstId}*`]));
+      await go(second);
+      check('a closed one opened again goes at the end', JSON.stringify(await entries()) === JSON.stringify([firstId, `${secondId}*`]), await entries());
       await page.screenshot({ path: path.join(out, 'taskbar-panels.png') });
 
-      // ── The tray: the clock and its calendar, the network, the placeholders ──
-      // (This run's own runtime folder keeps wpctl from your PipeWire: no volume shown, and none changed.)
+      // ── The tray: the clock ──
       const tray = await page.evaluate(() => {
         const item = name => document.querySelector(`#sidebar-footer [data-tray="${name}"]`);
         const visible = element => !!element && !element.hidden && getComputedStyle(element).display !== 'none';
         return {
           clock: { time: item('clock').querySelector('.taskbar-clock-time')?.textContent, date: item('clock').querySelector('.taskbar-clock-date')?.textContent },
           expected: { time: new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date()) },
-          volume: visible(item('volume')),
-          network: { shown: visible(item('network')), title: item('network').title },
-          notifications: item('notifications').title,
-          clockRight: Math.round(item('clock').querySelector('button').getBoundingClientRect().right),
+          others: [...document.querySelectorAll('#sidebar-footer .taskbar-tray [data-tray]')].filter(visible).map(element => element.dataset.tray),
+          clockRight: Math.round(item('clock').getBoundingClientRect().right),
           barRight: Math.round(document.getElementById('sidebar-footer').getBoundingClientRect().right),
         };
       });
       check('the clock: the time now, and the date, in the far-right corner', tray.clock.time === tray.expected.time && !!tray.clock.date && tray.barRight - tray.clockRight <= 10, tray);
-      check('the network from NetworkManager, said on hover', tray.network.shown && /^(Wi-Fi|Wired): |^Not connected$|^Connecting to /.test(tray.network.title), tray.network.shown);
-      check('no volume where PipeWire can\'t be reached (none shown, none changed)', tray.volume === false, tray.volume);
-      check('notifications: a placeholder', /later version/.test(tray.notifications), tray.notifications);
+      check('nothing else in the tray: no volume, no bell', JSON.stringify(tray.others) === JSON.stringify(['clock']), tray.others);
       await page.click('#sidebar-footer .taskbar-clock');
       await sleep(300);
-      const calendar = await page.evaluate(() => {
-        const pop = document.querySelector('.taskbar-calendar');
-        const today = pop?.querySelector('.is-today')?.textContent;
-        const r = pop?.getBoundingClientRect(), bar = document.getElementById('sidebar-footer').getBoundingClientRect();
-        return pop ? { today: Number(today), cells: pop.querySelectorAll('.taskbar-calendar-day').length, above: r.bottom <= bar.top } : null;
-      });
-      check('a click on the clock: this month\'s calendar, today marked, above the bar', calendar && calendar.today === new Date().getDate() && calendar.cells === 42 && calendar.above, calendar);
-      await page.screenshot({ path: path.join(out, 'taskbar-calendar.png') });
-      await page.keyboard.press('Escape');
-      await sleep(200);
-      check('Esc closes it', await page.evaluate(() => !document.querySelector('.taskbar-calendar')));
-      check('Appearance has no command-bar placement to choose in the session', await page.evaluate(() => {
-        const row = document.createElement('div');
-        row.className = 'sa-row';
-        row.innerHTML = '<span id="app-command-bar"></span>';
-        document.body.append(row);
-        const hidden = getComputedStyle(row).display === 'none';
-        row.remove();
-        return hidden;
-      }));
+      check('a click on the clock opens nothing', await page.evaluate(() => !document.querySelector('.taskbar-popover')));
+      await page.screenshot({ path: path.join(out, 'taskbar-clock.png') });
 
       // ── Logging out, with no header: rev/logout quits with 0 (the session ends) ──
       const exitCode = new Promise(resolve => app.process().once('exit', code => resolve(code)));
@@ -274,6 +250,8 @@ async function header(page) {
 
     current = 'as an app';
     await withAtmos(false, async page => {
+      await sleep(1500);
+      await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('browser'));
       await sleep(1500);
       const state = await header(page);
       check('as an app: the header as before', !state.session && state.titlebar, state);

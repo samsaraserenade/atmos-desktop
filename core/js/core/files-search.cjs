@@ -109,4 +109,4 @@ function searchTestEnv(env) {
   return typeof gate === 'string' && gate.startsWith('/') ? { ATMOS_TEST_SEARCH_GATE: gate } : {};
 }
 
-module.exports = { CAPS, createSearches, searchTestEnv };
+module.exports = { createSearches, searchTestEnv };

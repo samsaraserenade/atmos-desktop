@@ -8,6 +8,10 @@
  *               Ctrl+Shift+T a new one, Ctrl+Shift+W closes it,
  *               Ctrl+PageUp / Ctrl+PageDown move between them
  *   Clipboard   Ctrl+Shift+C copies the selection, Ctrl+Shift+V pastes
+ *   Links       a click on a web address or a link a program made (OSC 8)
+ *               opens it in the browser; on a path that's there, shows it in
+ *               Files. Ctrl+click too, the only way in a program that takes the
+ *               mouse (terminal-model.js linkPress)
  *   Keys        Atmos's own (Alt+`, Alt+\, Ctrl+`, Ctrl+Shift+`) are taken
  *               before the terminal sees them (shortcuts.js); everything
  *               else, Ctrl+R and Ctrl+C included, is the shell's
@@ -23,12 +27,15 @@
 import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from './panel-registry.js';
 import { getAppTheme, onAppearanceChange } from './appearance.js';
 import { escapeHtml } from './escape-html.js';
-import { terminalTheme, tabKeyAction, tabLabel, zoomedSize, pasteText } from './terminal-model.js';
+import { TERMINAL_ICON } from './terminal-icon.mjs';
+import { terminalTheme, tabKeyAction, tabLabel, zoomedSize, pasteText, linksIn, linkTarget, linkPress } from './terminal-model.js';
 
 export const TERMINAL_PANEL_ID = 'terminal';
 
 const api = window.atmosCore?.terminal || null;
-const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>';
+const ICON = TERMINAL_ICON;
+const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
+const CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>';
 const FONT = "'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace";
 
 let xterm = null;          // the loaded modules: { Terminal, FitAddon }
@@ -60,17 +67,18 @@ async function loadXterm() {
   return xterm;
 }
 
-/** In a panel's own window with Glass Windows on (panel.css; js/shell/look.js sets data-glass). */
+/** In a panel's own window, its glass drawn under it (panel.css; js/shell/look.js sets data-glass). */
 const inOwnWindow = location.pathname === '/panel.html';
 const seeThrough = () => inOwnWindow && document.documentElement.dataset.glass !== 'off' && document.documentElement.dataset.appTheme !== 'amoled';
 
 /** Atmos's colours, as the theme is now (its CSS variables). */
 function currentTheme() {
   const style = getComputedStyle(document.documentElement);
-  // A panel's window draws with the theme the desktop window sends (js/shell/look.js).
+  // A panel's window draws with the theme the desktop window sends (js/shell/look.js): light or dark by its colour
+  // scheme (a theme of your own too).
   const theme = document.documentElement.dataset.appTheme || getAppTheme();
   const colours = terminalTheme({
-    light: theme === 'atmos-light',
+    light: document.documentElement.style.colorScheme === 'light' || theme === 'atmos-light',
     ink: style.getPropertyValue('--ink-rgb'),
     background: style.getPropertyValue('--workspace-rgb'),
   });
@@ -100,7 +108,7 @@ function ensureRoot() {
   });
   tabsEl.addEventListener('click', event => {
     const close = event.target.closest('[data-close]');
-    const button = event.target.closest('[data-tab]');
+    const button = event.target.closest('.terminal-tab')?.querySelector('[data-tab]');
     if (close) closeTab(Number(close.dataset.close));
     else if (button) show(tabs.find(tab => tab.id === Number(button.dataset.tab)));
   });
@@ -111,10 +119,11 @@ function ensureRoot() {
 function renderTabs() {
   const buttons = tabs.map(tab => `
     <div class="terminal-tab${tab === active ? ' active' : ''}" role="tab" aria-selected="${tab === active}">
+      <span class="terminal-tab-icon">${ICON}</span>
       <button type="button" class="terminal-tab-name" data-tab="${tab.id}" title="${escapeHtml(tab.title)}">${escapeHtml(tabLabel(tab))}</button>
-      <button type="button" class="terminal-tab-close" data-close="${tab.id}" aria-label="Close" title="Close (Ctrl+Shift+W)">×</button>
+      <button type="button" class="terminal-tab-close" data-close="${tab.id}" aria-label="Close" title="Close (Ctrl+Shift+W)">${CLOSE}</button>
     </div>`).join('');
-  tabsEl.innerHTML = `${buttons}<button type="button" class="terminal-tab-new" aria-label="New terminal" title="New terminal (Ctrl+Shift+T)">+</button>`;
+  tabsEl.innerHTML = `${buttons}<button type="button" class="terminal-tab-new" aria-label="New terminal" title="New terminal (Ctrl+Shift+T)">${PLUS}</button>`;
   tabsEl.querySelector('.terminal-tab-new').addEventListener('click', () => { void newTab(); });
   emptyEl.hidden = tabs.length > 0;
   if (!tabs.length) emptyEl.querySelector('button').focus();
@@ -142,6 +151,85 @@ async function copySelection(term) {
 async function paste(term) {
   const text = pasteText(await api.paste());
   if (text) term.paste(text);
+}
+
+/** A link followed: the web through Atmos's guard (app-navigation.cjs), to the browser; a file:// one to Files. */
+function openLink(uri) {
+  const target = linkTarget(uri);
+  if (target?.kind === 'web') window.open(target.href, '_blank', 'noopener');
+  else if (target?.kind === 'file') api.show(uri);
+}
+
+// How long a press on a link waits, in case it's the start of a double click (selecting a word).
+const DOUBLE_CLICK_MS = 250;
+const LONGEST_LINE_ROWS = 64;
+
+/** What's done with a press on one of `term`'s links (xterm tells of any button's release, drags too). */
+function linkPresser(term, el) {
+  let hadSelection = false;
+  let waiting = null;
+  // Before xterm's own, which clears the selection on the way down.
+  el.addEventListener('mousedown', () => { hadSelection = term.hasSelection(); }, true);
+  // xterm moves its hidden text box under the pointer on a right click, for a menu's Copy and
+  // Paste. There's no such menu here, and it stays there, over whatever link was under it.
+  el.addEventListener('contextmenu', event => event.stopPropagation(), true);
+  return (event, open) => {
+    clearTimeout(waiting);
+    const how = linkPress({
+      button: event.button, ctrl: event.ctrlKey, otherModifier: event.shiftKey || event.altKey || event.metaKey,
+      clicks: event.detail, dragged: term.hasSelection(), hadSelection, mouseTaken: term.modes.mouseTrackingMode !== 'none',
+    });
+    if (how === 'now') open();
+    else if (how === 'soon') waiting = setTimeout(open, DOUBLE_CLICK_MS);
+  };
+}
+
+/** The text of the whole line at row `y` (1-based: a long one wraps over rows) and the cell of each of its characters. */
+function logicalLine(term, y) {
+  const buffer = term.buffer.active;
+  let row = y - 1;
+  while (row > 0 && buffer.getLine(row)?.isWrapped) row--;
+  let text = '';
+  const cells = [];
+  for (let rows = 0; rows < LONGEST_LINE_ROWS; rows++, row++) {
+    const line = buffer.getLine(row);
+    if (!line || (rows > 0 && !line.isWrapped)) break;
+    for (let x = 0; x < line.length; x++) {
+      const cell = line.getCell(x);
+      const width = cell?.getWidth();
+      if (!width) continue; // the second half of a wide character
+      const chars = cell.getChars() || ' ';
+      for (let i = 0; i < chars.length; i++) cells.push({ x: x + 1, y: row + 1, width });
+      text += chars;
+    }
+  }
+  return { text, cells };
+}
+
+/** xterm asks what can be pressed in a line as the pointer reaches it: web addresses, and paths that are there. */
+function linkProvider(tab, press) {
+  return {
+    provideLinks(y, done) {
+      const { text, cells } = logicalLine(tab.term, y);
+      const asLink = (found, open) => {
+        const first = cells[found.start];
+        const last = cells[found.end - 1];
+        return {
+          text: text.slice(found.start, found.end),
+          range: { start: { x: first.x, y: first.y }, end: { x: last.x + last.width - 1, y: last.y } },
+          activate: event => press(event, open),
+        };
+      };
+      const links = linksIn(text);
+      const web = links.filter(link => link.kind === 'web').map(link => asLink(link, () => openLink(link.target)));
+      const paths = links.filter(link => link.kind === 'path');
+      if (!paths.length) { done(web); return; }
+      api.locate(tab.id, paths.map(link => link.target)).then(
+        located => done([...web, ...paths.flatMap((link, index) => (located[index] ? [asLink(link, () => api.show(located[index]))] : []))]),
+        () => done(web),
+      );
+    },
+  };
 }
 
 // The text's size (Ctrl+= and Ctrl+-), every tab's, while Atmos runs.
@@ -196,6 +284,15 @@ export async function newTab() {
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(el);
+  const pressLink = linkPresser(term, el);
+  // A link a program made (OSC 8: ls --hyperlink, gh…): its text can say anything, so
+  // where it really goes shows on hover. xterm's own would ask in a dialog and open a window.
+  term.options.linkHandler = {
+    allowNonHttpProtocols: true, // file:// too: openLink decides what's followed
+    activate: (event, uri) => pressLink(event, () => openLink(uri)),
+    hover: (_event, uri) => { el.title = uri; },
+    leave: () => { el.removeAttribute('title'); },
+  };
   // A paste xterm would take itself (the middle button's selection, a
   // menu's Paste) is cleaned as Ctrl+Shift+V's is: caught here, before
   // xterm's own listener, which would pass it on as it is.
@@ -215,6 +312,7 @@ export async function newTab() {
   }
   const tab = { id, term, fit, el, title: '', number: ++opened };
   tabs.push(tab);
+  term.registerLinkProvider(linkProvider(tab, pressLink));
   term.onData(data => api.write(id, data));
   term.onResize(({ cols, rows }) => api.resize(id, cols, rows));
   term.onTitleChange(title => { tab.title = title; renderTabs(); });
@@ -222,7 +320,7 @@ export async function newTab() {
   term.textarea?.addEventListener('focus', () => api.focus(true));
   term.textarea?.addEventListener('blur', () => api.focus(false));
   const waiting = early.get(id);
-  if (waiting) { term.write(waiting); early.delete(id); }
+  if (waiting) { term.write(waiting, () => api.ack?.(id, waiting.length)); early.delete(id); }
   show(tab);
   return tab;
 }
@@ -262,9 +360,10 @@ let following = false;
 function follow() {
   if (following) return;
   following = true;
+  // Each piece acked once xterm has drawn it (its write callback): the shell waits while the screen catches up.
   api.onData((id, data) => {
     const tab = tabs.find(item => item.id === id);
-    if (tab) tab.term.write(data);
+    if (tab) tab.term.write(data, () => api.ack?.(id, data.length));
     else early.set(id, (early.get(id) || '') + data);
   });
   api.onExit(id => { early.delete(id); removeTab(id); });

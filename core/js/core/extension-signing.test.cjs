@@ -9,7 +9,7 @@ const { createHasher, listFiles } = require('./extension-integrity.cjs');
 const {
   trustedKeyEntry, loadTrustedKeys, signExtension, checkSignature, verifyExtension, canonicalJson, SIGNATURE_FILE,
 } = require('./extension-signing.cjs');
-const { writePackage, readPackage, readPackageInWorker, packFolder, unpackTo, isSafeName, LIMITS } = require('./extension-package.cjs');
+const { writePackage, readPackage, readPackageInWorker, unpackPackageInWorker, packFolder, unpackTo, isSafeName, LIMITS } = require('./extension-package.cjs');
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-signing-'));
@@ -52,7 +52,7 @@ test('a signed extension verifies, and any change to its files or signature is c
   const manifest = () => JSON.parse(fs.readFileSync(path.join(ext, 'extension.json'), 'utf8'));
   let result = verifyExtension(ext, { ...opts, manifest: manifest() });
   assert.equal(result.status, 'verified');
-  assert.equal(result.official, true);
+  assert.equal(result.known, true);
   assert.equal(result.publisher, 'atmos');
 
   fs.writeFileSync(path.join(ext, 'boot.js'), 'export default 2;');
@@ -78,7 +78,7 @@ test('a signed extension verifies, and any change to its files or signature is c
   assert.equal(checkSignature(ext, { ...opts, kind: 'service', manifest: manifest() }).status, 'invalid');
 });
 
-test('unknown, revoked, non-official and wrong-publisher keys are not trusted', t => {
+test('unknown, revoked and wrong-publisher keys are not trusted', t => {
   const dir = tempDir(t);
   const ext = path.join(dir, 'clock');
   writeTree(ext, { 'extension.json': { version: '1.0.0', publisher: 'atmos' }, 'boot.js': '' });
@@ -98,10 +98,10 @@ test('unknown, revoked, non-official and wrong-publisher keys are not trusted', 
   const revoked = { ...trustedKeyEntry(stranger.publicKey), revoked: true };
   assert.match(verifyExtension(ext, { ...opts, trustedKeys: keys(dir, [revoked]) }).reason, /revoked/);
 
-  const community = trustedKeyEntry(stranger.publicKey, { official: false });
+  const community = trustedKeyEntry(stranger.publicKey, { release: false });
   result = verifyExtension(ext, { ...opts, trustedKeys: keys(dir, [community]) });
   assert.equal(result.status, 'verified');
-  assert.equal(result.official, false);
+  assert.equal(result.known, true);
 
   const otherPublisher = trustedKeyEntry(stranger.publicKey, { publisher: 'someone' });
   assert.match(verifyExtension(ext, { ...opts, trustedKeys: keys(dir, [otherPublisher]) }).reason, /belongs to 'someone'/);
@@ -193,4 +193,40 @@ test('V22: a package read on a worker thread: the same entries, limits and error
   const [zeros] = await readPackageInWorker(big).finally(() => clearInterval(timer));
   assert.equal(zeros.data.length, 64 * 1024 * 1024);
   assert.ok(ticks > 0, 'this thread wasn\'t held up');
+});
+
+test('a package file is unpacked on a worker thread: checked against its size and hash, its files written there with their hashes', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-unpack-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const files = [
+    { name: 'extension.json', data: Buffer.from('{"version":"1.0.0"}') },
+    { name: 'a/b.js', data: Buffer.from('x'.repeat(5000)) },
+    { name: 'empty.txt', data: Buffer.alloc(0) },
+  ];
+  const zip = writePackage(files);
+  const file = path.join(dir, 'p.atmos');
+  fs.writeFileSync(file, zip);
+  const hash = crypto.createHash('sha256').update(zip).digest('hex');
+  const hex = data => crypto.createHash('sha256').update(data).digest('hex');
+  const out = path.join(dir, 'out');
+  const result = await unpackPackageInWorker({ file, dir: out, size: zip.length, sha256: hash });
+  assert.equal(result.sha256, hash);
+  assert.deepEqual(result.files, files.map(({ name, data }) => ({ name, sha256: hex(data) })).sort((a, b) => (a.name < b.name ? -1 : 1)));
+  assert.equal(fs.readFileSync(path.join(out, 'a', 'b.js'), 'utf8'), 'x'.repeat(5000));
+  // Not the size or hash its index lists: nothing unpacked.
+  for (const [given, why] of [[{ size: zip.length - 1 }, 'size'], [{ sha256: '0'.repeat(64) }, 'hash']]) {
+    const where = path.join(dir, `bad-${why}`);
+    await assert.rejects(unpackPackageInWorker({ file, dir: where, size: zip.length, sha256: hash, ...given }), error => error.code === 'EMISMATCH');
+    assert.equal(fs.existsSync(where), false, why);
+  }
+  // Past maxBytes, not a file, not a package: readPackage's or the reader's errors.
+  await assert.rejects(unpackPackageInWorker({ file, dir: path.join(dir, 'big'), maxBytes: 10 }), /too large/);
+  await assert.rejects(unpackPackageInWorker({ file: dir, dir: path.join(dir, 'folder') }), /not a file|EISDIR/);
+  fs.writeFileSync(path.join(dir, 'junk.atmos'), 'not a zip');
+  await assert.rejects(unpackPackageInWorker({ file: path.join(dir, 'junk.atmos'), dir: path.join(dir, 'junk') }), /Not a package/);
+  // A name that would reach out is refused before it's written.
+  const evil = writePackage([{ name: 'Qxxxxxx', data: Buffer.from('boom') }]);
+  fs.writeFileSync(path.join(dir, 'evil.atmos'), Buffer.from(evil.toString('latin1').split('Qxxxxxx').join('../evil'), 'latin1'));
+  await assert.rejects(unpackPackageInWorker({ file: path.join(dir, 'evil.atmos'), dir: path.join(dir, 'e') }), /unsafe path/);
+  assert.equal(fs.existsSync(path.join(dir, 'evil')), false);
 });

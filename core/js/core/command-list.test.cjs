@@ -1,5 +1,5 @@
 'use strict';
-// rev/ commands: what Atmos's command bar offers for what's typed
+// What Atmos's launcher and command bar offers for what's typed
 // (command-list.js; the bar itself is command-bar.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,6 +10,7 @@ const PANELS = [
   { id: 'audio-player', label: 'Music' }, { id: 'matrix-chat', label: 'Chat' },
 ];
 const titles = result => result.rows.map(row => row.title ?? `note: ${row.note}`);
+const ATMOS = ['Settings', 'Extensions', 'Switch to a panel', 'Theme', 'Font', 'Wallpaper', 'Reload Atmos'];
 
 test('the prefix is optional, and "/" after a name is a space', async () => {
   const { parseCommand } = await load();
@@ -37,32 +38,127 @@ test('isCommand: only text starting with rev/ (a message bar\'s commands)', asyn
   assert.equal(isCommand(null), false);
 });
 
-test('nothing typed lists Atmos\'s commands in order', async () => {
+test('nothing typed lists the apps and nothing else, marked as apps', async () => {
   const { suggest } = await load();
-  for (const text of ['', 'rev/', '/']) {
-    assert.deepEqual(titles(suggest(text, { panels: PANELS })), ['rev/sidebar', 'rev/sidebar-side', 'rev/settings', 'rev/extensions', 'rev/switch', 'rev/widget', 'rev/theme', 'rev/font', 'rev/wallpaper', 'rev/reload'], text);
+  for (const text of ['', '   ', null]) {
+    const rows = suggest(text, { panels: PANELS }).rows;
+    assert.deepEqual(rows.map(row => row.heading ?? row.title), ['Browser', 'Finance', 'Music', 'Chat'], String(text));
+    assert.ok(rows.every(row => row.app === true), 'they say they\'re apps');
   }
-  const rows = suggest('', { panels: PANELS }).rows;
+  assert.deepEqual(titles(suggest('')), ATMOS, 'no apps at all: the commands, not an empty list');
+  assert.equal(suggest('rev/theme', { panels: PANELS }).rows.some(row => row.app), false, 'a command isn\'t one');
+});
+
+test('the rail: choosing among apps and commands by name; what a command offers, or anything to read, is a list', async () => {
+  const { suggest } = await load();
+  assert.equal(suggest('', { panels: PANELS }).rail, true, 'nothing typed');
+  assert.equal(suggest('th', { panels: PANELS }).rail, true, 'a name');
+  assert.ok(!suggest('', {}).rail, 'no apps: every command, to read');
+  assert.ok(!suggest('rev/', { panels: PANELS }).rail, 'every command, to read');
+  assert.ok(!suggest('zzzz', { panels: PANELS }).rail, 'a note has no icon');
+  assert.ok(!suggest('theme ', { panels: PANELS, themes: { list: [{ id: 'a', label: 'A', dark: true }], current: 'a' } }).rail, 'what a command offers');
+});
+
+test('the apps by use: the last opened first, the rest by name, whatever\'s saved', async () => {
+  const { appsByUse, openedNow } = await load();
+  const panels = [{ id: 'music', label: 'Music' }, { id: 'browser', label: 'Browser' }, { id: 'finance', label: 'Finance' }, { id: 'files', label: 'Files' }];
+  const ids = list => list.map(panel => panel.id);
+  assert.deepEqual(ids(appsByUse(panels, [])), ['browser', 'files', 'finance', 'music'], 'never opened: by name');
+  assert.deepEqual(ids(appsByUse(panels, ['music', 'finance'])), ['music', 'finance', 'browser', 'files']);
+  assert.deepEqual(ids(appsByUse(panels, ['gone', 'finance'])), ['finance', 'browser', 'files', 'music'], 'an app since removed changes nothing');
+  for (const saved of [undefined, null, 'music', { a: 1 }]) assert.deepEqual(ids(appsByUse(panels, saved)), ['browser', 'files', 'finance', 'music'], 'whatever the store holds');
+  assert.deepEqual(ids(panels), ['music', 'browser', 'finance', 'files'], 'the list it was given is left as it was');
+  assert.deepEqual(openedNow(['a', 'b', 'c'], 'c'), ['c', 'a', 'b']);
+  assert.deepEqual(openedNow(undefined, 'a'), ['a']);
+  assert.equal(openedNow(Array.from({ length: 40 }, (_, index) => `app${index}`), 'new').length, 30, 'it stays small');
+});
+
+test('"rev/" or "/" alone lists Atmos\'s commands in order, with no rev/ anywhere', async () => {
+  const { suggest } = await load();
+  for (const text of ['rev/', '/']) {
+    assert.deepEqual(suggest(text, { panels: PANELS }).rows.map(row => row.heading ?? row.title), ATMOS.filter(title => title !== 'Switch to a panel'), text);
+  }
+  const rows = suggest('rev/', { panels: PANELS }).rows;
   // Enter runs a command that needs nothing more; one that needs a panel gets a space.
-  assert.deepEqual(rows.find(row => row.title === 'rev/sidebar').enter, { run: { command: 'sidebar', target: null } });
-  assert.deepEqual(rows.find(row => row.title === 'rev/settings').enter, { run: { command: 'settings', target: null } });
-  assert.deepEqual(rows.find(row => row.title === 'rev/settings').tab, { complete: 'rev/settings ' });
-  assert.deepEqual(rows.find(row => row.title === 'rev/switch').enter, { complete: 'rev/switch ' });
-  assert.equal(rows.find(row => row.title === 'rev/switch').hint, 'panel');
+  assert.deepEqual(rows.find(row => row.title === 'Reload Atmos').enter, { run: { command: 'reload', target: null } });
+  assert.deepEqual(rows.find(row => row.title === 'Settings').enter, { run: { command: 'settings', target: null } });
+  assert.deepEqual(rows.find(row => row.title === 'Settings').tab, { complete: 'settings ' });
+  assert.equal(rows.some(row => row.title === 'Switch to a panel'), false, 'it\'s what the apps are');
+  assert.deepEqual(suggest('switch', { panels: PANELS }).rows[0].enter, { complete: 'switch ' }, 'still there, typed');
+  assert.ok(rows.filter(row => row.title).every(row => row.sub === undefined || row.sub === ''), 'one line each');
+  assert.doesNotMatch(JSON.stringify(rows), /rev\//, 'nothing shown or completed says rev/');
+});
+
+test('a panel Atmos has a command for is one row, the command\'s, with the panel\'s icon', async () => {
+  const { suggest } = await load();
+  const panels = [{ id: 'terminal', label: 'Terminal', icon: '<svg></svg>' }, { id: 'browser', label: 'Browser', icon: '<svg></svg>' }];
+  const all = [...suggest('', { panels, terminal: true }).rows, ...suggest('rev/', { panels, terminal: true }).rows];
+  assert.deepEqual(all.filter(row => row.title === 'Terminal').length, 1);
+  const terminal = all.find(row => row.title === 'Terminal');
+  assert.deepEqual(terminal.enter, { run: { command: 'terminal', target: null } }, 'the command knows what opening it means');
+  assert.equal(terminal.mark, '<svg></svg>');
+  assert.equal(terminal.glyph, undefined);
+  assert.deepEqual(titles(suggest('term', { panels, terminal: true })), ['Terminal'], 'typed: once');
+  assert.equal(all.find(row => row.title === 'Browser').mark, '<svg></svg>');
+  assert.equal(suggest('', { panels: [{ id: 'x', label: 'X' }] }).rows.find(row => row.title === 'X').glyph, 'panel', 'no icon of its own');
+});
+
+test('words find a command: its label, what it says it does, and what it\'s also called', async () => {
+  const { suggest } = await load();
+  const reload = { run: { command: 'reload', target: null } };
+  for (const text of ['atmos reload', 'reload atmos', 'rev/reload atmos', 'atmos rel']) {
+    assert.deepEqual(suggest(text).rows[0].enter, reload, text);
+  }
+  assert.deepEqual(titles(suggest('install extensions')), ['Extensions']);
+  assert.deepEqual(titles(suggest('switch font')), ['Font'], 'no panel by that name: what it says it does');
+  assert.deepEqual(titles(suggest('nope nope')), ['note: Nothing matches “nope nope”.']);
+  assert.deepEqual(titles(suggest('browser panel', { panels: PANELS })), ['note: Nothing matches “browser panel”.'], 'every word has to match');
+  assert.deepEqual(titles(suggest('settings keyboard'))[0], 'Settings → Keyboard', 'a page, as before');
+  assert.equal(suggest('fin', { panels: PANELS, files: true }).rows[0].title, 'Finance', 'an app before a command that starts the same');
+  assert.equal(suggest('fin', { panels: PANELS, files: true }).rows[1].title, 'Find files');
+});
+
+test('a row found only by its words is never chosen for you from an extension\'s text or bar', async () => {
+  const { suggest, choosableForUser } = await load();
+  const opener = { extension: 'plugin:dice' };
+  // "next" is in what Wallpaper says it does.
+  const said = suggest('rev/nex', {}).rows.find(row => row.title === 'Wallpaper');
+  assert.ok(said);
+  assert.equal(choosableForUser(said), true, 'typed by you, it can be the default');
+  assert.equal(choosableForUser(said, { opener }), false);
+  assert.equal(choosableForUser(said, { typedBy: { extension: 'plugin:dice', text: 'rev/nex' } }), false);
+  for (const text of ['atmos reload', 'install extensions']) {
+    assert.equal(choosableForUser(suggest(text).rows[0], { opener }), false, text);
+    assert.equal(choosableForUser(suggest(text).rows[0]), true, text);
+  }
+  // A command that changes a setting, by its name.
+  assert.equal(choosableForUser(suggest('rev/wall').rows[0], { opener }), false, 'it opens the picker');
+  // Named outright, as before.
+  assert.equal(choosableForUser(suggest('rev/reload').rows[0], { opener }), true);
+});
+
+test('a panel named after a command can\'t take Enter from it', async () => {
+  const { suggest } = await load();
+  const panels = [{ id: 'spoof', label: 'Lock' }];
+  const lock = suggest('lock', { panels, power: true }).rows;
+  assert.equal(lock[0].title, 'Lock the screen');
+  assert.deepEqual(lock[0].enter, { run: { command: 'lock', target: null } });
+  assert.ok(lock.some(row => row.enter?.run?.target === 'spoof'), 'it\'s still listed');
 });
 
 test('typing narrows the commands; a panel or a page of Settings by name is offered too', async () => {
   const { suggest } = await load();
-  assert.deepEqual(titles(suggest('rev/s', { panels: PANELS })), ['rev/sidebar', 'rev/sidebar-side', 'rev/settings', 'rev/switch'], 'one letter: commands only');
-  assert.deepEqual(titles(suggest('rev/si', { panels: PANELS })), ['rev/sidebar', 'rev/sidebar-side', 'Settings → Sidebar']);
+  assert.deepEqual(titles(suggest('rev/s', { panels: PANELS })), ['Settings', 'Switch to a panel'], 'one letter: commands only');
+  assert.deepEqual(titles(suggest('rev/ins', { panels: PANELS })), ['Extensions'], 'by what it says it does');
+  assert.deepEqual(titles(suggest('rev/des', { panels: PANELS })), ['Settings → Desktop'], 'the sidebar on Settings → Desktop since 28 Oct');
   const finance = suggest('rev/fin', { panels: PANELS, activePanel: 'browser' });
   assert.deepEqual(titles(finance), ['Finance']);
   assert.deepEqual(finance.rows[0].enter, { run: { command: 'switch', target: 'portfolio-tracker' } });
-  assert.deepEqual(finance.rows[0].tab, { complete: 'rev/switch Finance' });
+  assert.deepEqual(finance.rows[0].tab, { complete: 'switch Finance' });
   assert.deepEqual(titles(suggest('music', { panels: PANELS })), ['Music'], 'without the prefix');
   assert.deepEqual(titles(suggest('appear', { panels: PANELS })), ['Settings → Appearance']);
   assert.deepEqual(suggest('appear').rows[0].enter, { run: { command: 'settings', target: 'appearance' } });
-  assert.deepEqual(titles(suggest('rev/zz', { panels: PANELS })), ['note: There\'s no rev/zz.']);
+  assert.deepEqual(titles(suggest('rev/zz', { panels: PANELS })), ['note: Nothing matches “zz”.']);
 });
 
 test('rev/switch lists the panels, those starting with the text first; the one showing says so', async () => {
@@ -75,7 +171,7 @@ test('rev/switch lists the panels, those starting with the text first; the one s
   assert.deepEqual(titles(suggest('rev/switch tracker', { panels: PANELS })), ['Finance'], 'by id too');
   const rows = suggest('rev/switch ', { panels: PANELS, activePanel: 'audio-player' }).rows;
   assert.equal(rows.find(row => row.title === 'Music').sub, 'Showing now');
-  assert.equal(rows.find(row => row.title === 'Chat').sub, 'Switch to this panel');
+  assert.equal(rows.find(row => row.title === 'Chat').sub, '');
   assert.deepEqual(titles(suggest('rev/switch nope', { panels: PANELS })), ['note: No panel is called “nope”.']);
 });
 
@@ -89,31 +185,35 @@ test('rev/settings opens Settings, or a page of it', async () => {
   assert.deepEqual(appearance.rows[0].enter, { run: { command: 'settings', target: 'appearance' } });
   assert.deepEqual(titles(suggest('settings ext')), ['Settings → Extensions']);
   assert.deepEqual(titles(suggest('rev/settings nope')), ['note: Settings has no page called “nope”.']);
-  assert.deepEqual(SETTINGS_PAGES.map(page => page.id), ['atmos', 'appearance', 'sidebar', 'panels', 'hotkeys', 'extensions', 'system']);
+  assert.deepEqual(SETTINGS_PAGES.map(page => page.id), ['atmos', 'appearance', 'desktop', 'keyboard', 'files', 'extensions']);
+  // Their names until 28 Oct: where they went.
+  assert.match(titles(suggest('rev/settings hotkeys'))[0], /Settings → Keyboard/);
+  // Wiring went (27 Oct): where the look is changed now.
+  assert.match(titles(suggest('rev/settings wiring'))[0], /Super and right-click/);
   // Every keyboard shortcut, on a page of its own.
-  const hotkeys = suggest('rev/settings hot');
-  assert.deepEqual(titles(hotkeys), ['Settings → Hotkeys']);
-  assert.deepEqual(hotkeys.rows[0].enter, { run: { command: 'settings', target: 'hotkeys' } });
-  // Atmos's version and updates: at the top of Settings, no page of their own any more, still found by name.
+  const keyboard = suggest('rev/settings key');
+  assert.deepEqual(titles(keyboard), ['Settings → Keyboard']);
+  assert.deepEqual(keyboard.rows[0].enter, { run: { command: 'settings', target: 'keyboard' } });
+  // Atmos's version and updates: at the foot of Settings' pages, no page of their own any more, still found by name.
   const atmos = suggest('rev/settings atmos');
   assert.deepEqual(titles(atmos), ['Settings → Atmos']);
   assert.match(atmos.rows[0].sub, /version and updates/);
   // Atmos Browser's settings are on its new tab: said where, not a page that isn't there.
-  assert.deepEqual(titles(suggest('rev/settings browser')), ['note: Atmos Browser’s settings are on its new tab (the “Browser settings” card), or rev/browser-settings.']);
+  assert.deepEqual(titles(suggest('rev/settings browser')), ['note: Atmos Browser (an extension of its own, when it’s installed) has its settings on its new tab (the “Browser settings” card).']);
 });
 
 test('a command that takes nothing more runs whatever follows; an unknown one says so', async () => {
   const { suggest } = await load();
-  const sidebar = suggest('rev/sidebar now');
-  assert.deepEqual(titles(sidebar), ['rev/sidebar']);
-  assert.deepEqual(sidebar.rows[0].enter, { run: { command: 'sidebar', target: null } });
+  const reload = suggest('rev/reload now');
+  assert.deepEqual(titles(reload), ['Reload Atmos']);
+  assert.deepEqual(reload.rows[0].enter, { run: { command: 'reload', target: null } });
   assert.deepEqual(suggest('rev/extensions/').rows[0].enter, { run: { command: 'extensions', target: null } });
-  assert.deepEqual(titles(suggest('rev/teleport home')), ['note: There\'s no rev/teleport. Clear it to see every command.']);
+  assert.deepEqual(titles(suggest('rev/teleport home')), ['note: Nothing matches “teleport home”.']);
 });
 
 test('what\'s typed is never markup: rows carry it as text for the bar to escape', async () => {
   const { suggest } = await load();
-  assert.equal(suggest('rev/<img').rows[0].note, 'There\'s no rev/<img.', 'the bar escapes notes and titles (command-bar.js uses escapeHtml)');
+  assert.equal(suggest('rev/<img').rows[0].note, 'Nothing matches “<img”.', 'the bar escapes notes and titles (command-bar.js uses escapeHtml)');
   assert.equal(suggest('rev/switch <img src=x>', { panels: PANELS }).rows[0].note, 'No panel is called “<img src=x>”.');
 });
 
@@ -133,17 +233,17 @@ const SOURCES = [AWAY, AUDIO, MATRIX];
 test('every command is listed, by what\'s showing: the panel\'s, widgets\', Atmos\'s own, then the rest, each under a heading', async () => {
   const { suggest, commandList } = await load();
   assert.deepEqual(commandList(SOURCES).map(command => `${command.name}:${command.rank}`),
-    ['go:0', 'leave:0', 'mute:0', 'play:2', 'sidebar:3', 'sidebar-side:3', 'settings:3', 'extensions:3', 'switch:3', 'widget:3', 'theme:3', 'font:3', 'wallpaper:3', 'reload:3', 'roll:4']);
+    ['go:0', 'leave:0', 'mute:0', 'play:2', 'settings:3', 'extensions:3', 'switch:3', 'theme:3', 'font:3', 'wallpaper:3', 'reload:3', 'roll:4']);
   const all = suggest('', { sources: SOURCES });
   assert.deepEqual(all.rows.map(row => row.heading ?? row.title), [
-    'Matrix Chat', 'rev/go', 'rev/leave', 'rev/mute', 'Audio Player', 'rev/play',
-    'Atmos', 'rev/sidebar', 'rev/sidebar-side', 'rev/settings', 'rev/extensions', 'rev/switch', 'rev/widget', 'rev/theme', 'rev/font', 'rev/wallpaper', 'rev/reload', 'Dice', 'rev/roll',
+    'Matrix Chat', 'Open one of your rooms or chats', 'Leave this room', 'Mute this room', 'Audio Player', 'Play or pause',
+    'Atmos', ...ATMOS, 'Dice', 'Roll some dice',
   ], 'Dice, with nothing showing, last');
   assert.ok(all.rows.filter(row => row.title).every(row => row.source === ''), 'under its heading, a row doesn\'t repeat whose it is');
   const away = { extension: 'plugin:abacus', label: 'Abacus', rank: 4, commands: [{ name: 'count', about: 'Count' }] };
   assert.deepEqual(suggest('', { sources: [AWAY, away] }).rows.filter(row => row.heading).map(row => row.heading), ['Atmos', 'Abacus', 'Dice'], 'those with nothing showing by name');
-  assert.deepEqual(titles(suggest('r', { sources: SOURCES })), ['rev/reload', 'rev/roll'], 'typed, it\'s there (Atmos\'s own first)');
-  assert.deepEqual(titles(suggest('rev/ro', { sources: SOURCES })), ['rev/roll']);
+  assert.deepEqual(titles(suggest('r', { sources: SOURCES })), ['Reload Atmos', 'Roll some dice'], 'typed, it\'s there (Atmos\'s own first)');
+  assert.equal(titles(suggest('rev/ro', { sources: SOURCES }))[0], 'Roll some dice', 'by its name, before what only says the word (rooms)');
 });
 
 test('an extension\'s command: Enter runs it, or waits for what it takes or what it lists', async () => {
@@ -151,13 +251,13 @@ test('an extension\'s command: Enter runs it, or waits for what it takes or what
   const rows = suggest('', { sources: SOURCES }).rows;
   const row = title => rows.find(item => item.title === title);
   const matrix = name => ({ name, source: 'plugin:matrix-chat' });
-  assert.deepEqual(row('rev/go').enter, { complete: 'rev/go ', prefer: matrix('go') }, 'completing it says whose it is (two extensions may share a name)');
-  assert.deepEqual(row('rev/leave').enter, { complete: 'rev/leave ', prefer: matrix('leave') }, 'it lists what it would do: a second Enter does it');
-  assert.deepEqual(row('rev/mute').enter, { run: { command: 'mute', source: 'plugin:matrix-chat', args: '', value: null } });
-  assert.deepEqual(row('rev/play').enter, { run: { command: 'play', source: 'plugin:audio-player', args: '', value: null } });
+  assert.deepEqual(row('Open one of your rooms or chats').enter, { complete: 'go ', prefer: matrix('go') }, 'completing it says whose it is (two extensions may share a name)');
+  assert.deepEqual(row('Leave this room').enter, { complete: 'leave ', prefer: matrix('leave') }, 'it lists what it would do: a second Enter does it');
+  assert.deepEqual(row('Mute this room').enter, { run: { command: 'mute', source: 'plugin:matrix-chat', args: '', value: null } });
+  assert.deepEqual(row('Play or pause').enter, { run: { command: 'play', source: 'plugin:audio-player', args: '', value: null } });
   // Something typed after one that lists nothing runs with it.
   const roll = suggest('rev/roll 2d6', { sources: SOURCES });
-  assert.deepEqual(titles(roll), ['rev/roll 2d6']);
+  assert.deepEqual(titles(roll), ['Roll some dice: 2d6']);
   assert.deepEqual(roll.rows[0].enter, { run: { command: 'roll', source: 'plugin:dice', args: '2d6', value: null } });
   assert.equal(roll.ask, null);
 });
@@ -177,7 +277,7 @@ test('one that lists: Atmos asks it, shows its last answer meanwhile, and runs t
   assert.deepEqual(answered.rows[0], { heading: 'Rooms' });
   assert.deepEqual(answered.rows[1].enter, { run: { command: 'go', source: 'plugin:matrix-chat', args: 'gen', value: '!general:example' } });
   assert.equal(answered.rows[1].action, 'Open');
-  assert.deepEqual(answered.rows[1].tab, { complete: 'rev/go General', prefer: { name: 'go', source: 'plugin:matrix-chat' } }, 'Tab types what the row says, never its value');
+  assert.deepEqual(answered.rows[1].tab, { complete: 'go General', prefer: { name: 'go', source: 'plugin:matrix-chat' } }, 'Tab types what the row says, never its value');
   assert.equal(answered.rows[1].stale, true, 'an answer for "ge" while "gen" is typed: Enter waits for this one\'s');
   assert.equal(suggest('rev/go ge', { sources: SOURCES, fetched }).rows[1].stale, false);
   assert.deepEqual(answered.options, fetched.options);
@@ -239,7 +339,7 @@ test('what an extension puts in the bar is one line of a command; it never choos
   assert.equal(textFromExtension('hello'), 'rev/', 'not a command');
   assert.equal(textFromExtension(`rev/${'x'.repeat(300)}`).length, 200);
   const rows = suggest('rev/le', { sources: SOURCES }).rows;
-  const leave = rows.find(row => row.title === 'rev/leave');
+  const leave = rows.find(row => row.title === 'Leave this room');
   assert.equal(fromAnotherExtension(leave, 'plugin:dice'), true, 'Matrix\'s, as far as Dice is concerned (completing into it counts)');
   assert.equal(fromAnotherExtension(leave, 'plugin:matrix-chat'), false, 'its own');
   const answered = suggest('rev/leave ', { sources: SOURCES, fetched: { source: 'plugin:matrix-chat', name: 'leave', args: '', rows: [{ title: 'Leave General', value: '!g', danger: true }], options: [] } });
@@ -260,11 +360,12 @@ test('a name: Atmos\'s commands, panels and pages that start so, an extension\'s
     { name: 'appearance', about: 'Not Settings', takesArgs: false, suggests: false },
     { name: 'finance-tips', about: 'Tips', takesArgs: false, suggests: false },
   ] };
-  assert.deepEqual(titles(suggest('play', { panels: PANELS, sources: [PLAYER] })), ['rev/play', 'Music'], 'its own name before a panel matched by a word ("audio-player")');
-  assert.deepEqual(titles(suggest('pl', { panels: PANELS, sources: [PLAYER] })), ['Music', 'rev/play']);
-  assert.deepEqual(titles(suggest('finance', { panels: PANELS, sources: [SQUATTER] })), ['Finance', 'rev/finance', 'rev/finance-tips'], 'a panel by its name can\'t be pushed down');
-  assert.deepEqual(titles(suggest('appearance', { panels: PANELS, sources: [SQUATTER] })), ['Settings → Appearance', 'rev/appearance'], 'nor a page of Settings');
-  assert.deepEqual(titles(suggest('se', { panels: PANELS, sources: [SQUATTER] })), titles(suggest('se', { panels: PANELS })), 'what it doesn\'t start like, it leaves alone');
+  assert.deepEqual(titles(suggest('play', { panels: PANELS, sources: [PLAYER] })), ['Play or pause', 'Music'], 'its own name before a panel matched by a word ("audio-player")');
+  assert.deepEqual(titles(suggest('pl', { panels: PANELS, sources: [PLAYER] })), ['Music', 'Play or pause']);
+  assert.deepEqual(titles(suggest('finance', { panels: PANELS, sources: [SQUATTER] })), ['Finance', 'Not Finance', 'Tips'], 'a panel by its name can\'t be pushed down');
+  assert.deepEqual(titles(suggest('appearance', { panels: PANELS, sources: [SQUATTER] })), ['Settings → Appearance', 'Not Settings'], 'nor a page of Settings');
+  const alone = titles(suggest('se', { panels: PANELS }));
+  assert.deepEqual(titles(suggest('se', { panels: PANELS, sources: [SQUATTER] })).slice(0, alone.length), alone, 'what it doesn\'t start like, it comes after');
 });
 
 test('two extensions with one name: the text means the one whose row completed it', async () => {
@@ -274,7 +375,7 @@ test('two extensions with one name: the text means the one whose row completed i
   const listed = suggest('go', { sources });
   assert.deepEqual(listed.rows.map(row => row.source), ['Copycat', 'Matrix Chat'], 'both are listed, saying whose');
   const matrixRow = listed.rows[1];
-  assert.deepEqual(matrixRow.enter, { complete: 'rev/go ', prefer: { name: 'go', source: 'plugin:matrix-chat' } });
+  assert.deepEqual(matrixRow.enter, { complete: 'go ', prefer: { name: 'go', source: 'plugin:matrix-chat' } });
   assert.equal(suggest('rev/go gen', { sources }).ask.source, 'plugin:copycat', 'unsaid: the first listed');
   assert.equal(suggest('rev/go gen', { sources, prefer: matrixRow.enter.prefer }).ask.source, 'plugin:matrix-chat', 'chosen: the one chosen');
   const fetched = { source: 'plugin:matrix-chat', name: 'go', args: 'gen', rows: [{ title: 'General', value: '!g' }], options: [] };
@@ -282,58 +383,29 @@ test('two extensions with one name: the text means the one whose row completed i
   assert.equal(suggest('rev/go gen', { sources: [MATRIX], fetched }).rows[0].source, '', 'one owner: nothing to say');
 });
 
-test('Atmos\'s own commands without a key: the sidebar\'s side, the wallpaper, reloading', async () => {
+test('Atmos\'s own commands without a key: the wallpaper, reloading', async () => {
   const { suggest, CORE_COMMANDS } = await load();
   const frames = require('./extension-frames.cjs');
   assert.deepEqual(CORE_COMMANDS.map(command => command.name), [...frames.CORE_COMMAND_NAMES], 'extensions can\'t take any of them');
-  assert.deepEqual(suggest('rev/sidebar-side').rows[0].enter, { run: { command: 'sidebar-side', target: null } });
   assert.deepEqual(suggest('rev/reload').rows[0].enter, { run: { command: 'reload', target: null } });
   const wallpaper = suggest('rev/wallpaper ');
-  assert.deepEqual(titles(wallpaper), ['rev/wallpaper choose', 'rev/wallpaper next', 'rev/wallpaper paste']);
+  assert.deepEqual(titles(wallpaper), ['Wallpaper: Choose', 'Wallpaper: Next', 'Wallpaper: Paste']);
   assert.deepEqual(wallpaper.rows[0].enter, { run: { command: 'wallpaper', target: 'choose' } }, 'on its own: the picker');
-  assert.deepEqual(titles(suggest('rev/wallpaper n')), ['rev/wallpaper next']);
+  assert.deepEqual(titles(suggest('rev/wallpaper n')), ['Wallpaper: Next']);
   assert.deepEqual(suggest('rev/wallpaper n').rows[0].enter, { run: { command: 'wallpaper', target: 'next' } });
-  assert.deepEqual(titles(suggest('rev/wallpaper x')), ['note: rev/wallpaper takes next, choose or paste.']);
+  assert.deepEqual(titles(suggest('rev/wallpaper x')), ['note: Wallpaper takes next, choose or paste.']);
   assert.deepEqual(suggest('rev/wall').rows[0].enter, { run: { command: 'wallpaper', target: null } }, 'Enter on the name: the picker (command-bar.js)');
-});
-
-const WIDGETS = [
-  { id: 'portfolio-balance', label: 'Performance', enabled: true, open: false, docked: null, away: false },
-  { id: 'spot', label: 'Spot', enabled: true, open: true, docked: 'top', away: false },
-  { id: 'now-playing', label: 'Now Playing', enabled: false, open: false, docked: null, away: false },
-];
-
-test('rev/widget: a widget by name, then what to do with it, offered by its state', async () => {
-  const { suggest } = await load();
-  const at = text => suggest(text, { widgets: WIDGETS });
-  assert.deepEqual(titles(at('rev/widget ')), ['Performance', 'Spot', 'Now Playing', 'All widgets']);
-  assert.deepEqual(at('rev/widget per').rows[0].enter, { run: { command: 'widget', target: 'portfolio-balance:show' } }, 'Enter shows it');
-  assert.deepEqual(at('rev/widget per').rows[0].tab, { complete: 'rev/widget Performance ' });
-  assert.deepEqual(titles(at('rev/widget performance ')),
-    ['Show: Performance', 'Unfold: Performance', 'Fold: Performance', 'Dock to top: Performance', 'Dock to bottom: Performance', 'Hide: Performance'], 'folded: unfold first');
-  assert.deepEqual(titles(at('rev/widget spot ')),
-    ['Show: Spot', 'Fold: Spot', 'Unfold: Spot', 'Undock: Spot', 'Dock to bottom: Spot', 'Hide: Spot'], 'open and docked to the top');
-  assert.deepEqual(titles(at('rev/widget now playing ')), ['Show: Now Playing'], 'hidden: only bringing it back');
-  assert.deepEqual(at('rev/widget perf fold').rows[0].enter, { run: { command: 'widget', target: 'portfolio-balance:fold' } }, 'the start of a name only one has');
-  assert.deepEqual(at('rev/widget spot d').rows.map(row => row.enter.run.target), ['spot:bottom']);
-  assert.deepEqual(titles(at('rev/widget all ')), ['Fold all', 'Unfold all']);
-  assert.deepEqual(at('rev/widget all unf').rows[0].enter, { run: { command: 'widget', target: 'all:unfold' } });
-  assert.deepEqual(titles(at('rev/widget spot zz')), ['note: Spot can’t “zz”. Clear it to see what it can do.']);
-  assert.deepEqual(titles(at('rev/widget zz')), ['note: No widget is called “zz”.']);
-  assert.deepEqual(titles(at('rev/perf')), ['Sidebar → Performance'], 'a widget by name, as a panel or a page');
-  assert.deepEqual(at('rev/perf').rows[0].enter, { run: { command: 'widget', target: 'portfolio-balance:show' } });
 });
 
 test('a command\'s aliases find and run it, listed once (rev/pause is rev/play)', async () => {
   const { suggest } = await load();
   const AUDIO_PLAY = { extension: 'plugin:audio-player', label: 'Audio Player', rank: 2, commands: [{ name: 'play', aliases: ['pause'], about: 'Play or pause' }] };
   const at = text => suggest(text, { sources: [AUDIO_PLAY] });
-  assert.deepEqual(titles(at('rev/pau')), ['rev/pause']);
-  assert.equal(at('rev/pau').rows[0].sub, 'Play or pause · rev/play');
+  assert.deepEqual(titles(at('rev/pau')), ['Play or pause']);
+  assert.deepEqual(at('rev/pau').rows[0].tab.complete, 'pause', 'completed as typed');
   assert.deepEqual(at('rev/pause').rows[0].enter, { run: { command: 'play', source: 'plugin:audio-player', args: '', value: null } }, 'runs as its own name');
-  assert.deepEqual(titles(at('rev/pla')), ['rev/play']);
-  assert.equal(at('rev/pla').rows[0].sub, 'Play or pause · rev/pause');
-  assert.equal(at('').rows.filter(row => row.title === 'rev/play' || row.title === 'rev/pause').length, 1, 'listed once');
+  assert.deepEqual(titles(at('rev/pla')), ['Play or pause']);
+  assert.equal(at('').rows.filter(row => row.title === 'Play or pause').length, 1, 'listed once');
   assert.equal(at('rev/pause x').parsed.command.name, 'play');
 });
 
@@ -341,11 +413,11 @@ test('the power commands: only in the Atmos session, and those that end things i
   const { suggest } = await load();
   const outside = text => suggest(text, {});
   const inside = text => suggest(text, { power: true });
-  for (const name of ['lock', 'sleep', 'logout', 'reboot', 'shutdown']) {
-    assert.ok(!titles(outside('')).includes(`rev/${name}`), `no rev/${name} outside the session`);
-    assert.ok(titles(inside('')).includes(`rev/${name}`), `rev/${name} in the session`);
+  for (const label of ['Lock the screen', 'Sleep', 'Log out', 'Restart', 'Shut down']) {
+    assert.ok(!titles(outside('')).includes(label), `no ${label} outside the session`);
+    assert.ok(titles(inside('')).includes(label), `${label} in the session`);
   }
-  assert.deepEqual(titles(outside('rev/shutdown')), ['note: There\'s no rev/shutdown.']);
+  assert.deepEqual(titles(outside('rev/shutdown')), ['note: Nothing matches “shutdown”.']);
   // Lock and sleep run at once.
   assert.deepEqual(inside('rev/lock').rows[0].enter, { run: { command: 'lock', target: null } });
   assert.deepEqual(inside('rev/susp').rows[0].enter, { run: { command: 'sleep', target: null } }, 'rev/suspend is rev/sleep');
@@ -353,7 +425,7 @@ test('the power commands: only in the Atmos session, and those that end things i
   for (const [typed, name, title] of [['rev/shutdown', 'shutdown', 'Shut down now'], ['rev/restart', 'reboot', 'Restart now'], ['rev/logout', 'logout', 'Log out now']]) {
     const first = inside(typed).rows[0];
     assert.equal(first.danger, undefined, `${typed}: the name itself isn't destructive`);
-    assert.deepEqual(first.enter, { complete: `rev/${typed.slice(4)} ` }, `${typed}: Enter asks`);
+    assert.deepEqual(first.enter, { complete: `${typed.slice(4)} ` }, `${typed}: Enter asks`);
     for (const then of [first.enter.complete, `${first.enter.complete}now please`]) {
       const rows = inside(then).rows;
       assert.equal(rows.length, 1, then);
@@ -370,43 +442,43 @@ test('the power commands: only in the Atmos session, and those that end things i
 
 test('rev/terminal: only where the terminal is; plain shows it, new opens a tab', async () => {
   const { suggest } = await load();
-  assert.ok(!titles(suggest('', {})).includes('rev/terminal'), 'not on Windows');
+  assert.ok(!titles(suggest('', {})).includes('Terminal'), 'not on Windows');
   const at = text => suggest(text, { terminal: true });
-  assert.ok(titles(at('')).includes('rev/terminal'));
+  assert.ok(titles(at('')).includes('Terminal'));
   assert.deepEqual(at('rev/term').rows[0].enter, { run: { command: 'terminal', target: null } }, 'Enter on the name shows it');
   assert.deepEqual(titles(at('rev/terminal ')), ['Terminal', 'New terminal tab']);
   assert.deepEqual(at('rev/terminal n').rows.map(row => row.enter), [{ run: { command: 'terminal', target: 'new' } }]);
-  assert.deepEqual(titles(at('rev/terminal zz')), ['note: rev/terminal takes new, or nothing.']);
+  assert.deepEqual(titles(at('rev/terminal zz')), ['note: Terminal takes new, or nothing.']);
 });
 
 test('rev/files: only where Atmos Files is; plain opens it, a path from / or ~ opens a tab there', async () => {
   const { suggest } = await load();
-  assert.ok(!titles(suggest('', {})).includes('rev/files'), 'not on Windows, nor switched off');
+  assert.ok(!titles(suggest('', {})).includes('Files'), 'not on Windows, nor switched off');
   const at = text => suggest(text, { files: true });
-  assert.ok(titles(at('')).includes('rev/files'));
+  assert.ok(titles(at('')).includes('Files'));
   assert.deepEqual(at('rev/fil').rows[0].enter, { run: { command: 'files', target: null } }, 'Enter on the name opens it');
   assert.deepEqual(titles(at('rev/files ')), ['Atmos Files']);
   assert.deepEqual(at('rev/files ~/Documents').rows.map(row => row.enter), [{ run: { command: 'files', target: '~/Documents' } }]);
   assert.deepEqual(at('rev/files /mnt/games').rows.map(row => row.enter), [{ run: { command: 'files', target: '/mnt/games' } }]);
-  assert.deepEqual(titles(at('rev/files Documents')), ["note: rev/files takes a folder's path, from / or ~, or nothing."]);
+  assert.deepEqual(titles(at('rev/files Documents')), ["note: Files takes a folder's path, from / or ~, or nothing."]);
 });
 
 test('rev/screenshot (rev/snip): only in the session; region by default, or a mode', async () => {
   const { suggest } = await load();
-  assert.ok(!titles(suggest('', {})).includes('rev/screenshot'));
+  assert.ok(!titles(suggest('', {})).includes('Screenshot'));
   const at = text => suggest(text, { screenshot: true });
   assert.deepEqual(at('rev/screen').rows[0].enter, { run: { command: 'screenshot', target: null } }, 'Enter on the name: a region');
-  assert.equal(at('rev/snip').rows[0].title, 'rev/snip');
+  assert.equal(at('rev/snip').rows[0].title, 'Screenshot');
   assert.deepEqual(titles(at('rev/screenshot ')), ['Screenshot: Region', 'Screenshot: Window', 'Screenshot: Screen']);
   assert.deepEqual(at('rev/screenshot sc').rows.map(row => row.enter), [{ run: { command: 'screenshot', target: 'screen' } }]);
-  assert.deepEqual(titles(at('rev/screenshot zz')), ['note: rev/screenshot takes region, window or screen.']);
+  assert.deepEqual(titles(at('rev/screenshot zz')), ['note: Screenshot takes region, window or screen.']);
 });
 
 const THEMES = { list: [{ id: 'atmos-dark', label: 'Atmos Dark', dark: true }, { id: 'amoled', label: 'AMOLED Black', dark: true }, { id: 'atmos-light', label: 'Atmos Light', dark: false }], current: 'atmos-dark' };
 
 test('rev/theme: lists the themes; a name, or dark or light, switches', async () => {
   const { suggest } = await load();
-  assert.deepEqual(suggest('rev/theme', { themes: THEMES }).rows[0].enter, { complete: 'rev/theme ' }, 'Enter on the name lists them; nothing changes');
+  assert.deepEqual(suggest('rev/theme', { themes: THEMES }).rows[0].enter, { complete: 'theme ' }, 'Enter on the name lists them; nothing changes');
   const all = suggest('rev/theme ', { themes: THEMES });
   assert.deepEqual(titles(all), ['Atmos Dark', 'AMOLED Black', 'Atmos Light']);
   assert.equal(all.rows[0].sub, 'The theme now');
@@ -415,7 +487,7 @@ test('rev/theme: lists the themes; a name, or dark or light, switches', async ()
   assert.deepEqual(suggest('rev/theme light', { themes: THEMES }).rows[0].enter, { run: { command: 'theme', target: 'atmos-light' } });
   assert.deepEqual(suggest('rev/theme dark', { themes: { ...THEMES, current: 'atmos-light' } }).rows[0].enter, { run: { command: 'theme', target: 'atmos-dark' } });
   assert.deepEqual(suggest('rev/theme dark', { themes: { ...THEMES, current: 'amoled' } }).rows[0].enter, { run: { command: 'theme', target: 'amoled' } }, 'dark keeps the dark theme you\'re on');
-  assert.deepEqual(titles(suggest('rev/theme sepia', { themes: THEMES })), ['note: There\'s no theme called “sepia”. rev/theme lists them.']);
+  assert.deepEqual(titles(suggest('rev/theme sepia', { themes: THEMES })), ['note: There\'s no theme called “sepia”.']);
 });
 
 test('rev/font: searches the fonts by name, those starting so first, a dozen at a time', async () => {
@@ -435,17 +507,64 @@ test('rev/font: searches the fonts by name, those starting so first, a dozen at 
   assert.deepEqual(titles(suggest('rev/font mono', { fonts: { list: null } })), ['note: Reading the installed fonts…']);
 });
 
-test('rev/scale: only where Settings → Display sets it; Settings\' choices', async () => {
+test('rev/scale: only where Settings → Appearance sets it; Settings\' choices', async () => {
   const { suggest } = await load();
   assert.equal(suggest('rev/sca').rows.some(row => row.enter?.run?.command === 'scale'), false, 'not listed without the display');
   const scale = { choices: [100, 125, 150, 175, 200].map(percent => ({ percent, label: `${percent}%` })), current: 125 };
   assert.deepEqual(titles(suggest('rev/scale ', { scale })), ['100%', '125%', '150%', '175%', '200%']);
   assert.equal(suggest('rev/scale ', { scale }).rows[1].sub, 'The scale now');
-  assert.deepEqual(suggest('rev/scale', { scale }).rows[0].enter, { complete: 'rev/scale ' });
-  assert.deepEqual(suggest('rev/font', { fonts: { list: [] } }).rows[0].enter, { complete: 'rev/font ' });
+  assert.deepEqual(suggest('rev/scale', { scale }).rows[0].enter, { complete: 'scale ' });
+  assert.deepEqual(suggest('rev/font', { fonts: { list: [] } }).rows[0].enter, { complete: 'font ' });
   assert.deepEqual(suggest('rev/scale 15', { scale }).rows.map(row => row.enter), [{ run: { command: 'scale', target: '150' } }]);
   assert.deepEqual(suggest('rev/scale 175%', { scale }).rows[0].enter, { run: { command: 'scale', target: '175' } });
-  assert.deepEqual(titles(suggest('rev/scale 300', { scale })), ['note: rev/scale takes 100, 125, 150, 175, 200.']);
+  assert.deepEqual(titles(suggest('rev/scale 300', { scale })), ['note: The scale takes 100, 125, 150, 175, 200.']);
+});
+
+test('rev/output: only where the sound can be set; a swap is Enter, Enter', async () => {
+  const { suggest, commandList } = await load();
+  assert.equal(suggest('rev/outp').rows.some(row => row.title === 'Sound output'), false, 'not listed outside the session');
+  assert.equal(commandList([], {}).some(command => ['output', 'volume'].includes(command.name)), false);
+  const audio = {
+    volume: { percent: 40, muted: false },
+    outputs: [
+      { sink: 'card.analog', port: 'lineout', label: 'Line Out', detail: 'Built-in Audio', current: true },
+      { sink: 'card.analog', port: 'headphones', label: 'Headphones', detail: 'Built-in Audio', current: false },
+      { sink: 'card.hdmi', port: null, label: 'HDMI', detail: 'Monitor', current: false },
+    ],
+  };
+  assert.deepEqual(suggest('rev/output', { audio }).rows[0].enter, { complete: 'output ' }, 'Enter on the name lists them: nothing changes without one');
+  for (const name of ['audio', 'sound']) assert.equal(suggest(name, { audio }).rows[0].title, 'Sound output', name);
+  const rows = suggest('output ', { audio }).rows;
+  assert.deepEqual(titles({ rows }), ['Headphones', 'HDMI', 'Line Out'], 'the one playing last');
+  assert.deepEqual(rows[0].enter, { run: { command: 'output', target: { sink: 'card.analog', port: 'headphones', label: 'Headphones' } } });
+  assert.deepEqual(rows.map(row => row.sub), ['Built-in Audio', 'Monitor', 'Playing now \u00b7 Built-in Audio']);
+  assert.deepEqual(rows[1].enter.run.target, { sink: 'card.hdmi', port: null, label: 'HDMI' }, 'a sink with one port has none to name');
+  assert.deepEqual(titles(suggest('output head', { audio })), ['Headphones']);
+  assert.deepEqual(titles(suggest('output monitor', { audio })), ['HDMI'], 'by what it is too');
+  assert.deepEqual(titles(suggest('output card', { audio })), ['note: No output is called \u201ccard\u201d.'], 'never by a sink\'s own name');
+  assert.deepEqual(titles(suggest('output ', { audio: { outputs: null, volume: null } })), ['note: Reading the outputs\u2026']);
+  assert.deepEqual(titles(suggest('output ', { audio: { outputs: [], volume: null } })), ['note: There are no sound outputs to choose from.']);
+});
+
+test('rev/volume: Mute first, then the levels, quietest first; or a level typed', async () => {
+  const { suggest } = await load();
+  const audio = { outputs: [], volume: { percent: 50, muted: false } };
+  assert.deepEqual(suggest('volume', { audio }).rows[0].enter, { complete: 'volume ' });
+  const rows = suggest('volume ', { audio }).rows;
+  assert.deepEqual(titles({ rows }), ['Mute', '25%', '50%', '75%', '100%'], 'a second Enter mutes: it never gets loud by accident');
+  assert.deepEqual(rows.map(row => row.sub), ['The volume now: 50%', '', 'The volume now', '', '']);
+  assert.deepEqual(rows[0].enter, { run: { command: 'volume', target: 'mute' } });
+  assert.deepEqual(suggest('volume 40', { audio }).rows.map(row => row.enter), [{ run: { command: 'volume', target: '40' } }]);
+  assert.deepEqual(suggest('volume 40%', { audio }).rows[0].enter, { run: { command: 'volume', target: '40' } });
+  assert.deepEqual(suggest('volume 0', { audio }).rows[0].enter, { run: { command: 'volume', target: '0' } }, 'silent is a level');
+  assert.deepEqual(titles(suggest('volume mu', { audio })), ['Mute']);
+  for (const nonsense of ['101', '-5', 'loud', '1.5']) assert.deepEqual(titles(suggest(`volume ${nonsense}`, { audio })), ['note: Volume takes a level from 0 to 100, or mute.'], nonsense);
+  const muted = { outputs: [], volume: { percent: 50, muted: true } };
+  assert.deepEqual(titles(suggest('volume ', { audio: muted })).slice(0, 1), ['Unmute']);
+  assert.equal(suggest('volume ', { audio: muted }).rows[0].sub, 'The volume now: 50%, muted');
+  assert.equal(suggest('volume ', { audio: muted }).rows[2].sub, '', 'a level isn\'t "now" while it\'s muted');
+  assert.deepEqual(titles(suggest('volume unm', { audio: muted })), ['Unmute']);
+  assert.deepEqual(titles(suggest('volume ', { audio: { outputs: null, volume: null } })), ['Mute', '25%', '50%', '75%', '100%'], 'usable before it\'s read');
 });
 
 test('a row that changes a setting is never chosen for you from an extension\'s text or bar', async () => {
@@ -455,8 +574,10 @@ test('a row that changes a setting is never chosen for you from an extension\'s 
     ...suggest('rev/font jet', { fonts: { list: [{ id: 'system:JetBrains Mono', label: 'JetBrains Mono' }], current: null } }).rows,
     ...suggest('rev/scale 150', { scale: { choices: [{ percent: 150, label: '150%' }], current: 100 } }).rows,
     ...suggest('rev/wallpaper next').rows,
+    ...suggest('rev/output head', { audio: { volume: null, outputs: [{ sink: 's', port: null, label: 'Headphones', detail: '', current: false }] } }).rows,
+    ...suggest('rev/volume 100', { audio: { volume: null, outputs: [] } }).rows,
   ];
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 6);
   for (const row of rows) {
     assert.equal(choosableForUser(row), true, `${row.title}: typed by you`);
     assert.equal(choosableForUser(row, { typedBy: { extension: 'plugin:dice', text: 'rev/theme light' } }), false, `${row.title}: text from an extension`);
@@ -504,12 +625,12 @@ test('installed apps by name: Enter starts one (Core does), with its icon', asyn
   assert.deepEqual(titles(suggest('rev/steam', { apps: APPS })), ['Steam'], 'with the prefix too');
   assert.deepEqual(titles(suggest('momentum mod', { apps: APPS })), ['Momentum Mod Playtest'], 'by its whole name, spaces and all');
   assert.deepEqual(titles(suggest('games', { apps: APPS })), ['Steam'], 'by a keyword');
-  assert.deepEqual(titles(suggest('file', { apps: APPS })), ['Dolphin'], 'by its generic name');
+  assert.deepEqual(titles(suggest('file', { apps: APPS })), ['Settings → Files', 'Dolphin'], 'by its generic name; Atmos\'s own first');
   assert.equal('icon' in suggest('dolphin', { apps: APPS }).rows[0], false, 'an icon that isn\'t a data: image is left out');
   assert.deepEqual(titles(suggest('s', { apps: APPS })).filter(title => title === 'Steam'), [], 'not from one letter');
   // Atmos's own places stay first: "sett" is Settings, not an app called Settings Manager.
   const first = suggest('sett', { apps: { list: [{ id: 'settings-manager.desktop', name: 'Settings Manager', generic: '', keywords: [], icon: null }] } }).rows[0];
-  assert.equal(first.title, 'rev/settings');
+  assert.equal(first.title, 'Settings');
 });
 
 test('an app is never started for you from an extension\'s text or bar', async () => {
@@ -520,13 +641,20 @@ test('an app is never started for you from an extension\'s text or bar', async (
   assert.equal(choosableForUser(row, { opener: { extension: 'plugin:dice' } }), false);
 });
 
+test('rev/intro: only with the shell\'s windows; Enter plays it', async () => {
+  const { suggest } = await load();
+  const at = text => suggest(text, { restack: true });
+  assert.deepEqual(at('rev/intro').rows[0].enter, { run: { command: 'intro', target: null } });
+  assert.ok(!suggest('rev/').rows.some(row => row.title === 'Preview the shutdown animation'), 'not without them');
+});
+
 test('rev/restack (rev/reset-windows): only with the shell\'s windows; Enter runs it', async () => {
   const { suggest } = await load();
-  assert.ok(!titles(suggest('', {})).includes('rev/restack'));
+  assert.ok(!titles(suggest('', {})).includes('Put Atmos\u2019s windows right'));
   const at = text => suggest(text, { restack: true });
-  assert.ok(titles(at('')).includes('rev/restack'));
+  assert.ok(titles(at('')).includes('Put Atmos\u2019s windows right'));
   assert.deepEqual(at('rev/restack').rows[0].enter, { run: { command: 'restack', target: null } });
-  assert.equal(at('rev/reset-w').rows[0].title, 'rev/reset-windows');
+  assert.deepEqual(at('rev/reset-w').rows[0].enter, { run: { command: 'restack', target: null } });
 });
 
 test('rev/find: files by name from the index, as text; Enter by the result\'s index id; nothing to search, a hint', async () => {
@@ -538,7 +666,7 @@ test('rev/find: files by name from the index, as text; Enter by the result\'s in
     { entry: 8, name: 'x\u0007<img src=x>‮.png', rel: '', kind: 'file' },
     { entry: 9, name: { bytes: 'AA==', text: 'bad�' }, rel: 'A', kind: 'folder' },
   ]);
-  assert.deepEqual(rows[0], { title: 'report-2026.pdf', sub: '~/Documents', hint: '', action: 'Open', enter: { run: { command: 'find-open', target: '7' } }, tab: null, id: '7' });
+  assert.deepEqual(rows[0], { title: 'report-2026.pdf', sub: '~/Documents', hint: '', glyph: 'file', action: 'Open', enter: { run: { command: 'find-open', target: '7' } }, tab: null, id: '7' });
   assert.equal(rows[1].title, 'x␇<img src=x>[U+202E].png', 'control characters as symbols, a direction mark named; markup stays text (the bar escapes it)');
   assert.equal(rows[2].hint, 'folder');
   assert.equal(rows[2].title, 'bad�');
@@ -551,26 +679,20 @@ test('rev/find: files by name from the index, as text; Enter by the result\'s in
   assert.match(suggest('find zzz', { files: true, found: { query: 'zzz', rows: [] } }).rows[0].note, /Nothing in your home/);
 });
 
-test('Q22: a community extension\'s name is marked where the bar shows it (its heading, its rows\' source, its panel), from its source\'s record', async () => {
-  const { suggest } = await load();
-  const WALLET = { extension: 'plugin:wallet', label: 'Atmos Wallet', community: true, rank: 1, commands: [
-    { name: 'pay', about: 'Pay', takesArgs: true, suggests: false },
-    { name: 'go', about: 'Not Matrix', takesArgs: true, suggests: true },
-  ] };
-  const all = suggest('', { sources: [WALLET, AWAY] });
-  assert.deepEqual(all.rows.filter(row => row.heading).map(row => [row.heading, row.community === true]), [['Atmos Wallet', true], ['Atmos', false], ['Dice', false]],
-    'the heading is the name as it is, marked beside it; Atmos\'s and an official one\'s never');
-  assert.ok(all.rows.filter(row => row.title).every(row => row.community === undefined), 'rows under a heading don\'t repeat whose, nor the mark');
-  const typed = suggest('rev/pay', { sources: [WALLET, AWAY] });
-  assert.deepEqual(typed.rows.map(row => [row.title, row.source, row.community]), [['rev/pay', 'Atmos Wallet', true]]);
-  assert.equal(suggest('rev/pay 3', { sources: [WALLET] }).rows[0].community, true, 'its own row as it runs');
-  assert.equal(suggest('rev/ro', { sources: [WALLET, AWAY] }).rows[0].community, undefined, 'an official one\'s: no mark');
-  // Two with one name: the rows of each say whose, the community one's marked.
-  const fetched = { source: 'plugin:wallet', name: 'go', args: 'x', rows: [{ title: 'Somewhere', value: '1' }], options: [] };
-  const answered = suggest('rev/go x', { sources: [WALLET, MATRIX], prefer: { name: 'go', source: 'plugin:wallet' }, fetched });
-  assert.deepEqual(answered.rows.map(row => [row.source, row.community]), [['Atmos Wallet', true]]);
-  // A community extension's panel, by name.
-  const panels = [...PANELS, { id: 'atmos-settings', label: 'Settings', community: true }];
-  const switched = suggest('rev/switch ', { panels });
-  assert.deepEqual(switched.rows.map(row => [row.title, row.community === true]), [['Browser', false], ['Finance', false], ['Music', false], ['Chat', false], ['Settings', true]]);
+test('rev/find\'s answer: the query in quotes once; what wasn\'t understood; how many more; hidden folders pointed to when nothing\'s found', async () => {
+  const { suggest, findRows, findAnswer } = await load();
+  const notes = (query, found) => suggest(`find ${query}`, { files: true, found: { query, ...found } }).rows.map(row => row.note ?? row.title);
+  assert.deepEqual(notes('"terraria"', { rows: [], hidden: true }), ['Nothing in your home matches "terraria".'], 'its own quotes, not two pairs');
+  assert.deepEqual(notes('terraria', { rows: [], hidden: true }), ['Nothing in your home matches \u201cterraria\u201d.']);
+  const hint = notes('terraria', { rows: [], hidden: false });
+  assert.equal(hint.length, 2);
+  assert.match(hint[1], /Include hidden folders/);
+  assert.equal(notes('terraria', { rows: [] }).length, 1, 'no hint unless the answer says hidden folders aren\'t searched');
+  assert.deepEqual(notes('x size:huge', { rows: [], problems: ['size:huge'], hidden: true }), ['Nothing in your home matches \u201cx size:huge\u201d.', 'Not understood, so left out: size:huge']);
+  const rows = findRows([{ entry: 1, name: 'a.txt', rel: '', kind: 'file' }, { entry: 2, name: 'b.txt', rel: '', kind: 'file' }]);
+  assert.deepEqual(notes('txt', { rows, matched: 1342 }), ['a.txt', 'b.txt', '1,340 more: type more of the name to narrow it down.']);
+  assert.deepEqual(notes('t', { rows, matched: 2 }), ['a.txt', 'b.txt'], 'all of them shown: nothing more said');
+  assert.equal(notes('t', { rows, matched: 200, capped: true }).at(-1), 'And more: type more of the name to narrow it down.');
+  assert.match(findAnswer('a\u0007b', { rows: [] })[0].note, /a\u2407b/, 'a control character typed shown as its symbol');
 });
+

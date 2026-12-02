@@ -1,18 +1,22 @@
 /**
- * The command bar's window (shell-host.cjs showBar/hideBar): above the
- * taskbar, from its left, over any app, with the keyboard while it's open.
+ * The command bar's window (shell-host.cjs showBar/hideBar): at the screen's
+ * bottom left, its field in the taskbar's row (on the taskbar's own glass) and
+ * above that its rail up the screen's edge, or its list, over any app, with the
+ * keyboard while it's open.
  * The bar's logic stays in the desktop window (command-bar.js, mode
  * 'window'); this window has the field and draws the list from what it's sent
  * (command-bar-view.js), and sends back what's typed (with `rev`, its count
  * of its own edits), the keys the bar acts on, and clicks. Text the desktop
  * sets is taken only if nothing has been typed here since; keys typed in an
  * extension's field before this window had the keyboard are put together with
- * what's typed here (mergeFollow), here, where both are known. The window is
- * as tall as what it draws (its field, the list above it): it says so as that
- * changes (bar:size).
+ * what's typed here (mergeFollow), here, where both are known. The window stays
+ * one size while it's open, clear above what it draws, so what's in it can move
+ * without Hyprland (rail-motion.js); a flash takes the taskbar's row alone. It
+ * says how wide what stands on the taskbar is as that changes (bar:size).
  */
 import { listMarkup } from '../core/command-bar-view.js';
-import { PREFIX, mergeFollow } from '../core/command-list.js';
+import { railMotion } from './rail-motion.js';
+import { PLACEHOLDER, mergeFollow } from '../core/command-list.js';
 import { keyboardGrace } from '../core/keyboard-grace.js';
 
 const core = window.atmosCore;
@@ -34,8 +38,8 @@ const input = root.querySelector('input');
 input.type = 'text';
 input.autocomplete = 'off';
 input.spellcheck = false;
-input.placeholder = `${PREFIX} a command…`;
-input.setAttribute('aria-label', 'Command');
+input.placeholder = PLACEHOLDER;
+input.setAttribute('aria-label', 'Search apps and commands');
 input.setAttribute('role', 'combobox');
 input.setAttribute('aria-controls', 'command-bar-list');
 
@@ -45,8 +49,25 @@ let flashTimer = null;
 
 const send = payload => link?.send('bar-input', payload);
 
-// The window is exactly what's drawn (Hyprland blurs its whole rectangle): its height, as the list changes.
-new ResizeObserver(() => { if (!root.hidden) void core?.commandBarWindow?.size(Math.ceil(root.getBoundingClientRect().height)); }).observe(root);
+// The window: all of it while it's open (shell-windows.cjs BAR_SIZE), the taskbar's row for a flash (nothing else of it in
+// the way of a click). The taskbar's top line opens under what stands on it: said as that changes.
+const WHOLE = 480, ROW = 54;
+let height = WHOLE;
+let standing = 0;
+let tall = 0; // what it shows above the taskbar, its height too: the edge light runs along it (the compositor's src/atmos/rim.cpp)
+const tellSize = () => { void core?.commandBarWindow?.size(height, standing, tall); };
+new ResizeObserver(() => {
+  const box = list.getBoundingClientRect();
+  const width = Math.ceil(box.width), high = Math.ceil(box.height);
+  if (root.hidden || (width === standing && high === tall)) return;
+  standing = width;
+  tall = high;
+  tellSize();
+}).observe(list);
+const motion = railMotion({ root, list });
+let drawn = '';        // the list's markup: drawn again only when it changes, so what's moving keeps moving
+let opening = false;   // the next list is the first since it opened
+let atRest = '';       // the rail as it last opened with nothing typed: drawn at once the next time, before the bar's logic answers
 const caret = () => Math.max(0, Math.min(input.selectionEnd ?? input.value.length, input.value.length));
 
 function show(value, at) {
@@ -55,12 +76,21 @@ function show(value, at) {
   flashEl.hidden = true;
   root.classList.remove('is-flashing');
   open = true;
+  opening = true;
+  if (height !== WHOLE) { height = WHOLE; tellSize(); }
   grace.opened();
   rev = 0;
   input.value = value;
   input.focus();
   input.setSelectionRange(at, at);
   input.setAttribute('aria-expanded', 'true');
+  // Nothing typed: the rail it showed last time, now (the same list arriving draws nothing again; another moves to it).
+  if (!value && atRest) {
+    root.setAttribute('data-rail', '');
+    list.innerHTML = drawn = atRest;
+    motion.play(null, { opening: true });
+    opening = false;
+  }
 }
 
 function hide() {
@@ -69,6 +99,9 @@ function hide() {
   input.blur();
   input.setAttribute('aria-expanded', 'false');
   list.innerHTML = '';
+  drawn = '';
+  root.removeAttribute('data-rail');
+  motion.clear();
 }
 
 // ── Typed and pressed here ──────────────────────────────────────────────────
@@ -115,13 +148,15 @@ list.addEventListener('keydown', event => {
 // (keyboard-grace.js: Hyprland settling as the bar opens from a bind).
 const grace = keyboardGrace({ isOpen: () => open, refocus: () => core?.commandBarWindow?.refocus?.(), leave: () => send({ type: 'blur' }) });
 window.addEventListener('blur', () => grace.blurred());
-// Clicking the window's empty part (above the list): the bar closes, as a click outside it would.
+// Clicking the window's empty part (beside the rail, above the list): the bar closes.
 root.addEventListener('mousedown', event => {
   if (open && event.target === root) { event.preventDefault(); send({ type: 'dismiss' }); }
 });
 
 // ── What the bar's logic says ──────────────────────────────────────────────
 link?.onMessage((topic, payload) => {
+  // Over the taskbar, whose glass is the field's; on its own (the taskbar away), it has its own.
+  if (topic === 'bar-join') { if (payload?.join) root.dataset.onTaskbar = ''; else delete root.dataset.onTaskbar; return; }
   if (topic !== 'bar') return;
   if (payload.type === 'open') show(payload.value, payload.caret);
   else if (payload.type === 'value') {
@@ -134,8 +169,16 @@ link?.onMessage((topic, payload) => {
     // An option's own field being typed in keeps its focus and caret through the redraw.
     const active = document.activeElement;
     const editing = list.contains(active) && active.dataset?.option ? { id: active.dataset.option, start: active.selectionStart, end: active.selectionEnd } : null;
-    list.innerHTML = listMarkup(payload.state);
-    list.querySelector('.command-bar-item.active')?.scrollIntoView({ block: 'nearest' });
+    const markup = listMarkup(payload.state);
+    if (payload.state.rail && !input.value) atRest = markup;
+    if (markup === drawn && root.hasAttribute('data-rail') === !!payload.state.rail) { opening = false; return; }
+    drawn = markup;
+    const from = motion.measure();
+    root.toggleAttribute('data-rail', !!payload.state.rail);
+    list.innerHTML = markup;
+    motion.play(from, { opening });
+    opening = false;
+    if (!payload.state.rail) list.querySelector('.command-bar-item.active')?.scrollIntoView({ block: 'nearest' });
     if (editing) {
       const again = [...list.querySelectorAll('input[data-option]')].find(element => element.dataset.option === editing.id);
       if (again) { again.focus(); try { again.setSelectionRange(editing.start, editing.end); } catch { /* not a text field */ } }
@@ -155,13 +198,16 @@ link?.onMessage((topic, payload) => {
     hide();
     root.hidden = false;
     root.classList.add('is-flashing');
+    standing = 0;
+    height = ROW;
+    tellSize();
     flashEl.textContent = payload.text;
     flashEl.hidden = false;
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => {
       flashEl.hidden = true;
       root.classList.remove('is-flashing');
-      if (!open) void core?.commandBarWindow?.hide();
+      if (!open) { height = WHOLE; void core?.commandBarWindow?.hide(); }
     }, payload.ms);
   }
 });

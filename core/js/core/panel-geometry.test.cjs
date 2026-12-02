@@ -6,9 +6,14 @@ const os = require('os');
 const path = require('path');
 const { createPanelGeometry, fitOnScreen, cascade, CASCADE } = require('./panel-geometry.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 // 3840×2160 at 125%, above the taskbar (54).
 const AREA = { x: 0, y: 0, width: 3072, height: 1674 };
-const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-panel-geometry-')), 'panel-windows.json');
+const tmp = () => path.join(tempDir(path.join(os.tmpdir(), 'atmos-panel-geometry-')), 'panel-windows.json');
 const now = () => {
   const timers = [];
   return { timers, setTimer: fn => { const timer = { fn }; timers.push(timer); return timer; }, clearTimer: timer => { if (timer) timer.cleared = true; } };

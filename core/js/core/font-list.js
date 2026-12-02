@@ -7,8 +7,8 @@
  * keeps appearance.js's own list.
  */
 
-export const SYSTEM_PREFIX = 'system:';
-export const GROUP_LABELS = Object.freeze({
+const SYSTEM_PREFIX = 'system:';
+const GROUP_LABELS = Object.freeze({
   default: 'Atmos', sans: 'Sans-serif', serif: 'Serif', mono: 'Monospace',
   symbols: 'Symbols', other: 'Other scripts', imported: 'Imported',
 });

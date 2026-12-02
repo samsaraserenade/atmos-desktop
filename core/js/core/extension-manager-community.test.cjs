@@ -84,11 +84,17 @@ function world(t) {
     fs.writeFileSync(indexFile, JSON.stringify(signIndex({ format: 1, name: 'Atmos', generated: new Date().toISOString(), packages }, official.privateKey)));
   }
 
-  function start({ withOfficial = false } = {}) {
+  /** The official source publishing the shell alone: a newer signed index that lists no packages. */
+  function withdrawOfficial() {
+    const generated = new Date(Date.now() + 1000).toISOString();
+    fs.writeFileSync(path.join(officialSource, 'index.json'), JSON.stringify(signIndex({ format: 1, name: 'Atmos', generated, packages: [] }, official.privateKey)));
+  }
+
+  function start({ withOfficial = false, downloadUrl = null } = {}) {
     let entries = [];
     const installedRoot = kind => root('installed', kind);
     const manager = createExtensionManager({
-      userData, installedRoot, trustedKeys, installed: () => entries, warn() {}, fetchUrl,
+      userData, installedRoot, trustedKeys, installed: () => entries, warn() {}, fetchUrl, downloadUrl,
       extraSources: withOfficial ? [officialSource] : [],
     });
     const applied = manager.applyPending();
@@ -100,14 +106,24 @@ function world(t) {
     manager.confirmApplied((kind, id) => {
       const entry = catalog.find(`${kind}s`, id);
       const result = entry ? trust.get(entry) : null;
-      return entry ? { entry, loadable: result.loadable, awaitingApproval: entry.tier === 'third-party' && ['pending', 'changed'].includes(result.status) } : null;
+      return entry ? { entry, loadable: result.loadable, awaitingApproval: entry.access === 'sandboxed' && ['pending', 'changed'].includes(result.status) } : null;
     });
     const find = (kind, id) => entries.find(entry => entry.kind === kind && entry.id === id) || null;
     const assessed = (kind, id) => trust.get(find(kind, id));
     return { manager, catalog, trust, applied, find, assessed };
   }
 
-  return { dir, userData, build, release, publishOfficial, start, official, fetched, author: crypto.generateKeyPairSync('ed25519') };
+  // A package written to a file as it comes (main.js's downloadUrl), never handed over as a buffer.
+  const downloaded = [];
+  const downloadUrl = async (url, file, maxBytes) => {
+    downloaded.push(url);
+    const match = RELEASES.exec(url);
+    const from = path.join(repoDir(match[1]), match[2]);
+    if (fs.statSync(from).size > maxBytes) throw new Error('too large');
+    fs.copyFileSync(from, file);
+  };
+
+  return { dir, userData, build, release, publishOfficial, withdrawOfficial, start, official, fetched, downloaded, downloadUrl, author: crypto.generateKeyPairSync('ed25519') };
 }
 
 test('a GitHub repository, however it is written, is read from its latest release', () => {
@@ -140,12 +156,12 @@ test('install from a repository: community, unsigned, waits for approval, and as
 
   s = w.start();
   assert.deepEqual(s.applied.map(a => `${a.action} ${a.id}`), ['install weather']);
-  assert.equal(s.find('plugin', 'weather').tier, 'third-party');
+  assert.equal(s.find('plugin', 'weather').access, 'sandboxed');
   let assessed = s.assessed('plugin', 'weather');
   assert.equal(assessed.status, 'pending', 'loads only once approved');
   assert.deepEqual(s.manager.status().applied, [], 'waiting for approval is not a failed install');
   assert.deepEqual(assessed.authorSignature, { status: 'unsigned', keyId: null, reason: null });
-  assert.equal(s.manager.communityOrigin('plugin', 'weather').repo, 'someone/weather');
+  assert.equal(s.manager.repoOrigin('plugin', 'weather').repo, 'someone/weather');
   s.trust.approve('plugins', s.find('plugin', 'weather'), assessed.fingerprint);
   s = w.start();
   assert.equal(s.assessed('plugin', 'weather').status, 'approved');
@@ -176,36 +192,60 @@ test('an author\'s signature: shown as signed with its key; an update with anoth
   const assessed = s.assessed('plugin', 'clock');
   assert.equal(assessed.authorSignature.status, 'signed');
   assert.equal(assessed.authorSignature.keyId, first.changes[0].community.keyId);
-  assert.equal(s.manager.communityOrigin('plugin', 'clock').keyChanged, false);
+  assert.equal(s.manager.repoOrigin('plugin', 'clock').keyChanged, false);
 
   w.release('someone/clock', 'plugin', 'clock', '1.0.1', w.build('plugin', 'clock', '1.0.1', { key: other.privateKey }));
   await s.manager.checkForUpdates();
   const update = await s.manager.install('plugin', 'clock');
   assert.equal(update.changes[0].community.keyChanged, true);
   s = w.start();
-  assert.equal(s.manager.communityOrigin('plugin', 'clock').keyChanged, true);
+  assert.equal(s.manager.repoOrigin('plugin', 'clock').keyChanged, true);
   assert.notEqual(s.assessed('plugin', 'clock').authorSignature.keyId, first.changes[0].community.keyId);
 });
 
-test('what could never be approved is refused before it is staged', async t => {
+test('what could never be approved is refused before it is staged; full access isn\'t refused, it\'s asked about', async t => {
   const w = world(t);
   const s = w.start();
   s.manager.addSource('github:someone/bad');
+  // Full access is declared, and on its approval: Atmos has no list of who may.
   w.release('someone/bad', 'plugin', 'with-main', '1.0.0', w.build('plugin', 'with-main', '1.0.0', { files: { 'main.cjs': 'module.exports = () => {};' } }));
   w.release('someone/bad', 'plugin', 'asks-node', '1.0.0', w.build('plugin', 'asks-node', '1.0.0', { permissions: { node: ['fs'] } }));
   w.release('someone/bad', 'plugin', 'asks-web', '1.0.0', w.build('plugin', 'asks-web', '1.0.0', { permissions: { web: true } }));
-  w.release('someone/bad', 'plugin', 'claims-official', '1.0.0', w.build('plugin', 'claims-official', '1.0.0', { key: w.official.privateKey, publisher: 'atmos' }));
+  // Only Atmos's own key gets to say it's Atmos's: signed with it, fine; with another, or none, however it's written, no.
+  w.release('someone/bad', 'plugin', 'really-atmos', '1.0.0', w.build('plugin', 'really-atmos', '1.0.0', { key: w.official.privateKey, publisher: 'atmos' }));
+  w.release('someone/bad', 'plugin', 'says-atmos', '1.0.0', w.build('plugin', 'says-atmos', '1.0.0', { publisher: ' Atmos ' }));
+  w.release('someone/bad', 'plugin', 'signs-atmos', '1.0.0', w.build('plugin', 'signs-atmos', '1.0.0', { key: w.author.privateKey, publisher: 'atmos' }));
+  w.release('someone/bad', 'plugin', 'bad-permissions', '1.0.0', w.build('plugin', 'bad-permissions', '1.0.0', { permissions: { network: 'everything' } }));
   const tampered = w.build('plugin', 'tampered', '1.0.0', { key: w.author.privateKey });
   fs.writeFileSync(path.join(tampered, 'panel.js'), 'export default "changed after signing";');
   w.release('someone/bad', 'plugin', 'tampered', '1.0.0', tampered);
   await s.manager.checkForUpdates();
-  await assert.rejects(s.manager.install('plugin', 'with-main'), /main-process code/);
-  await assert.rejects(s.manager.install('plugin', 'asks-node'), /main-process permissions \(node\)/);
-  await assert.rejects(s.manager.install('plugin', 'asks-web'), /permissions \(web\) only official/);
-  await assert.rejects(s.manager.install('plugin', 'claims-official'), /publisher is Atmos/);
+  await assert.rejects(s.manager.install('plugin', 'says-atmos'), /publisher is Atmos/);
+  await assert.rejects(s.manager.install('plugin', 'signs-atmos'), /publisher is Atmos/);
+  await assert.rejects(s.manager.install('plugin', 'bad-permissions'), /can't be installed: Its permissions are invalid/);
   await assert.rejects(s.manager.install('plugin', 'tampered'), /signature doesn't match its files.*panel\.js/);
   assert.deepEqual(s.manager.status().pending, [], 'nothing staged');
   assert.deepEqual(fs.existsSync(path.join(w.userData, 'extension-staging')) ? fs.readdirSync(path.join(w.userData, 'extension-staging')) : [], []);
+  for (const id of ['with-main', 'asks-node', 'asks-web', 'really-atmos']) await s.manager.install('plugin', id);
+  assert.deepEqual(s.manager.status().pending.map(change => change.id).sort(), ['asks-node', 'asks-web', 'really-atmos', 'with-main']);
+  const after = w.start();
+  for (const id of ['with-main', 'asks-node', 'asks-web']) assert.equal(after.find('plugin', id).access, 'full', id);
+});
+
+test('an id the official source has listed stays its own after it stops listing it (28 Oct: the shell released alone)', async t => {
+  const w = world(t);
+  w.publishOfficial('service', 'charting', '1.0.0');
+  w.release('someone/a', 'service', 'charting', '9.0.0', w.build('service', 'charting', '9.0.0'));
+  let s = w.start({ withOfficial: true });
+  await s.manager.checkForUpdates();
+  // The next release lists nothing: charting is still not a repository's to take.
+  w.withdrawOfficial();
+  s = w.start({ withOfficial: true });
+  s.manager.addSource('github:someone/a');
+  const status = await s.manager.checkForUpdates();
+  const mine = status.sources.find(source => source.repo === 'someone/a');
+  assert.deepEqual(mine.refused, [{ kind: 'service', id: 'charting', reason: 'Atmos\'s own source has this id' }]);
+  assert.equal(status.packages.some(item => item.id === 'charting'), false);
 });
 
 test('an id that isn\'t the repository\'s to use is refused, and one installed stays bound to its repository', async t => {
@@ -221,7 +261,7 @@ test('an id that isn\'t the repository\'s to use is refused, and one installed s
   s.manager.addSource('github:someone/b');
   let status = await s.manager.checkForUpdates();
   const byLocation = new Map(status.sources.map(source => [source.repo || 'official', source]));
-  assert.deepEqual(byLocation.get('someone/a').refused, [{ kind: 'service', id: 'charting', reason: 'an official extension has this id' }]);
+  assert.deepEqual(byLocation.get('someone/a').refused, [{ kind: 'service', id: 'charting', reason: 'Atmos\'s own source has this id' }]);
   assert.deepEqual(byLocation.get('someone/b').refused, [{ kind: 'plugin', id: 'notes', reason: 'another repository you added has this id' }]);
   const charting = status.packages.find(p => p.id === 'charting');
   assert.equal(charting.version, '1.0.0', 'the official one');
@@ -238,10 +278,10 @@ test('an id that isn\'t the repository\'s to use is refused, and one installed s
   // Removing it frees the id.
   s.manager.remove('plugin', 'notes');
   s = w.start({ withOfficial: true });
-  assert.equal(s.manager.communityOrigin('plugin', 'notes'), null);
+  assert.equal(s.manager.repoOrigin('plugin', 'notes'), null);
 });
 
-test('an official package replaces a community copy and frees its id', async t => {
+test('a package from Atmos\'s source replaces a repository\'s copy and frees its id', async t => {
   const w = world(t);
   w.release('someone/a', 'plugin', 'notes', '1.0.0', w.build('plugin', 'notes', '1.0.0'));
   let s = w.start();
@@ -251,17 +291,97 @@ test('an official package replaces a community copy and frees its id', async t =
   await s.manager.checkForUpdates();
   await s.manager.install('plugin', 'notes');
   s = w.start();
-  assert.ok(s.manager.communityOrigin('plugin', 'notes'));
+  assert.ok(s.manager.repoOrigin('plugin', 'notes'));
   w.publishOfficial('plugin', 'notes', '1.0.0');
   s = w.start({ withOfficial: true });
   const status = await s.manager.checkForUpdates();
   const notes = status.packages.find(p => p.id === 'notes');
   assert.equal(notes.community, undefined);
-  assert.equal(notes.action, 'install', 'installs over the community copy');
+  assert.equal(notes.action, 'install', 'installs over the repository\'s copy');
   await s.manager.install('plugin', 'notes');
   s = w.start({ withOfficial: true });
-  assert.equal(s.find('plugin', 'notes').tier, 'first-party');
-  assert.equal(s.manager.communityOrigin('plugin', 'notes'), null);
+  assert.equal(s.find('plugin', 'notes').signature.known, true);
+  assert.equal(s.manager.repoOrigin('plugin', 'notes'), null);
+});
+
+test('data kept under an id goes only to the same publisher: another repository, or official over community, starts with none', async t => {
+  const w = world(t);
+  w.release('someone/a', 'plugin', 'notes', '1.0.0', w.build('plugin', 'notes', '1.0.0'));
+  w.release('someone/b', 'plugin', 'notes', '2.0.0', w.build('plugin', 'notes', '2.0.0'));
+  let s = w.start();
+  s.manager.addSource('github:someone/a');
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'notes');
+  s = w.start();
+  assert.equal(s.applied[0].dataReset, undefined, 'a first install has nothing to reset');
+  // Removed with its data kept (the default), installed again from a: still a's.
+  s.manager.remove('plugin', 'notes');
+  s = w.start();
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'notes');
+  s = w.start();
+  assert.equal(s.applied[0].dataReset, undefined, 'the same repository keeps its data');
+  assert.deepEqual(s.manager.dataCleanup(), []);
+  // Removed again, data kept; b's notes now takes the free id: it starts with none of a's.
+  fs.mkdirSync(path.join(w.userData, 'notes'), { recursive: true });
+  s.manager.remove('plugin', 'notes');
+  s = w.start();
+  s.manager.removeSource(s.manager.sources().find(source => source.repo === 'someone/a').location);
+  s.manager.addSource('github:someone/b');
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'notes');
+  s = w.start();
+  assert.equal(s.applied[0].dataReset, true);
+  assert.deepEqual(s.manager.dataCleanup(), [{ kind: 'plugin', id: 'notes' }], 'its state and storage are deleted at this start');
+  assert.equal(fs.existsSync(path.join(w.userData, 'notes')), false);
+  // An official package over b's copy: b's data isn't the official one's either.
+  s.manager.finishDataCleanup('plugin', 'notes');
+  w.publishOfficial('plugin', 'notes', '3.0.0');
+  s = w.start({ withOfficial: true });
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'notes');
+  s = w.start({ withOfficial: true });
+  assert.equal(s.applied[0].dataReset, true);
+  assert.deepEqual(s.manager.dataCleanup(), [{ kind: 'plugin', id: 'notes' }]);
+});
+
+test('a web source\'s package is downloaded to a file and unpacked from it', async t => {
+  const w = world(t);
+  w.release('someone/a', 'plugin', 'notes', '1.0.0', w.build('plugin', 'notes', '1.0.0'));
+  let s = w.start({ downloadUrl: w.downloadUrl });
+  s.manager.addSource('github:someone/a');
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'notes');
+  assert.deepEqual(w.downloaded, ['https://github.com/someone/a/releases/latest/download/notes-1.0.0.atmos']);
+  assert.ok(!w.fetched.some(url => url.endsWith('.atmos')), 'never read into memory');
+  assert.deepEqual(fs.readdirSync(path.join(w.userData, 'extension-staging')), ['plugin-notes-1.0.0'], 'the download and the unpacking folder are gone');
+  s = w.start();
+  assert.equal(s.find('plugin', 'notes')?.version, '1.0.0');
+});
+
+test('a start that stops just after moving an install into place loses none of it: its binding, its record', async t => {
+  const w = world(t);
+  w.release('someone/a', 'plugin', 'notes', '1.0.0', w.build('plugin', 'notes', '1.0.0'));
+  let s = w.start();
+  s.manager.addSource('github:someone/a');
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'notes');
+  // The staged copy moves into place, then the power goes before anything else is written.
+  const rename = fs.renameSync;
+  const staging = path.join(w.userData, 'extension-staging');
+  let moved = false;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (moved) throw Object.assign(new Error('the power went'), { code: 'EIO' });
+    rename(from, to);
+    if (path.resolve(from).startsWith(staging)) moved = true;
+  });
+  assert.throws(() => w.start(), /the power went/);
+  t.mock.restoreAll();
+  s = w.start();
+  assert.equal(s.find('plugin', 'notes')?.version, '1.0.0');
+  assert.deepEqual(s.applied, [{ action: 'install', kind: 'plugin', id: 'notes', version: '1.0.0' }]);
+  assert.equal(s.manager.repoOrigin('plugin', 'notes')?.repo, 'someone/a', 'still bound to its repository');
+  assert.deepEqual(s.manager.status().pending, []);
 });
 
 test('what the SDK\'s pack.cjs writes installs from a release: unsigned, then signed with a key it made', async t => {
@@ -315,9 +435,42 @@ test('what the SDK\'s pack.cjs writes installs from a release: unsigned, then si
   const assessed = s.assessed('plugin', 'weather');
   assert.deepEqual([assessed.authorSignature.status, assessed.authorSignature.keyId, assessed.status], ['signed', keyId, 'pending']);
 
-  // An official publisher name or a main.cjs is refused when packing.
-  fs.writeFileSync(path.join(repoFolder, 'main.cjs'), '');
-  assert.match(pack().stderr, /can't have a main\.cjs/);
+  // A main.cjs packs: it's full access, which its approval says, not something to refuse.
+  fs.writeFileSync(path.join(repoFolder, 'main.cjs'), 'module.exports = {};');
+  assert.equal(pack('--key', path.join(w.dir, 'author-key.pem')).status, 0);
+});
+
+test('added from a file, signed with Atmos\'s own key: an update of its own copy, its data kept; with any other key, refused', async t => {
+  const w = world(t);
+  w.publishOfficial('plugin', 'clock', '1.0.0');
+  let s = w.start({ withOfficial: true });
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'clock');
+  s = w.start({ withOfficial: true });
+  assert.equal(s.find('plugin', 'clock').signature.known, true);
+  const owners = () => JSON.parse(fs.readFileSync(path.join(w.userData, 'extension-data-owners.json'), 'utf8')).extensions;
+  assert.equal(owners()['plugin:clock'].official, true);
+  const dataFolder = path.join(w.userData, 'clock');
+  fs.mkdirSync(dataFolder, { recursive: true });
+  fs.writeFileSync(path.join(dataFolder, 'kept.txt'), 'mine');
+  const downloads = path.join(w.dir, 'downloads-own');
+  fs.mkdirSync(downloads, { recursive: true });
+  const packed = (folder, name) => { const file = path.join(downloads, name); fs.writeFileSync(file, packFolder(folder, listFiles)); return file; };
+
+  // Someone else's key, or none: not theirs to take.
+  await assert.rejects(s.manager.installFromFile(packed(w.build('plugin', 'clock', '1.1.0'), 'clock-1.1.0.atmos')), /Atmos's own source has the id clock/);
+  await assert.rejects(s.manager.installFromFile(packed(w.build('plugin', 'clock', '1.1.0', { key: w.author.privateKey }), 'clock-1.1.0.atmos')), /Atmos's own source has the id clock/);
+  // Atmos's own key: it goes in, tied to no file, and what it keeps stays.
+  const own = packed(w.build('plugin', 'clock', '1.1.0', { key: w.official.privateKey, publisher: 'atmos', embed: false }), 'clock-1.1.0.atmos');
+  const done = await s.manager.installFromFile(own);
+  assert.equal(done.changes[0].community, undefined);
+  s = w.start({ withOfficial: true });
+  assert.equal(s.find('plugin', 'clock').version, '1.1.0');
+  assert.equal(s.find('plugin', 'clock').signature.known, true);
+  assert.equal(s.applied[0].dataReset, undefined, 'its data isn\'t reset');
+  assert.equal(fs.readFileSync(path.join(dataFolder, 'kept.txt'), 'utf8'), 'mine');
+  assert.equal(s.manager.repoOrigin('plugin', 'clock'), null);
+  assert.equal(owners()['plugin:clock'].official, true);
 });
 
 test('the security review\'s cases: ids across kinds, official ids remembered, freshness, key continuity, hidden files, odd file names', async t => {
@@ -402,11 +555,11 @@ test('added from a file: checked as a repository\'s package, installed at the ne
 
   s = w.start();
   assert.deepEqual(s.applied.map(a => `${a.action} ${a.id}`), ['install tally']);
-  assert.equal(s.find('plugin', 'tally').tier, 'third-party');
+  assert.equal(s.find('plugin', 'tally').access, 'sandboxed');
   assert.equal(s.assessed('plugin', 'tally').status, 'pending', 'loads only once approved');
-  assert.deepEqual(s.manager.communityOrigin('plugin', 'tally'), {
+  assert.deepEqual(s.manager.repoOrigin('plugin', 'tally'), {
     source: 'file', repo: null, keyId: null, file: 'tally-1.0.0.atmos', lastKey: null, version: '1.0.0', keyChanged: false,
-    installedAt: s.manager.communityOrigin('plugin', 'tally').installedAt,
+    installedAt: s.manager.repoOrigin('plugin', 'tally').installedAt,
   });
 
   // Another file of it replaces it (and is reviewed again).
@@ -438,12 +591,12 @@ test('added from a file: checked as a repository\'s package, installed at the ne
   fs.writeFileSync(path.join(downloads, 'junk-1.0.0.atmos'), 'not a zip');
   await refuses(path.join(downloads, 'junk-1.0.0.atmos'), /isn't an Atmos package/);
   await refuses(path.join(downloads, 'gone-1.0.0.atmos'), /can't be read/);
-  await refuses(packed(w.build('plugin', 'engine', '1.0.0', { files: { 'main.cjs': 'module.exports = {}' } }), 'engine-1.0.0.atmos'), /can't be installed/);
+  await refuses(packed(w.build('plugin', 'engine', '1.0.0', { permissions: { network: 'everything' } }), 'engine-1.0.0.atmos'), /can't be installed/);
   await refuses(packed(w.build('plugin', 'Bad Id', '1.0.0'), 'Bad Id-1.0.0.atmos'), /doesn't say which extension it is/);
   w.publishOfficial('plugin', 'clock', '1.0.0');
   s = w.start({ withOfficial: true });
   await s.manager.checkForUpdates();
-  await refuses(packed(w.build('plugin', 'clock', '1.0.0'), 'clock-1.0.0.atmos'), /An official extension has the id clock/);
+  await refuses(packed(w.build('plugin', 'clock', '1.0.0'), 'clock-1.0.0.atmos'), /Atmos's own source has the id clock/);
   // One installed from a repository stays that repository's.
   w.release('someone/weather', 'plugin', 'weather', '1.0.0', w.build('plugin', 'weather', '1.0.0'));
   s.manager.addSource('github:someone/weather');

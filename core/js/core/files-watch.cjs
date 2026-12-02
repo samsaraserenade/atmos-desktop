@@ -73,4 +73,4 @@ function createWatch({ fs, setTimer = setTimeout, clearTimer = clearTimeout }) {
   };
 }
 
-module.exports = { DEBOUNCE_MS, POLL_MS, MAX_NAMES, createWatch };
+module.exports = { createWatch };

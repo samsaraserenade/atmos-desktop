@@ -50,17 +50,17 @@ export const filesAvailableNow = () => !!api && enabled !== false;
 export async function setFilesEnabled(on) {
   if (!api) return false;
   enabled = await api.setEnabled(on === true);
-  window.dispatchEvent(new Event('atmos:files-enabled-changed'));
   return enabled;
 }
 
-async function mountApp(el, { windowed, pick = false }) {
+async function mountApp(el, { windowed, pick = false, titleBar = false }) {
   ensureStyles(el.ownerDocument);
   const { createFilesApp } = await import('../files/files-app.js');
   app = createFilesApp(el, {
     api,
     windowed,
     pick,
+    titleBar,
     // `whole`: the title as it is (a picker's: "Save as"), not a folder's name with "— Files".
     onTitle: (label, { whole = false } = {}) => {
       if (!windowed) return;
@@ -68,14 +68,15 @@ async function mountApp(el, { windowed, pick = false }) {
       if (title) title.textContent = whole ? label : `${label} — Files`;
     },
     closeWindow: () => { void window.atmosCore?.panelWindow?.control('close'); },
+    maximiseWindow: () => { void window.atmosCore?.panelWindow?.control('maximise'); },
   });
   return app;
 }
 
-/** Files as a window of its own (panel.html). */
-export function mountFiles(el, { pick = false } = {}) {
+/** Files as a window of its own (panel.html); `titleBar`: its tabs are the window's title bar (panel-window.js). */
+export function mountFiles(el, { pick = false, titleBar = false } = {}) {
   if (!api) return false;
-  void mountApp(el, { windowed: true, pick });
+  void mountApp(el, { windowed: true, pick, titleBar });
   return true;
 }
 

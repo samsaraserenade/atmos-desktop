@@ -1,0 +1,55 @@
+# Atmos's compositor (compositor/: Hyprland forked at 0.57.2) built from
+# scratch on today's Arch, as atmos-desktop's PKGBUILD builds it. Its own
+# libraries are bundled, but what they link to (Mesa, libinput, Wayland,
+# cairo, ...) is Arch's and moves: a build that stops working shows here
+# first. Then the window bars' unit tests, and hyprland.lua checked by the
+# compositor just built.
+name: Compositor
+
+on:
+  push:
+    paths:
+      - 'compositor/**'
+      - 'linux/hyprland.lua'
+      - '.github/workflows/compositor.yml'
+  pull_request:
+    paths:
+      - 'compositor/**'
+      - 'linux/hyprland.lua'
+      - '.github/workflows/compositor.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    steps:
+      # What it links to (the PKGBUILD's depends, from readelf -d's NEEDED) and
+      # builds with (its makedepends, glslang and pugixml for the shaders and
+      # the protocol scanner); git for the source sum.
+      - run: >-
+          pacman -Syu --noconfirm --needed
+          cmake ninja pkgconf git python wayland-protocols hwdata
+          abseil-cpp cairo file gdk-pixbuf2 glib2 glslang spirv-tools harfbuzz
+          lcms2 libcanberra libdisplay-info libdrm libei libffi libglvnd libheif
+          libinput libjpeg-turbo libjxl libpng librsvg libwebp libxcb libxcursor
+          libxkbcommon libzip lua mesa muparser pango pixman pugixml re2
+          readline seatd systemd-libs tomlplusplus util-linux-libs wayland
+          xcb-util-errors xcb-util-wm
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # As a user of its own, as tests.yml: Hyprland refuses to run as root,
+      # and wants a runtime folder of its own even to check a config.
+      - run: useradd -m builder && chown -R builder .
+      - name: Build it, test the bars, check hyprland.lua with it
+        run: |
+          runuser -u builder -- env HOME=/home/builder bash -ec '
+            compositor/build.sh
+            make -s -C compositor/atmos-tests test
+            mkdir -m 700 /home/builder/run
+            XDG_RUNTIME_DIR=/home/builder/run compositor/build/prefix/bin/Hyprland --verify-config -c linux/hyprland.lua | tee verify.log
+            grep -q "config ok" verify.log
+          '

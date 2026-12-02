@@ -26,7 +26,6 @@ backups/
 _to_delete/
 
 # Private runtime data — never commit
-plugins/matrix-chat/data/
 *.docx
 .sync-test-marker.txt
 .release-guard.local
@@ -40,7 +39,5 @@ plugins/matrix-chat/data/
 .env
 !.env.example
 
-# atmos-bars (linux/atmos-bars): its tests and a local build
-linux/atmos-bars/build/
-linux/atmos-bars/atmos-bars.so
-linux/atmos-bars/atmos-bars.version
+# compositor/build.sh output
+compositor/build/

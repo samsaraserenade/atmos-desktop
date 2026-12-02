@@ -8,9 +8,9 @@
  * through atmos.web and can't change any of it.
  *
  *   sessions      web pages live in partitions of their own, never Atmos's
- *                 (the default session, where atmos-app://, atmos-ext:// and
- *                 atmos-resource:// are served; no handler for them exists
- *                 in these partitions)
+ *                 (the default session, where atmos-app:// and atmos-ext://
+ *                 are served; no handler for them exists in these
+ *                 partitions)
  *   preferences   sandboxed, context-isolated, web security on, no Node;
  *                 the only preload is Core's web-page-preload.cjs (Chrome's
  *                 window.chrome members, and the ad blocker's styles and
@@ -44,9 +44,15 @@ const keymap = require('./keymap.mjs');
 // Ordinary tabs: cookies, storage and cache kept on disk (Partitions/atmos-browser).
 const PARTITION = 'persist:atmos-browser';
 // Private tabs: in memory only, shared by the private tabs open at a time
-// and cleared when the last one closes.
+// and cleared when the last one closes. The web layer asks for this one;
+// each private browsing (from the first private tab to the last one
+// closing) is given a session of its own, privatePartition(n), so nothing
+// the network kept for one (HSTS, say, which clearing doesn't reach) is
+// there for the next.
 const PRIVATE_PARTITION = 'atmos-browser-private';
 const PARTITIONS = Object.freeze([PARTITION, PRIVATE_PARTITION]);
+/** The `n`th private browsing's own session, this run: in memory (no "persist:"). */
+const privatePartition = n => `${PRIVATE_PARTITION}-${n}`;
 
 /** What every tab's contents run with, whoever asked for what. */
 const WEB_PREFERENCES = Object.freeze({
@@ -78,17 +84,18 @@ const WEB_PREFERENCES = Object.freeze({
   // no background would show Atmos's wallpaper. Opaque, it gets the
   // browser's own background for its colour scheme, as in Chrome.
   transparent: false,
+  // A page's fullscreen fills its window and no more (DECISIONS, 9 November).
+  // Electron asks the page and the window hosting it apart: each has this.
+  disableHtmlFullscreenWindowResize: true,
 });
 
 /**
  * Chrome's own user agent for this Chromium, with no Electron or Atmos
  * token (sites that sniff for embedded browsers look for those).
  */
-function chromeUserAgent(platform = process.platform, chromeVersion = process.versions.chrome) {
+function chromeUserAgent(chromeVersion = process.versions.chrome) {
   const major = String(chromeVersion || '').split('.')[0] || '0';
-  const os = platform === 'win32' ? 'Windows NT 10.0; Win64; x64'
-    : platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : 'X11; Linux x86_64';
-  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+  return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
 }
 
 /**
@@ -117,20 +124,21 @@ const CLIENT_HINTS_FILTER = Object.freeze({
 });
 
 /** Request headers with the user agent client hints Chromium sends by default added, when they're missing. */
-function withClientHints(headers = {}, platform = process.platform, chromeVersion = process.versions.chrome) {
+function withClientHints(headers = {}, chromeVersion = process.versions.chrome) {
   if (Object.keys(headers).some(name => /^sec-ch-ua$/i.test(name))) return headers;
   return {
     ...headers,
     'sec-ch-ua': uaBrands(chromeVersion).map(({ brand, version }) => `"${brand}";v="${version}"`).join(', '),
     'sec-ch-ua-mobile': '?0',
-    'sec-ch-ua-platform': `"${platform === 'win32' ? 'Windows' : platform === 'darwin' ? 'macOS' : 'Linux'}"`,
+    'sec-ch-ua-platform': '"Linux"',
   };
 }
 
 // ── Navigation ───────────────────────────────────────────────────────────────
 
-// Never loaded, top-level or in a frame: Atmos's own schemes, files, the
-// browser's internals and script. (about: and data:/blob: are handled below.)
+// Never loaded, top-level or in a frame: Atmos's own schemes (and the ones it
+// had: atmos-plugin:, atmos-service:, atmos-resource:), files, the browser's
+// internals and script. (about: and data:/blob: are handled below.)
 const REFUSED_SCHEMES = new Set([
   'atmos-app:', 'atmos-ext:', 'atmos-resource:', 'atmos-plugin:', 'atmos-service:', 'atmos-files:', 'atmos-wallpaper:',
   'file:', 'filesystem:', 'chrome:', 'chrome-extension:', 'chrome-untrusted:', 'chrome-search:', 'chrome-error:',
@@ -414,10 +422,10 @@ const LEAVE_QUIET_MS = 30_000;
 const LEAVE_ACTED_MS = 2_000;
 
 /**
- * Whether to ask "Leave site?" for a page that objects to being left.
- * Electron needs the answer synchronously, so the question holds all of
- * Atmos while it's up; a page can start one navigation after another to
- * bring it back as soon as it's answered. After a Cancel (`refusedAt`) the
+ * Whether to ask "Leave site?" for a page that objects to being left. A
+ * page can start one navigation after another to bring it back as soon as
+ * it's answered (and where the question can't be asked without waiting,
+ * web-host.cjs, it holds all of Atmos while it's up). After a Cancel (`refusedAt`) the
  * page stays, without a question, for half a minute (Chrome's "prevent
  * this page from creating additional dialogs"), unless you just acted
  * yourself (`actedAt`, after that Cancel).
@@ -508,7 +516,7 @@ function openableDownload(name) {
 /**
  * Atmos's and the browser's own shortcuts, taken before a page sees them
  * (Electron's before-input-event): a command name ('switcher', 'command-bar',
- * 'settings', 'sidebar', or one of the browser's), or null for keys that
+ * or one of the browser's), or null for keys that
  * belong to the page. The table is keymap.mjs, shared with Atmos's page, the
  * SDK and Settings. Single keys are never taken from a page.
  */
@@ -860,7 +868,7 @@ function iconBitmap(rgba, size = ICON_SIZE) {
   return out;
 }
 
-// ── What a page plays (Now Playing) ─────────────────────────────────────────
+// ── What a page plays ───────────────────────────────────────────────────────
 //
 // A page's preload (web-page-preload.cjs) reports what plays in it: the
 // Media Session's metadata the page set, and its media elements' state.
@@ -959,7 +967,7 @@ function webviewAttachment({ fromAtmosPage, params }) {
 }
 
 module.exports = {
-  PARTITION, PRIVATE_PARTITION, PARTITIONS, WEB_PREFERENCES, PROMPTED, ZOOM_FACTORS,
+  PARTITION, PRIVATE_PARTITION, PARTITIONS, privatePartition, WEB_PREFERENCES, PROMPTED, ZOOM_FACTORS,
   ICON_PARTITION, ICON_SIZE, ICON_MAX_BYTES, imageDataUrlBytes, iconBitmap, iconFetchAllowed, iconLookup, isLocalAddress, animatedImage,
   DECODER_SCHEME, DECODER_URL, DECODER_PRIVILEGES,
   WALLPAPER_VIDEO_MAX_MS, WALLPAPER_VIDEO_MAX_FRAMES, WALLPAPER_VIDEO_MAX_BYTES, WALLPAPER_VIDEO_CODEC, wallpaperVideoSize, wallpaperVideoBitrate, wallpaperVideoFrames,

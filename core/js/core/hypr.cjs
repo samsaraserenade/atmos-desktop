@@ -22,6 +22,17 @@ const FULLSCREEN_MODES = Object.freeze(['fullscreen', 'maximized']);
 const FULLSCREEN_ACTIONS = Object.freeze(['toggle', 'set', 'unset']);
 /** The taskbar's height in points (taskbar.js; linux/hyprland.lua keeps it for it). */
 const TASKBAR_HEIGHT = 54;
+/**
+ * The hyprctl Atmos runs: its compositor's own, beside it (compositor/, installed by the atmos-desktop package;
+ * atmos-session starts the compositor from there). Never one through PATH. On a session from before it
+ * (atmos-desktop 1.0 ran Arch's Hyprland), whose Atmos updated itself ahead of the package: that Hyprland's, so
+ * the session is still reached and its hyprland.lua found older (hyprland-lua-check.cjs: the taskbar in Atmos's
+ * window until the package is updated), rather than every call failing.
+ */
+const OWN_HYPRCTL = '/usr/lib/atmos/compositor/bin/hyprctl';
+const OLDER_HYPRCTL = '/usr/bin/hyprctl';
+const hyprctlOn = (exists = path => require('fs').existsSync(path)) => (exists(OWN_HYPRCTL) || !exists(OLDER_HYPRCTL) ? OWN_HYPRCTL : OLDER_HYPRCTL);
+const HYPRCTL = hyprctlOn();
 
 class HyprArgumentError extends Error {}
 
@@ -91,21 +102,20 @@ function keyboard(layout, variant = '') {
   return `hl.config({ input = { kb_layout = "${layout}", kb_variant = "${variant}" } })`;
 }
 
-/** The widest a kept sidebar can be (its own width, in points). */
-const SIDEBAR_MAX = 4000;
 /**
- * The screen's kept space: the taskbar's along the bottom (all of it, or
- * none while it hides itself), and the sidebar's width on its side while
- * it's shown (`sidebar`: { side: 'left' | 'right', width }), so maximised
- * and snapped windows stop beside them. A fullscreen window covers both. A
- * side not named is kept clear (0).
+ * The screen's kept space: the taskbar's along the bottom (all of it, or none
+ * while it hides itself), so maximised and snapped windows stop above it. A
+ * fullscreen window covers it. The sides are kept clear (0).
  */
-function reserved(autohide, sidebar = null) {
-  const width = sidebar ? integer(sidebar.width, 0, SIDEBAR_MAX, 'a sidebar width') : 0;
-  const side = sidebar?.side === 'left' ? 'left' : 'right';
-  const sides = width > 0 ? `, ${side} = ${width}` : '';
-  return `hl.monitor({ output = "", reserved_area = { bottom = ${autohide === true ? 0 : TASKBAR_HEIGHT}${sides} } })`;
+function reserved(autohide) {
+  return `hl.monitor({ output = "", reserved_area = { bottom = ${autohide === true ? 0 : TASKBAR_HEIGHT} } })`;
 }
+
+/** A window's corners square, whatever its rule says (the launcher's: it stands on the taskbar). */
+const squareWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.set_prop({ prop = "rounding", value = "0", window = w }))');
+// A window that draws less than its rectangle (the launcher's rail): Hyprland blurs the whole rectangle otherwise.
+const noBlurWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.set_prop({ prop = "no_blur", value = "1", window = w }))');
+const blurWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.set_prop({ prop = "no_blur", value = "0", window = w }))');
 
 /** The cursor shown or hidden (the snipping tool hides it for a capture). */
 const cursorVisible = visible => (visible === true
@@ -118,10 +128,43 @@ const cursorVisible = visible => (visible === true
  * (hyprland-lua-check.cjs). Fixed text: nothing goes in.
  */
 const luaReport = () => 'local a = atmosLua; error(string.format("atmos-lua %d %s %s", a.contract, a.sum and string.format("%d", a.sum) or "-", a.path or "-"), 0)';
+/**
+ * What extensions' effects are told (SDK 1.12; hyprland.lua atmosEffects.report): the apps' windows on the
+ * shown workspace, the taskbar's top, a fullscreen window shown; raised so `hyprctl eval` hands it back
+ * (effects-scene.cjs reads it). Fixed text: nothing goes in.
+ */
+const effectsReport = () => 'if atmosEffects and atmosEffects.report then atmosEffects.report() end';
+/**
+ * Effects' art on the windows (window-art.cjs): the compositor (hl.atmos.art) reads the file main.js wrote; whether
+ * it did, raised so `hyprctl eval` hands it back. Fixed text: nothing of the art goes in; not read, "atmos-art 0".
+ */
+const windowArt = () => 'local ok, read = pcall(function() return hl.atmos.art() end) error((ok and read == true) and "atmos-art 1" or "atmos-art 0", 0)';
 
 // ── Windows (the window model, the shell) ───────────────────────────────────
 
 const focusWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.focus({ window = w }))');
+/**
+ * The desktop as a canvas: a press on the bare desktop, still held. hyprland.lua (atmosCanvas.grab) says which windows
+ * move with the view, and the compositor moves them with the pointer until the button is let go. Fixed text.
+ */
+const canvasGrab = () => 'if atmosCanvas and atmosCanvas.grab then atmosCanvas.grab() end';
+/** The wheel on the bare desktop: zoomed out (down) or back in (up) a notch around the pointer (hyprland.lua atmosCanvas.zoom). */
+const canvasZoom = steps => `if atmosCanvas and atmosCanvas.zoom then atmosCanvas.zoom(${Number(steps) < 0 ? -1 : 1}) end`;
+/**
+ * The desktop's menu (desktop-menu.js): every window of the canvas in view (Super+A), and the desktop shown, its
+ * windows put away and back (Super+D), as their keys in hyprland.lua do. Fixed text.
+ */
+const canvasFit = () => 'if atmosCanvas and atmosCanvas.fit then atmosCanvas.fit() end';
+const showDesktop = () => 'if atmosSnap and atmosSnap.showDesktop then atmosSnap.showDesktop() end';
+/**
+ * What the launcher shows above the taskbar (its rail or list), in points, for the edge light along it and the taskbar
+ * as one shape (the compositor's src/atmos/rim.cpp: hl.atmos.launcher); `join` null (closed): nothing. Whole
+ * numbers, nothing else of the page's.
+ */
+const launcherShape = join => {
+  const side = value => Math.max(0, Math.min(8192, Math.round(Number(value) || 0)));
+  return `hl.atmos.launcher(${side(join?.width)}, ${side(join?.height)})`;
+};
 /**
  * To the top of the stack. A window covering its workspace (maximised by
  * Hyprland, or fullscreen) is also set so again when a floating window was
@@ -151,16 +194,49 @@ function blur(px) {
   return `hl.config({ decoration = { blur = { enabled = ${value > 0 ? 'true' : 'false'}, size = ${Math.max(1, Math.round(value / 4))}, passes = 2 } } })`;
 }
 /**
- * Atmos's look for the title bars it puts on apps' windows (linux/atmos-bars,
- * hl.plugin.atmos_bars.style), from the appearance the desktop window sends
- * (shell-windows.cjs TO_SHELL.appearance): the ink and the surface as
- * integers, the interface's opacity in thousandths, whether Glass Windows is
- * off (solid) or the theme black (AMOLED), and the font's families, each
- * letters, digits, spaces and . _ - only (CSS's quotes dropped; a family
- * with anything else is left out). Nothing happens without the plugin.
+ * Every window's corners (Settings → Appearance → Style, the theme's), in CSS pixels (0–24): hyprland.lua's
+ * atmosCorners rounds each window by it from its next tick (square while maximised, snapped or tiled; the taskbar,
+ * the snip square always).
+ */
+function corners(px) {
+  return `if atmosCorners and atmosCorners.set then atmosCorners.set(${integer(px, 0, 24, 'a corner radius')}) end`;
+}
+/**
+ * The window whose inspector is open (Super and a right-click: hyprland.lua atmosInspect) marked with a border while
+ * it is, and the mark taken off as it closes.
+ */
+const inspectMark = addr => `if atmosInspect and atmosInspect.mark then atmosInspect.mark('${address(addr)}') end`;
+const inspectClear = () => 'if atmosInspect and atmosInspect.clear then atmosInspect.clear() end';
+/**
+ * Atmos's look for the title bars its compositor puts on apps' windows
+ * (compositor/hyprland/src/atmos, hl.atmos.style), from the appearance the
+ * desktop window sends (shell-windows.cjs TO_SHELL.appearance): the ink and
+ * the surface as integers, the interface's opacity in thousandths, whether
+ * Glass Windows is off (solid) or the theme black (AMOLED), and the font's
+ * families, each letters, digits, spaces and . _ - only (CSS's quotes
+ * dropped; a family with anything else is left out).
  */
 const FONT_FAMILY = /^[A-Za-z0-9 ._-]{1,80}$/;
-function barStyle({ ink, surface, opacity, solid = false, black = false, font = '' } = {}) {
+/**
+ * Edge light's style (edge-light-presets.cjs edgeLightLook: { mode, colour "r,g,b", strength, reach, width, outer }) as
+ * style{}'s light_* fields, each a number within the compositor's bounds; none without one.
+ */
+function lightFields(look, colour) {
+  if (!look || typeof look !== 'object') return [];
+  const within = (value, low, high, what) => {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < low || number > high) throw new HyprArgumentError(`Not ${what}`);
+    return Math.round(number * 1000) / 1000;
+  };
+  // Ambient's colours (the wallpaper's, 24 of them), or none: a list either way, so a style without them clears them.
+  const tones = Array.isArray(look.tones) ? look.tones : [];
+  if (tones.length !== 0 && tones.length !== 24) throw new HyprArgumentError('Not a grid of tones');
+  return [`light_mode = ${Math.round(within(look.mode, 0, 5, 'a light mode'))}`, `light_colour = ${colour(look.colour)}`,
+    `light_strength = ${within(look.strength, 0.1, 4, 'a strength')}`, `light_reach = ${within(look.reach, 20, 1000, 'a reach')}`,
+    `light_width = ${within(look.width, 0.5, 8, 'a width')}`, `light_outer = ${within(look.outer, 0, 64, 'an outer')}`,
+    `light_tones = { ${tones.map(colour).join(', ')} }`];
+}
+function barStyle({ ink, surface, opacity, solid = false, black = false, liquid = false, light = false, lightLook = null, font = '' } = {}) {
   const colour = value => {
     const parts = /^(\d{1,3}),(\d{1,3}),(\d{1,3})$/.exec(typeof value === 'string' ? value : '');
     if (!parts || parts.slice(1).some(part => Number(part) > 255)) throw new HyprArgumentError('Not a colour');
@@ -170,11 +246,14 @@ function barStyle({ ink, surface, opacity, solid = false, black = false, font = 
   const families = String(typeof font === 'string' ? font : '').replace(/["']/g, '').split(',')
     .map(family => family.trim()).filter(family => FONT_FAMILY.test(family)).slice(0, 8).join(',');
   const fields = [`ink = ${colour(ink)}`, `surface = ${colour(surface)}`, `opacity = ${Math.round(opacity * 1000)}/1000`,
-    `solid = ${solid === true}`, `black = ${black === true}`, ...(families ? [`font = "${families}"`] : [])];
-  return `local p = hl.plugin and hl.plugin.atmos_bars; if p and p.style then p.style({ ${fields.join(', ')} }) end`;
+    `solid = ${solid === true}`, `black = ${black === true}`, `liquid = ${liquid === true}`, `light = ${light === true}`,
+    ...lightFields(lightLook, colour), ...(families ? [`font = "${families}"`] : [])];
+  return `hl.atmos.style({ ${fields.join(', ')} })`;
 }
 /** rev/restack's part in Hyprland (hyprland.lua atmosShell.rescue): maximised Atmos's way, covering windows set again, edges and keys let go. */
 const rescue = () => 'if atmosShell and atmosShell.rescue then atmosShell.rescue() end';
+/** The shell's timers stopped while the screen is locked, and going again (hyprland.lua atmosShell.pause). */
+const shellPaused = paused => `if atmosShell and atmosShell.pause then atmosShell.pause(${paused === true ? 'true' : 'false'}) end`;
 /** Maximised or back, Atmos's way (hyprland.lua atmosMax): the work area, or where it was. */
 const maximiseWindow = addr => withWindow(addr, 'if atmosMax and atmosMax.toggle then atmosMax.toggle(w) end');
 // Borderless (a held maximise; panel-window-host.cjs): set by Atmos's own state in Hyprland (atmosMax.max),
@@ -186,7 +265,7 @@ const noteMaximised = addr => withWindow(addr, 'if atmosMax and atmosMax.max the
 const setMaximised = addr => withWindow(addr, 'if atmosMax and atmosMax.max and atmosMax.maximise and not atmosMax.max[w.address] then atmosMax.maximise(w) end');
 /** Back where it was, if it wasn't maximised when noted (noteMaximised). */
 const restoreUnlessMaximised = addr => withWindow(addr, 'if atmosMax and atmosMax.max and atmosMax.restore and atmosMax.before and atmosMax.before[w.address] == false and atmosMax.max[w.address] then atmosMax.restore(w) end');
-/** The work area maximised windows fill (hyprland.lua atmosMax): the screen above the taskbar and beside a shown sidebar. */
+/** The work area maximised windows fill (hyprland.lua atmosMax): the screen above the taskbar. */
 function workArea({ x, y, width, height }) {
   return `if atmosMax and atmosMax.setArea then atmosMax.setArea(${integer(x, 0, 65535, 'a place')}, ${integer(y, 0, 65535, 'a place')}, ${integer(width, 1, 65535, 'a width')}, ${integer(height, 1, 65535, 'a height')}) end`;
 }
@@ -209,8 +288,6 @@ const paste = (addr, keys) => withWindow(addr, `hl.dispatch(hl.dsp.send_shortcut
  * other pin (hyprland.lua's rule goes by title, so it pins nothing), and one asked twice stays pinned.
  */
 const pinWindow = addr => withWindow(addr, "hl.dispatch(hl.dsp.window.pin({ action = 'enable', window = w }))");
-/** Floating or tiled: a toggle, likewise. */
-const floatWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.float({ window = w }))');
 
 /**
  * What hyprland.lua knows each of Atmos's own windows as (its `atmosWindows`): the desktop window, or
@@ -219,9 +296,29 @@ const floatWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.float({ 
  * from Atmos alone, by address (own-windows.cjs), never by a title or class,
  * which any app chooses.
  */
-const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'sidebar', 'snap', 'snip']);
+const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip', 'effects', 'inspector']);
 /** One of Atmos's own windows, with its role: only while it's there (Lua forgets it as it closes). */
-const registerAtmos = (addr, role) => withWindow(addr, `if atmosWindows then atmosWindows[w.address] = '${oneOf(role, ATMOS_ROLES, 'a role')}' end`);
+// …and its Backdrop Shadow as Settings has it for that role (hyprland.lua atmosShadow), as it becomes one.
+// The other roles cast none, even where "every window" gave them one as they opened, before Atmos could say whose
+// they are (3 Nov 2026: the launcher, after a restart). hyprland.lua's apply leaves them be, so it's put back here.
+const NOT_LIT = 'if atmosShadow and atmosShadow.lit then atmosShadow.lit[w.address] = nil end hl.dispatch(hl.dsp.window.set_prop({ prop = "no_shadow", value = "1", window = w })) ';
+const registerAtmos = (addr, role) => withWindow(addr, `if atmosWindows then atmosWindows[w.address] = '${oneOf(role, ATMOS_ROLES, 'a role')}' end ${SHADOW_ROLES.includes(role) ? '' : NOT_LIT}if atmosShadow and atmosShadow.apply then atmosShadow.apply(w) end`);
+
+/**
+ * Backdrop Shadow where Settings wired it (bindings.js): on the shell's windows by role
+ * ('taskbar'), off on the rest; on every window that isn't one of the shell's (Atmos's panels' and Settings',
+ * apps') with 'windows' among them; and on apps' windows by window class (plain characters only, as bindings.js
+ * takes them: anything else is left out, never put in the text). hyprland.lua atmosShadow; nothing where the
+ * running hyprland.lua is older (one from before 29 Oct leaves 'windows' out).
+ */
+const SHADOW_ROLES = Object.freeze(['taskbar']);
+const APP_CLASS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+function shadow(roles, apps = []) {
+  const on = new Set(Array.isArray(roles) ? roles : []);
+  const classes = [...new Set((Array.isArray(apps) ? apps : []).filter(name => typeof name === 'string' && APP_CLASS.test(name)))].slice(0, 64);
+  const byClass = classes.length ? `{ ${classes.map(name => `['${name}'] = true`).join(', ')} }` : '{}';
+  return `if atmosShadow and atmosShadow.set then atmosShadow.set({ ${SHADOW_ROLES.map(role => `${role} = ${on.has(role)}`).join(', ')} }, ${byClass}${on.has('windows') ? ', true' : ''}) end`;
+}
 /** No longer one of Atmos's own windows (gone from Atmos's window list), whether Hyprland still has it or not. */
 const forgetAtmos = addr => `if atmosWindows then atmosWindows['${address(addr)}'] = nil end`;
 
@@ -235,13 +332,13 @@ function keepWindow(addr, { x, y, width, height }) {
   return withWindow(addr, `if atmosShell and atmosShell.keep then atmosShell.keep(w, ${numbers.join(', ')}) end`);
 }
 
+/** A shell popup with the keyboard (the command bar, a taskbar flyout) open or not: while one is, the keyboard doesn't move with the mouse (hyprland.lua atmosShell.barOpen; shell-host.cjs holdsKeyboard). */
+const barOpen = open => `if atmosShell and atmosShell.barOpen then atmosShell.barOpen(${open === true ? 'true' : 'false'}) end`;
 /**
  * Alt+Tab's and Task View's keys (hyprland.lua atmosSwitcher.keys): Esc,
  * Enter and the arrows, on while either is open, so they work wherever the
  * keyboard is; `holding`: Alt+Tab held, so Alt coming up chooses.
  */
-/** A shell popup with the keyboard (the command bar, a taskbar flyout) open or not: while one is, the keyboard doesn't move with the mouse (hyprland.lua atmosShell.barOpen; shell-host.cjs holdsKeyboard). */
-const barOpen = open => `if atmosShell and atmosShell.barOpen then atmosShell.barOpen(${open === true ? 'true' : 'false'}) end`;
 const switcherKeys = (on, { holding = false } = {}) => `if atmosSwitcher and atmosSwitcher.keys then atmosSwitcher.keys(${on === true ? 'true' : 'false'}, ${on === true && holding === true ? 'true' : 'false'}) end`;
 
 /** Size, then place (Hyprland 0.56's resize keeps a window's centre). */
@@ -330,7 +427,7 @@ function launchApp(id) {
 }
 
 module.exports = {
-  ADDRESS, SPECIAL_WORKSPACES, FULLSCREEN_MODES, FULLSCREEN_ACTIONS, TASKBAR_HEIGHT, SIDEBAR_MAX, HyprArgumentError,
-  DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX, XKB_LAYOUT, XKB_VARIANT,
-  lua: { snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, focusWindow, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, blur, barStyle, closeWindow, paste, pinWindow, floatWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
+  ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
+  DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, effectsReport, windowArt, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, inspectMark, inspectClear, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
 };

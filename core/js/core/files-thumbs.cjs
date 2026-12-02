@@ -5,7 +5,9 @@
  *
  *   where       $XDG_CACHE_HOME/thumbnails/normal/<md5 of the file's URI>.png
  *               (128 pixels; a valid large/ one is used too), folders 0700,
- *               files 0600, written to a temporary file and renamed
+ *               files 0600, written to a temporary file and renamed; and for
+ *               the Immersive view, x-large/ (512 pixels; a valid xx-large/
+ *               one is used too), the spec's sizes (SIZES)
  *   keys        Thumb::URI, Thumb::MTime (seconds), Thumb::Size, and
  *               Software "Atmos Files": what this feature wrote
  *   valid       its URI, MTime and Size the file's, a PNG at most 256 pixels
@@ -41,6 +43,16 @@ const PRUNE_MARKER = 'last-pruned';
 const NORMAL = 128;
 const MAX_THUMB_SIDE = 256;
 const MAX_THUMB_BYTES = 1024 * 1024;
+/**
+ * The sizes made: `normal` for the views, `xlarge` for the Immersive view (pictures large). Each: what's
+ * made (px a side at most), the folders a valid one is taken from (its own, then the next size up, as
+ * other programs may have made), the largest side and bytes accepted there, and the folder written to.
+ */
+const SIZES = Object.freeze({
+  normal: Object.freeze({ px: NORMAL, read: ['normal', 'large'], maxSide: MAX_THUMB_SIDE, maxBytes: MAX_THUMB_BYTES, write: 'normal' }),
+  xlarge: Object.freeze({ px: 512, read: ['x-large', 'xx-large'], maxSide: 1024, maxBytes: 4 * 1024 * 1024, write: 'x-large' }),
+});
+const sizeOf = size => SIZES[size] || SIZES.normal;
 const MAX_IMAGE_BYTES = 64 * 1024 * 1024;
 const MAX_SIDE = 20000;
 const MAX_PIXELS = 100 * 1000 * 1000;
@@ -215,12 +227,18 @@ async function inputCheck(fsp, real, { audio = false } = {}) {
   }
 }
 
-/** ffmpeg's arguments (inside the sandbox: the input at /in/input): one frame, scaled to fit NORMAL, a PNG on stdout. */
-function thumbnailCommand(kind, demuxer) {
-  const scale = `scale=${NORMAL}:${NORMAL}:force_original_aspect_ratio=decrease:flags=bilinear`;
+/**
+ * ffmpeg's arguments (inside the sandbox: the input at /in/input): one frame, scaled down to fit `px`
+ * (NORMAL), a PNG on stdout. Never up: a picture smaller than that is made at its own size (a 200 px one
+ * stays 200 px, not 512 blown up).
+ */
+function thumbnailCommand(kind, demuxer, px = NORMAL) {
+  const scale = `scale=w=min(${px}\\,iw):h=min(${px}\\,ih):force_original_aspect_ratio=decrease:flags=${px > NORMAL ? 'bicubic' : 'bilinear'}`;
   return [
     'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1', '-filter_threads', '1',
     '-protocol_whitelist', 'file', '-f', demuxer, '-max_pixels', String(FFMPEG_MAX_PIXELS), '-i', 'file:/in/input',
+    // A song: its attached picture (its first video stream); none, and ffmpeg fails (marked: not tried again).
+    ...(kind === 'audio' ? ['-map', '0:v:0'] : []),
     '-an', '-sn', '-dn', '-frames:v', '1',
     // A video: the most typical of its first 30 frames, scaled first (so it holds 30 small ones, not 30 full ones).
     '-vf', kind === 'video' ? `${scale},thumbnail=30` : scale,
@@ -231,7 +249,7 @@ function thumbnailCommand(kind, demuxer) {
 /** ffprobe's arguments for a song's tags (title, artist, album) and length, as JSON on stdout. */
 function tagsCommand(demuxer) {
   return ['ffprobe', '-v', 'error', '-protocol_whitelist', 'file', '-f', demuxer,
-    '-show_entries', 'format=duration:format_tags=title,artist,album', '-of', 'json', 'file:/in/input'];
+    '-show_entries', 'format=duration:format_tags=title,artist,album,album_artist,track,date', '-of', 'json', 'file:/in/input'];
 }
 
 // Tags are untrusted: text, cut short, without control characters or direction overrides.
@@ -244,7 +262,15 @@ function parseTags(stdout) {
   const tags = data?.format?.tags && typeof data.format.tags === 'object' ? data.format.tags : {};
   const pick = name => tagText(Object.entries(tags).find(([key]) => key.toLowerCase() === name)?.[1]);
   const duration = Number(data?.format?.duration);
-  return { title: pick('title'), artist: pick('artist'), album: pick('album'), duration: Number.isFinite(duration) && duration >= 0 && duration < 1e7 ? duration : null };
+  const out = { title: pick('title'), artist: pick('artist'), album: pick('album'), duration: Number.isFinite(duration) && duration >= 0 && duration < 1e7 ? duration : null };
+  // An album's: its artist, the track's number ("3" or "3/12") and the year, when they're there.
+  const albumArtist = pick('album_artist');
+  const track = Number.parseInt(pick('track') || '', 10);
+  const year = Number.parseInt((pick('date') || '').slice(0, 4), 10);
+  if (albumArtist) out.albumArtist = albumArtist;
+  if (track > 0 && track < 10000) out.track = track;
+  if (year > 999 && year < 10000) out.year = year;
+  return out;
 }
 
 // ── The cache ───────────────────────────────────────────────────────────────
@@ -269,21 +295,21 @@ const TAG_HEAD_BYTES = [4 * 1024, 64 * 1024];
 
 /**
  * The rule pruning follows (tests hold it): a file is removed only if it is
- * a regular file (not a link) directly in normal/, large/ or
+ * a regular file (not a link) directly in normal/, large/, x-large/ or
  * fail/atmos-files-1/, named 32 hex digits and .png, a PNG whose text says
  * Software "Atmos Files", and older than 30 days or among the oldest of
  * those while together they're over 500 MB.
  */
-const PRUNE_RULE = 'regular file, not a link, directly in normal/, large/ or fail/atmos-files-1/, named <32 hex>.png, a PNG with tEXt Software = "Atmos Files", older than 30 days or the oldest while tagged files exceed 500 MB';
+const PRUNE_RULE = 'regular file, not a link, directly in normal/, large/, x-large/ or fail/atmos-files-1/, named <32 hex>.png, a PNG with tEXt Software = "Atmos Files", older than 30 days or the oldest while tagged files exceed 500 MB';
 
 function createThumbCache({ fsp, cacheHome, now = Date.now }) {
   const root = posix.join(cacheHome, 'thumbnails');
-  const dirs = { normal: posix.join(root, 'normal'), large: posix.join(root, 'large'), fail: posix.join(root, 'fail', FAIL_DIR) };
+  const dirs = { normal: posix.join(root, 'normal'), large: posix.join(root, 'large'), 'x-large': posix.join(root, 'x-large'), 'xx-large': posix.join(root, 'xx-large'), fail: posix.join(root, 'fail', FAIL_DIR) };
   let ready = null;
 
   // The folders, 0700 as the spec says (made so; tightened when they're looser).
   const ensure = () => (ready ??= (async () => {
-    for (const dir of [root, posix.join(root, 'fail'), dirs.normal, dirs.fail]) {
+    for (const dir of [root, posix.join(root, 'fail'), dirs.normal, dirs['x-large'], dirs.fail]) {
       await fsp.mkdir(fsPath(dir), { recursive: true, mode: 0o700 });
       const stat = await fsp.lstat(fsPath(dir));
       if (!stat.isDirectory() || stat.isSymbolicLink()) throw fail('EBADCACHE', 'The thumbnail cache isn’t a folder');
@@ -291,13 +317,13 @@ function createThumbCache({ fsp, cacheHome, now = Date.now }) {
     }
   })().catch(error => { ready = null; throw error; }));
 
-  // A cache file's bytes: a regular file, not a link, at most MAX_THUMB_BYTES; else null.
-  async function readSmall(file) {
+  // A cache file's bytes: a regular file, not a link, at most `maxBytes`; else null.
+  async function readSmall(file, maxBytes = MAX_THUMB_BYTES) {
     let handle;
     try { handle = await fsp.open(fsPath(file), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK); } catch { return null; }
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > MAX_THUMB_BYTES) return null;
+      if (!stat.isFile() || stat.size > maxBytes) return null;
       return await handle.readFile();
     } catch { return null; } finally { await handle.close().catch(() => {}); }
   }
@@ -312,7 +338,7 @@ function createThumbCache({ fsp, cacheHome, now = Date.now }) {
     try { handle = await fsp.open(fsPath(file), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK); } catch { return false; }
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > MAX_THUMB_BYTES) return false;
+      if (!stat.isFile() || stat.size > SIZES.xlarge.maxBytes) return false;
       for (const want of [...TAG_HEAD_BYTES, stat.size]) {
         const size = Math.min(want, stat.size);
         const buffer = Buffer.alloc(size);
@@ -334,22 +360,28 @@ function createThumbCache({ fsp, cacheHome, now = Date.now }) {
 
   return {
     dirs,
-    /** { state: 'hit', file } (a valid thumbnail, normal's or large's) | { state: 'failed' } | { state: 'miss' }. */
-    async lookup(meta) {
-      for (const dir of [dirs.normal, dirs.large]) {
-        const file = posix.join(dir, `${meta.key}.png`);
-        if (validFor(await readSmall(file), meta)) return { state: 'hit', file };
+    /**
+     * { state: 'hit', file, width, height } (a valid thumbnail of `size`: normal's or large's; x-large's or
+     * xx-large's) | { state: 'failed' } | { state: 'miss' }.
+     */
+    async lookup(meta, size = 'normal') {
+      const want = sizeOf(size);
+      for (const name of want.read) {
+        const file = posix.join(dirs[name], `${meta.key}.png`);
+        const bytes = await readSmall(file, want.maxBytes);
+        if (validFor(bytes, meta, want)) { const info = pngInfo(bytes); return { state: 'hit', file, width: info.width, height: info.height }; }
       }
       const marker = await readSmall(posix.join(dirs.fail, `${meta.key}.png`));
       if (marker && pngInfo(marker)?.text['Thumb::URI'] === meta.uri && pngInfo(marker).text['Thumb::MTime'] === meta.mtime && pngInfo(marker).text['Thumb::Size'] === meta.size) return { state: 'failed' };
       return { state: 'miss' };
     },
-    /** ffmpeg's PNG for `meta`, checked (a PNG at most NORMAL a side), its keys added, put in normal/: its path. */
-    async store(meta, png) {
+    /** ffmpeg's PNG for `meta`, checked (a PNG at most `size`'s px a side), its keys added, put in its folder: { file, width, height }. */
+    async store(meta, png, size = 'normal') {
+      const want = sizeOf(size);
       const info = pngInfo(png);
-      if (!info || !complete(png) || !info.width || !info.height || info.width > NORMAL || info.height > NORMAL || png.length > MAX_THUMB_BYTES) throw fail('EBADPNG', 'Not a thumbnail');
-      await writeAtomic(dirs.normal, `${meta.key}.png`, withText(png, { 'Thumb::URI': meta.uri, 'Thumb::MTime': meta.mtime, 'Thumb::Size': meta.size, Software: SOFTWARE }));
-      return posix.join(dirs.normal, `${meta.key}.png`);
+      if (!info || !complete(png) || !info.width || !info.height || info.width > want.px || info.height > want.px || png.length > want.maxBytes) throw fail('EBADPNG', 'Not a thumbnail');
+      await writeAtomic(dirs[want.write], `${meta.key}.png`, withText(png, { 'Thumb::URI': meta.uri, 'Thumb::MTime': meta.mtime, 'Thumb::Size': meta.size, Software: SOFTWARE }));
+      return { file: posix.join(dirs[want.write], `${meta.key}.png`), width: info.width, height: info.height };
     },
     /** A failure marker for `meta`: not tried again until the file changes. */
     async markFailed(meta) {
@@ -369,7 +401,7 @@ function createThumbCache({ fsp, cacheHome, now = Date.now }) {
         } catch { /* never ran */ }
       }
       const tagged = [];
-      for (const dir of [dirs.normal, dirs.large, dirs.fail]) {
+      for (const dir of [dirs.normal, dirs.large, dirs['x-large'], dirs.fail]) {
         let names = [];
         try { names = await fsp.readdir(fsPath(dir), { encoding: 'buffer' }); } catch { continue; }
         for (const raw of names) {
@@ -405,41 +437,46 @@ function createThumbCache({ fsp, cacheHome, now = Date.now }) {
 // ── Making them: what's on screen, nearest first, a few at once ─────────────
 /**
  * createThumbnailer({ cache, sandbox, fsp, concurrency, onDone }):
- *   want(owner, tab, items)   the items a tab shows now ([{ name, real, stat }],
+ *   want(owner, tab, items)   the items a tab shows now ([{ name, real, stat, size? }],
  *                             nearest first): those not made yet are queued,
  *                             what the tab asked for before and no longer
  *                             shows is dropped from the queue
  *   forget(owner, tab?)       its queue dropped (a folder left, a window gone)
- * onDone(owner, tab, name, file | null, real) for each made (or failed).
+ * onDone(owner, tab, name, made | null, real) for each made (or failed): made { file, width, height }.
  */
-function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () => {}, timeouts = { image: 10000, video: 20000 } }) {
+function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () => {}, timeouts = { image: 10000, video: 20000, audio: 10000 } }) {
   let queue = []; // { owner, tab, name, real, stat, meta }
   let running = 0;
   const inFlight = new Map(); // meta.key -> Promise<file | null>
 
   async function make(job) {
     const meta = job.meta;
-    if (inFlight.has(meta.key)) return inFlight.get(meta.key);
+    const flight = `${job.size}:${meta.key}`;
+    if (inFlight.has(flight)) return inFlight.get(flight);
     const work = (async () => {
       let checked;
       try { checked = await inputCheck(fsp, job.real); } catch (error) {
-        // Not one to thumbnail (an SVG, a link, not media): no marker, nothing tried.
-        if (['ESVG', 'ENOTFILE', 'ENOTMEDIA', 'EEMPTY', 'ENOENT'].includes(error.code)) return null;
-        await cache.markFailed(meta).catch(() => {});
-        return null;
+        // Not a picture or a video: a song's own cover (its attached picture), when it's a song.
+        if (error.code === 'ENOTMEDIA') checked = await inputCheck(fsp, job.real, { audio: true }).catch(() => null);
+        if (!checked) {
+          // Not one to thumbnail (an SVG, a link, not media): no marker, nothing tried.
+          if (['ESVG', 'ENOTFILE', 'ENOTMEDIA', 'EEMPTY', 'ENOENT'].includes(error.code)) return null;
+          await cache.markFailed(meta).catch(() => {});
+          return null;
+        }
       }
       try {
-        // The file as it is now (checked): what the thumbnail is of.
+        // The file as it is now (checked): what the thumbnail is of. (A song without a picture fails once, marked.)
         const now = thumbMeta(job.real, checked.stat);
-        const result = await sandbox.run(checked.handle.fd, thumbnailCommand(checked.kind, checked.demuxer), { timeoutMs: timeouts[checked.kind] || timeouts.image });
+        const result = await sandbox.run(checked.handle.fd, thumbnailCommand(checked.kind, checked.demuxer, sizeOf(job.size).px), { timeoutMs: timeouts[checked.kind] || timeouts.image });
         if (result.error === 'EUNSUPPORTED' || result.error === 'ESPAWN') return null; // no sandbox: no thumbnail, no marker
         if (!result.ok || !result.stdout?.length) { await cache.markFailed(now).catch(() => {}); return null; }
-        return await cache.store(now, result.stdout).catch(async () => { await cache.markFailed(now).catch(() => {}); return null; });
+        return await cache.store(now, result.stdout, job.size).catch(async () => { await cache.markFailed(now).catch(() => {}); return null; });
       } finally {
         await checked.handle.close().catch(() => {});
       }
-    })().finally(() => inFlight.delete(meta.key));
-    inFlight.set(meta.key, work);
+    })().finally(() => inFlight.delete(flight));
+    inFlight.set(flight, work);
     return work;
   }
 
@@ -455,7 +492,7 @@ function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () =
   return {
     want(owner, tab, items) {
       queue = queue.filter(job => !(job.owner === owner && job.tab === tab));
-      for (const item of items) queue.push({ owner, tab, name: item.name, real: item.real, stat: item.stat, meta: thumbMeta(item.real, item.stat) });
+      for (const item of items) queue.push({ owner, tab, name: item.name, real: item.real, stat: item.stat, size: SIZES[item.size] ? item.size : 'normal', meta: thumbMeta(item.real, item.stat) });
       pump();
     },
     forget(owner, tab = null) { queue = queue.filter(job => !(job.owner === owner && (tab === null || job.tab === tab))); },
@@ -465,7 +502,7 @@ function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () =
 }
 
 module.exports = {
-  SOFTWARE, FAIL_DIR, PRUNE_MARKER, PRUNE, PRUNE_RULE, NORMAL, MAX_SIDE, MAX_PIXELS, MAX_IMAGE_BYTES, MAX_THUMB_SIDE, MAX_THUMB_BYTES, DEMUXERS,
-  pngInfo, withText, tinyPng, imageDimensions, inputCheck, thumbnailCommand, tagsCommand, parseTags, tagText,
-  thumbMeta, validFor, ours, createThumbCache, createThumbnailer,
+  SOFTWARE, PRUNE_RULE, SIZES, MAX_SIDE, MAX_PIXELS, MAX_IMAGE_BYTES, MAX_THUMB_BYTES,
+  pngInfo, withText, tinyPng, imageDimensions, inputCheck, thumbnailCommand, tagsCommand, parseTags,
+  thumbMeta, ours, createThumbCache, createThumbnailer,
 };

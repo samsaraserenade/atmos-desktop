@@ -6,11 +6,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { createAppCatalog, parseDesktopEntry, localised } = require('./desktop-entries.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
 
 /** A home with its own apps, two system data folders, icons, and a bin folder for TryExec. */
 function setup() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-apps-'));
+  const root = tempDir(path.join(os.tmpdir(), 'atmos-apps-'));
   const home = path.join(root, 'home');
   const user = path.join(home, '.local', 'share');
   const sys1 = path.join(root, 'usr-local-share');
@@ -105,9 +110,22 @@ test('a window\'s icon from its class: StartupWMClass, the desktop file\'s name,
   assert.match(catalog.iconFor('dolphin') || 'none', /none/, 'kde-dolphin has no icon of its own here');
   assert.match(catalog.iconFor('steam_app_669270'), /^data:image\/png/, 'a Proton game: Steam\'s icon for it');
   assert.equal(catalog.iconFor('steam_app_0'), null);
-  assert.deepEqual(Object.keys(catalog.appFor('steam')), ['name', 'icon']);
+  assert.deepEqual(Object.keys(catalog.appFor('steam')), ['name', 'icon', 'id']);
+  assert.equal(catalog.appFor('steam').id, 'steam.desktop', 'its desktop file, to start it by (a pinned app)');
   assert.equal(typeof catalog.appFor('steam').name, 'string', 'the app\'s own name, for a group of its windows');
   assert.equal(catalog.appFor('steam_app_669270').name, null, 'a game: its window\'s title names it');
+  assert.equal(catalog.appFor('steam_app_669270').id, null, 'and nothing to start it by');
   assert.equal(catalog.appFor('no-such-app'), null);
   for (const bad of ['', null, 42, '../steam', 'x'.repeat(300)]) assert.equal(catalog.iconFor(bad), null, String(bad));
+});
+
+test('execFor: an app\'s Exec as written (unescaped), whatever else it says; none for a hidden or missing one', () => {
+  const { catalog } = setup();
+  assert.equal(catalog.execFor('steam.desktop'), '/usr/bin/steam %U');
+  assert.equal(catalog.execFor('terminal.desktop'), 'htop');
+  assert.equal(catalog.execFor('nodisplay.desktop'), 'x');
+  assert.equal(catalog.execFor('hidden-by-user.desktop'), null);
+  assert.equal(catalog.execFor('huge.desktop'), null);
+  assert.equal(catalog.execFor('no-exec.desktop'), null);
+  assert.equal(catalog.execFor('../evil.desktop'), null);
 });

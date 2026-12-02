@@ -3,9 +3,9 @@
  * session with the shell's windows: a panel's window (panel.html) or one
  * of the shell's (shell.html). Whichever window has the keyboard, they do
  * what they do in the desktop window (keymap.mjs; Settings → Keyboard
- * shortcuts): the command bar (Alt+\), Settings (Ctrl+`), the sidebar
+ * shortcuts): the command bar (Alt+\)
  * (Ctrl+Shift+`), the switcher (Alt+`, held; Alt coming up chooses), and
- * the keys official extensions' boot frames declare (none now),
+ * the keys full-access extensions' boot frames declare (none now),
  * outside a field. The main process passes each to the desktop window
  * (main.js shell:shortcut), which acts as if it had been pressed there.
  * Keys a frame here hands over (its SDK) arrive as keydowns on this
@@ -16,7 +16,7 @@
 import { atmosKeyFor } from './keymap.mjs';
 import './shortcuts.js';
 
-const ATMOS_KEYS = ['command-bar', 'settings', 'sidebar'];
+const ATMOS_KEYS = ['command-bar'];
 const typing = target => !!target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 let holding = false; // the switcher held from this window (Alt+`), until Alt comes up
 

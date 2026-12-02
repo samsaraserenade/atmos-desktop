@@ -9,43 +9,52 @@
  *               Wallpaper, Audio). Core loads their code directly.
  *   bundled   — shipped with Atmos (resources/extensions in a build, or the
  *               repo's plugins/ and services/ when running from source).
- *   installed — %APPDATA%/atmos/{plugins,services}: anything added later.
+ *   installed — ~/.config/atmos/{plugins,services}: anything added later.
  *
- * Where an extension sits no longer decides who vouches for it; its
- * signature does (extension-signing.cjs). Each gets a tier:
- *
- *   system       in core/system: part of Core, always on.
- *   first-party  "Official": bundled, or installed with a valid signature
- *                from an official key in core/trusted-keys.json.
- *   third-party  "Community": installed and not signed by an official key.
+ * Each has an `access` (sdk/extension-access.mjs): "system" in core/system,
+ * otherwise "full" or "sandboxed" by what it declares. Where it sits and who
+ * signed it don't change that. Who may load is extension-trust.cjs's: what's
+ * installed needs your approval, what ships in Atmos's own files doesn't.
  *
  * When several copies of an id exist:
  *   - a system extension always wins;
- *   - among official copies (bundled, or installed and signed), the highest
- *     version wins; on a tie the bundled one does. The next one down is kept
- *     as `fallback`, used if the winner turns out not to load;
- *   - an installed copy whose official signature is broken loses to a
- *     bundled one, and otherwise shows as not loadable (tampered);
- *   - a community copy never replaces an official one with the same id.
+ *   - otherwise the highest version wins; on a tie the bundled one does. The
+ *     next one down is kept as `fallback`, used if the winner can't load;
+ *   - an installed copy whose signature is broken loses to any other copy,
+ *     and otherwise shows as not loadable.
  *
  * Developer folders (`developerFolders`, from --dev-extension and
  * --dev-service) are extensions being written: loaded straight from where
- * they are, always community. One never stands in for an installed copy of
- * the same id, official or community (it would take that copy's storage and
- * saved state without an approval): the installed copy loads, and the
- * developer folder is ignored, marked on it as `developerIgnored`.
+ * they are. One never stands in for an installed copy of the same id (it would
+ * take that copy's storage and saved state without an approval): the installed
+ * copy loads, and the developer folder is ignored, marked on it as
+ * `developerIgnored`.
+ *
+ * The exception is a stand-in (21 October 2026): a developer folder the
+ * user let stand in for a plugin (Settings → Extensions, on that plugin's row;
+ * `standIns`, from extension-preferences.cjs). That approval is what the rule
+ * above asks for, so the folder loads in that copy's place, with its id,
+ * access, origin, storage and state. Only for plugins, never services (a
+ * service always loads its own copy: one may hold keys that sign), and only
+ * while the folder is what the approval was for: its name the id, a valid
+ * extension.json, permissions and access within that copy's, and what it
+ * shares, where it runs and which services it replaces the same
+ * (`standInProblem`). Otherwise that copy loads, carrying `standInRefused`
+ * with the reason, for Settings. A stand-in carries `standIn` ({ folder,
+ * base }) and keeps that copy as its `fallback`, used if it can't load.
+ * extension-trust.cjs lets it load only while that copy may.
  *
  * Copies of the old system services left in the installed folder by Atmos
  * 0.11 (when Audio, Location and Wallpaper were packages, their manifests
- * saying "tier": "system") are ignored: Core has those, or they are
- * official services again (Location, 0.21), whose package replaces the
- * folder when installed. Listed, the old copy showed as a community
- * extension that can't load, and stood in the official one's way.
+ * saying "tier": "system") are ignored: Core has those, or they are services
+ * of their own again (Location, 0.21), whose package replaces the folder when
+ * installed. Listed, the old copy showed as an extension that can't load, and
+ * stood in the real one's way.
  *
  * A third place, `previousRoot`, holds the version an update replaced
  * (extension-manager.cjs keeps it until the new one has run a session). Its
- * copies only count if officially signed, and lose ties, so they only load
- * when the newer copy can't.
+ * copies only count if signed, and lose ties, so they only load when the
+ * newer copy can't, and then only with the key you approved.
  */
 
 const fs = require('fs');
@@ -54,25 +63,13 @@ const { orderExtensions } = require('./extension-host.cjs');
 const { checkSignature } = require('./extension-signing.cjs');
 const { compareVersions, isValidVersion } = require('./extension-version.cjs');
 const { withoutInvisibles } = require('./extension-frames.cjs');
+const { normalizePermissions, permissionsAdded } = require('./extension-permissions.cjs');
+const { ACCESS_LEVELS, declaresFullAccess } = require('../sdk/extension-access.mjs');
 
-const TIERS = Object.freeze(['system', 'first-party', 'third-party']);
 const KINDS = Object.freeze({ plugins: 'plugin', services: 'service' });
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 // The system services as Atmos 0.11 installed them, as packages.
 const FORMER_SYSTEM_PACKAGES = new Set(['audio', 'location', 'wallpaper']);
-
-/**
- * The tier a bundled or unsigned extension gets from where it was found.
- * Installed extensions with an official signature are first-party; the
- * catalog decides that with the signature (see candidateFor below).
- */
-function resolveTier(manifest, source) {
-  if (source === 'core') return 'system';
-  if (source !== 'bundled') return 'third-party';
-  // "system" is where an extension lives (core/system), not a claim a
-  // bundled manifest can make.
-  return 'first-party';
-}
 
 function readManifest(extensionPath) {
   const manifestPath = path.join(extensionPath, 'extension.json');
@@ -100,6 +97,51 @@ function versionOf(manifest) {
   return manifest && !manifest.invalid && isValidVersion(manifest.version) ? manifest.version : null;
 }
 
+// What a stand-in must declare exactly as the copy it replaces does: what it
+// shares, where and how it runs, and which services it replaces.
+const STAND_IN_FIXED = ['exports', 'runtime', 'isolation', 'library', 'supersedesServices'];
+
+/** JSON with every object's keys in order, so two blocks compare as data. */
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+  }
+  return value === undefined ? 'undefined' : JSON.stringify(value);
+}
+
+/**
+ * Why the developer folder `folder` (its extension.json `manifest`, as
+ * readManifest gives it) can't stand in for `base`, this copy of plugin `id`;
+ * or null when it can. Used by the catalog at startup, by Settings before the
+ * approval is stored, and when the folder's extension.json changes while
+ * Atmos runs.
+ */
+function standInProblem({ id, folder, manifest, base }) {
+  if (!base || !['installed', 'bundled'].includes(base.source)) return `there is no copy of '${id}' here for it to stand in for: install it first`;
+  if (base.kind !== 'plugin') return 'only plugins can have a stand-in';
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return 'its folder must be an absolute path';
+  if (path.basename(folder) !== id) return `the folder's name must be the extension's id ('${id}')`;
+  if (!manifest) return 'it has no extension.json';
+  if (manifest.invalid) return `its extension.json is invalid: ${manifest.error}`;
+  if (manifest.id !== undefined && manifest.id !== id) return `its extension.json says it is '${manifest.id}'`;
+  try { normalizePermissions(manifest.permissions); } catch (error) { return `its permissions are invalid: ${error.message}`; }
+  const baseManifest = base.manifest && !base.manifest.invalid ? base.manifest : {};
+  const added = permissionsAdded(manifest.permissions, baseManifest.permissions);
+  if (added) {
+    const what = Object.entries(added).map(([key, value]) => (Array.isArray(value) ? `${key}: ${value.join(', ')}` : key)).join('; ');
+    return `it asks for more than its own copy (${what})`;
+  }
+  // main.cjs isn't a permission: one its own copy doesn't have would take it out of the sandbox.
+  if (base.access !== 'full' && declaresFullAccess({ kind: base.kind, id, manifest, hasMain: fs.existsSync(path.join(folder, 'main.cjs')) })) {
+    return 'it asks for full access, which its own copy doesn\u2019t have';
+  }
+  for (const key of STAND_IN_FIXED) {
+    if (canonical(manifest[key]) !== canonical(baseManifest[key])) return `its "${key}" differs from its own copy's`;
+  }
+  return null;
+}
+
 const SOURCE_RANK = { core: -1, bundled: 0, installed: 1, previous: 2, developer: 3 };
 
 /** Higher version first; a missing version sorts lowest; bundled, then installed, wins ties. */
@@ -123,59 +165,99 @@ function compareCandidates(a, b) {
  * @param {(kind: 'plugins'|'services') => string|null} [options.previousRoot]
  * @param {(kind: 'plugins'|'services') => string[]} [options.developerFolders]
  *        extension folders being developed (each folder's name is its id)
+ * @param {() => Object<string, string>} [options.standIns]
+ *        { pluginId: folder }: developer folders the user let stand in for
+ *        a plugin (never asked for services)
  * @param {Map} [options.trustedKeys]  from loadTrustedKeys()
  * @param {(message: string) => void} [options.warn]
  */
 function createExtensionCatalog({
   coreRoot = () => null, bundledRoot, installedRoot, previousRoot = () => null, developerFolders = () => [],
-  trustedKeys = new Map(), warn = message => console.warn(message),
+  standIns = () => ({}), trustedKeys = new Map(), warn = message => console.warn(message),
 }) {
   const cache = new Map();
 
   function candidateFor(kind, id, source, extensionPath) {
     const manifest = readManifest(extensionPath);
     if (manifest?.invalid) warn(`[extensions] ${KINDS[kind]} '${id}' has invalid extension.json: ${manifest.error}`);
-    const base = { id, kind: KINDS[kind], path: extensionPath, source, manifest, version: versionOf(manifest), signature: null };
-    if (source === 'core' || source === 'bundled') return { ...base, tier: resolveTier(manifest, source) };
-    // Being developed: community, whatever it carries.
-    if (source === 'developer') return { ...base, tier: 'third-party' };
+    // "system" is where an extension lives (core/system), not a claim a manifest can make.
+    const access = source === 'core' ? 'system'
+      : declaresFullAccess({ kind: KINDS[kind], id, manifest, hasMain: fs.existsSync(path.join(extensionPath, 'main.cjs')) }) ? 'full' : 'sandboxed';
+    const base = { id, kind: KINDS[kind], path: extensionPath, source, manifest, version: versionOf(manifest), signature: null, access };
+    if (source !== 'installed' && source !== 'previous') return base;
     const check = checkSignature(extensionPath, {
       kind: KINDS[kind], id, manifest: manifest && !manifest.invalid ? manifest : null, trustedKeys,
     });
-    if (!check.signed) return { ...base, tier: 'third-party' };
-    const signature = { status: check.status, reason: check.reason, keyId: check.keyId, publisher: check.publisher || null };
-    // A valid official signature makes it official. A broken one keeps its
-    // claim (so it shows as tampered rather than quietly becoming a
-    // community extension); an unknown or non-official key is ignored.
-    if (check.status === 'valid' && check.official) return { ...base, tier: 'first-party', signature };
-    if (check.status === 'invalid') return { ...base, tier: 'first-party', signature };
-    return { ...base, tier: 'third-party', signature };
+    if (!check.signed) return base;
+    return { ...base, signature: { status: check.status, reason: check.reason, keyId: check.keyId, publisher: check.publisher || null, known: check.known === true } };
   }
 
-  function choose(kind, id, candidates) {
+  /**
+   * The developer folder approved to stand in for `base`: its entry (with
+   * that copy's access, and that copy as its fallback), or
+   * { refused } saying why it can't.
+   */
+  function standInFor(kind, id, folder, base, fallback) {
+    let candidate = null;
+    let problem = null;
+    try {
+      if (typeof folder !== 'string' || !path.isAbsolute(folder) || !fs.statSync(folder).isDirectory()) problem = 'its folder isn\u2019t there';
+    } catch {
+      problem = 'its folder isn\u2019t there';
+    }
+    if (!problem) {
+      candidate = candidateFor(kind, id, 'developer', path.resolve(folder));
+      problem = standInProblem({ id, folder: candidate.path, manifest: candidate.manifest, base });
+    }
+    if (problem) return { refused: { folder, reason: problem } };
+    return {
+      ...candidate,
+      // That copy's access. Core checks nothing about the folder's files (trust says 'stand-in'): your
+      // approval of the folder, and of that copy, stand for that.
+      access: base.access,
+      standIn: { folder: candidate.path, base },
+      fallback: fallback ? { ...base, fallback } : base,
+    };
+  }
+
+  function choose(kind, id, candidates, standInFolder = null) {
     const label = `${KINDS[kind]} '${id}'`;
-    const system = candidates.find(item => item.tier === 'system');
-    const official = candidates
-      .filter(item => item.tier === 'first-party' && item.signature?.status !== 'invalid')
+    const system = candidates.find(item => item.access === 'system');
+    const developer = candidates.find(item => item.source === 'developer');
+    // A developer folder only loads on its own.
+    const copies = candidates
+      .filter(item => item.source !== 'developer' && item.access !== 'system' && item.signature?.status !== 'invalid')
       .sort(compareCandidates);
     const broken = candidates.filter(item => item.signature?.status === 'invalid');
-    // An installed copy first: a developer folder only loads on its own.
-    const community = candidates.filter(item => item.tier === 'third-party')
-      .sort((a, b) => (a.source === 'developer') - (b.source === 'developer'));
-    const developer = candidates.find(item => item.source === 'developer');
 
-    let chosen = system || official[0] || broken[0] || community[0];
-    const fallback = !system && official[0] ? official[1] || null : null;
+    let chosen = system || copies[0] || broken[0] || developer;
+    const fallback = !system && copies[0] ? copies[1] || null : null;
+    // Only for plugins (the catalog never asks for services).
+    let standIn = null;
+    let standInRefused = null;
+    if (standInFolder && kind === 'plugins' && !system) {
+      const base = copies[0] || null;
+      const found = standInFor(kind, id, standInFolder, base, fallback);
+      if (found.refused) {
+        standInRefused = found.refused;
+        warn(`[extensions] not letting ${standInRefused.folder} stand in for ${label}: ${standInRefused.reason}; ${base ? 'its own copy loads' : 'nothing loads in its place'}`);
+      } else {
+        standIn = found;
+        warn(`[extensions] ${label}: the developer folder ${standIn.path} stands in for its own copy (${base.path}), unsigned`);
+      }
+    }
     for (const item of candidates) {
       if (item === chosen || item === fallback || item.source === 'previous') continue;
       const why = item.signature?.status === 'invalid' ? `its signature is broken (${item.signature.reason})`
         : item.source === 'developer' ? `${chosen.source === 'installed' ? 'an installed' : 'another'} extension has the id '${id}'; remove it (Settings → Extensions) or rename the folder`
-        : item.tier === 'third-party' && chosen.tier !== 'third-party' ? 'it is not signed, and an official copy is present'
-          : chosen.tier === 'system' ? 'it is part of Atmos'
-            : `version ${chosen.version || '(none)'} from ${chosen.source === 'bundled' ? 'Atmos' : chosen.path} is loaded instead`;
+        : chosen.access === 'system' ? 'it is part of Atmos'
+          : `version ${chosen.version || '(none)'} from ${chosen.source === 'bundled' ? 'Atmos' : chosen.path} is loaded instead`;
       warn(`[extensions] ignoring ${item.source} ${label} (${item.path}): ${why}`);
     }
-    if (fallback) chosen = { ...chosen, fallback };
+    // The stand-in loads; its own copy (and the one after it) are its fallbacks.
+    if (standIn) chosen = standIn;
+    else if (fallback) chosen = { ...chosen, fallback };
+    if (standInRefused && chosen) chosen = { ...chosen, standInRefused };
     if (developer && chosen !== developer) chosen = { ...chosen, developerIgnored: developer.path };
     return chosen;
   }
@@ -193,11 +275,11 @@ function createExtensionCatalog({
         const candidate = candidateFor(kind, id, source, extensionPath);
         if ((source === 'installed' || source === 'previous') && kind === 'services'
           && FORMER_SYSTEM_PACKAGES.has(id) && candidate.manifest?.tier === 'system') {
-          if (source === 'installed') warn(`[extensions] ignoring installed service '${id}' (${extensionPath}): left by Atmos 0.11, when it was a package; installing the official one replaces it`);
+          if (source === 'installed') warn(`[extensions] ignoring installed service '${id}' (${extensionPath}): left by Atmos 0.11, when it was a package; installing its package replaces it`);
           continue;
         }
-        // A kept previous version counts only as an official fallback.
-        if (source === 'previous' && !(candidate.tier === 'first-party' && candidate.signature?.status === 'valid')) continue;
+        // A kept previous version counts only if signed, as a fallback (it runs only with the key you approved).
+        if (source === 'previous' && (!candidate.signature || candidate.signature.status === 'invalid')) continue;
         if (!byId.has(id)) byId.set(id, []);
         byId.get(id).push(candidate);
       }
@@ -215,7 +297,13 @@ function createExtensionCatalog({
     for (const [id, candidates] of byId) {
       if (candidates.every(item => item.source === 'previous')) byId.delete(id);
     }
-    const chosen = [...byId].map(([id, candidates]) => choose(kind, id, candidates));
+    // Stand-ins: plugins only, whatever the setting holds.
+    const approved = kind === 'plugins' ? standIns() || {} : {};
+    const standInOf = id => (Object.hasOwn(approved, id) && VALID_ID.test(id) ? approved[id] : null);
+    for (const id of Object.keys(approved)) {
+      if (!byId.has(id)) warn(`[extensions] not letting ${approved[id]} stand in for plugin '${id}': there is no copy of it here`);
+    }
+    const chosen = [...byId].map(([id, candidates]) => choose(kind, id, candidates, standInOf(id)));
     return orderExtensions(chosen, warn);
   }
 
@@ -236,7 +324,10 @@ function createExtensionCatalog({
     const entries = list(kind);
     const index = entries.findIndex(entry => entry.id === id);
     if (index < 0 || !entries[index].fallback) return null;
-    const replacement = { ...entries[index].fallback, replaced: { version: entries[index].version, path: entries[index].path } };
+    const failed = entries[index];
+    const replacement = { ...failed.fallback, replaced: { version: failed.version, path: failed.path } };
+    // A stand-in that can't load: its own copy runs, and says why it isn't the folder.
+    if (failed.standIn) replacement.standInRefused = { folder: failed.standIn.folder, reason: 'it couldn\u2019t load' };
     entries[index] = replacement;
     return replacement;
   }
@@ -270,6 +361,8 @@ function createExtensionCatalog({
     }
     const entry = candidateFor(kind, id, 'developer', resolved);
     if (!entry.manifest || entry.manifest.invalid) return { problem: `its extension.json can't be read (${entry.manifest?.error || 'missing'})` };
+    // Its main-process code would have to start with Atmos: at the next start, it isn't on the list.
+    if (entry.access === 'full') return { problem: 'it has full access, which only starts with Atmos: start Atmos with --dev-extension, or install it and let this folder stand in for it' };
     if (add) list(kind).push(entry);
     return { entry };
   }
@@ -328,4 +421,4 @@ function developerFolderQuestion(ready, refused = []) {
   };
 }
 
-module.exports = { createExtensionCatalog, TIERS, oneLine, refusedFolders, developerFolderQuestion };
+module.exports = { createExtensionCatalog, standInProblem, readManifest, ACCESS_LEVELS, oneLine, refusedFolders, developerFolderQuestion };

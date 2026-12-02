@@ -1,5 +1,5 @@
 // The panel: a glass card with a counter kept in atmos.state, which every
-// frame of this extension shares (the sidebar widget shows it too).
+// frame of this extension shares.
 import atmos from 'atmos-sdk';
 import { getCount, increment, reset, onCount } from './src/counter.js';
 
@@ -8,7 +8,7 @@ document.body.innerHTML = `
   <main class="hello-panel">
     <section class="hello-card" data-atmos-glass="panel">
       <h1></h1>
-      <p>Clicks are saved in <code>atmos.state</code>, so they survive a restart and show in the sidebar widget too. Right-click for a menu.</p>
+      <p>Clicks are saved in <code>atmos.state</code>, so they survive a restart. Right-click for a menu.</p>
       <button type="button" class="hello-count"></button>
     </section>
   </main>`;
@@ -19,7 +19,7 @@ const show = count => { button.textContent = `Clicked ${count} time${count === 1
 show(await getCount());
 button.addEventListener('click', async () => show(await increment()));
 
-// Another frame changed it (the widget, or a second copy of this panel).
+// Another frame changed it (a second copy of this panel, say).
 atmos.lifecycle.onCleanup(onCount(show));
 
 // Atmos draws the frosted glass behind every element marked data-atmos-glass

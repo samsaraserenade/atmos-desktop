@@ -25,9 +25,7 @@
  *                               a process of its own; results in batches)
  *   deviceOf(path)              the drive a folder is on (move or copy, shown
  *                               while dragging)
- *   checkAudio(values)          files to hand to Atmos's music player: each
- *                               checked by its first bytes, the others skipped
- *   folderCover(dir)            the album cover beside them (COVER_NAME),
+ *   folderCover(dir)            the album cover in a folder of songs (COVER_NAME),
  *                               checked as an image, pinned by device and inode
  *   undo(owner)                 the window's last action taken back
  *   watch / unwatch             a tab's folder (files-watch.cjs)
@@ -48,11 +46,13 @@ const { createDrops } = require('./files-drop.cjs');
 const { createSearches, searchTestEnv } = require('./files-search.cjs');
 const { createWatch } = require('./files-watch.cjs');
 const { createOpener } = require('./files-open.cjs');
-const { createMediaTokens, serveMedia, sniff, sniffAudio, SNIFF_BYTES } = require('./files-media.cjs');
+const { gateFs } = require('./files-gate.cjs');
+const { createMediaTokens, serveMedia, sniff, SNIFF_BYTES } = require('./files-media.cjs');
 const { createSandbox } = require('./files-sandbox.cjs');
 const T = require('./files-thumbs.cjs');
 const { wallpaperKind, MAX_BYTES: MAX_WALLPAPER_BYTES } = require('./wallpaper-source.cjs');
 const { createIndexResults } = require('./files-index-results.cjs');
+const TAGS = require('./files-tags.cjs');
 
 const posix = path.posix;
 const MAX_ENTRIES = 200000;   // listed from one folder
@@ -60,7 +60,9 @@ const CHUNK = 1000;           // entries per message
 const STAT_BATCH = 64;        // lstat()s at once
 const MAX_WATCHES = 64;       // per window (one per tab)
 const MAX_TRASH_AT_ONCE = 10000;
-const MAX_HANDED = 1000;       // files handed to an app at once (files:play-audio)
+const MAX_ALBUM_TRACKS = 300;
+const waveforms = new Map(); // the player bar's waveforms: `${real}\0${size}\0${mtime}` -> 500 points (the last 200)     // songs in one album's list
+const AUDIO_NAME = /\.(mp3|flac|ogg|oga|opus|wav|m4a|aac)$/i; // (core/js/files/audio-types.mjs's; the sniff decides)
 // An album's cover beside its songs: these names (any case), an image by its first bytes, at most MAX_COVER_BYTES.
 const COVER_NAME = /^(cover|folder|front|album|albumart)\.(jpe?g|png|webp)$/i;
 const COVER_ORDER = ['cover', 'folder', 'front', 'album', 'albumart'];
@@ -68,6 +70,8 @@ const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_COVER_BYTES = 10 * 1024 * 1024;
 const MAX_COVER_SCAN = 10000; // names looked at in a song's folder for one
 const MAX_INFOS = 500;         // entries looked up at once (a watch's changes)
+const MAX_TAGGED = 1000;       // files tagged (or their tags read) at once
+const MAX_INSIDE = 20000;      // files "Tag everything inside" tags at most
 const MAX_THUMBS = 400;        // thumbnails asked for at once (what a tab shows)
 const FOLDER_ENTRIES = 20000;  // a folder's size: entries walked at most…
 const FOLDER_MS = 2000;        // …and for at most this long
@@ -79,8 +83,9 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
  * thumbnails, dataHome, configHome }): `fs` Node's fs (its promises used
  * for everything but watching); paths as plain strings (UTF-8).
  */
-function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor = () => null, procIo, readMountinfo = null, home, user, uid, userData, thumbnails, dataHome, configHome, cacheHome = null, sandbox = null, forkSearch = null, now = () => new Date() }) {
-  const fsp = fs.promises;
+function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => new Set(), appEnv = null, entryFor = () => null, execFor = () => null, procIo, readMountinfo = null, home, user, uid, userData, thumbnails, dataHome, configHome, cacheHome = null, sandbox = null, forkSearch = null, now = () => new Date() }) {
+  // Every call through a gate: a hung mount holds two of the main process's threads at most (files-gate.cjs).
+  const fsp = gateFs(fs.promises);
   const bytes = text => Buffer.from(text, 'utf8').toString('latin1');
   const HOME = bytes(home);
   const CONFIG = bytes(configHome);
@@ -99,6 +104,14 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
   };
   const lstatOrNull = async where => {
     try { return await fsp.lstat(P.fsPath(where)); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  };
+  /** A mounted filesystem's size and what's free to you, in bytes ({ total, free }), or null when it can't say in time. */
+  const spaceOf = async where => {
+    try {
+      const stat = await fsp.statfs(P.fsPath(where));
+      const total = stat.blocks * stat.bsize, free = stat.bavail * stat.bsize;
+      return Number.isSafeInteger(total) && Number.isSafeInteger(free) && total > 0 ? { total, free } : null;
+    } catch { return null; }
   };
   const realOrSelf = async where => { try { return await P.realOf(fsp, where); } catch { return where; } };
 
@@ -147,7 +160,43 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
     guarded: async () => { await current(); return [...policy.guarded(), ...P.HIDDEN_ROOTS]; },
   });
   const watcher = createWatch({ fs });
-  const opener = execFile ? createOpener({ execFile, spawn, env: appEnv || {}, entryFor }) : null;
+  const tagIo = TAGS.createTagIo({ spawn: spawn || require('child_process').spawn });
+  /**
+   * `fn(fd, stat)` on the file or folder at `value`, as Files may change it (changeable: not in the Trash,
+   * not Atmos's own), opened without following a link and checked to be the one lstat'ed: tags go on
+   * that file, whatever happens to its name meanwhile. Links and anything else take no tags (ENOTSUP).
+   */
+  async function onTaggable(value, fn) {
+    const { target, stat } = await changeable(value);
+    if (!stat.isFile() && !stat.isDirectory()) throw fail('ENOTSUP', 'Only files and folders take tags');
+    const FS = fs.constants;
+    const handle = await fsp.open(P.fsPath(target), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK | (stat.isDirectory() ? FS.O_DIRECTORY : 0));
+    try {
+      const now = await handle.stat();
+      if (P.identity(now) !== P.identity(stat)) throw fail('ENOENT', 'Not the one asked about');
+      return await fn(handle.fd, now, target);
+    } finally {
+      await handle.close().catch(() => {});
+    }
+  }
+  const taggedList = values => {
+    if (!Array.isArray(values) || !values.length || values.length > MAX_TAGGED) throw fail('EINVAL', 'Nothing to tag');
+    return values;
+  };
+  /** `values` a few at a time (4), each's result or { path, ok: false, code }. */
+  async function eachTaggable(values, fn) {
+    const results = new Array(values.length);
+    let next = 0;
+    const worker = async () => {
+      for (let i = next++; i < values.length; i = next++) {
+        try { results[i] = await onTaggable(values[i], fn); }
+        catch (error) { results[i] = { path: values[i], ok: false, code: error.code || 'EFAIL' }; }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, values.length) }, worker));
+    return results;
+  }
+  const opener = execFile ? createOpener({ execFile, spawn, env: appEnv || {}, entryFor, execFor }) : null;
   const media = createMediaTokens();
   // Thumbnails (files-thumbs.cjs): made in the sandbox only, served by tokens of their own (a tab's, let go as it leaves its folder).
   const thumbCache = T.createThumbCache({ fsp, cacheHome: cacheHome || posix.dirname(bytes(thumbnails)) });
@@ -166,19 +215,24 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
     },
   };
   const thumbWaiters = new Map(); // `${owner key}\0${tab}` -> { owner, onThumb, dir }
+  const thumbAsks = new Map(); // `${owner key}\0${tab}` -> the turn of its latest thumbs() (releaseThumbs forgets it)
+  let thumbTurn = 0;
   const thumbnailer = T.createThumbnailer({
     cache: thumbCache, sandbox: contained, fsp,
-    onDone(ownerKey, tab, name, file, real) {
+    onDone(ownerKey, tab, name, made, real) {
       const waiter = thumbWaiters.get(`${ownerKey}\0${tab}`);
       // Only to the tab still in that folder (one made after it left is for another file of the same name),
       // or, showing search results, still asking for that file.
       if (!waiter || (waiter.dir === null ? !waiter.paths.has(real) : posix.dirname(real) !== waiter.dir)) return;
-      const url = file ? `atmos-files://thumb/${thumbTokens.mint(waiter.owner, { real: file, type: 'image/png', group: tab }).token}` : null;
-      waiter.onThumb(P.toIpc(name), url);
+      const url = made ? `atmos-files://thumb/${thumbTokens.mint(waiter.owner, { real: made.file, type: 'image/png', group: tab }).token}` : null;
+      // Its size too: the Immersive view lays pictures out by their shape (the thumbnail's is the picture's, turned as shown).
+      waiter.onThumb(P.toIpc(name), url, made ? { width: made.width, height: made.height } : null);
     },
   });
   let pruneAsked = false;
   const watches = new Map(); // owner key -> Map(tab -> handle)
+  const watchAsks = new Map(); // `${owner key}\0${tab}` -> the turn of its latest watch() (unwatch forgets it)
+  let watchTurn = 0;
 
   const trashDirs = () => [{ dir: trash.homeTrash, top: null }, ...drives.flatMap(drive => [
     { dir: posix.join(drive.path, '.Trash', String(uid)), top: drive.path },
@@ -214,8 +268,8 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
     idOf: async where => { const stat = await lstatOrNull(where); return stat ? P.identity(stat) : null; },
     rename: async (from, to) => {
       if (!policy.mayChange(to)) throw fail('EACCES', 'not allowed');
-      if (await lstatOrNull(to)) throw fail('EEXIST', 'taken');
-      await fsp.rename(P.fsPath(from), P.fsPath(to));
+      const stat = await fsp.lstat(P.fsPath(from));
+      await P.renameNoReplace(fsp, from, to, { folder: stat.isDirectory() });
     },
     trash: async where => {
       const stat = await fsp.lstat(P.fsPath(where));
@@ -242,10 +296,15 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
         if (stat && (stat.isDirectory() || stat.isSymbolicLink())) folders.push({ id: folder.id, label: folder.label, path: P.toIpc(folder.path) });
       }
       const { bookmarks } = places.parseBookmarks(await readBytes(BOOKMARKS));
+      const removable = removableMounts();
       return {
         home: P.toIpc(HOME),
         folders,
-        drives: drives.map(drive => ({ id: drive.id, label: P.textOf(drive.label) ?? P.toIpc(drive.label).text, path: P.toIpc(drive.path), fsType: drive.fsType })),
+        // Each drive's size and free space (statfs, through the gate: a hung drive can't hold this up), and
+        // whether it's removable (files-removable.cjs: an eject button); / as "File system".
+        drives: await Promise.all(drives.map(async drive => ({ id: drive.id, label: P.textOf(drive.label) ?? P.toIpc(drive.label).text, path: P.toIpc(drive.path), fsType: drive.fsType,
+          removable: removable.has(P.textOf(drive.path)), space: await spaceOf(drive.path) }))),
+        root: { space: await spaceOf('/') },
         bookmarks: bookmarks.map(mark => ({ path: P.toIpc(mark.path), label: mark.label || (P.textOf(posix.basename(mark.path)) ?? '?') })),
         trash: true,
       };
@@ -273,7 +332,8 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
         if (found.length) onChunk(found);
       };
       try {
-        for await (const dirent of dir) {
+        // Each read of the folder through the gate too (a Dir's own reads are the pool's).
+        for (let dirent = await fsp.gate.run(() => dir.read()); dirent; dirent = await fsp.gate.run(() => dir.read())) {
           if (signal?.aborted) break;
           if (count >= MAX_ENTRIES) { truncated = true; break; }
           names.push(P.fromBuffer(dirent.name));
@@ -282,7 +342,7 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
         }
         await send();
       } finally {
-        await dir.close().catch(() => {});
+        await fsp.gate.run(() => dir.close()).catch(() => {});
       }
       return { path: P.toIpc(asked), real: P.toIpc(real), writable: policy.mayWrite(real), count, truncated };
     },
@@ -307,6 +367,20 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
       if (stat.isDirectory()) return { folder: P.toIpc(asked) };
       if (!opener) throw fail('ENOSYS', 'Opening files isn\u2019t available');
       return opener.open(real, stat);
+    },
+
+    /**
+     * The index's folder sizes for the folders directly in `value` (a
+     * folder Files may read): `ask(real)` gets [{ name, total }] (byte
+     * strings) from the index; answered as [{ name (IPC form), total }].
+     */
+    async folderTotals(value, ask) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      const list = await ask(real);
+      return (Array.isArray(list) ? list : []).slice(0, 100000)
+        .filter(item => typeof item?.name === 'string' && item.name && !item.name.includes('/') && item.name !== '.' && item.name !== '..' && Number.isFinite(item.total) && item.total >= 0)
+        .map(item => ({ name: P.toIpc(item.name), total: item.total }));
     },
 
     /**
@@ -385,50 +459,8 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
     },
 
     /**
-     * The audio files among `values` (at most MAX_HANDED, in order), each a
-     * regular file Files may read, opened without following a link, its
-     * first bytes audio's: { files: [{ path, dev, ino, type, name }],
-     * skipped: { code: count }, firstOk }. One that fails is skipped, not the rest.
-     * Paths are real (links resolved) and text (an app gets them as strings).
-     */
-    async checkAudio(values) {
-      await current();
-      if (!Array.isArray(values) || !values.length) throw fail('EINVAL', 'Nothing to play');
-      const files = [], skipped = {};
-      let firstOk = false;
-      const skip = code => { skipped[code] = (skipped[code] || 0) + 1; };
-      for (const [index, value] of values.slice(0, MAX_HANDED).entries()) {
-        try {
-          const { real } = await P.resolveRead(fsp, live, value);
-          if (P.textOf(real) === null) { skip('ENOUTF8'); continue; }
-          const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-          let found = null, stat = null;
-          try {
-            stat = await handle.stat();
-            if (stat.isFile()) {
-              const head = Buffer.alloc(SNIFF_BYTES);
-              const { bytesRead } = await handle.read(head, 0, SNIFF_BYTES, 0);
-              found = sniffAudio(head.subarray(0, bytesRead));
-            }
-          } finally {
-            await handle.close().catch(() => {});
-          }
-          if (!found) { skip('ENOTAUDIO'); continue; }
-          files.push({ path: P.textOf(real), dev: stat.dev, ino: stat.ino, type: found.type, name: P.textOf(posix.basename(real)) });
-          if (index === 0) firstOk = true;
-        } catch (error) {
-          skip(error.code || 'EFAIL');
-        }
-      }
-      if (values.length > MAX_HANDED) skipped.ELIMIT = values.length - MAX_HANDED;
-      // `firstOk`: the one opened (the first) is audio; if it isn't, nothing else plays in its place.
-      return { files, skipped, firstOk };
-    },
-
-    /**
-     * The album cover in the folder `dir` (a real path, as checkAudio gave
-     * a song's): the first of COVER_NAME's names (cover, folder, front,
-     * album, albumart; .jpg .jpeg .png .webp, any case) that is a regular
+     * The album cover in the folder `dir` (a real path, a song's): the
+     * first of COVER_NAME's names (cover, folder, front, album, albumart; .jpg .jpeg .png .webp, any case) that is a regular
      * file, not a link (never followed), not empty, at most MAX_COVER_BYTES,
      * and a JPEG, PNG or WebP by its first bytes: { path, dev, ino, type }
      * (text, real), or null. The folder itself is looked in here only:
@@ -444,7 +476,7 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
       const folder = await fsp.opendir(P.fsPath(dir), { encoding: 'buffer' }).catch(() => null);
       if (!folder) return null;
       try {
-        for await (const entry of folder) {
+        for (let entry = await fsp.gate.run(() => folder.read()); entry; entry = await fsp.gate.run(() => folder.read())) {
           if (++seen > MAX_COVER_SCAN) break;
           const name = P.fromBuffer(entry.name);
           const text = P.textOf(name);
@@ -452,6 +484,7 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
           if (match) found.push({ name, rank: COVER_ORDER.indexOf(match[1].toLowerCase()), lower: text === text.toLowerCase() ? 0 : 1 });
         }
       } catch { /* unreadable midway: what was seen */ }
+      await fsp.gate.run(() => folder.close()).catch(() => {});
       found.sort((a, b) => a.rank - b.rank || a.lower - b.lower || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       for (const { name } of found) {
         const where = posix.join(dir, name);
@@ -496,12 +529,23 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
      * as each is done. What the tab asked before and doesn't show now is
      * dropped. Only regular files (a link has none); a token per thumbnail.
      */
-    async thumbs(owner, tab, dirValue, names, onThumb) {
+    /** `size`: 'normal' (the views) or 'xlarge' (Immersive, files-thumbs.cjs SIZES). */
+    async thumbs(owner, tab, dirValue, names, onThumb, { size = 'normal' } = {}) {
+      if (!T.SIZES[size]) throw fail('EINVAL', 'Not a size');
+      const key = `${owner.key}\0${tab}`;
+      const turn = ++thumbTurn;
+      thumbAsks.set(key, turn);
+      // 18 Nov: only the tab's latest ask (as for watch): one the tab let go of meanwhile (it left the
+      // folder, or closed: releaseThumbs) or asked again (it scrolled) neither takes the tab's place nor
+      // queues its thumbnails: up to MAX_THUMBS sandboxed ffmpeg runs nobody waits for, or an older range
+      // put over the newer one's.
+      const latest = () => thumbAsks.get(key) === turn;
       await current();
       if (!Array.isArray(names)) throw fail('EINVAL', 'Not names');
       // Search results (no one folder): `names` are whole paths, each checked as any path Files reads.
       const scattered = dirValue === null;
       const dir = scattered ? null : (await P.resolveRead(fsp, live, dirValue)).real;
+      if (!latest()) return [];
       // The same search asking for more (it scrolled): what it asked before is still its (until it leaves: releaseThumbs).
       const prior = thumbWaiters.get(`${owner.key}\0${tab}`);
       const waiter = { owner, onThumb, dir, paths: scattered && prior?.dir === null ? prior.paths : new Set() };
@@ -524,16 +568,18 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
         try { stat = await fsp.lstat(P.fsPath(real)); } catch { continue; }
         if (!stat.isFile()) { answered.push({ name: P.toIpc(name), url: null, state: 'none' }); continue; }
         const meta = T.thumbMeta(real, stat);
-        const found = await thumbCache.lookup(meta).catch(() => ({ state: 'miss' }));
-        if (found.state === 'hit') answered.push({ name: P.toIpc(name), url: `atmos-files://thumb/${thumbTokens.mint(owner, { real: found.file, type: 'image/png', group: tab }).token}`, state: 'ready' });
+        const found = await thumbCache.lookup(meta, size).catch(() => ({ state: 'miss' }));
+        if (found.state === 'hit') answered.push({ name: P.toIpc(name), url: `atmos-files://thumb/${thumbTokens.mint(owner, { real: found.file, type: 'image/png', group: tab }).token}`, state: 'ready', width: found.width, height: found.height });
         else if (found.state === 'failed') answered.push({ name: P.toIpc(name), url: null, state: 'failed' });
-        else wanted.push({ name, real, stat });
+        else wanted.push({ name, real, stat, size });
       }
+      if (!latest()) return answered;
       thumbnailer.want(owner.key, tab, wanted);
       return answered;
     },
     /** A tab left its folder (or closed): its thumbnails' queue and tokens let go. */
     releaseThumbs(owner, tab) {
+      thumbAsks.delete(`${owner.key}\0${tab}`);
       thumbnailer.forget(owner.key, tab);
       thumbTokens.release(owner, tab);
       thumbWaiters.delete(`${owner.key}\0${tab}`);
@@ -585,6 +631,125 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
       }
     },
 
+    /**
+     * The albums under the folder `value` (Albums view): the index's folders
+     * of songs (`ask(real)`: files-index-worker.cjs albums), each folder,
+     * first song and cover checked as any index result is:
+     * [{ folder, first, cover, tracks }] (entries; cover null), those that
+     * fail left out.
+     */
+    async albums(value, ask, { hidden = false } = {}) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      const list = (await ask(real) || []).slice(0, 5000);
+      const rows = [];
+      for (const album of list) rows.push(album.folder, album.first, ...(album.cover ? [album.cover] : []));
+      const { items } = await indexResults.rows(rows.filter(Boolean), { hidden });
+      const byEntry = new Map(items.map(item => [item.entry, item]));
+      return list.map(album => ({
+        folder: byEntry.get(album.folder?.id), first: byEntry.get(album.first?.id), cover: (album.cover && byEntry.get(album.cover.id)) || null,
+        tracks: Number.isSafeInteger(album.tracks) && album.tracks > 0 ? album.tracks : 1,
+      })).filter(album => album.folder?.kind === 'folder' && album.first?.kind === 'file');
+    },
+    /**
+     * An album: the songs directly in the folder `value`, each with its tags
+     * (ffprobe in the sandbox, as Space's: audioInfo), sorted by disc order
+     * (track number, else name): [{ path, name, title, artist, albumArtist,
+     * album, track, year, duration }]. At most MAX_ALBUM_TRACKS, a few at once.
+     */
+    async albumTracks(value) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      const names = (await fsp.readdir(P.fsPath(real), { encoding: 'buffer' })).map(P.fromBuffer)
+        .filter(name => !name.startsWith('.') && AUDIO_NAME.test(name)).sort().slice(0, MAX_ALBUM_TRACKS);
+      const out = new Array(names.length).fill(null);
+      let next = 0;
+      const one = async () => {
+        while (next < names.length) {
+          const at = next++;
+          const where = posix.join(real, names[at]);
+          let checked;
+          try { checked = await T.inputCheck(fsp, where, { audio: true }); } catch { continue; }
+          try {
+            const result = await contained.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
+            const tags = result.ok ? T.parseTags(result.stdout) : { title: null, artist: null, album: null, duration: null };
+            out[at] = { path: P.toIpc(where), name: P.toIpc(names[at]), ...tags };
+          } finally {
+            await checked.handle.close().catch(() => {});
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, names.length) }, one));
+      const songs = out.filter(Boolean);
+      return songs.sort((a, b) => (a.track ?? 1e6) - (b.track ?? 1e6) || (P.bytesFromIpc(a.name) < P.bytesFromIpc(b.name) ? -1 : 1));
+    },
+
+    // ── Atmos's player (player.cjs) ──
+    /** A song to queue: `value` a file Files may read whose first bytes are audio: { real, path, name }. */
+    async playerSong(value) {
+      await current();
+      const { path: asked, real } = await P.resolveRead(fsp, live, value);
+      const checked = await T.inputCheck(fsp, real, { audio: true });
+      await checked.handle.close().catch(() => {});
+      return { real, path: P.toIpc(asked), name: P.toIpc(posix.basename(asked)) };
+    },
+    /** The song at the real path `real` for `owner` (the player's page) to play: a media token's URL, its type by its first bytes now. */
+    async playerUrl(owner, real) {
+      await current();
+      if (!policy.mayRead(real)) throw fail('EACCES', 'Not one Files reads');
+      const checked = await T.inputCheck(fsp, real, { audio: true });
+      await checked.handle.close().catch(() => {});
+      const { token } = media.mint(owner, { real, type: checked.type });
+      return `atmos-files://media/${token}`;
+    },
+    /**
+     * A song's waveform (the player bar's): 500 points, each the mean loudness of its part of the song
+     * (as Music's was), from its first channel decoded by ffmpeg in the sandbox at 2 kHz; kept for the
+     * last 200 songs by their path, size and time.
+     */
+    async playerWaveform(value) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      const checked = await T.inputCheck(fsp, real, { audio: true });
+      try {
+        const key = `${real}\0${checked.stat.size}\0${checked.stat.mtimeMs}`;
+        const kept = waveforms.get(key);
+        if (kept) { waveforms.delete(key); waveforms.set(key, kept); return kept; }
+        const result = await contained.run(checked.handle.fd, [
+          'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1', '-protocol_whitelist', 'file',
+          '-f', checked.demuxer, '-i', 'file:/in/input', '-map', '0:a:0', '-ac', '1', '-ar', '2000', '-f', 's16le', '-',
+        ], { timeoutMs: 30000, maxOutput: 32 * 1024 * 1024 });
+        if (!result.ok || !result.stdout?.length) return null;
+        const samples = new Int16Array(result.stdout.buffer, result.stdout.byteOffset, Math.floor(result.stdout.length / 2));
+        const points = new Array(500).fill(0);
+        for (let i = 0; i < 500; i++) {
+          const start = Math.floor((i * samples.length) / 500), end = Math.max(start + 1, Math.floor(((i + 1) * samples.length) / 500));
+          let sum = 0;
+          for (let j = start; j < end && j < samples.length; j++) sum += Math.abs(samples[j]);
+          points[i] = Math.round((sum / (end - start)) * 1000 / 32768) / 1000;
+        }
+        waveforms.set(key, points);
+        if (waveforms.size > 200) waveforms.delete(waveforms.keys().next().value);
+        return points;
+      } finally {
+        await checked.handle.close().catch(() => {});
+      }
+    },
+    /** A queued song's tags (as audioInfo's), by its real path. */
+    async playerTags(real) {
+      await current();
+      const checked = await T.inputCheck(fsp, real, { audio: true });
+      try {
+        const result = await contained.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
+        const tags = result.ok ? T.parseTags(result.stdout) : {};
+        // Its cover: a picture beside it (cover.jpg…), else (the window asks for the song's own picture) none here.
+        const cover = await self.folderCover(P.toIpc(posix.dirname(real))).catch(() => null);
+        return { ...tags, cover: cover?.path ?? null };
+      } finally {
+        await checked.handle.close().catch(() => {});
+      }
+    },
+
     /** Entries of `dir` named `names` (gone ones as null): what a watch said changed. */
     async infos(dirValue, names) {
       await current();
@@ -617,7 +782,8 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
       const there = await lstatOrNull(to);
       // On a file system that ignores case, "a" → "A" finds itself there: allowed.
       if (there && P.identity(there) !== P.identity(stat)) throw fail('EEXIST', 'Something of that name is there');
-      await fsp.rename(P.fsPath(target), P.fsPath(to));
+      if (there) await fsp.rename(P.fsPath(target), P.fsPath(to));
+      else await P.renameNoReplace(fsp, target, to, { folder: stat.isDirectory() });
       journal.record(owner, { items: [{ kind: 'rename', from: target, to, id: P.identity(stat) }] });
       return P.toIpc(to);
     },
@@ -685,6 +851,41 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
       // Undoing a restore: to the Trash again (a new .trashinfo; the old one went with the restore).
       journal.record(owner, { items: done });
       return results;
+    },
+
+    /**
+     * Things in the Trash ([{ trash, name, id }]) deleted for good: [{ ok, code }].
+     * Only what the Trash lists now (the window confirmed first); not undoable.
+     * `id`, when given, must still be the entry the window saw.
+     */
+    async erase(owner, items) {
+      if (!Array.isArray(items) || !items.length || items.length > MAX_TRASH_AT_ONCE) throw fail('EINVAL', 'Nothing to delete');
+      await refresh();
+      const known = trashDirs();
+      const listed = new Map((await trash.list(known)).map(entry => [`${entry.trash}\0${entry.name}`, entry]));
+      const results = [];
+      for (const item of items) {
+        try {
+          const dir = P.bytesFromIpc(item?.trash);
+          const name = P.bytesFromIpc(item?.name);
+          if (!dir || !name || name.includes('/') || name === '.' || name === '..') throw fail('EINVAL', 'Not in the Trash');
+          const found = listed.get(`${dir}\0${name}`);
+          if (!found || !known.some(({ dir: trashDir }) => trashDir === dir)) throw fail('ENOENT', 'Not in the Trash');
+          const expectId = typeof item.id === 'string' ? item.id : null;
+          await trash.erase(dir, name, { expectId });
+          results.push({ ok: true });
+        } catch (error) {
+          results.push({ ok: false, code: error.code || 'EFAIL' });
+        }
+      }
+      return results;
+    },
+    /** Everything the Trash lists now (yours, and your drives') deleted for good: [{ ok, code }]. */
+    async emptyTrash(owner) {
+      await refresh();
+      const listed = await trash.list(trashDirs());
+      if (!listed.length) return [];
+      return self.erase(owner, listed.slice(0, MAX_TRASH_AT_ONCE).map(entry => ({ trash: P.toIpc(entry.trash), name: P.toIpc(entry.name), id: P.identity(entry.stat) })));
     },
 
     /** Copy or move: the plan (files-transfer.cjs), for the window to ask about what's in the way. */
@@ -805,10 +1006,20 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
     },
     canUndo: owner => !!journal.peek(owner),
 
-    /** Watches a tab's folder: onChange({ names } | { all }). One watch per tab, replaced when it moves. */
+    /**
+     * Watches a tab's folder: onChange({ names } | { all }). One watch per
+     * tab, replaced when it moves. Only the tab's latest ask is made (18 Nov):
+     * one that was unwatched (the tab closed or moved on) or asked again
+     * while its path was checked is dropped, rather than made after, left
+     * open until the window closed, or put over the newer folder's.
+     */
     async watch(owner, tab, value, onChange) {
+      const key = `${owner.key}\0${tab}`;
+      const turn = ++watchTurn;
+      watchAsks.set(key, turn);
       await current();
       const { real } = await P.resolveRead(fsp, live, value);
+      if (watchAsks.get(key) !== turn) return;
       let mine = watches.get(owner.key);
       if (!mine) watches.set(owner.key, mine = new Map());
       mine.get(tab)?.close();
@@ -816,6 +1027,7 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
       mine.set(tab, watcher.watch(real, change => onChange(change.all ? change : { names: change.names.map(P.toIpc) })));
     },
     unwatch(owner, tab) {
+      watchAsks.delete(`${owner.key}\0${tab}`);
       const mine = watches.get(owner.key);
       mine?.get(tab)?.close();
       mine?.delete(tab);
@@ -833,27 +1045,107 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
     async renameBookmark(value, label) {
       await writeBookmarks(places.renameBookmark(await readBytes(BOOKMARKS), P.pathFromIpc(value), label));
     },
+    /** A bookmark one up (`step` -1) or down (+1) in the sidebar's Places. */
+    async moveBookmark(value, step) {
+      await writeBookmarks(places.moveBookmark(await readBytes(BOOKMARKS), P.pathFromIpc(value), step < 0 ? -1 : 1));
+    },
+
+    /** Each of `values`' tags (files-tags.cjs, read off the file): [{ path, ok, tags } | { path, ok: false, code }]. */
+    async tagsOf(values) {
+      await current();
+      return eachTaggable(taggedList(values), async (fd, stat, target) => ({ path: P.toIpc(target), ok: true, tags: await tagIo.read(fd) }));
+    },
+    /**
+     * Tags added to and taken from each of `values` (`change`: { add, remove }, each cleaned, 32 at most):
+     * [{ path, ok, tags, changed, dev, ino } | { path, ok: false, code }]. Written on the file only when
+     * they change. (dev and ino are for the index's mirror: the main process keeps them.)
+     */
+    async setTags(values, change) {
+      await current();
+      const add = TAGS.cleanTags(change?.add, 32), remove = TAGS.cleanTags(change?.remove, 32);
+      if (!add.length && !remove.length) throw fail('EINVAL', 'No tags');
+      return eachTaggable(taggedList(values), async (fd, stat, target) => {
+        const before = await tagIo.read(fd);
+        const tags = TAGS.changed(before, { add, remove });
+        const same = tags.length === before.length && tags.every((tag, i) => tag === before[i]);
+        if (!same) await tagIo.write(fd, tags);
+        return { path: P.toIpc(target), ok: true, tags, changed: !same, dev: stat.dev, ino: stat.ino };
+      });
+    },
+
+    /**
+     * "Tag everything inside": every file under the folder `value` given the tags `change.add` (8 at
+     * most). Walked without following a link; hidden names and what Files may not change left out; at
+     * most MAX_INSIDE files. Read and written in batches (files-tags.cjs readManyAsync, writeMany: one
+     * tool run for hundreds of files). { tagged, already, failed, capped, items: [{ dev, ino, tags }] }
+     * (items: those written, for the index's mirror; the main process keeps them).
+     */
+    async tagInside(value, change) {
+      await current();
+      const add = TAGS.cleanTags(change?.add, 8);
+      if (!add.length) throw fail('EINVAL', 'No tags');
+      const { target, stat } = await changeable(value);
+      if (!stat.isDirectory()) throw fail('ENOTDIR', 'Not a folder');
+      const files = [];
+      const queue = [target];
+      let capped = false;
+      while (queue.length && !capped) {
+        const dir = queue.shift();
+        let names;
+        try { names = await fsp.readdir(P.fsPath(dir), { encoding: 'buffer' }); } catch { continue; }
+        for (const raw of names) {
+          const name = P.fromBuffer(raw);
+          if (name.startsWith('.')) continue;
+          const where = posix.join(dir, name);
+          if (!policy.mayChange(where)) continue;
+          let found;
+          try { found = await fsp.lstat(P.fsPath(where)); } catch { continue; }
+          if (found.isDirectory()) queue.push(where);
+          else if (found.isFile()) { files.push({ where, stat: found }); if (files.length >= MAX_INSIDE) { capped = true; break; } }
+        }
+      }
+      const run = execFile || require('child_process').execFile;
+      const now = await TAGS.readManyAsync(files.map(file => file.where), { execFile: run });
+      const writes = [];
+      let already = 0;
+      for (const file of files) {
+        const before = now.get(file.where) || [];
+        let tags;
+        try { tags = TAGS.changed(before, { add }); } catch { continue; }
+        if (tags.length === before.length) { already++; continue; }
+        writes.push({ path: file.where, tags, stat: file.stat });
+      }
+      const written = new Set(await TAGS.writeMany(writes, { execFile: run }));
+      const items = writes.filter(write => written.has(write.path)).map(write => ({ dev: write.stat.dev, ino: write.stat.ino, tags: write.tags }));
+      return { tagged: items.length, already, failed: files.length - items.length - already, capped, items };
+    },
 
     /** Its window closed or reloaded: its watches, undo and plans go, its transfers stop. */
     /**
      * The index's rows ({ id, path, dev, ino }) as entries Files' window can
      * show and act on, each checked (files-index-results.cjs): { items, dropped }.
+     * `hidden`: hidden files and folders are indexed (Settings'), so may be on a row's way.
      */
-    async indexRows(rows) {
+    async indexRows(rows, { hidden = false } = {}) {
       await current();
-      return indexResults.rows(rows);
+      return indexResults.rows(rows, { hidden });
     },
     /** One row checked: its entry, or throws ENOENT (gone, moved, not what the index says, or not somewhere Files shows). */
-    async indexRow(row) {
+    async indexRow(row, { hidden = false } = {}) {
       await current();
-      const item = await indexResults.check(row);
+      const item = await indexResults.check(row, { hidden });
       if (!item) throw fail('ENOENT', 'Not there');
       return item;
     },
     /** Open by the index's entry: its row checked (indexRow), then opened as any path is (open). */
-    async openIndexed(row) {
-      const item = await self.indexRow(row);
+    async openIndexed(row, { hidden = false } = {}) {
+      const item = await self.indexRow(row, { hidden });
       return self.open(item.path);
+    },
+    /** Show by the index's entry: its row checked (indexRow), then its folder with it chosen, as itemToShow. */
+    async showIndexed(row, { hidden = false } = {}) {
+      await self.indexRow(row, { hidden });
+      return self.itemToShow(row.path);
     },
     /** The real folders Files never writes in or gives away (Atmos's own data, caches and index): the index never walks them either. */
     async guarded() {
@@ -863,11 +1155,13 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
     closeOwner(owner) {
       for (const handle of watches.get(owner.key)?.values() || []) handle.close();
       watches.delete(owner.key);
+      for (const key of [...watchAsks.keys()]) if (key.startsWith(`${owner.key}\0`)) watchAsks.delete(key);
       journal.forget(owner);
       media.release(owner);
       thumbTokens.release(owner);
       thumbnailer.forget(owner.key);
       for (const key of [...thumbWaiters.keys()]) if (key.startsWith(`${owner.key}\0`)) thumbWaiters.delete(key);
+      for (const key of [...thumbAsks.keys()]) if (key.startsWith(`${owner.key}\0`)) thumbAsks.delete(key);
       transfers.forget(owner);
       transfers.cancel(owner);
       searches.cancelOwner(owner);
@@ -884,4 +1178,4 @@ function createFilesHost({ fs, spawn, execFile = null, appEnv = null, entryFor =
   }
 }
 
-module.exports = { MAX_ENTRIES, CHUNK, MAX_COVER_BYTES, createFilesHost };
+module.exports = { MAX_COVER_BYTES, createFilesHost };

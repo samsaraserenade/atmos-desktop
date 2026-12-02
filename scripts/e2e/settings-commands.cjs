@@ -111,13 +111,17 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     const family = execFileSync('fc-list', [':', 'family'], { encoding: 'utf8' }).split('\n').map(line => line.split(',')[0].trim())
       .filter(name => /^[A-Za-z][A-Za-z ]{3,30}$/.test(name)).sort()[0];
     offered = await command(`font ${family.slice(0, Math.max(4, family.length - 2)).toLowerCase()}`, { wait: 1200 });
-    const font = await until(() => saved().fontFamily?.startsWith('system:') && saved().fontFamily);
-    check('rev/font: an installed family, found by part of its name, saved', font && font.toLowerCase().includes(family.slice(0, 4).toLowerCase()), { family, offered, saved: saved().fontFamily });
+    // The font is the theme's (27 Oct): on AMOLED Black, a copy of it with the font, chosen, still drawn black.
+    const themeFont = () => { const data = saved(); return (data.customThemes || []).find(theme => theme.id === data.theme)?.font; };
+    const font = await until(() => themeFont()?.startsWith('system:') && themeFont());
+    check('rev/font: an installed family, found by part of its name, saved on the theme (AMOLED Black (mine))', font && font.toLowerCase().includes(family.slice(0, 4).toLowerCase())
+      && (saved().customThemes || []).find(theme => theme.id === saved().theme)?.label === 'AMOLED Black (mine)', { family, offered, saved: saved() });
+    check('…drawn black as AMOLED Black is', await page.evaluate(() => document.documentElement.dataset.appTheme) === 'amoled');
 
     current = 'rev/scale';
     offered = await command('scale 150', { wait: 1000 });
     const conf = await until(() => { try { return /scale 1\.5\b/.test(fs.readFileSync(path.join(installRoot, 'display.conf'), 'utf8')); } catch { return false; } });
-    check('rev/scale 150: display.conf\'s scale saved as Settings → Display saves it', conf, { offered, evals: hypr.evals });
+    check('rev/scale 150: display.conf\'s scale saved as Settings → Appearance saves it', conf, { offered, evals: hypr.evals });
     check('…and Hyprland told (the scale and the mouse, in one eval)', hypr.evals.some(lua => lua.includes('scale = 180/120') && lua.includes('sensitivity = 120/180 - 1')), hypr.evals);
 
     current = 'rev/wallpaper';
@@ -144,29 +148,30 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     await closeBar();
 
     current = 'the commands, in the command bar';
-    // What Settings → Atmos listed until 0.25, each found in the bar by its name, with what it does.
+    // What Settings → Atmos listed until 0.25, each found in the bar by its name.
+    const LABELS = { theme: 'Theme', font: 'Font', scale: 'Display scale', wallpaper: 'Wallpaper', reload: 'Reload Atmos', restack: 'Put Atmos\u2019s windows right' };
     const described = {};
-    for (const name of ['theme', 'font', 'scale', 'wallpaper', 'sidebar-side', 'reload', 'restack']) {
+    for (const name of ['theme', 'font', 'scale', 'wallpaper', 'reload', 'restack']) {
       await page.evaluate(async text => (await import('atmos-core/core/command-bar.js')).openCommandBar(text), `rev/${name.slice(0, 4)}`);
       await sleep(400);
       described[name] = await page.evaluate(wanted => {
         const item = [...document.querySelectorAll('#command-bar-list .command-bar-item')]
-          .find(row => row.querySelector('.command-bar-item-title')?.firstChild?.textContent.trim() === `rev/${wanted}`);
-        return item ? item.querySelector('.command-bar-item-sub')?.textContent.trim() || '' : null;
-      }, name);
+          .find(row => row.querySelector('.command-bar-item-title')?.firstChild?.textContent.trim() === wanted);
+        return item ? wanted : null;
+      }, LABELS[name]);
       await closeBar();
     }
     // rev/restack is offered only with the shell's windows (Atmos's own to put right); this run has none.
     const inShell = await page.evaluate(async () => (await import('atmos-core/core/taskbar.js')).inShell === true);
     const listedHere = Object.entries(described).filter(([name]) => name !== 'restack' || inShell);
-    check('every command Settings listed is in the command bar, with what it does (rev/restack with the shell\'s windows)',
+    check('every command Settings listed is in the command bar (restacking with the shell\'s windows)',
       listedHere.every(([, sub]) => typeof sub === 'string' && sub.length > 3) && (inShell || described.restack === null), { described, inShell });
 
     current = 'Settings';
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
     await sleep(800);
     const settingsText = await page.evaluate(() => ({ codes: document.querySelectorAll('#settings-menu code').length, hotkeys: !!document.querySelector('.sm-hotkeys') }));
-    check('Settings lists no commands (Hotkeys has the keys only)', settingsText.hotkeys && settingsText.codes === 0, settingsText);
+    check('Settings lists no commands (Keyboard has the keys only)', settingsText.hotkeys && settingsText.codes === 0, settingsText);
     await page.screenshot({ path: path.join(out, '01-settings.png') });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));

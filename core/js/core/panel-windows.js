@@ -1,7 +1,6 @@
 /** Freeform layout: floating panel windows with title bars and resize handles. */
 import { save } from '../persist.js';
 import { panelState } from './panel-state.js';
-import { communityMarkElement } from './community-mark.js';
 
 let _windowSaveTimer = null;
 
@@ -54,8 +53,7 @@ function _raiseWindow(host, element, state) {
 /**
  * Give each freeform section a title bar, resize handle, saved geometry and
  * stacking order. `actions` supplies what the section shows and does:
- * { labelFor(sectionId), communityFor(sectionId) (a community extension's
- * panel: Core's mark beside its name, Q22), onClose(sectionId), onMaximize(sectionId) }.
+ * { labelFor(sectionId), onClose(sectionId), onMaximize(sectionId) }.
  */
 export function mountFreeformWindows(host, layout, actions) {
   if (layout.id !== 'freeform') return;
@@ -77,7 +75,6 @@ export function mountFreeformWindows(host, layout, actions) {
         <button type="button" class="panel-window-action panel-window-close" title="Close this window" aria-label="Close this window">&#x2715;</button>
       </span>`;
     titlebar.querySelector('.panel-window-title').textContent = actions.labelFor(section.id) || section.label;
-    if (actions.communityFor?.(section.id) === true) titlebar.querySelector('.panel-window-title').after(communityMarkElement(document));
     element.prepend(titlebar);
     const resizer = document.createElement('div');
     resizer.className = 'panel-window-resizer';

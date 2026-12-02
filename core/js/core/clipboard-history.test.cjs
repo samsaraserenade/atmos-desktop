@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const {
-  BIN, MAX_ITEMS, MAX_AGE_MS, SWEEP_MS, SECRET_HINT, WATCH_SCRIPT, PREVIEW_CHARS,
-  parseTypes, chooseType, createHistory, viewOf, readSaved, savedOf, createClipboardHistory, pasteKeys, decodable,
+  BIN, MAX_ITEMS, MAX_AGE_MS, SECRET_AGE_MS, SWEEP_MS, SECRET_HINT, WATCH_SCRIPT, PREVIEW_CHARS,
+  parseTypes, chooseType, looksSecret, createHistory, viewOf, readSaved, savedOf, sealPin, openPin, MAX_HISTORY_BYTES, MAX_PINNED_BYTES, createClipboardHistory, pasteKeys, decodable,
   thumbBitmap, createPictureDecoder, THUMB_WIDTH, THUMB_HEIGHT,
 } = require('./clipboard-history.cjs');
 const { tinyPng } = require('./files-thumbs.cjs');
@@ -93,30 +93,56 @@ test('what the flyout is sent: the start of a long text, a picture\'s thumbnail'
   assert.deepEqual(viewOf(picture), { id: picture.id, kind: 'image', pinned: false, at: picture.at, image: 'data:image/png;base64,AAAA' });
 });
 
-test('clipboard.json: pins sealed with safeStorage, read back as written, anything else dropped', () => {
+test('clipboard.json: the pins listed, each sealed with safeStorage in a file of its own; read back as written, anything else dropped', () => {
   const storage = sealer();
   const history = createHistory();
   const a = history.add(text('kept'));
   const b = history.add({ kind: 'image', type: 'image/png', bytes: Buffer.from([137, 80, 78, 71]) });
   history.pin(a.id, true); history.pin(b.id, true);
   const saved = savedOf({ on: false, pins: history.pinned() }, storage);
-  assert.deepEqual(Object.keys(saved), ['on', 'sealed']);
+  assert.deepEqual(Object.keys(saved), ['on', 'keep', 'forget', 'pins']);
+  assert.deepEqual(saved.pins.map(pin => [pin.file, pin.kind, pin.type]), [[b.hash, 'image', 'image/png'], [a.hash, 'text', 'text/plain;charset=utf-8']]);
   assert.doesNotMatch(JSON.stringify(saved), /kept/, 'never in plain text');
+  const sealedA = sealPin(a, storage);
+  assert.doesNotMatch(sealedA.toString('latin1'), /kept/);
+  assert.equal(openPin(saved.pins[1], sealedA, storage).bytes.toString(), 'kept');
+  assert.deepEqual([...openPin(saved.pins[0], sealPin(b, storage), storage).bytes], [137, 80, 78, 71]);
+  assert.throws(() => openPin(saved.pins[1], sealedA, { decryptString: () => { throw new Error('another keyring'); } }));
   const back = readSaved(JSON.stringify(saved), storage);
   assert.equal(back.on, false);
-  assert.deepEqual(back.pins.map(pin => [pin.kind, pin.type, pin.bytes.toString('hex')]), [['image', 'image/png', '89504e47'], ['text', 'text/plain;charset=utf-8', Buffer.from('kept').toString('hex')]]);
-  // No secure storage: nothing to write the pins as, and what's sealed stays as it is.
+  assert.deepEqual(back.listed, saved.pins);
+  assert.deepEqual(readSaved(JSON.stringify({ pins: [{ file: '../../etc/passwd', kind: 'text', type: 'text/plain', at: 1 }, { file: 'a'.repeat(64), kind: 'text', type: 'text/html', at: 1 }, { file: 'b'.repeat(64), kind: 'image', type: 'image/png', at: 2 }] })).listed,
+    [{ file: 'b'.repeat(64), kind: 'image', type: 'image/png', at: 2 }], 'only hashes, and kinds Atmos keeps');
+  // No secure storage: nothing to write the pins as.
   assert.equal(savedOf({ on: true, pins: history.pinned() }, sealer({ available: false })), null);
   assert.equal(savedOf({ on: true, pins: history.pinned() }), null);
-  assert.deepEqual(readSaved(JSON.stringify(saved), sealer({ available: false })), { on: false, pins: [], sealed: saved.sealed });
-  assert.deepEqual(readSaved(JSON.stringify(saved), sealer({ key: 0x11 })), { on: false, pins: [], unreadable: true }, 'another keyring\'s');
+  // An earlier Atmos sealed every pin together inside clipboard.json: still read, and what's sealed stays as it is without secure storage.
+  const records = [{ kind: 'image', type: 'image/png', data: Buffer.from([137, 80, 78, 71]).toString('base64'), at: 2 }, { kind: 'text', type: 'text/plain;charset=utf-8', data: 'kept', at: 1 }];
+  const blob = { on: false, sealed: storage.encryptString(JSON.stringify(records)).toString('base64') };
+  assert.deepEqual(readSaved(JSON.stringify(blob), storage).pins.map(pin => [pin.kind, pin.type, pin.bytes.toString('hex')]), [['image', 'image/png', '89504e47'], ['text', 'text/plain;charset=utf-8', Buffer.from('kept').toString('hex')]]);
+  assert.deepEqual(readSaved(JSON.stringify(blob), sealer({ available: false })), { on: false, keep: 25, forget: 'day', pins: [], sealed: blob.sealed });
+  assert.deepEqual(readSaved(JSON.stringify(blob), sealer({ key: 0x11 })), { on: false, keep: 25, forget: 'day', pins: [], unreadable: true }, 'another keyring\'s');
   // An earlier Atmos's plain text: read, and said to be.
   const old = readSaved(JSON.stringify({ on: true, pins: [{ kind: 'text', type: 'text/plain', data: 'old', at: 1 }] }));
   assert.deepEqual([old.pins.map(pin => pin.bytes.toString()), old.plain], [['old'], true]);
-  const records = [{ kind: 'text', type: 'text/html', data: '<b>', at: 1 }, { kind: 'image', type: 'image/png', data: 'not base64!', at: 1 }, { kind: 'text', type: 'text/plain', data: '  ', at: 1 }, null, 'x'];
-  assert.deepEqual(readSaved(JSON.stringify({ pins: records })), { on: true, pins: [], plain: false });
-  assert.deepEqual(readSaved(JSON.stringify({ sealed: storage.encryptString(JSON.stringify(records)).toString('base64') }), storage), { on: true, pins: [] }, 'sealed or not, checked the same');
+  const bad = [{ kind: 'text', type: 'text/html', data: '<b>', at: 1 }, { kind: 'image', type: 'image/png', data: 'not base64!', at: 1 }, { kind: 'text', type: 'text/plain', data: '  ', at: 1 }, null, 'x'];
+  assert.deepEqual(readSaved(JSON.stringify({ pins: bad })), { on: true, keep: 25, forget: 'day', pins: [], plain: false });
+  assert.deepEqual(readSaved(JSON.stringify({ sealed: storage.encryptString(JSON.stringify(bad)).toString('base64') }), storage), { on: true, keep: 25, forget: 'day', pins: [] }, 'sealed or not, checked the same');
   assert.deepEqual(readSaved('nonsense'), { on: true, pins: [] });
+});
+
+test('the history holds at most so many bytes besides the pins (the oldest go); a pin past the pins\' bytes is refused', () => {
+  const history = createHistory({ maxBytes: 10, maxPinnedBytes: 8 });
+  const picture = n => ({ kind: 'image', type: 'image/png', bytes: Buffer.alloc(4, n) });
+  const [a, b, c] = [picture(1), picture(2), picture(3)].map(item => history.add(item));
+  assert.deepEqual(history.list(), [c, b], '12 bytes: the oldest gone');
+  assert.ok(history.pin(c.id, true));
+  const d = history.add(picture(4));
+  assert.deepEqual(history.list(), [d, c, b], 'pins aside');
+  assert.ok(history.pin(d.id, true));
+  assert.equal(history.pin(b.id, true), false, '12 pinned bytes: refused');
+  assert.equal(a.pinned, false);
+  assert.ok(MAX_HISTORY_BYTES >= 64 << 20 && MAX_PINNED_BYTES >= MAX_HISTORY_BYTES);
 });
 
 /** A stand-in for child_process.spawn: wl-paste and wl-copy answering from `clipboard`. */
@@ -149,11 +175,18 @@ function fakeSpawn(clipboard) {
 
 function memoryFs() {
   const files = new Map();
+  const modes = {};
+  files.modes = modes;
+  const missing = () => Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+  const dirOf = file => file.slice(0, file.lastIndexOf('/'));
   return {
     files,
-    readFileSync: file => { if (!files.has(file)) throw new Error('ENOENT'); return files.get(file); },
-    writeFileSync: (file, data, options) => files.set(file, String(data)) && (files.modes = { ...files.modes, [file]: options?.mode }),
+    readFileSync: (file, encoding) => { if (!files.has(file)) throw missing(); const data = files.get(file); return encoding ? String(data) : Buffer.from(data); },
+    statSync: file => { if (!files.has(file)) throw missing(); return { size: Buffer.byteLength(files.get(file)) }; },
+    writeFileSync: (file, data, options) => { files.set(file, Buffer.isBuffer(data) ? Buffer.from(data) : String(data)); modes[file] = options?.mode; },
     renameSync: (from, to) => { files.set(to, files.get(from)); files.delete(from); files.renamed = to; },
+    unlinkSync: file => { if (!files.delete(file)) throw missing(); },
+    readdirSync: dir => [...files.keys()].filter(file => dirOf(file) === dir).map(file => file.slice(dir.length + 1)),
     mkdirSync: () => {},
   };
 }
@@ -365,9 +398,18 @@ test('pins saved (sealed, yours alone) and back after a restart; off forgets the
   await service.readNow();
   const pinned = service.view().items.find(item => item.text === 'pinned');
   assert.ok(service.pin(pinned.id, true));
+  await service.saved();
   assert.equal(fs.files.modes['/x/clipboard.json.tmp'], 0o600);
   assert.doesNotMatch(fs.files.get('/x/clipboard.json'), /pinned|passing/, 'sealed');
-  assert.deepEqual(readSaved(fs.files.get('/x/clipboard.json'), storage).pins.map(pin => pin.bytes.toString()), ['pinned'], 'only what\'s pinned on disk');
+  const listed = readSaved(fs.files.get('/x/clipboard.json'), storage).listed;
+  assert.equal(listed.length, 1, 'only what\'s pinned on disk');
+  const pinFile = `/x/clipboard-pins/${listed[0].file}`;
+  assert.equal(fs.files.modes[`${pinFile}.tmp`], 0o600);
+  assert.doesNotMatch(fs.files.get(pinFile).toString('latin1'), /pinned/, 'its file sealed');
+  const sealedOnce = fs.files.get(pinFile);
+  service.setLimits({ keep: 50 });
+  await service.saved();
+  assert.equal(fs.files.get(pinFile), sealedOnce, 'a pin\'s file written once, not at every save');
 
   const again = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage });
   assert.deepEqual(again.view().items.map(item => [item.text, item.pinned]), [['pinned', true]]);
@@ -375,12 +417,18 @@ test('pins saved (sealed, yours alone) and back after a restart; off forgets the
   assert.equal(service.setOn(false), false);
   assert.ok(calls[0].child.killed);
   assert.deepEqual(service.view(), { on: false, items: [] });
+  await service.saved();
   assert.equal(JSON.parse(fs.files.get('/x/clipboard.json')).on, false);
   await service.readNow();
   assert.equal(service.count(), 1, 'off: nothing read in, the pin kept');
   assert.equal(service.setOn(true), true);
   assert.deepEqual(service.view().items.map(item => item.text), ['pinned']);
+  assert.ok(service.pin(service.view().items[0].id, false));
   service.stop();
+  assert.deepEqual(readSaved(fs.files.get('/x/clipboard.json'), storage).listed, [], 'stopping writes what was left at once');
+  await service.saved();
+  await settle();
+  assert.equal(fs.files.has(pinFile), false, 'an unpinned one\'s file removed');
 });
 
 test('without secure storage, pins last until Atmos quits: never written in plain text', async () => {
@@ -391,35 +439,59 @@ test('without secure storage, pins last until Atmos quits: never written in plai
   const service = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer({ available: false }), warn: message => warnings.push(message) });
   await service.readNow();
   assert.ok(service.pin(service.view().items[0].id, true));
-  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: true }, 'the setting only');
+  await service.saved();
+  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: true, keep: 25, forget: 'day' }, 'the settings only');
+  assert.deepEqual([...fs.files.keys()], ['/x/clipboard.json'], 'no pin\'s file');
   assert.deepEqual(service.view().items.map(item => [item.text, item.pinned]), [['secret-ish', true]], 'pinned, in memory');
   service.setOn(true);
+  await service.saved();
   assert.equal(warnings.length, 1, 'said once');
   assert.match(warnings[0], /no secure storage .*until Atmos quits.*never written in plain text/);
   assert.equal(createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer({ available: false }) }).count(), 0, 'gone after a restart');
 
   // Sealed by an earlier run, with no secure storage now: kept on disk as it is, through saves.
-  const sealed = JSON.stringify(savedOf({ on: true, pins: [{ ...text('from before'), at: 1 }] }, sealer()));
+  const sealed = JSON.stringify({ on: true, sealed: sealer().encryptString(JSON.stringify([{ kind: 'text', type: 'text/plain', data: 'from before', at: 1 }])).toString('base64') });
   fs.files.set('/x/clipboard.json', sealed);
   const later = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer({ available: false }), warn: () => {} });
   assert.equal(later.count(), 0);
   later.setOn(false);
-  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: false, sealed: JSON.parse(sealed).sealed });
+  await later.saved();
+  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: false, keep: 25, forget: 'day', sealed: JSON.parse(sealed).sealed });
   const back = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer() });
   assert.deepEqual(back.view(), { on: false, items: [] });
   assert.equal(back.setOn(true), true);
   assert.deepEqual(back.view().items.map(item => item.text), ['from before'], 'opened once secure storage is back');
+  await back.saved();
+  const now = JSON.parse(fs.files.get('/x/clipboard.json'));
+  assert.equal(now.sealed, undefined, 'each in a file of its own now');
+  assert.equal(now.pins.length, 1);
+
+  // Listed in files by a run with secure storage, none now: the list kept as it is, the files untouched.
+  const none = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer({ available: false }), warn: () => {} });
+  assert.equal(none.count(), 0);
+  none.setOn(true);
+  await none.saved();
+  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')).pins, now.pins);
+  assert.ok(fs.files.has(`/x/clipboard-pins/${now.pins[0].file}`));
+  assert.deepEqual(createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer() }).view().items.map(item => item.text), ['from before']);
+  // Another keyring's: started without it, said so.
+  const warned = [];
+  const otherKeyring = { ...sealer(), decryptString: () => { throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.'); } };
+  assert.equal(createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: otherKeyring, warn: message => warned.push(message) }).count(), 0);
+  assert.match(warned.join('\n'), /another keyring/);
 });
 
-test('an earlier Atmos\'s plain pins: read once and sealed; with no secure storage, left as they were', () => {
+test('an earlier Atmos\'s plain pins: read once and sealed; with no secure storage, left as they were', async () => {
   const plain = JSON.stringify({ on: true, pins: [{ kind: 'text', type: 'text/plain', data: 'one', at: 2 }, { kind: 'text', type: 'text/plain', data: 'two', at: 1 }] });
   const fs = memoryFs();
   fs.files.set('/x/clipboard.json', plain);
   const storage = sealer();
   const service = createClipboardHistory({ spawn: () => { throw new Error('not run'); }, file: '/x/clipboard.json', fs, storage });
   assert.deepEqual(service.view().items.map(item => [item.text, item.pinned]), [['one', true], ['two', true]]);
-  assert.deepEqual(Object.keys(JSON.parse(fs.files.get('/x/clipboard.json'))), ['on', 'sealed'], 'sealed at once');
+  await service.saved();
+  assert.deepEqual(Object.keys(JSON.parse(fs.files.get('/x/clipboard.json'))), ['on', 'keep', 'forget', 'pins'], 'sealed at once');
   assert.doesNotMatch(fs.files.get('/x/clipboard.json'), /one|two/);
+  assert.equal([...fs.files.keys()].filter(name => name.startsWith('/x/clipboard-pins/')).length, 2, 'a file each');
 
   // No secure storage: the plain file stays as it was, less what's unpinned or deleted; nothing new is added to it.
   fs.files.set('/x/clipboard.json', plain);
@@ -428,10 +500,12 @@ test('an earlier Atmos\'s plain pins: read once and sealed; with no secure stora
   assert.equal(fs.files.get('/x/clipboard.json'), plain, 'not written by starting');
   const [one, two] = unsealed.view().items;
   assert.ok(unsealed.remove(two.id));
+  await unsealed.saved();
   assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')).pins.map(pin => pin.data), ['one']);
   assert.equal(warnings.length, 0, 'nothing of this run\'s kept from the disk yet');
   assert.ok(unsealed.pin(one.id, false) && unsealed.pin(one.id, true));
-  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: true }, 'pinned again this run: memory only');
+  await unsealed.saved();
+  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: true, keep: 25, forget: 'day' }, 'pinned again this run: memory only');
   assert.equal(warnings.length, 1);
 });
 
@@ -491,4 +565,91 @@ test('the keys that paste: Ctrl+Shift+V in a terminal, Ctrl+V elsewhere', () => 
   assert.equal(pasteKeys({ kind: 'panel', panel: 'terminal' }), 'terminal', 'Atmos\'s Terminal');
   assert.equal(pasteKeys({ kind: 'panel', panel: 'browser' }), 'plain');
   assert.equal(pasteKeys(null), null);
+});
+
+test('how many it keeps and how long: yours to choose, kept, what\'s past them forgotten now; anything else not taken', async () => {
+  const fs = memoryFs();
+  let at = 1000;
+  const now = () => at;
+  const clipboard = { types: ['text/plain'], data: { 'text/plain': Buffer.from('a') } };
+  const { spawn } = fakeSpawn(clipboard);
+  const service = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer(), now });
+  for (const word of ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']) {
+    clipboard.data['text/plain'] = Buffer.from(word);
+    at += 1;
+    await service.readNow();
+  }
+  assert.equal(service.count(), 12);
+  assert.deepEqual(service.setLimits({ keep: 10 }), { keep: 10, forget: 'day' });
+  assert.equal(service.count(), 10, 'the oldest two gone at once');
+  assert.deepEqual(service.setLimits({ keep: 7, forget: 'soon' }), { keep: 25, forget: 'day' }, 'not its choices: the usual');
+  assert.deepEqual(service.setLimits({ keep: 100, forget: 'never' }), { keep: 100, forget: 'never' });
+  at += 30 * 24 * 60 * 60 * 1000;
+  assert.equal(service.count(), 10, 'never: a month on, still there');
+  await service.saved();
+  const saved = JSON.parse(fs.files.get('/x/clipboard.json'));
+  assert.equal(saved.keep, 100);
+  assert.equal(saved.forget, 'never');
+  const again = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer(), now });
+  assert.deepEqual(again.limits(), { keep: 100, forget: 'never' }, 'kept for the next start');
+  service.setLimits({ forget: 'hour' });
+  assert.equal(service.count(), 0, 'an hour: the month-old ones gone');
+});
+
+test('what looks like a password or a token: one mixed word; never a link, a path, an address, a number, an identifier', () => {
+  for (const word of ['hunter2Xy!', 'Tr0ub4dor&3', 'ghp_A1b2C3d4E5f6G7h8I9j0KlMnOpQrStUv', 'sk-proj-4fG9xLm2QpZr8TbWnY', '3f9a1c7e5b2d8f4a6c0e9b1d7f3a5c8e2b4d6f0a', 'xK9#mP2$vL', 'xK9#mP2$vL\n']) {
+    assert.equal(looksSecret(word), true, word);
+  }
+  for (const word of ['password', 'aaaaaaaa1', 'https://example.com/a?b=C1', 'file:///home/me/Notes1.txt', '/home/me/File1.txt', '~/Downloads/X1.zip', 'me@example.com',
+    '1234567890', '12:30:45', '2026-10-21', 'com.example.App', 'my-kebab-case-name', 'snake_case_identifier', 'hello world 123', 'Short1!', 'x'.repeat(200) + 'A1!', '']) {
+    assert.equal(looksSecret(word), false, word);
+  }
+});
+
+test('a copy that looks like a password: kept, shown masked, forgotten a minute after it was copied unless pinned', () => {
+  let clock = 0;
+  const history = createHistory({ now: () => clock });
+  const plain = history.add(text('meeting notes'));
+  const secret = history.add(text('Tr0ub4dor&3'));
+  assert.equal(secret.secret, true);
+  assert.equal(plain.secret, false);
+  const view = viewOf(secret);
+  assert.equal(view.secret, true);
+  assert.ok(!JSON.stringify(view).includes('Tr0ub4dor'), 'never sent to the flyout');
+  assert.match(view.text, /^\u2022+$/);
+  clock = SECRET_AGE_MS - 1;
+  assert.deepEqual(history.list(), [secret, plain]);
+  clock = SECRET_AGE_MS;
+  assert.deepEqual(history.list(), [plain], 'a minute: gone');
+  const pinned = history.add(text('xK9#mP2$vL'));
+  history.pin(pinned.id, true);
+  clock += 10 * MAX_AGE_MS;
+  assert.deepEqual(history.list(), [pinned], 'pinned: kept, as any pin');
+  history.pin(pinned.id, false);
+  clock += SECRET_AGE_MS;
+  assert.deepEqual(history.list(), [], 'unpinned: its minute starts then');
+});
+
+test('a password-like copy leaves memory a minute after, not at the next sweep', async () => {
+  let clock = 0;
+  const timers = [];
+  const clipboard = { types: ['text/plain'], data: { 'text/plain': Buffer.from('Tr0ub4dor&3') } };
+  const { spawn } = fakeSpawn(clipboard);
+  let changes = 0;
+  const service = createClipboardHistory({
+    spawn, file: '/x/clipboard.json', fs: memoryFs(), now: () => clock, onChange: () => { changes += 1; },
+    setTimer: (fn, ms) => { const timer = { fn, ms, cleared: false }; timers.push(timer); return timer; },
+    clearTimer: timer => { if (timer) timer.cleared = true; },
+  });
+  service.start();
+  await service.readNow();
+  assert.equal(service.count(), 1);
+  assert.equal(service.view().items[0].secret, true);
+  const soon = timers.filter(timer => !timer.cleared && timer.ms > SECRET_AGE_MS && timer.ms < SWEEP_MS).at(-1);
+  assert.ok(soon, 'a timer for its minute');
+  clock = soon.ms;
+  soon.fn();
+  assert.equal(service.count(), 0);
+  assert.equal(changes, 2, 'the flyout told');
+  service.stop();
 });

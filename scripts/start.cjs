@@ -3,15 +3,13 @@
 // stops it.
 //
 // Electron's own launcher (`electron .`) answers Ctrl+C by killing Atmos
-// outright, and on Windows that's TerminateProcess: browser pages never get
-// their last events, and Discord, which writes its sign-in back as its page
-// closes, comes back signed out. Here Ctrl+C, closing the terminal, or a
-// polite kill asks Atmos's window to close instead (taskkill without /F on
-// Windows sends it WM_CLOSE; elsewhere SIGTERM, which Electron turns into a
-// normal quit). A second Ctrl+C stops it at once.
+// outright: browser pages never get their last events, and Discord, which
+// writes its sign-in back as its page closes, comes back signed out. Here
+// Ctrl+C, closing the terminal, or a polite kill sends SIGTERM instead,
+// which Electron turns into a normal quit. A second Ctrl+C stops it at once.
 //
 // Usage: npm start [-- <Atmos arguments>]
-const { spawn, spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 const path = require('path');
 
 const electron = require('electron');
@@ -32,27 +30,21 @@ async function encryptCookies() {
   const wire = await getCurrentFuseWire(electron);
   if (wire[FuseV1Options.EnableCookieEncryption] === ENABLED) return;
   const fuses = { version: FuseVersion.V1, [FuseV1Options.EnableCookieEncryption]: true };
-  if (process.platform === 'darwin') {
-    // The app bundle in place, re-signed ad hoc (Apple silicon kills an
-    // app whose signature no longer matches).
-    await flipFuses(electron, { ...fuses, resetAdHocDarwinSignature: true });
-  } else {
-    // A copy flipped, then put in its place: a stop halfway leaves the
-    // original as it was.
-    const copy = `${electron}.fuse-tmp`;
-    fs.copyFileSync(electron, copy);
-    try {
-      await flipFuses(copy, fuses);
-      fs.renameSync(copy, electron);
-    } finally {
-      fs.rmSync(copy, { force: true });
-    }
+  // A copy flipped, then put in its place: a stop halfway leaves the
+  // original as it was.
+  const copy = `${electron}.fuse-tmp`;
+  fs.copyFileSync(electron, copy);
+  try {
+    await flipFuses(copy, fuses);
+    fs.renameSync(copy, electron);
+  } finally {
+    fs.rmSync(copy, { force: true });
   }
   console.log('start: Electron here now encrypts cookies, as the installed Atmos does');
 }
 
 function launch() {
-  return spawn(electron, [repo, ...process.argv.slice(2)], { cwd: repo, stdio: 'inherit', windowsHide: false });
+  return spawn(electron, [repo, ...process.argv.slice(2)], { cwd: repo, stdio: 'inherit' });
 }
 
 let child = null;
@@ -83,12 +75,6 @@ function stop() {
     return;
   }
   asked = true;
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid)], { stdio: 'ignore', windowsHide: true });
-  } else {
-    child.kill('SIGTERM');
-  }
+  child.kill('SIGTERM');
 }
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) {
-  try { process.on(signal, stop); } catch { /* not on this platform */ }
-}
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop);

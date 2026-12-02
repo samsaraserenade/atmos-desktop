@@ -9,6 +9,11 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const X = require('./files-sandbox.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const has = command => spawnSync('sh', ['-c', `command -v ${command}`]).status === 0;
 const real = X.sandboxSupported() && has('bwrap') && has('prlimit') && has('python3');
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -31,19 +36,27 @@ function descendants(pid) {
 test('the seccomp program: x86_64 only, the x32 calls refused, each denied call answered EPERM, the rest allowed', () => {
   const program = X.seccompFilter();
   const denied = [...new Set(Object.values(X.DENIED))];
-  assert.equal(program.length, (6 + 2 * denied.length + 1) * 8);
+  const HEAD = 13;
+  assert.equal(program.length, (HEAD + 2 * denied.length + 1) * 8);
   const at = n => ({ code: program.readUInt16LE(n * 8), jt: program[n * 8 + 2], jf: program[n * 8 + 3], k: program.readUInt32LE(n * 8 + 4) });
   assert.deepEqual(at(0), { code: 0x20, jt: 0, jf: 0, k: 4 }, 'loads the architecture');
   assert.deepEqual(at(1), { code: 0x15, jt: 1, jf: 0, k: 0xc000003e }, 'x86_64…');
   assert.deepEqual(at(2), { code: 0x06, jt: 0, jf: 0, k: 0x80000000 }, '…or killed');
   assert.deepEqual(at(5), { code: 0x06, jt: 0, jf: 0, k: 0x00050001 }, 'x32 calls: EPERM');
+  assert.deepEqual(at(6), { code: 0x15, jt: 0, jf: 4, k: 56 }, 'clone…');
+  assert.deepEqual(at(7), { code: 0x20, jt: 0, jf: 0, k: 16 }, '…its flags…');
+  assert.deepEqual(at(8), { code: 0x45, jt: 0, jf: 1, k: 0x7e020000 }, '…any CLONE_NEW*…');
+  assert.deepEqual(at(9), { code: 0x06, jt: 0, jf: 0, k: 0x00050001 }, '…EPERM');
+  assert.deepEqual(at(10), { code: 0x06, jt: 0, jf: 0, k: 0x7fff0000 }, 'else allowed');
+  assert.deepEqual(at(11), { code: 0x15, jt: 0, jf: 1, k: 435 }, 'clone3…');
+  assert.deepEqual(at(12), { code: 0x06, jt: 0, jf: 0, k: 0x00050026 }, '…ENOSYS');
   const listed = [];
-  for (let n = 6; n < 6 + 2 * denied.length; n += 2) {
+  for (let n = HEAD; n < HEAD + 2 * denied.length; n += 2) {
     listed.push(at(n).k);
     assert.deepEqual(at(n + 1), { code: 0x06, jt: 0, jf: 0, k: 0x00050001 });
   }
   assert.deepEqual(listed, [...denied].sort((a, b) => a - b));
-  assert.deepEqual(at(6 + 2 * denied.length), { code: 0x06, jt: 0, jf: 0, k: 0x7fff0000 }, 'the rest allowed');
+  assert.deepEqual(at(HEAD + 2 * denied.length), { code: 0x06, jt: 0, jf: 0, k: 0x7fff0000 }, 'the rest allowed');
   for (const name of ['socket', 'socketpair', 'connect', 'ptrace', 'process_vm_readv', 'process_vm_writev', 'kexec_load', 'kexec_file_load', 'open_by_handle_at', 'chroot', 'pivot_root', 'mount', 'unshare', 'setns', 'bpf', 'keyctl', 'io_uring_setup', 'init_module']) {
     assert.ok(name in X.DENIED, `${name} is denied`);
   }
@@ -63,7 +76,7 @@ test('the command line: limits, every namespace, nothing writable from outside, 
 });
 
 test('inside the real bwrap: no home, no socket, no ptrace, the root read-only, only its own loopback; the input readable', { skip: !real && 'bwrap, prlimit or python3 missing (or not x86_64)' }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-sandbox-'));
+  const dir = tempDir(path.join(os.tmpdir(), 'atmos-sandbox-'));
   const probe = path.join(dir, 'probe.py');
   fs.writeFileSync(probe, [
     'import os, socket, ctypes',
@@ -82,6 +95,17 @@ test('inside the real bwrap: no home, no socket, no ptrace, the root read-only, 
     'print("net:", sorted(l.split(":")[0].strip() for l in open("/proc/net/dev").readlines()[2:]))',
     'print("input:", len(open("/in/input", "rb").read()))',
     'print("env:", sorted(os.environ))',
+    'import threading; t = threading.Thread(target=lambda: None); t.start(); t.join(); print("thread: ok")',
+    'pid = os.fork()',
+    'if pid == 0: os._exit(7)',
+    'print("fork:", os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))',
+    'libc.syscall.restype = ctypes.c_long',
+    'r = libc.syscall(56, 0x10000000 | 17, 0, 0, 0, 0)',
+    'print("clone newuser:", r, ctypes.get_errno())',
+    'r = libc.syscall(56, 0x40000000 | 17, 0, 0, 0, 0)',
+    'print("clone newnet:", r, ctypes.get_errno())',
+    'r = libc.syscall(435, 0, 0)',
+    'print("clone3:", r, ctypes.get_errno())',
   ].join('\n'));
   const started = [];
   const sandbox = X.createSandbox({ spawn, onStart: pid => started.push(pid) });
@@ -98,6 +122,11 @@ test('inside the real bwrap: no home, no socket, no ptrace, the root read-only, 
   assert.match(out, /^root: 30$/m, 'EROFS');
   assert.match(out, /^net: \['lo'\]$/m);
   assert.match(out, new RegExp(`^input: ${fs.statSync(probe).size}$`, 'm'));
+  assert.match(out, /^thread: ok$/m, 'threads still start (clone3 refused, clone allowed)');
+  assert.match(out, /^fork: 7$/m);
+  assert.match(out, /^clone newuser: -1 1$/m, 'no user namespace: EPERM');
+  assert.match(out, /^clone newnet: -1 1$/m, 'no network namespace: EPERM');
+  assert.match(out, /^clone3: -1 38$/m, 'clone3: ENOSYS');
   // Only PATH from Atmos; PWD is bwrap's (--chdir), LC_CTYPE Python's own locale coercion.
   const env = JSON.parse(out.match(/^env: (.*)$/m)[1].replace(/'/g, '"'));
   assert.deepEqual(env.filter(name => !['PATH', 'PWD', 'LC_CTYPE'].includes(name)), [], 'nothing of the session inside');
@@ -105,7 +134,7 @@ test('inside the real bwrap: no home, no socket, no ptrace, the root read-only, 
 });
 
 test('a run past its time is killed (and what it started with it); output past the cap stops it', { skip: !real && 'bwrap missing' }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-sandbox-'));
+  const dir = tempDir(path.join(os.tmpdir(), 'atmos-sandbox-'));
   const input = path.join(dir, 'x');
   fs.writeFileSync(input, 'x');
   const started = [];

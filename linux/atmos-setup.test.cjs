@@ -1,0 +1,64 @@
+'use strict';
+// atmos-setup's greetd config (ATMOS_SETUP_GREETD=<config there now>: what it
+// would write, printed, nothing else done): you signed in when the computer
+// starts, onto Atmos's lock screen, unless the login screen was chosen
+// (--login-screen), which the config remembers by one line of its own; a run
+// over its own config keeps what it says (27 Oct: a comment beginning like
+// that line read as the choice, and the lock screen at boot was gone).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const SCRIPT = path.join(__dirname, 'atmos-setup');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-setup-'));
+test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+const me = os.userInfo().username;
+let configs = 0;
+
+/** What atmos-setup would write over `before` (null: no config yet), with `args`. */
+function written(before, args = []) {
+  const file = path.join(root, `config-${++configs}.toml`);
+  if (before !== null) fs.writeFileSync(file, before);
+  const result = spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: root, ATMOS_SETUP_GREETD: file } });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+const atBoot = config => (/^\[initial_session\]\ncommand = "\/usr\/bin\/atmos-session --locked"\nuser = "([^"]+)"$/m.exec(config)?.[1] ? 'lock' : 'login');
+
+const OLD = `# greetd, set up by atmos-setup: tuigreet asks who you are and remembers the
+# session (Atmos); F3 picks another (Atmos on sway, plain Hyprland).
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --remember-session --asterisks --sessions /usr/share/wayland-sessions --cmd /usr/bin/atmos-session"
+user = "greeter"
+`;
+
+test('the lock screen at boot by default: you signed in by greetd, tuigreet kept for after you log out', () => {
+  const config = written(null);
+  assert.equal(atBoot(config), 'lock');
+  assert.match(config, new RegExp(`^user = "${me}"$`, 'm'));
+  assert.match(config, /^\[default_session\]\ncommand = "tuigreet /m);
+  assert.equal(atBoot(written(OLD)), 'lock', 'a config from before (1.0) gets it too');
+});
+
+test('a run over its own config keeps what it chose, either way', () => {
+  const lock = written(null);
+  assert.equal(atBoot(written(lock)), 'lock', 'the lock screen stays (it went on 27 Oct)');
+  assert.equal(written(lock), lock, 'written the same: nothing to put in place');
+  const login = written(lock, ['--login-screen']);
+  assert.equal(atBoot(login), 'login');
+  assert.equal(atBoot(written(login)), 'login', 'the login screen chosen stays chosen');
+  assert.equal(atBoot(written(login, ['--lock-screen'])), 'lock', 'until --lock-screen');
+});
+
+test('only that line, whole, is the choice: a comment that mentions --login-screen isn\'t', () => {
+  for (const line of ['# atmos-setup --login-screen: tuigreet at the start too.', '# atmos-setup --login-screen: tuigreet when the computer starts (atmos-setup --lock-screen: Atmos\'s lock screen).',
+    '#  atmos-setup: the login screen when the computer starts (chosen with --login-screen)']) {
+    assert.equal(atBoot(written(`${OLD}\n${line}\n`)), 'lock', line);
+  }
+});

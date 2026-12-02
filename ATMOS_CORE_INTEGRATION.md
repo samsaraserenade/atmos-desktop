@@ -2,16 +2,16 @@
 
 How to build extensions for Atmos, and how Atmos runs them.
 
-Atmos is a web browser with a workspace around it. The browser (Atmos
-Browser) is built in; everything beside it comes from extensions: panels
-that sit next to pages, widgets in the sidebar, background work and shared
-services. Other browsers' extensions reach into the pages; Atmos's add to
-the place you work, around them.
+Atmos is a desktop for Linux. It comes as the shell (the taskbar, the
+launcher, Settings, Files and the Terminal); everything beside it comes from
+extensions: apps in windows of their own, background work and shared services. Atmos's own apps (Atmos
+Browser, Music, Matrix Chat, Finance) are extensions too, released on their
+own.
 
 An extension is a folder with an `extension.json` and some JavaScript. Each
-panel, sidebar widget or background task it has runs in a sandboxed frame,
+panel or background task it has runs in a sandboxed frame,
 and talks to Atmos only through the **Atmos SDK** (`import atmos from
-'atmos-sdk'`). Atmos owns the workspace around it: layouts, the sidebar,
+'atmos-sdk'`). Atmos owns the workspace around it: layouts,
 Settings, the theme, permissions and routing between extensions.
 
 | Section | | Who needs it |
@@ -21,22 +21,21 @@ Settings, the theme, permissions and routing between extensions.
 | 3 | [The manifest](#3-the-manifest) (`extension.json`) | everyone |
 | 4 | [The Atmos SDK](#4-the-atmos-sdk) | everyone |
 | 5 | [Services and libraries](#5-services-and-libraries) | when you share code or data between extensions |
-| 6 | [Main-process code](#6-main-process-code-maincjs) (`main.cjs`) | official extensions only |
+| 6 | [Main-process code](#6-main-process-code-maincjs) (`main.cjs`) | extensions with full access only |
 | 7 | [Permissions and security](#7-permissions-and-security) | everyone; the second half is Atmos's own machinery |
 | 8 | [Tools: typings, tests, licensing](#8-tools-typings-tests-licensing) | everyone |
 | 9 | [Checklist](#9-checklist) | before you share one |
 | 10 | [Compatibility](#10-compatibility) | when upgrading an older extension |
 
-Parts marked **Official extensions only** describe what Atmos gives the
-extensions it signs itself. Atmos refuses those parts to community
-extensions, so you can skip them if you're writing your own.
+Parts marked **Extensions with full access only** describe what Atmos gives
+extensions outside the sandbox (section 7, "Full access"). A sandboxed extension
+is refused them, so you can skip them if yours is sandboxed.
 
 ## 1. Start here
 
 ### Make one from the template
 
-The Atmos repository has a template: a panel with a counter and a sidebar
-widget that asks GitHub for a number, with tests. In a clone of
+The Atmos repository has a template: a panel with a counter, with tests. In a clone of
 [atmos-desktop](https://github.com/samsaraserenade/atmos-desktop):
 
 ```sh
@@ -50,8 +49,8 @@ numbers and hyphens. You get:
 | File | |
 |---|---|
 | `extension.json` | The manifest: its name, the Atmos it needs, its surfaces and its permissions (section 3) |
-| `panel.js`, `sidebar.js` | A panel and a sidebar widget, each its own frame |
-| `src/` | Code both use, kept apart from the page so it can be tested in Node |
+| `panel.js` | A panel, its own frame |
+| `src/` | Code it uses, kept apart from the page so it can be tested in Node |
 | `styles.css`, `icon.svg` | Styles (Atmos's theme arrives as CSS variables) and an icon drawn in the text colour |
 | `tests/` | Tests against a fake Atmos: `npm test` |
 | `.atmos-sdk/` | Copied from Atmos: the SDK's typings, the manifest's schema and the test kit (section 8). Never served to a frame |
@@ -61,14 +60,14 @@ numbers and hyphens. You get:
 Start Atmos with the folder as a **developer extension**:
 
 ```sh
-# Atmos installed on Windows
-"%LOCALAPPDATA%\Programs\Atmos\Atmos.exe" --dev-extension="C:\path\to\weather"
+# Atmos installed
+~/.local/share/atmos/Atmos.AppImage --dev-extension="/path/to/weather"
 
 # Atmos from source (in the repository)
-npm start -- --dev-extension="C:\path\to\weather"
+npm start -- --dev-extension="/path/to/weather"
 ```
 
-With Atmos already open (in the Atmos session on Linux it always is), the
+With Atmos already open (in the Atmos session it always is), the
 same command hands the folder to it: Atmos asks you to load it, for this
 session, saying what it asks for and where it is. One question at a time:
 a folder handed over while Atmos is asking about another is dropped (said
@@ -78,17 +77,16 @@ the same from Atmos itself. A folder never stands in for an installed copy
 of its id: remove that one first.
 
 - It loads straight from that folder, without asking for approval, as a
-  community extension with a **Developer** badge in Settings → Extensions.
+  sandboxed extension with a **Developer** badge in Settings → Extensions.
 - Its frames reload whenever you save a file. A changed `extension.json` is
   read again first (new permissions and hosts apply at once). A surface
   added or removed needs a restart, and Settings says so.
-- Quit Atmos first: it runs one copy at a time, and a second one only brings
-  the first to the front.
+- Atmos runs one copy at a time: a second start hands its folders to the
+  first (above) and brings it to the front; its other flags are ignored.
 - Add `--devtools` to open the developer tools (F12) and see your frames'
   consoles.
-- Atmos from source also runs on Linux and macOS (`npm start -- …` as
-  above). As root on Linux, add `--no-sandbox` (Atmos Browser then opens
-  no web pages: without the sandbox they aren't safe).
+- As root, add `--no-sandbox` (Atmos then opens no web pages: without the
+  sandbox they aren't safe).
   `--remote-debugging-port=9222` lets Playwright or Chrome's DevTools
   attach, for tests that drive the real Atmos.
 - For a service, use `--dev-service=<folder>`. Either flag can be given more
@@ -98,7 +96,7 @@ of its id: remove that one first.
   use that copy's data. Settings says so on its card; remove the installed
   copy, or rename your folder.
 
-A developer folder has exactly the limits of any community extension: it
+A developer folder has exactly the limits of any sandboxed extension: it
 can't have a `main.cjs`, and reaches only what it declares.
 
 ### Test it
@@ -124,12 +122,12 @@ new version asks them again. Section 7, "Publishing from GitHub", has the
 details, and signing.
 
 **By hand:** copy the folder (you can leave out `node_modules`, `tests` and
-`.atmos-sdk`) into `%APPDATA%\atmos\plugins\` on the other computer, or
-`services\` for a service, and restart Atmos. Nothing of it shows yet: the
-footer's Extensions button turns red ("Weather needs your approval"), and
+`.atmos-sdk`) into `~/.config/atmos/plugins/` on the other computer, or
+`services/` for a service, and restart Atmos. Nothing of it shows yet: a
+dot on the Atmos button, at the left of the taskbar, turns the negative
+colour ("Extensions: Weather needs your approval" on hover), and
 Settings → Extensions lists it under **Waiting for your approval** with a
-Review button that takes you to its card further down, under Plugins →
-Community. The card lists its
+Review button that takes you to its card further down. The card lists its
 permissions and what it shares; **Approve** loads it at once, with no second
 restart. Any later change to its files asks for approval again (section 7).
 
@@ -162,10 +160,10 @@ document.body.textContent = `Hello from ${atmos.extension.id}: visit ${visits}`;
 
 ### Plugins, services and libraries
 
-- A **plugin** is what people use: panels, sidebar widgets, a settings
+- A **plugin** is what people use: panels, a settings
   page and background work.
 - A **service** supplies behaviour or data to other extensions: methods its
-  background frame exposes, or (official only) main-process handlers.
+  background frame exposes, or (with full access) main-process handlers.
 - A **library** is a service marked `"library": true`: modules other
   extensions import into their own frames, with no lifecycle, interface or
   state of its own.
@@ -178,10 +176,10 @@ Section 5 says when to use which.
 weather/
 ├── extension.json       # the manifest (section 3)
 ├── panel.js             # a panel
-├── sidebar.js           # a sidebar widget (more with "contributes")
-├── settings.js          # a settings page (Settings → Appearance)
+├── settings.js          # a settings page (a window of its own)
 ├── boot.js              # a background frame for the whole session
-├── main.cjs             # official extensions only: main-process code (section 6)
+├── effect.js            # an effect over your windows (SDK 1.12, with "overlay")
+├── main.cjs             # extensions with full access only: main-process code (section 6)
 ├── src/
 └── assets/
 ```
@@ -191,12 +189,12 @@ Atmos makes a frame for each entry file:
 | File | Surface | The frame |
 |---|---|---|
 | `panel.js` | panel | fills the panel while it is shown |
-| `sidebar.js` | sidebar widget | sized to its content |
-| `settings.js` | settings page | the extension's settings, on Settings → Appearance (Atmos Browser draws its own on its new tab, since Atmos Browser 1.4.0) |
+| `settings.js` | settings page | the extension's settings, in a window for them alone ("<name> settings"), opened from its card's Settings on Settings → Extensions, where Atmos as one window shows them, under the card (since 28 Oct 2026: never among Atmos's own settings). Atmos Browser draws its own on its new tab (since Atmos Browser 1.4.0) |
 | `boot.js` | background | hidden, running for the whole session |
+| `effect.js` | effect (SDK 1.12) | the size of the screen, over your windows: see below |
 
-**How tall a frame is.** A panel's frame fills the panel. A sidebar
-widget's and a settings page's frame is as tall as the content of its
+**How tall a frame is.** A panel's frame fills the panel. A settings
+page's frame is as tall as the content of its
 `<body>`: the SDK measures `<body>` and Atmos sizes the frame to match, as
 the content changes. Atmos sets `html` and `body` to `height: auto` in those
 frames (a `height: 100%` reset would make the frame as tall as itself, and
@@ -204,8 +202,7 @@ a settings page 0 px), and content that is `position: absolute` or `fixed`,
 or floated, doesn't count. A frame that measures 0 px with something in it
 says so in its console.
 
-A frame lives exactly as long as its surface: switching panels, hiding a
-widget or changing the layout removes it, and showing it again makes a new
+A frame lives exactly as long as its surface: switching panels or changing the layout removes it, and showing it again makes a new
 one. Only the background frame lasts all session (see section 4, "Keeping
 work alive").
 
@@ -218,8 +215,6 @@ surfaces it lists are created, so list each one (`"boot": {}` is enough for
 {
   "contributes": {
     "panel":    { "label": "Weather", "icon": "icon.svg", "glass": true },
-    "sidebar":  [{ "label": "Forecast", "order": 10, "defaultHeight": 120 },
-                 { "id": "alerts", "entry": "alerts-sidebar.js", "label": "Alerts" }],
     "settings": { "label": "Weather" },
     "boot":     { "entry": "boot.js" }
   }
@@ -227,22 +222,50 @@ surfaces it lists are created, so list each one (`"boot": {}` is enough for
 ```
 
 Every entry takes `label`, `icon` (a file in the extension) and `entry` (a
-file other than the conventional one). A second sidebar widget needs an
-`id`. The other options:
+file other than the conventional one). The other options:
 
 | Option | On | What it does |
 |---|---|---|
-| `"order": 10` | panel, widget | Where it goes among the others (lower first) |
-| `"default": true` | panel | Asks to be the panel Atmos opens on. Atmos Browser, which Atmos ships with, comes first (from Atmos 0.18); otherwise the first extension to ask gets it, and any other is passed over with a line in the log |
+| `"order": 10` | panel | Where it goes among the others (lower first) |
+| `"default": true` | panel | Asks to be the panel Atmos opens on. One Atmos ships with comes first (`core/built-in-extensions.json`: Atmos Browser from 0.18, none since the shell is released alone); otherwise the first extension to ask gets it, and any other is passed over with a line in the log |
 | `"glass": true` | panel | Atmos draws its frosted glass under the frame where the frame asks (`atmos.surface.trackGlass`, section 4), following the panel's blur and opacity. A frame's own `backdrop-filter` can't blur the wallpaper behind it |
-| `"defaultHeight": 120` | widget | Its height before the user resizes it |
-| `"defaultEnabled": false` | widget | Starts hidden until the user shows it |
-| `"resizable": false` | widget | Its height always follows its content |
-| `"showIn": ["audio-player"]` | widget | The panels it shows beside until the user chooses otherwise. Absent: beside the extension's own panel (every panel if it has none). `[]`: every panel |
-| `"legacyId"`, `"drawer"`, boot `"keys"` | | Official extensions only (section 4) |
+| `"legacyId"`, boot `"keys"` | | Extensions with full access only (section 4) |
+
+**An effect** (SDK 1.12, Atmos's Linux session) is a frame over the work
+area (the screen above the taskbar), drawn over
+your windows: rain, snow, anything a canvas draws. It sits in Atmos's
+effects window, above every app and under the taskbar, the
+launcher and Atmos's popups, and it never takes a click, a scroll or a
+key: they reach the windows under it. It's in screenshots, as anything on
+the screen is. It's shown only with
+`"permissions": { "overlay": true }`, which the person approves ("Draw
+effects over your windows…"), sandboxed extensions included; without it,
+`effect.js` or `"effect"` is passed over. One effect per extension
+(`"effect": { "label": "Rain" }`, or `effect.js` by convention).
+
+Its page is see-through: draw only what it shows. It hears where the apps'
+windows are with `atmos.surface.onWindows(fn)` (section 4): rectangles on
+the shown workspace, bottom to top, title bars included, each with an id of
+the effects' own so you can follow a window as it moves, never whose they
+are (up to 20 times a second while one moves). It can't open menus, write the clipboard or open a save dialog
+(nobody clicks it); talk to it from your panel through
+`atmos.state` or `atmos.events`. While `shown` is false (a fullscreen game
+or video, the screen locked) it isn't seen: stop drawing. Keep it light:
+Hyprland redraws what it covers every frame it changes. WebGL on an
+`OffscreenCanvas` in a worker keeps the work off Atmos's own thread and
+the CPU (Weather does).
+
+What sits on the windows (snow settled on them) is better drawn by Atmos
+with each window: `atmos.surface.setWindowArt(art)` (section 4) puts pixel
+art on a window's top, and Atmos's compositor draws it with the window,
+so it moves with it exactly and whatever covers the window covers it too.
+A drawing of your own there is a moment late as a window moves (where the
+windows are is told a few times a second). It resolves whether Atmos draws
+it: false (Atmos on sway, or not the Atmos session) and you draw it
+yourself, as before.
 
 `"commands"` beside the surfaces (SDK 1.3, Atmos 0.20) declares rev/
-commands for Atmos's command bar (section 4, "Commands in Atmos's bar").
+commands for Atmos's launcher (section 4, "Commands in Atmos's bar").
 
 Panels have no keys of their own from Atmos 0.19.1: `"shortcut"` and
 `"shortcutToggles"` are still accepted, so a manifest that has them stays
@@ -284,26 +307,16 @@ frame.
 
 - **Panels.** Atmos supplies the layouts (single, columns, rows, stacks, a
   grid of four, and four floating windows the user moves and resizes),
-  switching, the panel history (the mouse back button; hold it for Task
-  View) and saved placement. The frame fills its section at its real size;
+  switching and saved placement. The frame fills its section at its real size;
   `atmos.surface.presentation` says whether that is `'full'`, `'tile'` or
   `'window'`. Atmos draws no header, toolbar or visual identity for a
   panel, so design it from the extension's own purpose, and don't copy
   another extension's interactions. (In a window of its own, or a floating
   window in the desktop's layout, Atmos's title bar shows the panel's name
-  and icon; a community extension's is marked **Community** there:
-  [Approval](#approval-community-extensions).)
-- **Sidebar widgets.** Atmos owns the section: its label row,
-  expand/collapse, drag ordering, hiding, and which panels it shows beside
-  (every widget's header menu offers "everywhere" or one panel). Open
-  widgets can be resized by dragging their lower edge, in 28 px steps;
-  double-click goes back to the natural height. The SDK keeps the frame's
-  height matched to its content, even while its section is collapsed or
-  the sidebar closed.
-- **Settings.** Settings lists every extension on its Plugins, Services
-  and System pages, where it is switched on or off (at the next start),
-  approved, and its permissions and dependencies shown. Settings →
-  Extensions installs, updates and removes packages. An extension's own
+  and icon.)
+- **Settings.** Settings → Extensions lists every extension, where it is
+  switched on or off (at the next start), approved, and its permissions and
+  dependencies shown, and installs, updates and removes packages. An extension's own
   preferences belong in its own surfaces, or its settings page.
 - **Theme.** Frames get Atmos's CSS variables (`--ink-rgb`,
   `--surface-rgb`, `--app-font-family`, and the semantic colours
@@ -325,26 +338,26 @@ frame.
 
 | Source | Where |
 |---|---|
-| Part of Atmos | `core/system/<id>`: the system services (Wallpaper, Audio) only. Location was one until 0.21; it's an official service now |
-| Built in | Atmos Browser, which an installer carries (`core/built-in-extensions.json`, Atmos 0.18): official, never offered in the first-start picker, switched off rather than removed, and updated by a newer signed package like any other |
-| Bundled | the repository's `plugins/` and `services/` when running from source (`npm start`). An installer bundles only the built-in ones: it offers the rest as packages on the first start |
-| Installed | `%APPDATA%\atmos\{plugins,services}\<id>\` on Windows (`~/Library/Application Support/atmos` on macOS, `~/.config/atmos` on Linux), by Settings → Extensions or by hand |
+| Part of Atmos | `core/system/<id>`: the system service (Wallpaper) only. Location was one until 0.21; it's a service of its own now |
+| Built in | what an installer carries (`core/built-in-extensions.json`: Atmos Browser from 0.18 until the shell was released alone, 28 Oct 2026; none now): official, never offered in the first-start picker, switched off rather than removed, and updated by a newer signed package like any other |
+| Bundled | `plugins/` and `services/` in the folder `--extensions-root=` names, running from source (`npm start`; none without it: extensions have repositories of their own). An installer bundles only the built-in ones; the first start offers what the Atmos's own source releases, when it releases any (with none on offer it asks nothing) |
+| Installed | `~/.config/atmos/{plugins,services}/<id>/`, by Settings → Extensions or by hand |
 | Developer | a folder named with `--dev-extension` or `--dev-service` |
 
-Where an extension sits doesn't decide who vouches for it; its signature
-does. Settings shows one of three **tiers**:
+Where an extension sits, and who signed it, don't decide what it may do; what
+it declares does. Each has an **access** (`core/js/sdk/extension-access.mjs`):
 
-| Tier | Settings shows | Which extensions |
-|---|---|---|
-| `system` | System | In `core/system`: part of Atmos. Always on. Nothing elsewhere can claim it |
-| `first-party` | Official | Running from the repository, or installed with a valid signature from an official key (section 7). Can be switched off |
-| `third-party` | Community | Everything else: installed and not officially signed, and developer folders. What a manifest says about its tier is ignored |
+| Access | Which extensions |
+|---|---|
+| `system` | In `core/system`: part of Atmos. Always on. Nothing elsewhere can claim it |
+| `full` | One with a `main.cjs`, a library, or one asking for `node`, `electron`, `ipc`, `provides` or `web`; and the service Core gives something by id (`location`). Not sandboxed, and its approval says so |
+| `sandboxed` | Everything else. What a manifest says about its access is ignored |
 
-When the same id is in several places, a system service always wins. Among
-official copies the highest `version` wins (the bundled one on a tie), and
-the next one down is kept as a fallback that loads if the winner can't (a
-damaged update, say; Settings says so). A community copy never replaces an
-official one, and a developer folder never replaces an installed copy.
+When the same id is in several places, a system service always wins. Otherwise
+the highest `version` wins (the bundled one on a tie), and the next one down is
+kept as a fallback that loads if the winner can't (a damaged update, say;
+Settings says so). One waiting for your approval waits, rather than hide behind
+it. A developer folder never replaces an installed copy.
 Ignored copies are logged.
 
 Extensions are found when Atmos starts, so a new or removed one needs a
@@ -354,7 +367,7 @@ launch.
 
 ## 3. The manifest
 
-Every extension has an `extension.json`. A typical community one:
+Every extension has an `extension.json`. A typical sandboxed one:
 
 ```json
 {
@@ -364,8 +377,8 @@ Every extension has an `extension.json`. A typical community one:
   "version": "1.0.0",
   "publisher": "you",
   "displayName": "Weather",
-  "description": "Today's weather in the sidebar.",
-  "contributes": { "sidebar": { "label": "Weather", "icon": "icon.svg" } },
+  "description": "Today's weather.",
+  "contributes": { "panel": { "label": "Weather", "icon": "icon.svg" } },
   "permissions": {
     "network": ["api.open-meteo.com"],
     "invokes": ["service:location"]
@@ -381,21 +394,21 @@ Every extension has an `extension.json`. A typical community one:
 | `apiVersion` | The extension API it's written for: `4` for SDK 1.x | below |
 | `engines` | The Atmos versions it runs on: `{ "atmos": ">=0.15.0" }` | below |
 | `version` | Its own version, `MAJOR.MINOR.PATCH`. Needed to be packaged, and for others to depend on it | below |
-| `publisher` | Who publishes it. `"atmos"` for official extensions, and it must match the key that signs them | 7 |
+| `publisher` | Who publishes it. `"atmos"` for extensions with full access, and it must match the key that signs them | 7 |
 | `displayName`, `description` | Its name in Settings (and default label), and one line about it | 2 |
-| `contributes` | Its surfaces: labels, icons, entry files and options | 2 |
+| `contributes` | Its surfaces: labels, icons, entry files and options; its rev/ commands (1.3); its inputs and outputs (1.13, see "Inputs and outputs") | 2 |
 | `permissions` | Everything it uses: network hosts, browser permissions, other extensions | 7 |
 | `exports` | What it shares with other extensions, with whom, and (Atmos 0.16) what each gives | 7 |
 | `dependencies` | Services (or plugins) it needs, with version ranges; also its start order | below |
 | `library` | `true` on a service that is a library | 5 |
-| `isolation` | `"origin"`: official extensions only (section 4, "Storage") | 4 |
-| `legacyStorage` | Official extensions only: data kept elsewhere before (section 4) | 4 |
-| `after`, `supersedesServices` | Start order only (prefer `dependencies`), and legacy services an official plugin replaces | below |
+| `isolation` | `"origin"`: extensions with full access only (section 4, "Storage") | 4 |
+| `legacyStorage` | Extensions with full access only: data kept elsewhere before (section 4) | 4 |
+| `after`, `supersedesServices` | Start order only (prefer `dependencies`), and legacy services a plugin replaces | below |
 | `auditExclude` | Folders the permission audit skips | 7 |
 | `contract` | A service's own API description (formerly `service.json`). Atmos doesn't read it; the service's tests do | 5 |
 | `requires` | Capabilities of older Atmos versions (section 10). Not needed with `engines` | 10 |
 | `runtime` | `"frame"`, for Atmos 0.11 and older only (section 10) | 10 |
-| `tier` | Ignored by Atmos. Bundled manifests say `"first-party"` (`"system"` in `core/system`), which the tests check | 2 |
+| `tier` | Ignored by Atmos (from before access came from what's declared). Say nothing of it | 2 |
 
 Unknown keys are ignored, except in `permissions` and `exports`, where they
 make the block invalid.
@@ -413,8 +426,8 @@ make the block invalid.
 - **Something new in SDK 1.1** (marked "1.1" in section 4) needs
   `">=0.16.0"`: Atmos 0.15 reads `engines` and says the extension isn't for
   it, rather than running it without the call. SDK 1.2's `atmos.web`
-  (official only) needs `">=0.17.0"`; SDK 1.3's `atmos.commands` and
-  `"commands"`, `">=0.20.0"`; SDK 1.4's `atmos.nowPlaying`, `">=0.21.0"`.
+  (full access) needs `">=0.17.0"`; SDK 1.3's `atmos.commands` and
+  `"commands"`, `">=0.20.0"`.
 
 ### Versions and dependencies
 
@@ -433,10 +446,9 @@ make the block invalid.
 - Ranges: `1.2.3` (exactly), `^1.2.3` (compatible: below `2.0.0`, or below
   `0.5.0` for `^0.4.x`), `~1.2.3` (patch updates), `>=1.2.3` and `*`.
 - List every service and plugin in `permissions.invokes` as a dependency,
-  so Atmos can say what's missing. The system services (`audio`,
-  `wallpaper`) are part of Atmos and always there, so a community
-  extension needn't list them. Location (and Now Playing) are official
-  services, installed with what names them: list them (the example above
+  so Atmos can say what's missing. The system service (`wallpaper`) is
+  part of Atmos and always there, so an extension needn't list it. Location is a
+  service, installed with what names them: list them (the example above
   does), or the user has to install them themselves. The
   bundled extensions list them anyway: `npm run test:permissions` checks
   that every invoke is a dependency, along with the ranges and that a
@@ -450,7 +462,7 @@ dependency's own row lists what uses it.
 An **optional** dependency never stops loading: the extension checks for it
 and hides what needs it. A library that isn't loading this session can't be
 imported (`atmos.library()` rejects), which is how a frame checks. Finance
-does this before it mounts (`plugins/finance/src/host/market-data.js`) and,
+does this before it mounts and,
 without Market Data, hides its market charts.
 
 The extension manager installs required dependencies with an extension,
@@ -474,15 +486,15 @@ dependencies of that kind; services always start before plugins. This
 decides when each `main.cjs` activates and the order frames are made (and
 so the default panel order).
 
-The older `"after": ["media-metadata"]` still orders startup and nothing
+The older `"after": ["market-data"]` still orders startup and nothing
 else: only installed, enabled ids of the same kind count, missing ones are
 ignored, and a cycle is logged and broken alphabetically. Bundled
 extensions use `dependencies` instead (the tests refuse `after` in them).
 
-An official plugin replacing a legacy standalone service may declare
+An plugin replacing a legacy standalone service may declare
 `"supersedesServices": ["old-service-id"]`, which stops that service's
 `main.cjs` from starting while the plugin is installed. Atmos ignores it
-from community plugins.
+from sandboxed plugins.
 
 ## 4. The Atmos SDK
 
@@ -518,22 +530,24 @@ refused call rejects with an `AtmosPermissionError` naming what to declare.
 Subscriptions (`events.on`, `listen`, the `onChange`s) don't reject: a
 refusal is logged in the frame's console.
 
-**What SDK 1.x promises.** `atmos.SDK_VERSION` is `'1.11.0'` (Atmos 0.25),
-and a later 1.x only adds. What 1.1 added is marked **1.1**; 1.2 added
-only `atmos.web`, for official extensions; 1.3, `atmos.commands` (with
-`"commands"` in the manifest) and ui.css's bar; 1.4, `atmos.nowPlaying`; 1.5, `atmos.web.close(tabId, { sleep })` for official extensions, and Atmos's own keys taken before a frame's code sees them; 1.6, a command's `aliases`; 1.7 adds nothing and deprecates the wallpaper's `mode` and `opacity` (Atmos has no see-through window); 1.8, `atmos.shortcuts`; 1.9, `atmos.files.onOpen` (with `"opens"`, for official extensions); 1.10, `atmos.files.save` and `atmos.midi`; 1.11 adds nothing and writes the clipboard only just after a click or key in the frame, or a choice in its menu. Everything below is **stable** unless marked
+**What SDK 1.x promises.** `atmos.SDK_VERSION` is `'1.19.0'` (unreleased; `'1.12.2'` in Atmos 1.1),
+and a later 1.x only adds (since 1.12, some things went before a release, used only by Atmos's own extensions: `atmos.surface.setBar`, `atmos.audio`, sidebar widgets and `atmos.surface.setMenu`; in 1.18, 1.4's `atmos.nowPlaying`; and in 1.19, drawer panels (`atmos.drawer`, `"drawer"`), 1.9's `atmos.files.onOpen` (with `"opens"` and `context.opened`) and resource providers (`context.registerResourceProvider`, `"resources"`, `atmos-resource://`)). What 1.1 added is marked **1.1**; 1.2 added
+only `atmos.web`, for extensions with full access; 1.3, `atmos.commands` (with
+`"commands"` in the manifest) and ui.css's bar; 1.4, `atmos.nowPlaying` (gone in 1.18); 1.5, `atmos.web.close(tabId, { sleep })` for extensions with full access, and Atmos's own keys taken before a frame's code sees them; 1.6, a command's `aliases`; 1.7 adds nothing and deprecates the wallpaper's `mode` and `opacity` (Atmos has no see-through window); 1.8, `atmos.shortcuts`; 1.9, `atmos.files.onOpen` (with `"opens"`, for extensions with full access; gone in 1.19); 1.10, `atmos.files.save` and `atmos.midi`; 1.11 adds nothing and writes the clipboard only just after a click or key in the frame, or a choice in its menu; 1.12, the `effect` surface (with `"overlay"`) and `atmos.surface.onWindows` (1.12.1 adds nothing: a drawer panel's window docked in the Atmos session moves its drawer again, extensions with full access only; 1.12.2 adds nothing: ui.css's sections and rows look as Settings' cards of rows do now, a heading in sentence case, taller rows with a line between them and the hint shown); 1.13, `atmos.bindings` (inputs and outputs on Settings' board, `"contributes.inputs"` and `"contributes.outputs"`); 1.14 added `atmos.surface.setBar` for extensions with full access and 1.15 takes it away again, with the docked drawer window (extensions with full access only: in the Atmos session a drawer panel's window stays a window, pinned open, and `state.docked` is gone). Everything below is **stable** unless marked
 **experimental** (it may still change in a minor version). The calls in
-"Official extensions only" at the end of this section may change in a
-minor version too, and Atmos refuses them to community extensions.
+"Extensions with full access only" at the end of this section may change in a
+minor version too, and Atmos refuses them to sandboxed extensions.
 
 ### This frame
 
 | Call | What it gives |
 |---|---|
-| `atmos.extension` | `{ id, kind, tier, version }`: which extension this frame belongs to |
-| `atmos.surface` | `{ type, id, presentation, glass, drawer }`: `type` is `'panel'`, `'sidebar'`, `'settings'` or `'boot'`; `presentation` is `'full'`, `'tile'` or `'window'` (panels) and never changes, since a layout change makes a new frame |
+| `atmos.extension` | `{ id, kind, access, version, standIn }`: which extension this frame belongs to. `standIn` (new, unreleased; absent in SDK 1.12.2 and older) is `true` when the user let a developer folder stand in for this plugin (Settings → Extensions): the frame is that folder's code, unsigned, running as the plugin, so it may show it (a "DEV" badge) |
+| `atmos.surface` | `{ type, id, presentation, glass, titlebar }`: `type` is `'panel'`, `'settings'`, `'boot'` or `'effect'` (1.12); `presentation` is `'full'`, `'tile'` or `'window'` (panels) and never changes, since a layout change makes a new frame |
 | `atmos.ready` | A promise that resolves once the frame is connected. Entry files already run after it |
-| `atmos.SDK_VERSION` | `'1.11.0'` (Atmos 0.25, `'1.10.0'` before the clipboard's rule, `'1.9.0'` before `files.save` and `atmos.midi`, `'1.8.0'` before `atmos.files`); `'1.7.0'` in Atmos 0.24, `'1.6.0'` in Atmos 0.23, `'1.5.0'` in Atmos 0.22, `'1.4.0'` in Atmos 0.21, `'1.3.0'` in Atmos 0.20, `'1.2.0'` in Atmos 0.17 to 0.19, `'1.1.0'` in Atmos 0.16, `'1.0.0'` in Atmos 0.15 |
+| `atmos.surface.onWindows(fn)` | **1.12**, effects only: `fn({ shown, floor, workspace, windows })` now and as it changes. `windows`: the apps' windows on the shown workspace, bottom to top, as `{ id, x, y, width, height }` in the frame's pixels, title bars included, never whose they are; `id` is the effects' own number for a window, the same while it lives. `floor`: the top of Atmos's bar along the bottom while it's there, else `null`. `workspace`: the shown workspace's number, so a window gone while it stays the same was closed or minimised (else `null`). `shown`: false while the effect can't be seen (a fullscreen window, the screen locked): stop drawing. Returns a function that stops |
+| `atmos.surface.setWindowArt(art)` | **1.12**, effects only: pixel art on the apps' windows' tops, drawn by Atmos with each window (it moves with it exactly; what's over the window is over it). `art`: `[{ id, scale, width, height, palette, pixels }]`, `id` a window's from `onWindows`; `width` × `height` pixels (at most 1024 × 32), each `scale` points square (1–8; at most 96 points high), sitting on the window's top (its title bar's) from its left edge, cut at its right; `palette` 1–16 colours (`'#rrggbb'`, `'#rrggbbaa'`); `pixels` a `Uint8Array` of palette indices, rows top to bottom. Replaces the last; `[]` clears it, as the effect stopping does. Resolves `true` when Atmos draws it, `false` when it can't here (draw it yourself) |
+| `atmos.SDK_VERSION` | `'1.19.0'` (unreleased: drawer panels, `atmos.files.onOpen` and resource providers gone; `'1.18.0'` with `atmos.nowPlaying` gone; `'1.17.0'` with the sidebar surface and `atmos.surface.setMenu` gone; `'1.16.0'` with `atmos.audio` gone; `'1.15.0'` with `atmos.surface.setBar` and the docked drawer window gone; `'1.14.0'` with `atmos.surface.setBar`; `'1.13.0'` before it, `atmos.bindings`); `'1.12.2'` (Atmos 1.1; `'1.12.1'` before ui.css's rows matched Settings' cards, `'1.12.0'` before a docked drawer's window); `'1.11.0'` (Atmos 0.25 and 1.0, `'1.10.0'` before the clipboard's rule, `'1.9.0'` before `files.save` and `atmos.midi`, `'1.8.0'` before `atmos.files`); `'1.7.0'` in Atmos 0.24, `'1.6.0'` in Atmos 0.23, `'1.5.0'` in Atmos 0.22, `'1.4.0'` in Atmos 0.21, `'1.3.0'` in Atmos 0.20, `'1.2.0'` in Atmos 0.17 to 0.19, `'1.1.0'` in Atmos 0.16, `'1.0.0'` in Atmos 0.15 |
 
 ### State and events
 
@@ -552,7 +566,6 @@ extension has an origin of its own (see "Storage" below).
 | `atmos.appearance.get()` / `onChange(fn)` | `{ theme, colorScheme, vars, font }`. The variables and any imported font are already applied to the frame; this is for drawing (a canvas, a chart) | — |
 | `atmos.contextMenu.open(x, y, items)` | An Atmos menu at frame coordinates. Resolves with the chosen row's id, the last `{ id, value }` a control changed, or `null`. Background frames can't open menus | — |
 | `atmos.contextMenu.close()` | Close the menu this frame has open | — |
-| `atmos.surface.setMenu(items)` | Sidebar widgets: items Atmos adds to the widget header's right-click menu. Call again when they change (a `checked` flag, say) | — |
 | `atmos.surface.trackGlass()` | Panels with `"glass": true`: every element marked `data-atmos-glass="panel"` (or `"shell"`) gets Atmos's frosted glass under it, kept up to date as layout changes. `data-atmos-glass-inset="top right bottom left"` (px) shrinks it; its CSS border radius is used. Leave those areas transparent. Returns a function that stops | `"glass"` on the panel |
 | `atmos.surface.setGlass(regions)` | The same by hand: `[{ x, y, width, height, material: 'panel' \| 'shell', radius }]` in frame pixels (`'panel'`: the panel's blur and opacity; `'shell'`: the shell's). At most 24; `radius` at most 40. `[]` clears it | `"glass"` on the panel |
 
@@ -576,12 +589,74 @@ Every row and control takes a `label` (shown beside the control) and an
 `icon`; `id` is what `open()` resolves with. Controls stay open while they
 are changed; add `closeOnChange: true` to close on the first change.
 
+### Inputs and outputs (1.13)
+
+Atmos keeps what's wired to what: its glass to each surface at a strength,
+the theme's tint, the shadow, and values that change by themselves. An
+extension takes part by declaring **inputs**, values it reads, and
+**outputs**, values it gives, in `extension.json`. An input is its own
+value (where it starts) until something is wired into it, and then that.
+A glass input is wired to Atmos's glass the first time it's seen; a
+setting can follow an output (wired before, or by Atmos). Settings' board,
+where the user wired anything to anything, went on 27 Oct 2026: the look is
+changed where it's seen (hold Super+Ctrl and click), and a way to make a
+setting follow an extension's output ("the glass follows Weather") is
+coming. An extension reads nothing else of Atmos's this way: only what's
+wired into its inputs.
+
+```json
+"requires": { "settings.bindings": 1 },
+"contributes": {
+  "inputs": [
+    { "id": "accent", "type": "colour", "label": "Accent", "value": "#8edccd" },
+    { "id": "speed", "type": "number", "label": "Speed", "min": 0, "max": 10, "step": 0.5, "unit": "x", "value": 1 },
+    { "id": "mode", "type": "choice", "options": [{ "value": "day", "label": "Day" }, { "value": "night", "label": "Night" }], "value": "day" },
+    { "id": "background", "type": "glass", "label": "Background" }
+  ],
+  "outputs": [
+    { "id": "level", "type": "number", "label": "Level", "min": 0, "max": 100 }
+  ]
+}
+```
+
+Types: `number` (`min`, `max`, `step`, `unit`: `''`, `'px'`, `'%'`, `'deg'`,
+`'s'`, `'ms'`, `'x'`; a value is kept within them), `colour` (or `color`:
+`'#rrggbb'`), `toggle` (`true`/`false`), `choice` (`options`, two to 32;
+its `value` one of them), `glass` (`{ opacity: 0–100, blur: 0–60 }`, px;
+the first time Atmos sees the input it's wired as its panel's glass is,
+a wire the user sees and can take out; with nothing wired it's solid).
+At most 16 inputs and 8 outputs; an `id` is lowercase letters, digits and
+`-`. A wire fits an input of its type (a choice only one with an option in
+common).
+
+A wire into a number, colour or glass input has a level (0–100%: a
+surface's Glass on its inspector): how much of the source's value the input takes, mixed
+with what it is unwired -- its own value, a glass from solid. Your frame
+gets the mixed value; a switch or a choice is all or nothing.
+
+| Call | What it does |
+|---|---|
+| `atmos.bindings.inputs()` | Its inputs now: `{ id: value }` |
+| `atmos.bindings.onInputs(fn)` | `fn(inputs, changed)` as any of them changes (`changed`: the ids). Returns a function that stops |
+| `atmos.bindings.set(output, value)` | One of its outputs given a value of its type (refused otherwise: a `TypeError`); whatever it's wired to follows. What it gave last is kept, so what it's wired to doesn't jump back when Atmos starts again |
+
+Each input also sets custom properties on every frame of the extension:
+`--atmos-input-<id>` (a number with its unit, a colour, `1`/`0`, a choice's
+value), a colour's `--atmos-input-<id>-rgb` too (`r,g,b`), and a glass's
+`--atmos-input-<id>-opacity` (0–1), `--atmos-input-<id>-blur` (px) and
+`--atmos-input-<id>-rgb` (the colour it's over: its panel's), so CSS alone
+can use them:
+
+```css
+main { background: rgba(var(--atmos-input-background-rgb), var(--atmos-input-background-opacity)); }
+```
+
 ### Network, location, lifecycle
 
 | Call | What it does | Needs |
 |---|---|---|
 | `atmos.fetch(input, init)` | `fetch()`, made by Atmos for the frame: for APIs the frame can't read itself because they send no CORS headers. Same arguments and result as `fetch()` | the host in `permissions.network` |
-| `atmos.location.get()` / `onChange(fn)` | The location the user set in Atmos (Settings → Appearance → Location), read-only: `{ lat, lon, label, mode }` (`mode` is `'auto'` or `'manual'`), or `null` when none is set or the Location service isn't installed. It's an official service since Atmos 0.21: list it as a dependency (`"location": "^1.0.0"`) so it comes with your extension | `"invokes": ["service:location"]` |
+| `atmos.location.get()` / `onChange(fn)` | The location the user set in Atmos (the Location service's settings: Settings → Extensions → Location → Settings), read-only: `{ lat, lon, label, mode }` (`mode` is `'auto'` or `'manual'`), or `null` when none is set or the Location service isn't installed. It's a service since Atmos 0.21: list it as a dependency (`"location": "^1.0.0"`) so it comes with your extension | `"invokes": ["service:location"]` |
 | `atmos.lifecycle` | The frame's lifetime, for cleaning up after it (below) | — |
 
 **`atmos.fetch()` rules.** Atmos's main process makes the request, and
@@ -623,79 +698,16 @@ flight):
 |---|---|---|
 | `atmos.wallpaper.set(file)` / `get()` / `onChange(fn)` | Set an image `File` or `Blob` as the wallpaper; `{ thumbnail, canRestore, mode, opacity }` now and whenever it changes (`thumbnail` is a small JPEG data URL, for sampling colours, and `null` with no wallpaper). `mode` and `opacity` are **deprecated** since 1.7: always `'wallpaper'` and `100`, since Atmos has no see-through window (`'transparent'` is never reported). Atmos keeps the image yours replaced, and Settings → Appearance says "Set by Weather" with a Restore previous button | `"invokes": ["service:wallpaper"]` |
 | `atmos.wallpaper.restore()` **1.1** | Put back the wallpaper your image replaced. Resolves `false` when the image showing isn't yours (the user or another extension changed it since); `canRestore` says beforehand. After several extensions in a row, what comes back is still what the user had | `"invokes": ["service:wallpaper"]` |
-| `atmos.audio.load(source, { id, position, play, loop })` | This extension's own playback channel, which lives all session and keeps playing whatever frames come and go. `source` is a `Blob`/`File`, or an `atmos-resource://` URL from a provider it registers (official). `id` is your own label, reported back as `id`. **1.1:** `loop: true` starts it over at the end inside Atmos, with no `'ended'` and no frame involved (a soundscape keeps looping when its panel closes). Resolves with the state | `"invokes": ["service:audio"]` |
-| `atmos.audio.play()` / `pause()` / `seek(s)` / `setVolume(0–1)` / `stop()` / `state()` / `onChange(fn)` | Control it; `play()` resolves whether it started. `{ type, id, source, loop, playing, currentTime, duration, volume, ended, error }` on every change, in every frame of the extension. `id` and `loop` are **1.1**; `source` is the same label as `id` (all Atmos 0.15 reports) | `"invokes": ["service:audio"]` |
-
-### Now Playing (1.4)
-
-Atmos's Now Playing widget shows what's playing, from any extension: Music,
-a tab in Atmos Browser, yours. The widget belongs to the Now Playing
-service (installed with the first extension that names it); your extension
-only says what it plays and takes the controls back. Atmos sits between
-the two, so no extension sees what another plays, and the widget can only
-ask yours for what you listed.
-
-```js
-atmos.nowPlaying.set({
-  title: 'Rain on a tin roof', artist: 'Field recordings',
-  artwork: coverBlob,                 // PNG, JPEG, WebP or GIF, 1 MB at most
-  duration: 1800, position: 42, playing: true, volume: 70,
-  actions: ['toggle', 'seek', 'volume'],
-});
-atmos.nowPlaying.onControl(({ action, value }) => {
-  if (action === 'toggle') togglePlayback();
-  else if (action === 'seek') seekTo(value);       // seconds
-  else if (action === 'volume') setVolume(value);  // 0–100
-});
-```
-
-| Call | What it does | Needs |
-|---|---|---|
-| `atmos.nowPlaying.set(session, key?)` | Say what plays, the whole session each time: what you leave out is gone, so send the artwork and the current position with every change (while `playing`, the widget moves the position on by itself, so only a jump needs one). `key` (1–64 letters, digits, `- _ . :`; `'main'` by default) names one of several, a tab say. Past 20 calls a second, the newest for each session waits for the next second (it resolves once it's in, or once a newer one replaced it); 16 sessions and 4 MB of artwork all together | `"invokes": ["service:now-playing"]` |
-| `atmos.nowPlaying.clear(key?)` | That session ends; with no key, all of yours. They also end when your extension's last frame goes | the same |
-| `atmos.nowPlaying.onControl(fn)` | `fn({ key, action, value })` when the widget asks: `value` is seconds for `seek`, 0–100 for `volume`, else `null`. Only actions the session lists arrive. Every frame of yours that listens hears it, so listen in one (the background frame). Returns an unsubscribe function | the same |
-
-A session is `{ title, artist?, album?, from?, artwork?, duration?,
-position?, playing?, actions?, volume?, startedByUser? }` (`startedByUser:
-false` when playback began without the user, so it shows only when nothing
-else plays). Atmos checks every field and
-rejects the call with a `TypeError` naming the one that's wrong: text is
-shown as plain text on one line (title and artist 200 characters at most,
-`from`, where it plays, 80); `duration` and `position` are seconds;
-`artwork` is an image `Blob` or a `data:` URL of a PNG, JPEG, WebP or GIF,
-1 MB and 4096 pixels a side at most, which Atmos reads by its bytes, not
-the type it claims (never SVG, never an address for Atmos to fetch);
-`actions` are any of `toggle`, `next`, `previous`, `seek`, `volume`. A
-problem with the artwork rejects the whole call, so drop it and set the
-rest again. Under the title the widget shows the artist and `from`, else which
-extension it comes from (always for a community extension, marked as one).
-
-Atmos Browser publishes its tabs too: a tab whose page plays shows with
-what the page's Media Session says (else the tab's title and site icon),
-always with its site, and the widget's controls reach the page. A page that
-starts playing by itself (a background tab, nothing done in it just
-before) shows only when nothing else plays.
-
-Which one shows: the one picked with the widget's dots (shown only with
-two or more), until something starts after that; else the one that started
-playing last; else the one that played last. Paused for less than 3
-seconds and playing again isn't a start. A community extension's start
-counts only within 5 seconds of a click in one of its frames (Atmos sees
-where clicks land), or of the user using its controls in the widget; otherwise its session shows only when nothing else
-plays, so one can't take the widget by itself. And what shows doesn't
-change while the pointer moves over the widget, so a click acts on what
-was there. Declare the Now Playing service
-as a dependency with `"optional": true, "recommended": true` so it comes
-with your extension; without it the calls still work and nothing shows.
+| Sound: your own `<audio>` | Nothing of Atmos's. In a boot frame it plays for the whole session, whatever panels come and go. It can load a `Blob`/`File`. |
 
 ### Other extensions
 
 | Call | What it does | Needs |
 |---|---|---|
-| `atmos.call('service:x', method, ...args)` | A method another extension's background frame exposes (waits up to 15 s for that frame to start) | `invokes`, and the method in its `exports.methods` |
+| `atmos.call('service:x', method, ...args)` | A method another extension's background frame exposes (waits up to 15 s for that frame to start; a call that gets no answer in 2 minutes fails with a `TimeoutError`, unless it's your own extension's frame) | `invokes`, and the method in its `exports.methods` |
 | `atmos.expose({ method() {} })` | From `boot.js`: offer methods to `call()`. Arguments and results must be structured-cloneable (no functions or DOM nodes). A method declared with `function` (or method shorthand) reads who calls as `this.caller` (`'plugin:<id>'`, as Atmos checked it, never what the caller says) | — |
 | `atmos.library('service:x', file)` | The URL of a library's module, to `import()` into this frame | `invokes` |
-| `atmos.invoke('service:x', channel, ...args)` | An official extension's main-process handler: the extension's own, or one another shares | `invokes`, and the handler in its `exports.ipc` |
+| `atmos.invoke('service:x', channel, ...args)` | An extension with full access's main-process handler: the extension's own, or one another shares | `invokes`, and the handler in its `exports.ipc` |
 | `atmos.listen('plugin:<id>', channel, fn)` | Events a `main.cjs` sends with `context.send()`; `fn(...args)`. Returns an unsubscribe function | `invokes` and `exports.events` for another extension's |
 
 An extension's own frames can always `call`, `invoke` and `listen` to
@@ -705,11 +717,11 @@ itself (`'plugin:<own id>'`) without declaring anything.
 
 | Call | What it does | Needs |
 |---|---|---|
-| `atmos.clipboard.writeText(text)` / `writeImage(pngBlob, text?)` | Write the clipboard, only just after the user used this frame (**1.11**): within five seconds of a click or key in it (the frame writes it itself: Chromium lets only the frame with the keyboard do that, after a click or key of its own), or of a choice in its own Atmos menu (`contextMenu.open`, a widget's `setMenu`: the choice runs while Atmos has the keyboard, so Atmos writes it), or of the user running one of its commands (the command bar's Enter, a media key: Atmos copies text then, from any of its frames, the background one included; not a picture). A "Copy" that fetches first still copies, if within the five seconds. Anything else (a timer, a background frame, a click in another extension's frame) rejects with a `NotAllowedError` ("the clipboard is written only after you click or type in Weather") and writes nothing, so clipboard history keeps nothing either | — |
+| `atmos.clipboard.writeText(text)` / `writeImage(pngBlob, text?)` | Write the clipboard, only just after the user used this frame (**1.11**): within five seconds of a click or key in it (the frame writes it itself: Chromium lets only the frame with the keyboard do that, after a click or key of its own), or of a choice in its own Atmos menu (`contextMenu.open`: the choice runs while Atmos has the keyboard, so Atmos writes it), or of the user running one of its commands (the launcher's Enter, a media key: Atmos copies text then, from any of its frames, the background one included; not a picture). A "Copy" that fetches first still copies, if within the five seconds. Anything else (a timer, a background frame, a click in another extension's frame) rejects with a `NotAllowedError` ("the clipboard is written only after you click or type in Weather") and writes nothing, so clipboard history keeps nothing either | — |
 | `atmos.panel.show()` | Switch Atmos to this extension's panel | — |
-| `atmos.shortcuts.list(group?)` | **1.8.** Atmos's keyboard shortcuts as Settings → Hotkeys lists them, to show in your own page (Atmos Browser's new tab shows its own): `[{ group, title, rows: [{ id, label, display, keys }] }]`, `group` `'atmos'` (anywhere in Atmos) or `'browser'` (in Atmos Browser); a group's name gives that one only (`[]` for none). `keys` is each way to press it as key names (`'Ctrl+L, F6'` → `[['Ctrl', 'L'], ['F6']]`). Read only and synchronous: Atmos sends the same rows to every frame as it connects, so nothing is asked, it can't change a key, and it says nothing about other extensions. Copies: change them as you like. `[]` on an Atmos before 0.25 | — |
-| `atmos.notifications.show({ title, body?, tag?, silent? })` | **Experimental** (not yet seen working on Windows). A system notification, shown by Atmos for the frame (Chromium refuses the `Notification` API in frames). Resolves `true` once shown, `false` where the system has none | `"notifications"` in `permissions.browser` |
-| `atmos.notifications.onClick(fn)` | **Experimental.** The user clicked one of this extension's notifications: `fn({ tag })` in every frame of it, after Atmos comes to the front | — |
+| `atmos.shortcuts.list(group?)` | **1.8.** Atmos's keyboard shortcuts as Settings → Keyboard lists them, to show in your own page (Atmos Browser's new tab shows its own): `[{ group, title, rows: [{ id, label, display, keys }] }]`, `group` `'atmos'` (anywhere in Atmos) or `'browser'` (in Atmos Browser); a group's name gives that one only (`[]` for none). `keys` is each way to press it as key names (`'Ctrl+L, F6'` → `[['Ctrl', 'L'], ['F6']]`). Read only and synchronous: Atmos sends the same rows to every frame as it connects, so nothing is asked, it can't change a key, and it says nothing about other extensions. Copies: change them as you like. `[]` on an Atmos before 0.25 | — |
+| `atmos.notifications.show({ title, body?, tag?, silent? })` | **Experimental.** A system notification, shown by Atmos for the frame (Chromium refuses the `Notification` API in frames). Resolves `true` once shown, `false` where there's nothing to show it: always in the Atmos session, which has no notifications (3 Nov 2026), so anything your user must see needs another way to reach them | `"notifications"` in `permissions.browser` |
+| `atmos.notifications.onClick(fn)` | **Experimental.** The user clicked one of this extension's notifications: `fn({ tag })` in every frame of it, after Atmos comes to the front. Never in the Atmos session, where none is shown | — |
 
 ### Saving a file, and MIDI keyboards (1.10)
 
@@ -717,10 +729,11 @@ itself (`'plugin:<own id>'`) without declaring anything.
 dialog ("Save a file from Weather"), in Music for audio, Pictures for
 images, Videos for video, else Downloads, with the name you suggest
 (cleaned: no folders, the type's extension added). It opens only right
-after a click or a key in your frame (the frame has the keyboard, and its
-window had the click or key within five seconds): otherwise it's refused
-with a `NotAllowedError`, never a dialog out of nowhere. From a panel, a
-widget or a settings page, never a background frame (`boot.js`). Nothing
+after a click or a key in your frame (the frame has the keyboard, and
+within five seconds you clicked inside it, or Chromium gave it a key; a
+click in another frame doesn't count, whoever has the keyboard after it): otherwise it's refused
+with a `NotAllowedError`, never a dialog out of nowhere. From a panel or
+a settings page, never a background frame (`boot.js`). Nothing
 to declare. You hand over the bytes and get back the name they gave it,
 never where it went.
 
@@ -764,23 +777,20 @@ background frame.
 
 ### Commands in Atmos's bar (1.3)
 
-Atmos's command bar (Alt+\\ from anywhere, or the sidebar's ATMOS
-wordmark when it lives there) takes `rev/` commands: Atmos's own
-(`rev/sidebar`, `rev/settings [page]`, `rev/extensions`, `rev/switch
-<panel>`, `rev/widget <widget> [show|fold|unfold|top|bottom|release|hide]`,
-`rev/sidebar-side`, `rev/wallpaper paste|choose`, `rev/reload`) and those
-extensions declare. Your widget's label is what `rev/widget` knows it by. It opens over the bottom bar of
-the panel you're in (Settings → Appearance → Sidebar → Command Bar can put
-it in the sidebar's footer instead). Every command is listed, under its
-extension's name, by what's showing: the panel the bar is for, other
-panels on screen, widgets on screen, Atmos's own, then the rest by name.
+The bar lists your command by what its `about` says, with no `rev/` ("Play a song from your library"), so write `about` as the row's name. It's found by its name, its aliases and the words of its `about`; `rev/` in front is still taken, and typing it in your field (`atmos.commands.field`) still hands over to the bar.
+
+Atmos's launcher (Super, or Alt+\\ from anywhere) takes commands: Atmos's own
+(`settings [page]`, `extensions`, `switch <panel>`, `wallpaper paste|choose`,
+`reload`) and those extensions declare. Every command is listed, under its
+extension's name, by what's showing: the panel the bar is for, other panels on
+screen, Atmos's own, then the rest by name.
 Once a
 name is typed: Atmos's commands, panels and pages of Settings whose name
 starts so, an extension's command called exactly that, panels and pages
 with a later word that starts so (`rev/play` finds Music), then
 extensions' commands that start so, so no command can push Atmos's own
-places down. A command's row says whose it is (a community extension's
-name with Atmos's **Community** mark beside it). When two extensions declare one name, both are listed:
+places down. A command's row says whose it is (a sandboxed extension's
+name). When two extensions declare one name, both are listed:
 typed in full, the one listed first runs (what's on screen first), or, in
 a bar an extension opened with its text, that extension's own; choosing
 the other's row runs that one, and its suggestions then say whose they
@@ -800,18 +810,17 @@ Declare each command in `extension.json`, at most 30, beside the surfaces:
 
 | Key | What it is |
 |---|---|
-| `name` | What's typed after `rev/`: a-z, digits and `-`, 30 at most. Atmos's own names (`sidebar`, `settings`, `extensions`, `switch`) aren't allowed |
+| `name` | What's typed after `rev/`: a-z, digits and `-`, 30 at most. Atmos's own names (`settings`, `extensions`, `switch`) aren't allowed |
 | `args`, `about` | A hint of what follows the name, and a line saying what it does (plain text) |
 | `takesArgs` | It takes something after its name: Enter on the command gives it a space to type it, rather than running it at once |
-| `aliases` | **1.6.** Other names it's found and run by, at most 3: Audio Player's `play` has `["pause"]`, so `rev/pause` is the same command, listed once. Not Atmos's names, nor another of your commands'. The handler always hears its own `name` |
+| `aliases` | **1.6.** Other names it's found and run by, at most 3: a `play` command with `["pause"]` is run by `rev/pause` too, so `rev/pause` is the same command, listed once. Not Atmos's names, nor another of your commands'. The handler always hears its own `name` |
 | `suggests` | It lists choices as you type (below): Enter gives it a space too, then runs the row chosen |
 
-Settings shows a community extension's commands on its approval card
-("Adds commands to Atmos's command bar: rev/go, rev/mute").
+Settings shows a sandboxed extension's commands on its approval card
+("Adds commands to Atmos's command bar: go, mute").
 
 Then handle them, in the frame that can do them. A background frame's
-handlers work whatever is showing; a panel's while the panel is open, a
-widget's while it's in the sidebar. When several of your frames handle a
+handlers work whatever is showing; a panel's while the panel is open. When several of your frames handle a
 command, the one on screen runs it; when none does (its panel isn't open),
 the bar says to open yours. Handle them in your background frame if they
 should work from anywhere (Matrix Chat's, Music's, Finance's and Atmos
@@ -880,9 +889,9 @@ two apart; in Atmos's own bar it's optional (`switch finance`).
 
 ### Looking like Atmos: `ui.css` (1.1)
 
-The rows and controls of Atmos's own Settings → Appearance page are in a
-stylesheet every frame can use, so a settings page sits among Atmos's own
-sections without matching them by eye:
+The rows and controls of Atmos's own Settings pages are in a stylesheet
+every frame can use, so a settings page (in its window, over its panel)
+looks like Atmos's own settings without matching them by eye:
 
 ```css
 @import url("/__atmos/ui.css");
@@ -905,7 +914,7 @@ sections without matching them by eye:
 | `atmos-slider` with `atmos-range` and an `<output>` | A slider and its value |
 | `atmos-select`, `atmos-input`, `atmos-button`, `atmos-segmented` | A dropdown, a text field, a button, a choice of a few buttons (`.active` or `aria-checked="true"` marks the chosen one) |
 | `atmos-status` (`.ok`, `.err`), `atmos-details` | A line of status; rows that fold away under a `<summary>` |
-| `atmos-bar`, `atmos-bar-input` (1.3) | A panel's bottom bar, as Atmos's own: 54 px, in line with the sidebar's footer, a hairline on top. Give it `data-atmos-glass="shell"` for Atmos's shell glass, and `atmos.commands.bar()` it |
+| `atmos-bar`, `atmos-bar-input` (1.3) | A panel's bottom bar, as Atmos's own: 54 px, as tall as the taskbar, a hairline on top. Give it `data-atmos-glass="shell"` for Atmos's shell glass, and `atmos.commands.bar()` it |
 
 It styles only elements with these classes, and follows Atmos's theme.
 `/__atmos/ui.css` is served to every frame in Atmos 0.16 and later.
@@ -916,13 +925,13 @@ a script doesn't find your file.
 
 ### Keeping work alive: the background frame and views
 
-Panels and widgets come and go, and each is a separate page. Anything that
+Panels and settings pages come and go, and each is a separate page. Anything that
 must outlive them or be shared between them (a socket, a poller, a player,
 a cache) belongs in `boot.js`, which runs for the whole session.
 
 **One engine, many views.** Make the background frame the engine: it
 fetches and polls, `emit()`s what changed, and `expose()`s a `snapshot()`
-for frames that open later. The panel and widgets are views: they apply
+for frames that open later. The panel and settings page are views: they apply
 what the engine publishes and never fetch themselves. They `call()` the
 engine's `ready()` first.
 
@@ -947,37 +956,36 @@ engine's `ready()` first.
   one step; writing a whole object from a frame's own copy would undo
   another frame's change. Something too big for state (an imported font)
   goes in the origin's `localStorage`.
-- Audio Player is the reference: its engine (`src/engine.js`) keeps the
-  queue and library in the background frame and plays through the Audio
-  service, and its views follow it (`src/client.js`).
+- Finance is the reference: its engine (`frame-engine.js`) runs in its
+  boot frame, and its panel follows it (`frame-panel.js`).
 
-**Several frames, one extension.** A panel and widgets that used to share
-one page's memory can run the same code in different roles: preferences in
+**Several frames, one extension.** Frames that used to share one page's
+memory can run the same code in different roles: preferences in
 `atmos.state` (every frame gets `onChange`), larger data in the origin's
 storage (other frames see `storage` events), and changes announced with an
-event. A widget that needs the panel to do something (an import) records
-the request in state and calls `atmos.panel.show()`, so a panel that is
-only just starting still sees it.
+event. A settings page that needs the panel to do something (an import)
+records the request in state and calls `atmos.panel.show()`, so a panel
+that is only just starting still sees it.
 
 Whatever a view hands to something that outlives it, clean it up with
 `atmos.lifecycle`.
 
 **Views in another window.** In Atmos's Linux session with the shell's
 windows, an extension's frames may be in different windows: a panel in a
-window of its own, its widgets in Atmos's window, its boot frame in a
+window of its own, its settings page in another, its boot frame in a
 hidden one. Between windows only plain data crosses (a call's arguments and
 answer, an event, state): a `Blob`, a `File` or a live object doesn't. So
 a view reaches the engine with `call()`, follows it with events, and sends
 bytes as text (base64) when it must; the pattern above already works
-across windows unchanged. `background()` (official extensions only) finds
+across windows unchanged. `background()` (extensions with full access only) finds
 the engine only in the same window: Atmos Browser and Matrix Chat keep
-their panel beside their engine, in their own window, and their widgets
-use `call()` and events (Atmos Browser's `src/ui/engine-remote.js`, Matrix
+their panel beside their engine, in their own window, and their other
+views use `call()` and events (Atmos Browser's `src/ui/engine-remote.js`, Matrix
 Chat's `src/engine-api.js` and `src/ui/engine-remote.js`).
 
 ### Storage
 
-Each community extension has an origin of its own
+Each sandboxed extension has an origin of its own
 (`atmos-ext://plugin-<id>` or `atmos-ext://service-<id>`). An origin is a
 storage partition and a process: all of the extension's frames share its
 `localStorage` and IndexedDB, and no other extension can read, overwrite or
@@ -989,13 +997,12 @@ script them. `atmos.state` is kept in a file of its own
 - Read or script the Atmos page, other extensions' frames, `window.atmos`,
   `window.atmosCore` or Electron.
 - Connect to hosts outside `permissions.network`, or load Atmos's own
-  resources (`atmos-app:`, or `atmos-resource:` providers that aren't its
-  own). Its Content-Security-Policy refuses them.
+  resources (`atmos-app:`). Its Content-Security-Policy refuses them.
 - Navigate itself away from its origin, navigate Atmos, open windows or
   dialogs (`alert`, `confirm`, `prompt`: use your own interface), or embed
   frames. Links and `window.open()` to the web open in Atmos Browser (or
   in the user's default browser, when they turned that off): the SDK hands
-  them to Atmos. A **community** extension's link opens straight away only
+  them to Atmos. A **sandboxed** extension's link opens straight away only
   after a click or key in its own frame; one from a timer, a background
   frame or a tap makes Atmos ask the user first ("Weather wants to open
   example.com"), and the user can block its links until a restart. Open
@@ -1006,48 +1013,25 @@ script them. `atmos.state` is kept in a file of its own
   across the workspace.
 
 Atmos's own keys are Atmos's in every frame, even while typing in a field:
-Alt+` (switch panels), Alt+\ (the command bar), Ctrl+` (Settings) and
-Ctrl+Shift+` (the sidebar). The SDK takes them before any of your code
+Alt+` (switch panels) and Alt+\ (the launcher). The SDK takes them before any of your code
 sees them, so you can't use them, and they type nothing. The full list is
-in Settings → Hotkeys (and `core/js/core/keymap.mjs`; `atmos.shortcuts`
+in Settings → Keyboard (and `core/js/core/keymap.mjs`; `atmos.shortcuts`
 gives it to show, SDK 1.8). Everything else is
 yours: Tab, Ctrl+Tab, Ctrl+Shift+V and any other key.
 
 Other keys pressed inside a focused frame that aren't typing are passed on
 to Atmos after your code has seen them: modifier combinations, F-keys,
 Escape (one press closes the topmost thing: a menu, the switcher,
-Settings), and a key an official extension's background frame declared
+Settings), and a key an extension with full access's background frame declared
 (none does now) outside fields and buttons. A key the frame handled
 itself (`preventDefault()`) stays its own; a declared key it didn't handle
 is Atmos's only (the frame doesn't also scroll). Ctrl+R in a frame reloads
 that frame.
 
-### Official extensions only
+### Extensions with full access only
 
-These are for the extensions Atmos signs. Atmos refuses them to community
-extensions, and they may change in a minor version.
-
-**Drawer panels.** `"drawer": { "bar": 54, "keys": true }` on a panel: on the
-full workspace the panel lives in a drawer that slides up from the bottom,
-with everything around it passing clicks through to the wallpaper. Atmos
-moves it (wheel anywhere on the workspace, swipes, Escape twice to close),
-remembers where it rests and draws its glass; the frame lays out a
-`bar`-px bar and the rest. With `"keys": true`, characters typed on the
-workspace while it's open go to the frame. In a tile or window it is pinned
-open. Audio Player's Music panel is one.
-
-| Call | What it does |
-|---|---|
-| `atmos.drawer.state` / `onChange(fn)` / `onKey(fn)` | `{ open, expanded, placement, barPlacement, locked, bar }`. While it moves, `--atmos-drawer-visible-h` on `:root` is the visible height below the bar (pinned open, it's unset: use `var(--atmos-drawer-visible-h, calc(100vh - <bar>px))`). Wheel and swipes in the frame move the drawer, except over elements marked `data-atmos-drawer-scroll` |
-| `atmos.drawer.open()` / `close()` / `expand()` / `collapse()` | Bar only, hidden, fully open, back to the bar. Nothing happens while it's pinned open |
-| `atmos.drawer.setBarPlacement('top' \| 'bottom')` / `setPlacement(0–2)` | Dock the bar at the bottom (the rest revealed upward); place it (0 open, 1 bar, 2 hidden) to carry over an old position |
-
-**The Now Playing service's calls (1.4).** `atmos.nowPlaying.sessions(fn)`
-(every extension's sessions, as section 4's "Now Playing" describes them,
-with `id`, `source { id, name, community }`, `artwork` as a Blob Atmos
-made and `artworkKey`, `positionAt`, `playingSince` and `lastActive`) and
-`atmos.nowPlaying.control(id, action, value)` are refused to anything but
-the official `service:now-playing` (services/now-playing).
+These are for extensions outside the sandbox. Atmos refuses them to sandboxed
+ones, and they may change in a minor version.
 
 **The Location service's calls (1.4).** `atmos.location.publish(location)`
 (where you are, for readers; `null`: not set), `takeEarlier()` (the
@@ -1055,7 +1039,7 @@ location Atmos kept itself before 0.21, or `null`), `forgetEarlier()` (the
 service has saved it: Atmos's copy goes, once the service's state is on
 disk) and `allowDetect()` (after a real click on its Detect button, its
 frame may use the browser's location for 15 s) are refused to anything but
-the official `service:location` (services/location).
+`service:location`.
 
 **Boot keys.** `"keys": ["Space"]` on the boot contribution:
 `KeyboardEvent.code` values its frame hears with `atmos.surface.onKey(fn)`
@@ -1074,48 +1058,8 @@ realm (`instanceof Array` is false for its arrays; use `Array.isArray`),
 and a view must remove every listener it gives them when its frame goes
 (`atmos.lifecycle`).
 
-**Files opened in Atmos Files (1.9, Atmos 0.25).** With `"permissions":
-{ "opens": ["audio/*"] }` (MIME types, or a kind with `/*`: `audio`,
-`video`, `image`, `text`; never a program's), an official extension
-(system or first-party; never a community one: `core/js/sdk/
-extension-tiers.mjs`, the one rule every gate asks) takes the files you
-open in Atmos Files whose type it declares: Audio Player declares
-`audio/*`, so Open on a song plays it there. Atmos checks each file's
-first bytes (not its name), hands over at most 1,000 (the one opened
-first, then the others of its folder in the order Files shows them; any
-that fail the check are left out, the rest go on) and refuses an
-extension that doesn't declare the type: it's never handed anything.
-Audio goes over only with a real name (a link's target's) on Atmos
-Files' list (`core/js/files/audio-types.mjs`): an app that opens audio
-must serve every one of them (Audio Player keeps a copy of the list,
-checked by a test); a file named otherwise is left out and Files says so.
-
-| Call | What it does |
-|---|---|
-| `atmos.files.onOpen(handler)` | `handler({ files: [{ path, name, type, cover }] })` when files are opened for it; resolve `false` if you didn't take them (Atmos Files says so). One handler a frame, the boot frame's asked first. Returns `stop()`. `cover`: with audio, the album cover in the song's folder, `{ path, type }` or null (below) |
-| `context.opened` (`main.cjs`) | The files handed over, by real path: `has(path)` (exactly that file: never its folder, nor what's in it), `open(path)` (a `FileHandle`, read-only, opened without following a link, and only while it's the file Atmos checked: the same device and inode), `keep(paths)` (the ones you still use: the rest are let go; it never adds), `list()` |
-
-The grant is narrow and short: exactly those files, never a folder; let go
-when your `keep` leaves one out (Audio Player keeps its queue's), when the
-extension is switched off, and when Atmos stops (it's never written down).
-It never widens what the extension reads otherwise (Audio Player's
-library folders and its own file dialog's picks stay as they were). An
-extension whose `requires` lists `"files.open": 1` isn't loaded by an
-Atmos older than this.
-
-With audio, Atmos also looks in each song's folder for its album cover:
-`cover`, `folder`, `front`, `album` or `albumart` with `.jpg`, `.jpeg`,
-`.png` or `.webp` (any case), a regular file (not a link: never
-followed), at most 10 MB, a JPEG, PNG or WebP by its first bytes. The first
-that passes is handed over as one more exact file (`file.cover.path`,
-readable through `context.opened`, pinned by device and inode) that comes
-with that folder's songs: it stays while one of them does, is let go with
-the last, and `keep` can't hold it on its own. The folder is never listed
-or granted; another image beside it stays unreadable. The approval prompt
-says so ("…and the album cover beside a song").
-
 **Web pages (1.2, Atmos 0.17).** With `"permissions": { "web": true }`, an
-official extension shows web pages in its panel: Atmos Browser does. The
+extension with full access shows web pages in its panel: Atmos Browser does. The
 pages are Core's, not the extension's (section 7, "What is enforced"):
 each open tab's page is a `<webview>` Core keeps in a layer under the
 panel, in a browsing session of its own, and the main process decides what
@@ -1137,13 +1081,13 @@ it may load and do. The extension names its tabs (1–64 letters, digits,
 | `atmos.web.downloads.list()` / `open(id)` / `show(id)` / `cancel(id)` / `pause(id)` / `resume(id)` / `remove(id)` | This session's downloads. `open` refuses a program or script |
 | `atmos.web.options()` / `setOptions({ openLinks, askWhereToSave, blockAds })` / `clearData({ cookies, cache, siteSettings })` | "Open links in Atmos Browser" (on by default from Atmos 0.18; off before), asking where to save, blocking ads and trackers (on by default); clearing the ordinary session's data (`siteSettings` includes the shields) |
 
-**Its own origin.** An official extension with `"isolation": "origin"` has
-`atmos-ext://first-party-<kind>-<id>` to itself. Without it, official
-extensions share `atmos-ext://first-party`, and with it each other's storage
+**Its own origin.** An extension with full access with `"isolation": "origin"` has
+`atmos-ext://first-party-<kind>-<id>` to itself. Without it, extensions with full access
+share `atmos-ext://first-party`, and with it each other's storage
 and frames. Every bundled plugin has it; the bundled services are libraries,
 with no frames of their own.
 
-**Leaving the shared origin.** An official extension that kept data in the
+**Leaving the shared origin.** An extension with full access that kept data in the
 shared origin lists it, and Atmos carries it across:
 
 ```json
@@ -1182,7 +1126,7 @@ what, and these read it:
 | `atmos.legacy.readLocalStorage(keys)` | Keys listed in `"localStorage"` (a `"prefix*"` entry returns every match): `{ key: value \| null }` |
 | `atmos.legacy.deleteIndexedDB()` | Delete the page databases listed in `"deleteIndexedDB"` (names, or `"prefix*"` of at least four characters). Resolves the names deleted |
 
-**Saved layouts.** `"legacyId": "old-widget-id"` on a panel or widget keeps
+**Saved layouts.** `"legacyId": "old-panel-id"` on a panel keeps
 the id it had before the extension moved into frames, so saved layouts,
 order and visibility still apply.
 
@@ -1194,12 +1138,12 @@ interface or privileged state.
 
 | | Service | Library (`"library": true`) |
 |---|---|---|
-| Runs | Once per session, as itself: `boot.js` in its own background frame, and (official) `main.cjs` in the main process | Once per consumer frame, inside it |
+| Runs | Once per session, as itself: `boot.js` in its own background frame, and (with full access) `main.cjs` in the main process | Once per consumer frame, inside it |
 | Identity, permissions, storage | Its own | The consumer's |
 | Lifecycle | Starts, stops and keeps running | None: nothing runs until a consumer imports and calls it |
-| Interface | May contribute panels, widgets and settings | None of its own; it may render into elements the consumer passes it |
+| Interface | May contribute panels and a settings page | None of its own; it may render into elements the consumer passes it |
 | State | May keep state, shared by all its consumers | None it keeps; the consumer passes state in |
-| Privileged access (files, IPC, Electron) | Official ones, through `main.cjs` and its permissions | Never directly; only through a route the consumer hands it |
+| Privileged access (files, IPC, Electron) | Through `main.cjs` and its permissions, on the approval's "full access" | Never directly; only through a route the consumer hands it |
 | Consumers reach it with | `call()` (methods its background frame exposes), events, `invoke()` (its IPC), as far as it shares them (`exports`) | `import()` of `atmos.library()` |
 
 **Choosing.** Use a library for pure computation and rendering: conversion,
@@ -1212,8 +1156,8 @@ library's module state, so anything that must be shared is a service.
 
 1. **It imports only its own files**, by relative path: no `atmos-core`, no
    `atmos-sdk`, no other extension, no bare packages.
-2. **No entry points.** No `boot.js`, `panel.js`, `sidebar.js`,
-   `settings.js` or `persist.js`, no `"contributes"` and no `"runtime"`.
+2. **No entry points.** No `boot.js`, `panel.js`, `settings.js` or
+   `persist.js`, no `"contributes"` and no `"runtime"`.
    Atmos never runs a library's files itself and gives it no frames.
 3. **No Atmos globals** (`window.atmos`, `window.atmosCore`). What it needs
    from Atmos, the consumer passes in (a function, a store, an element).
@@ -1233,10 +1177,10 @@ library's module state, so anything that must be shared is a service.
 client. The consumer gives the library the route to the service:
 
 ```js
-// Media Metadata: main.cjs writes cover art; renderer.js is the client library.
-const metadata = await import(await atmos.library('service:media-metadata', 'renderer.js'));
-metadata.setInvoke((channel, ...args) => atmos.invoke('service:media-metadata', channel, ...args));
-await metadata.writeCoverArt(path, imageBase64, 'image/jpeg');
+// A service whose main.cjs does the work; client.js is its library.
+const example = await import(await atmos.library('service:example', 'client.js'));
+example.setInvoke((channel, ...args) => atmos.invoke('service:example', channel, ...args));
+await example.doTheWork(input);
 ```
 
 A service that needs an interface, state or a background frame is an
@@ -1246,9 +1190,9 @@ ordinary service, and can ship its client as a separate library.
 
 | Extension | Kind | Notes |
 |---|---|---|
-| Charting, Currency, Fullscreen Viewer | Libraries | Imported into the frames that use them; free for community extensions to use too (below) |
-| Media Metadata | Service with a library | `main.cjs` writes cover art into real audio files (since 1.0.5 it reads none), shared with official extensions only; `renderer.js` takes `setInvoke()` |
-| Audio Player's engine | Service inside a plugin | Lives in `boot.js`, `expose()`s methods, emits changes |
+| Charting, Currency, Fullscreen Viewer | Libraries | Imported into the frames that use them; free for sandboxed extensions to use too (below) |
+| Market Data | Service with a library | `main.cjs` keeps the exchanges' connections, shared with extensions with full access only; `api.js` is its client |
+| Finance's engine | Service inside a plugin | Lives in its boot frame (`frame-engine.js`), `expose()`s methods, emits changes |
 
 `npm run test:permissions` audits every bundled library against these rules
 (`auditLibrary()` in `scripts/extension-audit.cjs`); an exception would be
@@ -1257,254 +1201,20 @@ a manifest (there are none).
 
 ### The shared libraries
 
-Atmos has three libraries any extension can use: Charting, Currency and
-Fullscreen Viewer. Declare `"invokes": ["service:<id>"]` and a dependency on
-it with a version range, then, in the frame that needs it,
+Atmos's libraries (Charting, Currency, Fullscreen Viewer) are extensions of
+their own, released apart from the shell (28 Oct 2026), each documented with
+itself. Any extension may use one: declare `"invokes": ["service:<id>"]` and a
+dependency on it with a version range, then, in the frame that needs it,
 `const lib = await import(await atmos.library('service:<id>', '<file>'))`.
-Each frame that imports it gets its own copy, which runs with your
-permissions, and each library's API follows semver by its `version`, so a `^`
-range brings fixes and additions but no breaking change.
-
-#### Charting
-
-Time-series charts (line, candlestick, Heikin Ashi) drawn in an element you
-give it, with zoom, pan and hover built in. It fetches nothing.
-
-```json
-"dependencies": { "charting": "^1.2.0" },
-"permissions": { "invokes": ["service:charting"] }
-```
-
-Import `api.js`.
-
-| Call | What it does |
-|---|---|
-| `createTimeSeriesChart(element, options)` | Draw a chart in `element` and return its handle (below) |
-| `configureChartStorage({ get, set })` | Where Charting saves the shared settings and named charts' views: `get(key)` returns a string or `null`, `set(key, value)` stores a string, both synchronous (`localStorage` works). Without it, settings last as long as the frame and named charts' views aren't kept |
-| `getChartSettings()` / `setChartSettings(patch)` / `onChartSettingsChange(fn, { signal })` | Settings shared by every chart in this frame: `smoothing` (0–100), `lineOpacity` and `backgroundOpacity` (0–1), `showCurrentPriceLine`, `candleAnimation`, and `samsara` (the overlay's parts). Charts follow a change at once |
-| `lineColorForTrend(points, { up, down }, valueOf?)` | `down` if the last value is below the first, otherwise `up`. `valueOf` defaults to `p => p.value` |
-| `sma`, `ema`, `wma`, `hma`, `dema` `(values, length)`, `rsi(values, length = 14)` | Indicator maths on an array of numbers; `null` where there aren't enough values yet |
-
-**Points.** A line point is `{ time, value }`, with `time` in milliseconds (a
-number or a `Date`; strings are dropped). A candle is `{ start, end, open,
-high, low, close }` or `{ t0, t1, o, h, l, c }`. Line points given to a
-candle chart are grouped into candles. Your other fields are kept.
-
-**Options** (all optional; all but `data`, `signal`, `toolbar` and
-`stateKey` can be changed later with `setOptions`):
-
-| Option | What it does |
-|---|---|
-| `type` | `'line'` (default), `'candlestick'` or `'heiken-ashi'` |
-| `data` | The first points |
-| `signal` | An `AbortSignal`; aborting it destroys the chart. Pass `atmos.lifecycle.signal` |
-| `indicator` | The Samsara trading overlay (moving averages, RSI and session marks; candles coloured by session) is **on** unless you pass `null` |
-| `showPriceAxis`, `showTimeAxis` | `true` to draw the axes; both are off by default |
-| `timelineMode`, `priceScale` | `'gapless'` (default: points evenly spaced) or `'gaps'` (placed by their real time); `'linear'` (default) or `'log'` |
-| `lineColor`, `upColor`, `downColor`, `gridColor`, `textColor` | Colours |
-| `formatValue(value)`, `formatTime(time)` | Label text (defaults: a local number, and hours and minutes) |
-| `showPointCount`, `showTooltip`, `showCrosshair`, `showHoverLabels` | On by default; `false` hides the visible-point count (top left), the tooltip, the crosshair, and the value and time labels that follow the pointer |
-| `bucketMs` | Candle charts made from line points: the time a candle covers. `null` (default) picks one, aiming at about 250 candles |
-| `maxPoints` | How many points it keeps (5000); older ones are dropped |
-| `toolbar` | `true` for Atmos's chart controls, shown while the pointer is over the chart; `{ controls: ['type', 'range', 'fit'], prepend: [element], append: [element] }` to choose them and add your own |
-| `stateKey` | A name for this chart: its type, axes, scale and view are saved through `configureChartStorage` and restored next time |
-
-The handle:
-
-| Call | What it does |
-|---|---|
-| `setData(points)` | Replace the points. The view the user zoomed or panned to is kept |
-| `append(point)` / `appendMany(points)` / `updateLatest(point)` | Add newer points, or replace the last. A view at the newest edge follows them |
-| `setOptions(patch)` / `setType(type)` | Change options |
-| `fitContent()` | Show all the data |
-| `setHiddenRanges([{ from, to }])` | Leave out these times (the user makes them with Ctrl-drag) |
-| `setStatus([{ key, value, title?, color? }])` | Small labels at the top left (red unless `color`); `null` clears them |
-| `batch(fn)` | Several synchronous changes, drawn once |
-| `on(name, fn)` | `'data'` and `'settings'` (`fn(getState())`), `'range'` (`{ from, to }` shown), `'hover'` (`{ time, value, point }`), `'hiddenRanges'` (`[{ tStart, tEnd }]`). Returns an unsubscribe function |
-| `getState()` | `{ type, pointCount, range, hiddenRanges, destroyed, … }` |
-| `timeToCoordinate(t)`, `priceToCoordinate(v)`, `coordinateToTime(x)`, `coordinateToPrice(y)` | Convert between data and pixels in the chart |
-| `destroy()` | Remove it and give the element back as it was |
-
-```js
-import atmos from 'atmos-sdk';
-
-const charting = await import(await atmos.library('service:charting', 'api.js'));
-
-document.body.innerHTML = '<div id="chart" style="position: fixed; inset: 0"></div>';
-
-const response = await atmos.fetch('https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.1&hourly=temperature_2m&timeformat=unixtime',
-  { signal: atmos.lifecycle.signal });   // declare api.open-meteo.com in permissions.network
-const { hourly } = await response.json();
-
-const chart = charting.createTimeSeriesChart(document.getElementById('chart'), {
-  type: 'line',
-  indicator: null,                  // no trading overlay
-  showPriceAxis: true,
-  showTimeAxis: true,
-  showPointCount: false,
-  formatValue: value => `${value.toFixed(1)} °C`,
-  formatTime: time => new Date(time).toLocaleString([], { weekday: 'short', hour: '2-digit' }),
-  signal: atmos.lifecycle.signal,   // destroyed as the frame goes
-  data: hourly.time.map((seconds, i) => ({ time: seconds * 1000, value: hourly.temperature_2m[i] })),
-});
-chart.fitContent();                 // the whole week, not only the newest hours
-```
-
-- **Give it a sized element.** The chart fills it (at least 80 px high) and
-  follows its size. It replaces the element's children and paints its
-  background `rgba(var(--surface-rgb), backgroundOpacity)`, opaque unless you
-  `setChartSettings({ backgroundOpacity: 0 })`; `destroy()` restores both.
-- **A new chart shows the newest points** at a readable density (about one
-  point per 3 px, one candle per 6 px); double-click returns to that view.
-  Call `fitContent()` to show them all.
-- **Candle colours must be plain colours:** candles are painted on a canvas,
-  which can't read `var(--…)`. Read Atmos's `--color-positive` and
-  `--color-negative` with `getComputedStyle(document.documentElement)`, and
-  again on `atmos.appearance.onChange`.
-- **Shared settings are per frame.** `smoothing`, `lineOpacity`,
-  `candleAnimation` and `showCurrentPriceLine` given to one chart last until
-  the next `setChartSettings()`. Other frames read saved settings once, when
-  they call `configureChartStorage()`, and don't see later changes.
-- **With a `stateKey`, what was saved wins** over the options you pass.
-- **Input.** Wheel zooms, drag pans, Ctrl-drag hides a range (Ctrl-double-click
-  brings them back), Shift-drag measures (its change always shows a `$`).
-- More (strips under the plot with `panes`, your own toolbar element,
-  `surface`) is in `services/charting/README.md`.
-
-#### Currency
-
-Exchange rates, and conversion between currencies through GBP. It keeps no
-state beyond the rates it holds in memory.
-
-```json
-"dependencies": { "currency": "^1.0.0" },
-"permissions": { "network": ["cdn.moneyconvert.net"], "invokes": ["service:currency"] }
-```
-
-It fetches `https://cdn.moneyconvert.net/api/latest.json` from your frame,
-hence the host. Import `rates.js` and `converter.js`:
-
-| Call | What it does |
-|---|---|
-| `startRatesPolling()` / `stopRatesPolling()` (`rates.js`) | Fetch the rates now and every 5 minutes (calling it again restarts the timer); stop |
-| `ratesReady()` | `true` once rates have arrived |
-| `getRates()` | `{ USD: 1.27, EUR: 1.17, … }`: units of each currency per 1 GBP, for every currency the source lists |
-| `onRatesUpdate(fn)` | `fn()` after every successful fetch or `useRates()`. Returns an unsubscribe function |
-| `useRates(rates)` | Use rates another frame got from `getRates()`, instead of fetching |
-| `convertToGbp(amount, currency)` (`converter.js`) | `amount` in `currency` (an ISO code such as `'EUR'`, or a symbol) into GBP |
-| `convertFromGbp(amount, currency = 'GBP')` | GBP into `currency` |
-| `symbolForIso(iso)` / `isoFromSymbol(symbol)` | `'EUR'` ↔ `'€'` for `£ $ € Fr C$ A$` (`$` is USD); anything else comes back unchanged |
-| `OUTPUT_CURRENCIES` / `isOutputCurrency(iso)` | `[{ iso, label }]` for GBP, USD, EUR and CHF, for a currency picker |
-
-```js
-import atmos from 'atmos-sdk';
-
-const rates = await import(await atmos.library('service:currency', 'rates.js'));
-const { convertToGbp, convertFromGbp, symbolForIso } =
-  await import(await atmos.library('service:currency', 'converter.js'));
-
-const price = document.body.appendChild(document.createElement('p'));
-
-function render() {
-  if (!rates.ratesReady()) { price.textContent = 'Waiting for exchange rates…'; return; }
-  const dollars = convertFromGbp(convertToGbp(19.99, 'EUR'), 'USD');
-  price.textContent = `€19.99 is about ${symbolForIso('USD')}${dollars.toFixed(2)}`;
-}
-
-atmos.lifecycle.onCleanup(rates.onRatesUpdate(render));
-atmos.lifecycle.onCleanup(rates.stopRatesPolling);
-rates.startRatesPolling();
-render();
-```
-
-- **Until rates arrive, and for a currency they don't list, conversions
-  return the amount unchanged.** Check `ratesReady()` before showing a
-  converted figure. `convertToGbp` returns `0` for `0` or a non-number.
-- **Nothing is saved, and each frame polls on its own.** With several frames,
-  poll only in `boot.js`: `expose()` a method returning `getRates()` and
-  `emit()` an event from `onRatesUpdate`. Views pass what
-  `atmos.call('plugin:<your id>', …)` or the event gives them to `useRates()`
-  (section 4, "Keeping work alive").
-- **A failed fetch only logs a console warning** and keeps the last good
-  rates. There is no error callback, and an undeclared host fails the same way.
-
-#### Fullscreen Viewer
-
-Shows images and videos one at a time in an element you give it: the wheel
-steps through them and Shift+wheel zooms towards the pointer. It knows
-nothing about where the items come from.
-
-```json
-"dependencies": { "fullscreen-viewer": "^1.0.0" },
-"permissions": { "invokes": ["service:fullscreen-viewer"] }
-```
-
-Media loads under your frame's rules: your own files, `blob:` and `data:`
-URLs, and hosts in your `permissions.network`. Import `index.js`.
-
-| Call | What it does |
-|---|---|
-| `createFullscreenViewer(element, options)` | A viewer that puts one `<img>` or `<video>` in `element` and listens for the wheel there. `options`: `wheelCooldownMs` (the least time between steps), `zoomMin`, `zoomMax`, `zoomSensitivity`, and optional `onOpen(item)`, `onNavigate(item)`, `onClose()` |
-| `viewer.open(items, startId)` | Show `items` (`[{ id, url, kind: 'image' \| 'video', alt? }]`) from the one whose `id` is `startId`, at 1× zoom. Call again if the list changes |
-| `viewer.close()` / `isOpen()` / `current()` / `destroy()` | Forget the items and call `onClose`; whether it's open; the item shown, or `null`; remove its wheel listener |
-| `findMedia(root)`, `applyZoom(media, wheelEvent, zoom, { zoomMin, zoomMax, zoomSensitivity })` | Zoom only, for your own navigation: the `<img>`/`<video>` under `root`, and one zoom step that returns the new zoom (you keep it, and set it back to 1 for a new item) |
-
-```css
-.viewer { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .9); }
-.viewer[hidden] { display: none; }
-.viewer img, .viewer video { max-width: 100%; max-height: 100%; object-fit: contain; }   /* it sets no size */
-```
-
-```js
-import atmos from 'atmos-sdk';
-
-const { createFullscreenViewer } = await import(await atmos.library('service:fullscreen-viewer', 'index.js'));
-
-const photos = ['harbour', 'hills', 'storm'].map(name =>
-  ({ id: name, kind: 'image', alt: name, url: new URL(`./photos/${name}.jpg`, import.meta.url).href }));
-const overlay = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'viewer', hidden: true }));
-
-const viewer = createFullscreenViewer(overlay, {
-  wheelCooldownMs: 350, zoomMin: 1, zoomMax: 6, zoomSensitivity: 0.0015,   // no defaults: pass all four
-  onClose: () => { overlay.hidden = true; overlay.replaceChildren(); },    // it doesn't empty the element
-});
-atmos.lifecycle.onCleanup(viewer.destroy);
-
-for (const photo of photos) {
-  const thumb = document.body.appendChild(Object.assign(document.createElement('img'), { src: photo.url, alt: photo.alt }));
-  thumb.addEventListener('click', () => { overlay.hidden = false; viewer.open(photos, photo.id); });
-}
-overlay.addEventListener('click', event => { if (event.target === overlay) viewer.close(); });
-atmos.lifecycle.listen(document, 'keydown', event => {
-  if (event.key === 'Escape' && viewer.isOpen()) { event.preventDefault(); viewer.close(); }   // else Atmos gets Escape too
-});
-```
-
-- **All four numbers are required.** Without them zoom becomes `NaN` and the
-  wheel has no cooldown. Matrix Chat uses the values above.
-- **It draws no chrome.** The backdrop, a close button, Escape, keys and
-  captions are yours. The wheel stops at the first and last item; Ctrl+wheel
-  is ignored.
-- **It covers only its element**, and a frame can't draw outside its
-  surface, so in a sidebar widget "full screen" is the widget.
-- **`close()` leaves the last image or video in the element** (a video keeps
-  playing): hide or empty it in `onClose`. Videos start muted and playing,
-  with controls.
-- **`startId` must be one of the ids**, or nothing is shown.
 
 ## 6. Main-process code (`main.cjs`)
 
-**Official extensions only.** Use it only for what a frame can't do: files,
-native integration, streaming resources, or privileged network work.
+**Extensions with full access only.** Use it only for what a frame can't do: files,
+native integration, or privileged network work.
 
 ```js
 module.exports = async context => {
   context.handle('read:value', async (_event, key) => readValue(key));
-
-  context.registerResourceProvider('example-art', async ({ pathname }) => {
-    const bytes = await loadArt(pathname);
-    return new Response(bytes, { headers: { 'Content-Type': 'image/png' } });
-  });
 };
 ```
 
@@ -1516,19 +1226,17 @@ what it registered is withdrawn, whatever requires it is skipped ("Needs X,
 which failed to start"), the rest of Atmos starts, and Settings → Extensions
 lists it under Needs attention. It's tried again at the next start.
 Unpackaged, `--activation-timeout=<ms>` changes the limit. Atmos never runs
-a community extension's `main.cjs`.
+a sandboxed extension's `main.cjs`.
 
 **Reaching it.** The extension's frames use the SDK:
 
 ```js
 const value = await atmos.invoke('plugin:example-plugin', 'read:value', 'key');
 const unsubscribe = atmos.listen('plugin:example-plugin', 'changed', payload => render(payload));
-const imageUrl = 'atmos-resource://example-art/covers/1.png';   // <img src>, fetch()
 ```
 
 Other extensions reach only the handlers and events it shares (`exports`,
-section 7), and every call arrives stamped with the extension making it. Its
-resource providers serve its own frames only.
+section 7), and every call arrives stamped with the extension making it.
 
 **Which frame called.** Every call comes through the Atmos page, so a
 handler's `event.sender` is the page, whichever frame asked, and it outlives
@@ -1545,12 +1253,11 @@ they reach every frame listening, so say whose they are.
 | `id`, `kind`, `root` (its folder), its normalised `permissions` | — |
 | The Electron objects Atmos hands out: `app`, `BrowserWindow`, `dialog`, `shell` (never `ipcMain` or `protocol`) | `permissions.electron` |
 | `handle(name, handler)` and `send(webContents, name, ...args)`, for IPC scoped to the extension | `"ipc": true` |
-| `registerResourceProvider(name, handler)`, for `atmos-resource://<name>/…` | `permissions.resources` |
 | `provide(name)`: does nothing now, kept so packages from before SDK 1.0 load | `permissions.provides` |
 
 Anything undeclared throws `… is not permitted to …; declare it in
-extension.json "permissions"`. IPC names are validated, handlers can't
-overwrite another extension's, and provider names must be unique.
+extension.json "permissions"`. IPC names are validated, and handlers can't
+overwrite another extension's.
 
 `main.cjs` runs with full Node.js access, so these checks catch mistakes;
 they don't contain hostile code. Keep privileged work in narrow handlers,
@@ -1571,8 +1278,7 @@ Every extension lists what it uses:
     "invokes":   ["service:location", "service:example-service"],
     "node":      ["fs", "path"],
     "electron":  ["dialog", "shell"],
-    "ipc":       true,
-    "resources": ["example-art"]
+    "ipc":       true
   }
 }
 ```
@@ -1580,66 +1286,70 @@ Every extension lists what it uses:
 | Key | Meaning |
 |---|---|
 | `network` | Hosts it contacts: its frames (`fetch()`, WebSockets, images, media) and `atmos.fetch()`. Each entry is a public host name (`"api.example.com"`), `"*.example.com"` for its subdomains (not `example.com` itself), or `"*"` for any public host. No schemes, ports, paths, IP addresses or local names (`.localhost`, `.local`, `.lan`, `.internal`, `.home.arpa`): a manifest with one is invalid |
-| `browser` | `geolocation`, `clipboard-read`, `notifications`, `media` (camera and microphone), `display-capture`, `midi` (SDK 1.10: `atmos.midi`, what MIDI keyboards and controllers play, input only; the frame itself gets no Web MIDI), `wasm` (not a browser permission: lets its frames compile WebAssembly), and `webrtc` (nor is this: its frames keep `RTCPeerConnection`, which reaches any host, whatever `network` lists; without it they have none). Writing the clipboard (just after a click, a key or a menu's choice: section 4), fullscreen, audio autoplay and saving a file the user names (`atmos.files.save`) need nothing |
-| `invokes` | Other extensions it talks to, as `plugin:<id>` or `service:<id>`: the system services (`service:audio`, `service:wallpaper`), Atmos's calls through official services (`service:location`, `service:now-playing`), libraries it imports, and whatever other extensions share with it. Declaring one isn't enough on its own: the other extension decides what it shares |
-| `node` | Official only: modules `main.cjs` (and the `.cjs` files it loads) `require()`, including `electron` and npm packages |
-| `electron` | Official only: Electron APIs used from the main process |
-| `ipc` | Official only: `main.cjs` registers IPC handlers or sends events |
-| `resources` | Official only: `atmos-resource://` providers it registers |
-| `web` | Official only (Atmos 0.17): `true` to show web pages in its panel through `atmos.web` (section 4, "Official extensions only"), in a browsing session of its own. Atmos Browser is the one extension with it |
-| `opens` | Official only (SDK 1.9, Atmos 0.25): the types of file it takes when you open one in Atmos Files (`["audio/*"]`), through `atmos.files.onOpen` and `context.opened` (section 4). Audio Player is the first; the permissions audit checks the declaration against its use |
+| `browser` | `geolocation`, `clipboard-read`, `notifications`, `media` (camera and microphone), `display-capture`, `midi` (SDK 1.10: `atmos.midi`, what MIDI keyboards and controllers play, input only; the frame itself gets no Web MIDI), `wasm` (not a browser permission: lets its frames compile WebAssembly), and `webrtc` (nor is this: its frames keep `RTCPeerConnection`, which reaches any host, whatever `network` lists; without it they have none). Writing the clipboard (just after a click, a key or a menu's choice: section 4), fullscreen, capturing the mouse (`requestPointerLock()` just after a click in the frame, for a game's mouse look; Esc lets go), audio autoplay and saving a file the user names (`atmos.files.save`) need nothing |
+| `invokes` | Other extensions it talks to, as `plugin:<id>` or `service:<id>`: the system service (`service:wallpaper`), Atmos's calls through services (`service:location`), libraries it imports, and whatever other extensions share with it. Declaring one isn't enough on its own: the other extension decides what it shares |
+| `node` | Full access: modules `main.cjs` (and the `.cjs` files it loads) `require()`, including `electron` and npm packages |
+| `electron` | Full access: Electron APIs used from the main process |
+| `ipc` | Full access: `main.cjs` registers IPC handlers or sends events |
+| `web` | Full access (Atmos 0.17): `true` to show web pages in its panel through `atmos.web` (section 4, "Extensions with full access only"), in a browsing session of its own. Atmos Browser is the one extension with it |
+| `overlay` | SDK 1.12 (Atmos 1.1): `true` to show its effect (section 2) over your windows. Sandboxed extensions may ask; the person approves "Draw effects over your windows (it sees only where they are, never what’s in them, and never takes a click or a key)". Without it, the effect isn't shown |
 | `provides` | Accepted so older packages load; means nothing now (section 10) |
+
+`resources` (resource providers) and `opens` (files from Atmos Files) went
+in SDK 1.19: a manifest that still declares either is invalid.
 
 Omitted keys mean none; `"permissions": {}` is a valid declaration of no
 special permissions. Unknown keys and malformed values make the block
 invalid, and the extension doesn't load.
 
-### Approval (community extensions)
+### Approval
 
-A community extension doesn't load until the user approves it in Settings →
-Plugins (or Services). The prompt lists its permissions in plain words
+An installed extension doesn't load until the user approves it in Settings →
+Extensions, whoever made it. The prompt lists its permissions in plain words
 ("Connect to api.open-meteo.com", "Know your location, as set in Atmos",
 "Show system notifications"), naming every host, says what it can use of
 other extensions, and what the sandbox does and doesn't cover.
 
-Until then nothing of it shows, so Atmos says it's waiting: the footer's
-Extensions button turns the negative colour ("Weather needs your
-approval"), and Settings → Extensions lists it under **Waiting for your
-approval**, where Review opens its card. Approving loads it at once, with
-nothing to restart: its panel, widgets and settings page appear and its
-background frame starts, along with any community extension that was
-approved earlier but needed this one. (It waits for the next start when it
-can't load now: switched off, or a dependency that isn't loading.)
+Until then nothing of it shows, so Atmos says it's waiting: a dot on the
+Atmos button, at the left of the taskbar, turns the negative colour
+("Extensions: Weather needs your approval" on hover), and Settings →
+Extensions lists it under **Waiting for your approval**, where Review opens
+its card. Approving a sandboxed extension loads
+it at once, with nothing to restart: its panel and settings page appear
+and its background frame starts, along with any that was approved earlier but
+needed this one. (It waits for the next start when it can't load now: switched
+off, or a dependency that isn't loading.) One with full access always waits for
+the restart: its main-process code starts with Atmos.
 
-Approval records a fingerprint of every file (the manifest included) and
-the permissions shown. After any change the extension stops loading until
-it's approved again. What it now asks for beyond what was approved is
-compared as data, so an added host shows by name, marked **new**, even when
+Approval records a fingerprint of every file (the manifest included), the
+permissions shown, its access and, if it's signed, the key. An update of it
+loads without asking only if it's **signed with that key, and asks for no
+permission and no access you didn't approve**. After any other change it stops
+loading until it's approved again. What it now asks for beyond what was approved
+is compared as data, so an added host shows by name, marked **new**, even when
 the summary line reads the same. Approvals are kept in
 `extension-approvals.json` in Atmos's user data.
 
 A developer folder (`--dev-extension`) loads without approval: starting
 Atmos with it is the consent, or, handed to an Atmos already open, saying
 Load when it asks (or choosing Develop from a folder in Settings).
-Everything else about it is community.
+Everything else about it is as declared. One with full access only starts with
+Atmos (`--dev-extension` at the start, or install it and let the folder stand in
+for it): its main-process code can't start while Atmos runs.
 
-A community extension can't have a `main.cjs`, main-process permissions
-(`node`, `electron`, `ipc`, `provides`, `resources`), `web` or `opens`:
-Atmos blocks it, and it can't be approved.
+#### Full access
 
-Wherever Atmos shows a community extension's name as one of its own
-things, it marks it **Community**: a small outlined pill beside the name
-(its tooltip: made by someone other than Atmos, who can't change or hide
-the mark). That is the title bar of its panel's window (and of a floating
-panel), its taskbar entry (a small ring on the icon, and the word in its
-tooltip), its tile in Alt+Tab and Task View, its commands' heading and
-rows in the command bar, its panel's row there, its sidebar widgets'
-headers, and its section in Settings. Atmos draws the mark outside the
-extension's frames from what it knows of the extension (where it was found
-and who signed it), so nothing in the manifest or the frame can remove,
-cover or restyle it. A long name gives way to it (an ellipsis), so don't
-count on the whole name showing; a name that reads as another app's
-("Settings", "Atmos Wallet") is still marked.
+An extension has full access if it has a `main.cjs`, is a library (its code runs
+inside the frames of whatever imports it), or asks for `node`, `electron`, `ipc`,
+`provides` or `web`. It isn't sandboxed: it can read and
+change your files, run programs, and reach what Atmos and other extensions keep.
+Its approval says so first and plainly. The manifest can't claim it or disclaim
+it (`core/js/sdk/extension-access.mjs`), and an update that would gain it asks
+again, whatever key signed it.
+
+Settings lists every extension the same way, with its creator (`"publisher"`) and
+Signed or Unsigned. A name is only a name, so a signature is what ties it to a
+key; only Atmos's own keys may say the creator is Atmos.
 
 ### Sharing with other extensions (`exports`)
 
@@ -1651,8 +1361,8 @@ methods its background frame `expose()`s.
 ```json
 {
   "exports": {
-    "ipc":     { "subscribe": "official", "read-tags": "all" },
-    "events":  { "event": "official" },
+    "ipc":     { "subscribe": "full", "read-tags": "all" },
+    "events":  { "event": "full" },
     "methods": {
       "greet":   "all",
       "palette": { "with": "all", "description": "The sky's colours now, without your location" }
@@ -1661,9 +1371,9 @@ methods its background frame `expose()`s.
 }
 ```
 
-- `"official"` shares it with system and official extensions; `"all"` with
-  community extensions too.
-- **Atmos 0.16:** a name may instead be `{ "with": "official" | "all",
+- `"full"` shares it with system and extensions with full access; `"all"` with
+  sandboxed extensions too. (`"official"`, its old name, is still read.)
+- **Atmos 0.16:** a name may instead be `{ "with": "full" | "all",
   "description": "…" }`: what it gives, in plain words (at most 200
   characters). Only Settings uses it; Atmos 0.15 refuses the block, so an
   extension that uses it needs `"engines": { "atmos": ">=0.16.0" }`.
@@ -1672,7 +1382,7 @@ methods its background frame `expose()`s.
 - Another extension reaches a shared name only if it also declares the
   owner in `permissions.invokes`.
 - A manifest with **no** `"exports"` block shares everything with system
-  and official extensions that declare it, and nothing with community ones
+  and extensions with full access that declare it, and nothing with sandboxed ones
   (so that packages from before 0.12 kept working). Add a block, even
   `{}`, to keep things private. Every bundled extension with a `main.cjs` or
   a background frame has one (`npm run test:permissions` checks it).
@@ -1680,11 +1390,11 @@ methods its background frame `expose()`s.
   library runs with the consumer's own permissions.
 
 Atmos checks sharing twice: the frame's bridge refuses anything not shared
-with the caller's tier, and every IPC call reaches the main process stamped
+with the caller's access, and every IPC call reaches the main process stamped
 with the calling extension, where the handler runs only if it shares that
 name with it. Share only handlers that are safe for any caller of that
-tier: one that reads any path, fetches any URL or returns a secret should
-stay private, or go to official extensions only when they need it.
+access: one that reads any path, fetches any URL or returns a secret should
+stay private, or go to extensions with full access only when they need it.
 
 **What you share can pass on what you were allowed.** Sharing is checked
 against the target's `exports`, not against what the caller could reach
@@ -1705,7 +1415,6 @@ safe for any of them, and say what it gives. Settings shows the user:
   know your location, and shares palette() with any extension, so what it
   shares could pass that on."
 
-
 ### What is enforced
 
 - **Frames.** No access to the Atmos page, other extensions or Electron;
@@ -1716,17 +1425,17 @@ safe for any of them, and say what it gives. Settings shows the user:
   4, against the permissions Atmos holds for the extension, never what a
   frame claims.
 - **Browser permissions.** Each origin gets only what its extensions
-  declare: the Atmos page, what the system services and official libraries
-  declare; each frame origin, what its extension declares (the shared
-  official origin, what all of them declare). Everything else is denied.
+  declare: the Atmos page, what the system services and libraries
+  declare; each frame origin, what its extension declares (the origin shared
+  by extensions with full access, what all of them declare). Everything else is denied.
 - **Navigation.** The Atmos window's own page never leaves
   `atmos-app://local/`. Links and `window.open()` to `http(s)` and `mailto`,
   from it and from frames, open in the default browser, or an `http(s)`
   link in Atmos Browser instead while "Open links in Atmos Browser" is on
   (by default from Atmos 0.18): in front just after a click in Atmos,
-  otherwise in a tab behind; other schemes are refused. Official frames'
+  otherwise in a tab behind; other schemes are refused. Full-access frames'
   pop-ups go the same way (their sandbox allows them only so they reach
-  this handler, which never opens a window). Community frames have no
+  this handler, which never opens a window). Sandboxed frames have no
   `allow-popups` at all: the SDK sends their link clicks and `window.open()`
   to Atmos (`links.open`), which opens one after a click or key in that
   frame and otherwise asks, Don't open being the default
@@ -1765,18 +1474,18 @@ safe for any of them, and say what it gives. Settings shows the user:
   here: Chromium's sandbox isn't running" (the reason `atmos.web` events
   and rejections carry), tabs stay blank under Core's notice saying why, and
   links go to the system's browser. Extensions' frames are unaffected.
-  Only an official extension declaring `"web"` drives pages, through
+  Only an extension with full access declaring `"web"` drives pages, through
   `atmos.web`, and nothing in it loosens the policy.
 - **Sharing.** Other extensions' handlers, events and methods only as far as
   they share them, checked again in the main process for IPC.
-- **Approval.** Community extensions load only once approved, and again
-  after any change (above).
-- **Signed packages.** An installed extension signed by an official key
-  loads as official only while every file matches its signature. One
-  changed, added or removed file, or a broken signature, stops it loading
-  (it shows as modified, and is never demoted to community).
-- **Main-process code.** Only system and official extensions have any.
-  The context hands out only what's declared (section 6).
+- **Approval.** Anything installed loads only once approved, and again after
+  any change, unless it's an update signed with the key you approved and asks
+  for nothing more (above).
+- **Signatures.** One changed, added or removed file, or a broken signature,
+  stops a signed extension loading.
+- **Main-process code.** Only system and extensions with full access have any,
+  and an approval says so. The context hands out only what's declared
+  (section 6).
 - **The Atmos page.** It holds the bridges and checks every SDK call, and
   runs only Atmos's own files: its Content-Security-Policy allows no inline
   script (only the import map, by its hash) and no `eval`, and it reaches
@@ -1794,14 +1503,14 @@ safe for any of them, and say what it gives. Settings shows the user:
 
 `npm run test:permissions` scans every bundled extension's code with
 `scripts/extension-audit.cjs` and fails when it uses a Node module, Electron
-API, IPC, resource provider, browser permission, network host or other
+API, IPC, browser permission, network host or other
 extension that its manifest doesn't declare, or declares one it no longer
 uses. It skips folders Atmos never runs (tests, tools, companion apps,
 `vendor/` for browser APIs) and any in `"auditExclude"`. To see what an
 extension uses:
 
 ```bash
-node scripts/extension-audit.cjs plugins/audio-player
+node scripts/extension-audit.cjs <folder>
 ```
 
 A `require()` in `main.cjs` can't be blocked in-process, so for main-process
@@ -1810,14 +1519,14 @@ frames, `network`, `browser` and `invokes` are enforced.
 
 ### Signed packages
 
-An official extension is installed as a signed `.atmos` package (a zip of
-its folder). Its `signature.json` holds its kind, id, `version`,
+An extension is installed as a `.atmos` package (a zip of its folder), signed
+or not. A signed one's `signature.json` holds its kind, id, `version`,
 `publisher` and the SHA-256 of every other file, signed with Ed25519
-(`core/js/core/extension-signing.cjs`). Atmos trusts the public keys in
-`core/trusted-keys.json`; each is official, belongs to one publisher, and can
-be marked `"revoked"`. A signature from any other key never makes an
-extension official; a community author's own signature is shown as
-**Signed** (below, "Publishing from GitHub").
+(`core/js/core/extension-signing.cjs`). Anyone can sign with a key of their own (below, "Publishing from GitHub"); the
+package carries its public key. The keys in `core/trusted-keys.json` are Atmos's
+own: they sign the index that says a new Atmos is available, and only a package
+signed with one may say `"publisher": "atmos"`. They grant nothing else. Each
+belongs to one publisher, and can be marked `"revoked"`.
 
 ```bash
 npm run keys:create -- <file outside the repo>   # a new key, encrypted with a passphrase; added to core/trusted-keys.json
@@ -1833,8 +1542,8 @@ such as the export for the public repository. It writes each package's
 kind, id, version, `engines`, dependencies, size and hash into a signed
 `index.json`. `--key` defaults to `ATMOS_SIGNING_KEY`, and the passphrase is
 asked for (or read from `ATMOS_SIGNING_PASSPHRASE`). It stops if the key
-isn't official, if an extension has uncommitted changes (`--allow-dirty`),
-or if one changed without a higher `version` than the official source has
+isn't one of Atmos's, if an extension has uncommitted changes (`--allow-dirty`),
+or if one changed without a higher `version` than the Atmos's own source has
 (`--previous <folder or url>` compares with another; `--same-version`
 overrides). The key file stays outside the repository (the scripts refuse
 one inside it). To replace a key, add the new one, mark the old one revoked
@@ -1845,11 +1554,11 @@ one, and otherwise against its own `signature.json` if it has one.
 
 ### Installing, updating and removing (Settings → Extensions)
 
-`core/js/core/extension-manager.cjs` installs official packages from
+`core/js/core/extension-manager.cjs` installs packages from Atmos's source from
 **sources**: a folder or `https://` address holding `index.json` and the
 `.atmos` files it lists (what `pack:extensions` writes to `--out`). The index
-is signed with an official key, so the host needn't be trusted. Sources are
-the official one in `core/extension-sources.json` (the public repository's
+is signed with one of Atmos's keys, so the host needn't be trusted. Sources are
+Atmos's own in `core/extension-sources.json` (the public repository's
 latest GitHub release), the packages a personal build carries ("Comes with
 Atmos"), and ones added on the Extensions page (`extension-sources.json` in
 user data). Unpackaged, `--extension-source=<folder or url>` (or
@@ -1865,19 +1574,20 @@ user data). Unpackaged, `--extension-source=<folder or url>` (or
   always writes it). Publishing therefore always means a newer index; never
   mark an older release "latest" again.
 - **"Atmos X is available."** The index also carries the Atmos version of
-  the tree that was packed and its Windows installer (`"core": { "version",
-  "installer": { file, size, sha256, platform, arch } }`). An installed
-  Atmos on Windows (0.19 and later) downloads that installer from the same
-  source, checks its size and hash against the signed index, and installs
-  it when you quit or from "Restart to update"
-  (`core/js/core/atmos-update.cjs`; "Update Atmos automatically" at the top
-  of this page). Any other copy says a version is available, with a
-  Download button that opens Atmos's own setting (`"download"` in
+  the tree that was packed and its AppImage (`"core": { "version",
+  "installers": [{ file, size, sha256, platform, arch }] }`). An installed
+  Atmos (one that can write the AppImage it runs from) downloads the new
+  AppImage from the same source, checks its size and hash against the
+  signed index, and puts it in place when you quit or from "Restart to
+  update" (`core/js/core/atmos-update.cjs`; "Update Atmos automatically"
+  beside Atmos's version, at the foot of Settings' list of pages). Any
+  other copy says a version is available, with a Download button that
+  opens Atmos's own setting (`"download"` in
   `core/extension-sources.json`), never an address from the index.
 - **Install / Update** downloads the package and any missing or too-old
   required dependency (never more bytes than the index's size), checks size
   and hash against the index, unpacks it safely, checks every file against
-  an official signature, and stages it (`extension-staging/`, recorded in
+  its signature if it has one, and stages it (`extension-staging/`, recorded in
   `extension-pending.json`). Nothing running changes.
 - **Remove** is for what's in the installed folder (a bundled extension is
   switched off instead; removing an update of one goes back to the bundled
@@ -1888,7 +1598,7 @@ user data). Unpackaged, `--extension-source=<folder or url>` (or
   staged packages move into the installed folder, removed ones are deleted.
   The version an update replaced is kept in `extension-previous/` and loads
   instead if the new one can't; it's deleted once the new one has run a
-  whole session. An official update that loads but doesn't start (its
+  whole session. An update that loads but doesn't start (its
   `main.cjs` fails, Atmos stops while it starts, or one of its frames'
   entry file fails to load in its first session) runs the version before
   from the next start, and Settings says so; Update tries it again,
@@ -1896,22 +1606,22 @@ user data). Unpackaged, `--extension-source=<folder or url>` (or
   Deleting data removes the extension's state file, a `userData/<id>`
   folder, and its own origin's storage: the IndexedDB and localStorage its
   frames used (from Atmos 0.17; before, they stayed) and, for Atmos
-  Browser, its browsing session and site settings. Data an official
-  extension without `"isolation"` keeps in the shared origin stays, since
+  Browser, its browsing session and site settings. Data an extension
+  with full access and no `"isolation"` keeps in the shared origin stays, since
   Atmos can't tell whose it is.
-- The footer's **Extensions** button (left of Settings) opens the page, and
-  turns the negative colour, with a tooltip saying why, when an update is
-  available, a change waits for a restart, or an extension failed to load.
+- The taskbar has no Extensions button: a dot on the Atmos button turns
+  the negative colour, saying why on hover, when an update is available,
+  a change waits for a restart, or an extension failed to load. The page
+  opens from Settings, or `extensions` in the launcher.
 
 For development and the end-to-end checks, an unpackaged Atmos also trusts
 the keys in `--trusted-keys=<file>` (or `ATMOS_TRUSTED_KEYS`); a packaged one
 trusts only its own list.
 
-### Publishing from GitHub (community extensions)
+### Publishing from GitHub
 
-A community extension is published as a GitHub release of its own
-repository, and installed, updated and removed from Settings → Extensions
-like an official one, with community rules:
+An extension is published as a GitHub release of its own repository, and
+installed, updated and removed from Settings → Extensions:
 
 ```bash
 npm run pack                          # in your extension: dist/<id>-<version>.atmos and dist/index.json, unsigned
@@ -1924,29 +1634,30 @@ folder without dot files, `node_modules`, `tests`, `package.json`,
 `package-lock.json`, `jsconfig.json` and `dist`, and writes an `index.json`
 naming the package's size and SHA-256. The id is `package.json`'s `"name"`
 (or the folder's; `--id` to choose), `--kind service` packs a service. It
-refuses `"publisher": "atmos"` and a `main.cjs`. Attach both files to a
+refuses `"publisher": "atmos"`. Attach both files to a
 release; the latest release is the one Atmos reads.
 
 - **Adding it.** `github.com/owner/repo`, `github:owner/repo` or any
   github.com address of the repository (case doesn't matter), on the
   sources page. Its card says
-  Community and how many packages it has; ids it can't use are listed
+  how many packages it has; ids it can't use are listed
   there ("Not offered: …").
 - **Before anything is staged**, the package is checked as the index says
-  (size, SHA-256) and then refused if it could never be approved
-  (`main.cjs`, main-process or `web` permissions), if its author's
-  signature doesn't match its files, if it is signed with an official key
-  or says `"publisher": "atmos"`, or if it carries a dot file, `Thumbs.db`
+  (size, SHA-256) and then refused if it could never be approved (no readable
+  `extension.json` or permissions), if its author's signature doesn't match
+  its files, if it says `"publisher": "atmos"` without one of Atmos's keys, or
+  if it carries a dot file, `Thumbs.db`
   or `desktop.ini` (files neither a signature nor an approval covers). An
-  id an official source lists (or listed last time it was read), an
-  official copy has, or Atmos ships with is never taken from a repository,
+  id one of Atmos's own sources lists (or listed last time it was read), Atmos's
+  own copy has, or Atmos ships with is never taken from a repository,
   whatever the kind, and neither is an id another installed extension has; the first install binds the
   id to its repository (`extension-community.json` in user data), and the
   same id from another repository is refused until it's removed.
-- **After the restart** it waits for approval, like any community
-  extension; its card says where it's from and **Signed** or **Unsigned**.
-  **Every update asks again**: an update is a change to its files.
-- **Signing** is optional and grants nothing. `signature.json` carries the
+- **After the restart** it waits for approval, like anything installed; its
+  card says who made it, where it's from and **Signed** or **Unsigned**. An
+  update asks again unless it's signed with the key you approved and asks for
+  nothing more: signing is what spares your users the question.
+- **Signing** is optional and grants nothing else. `signature.json` carries the
   public key (`"publicKey"`), so Atmos checks that the files are exactly
   what that key signed, shows the key's id, and says so when a version is
   signed with a different key than the one before it, or no longer signed
@@ -1955,8 +1666,8 @@ release; the latest release is the one Atmos reads.
   same key, keep it out of the repository, and keep a copy: a lost key
   looks like a new author. `ATMOS_SIGNING_PASSPHRASE` encrypts a new key or
   reads an encrypted one.
-- An official package with the same id replaces a community copy and
-  frees the id. A repository's index needn't be signed.
+- A package from Atmos's source with the same id replaces a repository's copy
+  and frees the id. A repository's index needn't be signed.
 
 Unpackaged, `--github-releases=<folder>` serves repositories' latest
 releases from `<folder>/<owner>/<repo>/` (the end-to-end check uses it).
@@ -1966,7 +1677,7 @@ releases from `<folder>/<owner>/<repo>/` (the end-to-end check uses it).
 - Frames contain an extension's access, not its resource use: a frame can
   still use a lot of CPU or memory, and what it shows inside its own panel
   is up to it (including a convincing form).
-- `main.cjs` (official only) runs with full Node.js access; the context
+- `main.cjs` runs with full Node.js access; the context
   checks catch mistakes, not hostile code.
 - Nothing stops someone who can write Atmos's own files (`core/`, including
   `trusted-keys.json`) in an installed copy. That needs a signed,
@@ -1980,7 +1691,7 @@ releases from `<folder>/<owner>/<repo>/` (the end-to-end check uses it).
 `.atmos-sdk/` in a new extension holds, from the Atmos it was made with:
 
 - `atmos-sdk.d.ts`: types for the whole SDK, with the stable, experimental
-  and official-only parts marked. `jsconfig.json` points `atmos-sdk` at it,
+  and the full-access parts marked. `jsconfig.json` points `atmos-sdk` at it,
   so an editor checks and completes calls.
 - `extension.schema.json`: the manifest's schema (`"$schema"` in
   `extension.json`).
@@ -1996,8 +1707,8 @@ them from a newer Atmos with `npm run new:extension -- <your folder>
 ./.atmos-sdk/testing/register.mjs --test`. The import makes `import atmos
 from 'atmos-sdk'` give a fake that keeps everything in memory, has the SDK's
 calls and refuses what Atmos would (an undeclared host, target, system
-service or notification), with what Atmos gives: the same audio state and
-wallpaper summary, the same errors.
+service or notification), with what Atmos gives: the same wallpaper
+summary, the same errors.
 
 ```js
 import { test } from 'node:test';
@@ -2031,10 +1742,8 @@ returns it (`createFakeAtmos` only makes one). Its options:
 
 | | |
 |---|---|
-| `state`, `emitted`, `requests`, `menus`, `notifications`, `clipboard`, `panelShown`, `exposed`, `headerMenu`, `glass` | What the code did |
+| `state`, `emitted`, `requests`, `menus`, `notifications`, `clipboard`, `panelShown`, `exposed`, `glass` | What the code did |
 | `wallpaper` | The last image `atmos.wallpaper.set()` was given (`null` after `restore()`) |
-| `audio.loads`, `audio.state` | What `atmos.audio.load()` was given (`[{ source, id, position, play, loop }]`), and the channel's state now |
-| `audio.update(patch, type)`, `audio.end()` | Playback from outside: change the state and tell `onChange` listeners (`audio.update({ currentTime: 12 })`); the source reaching its end (`'ended'`, or starting over with `loop`) |
 | `setState(next)`, `emit(name, payload)`, `setLocation(next)`, `setWallpaper(summary)`, `send(target, channel, ...args)` | Changes from outside, as another frame, the user or a `main.cjs` would make them |
 | `chooseFromMenu(choice)` | What the next `contextMenu.open()` picks (an id, `{ id, value }`, or `null`); its `run` is called, and may write the clipboard |
 | `click({ answer })` | A click or key in the frame: `files.save()` may open its dialog (`answer`, the name chosen, or `null` for Cancel), and the clipboard be written, for five seconds |
@@ -2073,7 +1782,7 @@ Before sharing an extension:
 4. State in `atmos.state` (small, JSON, shared by its frames); larger data
    in its origin's IndexedDB.
 5. Long-lived work (a socket, a player, a poller) in `boot.js`; panels and
-   widgets as views that can be made again at any time.
+   settings pages as views that can be made again at any time.
 6. What a view gives something that outlives it cleaned up with
    `atmos.lifecycle`.
 7. Its own look, headers and controls inside its own surfaces; the shell is
@@ -2082,10 +1791,20 @@ Before sharing an extension:
    extension, `npm run test:permissions` checks it.
 9. `npm test` passing, and tried in every layout (full, tile, window), after
    a restart, and with its optional dependencies switched off.
-10. Official extensions: privileged work behind narrow `main.cjs` handlers
+10. Extensions with full access: privileged work behind narrow `main.cjs` handlers
     that check their arguments, shared only when they must be.
 
 ## 10. Compatibility
+
+**SDK 1.12 (Atmos 1.1).** Only an addition; an SDK 1.11 extension runs
+unchanged.
+
+- The `effect` surface (`effect.js`, or `"effect"` in `contributes`;
+  section 2) with `"permissions": { "overlay": true }`: a frame the size of
+  the screen over your windows, in Atmos's Linux session, and
+  `atmos.surface.onWindows` and `atmos.surface.setWindowArt` (section 4). An older Atmos doesn't know
+  `"overlay"` and finds the manifest invalid: list `"overlay.effect": 1` in
+  `requires` too, for a clear message.
 
 **SDK 1.11 (Atmos 0.25).** Nothing added; an SDK 1.10 extension runs
 unchanged, unless it writes the clipboard when nobody just used it.
@@ -2114,10 +1833,10 @@ unchanged.
   `"midi.input": 1` in `requires` too, for a clear message.
 
 **SDK 1.9 (Atmos 0.25).** Only an addition; an SDK 1.8 extension runs
-unchanged.
+unchanged. (What it added went again in SDK 1.19, unreleased.)
 
 - `atmos.files.onOpen(handler)` with `"permissions": { "opens": [...] }`
-  (section 4): files opened in Atmos Files, for official extensions. List
+  (section 4): files opened in Atmos Files, for extensions with full access. List
   `"files.open": 1` in `requires`: an older Atmos doesn't know `"opens"`,
   and keeps the previous version of the extension instead (Audio Player
   1.4.0 does).
@@ -2147,8 +1866,8 @@ Transparent Window switch) is gone, on every platform.
   `opacity`, and reports what Atmos does.
 
 **SDK 1.4 (Atmos 0.21).** Only additions; an SDK 1.3 extension runs
-unchanged, but for one move: Location is an official service now
-(services/location), no longer part of Atmos. `atmos.location` works as
+unchanged, but for one move: Location is a service now,
+no longer part of Atmos. `atmos.location` works as
 before once it's installed, and `get()` is `null` until it is. An
 extension that reads it lists it as a dependency (`"location": "^1.0.0"`)
 so it comes along at install. One written before, with only
@@ -2159,24 +1878,14 @@ and Detect are where they were (Appearance), and the location set before
 moves to it the first time it starts. Without a reader, nothing installs
 it; the location set before waits until it's installed.
 
-- `atmos.nowPlaying` (`set`, `clear`, `onControl`): say what your extension
-  plays in Atmos's Now Playing widget and take its controls (section 4,
-  "Now Playing"). Needs `"engines": { "atmos": ">=0.21.0" }` and
-  `"invokes": ["service:now-playing"]`.
-- Now Playing is an official service now, not part of Audio Player: Audio
-  Player 1.2 publishes to it and installs it as a recommended dependency.
-  The widget keeps its old id, so saved sidebars keep it in place, and,
-  having no panel of its own, shows beside every panel (Music's showed
-  beside Music only).
 - A recommended optional dependency comes with the update that first
   recommends it, as it does with a first install; never one the user
   removed or cancelled, whichever extension recommends it (installing it by
   hand undoes that). What Atmos Browser (built in) recommends comes with
   the first start's choice, or after the Atmos update that first
   recommends it (not after "Just Atmos Browser").
-- `atmos.web.media` and the `media` event (official extensions): what plays
-  in a page, and its controls. Atmos Browser 1.2.0 shows its tabs in Now
-  Playing with them.
+- `atmos.web.media` and the `media` event (extensions with full access): what plays
+  in a page, and its controls.
 
 **SDK 1.3 (Atmos 0.20).** Only additions; an SDK 1.2 extension runs
 unchanged.
@@ -2203,7 +1912,7 @@ Atmos opens on it.
 **SDK 1.2 (Atmos 0.17).** Only additions; an SDK 1.1 extension runs
 unchanged.
 
-- `atmos.web` and the `"web"` permission, for official extensions: web
+- `atmos.web` and the `"web"` permission, for extensions with full access: web
   pages in a panel (Atmos Browser), with its ad and tracker blocker
   (`shield`, `blocked`, `adblock`, the `blockAds` option).
 - Removing an extension with its data deletes its frames' IndexedDB and
@@ -2222,9 +1931,9 @@ unchanged.
 - Widgets and settings pages are sized to their content even with a
   `height: 100%` reset (0 px before), and warn in their console when they
   measure 0 px.
-- A panel key two panels ask for goes to one (official first, then start
+- A panel key two panels ask for goes to one (full access first, then start
   order); Settings → Panels lists the keys.
-- A community extension approved while Atmos runs loads at once, and one
+- A sandboxed extension approved while Atmos runs loads at once, and one
   waiting for approval shows in the footer and on Settings → Extensions.
 - The test kit refuses undeclared audio and wallpaper calls, reports the
   audio state Atmos reports, and lets a test drive playback
@@ -2238,9 +1947,9 @@ unchanged.
 - `SDK_VERSION` is now the string `'1.0.0'` (it was the number `3`).
 - `permissions.network` entries must be public host names (section 7). Any
   other string used to be accepted.
-- Drawers and boot keys are official-only now, as were `background()` and
-  `atmos.legacy.*`. A community drawer panel becomes an ordinary panel.
-- `supersedesServices` counts only from official plugins.
+- Drawers and boot keys are for full access only now, as were `background()` and
+  `atmos.legacy.*`. A sandboxed drawer panel becomes an ordinary panel.
+- `supersedesServices` counts only from plugins with full access.
 - Removed, since nothing used them:
   - file drops (`"fileDrops"`, `atmos.surface.onFileDrag` and
     `onFileDrop`);
@@ -2283,20 +1992,20 @@ with its registries (`registerPanelPlugin`, `registerSection`,
 it on the SDK). `atmos-plugin://` and `atmos-service://` are gone, and the
 system services, the only code left in the page, are part of Atmos
 (`core/system`). Keep `"runtime": "frame"` in a manifest while Atmos 0.11 or
-older might install it: those versions ran official extensions without it
+older might install it: those versions ran extensions with full access without it
 in the page.
 
 **Sharing.** An extension with no `"exports"` block (every package from
-before 0.12) shares everything with official extensions and nothing with
-community ones (section 7).
+before 0.12) shares everything with extensions with full access and nothing with
+sandboxed ones (section 7).
 
 **Storage.**
 - `atmos.state` lived in the Atmos page's one saved blob until 0.12. The
   first time an extension's state is used under 0.12 or later it is copied
   into the extension's own file, and the blob's copy is forgotten at a later
   start.
-- An official package from before 0.12 has no `"isolation"`, so it runs in
+- A package from Atmos's source from before 0.12 has no `"isolation"`, so it runs in
   the shared origin, with its data, until it's updated to a version that
-  moves out (section 4, "Official extensions only").
+  moves out (section 4, "Extensions with full access only").
 - The `atmos.legacy.*` calls remain for extensions still carrying data over
   from the page, and will be removed in a later version.

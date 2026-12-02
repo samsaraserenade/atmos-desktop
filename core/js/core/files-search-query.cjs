@@ -15,10 +15,13 @@
  *   modified:>2026-01-01   changed after a day (<: before it)
  *   in:Pictures in:~/Music in a folder of that name, or under that path
  *   project:atmos          in a code project of that name (or path under home)
+ *   #racing  -#old         tagged racing; not tagged old (files-tags.cjs: the tag
+ *                          cleaned the same way; "#open world" quoted: #"open world")
  *
  * No regular expressions. Limits: 200 characters, 16 terms.
  */
 const F = require('./files-index-facts.cjs');
+const { cleanTag } = require('./files-tags.cjs');
 
 const MAX_QUERY = 200;
 const MAX_TERMS = 16;
@@ -38,6 +41,7 @@ function tokens(text) {
     while (i < text.length && text[i] === ' ') i++;
     if (i >= text.length) break;
     let token = '', quoted = false;
+    const opensQuoted = text[i] === '"' || (text[i] === '-' && text[i + 1] === '"');
     while (i < text.length && text[i] !== ' ') {
       if (text[i] === '"') {
         const end = text.indexOf('"', i + 1);
@@ -49,7 +53,7 @@ function tokens(text) {
         token += text[i++];
       }
     }
-    out.push({ token, quoted });
+    out.push({ token, quoted, opensQuoted });
   }
   return out;
 }
@@ -102,7 +106,8 @@ function modifiedFilter(value, now) {
 
 /**
  * What a query asks: { terms: [{ text, glob, phrase }], excludes: [{ text,
- * glob }], filters: { ext, type, size, modified, in, project }, problems:
+ * glob }], filters: { ext, type, size, modified, in, project }, tags:
+ * { include, exclude } (cleaned tags), problems:
  * [what wasn't understood], text } (every text lower case). Throws EINVAL
  * for a query too long, with control characters, or of too many terms.
  */
@@ -110,11 +115,19 @@ function parseQuery(query, { now = Date.now() } = {}) {
   if (typeof query !== 'string' || query.length > MAX_QUERY || CONTROL.test(query) || !query.isWellFormed()) throw fail('EINVAL', 'Not a search');
   const parts = tokens(query.trim());
   if (parts.length > MAX_TERMS) throw fail('EINVAL', 'Too many words');
-  const out = { terms: [], excludes: [], filters: {}, problems: [], text: '' };
-  for (const { token: raw, quoted } of parts) {
+  const out = { terms: [], excludes: [], filters: {}, tags: { include: [], exclude: [] }, problems: [], text: '' };
+  for (const { token: raw, quoted, opensQuoted } of parts) {
     if (!raw) continue;
     const negative = raw.startsWith('-') && raw.length > 1;
     const token = negative ? raw.slice(1) : raw;
+    // A tag: #racing, -#old, #"open world" (a quoted "#name" alone is a name).
+    if (token.startsWith('#') && token.length > 1 && !opensQuoted) {
+      const tag = cleanTag(token.slice(1));
+      const list = negative ? out.tags.exclude : out.tags.include;
+      if (!tag) out.problems.push(raw);
+      else if (!list.includes(tag)) list.push(tag);
+      continue;
+    }
     const colon = token.indexOf(':');
     const key = colon > 0 ? token.slice(0, colon).toLowerCase() : null;
     if (key && FILTERS.includes(key) && !negative) {
@@ -158,7 +171,7 @@ function wordStart(name, at, original = null) {
  * word; 3 a part of the name. Excludes are checked here too.
  */
 function tierOf(spec, name, original = null) {
-  for (const term of spec.excludes) if (term.glob ? globMatcher(term.text)(name) : name.includes(term.text)) return -1;
+  for (const term of spec.excludes) if (term.glob ? (term.matcher ??= globMatcher(term.text))(name) : name.includes(term.text)) return -1;
   if (!spec.terms.length) return 3;
   let allWordStarts = true;
   for (const term of spec.terms) {
@@ -202,4 +215,4 @@ function anchorOf(spec) {
   return best;
 }
 
-module.exports = { MAX_QUERY, MAX_TERMS, FILTERS, TYPES, UNITS, parseQuery, tierOf, rangesOf, anchorOf, globMatcher, wordStart };
+module.exports = { TYPES, parseQuery, tierOf, rangesOf, anchorOf, globMatcher };

@@ -148,4 +148,4 @@ function checkEngines(manifest, appVersion) {
   return { ok: false, reason: `Needs Atmos ${describeRange(range)}; this is ${appVersion}` };
 }
 
-module.exports = { isValidVersion, compareVersions, isValidRange, satisfies, checkEngines, describeRange, fullEngineRange };
+module.exports = { isValidVersion, compareVersions, isValidRange, satisfies, checkEngines };

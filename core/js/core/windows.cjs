@@ -24,6 +24,10 @@ const { cleanText } = require('./hypr-events.cjs');
 
 const ADDRESS = /^0x[0-9a-f]{1,16}$/;
 const RESYNC_DELAY_MS = 60;
+// An app's title changes told at most this often (the first at once, the
+// last at the end): a terminal's progress or a page's ticker retitles 10–60
+// times a second, and each told is the whole list to every shell window.
+const TITLE_EVERY_MS = 200;
 
 function windowFrom(client, selfPid) {
   if (!client || typeof client !== 'object' || typeof client.address !== 'string' || !ADDRESS.test(client.address)) return null;
@@ -39,26 +43,43 @@ function windowFrom(client, selfPid) {
     floating: client.floating === true,
     fullscreen: [0, 1, 2].includes(client.fullscreen) ? client.fullscreen : 0,
     pinned: client.pinned === true,
+    // Its monitor's id, -1 on none (a pinned window left on a fallback screen that's gone: shell-host.cjs monitorBack).
+    monitor: Number.isInteger(client.monitor) ? client.monitor : null,
     at: Array.isArray(client.at) && client.at.length === 2 && client.at.every(Number.isFinite) ? [client.at[0], client.at[1]] : null,
     size: Array.isArray(client.size) && client.size.length === 2 && client.size.every(Number.isFinite) ? [client.size[0], client.size[1]] : null,
     hidden: client.hidden === true,
+    // Hyprland's id for it in ext-foreign-toplevel-list: what grim -T takes (window-previews.cjs, Alt+Tab's pictures).
+    stableId: typeof client.stableId === 'string' && /^[0-9a-f]{1,16}$/i.test(client.stableId) ? client.stableId : null,
     pid,
     focus: Number.isInteger(client.focusHistoryID) ? client.focusHistoryID : Infinity,
   };
 }
 
-function createWindowModel({ readClients, selfPid = process.pid, panelOf = () => null, warn = console.warn, setTimer = setTimeout, clearTimer = clearTimeout, resyncDelayMs = RESYNC_DELAY_MS }) {
+function createWindowModel({ readClients, selfPid = process.pid, panelOf = () => null, warn = console.warn, setTimer = setTimeout, clearTimer = clearTimeout, resyncDelayMs = RESYNC_DELAY_MS, titleEveryMs = TITLE_EVERY_MS, now = Date.now }) {
   let windows = new Map();   // address -> window
   let order = [];            // addresses, most recently focused first
   let active = null;
   let timer = null;
+  let titleTimer = null;     // a title change waiting to be told
+  let titleAt = -Infinity;   // when one was last told
   let reading = null;
   let again = false;
   const listeners = new Set();
 
   function emit() {
+    // Whatever title was waiting goes with this.
+    if (titleTimer !== null) { clearTimer(titleTimer); titleTimer = null; }
     const snapshot = list();
     for (const fn of [...listeners]) { try { fn(snapshot); } catch (error) { warn('[windows] a listener failed:', error.message); } }
+  }
+
+  /** A title-only change told: at once if none was in the last titleEveryMs, else once at its end. */
+  function emitTitle() {
+    if (titleTimer !== null) return;
+    const wait = titleAt + titleEveryMs - now();
+    if (wait <= 0) { titleAt = now(); emit(); return; }
+    titleTimer = setTimer(() => { titleTimer = null; titleAt = now(); emit(); }, wait);
+    titleTimer?.unref?.();
   }
 
   /** One of Atmos's windows that is a panel's: kind 'panel' (and back, if its title says otherwise). */
@@ -127,8 +148,10 @@ function createWindowModel({ readClients, selfPid = process.pid, panelOf = () =>
         // setting the same one): nothing to tell the taskbar.
         if (window.title === event.title) return;
         window.title = event.title;
+        const kind = window.kind;
         classify(window);
-        emit();
+        // One of Atmos's windows becoming a panel's (or back) is told at once; an app's new title as often as titleEveryMs.
+        if (window.kind !== kind || window.kind !== 'native') emit(); else emitTitle();
         return;
       }
       case 'close':
@@ -158,8 +181,8 @@ function createWindowModel({ readClients, selfPid = process.pid, panelOf = () =>
     list,
     active: () => active,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    stop() { if (timer !== null) clearTimer(timer); listeners.clear(); },
+    stop() { if (timer !== null) clearTimer(timer); if (titleTimer !== null) clearTimer(titleTimer); listeners.clear(); },
   };
 }
 
-module.exports = { createWindowModel, windowFrom };
+module.exports = { createWindowModel };

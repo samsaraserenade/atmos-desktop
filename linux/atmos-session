@@ -1,14 +1,30 @@
 #!/usr/bin/env bash
-# The Atmos session (/usr/share/wayland-sessions/atmos.desktop): Hyprland
-# with Atmos's own config (/usr/share/atmos/hyprland.lua), which starts
-# atmos-run, which keeps Atmos running fullscreen. ATMOS_COMPOSITOR=sway
-# runs sway with /usr/share/atmos/sway.conf instead (the fallback).
+# The Atmos session (/usr/share/wayland-sessions/atmos.desktop): Atmos's own
+# compositor (compositor/: Hyprland forked at 0.57.2, installed with its
+# libraries in /usr/lib/atmos/compositor) with Atmos's config
+# (/usr/share/atmos/hyprland.lua), which starts atmos-run, which keeps Atmos
+# running fullscreen. ATMOS_COMPOSITOR=sway ("Atmos (sway)" at the login
+# screen) runs sway with /usr/share/atmos/sway.conf instead: the emergency
+# session, and the one this starts if the compositor isn't installed.
 # Installed as /usr/bin/atmos-session by the atmos-desktop package (linux/PKGBUILD).
+#
+#   atmos-session            the session, as you sign in at the login screen
+#   atmos-session --locked   the first login after the computer starts, made
+#                            by greetd without asking your password (its
+#                            initial_session: atmos-setup): atmos-run shows
+#                            the lock screen first and starts Atmos once
+#                            you've typed it there
 #
 # NVIDIA: the variables Hyprland's wiki lists for NVIDIA cards ("Nvidia"
 # page), set only when NVIDIA's driver is loaded. Check that page when
 # something looks wrong: these move between driver versions.
 set -u
+
+case "${1:-}" in
+  --locked) export ATMOS_START_LOCKED=1 ;;
+  '') unset ATMOS_START_LOCKED ;;
+  *) echo "usage: atmos-session [--locked]" >&2; exit 2 ;;
+esac
 
 export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=atmos
@@ -71,19 +87,39 @@ keyboard_layout
 
 if [ -n "${ATMOS_SESSION_DRY:-}" ]; then
   printf 'XKB_DEFAULT_LAYOUT=%s\nXKB_DEFAULT_VARIANT=%s\nXKB_DEFAULT_OPTIONS=%s\n' "$XKB_DEFAULT_LAYOUT" "${XKB_DEFAULT_VARIANT:-}" "${XKB_DEFAULT_OPTIONS:-}"
+  printf 'ATMOS_START_LOCKED=%s\n' "${ATMOS_START_LOCKED:-}"
   exit 0
 fi
 
-if [ "${ATMOS_COMPOSITOR:-hyprland}" = sway ]; then
-  export XDG_CURRENT_DESKTOP=sway
-  exec sway --config "${ATMOS_SWAY_CONFIG:-/usr/share/atmos/sway.conf}"
+# The text console shows for a moment when the session ends, between the
+# compositor letting go of the screen and the shutdown splash taking it (3 Nov
+# 2026: "a terminal with some water drop art pops up"). Left blank, with no
+# cursor, on the splash's colour (linux/plymouth/atmos.script: palette 0), it
+# isn't seen. Nothing under the compositor prints there: not to a log, because
+# apps started from Hyprland inherit this, and one that talks would fill a disk.
+console=${ATMOS_CONSOLE:-$(readlink "/proc/$$/fd/1" 2>/dev/null || true)}
+case $console in
+  /dev/tty[0-9]*) printf '\033]P0050506\033[0m\033[2J\033[3J\033[H\033[?25l' ;;
+esac
+exec >/dev/null 2>&1
+
+# Atmos's compositor, unless sway is asked for. Its folder's bin first on
+# PATH: start-hyprland runs "Hyprland" by name (and asks it --version-json),
+# so it's told the path too; and whatever runs `hyprctl` by name (the
+# portal's notices, your terminal) gets its own (Atmos runs it by its path:
+# hypr.cjs HYPRCTL). start-hyprland watches Hyprland and recovers it;
+# Hyprland itself where it isn't there.
+OWN=${ATMOS_OWN_COMPOSITOR:-/usr/lib/atmos/compositor}
+if [ "${ATMOS_COMPOSITOR:-atmos}" != sway ] && [ -x "$OWN/bin/Hyprland" ]; then
+  export XDG_CURRENT_DESKTOP=Hyprland
+  CONFIG=${ATMOS_HYPRLAND_CONFIG:-/usr/share/atmos/hyprland.lua}
+  export PATH="$OWN/bin:$PATH"
+  if [ -x "$OWN/bin/start-hyprland" ]; then
+    exec "$OWN/bin/start-hyprland" --path "$OWN/bin/Hyprland" -- --config "$CONFIG"
+  fi
+  exec "$OWN/bin/Hyprland" --config "$CONFIG"
 fi
 
-export XDG_CURRENT_DESKTOP=Hyprland
-CONFIG=${ATMOS_HYPRLAND_CONFIG:-/usr/share/atmos/hyprland.lua}
-# start-hyprland (Hyprland 0.53+) watches Hyprland and recovers it; plain
-# Hyprland where it isn't there.
-if command -v start-hyprland >/dev/null 2>&1; then
-  exec start-hyprland -- --config "$CONFIG"
-fi
-exec Hyprland --config "$CONFIG"
+# sway: asked for, or the compositor isn't installed (never no session).
+export XDG_CURRENT_DESKTOP=sway
+exec sway --config "${ATMOS_SWAY_CONFIG:-/usr/share/atmos/sway.conf}"

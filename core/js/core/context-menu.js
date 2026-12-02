@@ -18,6 +18,7 @@ const extensionItems = document.getElementById('ctx-extension-items');
 // ── Shared row rendering ─────────────────────────────────────────────────────
 // One item shape for both the workspace menu's registry-contributed items and
 // any transient openMenu() call: { id?, label, icon?, run?, type? }.
+//   - keys: 'Super+D'  — on an action row, its key, shown at the row's end.
 //   - type: 'separator' — a thin divider, no label/run.
 //   - type: 'heading'   — a non-interactive section label.
 //   - type: 'toggle'    — checked, run(checked).
@@ -89,6 +90,13 @@ function renderMenuRow(container, entry, closeFn) {
   if (entry.id) row.dataset.contextMenuItem = entry.id;
   row.innerHTML = `${entry.icon || ''}<span class="ctx-lbl2"></span>`;
   row.querySelector('.ctx-lbl2').textContent = entry.label ?? '';
+  // Its key, said quietly at the row's end ({ keys: 'Super+D' }).
+  if (entry.keys && !interactiveControl) {
+    const keys = document.createElement('span');
+    keys.className = 'ctx-keys';
+    keys.textContent = entry.keys;
+    row.appendChild(keys);
+  }
   const runControl = async (value, kind = entry.type) => {
     try { await entry.run?.(value); }
     catch (error) { console.error(`[context-menu] ${kind} action failed:`, entry.id || entry.label, error); }
@@ -272,7 +280,7 @@ function renderMenuRow(container, entry, closeFn) {
 function positionAt(el, x, y) {
   el.style.cssText = 'left:0;top:0;visibility:hidden';
   el.classList.add('visible');
-  // Within the window it's in (Atmos's, the sidebar's or Settings' own, a
+  // Within the window it's in (Atmos's or Settings' own, a
   // panel's), on whichever side of the pointer fits (menu-position.js).
   const view = el.ownerDocument.defaultView || window;
   const { left, top, maxHeight } = menuPosition({
@@ -286,7 +294,7 @@ function positionAt(el, x, y) {
 
 // ── Core's own workspace menu (right-click on empty workspace) ──────────────
 // Static, additive contributions from context-menu-registry.js, rendered
-// alongside the two built-in Sidebar/Settings rows already in index.html.
+// alongside the built-in Settings row already in index.html.
 
 function renderExtensionItems() {
   if (!extensionItems) return;
@@ -296,14 +304,14 @@ function renderExtensionItems() {
   }
 }
 
-export function openContextMenu(x, y) {
+function openContextMenu(x, y) {
   if (!menu) return;
   renderExtensionItems();
   menu.classList.remove('visible');
   positionAt(menu, x, y);
 }
 
-export function closeContextMenu() {
+function closeContextMenu() {
   menu?.classList.remove('visible');
 }
 
@@ -326,9 +334,7 @@ document.querySelectorAll('.ctx-panel').forEach(panel => {
 
 document.addEventListener('click', event => {
   if (menu?.contains(event.target)) return;
-  const request = new CustomEvent('atmos:before-context-menu-close', { cancelable: true });
-  window.dispatchEvent(request);
-  if (!request.defaultPrevented) closeContextMenu();
+  closeContextMenu();
 });
 
 // ── Transient, per-target menus ──────────────────────────────────────────────
@@ -345,7 +351,7 @@ document.addEventListener('click', event => {
 // opts.className: extra class(es) on the menu surface, for a plugin that
 //   needs a wider/narrower menu than the 250–260px default.
 // opts.owner: what opened it (an extension's <iframe>), see openMenuOwner().
-// opts.doc: the document it opens in (default this one): the sidebar's or
+// opts.doc: the document it opens in (default this one): Settings' or
 //   Settings' window, which this page draws (surface-window.js); x, y are
 //   in that window. For a right-click, openMenuAt(event, …) says both.
 // opts.onClose: called when the menu closes for ANY reason (item click,
@@ -360,17 +366,12 @@ export function closeOpenMenu() {
   _openMenu?.close();
 }
 
-/** The open menu closed if it's in `doc` (the sidebar's window going away, say). */
-export function closeMenuIn(doc) {
-  if (_openMenu && _openMenu.element.ownerDocument === doc) _openMenu.close();
-}
-
 /**
  * A menu where `event` happened, in the window it happened in. With the
- * shell's windows the sidebar and Settings are windows of their own that
+ * shell's windows Settings is a window of its own that
  * this page draws: a menu opened in this page's document at the event's
  * coordinates was drawn in Atmos's desktop window, under every app's window
- * and at the sidebar's offset from the screen's left (October 2026).
+ * and at its offset from the screen's left (October 2026).
  */
 export function openMenuAt(event, items, opts = {}) {
   const doc = event?.target?.ownerDocument || event?.view?.document || document;

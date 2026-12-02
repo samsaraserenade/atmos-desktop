@@ -19,9 +19,7 @@
  *   image, video   Atmos's own viewer, in Files' window (files-media.cjs;
  *                  the types Chromium draws, as the name says; the main
  *                  process checks the content again before it serves it)
- *   audio          Atmos's music player (Audio Player), when Atmos can hand
- *                  it a file; until then, the app the desktop has for it,
- *                  or a dialog that says there's none
+ *   audio          Atmos's own player (player.cjs), in Files' window
  *   anything else  its type's default app (gio open); Open with lists the
  *                  apps gio has registered for the type (`gio mime`), and
  *                  starts the one chosen with `gio launch` (its .desktop
@@ -72,11 +70,15 @@ const SCRIPT_TYPES = new Set([
 // theme's index (.theme) is a subclass of desktop entries (it's written like one). Their apps are
 // editors and viewers, and they open as they always have.
 const DOCUMENT_TYPES = new Set(['application/json', 'application/json5', 'application/x-theme']);
+// Types Wine registers for what it runs (winemenubuilder writes them to your mime folder with no
+// parent type, and a wine-extension-*.desktop that runs `wine start /ProgIDOpen`): .hta, .wsf,
+// .msp… are scripts and installers Wine executes with your files in reach. Every one is a program.
+const WINE_TYPE = /^application\/x-wine-extension-/;
 const MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/;
 
 // What Atmos's own viewer shows (Chromium draws these), by extension.
 const VIEWER_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg', 'ico', 'apng', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv']);
-// What goes to the app that opens audio: the one list (audio-types.mjs), Audio Player's too.
+// What Atmos's player plays: the one list (audio-types.mjs).
 const AUDIO_EXTENSIONS = new Set(require('../files/audio-types.mjs').AUDIO_EXTENSIONS);
 const extensionOf = name => { const dot = name.lastIndexOf('.'); return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''; };
 /** Where Open sends a file by its name: 'viewer' | 'audio' | 'system'. */
@@ -148,7 +150,7 @@ function neverOpened(type, { parents, aliases } = NO_HIERARCHY) {
   const seen = new Set(queue);
   for (let at = 0; at < queue.length; at++) {
     const each = queue[at];
-    if (PROGRAM_TYPES.has(each) || /executable/.test(each)) return 'program';
+    if (PROGRAM_TYPES.has(each) || /executable/.test(each) || WINE_TYPE.test(each)) return 'program';
     if (SCRIPT_TYPES.has(each)) return 'script';
     if (DOCUMENT_TYPES.has(each)) continue;
     for (const next of [...(aliases.get(each) || []), ...(parents.get(each) || [])]) {
@@ -156,6 +158,63 @@ function neverOpened(type, { parents, aliases } = NO_HIERARCHY) {
     }
   }
   return null;
+}
+
+// Programs that run what they're given: Wine and Windows' script hosts, whatever the type says.
+const RUNNERS = /^(?:wine(?:64)?(?:-(?:stable|staging|development))?|wine(?:64)?-preloader|mshta(?:\.exe)?|wscript(?:\.exe)?|cscript(?:\.exe)?|proton)$/i;
+// Interpreters: they run the file as code when it's their first argument (`python3 %f`, `java -jar %f`).
+const INTERPRETERS = /^(?:sh|bash|dash|zsh|ksh|mksh|fish|csh|tcsh|python[0-9.]*|perl[0-9.]*|ruby[0-9.]*|node|nodejs|deno|bun|lua[0-9.]*|luajit|php[0-9.]*|tclsh[0-9.]*|wish[0-9.]*|pwsh|java)$/;
+const FIELD_FILE = /^%[fFuU]$/;
+
+/** An Exec value's arguments (already string-unescaped), quoted as the Desktop Entry spec quotes them. */
+function execArgs(exec) {
+  const args = [];
+  let current = null;
+  let quoted = false;
+  const text = String(exec || '');
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at];
+    if (quoted) {
+      if (char === '\\' && at + 1 < text.length) { current += text[++at]; continue; }
+      if (char === '"') { quoted = false; continue; }
+      current += char;
+      continue;
+    }
+    if (char === '"') { quoted = true; current ??= ''; continue; }
+    if (char === ' ' || char === '\t') { if (current !== null) { args.push(current); current = null; } continue; }
+    current = (current ?? '') + char;
+  }
+  if (current !== null) args.push(current);
+  return args;
+}
+
+/**
+ * Whether a desktop entry's Exec runs the file it's given: Wine or a Windows
+ * script host at all, or an interpreter with the file as its script (also
+ * inside `sh -c '…'`). `env` and its variables in front are looked past.
+ */
+function handlerRuns(exec, depth = 0) {
+  const args = execArgs(exec);
+  let at = 0;
+  if (args[at] && path.basename(args[at]) === 'env') {
+    at++;
+    while (at < args.length && (/^-/.test(args[at]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(args[at]))) {
+      if (args[at] === '-u' || args[at] === '--unset' || args[at] === '-C' || args[at] === '--chdir') at++;
+      at++;
+    }
+  }
+  while (at < args.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(args[at])) at++;
+  const program = args[at] ? path.basename(args[at]) : '';
+  if (!program) return false;
+  if (RUNNERS.test(program)) return true;
+  if (!INTERPRETERS.test(program)) return false;
+  for (let next = at + 1; next < args.length; next++) {
+    const arg = args[next];
+    if (arg === '-c') return depth < 2 && next + 1 < args.length && handlerRuns(args[next + 1], depth + 1);
+    if (/^-/.test(arg)) continue;
+    return FIELD_FILE.test(arg);
+  }
+  return false;
 }
 
 /**
@@ -174,9 +233,11 @@ function openable(type, stat, hierarchy = NO_HIERARCHY) {
 }
 
 /**
- * createOpener({ execFile, spawn, env, entryFor }): `execFile` and `spawn` as
- * child_process's; `env` the apps' environment; `entryFor(id)` a desktop
- * file's { id, name, file } or null (desktop-entries.cjs); `hierarchy()`
+ * createOpener({ execFile, spawn, env, entryFor, execFor }): `execFile` and
+ * `spawn` as child_process's; `env` the apps' environment; `entryFor(id)` a
+ * desktop file's { id, name, file } or null (desktop-entries.cjs);
+ * `execFor(id)` its Exec value or null (an app that runs what it's given,
+ * handlerRuns, never opens or lists anything); `hierarchy()`
  * shared-mime-info's (readMimeHierarchy, with `env`: gio's), read at the
  * first file asked about and kept.
  *   typeOf(real)          gio's content type of a real path (a byte string), or null
@@ -185,7 +246,7 @@ function openable(type, stat, hierarchy = NO_HIERARCHY) {
  *                         (none for what may never run)
  *   openWith(real, stat, id)  opens it with one of those: { ok, type, code? }
  */
-function createOpener({ execFile, spawn, env, entryFor = () => null, timeoutMs = 10000, hierarchy: readHierarchy = () => readMimeHierarchy(env || {}) }) {
+function createOpener({ execFile, spawn, env, entryFor = () => null, execFor = null, timeoutMs = 10000, hierarchy: readHierarchy = () => readMimeHierarchy(env || {}) }) {
   let hierarchy = null;
   const allowedFor = (type, stat) => openable(type, stat, hierarchy ??= readHierarchy());
   const typeOf = real => new Promise(resolve => {
@@ -194,10 +255,19 @@ function createOpener({ execFile, spawn, env, entryFor = () => null, timeoutMs =
     });
   });
 
+  // The app that would open it runs what it's given (Wine, an interpreter on the file): a program.
+  const runsIt = id => {
+    try { const exec = id && execFor ? execFor(id) : null; return typeof exec === 'string' && handlerRuns(exec); } catch { return false; }
+  };
+
   async function open(real, stat) {
     const type = await typeOf(real);
     const allowed = allowedFor(type, stat);
     if (!allowed.open) return { ok: false, type, why: allowed.why };
+    if (execFor) {
+      const found = await mimeApps(type);
+      if (runsIt(found.default ?? found.registered[0])) return { ok: false, type, why: 'program' };
+    }
     return new Promise(resolve => {
       let child;
       try {
@@ -226,7 +296,7 @@ function createOpener({ execFile, spawn, env, entryFor = () => null, timeoutMs =
     const apps = [];
     for (const id of found.registered.slice(0, 32)) {
       const entry = entryFor(id);
-      if (entry) apps.push({ id, name: entry.name, default: id === found.default });
+      if (entry && !runsIt(id)) apps.push({ id, name: entry.name, default: id === found.default });
     }
     return { type, apps };
   }
@@ -239,6 +309,7 @@ function createOpener({ execFile, spawn, env, entryFor = () => null, timeoutMs =
     const found = await mimeApps(type);
     const entry = typeof id === 'string' && found.registered.includes(id) ? entryFor(id) : null;
     if (!entry) return { ok: false, type, code: 'ENOAPP' };
+    if (runsIt(id)) return { ok: false, type, why: 'program' };
     return new Promise(resolve => {
       let child;
       try {
@@ -263,4 +334,4 @@ function appEnv(terminalEnv) {
   return env;
 }
 
-module.exports = { PROGRAM_TYPES, SCRIPT_TYPES, DOCUMENT_TYPES, VIEWER_EXTENSIONS, AUDIO_EXTENSIONS, route, parseGioMime, contentTypeOf, readMimeHierarchy, openable, createOpener, appEnv };
+module.exports = { VIEWER_EXTENSIONS, AUDIO_EXTENSIONS, route, parseGioMime, contentTypeOf, readMimeHierarchy, openable, execArgs, handlerRuns, createOpener, appEnv };

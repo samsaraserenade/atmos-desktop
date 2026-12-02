@@ -1,6 +1,6 @@
 /**
  * Windows of this page's own, in the Atmos session with the shell's windows:
- * the sidebar's, so it's on every workspace, and Settings'. Each is a child
+ * Settings', and the effects'. Each is a child
  * window this page opens (window.open, the same origin and renderer): this
  * page's code keeps running here, with its one copy of Atmos's state, and
  * draws into the child's document, where its elements are moved. So nothing
@@ -14,36 +14,22 @@
  */
 import { listenForShortcuts } from './shortcuts.js';
 import { closeOpenMenu, openMenuOwner } from './context-menu.js';
-import { setSidebarDocument, setSurfaceDocument } from './sidebar-document.js';
+import { setSurfaceDocument } from './surface-document.js';
 import { snapLayoutsOnHover } from './snap-layouts-hover.js';
 
 const SURFACE_CSS = {
-  // The sidebar at its own width, its window that size (main.js, shell-host.cjs), on its side.
-  sidebar: `
-    html.atmos-surface-sidebar #settings-drawer {
-      top:0 !important; bottom:0 !important; left:0 !important; right:auto !important;
-      transform:none !important; pointer-events:all !important;
-      backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
-      /* Its inner edge as the taskbar's top (css/shell.css): one device pixel of the glass itself, untinted,
-         then a faint line of the ink. None along the bottom: it stands on the taskbar, one glass with it. */
-      border-left-color:transparent !important; background-clip:padding-box !important;
-      box-shadow:inset 1px 0 0 rgba(var(--ink-rgb),.1) !important;
-    }
-    html.atmos-surface-sidebar[data-sidebar-position="left"] #settings-drawer {
-      border-right-color:transparent !important; box-shadow:inset -1px 0 0 rgba(var(--ink-rgb),.1) !important;
-    }`,
   // Settings as an app's window (7b): Core's title bar over it, the window the glass (a panel's window's, panel.css), Hyprland's blur behind.
   settings: `
     html.atmos-surface-settings body {
       /* Clear: its title bar and page list are the interface's glass, its pages the panels' (index.html .sm-sidebar, .sm-main). */
-      /* Its edge, as an app's window's (panel.css): the bare glass all round, then a faint line of the ink. */
-      background:transparent !important; border:1px solid transparent; position:relative;
+      /* Its edge, as an app's window's (panel.css): the bare glass all round, then a faint line of the ink, what's inside clipped to its curve. */
+      background:transparent !important; border:1px solid transparent; border-radius:var(--window-radius, 10px); position:relative;
       box-sizing:border-box; color:rgb(var(--ink-rgb)); font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif);
     }
-    html.atmos-surface-settings body::after { content:''; position:absolute; inset:0; z-index:40; border-radius:9px; box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.1); pointer-events:none; }
-    html.atmos-surface-settings.atmos-surface-square body::after { border-radius:0; }
+    html.atmos-surface-settings body::after { content:''; position:absolute; inset:0; z-index:40; border-radius:max(0px, calc(var(--window-radius, 10px) - 1px)); box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.1); pointer-events:none; }
+    html.atmos-surface-settings.atmos-surface-square body, html.atmos-surface-settings.atmos-surface-square body::after { border-radius:0; }
     /* Maximised: no edge, as an app's window (panel.css). */
-    html.atmos-surface-settings.atmos-surface-maximised body { border-width:0; }
+    html.atmos-surface-settings.atmos-surface-maximised body { border-width:0; border-radius:0; }
     html.atmos-surface-settings.atmos-surface-maximised body::after { display:none; }
     html.atmos-surface-settings[data-glass="off"] body { background:rgb(var(--surface-rgb)) !important; }
     html.atmos-surface-settings[data-app-theme="amoled"] body { background:#000 !important; }
@@ -70,6 +56,31 @@ const SURFACE_CSS = {
     .atmos-surface-titlebar-buttons button:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
     .atmos-surface-titlebar-buttons button[data-action="close"]:hover { background:#c42b1c; color:#fff; }
     .atmos-surface-titlebar-buttons svg { width:10px; height:10px; }`,
+  // The look's inspector (look-inspector.js): a menu's glass (css/shell.css's popups), the window its size (shell-host.cjs) and as round.
+  inspector: `
+    html.atmos-surface-inspector body { color:rgb(var(--ink-rgb)); font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); }
+    .look-inspector { position:absolute; top:0; left:0; width:320px; box-sizing:border-box; padding:10px 10px 12px; display:flex; flex-direction:column; gap:10px;
+      border-radius:var(--window-radius, 10px); background:rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.1); }
+    html[data-glass="off"] .look-inspector { background:rgb(var(--surface-rgb)); }
+    html[data-app-theme="amoled"] .look-inspector { background:#000; }
+    .li-head, .li-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 2px 0 6px; }
+    .li-title { font-size:.8rem; font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    .li-close { width:26px; height:26px; border:0; border-radius:6px; background:transparent; color:rgba(var(--ink-rgb),.6); font-size:1rem; line-height:1; cursor:pointer; }
+    .li-close:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
+    .look-inspector .sa-row { min-height:44px; padding:8px 12px; }
+    .look-inspector .sa-slider { width:150px; }
+    .li-part { padding:2px 6px 0; font-size:.66rem; color:rgba(var(--ink-rgb),.55); }
+    .li-reset { align-self:flex-start; display:inline-flex; align-items:center; gap:6px; margin-top:-4px; padding:2px 6px; border:0; background:none; color:rgba(var(--ink-rgb),.55); font:inherit; font-size:.66rem; cursor:pointer; }
+    .li-reset svg { width:12px; height:12px; flex:0 0 auto; }
+    .li-reset:hover { color:rgb(var(--ink-rgb)); }
+    .li-actions { display:flex; gap:6px; padding:0 2px; }
+    .li-look { font-size:.64rem; color:rgba(var(--ink-rgb),.5); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    .li-none { margin:0; padding:0 6px; font-size:.7rem; color:rgba(var(--ink-rgb),.6); }`,
+  // Extensions' effects (SDK 1.12; effects-layer.js): each a frame over the whole window, one over the other, taking nothing.
+  effects: `
+    html.atmos-surface-effects, html.atmos-surface-effects body { pointer-events:none !important; user-select:none !important; }
+    html.atmos-surface-effects .atmos-effect { position:absolute; inset:0; pointer-events:none; }
+    html.atmos-surface-effects .atmos-effect > .atmos-extension-frame { position:absolute; inset:0; pointer-events:none; }`,
 };
 
 // The child windows maximised or snapped now (main.js _tellSquare), by kind, and how to draw each again.
@@ -112,7 +123,7 @@ export function drawTitleBar(doc, kind, { label, iconSvg = '' }) {
 export const surfaceWindowsHere = () => document.documentElement.dataset.shell !== undefined && !!window.atmosCore?.surfaceWindow;
 
 /**
- * Open the child window for `kind` ('sidebar' | 'settings'), its look this
+ * Open the child window for `kind` ('settings' | 'effects'), its look this
  * page's. Resolves { win, doc, onGone(fn) } once it's ready (its one script
  * of its own loaded: js/surface-relay.js), or null where there's none.
  */
@@ -189,22 +200,3 @@ export async function openSurfaceWindow(kind) {
   return { win, doc, onGone: fn => gone.add(fn) };
 }
 
-/**
- * The sidebar in a window of its own (on every workspace, beside the
- * taskbar): its element moved there before any widget is made, and moved
- * again into a new one if that window ever goes (closed by a key, say).
- * Returns whether it moved.
- */
-export async function openSidebarWindow() {
-  const drawer = document.getElementById('settings-drawer');
-  if (!drawer) return false;
-  const open = async () => {
-    const surface = await openSurfaceWindow('sidebar');
-    if (!surface) return false;
-    surface.doc.body.append(surface.doc.adoptNode(drawer));
-    setSidebarDocument(surface.doc);
-    surface.onGone(() => setTimeout(() => { void open(); }, 500));
-    return true;
-  };
-  return open();
-}

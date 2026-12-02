@@ -5,7 +5,7 @@
  * bar and the switcher; the most recent other one shows if it was
  * showing). The last one open can't be closed.
  *
- * Entries are { kind, id, label, icon, active, community }: 'panel' now; native windows
+ * Entries are { kind, id, label, icon, active }: 'panel' now; native windows
  * join as 'window' entries later (phase 3), drawn the same way. A community
  * extension's panel (`community`, the panel registry's record from its tier)
  * says so in its tooltip and has Core's ring on its icon (Q22).
@@ -15,7 +15,6 @@ import { createOpenPanels } from './open-panels.js';
 import { escapeHtml } from './escape-html.js';
 import { inSession, inShell } from './taskbar.js';
 import { taskbarIcon } from './taskbar-icons.js';
-import { markedName, markedTitle } from './community-mark.js';
 
 const open = createOpenPanels();
 let recent = []; // most recent first, to know which shows after a close
@@ -26,11 +25,11 @@ export function isPanelOpen(id) {
 }
 
 /** The bar's entries, in its order. */
-export function taskbarEntries() {
+function taskbarEntries() {
   const plugins = new Map(listPanelPlugins().map(plugin => [plugin.id, plugin]));
   const active = getActivePanelPluginId();
   return open.list().filter(id => plugins.has(id)).map(id => ({
-    kind: 'panel', id, label: plugins.get(id).label || id, icon: plugins.get(id).icon || '', active: id === active, community: plugins.get(id).community === true,
+    kind: 'panel', id, label: plugins.get(id).label || id, icon: plugins.get(id).icon || '', active: id === active,
   }));
 }
 
@@ -41,7 +40,6 @@ export function closePanel(id) {
   recent = recent.filter(other => other !== id);
   if (next) activatePanelPlugin(next);
   render();
-  window.dispatchEvent(new CustomEvent('atmos:open-panels-changed'));
   return true;
 }
 
@@ -58,10 +56,10 @@ function render() {
   const host = document.querySelector('#sidebar-footer .taskbar-panels');
   if (!host) return;
   host.innerHTML = taskbarEntries().map(entry => `
-    <button type="button" class="taskbar-entry${entry.active ? ' active' : ''}${entry.community ? ' is-community' : ''}" role="tab" aria-selected="${entry.active}"
-      data-kind="${entry.kind}" data-id="${escapeHtml(entry.id)}" title="${escapeHtml(markedTitle(entry.label, entry.community))}"
-      aria-label="${escapeHtml(markedName(entry.label, entry.community))}" aria-description="Middle-click or right-click to close">
-      <span class="taskbar-entry-icon" aria-hidden="true">${entry.icon || taskbarIcon('panel')}</span>${entry.community ? '<span class="taskbar-entry-mark" aria-hidden="true"></span>' : ''}
+    <button type="button" class="taskbar-entry${entry.active ? ' active' : ''}" role="tab" aria-selected="${entry.active}"
+      data-kind="${entry.kind}" data-id="${escapeHtml(entry.id)}" title="${escapeHtml(entry.label)}"
+      aria-label="${escapeHtml(entry.label)}" aria-description="Middle-click or right-click to close">
+      <span class="taskbar-entry-icon" aria-hidden="true">${entry.icon || taskbarIcon('panel')}</span>
     </button>`).join('');
 }
 

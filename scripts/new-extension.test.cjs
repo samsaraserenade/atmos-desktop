@@ -26,7 +26,7 @@ function scaffold(t, name = 'hello-there', options = {}) {
 test('a new extension is one this Atmos loads, declaring exactly what it uses', t => {
   const { id, folder, files } = scaffold(t, 'hello-there', { name: 'Hello "There"', publisher: 'someone' });
   assert.equal(id, 'hello-there');
-  assert.ok(files.includes('extension.json') && files.includes('panel.js') && files.includes('sidebar.js'));
+  assert.ok(files.includes('extension.json') && files.includes('panel.js') && !files.includes('sidebar.js'));
   for (const file of SDK_FILES) assert.ok(fs.existsSync(path.join(folder, '.atmos-sdk', file)), file);
   const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'extension.json'), 'utf8'));
   assert.equal(manifest.displayName, 'Hello "There"');
@@ -37,8 +37,8 @@ test('a new extension is one this Atmos loads, declaring exactly what it uses', 
   assert.equal(checkCompatibility(manifest, { appVersion: '0.14.1' }).compatible, false);
   normalizePermissions(manifest.permissions);
   assert.deepEqual(auditExtension(folder), []);
-  const surfaces = describeContributions({ id, kind: 'plugin', tier: 'third-party', manifest }, files);
-  assert.deepEqual(surfaces.map(surface => [surface.surface, surface.entry, surface.glass]), [['panel', 'panel.js', true], ['sidebar', 'sidebar.js', false]]);
+  const surfaces = describeContributions({ id, kind: 'plugin', access: 'sandboxed', manifest }, files);
+  assert.deepEqual(surfaces.map(surface => [surface.surface, surface.entry, surface.glass]), [['panel', 'panel.js', true]]);
   assert.match(fs.readFileSync(path.join(folder, 'panel.js'), 'utf8'), /'Hello from Hello "There"'/);
   assert.match(fs.readFileSync(path.join(folder, 'README.md'), 'utf8'), new RegExp(`--dev-extension="${folder.replace(/\\/g, '\\\\')}"`));
   assert.throws(() => createExtension(folder), /isn't empty/);
@@ -52,7 +52,7 @@ test('a new extension\'s own tests pass, with the fake Atmos standing in', t => 
   delete env.NODE_TEST_CONTEXT;
   const run = spawnSync(process.execPath, ['--import', './.atmos-sdk/testing/register.mjs', '--test', '--test-reporter=tap'], { cwd: folder, encoding: 'utf8', env });
   assert.equal(run.status, 0, run.stdout + run.stderr);
-  assert.match(run.stdout, /# pass 5/);
+  assert.match(run.stdout, /# pass 2/);
 });
 
 test('the typings name exactly what the SDK exports', () => {

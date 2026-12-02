@@ -6,8 +6,13 @@ const os = require('os');
 const path = require('path');
 const { cursorThemeDirs, listCursorThemes, createCursorTheme } = require('./cursor-theme.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 function themes() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-cursors-'));
+  const root = tempDir(path.join(os.tmpdir(), 'atmos-cursors-'));
   const mine = path.join(root, 'local'), system = path.join(root, 'usr');
   for (const [dir, name] of [[mine, 'BreezeX-Dark'], [system, 'Adwaita'], [system, 'BreezeX-Dark']]) fs.mkdirSync(path.join(dir, name, 'cursors'), { recursive: true });
   fs.mkdirSync(path.join(system, 'hicolor', 'scalable'), { recursive: true }); // icons, not cursors
@@ -27,7 +32,7 @@ test('chosen: Hyprland told (its own arguments, no Lua), GTK told, the apps Atmo
   const ran = [];
   const env = { XCURSOR_THEME: 'Adwaita', XCURSOR_SIZE: '24' };
   const cursor = createCursorTheme({ dirs, file, env, run: async (program, args) => { ran.push([path.basename(program), ...args]); return { code: 0, stdout: 'ok', stderr: '' }; } });
-  assert.deepEqual(cursor.get(), { themes: ['Adwaita', 'BreezeX-Dark', 'default'], theme: 'Adwaita', size: 24, sizes: [24, 32, 40, 48] }, 'as the session started');
+  assert.deepEqual(cursor.get(), { themes: ['Adwaita', 'BreezeX-Dark', 'default'], theme: 'Adwaita', size: 24, sizes: [24, 32, 40, 48], range: { min: 16, max: 128 } }, 'as the session started');
   const done = await cursor.set({ theme: 'BreezeX-Dark', size: 32 });
   assert.deepEqual(done, { theme: 'BreezeX-Dark', size: 32, applied: { hyprland: true, gtk: true } });
   assert.deepEqual(ran, [
@@ -51,12 +56,12 @@ test('nothing chosen yet (XCursor\'s default in use): the size alone can still b
   assert.deepEqual(ran[0], ['hyprctl', 'setcursor', 'default', '32']);
 });
 
-test('a theme that isn\'t there, a name with a path, or a size not offered: refused, nothing run', async () => {
+test('a theme that isn\'t there, a name with a path, or a size out of range: refused, nothing run', async () => {
   const { dirs, file } = themes();
   const ran = [];
   const cursor = createCursorTheme({ dirs, file, env: {}, run: async (...args) => { ran.push(args); return { code: 0, stdout: 'ok' }; } });
   for (const theme of ['Nope', '../usr/Adwaita', 'hicolor', '.hidden', 'x\'; rm -rf']) await assert.rejects(cursor.set({ theme, size: 24 }), /No such cursor theme/, theme);
-  await assert.rejects(cursor.set({ theme: 'Adwaita', size: 23 }), /No such cursor size/);
+  for (const size of [15, 129, 24.5, NaN]) await assert.rejects(cursor.set({ theme: 'Adwaita', size }), /A cursor size is 16 to 128/, String(size));
   assert.deepEqual(ran, []);
   assert.equal(fs.existsSync(file), false);
 });

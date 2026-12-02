@@ -61,7 +61,7 @@ test('ranking: the whole name, its start, word starts, a part; then the shorter 
   assert.equal(port[0], 'report', 'all a part of the name: the shortest path first');
   assert.ok(port.includes('Documents/support.doc') && port.length === 7);
   const apart = find('report', { includeRepos: false });
-  assert.ok(apart.indexOf('code/app/report.js') > apart.indexOf('Documents/Deep/Deeper/report.txt'), 'a code project\'s files after the rest of their tier, when they don\'t count');
+  assert.ok(apart.indexOf('code/app/report.js') > apart.indexOf('Documents/Deep/Deeper/report.txt'), 'a code project\'s files after the rest of their access, when they don\'t count');
 });
 
 test('words in any order, phrases, excludes, globs; folders found too', t => {
@@ -242,6 +242,24 @@ test('a result\'s path from memory is the store\'s, byte for byte; a name that i
   assert.equal(fromMemory, slots.length - 1);
 });
 
+test('ranking: what\'s hidden, or in a hidden folder, after what isn\'t, in the same access (a better access still first)', t => {
+  const dir = tree(t, { '.local/share/Terraria/terraria.cfg': {}, 'Games/terraria notes.txt': {}, 'Games/Terraria/': {}, '.terraria': {} });
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  const pass = createPass({ fs, store, root: latin1(dir), rootDev: fs.lstatSync(dir).dev, hidden: true });
+  store.begin(); while (!pass.step(1000)) { /* on */ } store.commit();
+  const names = createNames(store);
+  names.rebuild();
+  const find = query => names.search(Q.parseQuery(query)).slots.map(slot => names.relOf(slot));
+  assert.deepEqual(find('terraria'), [
+    'Games/Terraria',                   // the whole name
+    '.local/share/Terraria',            // the whole name, in a hidden folder
+    'Games/terraria notes.txt',         // its start
+    '.local/share/Terraria/terraria.cfg', // its start, in a hidden folder
+    '.terraria',                        // a word start (after the dot), hidden itself
+  ]);
+});
+
 test('the index\'s process answers searches, and the names list follows the disk (added, renamed, a folder moved and one deleted)', async t => {
   const dir = tree(t, { 'Documents/plan.txt': {}, 'Projects/Old/notes.md': {}, 'Projects/Old/sub/deep.md': {} });
   const data = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-names-data-')));
@@ -307,4 +325,76 @@ test('the list failing to be made again is said in the status, the index\'s proc
   index.message({ type: 'rescan' });
   assert.ok(await until(() => index.status.state === 'ready'));
   assert.equal(ask('plan'), 2, 'made again, with what the failed pass found');
+});
+
+test('sorted by size: the biggest of every match (not the first page re-sorted), folders by everything under them', t => {
+  const files = {};
+  for (let i = 0; i < 300; i++) files[`many/file-${String(i).padStart(3, '0')}.txt`] = { size: 10 };
+  files['many/zz-file-huge.bin'] = { size: 50000 };           // not "starting with" the word: past the first pass's cap
+  files['Videos/Trip/a.mp4'] = { size: 30000 };
+  files['Videos/Trip/b.mp4'] = { size: 25000 };
+  files['Videos/Other/c.mp4'] = { size: 1000 };
+  const { names, find } = indexed(t, files);
+  // Relevance: the first 200 names starting with "fil"; the huge one isn't among them.
+  assert.ok(!find('fil', { limit: 200 }).includes('many/zz-file-huge.bin'));
+  // By size: it's first, whatever the word's pass would have kept.
+  const bySize = names.search(Q.parseQuery('fil'), { limit: 200, order: { key: 'size', descending: true } });
+  assert.equal(names.relOf(bySize.slots[0]), 'many/zz-file-huge.bin');
+  assert.equal(bySize.capped, false);
+  assert.equal(bySize.matched, 301, 'every match counted');
+  // Everything, by size (nothing typed but the sort): folders by their totals among the files.
+  const all = names.search(Q.parseQuery(''), { limit: 5, order: { key: 'size', descending: true } }).slots.map(slot => [names.relOf(slot), names.sizeOf(slot)]);
+  assert.deepEqual(all.slice(0, 4), [['Videos', 56000], ['Videos/Trip', 55000], ['many', 53000], ['many/zz-file-huge.bin', 50000]]);
+  // Ascending, by name, by modified: in order too.
+  const smallest = names.search(Q.parseQuery('mp4'), { limit: 3, order: { key: 'size', descending: false } }).slots.map(slot => names.relOf(slot));
+  assert.deepEqual(smallest, ['Videos/Other/c.mp4', 'Videos/Trip/b.mp4', 'Videos/Trip/a.mp4']);
+});
+
+test('folder totals follow the disk: a file added, a folder removed', async t => {
+  const dir = tree(t, { 'Music/a.flac': { size: 4000 }, 'Music/Live/b.flac': { size: 6000 }, 'Docs/x.txt': { size: 10 } });
+  const data = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-names-data-')));
+  t.after(() => fs.rmSync(data, { recursive: true, force: true }));
+  const replies = new Map();
+  const index = run({ root: latin1(dir), file: path.join(data, 'index.sqlite') }, message => { if (message.type === 'reply') replies.set(message.id, message); });
+  t.after(() => index.stop());
+  let asked = 0;
+  const request = async (op, args) => {
+    const id = ++asked;
+    index.message({ type: 'request', id, op, args });
+    for (let i = 0; i < 200 && !replies.has(id); i++) await new Promise(resolve => setTimeout(resolve, 10));
+    return replies.get(id);
+  };
+  const totals = async where => Object.fromEntries(((await request('folder-totals', { path: latin1(where) })).value || []).map(item => [item.name, item.total]));
+  const until = async (check, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await check()) return true; await new Promise(resolve => setTimeout(resolve, 30)); } return false; };
+  assert.ok(await until(() => index.status.state === 'ready' && index.status.watch.mode === 'live'));
+  assert.deepEqual(await totals(dir), { Music: 10000, Docs: 10 });
+  assert.deepEqual(await totals(path.join(dir, 'Music')), { Live: 6000 });
+  assert.equal((await request('folder-totals', { path: '/etc' })).value, null, 'outside the index: nothing');
+  assert.equal((await request('folder-totals', { path: latin1(path.join(dir, 'Nope')) })).value, null);
+  fs.writeFileSync(path.join(dir, 'Music', 'Live', 'c.flac'), 'x'.repeat(2000));
+  assert.ok(await until(async () => (await totals(dir)).Music === 12000), JSON.stringify(await totals(dir)));
+  fs.rmSync(path.join(dir, 'Music', 'Live'), { recursive: true });
+  assert.ok(await until(async () => (await totals(dir)).Music === 4000), JSON.stringify(await totals(dir)));
+  // A search's folders carry their totals; sorted by size with nothing typed: everything.
+  const found = (await request('search', { query: '', order: { key: 'size', descending: true } })).value.items;
+  const music = found.find(item => Buffer.from(item.path, 'latin1').toString('utf8') === path.join(dir, 'Music'));
+  assert.equal(music?.total, 4000);
+  assert.ok(found.slice(0, 2).includes(music), 'with its file, the biggest');
+  assert.equal(found.find(item => item.kind === 0)?.total, null, 'a file has no total');
+});
+
+test('albums: every folder of songs under a place (itself too), its first song and a cover picture beside them', t => {
+  const { names, store } = indexed(t, {
+    'Music/Radiohead/OK Computer/01 Airbag.mp3': {}, 'Music/Radiohead/OK Computer/02 Paranoid.flac': {}, 'Music/Radiohead/OK Computer/cover.jpg': {}, 'Music/Radiohead/OK Computer/scan.png': {},
+    'Music/Radiohead/Kid A/02 Kid A.mp3': {}, 'Music/Radiohead/Kid A/01 Everything.mp3': {}, 'Music/Radiohead/Kid A/back.jpg': {},
+    'Music/loose.ogg': {}, 'Music/notes.txt': {}, 'Music/.hidden/x.mp3': {}, 'Documents/song.mp3': {},
+  });
+  const music = store.db.prepare("SELECT id FROM entries WHERE name = CAST('Music' AS BLOB)").get()?.id ?? [...Array(200).keys()].map(id => store.get(id)).find(row => row && Buffer.from(row.name).toString() === 'Music').id;
+  const pathOf = id => { const slot = names.slotOf(id); return slot < 0 ? null : names.relOf(slot); };
+  const found = names.albumsUnder(music).map(album => [pathOf(album.folder), pathOf(album.first), album.cover === null ? null : pathOf(album.cover), album.tracks]);
+  assert.deepEqual(found, [
+    ['Music', 'Music/loose.ogg', null, 1],
+    ['Music/Radiohead/Kid A', 'Music/Radiohead/Kid A/01 Everything.mp3', 'Music/Radiohead/Kid A/back.jpg', 2],
+    ['Music/Radiohead/OK Computer', 'Music/Radiohead/OK Computer/01 Airbag.mp3', 'Music/Radiohead/OK Computer/cover.jpg', 2],
+  ]);
 });

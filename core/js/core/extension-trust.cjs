@@ -1,44 +1,50 @@
 'use strict';
 /**
- * Whether each extension may load, by tier (extension-catalog.cjs decides
- * the tier: bundled, signed by an official key, or neither):
+ * Whether each extension may load (2 November 2026: one rule, whoever made it;
+ * what it may do once it does is its access, sdk/extension-access.mjs):
  *
- *   system, first-party bundled with Atmos
+ *   core/system: part of Atmos
+ *     verified    always
+ *
+ *   bundled: in Atmos's own files
  *     verified    files match the build's integrity.json, or the
  *                 extension's own signature when there is no integrity.json
  *     unverified  neither (running from source, or an unpacked dev build)
  *     tampered    files differ from integrity.json or the signature — not loaded
  *
- *   first-party installed (an official signed package)
- *     verified    every file matches its signature
- *     tampered    the signature is broken or a file differs — not loaded
+ *   installed: yours to approve
+ *     approved    you approved exactly these files and permissions; or an
+ *                 update of them signed with the key you approved, asking for
+ *                 nothing more (approvalOf)
+ *     pending     never approved — not loaded
+ *     changed     files or permissions changed since approval, and it isn't
+ *                 that kind of update — not loaded
+ *     blocked     cannot be approved: a missing or invalid extension.json or
+ *                 permissions, or a broken signature — not loaded
  *
- *   any tier except system
+ *   a stand-in (a developer folder you let stand in for a plugin; extension-catalog.cjs)
+ *     stand-in    loads unchecked: your approval in Settings is the consent, and
+ *                 its files change all the time; the catalog has checked its
+ *                 permissions and access are within its own copy's
+ *     pending     its own copy is installed and isn't approved (never, or it
+ *                 changed since): not loaded, approve that first
+ *
+ *   a developer folder (--dev-extension)
+ *     developer   loads without approval: whoever started Atmos chose it
+ *
+ *   any but core/system
  *     incompatible  made for another Atmos: "engines.atmos" doesn't include
  *                 this version, or it needs a newer extension API or a
  *                 capability this Atmos lacks — not loaded
  *
- *   third-party (installed, not officially signed)
- *     developer   a folder Atmos was started with to develop it
- *                 (--dev-extension): loads without approval, with the
- *                 same limits as any community extension
- *     approved    the user approved exactly these files and permissions
- *     pending     never approved — not loaded
- *     changed     files or permissions changed since approval — not loaded
- *     blocked     cannot be approved: it has main-process code (main.cjs),
- *                 asks for main-process permissions or "web", has a
- *                 missing or invalid extension.json, or its author's
- *                 signature is broken — not loaded
- *
- *   Each third-party result (but a developer folder's) also says whether
- *   its author signed it (`authorSignature`: signed, with the key's id, or
- *   unsigned), for the indicator in Settings. Signed or not, it is approved
- *   and sandboxed the same way.
+ *   Each installed one also says whether its author signed it (`authorSignature`:
+ *   signed, with the key's id, or unsigned), for Settings. That's who made it,
+ *   as far as the key goes; it's never a reason to trust it with more.
  *
  * Approval is consent plus tamper detection. Containment comes from the
- * runtime: approved third-party extensions run only in sandboxed frames
- * (extension-frames.cjs, extension-frame-host.js), where their declared
- * permissions are enforced.
+ * runtime: a sandboxed extension runs only in sandboxed frames
+ * (extension-frames.cjs, extension-frame-host.js), where its declared
+ * permissions are enforced. One with full access has none: its approval says so.
  */
 
 const fs = require('fs');
@@ -49,43 +55,34 @@ const { verifyExtension, verifyAuthorSignature, SIGNATURE_FILE } = require('./ex
 const { readJson, writeJson } = require('./json-files.cjs');
 const { describeCommands } = require('./extension-frames.cjs');
 
-const LOADABLE = new Set(['verified', 'unverified', 'approved', 'developer']);
-// Permissions only a main.cjs can use; third-party extensions cannot have one.
-const MAIN_PROCESS_KEYS = ['node', 'electron', 'ipc', 'provides', 'resources'];
-// Permissions only official extensions can have, though their frames use them:
-// web pages (atmos.web) cross a trust boundary Core keeps for Atmos Browser.
-// Files handed over from Atmos Files ("opens") go to an official extension only, as web pages do.
-// Which tiers are official, and these keys: sdk/extension-tiers.mjs, the one rule every gate uses.
-const { OFFICIAL_ONLY_KEYS, isOfficial } = require('../sdk/extension-tiers.mjs');
+const LOADABLE = new Set(['verified', 'unverified', 'approved', 'developer', 'stand-in']);
+// Waiting for you: nothing about it is wrong.
+const AWAITING = new Set(['pending', 'changed']);
+
+/** What full access is, on its approval, where no main.cjs says it already. */
+function _accessLine(entry, hasMain) {
+  if (hasMain) return 'Runs code in Atmos’s main process, with full access to your computer';
+  return entry.manifest?.library === true
+    ? 'Full access to your computer: its code runs inside the extensions that use it, with what they can do'
+    : 'Full access to your computer: it runs outside the sandbox';
+}
 
 function isLoadable(status) {
   return LOADABLE.has(status);
 }
 
-/** Of `permissions` (normalized), those an extension of `tier` may not have (official only): [key]. */
-function officialOnlyAsked(permissions, tier) {
-  if (isOfficial(tier)) return [];
-  return OFFICIAL_ONLY_KEYS.filter(key => (Array.isArray(permissions[key]) ? permissions[key].length > 0 : permissions[key] === true));
-}
-
 /**
- * Why a community extension can never be approved, or null: no
- * extension.json, invalid permissions, main-process code or permissions,
- * or permissions only official extensions have. The extension manager
- * checks a downloaded package with this before it is staged, so nothing
- * that would be blocked is ever offered for approval.
+ * Why an extension can never be approved, or null: no extension.json, or
+ * invalid permissions. The extension manager checks a downloaded package with
+ * this before it is staged, so nothing that would be blocked is ever offered
+ * for approval.
  */
-function communityProblem({ manifest, dir, permissionError = null }) {
+function installProblem({ manifest, permissionError = null }) {
   if (!manifest) return 'It has no extension.json, so its permissions are unknown';
   if (manifest.invalid) return `Its extension.json is invalid: ${manifest.error}`;
   let permissions = null;
   try { permissions = normalizePermissions(manifest.permissions); } catch (error) { permissionError ||= error.message; }
   if (!permissions || permissionError) return `Its permissions are invalid: ${permissionError}`;
-  if (fs.existsSync(path.join(dir, 'main.cjs'))) return 'Only official, signed extensions can run main-process code (main.cjs)';
-  const mainOnly = MAIN_PROCESS_KEYS.filter(key => (key === 'ipc' ? permissions.ipc : permissions[key].length));
-  if (mainOnly.length) return `It asks for main-process permissions (${mainOnly.join(', ')}), which only official, signed extensions can have`;
-  const officialOnly = officialOnlyAsked(permissions, 'third-party');
-  if (officialOnly.length) return `It asks for permissions (${officialOnly.join(', ')}) only official, signed extensions can have`;
   return null;
 }
 
@@ -103,17 +100,18 @@ function newlyRequested(current, approved) {
 /**
  * @param {object} options
  * @param {string} options.approvalsFile   userData/extension-approvals.json
+ * @param {string} [options.adoptedFile]   userData/extension-adopted.json (adoptOnce)
  * @param {string} [options.hashCacheFile] userData/extension-hash-cache.json
  * @param {(kind: 'plugins'|'services') => string|null} options.bundledRoot
  * @param {Map} [options.trustedKeys]      from loadTrustedKeys()
  */
 function createExtensionTrust({
-  approvalsFile, hashCacheFile = null, bundledRoot, trustedKeys = new Map(), warn = message => console.warn(message),
+  approvalsFile, adoptedFile = null, hashCacheFile = null, bundledRoot, trustedKeys = new Map(), warn = message => console.warn(message),
   compatibility = () => ({ compatible: true, reason: null }),
 }) {
   const fileHasher = createHasher(hashCacheFile);
   // While assessAll runs, each folder's hashes are worked out once: a
-  // community extension's author signature and its approval fingerprint
+  // sandboxed extension's author signature and its approval fingerprint
   // hash the same files. Each caller gets its own copy of the list (one
   // takes signature.json out of it). Nothing is remembered past the call.
   let trees = null;
@@ -124,7 +122,7 @@ function createExtensionTrust({
       const tree = trees.get(root);
       return { files: { ...tree.files }, digest: tree.digest };
     },
-    save: () => fileHasher.save(),
+    save: options => fileHasher.save(options),
   };
   const integrityLists = new Map();
   const results = new Map();
@@ -174,43 +172,63 @@ function createExtensionTrust({
       : { status: 'verified', reason: null };
   }
 
-  /** An installed extension the catalog found an official signature on. */
-  function assessSigned(entry) {
-    const signature = signatureOf(entry);
-    if (signature.status === 'verified') return { status: 'verified', reason: null, signature };
-    return { status: 'tampered', reason: signature.reason || 'Its signature could not be checked', signature };
+  /** Its author's signature as Settings shows it, or { invalid } when it doesn't match its files. */
+  function authorOf(entry) {
+    const author = verifyAuthorSignature(entry.path, { kind: entry.kind, id: entry.id, manifest: entry.manifest, hasher, trustedKeys });
+    if (author.status === 'invalid') return { invalid: author.reason, keyId: author.keyId };
+    return author.status === 'signed'
+      ? { status: 'signed', keyId: author.keyId, keyFingerprint: author.keyFingerprint, publisher: author.publisher || null, known: author.known === true }
+      : { status: 'unsigned', keyId: author.keyId || null, reason: author.reason || null };
   }
 
   function assessInstalled(entry, permissions, { developer = false } = {}) {
-    const problem = communityProblem({ manifest: entry.manifest, dir: entry.path, permissionError: permissions ? null : entry.permissionError });
+    const problem = installProblem({ manifest: entry.manifest, permissionError: permissions ? null : entry.permissionError });
     if (problem) return { status: 'blocked', reason: problem };
     // Chosen by whoever started Atmos with --dev-extension: that is the
     // consent, and its files change all the time.
     if (developer) return { status: 'developer', reason: null };
     // Signed by its author, or not: shown, never a reason to trust it more.
     // A signature that doesn't match its files means they were changed.
-    const author = verifyAuthorSignature(entry.path, { kind: entry.kind, id: entry.id, manifest: entry.manifest, hasher, trustedKeys });
-    if (author.status === 'invalid') return { status: 'blocked', reason: `Its author's signature doesn't match its files: ${author.reason}`, authorSignature: { status: 'invalid', keyId: author.keyId } };
-    const authorSignature = author.status === 'signed'
-      ? { status: 'signed', keyId: author.keyId, publisher: author.publisher || null }
-      : { status: 'unsigned', keyId: author.keyId || null, reason: author.reason || null };
-    return { ...approvalOf(entry, permissions), authorSignature };
+    const authorSignature = authorOf(entry);
+    if (authorSignature.invalid) return { status: 'blocked', reason: `Its author's signature doesn't match its files: ${authorSignature.invalid}`, authorSignature: { status: 'invalid', keyId: authorSignature.keyId } };
+    return { ...approvalOf(entry, permissions, authorSignature), authorSignature };
   }
 
-  function approvalOf(entry, permissions) {
+  /** A folder standing in for a plugin: on the approval of the copy it replaces (one in Atmos's own files needs none). */
+  function assessStandIn(entry, permissions) {
+    const problem = installProblem({ manifest: entry.manifest, permissionError: permissions ? null : entry.permissionError });
+    if (problem) return { status: 'blocked', reason: problem };
+    const base = entry.standIn.base;
+    if (base.source === 'bundled') return { status: 'stand-in', reason: null };
+    let basePermissions = null;
+    try { basePermissions = normalizePermissions(base.manifest && !base.manifest.invalid ? base.manifest.permissions : undefined); } catch { /* none */ }
+    const author = authorOf(base);
+    const approval = basePermissions && !author.invalid ? approvalOf(base, basePermissions, author) : { status: 'blocked' };
+    if (approval.status !== 'approved') return { status: 'pending', reason: 'Approve its installed copy first (Settings → Extensions): the developer folder runs on that approval' };
+    return { status: 'stand-in', reason: null };
+  }
+
+  /**
+   * Whether you've approved this copy. The files you approved, or an update of
+   * them: signed with the key you approved, asking for no permission you
+   * didn't, and no more access. Anything else asks again.
+   */
+  function approvalOf(entry, permissions, author = null) {
     const { digest } = hasher.hashTree(entry.path);
     const approval = approvals()[`${entry.kind}:${entry.id}`];
     if (!approval) return { status: 'pending', reason: 'Needs your approval before it can load', fingerprint: digest, newPermissions: newlyRequested(permissions, null) };
-    if (approval.fingerprint !== digest) {
-      const added = newlyRequested(permissions, approval.permissions);
-      return {
-        status: 'changed',
-        reason: added.length ? 'Its files changed since you approved it, and it now asks for more' : 'Its files changed since you approved it',
-        fingerprint: digest,
-        newPermissions: added,
-      };
-    }
-    return { status: 'approved', reason: null, fingerprint: digest, approvedAt: approval.approvedAt };
+    if (approval.fingerprint === digest) return { status: 'approved', reason: null, fingerprint: digest, approvedAt: approval.approvedAt };
+    const added = newlyRequested(permissions, approval.permissions);
+    const moreAccess = entry.access === 'full' && approval.access !== 'full';
+    const sameKey = author?.status === 'signed' && !!approval.keyFingerprint && author.keyFingerprint === approval.keyFingerprint;
+    if (sameKey && !added.length && !moreAccess) return { status: 'approved', reason: null, fingerprint: digest, approvedAt: approval.approvedAt, sameKey: true };
+    return {
+      status: 'changed',
+      reason: moreAccess ? 'It changed since you approved it, and it now asks for full access'
+        : added.length ? 'Its files changed since you approved it, and it now asks for more' : 'Its files changed since you approved it',
+      fingerprint: digest,
+      newPermissions: moreAccess ? [_accessLine(entry, fs.existsSync(path.join(entry.path, 'main.cjs'))), ...added] : added,
+    };
   }
 
   /** Assess one catalog entry. kind is 'plugins' or 'services'. */
@@ -228,11 +246,12 @@ function createExtensionTrust({
       // The system services are part of Atmos's own files, like the rest of Core.
       result = !fits.compatible ? { status: 'incompatible', reason: fits.reason }
         : entry.source === 'core' ? { status: 'verified', reason: null }
+        // Approved by you in Settings to run unsigned (21 October 2026).
+        : entry.standIn && entry.kind === 'plugin' ? assessStandIn(entry, permissions)
         : entry.source === 'bundled' ? assessBundled(entry, kind)
-        : entry.tier === 'first-party' ? assessSigned(entry)
           : assessInstalled(entry, permissions, { developer: entry.source === 'developer' });
     } catch (error) {
-      result = { status: entry.tier === 'third-party' ? 'blocked' : 'tampered', reason: `Could not check its files: ${error.message}` };
+      result = { status: entry.source === 'bundled' ? 'tampered' : 'blocked', reason: `Could not check its files: ${error.message}` };
     }
     // A bundled extension with a bad permissions block still loads if its
     // files are intact (the audit test keeps that from shipping), but it gets
@@ -252,12 +271,20 @@ function createExtensionTrust({
       loadable: isLoadable(result.status),
       exports: shared,
       permissions: permissions || normalizePermissions(undefined),
-      // Community extensions are approved on this list, so every host is named.
-      // The rev/ commands it adds are on it too (they run its own code).
-      permissionSummary: withCommands(describePermissions(permissions || {}, { hasMain, everyHost: entry.tier === 'third-party' }), commandLines(entry)),
+      // It's approved on this list, so every host is named, and what it may
+      // do outside the sandbox comes first. The rev/ commands it adds are on
+      // it too (they run its own code).
+      permissionSummary: withCommands(withAccess(entry, describePermissions(permissions || {}, { hasMain, everyHost: true }), hasMain), commandLines(entry)),
       hasMain,
     };
     return full;
+  }
+
+  /** The permission lines, under what full access means where it has it. */
+  function withAccess(entry, lines, hasMain) {
+    if (entry.access !== 'full') return lines;
+    const rest = lines.filter(line => line !== 'No special permissions');
+    return hasMain ? rest : [_accessLine(entry, hasMain), ...rest];
   }
 
   /** The permission lines and its commands' (no "No special permissions" above what it does add). */
@@ -265,9 +292,9 @@ function createExtensionTrust({
     return commands.length ? [...lines.filter(line => line !== 'No special permissions'), ...commands] : lines;
   }
 
-  /** "Adds commands to Atmos's command bar: rev/go, rev/join" for what it declares, or nothing. */
+  /** "Adds commands to Atmos's command bar: go, join" for what it declares, or nothing. */
   function commandLines(entry) {
-    const names = describeCommands(entry).map(command => `rev/${command.name}`);
+    const names = describeCommands(entry).map(command => command.name);
     if (!names.length) return [];
     return [`Adds ${names.length === 1 ? 'a command' : 'commands'} to Atmos's command bar: ${names.join(', ')}`];
   }
@@ -280,7 +307,7 @@ function createExtensionTrust({
   function assessAll(catalog, { refuse = () => null } = {}) {
     trees = new Map();
     try { assessEvery(catalog, refuse); } finally { trees = null; }
-    hasher.save();
+    hasher.save({ prune: true });
   }
 
   function assessEvery(catalog, refuse) {
@@ -289,9 +316,11 @@ function createExtensionTrust({
         let result = assess(kind, entry);
         const refused = result.loadable && entry.fallback ? refuse(entry) : null;
         if (refused) result = { ...result, loadable: false, status: 'failed', reason: refused };
-        // A newer official copy that can't load falls back to the next one
-        // (usually the copy bundled with Atmos), and says so.
-        while (!result.loadable && entry.fallback) {
+        // A newer copy that can't load falls back to the next one (usually the
+        // copy bundled with Atmos), and says so. One waiting for your approval
+        // doesn't: it would never be asked for. (A stand-in does: it's its own
+        // copy that waits, and that's what shows.)
+        while (!result.loadable && entry.fallback && (entry.standIn || !AWAITING.has(result.status))) {
           warn(`[extensions] ${entry.kind} '${entry.id}' ${entry.version || ''} (${entry.path}) can't load (${result.status}: ${result.reason}); using version ${entry.fallback.version || '(none)'} instead`);
           const failed = { version: entry.version, status: result.status, reason: result.reason };
           entry = catalog.useFallback(kind, entry.id);
@@ -313,14 +342,18 @@ function createExtensionTrust({
   }
 
   /**
-   * Approve a third-party extension. `fingerprint` is the one the user was
+   * Approve an installed extension. `fingerprint` is the one the user was
    * shown; if the files changed since, approval is refused so the user
    * never approves something they have not seen. Takes effect on restart.
+   * The key it's signed with, and its access, are what an update is held to.
    */
   function approve(kind, entry, fingerprint) {
-    if (!entry || entry.tier !== 'third-party') throw new Error('Only community extensions need approval');
+    if (!entry || entry.source === 'core' || entry.source === 'bundled') throw new Error('Only installed extensions need approval');
     if (entry.source === 'developer') throw new Error('A developer folder loads without approval');
-    const fresh = assess(kind, entry);
+    // Its author signature and fingerprint hash the same files: once.
+    trees = new Map();
+    let fresh;
+    try { fresh = assess(kind, entry); } finally { trees = null; }
     hasher.save();
     if (fresh.status === 'blocked') throw new Error(fresh.reason);
     if (!fingerprint || fresh.fingerprint !== fingerprint) {
@@ -330,6 +363,8 @@ function createExtensionTrust({
     stored[`${entry.kind}:${entry.id}`] = {
       fingerprint,
       permissions: entry.manifest.permissions || {},
+      access: entry.access,
+      ...(fresh.authorSignature?.status === 'signed' ? { keyFingerprint: fresh.authorSignature.keyFingerprint } : {}),
       approvedAt: new Date().toISOString(),
     };
     writeJson(approvalsFile, stored);
@@ -338,9 +373,47 @@ function createExtensionTrust({
     return { status: 'approved', restartRequired: true };
   }
 
+  /**
+   * Once, the first start with one rule for every extension (2 November 2026):
+   * what was running as official (installed, signed with one of Atmos's keys,
+   * its files intact) is approved as it is, so nothing you have stops at that
+   * restart. Never again: from then on a package signed with one of those keys
+   * asks like any other. Returns how many.
+   */
+  function adoptOnce(catalog) {
+    if (!adoptedFile || fs.existsSync(adoptedFile)) return 0;
+    const stored = approvals();
+    let count = 0;
+    trees = new Map();
+    try {
+      for (const kind of ['plugins', 'services']) {
+        for (const listed of catalog.list(kind)) {
+          const entry = listed.standIn?.base || listed;
+          const key = `${entry.kind}:${entry.id}`;
+          if (entry.source !== 'installed' || Object.hasOwn(stored, key)) continue;
+          const author = authorOf(entry);
+          if (author.status !== 'signed' || !author.known) continue;
+          stored[key] = {
+            fingerprint: hasher.hashTree(entry.path).digest,
+            permissions: entry.manifest?.permissions || {},
+            access: entry.access,
+            keyFingerprint: author.keyFingerprint,
+            approvedAt: new Date().toISOString(),
+            adopted: true,
+          };
+          count += 1;
+        }
+      }
+    } finally { trees = null; }
+    if (count) writeJson(approvalsFile, stored);
+    writeJson(adoptedFile, { format: 1, at: new Date().toISOString(), count });
+    return count;
+  }
+
   /** Forget an approval; the extension goes back to pending on the next launch. */
   function revoke(entry) {
     const stored = approvals();
+    if (!Object.hasOwn(stored, `${entry.kind}:${entry.id}`)) return;
     delete stored[`${entry.kind}:${entry.id}`];
     writeJson(approvalsFile, stored);
     const startup = results.get(`${entry.kind}:${entry.id}`);
@@ -354,7 +427,7 @@ function createExtensionTrust({
     return result;
   }
 
-  return { assess, assessAll, reassess, get, approve, revoke };
+  return { assess, assessAll, reassess, get, approve, adoptOnce, revoke };
 }
 
-module.exports = { createExtensionTrust, communityProblem, officialOnlyAsked };
+module.exports = { createExtensionTrust, installProblem };

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAX_SESSIONS, MAX_WRITE, terminalEnv, loginShell, createTerminalHost } = require('./terminal-host.cjs');
+const { MAX_SESSIONS, MAX_WRITE, terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./terminal-host.cjs');
 
 test('a shell\'s environment: the AppImage\'s taken out, the terminal\'s put in', () => {
   const env = terminalEnv({
@@ -48,6 +48,9 @@ function harness() {
       pty.onExit = fn => { pty.exit = fn; };
       pty.write = data => pty.written.push(data);
       pty.resize = (cols, rows) => pty.sizes.push([cols, rows]);
+      pty.paused = false;
+      pty.pause = () => { pty.paused = true; };
+      pty.resume = () => { pty.paused = false; };
       pty.kill = () => { pty.killed = true; pty.exit({ exitCode: 0 }); };
       ptys.push(pty);
       return pty;
@@ -128,3 +131,76 @@ test('a real shell through node-pty: typed in, answered, ended', { skip: process
   assert.match(output, new RegExp(`term=xterm-256color dir=${os.homedir()}`));
   assert.deepEqual(events.at(-1), ['terminal:exit', 7]);
 });
+
+test('flow control: past what the page hasn\'t drawn the shell waits; acked, it goes on; only its own page acks', () => {
+  const { host, ptys, page, runTimers } = harness();
+  const { HIGH_WATER, LOW_WATER } = require('./terminal-host.cjs');
+  const atmos = page(1);
+  const other = page(2);
+  host.open(atmos, {});
+  const chunk = 'y\n'.repeat(64 * 1024);
+  let sent = 0;
+  while (sent <= HIGH_WATER) { ptys[0].data(chunk); runTimers(); sent += chunk.length; }
+  assert.equal(ptys[0].paused, true, 'paused past the high water');
+  host.ack(other, 1, sent);
+  assert.equal(ptys[0].paused, true, 'another page\'s ack: nothing');
+  host.ack(atmos, 1, sent - LOW_WATER);
+  assert.equal(ptys[0].paused, true, 'still at the low water');
+  host.ack(atmos, 1, 1);
+  assert.equal(ptys[0].paused, false, 'under it: on again');
+  host.ack(atmos, 1, -5);
+  host.ack(atmos, 1, 1.5);
+  host.ack(atmos, 99, 10);
+  assert.equal(ptys[0].paused, false);
+});
+
+test('paths a program printed: the ones there, whole, from the shell\'s folder or your home', async () => {
+  const there = new Set(['/home/r/proj/a.txt', '/home/r/notes.txt', '/etc/hosts', '/home/r/up.txt']);
+  const asked = [];
+  const host = createTerminalHost({
+    shell: '/bin/bash', cwd: '/home/r', env: {},
+    spawn: () => ({ pid: 4242, onData() {}, onExit() {} }),
+    folderOf: async pid => { asked.push(pid); return '/home/r/proj'; },
+    stat: async file => { if (!there.has(file)) throw new Error('ENOENT'); return {}; },
+  });
+  const mine = { key: 1, send() {} };
+  const { id } = host.open(mine);
+  assert.deepEqual(
+    await host.locate(mine, id, ['a.txt/', './a.txt', '../up.txt', '~/notes.txt', '/etc/../etc/hosts', 'nope/x', 'a\0b', 7, '']),
+    [null, '/home/r/proj/a.txt', '/home/r/up.txt', '/home/r/notes.txt', '/etc/hosts', null, null, null, null],
+  );
+  assert.deepEqual(asked, [4242], 'the folder of this tab\'s shell');
+  assert.equal((await host.locate(mine, id, Array(40).fill('./a.txt'))).length, 16, 'a bounded number looked for');
+  assert.deepEqual(await host.locate({ key: 2, send() {} }, id, ['./a.txt']), [], 'another page\'s shell: nothing');
+  assert.deepEqual(await host.locate(mine, 999, ['./a.txt']), []);
+  assert.deepEqual(await host.locate(mine, id, 'a.txt'), []);
+});
+
+test('a shell whose folder can\'t be read: its relative paths aren\'t found, the rest are', async () => {
+  const host = createTerminalHost({
+    shell: '/bin/bash', cwd: '/home/r', env: {},
+    spawn: () => ({ pid: 1, onData() {}, onExit() {} }),
+    folderOf: async () => { throw new Error('gone'); },
+    stat: async () => ({}),
+  });
+  const mine = { key: 1, send() {} };
+  const { id } = host.open(mine);
+  assert.deepEqual(await host.locate(mine, id, ['a/b', '~/c', '/d']), [null, '/home/r/c', '/d']);
+});
+
+test('the local path of a link: file:// of this machine only', () => {
+  assert.equal(localPathOf('/home/r/a.txt', 'box'), '/home/r/a.txt');
+  assert.equal(localPathOf('file:///home/r/a%20b.txt', 'box'), '/home/r/a b.txt');
+  assert.equal(localPathOf('file://localhost/home/r/a', 'box'), '/home/r/a');
+  assert.equal(localPathOf('file://box/home/r/a', 'box'), '/home/r/a');
+  assert.equal(localPathOf('file://Box/home/r/a', 'BOX'), '/home/r/a', 'a host name in any case');
+  assert.equal(localPathOf('file://elsewhere/home/r/a', 'box'), null, 'over ssh: the other machine\'s file');
+  assert.equal(localPathOf('/home/r/dir/', 'box'), '/home/r/dir', 'a folder as Files takes it');
+  assert.equal(localPathOf('file:///home/r/dir/', 'box'), '/home/r/dir');
+  assert.equal(localPathOf('/home//r/x/../dir', 'box'), '/home/r/dir');
+  assert.equal(localPathOf('/', 'box'), '/');
+  for (const refused of ['https://example.com/', 'a/b', '~/a', '', 'file:///a%00b', 'file:///%E0%A4%A', null, 7, `/${'a'.repeat(20000)}`]) {
+    assert.equal(localPathOf(refused, 'box'), null, String(refused).slice(0, 40));
+  }
+});
+

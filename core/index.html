@@ -24,7 +24,7 @@
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
 html { height:100%; width:100%; overflow:hidden; background:transparent; font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); --ink-rgb:255,255,255; --surface-rgb:22,22,24; --workspace-rgb:5,5,6; --panel-tint-rgb:0,0,0; }
-/* Atmos's scrollbar, everywhere on this page (the sidebar's, as extension
+/* Atmos's scrollbar, everywhere on this page (as extension
    frames get it from /__atmos/frame.css): thin, no track, no arrows. A more
    specific ::-webkit-scrollbar rule (Settings' list) wins, and an element
    with scrollbar-width set keeps Chromium's standard one. */
@@ -54,16 +54,13 @@ input[type=range].crange::-webkit-slider-thumb:hover { background:rgb(var(--ink-
 #titlebar .win-controls { margin-left:auto; }
 /* ── Panel host: one full-window surface, or a grid/freeform workspace ── */
 #media-fullscreen { position:fixed; inset:0; z-index:10; }
+/* The desktop as a canvas, being moved (js/core/canvas-pan.js): a closed hand wherever the pointer is. */
+html[data-canvas-pan], html[data-canvas-pan] * { cursor:grabbing !important; }
 .panel-section { min-width:0; min-height:0; position:relative; display:flex; flex-direction:column; overflow:hidden; }
 #media-fullscreen.panel-host-empty { display:none; }
 #media-fullscreen:not(.panel-workspace) #panel-primary { height:100%; }
 /* Panel content mount point (generic — the plugin fills it in). */
 #panel-content { width:100%; flex:1; min-height:0; }
-/* Pass-through panels (registerPanelPlugin({ passThrough: true })) only take
-   pointer events where they draw something; empty areas reach the workspace. */
-#media-fullscreen.panel-pass-through,
-#media-fullscreen.panel-pass-through #panel-primary,
-#media-fullscreen.panel-pass-through #panel-content { pointer-events:none; }
 #media-fullscreen.panel-workspace { inset:0; display:grid; gap:1px; padding:0; background:transparent; }
 #media-fullscreen.panel-workspace .panel-section { background:transparent; border:0; border-radius:0; box-shadow:none; }
 #media-fullscreen.panel-workspace .panel-section-content { flex:1; width:100%; height:auto !important; min-height:0; overflow:hidden; pointer-events:all; }
@@ -86,7 +83,6 @@ input[type=range].crange::-webkit-slider-thumb:hover { background:rgb(var(--ink-
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar { order:-2; position:relative; z-index:10; width:100%; height:28px; min-height:28px; flex-shrink:0; display:flex; align-items:center; padding:0 5px 0 10px; background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); border-bottom:1px solid rgba(var(--ink-rgb),.07); color:rgba(var(--ink-rgb),.48); font-size:.58rem; font-weight:650; letter-spacing:.11em; text-transform:uppercase; cursor:move; user-select:none; touch-action:none; -webkit-app-region:no-drag; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar::before { content:''; width:5px; height:5px; margin-right:7px; border:1px solid rgba(var(--ink-rgb),.35); }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
-#media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar .atmos-community-mark { margin-left:8px; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-actions { display:flex; align-items:center; align-self:stretch; margin-left:8px; -webkit-app-region:no-drag; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-action { width:25px; align-self:stretch; display:grid; place-items:center; border:0; border-radius:3px; background:transparent; color:rgba(var(--ink-rgb),.42); font:inherit; cursor:pointer; transition:background .1s,color .1s; -webkit-app-region:no-drag; }
 #media-fullscreen[data-panel-layout="freeform"] .panel-window-action:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
@@ -108,13 +104,6 @@ body.panel-window-resizing, body.panel-window-resizing * { user-select:none !imp
 body.panel-split-resizing, body.panel-split-resizing * { user-select:none !important; }
 body.panel-split-resizing-x, body.panel-split-resizing-x * { cursor:col-resize !important; }
 body.panel-split-resizing-y, body.panel-split-resizing-y * { cursor:row-resize !important; }
-body.drawer-open #media-fullscreen { right:290px; }
-/* Sidebar visibility changes resize the workspace immediately to avoid repeated content reflow. */
-body.drawer-open #media-fullscreen[data-panel-layout="freeform"] { right:0; }
-body.drawer-open #titlebar { right:290px; }
-html[data-sidebar-position="left"] body.drawer-open #media-fullscreen,
-html[data-sidebar-position="left"] body.drawer-open #titlebar { left:290px; right:0; }
-html[data-sidebar-position="left"] body.drawer-open #media-fullscreen[data-panel-layout="freeform"] { left:0; }
 
 /* Shared frosted-glass menu chrome — used by Core's own workspace menu
    (#ctx-menu below) AND by every transient, per-target menu a plugin opens
@@ -123,49 +112,14 @@ html[data-sidebar-position="left"] body.drawer-open #media-fullscreen[data-panel
    reads as the same material; a plugin should never redefine these rules
    under its own class name. */
 
-/* ── Settings drawer ─────────────────────────────────────────────────────── */
-#settings-drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 1100;
-  width: 290px;
-  background: rgba(var(--surface-rgb),var(--shell-opacity, .88));
-  border-left: 1px solid rgba(var(--ink-rgb),.09);
-  backdrop-filter: blur(var(--shell-blur, 30px)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--shell-blur, 30px)) saturate(180%);
-  box-shadow: none;
-  display: flex; flex-direction: column;
-  transform: translateX(100%);
-  transition: none;
-  pointer-events: none;
-  user-select: none;
-}
-#settings-drawer.open { transform: translateX(0); pointer-events: all; box-shadow: -8px 0 32px rgba(0,0,0,.6); }
-html[data-sidebar-position="left"] #settings-drawer {
-  left:0; right:auto;
-  border-left:0; border-right:1px solid rgba(var(--ink-rgb),.09);
-  transform:translateX(-100%);
-}
-html[data-sidebar-position="left"] #settings-drawer.open { transform:translateX(0); box-shadow:8px 0 32px rgba(0,0,0,.6); }
-html[data-sidebar-shadow="hidden"] #settings-drawer.open { box-shadow: none; }
-
-/* Tab panels — only the active one is shown */
-.settings-panel { display: none; flex: 1; overflow-y: auto; padding: 0 0 12px; }
-.settings-panel.active { display: block; }
-#settings-panel-main.active { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding:0; }
-#sidebar-scroll-region { flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-bottom:0; }
-#sidebar-top-dock, #sidebar-bottom-dock { flex:0 0 auto; min-height:0; max-height:60%; overflow-y:auto; overscroll-behavior:contain; background:transparent; }
-#settings-panel-main:has(#sidebar-top-dock > .fin-section:not([hidden])):has(#sidebar-bottom-dock > .fin-section:not([hidden])) > :is(#sidebar-top-dock, #sidebar-bottom-dock) { max-height:40%; }
-/* A docked widget looks like any other: the same divider as between sections. */
-#sidebar-top-dock:not(:empty) { border-bottom:1px solid rgba(var(--ink-rgb),.06); }
-#sidebar-bottom-dock:not(:empty) { border-top:1px solid rgba(var(--ink-rgb),.06); }
-#sidebar-footer {
-  flex:0 0 54px; height:54px; min-height:54px;
-  display:flex; align-items:center; justify-content:space-between;
-  padding:0 13px 0 15px;
-  border-top:1px solid rgba(var(--ink-rgb),.1);
-  background:rgba(var(--surface-rgb),.5);
-}
+/* ── The taskbar's glass (Settings: the glass wired to it; appearance.js --taskbar-*). */
+#sidebar-footer.is-taskbar { --surface-rgb: var(--taskbar-rgb, 22,22,24); --shell-opacity: var(--taskbar-opacity, .88); --shell-blur: var(--taskbar-blur, 30px); }
+/* Backdrop Shadow's adapter in this page (bindings.js targets): the taskbar's, where it's wired. */
+html[data-shadow~="taskbar"] #sidebar-footer.is-taskbar { box-shadow: 0 -8px 32px rgba(0,0,0,.5); }
+/* The taskbar, when it's in this window (taskbar.js); nothing otherwise. */
+#sidebar-footer { display:none; }
 .sidebar-footer-brand { min-width:0; line-height:1; }
-/* Toasts (toast.js): a card at the bottom, away from an open sidebar. */
+/* Toasts (toast.js): a card at the bottom. */
 .atmos-toast {
   position:fixed; bottom:18px; z-index:9500; width:340px; overflow:hidden;
   border:1px solid rgba(var(--ink-rgb),.12); border-radius:14px;
@@ -195,16 +149,21 @@ html[data-sidebar-shadow="hidden"] #settings-drawer.open { box-shadow: none; }
 /* The Terminal panel (terminal-panel.js): tabs above, the shell below, in
    the theme's workspace colour; xterm.js's own styles come with it. */
 .terminal-panel { position:absolute; inset:0; display:flex; flex-direction:column; background:rgb(var(--workspace-rgb)); color:rgb(var(--ink-rgb)); }
-.terminal-tabs { flex:0 0 36px; display:flex; align-items:center; gap:2px; padding:0 8px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid rgba(var(--ink-rgb),.08); }
-.terminal-tab { display:flex; align-items:center; min-width:0; border-radius:7px; color:rgba(var(--ink-rgb),.55); }
-.terminal-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.8); }
+.terminal-tabs { flex:0 0 36px; display:flex; align-items:flex-end; gap:2px; padding:8px 8px 0; overflow-x:auto; scrollbar-width:none; box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.08); }
+.terminal-tab { position:relative; display:flex; align-items:center; gap:7px; flex:0 1 190px; min-width:38px; max-width:220px; height:28px; padding:0 5px 0 9px; border-radius:6px 6px 0 0; color:rgba(var(--ink-rgb),.48); transition:background .1s, color .1s; }
+.terminal-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.72); }
 .terminal-tab.active { background:rgba(var(--ink-rgb),.09); color:rgb(var(--ink-rgb)); }
-.terminal-tab-name { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 4px 6px 11px; border:0; background:none; color:inherit; font:500 .72rem/1 var(--app-font-family, sans-serif); cursor:default; }
-.terminal-tab-close, .terminal-tab-new { width:22px; height:22px; border:0; border-radius:6px; background:none; color:inherit; font-size:15px; line-height:1; cursor:default; }
-.terminal-tab-close { margin-right:4px; opacity:0; }
-.terminal-tab:hover .terminal-tab-close, .terminal-tab.active .terminal-tab-close { opacity:.6; }
-.terminal-tab-close:hover, .terminal-tab-new:hover { opacity:1; background:rgba(var(--ink-rgb),.1); }
-.terminal-tab-new { margin-left:2px; color:rgba(var(--ink-rgb),.55); font-size:17px; }
+.terminal-tab.active::after { content:''; position:absolute; left:8px; right:8px; bottom:0; height:1px; background:rgba(var(--ink-rgb),.5); }
+.terminal-tab-icon { flex:none; display:grid; place-items:center; width:14px; height:14px; color:rgba(var(--ink-rgb),.48); }
+.terminal-tab-icon svg { width:13px; height:13px; }
+.terminal-tab-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0; border:0; background:none; color:inherit; font:400 11.5px/28px var(--app-font-family, sans-serif); letter-spacing:.01em; text-align:left; cursor:default; }
+.terminal-tab-close, .terminal-tab-new { flex:none; display:grid; place-items:center; padding:0; border:0; background:none; color:rgba(var(--ink-rgb),.48); cursor:default; }
+.terminal-tab-close { width:18px; height:18px; border-radius:4px; opacity:0; }
+.terminal-tab:hover .terminal-tab-close, .terminal-tab.active .terminal-tab-close { opacity:1; }
+.terminal-tab-close svg { width:12px; height:12px; }
+.terminal-tab-close:hover, .terminal-tab-new:hover { background:rgba(var(--ink-rgb),.14); color:rgb(var(--ink-rgb)); }
+.terminal-tab-new { width:26px; height:26px; margin:0 0 1px 2px; border-radius:6px; }
+.terminal-tab-new svg { width:14px; height:14px; }
 :is(.terminal-tab-name, .terminal-tab-close, .terminal-tab-new, .terminal-empty button):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 .terminal-views { position:relative; flex:1; min-height:0; }
 .terminal-view { position:absolute; inset:8px 6px 6px 12px; }
@@ -214,29 +173,9 @@ html[data-sidebar-shadow="hidden"] #settings-drawer.open { box-shadow: none; }
 .terminal-empty button { padding:8px 14px; border:1px solid rgba(var(--ink-rgb),.14); border-radius:9px; background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); font:500 .78rem var(--app-font-family, sans-serif); }
 .terminal-empty kbd { margin-left:8px; color:rgba(var(--ink-rgb),.45); font:inherit; font-size:.7rem; }
 .sidebar-footer-name { font-size:.72rem; font-weight:650; letter-spacing:.16em; color:rgba(var(--ink-rgb),.82); }
-.sidebar-footer-version { margin-top:5px; font-size:.52rem; letter-spacing:.06em; color:rgba(var(--ink-rgb),.32); }
-.sidebar-footer-version.update { color:rgb(129,140,248); cursor:pointer; }
-.sidebar-footer-version.update:hover { color:rgb(165,180,252); }
-.sidebar-footer-version.update:focus-visible { outline:1px solid rgba(129,140,248,.6); outline-offset:2px; border-radius:3px; }
-.sidebar-footer-actions { display:flex; align-items:center; gap:2px; }
-#sidebar-footer-settings, #sidebar-footer-extensions {
-  width:30px; height:30px; flex:0 0 30px;
-  display:grid; place-items:center;
-  border:0; border-radius:6px; background:transparent;
-  color:rgba(var(--ink-rgb),.46); cursor:pointer;
-  transition:background .12s, color .12s;
-}
-:is(#sidebar-footer-settings, #sidebar-footer-extensions):hover { background:rgba(var(--ink-rgb),.08); color:rgba(var(--ink-rgb),.86); }
-:is(#sidebar-footer-settings, #sidebar-footer-extensions):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:1px; }
-:is(#sidebar-footer-settings, #sidebar-footer-extensions) svg { width:16px; height:16px; }
-/* Something needs attention: an update, a restart, or an extension that failed to load. */
-#sidebar-footer-extensions.attention, #sidebar-footer-extensions.attention:hover { color:var(--color-negative, #f87171); }
-/* The command bar (command-bar.js). In the sidebar (Appearance → Command
-   Bar), the footer's wordmark opens it and the row becomes its field; in a
-   panel (the default), Atmos's bar lies over the panel's own bottom bar, or
-   along its bottom: 54 px of shell glass, like the footer and the panels'
-   bars. The list rises above either. */
-html[data-command-bar="sidebar"] .sidebar-footer-name { cursor:pointer; }
+/* The command bar (command-bar.js): Atmos's bar lies over the panel's own bottom
+   bar, or along its bottom: 54 px of shell glass, like the panels' bars. The list
+   rises above it. */
 .command-bar-field {
   position:fixed; z-index:1160; box-sizing:border-box; display:flex; align-items:center;
   padding:0 18px 0 14px;
@@ -247,7 +186,7 @@ html[data-command-bar="sidebar"] .sidebar-footer-name { cursor:pointer; }
 html[data-app-theme="amoled"] .command-bar-field { backdrop-filter:none; -webkit-backdrop-filter:none; background:rgb(var(--surface-rgb)); }
 .command-bar-input {
   flex:1; min-width:0; height:100%; padding:0 4px; border:0; outline:none; background:transparent;
-  color:rgba(var(--ink-rgb),.92); font:inherit; font-size:13px; caret-color:rgba(var(--ink-rgb),.9);
+  color:rgba(var(--ink-rgb),.92); font:inherit; font-size:14px; caret-color:rgba(var(--ink-rgb),.9);
 }
 .command-bar-input::placeholder { color:rgba(var(--ink-rgb),.34); }
 .command-bar-flash {
@@ -261,27 +200,22 @@ html[data-app-theme="amoled"] .command-bar-field { backdrop-filter:none; -webkit
 .sidebar-command-input { display:none; }
 #sidebar-footer.is-commanding { box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.22); }
 #sidebar-footer.is-commanding .sidebar-footer-brand { flex:1 1 auto; margin-right:8px; }
-#sidebar-footer.is-commanding :is(.sidebar-footer-name, .sidebar-footer-version) { display:none; }
+#sidebar-footer.is-commanding .sidebar-footer-name { display:none; }
 #sidebar-footer.is-commanding .sidebar-command-input {
   display:block; box-sizing:border-box; width:100%; height:30px; padding:0 2px;
   border:0; outline:none; background:transparent; color:rgba(var(--ink-rgb),.92);
   font:inherit; font-size:.78rem; letter-spacing:.01em; caret-color:rgba(var(--ink-rgb),.9);
 }
 .sidebar-command-input::placeholder { color:rgba(var(--ink-rgb),.34); }
-/* The Atmos session's taskbar (taskbar.js): the sidebar's footer, moved to the
-   bottom of the screen, the same height and look; panels and the sidebar stop
-   above it. */
+/* The Atmos session's taskbar (taskbar.js), along the bottom of the screen;
+   panels stop above it. */
 html[data-session] { --taskbar-height:54px; }
 /* With the shell's windows (shell-host.cjs) the taskbar is a window of its
    own, over this one: this window still covers the whole screen (its
    wallpaper shows through the taskbar's glass), and panels stop above it. */
-/* The taskbar window has ATMOS, Settings and the version's dot: not again in the sidebar. */
 html[data-session][data-shell] #sidebar-footer { display:none; }
 html[data-session] #media-fullscreen { bottom:var(--taskbar-height); }
-html[data-session] #settings-drawer { bottom:var(--taskbar-height); }
 html[data-session] .atmos-toast { bottom:calc(var(--taskbar-height) + 14px); }
-/* In the session the command bar is always the taskbar's: no choice of where in Appearance. */
-html[data-session] .sa-row:has(#app-command-bar) { display:none; }
 #sidebar-footer.is-taskbar {
   /* One system: every icon button a square hit box, one gap, one icon size and stroke. */
   --tb-hit:36px; --tb-gap:4px; --tb-icon:18px; --tb-stroke:1.75;
@@ -290,7 +224,7 @@ html[data-session] .sa-row:has(#app-command-bar) { display:none; }
   display:grid; grid-template-columns:auto minmax(0, 1fr) auto; column-gap:14px; align-items:center;
   /* The hairline as a shadow, not a border: the bar's midline is its true middle. */
   border-top:0; box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.1);
-  /* The shell's glass, as the sidebar's: Appearance's blur and opacity, live. */
+  /* The shell's glass: Appearance's blur and opacity, live. */
   background:rgba(var(--surface-rgb),var(--shell-opacity, .88));
   backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
 }
@@ -305,28 +239,26 @@ html[data-session] .sa-row:has(#app-command-bar) { display:none; }
 #sidebar-footer.is-taskbar .sidebar-footer-name:hover { background:rgb(var(--ink-rgb)); }
 /* ATMOS alone, centred on the bar's midline: no version line under it. */
 #sidebar-footer.is-taskbar .sidebar-footer-brand { display:flex; align-items:center; }
-#sidebar-footer.is-taskbar .sidebar-footer-version { display:none; }
-/* A newer Atmos waiting: a dot on Settings (sidebar-shell.js). */
-#sidebar-footer.is-taskbar .taskbar-tray-button.has-update::after { content:''; position:absolute; top:7px; right:7px; width:6px; height:6px; border-radius:50%; background:rgb(129,140,248); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); }
-#sidebar-footer.is-taskbar .taskbar-tray-button.has-attention::after { content:''; position:absolute; top:7px; right:7px; width:6px; height:6px; border-radius:50%; background:var(--color-negative, #f87171); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); }
+/* What Settings has to say: a dot on the Atmos button (atmos-status.js). */
+#sidebar-footer.is-taskbar .sidebar-footer-brand { position:relative; }
+#sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:-3px; right:-4px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
+#sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
+#sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:var(--color-negative, #f87171); }
 .taskbar-panels { min-width:0; display:flex; align-items:center; gap:var(--tb-gap); overflow:hidden; }
 .taskbar-tray { justify-self:end; display:flex; align-items:center; gap:var(--tb-gap); }
-/* Centred panels (Settings → Display → Taskbar), as Windows 11 has them. */
+/* Centred panels (Settings → Desktop → Taskbar), as Windows 11 has them. */
 html[data-taskbar-centre] #sidebar-footer.is-taskbar { grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); padding-left:8px; }
 /* Even padding (the centre is the bar's), ATMOS kept where it was. */
 html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { margin-left:7px; }
 /* Every button and status icon on the bar: the same box, the same icon. */
-#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button, .taskbar-tray-item) {
+#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-item) {
   box-sizing:border-box; position:relative; flex:0 0 auto; width:var(--tb-hit); height:var(--tb-hit); margin:0; padding:0;
   display:grid; place-items:center; border:0; border-radius:8px; background:none;
   color:rgba(var(--ink-rgb),.8); font:inherit; cursor:default;
 }
-/* A slot that holds a button (Volume, Clock) is the button. */
-#sidebar-footer.is-taskbar .taskbar-tray-item:has(> button) { display:contents; }
 .taskbar-tray-item:empty, #sidebar-footer .taskbar-tray [hidden] { display:none !important; }
-#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button):hover,
-#sidebar-footer.is-taskbar .taskbar-tray-button[aria-expanded="true"] { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
-#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
+#sidebar-footer.is-taskbar .taskbar-entry:hover { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
+#sidebar-footer.is-taskbar .taskbar-entry:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 #sidebar-footer.is-taskbar :is(.taskbar-icon, .taskbar-entry-icon svg, .taskbar-entry-icon .atmos-extension-icon) {
   display:block; width:var(--tb-icon); height:var(--tb-icon); flex:0 0 auto; stroke-width:var(--tb-stroke);
 }
@@ -334,21 +266,13 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 /* The panel showing: a short pill under it (Windows 11). */
 #sidebar-footer.is-taskbar .taskbar-entry.active { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
 .taskbar-entry.active::after { content:''; position:absolute; left:50%; bottom:2px; width:14px; height:3px; margin-left:-7px; border-radius:2px; background:rgba(var(--ink-rgb),.85); }
-/* A community extension's panel: a small ring on its icon's corner (the word is in its tooltip; Q22). */
-.taskbar-entry-mark { position:absolute; top:6px; right:6px; width:7px; height:7px; box-sizing:border-box; border:1.5px solid rgba(var(--ink-rgb),.8); border-radius:50%; background:rgb(var(--surface-rgb)); box-shadow:0 0 0 1.5px rgba(var(--surface-rgb),.9); pointer-events:none; }
-.taskbar-network.is-off { color:rgba(var(--ink-rgb),.4) !important; }
 /* The wider ones: as tall, their width their own. */
 #sidebar-footer.is-taskbar .taskbar-clock { width:auto; padding:0 10px; }
 /* The clock: the UI font, figures of one width so it never shifts. */
 #sidebar-footer.is-taskbar .taskbar-clock { display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; font-variant-numeric:tabular-nums; }
 .taskbar-clock-time { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
 .taskbar-clock-date { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
-/* A volume change, on the tray's volume for a moment: a half-opacity fill and the percentage. */
-.taskbar-volume-flash { position:absolute; inset:auto 2px 1px 2px; height:12px; border-radius:4px; overflow:hidden; background:rgba(var(--surface-rgb),.95); opacity:0; transition:opacity .2s; pointer-events:none; }
-.taskbar-volume.is-flashing .taskbar-volume-flash { opacity:1; transition-duration:.06s; }
-.taskbar-volume-fill { position:absolute; inset:0 auto 0 0; background:rgba(var(--ink-rgb),.5); transition:width .12s ease-out; }
-.taskbar-volume-value { position:relative; display:block; text-align:center; font-size:.56rem; line-height:12px; color:rgb(var(--ink-rgb)); font-variant-numeric:tabular-nums; }
-/* The tray's popovers: the volume's slider, the calendar. */
+/* A popover above the taskbar. */
 .taskbar-popover {
   position:fixed; z-index:1140; min-width:220px; padding:12px; border-radius:12px;
   border:1px solid rgba(var(--ink-rgb),.1); background:rgba(var(--surface-rgb),var(--shell-opacity, .9));
@@ -356,35 +280,8 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
   box-shadow:0 12px 40px rgba(0,0,0,.5); color:rgb(var(--ink-rgb)); font:500 .74rem var(--app-font-family, sans-serif);
 }
 .taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
-.taskbar-slider-row { display:flex; align-items:center; gap:10px; }
-.taskbar-slider-row input[type="range"] { flex:1; accent-color:rgb(var(--ink-rgb)); }
-.taskbar-popover .taskbar-menu-label { margin:6px 10px 2px; font-size:.68rem; color:rgba(var(--ink-rgb),.5); }
-.taskbar-popover .taskbar-menu-item { display:flex; align-items:center; gap:8px; width:100%; box-sizing:border-box; padding:7px 8px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.88); font:inherit; font-size:.76rem; text-align:left; cursor:default; }
-.taskbar-popover .taskbar-menu-item:hover, .taskbar-popover .taskbar-menu-item:focus-visible { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); outline:none; }
-.taskbar-popover .taskbar-menu-tick { width:14px; flex:0 0 14px; color:var(--color-positive, #34d399); text-align:center; }
-.taskbar-popover .taskbar-menu-separator { height:1px; margin:5px 6px; background:rgba(var(--ink-rgb),.1); }
-/* The volume's outputs (speakers, headphones…: taskbar-tray.js renderOutputs). */
-.taskbar-outputs { margin-top:10px; max-width:340px; }
-.taskbar-outputs .taskbar-menu-separator { margin:0 0 6px; }
-.taskbar-outputs .taskbar-menu-label { margin:0 2px 4px; }
-.taskbar-output-text { display:flex; flex-direction:column; min-width:0; }
-.taskbar-output-label, .taskbar-output-detail { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.taskbar-output-detail { font-size:.66rem; color:rgba(var(--ink-rgb),.5); }
-.taskbar-slider-value { min-width:42px; text-align:right; font-variant-numeric:tabular-nums; color:rgba(var(--ink-rgb),.75); }
-.taskbar-mute { width:30px; height:30px; display:grid; place-items:center; border:0; border-radius:8px; background:rgba(var(--ink-rgb),.06); color:rgba(var(--ink-rgb),.75); }
-.taskbar-mute[aria-pressed="true"] { background:rgba(var(--ink-rgb),.18); color:rgb(var(--ink-rgb)); }
-.taskbar-mute svg { width:18px; height:18px; stroke-width:1.75; }
-.taskbar-calendar { width:252px; }
-.taskbar-calendar-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-size:.78rem; }
-.taskbar-calendar-head button { width:28px; height:28px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.7); font-size:16px; }
-.taskbar-calendar-head button:hover { background:rgba(var(--ink-rgb),.08); }
-.taskbar-calendar-grid { display:grid; grid-template-columns:repeat(7, 1fr); gap:2px; text-align:center; font-variant-numeric:tabular-nums; }
-.taskbar-calendar-weekday { padding:4px 0; font-size:.62rem; color:rgba(var(--ink-rgb),.45); }
-.taskbar-calendar-day { padding:6px 0; border-radius:7px; font-size:.72rem; }
-.taskbar-calendar-day.is-other { color:rgba(var(--ink-rgb),.3); }
-.taskbar-calendar-day.is-today { background:rgb(var(--ink-rgb)); color:rgb(var(--surface-rgb)); font-weight:650; }
 /* Auto-hide: the workspace takes the bar's space; the bottom edge brings it back. */
-html[data-taskbar-autohide] :is(#media-fullscreen, #settings-drawer) { bottom:0; }
+html[data-taskbar-autohide] #media-fullscreen { bottom:0; }
 html[data-taskbar-autohide] .atmos-toast { bottom:18px; }
 html[data-taskbar-autohide] #sidebar-footer.is-taskbar { transform:translateY(100%); transition:transform .18s ease; }
 html[data-taskbar-autohide] #sidebar-footer.is-taskbar:is(.is-revealed, .is-commanding) { transform:none; }
@@ -404,14 +301,12 @@ html[data-taskbar-autohide] .taskbar-edge { display:block; position:fixed; left:
   backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
   box-shadow:0 -8px 32px rgba(0,0,0,.45);
 }
-/* Below a bar near the top (Music's, with its drawer up). */
+/* Below a bar near the top of its panel. */
 .command-bar-list.is-below { border-top:0; border-bottom:1px solid rgba(var(--ink-rgb),.1); border-radius:0 0 8px 8px; box-shadow:0 8px 32px rgba(0,0,0,.45); }
 .command-bar-rows { flex:1; min-height:0; overflow-y:auto; padding:4px; scrollbar-width:none; }
 .command-bar-rows::-webkit-scrollbar { display:none; }
 .command-bar-note { padding:8px 10px; color:rgba(var(--ink-rgb),.55); font-size:11.5px; line-height:1.45; }
-.command-bar-heading { padding:8px 10px 4px; color:rgba(var(--ink-rgb),.38); font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; }
-.command-bar-heading:has(.atmos-community-mark) { display:flex; align-items:center; gap:7px; }
-.command-bar-heading-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.command-bar-heading { padding:10px 10px 4px; color:rgba(var(--ink-rgb),.42); font-size:11px; }
 .command-bar-status { padding:8px 14px 0; color:rgba(var(--ink-rgb),.6); font-size:11px; }
 .command-bar-status.is-error { color:var(--color-negative, #f87171); }
 .command-bar-item-source { flex:0 0 auto; color:rgba(var(--ink-rgb),.3); font-size:10px; letter-spacing:.02em; }
@@ -436,119 +331,25 @@ html[data-taskbar-autohide] .taskbar-edge { display:block; position:fixed; left:
 .command-bar-chip-text { cursor:text; }
 .command-bar-chip-text input { cursor:text; field-sizing:content; min-width:6ch; max-width:40ch; }
 .command-bar-item {
-  box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; padding:7px 10px;
+  box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; min-height:34px; padding:6px 10px;
   border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
 }
 .command-bar-item:hover, .command-bar-item.active { background:rgba(var(--ink-rgb),.08); }
-.command-bar-item-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
-.command-bar-item-icon { width:20px; height:20px; flex:none; object-fit:contain; }
-.command-bar-item-title { overflow:hidden; font-size:12.5px; text-overflow:ellipsis; white-space:nowrap; }
+.command-bar-item-text { flex:1; min-width:0; display:flex; align-items:baseline; gap:8px; }
+.command-bar-item-icon { width:18px; height:18px; flex:none; display:grid; place-items:center; object-fit:contain; color:rgba(var(--ink-rgb),.72); }
+.command-bar-item-icon :is(svg, .atmos-extension-icon) { display:block; width:18px; height:18px; stroke-width:1.75; }
+.command-bar-item-title { flex:0 1 auto; min-width:0; overflow:hidden; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-item-hint, .command-bar-item-sub { color:rgba(var(--ink-rgb),.4); }
 .command-bar-item-hint { font-size:11px; }
-.command-bar-item-sub { overflow:hidden; font-size:10.5px; text-overflow:ellipsis; white-space:nowrap; }
+.command-bar-item-sub { flex:1 1 0; min-width:0; overflow:hidden; font-size:11.5px; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-item-action {
   flex:0 0 auto; padding:2px 8px; border:1px solid rgba(var(--ink-rgb),.16); border-radius:5px;
   color:rgba(var(--ink-rgb),.6); font-size:10.5px; visibility:hidden;
 }
 .command-bar-item.active .command-bar-item-action, .command-bar-item:hover .command-bar-item-action { visibility:visible; }
-.command-bar-foot { padding:5px 14px 6px; border-top:1px solid rgba(var(--ink-rgb),.07); color:rgba(var(--ink-rgb),.36); font-size:10px; }
-/* no backdrop — drawer is non-modal, UI stays fully interactive */
-/* ── Accordion sections ──────────────────────────────────────────────────── */
-.fin-section { position: relative; border-bottom: 1px solid rgba(var(--ink-rgb),.06); }
-.fin-section:last-child { border-bottom: none; }
-.fin-section-label {
-  display: flex; align-items: center; gap: 7px;
-  height: 38px; padding: 0 14px;
-  /* A size nearer its icon's (12 Oct: .6rem read small beside it). */
-  font-size: .7rem; letter-spacing: .1em; text-transform: uppercase;
-  color: rgba(var(--ink-rgb),.3); font-weight: 600;
-  cursor: pointer; user-select: none;
-  transition: color .12s;
-}
-.fin-section-label:hover { color: rgba(var(--ink-rgb),.55); }
-.fin-section-label svg { opacity: .5; flex-shrink: 0; transition: opacity .12s; }
-.fin-section-label:hover svg { opacity: .75; }
-/* label text takes all available space — pushes everything else to the right; a community extension's mark
-   (Q22) beside it stays whole, the name giving way */
-.fin-section-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* chevron — always rightmost, no auto-margin needed */
-.fin-section-chevron {
-  width: 8px; height: 8px; flex-shrink: 0;
-  color: rgba(var(--ink-rgb),.18); transition: transform .22s cubic-bezier(.22,1,.36,1), color .12s;
-  opacity: 1 !important; /* override the label svg rule */
-}
-.fin-section.open .fin-section-chevron { transform: rotate(90deg); color: rgba(var(--ink-rgb),.35); }
-.fin-section.open .fin-section-label { color: rgba(var(--ink-rgb),.6); }
-/* body collapse */
-.fin-section-body {
-  overflow: hidden;
-  max-height: 0;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  transition: max-height .32s cubic-bezier(.22,1,.36,1);
-}
-.fin-section-body::-webkit-scrollbar { display:none; width:0; height:0; }
-/* Accordion content starts flush beneath its Core-owned header. Keeping this
-   in the shell makes plugin and built-in sections follow the same spacing. */
-.fin-section-body > :first-child { margin-top:0 !important; padding-top:0 !important; }
-.fin-section.open .fin-section-body { max-height: none; }
-/* A widget a command just showed or moved (rev/widget): a brief glow. */
-@keyframes fin-section-ping { 0% { background: rgba(var(--ink-rgb),.1); } 100% { background: transparent; } }
-.fin-section.is-pinged > .fin-section-label { animation: fin-section-ping 1.1s ease-out; }
-.fin-section.has-custom-height.open .fin-section-body {
-  height: var(--sidebar-section-height);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-/* Fixed-content contributions must stay intrinsic even if an older session
-   left a saved custom-height class/property behind on the section. */
-.fin-section[data-resizable="false"].open .fin-section-body {
-  height: auto !important;
-  max-height: none !important;
-  overflow: hidden;
-}
-.fin-section[data-resizable="false"] .fin-section-resize-handle { display:none !important; }
-.fin-section-resize-handle {
-  display: none; position: absolute; z-index: 5;
-  left: 0; right: 0; bottom: -5px; height: 10px;
-  cursor: ns-resize; touch-action: none;
-}
-.fin-section.open .fin-section-resize-handle { display: block; }
-.fin-section-resize-handle:focus-visible { outline: 1px solid rgba(var(--ink-rgb),.32); outline-offset: -2px; }
-body.sidebar-section-resizing { cursor: ns-resize !important; user-select: none !important; }
-.fin-section.resizing .fin-section-body { transition: none; }
-/* Drag-to-reorder highlight */
-.fin-section.drag-over { box-shadow: 0 -2px 0 rgba(var(--ink-rgb),.2); }
-/* A widget moving by its header (sidebar-shell.js): frames take no pointer meanwhile. */
-html.sidebar-dragging iframe, html.sidebar-dragging webview { pointer-events: none; }
-html.sidebar-dragging, html.sidebar-dragging * { cursor: grabbing !important; }
-/* Generic slot for any registry-mounted plugin's header controls (see
-   sidebar-registry.js's headerExtra wrapping) — right-aligned, hidden
-   until the section is open. Core only needs this one selector; it never
-   needs to know a plugin's own class names. */
-.fin-section-header-extra {
-  display: flex; align-items: center; margin-left: auto;
-  opacity: 0; pointer-events: none;
-  transition: opacity .15s; flex-shrink: 0;
-}
-.fin-section.open .fin-section-header-extra { opacity: 1; pointer-events: all; }
-/* hide header controls when collapsed, reveal when open (static sections'
-   own header markup — .fin-section-header-extra above covers registry
-   plugins). The .lib-header-actions half of this used to live here too —
-   real core→plugin coupling — moved to the audio plugin's panel.css. */
-.fin-section-label .sd-action {
-  opacity: 0; pointer-events: none;
-  transition: opacity .15s; flex-shrink: 0;
-}
-.fin-section.open .fin-section-label .sd-action {
-  opacity: 1; pointer-events: all;
-}
-
-/* ── Settings ── modal overlay, distinct from the sidebar drawer above.
-   Sidebar = always-there widgets; this = a proper settings app (left nav +
-   content pane), opened on demand via the ctx menu's "Settings" item.
-   z-index sits above both context menus (1150) and #settings-drawer (1100) so
-   it can be reached regardless of what else is open.
+/* ── Settings ── a proper settings app (left nav + content pane), opened on
+   demand. z-index sits above the context menus (1150) so it can be reached
+   regardless of what else is open.
    Every page is owned by Atmos Core. Plugins and Services are lifecycle
    controls populated from extension discovery metadata. ───────────────── */
 #settings-menu {
@@ -568,8 +369,8 @@ html.sidebar-dragging, html.sidebar-dragging * { cursor: grabbing !important; }
   /* Grows on large screens (settings-menu.js settingsScale()); the vw/vh
      limits are divided by it because zoom scales them too. */
   zoom: var(--settings-scale, 1);
-  /* 880: the page list grew from 196 to 294 (a wordmark at its top), the pages keep their width. */
-  width: min(880px, calc(92vw / var(--settings-scale, 1))); height: min(560px, calc(84vh / var(--settings-scale, 1)));
+  /* A board to pan and zoom (19 Oct: the only view): as much of the screen as it can have. */
+  width: min(1480px, calc(94vw / var(--settings-scale, 1))); height: min(900px, calc(90vh / var(--settings-scale, 1)));
   display: flex; flex-direction: row;
   /* Clear: the page list is the interface's glass, the pages the panels' (.sm-sidebar, .sm-main); the blur behind both. */
   background: transparent;
@@ -585,88 +386,76 @@ html.sidebar-dragging, html.sidebar-dragging * { cursor: grabbing !important; }
 
 /* ── Left nav — the Atmos Control Centre pages. ───────────────────────── */
 .sm-sidebar {
-  width: 294px; flex-shrink: 0;
+  width: 228px; flex-shrink: 0;
   display: flex; flex-direction: column;
-  padding: 16px 8px;
-  /* The interface's glass (Interface Opacity), a 1.5 % tint of the ink: what every window's title bar looks like too. */
-  background: linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88));
+  padding: 16px 12px;
+  /* Settings' window's glass, as its pages have it (Windows; the Bars' until 29 Oct: "remove the sidebar in the
+     settings menu from using the bars slider"), a 1.5 % tint of the ink over it. */
+  background: linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent);
   border-right: 1px solid rgba(var(--ink-rgb),.07);
-  overflow-y: auto;
+  /* Down only (28 Oct: a row a few pixels too wide scrolled the list sideways, its left edge cut). */
+  overflow-y: auto; overflow-x: hidden;
 }
-.sm-sidebar-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 2px 6px 16px 10px;
-}
-.sm-sidebar-title {
-  font-size: .78rem; font-weight: 600; color: rgba(var(--ink-rgb),.85);
-  letter-spacing: .01em;
-}
-.sm-nav { display: flex; flex-direction: column; gap: 1px; }
+.sm-nav { display: flex; flex-direction: column; gap: 2px; }
 .sm-nav-item {
-  display: flex; align-items: center; gap: 8px;
-  padding: 7px 10px; border-radius: 6px;
+  display: flex; align-items: center; gap: 12px;
+  padding: 6px 10px; border-radius: 3px;
   border: 0; background: none; box-sizing: border-box;
   width: 100%; font-family: inherit; text-align: left;
-  font-size: .72rem; color: rgba(var(--ink-rgb),.5);
+  font-size: .76rem; color: rgba(var(--ink-rgb),.62);
   cursor: pointer; user-select: none;
   transition: background .12s, color .12s;
 }
-.sm-nav-item:hover { background: rgba(var(--ink-rgb),.05); color: rgba(var(--ink-rgb),.85); }
-.sm-nav-item.active { background: rgba(var(--ink-rgb),.09); color: rgb(var(--ink-rgb)); }
-.sm-nav-icon {
-  width: 15px; height: 15px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  opacity: .55;
+.sm-nav-item:hover { background: rgba(var(--ink-rgb),.05); color: rgba(var(--ink-rgb),.9); }
+.sm-nav-item.active { background: rgba(var(--ink-rgb),.07); box-shadow: inset 2px 0 0 var(--accent, #8b7cf6); color: rgb(var(--ink-rgb)); }
+/* Each page's icon, plain (28 Oct: no tile under it; the row's own highlight says which page). */
+.sm-nav-icon { width: 20px; height: 26px; border-radius: 0; }
+.sm-nav .sm-nav-icon.sm-tile { background: none; color: inherit; }
+.sm-nav-icon svg { width: 15px; height: 15px; }
+.sm-tile {
+  flex-shrink: 0; display: grid; place-items: center;
+  /* The theme's ink alone, white or black (19 Oct: "remove the colors from the icons so they're black/white only";
+     until then each page had a colour, its tiles, card heads and minimap marks tinted with it). */
+  background: rgba(var(--ink-rgb), .08);
+  color: rgb(var(--ink-rgb));
 }
-.sm-nav-item.active .sm-nav-icon { opacity: .9; }
-.sm-nav-icon svg { width: 14px; height: 14px; }
 .sm-nav-count {
   margin-left: auto; font-size: .58rem; color: rgba(var(--ink-rgb),.25);
   font-variant-numeric: tabular-nums;
 }
-.sm-nav-divider { height: 1px; margin: 8px 2px; background: rgba(var(--ink-rgb),.06); }
+.sm-nav-divider { height: 1px; margin: 8px 10px; background: rgba(var(--ink-rgb),.07); }
 
 /* ── Right pane — the active page's content ──────────────────────────── */
 .sm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-/* The pages: the panels' glass (Panel Opacity), as the Terminal's and Browser's windows show theirs. */
+/* The pages: the panels' glass (Panel Opacity), as the Terminal's and Browser's windows show theirs; black on AMOLED
+   (below: 28 Oct, a leftover :not(.sm-sheet) here outweighed it and AMOLED's pages were tinted). */
 html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent); }
 .sm-main-header {
-  flex-shrink: 0; padding: 12px 12px 6px;
+  flex-shrink: 0; padding: 4px 0 6px;
   display: flex; align-items: center;
 }
-/* Home has no search, and the close button now lives in the sidebar —
+/* Home has no search, and the close button now lives in the page list —
    nothing left to show in the header at all. */
 .sm-main-header.sm-no-search { display: none; }
 /* A page's own buttons beside the search box (Settings → Extensions). */
 .sm-main-header { gap: 8px; }
-.sm-main-header .sm-search { flex: 1; min-width: 0; }
 .sm-header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .sm-header-actions:empty { display: none; }
 .sm-header-actions .sm-trust-secondary, .sm-header-actions .sm-restart-button { height: 30px; padding: 0 11px; margin: 0; }
 .sm-header-actions .sm-view-toggle button { height: 28px; position: relative; }
 .sm-view-toggle button:disabled { opacity: .35; cursor: default; }
 .sm-header-actions .sm-view-toggle .sm-source-dot { position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; box-shadow: none; }
-#settings-menu-close {
-  background: none; border: none; color: rgba(var(--ink-rgb),.4);
-  font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 2px 6px;
-  border-radius: 5px; transition: color .12s, background .12s; flex-shrink: 0;
-}
-#settings-menu-close:hover { color: rgb(var(--ink-rgb)); background: rgba(var(--ink-rgb),.08); }
 /* Uses the same 12px content gutter as the extension list below. */
 .sm-search {
   flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 7px;
   background: rgba(var(--ink-rgb),.04);
   border: 1px solid rgba(var(--ink-rgb),.055);
-  border-radius: 7px; padding: 8px 10px;
+  border-radius: 3px; padding: 8px 10px;
   box-sizing: border-box;
-  transition: background .12s, border-color .12s, box-shadow .12s;
+  transition: background .12s, border-color .12s;
 }
-.sm-search:focus-within {
-  background: rgba(var(--ink-rgb),.055);
-  border-color: rgba(129,140,248,.38);
-  box-shadow: 0 0 0 2px rgba(129,140,248,.08);
-}
+.sm-search:focus-within { background: rgba(var(--ink-rgb),.055); border-color: var(--accent, #8b7cf6); }
 .sm-search svg { width: 13px; height: 13px; color: rgba(var(--ink-rgb),.3); flex-shrink: 0; }
 .sm-search input {
   flex: 1; min-width: 0; width: 100%; padding: 0;
@@ -675,21 +464,35 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
 }
 .sm-search input::placeholder { color: rgba(var(--ink-rgb),.25); }
 
-#settings-menu-list {
-  overflow-y: auto; flex: 1; padding: 6px 12px 14px;
+/* The page scrolls as one: its heading, the search, then what it lists (#settings-menu-list). */
+#settings-menu-scroll {
+  overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 28px;
   /* A thin scrollbar in the ink colour, not the platform's default one
      with arrow buttons (which also showed past the rounded corner). */
   scrollbar-gutter: stable;
+  /* From the top left, as wide as its window (18 Oct: "make everything fit well based on its window size…
+     fit to the top left"). Rows never run across the screen (12 Oct): a wider window gets more columns of
+     the same size (.sm-columns below), not wider rows; the headings stretch. */
+  padding-left: 28px; padding-right: 28px;
 }
-/* A page a readable column wide, centred, however wide its window (12 Oct: maximised, its rows ran across the
-   screen, sliders and fields with them). The header (search) the same width. */
-#settings-menu-list { padding-left: max(12px, calc((100% - 760px) / 2)); padding-right: max(12px, calc((100% - 760px) / 2)); }
-.sm-main-header { padding-left: max(12px, calc((100% - 760px) / 2)); padding-right: max(12px, calc((100% - 760px) / 2)); }
-#settings-menu-list::-webkit-scrollbar { width: 8px; }
-#settings-menu-list::-webkit-scrollbar-button { display: none; height: 0; }
-#settings-menu-list::-webkit-scrollbar-track { background: transparent; }
-#settings-menu-list::-webkit-scrollbar-thumb { background: rgba(var(--ink-rgb),.14); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-#settings-menu-list::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--ink-rgb),.26); }
+#settings-menu-list { padding: 4px 0 0; }
+/* A section never split. */
+#settings-menu-list .sa-section, #settings-menu-list .sm-card-group { break-inside: avoid; }
+/* Spaced below, not above: the first in each column starts level with the others. */
+#settings-menu-list .sa-section { margin: 0 0 22px; }
+#settings-menu-list .sm-manager-subheading { break-after: avoid; }
+/* Lists of their own (Extensions): one column, as wide as a few. */
+#settings-menu-list[data-page="__extensions__"], #settings-menu-list[data-page="__onboarding__"] { max-width: 1120px; }
+.sm-main-header { max-width: 1120px; }
+#settings-menu-scroll::-webkit-scrollbar { width: 8px; }
+#settings-menu-scroll::-webkit-scrollbar-button { display: none; height: 0; }
+#settings-menu-scroll::-webkit-scrollbar-track { background: transparent; }
+#settings-menu-scroll::-webkit-scrollbar-thumb { background: rgba(var(--ink-rgb),.14); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+#settings-menu-scroll::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--ink-rgb),.26); }
+/* A page's heading: its name alone (28 Oct). Appearance has none: the desktop it draws is first. */
+.sm-page-header { display: flex; align-items: center; gap: 16px; padding: 26px 0 14px; }
+.sm-page-header:empty { display: none; }
+.sm-page-title { margin: 0; font-size: 1.15rem; font-weight: 600; letter-spacing: -.005em; color: rgb(var(--ink-rgb)); }
 #settings-menu-empty {
   padding: 40px 16px; font-size: .7rem; color: rgba(var(--ink-rgb),.3);
   text-align: center;
@@ -697,23 +500,22 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
 
 /* Rows — compact list rows rather than a floating "box" of cards. */
 .sm-card {
-  border-bottom: 1px solid rgba(var(--ink-rgb),.045);
+  border-bottom: 1px solid rgba(var(--ink-rgb),.07);
   transition: background .12s;
 }
-.sm-card:last-child { border-bottom: none; }
 .sm-card:hover { background: rgba(var(--ink-rgb),.03); }
 .sm-card.open { background: rgba(var(--ink-rgb),.04); }
 .sm-card-main {
   display: flex; align-items: center; gap: 12px;
-  height: 54px; padding: 0 8px;
+  height: 48px; padding: 0 8px;
   cursor: pointer; user-select: none;
 }
 .sm-icon {
-  width: 30px; height: 30px; flex-shrink: 0;
+  width: 28px; height: 28px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  border-radius: 8px;
+  border-radius: 3px;
   background: rgba(var(--ink-rgb),.06);
-  color: rgba(var(--ink-rgb),.55);
+  color: rgb(var(--ink-rgb));
 }
 .sm-icon svg { width: 16px; height: 16px; }
 .sm-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -722,40 +524,35 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sm-card-detail {
-  font-size: .59rem; color: rgba(var(--ink-rgb),.28);
+  font-size: .59rem; color: rgba(var(--ink-rgb),.55);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sm-extension-card.disabled .sm-icon,
 .sm-extension-card.disabled .sm-card-name { opacity: .5; }
-.sm-tier-badge { display:inline-block; margin-left:6px; padding:1px 6px; border-radius:8px; font-size:.58rem; font-weight:500; letter-spacing:.04em; vertical-align:1px; color:rgba(var(--ink-rgb),.55); background:rgba(var(--ink-rgb),.07); }
-.sm-tier-badge[data-tier="system"] { color:rgba(var(--ink-rgb),.8); background:rgba(var(--ink-rgb),.14); }
-.sm-tier-badge[data-tier="third-party"] { background:transparent; border:1px solid rgba(var(--ink-rgb),.14); }
-.sm-tier-badge[data-tier="developer"] { background:transparent; border:1px dashed rgba(var(--ink-rgb),.3); }
-.sm-tier-badge[data-tier="signed"] { color:var(--color-positive, #34d399); background:color-mix(in srgb, var(--color-positive, #34d399) 12%, transparent); }
-.sm-tier-badge[data-tier="unsigned"] { color:rgba(251,191,36,.95); background:rgba(251,191,36,.1); }
-/* A community extension's mark (community-mark.js; decision Q22): Core's, beside its name wherever Atmos shows it as
-   one of its own things (a floating panel's title bar, the taskbar, Task View, the command bar, a sidebar widget's
-   header, Settings), outside its frame. Small, outlined, in the ink, so it reads in either theme; css/shell.css and
-   css/panel.css have the same. Where it sits, the name gives way (an ellipsis), never the mark. */
-.atmos-community-mark { flex:0 0 auto; display:inline-flex; align-items:center; height:16px; padding:0 6px; box-sizing:border-box; border:1px solid rgba(var(--ink-rgb),.22); border-radius:8px; background:transparent; color:rgba(var(--ink-rgb),.62); font:500 9.5px/1 var(--app-font-family, sans-serif); letter-spacing:.04em; text-transform:none; white-space:nowrap; vertical-align:middle; cursor:default; }
-.sm-manager-subheading .atmos-community-mark { font-size:9.5px; color:rgba(var(--ink-rgb),.62); }
-/* Settings → Appearance: a community extension's section heading. */
-.sa-heading:has(.atmos-community-mark) { display:flex; align-items:center; gap:8px; }
+.sm-tier-badge { display:inline-block; margin-left:8px; font-size:.58rem; font-weight:500; letter-spacing:.04em; vertical-align:1px; color:rgba(var(--ink-rgb),.55); }
+.sm-tier-badge[data-tier="signed"] { color:var(--color-positive, #34d399); }
+.sm-tier-badge[data-tier="unsigned"] { color:rgba(251,191,36,.95); }
+.sm-tier-badge[data-tier="broken"] { color:rgb(248,113,113); }
+/* An icon whose tooltip says it: a developer folder (amber), a restart, a check for updates. */
+.sm-mark { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:18px; height:18px; padding:0; border:0; border-radius:3px; background:transparent; color:rgba(var(--ink-rgb),.6); cursor:help; }
+button.sm-mark { cursor:pointer; }
+button.sm-mark:hover { background:rgba(var(--ink-rgb),.07); color:rgb(var(--ink-rgb)); }
+button.sm-mark:disabled { cursor:default; background:transparent; }
+.sm-mark svg { width:13px; height:13px; }
+.sm-card-name .sm-mark { margin-left:6px; vertical-align:-4px; color:rgba(251,191,36,.95); }
+.sm-card-name .sm-mark[data-state="waiting"] { color:rgba(var(--ink-rgb),.45); }
+.sm-card-name .sm-mark[data-state="alert"] { color:rgb(248,113,113); }
+/* Settings → Appearance: an extension's section heading. */
 .sa-heading-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .atmos-extension-stopped { position:absolute; inset:0; margin:auto; width:fit-content; height:fit-content; max-width:min(420px, 80%); padding:14px 18px; border-radius:10px; background:rgba(var(--surface-rgb),.82); backdrop-filter:blur(14px); border:1px solid rgba(var(--ink-rgb),.08); text-align:center; font-size:.78rem; line-height:1.6; color:rgba(var(--ink-rgb),.6); }
 .atmos-extension-stopped strong { color:rgba(var(--ink-rgb),.85); font-weight:600; margin-right:.25em; }
-.sm-extension-toolbar {
-  min-height: 38px; padding: 4px 8px 10px;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  color: rgba(var(--ink-rgb),.32); font-size: .65rem; line-height: 1.4;
-}
 .sm-restart-button {
   flex-shrink: 0; padding: 6px 10px;
-  border: 1px solid rgba(129,140,248,.4); border-radius: 6px;
-  background: rgba(129,140,248,.16); color: rgba(var(--ink-rgb),.82);
+  border: 1px solid var(--accent, #8b7cf6); border-radius: 3px;
+  background: transparent; color: rgb(var(--ink-rgb));
   font: inherit; font-size: .63rem; cursor: pointer;
 }
-.sm-restart-button:hover { background: rgba(129,140,248,.25); color: rgb(var(--ink-rgb)); }
+.sm-restart-button:hover { background: color-mix(in srgb, var(--accent, #8b7cf6) 18%, transparent); }
 /* Framed extensions (extension-frame-host.js). The frame inherits the page's
    color-scheme, so its transparent background shows the shell through. */
 .atmos-extension-frame { display:block; width:100%; height:100%; border:0; background:transparent; }
@@ -776,48 +573,12 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
   -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
 }
 html[data-app-theme="amoled"] .atmos-frame-glass { backdrop-filter:none; -webkit-backdrop-filter:none; }
-/* Drawer panels (panel-drawer.js): a pass-through surface over the full
-   workspace; the drawer and its frame only take pointer events while open. */
-.atmos-drawer-surface { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
-.atmos-drawer { position:absolute; left:0; right:0; bottom:0; height:100%; pointer-events:none; will-change:transform; }
-.atmos-drawer > .atmos-extension-frame { position:absolute; inset:0; pointer-events:none; }
-.atmos-drawer.open > .atmos-extension-frame { pointer-events:auto; }
-/* A frame can't blur what lies behind it (the wallpaper is in this page), so
-   Core draws the glass under the frame: shell glass behind the bar, panel
-   glass behind the visible browser. The frame paints its tints on top. */
-.atmos-drawer-glass { position:absolute; left:0; right:0; pointer-events:none; }
-.atmos-drawer-glass-bar {
-  top:0; height:var(--atmos-drawer-bar-h, 54px);
-  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(220%) brightness(1.08);
-  -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(220%) brightness(1.08);
-}
-.atmos-drawer-glass-body {
-  top:var(--atmos-drawer-bar-h, 54px); height:var(--atmos-drawer-visible-h, 0px);
-  backdrop-filter:blur(var(--panel-blur, var(--default-panel-blur, 0px)));
-  -webkit-backdrop-filter:blur(var(--panel-blur, var(--default-panel-blur, 0px)));
-}
-.atmos-drawer.open .atmos-drawer-glass-bar { box-shadow:0 -1px 20px rgba(0,0,0,.4), 0 -40px 80px rgba(0,0,0,.6); }
-.atmos-drawer[data-bar-placement="bottom"] .atmos-drawer-glass { display:none; }
-html[data-app-theme="amoled"] .atmos-drawer-glass { backdrop-filter:none; -webkit-backdrop-filter:none; }
-.atmos-drawer-dock-blur {
-  display:none; position:absolute; left:0; right:0; bottom:0; height:var(--atmos-drawer-bar-h, 54px); pointer-events:none;
-  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(220%) brightness(1.08);
-  -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(220%) brightness(1.08);
-}
-.atmos-drawer-surface.dock-open .atmos-drawer-dock-blur { display:block; }
-html[data-app-theme="amoled"] .atmos-drawer-dock-blur { background:#000; backdrop-filter:none; -webkit-backdrop-filter:none; }
-/* Escape once: the bar is outlined and asks for a second Escape. */
-.atmos-drawer-pending { display:none; position:absolute; left:0; right:0; top:0; height:var(--atmos-drawer-bar-h, 54px); outline:1px solid rgba(var(--ink-rgb),.2); outline-offset:-1px; pointer-events:none; z-index:1; }
-.atmos-drawer[data-bar-placement="bottom"] .atmos-drawer-pending { top:auto; bottom:0; }
-.atmos-drawer.pending-close .atmos-drawer-pending { display:block; }
-.atmos-drawer-pending::after {
-  content:attr(data-hint); position:absolute; top:-22px; left:50%; transform:translateX(-50%);
-  font-size:.58rem; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.3); white-space:nowrap;
-}
-.atmos-extension-frame-sidebar, .atmos-extension-frame-settings { height:0; }
+.atmos-extension-frame-settings { height:0; }
 .atmos-extension-icon { display:inline-block; width:16px; height:16px; flex-shrink:0; background:currentColor; -webkit-mask:var(--atmos-extension-icon) center / contain no-repeat; mask:var(--atmos-extension-icon) center / contain no-repeat; }
 .sm-extension-trust { padding: 0 8px 0 50px; }
 .sm-extension-trust:empty { display: none; }
+/* An extension's settings under its card, where Atmos has no window for them (Atmos as one window), 28 Oct. */
+.sm-extension-settings { margin: 4px 8px 10px 50px; padding: 12px 14px; }
 /* Nothing to show under a card but its closed details: nothing below the row, so it stays centred. */
 .sm-extension-trust:not(:has(> :not(details.sm-permissions:not([open])))) { display: none; }
 .sm-permissions { margin: -6px 0 8px; font-size: .62rem; color: rgba(var(--ink-rgb),.4); }
@@ -827,71 +588,50 @@ html[data-app-theme="amoled"] .atmos-drawer-dock-blur { background:#000; backdro
 .sm-package-details { margin-bottom: 4px; }
 /* Settings → Extensions (the extension manager). */
 .sm-nav-attention { color: var(--color-negative, #f87171); }
-.sm-manager-heading { margin: 14px 8px 4px; font-size: .6rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(var(--ink-rgb),.34); }
+.sm-manager-heading { margin: 26px 0 0; padding: 0 0 8px; font-size: .56rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(var(--ink-rgb),.55); border-bottom: 1px solid rgba(var(--ink-rgb),.08); }
 .sm-manager-main { cursor: default; }
 .sm-manager-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .sm-manager-row .sm-trust-error { margin: -4px 8px 10px 50px; font-size: .64rem; }
 .sm-trust-note.sm-manager-confirm { margin: -4px 8px 10px 50px; display: flex; flex-direction: column; gap: 6px; }
 .sm-manager-choice { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .sm-manager-also { margin-top: 4px; color: rgba(var(--ink-rgb),.55); }
-.sm-manager-subheading { display:flex; align-items:center; gap:6px; margin:8px 8px 2px; font-size:.62rem; color:rgba(var(--ink-rgb),.5); }
-.sm-manager-subheading span { font-size:.56rem; color:rgba(var(--ink-rgb),.28); font-variant-numeric:tabular-nums; }
+.sm-manager-subheading { display:flex; align-items:center; gap:6px; margin:12px 0 6px; font-size:.6rem; color:rgba(var(--ink-rgb),.55); }
+.sm-manager-subheading span { font-size:.56rem; color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; }
 .sm-extension-card .sm-manager-actions { gap:10px; }
 .sm-manager-needs { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:5px; }
 .sm-manager-needs-label { font-size:.56rem; letter-spacing:.04em; color:rgba(var(--ink-rgb),.35); margin-right:1px; }
 .sm-manager-needs-label:not(:first-child) { margin-left:6px; }
-.sm-manager-chip { padding:1px 7px; border-radius:999px; border:1px solid rgba(var(--ink-rgb),.14); background:rgba(var(--ink-rgb),.05); font-size:.58rem; color:rgba(var(--ink-rgb),.72); white-space:nowrap; }
-.sm-manager-chip.optional { border-style:dashed; background:transparent; color:rgba(var(--ink-rgb),.5); }
-.sm-manager-chip.used-by { background:transparent; color:rgba(var(--ink-rgb),.5); }
-.sm-view-toggle { display:inline-flex; border:1px solid rgba(var(--ink-rgb),.12); border-radius:7px; overflow:hidden; }
+.sm-manager-chip { font-size:.58rem; color:rgba(var(--ink-rgb),.72); white-space:nowrap; }
+.sm-manager-chip.optional, .sm-manager-chip.used-by { color:rgba(var(--ink-rgb),.55); }
+.sm-view-toggle { display:inline-flex; border:1px solid rgba(var(--ink-rgb),.15); border-radius:3px; overflow:hidden; }
 .sm-view-toggle button { display:grid; place-items:center; width:28px; height:26px; border:0; background:transparent; color:rgba(var(--ink-rgb),.4); cursor:pointer; }
 .sm-view-toggle button[aria-pressed="true"] { background:rgba(var(--ink-rgb),.1); color:rgba(var(--ink-rgb),.85); }
-.sm-as-grid .sm-card-group { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:8px; padding:4px 8px 8px; }
-.sm-as-grid .sm-card-group > .sm-card { border:1px solid rgba(var(--ink-rgb),.08); border-radius:10px; display:flex; flex-direction:column; }
-.sm-as-grid .sm-card-group > .sm-card:last-child { border-bottom:1px solid rgba(var(--ink-rgb),.08); }
-.sm-as-grid .sm-extension-card > .sm-card-main { height:auto; min-height:58px; align-items:center; padding:12px; gap:10px; }
-.sm-as-grid .sm-extension-card > .sm-card-main .sm-card-text { flex:1 1 0; }
-.sm-as-grid .sm-extension-card .sm-card-detail { white-space:normal; }
-.sm-as-grid .sm-extension-card .sm-card-name { white-space:normal; line-height:1.35; } /* the badge goes under a long name, not off the card */
-.sm-as-grid .sm-extension-card .sm-extension-trust { padding:0 12px 12px; }
-.sm-as-grid .sm-extension-card .sm-manager-actions { margin-top:0; align-self:center; }
-.sm-as-grid .sm-extension-card .sm-permissions { margin-left:0 !important; }
-.sm-as-grid .sm-card-group:has(.sm-extension-card) { align-items:start; }
-.sm-as-grid .sm-card-group:has(.sm-widget-card) { grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); }
-.sm-as-grid .sm-widget-card > .sm-card-main { height:auto; min-height:52px; padding:8px 10px; }
-.sm-as-grid .sm-widget-card .sm-card-name { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.3; }
-.sm-as-grid .sm-manager-main { flex-direction:column; align-items:flex-start; gap:8px; flex:1; padding:12px; }
-.sm-as-grid .sm-manager-row:hover { background:rgba(var(--ink-rgb),.03); }
-.sm-as-grid .sm-manager-main .sm-card-text { width:100%; }
-.sm-as-grid .sm-manager-main .sm-card-detail { white-space:normal; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-.sm-as-grid .sm-manager-actions { margin-top:auto; align-self:flex-end; }
-.sm-as-grid .sm-trust-note.sm-manager-optional, .sm-as-grid .sm-trust-note.sm-manager-confirm, .sm-as-grid .sm-manager-row .sm-trust-error { margin:0 10px 10px; }
 .sm-picker-list { display:grid !important; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:8px !important; }
-.sm-picker-item { border:1px solid rgba(var(--ink-rgb),.08); border-radius:10px; align-items:flex-start !important; }
+.sm-picker-item { border:1px solid rgba(var(--ink-rgb),.08); border-radius:3px; align-items:flex-start !important; }
 .sm-picker-item:last-child { border-bottom:1px solid rgba(var(--ink-rgb),.08); } /* .sm-card:last-child takes it off, for lists */
 .sm-picker-item input { margin-top:3px; }
 .sm-trust-note.sm-manager-optional { margin: -4px 8px 10px 50px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sm-manager-optional > span { flex: 1; min-width: 0; }
 .sm-manager-optional .sm-trust-error { flex-basis: 100%; margin: 0; }
-.sm-trust-note.sm-manager-problem, .sm-trust-note.sm-manager-empty { margin: 2px 8px 6px; }
+.sm-trust-note.sm-manager-problem { margin: 2px 8px 6px; }
 .sm-source-list { display:flex; flex-direction:column; gap:6px; padding:4px 8px 8px; }
-.sm-manager-source { border:1px solid rgba(var(--ink-rgb),.08); border-radius:10px; background:rgba(var(--ink-rgb),.02); }
+.sm-manager-source { border:1px solid rgba(var(--ink-rgb),.08); border-radius:3px; background:rgba(var(--ink-rgb),.02); }
 .sm-manager-source:last-child { border-bottom:1px solid rgba(var(--ink-rgb),.08); }
 .sm-manager-source > .sm-card-main { cursor:default; gap:12px; padding:0 12px; }
 .sm-manager-source .sm-card-detail { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sm-source-hint { margin:8px 2px 0; font-size:.62rem; line-height:1.5; color:rgba(var(--ink-rgb),.38); }
-.sm-source-tag { margin-left:6px; padding:1px 6px; border-radius:999px; font-size:.54rem; letter-spacing:.02em; color:rgba(var(--ink-rgb),.45); background:rgba(var(--ink-rgb),.06); vertical-align:1px; }
+.sm-source-tag { margin-left:8px; font-size:.56rem; letter-spacing:.02em; color:rgba(var(--ink-rgb),.55); vertical-align:1px; }
 .sm-source-state { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; font-size:.62rem; color:rgba(var(--ink-rgb),.5); }
 .sm-source-state.error { color:rgb(248,113,113); cursor:help; }
 .sm-source-dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:rgba(var(--ink-rgb),.25); }
 .sm-source-dot.ok { background:var(--color-positive, #34d399); box-shadow:0 0 0 3px rgba(52,211,153,.12); }
 .sm-source-dot.error { background:rgb(248,113,113); box-shadow:0 0 0 3px rgba(248,113,113,.12); }
-.sm-source-add { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:1px dashed rgba(var(--ink-rgb),.14); border-radius:10px; background:transparent; color:rgba(var(--ink-rgb),.45); font:inherit; font-size:.68rem; cursor:pointer; text-align:left; transition:color .15s, border-color .15s, background .15s; }
+.sm-source-add { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:1px dashed rgba(var(--ink-rgb),.15); border-radius:3px; background:transparent; color:rgba(var(--ink-rgb),.45); font:inherit; font-size:.68rem; cursor:pointer; text-align:left; transition:color .15s, border-color .15s, background .15s; }
 .sm-source-add:hover { color:rgba(var(--ink-rgb),.8); border-color:rgba(var(--ink-rgb),.28); background:rgba(var(--ink-rgb),.03); }
 .sm-source-add .sm-icon, .sm-manager-add-source .sm-icon { width:30px; height:30px; }
 .sm-source-more { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px; }
 .sm-source-add:disabled { cursor:default; opacity:.6; }
-.sm-manager-add-source { display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid rgba(129,140,248,.3); border-radius:10px; background:rgba(var(--ink-rgb),.02); }
+.sm-manager-add-source { display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid rgba(var(--ink-rgb),.15); border-radius:3px; background:rgba(var(--ink-rgb),.02); }
 .sm-manager-add-source input {
   flex: 1; min-width: 0; padding: 7px 10px; border-radius: 7px;
   border: 1px solid rgba(var(--ink-rgb),.1); background: rgba(var(--ink-rgb),.04);
@@ -914,117 +654,187 @@ p.sm-trust-caution { margin: 0 0 8px; }
 .sm-trust-warning { margin: 0 0 10px; padding: 7px 9px; border-radius: 6px; background: rgba(251,191,36,.1); color: rgba(251,191,36,.95); }
 .sm-trust-actions { display: flex; gap: 8px; }
 .sm-trust-secondary {
-  padding: 6px 10px; border: 1px solid rgba(var(--ink-rgb),.14); border-radius: 6px;
-  background: transparent; color: rgba(var(--ink-rgb),.6); font: inherit; font-size: .63rem; cursor: pointer;
+  padding: 6px 10px; border: 1px solid rgba(var(--ink-rgb),.15); border-radius: 3px;
+  background: transparent; color: rgba(var(--ink-rgb),.85); font: inherit; font-size: .63rem; cursor: pointer;
 }
 .sm-trust-secondary:hover { color: rgba(var(--ink-rgb),.85); background: rgba(var(--ink-rgb),.05); }
 .sm-trust-error { margin-top: 8px; color: rgb(248,113,113); }
 
-/* ── Atmos, at the top of the page list (settings-menu.js _renderAtmos) ──
-   The wordmark, as wide as the list (16px in from its edges), is a button:
-   it opens what's under it (the version and updates), pushing the list down. */
-.sm-atmos { margin: -4px 0 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(var(--ink-rgb),.07); }
-.sm-atmos-toggle {
-  position: relative; display: block; width: 100%; box-sizing: border-box;
-  padding: 10px 8px; border: 0; border-radius: 10px; background: none;
-  color: inherit; font: inherit; cursor: pointer; transition: background .15s;
+/* What's wired into a setting (settings-graph.js decoratePorts: an extension's output, a wire made before 27 Oct):
+   what it's from beside its name (× takes it out), its control resting while the wire's value is what it is. */
+[data-port] { position: relative; }
+.sa-wired {
+  display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; padding: 1px 0 1px 8px; border-radius: 99px;
+  background: rgba(var(--ink-rgb),.08); font-size: .58rem; color: rgba(var(--ink-rgb),.78); white-space: nowrap; vertical-align: 1px;
 }
-.sm-atmos-toggle:hover { background: rgba(var(--ink-rgb),.04); }
-.sm-atmos-toggle:focus-visible { outline: 2px solid rgba(129,140,248,.6); outline-offset: -2px; }
-.sm-atmos-title { display: block; }
-.sm-atmos-title img { display: block; width: 100%; height: auto; opacity: .92; transition: opacity .15s; }
-.sm-atmos-toggle:hover .sm-atmos-title img, .sm-atmos-toggle[aria-expanded="true"] .sm-atmos-title img { opacity: 1; }
-/* Without the image (it 404'd): the plain wordmark */
-.sm-atmos-title-fallback { display: none; font-size: 1.9rem; font-weight: 300; letter-spacing: .18em; text-align: center; color: rgb(var(--ink-rgb)); }
-.sm-atmos-no-image .sm-atmos-title img { display: none; }
-.sm-atmos-no-image .sm-atmos-title-fallback { display: block; }
-/* Folded, what shouldn't wait: a newer Atmos, no keyring (the accent); couldn't check (a quiet ring) */
-.sm-atmos-dot { position: absolute; top: 7px; right: 6px; width: 8px; height: 8px; border-radius: 50%; display: none; box-sizing: border-box; }
-.sm-atmos-toggle[aria-expanded="false"][data-attention="sandbox"] .sm-atmos-dot,
-.sm-atmos-toggle[aria-expanded="false"][data-attention="update"] .sm-atmos-dot,
-.sm-atmos-toggle[aria-expanded="false"][data-attention="keyring"] .sm-atmos-dot { display: block; background: rgb(129,140,248); box-shadow: 0 0 0 3px rgba(129,140,248,.18); }
-.sm-atmos-toggle[aria-expanded="false"][data-attention="check"] .sm-atmos-dot { display: block; border: 1.5px solid rgba(var(--ink-rgb),.38); }
-/* What's under it, its height following what it holds as it opens and folds */
-.sm-atmos-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease, opacity .18s ease; opacity: 0; }
-.sm-atmos-panel.open { grid-template-rows: 1fr; opacity: 1; }
-.sm-atmos-panel-inner { overflow: hidden; min-height: 0; }
-.sm-atmos-panel-body { padding: 2px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
-@media (prefers-reduced-motion: reduce) { .sm-atmos-panel { transition: none; } }
-.sm-atmos.sm-atmos-highlight .sm-atmos-toggle { background: rgba(129,140,248,.12); }
-.sm-atmos-version { font-size: .64rem; color: rgba(var(--ink-rgb),.4); letter-spacing: .02em; }
-.sm-atmos-updates { display: flex; flex-direction: column; gap: 8px; }
-.sm-atmos-updates:empty { display: none; }
-/* "Up to date · 1 min ago" on one line, "Check now" a small button beside it */
-.sm-atmos-status { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .66rem; color: rgba(var(--ink-rgb),.55); }
-.sm-atmos-state { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sm-atmos-link {
-  flex-shrink: 0; padding: 3px 8px; border: 1px solid rgba(var(--ink-rgb),.12); border-radius: 6px;
-  background: rgba(var(--ink-rgb),.04); font: inherit; font-size: .62rem; color: rgba(var(--ink-rgb),.75); cursor: pointer;
+.sa-wired button {
+  border: 0; background: transparent; color: inherit; font: inherit; font-size: .74rem; line-height: 1; padding: 0 6px; cursor: pointer; opacity: .6;
 }
-.sm-atmos-link:hover { background: rgba(var(--ink-rgb),.08); color: rgb(var(--ink-rgb)); }
-.sm-atmos-update { padding: 9px 11px; border: 1px solid rgba(129,140,248,.28); border-radius: 9px; background: rgba(129,140,248,.06); display: flex; flex-direction: column; gap: 3px; }
-.sm-atmos-update-name { font-size: .7rem; color: rgb(var(--ink-rgb)); }
-.sm-atmos-update-detail { font-size: .62rem; line-height: 1.45; color: rgba(var(--ink-rgb),.5); }
+.sa-wired button:hover { opacity: 1; }
+[data-port].is-wired > .sa-control { opacity: .45; }
+.sa-value { font-size: .66rem; color: rgba(var(--ink-rgb),.62); font-variant-numeric: tabular-nums; }
+
+/* ── Settings' pages (27 Oct: plain pages again; the board gone, the look changed where you see it) ──
+   The page list on the left under Atmos and the search; a page's sections in columns about 560 wide, as many as
+   fit (12 Oct: rows never run across the screen), read down then across; a section never split. */
+.sm-main[hidden], .sm-page[hidden], .sm-search-none[hidden] { display: none; }
+.sm-nav-search { flex: 0 0 auto; margin: 0 0 10px; }
+.sm-nav-count.sm-nav-attention { color: var(--accent, #8b7cf6); font-size: .62rem; font-weight: 600; }
+.sm-page-body { column-width: 400px; column-gap: 40px; }
+.sm-page-body .sa-section, .sm-page-body .sm-card-group { break-inside: avoid; }
+/* Spaced below, not above: the first in each column starts level with the others. */
+.sm-page-body .sa-section { margin: 0 0 22px; }
+.sm-page-body .sa-section .sa-section { margin: 0; }
+/* Appearance (29 Oct): the Theme and the wallpaper on the left, Bars and Windows on the right, each the same few rows;
+   one column where the page is narrow. */
+.sm-page-look .sm-page-body { columns: auto; container-type: inline-size; }
+.sm-look { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 40px; }
+.sm-look-column > .sa-section { margin: 0 0 22px; }
+@container (min-width: 760px) { .sm-look { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+#sm-main[data-searching] .sm-look { display: block; }
+/* Appearance → Theme → Accent: Atmos's few, then your own (a colour picker, drawn in it and marked when it's none of them). */
+.sa-accents { display: flex; gap: 10px; }
+.sa-accent, .sa-accent-own {
+  position: relative; width: 16px; height: 16px; padding: 0; box-sizing: border-box; border: 0; border-radius: 2px;
+  background: var(--swatch, transparent); cursor: pointer;
+}
+.sa-accent.active, .sa-accent-own.active { box-shadow: 0 0 0 2px rgb(var(--surface-rgb)), 0 0 0 3px rgb(var(--ink-rgb)); }
+.sa-accent:disabled, .sa-accent-own:has(input:disabled) { opacity: .4; cursor: default; }
+.sa-accent-own { margin-left: 4px; display: grid; place-items: center; border: 1px dashed rgba(var(--ink-rgb),.35); }
+.sa-accent-own::before { content: '+'; font-size: .62rem; line-height: 1; color: rgba(var(--ink-rgb),.6); }
+.sa-accent-own.active { border: 0; }
+.sa-accent-own.active::before { content: none; }
+.sa-accent-own input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+/* Appearance → Theme → Font colour, Positive, Negative: the colour (a picker, square as the accents), its hex as the
+   sliders' values, and back to the mode's once changed. */
+.sa-colour {
+  position: relative; width: 16px; height: 16px; border-radius: 2px; flex-shrink: 0; cursor: pointer;
+  background: var(--swatch, transparent); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.2);
+}
+.sa-colour:hover { box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.2), 0 0 0 2px rgba(var(--ink-rgb),.18); }
+.sa-colour:has(input:disabled) { opacity: .4; cursor: default; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.2); }
+.sa-colour input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: inherit; }
+.sa-colour-hex { font-size: .64rem; color: rgba(var(--ink-rgb),.6); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.sa-colour-reset {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer;
+  color: rgba(var(--ink-rgb),.5);
+}
+.sa-colour-reset[hidden] { display: none; }
+.sa-colour-reset:hover { color: rgb(var(--ink-rgb)); }
+.sa-colour-reset svg { width: 12px; height: 12px; }
+/* Searching: page by page, only what has the text. */
+.sm-search-miss { display: none !important; }
+#sm-main[data-searching] .sm-page-header { padding-top: 22px; }
+.sm-search-none { padding: 48px 4px; font-size: .7rem; color: rgba(var(--ink-rgb),.4); }
+.sa-input {
+  width: 170px; height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: 3px; font: inherit; font-size: .68rem;
+  color: rgb(var(--ink-rgb)); background: rgba(var(--ink-rgb),.035); border: 1px solid rgba(var(--ink-rgb),.15); outline: none;
+}
+.sa-input:focus { border-color: var(--accent, #8b7cf6); }
+/* Desktop → Screen → Scale: the choices in one strip, your own after it. */
+.sm-scale-row .sa-control { flex-wrap: wrap; }
+.sa-input.sm-display-custom-value { width: 64px; }
+.sm-display-approx { margin-left: 4px; opacity: .6; }
+
+/* ── Atmos in the page list (settings-menu.js): its name in full at the top; its version and updates at the foot,
+   always shown (29 Oct; until then a fold under a small wordmark). ── */
+/* One line: the version, then the check and the switch, each said by its tooltip. What needs reading (an update, no sandbox) takes a line of its own. */
+.sm-atmos {
+  margin-top: auto; padding: 10px 4px 0 10px; border-top: 1px solid rgba(var(--ink-rgb),.08);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; transition: background .4s;
+}
+.sm-atmos-body, .sm-atmos-updates { display: contents; }
+.sm-atmos-version { margin-right: auto; font-size: .6rem; color: rgba(var(--ink-rgb),.55); }
+.sm-atmos-number { font-variant-numeric: tabular-nums; color: rgba(var(--ink-rgb),.85); }
+/* What shouldn't wait: the version in the accent (a newer Atmos, no sandbox, no keyring). */
+.sm-atmos:is([data-attention="update"], [data-attention="sandbox"], [data-attention="keyring"]) .sm-atmos-number { color: var(--accent, #8b7cf6); }
+.sm-atmos.sm-atmos-highlight { background: color-mix(in srgb, var(--accent, #8b7cf6) 10%, transparent); }
+.sm-atmos-status { display: flex; align-items: center; }
+.sm-atmos[data-attention="check"] .sm-atmos-status .sm-mark { color: rgb(248,113,113); }
+.sm-atmos-status .sm-mark:disabled svg { animation: sm-mark-spin 1s linear infinite; }
+@keyframes sm-mark-spin { to { transform: rotate(360deg); } }
+.sm-atmos-update { order: 1; flex-basis: 100%; min-width: 0; padding: 9px 10px; border: 1px solid rgba(var(--ink-rgb),.15); border-radius: 3px; background: transparent; display: flex; flex-direction: column; gap: 3px; }
+.sm-atmos-update-name { font-size: .64rem; color: rgb(var(--ink-rgb)); }
+.sm-atmos-update-detail { font-size: .58rem; line-height: 1.45; color: rgba(var(--ink-rgb),.55); }
 .sm-atmos-update .sm-manager-actions { margin-top: 5px; flex-wrap: wrap; }
 .sm-atmos-update .sm-trust-error { margin: 2px 0 0; font-size: .6rem; }
-.sm-atmos-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .66rem; color: rgba(var(--ink-rgb),.6); white-space: nowrap; }
-.sm-atmos-auto > span { cursor: help; }
-.sm-atmos-updates > .sm-trust-error { margin: 0; font-size: .6rem; }
+.sm-atmos-auto { display: flex; align-items: center; }
+.sm-atmos-updates > .sm-trust-error { order: 1; flex-basis: 100%; margin: 0; font-size: .6rem; }
 
 /* ── Hotkeys page: every keyboard shortcut (keymap.mjs) ───────────────── */
-.sm-hotkeys { max-width: 640px; padding: 22px 18px 28px; }
-.sm-hotkeys-title { font-size: .8rem; color: rgb(var(--ink-rgb)); padding: 0 14px; }
-.sm-hotkeys-note { font-size: .64rem; color: rgba(var(--ink-rgb),.4); padding: 3px 14px 0; }
 .sm-keys { flex-wrap: nowrap; white-space: nowrap; gap: 3px; }
+.sa-row.sm-keys-row { min-height: 40px; }
 .sm-keys kbd {
-  font: inherit; font-size: .64rem; line-height: 1; padding: 4px 6px; border-radius: 5px;
-  color: rgba(var(--ink-rgb),.8); background: rgba(var(--ink-rgb),.06);
-  border: 1px solid rgba(var(--ink-rgb),.1); border-bottom-width: 2px;
+  font: inherit; font-size: .62rem; line-height: 1; padding: 4px 6px; border-radius: 3px;
+  color: rgba(var(--ink-rgb),.85); background: rgba(var(--ink-rgb),.035);
+  border: 1px solid rgba(var(--ink-rgb),.15);
 }
-.sm-keys-plus, .sm-keys-or { font-size: .6rem; color: rgba(var(--ink-rgb),.3); }
+.sm-keys-plus, .sm-keys-or { font-size: .6rem; color: rgba(var(--ink-rgb),.5); }
 .sm-keys-or { padding: 0 4px; }
-/* ── Appearance page ───────────────────────────────────────────────────────
-   Settings → Appearance (settings-menu.js _renderAppearancePage()). Core's
-   sections (appearance.js) and the services that add one (Wallpaper,
-   Location) share these classes, so every row has the same shape: label
-   (and an optional hint under it) on the left, control on the right. */
-.sa-section { padding: 2px 0 10px; }
-.sa-section + .sa-section { border-top: 1px solid rgba(var(--ink-rgb),.07); }
+/* ── Settings' pages ───────────────────────────────────────────────────────
+   Every page (settings-menu.js), Core's Appearance sections (appearance.js)
+   and the services that add one (Wallpaper, Location) share these classes,
+   so every row has the same shape: a heading over a card of rows (18 Oct:
+   one flat list read as another sidebar); in a row an optional icon, the
+   label with its hint under it, the control on the right. */
+.sa-section { margin-top: 22px; }
+/* 29 Oct ("it feels too widgety"): no cards. A section is its heading in small capitals over a hairline, then its rows,
+   each closed by a hairline; nothing boxed. */
 .sa-heading {
-  font-size: .6rem; letter-spacing: .14em; text-transform: uppercase;
-  color: rgba(var(--ink-rgb),.4); padding: 14px 14px 6px;
+  font-size: .56rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: rgba(var(--ink-rgb),.55); padding: 0 0 8px; border-bottom: 1px solid rgba(var(--ink-rgb),.08);
 }
+.sa-card { background: none; border: 0; border-radius: 0; }
+.sa-card > * { border-bottom: 1px solid rgba(var(--ink-rgb),.07); }
 .sa-row {
-  display: grid; grid-template-columns: minmax(120px, 40%) 1fr;
-  align-items: center; gap: 14px; padding: 5px 14px; min-height: 32px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: 14px; padding: 6px 0; min-height: 44px; box-sizing: border-box;
 }
-.sa-label { font-size: .72rem; color: rgba(var(--ink-rgb),.7); letter-spacing: .01em; min-width: 0; }
+/* A row said only sometimes ("Needs a restart"): its display: grid outweighed [hidden] until 29 Oct. */
+.sa-row[hidden] { display: none; }
+/* A row's own icon only where it tells rows apart (the widgets, from their extensions). */
+.sm-pages .sa-row > .sa-row-icon { display: none; }
+.sm-pages .sa-row:has(> .sa-row-icon) { grid-template-columns: minmax(0, 1fr) auto; }
+.sa-row:has(> .sa-row-icon) { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.sa-row-icon {
+  width: 28px; height: 28px; border-radius: 3px; display: grid; place-items: center;
+  background: rgba(var(--ink-rgb),.06); color: rgb(var(--ink-rgb));
+  font-size: .74rem; font-weight: 500;
+}
+.sa-row-icon svg { width: 16px; height: 16px; }
+.sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.9); letter-spacing: .01em; min-width: 0; }
 .sa-label small {
-  display: block; margin-top: 1px; font-size: .6rem; letter-spacing: .01em;
-  color: rgba(var(--ink-rgb),.32);
+  display: block; margin-top: 3px; font-size: .6rem; line-height: 1.45; letter-spacing: .01em;
+  color: rgba(var(--ink-rgb),.55);
 }
-.sa-control { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
-.sa-slider { display: flex; align-items: center; gap: 10px; width: 100%; }
+.sa-label small:empty { display: none; }
+.sa-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.sa-slider { display: flex; align-items: center; gap: 12px; width: clamp(140px, 20vw, 260px); }
 .sa-slider input { flex: 1; min-width: 0; }
 .sa-slider input:disabled { opacity: .35; cursor: default; }
 .sa-slider output {
-  min-width: 38px; text-align: right; font-size: .66rem;
-  color: rgba(var(--ink-rgb),.45); font-variant-numeric: tabular-nums;
+  min-width: 44px; text-align: right; font-size: .64rem;
+  color: rgba(var(--ink-rgb),.6); font-variant-numeric: tabular-nums;
 }
+/* A slider here: a hairline track, a small square handle (29 Oct). */
+.sa-slider input[type=range].crange { height: 2px; border-radius: 0; background: rgba(var(--ink-rgb),.16); }
+.sa-slider input[type=range].crange::-webkit-slider-thumb { width: 10px; height: 14px; border-radius: 2px; background: rgb(var(--ink-rgb)); box-shadow: none; }
+.sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: none; background: var(--accent, #8b7cf6); }
+.sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent, #8b7cf6); outline-offset: 1px; }
 .sa-select {
-  min-width: 0; max-width: 170px; padding: 4px 6px; border-radius: 5px;
-  border: 1px solid rgba(var(--ink-rgb),.12); background: rgba(var(--ink-rgb),.06);
+  min-width: 0; max-width: 200px; padding: 7px 10px; border-radius: 3px;
+  border: 1px solid rgba(var(--ink-rgb),.15); background: rgba(var(--ink-rgb),.035);
   color: inherit; font: inherit; font-size: .68rem;
 }
 /* Font on Linux (font-picker.js): a button, then a searchable list in a popover. Every other drop-down in
    Settings is drawn the same (select-picker.js: its <select> hidden, a .sa-pick beside it). */
 .sa-font-picker, .sa-pick { display: contents; }
-.sa-font-button { position: relative; padding-right: 22px; }
+.sa-font-button { position: relative; padding-right: 26px; }
 .sa-font-button::after { content: ''; position: absolute; right: 9px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid rgba(var(--ink-rgb),.5); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .sa-font-button:disabled { opacity: .45; cursor: default; }
 .sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: 100%; max-width: none; padding-top: 7px; padding-bottom: 7px; font-size: .7rem; }
 select[data-picker] { display: none !important; }
-.sa-font-button { width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; }
+.sa-font-button { width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; }
 .sa-font-pop {
   inset: auto; margin: 0; padding: 6px; display: none; flex-direction: column; gap: 6px; box-sizing: border-box;
   border: 1px solid rgba(var(--ink-rgb),.12); border-radius: 8px; background: rgba(var(--surface-rgb),.98);
@@ -1046,26 +856,28 @@ select[data-picker] { display: none !important; }
 .sa-font-option[aria-selected="true"] { color: var(--color-positive, #34d399); }
 .sa-font-empty { padding: 10px 8px; color: rgba(var(--ink-rgb),.45); }
 .sa-btn {
-  padding: 4px 10px; border-radius: 5px; border: 1px solid rgba(var(--ink-rgb),.12);
-  background: rgba(var(--ink-rgb),.06); color: rgba(var(--ink-rgb),.75);
+  padding: 6px 12px; border-radius: 3px; border: 1px solid rgba(var(--ink-rgb),.15);
+  background: transparent; color: rgba(var(--ink-rgb),.85);
   font: inherit; font-size: .66rem; line-height: 1.4; cursor: pointer; white-space: nowrap;
   transition: background .12s, color .12s;
 }
-.sa-btn:hover { background: rgba(var(--ink-rgb),.11); color: rgb(var(--ink-rgb)); }
+.sa-btn:hover { background: rgba(var(--ink-rgb),.07); color: rgb(var(--ink-rgb)); }
 .sa-btn:disabled { opacity: .4; cursor: default; }
-.sa-btn-icon { width: 24px; padding: 4px 0; text-align: center; }
+.sa-btn-icon { width: 32px; padding: 6px 0; text-align: center; }
 .sa-btn[hidden] { display: none; }
+/* One strip of choices, square, a hairline between them (29 Oct). */
 .sa-segmented {
-  display: inline-flex; border: 1px solid rgba(var(--ink-rgb),.12); border-radius: 6px; overflow: hidden;
+  display: inline-flex; border-radius: 3px; overflow: hidden;
+  background: transparent; border: 1px solid rgba(var(--ink-rgb),.15);
 }
 .sa-segmented button {
-  background: transparent; border: 0; padding: 4px 11px; cursor: pointer;
-  font: inherit; font-size: .66rem; color: rgba(var(--ink-rgb),.5);
+  background: transparent; border: 0; border-radius: 0; padding: 6px 12px; cursor: pointer;
+  font: inherit; font-size: .64rem; color: rgba(var(--ink-rgb),.6);
   transition: background .12s, color .12s;
 }
-.sa-segmented button + button { border-left: 1px solid rgba(var(--ink-rgb),.12); }
-.sa-segmented button:hover { color: rgba(var(--ink-rgb),.85); }
-.sa-segmented button.active { background: rgba(var(--ink-rgb),.13); color: rgb(var(--ink-rgb)); }
+.sa-segmented button + button { border-left: 1px solid rgba(var(--ink-rgb),.15); }
+.sa-segmented button:hover { color: rgba(var(--ink-rgb),.9); }
+.sa-segmented button.active { background: rgba(var(--ink-rgb),.1); color: rgb(var(--ink-rgb)); }
 .sa-swatches { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 .sa-swatch {
   display: flex; align-items: center; gap: 6px; cursor: pointer;
@@ -1083,19 +895,10 @@ select[data-picker] { display: none !important; }
 .sa-swatch:has(input:disabled) { opacity: .4; cursor: default; }
 .sa-swatch:has(input:disabled) .sa-swatch-dot { box-shadow: none; }
 .sa-swatch-dot input[type=color]:disabled { cursor: default; }
-.sa-inline-toggle { display: flex; align-items: center; gap: 8px; font-size: .64rem; color: rgba(var(--ink-rgb),.45); cursor: pointer; }
-.sa-panel-overrides:not(:empty) { margin-top: 4px; border-top: 1px dashed rgba(var(--ink-rgb),.07); padding-top: 4px; }
-/* A panel's own sliders, under its row while Custom is on. */
-.sa-nested { margin: 0 14px 4px; padding-left: 10px; border-left: 1px solid rgba(var(--ink-rgb),.1); }
-.sa-nested .sa-row { padding-left: 4px; padding-right: 0; min-height: 28px; }
-.sa-nested[hidden] { display: none; }
-.sa-status { font-size: .64rem; color: rgba(var(--ink-rgb),.4); }
-.sa-status.ok { color: var(--color-positive, #34d399); }
-.sa-status.err { color: var(--color-negative, #f87171); }
 /* A collapsible group of rows (Wallpaper's image adjustments). */
 .sa-details > summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
-  padding: 7px 14px; font-size: .72rem; color: rgba(var(--ink-rgb),.7);
+  padding: 0; min-height: 44px; font-size: .74rem; color: rgba(var(--ink-rgb),.9);
 }
 .sa-details > summary::-webkit-details-marker { display: none; }
 /* The wallpaper's status: the Image row's tooltip (controls.js), under its label only when it's an error. */
@@ -1125,35 +928,26 @@ select[data-picker] { display: none !important; }
 .sm-onboarding-actions button:hover { background:rgba(var(--ink-rgb),.13); border-color:rgba(var(--ink-rgb),.19); color:rgb(var(--ink-rgb)); }
 .sm-onboarding-actions button.secondary { background:transparent; color:rgba(var(--ink-rgb),.4); }
 .sm-onboarding-actions button:disabled { opacity:.45; cursor:default; }
-.sm-picker-list { display:flex; flex-direction:column; gap:2px; }
 .sm-picker-item { display:flex; align-items:center; gap:12px; padding:10px 12px; cursor:pointer; }
 .sm-picker-item input { flex-shrink:0; }
 .sm-picker-item .sm-card-text { display:flex; flex-direction:column; min-width:0; }
 .sm-picker-error { margin-top:10px; color:var(--color-negative, #f87171); font-size:.64rem; }
 
-/* ── Sidebar page (widget enable/disable list) ───────────────────────────
-   Reuses .sm-card/.sm-icon/.sm-card-text from the plugin list below — same
-   row shell, just with a toggle switch where the expand-chevron would be
-   (there's no body here to expand). See settings-menu.js's
-   _renderSidebarPage(). */
-.sm-sidebar-page-hint {
-  font-size: .68rem; color: rgba(var(--ink-rgb),.32);
-  padding: 4px 8px 14px;
-}
-.sm-widget-card.disabled .sm-icon, .sm-widget-card.disabled .sm-card-name { opacity: .5; }
+/* A list of cards (Extensions, System, Panels) as a card of rows, as the other pages' rows are; a grid stays tiles. */
+#settings-menu-list .sm-card-group { border-top: 1px solid rgba(var(--ink-rgb),.08); }
+#settings-menu-list .sm-manager-heading + .sm-card-group { border-top: 0; }
+#settings-menu-list .sm-card-group .sm-card-main { padding: 0 4px; }
 .sm-card-main .sm-toggle { cursor: pointer; }
-.sm-widget-card > .sm-card-main { cursor: default; }
 /* An extension card shows its details when clicked (anywhere but its switch and buttons). */
 .sm-extension-card > .sm-card-main[role="button"] { cursor: pointer; }
 .sm-extension-card > .sm-card-main:not([role="button"]) { cursor: default; }
 .sm-extension-card > .sm-card-main:focus-visible { outline: 1px solid rgba(var(--ink-rgb),.35); outline-offset: -1px; border-radius: 8px; }
 .sm-extension-card .sm-permissions:not([open]) { margin: 0; }
 .sm-extension-card .sm-permissions[open] { margin: -4px 0 10px; }
-.sm-main-header.sm-no-search + #settings-menu-list { padding-top: 12px; }
 .sm-nav-item:focus-visible { outline: 2px solid rgba(129,140,248,.6); outline-offset: -2px; }
 .sm-toggle {
   position: relative;
-  width: 34px; height: 20px; flex-shrink: 0;
+  width: 32px; height: 18px; flex-shrink: 0;
 }
 .sm-toggle input {
   position: absolute; inset: 0; margin: 0;
@@ -1161,77 +955,182 @@ select[data-picker] { display: none !important; }
 }
 .sm-toggle-track {
   position: absolute; inset: 0;
-  border-radius: 999px;
-  background: var(--color-neutral, #9ca3af);
+  border-radius: 3px;
+  background: rgba(var(--ink-rgb),.18);
   transition: background .15s ease;
 }
 .sm-toggle-thumb {
-  position: absolute; top: 2px; left: 2px;
-  width: 16px; height: 16px; border-radius: 50%;
-  background: rgb(var(--ink-rgb));
-  box-shadow: 0 1px 2px rgba(0,0,0,.4);
-  transition: transform .15s cubic-bezier(.22,1,.36,1);
+  position: absolute; top: 3px; left: 3px;
+  width: 12px; height: 12px; border-radius: 2px;
+  background: rgba(var(--ink-rgb),.8);
+  transition: transform .15s cubic-bezier(.22,1,.36,1), background .15s;
 }
-/* Toggles use Core's shared semantic palette. */
-.sm-toggle input:checked + .sm-toggle-track { background: var(--color-positive, #34d399); }
-.sm-toggle input:checked + .sm-toggle-track .sm-toggle-thumb { transform: translateX(14px); }
-.sm-toggle input:focus-visible + .sm-toggle-track { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-positive, #34d399) 50%, transparent); }
+.sm-toggle input:checked + .sm-toggle-track { background: var(--accent, #8b7cf6); }
+.sm-toggle input:checked + .sm-toggle-track .sm-toggle-thumb { transform: translateX(14px); background: #fff; }
+.sm-toggle input:focus-visible + .sm-toggle-track { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #8b7cf6) 50%, transparent); }
+html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0 0 0 1px rgba(var(--ink-rgb),.12); }
+.sm-toggle input:disabled { cursor: default; }
+.sm-toggle input:disabled + .sm-toggle-track { opacity: .4; }
 
+/* ── Settings, sleeker (11 Nov: "could you make atmos settings menu more professional and steezy sleek") ──
+   Still no boxes round sections (29 Oct: "it feels too widgety"), and Atmos's font. One size and corner for every
+   control (30 tall, 6 round), pill switches with a round knob, a round slider thumb with the track filled in the
+   accent up to it (--fill, settings-menu.js), choices in one sunken strip with the chosen raised, round swatches,
+   keys drawn as keys; the page list quieter, its chosen row filled; a larger title, lighter rules, more room. */
+#settings-menu { --sm-radius: 6px; --sm-control: 30px; --sm-line: rgba(var(--ink-rgb),.06); --sm-fill: rgba(var(--ink-rgb),.055); --sm-fill-hover: rgba(var(--ink-rgb),.09); }
+/* The page list */
+.sm-sidebar { width: 236px; padding: 18px 12px 14px; }
+.sm-search { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--sm-radius); background: var(--sm-fill); }
+.sm-search:focus-within { background: var(--sm-fill); border-color: color-mix(in srgb, var(--accent, #8b7cf6) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #8b7cf6) 18%, transparent); }
+.sm-search svg { color: rgba(var(--ink-rgb),.38); }
+.sm-search input::placeholder { color: rgba(var(--ink-rgb),.35); }
+.sm-nav-search { margin: 0 0 14px; }
+.sm-nav { gap: 1px; }
+.sm-nav-item { height: 34px; padding: 0 10px; gap: 11px; border-radius: var(--sm-radius); font-size: .74rem; color: rgba(var(--ink-rgb),.6); }
+.sm-nav-item:hover { background: rgba(var(--ink-rgb),.045); color: rgba(var(--ink-rgb),.92); }
+.sm-nav-item.active { background: rgba(var(--ink-rgb),.085); box-shadow: none; color: rgb(var(--ink-rgb)); font-weight: 500; }
+.sm-nav-item .sm-nav-icon { opacity: .75; }
+.sm-nav-item.active .sm-nav-icon, .sm-nav-item:hover .sm-nav-icon { opacity: 1; }
+.sm-nav-divider { margin: 10px 10px; background: var(--sm-line); }
+.sm-atmos { padding: 12px 6px 0 10px; border-top-color: var(--sm-line); }
+.sm-atmos-version { font-size: .66rem; letter-spacing: .01em; }
+.sm-atmos-app { color: rgba(var(--ink-rgb),.85); font-weight: 600; }
+.sm-atmos-number { color: rgba(var(--ink-rgb),.5); }
+/* The page */
+#settings-menu-scroll { padding-left: 36px; padding-right: 36px; }
+.sm-page-header { padding: 30px 0 22px; }
+.sm-page-title { font-size: 1.45rem; font-weight: 600; letter-spacing: -.02em; }
+.sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section { margin: 0 0 30px; }
+.sa-heading { font-size: .58rem; font-weight: 500; letter-spacing: .12em; color: rgba(var(--ink-rgb),.45); padding: 0 0 10px; border-bottom: 0; }
+.sa-card > * { border-bottom: 1px solid var(--sm-line); }
+.sa-card > *:first-child { border-top: 1px solid var(--sm-line); }
+.sa-row { min-height: 50px; padding: 8px 0; gap: 18px; }
+.sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.88); letter-spacing: 0; }
+.sa-label small { margin-top: 4px; font-size: .62rem; color: rgba(var(--ink-rgb),.5); }
+.sa-value, .sa-slider output, .sa-colour-hex { color: rgba(var(--ink-rgb),.5); }
+.sa-details > summary { min-height: 50px; font-size: .74rem; color: rgba(var(--ink-rgb),.88); }
+/* Buttons, inputs, drop-downs: one shape */
+.sa-btn, .sa-select, .sa-input, .sa-font-button, .sm-trust-secondary {
+  height: var(--sm-control); box-sizing: border-box; padding-top: 0; padding-bottom: 0; border-radius: var(--sm-radius);
+  border: 1px solid rgba(var(--ink-rgb),.08); background: var(--sm-fill); color: rgba(var(--ink-rgb),.9);
+  font-size: .68rem; display: inline-flex; align-items: center; transition: background .12s, border-color .12s, color .12s;
+}
+.sa-btn { padding-left: 13px; padding-right: 13px; justify-content: center; }
+.sa-btn:hover, .sa-font-button:hover, .sm-trust-secondary:hover { background: var(--sm-fill-hover); border-color: rgba(var(--ink-rgb),.12); color: rgb(var(--ink-rgb)); }
+.sa-btn-icon { width: var(--sm-control); padding: 0; }
+.sa-input:focus { border-color: color-mix(in srgb, var(--accent, #8b7cf6) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #8b7cf6) 18%, transparent); }
+.sa-font-button { display: block; line-height: calc(var(--sm-control) - 2px); padding-left: 11px; }
+.sa-font-pop { border-radius: 10px; border-color: rgba(var(--ink-rgb),.1); box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.2); }
+.sa-font-search { border-radius: var(--sm-radius); }
+.sa-font-option { border-radius: 5px; }
+/* Choices: one sunken strip, the chosen one raised */
+.sa-segmented { height: var(--sm-control); box-sizing: border-box; padding: 2px; gap: 2px; border: 0; border-radius: var(--sm-radius); background: var(--sm-fill); }
+.sa-segmented button { height: 100%; padding: 0 12px; border-radius: 4px; font-size: .66rem; color: rgba(var(--ink-rgb),.55); }
+.sa-segmented button + button { border-left: 0; }
+.sa-segmented button.active { background: rgba(var(--surface-rgb),.95); color: rgb(var(--ink-rgb)); box-shadow: 0 1px 2px rgba(0,0,0,.28), inset 0 0 0 1px rgba(var(--ink-rgb),.08); }
+/* Switches: a pill, a round knob */
+.sm-toggle { width: 34px; height: 20px; }
+.sm-toggle-track { border-radius: 999px; background: rgba(var(--ink-rgb),.16); }
+.sm-toggle-thumb { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.sm-toggle input:checked + .sm-toggle-track .sm-toggle-thumb { transform: translateX(14px); }
+.sm-toggle:hover .sm-toggle-track { background: rgba(var(--ink-rgb),.22); }
+.sm-toggle:hover input:checked + .sm-toggle-track { background: var(--accent, #8b7cf6); filter: brightness(1.08); }
+html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+/* Sliders: a thin rounded track filled to the thumb, a round thumb */
+.sa-slider { gap: 14px; }
+.sa-slider input[type=range].crange {
+  height: 4px; border-radius: 999px;
+  background: linear-gradient(to right, var(--accent, #8b7cf6) 0 var(--fill, 0%), rgba(var(--ink-rgb),.14) var(--fill, 0%) 100%);
+}
+.sa-slider input[type=range].crange::-webkit-slider-thumb {
+  width: 14px; height: 14px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.4), 0 0 0 1px rgba(0,0,0,.08); transition: transform .12s;
+}
+.sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: scale(1.15); background: #fff; }
+.sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 0; box-shadow: 0 1px 3px rgba(0,0,0,.4), 0 0 0 4px color-mix(in srgb, var(--accent, #8b7cf6) 35%, transparent); }
+/* Swatches: round */
+.sa-accents { gap: 9px; align-items: center; }
+.sa-accent, .sa-accent-own { width: 18px; height: 18px; border-radius: 50%; }
+.sa-accent.active, .sa-accent-own.active { box-shadow: 0 0 0 2px rgb(var(--surface-rgb)), 0 0 0 3.5px var(--swatch, rgb(var(--ink-rgb))); }
+.sa-accent-own { margin-left: 2px; border-color: rgba(var(--ink-rgb),.3); }
+.sa-colour { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.18); }
+.sa-colour:hover { box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.18), 0 0 0 3px rgba(var(--ink-rgb),.12); }
+/* The Extensions page's view switch: the same sunken strip */
+.sm-view-toggle { height: var(--sm-control); box-sizing: border-box; padding: 2px; gap: 2px; border: 0; border-radius: var(--sm-radius); background: var(--sm-fill); }
+.sm-view-toggle button, .sm-header-actions .sm-view-toggle button { width: 30px; height: 100%; border-radius: 4px; color: rgba(var(--ink-rgb),.5); }
+.sm-view-toggle button:hover { color: rgba(var(--ink-rgb),.9); }
+.sm-view-toggle button[aria-pressed="true"] { background: rgba(var(--surface-rgb),.95); color: rgb(var(--ink-rgb)); box-shadow: 0 1px 2px rgba(0,0,0,.28), inset 0 0 0 1px rgba(var(--ink-rgb),.08); }
+.sm-header-actions .sm-trust-secondary, .sm-header-actions .sm-restart-button { height: var(--sm-control); }
+/* Keys, drawn as keys */
+.sm-keys kbd { padding: 4px 7px; border-radius: 5px; border: 1px solid rgba(var(--ink-rgb),.12); border-bottom-width: 2px; background: var(--sm-fill); font-size: .62rem; }
+
+/* Settings, split (11 Nov: of two layouts, "Actually Split is decent"): a page is bands down it, each section's title on
+   the left and its rows on the right, a rule between bands; no panels (29 Oct still: no boxes). Bigger type, a slimmer
+   page list. A window too narrow for the two: the title over its rows. */
+.sm-sidebar { width: 220px; padding: 16px 10px 14px; }
+.sm-nav-item { height: 36px; font-size: .78rem; }
+.sm-nav-item.active { background: rgba(var(--ink-rgb),.08); }
+#settings-menu-scroll { padding-left: 56px; padding-right: 56px; container-type: inline-size; container-name: sm-page; }
+#settings-menu-list, .sm-page, .sm-main-header { max-width: 980px; }
+.sm-page-header { padding: 40px 0 26px; border-bottom: 1px solid rgba(var(--ink-rgb),.08); margin-bottom: 4px; }
+.sm-page-title { font-size: 1.85rem; letter-spacing: -.03em; }
+.sm-look { grid-template-columns: minmax(0, 1fr) !important; }
+.sm-page-body { columns: auto !important; }
+.sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section {
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 40px;
+  margin: 0; padding: 28px 0; border-bottom: 1px solid rgba(var(--ink-rgb),.08);
+}
+.sa-section[hidden] { display: none !important; }
+/* A section inside another: part of its band, not one of its own. */
+.sa-section .sa-section, .sm-page-body .sa-section .sa-section, #settings-menu-list .sa-section .sa-section { display: block; padding: 0; border: 0; margin: 0; }
+.sa-heading { text-transform: none; letter-spacing: -.005em; font-size: .86rem; font-weight: 600; color: rgb(var(--ink-rgb)); padding: 4px 0 0; }
+.sa-card > * { border-bottom: 1px solid rgba(var(--ink-rgb),.06); }
+.sa-card > *:first-child { border-top: 0; }
+.sa-card > *:last-child { border-bottom: 0; }
+.sa-row { min-height: 52px; }
+.sa-label { font-size: .8rem; }
+.sa-label small { font-size: .64rem; }
+.sa-details > summary { font-size: .8rem; min-height: 52px; }
+.sm-keys kbd { font-size: .66rem; }
+/* A panel's drop-down (Panels → Workspace) as tall and wide as the others, its text level. */
+.sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: 200px; padding-top: 0; padding-bottom: 0; font-size: .68rem; }
+@container sm-page (max-width: 700px) {
+  .sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
 /* ── Panels page (plugin workspace switcher) ───────────────────────────── */
-.sm-panel-layouts { display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 14px; }
-.sm-display-facts { color:rgba(var(--ink-rgb),.6); font-variant-numeric:tabular-nums; }
-.sm-display-approx { margin-left:4px; font-size:.85em; opacity:.6; }
-.sm-display-note { margin-left:14px; font-size:.72rem; color:rgba(var(--ink-rgb),.55); }
-.sm-display-scales { margin-left:14px; }
+.sm-display-note { margin:8px 6px 0; font-size:.62rem; color:rgba(var(--ink-rgb),.55); }
 .sm-display-note.is-error { color:var(--color-negative, #f87171); }
-.sm-panel-section { display:grid; grid-template-columns:minmax(90px,.7fr) minmax(150px,1fr); align-items:center; gap:12px; padding:10px 12px; border:1px solid rgba(var(--ink-rgb),.07); border-radius:8px; background:rgba(var(--ink-rgb),.025); margin-bottom:7px; }
-.sm-panel-section-name { font-size:.66rem; color:rgba(var(--ink-rgb),.5); letter-spacing:.08em; text-transform:uppercase; }
 .sm-panel-select { width:100%; min-width:0; background:rgb(var(--surface-rgb)); border:1px solid rgba(var(--ink-rgb),.12); border-radius:6px; color:rgba(var(--ink-rgb),.82); padding:7px 9px; font:inherit; font-size:.7rem; outline:none; }
 .sm-panel-select:focus { border-color:rgba(129,140,248,.65); }
 
 /* ── Settings panel design system ──────────────────────────────────────── */
 
 /* Single-button cycle control — click to advance through modes */
-.sd-pill {
-  background: rgba(var(--ink-rgb),.05); border: 1px solid rgba(var(--ink-rgb),.09);
-  border-radius: 4px; color: rgba(var(--ink-rgb),.32); font-size: .58rem;
-  letter-spacing: .07em; text-transform: uppercase; padding: 3px 8px;
-  cursor: pointer; font-family: inherit; transition: background .1s, color .1s, border-color .1s;
-  white-space: nowrap; line-height: 1.4;
-}
-.sd-pill:hover { background: rgba(var(--ink-rgb),.09); color: rgba(var(--ink-rgb),.7); border-color: rgba(var(--ink-rgb),.16); }
-.sd-pill.active { background: rgba(var(--ink-rgb),.13); border-color: rgba(var(--ink-rgb),.26); color: rgb(var(--ink-rgb)); }
-
-/* Inline text action link (replaces full-width buttons) */
-.sd-action {
-  background: none; border: none; cursor: pointer; padding: 0;
-  font-size: .62rem; color: rgba(var(--ink-rgb),.3); letter-spacing: .06em;
-  text-transform: uppercase; font-family: inherit;
-  transition: color .12s; white-space: nowrap; flex-shrink: 0;
-}
-.sd-action:hover { color: rgba(var(--ink-rgb),.75); }
-
-/* drawer-nav tabs removed — single accordion panel */
-
 /* AMOLED keeps the workspace black even when a wallpaper is set; theme
    switching brings it back. A section a web page shows through
    (.atmos-web-under, web-layer.js) keeps no background: the page is
    beneath it, and the body is black anyway. */
 html[data-app-theme="amoled"] body { background:#000 !important; }
 html[data-app-theme="amoled"] [data-atmos-surface-layer="workspace-background"] { display:none !important; }
-html[data-app-theme="amoled"] #settings-drawer,
+/* Solid, in each surface's colour: black, with as much of the accent in it as its Tint gives (11 Nov: "fix amoled so
+   I can change the tint"): the windows' (Settings', a panel's) --panel-tint-rgb, the bars' (menus, title bars) --surface-rgb. */
 html[data-app-theme="amoled"] #settings-menu-panel,
-html[data-app-theme="amoled"] .ctx-menu-surface,
-html[data-app-theme="amoled"] .panel-window-titlebar,
 html[data-app-theme="amoled"] #media-fullscreen .panel-section:not(.atmos-web-under),
 html[data-app-theme="amoled"] .sm-sidebar,
 html[data-app-theme="amoled"] .sm-main,
 html[data-app-theme="amoled"] .sm-onboarding-steps > div {
-  background:#000;
+  background:rgb(var(--panel-tint-rgb, 0,0,0));
   backdrop-filter:none;
   -webkit-backdrop-filter:none;
 }
-html[data-app-theme="amoled"] #settings-menu {
+html[data-app-theme="amoled"] .ctx-menu-surface,
+html[data-app-theme="amoled"] .panel-window-titlebar {
+  background:rgb(var(--surface-rgb, 0,0,0));
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+/* Nothing to blur behind Settings on AMOLED (the wallpaper is hidden): its backdrop only dims. */
+html[data-app-theme="amoled"] #settings-menu-backdrop {
   backdrop-filter:none;
   -webkit-backdrop-filter:none;
 }
@@ -1255,11 +1154,6 @@ html[data-app-theme="amoled"] #settings-menu {
 <div id="ctx-menu" class="ctx-menu-surface">
   <div id="ctx-extension-items"></div>
 
-  <div class="ctx-item" id="acc-sidebar">
-    <svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18" stroke-linecap="round"/></svg>
-    <span class="ctx-lbl2">Sidebar</span>
-  </div>
-
   <div class="ctx-item" id="acc-plugin-settings">
     <svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span class="ctx-lbl2">Settings</span>
@@ -1268,27 +1162,10 @@ html[data-app-theme="amoled"] #settings-menu {
 </div>
 
 <!-- ── Settings drawer ────────────────────────────────────────────────────── -->
-<div id="settings-drawer">
-
-  <div class="settings-panel active" id="settings-panel-main">
-    <div id="sidebar-top-dock"></div>
-    <div id="sidebar-scroll-region"></div>
-    <div id="sidebar-bottom-dock"></div>
-    <div id="sidebar-footer">
-      <div class="sidebar-footer-brand">
-        <div class="sidebar-footer-name">ATMOS</div>
-        <div class="sidebar-footer-version" id="sidebar-footer-version">Version —</div>
-      </div>
-      <div class="sidebar-footer-actions">
-      <button type="button" id="sidebar-footer-extensions" aria-label="Extensions" title="Extensions">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/><path d="m7.5 5.5 9 5"/></svg>
-      </button>
-      <button type="button" id="sidebar-footer-settings" aria-label="Open Settings" title="Open Settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.18V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.17 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.32 10H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      </div>
-    </div>
-  </div><!-- /settings-panel-main -->
-</div><!-- /settings-drawer -->
+<div id="sidebar-footer">
+  <div class="sidebar-footer-brand">
+    <div class="sidebar-footer-name">ATMOS</div>
+  </div>
+</div>
 
 <script type="module" src="./app.js"></script>

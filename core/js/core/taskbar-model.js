@@ -1,40 +1,6 @@
 /**
- * The taskbar tray's pure parts (taskbar-tray.js), tested on their own.
+ * The taskbar's pure parts (js/shell/taskbar.js), tested on their own.
  */
-
-/** The first day of the week for a locale: 1 Monday … 7 Sunday (Intl's weekInfo), Monday if unknown. */
-export function firstDayOfWeek(locale) {
-  try {
-    const info = new Intl.Locale(locale);
-    const week = typeof info.getWeekInfo === 'function' ? info.getWeekInfo() : info.weekInfo;
-    if (week?.firstDay >= 1 && week.firstDay <= 7) return week.firstDay;
-  } catch { /* an odd locale */ }
-  return 1;
-}
-
-/**
- * A month as the calendar draws it: six weeks of { date, inMonth, today },
- * from the locale's first day of the week, and the weekday names to head it.
- */
-export function calendarMonth(year, month, today, locale = undefined) {
-  const first = firstDayOfWeek(locale ?? Intl.DateTimeFormat().resolvedOptions().locale);
-  const start = new Date(year, month, 1);
-  // JS days: 0 Sunday … 6 Saturday; ISO: 1 Monday … 7 Sunday.
-  const offset = ((start.getDay() || 7) - first + 7) % 7;
-  const days = [];
-  for (let i = 0; i < 42; i++) {
-    const day = new Date(year, month, 1 - offset + i);
-    days.push({
-      date: day.getDate(),
-      inMonth: day.getMonth() === month,
-      today: day.getFullYear() === today.getFullYear() && day.getMonth() === today.getMonth() && day.getDate() === today.getDate(),
-    });
-  }
-  const names = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
-  // 2024-01-01 was a Monday: day n of the ISO week is 2024-01-0n.
-  const weekdays = Array.from({ length: 7 }, (_, i) => names.format(new Date(2024, 0, ((first - 1 + i) % 7) + 1)));
-  return { days, weekdays };
-}
 
 /**
  * The shell taskbar's entries for other apps' windows, as on Windows: one
@@ -71,11 +37,41 @@ export function groupWindows(windows, order = [], minimised = 'special:atmos-min
         icon: members.map(window => window.icon).find(icon => typeof icon === 'string' && icon) || null,
         // An Atmos app's windows (Music's, say): its icon is Atmos's own, monochrome, drawn in the text colour.
         kind: first.kind,
-        // A community extension's panel's window (main.js's record of it, Q22): its entry marked. Never another program's.
+        // A sandboxed extension's panel's window (main.js's record of it, Q22): its entry marked. Never another program's.
         community: first.kind === 'panel' && members.some(window => window.community === true),
         // One window: its title, as Windows shows it; several: the app, and how many.
         label: members.length === 1 ? (first.title || name) : `${name} · ${members.length} windows`,
       };
     }),
   };
+}
+
+/**
+ * The apps' entries in your order (the taskbar's, taskbar-apps.cjs): those
+ * whose key `order` has, as it has them; the rest after, as they came (an
+ * app opened since: at the end, as on Windows). Each entry is { key, … }.
+ */
+export function arrangeEntries(entries, order = []) {
+  const list = Array.isArray(entries) ? entries : [];
+  const at = new Map((Array.isArray(order) ? order : []).map((key, index) => [key, index]));
+  const known = list.filter(entry => at.has(entry.key)).sort((a, b) => at.get(a.key) - at.get(b.key));
+  return [...known, ...list.filter(entry => !at.has(entry.key))];
+}
+
+/**
+ * Where a dragged entry goes (as on Windows: past the middle of the next
+ * one): `centres` the entries' middles as drawn, `from` the dragged one's
+ * place, `centre` its middle now. Returns its new place.
+ */
+export function dropIndex(centres, from, centre) {
+  let to = 0;
+  centres.forEach((other, index) => { if (index !== from && other < centre) to += 1; });
+  return to;
+}
+
+/** `keys` with `key` moved to `to` (its place once it's out). */
+export function moveKey(keys, key, to) {
+  const rest = keys.filter(item => item !== key);
+  rest.splice(Math.max(0, Math.min(rest.length, to)), 0, key);
+  return rest;
 }

@@ -11,7 +11,7 @@ const { fork } = require('node:child_process');
 const F = require('./files-index-facts.cjs');
 const { openStore, textOf } = require('./files-index-store.cjs');
 const { createPass } = require('./files-index-scan.cjs');
-const { run, watchBudgetOf } = require('./files-index-worker.cjs');
+const { run, watchBudgetOf, codeOf } = require('./files-index-worker.cjs');
 const { createFileIndex, FILES } = require('./files-index.cjs');
 const { EXTENSIONS: SEARCH_KINDS } = require('./files-search-worker.cjs');
 
@@ -87,6 +87,18 @@ test('the skip list is data: dependencies always; build output only in a project
   assert.equal(F.skipDir('Music'), false);
 });
 
+test('hidden names: out unless asked for; asked for, version control\'s and the Trash\'s still out, and apps\' caches inside hidden folders', () => {
+  assert.equal(F.skipHidden('.config'), true);
+  assert.equal(F.skipHidden('.config', true), false);
+  assert.equal(F.skipHidden('.bashrc', true), false);
+  for (const name of ['.git', '.hg', '.svn', '.Trash', '.Trash-1000']) assert.equal(F.skipHidden(name, true), true, name);
+  assert.equal(F.skipHidden('Music'), false);
+  assert.equal(F.skipDir('Cache'), false, 'a folder of yours called Cache');
+  for (const name of ['Cache', 'GPUCache', 'Service Worker', 'shadercache']) assert.ok(F.skipDir(name, { inHidden: true }), name);
+  assert.equal(F.skipDir('Worlds', { inHidden: true }), false);
+  assert.ok(Object.isFrozen(F.SKIP.hidden) && Object.isFrozen(F.SKIP.inHidden));
+});
+
 // ── The walk ──────────────────────────────────────────────────────────────
 test('a first pass: files, folders and links; hidden, skipped and excluded folders not walked; links never followed', t => {
   const tree = tempTree(t);
@@ -113,6 +125,28 @@ test('a first pass: files, folders and links; hidden, skipped and excluded folde
   assert.deepEqual(store.factsOf(png).map(([key, value, source]) => `${key}:${value}:${source}`).filter(fact => !/^(year|month|age)/.test(fact)), ['folder:Pictures:folder', 'size:tiny:names', 'type:image:names']);
   assert.equal(store.factsOf(idOf(store, tree.dir, 'notes.txt')).find(([key]) => key === 'folder')[1], '~', 'a file in the root itself');
   assert.equal(store.factsOf(idOf(store, tree.dir, 'Pictures/linked')).length, 0, 'a link has no facts');
+});
+
+test('hidden folders indexed when asked: games\' and apps\' data found; .git, the Trash and apps\' caches not; asked no more, gone again', t => {
+  const tree = tempTree(t);
+  tree.file('Music/a.flac'); tree.file('.bashrc');
+  tree.file('.local/share/Terraria/Worlds/w.wld');
+  tree.file('.config/discord/settings.json'); tree.file('.config/discord/Cache/data_0'); tree.file('.config/discord/GPUCache/x');
+  tree.file('Cache/mine.txt');
+  tree.file('code/.git/HEAD'); tree.file('code/main.c');
+  tree.file('.Trash-1000/files/thrown.txt');
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  scan(store, tree.dir, { hidden: true });
+  assert.deepEqual(listed(store, tree.dir), [
+    '.bashrc', '.config/', '.config/discord/', '.config/discord/settings.json', '.local/', '.local/share/', '.local/share/Terraria/', '.local/share/Terraria/Worlds/', '.local/share/Terraria/Worlds/w.wld',
+    'Cache/', 'Cache/mine.txt', 'Music/', 'Music/a.flac', 'code/', 'code/main.c',
+  ]);
+  assert.ok(store.project(idOf(store, tree.dir, 'code')), 'still a project: .git is looked for, just not indexed');
+  // Hidden names out again: the next pass removes them.
+  const counts = scan(store, tree.dir);
+  assert.deepEqual(listed(store, tree.dir), ['Cache/', 'Cache/mine.txt', 'Music/', 'Music/a.flac', 'code/', 'code/main.c']);
+  assert.equal(counts.removed, 3, '.bashrc, and .config and .local with all under them');
 });
 
 test('another drive is never walked onto (its device differs)', t => {
@@ -200,6 +234,157 @@ test('a rename or move keeps the row and its facts (device and inode), a folder 
   assert.ok(store.factsOf(song).some(fact => fact.join(':') === 'genre:racing:user'));
   assert.ok(store.factsOf(loose).some(fact => fact.join(':') === 'mood:calm:user'));
   assert.equal(store.factsOf(song).find(([key]) => key === 'folder')[1], 'Videos', 'its top-level folder now');
+});
+
+test('a watch\'s names: only those looked at; whatever can change the folder itself takes a listing', t => {
+  const tree = tempTree(t);
+  tree.file('rec/a.gz', 'a'); tree.file('rec/b.gz', 'b'); tree.file('rec/c.gz', 'c'); tree.file('rec/d.gz', 'd');
+  tree.file('rec/build/out.o');
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  scan(store, tree.dir);
+  const rec = idOf(store, tree.dir, 'rec');
+  const named = (...names) => scan(store, tree.dir, { from: [rec], names: new Map([[rec, new Set(names)]]), recurse: 'new' });
+
+  // Changed, with another changed that nobody named: left for the hourly pass (the watch would have said).
+  tree.file('rec/a.gz', 'aaaa'); tree.file('rec/b.gz', 'bbbb');
+  let counts = named('a.gz');
+  assert.deepEqual([counts.named, counts.listed, counts.seen, counts.changed], [1, 0, 1, 1]);
+  assert.equal(store.get(idOf(store, tree.dir, 'rec/a.gz')).size, 4);
+  assert.equal(store.get(idOf(store, tree.dir, 'rec/b.gz')).size, 1, 'not named: not looked at');
+  assert.equal(store.factsOf(idOf(store, tree.dir, 'rec/a.gz')).find(([key]) => key === 'type')[1], store.factsOf(idOf(store, tree.dir, 'rec/c.gz')).find(([key]) => key === 'type')[1]);
+
+  // A new file, and one gone.
+  tree.file('rec/e.gz');
+  fs.rmSync(path.join(tree.dir, 'rec', 'c.gz'));
+  counts = named('e.gz', 'c.gz');
+  assert.deepEqual([counts.listed, counts.added, counts.removed], [0, 1, 1]);
+  assert.ok(idOf(store, tree.dir, 'rec/e.gz') && !idOf(store, tree.dir, 'rec/c.gz'));
+
+  // A rename, in either order of the names: the same row, so its facts and id stay.
+  const kept = idOf(store, tree.dir, 'rec/d.gz');
+  fs.renameSync(path.join(tree.dir, 'rec', 'd.gz'), path.join(tree.dir, 'rec', 'f.gz'));
+  counts = named('d.gz', 'f.gz');
+  assert.deepEqual([counts.listed, counts.moved, counts.removed], [0, 1, 0]);
+  assert.equal(idOf(store, tree.dir, 'rec/f.gz'), kept);
+  fs.renameSync(path.join(tree.dir, 'rec', 'f.gz'), path.join(tree.dir, 'rec', 'g.gz'));
+  counts = named('g.gz', 'f.gz');
+  assert.deepEqual([counts.listed, counts.moved, counts.removed], [0, 1, 0]);
+  assert.equal(idOf(store, tree.dir, 'rec/g.gz'), kept);
+
+  // A name nothing's known by, and nothing's there (the folder's own name, as libuv says for a change to the folder itself).
+  counts = named('rec');
+  assert.deepEqual([counts.named, counts.listed, counts.seen, counts.added, counts.removed], [1, 0, 0, 0, 0]);
+
+  // A folder made: walked into, and named so the worker watches it.
+  tree.file('rec/new/inside.txt');
+  counts = named('new');
+  assert.deepEqual([counts.named, counts.listed], [0, 2]);
+  assert.ok(idOf(store, tree.dir, 'rec/new/inside.txt'));
+  // A folder gone, with everything under it.
+  fs.rmSync(path.join(tree.dir, 'rec', 'new'), { recursive: true });
+  counts = named('new');
+  assert.equal(counts.named, 0);
+  assert.ok(!idOf(store, tree.dir, 'rec/new') && !idOf(store, tree.dir, 'rec/new/inside.txt'));
+
+  // A manifest made: build output beside it is skipped now, which only a listing can see.
+  assert.ok(idOf(store, tree.dir, 'rec/build/out.o'));
+  tree.file('rec/package.json', '{}');
+  counts = named('package.json');
+  assert.equal(counts.named, 0);
+  assert.ok(!idOf(store, tree.dir, 'rec/build'), 'no longer walked');
+  fs.rmSync(path.join(tree.dir, 'rec', 'package.json'));
+  assert.equal(named('package.json').named, 0);
+
+  // .git made: a project, and everything in it its files, which only a listing can see. And gone again.
+  tree.mkdir('rec/.git');
+  counts = named('.git');
+  assert.equal(counts.named, 0);
+  assert.equal(store.get(rec).repo, rec);
+  assert.equal(store.get(idOf(store, tree.dir, 'rec/a.gz')).repo, rec);
+  // In a project: a new file is its file, without a listing.
+  tree.file('rec/h.gz');
+  counts = named('h.gz');
+  assert.equal(counts.named, 1);
+  assert.equal(store.get(idOf(store, tree.dir, 'rec/h.gz')).repo, rec);
+  fs.rmSync(path.join(tree.dir, 'rec', '.git'), { recursive: true });
+  named('.git');
+  assert.equal(store.get(idOf(store, tree.dir, 'rec/a.gz')).repo, null);
+
+  // A hidden name, not indexed: nothing; a file become a link: its row made again.
+  tree.file('rec/.hidden');
+  counts = named('.hidden');
+  assert.deepEqual([counts.named, counts.seen, counts.added], [1, 0, 0]);
+  assert.equal(idOf(store, tree.dir, 'rec/.hidden'), null);
+  fs.rmSync(path.join(tree.dir, 'rec', 'g.gz'));
+  fs.symlinkSync('a.gz', path.join(tree.dir, 'rec', 'g.gz'));
+  counts = named('g.gz');
+  assert.deepEqual([counts.listed, counts.removed, counts.added], [0, 1, 1]);
+  assert.equal(store.get(idOf(store, tree.dir, 'rec/g.gz')).kind, 2);
+
+  // A folder's mtime isn't taken as listed: a pruned pass still lists it.
+  const listedAt = store.get(rec).mtime;
+  tree.file('rec/i.gz');
+  named('i.gz');
+  assert.equal(store.get(rec).mtime, listedAt);
+});
+
+test('the index running: a watch\'s names reach the pass; no name, or too many, and the folder is listed', async t => {
+  const tree = tempTree(t);
+  const data = tempTree(t);
+  tree.file('rec/a.gz', 'a'); tree.file('rec/b.gz', 'b');
+  const watches = new Map();
+  let clock = 1_000_000;
+  const index = run({ root: bytes(tree.dir), file: path.join(data.dir, 'index.sqlite') }, () => {}, {
+    now: () => clock,
+    watch: (where, fn) => { watches.set(where, fn); return { close() {} }; },
+  });
+  t.after(() => index.stop());
+  assert.ok(await until(() => index.status.state === 'ready' && index.status.watch.watches === 2));
+  const rec = watches.get(bytes(path.join(tree.dir, 'rec')));
+  const pass = async fire => {
+    const was = index.status.lastPass;
+    fire();
+    clock += 5000;
+    assert.ok(await until(() => index.status.lastPass !== was && index.status.state === 'ready'));
+    return index.status.lastPass;
+  };
+
+  // Written to: looked at by name, and only the bytes are out of date, for a minute at most.
+  const bytesBefore = index.status.stats.bytesOutside;
+  tree.file('rec/a.gz', 'aaaa');
+  let last = await pass(() => rec('change', Buffer.from('a.gz')));
+  assert.deepEqual([last.kind, last.named, last.listed, last.seen, last.changed], ['changes', 1, 0, 1, 1]);
+  assert.equal(index.status.stats.bytesOutside, bytesBefore, 'written to, totals not counted again');
+  clock += 60_000;
+  tree.file('rec/a.gz', 'aaaaaa');
+  await pass(() => rec('change', Buffer.from('a.gz')));
+  assert.equal(index.status.stats.bytesOutside, bytesBefore + 5, 'a minute on, they are');
+
+  // A file made: the totals at once.
+  tree.file('rec/c.gz');
+  last = await pass(() => rec('rename', Buffer.from('c.gz')));
+  assert.deepEqual([last.named, last.listed, last.added], [1, 0, 1]);
+  assert.equal(index.status.stats.files, 3);
+
+  // A name that isn't UTF-8 comes through as its bytes.
+  const odd = Buffer.from([0x66, 0xe9, 0x2e, 0x67, 0x7a]);
+  fs.writeFileSync(Buffer.concat([Buffer.from(path.join(tree.dir, 'rec') + '/'), odd]), 'x');
+  last = await pass(() => rec('rename', odd));
+  assert.deepEqual([last.named, last.listed, last.added], [1, 0, 1]);
+
+  // The watch couldn't say: the whole folder.
+  tree.file('rec/d.gz');
+  last = await pass(() => rec('rename', null));
+  assert.deepEqual([last.named, last.listed, last.added], [0, 1, 1]);
+
+  // More at once than are worth looking up one by one: the whole folder, and a null among them stays that way.
+  tree.file('rec/e.gz');
+  last = await pass(() => { for (let i = 0; i < 1002; i++) rec('change', Buffer.from(`n${i}`)); });
+  assert.deepEqual([last.named, last.listed, last.added], [0, 1, 1]);
+  tree.file('rec/f.gz');
+  last = await pass(() => { rec('change', null); rec('change', Buffer.from('a.gz')); });
+  assert.deepEqual([last.named, last.listed, last.added], [0, 1, 1]);
 });
 
 test('a move found in either order: the new place listed before or after the old one', t => {
@@ -386,6 +571,34 @@ test('the index running: a first pass, then a watch\'s change seen; switching th
   assert.ok(statuses.length >= 3);
 });
 
+test('the index running: hidden names let in and out between passes (a whole pass each time, kept in the index), and only resumed the same way', async t => {
+  const tree = tempTree(t);
+  const data = tempTree(t);
+  tree.file('Music/a.flac'); tree.file('.local/share/Terraria/w.wld');
+  const file = path.join(data.dir, 'index.sqlite');
+  const index = run({ root: bytes(tree.dir), file, exclude: [], pruneAbove: 0 }, () => {});
+  let open = index;
+  t.after(() => open.stop());
+  assert.ok(await until(() => index.status.state === 'ready'));
+  assert.equal(index.status.stats.files, 1);
+  index.message({ type: 'options', hidden: true });
+  assert.ok(await until(() => index.status.state === 'ready' && index.status.stats.files === 2), 'in: every folder listed though big indexes prune');
+  assert.equal(index.status.lastPass.kind, 'full', 'not pruned');
+  index.message({ type: 'options', hidden: false });
+  assert.ok(await until(() => index.status.state === 'ready' && index.status.stats.files === 1), 'out again');
+  index.stop();
+  // Started again the other way (the setting changed while it wasn't running): a whole pass first.
+  const store = openStore(file);
+  assert.equal(store.meta('hidden'), 'false');
+  // A pass stopped part way with hidden names out (as an index from before them kept it: a plain list) isn't resumed with them in.
+  store.setMeta('pending', JSON.stringify([idOf(store, tree.dir, 'Music')]));
+  store.close();
+  const again = run({ root: bytes(tree.dir), file, exclude: [], hidden: true, pruneAbove: 0 }, () => {});
+  open = again;
+  assert.ok(await until(() => again.status.state === 'ready' && again.status.stats?.files === 2));
+  assert.equal(again.status.lastPass.kind, 'full', 'from the root, not resumed');
+});
+
 test('watches: past the budget, or none left, every watch is let go and the timer takes over (said in the status)', async t => {
   const tree = tempTree(t);
   const data = tempTree(t);
@@ -405,18 +618,19 @@ test('watches: past the budget, or none left, every watch is let go and the time
   assert.equal(closed.length, 1, 'the one it had is given back');
 });
 
-test('the watch budget: 100,000, or half the system\'s inotify watches if that\'s less (read once); unreadable, 100,000', async t => {
-  assert.equal(watchBudgetOf(() => '524288\n'), 100_000);
-  assert.equal(watchBudgetOf(() => '130054\n'), 65_027);
-  assert.equal(watchBudgetOf(() => '8192'), 4096);
-  assert.equal(watchBudgetOf(() => { throw Object.assign(new Error('no /proc'), { code: 'ENOENT' }); }), 100_000);
-  for (const text of ['', 'lots', '-1', '0', '1e400']) assert.equal(watchBudgetOf(() => text), 100_000, JSON.stringify(text));
-  // The index's own: what the system allows, halved.
+test('the watch budget: 50,000, or a quarter of the system\'s inotify watches if that\'s less (read once); unreadable, 50,000', async t => {
+  assert.equal(watchBudgetOf(() => '524288\n'), 50_000);
+  assert.equal(watchBudgetOf(() => '130054\n'), 32_513);
+  assert.equal(watchBudgetOf(() => '65536\n'), 16_384, 'a common limit: three quarters left for every other app');
+  assert.equal(watchBudgetOf(() => '8192'), 2048);
+  assert.equal(watchBudgetOf(() => { throw Object.assign(new Error('no /proc'), { code: 'ENOENT' }); }), 50_000);
+  for (const text of ['', 'lots', '-1', '0', '1e400']) assert.equal(watchBudgetOf(() => text), 50_000, JSON.stringify(text));
+  // The index's own: what the system allows, a quarter.
   const tree = tempTree(t);
   const data = tempTree(t);
   tree.file('a/x'); tree.file('b/y');
   let reads = 0;
-  const index = run({ root: bytes(tree.dir), file: path.join(data.dir, 'index.sqlite') }, () => {}, { watchLimit: () => { reads++; return '4\n'; } });
+  const index = run({ root: bytes(tree.dir), file: path.join(data.dir, 'index.sqlite') }, () => {}, { watchLimit: () => { reads++; return '8\n'; } });
   t.after(() => index.stop());
   assert.ok(await until(() => index.status.state === 'ready'));
   assert.deepEqual(index.status.watch, { mode: 'timer', watches: 0, budget: 2, reason: 'too-many-folders' }, 'the root, a and b: more than 2');
@@ -486,4 +700,89 @@ test('the index\'s folder: a link in its place is refused', t => {
   fs.symlinkSync(elsewhere, dir);
   const index = createFileIndex({ fs, fork: () => { throw new Error('not started'); }, dir, root: '/', prefs: { get: () => ({ on: true }), set() {} } });
   assert.throws(() => index.start(), { code: 'ENOTDIR' });
+});
+
+/** createFileIndex with a stand-in process: each fork() a fake child the test ends or speaks for. */
+function fakeIndex(t, { on = true } = {}) {
+  const data = tempTree(t);
+  const dir = path.join(data.dir, 'atmos', 'files-index');
+  const children = [];
+  const timers = [];
+  let clock = 0;
+  let prefs = { on };
+  const warnings = [];
+  const index = createFileIndex({
+    fs, dir, root: '/',
+    fork: () => {
+      const child = { pid: 100 + children.length, posted: [], killed: false, exit: null, message: null };
+      child.post = message => child.posted.push(message);
+      child.onMessage = fn => { child.message = fn; };
+      child.onExit = fn => { child.exit = fn; };
+      child.kill = () => { child.killed = true; setImmediate(() => child.exit?.()); };
+      children.push(child);
+      return child;
+    },
+    prefs: { get: () => ({ ...prefs }), set: change => { prefs = { ...prefs, ...change.index }; } },
+    now: () => clock,
+    setTimer: (fn, ms) => { const timer = { fn, ms, cleared: false }; timers.push(timer); return timer; },
+    clearTimer: timer => { if (timer) timer.cleared = true; },
+    warn: message => warnings.push(message),
+  });
+  return { dir, index, children, timers, warnings, tick: ms => { clock += ms; }, setPrefs: next => { prefs = { ...prefs, ...next }; } };
+}
+const live = timers => timers.filter(timer => !timer.cleared);
+
+test('the index\'s process ending by itself: started again, later each time it keeps ending; never once stopped or off', async t => {
+  const { index, children, timers, tick, setPrefs } = fakeIndex(t);
+  assert.equal(index.start(), true);
+  children[0].exit();
+  assert.deepEqual(live(timers).map(timer => timer.ms), [5000], 'five seconds');
+  live(timers)[0].fn(); timers.length = 0;
+  assert.equal(children.length, 2, 'started again');
+  tick(1000);
+  children[1].exit();
+  assert.deepEqual(live(timers).map(timer => timer.ms), [30000], 'ended again at once: longer');
+  live(timers)[0].fn(); timers.length = 0;
+  tick(11 * 60 * 1000);
+  children[2].exit();
+  assert.deepEqual(live(timers).map(timer => timer.ms), [5000], 'it had run well: the first wait again');
+  await index.stop();
+  assert.equal(live(timers).length, 0, 'stopped: no restart');
+  index.start();
+  setPrefs({ on: false });
+  children.at(-1).exit();
+  assert.equal(live(timers).length, 0, 'off: no restart');
+});
+
+test('a damaged index file (SQLite: corrupt, not a database): deleted and made again, once in ten minutes at most', async t => {
+  const { dir, index, children, warnings, tick } = fakeIndex(t);
+  index.start();
+  fs.writeFileSync(path.join(dir, 'index.sqlite'), 'not a database');
+  fs.writeFileSync(path.join(dir, 'index.sqlite-wal'), 'x');
+  children[0].message({ type: 'status', status: { state: 'error', error: 'ECORRUPT' } });
+  await until(() => children.length === 2);
+  assert.equal(children[0].killed, true, 'the old process stopped');
+  assert.equal(fs.existsSync(path.join(dir, 'index.sqlite')), false, 'the file deleted');
+  assert.equal(fs.existsSync(path.join(dir, 'index.sqlite-wal')), false);
+  assert.equal(children[1].posted[0].type, 'start', 'a new one started');
+  assert.match(warnings.join('\n'), /damaged/);
+  tick(60 * 1000);
+  children[1].message({ type: 'status', status: { state: 'error', error: 'ECORRUPT' } });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(children.length, 2, 'not again within ten minutes');
+  assert.equal(index.status().error, 'ECORRUPT', 'said in the status');
+});
+
+test('the worker says ECORRUPT for a file that isn\'t a database', t => {
+  const tree = tempTree(t);
+  const file = path.join(tree.dir, 'index.sqlite');
+  fs.writeFileSync(file, 'this is no database, only text standing where the index should be'.repeat(80));
+  let thrown = null;
+  try { run({ root: bytes(tree.dir), file, exclude: [] }, () => {}); } catch (error) { thrown = error; }
+  assert.ok(thrown, 'it couldn\'t open');
+  assert.equal(codeOf(thrown), 'ECORRUPT');
+  assert.equal(codeOf(Object.assign(new Error('x'), { code: 'ERR_SQLITE_ERROR', errcode: 11 | (1 << 8) })), 'ECORRUPT', 'an extended corrupt code');
+  assert.equal(codeOf(Object.assign(new Error('x'), { code: 'ERR_SQLITE_ERROR', errcode: 5 })), 'ERR_SQLITE_ERROR', 'busy is not damage');
+  assert.equal(codeOf(Object.assign(new Error('x'), { code: 'ENOSPC' })), 'ENOSPC');
+  assert.equal(codeOf(null), 'EFAIL');
 });

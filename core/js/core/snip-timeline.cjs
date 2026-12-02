@@ -70,4 +70,4 @@ function createSnipTimeline({ now = () => performance.now(), epoch = () => Date.
   };
 }
 
-module.exports = { createSnipTimeline, HIGH_ABOVE };
+module.exports = { createSnipTimeline };

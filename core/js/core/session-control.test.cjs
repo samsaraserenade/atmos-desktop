@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { controlPath, readCommands, listenForControl, stampFile, fileReplaced, snapLayoutsOf } = require('./session-control.cjs');
+const { controlPath, readCommands, listenForControl, stampFile, fileReplaced, snapLayoutsOf, inspectOf } = require('./session-control.cjs');
 
 test('the pipe is in the runtime folder', () => {
   assert.equal(controlPath({ XDG_RUNTIME_DIR: '/run/user/1000' }), '/run/user/1000/atmos/control');
@@ -64,7 +64,8 @@ test('the snap preview\'s words, for each zone hyprland.lua says, and atmos-cont
   const accepted = script.match(/case "\$\{1:-\}" in\n\s*([^)]+)\)/)[1].split('|');
   for (const word of words) assert.ok(accepted.includes(word), word);
   const lua = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'linux', 'hyprland.lua'), 'utf8');
-  assert.match(lua, /CONTROL \.\. "snap-preview-" \.\. \(zone or "none"\)/, 'hyprland.lua says them so');
+  assert.match(lua, /atmosTell\("snap-preview-" \.\. \(zone or "none"\)\)/, 'hyprland.lua says them so');
+  assert.match(lua, /hl\.exec_cmd\(CONTROL \.\. word\)/, 'through atmos-control without the plugin');
 });
 
 test('every word atmos-control sends Atmos is one Atmos takes, and the other way round', () => {
@@ -80,7 +81,7 @@ test('every word atmos-control sends Atmos is one Atmos takes, and the other way
   assert.deepEqual(taken.filter(word => !sent.includes(word)), [], 'taken but never sent');
 });
 
-test('an app\'s window\'s maximise button (linux/atmos-bars): its snap layouts at a point, and left; an address and two integers only', () => {
+test('an app\'s window\'s maximise button (its title bar drawn by the compositor): its snap layouts at a point, and left; an address and two integers only', () => {
   const lines = ['snap-layouts 0x55aa10 1203 38', 'snap-layouts 0x1 -11 0', 'snap-layouts-leave 0x55aa10'];
   const bad = ['snap-layouts 0x55aa10 1203', 'snap-layouts 0X1 1 1', 'snap-layouts 0x1 1.5 2', 'snap-layouts 0x1 1 2 3', 'snap-layouts 0x1 1 2; rm -rf ~',
     'snap-layouts 0x1 1234567 1', 'snap-layouts-leave', 'snap-layouts-leave 0x1 now', ' snap-layouts 0x1 1 1', 'snap-layouts 0x' + 'f'.repeat(17) + ' 1 1'];
@@ -89,8 +90,26 @@ test('an app\'s window\'s maximise button (linux/atmos-bars): its snap layouts a
   assert.deepEqual(snapLayoutsOf(lines[1]), { address: '0x1', at: { x: -11, y: 0 } });
   assert.deepEqual(snapLayoutsOf(lines[2]), { address: '0x55aa10', leave: true });
   for (const other of [...bad, 'next', 'open-folder /tmp', null, 7]) assert.equal(snapLayoutsOf(other), null, String(other));
-  // The plugin writes them so (src/look.hpp snapLayoutsLine, snapLayoutsLeaveLine; its own tests check the format).
-  const look = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'linux', 'atmos-bars', 'src', 'look.hpp'), 'utf8');
+  // The compositor writes them so (src/atmos/look.hpp snapLayoutsLine, snapLayoutsLeaveLine).
+  const look = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'compositor', 'hyprland', 'src', 'atmos', 'look.hpp'), 'utf8');
   assert.match(look, /"snap-layouts \{\} \{\} \{\}\\n"/);
   assert.match(look, /"snap-layouts-leave \{\}\\n"/);
+});
+
+test('Super and a right-click (hyprland.lua atmosInspect): the window\'s address and the point, integers only; atmos-control passes the word on', () => {
+  const lines = ['inspect-0x55aa10-1203-38', 'inspect-0x1-0-0'];
+  const bad = ['inspect-0x55aa10-1203', 'inspect-0X1-1-1', 'inspect-0x1--1-1', 'inspect-0x1-1.5-2', 'inspect-0x1-1-2-3', 'inspect-0x1-1-2;reboot',
+    'inspect-0x1-1234567-1', 'inspect-0x' + 'f'.repeat(17) + '-1-1', 'inspect-sidebar-1-1', ' inspect-0x1-1-1'];
+  assert.deepEqual(readCommands(`${[...lines, ...bad].join('\n')}\n`).commands, lines);
+  assert.deepEqual(inspectOf(lines[0]), { address: '0x55aa10', at: { x: 1203, y: 38 } });
+  assert.equal(inspectOf('next'), null);
+  assert.equal(inspectOf(bad[0]), null);
+  const script = path.join(__dirname, '..', '..', '..', 'linux', 'atmos-control');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-control-'));
+  try {
+    const run = word => { try { execFileSync('bash', [script, word], { env: { PATH: process.env.PATH, HOME: home, XDG_RUNTIME_DIR: home }, stdio: 'pipe', timeout: 5000 }); return 0; } catch (error) { return error.status; } };
+    assert.equal(run('inspect-0x55aa10-1203-38'), 1, 'taken: on to the pipe (none here: Atmos isn\'t running)');
+    assert.equal(run('inspect-0x1-1-2;reboot'), 2, 'refused');
+    assert.equal(run('inspect-0x1-1'), 2, 'refused');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });

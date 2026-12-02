@@ -1,5 +1,5 @@
 /**
- * The location Atmos kept itself before Location was an official service
+ * The location Atmos kept itself before Location was an service
  * (Atmos 0.20 and older: the `location` state namespace, and the older flat
  * `userLocation`). Kept as it was until the service has it: the service
  * reads it (atmos.location.takeEarlier), saves it as its own, and only then

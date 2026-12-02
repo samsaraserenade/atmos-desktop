@@ -23,6 +23,7 @@ const fs = require('fs'), path = require('path'), net = require('net'), zlib = r
 const { isolatedEnv, atmosWindow, settingsPage } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'wallpaper-video'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -72,7 +73,7 @@ let logText = '';
 async function launch() {
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland', '--autoplay-policy=no-user-gesture-required'],
+    args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland', '--autoplay-policy=no-user-gesture-required'],
     cwd: repo,
     env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
   });

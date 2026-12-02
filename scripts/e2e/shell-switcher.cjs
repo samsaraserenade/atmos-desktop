@@ -28,6 +28,7 @@ const { isolatedEnv, atmosWindow, installCommunityPanel, showCommunityPanel } = 
 const { lua } = require('../../core/js/core/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-switcher'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -116,7 +117,7 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     current = 'launching';
     app = await electron.launch({
       executablePath: ELECTRON,
-      args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
       cwd: repo,
       env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
     });
@@ -213,6 +214,21 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     const letGo = hypr.evals.slice(mark);
     check('Esc lets go: away, nothing chosen (Alt up after it neither); its keys off', placesOf('0xa4', letGo).some(isHidden) && !letGo.some(text => /hl\.dsp\.focus/.test(text))
       && letGo.some(text => text.includes(lua.switcherKeys(false))), letGo);
+
+    current = 'a middle click';
+    say('switcher-next');
+    state = await waitDrawn(value => value.mode === 'hold' && value.labels.includes('Viewer'));
+    const litBefore = state.labels[state.lit];
+    mark = hypr.evals.length;
+    await view.evaluate(index => document.querySelectorAll('.switcher-entry')[index].dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true })), state.labels.indexOf('Viewer'));
+    const closeAsked = await told(lua.closeWindow('0xd4'), mark);
+    state = await waitDrawn(value => !value.labels.includes('Viewer'));
+    check('a tile middle-clicked: its window asked to close (as the taskbar\'s middle click); its tile gone, the rest still open, the same one lit',
+      closeAsked && state.mode === 'hold' && !state.labels.includes('Viewer') && state.labels[state.lit] === litBefore
+      && !hypr.evals.slice(mark).some(text => /hl\.dsp\.focus/.test(text)), { state, litBefore, evals: hypr.evals.slice(mark) });
+    say('switcher-cancel');
+    await waitDrawn(value => value.mode === null);
+    await sleep(300);
 
     current = 'Task View';
     send('activewindowv2>>b2');

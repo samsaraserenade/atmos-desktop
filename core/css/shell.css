@@ -13,32 +13,40 @@ body { margin:0; height:100%; width:100%; overflow:hidden; background:transparen
 button { font:inherit; }
 
 /* ── The taskbar ── */
+/* Its own glass (Settings: the glass wired to the taskbar; look.js --taskbar-*). */
+#sidebar-footer.is-taskbar { --surface-rgb:var(--taskbar-rgb, 22,22,24); --shell-opacity:var(--taskbar-opacity, .88); --shell-blur:var(--taskbar-blur, 30px); }
 #sidebar-footer.is-taskbar {
   --tb-hit:36px; --tb-gap:4px; --tb-icon:18px; --tb-stroke:1.75;
   --tb-glass:rgba(var(--surface-rgb),var(--shell-opacity, .88)); --tb-line:rgba(var(--ink-rgb),.1);
-  --join-from:0px; --join-to:0px;
+  --join-to:0px;
   /* The whole window, not 54 from the bottom: at 125 % its 54 points are 67.5 pixels in a 68-pixel window,
      and a bar 54 tall left the top row bare (12 Oct). */
   position:fixed; left:0; right:0; top:0; bottom:0; box-sizing:border-box;
   padding:0 8px 0 15px;
   display:grid; grid-template-columns:auto minmax(0, 1fr) auto; column-gap:14px; align-items:center;
   /* Its top edge: one device pixel of the glass itself, untinted (a border, so a whole pixel at any scale),
-     then a faint line of the ink. Neither where the sidebar's window stands on the bar (--join-from to
-     --join-to): there the two read as one glass, and the edge runs up the sidebar's side instead
-     (surface-window.js). */
+     then a faint line of the ink. Not under what the launcher stands on the bar (up to --join-to: its rail, or its
+     list): there the two read as one piece, and the edge runs up the launcher's side instead. Each stretch a solid
+     layer placed and sized in pixels, never a stop along a gradient the bar's width (16 Oct: on the GPU a stop that far
+     along lands a pixel or two out). */
   border-top:1px solid transparent;
   background:
-    linear-gradient(to right, var(--tb-line) var(--join-from), transparent var(--join-from) var(--join-to), var(--tb-line) var(--join-to)) top / 100% 1px no-repeat padding-box,
-    /* The glass in the border's row under the sidebar alone. A layer, not a border-image: a border-image's
-       slice stretched its gradient, and the bare row began a pixel inside the sidebar (12 Oct). */
-    linear-gradient(to right, transparent var(--join-from), var(--tb-glass) var(--join-from) var(--join-to), transparent var(--join-to)) top / 100% 1px no-repeat border-box,
+    linear-gradient(var(--tb-line), var(--tb-line)) var(--join-to) 0 / calc(100% - var(--join-to)) 1px no-repeat padding-box,
+    /* The glass in the border's row under what stands on it alone. */
+    linear-gradient(var(--tb-glass), var(--tb-glass)) 0 0 / var(--join-to) 1px no-repeat border-box,
     var(--tb-glass) padding-box;
 }
-/* Where the sidebar's window stands on the bar (shell-host.cjs tellJoin; taskbar.js). */
-html[data-sidebar-join="left"] #sidebar-footer.is-taskbar { --join-to:var(--sidebar-join-width, 0px); }
-/* On the right, to the sidebar's line, past its bare first column (taskbar.js joinSidebar: in device pixels). */
-html[data-sidebar-join="right"] #sidebar-footer.is-taskbar { --join-from:var(--sidebar-join-from, calc(100% - var(--sidebar-join-width, 0px))); --join-to:100%; }
-.sidebar-footer-brand { justify-self:start; display:flex; align-items:center; }
+/* The shutdown animation (js/shell/intro.js): this window covers the screen for its seconds, the taskbar where it always is. */
+html[data-intro] #sidebar-footer.is-taskbar { top:auto; height:var(--taskbar-height); }
+.intro-layer { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
+.intro-paint { z-index:-1; }
+.intro-light { z-index:5; }
+/* The launcher standing on the bar (shell-host.cjs tellJoin; taskbar.js). */
+html[data-bar-join] #sidebar-footer.is-taskbar { --join-to:var(--bar-join-width, 0px); }
+/* Its field is in this row: what's under it makes way (blurred through the glass, it would only smudge). Centred, the apps aren't under it. */
+html[data-bar-join] .sidebar-footer-brand { visibility:hidden; }
+html[data-bar-join]:not([data-taskbar-centre]) .taskbar-panels { visibility:hidden; }
+.sidebar-footer-brand { position:relative; justify-self:start; display:flex; align-items:center; }
 /* Atmos's mark (assets/atmos-mark.png, trimmed from atmos-logo.png), in the ink as the icons are: the
    name stays its text, for a screen reader, drawn as nothing. */
 .sidebar-footer-name {
@@ -52,37 +60,42 @@ html[data-sidebar-join="right"] #sidebar-footer.is-taskbar { --join-from:var(--s
 .taskbar-tray { justify-self:end; display:flex; align-items:center; gap:var(--tb-gap); }
 html[data-taskbar-centre] #sidebar-footer.is-taskbar { grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); padding-left:8px; }
 html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { margin-left:7px; }
-#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button, .taskbar-tray-item) {
+#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-item) {
   box-sizing:border-box; position:relative; flex:0 0 auto; width:var(--tb-hit); height:var(--tb-hit); margin:0; padding:0;
-  display:grid; place-items:center; border:0; border-radius:8px; background:none;
+  display:grid; place-items:center; border:0; border-radius:0; background:none;
   color:rgba(var(--ink-rgb),.8); font:inherit; cursor:default;
 }
-#sidebar-footer.is-taskbar .taskbar-tray-item:has(> button) { display:contents; }
 .taskbar-tray-item:empty, #sidebar-footer .taskbar-tray [hidden] { display:none !important; }
-#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button):hover,
-#sidebar-footer.is-taskbar .taskbar-tray-button[aria-expanded="true"] { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
-#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-button):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
+/* The shell is solid, its lines straight; windows are the rounded things (11 Nov: "the shell should feel solid and
+   straight lines seem to make it feel that way, square selected effect would be a start"). No box behind an app: the
+   one with the keyboard is underlined, a straight line under its icon, and the rest are dimmer. A running app has a
+   short dash where the line would be. Not Windows 11's rounded box and pill ("so cheap"), and not the bar's top edge
+   lit above a grey column, tried and not liked (11 Nov: "underline", of four square ways). */
+#sidebar-footer.is-taskbar .taskbar-entry .taskbar-entry-icon { opacity:.6; transition:opacity .12s ease; }
+#sidebar-footer.is-taskbar .taskbar-entry:is(.active, :hover, :focus-visible, .is-dragging) .taskbar-entry-icon { opacity:1; }
+#sidebar-footer.is-taskbar .taskbar-tray-item:hover { background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); }
+#sidebar-footer.is-taskbar .taskbar-entry:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 #sidebar-footer.is-taskbar :is(.taskbar-icon, .taskbar-entry-icon svg, .taskbar-entry-icon .atmos-extension-icon, .taskbar-entry-icon img) {
   display:block; width:var(--tb-icon); height:var(--tb-icon); flex:0 0 auto; stroke-width:var(--tb-stroke);
 }
 .taskbar-entry-icon img { width:22px !important; height:22px !important; object-fit:contain; }
 .taskbar-entry-icon { display:grid; place-items:center; }
 .atmos-extension-icon { display:inline-block; width:16px; height:16px; flex-shrink:0; background:currentColor; -webkit-mask:var(--atmos-extension-icon) center / contain no-repeat; mask:var(--atmos-extension-icon) center / contain no-repeat; }
-/* Each window open: a short dim pill; the one with the keyboard: a longer, bright one (Windows 11). */
-.taskbar-entry::after { content:''; position:absolute; left:50%; bottom:2px; width:6px; height:3px; margin-left:-3px; border-radius:2px; background:rgba(var(--ink-rgb),.4); }
-#sidebar-footer.is-taskbar .taskbar-entry.active { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
-.taskbar-entry.active::after { width:14px; margin-left:-7px; background:rgba(var(--ink-rgb),.85); }
-.taskbar-entry.is-minimised { opacity:.6; }
-/* A community extension's mark (community-mark.js; decision Q22): Core's, drawn beside its name in the shell's
-   windows (Alt+Tab's and Task View's tiles, the command bar, an app's menu), the same as in Atmos's own page
-   (index.html) and a panel's window (panel.css): small, outlined, in the ink, so it reads in either theme. */
-.atmos-community-mark { flex:0 0 auto; display:inline-flex; align-items:center; height:16px; padding:0 6px; box-sizing:border-box; border:1px solid rgba(var(--ink-rgb),.22); border-radius:8px; background:transparent; color:rgba(var(--ink-rgb),.62); font:500 9.5px/1 var(--app-font-family, sans-serif); letter-spacing:.04em; text-transform:none; white-space:nowrap; vertical-align:middle; cursor:default; }
+/* Each app open: a short dash under it; the one with the keyboard: underlined, bright. */
+.taskbar-entry::after { content:''; position:absolute; left:50%; bottom:2px; width:4px; height:2px; margin-left:-2px; background:rgba(var(--ink-rgb),.45); }
+#sidebar-footer.is-taskbar .taskbar-entry.active { color:rgb(var(--ink-rgb)); }
+.taskbar-entry.active::after { width:16px; margin-left:-8px; background:rgb(var(--ink-rgb)); }
+.taskbar-entry.is-minimised { opacity:.75; }
 /* On a taskbar entry, where the word can't fit: a small ring on the icon's corner; the word is in its tooltip. */
-.taskbar-entry-mark { position:absolute; top:6px; right:6px; width:7px; height:7px; box-sizing:border-box; border:1.5px solid rgba(var(--ink-rgb),.8); border-radius:50%; background:rgb(var(--surface-rgb)); box-shadow:0 0 0 1.5px rgba(var(--surface-rgb),.9); pointer-events:none; }
 /* An app closed but kept running (step 6): dimmer, its pill a ring, as a tray app's. */
 .taskbar-entry.is-background { opacity:.55; }
-.taskbar-entry.is-background::after { width:4px; height:4px; margin-left:-2px; bottom:3px; border-radius:50%; background:none; box-shadow:0 0 0 1px rgba(var(--ink-rgb),.6); }
-/* An app's menu (right-click on its entry): Quit, and what closing its window does. */
+.taskbar-entry.is-background::after { width:4px; margin-left:-2px; background:rgba(var(--ink-rgb),.6); }
+/* Pinned and not running (taskbar-apps.cjs): its place kept, no dash; a click starts it. */
+.taskbar-entry.is-closed::after { display:none; }
+/* Your order: an app's icon dragged along the bar, the others sliding aside (taskbar.js). */
+.taskbar-panels.is-arranging .taskbar-entry[data-key] { transition:transform .16s ease; }
+.taskbar-panels.is-arranging .taskbar-entry.is-dragging { transition:none; z-index:1; background:rgba(var(--ink-rgb),.08); }
+/* An app's menu (right-click on its entry): Pin to taskbar or Unpin; an Atmos app's, Quit and what closing its window does. */
 .taskbar-app-menu { padding:6px; min-width:260px; max-width:360px; }
 .taskbar-app-menu .taskbar-popover-title { margin:4px 8px 6px; }
 .taskbar-menu-label { margin:6px 10px 2px; font-size:.68rem; color:rgba(var(--ink-rgb),.5); }
@@ -90,16 +103,9 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 .taskbar-menu-item:hover, .taskbar-menu-item:focus-visible { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); outline:none; }
 .taskbar-menu-tick { width:14px; flex:0 0 14px; color:var(--color-positive, #34d399); text-align:center; }
 .taskbar-menu-separator { height:1px; margin:5px 6px; background:rgba(var(--ink-rgb),.1); }
-/* The volume's outputs (speakers, headphones…: taskbar-tray.js renderOutputs). */
-.taskbar-outputs { margin-top:10px; max-width:340px; }
-.taskbar-outputs .taskbar-menu-separator { margin:0 0 6px; }
-.taskbar-outputs .taskbar-menu-label { margin:0 2px 4px; }
-.taskbar-output-text { display:flex; flex-direction:column; min-width:0; }
-.taskbar-output-label, .taskbar-output-detail { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.taskbar-output-detail { font-size:.66rem; color:rgba(var(--ink-rgb),.5); }
-/* An app with several windows: its pill a little wider, two windows' worth (as Windows 11 stacks them). */
-.taskbar-entry.is-group::after { width:10px; margin-left:-5px; box-shadow:0 0 0 1px rgba(var(--surface-rgb),.6); }
-.taskbar-entry.is-group.active::after { width:18px; margin-left:-9px; }
+/* An app with several windows: its dash and its underline longer, two windows' worth. */
+.taskbar-entry.is-group::after { width:8px; margin-left:-4px; }
+.taskbar-entry.is-group.active::after { width:22px; margin-left:-11px; }
 /* The list of an app's windows, above its entry. */
 .taskbar-window-list { padding:8px; min-width:240px; max-width:420px; }
 .taskbar-window-list .taskbar-popover-title { margin:2px 6px 8px; }
@@ -110,18 +116,13 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 .taskbar-window-item .taskbar-entry-icon :is(img, svg) { width:20px; height:20px; object-fit:contain; stroke-width:1.75; }
 .taskbar-window-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .taskbar-entries-gap { width:1px; height:22px; margin:0 4px; background:rgba(var(--ink-rgb),.12); flex:0 0 auto; }
-.taskbar-network.is-off { color:rgba(var(--ink-rgb),.4) !important; }
-#sidebar-footer.is-taskbar .taskbar-tray-button.has-update::after { content:''; position:absolute; top:7px; right:7px; width:6px; height:6px; border-radius:50%; background:rgb(129,140,248); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); }
-#sidebar-footer.is-taskbar .taskbar-tray-button.has-attention::after { content:''; position:absolute; top:7px; right:7px; width:6px; height:6px; border-radius:50%; background:#f87171; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); }
-#sidebar-footer-settings svg { width:var(--tb-icon); height:var(--tb-icon); stroke-width:var(--tb-stroke); }
+#sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:-3px; right:-4px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
+#sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
+#sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:#f87171; }
 #sidebar-footer.is-taskbar .taskbar-clock { width:auto; padding:0 10px; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; font-variant-numeric:tabular-nums; }
 .taskbar-clock-time { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
 .taskbar-clock-date { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
-.taskbar-volume-flash { position:absolute; inset:auto 2px 1px 2px; height:12px; border-radius:4px; overflow:hidden; background:rgba(var(--surface-rgb),.95); opacity:0; transition:opacity .2s; pointer-events:none; }
-.taskbar-volume.is-flashing .taskbar-volume-flash { opacity:1; transition-duration:.06s; }
-.taskbar-volume-fill { position:absolute; inset:0 auto 0 0; background:rgba(var(--ink-rgb),.5); transition:width .12s ease-out; }
-.taskbar-volume-value { position:relative; display:block; text-align:center; font-size:.56rem; line-height:12px; color:rgb(var(--ink-rgb)); font-variant-numeric:tabular-nums; }
-/* The tray's popovers (the volume's slider, the calendar): the window grows to hold them. */
+/* A flyout: the window grows to hold it. */
 .taskbar-popover {
   position:fixed; min-width:220px; padding:12px; border-radius:12px; box-sizing:border-box;
   border:1px solid rgba(var(--ink-rgb),.1); background:rgba(var(--surface-rgb),var(--shell-opacity, .9));
@@ -129,23 +130,7 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 }
 .taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
 /* An app's menu of a community extension's window: its name gives way to the mark. */
-.taskbar-popover-title:has(.atmos-community-mark) { display:flex; align-items:center; gap:8px; }
 .taskbar-popover-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.taskbar-slider-row { display:flex; align-items:center; gap:10px; }
-.taskbar-slider-row input[type="range"] { flex:1; accent-color:rgb(var(--ink-rgb)); }
-.taskbar-slider-value { min-width:42px; text-align:right; font-variant-numeric:tabular-nums; color:rgba(var(--ink-rgb),.75); }
-.taskbar-mute { width:30px; height:30px; display:grid; place-items:center; border:0; border-radius:8px; background:rgba(var(--ink-rgb),.06); color:rgba(var(--ink-rgb),.75); }
-.taskbar-mute[aria-pressed="true"] { background:rgba(var(--ink-rgb),.18); color:rgb(var(--ink-rgb)); }
-.taskbar-mute svg { width:18px; height:18px; stroke-width:1.75; }
-.taskbar-calendar { width:252px; }
-.taskbar-calendar-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-size:.78rem; }
-.taskbar-calendar-head button { width:28px; height:28px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.7); font-size:16px; }
-.taskbar-calendar-head button:hover { background:rgba(var(--ink-rgb),.08); }
-.taskbar-calendar-grid { display:grid; grid-template-columns:repeat(7, 1fr); gap:2px; text-align:center; font-variant-numeric:tabular-nums; }
-.taskbar-calendar-weekday { padding:4px 0; font-size:.62rem; color:rgba(var(--ink-rgb),.45); }
-.taskbar-calendar-day { padding:6px 0; border-radius:7px; font-size:.72rem; }
-.taskbar-calendar-day.is-other { color:rgba(var(--ink-rgb),.3); }
-.taskbar-calendar-day.is-today { background:rgb(var(--ink-rgb)); color:rgb(var(--surface-rgb)); font-weight:650; }
 
 /* ── The command bar's window (js/shell/bar.js) ────────────────────────────
    Its field along the bottom, the list rising above it; the rest of the
@@ -154,17 +139,26 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
    nearly opaque. The list's own rules are index.html's. */
 /* Glass, as the taskbar: the window is exactly the bar (Hyprland blurs behind it). */
 html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
-.bar-window { position:absolute; left:0; top:0; width:100%; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; }
+/* Part of the taskbar, at the screen's edge (shell-windows.cjs barPlace): square, its field in the taskbar's row, on the taskbar's own glass; the taskbar's line runs up the side and along the top of what stands on it, so the two are one shape.
+   What's drawn isn't the window's rectangle (the rail) and Hyprland blurs a window's whole rectangle, so Atmos turns its blur off for this one (shell-host.cjs showBar). That's also why nothing here doubles the taskbar's glass (3 Nov: "they're double overlayed"). What stands above the taskbar is its tint over the wallpaper unblurred, at the taskbar's own opacity. */
+.bar-window {
+  /* The taskbar's own glass, its tint and opacity, not a stronger one: 94 % read as a darker layer over it (11 Nov: "make the background the same as the taskbar, it had an extra layer"). */
+  --surface-rgb:var(--taskbar-rgb, 22,22,24); --bar-opacity:var(--taskbar-opacity, .88);
+  position:absolute; left:0; top:0; width:100%; height:100vh; box-sizing:border-box; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden;
+}
+.bar-window > * { flex-shrink:0; }
 .bar-window[hidden] { display:none; }
 .command-bar-field {
   box-sizing:border-box; display:flex; align-items:center; padding:0 18px 0 14px;
   background:rgba(var(--surface-rgb),var(--bar-opacity, .95));
   box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.22);
 }
-.bar-window-field { flex:0 0 48px; }
+/* In the taskbar's row: its height, the words where the taskbar's mark is. Over the taskbar it adds no glass of its own; on its own (the taskbar away), it has its own. */
+.bar-window-field { flex:0 0 54px; padding-left:11px; box-shadow:none; }
+.bar-window[data-on-taskbar] .bar-window-field { background:none; }
 .command-bar-input {
   flex:1; min-width:0; height:100%; padding:0 4px; border:0; outline:none; background:transparent;
-  color:rgba(var(--ink-rgb),.92); font:inherit; font-size:13px; caret-color:rgba(var(--ink-rgb),.9);
+  color:rgba(var(--ink-rgb),.92); font:inherit; font-size:14px; caret-color:rgba(var(--ink-rgb),.9);
 }
 .command-bar-input::placeholder { color:rgba(var(--ink-rgb),.34); }
 .command-bar-flash {
@@ -172,7 +166,8 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
   background:rgba(var(--surface-rgb),var(--bar-opacity, .95)); border:1px solid rgba(var(--ink-rgb),.1); border-radius:8px;
   color:rgba(var(--ink-rgb),.78); font-size:.76rem;
 }
-.bar-window-flash { position:absolute; left:0; right:0; bottom:0; height:48px; }
+.bar-window-flash { position:absolute; left:0; right:0; bottom:0; height:54px; padding-left:15px; border:0; border-radius:0; }
+.bar-window[data-on-taskbar] .bar-window-flash { background:none; }
 .bar-window-flash[hidden] { display:none; }
 .bar-window.is-flashing .bar-window-field { visibility:hidden; }
 .bar-window.is-flashing .bar-window-list { display:none; }
@@ -185,15 +180,13 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
   backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
   box-shadow:0 -8px 32px rgba(0,0,0,.45);
 }
-/* Below a bar near the top (Music's, with its drawer up). */
+/* Below a bar near the top of its panel. */
 .command-bar-list.is-below { border-top:0; border-bottom:1px solid rgba(var(--ink-rgb),.1); border-radius:0 0 8px 8px; box-shadow:0 8px 32px rgba(0,0,0,.45); }
 .command-bar-rows { flex:1; min-height:0; overflow-y:auto; padding:4px; scrollbar-width:none; }
 .command-bar-rows::-webkit-scrollbar { display:none; }
 .command-bar-note { padding:8px 10px; color:rgba(var(--ink-rgb),.55); font-size:11.5px; line-height:1.45; }
-.command-bar-heading { padding:8px 10px 4px; color:rgba(var(--ink-rgb),.38); font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; }
+.command-bar-heading { padding:10px 10px 4px; color:rgba(var(--ink-rgb),.42); font-size:11px; }
 /* A community extension's heading: its name gives way to the mark (command-bar-view.js). */
-.command-bar-heading:has(.atmos-community-mark) { display:flex; align-items:center; gap:7px; }
-.command-bar-heading-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-status { padding:8px 14px 0; color:rgba(var(--ink-rgb),.6); font-size:11px; }
 .command-bar-status.is-error { color:var(--color-negative, #f87171); }
 .command-bar-item-source { flex:0 0 auto; color:rgba(var(--ink-rgb),.3); font-size:10px; letter-spacing:.02em; }
@@ -218,61 +211,93 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 .command-bar-chip-text { cursor:text; }
 .command-bar-chip-text input { cursor:text; field-sizing:content; min-width:6ch; max-width:40ch; }
 .command-bar-item {
-  box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; padding:7px 10px;
+  box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; min-height:34px; padding:6px 10px;
   border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
 }
 .command-bar-item:hover, .command-bar-item.active { background:rgba(var(--ink-rgb),.08); }
-.command-bar-item-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
-.command-bar-item-icon { width:20px; height:20px; flex:none; object-fit:contain; }
-.command-bar-item-title { overflow:hidden; font-size:12.5px; text-overflow:ellipsis; white-space:nowrap; }
+.command-bar-item-text { flex:1; min-width:0; display:flex; align-items:baseline; gap:8px; }
+.command-bar-item-icon { width:18px; height:18px; flex:none; display:grid; place-items:center; object-fit:contain; color:rgba(var(--ink-rgb),.72); }
+.command-bar-item-icon :is(svg, .atmos-extension-icon) { display:block; width:18px; height:18px; stroke-width:1.75; }
+.command-bar-item-title { flex:0 1 auto; min-width:0; overflow:hidden; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-item-hint, .command-bar-item-sub { color:rgba(var(--ink-rgb),.4); }
 .command-bar-item-hint { font-size:11px; }
-.command-bar-item-sub { overflow:hidden; font-size:10.5px; text-overflow:ellipsis; white-space:nowrap; }
+.command-bar-item-sub { flex:1 1 0; min-width:0; overflow:hidden; font-size:11.5px; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-item-action {
   flex:0 0 auto; padding:2px 8px; border:1px solid rgba(var(--ink-rgb),.16); border-radius:5px;
   color:rgba(var(--ink-rgb),.6); font-size:10.5px; visibility:hidden;
 }
 .command-bar-item.active .command-bar-item-action, .command-bar-item:hover .command-bar-item-action { visibility:visible; }
-.command-bar-foot { padding:5px 14px 6px; border-top:1px solid rgba(var(--ink-rgb),.07); color:rgba(var(--ink-rgb),.36); font-size:10px; }
 
 /* In its own window: in the flow above the field, as wide, not over a panel. */
-.bar-window .command-bar-list { position:static; max-height:432px; border:0; border-radius:0; backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(var(--surface-rgb),var(--bar-opacity, .88)); box-shadow:none; }
+/* 425: with its 54 field and 1 line, the window's 480 (BAR_SIZE). Any taller and focusing the field scrolls the top line out of view. */
+.bar-window .command-bar-list { position:static; max-height:425px; border:0; border-top:1px solid rgba(var(--ink-rgb),.1); border-right:1px solid rgba(var(--ink-rgb),.1); border-radius:0; backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(var(--surface-rgb),var(--bar-opacity, .88)); box-shadow:none; }
 
 /* ── Alt+Tab's window (js/shell/switcher.js) ────────────────────────────────
-   A row of cards in the middle of the screen, the one Alt coming up will
-   choose lit; glass, as the taskbar. */
-/* Exactly its row (Alt+Tab) or tiles (Task View): the window follows (switcher:size). */
+   Each window as itself, as Windows has it (11 Nov): its icon and name over
+   its picture, in rows in the middle of the screen; one ring on the tile Alt
+   coming up will choose, gliding as Tab steps; glass, as the taskbar. */
+/* Exactly its tiles: the window follows (switcher:size). As wide as they are in one row, then rows. */
 .switcher-window {
-  box-sizing:border-box; display:flex; gap:8px; padding:14px; overflow-x:auto; scrollbar-width:none;
-  position:absolute; left:0; top:0; width:max-content; max-width:var(--switcher-max-width, 1600px);
-  border:1px solid rgba(var(--ink-rgb),.1); border-radius:10px;
+  box-sizing:border-box; display:flex; flex-wrap:wrap; justify-content:center; align-content:flex-start; gap:6px; padding:12px;
+  overflow:auto; scrollbar-width:none;
+  position:absolute; left:0; top:0; width:max-content; max-width:var(--switcher-max-width, 1600px); max-height:var(--switcher-max-height, 900px);
+  border:1px solid rgba(var(--ink-rgb),.1); border-radius:var(--window-radius, 10px);
   background:rgba(var(--surface-rgb),var(--shell-opacity, .88));
 }
 .switcher-window:empty { display:none; }
-.switcher-entry {
-  flex:0 0 120px; height:132px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
-  padding:10px 8px; border:2px solid transparent; border-radius:10px; background:rgba(var(--ink-rgb),.04);
-  color:rgba(var(--ink-rgb),.82); font:inherit; font-size:.72rem; cursor:default;
-}
-.switcher-entry:hover { background:rgba(var(--ink-rgb),.08); }
-.switcher-entry.active { border-color:rgba(var(--ink-rgb),.7); background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
-.switcher-entry.is-minimised { opacity:.6; }
-.switcher-entry-icon { display:grid; place-items:center; width:44px; height:44px; }
-.switcher-entry-icon :is(img, svg, .atmos-extension-icon) { width:40px; height:40px; object-fit:contain; stroke-width:1.5; }
-.switcher-entry-label { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.switcher-entry-where { color:rgba(var(--ink-rgb),.45); font-size:.62rem; }
-/* A community extension's tile: the mark on a line of its own under the name, which gives way (an ellipsis) alone;
-   the tile's height holds the two (Alt+Tab's 132, Task View's 150 with its workspace). A tile keeps its width, so a
-   long name is cut short rather than widening it (before, a long name made its tile as wide as the name). */
-.switcher-entry { min-width:0; }
-.switcher-entry .atmos-community-mark { max-width:100%; }
 .switcher-window:focus { outline:none; }
-/* Task View: the tiles in rows, the whole window to fill. */
-html[data-switcher="view"] .switcher-window { flex-wrap:wrap; justify-content:center; align-content:flex-start; max-height:var(--switcher-max-height, 900px); overflow-y:auto; gap:12px; padding:20px; }
-html[data-switcher="view"] .switcher-entry { flex-basis:164px; height:150px; }
+/* The lit one's ring and fill: behind the tiles, so it never tints a picture; one element, moved (switcher.js placeRing). */
+.switcher-ring {
+  position:absolute; left:0; top:0; z-index:0; box-sizing:border-box; pointer-events:none;
+  border:2px solid rgba(var(--ink-rgb),.86); border-radius:10px; background:rgba(var(--ink-rgb),.075);
+  transition:transform .18s cubic-bezier(.2,.9,.25,1), width .18s cubic-bezier(.2,.9,.25,1), height .18s cubic-bezier(.2,.9,.25,1);
+}
+.switcher-ring.still { transition:none; }
+/* A tile keeps the width its picture has (the window's shape), so a long name is cut short rather than widening it. */
+.switcher-entry {
+  position:relative; z-index:1; flex:0 0 auto; box-sizing:content-box; width:var(--frame-w, 240px); min-width:0;
+  display:flex; flex-direction:column; gap:8px; margin:0; padding:9px 9px 10px;
+  border:0; border-radius:10px; background:transparent;
+  color:rgba(var(--ink-rgb),.7); font:inherit; font-size:.72rem; text-align:left; cursor:default;
+  transition:background .12s ease, color .12s ease;
+}
+.switcher-entry:hover { background:rgba(var(--ink-rgb),.045); }
+.switcher-entry.active { color:rgb(var(--ink-rgb)); }
+.switcher-entry.active:hover { background:transparent; }
+.switcher-entry-head { display:flex; align-items:center; gap:8px; min-width:0; height:18px; padding:0 3px; }
+.switcher-entry-icon { flex:none; display:grid; place-items:center; width:16px; height:16px; }
+.switcher-entry-icon :is(img, svg, .atmos-extension-icon) { width:16px; height:16px; object-fit:contain; stroke-width:1.75; }
+.switcher-entry-label { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.switcher-entry-where { flex:none; color:rgba(var(--ink-rgb),.42); font-size:.62rem; }
+/* Its picture's box: the window's shape (--frame-w × --frame-h); its icon there until the picture comes, and for good
+   where there's none (a panel in Atmos's window). */
+.switcher-entry-frame {
+  position:relative; display:grid; place-items:center; width:var(--frame-w, 240px); height:var(--frame-h, 168px);
+  overflow:hidden; border-radius:6px;
+  background:rgba(var(--ink-rgb),.035); box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.07);
+}
+.switcher-entry-frame > * { grid-area:1 / 1; }
+.switcher-entry-glyph { display:grid; place-items:center; color:rgba(var(--ink-rgb),.38); }
+.switcher-entry-glyph :is(img, svg, .atmos-extension-icon) { width:36px; height:36px; object-fit:contain; stroke-width:1.25; }
+.switcher-entry-frame.has-shot { background:rgba(var(--workspace-rgb),.5); }
+.switcher-entry-frame.has-shot .switcher-entry-glyph { visibility:hidden; }
+.switcher-entry-shot { display:block; border-radius:4px; animation:switcher-shot-in .14s ease-out; }
+@keyframes switcher-shot-in { from { opacity:0; } }
+/* Closed (a middle click): shrinks away where it was, then the rest close up (switcher.js drop). */
+.switcher-entry.is-closing { pointer-events:none; animation:switcher-entry-out .16s cubic-bezier(.4,0,1,1) forwards; }
+@keyframes switcher-entry-out { to { opacity:0; transform:scale(.9); } }
+/* Minimised: there, but put away. */
+.switcher-entry.is-minimised .switcher-entry-frame { opacity:.45; }
+.switcher-entry.is-minimised:not(.active) .switcher-entry-head { opacity:.75; }
+/* Task View: the same, larger (switcher.js FRAME_HEIGHT), more room between. */
+html[data-switcher="view"] .switcher-window { gap:10px; padding:18px; }
+@media (prefers-reduced-motion:reduce) {
+  .switcher-ring, .switcher-entry { transition:none; }
+  .switcher-entry-shot, .switcher-entry.is-closing { animation:none; }
+}
 
 /* ── A taskbar flyout (js/shell/flyout.js): exactly the popover ──────────── */
-.flyout-window { position:absolute; left:0; top:0; width:max-content; max-width:600px; max-height:700px; overflow:auto; box-shadow:none; border-radius:10px; }
+.flyout-window { position:absolute; left:0; top:0; width:max-content; max-width:600px; max-height:700px; overflow:auto; box-shadow:none; border-radius:var(--window-radius, 10px); }
 .flyout-window:empty { display:none; }
 .flyout-window:focus { outline:none; }
 
@@ -291,6 +316,7 @@ html[data-switcher="view"] .switcher-entry { flex-basis:164px; height:150px; }
 .clipboard-paste:focus-visible { outline:2px solid rgba(var(--ink-rgb),.45); outline-offset:-2px; }
 .clipboard-text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.74rem; line-height:1.4; }
 .clipboard-text.is-note { color:rgba(var(--ink-rgb),.55); }
+.clipboard-text.is-secret { letter-spacing:.12em; color:rgba(var(--ink-rgb),.7); }
 .clipboard-picture { display:block; max-width:100%; max-height:160px; border-radius:6px; object-fit:contain; }
 .clipboard-actions { position:absolute; top:6px; right:6px; display:flex; gap:2px; opacity:0; transition:opacity .1s; }
 .clipboard-item:hover .clipboard-actions, .clipboard-item:focus-within .clipboard-actions, .clipboard-item.is-pinned .clipboard-actions { opacity:1; }
@@ -329,7 +355,7 @@ html[data-switcher="view"] .switcher-entry { flex-basis:164px; height:150px; }
    comes on the screen. */
 html[data-surface="snap"], html[data-surface="snap"] body { height:100%; }
 .snap-preview {
-  position:absolute; inset:0; box-sizing:border-box; border-radius:10px;
+  position:absolute; inset:0; box-sizing:border-box; border-radius:var(--window-radius, 10px);
   border:1px solid rgba(var(--ink-rgb),.28);
   background:rgba(var(--surface-rgb),calc(var(--shell-opacity, .88) * .55));
   box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.06);
@@ -347,3 +373,35 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .snip-dim { position:fixed; inset:0; background:rgba(0,0,0,.35); pointer-events:none; }
 .snip-box { position:fixed; box-sizing:border-box; border:2px solid rgba(255,255,255,.85); box-shadow:0 0 0 100vmax rgba(0,0,0,.35); pointer-events:none; }
 .snip-box[hidden], .snip-dim[hidden] { display:none; }
+
+/* The launcher's rows, when it lists them (what a command offers, every command): edge to edge, their icons where the taskbar's Atmos button is. */
+.bar-window .command-bar-rows { padding:0 0 4px; }
+.bar-window .command-bar-item { gap:12px; border-radius:0; padding-left:15px; padding-right:14px; }
+/* One column for every icon, so an app's title and a command's line up. */
+.bar-window .command-bar-item-icon { width:22px; }
+.bar-window .command-bar-heading { padding-left:15px; }
+.bar-window .command-bar-note { padding-left:15px; }
+/* An app is bigger than a command: something to open, not an item in a menu. */
+.bar-window .command-bar-item.is-app { min-height:44px; }
+.bar-window .command-bar-item.is-app .command-bar-item-icon { height:22px; color:rgba(var(--ink-rgb),.88); }
+.bar-window .command-bar-item.is-app .command-bar-item-icon :is(svg, .atmos-extension-icon) { width:22px; height:22px; stroke-width:1.5; }
+.bar-window .command-bar-item.is-app .command-bar-item-title { font-size:14px; }
+/* The bar bends (command-bar-view.js rail): apps and commands up the screen's edge, as wide as the taskbar is tall, the best match next to the typing. Only the one chosen, or under the pointer, says its name, beside it. */
+.bar-window[data-rail] .bar-window-list { align-self:flex-start; width:54px; }
+.bar-window[data-rail] .command-bar-rows { display:flex; flex-direction:column-reverse; padding:0; overflow:visible; }
+.bar-window[data-rail] .command-bar-item { position:relative; flex:none; justify-content:center; width:100%; height:54px; min-height:0; padding:0; gap:0; }
+/* The band its own layer, to glide from one row to the next (js/shell/rail-motion.js). */
+.bar-window[data-rail] .command-bar-item:is(:hover, .active) { background:none; }
+.bar-window[data-rail] .command-bar-item::before { content:''; position:absolute; inset:0; }
+.bar-window[data-rail] .command-bar-item:is(:hover, .active)::before { background:rgba(var(--ink-rgb),.08); }
+.bar-window[data-rail] .command-bar-item-icon, .bar-rail-ghost .command-bar-item-icon { position:relative; display:grid; place-items:center; width:22px; height:22px; color:rgba(var(--ink-rgb),.88); }
+.bar-window[data-rail] .command-bar-item-icon :is(svg, .atmos-extension-icon), .bar-rail-ghost .command-bar-item-icon :is(svg, .atmos-extension-icon) { display:block; width:22px; height:22px; stroke-width:1.5; }
+/* What no longer matches, shrinking away where it was (its row's already gone). */
+.bar-rail-ghost { position:absolute; left:0; width:53px; height:54px; display:grid; place-items:center; pointer-events:none; }
+.bar-window[data-rail] :is(.command-bar-item-text, .command-bar-item-source, .command-bar-item-action) { display:none; }
+.bar-window[data-rail] .command-bar-item:is(.active, :hover) .command-bar-item-text {
+  position:absolute; left:calc(100% + 1px); top:0; bottom:0; flex:none; display:flex; align-items:center; gap:10px; width:max-content; max-width:490px; padding:0 20px 0 12px;
+  background:color-mix(in srgb, rgb(var(--ink-rgb)) 9%, rgb(var(--surface-rgb)));
+}
+.bar-window[data-rail] .command-bar-item-title { font-size:14px; }
+.bar-window[data-rail] .command-bar-item-sub { flex:0 1 auto; }

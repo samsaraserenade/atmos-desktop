@@ -53,17 +53,17 @@ test('globs: the whole name, * and ?, nothing else special', () => {
 });
 
 test('tiers: the whole name, its start, word starts, a part; excludes; camelCase starts a word', () => {
-  const tier = (query, name, original) => Q.tierOf(Q.parseQuery(query), name, original);
-  assert.equal(tier('report', 'report'), 0);
-  assert.equal(tier('report', 'report-2026.pdf'), 1);
-  assert.equal(tier('2026 report', 'report-2026.pdf'), 2, 'any order; each at a word start');
-  assert.equal(tier('port', 'report.pdf'), 3);
-  assert.equal(tier('beach', 'summerbeach.jpg'), 3);
-  assert.equal(tier('beach', 'summerbeach.jpg', 'SummerBeach.jpg'), 2, 'a capital starts a word');
-  assert.equal(tier('report -draft', 'report-draft.pdf'), -1);
-  assert.equal(tier('report', 'notes.txt'), -1);
-  assert.equal(tier('*.pdf', 'report.pdf'), 1);
-  assert.equal(tier('"summer 2025"', 'photos summer 2025.zip'), 2);
+  const access = (query, name, original) => Q.tierOf(Q.parseQuery(query), name, original);
+  assert.equal(access('report', 'report'), 0);
+  assert.equal(access('report', 'report-2026.pdf'), 1);
+  assert.equal(access('2026 report', 'report-2026.pdf'), 2, 'any order; each at a word start');
+  assert.equal(access('port', 'report.pdf'), 3);
+  assert.equal(access('beach', 'summerbeach.jpg'), 3);
+  assert.equal(access('beach', 'summerbeach.jpg', 'SummerBeach.jpg'), 2, 'a capital starts a word');
+  assert.equal(access('report -draft', 'report-draft.pdf'), -1);
+  assert.equal(access('report', 'notes.txt'), -1);
+  assert.equal(access('*.pdf', 'report.pdf'), 1);
+  assert.equal(access('"summer 2025"', 'photos summer 2025.zip'), 2);
   assert.deepEqual(Q.rangesOf(Q.parseQuery('rep 2026'), 'report-2026.pdf'), [[0, 3], [7, 11]]);
   assert.deepEqual(Q.rangesOf(Q.parseQuery('repo report'), 'report.pdf'), [[0, 6]], 'overlaps merged');
 });

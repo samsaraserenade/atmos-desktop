@@ -11,19 +11,19 @@ async function loadBridge(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-bridge-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
-  // As in core/js: core/ beside sdk/ (the bridge imports ../sdk/extension-tiers.mjs).
+  // As in core/js: core/ beside sdk/ (the bridge imports ../sdk/extension-access.mjs).
   fs.mkdirSync(path.join(dir, 'core'));
   fs.mkdirSync(path.join(dir, 'sdk'));
   fs.copyFileSync(path.join(__dirname, 'extension-bridge.js'), path.join(dir, 'core', 'extension-bridge.js'));
   fs.copyFileSync(path.join(__dirname, 'command-list.js'), path.join(dir, 'core', 'command-list.js'));
-  fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'extension-tiers.mjs'), path.join(dir, 'sdk', 'extension-tiers.mjs'));
+  fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'extension-access.mjs'), path.join(dir, 'sdk', 'extension-access.mjs'));
   return import(pathToFileURL(path.join(dir, 'core', 'extension-bridge.js')).href);
 }
 
 function harness(createExtensionBridge, { extension = {}, surface = { type: 'panel' }, deps = {} } = {}) {
   const posted = [];
   const bridge = createExtensionBridge({
-    extension: { id: 'probe', kind: 'plugin', tier: 'first-party', permissions: {}, ...extension },
+    extension: { id: 'probe', kind: 'plugin', access: 'full', permissions: {}, ...extension },
     surface,
     post: message => posted.push(message),
     deps: { services: new Map(), ...deps },
@@ -82,7 +82,7 @@ test('legacy localStorage: declared keys only, first-party only', async t => {
   assert.deepEqual((await prefixed.request('legacy.readLocalStorage', ['app_recovery_*'])).result, { asked: ['app_recovery_*'] });
   assert.equal((await prefixed.request('legacy.readLocalStorage', ['x*y*'])).error.name, 'AtmosPermissionError', 'only a trailing *');
   assert.equal((await prefixed.request('legacy.readLocalStorage', ['*'])).error.name, 'AtmosPermissionError', 'no match-everything prefix');
-  const thirdParty = harness(createExtensionBridge, { extension: { manifest, tier: 'third-party' }, deps: { readLegacyLocalStorage } });
+  const thirdParty = harness(createExtensionBridge, { extension: { manifest, access: 'sandboxed' }, deps: { readLegacyLocalStorage } });
   assert.equal((await thirdParty.request('legacy.readLocalStorage', ['a'])).error.name, 'AtmosPermissionError');
 });
 
@@ -121,52 +121,6 @@ test('wallpaper: needs the Wallpaper service declared, and an image to set', asy
   assert.equal((await old.request('wallpaper.set', new Blob(['x'], { type: 'image/png' }))).error.name, 'AtmosPermissionError');
   assert.deepEqual(set, ['image/png']);
   assert.deepEqual([...new Set(owners.map(([, owner]) => owner))], ['plugin:probe']);
-});
-
-test('audio: own channel only, declared service, sources limited to Blobs and declared providers', async t => {
-  const { createExtensionBridge } = await loadBridge(t);
-  const calls = [];
-  let watched = 0;
-  const channel = {
-    load: (source, options) => { calls.push(['load', source instanceof Blob ? 'blob' : source, options]); return { source: options.id }; },
-    play: async () => { calls.push(['play']); return true; },
-    pause: () => calls.push(['pause']),
-    seek: value => calls.push(['seek', value]),
-    setVolume: value => calls.push(['volume', value]),
-    stop: () => calls.push(['stop']),
-    state: () => ({ playing: false }),
-  };
-  const deps = { audio: { channel: () => channel, watch: () => { watched++; } } };
-  const { request } = harness(createExtensionBridge, {
-    extension: { permissions: { invokes: ['service:audio'] }, frame: { resourceProviders: ['audio-player-media'] } },
-    deps,
-  });
-  assert.equal((await request('audio.load', 'atmos-resource://audio-player-media/C:/Music/a.mp3', { id: 'k1', position: 12, play: true, extra: 1 })).result.source, 'k1');
-  assert.equal((await request('audio.load', new Blob(['x'], { type: 'audio/mpeg' }))).error, undefined);
-  assert.equal((await request('audio.load', new Blob(['x'], { type: 'audio/wav' }), { id: 'rain', loop: true })).error, undefined);
-  assert.equal((await request('audio.load', new Blob(['x'], { type: 'audio/wav' }), { loop: 'yes' })).error, undefined);
-  assert.equal((await request('audio.load', 'atmos-resource://media-library/secret')).error.name, 'TypeError');
-  assert.equal((await request('audio.load', 'https://example.com/a.mp3')).error.name, 'TypeError');
-  assert.equal((await request('audio.load', 'file:///etc/passwd')).error.name, 'TypeError');
-  assert.equal((await request('audio.play')).result, true);
-  await request('audio.pause');
-  await request('audio.seek', 30);
-  assert.equal((await request('audio.seek', 'x')).error.name, 'TypeError');
-  await request('audio.volume', 0.5);
-  await request('audio.stop');
-  await request('audio.subscribe');
-  assert.equal(watched, 1);
-  assert.deepEqual(calls, [
-    ['load', 'atmos-resource://audio-player-media/C:/Music/a.mp3', { id: 'k1', position: 12, play: true, loop: false }],
-    ['load', 'blob', { id: null, position: 0, play: false, loop: false }],
-    ['load', 'blob', { id: 'rain', position: 0, play: false, loop: true }],
-    ['load', 'blob', { id: null, position: 0, play: false, loop: false }],
-    ['play'], ['pause'], ['seek', 30], ['volume', 0.5], ['stop'],
-  ]);
-
-  const undeclared = harness(createExtensionBridge, { deps });
-  assert.equal((await undeclared.request('audio.play')).error.name, 'AtmosPermissionError');
-  assert.equal((await undeclared.request('audio.subscribe')).error.name, 'AtmosPermissionError');
 });
 
 test('menus: controls report every change, plain rows once; only known fields cross', async t => {
@@ -265,7 +219,7 @@ test('clipboard (V7): refused unless just after a choice in this frame\'s own me
     clipboardWrite: data => { written.push(data.text); }, userActive: () => active,
     openMenu: (x, y, items, onChange) => { if (choice === 'size') { onChange({ id: 'size', value: 3 }); return Promise.resolve({ id: 'size', value: 3 }); } return Promise.resolve(choice); },
   };
-  const community = { tier: 'third-party', id: 'weather', manifest: { displayName: 'Weather' } };
+  const community = { access: 'sandboxed', id: 'weather', manifest: { displayName: 'Weather' } };
   const { bridge, request, posted } = harness(createExtensionBridge, { extension: community, deps });
   const copy = async text => (await request('clipboard.write', { text })).error;
 
@@ -288,28 +242,22 @@ test('clipboard (V7): refused unless just after a choice in this frame\'s own me
   assert.equal((await copy('no click'))?.name, 'NotAllowedError', 'its window\'s click or key gone (or never real)');
   active = true;
 
-  now += MENU_COPY_MS;
-  bridge.headerChoice('copy-all');
-  assert.deepEqual(posted.at(-1), { topic: 'surfaceMenu', payload: 'copy-all' }, 'the frame hears its header menu\'s choice');
-  assert.equal(await copy('header'), undefined, 'a choice in its widget\'s header menu');
-
   // Another frame's choice, even its own extension's, lends this one nothing.
   now += MENU_COPY_MS;
   const other = harness(createExtensionBridge, { extension: community, deps });
   choice = 'copy';
   await other.request('contextMenu.open', 0, 0, [{ id: 'copy', label: 'Copy' }]);
   assert.equal((await copy('borrowed'))?.name, 'NotAllowedError', 'another frame\'s menu');
-  assert.deepEqual(written, ['chosen', 'after a fetch', 'control', 'header'], 'nothing written when refused');
+  assert.deepEqual(written, ['chosen', 'after a fetch', 'control'], 'nothing written when refused');
 
   // Never from a background frame (it opens no menus).
   const boot = harness(createExtensionBridge, { extension: community, surface: { type: 'boot' }, deps });
-  boot.bridge.headerChoice('copy');
   const fromBoot = (await boot.request('clipboard.write', { text: 'boot' })).error;
   assert.deepEqual([fromBoot.name, fromBoot.message], ['NotAllowedError', 'a background frame can’t write the clipboard: copy from a panel, widget or settings page']);
-  assert.equal(written.length, 4);
+  assert.equal(written.length, 3);
 
   // An extension with no display name is named by its id.
-  const plain = harness(createExtensionBridge, { extension: { tier: 'third-party', id: 'notes' }, deps });
+  const plain = harness(createExtensionBridge, { extension: { access: 'sandboxed', id: 'notes' }, deps });
   assert.equal((await plain.request('clipboard.write', { text: 'x' })).error.message, 'the clipboard is written only after you click or type in notes');
 });
 
@@ -335,16 +283,6 @@ test('clipboard (V7): the fake Atmos as Atmos: just after a click or a menu\'s c
   assert.deepEqual(background.fake.clipboard, []);
 });
 
-test('sidebar header menus: sidebar widgets only, cleaned', async t => {
-  const { createExtensionBridge } = await loadBridge(t);
-  let set = null;
-  const sidebar = harness(createExtensionBridge, { surface: { type: 'sidebar' }, deps: { setSurfaceMenu: items => { set = items; } } });
-  await sidebar.request('surface.setMenu', [{ id: 'a', label: '✓ Show', extra: 1 }, { type: 'separator' }, { type: 'bogus', label: 'x' }]);
-  assert.deepEqual(set, [{ id: 'a', label: '✓ Show', type: undefined }, { id: '', label: '', type: 'separator' }]);
-  const panel = harness(createExtensionBridge, { deps: { setSurfaceMenu: () => {} } });
-  assert.equal((await panel.request('surface.setMenu', [])).error.name, 'Error');
-});
-
 test('legacy IndexedDB by key and legacy state namespaces: declared only', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   const calls = [];
@@ -363,7 +301,7 @@ test('legacy IndexedDB by key and legacy state namespaces: declared only', async
   assert.equal((await request('legacy.readIndexedDB', 'other_db')).error.name, 'AtmosPermissionError');
   assert.deepEqual((await request('legacy.readState', 'old-namespace')).result, { from: 'old-namespace' });
   assert.equal((await request('legacy.readState', 'someone-else')).error.name, 'AtmosPermissionError');
-  const thirdParty = harness(createExtensionBridge, { extension: { manifest, tier: 'third-party' }, deps });
+  const thirdParty = harness(createExtensionBridge, { extension: { manifest, access: 'sandboxed' }, deps });
   assert.equal((await thirdParty.request('legacy.readState', 'old-namespace')).error.name, 'AtmosPermissionError');
 });
 
@@ -377,7 +315,7 @@ test('legacy database deletion: declared names and long-enough prefixes only, fi
   assert.deepEqual(asked, [['old-cache::*', 'exact-db']]);
   const undeclared = harness(createExtensionBridge, { deps });
   assert.equal((await undeclared.request('legacy.deleteIndexedDB')).error.name, 'AtmosPermissionError');
-  const thirdParty = harness(createExtensionBridge, { extension: { manifest, tier: 'third-party' }, deps });
+  const thirdParty = harness(createExtensionBridge, { extension: { manifest, access: 'sandboxed' }, deps });
   assert.equal((await thirdParty.request('legacy.deleteIndexedDB')).error.name, 'AtmosPermissionError');
 });
 
@@ -402,13 +340,38 @@ test('notifications: need the declared permission and a title; options are trimm
   assert.deepEqual(shown, [{ title: 'x'.repeat(120), body: 'Hello', tag: 'room-1', silent: true }]);
 });
 
+test('window art (SDK 1.12): effects only; checked, handed to Atmos, whether it draws it; cleared as the effect goes', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const set = [];
+  let drawn = true;
+  const deps = { setWindowArt: art => { set.push(art); return Promise.resolve(drawn); } };
+  const panel = harness(createExtensionBridge, { surface: { type: 'panel' }, deps });
+  assert.match((await panel.request('surface.setWindowArt', [])).error.message, /only an effect/);
+  const { bridge, request } = harness(createExtensionBridge, { surface: { type: 'effect' }, deps });
+  const art = { id: 3, scale: 4, width: 2, height: 1, palette: ['#00000000', '#ffffff'], pixels: new Uint8Array([0, 1]) };
+  assert.equal((await request('surface.setWindowArt', [art])).result, true);
+  assert.equal(set.length, 1);
+  drawn = false;
+  assert.equal((await request('surface.setWindowArt', [art])).result, false, 'no plugin: the effect draws it');
+  for (const [bad, name] of [
+    ['x', 'TypeError'], [Array.from({ length: 65 }, () => art), 'RangeError'], [[{ ...art, id: 0 }], 'TypeError'],
+    [[{ ...art, scale: 9 }], 'TypeError'], [[{ ...art, height: 13, scale: 8, pixels: new Uint8Array(26) }], 'RangeError'],
+    [[{ ...art, palette: ['white', '#fff'] }], 'TypeError'], [[{ ...art, pixels: new Uint8Array([0, 2]) }], 'TypeError'],
+    [[{ ...art, pixels: new Uint8Array(3) }], 'TypeError'],
+  ]) assert.equal((await request('surface.setWindowArt', bad)).error?.name, name, JSON.stringify(bad).slice(0, 80));
+  assert.equal(set.length, 2, 'nothing refused reaches Atmos');
+  bridge.dispose();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(set.at(-1), [], 'gone: its art cleared');
+});
+
 test('glass: panels declaring it only; regions cleaned and bounded', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   let painted = null;
   const deps = { setGlass: regions => { painted = regions; } };
   const plain = harness(createExtensionBridge, { surface: { type: 'panel' }, deps });
   assert.match((await plain.request('surface.setGlass', [])).error.message, /declaring "glass"/);
-  const widget = harness(createExtensionBridge, { surface: { type: 'sidebar', glass: true }, deps });
+  const widget = harness(createExtensionBridge, { surface: { type: 'settings', glass: true }, deps });
   assert.ok((await widget.request('surface.setGlass', [])).error);
 
   const { request } = harness(createExtensionBridge, { surface: { type: 'panel', glass: true }, deps });
@@ -437,47 +400,6 @@ test('menus: a frame closes only its own open menu', async t => {
   assert.equal(closed, 1);
 });
 
-test('audio: a call made before the Audio service has started waits for it', async t => {
-  const { createExtensionBridge } = await loadBridge(t);
-  // Core creates frames before its boot hooks start Audio: channel() then
-  // resolves a moment later (extension-frame-host.js _whenCapability).
-  let start;
-  const started = new Promise(resolve => { start = resolve; });
-  const calls = [];
-  const channel = { play: () => { calls.push('play'); return true; }, state: () => ({ playing: true }) };
-  const { request } = harness(createExtensionBridge, {
-    extension: { permissions: { invokes: ['service:audio'] } },
-    deps: { audio: { channel: () => started.then(() => channel), watch: async () => { await started; calls.push('watch'); } } },
-  });
-  const play = request('audio.play');
-  const subscribe = request('audio.subscribe');
-  await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual(calls, [], 'nothing reaches the channel before Audio starts');
-  start();
-  assert.equal((await play).result, true);
-  assert.equal((await subscribe).error, undefined);
-  assert.deepEqual(calls.sort(), ['play', 'watch']);
-});
-
-test('an audio call waiting for Audio to start is dropped if the frame goes meanwhile (R38)', async t => {
-  const { createExtensionBridge } = await loadBridge(t);
-  let start;
-  const started = new Promise(resolve => { start = resolve; });
-  const calls = [];
-  const channel = { load: (...args) => { calls.push('load'); return args; }, play: () => calls.push('play') };
-  const { bridge, request } = harness(createExtensionBridge, {
-    extension: { permissions: { invokes: ['service:audio'] } },
-    deps: { audio: { channel: () => started.then(() => channel), watch: async () => {} } },
-  });
-  const load = request('audio.load', new Blob(['x'], { type: 'audio/wav' }), { play: true, loop: true });
-  const play = request('audio.play');
-  await new Promise(resolve => setImmediate(resolve));
-  bridge.dispose(); // its frame goes (say, its approval removed) before Audio starts
-  start();
-  await Promise.all([load, play]);
-  assert.deepEqual(calls, [], 'nothing reaches the channel');
-});
-
 test('a service call waiting for its service to start is dropped if the frame goes meanwhile (R38)', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   let started;
@@ -496,15 +418,44 @@ test('a service call waiting for its service to start is dropped if the frame go
   assert.match(reply?.error?.message || '', /went away/);
 });
 
+test('another extension\'s call to a service that never answers fails after a while; its own frame\'s calls wait', async t => {
+  const { createExtensionBridge, SERVICE_CALL_MS } = await loadBridge(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const services = new Map();
+  // A service whose boot.js exposes a method and never answers it.
+  const service = harness(createExtensionBridge, { extension: { id: 'store', kind: 'service' }, surface: { type: 'boot' }, deps: { services } });
+  await service.request('services.expose', ['save']);
+  const reach = { 'service:store': { ipc: [], events: [], methods: ['save'], resources: [] } };
+  const caller = harness(createExtensionBridge, { extension: { permissions: { invokes: ['service:store'] }, frame: { reach } }, deps: { services } });
+  const pending = caller.request('call', 'service:store', 'save', { draft: 1 });
+  // Its own panel calling its own background frame (as Finance's lab does).
+  const own = harness(createExtensionBridge, { extension: { id: 'store', kind: 'service', frame: { reach } }, deps: { services } });
+  let ownSettled = false;
+  own.request('call', 'service:store', 'save', { draft: 2 }).then(() => { ownSettled = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(service.posted.filter(message => message.call).length, 2, 'both reach the service');
+  t.mock.timers.tick(SERVICE_CALL_MS);
+  const reply = await pending;
+  assert.equal(reply.error?.name, 'TimeoutError');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ownSettled, false, 'the extension\'s own call still waits');
+  // A late answer to the timed-out call is dropped; the other is answered as ever.
+  const [late, ownCall] = service.posted.filter(message => message.call).map(message => message.call);
+  await service.bridge.receive({ callReply: late, result: 'too late' });
+  await service.bridge.receive({ callReply: ownCall, result: 'saved' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ownSettled, true);
+});
+
 test('a service\'s method hears who calls (this frame\'s extension, as Atmos knows it), never what the frame says', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   const calls = [];
   const service = { methods: ['showing'], call: (method, args, caller) => { calls.push({ method, args, caller }); return 'ok'; } };
   const { request } = harness(createExtensionBridge, {
-    extension: { permissions: { invokes: ['service:now-playing'] }, frame: { reach: { 'service:now-playing': { ipc: [], events: [], methods: ['showing'], resources: [] } } } },
-    deps: { services: new Map([['service:now-playing', service]]) },
+    extension: { permissions: { invokes: ['service:media-metadata'] }, frame: { reach: { 'service:media-metadata': { ipc: [], events: [], methods: ['showing'], resources: [] } } } },
+    deps: { services: new Map([['service:media-metadata', service]]) },
   });
-  assert.equal((await request('call', 'service:now-playing', 'showing', { caller: 'plugin:audio-player' })).result, 'ok');
+  assert.equal((await request('call', 'service:media-metadata', 'showing', { caller: 'plugin:audio-player' })).result, 'ok');
   assert.deepEqual(calls, [{ method: 'showing', args: [{ caller: 'plugin:audio-player' }], caller: 'plugin:probe' }], 'its own extension, whatever it passes');
 });
 
@@ -518,7 +469,7 @@ test('fetch: declared https hosts only, stamped with the caller, abortable, clea
     fetchAbort: (caller, requestId) => aborted.push([caller, requestId]),
   };
   const { bridge, request } = harness(createExtensionBridge, {
-    extension: { tier: 'third-party', permissions: { network: ['api.test.example', '*.cdn.test.example'] } },
+    extension: { access: 'sandboxed', permissions: { network: ['api.test.example', '*.cdn.test.example'] } },
     deps,
   });
   const ask = (url, extra = {}) => request('fetch', { id: 7, url, method: 'GET', headers: [['accept', 'text/plain']], body: null, redirect: 'follow', ...extra });
@@ -570,7 +521,7 @@ test('fetch: one frame has at most 32 requests in flight', async t => {
     fetch: () => new Promise(resolve => releases.push(resolve)),
     fetchAbort: () => {},
   };
-  const { request } = harness(createExtensionBridge, { extension: { tier: 'third-party', permissions: { network: ['api.test.example'] } }, deps });
+  const { request } = harness(createExtensionBridge, { extension: { access: 'sandboxed', permissions: { network: ['api.test.example'] } }, deps });
   const send = id => request('fetch', { id, url: 'https://api.test.example/', method: 'GET', headers: [], body: null });
   const first = Array.from({ length: 32 }, (_, index) => send(index + 1));
   while (releases.length < 32) await new Promise(resolve => setImmediate(resolve));
@@ -592,7 +543,7 @@ test('location: read-only, only with "invokes": ["service:location"]', async t =
     get: async () => ({ lat: 51.5, lon: -0.12, label: 'London', mode: 'manual' }),
     subscribe: fn => { listener = fn; return () => { listener = null; }; },
   };
-  const allowed = harness(createExtensionBridge, { extension: { tier: 'third-party', permissions: { invokes: ['service:location'] } }, deps: { location } });
+  const allowed = harness(createExtensionBridge, { extension: { access: 'sandboxed', permissions: { invokes: ['service:location'] } }, deps: { location } });
   assert.deepEqual((await allowed.request('location.get')).result, { lat: 51.5, lon: -0.12, label: 'London', mode: 'manual' });
   await allowed.request('location.subscribe');
   listener({ lat: 48.85, lon: 2.35, label: 'Paris', mode: 'manual' });
@@ -600,7 +551,7 @@ test('location: read-only, only with "invokes": ["service:location"]', async t =
   allowed.bridge.dispose();
   assert.equal(listener, null, 'a closed frame stops following it');
 
-  const denied = harness(createExtensionBridge, { extension: { tier: 'third-party', permissions: {} }, deps: { location } });
+  const denied = harness(createExtensionBridge, { extension: { access: 'sandboxed', permissions: {} }, deps: { location } });
   const refusal = (await denied.request('location.get')).error;
   assert.equal(refusal.name, 'AtmosPermissionError');
   assert.match(refusal.message, /service:location/);
@@ -635,10 +586,10 @@ test('web pages: official extensions declaring "web" only; tab ids, commands and
   official.bridge.dispose();
   assert.deepEqual(calls.slice(-2), [['unsubscribe'], ['clearSurface']], 'a closed panel stops listening and shows no page');
 
-  const widget = harness(createExtensionBridge, { extension: { permissions: { web: true } }, surface: { type: 'sidebar' }, deps: { web } });
+  const widget = harness(createExtensionBridge, { extension: { permissions: { web: true } }, surface: { type: 'settings' }, deps: { web } });
   assert.match((await widget.request('web.setSurface', { x: 0, y: 0, width: 1, height: 1 })).error.message, /only a panel/);
 
-  for (const extension of [{ permissions: {} }, { tier: 'third-party', permissions: { web: true } }]) {
+  for (const extension of [{ permissions: {} }, { access: 'sandboxed', permissions: { web: true } }]) {
     const refused = harness(createExtensionBridge, { extension, deps: { web } });
     const reply = await refused.request('web.open', 'tab-1', {});
     assert.equal(reply.error.name, 'AtmosPermissionError', JSON.stringify(extension));
@@ -650,7 +601,7 @@ test('links.open: http(s) and mailto only, handed to Core (which decides whether
   const { createExtensionBridge } = await loadBridge(t);
   const opened = [];
   const { request } = harness(createExtensionBridge, {
-    extension: { tier: 'third-party' },
+    extension: { access: 'sandboxed' },
     deps: { openLink: async url => { opened.push(url); return true; } },
   });
   assert.equal((await request('links.open', 'https://example.com/a')).result, true);
@@ -670,19 +621,19 @@ test('files.save: a panel, widget or settings page asks Core; a background frame
   const { createExtensionBridge } = await loadBridge(t);
   const asked = [];
   const saveFile = async options => { asked.push(options); return { token: 'a'.repeat(32), name: 'Song.wav' }; };
-  for (const type of ['panel', 'sidebar', 'settings']) {
-    const { request } = harness(createExtensionBridge, { extension: { tier: 'third-party' }, surface: { type }, deps: { saveFile } });
+  for (const type of ['panel', 'settings']) {
+    const { request } = harness(createExtensionBridge, { extension: { access: 'sandboxed' }, surface: { type }, deps: { saveFile } });
     assert.deepEqual((await request('files.save', { name: 'Song', type: 'audio/wav' })).result, { token: 'a'.repeat(32), name: 'Song.wav' }, type);
   }
-  assert.equal(asked.length, 3);
+  assert.equal(asked.length, 2);
   const notNow = harness(createExtensionBridge, { deps: { saveFile: async () => ({ refused: 'atmos.files.save() needs a click or a key in your frame just before' }) } });
   assert.equal((await notNow.request('files.save', {})).error.name, 'NotAllowedError', 'no click: Core refuses');
-  for (const tier of ['third-party', 'first-party']) {
-    const boot = harness(createExtensionBridge, { extension: { tier }, surface: { type: 'boot' }, deps: { saveFile } });
+  for (const access of ['sandboxed', 'full']) {
+    const boot = harness(createExtensionBridge, { extension: { access }, surface: { type: 'boot' }, deps: { saveFile } });
     const refused = await boot.request('files.save', { name: 'Song', type: 'audio/wav' });
-    assert.deepEqual([refused.error.name, refused.error.message], ['NotAllowedError', 'a background frame can’t open a save dialog: save from a panel, widget or settings page'], tier);
+    assert.deepEqual([refused.error.name, refused.error.message], ['NotAllowedError', 'a background frame can’t open a save dialog: save from a panel, widget or settings page'], access);
   }
-  assert.equal(asked.length, 3, 'never asked Core');
+  assert.equal(asked.length, 2, 'never asked Core');
 
   const { createFakeAtmos } = await import(pathToFileURL(path.join(__dirname, '..', 'sdk', 'testing', 'fake-atmos.mjs')).href);
   const panel = createFakeAtmos();
@@ -704,7 +655,7 @@ test('files.write: the size first, checked with the token by Core; the Blob is r
     if (token !== 'chosen') return { refused: 'that file was chosen too long ago, or written already: save it again' };
     return typeof data === 'number' ? (data > 8 ? { refused: 'a file is 1 GB at most' } : { ready: true }) : { name: 'Song.wav' };
   };
-  const { request } = harness(createExtensionBridge, { extension: { tier: 'third-party' }, deps: { writeFile } });
+  const { request } = harness(createExtensionBridge, { extension: { access: 'sandboxed' }, deps: { writeFile } });
   let reads = 0;
   const blob = content => {
     const made = new Blob([content]);
@@ -763,7 +714,7 @@ test('commands: only declared ones are handled, a panel says where its bar is, a
     ['refresh'],
   ]);
   // Only a panel has a bar.
-  const widget = harness(createExtensionBridge, { extension, surface: { type: 'sidebar' }, deps: { commands } });
+  const widget = harness(createExtensionBridge, { extension, surface: { type: 'settings' }, deps: { commands } });
   assert.match((await widget.request('commands.bar', { x: 0, y: 0, width: 10, height: 10 })).error.message, /only a panel/);
 });
 
@@ -801,9 +752,9 @@ test('location (SDK 1.4): only the official Location service publishes, takes an
     allowDetect: async () => { calls.push(['allowDetect']); return true; },
   };
   for (const extension of [
-    { tier: 'third-party', permissions: { invokes: ['service:location'] } },
-    { id: 'location', kind: 'service', tier: 'third-party' },
-    { id: 'weather', kind: 'plugin', tier: 'first-party', permissions: { invokes: ['service:location'] } },
+    { access: 'sandboxed', permissions: { invokes: ['service:location'] } },
+    { id: 'location', kind: 'service', access: 'sandboxed' },
+    { id: 'weather', kind: 'plugin', access: 'full', permissions: { invokes: ['service:location'] } },
   ]) {
     const other = harness(createExtensionBridge, { extension, deps: { location } });
     for (const method of ['location.publish', 'location.takeEarlier', 'location.forgetEarlier', 'location.allowDetect']) {
@@ -811,7 +762,7 @@ test('location (SDK 1.4): only the official Location service publishes, takes an
     }
   }
   assert.deepEqual(calls, []);
-  const service = harness(createExtensionBridge, { extension: { id: 'location', kind: 'service', tier: 'first-party' }, deps: { location } });
+  const service = harness(createExtensionBridge, { extension: { id: 'location', kind: 'service', access: 'full' }, deps: { location } });
   assert.equal((await service.request('location.publish', { lat: 51.5, lon: -0.12 })).error, undefined);
   assert.deepEqual((await service.request('location.takeEarlier')).result, { lat: 1, lon: 2, label: 'Earlier', mode: 'manual' });
   assert.equal((await service.request('location.forgetEarlier')).error, undefined);
@@ -819,65 +770,6 @@ test('location (SDK 1.4): only the official Location service publishes, takes an
   assert.deepEqual(calls, [['publish', { lat: 51.5, lon: -0.12 }], ['forgetEarlier'], ['allowDetect']]);
   location.allowDetect = async () => { throw new Error('Detect works from a click on its button'); };
   assert.match((await service.request('location.allowDetect')).error.message, /click/);
-});
-
-test('nowPlaying (SDK 1.4): set and clear with "invokes": ["service:now-playing"]; every session and the controls for the official service only', async t => {
-  const { createExtensionBridge } = await loadBridge(t);
-  const calls = [];
-  let watcher = null;
-  const nowPlaying = {
-    set: (key, session) => {
-      if (!session?.title) throw new TypeError('a Now Playing session has a title');
-      // The artwork is read later: what's wrong with it, or a limit, rejects.
-      if (session.title === 'later') return Promise.reject(new RangeError('an extension updates Now Playing 20 times a second at most'));
-      calls.push(['set', key, session.title]);
-      return Promise.resolve();
-    },
-    clear: key => calls.push(['clear', key]),
-    watch: fn => { watcher = fn; return () => { watcher = null; }; },
-    control: (id, action, value) => {
-      if (action === 'next') throw new TypeError('X doesn’t take “next” from Now Playing');
-      calls.push(['control', id, action, value]);
-    },
-  };
-
-  const refused = harness(createExtensionBridge, { deps: { nowPlaying } });
-  const denied = await refused.request('nowPlaying.set', { title: 'x', playing: true });
-  assert.equal(denied.error.name, 'AtmosPermissionError');
-  assert.match(denied.error.message, /declare it in extension\.json "permissions\.invokes"/);
-
-  const { request } = harness(createExtensionBridge, { extension: { tier: 'third-party', permissions: { invokes: ['service:now-playing'] } }, deps: { nowPlaying } });
-  assert.equal((await request('nowPlaying.set', { title: 'One', playing: true })).error, undefined);
-  assert.equal((await request('nowPlaying.set', { title: 'Tab', playing: true }, 'tab-1')).error, undefined);
-  const bad = await request('nowPlaying.set', { playing: true });
-  assert.equal(bad.error.name, 'TypeError', 'what Core finds wrong comes back as a TypeError');
-  const late = await request('nowPlaying.set', { title: 'later' });
-  assert.deepEqual([late.error.name, late.error.message], ['RangeError', 'an extension updates Now Playing 20 times a second at most'], 'found after reading the artwork: still its error');
-  assert.equal((await request('nowPlaying.clear', 'tab-1')).error, undefined);
-  assert.equal((await request('nowPlaying.clear', null)).error, undefined);
-  assert.equal((await request('nowPlaying.clear', 3)).error.name, 'TypeError');
-  assert.deepEqual(calls, [['set', 'main', 'One'], ['set', 'tab-1', 'Tab'], ['clear', 'tab-1'], ['clear', null]]);
-
-  // A community extension, even one calling itself service:now-playing, sees nothing.
-  for (const extension of [{ tier: 'third-party', permissions: { invokes: ['service:now-playing'] } }, { id: 'now-playing', kind: 'service', tier: 'third-party' }]) {
-    const other = harness(createExtensionBridge, { extension, deps: { nowPlaying } });
-    assert.match((await other.request('nowPlaying.sessions')).error.message, /only Atmos's Now Playing service/);
-    assert.match((await other.request('nowPlaying.control', 'plugin:x|main', 'toggle')).error.message, /only Atmos's Now Playing service/);
-  }
-  assert.equal(watcher, null);
-
-  const service = harness(createExtensionBridge, { extension: { id: 'now-playing', kind: 'service', tier: 'first-party' }, surface: { type: 'sidebar' }, deps: { nowPlaying } });
-  assert.equal((await service.request('nowPlaying.sessions')).error, undefined);
-  watcher([{ id: 'plugin:x|main', title: 'One' }]);
-  assert.deepEqual(service.posted.at(-1), { topic: 'nowPlaying.sessions', payload: [{ id: 'plugin:x|main', title: 'One' }] });
-  const first = watcher;
-  assert.equal((await service.request('nowPlaying.sessions')).error, undefined);
-  assert.notEqual(watcher, first, 'asked again: watched afresh, so the list comes again');
-  assert.equal((await service.request('nowPlaying.control', 'plugin:x|main', 'seek', 12)).error, undefined);
-  assert.equal((await service.request('nowPlaying.control', 'plugin:x|main', 'next')).error.name, 'TypeError');
-  assert.deepEqual(calls.at(-1), ['control', 'plugin:x|main', 'seek', 12]);
-  service.bridge.dispose();
-  assert.equal(watcher, null, 'the service frame went: it stops hearing');
 });
 
 test('just after you ran one of its commands, Atmos copies its text, from any frame, the background one too (Q4, Reckon\'s rev/calc)', async t => {
@@ -892,7 +784,7 @@ test('just after you ran one of its commands, Atmos copies its text, from any fr
   t.mock.method(Date, 'now', () => now);
   const copied = [];
   const deps = { commandClipboardWrite: text => { copied.push(text); return true; }, clipboardWrite: () => { throw new Error('never the page'); }, userActive: () => false };
-  const community = { tier: 'third-party', id: 'reckon', manifest: { displayName: 'Reckon' } };
+  const community = { access: 'sandboxed', id: 'reckon', manifest: { displayName: 'Reckon' } };
   const { bridge, request } = harness(createExtensionBridge, { extension: community, surface: { type: 'boot' }, deps });
   const copy = async data => (await request('clipboard.write', data)).error;
 
@@ -907,4 +799,23 @@ test('just after you ran one of its commands, Atmos copies its text, from any fr
   assert.equal((await copy({ text: 'later' }))?.name, 'NotAllowedError', '5 s on: refused');
   assert.deepEqual(copied, ['1024']);
   bridge.dispose();
+});
+
+test('bindings (SDK 1.13): its inputs as Core has them; only its own declared outputs given a value', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const set = [];
+  const { request } = harness(createExtensionBridge, {
+    extension: { access: 'sandboxed', frame: { bindings: { inputs: [{ id: 'accent', type: 'colour' }], outputs: [{ id: 'level', type: 'number', min: 0, max: 100 }] } } },
+    deps: { bindings: { inputs: extension => ({ inputs: { accent: '#112233' }, vars: { '--atmos-input-accent': '#112233' }, of: extension.id }), set: (extension, output, value) => { set.push([extension.id, output, value]); } } },
+  });
+  assert.deepEqual((await request('bindings.inputs')).result, { inputs: { accent: '#112233' }, vars: { '--atmos-input-accent': '#112233' }, of: 'probe' });
+  assert.equal((await request('bindings.set', 'level', 40)).error, undefined);
+  assert.match((await request('bindings.set', 'accent', '#ffffff')).error.message, /isn't one of plugin:probe's outputs/, 'an input isn\'t an output');
+  assert.match((await request('bindings.set', 'other', 1)).error.message, /"contributes\.outputs"/);
+  assert.match((await request('bindings.set', { id: 'level' }, 1)).error.message, /isn't one of/);
+  assert.deepEqual(set, [['probe', 'level', 40]]);
+  // A window without it: told, not thrown at.
+  const bare = harness(createExtensionBridge, { extension: { frame: { bindings: { outputs: [{ id: 'level', type: 'number' }] } } } });
+  assert.deepEqual((await bare.request('bindings.inputs')).result, { inputs: {}, vars: {} });
+  assert.match((await bare.request('bindings.set', 'level', 1)).error.message, /unavailable here/);
 });

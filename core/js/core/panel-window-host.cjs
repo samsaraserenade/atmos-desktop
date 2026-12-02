@@ -2,8 +2,7 @@
 /**
  * Panels as windows of their own, in the
  * Atmos session with the shell's windows: Core's Terminal, and the official
- * panels Core lists that don't use background() (Finance; Music waits for
- * step 6, its engine with the Audio service). Each is a window with Core's
+ * panels Core lists that don't use background() (Finance). Each is a window with Core's
  * title bar (panel.html) and one panel, an app as the taskbar and Alt+Tab
  * see it (the window model knows it by the title it's given: `panelOf`).
  *
@@ -15,7 +14,7 @@
  *                       after a real click or key there; each said to its
  *                       page (panel-window:chrome); maximise, Esc or F11 back
  *                       (Atmos's: hyprland.lua atmosMax, the work area above
- *                       the taskbar and beside a shown sidebar), close
+ *                       the taskbar), close
  *   panelOf(title)      which panel an Atmos window of that title is
  *   adopt(id, win, spec) a window the desktop page made (Settings', step 7b:
  *                       a child window of its page), kept as a panel's is:
@@ -36,7 +35,11 @@
  * there. Role `panel`: it speaks for its own extension alone, and the
  * Terminal's window alone has the shells.
  *
- * A community extension's window has an id of its own (communityWindowId:
+ * An extension's settings page with no window of its own to open it in (a
+ * service's: Location's) has a window for it (`spec.settingsOnly`; its id
+ * "settings:<kind>-<its id>"), its page showing that alone (28 Oct).
+ *
+ * A sandboxed extension's window has an id of its own (ownWindowId:
  * "community:<its panel's id>"), never one of Core's windows' ("terminal",
  * "files", Settings'), which the gate and main.js know them by; `spec.panel`
  * is its panel's id, which its page shows, and by which its place and what
@@ -85,7 +88,7 @@ function readsAsAtmos(title) {
 }
 
 /**
- * The title a community extension's panel window has (a window is known by
+ * The title a sandboxed extension's panel window has (a window is known by
  * its title: the window model's `panelOf`): its label as Hyprland will
  * report it (control and bidi characters out, as hypr-events.cjs cleanText
  * does, and what else can't be seen; spaces folded; 60 characters at most).
@@ -93,7 +96,7 @@ function readsAsAtmos(title) {
  * (readsAsAtmos), or one `taken` already (another window's, in any case).
  * Its panel stays in the desktop window then.
  */
-function communityWindowTitle(label, taken = []) {
+function ownWindowTitle(label, taken = []) {
   const title = withoutInvisibles(label)
     .replace(/\s+/g, ' ')
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
@@ -103,8 +106,8 @@ function communityWindowTitle(label, taken = []) {
   return [...taken].some(other => String(other).toLowerCase() === lower) ? null : title;
 }
 
-/** A community extension's panel window's id, for its panel's id; null when no window can have it (too long). */
-function communityWindowId(panelId) {
+/** A sandboxed extension's panel window's id, for its panel's id; null when no window can have it (too long). */
+function ownWindowId(panelId) {
   const id = `community:${panelId}`;
   return typeof panelId === 'string' && PANEL_ID.test(id) ? id : null;
 }
@@ -168,6 +171,8 @@ function createPanelWindowHost({
         preload, sandbox: true, contextIsolation: true, nodeIntegration: false,
         // Web pages only in the window of the extension that shows them (Atmos Browser's); web-host.cjs checks the role again.
         webviewTag: spec.web === true, spellcheck: false, defaultFontFamily: fontDefaults(),
+        // A web page's fullscreen fills this window and leaves the window as it was (DECISIONS, 9 November).
+        disableHtmlFullscreenWindowResize: spec.web === true,
         // An app's engine runs on while its window is hidden.
         backgroundThrottling: spec.resident !== true,
       },
@@ -441,14 +446,13 @@ function createPanelWindowHost({
     /** The window model's window for one the desktop page made (`adopt`: Settings'), or null. */
     windowOfId: id => (open.get(id)?.adopted ? windowOf(id) : null),
     /**
-     * What its own page shows in its title bar: { id, label, ref, icon, app (its engine here too), community }.
-     * `community`: a community extension's (main.js's record of it, never its page's word), so the title bar marks it (Q22).
+     * What its own page shows in its title bar: { id, label, ref, icon, app (its engine here too) }.
      */
     infoFor(event) {
       const found = entryOf(event?.sender);
       if (!found || found[1].adopted) return null;
       const spec = specs().get(found[0]);
-      return spec ? { id: spec.panel || found[0], label: spec.label, ref: spec.ref, icon: spec.icon, app: spec.resident === true, titleBar: spec.titleBar === true, community: spec.community === true } : null;
+      return spec ? { id: spec.panel || found[0], window: found[0], label: spec.label, ref: spec.ref, icon: spec.icon, app: spec.resident === true, titleBar: spec.titleBar === true, settings: spec.settingsOnly === true } : null;
     },
     /** Which panel's window an Atmos window of this title is (the window model's `panelOf`). */
     panelOf(title) {
@@ -475,19 +479,19 @@ function createPanelWindowHost({
     setCloseChoice(id, value) { const spec = specs().get(id); if (!spec) return false; const done = closes.set(keptAs(id, spec), value); onApps(); return done; },
     /**
      * The apps with windows now, for the taskbar: [{ id, label, icon, hidden,
-     * closes ('hide' | 'quit', or null: it always quits), app, community (a community extension's: marked, Q22) }].
+     * closes ('hide' | 'quit', or null: it always quits), app }].
      * One made hidden as Atmos started and never shown isn't
      * one yet (Atmos Browser at login): its entry comes once you've had it.
      */
     apps() {
       return [...open].filter(([, entry]) => entry.shown).map(([id, entry]) => {
         const spec = entry.spec || {};
-        return { id, label: spec.label || id, icon: spec.icon || null, hidden: entry.hidden === true, closes: entry.adopted ? null : closeChoice(id, spec), app: spec.resident === true, community: !entry.adopted && spec.community === true };
+        return { id, label: spec.label || id, icon: spec.icon || null, hidden: entry.hidden === true, closes: entry.adopted ? null : closeChoice(id, spec), app: spec.resident === true };
       });
     },
     /** The window holding an extension's app (its boot frame there), for the relay. */
     contentsFor(ref) {
-      for (const [, entry] of open) if (entry.spec?.ref && entry.spec.ref === ref && !entry.contents.isDestroyed()) return entry.contents;
+      for (const [, entry] of open) if (entry.spec?.ref === ref && !entry.spec.settingsOnly && !entry.contents.isDestroyed()) return entry.contents;
       return null;
     },
     /** Atmos quitting: nothing hides any more. */
@@ -511,10 +515,9 @@ function createPanelWindowHost({
       }
       return moved;
     },
-    contents: () => [...open.values()].map(entry => entry.contents).filter(contents => !contents.isDestroyed()),
     /** Atmos quitting: where each is, on disk. */
     stop() { geometry.flush(); },
   };
 }
 
-module.exports = { createPanelWindowHost, communityWindowTitle, communityWindowId, readsAsAtmos, PANEL_ACTIONS };
+module.exports = { createPanelWindowHost, ownWindowTitle, ownWindowId, readsAsAtmos };

@@ -36,6 +36,13 @@ function createExtensionPreferences(filePath) {
       .map(([id]) => id));
   }
 
+  function write(state) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const temporaryPath = `${filePath}.tmp`;
+    fs.writeFileSync(temporaryPath, JSON.stringify(state, null, 2));
+    fs.renameSync(temporaryPath, filePath);
+  }
+
   function setEnabled(kind, id, enabled) {
     if (!VALID_KINDS.has(kind) || !VALID_ID.test(id) || typeof enabled !== 'boolean') {
       throw new Error('Invalid extension enablement request');
@@ -45,15 +52,50 @@ function createExtensionPreferences(filePath) {
     state[kind] = state[kind] && typeof state[kind] === 'object' ? state[kind] : {};
     if (enabled) delete state[kind][id];
     else state[kind][id] = false;
-
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const temporaryPath = `${filePath}.tmp`;
-    fs.writeFileSync(temporaryPath, JSON.stringify(state, null, 2));
-    fs.renameSync(temporaryPath, filePath);
+    write(state);
     return enabled;
   }
 
-  return { disabledIds, isEnabled, setEnabled };
+  /**
+   * Developer folders the user let stand in for a plugin
+   * (21 October 2026): { pluginId: absolute folder }. Set only from
+   * Settings, through main.js's own folder picker and confirmation
+   * (extensions:choose-stand-in); no extension and no command-line flag
+   * can. The catalog decides whether each may load (extension-catalog.cjs).
+   */
+  function standIns() {
+    const stored = read()?.developerStandIns;
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+    const out = {};
+    for (const [id, folder] of Object.entries(stored)) {
+      if (VALID_ID.test(id) && typeof folder === 'string' && path.isAbsolute(folder)) out[id] = path.resolve(folder);
+    }
+    return out;
+  }
+
+  function setStandIn(id, folder) {
+    if (!VALID_ID.test(id) || typeof folder !== 'string' || !path.isAbsolute(folder)) {
+      throw new Error('Invalid developer stand-in');
+    }
+    const state = read();
+    const standInsNow = state.developerStandIns && typeof state.developerStandIns === 'object' && !Array.isArray(state.developerStandIns)
+      ? state.developerStandIns : {};
+    state.developerStandIns = { ...standInsNow, [id]: path.resolve(folder) };
+    write(state);
+    return state.developerStandIns[id];
+  }
+
+  function clearStandIn(id) {
+    if (!VALID_ID.test(id)) throw new Error('Invalid developer stand-in');
+    const state = read();
+    if (!state.developerStandIns || typeof state.developerStandIns !== 'object' || !Object.hasOwn(state.developerStandIns, id)) return false;
+    delete state.developerStandIns[id];
+    if (!Object.keys(state.developerStandIns).length) delete state.developerStandIns;
+    write(state);
+    return true;
+  }
+
+  return { disabledIds, isEnabled, setEnabled, standIns, setStandIn, clearStandIn };
 }
 
 module.exports = { createExtensionPreferences };

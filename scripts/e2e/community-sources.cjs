@@ -1,4 +1,4 @@
-// Community extensions from a GitHub repository, through Settings →
+// Sandboxed extensions from a GitHub repository, through Settings →
 // Extensions (GitHub's releases served from a folder: --github-releases):
 //
 //  1. Sources: Add a source with github.com/someone/weather. Its card names
@@ -48,9 +48,10 @@ release('1.0.0', path.join(home, 'key-1.pem'), true);
 
 const bundled = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-bundled-'));
 for (const kind of ['plugins', 'services']) {
+  if (!fs.existsSync(path.join(repo, kind))) continue;
   fs.cpSync(path.join(repo, kind), path.join(bundled, kind), { recursive: true, filter: src => !/node_modules|[\\/]tests[\\/]|_to_delete|backups/.test(src) });
 }
-for (const id of fs.readdirSync(path.join(repo, 'services'))) {
+for (const id of fs.existsSync(path.join(repo, 'services')) ? fs.readdirSync(path.join(repo, 'services')) : []) {
   const nm = path.join(repo, 'services', id, 'node_modules');
   if (fs.existsSync(nm)) fs.symlinkSync(nm, path.join(bundled, 'services', id, 'node_modules'), 'dir');
 }
@@ -79,7 +80,7 @@ const text = page => page.evaluate(() => document.getElementById('settings-menu-
 const card = (page, selector) => page.evaluate(sel => document.querySelector(sel)?.innerText.replace(/\s+/g, ' ').trim() ?? null, selector);
 const weather = page => page.evaluate(async () => {
   const p = (await window.atmosCore.listPlugins()).find(item => item.id === 'weather');
-  return p ? `${p.tier}/${p.status}/${p.active ? 'active' : 'off'} ${p.version} ${p.authorSignature?.status || '-'} ${p.origin?.repo || '-'}${p.origin?.keyChanged ? ' key-changed' : ''}` : null;
+  return p ? `${p.access}/${p.status}/${p.active ? 'active' : 'off'} ${p.version} ${p.authorSignature?.status || '-'} ${p.origin?.repo || '-'}${p.origin?.keyChanged ? ' key-changed' : ''}` : null;
 });
 const waitFor = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 20000 });
 const shot = (page, name) => page.screenshot({ path: path.join(out, name) });

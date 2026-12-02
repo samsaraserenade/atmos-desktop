@@ -197,8 +197,44 @@ async function resolveChange(fsp, policy, value) {
 /** The identity Files and its undo know an entry by (device and inode). */
 const identity = stat => `${stat.dev}:${stat.ino}`;
 
+// link() can't do it here (a folder, another drive, FAT and some FUSE drives, protected_hardlinks): renamed after a check instead.
+const NO_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'EMLINK', 'ENOSYS', 'EACCES']);
+
+/**
+ * `from` (a real path, a byte string) moved to `to`, never over anything:
+ * rename(2) replaces whatever is at `to`, so a check before it leaves a
+ * moment in which a download finishing or a sync client's write there would
+ * be lost. A file is linked at `to` (which fails, EEXIST, if anything is
+ * there) and then unlinked where it was: the same file, never a copy. A
+ * folder (rename never replaces one that isn't empty), or where link() can't
+ * be used, is renamed after a last check. Throws EEXIST.
+ */
+async function renameNoReplace(fsp, from, to, { folder = false } = {}) {
+  const taken = () => fail('EEXIST', 'Something of that name is there now');
+  if (!folder) {
+    let linked = false;
+    try {
+      await fsp.link(fsPath(from), fsPath(to));
+      linked = true;
+    } catch (error) {
+      if (error?.code === 'EEXIST') throw taken();
+      if (!NO_LINK.has(error?.code)) throw error;
+    }
+    if (linked) {
+      try { await fsp.unlink(fsPath(from)); } catch (error) {
+        // Couldn't take the old name away: the new one goes again, nothing changed.
+        await fsp.unlink(fsPath(to)).catch(() => {});
+        throw error;
+      }
+      return;
+    }
+  }
+  try { await fsp.lstat(fsPath(to)); throw taken(); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+  await fsp.rename(fsPath(from), fsPath(to));
+}
+
 module.exports = {
   MAX_PATH, MAX_NAME, HIDDEN_ROOTS,
   fsPath, fromBuffer, textOf, toIpc, bytesFromIpc, pathFromIpc, newName,
-  isInside, createPolicy, defaultRoots, realOf, resolveRead, resolveInto, resolveChange, identity,
+  isInside, createPolicy, defaultRoots, realOf, resolveRead, resolveInto, resolveChange, identity, renameNoReplace,
 };

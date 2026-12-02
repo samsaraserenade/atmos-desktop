@@ -11,26 +11,27 @@
  * Commands are Atmos's own (CORE_COMMANDS) and those extensions declare in
  * "contributes.commands" (SDK 1.3), all listed, by what's showing: the
  * panel the bar is for, other panels, widgets, Atmos's own, then
- * extensions with nothing showing (by name), each under a heading.
+ * extensions with nothing showing (by name), each under a heading. Nothing
+ * typed lists the apps alone; "rev/" or "/" alone, those commands.
  */
 export const PREFIX = 'rev/';
 
+/** What the empty field says. */
+export const PLACEHOLDER = 'Search apps and commands';
+
 /** Atmos's own commands, in the order the bar lists them. */
 export const CORE_COMMANDS = Object.freeze([
-  { name: 'sidebar', about: 'Open or close the sidebar' },
-  { name: 'sidebar-side', about: 'Move the sidebar to the other side' },
-  { name: 'settings', args: 'page', about: 'Open Settings, or one of its pages', optionalArgs: true },
-  { name: 'extensions', about: 'Install, update and remove extensions' },
-  { name: 'switch', args: 'panel', about: 'Show another panel', takesArgs: true },
-  { name: 'widget', args: 'widget [fold|hide|top|bottom…]', about: 'Show, fold, hide or dock a sidebar widget', takesArgs: true },
+  { name: 'settings', label: 'Settings', glyph: 'settings', args: 'page', about: 'Open Settings, or one of its pages', optionalArgs: true },
+  { name: 'extensions', label: 'Extensions', glyph: 'package', about: 'Install, update and remove extensions' },
+  { name: 'switch', label: 'Switch to a panel', glyph: 'panel', args: 'panel', about: 'Show another panel', takesArgs: true },
   // These change a setting (Settings' own setters, saved as Settings saves
   // them): `settings` rows are never chosen for you from an extension's text
   // or in a bar an extension opened (choosableForUser).
   // Enter on a name lists its choices (takesArgs): nothing changes without one.
-  { name: 'theme', args: 'theme|dark|light', about: 'Switch the theme', takesArgs: true, settings: true },
-  { name: 'font', args: 'font', about: 'Switch the font (type part of its name)', takesArgs: true, settings: true },
-  { name: 'wallpaper', args: 'next|choose|paste', about: 'Choose a wallpaper, the next one in its folder, or paste one', optionalArgs: true, settings: true },
-  { name: 'reload', about: 'Reload Atmos' },
+  { name: 'theme', label: 'Theme', glyph: 'theme', args: 'theme|dark|light', about: 'Switch the theme', takesArgs: true, settings: true },
+  { name: 'font', label: 'Font', glyph: 'font', args: 'font', about: 'Switch the font (type part of its name)', takesArgs: true, settings: true },
+  { name: 'wallpaper', label: 'Wallpaper', glyph: 'image', args: 'next|choose|paste', about: 'Choose a wallpaper, the next one in its folder, or paste one', optionalArgs: true, settings: true },
+  { name: 'reload', label: 'Reload Atmos', glyph: 'reload', about: 'Reload Atmos' },
 ].map(Object.freeze));
 
 /**
@@ -40,18 +41,18 @@ export const CORE_COMMANDS = Object.freeze([
  * row ("Shut down now"), and that row runs it.
  */
 export const POWER_COMMANDS = Object.freeze([
-  { name: 'lock', about: 'Lock the screen (Super+L)' },
-  { name: 'sleep', about: 'Lock the screen and put the computer to sleep', aliases: ['suspend'] },
-  { name: 'logout', about: 'Close Atmos and go back to the login screen', aliases: ['log-out'], confirm: 'Log out now' },
-  { name: 'reboot', about: 'Restart the computer', aliases: ['restart'], confirm: 'Restart now' },
-  { name: 'shutdown', about: 'Shut down the computer', aliases: ['poweroff', 'power-off'], confirm: 'Shut down now' },
+  { name: 'lock', label: 'Lock the screen', glyph: 'lock', about: 'Lock the screen (Super+L)' },
+  { name: 'sleep', label: 'Sleep', glyph: 'sleep', about: 'Lock the screen and put the computer to sleep', aliases: ['suspend'] },
+  { name: 'logout', label: 'Log out', glyph: 'logout', about: 'Close Atmos and go back to the login screen', aliases: ['log-out'], confirm: 'Log out now' },
+  { name: 'reboot', label: 'Restart', glyph: 'restart', about: 'Restart the computer', aliases: ['restart'], confirm: 'Restart now' },
+  { name: 'shutdown', label: 'Shut down', glyph: 'power', about: 'Shut down the computer', aliases: ['poweroff', 'power-off'], confirm: 'Shut down now' },
 ].map(Object.freeze));
 
 /** rev/terminal: Atmos's Terminal panel, listed only where it is (Linux; `suggest`'s `terminal`). */
-export const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
+const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', label: 'Terminal', glyph: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
 
 /** rev/files: Atmos Files, listed only where it is (Linux, switched on; `suggest`'s `files`); a folder's path opens a tab there. */
-export const FILES_COMMAND = Object.freeze({ name: 'files', args: 'folder', about: 'Open Atmos Files, or a folder in it', optionalArgs: true });
+const FILES_COMMAND = Object.freeze({ name: 'files', label: 'Files', glyph: 'folder', args: 'folder', about: 'Open Atmos Files, or a folder in it', optionalArgs: true });
 
 /**
  * rev/find: fast search (the file index): files in your home by name, as
@@ -59,37 +60,49 @@ export const FILES_COMMAND = Object.freeze({ name: 'files', args: 'folder', abou
  * the main process); Enter opens one (checked again, files:index-open),
  * Shift+Enter shows it in its folder. Listed where Atmos Files is.
  */
-export const FIND_COMMAND = Object.freeze({ name: 'find', args: 'name', about: 'Find files in your home by name (ext:png, in:Music, -draft…)', takesArgs: true, aliases: ['locate'] });
+const FIND_COMMAND = Object.freeze({ name: 'find', label: 'Find files', glyph: 'search', args: 'name', about: 'Find files in your home by name (ext:png, in:Music, -draft…)', takesArgs: true, aliases: ['locate'] });
 
 /**
  * rev/restack: Atmos's windows put right (main.js shell:restack), with the
  * shell's windows (`suggest`'s `restack`): re-stacked, back on the screen,
  * nothing held, so a stuck window never needs a log-out.
  */
-export const RESTACK_COMMAND = Object.freeze({ name: 'restack', about: 'Put Atmos\u2019s windows right: on top as they should be, back on the screen, nothing stuck', aliases: ['reset-windows'] });
+const INTRO_COMMAND = Object.freeze({ name: 'intro', label: 'Preview the shutdown animation', glyph: 'play', about: 'Play it, and come back' });
+const RESTACK_COMMAND = Object.freeze({ name: 'restack', label: 'Put Atmos\u2019s windows right', glyph: 'windows', about: 'Put Atmos\u2019s windows right: on top as they should be, back on the screen, nothing stuck', aliases: ['reset-windows'] });
 
 /** rev/screenshot: the snipping tool, in the Atmos session on Linux (`suggest`'s `screenshot`). */
-export const SCREENSHOT_COMMAND = Object.freeze({ name: 'screenshot', args: 'region|window|screen', about: 'Take a screenshot (Super+Shift+S)', optionalArgs: true, aliases: ['snip'] });
-export const SCREENSHOT_MODES = Object.freeze([
+const SCREENSHOT_COMMAND = Object.freeze({ name: 'screenshot', label: 'Screenshot', glyph: 'camera', args: 'region|window|screen', about: 'Take a screenshot (Super+Shift+S)', optionalArgs: true, aliases: ['snip'] });
+const SCREENSHOT_MODES = Object.freeze([
   { id: 'region', label: 'Region', about: 'Drag an area, or click a window' },
   { id: 'window', label: 'Window', about: 'Click a window' },
   { id: 'screen', label: 'Screen', about: 'The whole screen' },
 ].map(Object.freeze));
 
 /** What `rev/wallpaper <what>` does; on its own, Enter chooses (the picker). */
-export const WALLPAPER_ACTIONS = Object.freeze([
+const WALLPAPER_ACTIONS = Object.freeze([
   { id: 'choose', label: 'Choose', about: 'Pick an image file' },
   { id: 'next', label: 'Next', about: 'The next image in the current wallpaper\u2019s folder' },
   { id: 'paste', label: 'Paste', about: 'Use the image you copied' },
 ].map(Object.freeze));
 
-/** rev/scale: the display scale, where Settings → Display sets it (the Atmos session on Hyprland; `suggest`'s `scale`). */
-export const SCALE_COMMAND = Object.freeze({ name: 'scale', args: '125|150…', about: 'Set the display scale (Settings → Display)', takesArgs: true, settings: true });
+/** rev/scale: the display scale, where Settings → Desktop sets it (the Atmos session on Hyprland; `suggest`'s `scale`). */
+const SCALE_COMMAND = Object.freeze({ name: 'scale', label: 'Display scale', glyph: 'monitor', args: '125|150…', about: 'Set the display scale (Settings → Desktop)', takesArgs: true, settings: true });
+
+/**
+ * rev/output and rev/volume: the system's sound, in the launcher (3 Nov 2026:
+ * there's no volume on the taskbar), where it can be set (the Atmos session on
+ * Linux; `suggest`'s `audio`). Both change a setting, so an extension can't
+ * line one up for your next Enter (choosableForUser).
+ */
+const OUTPUT_COMMAND = Object.freeze({ name: 'output', label: 'Sound output', glyph: 'volume2', args: 'device', about: 'Play sound through another device (speakers, headphones\u2026)', takesArgs: true, settings: true, aliases: ['audio', 'sound'] });
+const VOLUME_COMMAND = Object.freeze({ name: 'volume', label: 'Volume', glyph: 'volume2', args: '0-100|mute', about: 'Set the volume, or mute it', takesArgs: true, settings: true });
+/** What rev/volume offers before you type a level: quietest first, so nothing gets loud by a second Enter. */
+const VOLUME_LEVELS = Object.freeze([25, 50, 75, 100]);
 
 /** How many fonts rev/font lists at once: type more of a name for the rest. */
 export const FONT_ROWS = 12;
 /** How many installed apps a name lists at once. */
-export const APP_ROWS = 8;
+const APP_ROWS = 8;
 const ICON_DATA = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/]+=*$/;
 
 /**
@@ -112,8 +125,8 @@ function appMatches(query, apps) {
 
 function appRow(app) {
   return {
-    title: app.name, sub: app.generic || 'Open this app', action: 'Open',
-    ...(typeof app.icon === 'string' && ICON_DATA.test(app.icon) ? { icon: app.icon } : {}),
+    title: app.name, sub: app.generic || '', action: 'Open', app: true,
+    ...(typeof app.icon === 'string' && ICON_DATA.test(app.icon) ? { icon: app.icon } : { glyph: 'window' }),
     // Started by Core only (apps:launch); never chosen for you from an extension's text.
     enter: runs('launch', app.id), tab: null, launch: true,
   };
@@ -125,96 +138,17 @@ function appRow(app) {
  * an extension put there is in the bar; `opener`: { extension } when an
  * extension opened it. Never then: another extension's row while a command
  * name it typed is in the bar; a destructive row; and a row that changes a
- * setting (rev/theme, rev/font, rev/scale, rev/wallpaper), so an extension
- * can't line one up for your next Enter.
+ * setting (rev/theme, rev/font, rev/scale, rev/wallpaper, rev/output, rev/volume), so an extension
+ * can't line one up for your next Enter; nor a row found only by its words
+ * ("next" in what Wallpaper says it does): that's no command it named.
  */
 export function choosableForUser(row, { typedBy = null, opener = null } = {}) {
   if (typedBy && parseCommand(typedBy.text).name && fromAnotherExtension(row, typedBy.extension)) return false;
   if (row?.danger && [opener, typedBy].some(by => by && fromAnotherExtension(row, by.extension))) return false;
   // Atmos's own destructive rows (Shut down now) likewise: any extension's text or bar.
   if (row?.danger && !row.enter?.run?.source && (opener || typedBy)) return false;
-  if ((row?.settings || row?.launch) && (opener || typedBy)) return false;
+  if ((row?.settings || row?.launch || row?.loose) && (opener || typedBy)) return false;
   return true;
-}
-
-/**
- * What `rev/widget <widget> <what>` does, offered by the widget's state
- * (widgetActions()): a widget is { id, label, enabled, open, docked
- * ('top' | 'bottom' | null), away (shown beside other panels only) }.
- */
-export function widgetActions(widget) {
-  if (widget.id === ALL_WIDGETS) {
-    return [
-      { id: 'fold', label: 'Fold all', about: 'Close every widget to its header' },
-      { id: 'unfold', label: 'Unfold all', about: 'Open every widget' },
-    ];
-  }
-  if (!widget.enabled) {
-    return [{ id: 'show', label: 'Show', about: 'Put it back in the sidebar, open' }];
-  }
-  // What changes something first (unfold a folded one, undock a docked one).
-  const fold = { id: 'fold', label: 'Fold', about: 'Close it to its header' };
-  const unfold = { id: 'unfold', label: 'Unfold', about: 'Open it in place' };
-  const top = { id: 'top', label: 'Dock to top', about: 'Pin it above the others' };
-  const bottom = { id: 'bottom', label: 'Dock to bottom', about: 'Pin it below the others' };
-  const release = { id: 'release', label: 'Undock', about: 'Back among the others' };
-  return [
-    { id: 'show', label: 'Show', about: 'Open the sidebar on it' },
-    ...(widget.open ? [fold, unfold] : [unfold, fold]),
-    ...(widget.docked ? [release] : []),
-    ...(widget.docked === 'top' ? [bottom] : widget.docked === 'bottom' ? [top] : [top, bottom]),
-    { id: 'hide', label: 'Hide', about: 'Take it out of the sidebar (rev/widget brings it back)' },
-  ];
-}
-
-/** The pseudo-widget every widget's fold and unfold apply to (`rev/widget all fold`). */
-export const ALL_WIDGETS = 'all';
-const allWidgets = Object.freeze({ id: ALL_WIDGETS, label: 'All widgets', enabled: true });
-
-/**
- * `rev/widget` text after the name: { widget, rest } when it starts with a
- * widget's name (the longest that fits; "all" is every widget), else
- * { widget: null, rest: args }, a widget's name being typed.
- */
-export function widgetArgs(args, widgets = []) {
-  const text = lower(args).replace(/\s+/g, ' ').trimStart();
-  let best = null;
-  for (const widget of [{ ...allWidgets, label: 'all' }, allWidgets, ...widgets]) {
-    for (const name of [lower(widget.label), lower(widget.id)]) {
-      if (!name || !(text === name || text.startsWith(`${name} `))) continue;
-      if (!best || name.length > best.name.length) best = { widget: widget.id === ALL_WIDGETS ? allWidgets : widget, name };
-    }
-  }
-  if (best) return { widget: best.widget, rest: text.slice(best.name.length).trim() };
-  // The start of a name only one widget has, then a space: rev/widget perf fold.
-  const words = text.split(' ');
-  for (let count = words.length - 1; count >= 1; count--) {
-    const start = words.slice(0, count).join(' ');
-    const { starts } = targetMatches(start, [...widgets, allWidgets]);
-    if (starts.length === 1) return { widget: starts[0], rest: words.slice(count).join(' ').trim() };
-  }
-  return { widget: null, rest: String(args || '').trim() };
-}
-
-function widgetState(widget) {
-  if (!widget.enabled) return 'Hidden: Enter puts it back';
-  const parts = [widget.open ? 'Open' : 'Folded'];
-  if (widget.docked) parts.push(`docked to the ${widget.docked}`);
-  if (widget.away) parts.push('shown beside other panels');
-  return parts.join(' · ');
-}
-
-function widgetRow(widget, { prefixed = false } = {}) {
-  if (widget.id === ALL_WIDGETS) {
-    return { title: prefixed ? 'Sidebar → All widgets' : 'All widgets', sub: 'Fold or unfold every widget', action: 'Choose', enter: completes(`${PREFIX}widget all `), tab: completes(`${PREFIX}widget all `) };
-  }
-  return {
-    title: prefixed ? `Sidebar → ${widget.label}` : widget.label,
-    sub: widgetState(widget),
-    action: 'Show',
-    enter: runs('widget', `${widget.id}:show`),
-    tab: completes(`${PREFIX}widget ${widget.label} `),
-  };
 }
 
 /**
@@ -223,18 +157,23 @@ function widgetRow(widget, { prefixed = false } = {}) {
  * shown by it. Atmos Browser's settings are on its new tab (SETTINGS_ELSEWHERE).
  */
 export const SETTINGS_PAGES = Object.freeze([
-  { id: 'atmos', label: 'Atmos', about: 'Its version and updates, at the top of Settings' },
+  { id: 'atmos', label: 'Atmos', about: 'Its version and updates, at the foot of Settings’ pages' },
   { id: 'appearance', label: 'Appearance' },
-  { id: 'sidebar', label: 'Sidebar' },
-  { id: 'panels', label: 'Panels' },
-  { id: 'hotkeys', label: 'Hotkeys', about: 'Every keyboard shortcut' },
+  { id: 'desktop', label: 'Desktop', about: 'The taskbar, the clipboard, the screen' },
+  { id: 'keyboard', label: 'Keyboard', about: 'Its layout, and every shortcut' },
+  { id: 'files', label: 'Files', about: 'Atmos Files' },
   { id: 'extensions', label: 'Extensions' },
-  { id: 'system', label: 'System' },
 ].map(Object.freeze));
 
 /** What Settings used to have that's elsewhere now: `rev/settings <name>` says where. */
-export const SETTINGS_ELSEWHERE = Object.freeze([
-  { id: 'browser', label: 'Browser', note: `Atmos Browser’s settings are on its new tab (the “Browser settings” card), or ${PREFIX}browser-settings.` },
+const SETTINGS_ELSEWHERE = Object.freeze([
+  { id: 'browser', label: 'Browser', note: 'Atmos Browser (an extension of its own, when it’s installed) has its settings on its new tab (the “Browser settings” card).' },
+  { id: 'wiring', label: 'Wiring', note: 'The look is changed where you see it: hold Super and right-click anything on the screen. Settings → Appearance lists what you’ve changed.' },
+  // Their names until 28 Oct.
+  { id: 'hotkeys', label: 'Hotkeys', note: 'Every shortcut is on Settings → Keyboard.' },
+  { id: 'panels', label: 'Panels', note: 'Atmos Files is on Settings → Files.' },
+  { id: 'system', label: 'System', note: 'What’s built in is at the foot of Settings → Extensions.' },
+  { id: 'display', label: 'Display', note: 'The screen’s scale is on Settings → Desktop.' },
 ].map(Object.freeze));
 
 // Where Atmos's own commands sit among extensions' (see commandList()).
@@ -267,19 +206,44 @@ export function parseCommand(text, commands = CORE_COMMANDS) {
 const lower = value => String(value || '').toLowerCase();
 
 /** Commands whose names start with what's typed. */
-export function matchCommands(name, commands = CORE_COMMANDS) {
+function matchCommands(name, commands = CORE_COMMANDS) {
   const query = lower(name);
   return commands.filter(item => item.name.startsWith(query) || item.aliases?.some(alias => alias.startsWith(query)));
 }
 
 const words = value => lower(value).split(/[^a-z0-9]+/).filter(Boolean);
 
+/** Whether every word typed starts a word of one of `fields`: "atmos reload", "install extensions". */
+function wordsMatch(query, fields) {
+  const typed = words(query);
+  if (!typed.length) return false;
+  const known = fields.flatMap(words);
+  return typed.every(word => known.some(other => other.startsWith(word)));
+}
+
+/** What a command is found by, past its name. */
+const commandWords = item => [item.label, item.about, item.name, ...(item.aliases || [])];
+
+/** What a command is called in the list: its label, or what it says it does, or its name. */
+const titleOf = item => item.label || item.about || item.name;
+
+/** Rows that do the same thing, once: a panel and the command that opens it. */
+function uniqueRows(rows) {
+  const seen = new Set();
+  return rows.filter(row => {
+    const key = `${row.title}\u0000${JSON.stringify(row.enter ?? null)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
  * Targets ({ id, label }) whose label or id starts with the query, then
  * those with a word that does ("chat" finds matrix-chat), each in their own
  * order. Not the middle of a word: "si" isn't Music.
  */
-export function matchTargets(query, targets) {
+function matchTargets(query, targets) {
   const { starts, wordStarts } = targetMatches(query, targets);
   return [...starts, ...wordStarts];
 }
@@ -299,19 +263,18 @@ function targetMatches(query, targets) {
 /**
  * Every command in the order the bar lists them, each with `source` (the
  * extension's "plugin:<id>", or null for Atmos's own), `sourceLabel`,
- * `sourceCommunity` (a community extension's: its name is marked, Q22) and
- * `rank`. `sources` is what extension-frame-host.js extensionCommandSources()
- * gives: [{ extension, label, rank, commands, community }]; `power`, `terminal` and
+ * * `rank`. `sources` is what extension-frame-host.js extensionCommandSources()
+ * gives: [{ extension, label, rank, commands }]; `power`, `terminal` and
  * `screenshot`, whether the power commands (POWER_COMMANDS), rev/terminal
  * and rev/screenshot are listed.
  */
-export function commandList(sources = [], { power = false, terminal = false, files = false, screenshot = false, scale = false, restack = false } = {}) {
-  const of = source => (source.commands || []).map(command => ({ ...command, source: source.extension, sourceLabel: source.label, sourceCommunity: source.community === true, rank: source.rank }));
+export function commandList(sources = [], { power = false, terminal = false, files = false, screenshot = false, scale = false, restack = false, audio = false } = {}) {
+  const of = source => (source.commands || []).map(command => ({ ...command, source: source.extension, sourceLabel: source.label, rank: source.rank }));
   // By what's showing; extensions equally far away by name.
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
-    ...[...CORE_COMMANDS, ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND] : []), ...(restack ? [RESTACK_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
+    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND] : []), ...(restack ? [RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
     ...sorted.filter(source => source.rank > CORE_RANK).flatMap(of),
   ];
 }
@@ -325,41 +288,76 @@ const findName = text => String(text ?? '').replace(CONTROL_CHARACTERS, char => 
  * main process checked): its name, where it is under your home, Enter
  * opening it by its index id (checked again there), Shift+Enter its folder.
  */
-export function findRows(items, home = '') {
+export function findRows(items) {
   return (Array.isArray(items) ? items : []).slice(0, 12).map(item => {
     const name = typeof item?.name === 'string' ? item.name : item?.name?.text ?? '';
     const rel = typeof item?.rel === 'string' ? item.rel : item?.rel?.text ?? '';
     return {
-      title: findName(name), sub: rel ? `~/${findName(rel)}` : '~', hint: item.kind === 'folder' ? 'folder' : '',
+      title: findName(name), sub: rel ? `~/${findName(rel)}` : '~', hint: item.kind === 'folder' ? 'folder' : '', glyph: item.kind === 'folder' ? 'folder' : 'file',
       action: 'Open', enter: runs('find-open', String(item.entry)), tab: null, id: String(item.entry),
     };
   });
+}
+/**
+ * rev/find's answer as the bar lists it (`answer`: { rows, matched, capped,
+ * problems, hidden } from files:index-search): its rows, then how many more
+ * it found and what it didn't understand; or, found nothing, why there may
+ * be nothing (hidden folders not indexed).
+ */
+export function findAnswer(query, answer) {
+  const rows = Array.isArray(answer?.rows) ? answer.rows : [];
+  const notes = [];
+  const problems = Array.isArray(answer?.problems) ? answer.problems.filter(text => typeof text === 'string') : [];
+  if (problems.length) notes.push({ note: `Not understood, so left out: ${problems.map(findName).join('  ')}` });
+  if (!rows.length) {
+    // As typed: in quotes of its own unless it has some.
+    const asked = findName(query.includes('"') ? query : `\u201c${query}\u201d`);
+    notes.unshift({ note: `Nothing in your home matches ${asked}.` });
+    if (answer?.hidden === false) notes.push({ note: 'Hidden folders (games, apps\u2019 data) aren\u2019t searched: Settings \u2192 Panels \u2192 Atmos Files \u2192 Include hidden folders.' });
+    return notes;
+  }
+  const more = Number.isSafeInteger(answer?.matched) ? answer.matched - rows.length : 0;
+  if (more > 0) notes.push({ note: `${answer.capped ? 'And more' : `${more.toLocaleString('en')} more`}: type more of the name to narrow it down.` });
+  return [...rows, ...notes];
 }
 const runsExtension = (command, source, args = '', value = null) => ({ run: { command: command.name, source, args, value } });
 // `prefer`: the command the text is for when two share its name (the one whose row completed it).
 const completes = (text, prefer = null) => (prefer ? { complete: text, prefer } : { complete: text });
 const ownedBy = item => (item.source ? { name: item.name, source: item.source } : null);
-// A row whose extension is a community one (Q22): the bar draws the mark beside its `source`, or its title when it has none.
-const marked = community => (community === true ? { community: true } : {});
+
+/** The apps, those last opened from the launcher first, then the rest by name. `recent`: their ids, latest first. */
+export function appsByUse(panels, recent) {
+  const place = new Map((Array.isArray(recent) ? recent : []).map((id, index) => [id, index]));
+  const rank = panel => place.get(panel.id) ?? Infinity;
+  return [...panels].sort((a, b) => (rank(a) === rank(b) ? String(a.label).localeCompare(String(b.label)) : rank(a) - rank(b)));
+}
+
+const RECENT_APPS = 30;
+/** `recent` with `id` now the latest. */
+export function openedNow(recent, id) {
+  return [id, ...(Array.isArray(recent) ? recent : []).filter(other => other !== id)].slice(0, RECENT_APPS);
+}
 
 function panelRow(panel, activePanel) {
   return {
-    ...marked(panel.community),
+    app: true,
     title: panel.label || panel.id,
-    sub: panel.id === activePanel ? 'Showing now' : 'Switch to this panel',
-    action: 'Switch',
+    sub: panel.id === activePanel ? 'Showing now' : '',
+    ...(panel.icon ? { mark: panel.icon } : { glyph: 'panel' }),
+    action: 'Open',
     enter: runs('switch', panel.id),
-    tab: completes(`${PREFIX}switch ${panel.label || panel.id}`),
+    tab: completes(`switch ${panel.label || panel.id}`),
   };
 }
 
 function pageRow(page) {
   return {
     title: `Settings → ${page.label}`,
-    sub: page.about || 'Open this page of Settings',
+    sub: page.about || '',
+    glyph: 'settings',
     action: 'Open',
     enter: runs('settings', page.id),
-    tab: completes(`${PREFIX}settings ${page.label}`),
+    tab: completes(`settings ${page.label}`),
   };
 }
 
@@ -372,20 +370,18 @@ function grouped(commands) {
   const groups = [];
   for (const item of commands) {
     const key = item.source || '';
-    if (groups.at(-1)?.key !== key) groups.push({ key, label: item.sourceLabel || 'Atmos', community: item.sourceCommunity === true, items: [] });
+    if (groups.at(-1)?.key !== key) groups.push({ key, label: item.sourceLabel || 'Atmos', items: [] });
     groups.at(-1).items.push(item);
   }
   if (groups.length < 2) return commands.map(commandRow);
-  // The heading says whose (marked if a community extension's); the rows under it don't again.
-  return groups.flatMap(group => [{ heading: group.label, ...marked(group.community) }, ...group.items.map(item => {
+  // The heading says whose; the rows under it don't again.
+  return groups.flatMap(group => [{ heading: group.label }, ...group.items.map(item => {
     const row = { ...commandRow(item), source: '' };
-    delete row.community;
     return row;
   })]);
 }
 
-/** A command as a row while its name is being typed. */
-/** The name a command is shown by: its own, or the alias being typed (rev/pause). */
+/** The name a command completes to: its own, or the alias being typed (pause). */
 function shownName(item, typed = '') {
   if (!typed || item.name.startsWith(typed)) return item.name;
   return item.aliases?.find(alias => alias.startsWith(typed)) || item.name;
@@ -398,14 +394,12 @@ function commandRow(item, typed = '') {
   // A power command that asks first: Enter gives it a space, which lists its red row.
   const more = item.takesArgs || !!item.confirm || (item.source && item.suggests);
   return {
-    title: `${PREFIX}${name}`,
-    hint: item.args || '',
-    // Its other names, so either finds it: "Play or pause · rev/pause".
-    sub: [item.about || '', ...[item.name, ...(item.aliases || [])].filter(other => other !== name).map(other => `${PREFIX}${other}`)].filter(Boolean).join(' · '),
+    title: titleOf(item),
+    glyph: item.glyph || 'command',
+    ...(item.settings ? { settings: true } : {}),
     source: item.sourceLabel || '',
-    ...marked(item.source ? item.sourceCommunity : false),
-    enter: more ? completes(`${PREFIX}${name} `, ownedBy(item)) : item.source ? runsExtension(item, item.source) : runs(item.name),
-    tab: completes(`${PREFIX}${name}${more || item.optionalArgs ? ' ' : ''}`, ownedBy(item)),
+    enter: more ? completes(`${name} `, ownedBy(item)) : item.source ? runsExtension(item, item.source) : runs(item.name),
+    tab: completes(`${name}${more || item.optionalArgs ? ' ' : ''}`, ownedBy(item)),
   };
 }
 
@@ -419,7 +413,7 @@ function preferring(commands, prefer) {
 /**
  * What the bar lists for `text`:
  *   { parsed, rows, ask, options }
- *   rows     { title, hint, sub, source, community, action, danger, stale, enter, tab }
+ *   rows     { title, hint, sub, source, action, danger, stale, enter, tab }
  *            where enter and tab are { run: { command, target } } (Atmos's),
  *            { run: { command, source, args, value } } (an extension's) or
  *            { complete: text, prefer? }, and tab may be null (nothing to
@@ -433,7 +427,6 @@ function preferring(commands, prefer) {
  *   panels        [{ id, label }] the panels there are (panel-registry.js)
  *   activePanel   the id of the one showing
  *   pages         Settings' pages (SETTINGS_PAGES)
- *   widgets       the sidebar's widgets ([{ id, label, enabled, open, docked, away }])
  *   sources       extensions' commands (commandList())
  *   fetched       the extension's last answer for its command:
  *                 { source, name, args, rows, options } (cleanSuggestions())
@@ -443,6 +436,8 @@ function preferring(commands, prefer) {
  *   terminal      whether rev/terminal is listed (Linux)
  *   files         whether rev/files is listed (Linux, Atmos Files switched on)
  *   screenshot    whether rev/screenshot is listed (the Atmos session on Linux)
+ *   audio         { outputs, volume }: the sound as session-tray.cjs says, each
+ *                 null until it's read; rev/output and rev/volume are listed with it
  */
 /**
  * rev/theme: every theme with nothing typed; "dark" your dark theme (the one
@@ -458,10 +453,10 @@ function themeRows(args, themes) {
   if (query && 'light'.startsWith(query)) picked.push(list.find(theme => !theme.dark));
   picked.push(...matchTargets(args, list));
   const rows = [...new Set(picked.filter(Boolean))].map(theme => ({
-    title: theme.label, sub: theme.id === current?.id ? 'The theme now' : `Switch to ${theme.dark ? 'a dark' : 'a light'} theme`,
-    action: 'Use', enter: runs('theme', theme.id), tab: completes(`${PREFIX}theme ${theme.label}`), settings: true,
+    title: theme.label, sub: theme.id === current?.id ? 'The theme now' : '',
+    action: 'Use', enter: runs('theme', theme.id), tab: completes(`theme ${theme.label}`), settings: true,
   }));
-  return rows.length ? rows : [{ note: `There's no theme called “${args}”. ${PREFIX}theme lists them.` }];
+  return rows.length ? rows : [{ note: `There's no theme called “${args}”.` }];
 }
 
 /**
@@ -476,84 +471,143 @@ function fontRows(args, fonts) {
   const ranked = [...named.filter(font => lower(font.label).startsWith(query)), ...named.filter(font => !lower(font.label).startsWith(query))];
   if (!ranked.length) return [{ note: `No font is called “${args}”.` }];
   const rows = ranked.slice(0, FONT_ROWS).map(font => ({
-    title: font.label, sub: font.id === fonts.current ? 'The font now' : 'Use this font everywhere in Atmos',
-    action: 'Use', enter: runs('font', font.id), tab: completes(`${PREFIX}font ${font.label}`), settings: true,
+    title: font.label, sub: font.id === fonts.current ? 'The font now' : '',
+    action: 'Use', enter: runs('font', font.id), tab: completes(`font ${font.label}`), settings: true,
   }));
   if (ranked.length > FONT_ROWS) rows.push({ note: `${ranked.length - FONT_ROWS} more: type more of the name.` });
   return rows;
 }
 
 /**
- * rev/scale: the scales Settings → Display offers, those starting with
+ * rev/scale: the scales Settings → Desktop offers, those starting with
  * what's typed. `scale`: { choices: [{ percent, label }], current (percent or null) }.
  */
 function scaleRows(args, scale) {
   const query = lower(args).trim().replace(/%$/, '');
   const choices = (scale?.choices || []).filter(choice => Number.isInteger(choice.percent) && String(choice.percent).startsWith(query));
   const rows = choices.map(choice => ({
-    title: choice.label || `${choice.percent}%`, sub: choice.percent === scale.current ? 'The scale now' : 'The whole screen\u2019s scale, at once',
-    action: 'Use', enter: runs('scale', String(choice.percent)), tab: completes(`${PREFIX}scale ${choice.percent}`), settings: true,
+    title: choice.label || `${choice.percent}%`, sub: choice.percent === scale.current ? 'The scale now' : '',
+    action: 'Use', enter: runs('scale', String(choice.percent)), tab: completes(`scale ${choice.percent}`), settings: true,
   }));
-  return rows.length ? rows : [{ note: `${PREFIX}scale takes ${(scale?.choices || []).map(choice => choice.percent).join(', ') || 'a percentage'}.` }];
+  return rows.length ? rows : [{ note: `The scale takes ${(scale?.choices || []).map(choice => choice.percent).join(', ') || 'a percentage'}.` }];
 }
 
-export function suggest(text, { panels = [], activePanel = null, pages = SETTINGS_PAGES, widgets = [], sources = [], fetched = null, prefer = null, power = false, terminal = false, files = false, screenshot = false, restack = false, themes = null, fonts = null, scale = null, apps = null, found = null } = {}) {
-  const commands = commandList(sources, { power, terminal, files, screenshot, scale: !!scale, restack });
+/**
+ * rev/output: the outputs to play through, those named by what's typed (their
+ * names, never a sink's own), the ones not playing first: with two, Enter on
+ * "output" and Enter again swaps them. `audio.outputs`: session-tray.cjs's
+ * [{ sink, port, label, detail, current }].
+ */
+function outputRows(args, audio) {
+  if (!audio?.outputs) return [{ note: 'Reading the outputs\u2026' }];
+  if (!audio.outputs.length) return [{ note: 'There are no sound outputs to choose from.' }];
+  const named = matchTargets(args, audio.outputs.map(output => ({ ...output, id: output.detail || output.label })));
+  const rows = [...named.filter(output => !output.current), ...named.filter(output => output.current)].map(output => ({
+    title: output.label, sub: [output.current ? 'Playing now' : '', output.detail].filter(Boolean).join(' \u00b7 '),
+    glyph: 'volume2', action: 'Use', enter: runs('output', { sink: output.sink, port: output.port ?? null, label: output.label }), tab: completes(`output ${output.label}`), settings: true,
+  }));
+  return rows.length ? rows : [{ note: `No output is called \u201c${args}\u201d.` }];
+}
+
+/**
+ * rev/volume: Mute (or Unmute), then the levels; a number typed, that level.
+ * `audio.volume`: { percent, muted } or null.
+ */
+function volumeRows(args, audio) {
+  const volume = audio?.volume ?? null;
+  const query = lower(args).trim().replace(/%$/, '');
+  const level = percent => ({
+    title: `${percent}%`, sub: percent === volume?.percent && !volume.muted ? 'The volume now' : '',
+    glyph: 'volume2', action: 'Set', enter: runs('volume', String(percent)), tab: completes(`volume ${percent}`), settings: true,
+  });
+  const mute = {
+    title: volume?.muted ? 'Unmute' : 'Mute', sub: volume ? `The volume now: ${volume.percent}%${volume.muted ? ', muted' : ''}` : '',
+    glyph: volume?.muted ? 'volume2' : 'volumeX', action: volume?.muted ? 'Unmute' : 'Mute', enter: runs('volume', 'mute'), tab: completes('volume mute'), settings: true,
+  };
+  if (!query) return [mute, ...VOLUME_LEVELS.map(level)];
+  if ('mute'.startsWith(query) || 'unmute'.startsWith(query)) return [mute];
+  if (/^[0-9]{1,3}$/.test(query) && Number(query) <= 100) return [level(Number(query))];
+  return [{ note: 'Volume takes a level from 0 to 100, or mute.' }];
+}
+
+export function suggest(text, { panels = [], activePanel = null, pages = SETTINGS_PAGES, sources = [], fetched = null, prefer = null, power = false, terminal = false, files = false, screenshot = false, restack = false, themes = null, fonts = null, scale = null, apps = null, found = null, audio = null } = {}) {
+  const commands = commandList(sources, { power, terminal, files, screenshot, scale: !!scale, restack, audio: !!audio });
   const parsed = parseCommand(text, preferring(commands, prefer));
   const result = rows => ({ parsed, rows, ask: null, options: [] });
+  // Choosing among apps and commands by name: a rail of icons, if they all have one. What a command offers, and
+  // anything that has to be read (every command, a note), is a list.
+  const railed = rows => ({ ...result(rows), rail: rows.length > 0 && rows.every(row => row.icon || row.mark || row.glyph) });
+  // A panel Atmos has a command for (Terminal, Files) is that command's row:
+  // the command knows what opening it means. The panel's icon stays.
+  const ownCommandOf = panel => commands.find(item => !item.source && item.label === panel.label) || null;
+  const panelEntry = panel => {
+    const item = ownCommandOf(panel);
+    if (!item) return panelRow(panel, activePanel);
+    const { glyph, ...row } = commandRow(item);
+    return { ...row, app: true, ...(panel.icon ? { mark: panel.icon } : { glyph }) };
+  };
   if (parsed.typingName) {
-    // Nothing typed yet: every command, by what's showing (the panel the
-    // bar is for first), each extension's under its name.
-    if (!parsed.name) return result(grouped(commands));
-    // A name: Atmos's commands; a panel or a page of Settings whose name
-    // starts so (rev/finance, rev/appearance); an extension's command called
-    // that; a panel or page with a word that starts so (rev/play's Music,
-    // "audio-player"); then extensions' commands that start so. An
-    // extension can't push Atmos's own places down by naming a command
-    // after one.
+    // Nothing typed: the apps, and only them, so it isn't a menu; typing finds
+    // the rest. "rev/" or "/" alone: every command, by what's showing (the panel
+    // the bar is for first), each extension's under its name. Switching to a
+    // panel is what the apps are, so it's found by typing and not listed.
+    if (!parsed.name) {
+      if (panels.length && !String(text || '').trim()) return railed(panels.map(panelEntry));
+      return result(grouped(commands.filter(item => item.source || !(panels.length && item.name === 'switch') && !panels.some(panel => panel.label === item.label))));
+    }
+    // A name: Atmos's command of that name; a panel whose name starts so
+    // (finance); Atmos's other commands that start so; a page of Settings that
+    // does (appearance); an extension's command called that; a panel or page
+    // with a word that starts so ("chat" finds matrix-chat); then
+    // extensions' commands that start so; lastly anything that says it in so
+    // many words (install: Extensions). An extension can't take Enter from
+    // Atmos's command of that name by naming a panel after it, nor push Atmos's
+    // own places down by naming a command after one.
     const found = matchCommands(parsed.name, commands);
     const isNamed = item => item.name === parsed.name || !!item.aliases?.includes(parsed.name);
     const named = parsed.name.length >= 2;
     const panelHits = named ? targetMatches(parsed.name, panels) : { starts: [], wordStarts: [] };
     const pageHits = named ? targetMatches(parsed.name, pages) : { starts: [], wordStarts: [] };
-    // Widgets by their label only, after everything else: a widget's name
-    // never takes Enter from a command, a panel or a page.
-    const widgetHits = named ? targetMatches(parsed.name, widgets.map(widget => ({ id: '', label: widget.label, widget }))) : { starts: [], wordStarts: [] };
-    const asWidget = hit => widgetRow(hit.widget, { prefixed: true });
     // Installed apps by name ("steam"): after Atmos's own places and the
     // commands of that name, before the looser matches.
     const appHits = appMatches(parsed.name, apps);
     const appRows = [...appHits.starts, ...appHits.words].slice(0, APP_ROWS).map(appRow);
     const appStarts = appRows.slice(0, appHits.starts.length);
-    const rows = [
-      ...found.filter(item => !item.source).map(item => commandRow(item, parsed.name)),
-      ...panelHits.starts.map(panel => panelRow(panel, activePanel)),
+    const said = named ? commands.filter(item => !found.includes(item) && wordsMatch(parsed.name, commandWords(item))) : [];
+    const rows = uniqueRows([
+      ...found.filter(item => !item.source && isNamed(item)).map(item => commandRow(item, parsed.name)),
+      ...panelHits.starts.map(panelEntry),
+      ...found.filter(item => !item.source && !isNamed(item)).map(item => commandRow(item, parsed.name)),
       ...pageHits.starts.map(pageRow),
       ...found.filter(item => item.source && isNamed(item)).map(item => commandRow(item, parsed.name)),
       ...appStarts,
-      ...panelHits.wordStarts.map(panel => panelRow(panel, activePanel)),
+      ...panelHits.wordStarts.map(panelEntry),
       ...pageHits.wordStarts.map(pageRow),
       ...found.filter(item => item.source && !isNamed(item)).map(item => commandRow(item, parsed.name)),
       ...appRows.slice(appHits.starts.length),
-      ...widgetHits.starts.map(asWidget),
-      ...widgetHits.wordStarts.map(asWidget),
-    ];
-    return result(rows.length ? rows : [{ note: `There's no ${PREFIX}${parsed.name}.` }]);
+      ...said.map(item => ({ ...commandRow(item), loose: true })),
+    ]);
+    return railed(rows.length ? rows : [{ note: `Nothing matches “${parsed.name}”.` }]);
   }
   const { command, args } = parsed;
   if (!command) {
-    // Not a command: an app by its whole name ("momentum mod").
+    // Not a command: words. A panel, a command, a page, or an app by its whole name ("momentum mod", "atmos reload").
     const whole = `${parsed.name} ${args}`.trim();
     const hits = appMatches(whole, apps);
-    const found = [...hits.starts, ...hits.words].slice(0, APP_ROWS).map(appRow);
-    return result(found.length ? found : [{ note: `There's no ${PREFIX}${parsed.name}. Clear it to see every command.` }]);
+    const found = uniqueRows([
+      ...panels.filter(panel => wordsMatch(whole, [panel.label, panel.id])).map(panelEntry),
+      ...commands.filter(item => wordsMatch(whole, commandWords(item))).map(item => commandRow(item)),
+      ...pages.filter(page => wordsMatch(whole, ['settings', page.label, page.about])).map(pageRow),
+      ...[...hits.starts, ...hits.words].slice(0, APP_ROWS).map(appRow),
+    ]).map(row => ({ ...row, loose: true }));
+    return result(found.length ? found : [{ note: `Nothing matches “${whole}”.` }]);
   }
 
   if (command.source) {
     if (!command.suggests) {
       return result([{
-        title: `${PREFIX}${command.name}${args ? ` ${args}` : ''}`, sub: command.about || '', source: command.sourceLabel || '', ...marked(command.sourceCommunity),
-        action: 'Run', enter: runsExtension(command, command.source, args), tab: completes(`${PREFIX}${command.name} ${args}`, ownedBy(command)),
+        title: `${titleOf(command)}${args ? `: ${args}` : ''}`, glyph: 'command', source: command.sourceLabel || '',
+        action: 'Run', enter: runsExtension(command, command.source, args), tab: completes(`${command.name} ${args}`, ownedBy(command)),
       }]);
     }
     const ask = { source: command.source, name: command.name, args };
@@ -565,31 +619,31 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     // Whose these are, when another extension has a command of this name too.
     const shared = commands.filter(item => item.name === command.name).length > 1;
     const rows = answer.rows.map(row => (row.heading !== undefined || row.note !== undefined ? row : {
-      title: row.title, sub: row.sub, source: shared ? command.sourceLabel || '' : '', ...marked(shared && command.sourceCommunity), action: row.action || 'Run', danger: row.danger === true, stale,
+      title: row.title, sub: row.sub, source: shared ? command.sourceLabel || '' : '', action: row.action || 'Run', danger: row.danger === true, stale,
       enter: runsExtension(command, command.source, args, row.value),
-      // Tab puts what the row says to type in the bar (rev/go General); a row without, Tab passes over.
-      tab: row.complete ? completes(`${PREFIX}${command.name} ${row.complete}`, ownedBy(command)) : null,
+      // Tab puts what the row says to type in the bar (go General); a row without, Tab passes over.
+      tab: row.complete ? completes(`${command.name} ${row.complete}`, ownedBy(command)) : null,
     }));
     return { parsed, rows: rows.length ? rows : [{ note: 'Nothing to choose.' }], ask, options: answer.options };
   }
 
   if (command.confirm) {
     // Whatever follows the name, the one row: it runs only when chosen.
-    return result([{ title: command.confirm, sub: command.about, action: command.confirm.replace(/ now$/, ''), danger: true, enter: runs(command.name), tab: null }]);
+    return result([{ title: command.confirm, sub: command.about, glyph: command.glyph, action: command.confirm.replace(/ now$/, ''), danger: true, enter: runs(command.name), tab: null }]);
   }
   if (command.name === 'screenshot') {
     const found = matchTargets(args, SCREENSHOT_MODES).map(mode => ({
       title: `Screenshot: ${mode.label}`, sub: mode.about, action: 'Take',
-      enter: runs('screenshot', mode.id), tab: completes(`${PREFIX}screenshot ${mode.id}`),
+      enter: runs('screenshot', mode.id), tab: completes(`screenshot ${mode.id}`),
     }));
-    return result(found.length ? found : [{ note: `${PREFIX}screenshot takes region, window or screen.` }]);
+    return result(found.length ? found : [{ note: 'Screenshot takes region, window or screen.' }]);
   }
   if (command.name === 'terminal') {
     const rows = [
-      { title: 'Terminal', sub: 'Show the Terminal panel', action: 'Open', enter: runs('terminal'), tab: completes(`${PREFIX}terminal `), id: '' },
-      { title: 'New terminal tab', sub: 'Another shell, in a new tab', action: 'New', enter: runs('terminal', 'new'), tab: completes(`${PREFIX}terminal new`), id: 'new' },
+      { title: 'Terminal', glyph: 'terminal', action: 'Open', enter: runs('terminal'), tab: completes('terminal '), id: '' },
+      { title: 'New terminal tab', glyph: 'terminal', action: 'New', enter: runs('terminal', 'new'), tab: completes('terminal new'), id: 'new' },
     ].filter(row => !args || row.id.startsWith(lower(args)) && row.id).map(({ id, ...row }) => row);
-    return result(rows.length ? rows : [{ note: `${PREFIX}terminal takes new, or nothing.` }]);
+    return result(rows.length ? rows : [{ note: 'Terminal takes new, or nothing.' }]);
   }
   if (command.name === 'find') {
     const query = args.trim();
@@ -598,54 +652,48 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     if (found?.error === 'ENOINDEX') return result([{ note: 'Turn on Index my files (Settings \u2192 Panels \u2192 Atmos Files) to find files by name here.' }]);
     if (!answer) return result(found?.rows?.length ? found.rows.map(row => ({ ...row, stale: true })) : [{ note: 'Searching\u2026' }]);
     if (answer.error) return result([{ note: 'That isn\u2019t a search Atmos can run.' }]);
-    return result(answer.rows.length ? answer.rows : [{ note: `Nothing in your home is called \u201c${query}\u201d.` }]);
+    return result(findAnswer(query, answer));
   }
   if (command.name === 'files') {
     // A path (from / or ~) is passed on as typed: the main process checks it; the bar lists no folders.
     // ("/" also parts a command from its args, so the path is read from the text itself, after the name.)
     const where = String(text).trimStart().replace(/^rev\//i, '').replace(/^\//, '').slice(parsed.name.length).trim();
-    if (!where) return result([{ title: 'Atmos Files', sub: 'Your files and folders', action: 'Open', enter: runs('files'), tab: completes(`${PREFIX}files `) }]);
+    if (!where) return result([{ title: 'Atmos Files', glyph: 'folder', action: 'Open', enter: runs('files'), tab: completes('files ') }]);
     if (where.startsWith('/') || where === '~' || where.startsWith('~/')) {
       return result([{ title: `Open \u201c${where}\u201d`, sub: 'In Atmos Files, in a new tab', action: 'Open', enter: runs('files', where), tab: null }]);
     }
-    return result([{ note: `${PREFIX}files takes a folder's path, from / or ~, or nothing.` }]);
+    return result([{ note: "Files takes a folder's path, from / or ~, or nothing." }]);
   }
   if (command.name === 'switch') {
     const found = matchTargets(args, panels);
-    return result(found.length ? found.map(panel => panelRow(panel, activePanel)) : [{ note: `No panel is called “${args}”.` }]);
+    if (found.length) return result(found.map(panel => panelRow(panel, activePanel)));
+    const said = commands.filter(item => wordsMatch(args, commandWords(item))).map(item => ({ ...commandRow(item), loose: true }));
+    return result(said.length ? said : [{ note: `No panel is called “${args}”.` }]);
   }
   if (command.name === 'settings') {
     const found = matchTargets(args, pages).map(pageRow);
-    if (!args) found.unshift({ title: 'Settings', sub: 'Where you left it', action: 'Open', enter: runs('settings'), tab: completes(`${PREFIX}settings `) });
+    if (!args) found.unshift({ title: 'Settings', glyph: 'settings', action: 'Open', enter: runs('settings'), tab: completes('settings ') });
     const elsewhere = args ? matchTargets(args, SETTINGS_ELSEWHERE).map(item => ({ note: item.note })) : [];
     return result(found.length || elsewhere.length ? [...found, ...elsewhere] : [{ note: `Settings has no page called “${args}”.` }]);
   }
-  if (command.name === 'widget') {
-    const { widget, rest } = widgetArgs(args, widgets);
-    if (!widget) {
-      const found = matchTargets(args, [...widgets, allWidgets]).map(item => widgetRow(item));
-      return result(found.length ? found : [{ note: widgets.length ? `No widget is called “${args}”.` : 'The sidebar has no widgets.' }]);
-    }
-    const actions = matchTargets(rest, widgetActions(widget));
-    const name = widget.id === ALL_WIDGETS ? 'all' : widget.label;
-    return result(actions.length ? actions.map(action => ({
-      title: widget.id === ALL_WIDGETS ? action.label : `${action.label}: ${widget.label}`,
-      sub: action.about, action: action.label.split(' ')[0],
-      enter: runs('widget', `${widget.id}:${action.id}`),
-      tab: completes(`${PREFIX}widget ${name} ${action.id}`),
-    })) : [{ note: `${widget.label} can’t “${rest}”. Clear it to see what it can do.` }]);
-  }
   if (command.name === 'wallpaper') {
     const found = matchTargets(args, WALLPAPER_ACTIONS).map(action => ({
-      title: `${PREFIX}wallpaper ${action.id}`, sub: action.about, action: action.label,
-      enter: runs('wallpaper', action.id), tab: completes(`${PREFIX}wallpaper ${action.id}`), settings: true,
+      title: `Wallpaper: ${action.label}`, sub: action.about, glyph: 'image', action: action.label,
+      enter: runs('wallpaper', action.id), tab: completes(`wallpaper ${action.id}`), settings: true,
     }));
-    return result(found.length ? found : [{ note: `${PREFIX}wallpaper takes next, choose or paste.` }]);
+    return result(found.length ? found : [{ note: 'Wallpaper takes next, choose or paste.' }]);
   }
   if (command.name === 'theme') return result(themeRows(args, themes));
   if (command.name === 'font') return result(fontRows(args, fonts));
   if (command.name === 'scale') return result(scaleRows(args, scale));
-  return result([{ title: `${PREFIX}${command.name}`, sub: command.about, action: 'Run', enter: runs(command.name), tab: completes(`${PREFIX}${command.name}`) }]);
+  if (command.name === 'output') return result(outputRows(args, audio));
+  if (command.name === 'volume') return result(volumeRows(args, audio));
+  // Takes nothing: words after its name are a search ("reload atmos"), if they find anything; else it runs.
+  if (args) {
+    const said = commands.filter(item => wordsMatch(`${parsed.name} ${args}`, commandWords(item)));
+    if (said.length) return result(said.map(item => ({ ...commandRow(item), loose: true })));
+  }
+  return result([{ title: titleOf(command), glyph: command.glyph || 'command', action: 'Run', enter: runs(command.name), tab: completes(command.name) }]);
 }
 
 /**

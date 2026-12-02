@@ -6,15 +6,12 @@
 // bundled extensions. No compositor is started and no real Hyprland is reached.
 //   from inside Finance's panel (its frame has the keyboard):
 //   - Alt+\ opens the command bar, and again closes it;
-//   - Ctrl+` opens Settings (its own window; the desktop window not brought over the apps), and closes it;
-//   - Ctrl+Shift+` shows the sidebar, and hides it;
+//   - Ctrl+` opens nothing: Settings has no key;
 //   - Alt+` held shows Alt+Tab's switcher, Alt up chooses;
-//   - Space (outside a field) is the window's own: it reaches nothing of Now
-//     Playing's (Atmos's Space for whatever plays went in Now Playing 1.3.0);
 //   - Ctrl+R reloads the panel's frame, and nothing else;
 //   - Esc closes a menu the panel opened;
 //   from inside the Terminal (its shell has the keyboard):
-//   - Alt+\, Ctrl+`, Ctrl+Shift+` the same; Ctrl+R stays the shell's;
+//   - Alt+\ the same; Ctrl+R stays the shell's;
 //   from the command bar's own window: Alt+\ closes it.
 // Usage: node scripts/e2e/shell-keys.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
@@ -22,6 +19,7 @@ const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-keys'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -54,7 +52,7 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
     app = await electron.launch({
       executablePath: ELECTRON,
-      args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
       cwd: repo,
       env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
     });
@@ -66,10 +64,6 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     const desktop = fn => page.evaluate(fn);
     const barOpen = () => desktop(async () => (await import('atmos-core/core/command-bar.js')).isCommandBarOpen());
     const settingsOpen = () => desktop(async () => (await import('atmos-core/core/settings-menu.js')).isSettingsMenuOpen());
-    const sidebarShown = () => desktop(async () => (await import('atmos-core/core/sidebar-document.js')).sidebarDocument().getElementById('settings-drawer').classList.contains('open'));
-    const background = app.windows().find(w => w.url().startsWith('atmos-app://local/background.html'));
-    const said = [];
-    background?.on('console', message => said.push(message.text()));
 
     const panelPage = async id => {
       for (let i = 0; i < 100; i++) {
@@ -82,7 +76,6 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
 
     current = 'Finance\'s window';
     const financeId = await desktop(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Finance')?.id ?? null);
-    await desktop(async () => (await import('atmos-core/core/sidebar-shell.js')).closeSidebar());
     await page.evaluate(id => import('atmos-core/core/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
     const finance = await panelPage(financeId);
     let frame = null;
@@ -118,21 +111,9 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     await intoFrame();
     let mark = hypr.evals.length;
     await finance.keyboard.press('Control+Backquote');
-    const settings = await waitFor(settingsOpen, Boolean);
-    const raised = hypr.evals.slice(mark).some(text => text.includes("c.address == '0xa1'") && text.includes('focus'));
-    await intoFrame();
-    await finance.keyboard.press('Control+Backquote');
-    const settingsShut = await waitFor(settingsOpen, value => value === false);
-    check('Ctrl+` in Finance\'s window opens Settings, the desktop window not brought over the apps; again, closes it', settings === true && !raised && settingsShut === false, { settings, raised, settingsShut, evals: hypr.evals.slice(mark) });
-
-    current = 'Ctrl+Shift+` from Finance';
-    await intoFrame();
-    await finance.keyboard.press('Control+Shift+Backquote');
-    const sidebar = await waitFor(sidebarShown, Boolean);
-    await intoFrame();
-    await finance.keyboard.press('Control+Shift+Backquote');
-    const sidebarGone = await waitFor(sidebarShown, value => value === false);
-    check('Ctrl+Shift+` in Finance\'s window shows the sidebar, and hides it', sidebar === true && sidebarGone === false, { sidebar, sidebarGone });
+    await sleep(600);
+    const settings = await settingsOpen();
+    check('Ctrl+` in Finance\'s window doesn\'t open Settings: it has no key', settings === false, { settings });
 
     current = 'Alt+` from Finance';
     const switcher = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=switcher'));
@@ -152,15 +133,9 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     const focused = hypr.evals.slice(mark).some(text => text.includes('hl.dsp.focus'));
     check('Alt+` held in Finance\'s window shows Alt+Tab\'s switcher; Alt up chooses what\'s lit', held === 'hold' && chosen === null && (showing === lit || focused), { held, lit, showing, chosen, evals: hypr.evals.slice(mark) });
 
-    current = 'Space from Finance';
-    await intoFrame();
-    said.length = 0;
-    await finance.keyboard.press('Space');
-    await sleep(1500);
-    check('Space in Finance\'s window (outside a field) reaches nothing of Now Playing\'s', !said.some(text => /now-playing/.test(text)), said);
-
     current = 'Esc from Finance';
-    void frame.evaluate(async () => (await import('atmos-sdk')).default.contextMenu.open(40, 40, [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }]));
+    // Its answer doesn't matter here, and may still be on its way when the panel reloads below.
+    frame.evaluate(async () => (await import('atmos-sdk')).default.contextMenu.open(40, 40, [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }])).catch(() => {});
     const menu = await waitFor(() => finance.evaluate(() => !!document.querySelector('.ctx-menu-surface.visible')), Boolean);
     await finance.evaluate(() => document.querySelector('iframe')?.focus());
     await finance.keyboard.press('Escape');
@@ -202,12 +177,7 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     const tBar = await waitFor(barOpen, Boolean);
     await desktop(async () => (await import('atmos-core/core/command-bar.js')).closeBar({ focus: 'none' }));
     await intoShell();
-    await terminal.keyboard.press('Control+Backquote');
-    const tSettings = await waitFor(settingsOpen, Boolean);
     await desktop(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
-    await intoShell();
-    await terminal.keyboard.press('Control+Shift+Backquote');
-    const tSidebar = await waitFor(sidebarShown, Boolean);
     await intoShell();
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find(item => item.getTitle() === 'Terminal');
@@ -216,8 +186,8 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     });
     await sleep(800);
     const tKept = await terminal.evaluate(() => window.__e2ePage === 1).catch(() => false);
-    check('in the Terminal\'s window: Alt+\\, Ctrl+` and Ctrl+Shift+` as everywhere; Ctrl+R stays the shell\'s',
-      tBar === true && tSettings === true && tSidebar === true && tKept === true, { tBar, tSettings, tSidebar, tKept });
+    check('in the Terminal\'s window: Alt+\\ as everywhere; Ctrl+R stays the shell\'s',
+      tBar === true && tKept === true, { tBar, tKept });
     await finance.screenshot({ path: path.join(out, 'finance.png') }).catch(() => {});
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));

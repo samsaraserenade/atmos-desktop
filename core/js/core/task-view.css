@@ -138,8 +138,6 @@ body.task-view-open { overflow:hidden; }
 .task-view-details { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 14px 14px; }
 .task-view-copy { min-width:0; display:flex; flex-direction:column; }
 .task-view-label { overflow:hidden; color:rgba(var(--ink-rgb),.86); font-size:.78rem; font-weight:610; text-overflow:ellipsis; white-space:nowrap; }
-/* A community extension's panel: Core's mark (community-mark.js) under its name. */
-.task-view-copy .atmos-community-mark { align-self:flex-start; margin-top:5px; }
 .task-view-current { flex:none; padding:3px 7px; border:1px solid color-mix(in srgb,var(--color-positive,#34d399) 42%,transparent); border-radius:999px; color:var(--color-positive,#34d399); background:color-mix(in srgb,var(--color-positive,#34d399) 12%,transparent); font-size:.53rem; letter-spacing:.08em; text-transform:uppercase; }
 html[data-app-theme="amoled"] .task-view-scrim { background:rgba(0,0,0,.86); backdrop-filter:none; -webkit-backdrop-filter:none; }
 html[data-app-theme="amoled"] .task-view-shell { background:#000; }

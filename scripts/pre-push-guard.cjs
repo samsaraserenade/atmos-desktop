@@ -18,6 +18,10 @@ try { guard = JSON.parse(fs.readFileSync(path.join(gitDir, 'atmos-guard.json'), 
 catch { console.error('atmos guard: .git/atmos-guard.json is missing; run npm run publish:prepare in the private repo.'); process.exit(1); }
 const terms = guard.terms || [];
 const ZERO = /^0+$/;
+// As scripts/release-guard.cjs mentions(): whole words; case-insensitive but for "=Term", as it's written.
+const exactly = term => term.startsWith('=');
+const bare = term => (exactly(term) ? term.slice(1) : term);
+const mentions = (text, term) => new RegExp(`(?<![\\p{L}\\p{N}])${bare(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, exactly(term) ? 'u' : 'iu').test(text);
 const problems = [];
 
 const input = fs.readFileSync(0, 'utf8').trim();
@@ -33,12 +37,15 @@ for (const line of input ? input.split('\n') : []) {
     for (const email of [author, committer]) {
       if (!/@users\.noreply\.github\.com$/i.test(email)) problems.push(`${commit.slice(0, 7)}: email ${email} is not a GitHub no-reply address`);
     }
-    const body = message.join('\n').toLowerCase();
-    for (const term of terms) if (body.includes(term.toLowerCase())) problems.push(`${commit.slice(0, 7)}: commit message mentions "${term}"`);
+    const body = message.join('\n');
+    for (const term of terms) if (mentions(body, term)) problems.push(`${commit.slice(0, 7)}: commit message mentions "${term}"`);
     if (!terms.length) continue;
     let found = '';
-    try { found = git('grep', '-I', '-i', '-n', '-F', ...terms.flatMap(term => ['-e', term]), commit, '--'); }
-    catch { found = ''; } // git grep exits 1 when nothing matches
+    for (const [flags, some] of [[['-i'], terms.filter(term => !exactly(term))], [[], terms.filter(exactly)]]) {
+      if (!some.length) continue;
+      try { found += git('grep', '-I', ...flags, '-w', '-n', '-F', ...some.flatMap(term => ['-e', bare(term)]), commit, '--'); }
+      catch { /* git grep exits 1 when nothing matches */ }
+    }
     for (const hit of found.split('\n').filter(Boolean).slice(0, 20)) problems.push(`${commit.slice(0, 7)}: ${hit.slice(commit.length + 1, commit.length + 161)}`);
   }
 }

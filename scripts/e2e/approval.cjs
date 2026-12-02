@@ -1,5 +1,5 @@
-// Community extensions copied in by hand, as someone sharing one would:
-// the footer and Settings → Extensions say they wait for approval; Review
+// Sandboxed extensions copied in by hand, as someone sharing one would:
+// the Atmos button's dot and Settings → Extensions say they wait for approval; Review
 // opens each one's card, which says what it shares and flags that it can
 // read the location and shares with every extension; approving loads it at
 // once (and one approved earlier that needed it), with no restart;
@@ -75,10 +75,12 @@ async function launch() {
   return { app, page, errors };
 }
 const list = page => page.evaluate(async () => Object.fromEntries((await window.atmosCore.listPlugins())
-  .filter(item => item.tier === 'third-party').map(item => [item.id, `${item.status}/${item.active ? 'active' : 'off'}`])));
-const footer = page => page.evaluate(() => {
-  const button = document.getElementById('sidebar-footer-extensions');
-  return { attention: button.classList.contains('attention'), title: button.title };
+  .filter(item => item.access === 'sandboxed').map(item => [item.id, `${item.status}/${item.active ? 'active' : 'off'}`])));
+// What the Atmos button's dot says (atmos-status.js): not a session here, so no taskbar to draw it on.
+const dot = page => page.evaluate(async () => {
+  let now = null;
+  (await import('atmos-core/core/atmos-status.js')).onAtmosDot(value => { now = value; });
+  return now;
 });
 const card = (page, name) => page.evaluate(label => [...document.querySelectorAll('.sm-extension-card')]
   .find(item => item.querySelector('.sm-card-name')?.textContent.includes(label))?.innerText.replace(/\s+/g, ' ').trim() || null, name);
@@ -88,10 +90,10 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   const r = { home };
   let s = await launch();
   r.before = await list(s.page);
-  r.footerBefore = await until(async () => { const value = await footer(s.page); return value.attention ? value : null; }, { timeout: 5000 }) || await footer(s.page);
+  r.dotBefore = await until(async () => { const value = await dot(s.page); return value.state === 'attention' ? value : null; }, { timeout: 5000 }) || await dot(s.page);
 
-  // The footer opens Settings → Extensions, which lists both with Review.
-  await s.page.evaluate(() => document.getElementById('sidebar-footer-extensions').click()); // the sidebar is closed
+  // Settings → Extensions lists both with Review.
+  await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionManager());
   r.managerWaiting = await until(() => s.page.evaluate(() => {
     const heading = [...document.querySelectorAll('.sm-manager-heading')].find(item => /Waiting for your approval/.test(item.textContent));
     return heading ? heading.nextElementSibling.innerText.replace(/\s+/g, ' ').trim() : null;
@@ -102,7 +104,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   await s.page.evaluate(() => document.querySelector('.sm-manager-row[data-key="plugin:skyloom"] [data-manager-action="review"]')?.click());
   r.reviewOpened = await until(() => s.page.evaluate(() => {
     const item = document.querySelector('.sm-extension-card[data-key="plugin:skyloom"]');
-    return item ? { highlighted: item.classList.contains('sm-card-highlight'), page: document.querySelector('.sm-nav-item.active')?.innerText.trim().split('\n')[0] } : null;
+    return item ? { highlighted: item.classList.contains('sm-card-highlight'), page: document.querySelector('.sm-nav-item.active .sm-nav-label')?.textContent.trim() } : null;
   }));
   r.skyloomPrompt = await card(s.page, 'Skyloom');
   r.skyloomCaution = await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:skyloom"] .sm-trust-caution')?.textContent || null);
@@ -130,7 +132,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   r.icons = await s.page.evaluate(() => Object.fromEntries(['skyloom', 'sky-reader'].map(id => [id,
     !!document.querySelector(`.sm-extension-card[data-key="plugin:${id}"] .sm-icon .atmos-extension-icon`)])));
   await s.page.screenshot({ path: path.join(out, '30-approved.png') });
-  r.footerAfter = await footer(s.page);
+  r.dotAfter = await dot(s.page);
 
   // Sky Reader's panel: Skyloom's shared snapshot, and no location of its own.
   await s.page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('sky-reader'));
@@ -142,7 +144,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   // 2. Restart: both load as any approved extension does.
   s = await launch();
   r.afterRestart = await list(s.page);
-  r.footerAfterRestart = await footer(s.page);
+  r.dotAfterRestart = await dot(s.page);
   r.errors2 = s.errors;
   await s.app.close();
   console.log(JSON.stringify(r, null, 2));

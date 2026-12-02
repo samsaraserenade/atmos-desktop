@@ -6,24 +6,27 @@
  * Runtimes
  *   page    — the system services (core/system): part of Core, their code
  *             runs in the Atmos page. Nothing else does.
- *   library — a first-party library service: its modules run inside the
+ *   library — a library service (always full access): its modules run inside the
  *             frames that import them (atmos.library()); it has no frames.
- *   frame   — every other extension: each surface (panel, sidebar widget,
- *             settings, boot) runs in its own sandboxed <iframe> and talks
+ *   frame   — every other extension: each surface (panel,
+ *             settings, boot, effect) runs in its own sandboxed <iframe> and talks
  *             to Core only through the Atmos SDK bridge. "runtime": "frame"
  *             in a manifest is what every extension gets now, and ignored.
  *
  * Origins
- *   atmos-ext://first-party         shared by framed first-party extensions
+ *   atmos-ext://first-party         shared by framed extensions with full access
  *   atmos-ext://first-party-plugin-<id>
- *                                   a first-party extension with
- *                                   "isolation": "origin" (one that keeps
- *                                   secrets, such as keys, in its storage)
- *   atmos-ext://plugin-<id>         one per third-party plugin
- *   atmos-ext://service-<id>        one per third-party service
+ *                                   one with full access and "isolation":
+ *                                   "origin" (one that keeps secrets, such as
+ *                                   keys, in its storage)
+ *   atmos-ext://plugin-<id>         one per sandboxed plugin
+ *   atmos-ext://service-<id>        one per sandboxed service
+ *
+ * ("first-party" in those names is what your data is stored under, from when
+ * there was such a thing: changing it would lose it.)
  *
  * An origin is a storage partition (localStorage, IndexedDB) and a process:
- * frames of one extension share both, different third-party extensions
+ * frames of one extension share both, different sandboxed extensions
  * never do, and none can reach the Atmos page. Each frame document carries
  * a Content-Security-Policy built from the extension's declared network
  * permissions, so undeclared hosts are refused by the browser itself.
@@ -35,14 +38,14 @@ const { normalizePermissions } = require('./extension-permissions.cjs');
 const { IGNORED_NAMES } = require('./extension-integrity.cjs');
 
 const SCHEME = 'atmos-ext';
-const RESOURCE_SCHEME = 'atmos-resource';
 const FIRST_PARTY_HOST = 'first-party';
-const SURFACES = ['panel', 'sidebar', 'settings', 'boot'];
-const CONVENTIONAL_ENTRY = { panel: 'panel.js', sidebar: 'sidebar.js', settings: 'settings.js', boot: 'boot.js' };
+// "effect" (SDK 1.12): drawn over your windows in Atmos's effects window, with "overlay" (extension-permissions.cjs).
+const SURFACES = ['panel', 'settings', 'boot', 'effect'];
+const CONVENTIONAL_ENTRY = { panel: 'panel.js', settings: 'settings.js', boot: 'boot.js', effect: 'effect.js' };
 // Folders that are never served to a frame, whatever the extension.
 const UNSERVED_DIRS = new Set(['data', 'tests', 'backups', '_to_delete', '.git']);
 // Names the integrity list passes over (extension-integrity.cjs): never
-// hashed, so never served either. Any case: Windows' file system ignores it.
+// hashed, so never served either. Any case, as the list is read.
 const UNHASHED_NAMES = new Set([...IGNORED_NAMES].map(name => name.toLowerCase()));
 // Permissions Policy features a frame is delegated for its browser permissions.
 const FRAME_FEATURES = {
@@ -68,20 +71,20 @@ function isLibrary(entry) {
 }
 
 function resolveRuntime(entry) {
-  if (entry.tier === 'system') return 'page';
-  if (entry.tier !== 'third-party' && isLibrary(entry)) return 'library';
+  if (entry.access === 'system') return 'page';
+  if (entry.access !== 'sandboxed' && isLibrary(entry)) return 'library';
   return 'frame';
 }
 
 /**
- * A first-party extension that keeps secrets in its frames' storage (keys,
- * tokens) asks for an origin of its own with "isolation": "origin", so the
- * other first-party extensions — which share one origin, and so one storage
+ * An extension with full access that keeps secrets in its frames' storage
+ * (keys, tokens) asks for an origin of its own with "isolation": "origin", so
+ * the others with full access — which share one origin, and so one storage
  * partition and one set of windows — can't read its storage or script its
  * frames.
  */
 function isIsolated(entry) {
-  return entry.tier === 'first-party' && entry.manifest?.isolation === 'origin';
+  return entry.access === 'full' && entry.manifest?.isolation === 'origin';
 }
 
 /**
@@ -90,7 +93,7 @@ function isIsolated(entry) {
  * shared origin once more, where its data still is.
  */
 function frameHost(entry) {
-  if (entry.tier === 'third-party') return `${entry.kind}-${entry.id}`;
+  if (entry.access === 'sandboxed') return `${entry.kind}-${entry.id}`;
   return isIsolated(entry) && !entry.originFallback ? `${FIRST_PARTY_HOST}-${entry.kind}-${entry.id}` : FIRST_PARTY_HOST;
 }
 
@@ -98,7 +101,7 @@ const STORAGE_PATTERN = item => typeof item === 'string' && item.length > 0 && i
   && (!item.includes('*') || (item.indexOf('*') === item.length - 1 && item.length > 4));
 
 /**
- * What an isolated extension kept in the shared first-party origin and takes
+ * What an isolated extension kept in the shared origin and takes
  * with it to its own ("legacyStorage.sharedOrigin": { "indexedDB": [...],
  * "localStorage": [...] }, exact names or "prefix*" of at least four
  * characters): Core copies it across once, before the extension's frames
@@ -161,7 +164,7 @@ function moveCsp(role) {
 
 /**
  * Database names (or "prefix*" of at least 4 characters) an isolated
- * extension left in the shared first-party origin before it moved out,
+ * extension left in the shared origin before it moved out,
  * from "legacyStorage.sharedOriginIndexedDB". Core deletes them once.
  */
 function sharedOriginCleanupPatterns(entry) {
@@ -193,21 +196,14 @@ function sha256Base64(text) {
   return crypto.createHash('sha256').update(text, 'utf8').digest('base64');
 }
 
-/** CSP sources for atmos-resource:// providers a frame may load media from. */
-function resourceSources(providers) {
-  return providers.filter(name => /^[a-z0-9][a-z0-9-]*$/.test(name)).map(name => `${RESOURCE_SCHEME}://${name}`);
-}
-
 /**
  * The Content-Security-Policy for one extension's frame documents.
  * `libraryOrigins` are other frame origins whose library modules it may
- * import (declared with "invokes": ["service:<id>"]). `resourceProviders`
- * are atmos-resource:// providers it may load (its own "resources", and
- * those of extensions it declares in "invokes").
+ * import (declared with "invokes": ["service:<id>"]).
  */
-function frameCsp({ permissions, inlineScriptHashes = [], libraryOrigins = [], resourceProviders = [], scripts = true }) {
+function frameCsp({ permissions, inlineScriptHashes = [], libraryOrigins = [], scripts = true }) {
   const p = normalizePermissions(permissions);
-  const net = [...networkSources(p.network), ...resourceSources(resourceProviders)];
+  const net = networkSources(p.network);
   const directives = {
     'default-src': ["'none'"],
     'script-src': !scripts ? ["'none'"]
@@ -286,48 +282,24 @@ function describeContributions(entry, files) {
     const entryFile = safeRelative(def?.entry ?? CONVENTIONAL_ENTRY[surface]);
     if (!entryFile || !has(entryFile)) return;
     const icon = safeRelative(def?.icon);
-    // A first-party extension that moved into frames may keep the id a panel
-    // or widget had before ("legacyId"), so saved layouts still find it.
-    const legacyId = entry.tier !== 'third-party' && typeof def?.legacyId === 'string'
+    // An extension with full access that moved into frames may keep the id a panel
+    // had before ("legacyId"), so saved layouts still find it.
+    const legacyId = entry.access !== 'sandboxed' && typeof def?.legacyId === 'string'
       && /^[a-z0-9][a-z0-9-]{0,59}$/.test(def.legacyId) ? def.legacyId : null;
     out.push({
       surface,
-      // A second sidebar widget needs its own id: <extension>-<its id>.
-      id: legacyId ?? (surface === 'sidebar' && index > 0
-        ? `${entry.id}-${String(def?.id ?? index).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || index}`
-        : entry.id),
+      id: legacyId ?? entry.id,
       entry: entryFile,
       label: plainLabel(def?.label, baseLabel),
       icon: icon && has(icon) ? icon : null,
       order: Number.isFinite(def?.order) ? def.order : 0,
       default: surface === 'panel' && def?.default === true,
-      defaultEnabled: def?.defaultEnabled !== false,
-      defaultHeight: Number.isFinite(def?.defaultHeight) ? def.defaultHeight : null,
-      // A widget whose height follows its content only ("resizable": false).
-      resizable: surface !== 'sidebar' || def?.resizable !== false,
-      // The panels a widget shows beside until the person picks otherwise
-      // ("showIn": ["audio-player"]). Absent means beside its own extension's
-      // panel (filled in below); "showIn": [] means everywhere.
-      showIn: surface === 'sidebar' && Array.isArray(def?.showIn)
-        ? [...new Set(def.showIn.filter(id => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(id)))].slice(0, 8)
-        : null,
       // Core draws the panel's frosted glass under the frame where the frame
       // says (atmos.surface.setGlass), following the panel's blur and opacity.
       glass: surface === 'panel' && def?.glass === true,
-      // A panel that lives in a drawer sliding up from the bottom of the
-      // full workspace (Core moves it; see panel-drawer.js). "bar" is the
-      // height of the strip that stays visible when the drawer is lowered.
-      // First-party: a drawer takes wheel and typing on the whole workspace.
-      drawer: surface === 'panel' && def?.drawer && entry.tier !== 'third-party'
-        ? {
-            bar: Math.round(Math.max(24, Math.min(200, Number(def.drawer?.bar) || 54))),
-            // Characters typed on the workspace while it is open go to the frame.
-            keys: def.drawer?.keys === true,
-          }
-        : null,
       // Keys a boot frame hears wherever they are pressed in Atmos (outside
-      // text fields): KeyboardEvent.code values such as "Space". First-party.
-      keys: surface === 'boot' && entry.tier !== 'third-party' && Array.isArray(def?.keys)
+      // text fields): KeyboardEvent.code values such as "Space". Full access.
+      keys: surface === 'boot' && entry.access !== 'sandboxed' && Array.isArray(def?.keys)
         ? def.keys.filter(code => typeof code === 'string' && /^[A-Za-z0-9]{1,20}$/.test(code)).slice(0, 8)
         : [],
       // Where Settings shows a settings contribution: the Appearance page,
@@ -337,20 +309,14 @@ function describeContributions(entry, files) {
       category: surface !== 'settings' ? '' : 'Appearance',
     });
   };
+  // An effect is drawn over your windows only with "overlay", which the person approves.
+  let overlay = false;
+  try { overlay = normalizePermissions(manifest.permissions).overlay; } catch { overlay = false; }
   for (const surface of SURFACES) {
     const value = declared ? declared[surface] : (has(CONVENTIONAL_ENTRY[surface]) ? {} : undefined);
     if (value === undefined || value === false) continue;
-    const list = Array.isArray(value) && surface === 'sidebar' ? value : [value];
-    list.forEach((def, index) => add(surface, def === true ? {} : def, index));
-  }
-  // A widget that doesn't say where it shows goes beside its own panel, so
-  // a plugin's accordions appear with it rather than everywhere. One with
-  // no panel of its own (a service's, say) still shows everywhere.
-  const ownPanel = out.find(contribution => contribution.surface === 'panel');
-  if (ownPanel) {
-    for (const contribution of out) {
-      if (contribution.surface === 'sidebar' && contribution.showIn === null) contribution.showIn = [ownPanel.id];
-    }
+    if (surface === 'effect' && !overlay) continue;
+    add(surface, value === true ? {} : value);
   }
   return out;
 }
@@ -358,10 +324,10 @@ function describeContributions(entry, files) {
 // ── Commands (SDK 1.3) ───────────────────────────────────────────────────────
 // rev/ commands an extension adds to Atmos's command bar, declared in
 // "contributes.commands" so Atmos can list them while the extension's frames
-// are away and show them before a community extension is approved. Core's
+// are away and show them before a sandboxed extension is approved. Core's
 // own names can't be taken.
 // command-list.js CORE_COMMANDS' names (command-list.test.cjs checks they agree).
-const CORE_COMMAND_NAMES = Object.freeze(['sidebar', 'sidebar-side', 'settings', 'extensions', 'switch', 'widget', 'theme', 'font', 'wallpaper', 'reload']);
+const CORE_COMMAND_NAMES = Object.freeze(['settings', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload']);
 const COMMAND_NAME = /^[a-z][a-z0-9-]{0,29}$/;
 const MAX_COMMANDS = 30;
 
@@ -419,6 +385,78 @@ function describeCommands(entry) {
   }
 }
 
+// ── Inputs and outputs (SDK 1.13) ────────────────────────────────────────────
+// What an extension takes and gives on Settings' board (22 Oct: bindings.js):
+// "contributes.inputs", each a value it reads (atmos.bindings.inputs()) --
+// its own until you wire something into it -- and "contributes.outputs", each
+// a value it gives (atmos.bindings.set) that you wire to whatever takes one.
+// It never reads anything else of Atmos's this way: only what you wire in.
+const BINDING_ID = /^[a-z][a-z0-9-]{0,39}$/;
+const BINDING_TYPES = Object.freeze(['number', 'colour', 'toggle', 'choice', 'glass']);
+const BINDING_UNITS = Object.freeze(['', 'px', '%', 'deg', 's', 'ms', 'x']);
+const OPTION_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const MAX_INPUTS = 16;
+const MAX_OUTPUTS = 8;
+const finiteIn = (value, low, high) => typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high;
+
+/** One input or output as Settings and the bridge take it, or null. */
+function describeBinding(def, label) {
+  const id = typeof def?.id === 'string' ? def.id.trim() : '';
+  const type = def?.type === 'color' ? 'colour' : def?.type;
+  if (!BINDING_ID.test(id) || !BINDING_TYPES.includes(type)) return null;
+  const out = { id, type, label: plainLabel(def.label, label(id)) };
+  if (type === 'number') {
+    const min = finiteIn(def.min, -1e6, 1e6) ? def.min : 0;
+    const max = finiteIn(def.max, -1e6, 1e6) && def.max > min ? def.max : min + 100;
+    const step = finiteIn(def.step, 1e-6, max - min) ? def.step : Math.min(1, max - min);
+    Object.assign(out, { min, max, step, unit: BINDING_UNITS.includes(def.unit) ? def.unit : '' });
+    out.value = finiteIn(def.value, min, max) ? def.value : min;
+  } else if (type === 'colour') {
+    out.value = typeof def.value === 'string' && /^#[0-9a-f]{6}$/i.test(def.value) ? def.value.toLowerCase() : '#ffffff';
+  } else if (type === 'toggle') {
+    out.value = def.value === true;
+  } else if (type === 'choice') {
+    const seen = new Set();
+    out.options = (Array.isArray(def.options) ? def.options : []).filter(option => {
+      const value = typeof option?.value === 'string' ? option.value : '';
+      if (!OPTION_VALUE.test(value) || seen.has(value)) return false;
+      seen.add(value);
+      return true;
+    }).slice(0, 32).map(option => ({ value: option.value, label: plainLabel(option.label, option.value) }));
+    if (out.options.length < 2) return null;
+    out.value = out.options.some(option => option.value === def.value) ? def.value : out.options[0].value;
+  }
+  // A glass input has no value of its own: unwired, the panels' glass (bindings.js inherit).
+  return out;
+}
+
+/**
+ * An extension's inputs and outputs: { label, inputs: [...], outputs: [...] }, each { id, type, label, and its
+ * kind of value: min, max, step, unit (a number), options (a choice), value (where it starts) }. At most 16
+ * inputs and 8 outputs; one of an id already taken, a type Atmos doesn't have, or a choice of fewer than two
+ * is left out.
+ */
+function describeBindings(entry) {
+  const none = { label: '', inputs: [], outputs: [] };
+  if (isLibrary(entry)) return none;
+  const manifest = entry.manifest && !entry.manifest.invalid ? entry.manifest : {};
+  const declared = manifest.contributes && typeof manifest.contributes === 'object' ? manifest.contributes : {};
+  const label = id => titleCase(id);
+  const list = (defs, max) => {
+    const seen = new Set();
+    const out = [];
+    for (const def of Array.isArray(defs) ? defs : []) {
+      if (out.length >= max) break;
+      const binding = describeBinding(def, label);
+      if (!binding || seen.has(binding.id)) continue;
+      seen.add(binding.id);
+      out.push(binding);
+    }
+    return out;
+  };
+  return { label: plainLabel(manifest.displayName, titleCase(entry.id)), inputs: list(declared.inputs, MAX_INPUTS), outputs: list(declared.outputs, MAX_OUTPUTS) };
+}
+
 const IMPORT_MAP = JSON.stringify({ imports: { 'atmos-sdk': '/__atmos/sdk.js' } });
 const IMPORT_MAP_HASH = sha256Base64(IMPORT_MAP);
 
@@ -471,6 +509,6 @@ module.exports = {
   SCHEME, FIRST_PARTY_HOST, IMPORT_MAP_HASH,
   isLibrary, resolveRuntime, frameHost, frameOrigin, extensionPath,
   sharedOriginCleanupPatterns, sharedOriginMove, moveDocument, moveCsp, storageHostScript,
-  frameCsp, framePermissionsPolicy, describeContributions, describeCommands, CORE_COMMAND_NAMES, frameDocument,
+  frameCsp, framePermissionsPolicy, describeContributions, describeCommands, describeBindings, CORE_COMMAND_NAMES, frameDocument,
   keepsWebRTC, guardDocument, safeRelative, plainLabel, withoutInvisibles,
 };

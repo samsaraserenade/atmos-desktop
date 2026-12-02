@@ -28,7 +28,7 @@ function bytesBase64(bytes) {
 /** A path or name's bytes. */
 export const bytesOf = value => (typeof value === 'string' ? encoder.encode(value) : base64Bytes(value?.bytes || ''));
 /** Bytes back as a path or name: text when it's UTF-8, else { bytes, text }. */
-export function fromBytes(bytes) {
+function fromBytes(bytes) {
   try { return strict.decode(bytes); } catch { return { bytes: bytesBase64(bytes), text: lossy.decode(bytes) }; }
 }
 /** A key for a path or name (equal bytes, equal keys). */
@@ -147,7 +147,7 @@ export function extensionOf(name) {
 // process checks the content again): Atmos's viewer for the images and
 // videos Chromium draws, Atmos's music player for audio, else its app.
 const VIEWER_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg', 'ico', 'apng', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv']);
-// Audio: the one list (audio-types.mjs), which Audio Player keeps a copy of.
+// Audio: the one list (audio-types.mjs), played by Atmos's player.
 const AUDIO_EXTENSIONS = new Set(AUDIO_LIST);
 export const OPEN_ROUTES = Object.freeze({ viewer: [...VIEWER_EXTENSIONS], audio: [...AUDIO_EXTENSIONS] });
 /**
@@ -162,8 +162,6 @@ export function viewerSet(visible, key) {
   const start = set.findIndex(entry => itemKey(entry) === key);
   return start < 0 ? null : { set, start };
 }
-/** The names audio goes by, said in a dialog: ".mp3, .flac, … or .aac". */
-export const AUDIO_NAMES = (list => `${list.slice(0, -1).join(', ')} or ${list.at(-1)}`)(AUDIO_LIST.map(ext => `.${ext}`));
 
 // What can be the wallpaper (wallpaper-source.cjs TYPES; the main process checks the file's first bytes too).
 const WALLPAPER_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'mp4', 'webm']);
@@ -218,21 +216,24 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
  * Search results also sort by relevance (the name whole, then its start, then elsewhere; then the
  * shorter path; folders not first) and by folder (where each is, from where the search began).
  */
-export function comparator({ key = 'name', descending = false } = {}) {
+export function comparator({ key = 'name', descending = false, mixed = false } = {}) {
   const byName = (a, b) => collator.compare(displayOf(a.name), displayOf(b.name)) || (keyOf(a.name) < keyOf(b.name) ? -1 : keyOf(a.name) > keyOf(b.name) ? 1 : 0);
   const pathLength = item => bytesOf(item.path ?? item.name).length;
   const by = {
     name: byName,
     modified: (a, b) => (a.mtime ?? 0) - (b.mtime ?? 0),
-    size: (a, b) => (isFolder(a) ? 0 : a.size ?? 0) - (isFolder(b) ? 0 : b.size ?? 0),
+    size: (a, b) => sizeKey(a) - sizeKey(b),
     type: (a, b) => collator.compare(typeLabel(a), typeLabel(b)),
     folder: (a, b) => collator.compare(displayOf(a.rel ?? ''), displayOf(b.rel ?? '')),
     relevance: (a, b) => ((a.rank ?? 2) - (b.rank ?? 2)) || (pathLength(a) - pathLength(b)),
   }[key] || byName;
   const sign = descending ? -1 : 1;
   if (key === 'relevance') return (a, b) => sign * by(a, b) || byName(a, b) || (keyOf(a.path) < keyOf(b.path) ? -1 : 1);
-  return (a, b) => (isFolder(b) - isFolder(a)) || sign * by(a, b) || byName(a, b) || (a.path !== undefined && keyOf(a.path) < keyOf(b.path) ? -1 : 0);
+  const grouped = !(mixed && key !== 'name' && key !== 'type');
+  return (a, b) => (grouped ? isFolder(b) - isFolder(a) : 0) || sign * by(a, b) || byName(a, b) || (a.path !== undefined && keyOf(a.path) < keyOf(b.path) ? -1 : 0);
 }
+/** What Size sorts by: a file's size, a folder's total from the index (0 when unknown). */
+const sizeKey = item => (isFolder(item) ? item.total ?? 0 : item.size ?? 0);
 
 // ── Search (0e) ─────────────────────────────────────────────────────────────
 /** The kinds a search can keep to, and how recent: [value, label] (value null: any). */
@@ -269,21 +270,23 @@ const lowerOf = facts => (facts.lower ??= facts.shown.toLocaleLowerCase());
  * comparator() over factsOf() records: the same order, each name's display
  * form and key worked out once. (comparator() stays for single comparisons.)
  */
-function factsComparator({ key = 'name', descending = false } = {}) {
+function factsComparator({ key = 'name', descending = false, mixed = false } = {}) {
   const byName = (a, b) => collator.compare(a.shown, b.shown) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const pathKey = facts => (facts.pathKey ??= keyOf(facts.entry.path));
   const pathLength = facts => (facts.pathLength ??= bytesOf(facts.entry.path ?? facts.entry.name).length);
   const by = {
     name: byName,
     modified: (a, b) => (a.entry.mtime ?? 0) - (b.entry.mtime ?? 0),
-    size: (a, b) => (a.folder ? 0 : a.entry.size ?? 0) - (b.folder ? 0 : b.entry.size ?? 0),
+    size: (a, b) => sizeKey(a.entry) - sizeKey(b.entry),
     type: (a, b) => collator.compare(a.type ??= typeLabel(a.entry), b.type ??= typeLabel(b.entry)),
     folder: (a, b) => collator.compare(a.rel ??= displayOf(a.entry.rel ?? ''), b.rel ??= displayOf(b.entry.rel ?? '')),
     relevance: (a, b) => ((a.entry.rank ?? 2) - (b.entry.rank ?? 2)) || (pathLength(a) - pathLength(b)),
   }[key] || byName;
   const sign = descending ? -1 : 1;
   if (key === 'relevance') return (a, b) => sign * by(a, b) || byName(a, b) || (pathKey(a) < pathKey(b) ? -1 : 1);
-  return (a, b) => (b.folder - a.folder) || sign * by(a, b) || byName(a, b) || (a.entry.path !== undefined && pathKey(a) < pathKey(b) ? -1 : 0);
+  // Search results sorted by size or date: files and folders together (the biggest is the biggest); else folders first.
+  const grouped = !(mixed && key !== 'name' && key !== 'type');
+  return (a, b) => (grouped ? b.folder - a.folder : 0) || sign * by(a, b) || byName(a, b) || (a.entry.path !== undefined && pathKey(a) < pathKey(b) ? -1 : 0);
 }
 
 /** What a tab shows: hidden ones only if asked, the filter as a case-blind part of the name, sorted. */
@@ -322,25 +325,10 @@ export function formatDate(ms, now = Date.now()) {
 }
 /** "1 item", "12 items". */
 export const countLabel = (count, one = 'item', many = 'items') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
-/**
- * What a hand-over of audio left out (files:play-audio's `skipped`, by
- * code), for the notice: " (1 file that isn't audio and 2 files Audio
- * Player can't play left out)", or '' for none. Can't play: audio, but not
- * of a name or type `app` serves (EUNSERVED, ETYPE); the rest, as before.
- */
-export function leftOutNote(skipped, app = 'Audio Player') {
-  let unserved = 0, other = 0;
-  for (const [code, count] of Object.entries(skipped || {})) {
-    if (!Number.isSafeInteger(count) || count <= 0) continue;
-    if (code === 'EUNSERVED' || code === 'ETYPE') unserved += count; else other += count;
-  }
-  const parts = [];
-  if (other) parts.push(other === 1 ? '1 file that isn\u2019t audio' : `${other.toLocaleString()} files that aren\u2019t audio`);
-  if (unserved) parts.push(`${countLabel(unserved, 'file', 'files')} ${app} can\u2019t play`);
-  return parts.length ? ` (${parts.join(' and ')} left out)` : '';
-}
 
 const ERRORS = {
+  ENOTSUP: 'That can’t take tags (only files and folders, on a drive that keeps them)',
+  ETOOMANY: 'A file takes 64 tags at most',
   EACCES: 'Atmos Files can’t change things there',
   EPERM: 'You don’t have permission',
   ENOENT: 'It isn’t there any more',
@@ -450,10 +438,50 @@ export function findByPrefix(items, prefix, start = 0) {
   return -1;
 }
 
-/** The view a folder opens in: the one chosen for it, else a grid for your pictures and videos, else a list. */
-export function viewFor(where, { views = {}, gridFolders = [] } = {}) {
-  if (typeof where === 'string' && views[where]) return views[where];
-  return gridFolders.some(folder => isInside(where, folder)) ? 'grid' : 'list';
+// ── Sections (view.js 'sections') ─────────────────────────────────────────────
+export const SECTION_LABELS = Object.freeze({ folders: 'Folders', albums: 'Albums', media: 'Pictures and videos', songs: 'Songs', files: 'Files' });
+/** Which section an entry goes in: folders | media (pictures, videos) | songs | files. */
+export function sectionOf(item) {
+  if (isFolder(item)) return 'folders';
+  const kind = kindOf(item);
+  return kind === 'image' || kind === 'video' ? 'media' : kind === 'audio' ? 'songs' : 'files';
+}
+/**
+ * A place's items in sections, each keeping the order it came in: its folders, then `albums` (entries made
+ * for them), its pictures and videos, songs, the rest; with `album` (the place is one: { name, sub, key }),
+ * its songs first, headed by it. Returns { items, sections: [{ kind, start, end, label, album? }] }, the
+ * empty sections left out (but an album's songs).
+ */
+export function arrangeSections(entries, { albums = [], album = null } = {}) {
+  const groups = { folders: [], albums, media: [], songs: [], files: [] };
+  for (const item of entries) groups[sectionOf(item)].push(item);
+  const order = album ? ['songs', 'folders', 'albums', 'media', 'files'] : ['folders', 'albums', 'media', 'songs', 'files'];
+  const items = [], sections = [];
+  for (const kind of order) {
+    const list = groups[kind];
+    if (!list.length) continue;
+    const section = { kind, start: items.length, end: items.length + list.length, label: SECTION_LABELS[kind] };
+    if (album && kind === 'songs') section.album = album;
+    sections.push(section);
+    items.push(...list);
+  }
+  return { items, sections };
+}
+/**
+ * Which albums a folder shows (paths, each an album: a folder of songs, or of its discs), from the albums
+ * found under `here` and its folders' paths: `self` the album `here` is, when it is one and holds no others;
+ * `shown` its albums as covers: every one under it where most of its folders hold albums (Music, an
+ * artist), else only its folders that are albums themselves; `taken` the folders shown as albums (by key),
+ * not as folders too.
+ */
+export function albumsHere(here, folders, albums) {
+  const self = albums.find(path => samePath(path, here)) || null;
+  const others = albums.filter(path => path !== self);
+  const keys = new Set(folders.map(keyOf));
+  const direct = others.filter(path => keys.has(keyOf(path)));
+  const holding = folders.filter(folder => others.some(path => isInside(path, folder))).length;
+  const shown = holding && holding * 2 >= folders.length ? others : direct;
+  return { self: others.length ? null : self, shown, taken: new Set(direct.filter(path => shown.includes(path)).map(keyOf)) };
 }
 
 /**

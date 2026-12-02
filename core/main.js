@@ -4,25 +4,29 @@ const path = require('path');
 
 const { createExtensionHost, checkCompatibility, ACTIVATION_TIMEOUT_MS } = require('./js/core/extension-host.cjs');
 const { createExtensionPreferences } = require('./js/core/extension-preferences.cjs');
-const { createExtensionCatalog, oneLine, refusedFolders, developerFolderQuestion } = require('./js/core/extension-catalog.cjs');
+const { createExtensionCatalog, standInProblem, readManifest, oneLine, refusedFolders, developerFolderQuestion } = require('./js/core/extension-catalog.cjs');
 const { compareVersions } = require('./js/core/extension-version.cjs');
 const { createExtensionTrust } = require('./js/core/extension-trust.cjs');
 const { loadTrustedKeys } = require('./js/core/extension-signing.cjs');
 const links = require('./js/core/extension-links.cjs');
 const { resolveDependencies, dependentsOf, normalizeDependencies, refOf } = require('./js/core/extension-dependencies.cjs');
 const { createExtensionManager } = require('./js/core/extension-manager.cjs');
-const { createAtmosUpdater, spawnDetached } = require('./js/core/atmos-update.cjs');
+const { createAtmosUpdater } = require('./js/core/atmos-update.cjs');
+const { createOriginMoves } = require('./js/core/origin-moves.cjs');
 const { powerAvailable, runPower } = require('./js/core/power.cjs');
-const { WPCTL, watchVolume } = require('./js/core/volume-watch.cjs');
-const { controlPath, listenForControl, stampFile, fileReplaced, openFolderOf, snapLayoutsOf } = require('./js/core/session-control.cjs');
-const { terminalEnv, loginShell, createTerminalHost } = require('./js/core/terminal-host.cjs');
+const { controlPath, listenForControl, stampFile, fileReplaced, openFolderOf, snapLayoutsOf, inspectOf } = require('./js/core/session-control.cjs');
+const { terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./js/core/terminal-host.cjs');
 const { createSnip, parsePpm } = require('./js/core/snip.cjs');
+const { cropRgb } = require('./js/core/png-encode.cjs');
 const { createFilesHost } = require('./js/core/files-host.cjs');
 const { createPickerServer } = require('./js/core/files-picker.cjs');
 const { createFileChooser } = require('./js/core/files-chooser.cjs');
 const { searchTestEnv } = require('./js/core/files-search.cjs');
 const { createFileIndex } = require('./js/core/files-index.cjs');
 const { parseQuery: _parseSearch } = require('./js/core/files-search-query.cjs');
+const { createPlayer } = require('./js/core/player.cjs');
+const _FILE_TAGS = require('./js/core/files-tags.cjs');
+const { createRemovable } = require('./js/core/files-removable.cjs');
 const { checkFacet: _checkFacet, checkFilters: _checkFilters, cleanRings: _cleanRings, cleanPlanet: _cleanPlanet } = require('./js/core/files-query.cjs');
 const { createFilesPrefs } = require('./js/core/files-prefs.cjs');
 const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('./js/core/files-open.cjs');
@@ -30,6 +34,9 @@ const { createDisplayScale, readDisplayConf, readMonitor } = require('./js/core/
 const { createCursorTheme } = require('./js/core/cursor-theme.cjs');
 const { createKeyboardLayout } = require('./js/core/keyboard-layout.cjs');
 const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
+const { createEffectsWatch } = require('./js/core/effects-scene.cjs');
+const { createWindowArt } = require('./js/core/window-art.cjs');
+const { requestSocketPath, createHyprRequest } = require('./js/core/hypr-request.cjs');
 const { createSessionTray, NMCLI } = require('./js/core/session-tray.cjs');
 const { createUpdateRetry } = require('./js/core/update-retry.cjs');
 const { listSystemFonts, defaultFamilies } = require('./js/core/system-fonts.cjs');
@@ -37,8 +44,8 @@ const { createSourceFetch } = require('./js/core/source-fetch.cjs');
 const { createExtensionStateStore } = require('./js/core/extension-state.cjs');
 const { createShellState } = require('./js/core/shell-state.cjs');
 const { createWallpaperSource } = require('./js/core/wallpaper-source.cjs');
+const { createLockLook } = require('./js/core/lock-look.cjs');
 const { BASELINE_BROWSER, SYSTEM_INVOKES, exportDetails, describeExports, sharingRisk } = require('./js/core/extension-permissions.cjs');
-const { createHandover } = require('./js/core/files-handover.cjs');
 const { createFolderHandler } = require('./js/core/files-handler.cjs');
 const { pathOfUri } = require('./js/core/files-places.cjs');
 const { createLocationGate } = require('./js/core/location-gate.cjs');
@@ -46,35 +53,40 @@ const { createExtensionFetch } = require('./js/core/extension-fetch.cjs');
 const frames = require('./js/core/extension-frames.cjs');
 const { resolveContainedPath } = require('./js/core/path-security.cjs');
 const { createWebHost } = require('./js/core/web-host.cjs');
-const { sandboxState, webRefusal } = require('./js/core/chromium-sandbox.cjs');
+const { sandboxState, webRefusal, communityRefusal } = require('./js/core/chromium-sandbox.cjs');
 const { enableBlinkFeatures } = require('./js/core/blink-features.cjs');
 const webPolicy = require('./js/core/web-policy.cjs');
 const { fromAtmosPage, gated } = require('./js/core/ipc-gate.cjs');
 const { ROLE, createWindowRoles } = require('./js/core/window-roles.cjs');
-const { lua: hyprLua, TASKBAR_HEIGHT, SIDEBAR_MAX } = require('./js/core/hypr.cjs');
+const { lua: hyprLua, TASKBAR_HEIGHT, HYPRCTL } = require('./js/core/hypr.cjs');
+const { edgeLightLook, DEFAULT_EDGE_LIGHT_PRESET } = require('./js/core/edge-light-presets.cjs');
 const { eventSocketPath, listenForEvents } = require('./js/core/hypr-events.cjs');
 const { createWindowModel } = require('./js/core/windows.cjs');
-const { createOwnWindows } = require('./js/core/own-windows.cjs');
+const { createOwnWindows, roleOf: ownRoleOf } = require('./js/core/own-windows.cjs');
 const { createAppCatalog } = require('./js/core/desktop-entries.cjs');
+const { createTaskbarApps, isEntryKey } = require('./js/core/taskbar-apps.cjs');
 const { createShellHost } = require('./js/core/shell-host.cjs');
 const { watchVideoDecode } = require('./js/core/video-decode.cjs');
 const { wallpaperHidden } = require('./js/core/wallpaper-visibility.cjs');
 const { createSnipTimeline } = require('./js/core/snip-timeline.cjs');
 const { Readable } = require('stream');
-const { createPanelWindowHost, communityWindowTitle, communityWindowId } = require('./js/core/panel-window-host.cjs');
+const { createPanelWindowHost, ownWindowTitle, ownWindowId } = require('./js/core/panel-window-host.cjs');
 const { createPanelGeometry, fitOnScreen } = require('./js/core/panel-geometry.cjs');
 const { createGlassMeasure } = require('./js/core/glass-measure.cjs');
+const { createWindowIcons } = require('./js/core/window-icons.cjs');
 const { createShellGuard } = require('./js/core/shell-guard.cjs');
-const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions, asksAsSurface } = require('./js/core/surface-windows.cjs');
+const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions, asksAsSurface, passPointerThrough } = require('./js/core/surface-windows.cjs');
 const { createFrameRelay } = require('./js/core/frame-relay.cjs');
 const { switcherEntries, shownEntries, createSwitcher, createTaskView } = require('./js/core/switcher.cjs');
+const { createWindowPreviews } = require('./js/core/window-previews.cjs');
 const { TO_DESKTOP, TO_SHELL, checkMessage, RAISES_DESKTOP, checkFlyout, SNAP_LAYOUTS, SNAP_ZONES, snapRect, SHELL_TITLES } = require('./js/core/shell-windows.cjs');
-const { createClipboardHistory, createPictureDecoder, pasteKeys } = require('./js/core/clipboard-history.cjs');
+const { createClipboardHistory, createPictureDecoder, pasteKeys, KEEP_CHOICES, FORGET_CHOICES } = require('./js/core/clipboard-history.cjs');
 const { findSystemBin } = require('./js/core/system-bin.cjs');
 const { mimeFor: _mimeFor, readFileAtMost } = require('./js/core/protocol-files.cjs');
 const { createInvokeAuthorizer } = require('./js/core/invoke-authorizer.cjs');
 const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl, originOf: _originOf, mayOpenExternally, guardContents } = require('./js/core/app-navigation.cjs');
 const { createFrameAccess, createAtmosExtHandler } = require('./js/core/atmos-ext-protocol.cjs');
+const { createExtensionFiles } = require('./js/core/extension-files.cjs');
 
 let _extensionPreferences = null;
 let _startupDisabled = { plugin: new Set(), service: new Set() };
@@ -86,18 +98,27 @@ let _startupDisabled = { plugin: new Set(), service: new Set() };
 // says why: at the top of Settings, under the version, and once in the log.
 const _sandbox = sandboxState({ hasSwitch: name => app.commandLine.hasSwitch(name), argv: process.argv, env: process.env, isPackaged: app.isPackaged });
 const _webRefusal = webRefusal(_sandbox);
+// Nor do sandboxed extensions load then (their frames are someone else's code).
+const _communityRefusal = communityRefusal(_sandbox);
 
 // A middle click scrolls, as on Windows (blink-features.cjs: Chromium has
 // autoscroll off on Linux), in Atmos's pages and Atmos Browser's alike.
 enableBlinkFeatures(app.commandLine);
 
-// A detached Windows launch can outlive the terminal that supplied stdout.
+// A detached launch can outlive the terminal that supplied stdout.
 // Do not turn a diagnostic write to that closed pipe into an app crash.
 for (const stream of [process.stdout, process.stderr]) {
   stream?.on?.('error', error => {
     if (error.code !== 'EPIPE') throw error;
   });
 }
+
+// A promise nothing waited on that failed (a stray openExternal, a send to a
+// window going away): said in the log with where it came from, never a crash
+// of the whole desktop.
+process.on('unhandledRejection', reason => {
+  console.error('[main] unhandled rejection:', reason instanceof Error ? reason.stack || reason.message : reason);
+});
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -107,10 +128,6 @@ protocol.registerSchemesAsPrivileged([
     // desktop page's policy lets media come from it (_appPageCsp).
     scheme: 'atmos-wallpaper',
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
-  },
-  {
-    scheme: 'atmos-resource',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
   },
   {
     // atmos-files://media/<token>: an image or a video Atmos Files' viewer
@@ -170,7 +187,7 @@ protocol.registerSchemesAsPrivileged([
  * bridges and checks every extension's SDK calls, so it runs only Atmos's
  * own files: no inline scripts (only the import map, by its hash), no
  * eval, no plugins. Frames are atmos-ext://; images and media also come
- * from blobs, data URLs and atmos-resource://; the network reaches only
+ * from blobs and data URLs; the network reaches only
  * what the system services declare (Location's geocoding). Styles may be
  * inline (Core sets element styles throughout). Built once, on first use.
  */
@@ -187,7 +204,7 @@ function _appPageCsp() {
   const importMapText = importMap ? importMap[1].replace(/\r\n?/g, '\n') : '';
   const importMapHash = importMap ? `'sha256-${crypto.createHash('sha256').update(importMapText).digest('base64')}'` : '';
   const hosts = new Set();
-  for (const entry of _catalog.list('services').filter(item => item.tier === 'system')) {
+  for (const entry of _catalog.list('services').filter(item => item.access === 'system')) {
     for (const host of entry.manifest?.permissions?.network || []) {
       if (typeof host === 'string' && /^(\*\.)?[a-z0-9.-]+$/i.test(host)) hosts.add(`https://${host}`);
     }
@@ -196,10 +213,10 @@ function _appPageCsp() {
     "default-src 'self'",
     `script-src 'self' ${importMapHash}`.trim(),
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: atmos-ext: atmos-resource: atmos-files:",
-    "media-src 'self' data: blob: atmos-resource: atmos-wallpaper: atmos-files:",
+    "img-src 'self' data: blob: atmos-ext: atmos-files:",
+    "media-src 'self' data: blob: atmos-wallpaper: atmos-files:",
     "font-src 'self' data: blob:",
-    `connect-src 'self' data: blob: atmos-resource: ${[...hosts].join(' ')}`.trim(),
+    `connect-src 'self' data: blob: ${[...hosts].join(' ')}`.trim(),
     // Frames are atmos-ext:// only; the main process's navigation guard
     // (will-frame-navigate) refuses anything else. http(s) is listed so
     // that guard, not this policy, blocks a frame navigating itself away:
@@ -269,8 +286,7 @@ const WINDOW_STATE_FILENAME = 'window-state.json';
 // window it could be until 0.24 is gone; a window-appearance.json an older
 // Atmos saved is ignored.
 const WINDOW_BACKGROUND = '#050506';
-// The window's icon: Windows reads the .ico; elsewhere Electron takes a PNG.
-const WINDOW_ICON = path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon-linux.png');
+const WINDOW_ICON = path.join(__dirname, 'assets', 'icon-linux.png');
 
 function _loadWindowState() {
   try {
@@ -395,22 +411,11 @@ function createWindow() {
     win.on('move', scheduleWindowStateSave);
   }
 
-  // The volume, in the Atmos session on Linux: the compositor's keys change
-  // it (wpctl), and the sidebar's footer shows it (volume-watch.cjs).
   if (powerAvailable()) {
-    const { spawn, execFile } = require('child_process');
-    const volume = watchVolume({
-      // The first reading too (`first`): the tray may have looked before PipeWire was up.
-      onChange: (value, { first = false } = {}) => { for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('volume:changed', { ...value, first }); },
-      spawn: (file, args) => spawn(file, args, { stdio: ['ignore', 'pipe', 'ignore'] }),
-      read: () => new Promise((resolve, reject) => execFile(WPCTL, ['get-volume', '@DEFAULT_AUDIO_SINK@'], { timeout: 2000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)))),
-      warn: message => console.warn(`[volume] ${message}`),
-    });
-    win.once('closed', () => volume.stop());
     _watchNetwork(win);
 
     // The session's control channel (linux/atmos-control): the media keys
-    // go to the page (media-keys.js: Now Playing), a reload as rev/reload.
+    // go to the page (onMediaKey), a reload as rev/reload.
     const file = controlPath();
     const control = file && listenForControl({
       file,
@@ -420,9 +425,12 @@ function createWindow() {
         // A folder another app opens with Atmos Files (its desktop entry: files-handler.cjs).
         const folder = openFolderOf(command);
         if (folder !== null) { void _openFolderFromApp(folder); return; }
-        // An app's window's maximise button, in the title bar Atmos puts on it (linux/atmos-bars): its snap layouts.
+        // An app's window's maximise button, in the title bar Atmos's compositor puts on it: its snap layouts.
         const snap = snapLayoutsOf(command);
         if (snap) { _snapLayoutsOfApp(snap); return; }
+        // Super and a right-click on something (hyprland.lua atmosInspect): its inspector (look-inspector.js).
+        const inspect = inspectOf(command);
+        if (inspect) { _inspect(inspect); return; }
         if (command === 'reload') _reloadAtmos(win);
         // The snipping tool's keys; "-ready": hyprland.lua has hidden the pointer already (atmosSnip), so no wait.
         else if (command.startsWith('snip')) {
@@ -451,6 +459,8 @@ function createWindow() {
           if (!_shellMode && !win.isFocused()) win.focus();
           win.webContents.send('atmos:launcher');
         }
+        // The media keys: Atmos's player's when it has something queued, else the page's as before.
+        else if (['play-pause', 'next', 'previous', 'stop'].includes(command) && _playerMade?.mediaKey(command)) { /* taken */ }
         else win.webContents.send('media:key', command);
       },
       warn: message => console.warn(`[control] ${message}`),
@@ -477,9 +487,6 @@ function createWindow() {
     clearTimeout(saveTimer);
     _saveWindowState(win);
   });
-  // Windows is shutting down or signing out: no installer is started on
-  // the way out (it could be stopped halfway).
-  win.on('session-end', () => { _sessionEnding = true; });
 
   win.webContents.on('before-input-event', (event, input) => {
     // DevTools only when running from source, or started with --devtools:
@@ -617,29 +624,26 @@ _page.on('win-close', [ROLE.desktop], (event) => {
 // system services are not bundled extensions: they are part of Core
 // (core/system).
 //
-// Installed extensions live in %APPDATA%/atmos/{plugins,services}. One
-// signed with an official key (core/trusted-keys.json) is first-party
-// ("official") there too, and the highest official version of an id wins;
-// anything else installed is third-party ("community"). See
+// Installed extensions live in ~/.config/atmos/{plugins,services}. One
+// (Atmos's own keys: core/trusted-keys.json). The highest version of an id wins;
+// what's installed needs your approval. See
 // extension-catalog.cjs and extension-signing.cjs. The handlers below only
 // list what is present; frames load extensions' files over atmos-ext://.
 const _installedRoots = {};
 
 function _bundledRoot(kind) {
-  // Bundled extensions are official, so a packaged Atmos never takes them from elsewhere.
+  // A packaged Atmos never takes its bundled extensions from elsewhere.
   const flag = app.isPackaged ? null : process.argv.find(arg => arg.startsWith('--extensions-root='));
   if (flag) return path.join(path.resolve(flag.slice('--extensions-root='.length)), kind);
+  // Extensions have repositories of their own: a folder of them, for Atmos from source (scripts/e2e/isolate.cjs sets it).
+  if (!app.isPackaged && process.env.ATMOS_EXTENSIONS_ROOT) return path.join(path.resolve(process.env.ATMOS_EXTENSIONS_ROOT), kind);
   return app.isPackaged
     ? path.join(process.resourcesPath, 'extensions', kind)
     : path.join(__dirname, '..', kind);
 }
 
 function _installBase() {
-  let base;
-  if      (process.platform === 'win32')  base = process.env.APPDATA;
-  else if (process.platform === 'darwin') base = path.join(process.env.HOME, 'Library', 'Application Support');
-  else                                    base = process.env.XDG_CONFIG_HOME || path.join(process.env.HOME, '.config');
-  return path.join(base, 'atmos');
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(process.env.HOME, '.config'), 'atmos');
 }
 
 // Services used to be installed in a singular "service" folder. Move it to
@@ -667,7 +671,7 @@ function _migrateLegacyServicesDir(base) {
   }
 }
 
-/** %APPDATA%/atmos/<kind> — where users add their own (third-party) extensions. */
+/** ~/.config/atmos/<kind> — where installed extensions go. */
 function _installedRoot(kind) {
   if (_installedRoots[kind]) return _installedRoots[kind];
   const base = _installBase();
@@ -677,7 +681,7 @@ function _installedRoot(kind) {
   return dir;
 }
 
-// Keys whose signatures make an extension official. Unpackaged (development
+// Atmos's own keys (they sign its update index, and may say "atmos"). Unpackaged (development
 // and end-to-end runs only), --trusted-keys=<file> or ATMOS_TRUSTED_KEYS adds
 // a list of test keys; a packaged Atmos trusts only its own list.
 function _trustedKeyFiles() {
@@ -709,8 +713,8 @@ function _activationTimeoutMs() {
   return Number.isFinite(value) && value > 0 ? value : ACTIVATION_TIMEOUT_MS;
 }
 
-// An installer carries Core and the system services built in; every other
-// extension is a package. A release build downloads them from the official
+// The AppImage carries Core and the system services built in; every other
+// extension is a package. A release build downloads them from Atmos's own
 // source (core/extension-sources.json, the GitHub releases); a personal
 // build also carries its own as signed packages in
 // resources/extensions/packages (scripts/after-pack.cjs), "Comes with
@@ -729,10 +733,10 @@ function _seedSources() {
 const _BUILT_IN_SOURCES_FILE = path.join(__dirname, 'extension-sources.json');
 
 // The extensions Atmos itself ships with (core/built-in-extensions.json):
-// Atmos Browser. An installer carries them (scripts/after-pack.cjs), so they
+// none since the Browser left (3 Nov). A build carries them (scripts/after-pack.cjs), so they
 // are there from the first start, never offered in the picker, switched off
 // rather than removed, and the built-in panel is the one Atmos opens on. Only
-// an official copy counts: a community extension can't take the id.
+// Atmos's own copy counts: a sandboxed extension can't take the id.
 function _loadBuiltIn() {
   const out = { plugin: new Set(), service: new Set() };
   try {
@@ -746,9 +750,9 @@ function _loadBuiltIn() {
 }
 const _BUILT_IN = _loadBuiltIn();
 
-/** Whether this catalog entry is one of the extensions Atmos ships with (an official copy of it). */
+/** Whether this catalog entry is one of the extensions Atmos ships with (Atmos's own copy of it). */
 function _isBuiltIn(entry) {
-  return !!entry && entry.tier === 'first-party' && _BUILT_IN[entry.kind]?.has(entry.id) === true;
+  return !!entry && (entry.source === 'bundled' || entry.signature?.known === true) && _BUILT_IN[entry.kind]?.has(entry.id) === true;
 }
 
 /**
@@ -779,7 +783,7 @@ function _usedBefore(userData) {
     .some(name => fs.existsSync(path.join(userData, name)));
 }
 
-// Downloads from sources (indexes, packages, the Atmos installer): Atmos's
+// Downloads from sources (indexes, packages, Atmos's own AppImage): Atmos's
 // own schemes bypassed, https kept through every redirect, bounded, and
 // stopped if they stall (source-fetch.cjs).
 const _sources = createSourceFetch({ net });
@@ -806,35 +810,51 @@ function _fetchSourceFile(url, maxBytes) {
   return _sources.fetchBuffer(url, maxBytes);
 }
 
+/** A package from a web source, written to `file` as it comes (never held in this process). */
+async function _downloadSourceFile(url, file, maxBytes) {
+  const release = _GITHUB_RELEASES && /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/latest\/download\/([^/]+)$/.exec(url);
+  if (release) {
+    const from = path.join(_GITHUB_RELEASES, release[1], release[2], release[3]);
+    if (!from.startsWith(_GITHUB_RELEASES + path.sep)) throw new Error('Not found');
+    if ((await fs.promises.stat(from)).size > maxBytes) throw new Error(`${release[3]} is too large`);
+    await fs.promises.copyFile(from, file);
+    return;
+  }
+  await _sources.downloadToFile(url, file, { maxBytes });
+}
+
 const _manager = createExtensionManager({
   userData: app.getPath('userData'),
   installedRoot: _installedRoot,
   trustedKeys: _trustedKeys,
-  // Unpackaged, --no-built-in-sources leaves the official source (GitHub) out: an end-to-end run reaches no network.
+  // Unpackaged, --no-built-in-sources leaves the Atmos's own source (GitHub) out: an end-to-end run reaches no network.
   builtInSourceFiles: !app.isPackaged && process.argv.includes('--no-built-in-sources') ? [] : [_BUILT_IN_SOURCES_FILE],
   extraSources: _sessionSources(),
   seedSources: _seedSources(),
   setupSources: _setupSources(),
   fetchUrl: _fetchSourceFile,
+  downloadUrl: _downloadSourceFile,
+  // A stand-in is the own copy behind it, as far as installing,
+  // updating and removing go.
   installed: () => [..._catalog.list('plugins'), ..._catalog.list('services')].map(entry => ({
-    ...entry, loadable: _trust?.get(entry)?.loadable !== false, active: _isActive(entry),
+    ...(entry.standIn ? entry.standIn.base : entry), loadable: _trust?.get(entry)?.loadable !== false, active: _isActive(entry),
   })),
-  // Built in (Atmos Browser): never offered in the picker or installed over.
+  // Built in (core/built-in-extensions.json; none since 28 Oct): never offered in the picker or installed over.
   builtIn: (kind, id) => _BUILT_IN[kind]?.has(id) === true,
   appVersion: app.getVersion(),
 });
 
 // ── Atmos updating itself (atmos-update.cjs) ─────────────────────────────
 
-let _sessionEnding = false;     // Windows is shutting down: install nothing on the way out
+let _sessionEnding = false;     // the computer is shutting down: install nothing on the way out
 let _installOnQuit = false;     // "Restart to update": install as Atmos quits, and start it again
 let _relaunching = false;       // Atmos restarts itself (app.relaunch): install nothing on the way out
 let _started = false;           // the window is up (a second instance quits before it)
 
 /**
- * Unpackaged, --update-test-install=<file> (end-to-end runs) stands in for
- * an installed copy: the installer isn't run, what would have run is
- * written to <file>.
+ * Unpackaged, --update-test-install=<file> (end-to-end runs): what an update
+ * would have started is written to <file> instead (a relaunch from the
+ * AppImage put in place).
  */
 function _updateTestFile() {
   if (app.isPackaged) return null;
@@ -843,11 +863,9 @@ function _updateTestFile() {
 }
 
 /**
- * Unpackaged, two more stand-ins for the end-to-end runs:
- * --update-test-appimage=<file> is the AppImage an update replaces (a
- * relaunch from it is written to the --update-test-install record instead),
- * and --update-test-platform=<platform> is the platform whose installer
- * the index is read for (win32, to see the NSIS path on Linux).
+ * Unpackaged, for the end-to-end runs: --update-test-appimage=<file> is the
+ * AppImage an update replaces (a relaunch from it is written to the
+ * --update-test-install record instead).
  */
 function _updateTestFlag(name) {
   if (app.isPackaged) return null;
@@ -863,7 +881,7 @@ function _updateTestFlag(name) {
  */
 function _appImageFile() {
   const file = process.env.APPIMAGE;
-  if (process.platform !== 'linux' || !app.isPackaged || !file || !path.isAbsolute(file)) return null;
+  if (!app.isPackaged || !file || !path.isAbsolute(file)) return null;
   try {
     fs.accessSync(file, fs.constants.W_OK);
     fs.accessSync(path.dirname(file), fs.constants.W_OK);
@@ -880,7 +898,7 @@ const SESSION_RESTART_CODE = 75;
 const _inSession = process.env.ATMOS_SESSION === '1';
 // The shell's windows (shell-host.cjs): the taskbar
 // (and later the command bar and Alt+Tab) as windows of their own, in the
-// Atmos session on Hyprland, unless Settings → Display turned them off
+// Atmos session on Hyprland, unless Settings → Desktop turned them off
 // ("shell-windows 0" in display.conf). Decided as Atmos starts.
 let _shellMode = false;
 // A shell window failing gives way to the taskbar in Atmos's window for the
@@ -895,7 +913,7 @@ let _shellFellBack = null; // why, when this start gave way
 let _updatePending = null;
 async function _checkHyprlandLua() {
   if (!_inSession || !process.env.HYPRLAND_INSTANCE_SIGNATURE) return null;
-  const answer = await _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.luaReport()]);
+  const answer = await _runProgram(HYPRCTL, ['eval', hyprLua.luaReport()]);
   const verdict = checkLuaReport(readLuaReport(`${answer.stdout}\n${answer.stderr}`));
   return verdict.ok ? null : verdict.why;
 }
@@ -909,7 +927,7 @@ function _readShellMode() {
 let _sessionRestart = false;
 // The AppImage this Atmos started from, as it was then: a newer one put in
 // its place since (dev-install.sh) makes a reload start it (_reloadAtmos).
-const _startedFrom = process.platform === 'linux' ? stampFile(process.env.APPIMAGE) : null;
+const _startedFrom = stampFile(process.env.APPIMAGE);
 
 /**
  * Start Atmos again once it has quit (app.relaunch): from an AppImage, its
@@ -920,80 +938,27 @@ const _startedFrom = process.platform === 'linux' ? stampFile(process.env.APPIMA
  */
 function _relaunchAtmos(from = null) {
   if (_inSession) { _sessionRestart = true; return; }
-  const appImage = from || (process.platform === 'linux' && app.isPackaged ? process.env.APPIMAGE : null);
+  const appImage = from || (app.isPackaged ? process.env.APPIMAGE : null);
   app.relaunch(appImage ? { execPath: appImage, args: process.argv.slice(1) } : undefined);
 }
 
-// electron-builder's registry key for Atmos's install (Software\<APP_GUID>,
-// in HKCU for this user, HKLM for every user): UUID v5 of the appId
-// "com.hashy.atmosphere" in its namespace (atmos-update.test.cjs checks it).
-const _INSTALL_GUID = '61a4a7c5-b328-533c-af00-52ce914e709f';
-
 /**
- * Whether the installer would ask Windows' permission: the same test it
- * makes (assistedInstaller.nsh, installer.nsi), an install for every user
- * recorded in HKLM. If the registry can't be read, anything outside local
- * app data counts, so Atmos never surprises you with a prompt on quit.
- */
-function _installedForEveryUser(dir) {
-  const { spawnSync } = require('child_process');
-  // Windows' own reg.exe, by its full path (a bare name is looked for in
-  // the working folder first).
-  const reg = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe');
-  const query = spawnSync(reg, ['query', `HKLM\\Software\\${_INSTALL_GUID}`, '/v', 'InstallLocation', '/reg:64'], { windowsHide: true, timeout: 5000, encoding: 'utf8' });
-  if (query.status === 0) return true;
-  // Not found (or not readable): still counted as for every user outside
-  // local app data, where a per-user install goes.
-  const local = process.env.LOCALAPPDATA;
-  const relative = local ? path.relative(path.resolve(local), path.resolve(dir)) : '..';
-  return !relative || relative.startsWith('..') || path.isAbsolute(relative);
-}
-
-/**
- * How this copy of Atmos is installed, for updating itself: an NSIS
- * install on Windows (its uninstaller beside Atmos.exe), for this user or
- * for every user (asked only when it matters, then remembered); on Linux,
- * an AppImage it can replace. Null when it can't update itself: running
- * from source, the portable build, an AppImage it can't write, a folder
- * build, macOS.
+ * How this copy of Atmos is installed, for updating itself: an AppImage it
+ * can replace. Null when it can't update itself: running from source, an
+ * AppImage it can't write, a folder build.
  */
 function _updateInstall() {
   if (!app.isPackaged) {
     const appImage = _updateTestFlag('update-test-appimage');
-    if (appImage) return { perMachine: false, appImage: path.resolve(appImage) };
-    return _updateTestFile() ? { perMachine: false } : null;
+    return appImage ? { appImage: path.resolve(appImage) } : null;
   }
-  if (process.platform === 'linux') {
-    const appImage = _appImageFile();
-    return appImage ? { perMachine: false, appImage } : null;
-  }
-  if (process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_FILE) return null;
-  const dir = path.dirname(process.execPath);
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch { return null; }
-  if (!names.some(name => /^Uninstall .+\.exe$/i.test(name))) return null;
-  let perMachine = null;
-  return { get perMachine() { if (perMachine === null) perMachine = _installedForEveryUser(dir); return perMachine; } };
+  const appImage = _appImageFile();
+  return appImage ? { appImage } : null;
 }
 
-/**
- * Where installers are downloaded: local app data on Windows (not the
- * roaming user data, for a 100 MB file; not "atmos-updater", which is
- * electron-builder's own), user data elsewhere.
- */
+/** Where a new AppImage is downloaded (not "atmos-updater", which is electron-builder's own). */
 function _updateDownloadDir() {
-  const base = process.platform === 'win32' && app.isPackaged && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : app.getPath('userData');
-  return path.join(base, 'atmos-updates');
-}
-
-/** Start the installer on its own, so it outlives Atmos. Throws if it can't start. */
-function _spawnInstaller(file, args) {
-  const testFile = _updateTestFile();
-  if (testFile) {
-    fs.writeFileSync(testFile, JSON.stringify({ file, args, at: new Date().toISOString() }));
-    return;
-  }
-  spawnDetached(file, args);
+  return path.join(app.getPath('userData'), 'atmos-updates');
 }
 
 const _updater = createAtmosUpdater({
@@ -1002,22 +967,20 @@ const _updater = createAtmosUpdater({
   downloadDir: _updateDownloadDir(),
   install: _updateInstall(),
   download: (url, file, options) => _sources.downloadToFile(url, file, options),
-  spawnInstaller: _spawnInstaller,
   // An AppImage replaced for "Restart to update": started again from its file.
   relaunchFrom: file => {
     const testFile = _updateTestFile();
     if (testFile) fs.writeFileSync(testFile, JSON.stringify({ relaunchFrom: file, at: new Date().toISOString() }));
     else _relaunchAtmos(file);
   },
-  platform: _updateTestFlag('update-test-platform') || process.platform,
   onChange: () => { if (_started) _broadcastManager(); },
 });
 
 /**
- * "Restart to update": the installer must still match (said at once if
- * not); Atmos then quits as usual, its pages closing first, and the
- * installer starts once the windows are gone (will-quit) and starts Atmos
- * again.
+ * "Restart to update": the downloaded AppImage must still match (said at
+ * once if not); Atmos then quits as usual, its pages closing first, and the
+ * AppImage is put in place once the windows are gone (will-quit) and Atmos
+ * started again from it.
  */
 function _quitToInstall() {
   _updater.checkReady();
@@ -1028,19 +991,18 @@ function _quitToInstall() {
 
 /**
  * An update downloaded two days ago and still not installed (Atmos left
- * open, Windows shut down around it): one notification, which opens
+ * open): one notification, which opens
  * Settings → Extensions.
  */
 const _nudges = new Set(); // kept referenced until closed, so clicks arrive
 function _nudgeAboutUpdate() {
-  if (!Notification.isSupported()) return;
+  // The Atmos session has no notifications (3 Nov 2026): the taskbar's dot says so there.
+  if (powerAvailable() || !Notification.isSupported()) return;
   const version = _updater.nudgeDue();
   if (!version) return;
   const notification = new Notification({
     title: `Atmos ${version} is ready to install`,
-    body: _updater.state().perMachine
-      ? 'Restart Atmos to update it. It brings Chromium\'s latest security fixes to Atmos Browser.'
-      : 'It installs when you quit Atmos, or restart it now. It brings Chromium\'s latest security fixes to Atmos Browser.',
+    body: 'It installs when you quit Atmos, or restart it now. It brings Chromium\'s latest security fixes.',
   });
   notification.on('click', () => {
     const win = _desktopWindow();
@@ -1077,35 +1039,54 @@ const _SYSTEM_ROOT = path.join(__dirname, 'system');
 
 // Extensions being written: --dev-extension=<folder> (a plugin) and
 // --dev-service=<folder>, each as often as needed. Loaded from where they
-// are, as community extensions without asking for approval, and reloaded
+// are, as sandboxed extensions without asking for approval, and reloaded
 // when their files change (_watchDeveloperFolders). Packaged builds accept
-// them too: they grant nothing a folder in %APPDATA%\atmos\plugins and an
+// them too: they grant nothing a folder in ~/.config/atmos/plugins and an
 // approval wouldn't.
 function _developerFolders(kind) {
   const flag = kind === 'plugins' ? '--dev-extension=' : '--dev-service=';
   return process.argv.filter(arg => arg.startsWith(flag)).map(arg => path.resolve(arg.slice(flag.length)));
 }
 
+// Core's own extension settings: what's switched off, and (21 October 2026)
+// the developer folders the user let stand in for a plugin.
+const _PREFERENCES_FILE = path.join(app.getPath('userData'), 'extension-preferences.json');
+
+// Stand-ins as they were when the catalog first listed this session: one
+// approved or cleared since applies at the next start.
+let _startupStandIns = null;
+function _standInsThisSession() {
+  _startupStandIns ??= createExtensionPreferences(_PREFERENCES_FILE).standIns();
+  return _startupStandIns;
+}
+
 const _catalog = createExtensionCatalog({
   coreRoot: kind => (kind === 'services' ? _SYSTEM_ROOT : null),
   bundledRoot: _bundledRoot, installedRoot: _installedRoot, previousRoot: _manager.previousRoot, trustedKeys: _trustedKeys,
   developerFolders: _developerFolders,
+  // Plugins only: the catalog never asks for services.
+  standIns: _standInsThisSession,
 });
 
 let _trust = null;
 
 /** Whether an extension is switched off for this session. System extensions never are. */
 function _isStartupDisabled(entry) {
-  return entry.tier !== 'system' && _startupDisabled[entry.kind].has(entry.id);
+  return entry.access !== 'system' && _startupDisabled[entry.kind].has(entry.id);
+}
+
+/** A sandboxed extension kept from loading while Chromium's sandbox is off (chromium-sandbox.cjs). */
+function _refusedForSandbox(entry) {
+  return !!_communityRefusal && entry.access === 'sandboxed';
 }
 
 /** Switched on and trusted, before dependencies are considered. */
 function _isUsableAlone(entry) {
   return !_isStartupDisabled(entry) && _trust?.get(entry)?.loadable !== false && !_activationFailures.has(refOf(entry))
-    && !_stoppedNow.has(refOf(entry));
+    && !_stoppedNow.has(refOf(entry)) && !_refusedForSandbox(entry);
 }
 
-// Community extensions whose approval was removed this session: stopped at
+// Sandboxed extensions whose approval was removed this session: stopped at
 // once (_stopNow) and not running again until the next start.
 const _stoppedNow = new Set();
 
@@ -1124,6 +1105,7 @@ function _resolveDependencyState() {
   _dependencyState = resolveDependencies(all, _isUsableAlone, entry => (_isStartupDisabled(entry)
     ? 'is switched off'
     : _stoppedNow.has(refOf(entry)) ? 'was stopped (its approval was removed)'
+    : _refusedForSandbox(entry) ? 'isn’t loaded: Chromium’s sandbox isn’t running'
     : _activationFailures.has(refOf(entry)) ? 'failed to start'
       : `can't load (${_trust?.get(entry)?.status || 'unknown'})`));
   _dependents = dependentsOf(all);
@@ -1146,7 +1128,7 @@ function _describePackage(entry) {
     const [kind, id] = ref.split(':');
     const target = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
     const declared = target?.manifest?.displayName || target?.manifest?.name;
-    // Same fallback as Settings' own labels: "media-metadata" → "Media Metadata".
+    // Same fallback as Settings' own labels: "market-data" → "Market Data".
     return typeof declared === 'string' && declared.trim()
       ? declared.trim()
       : id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
@@ -1159,14 +1141,14 @@ function _describePackage(entry) {
     dependencies: normalizeDependencies(entry.manifest).list
       .map(dep => {
         const [kind, id] = dep.ref.split(':');
-        const system = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id)?.tier === 'system';
+        const system = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id)?.access === 'system';
         return { ref: dep.ref, name: label(dep.ref), range: dep.range, optional: dep.optional, system };
       }),
     dependencyProblems: _activationFailures.has(refOf(entry)) ? [_activationFailures.get(refOf(entry))] : state?.problems || [],
     activationFailed: _activationFailures.has(refOf(entry)),
     optionalMissing: (state?.optionalMissing || []).map(label),
     usedBy: (_dependents.get(refOf(entry)) || []).map(item => ({ ref: item.ref, name: label(item.ref), optional: item.optional })),
-    removable: entry.source === 'installed' || entry.source === 'previous',
+    removable: (entry.standIn?.base || entry).source === 'installed' || (entry.standIn?.base || entry).source === 'previous',
     bundledFallback: entry.fallback?.source === 'bundled',
   };
 }
@@ -1184,7 +1166,7 @@ let _keyringWarned = false;
  * with a keyring, or elsewhere.
  */
 function _keyringMissing() {
-  if (process.platform !== 'linux' || !app.isReady()) return null;
+  if (!app.isReady()) return null;
   let backend;
   try {
     backend = safeStorage.getSelectedStorageBackend();
@@ -1210,18 +1192,23 @@ function _managerSummary(status = _manager.status()) {
     if (_isStartupDisabled(entry)) continue;
     const trust = _trust?.get(entry);
     const name = entry.manifest?.displayName || entry.id;
-    // Community extensions waiting for the user (switched off since: no).
-    if (entry.tier === 'third-party' && ['pending', 'changed'].includes(trust?.status)
+    // Extensions waiting for you (switched off since: no).
+    if (['pending', 'changed'].includes(trust?.status)
       && !trust.approvalChanged && !switchedOff[entry.kind].has(entry.id)) {
       approvals.push({ kind: entry.kind, id: entry.id, name, status: trust.status });
       continue;
     }
     const deps = _dependencyState?.get(refOf(entry));
-    if (trust && !trust.loadable && ['tampered', 'blocked', 'incompatible'].includes(trust.status)) problems.push({ kind: entry.kind, id: entry.id, name, reason: trust.reason });
+    if (_refusedForSandbox(entry)) problems.push({ kind: entry.kind, id: entry.id, name, reason: _communityRefusal });
+    else if (trust && !trust.loadable && ['tampered', 'blocked', 'incompatible'].includes(trust.status)) problems.push({ kind: entry.kind, id: entry.id, name, reason: trust.reason });
     else if (_activationFailures.has(refOf(entry))) problems.push({ kind: entry.kind, id: entry.id, name, reason: _activationFailures.get(refOf(entry)) });
     else if (trust?.fellBackFrom) problems.push({ kind: entry.kind, id: entry.id, name, reason: `version ${trust.fellBackFrom.version} couldn't load` });
     else if (deps && !deps.ok && trust?.loadable) problems.push({ kind: entry.kind, id: entry.id, name, reason: deps.problems[0] });
-    else if (_moveProblems.has(refOf(entry))) problems.push({ kind: entry.kind, id: entry.id, name, reason: _moveProblems.get(refOf(entry)) });
+    // A developer folder the user let stand in for it that couldn't (while the setting still names it).
+    else if (entry.standInRefused && _describeStandIn(entry).standInSetting === entry.standInRefused.folder) {
+      problems.push({ kind: entry.kind, id: entry.id, name, reason: `its developer folder didn't stand in: ${entry.standInRefused.reason}` });
+    }
+    else if (_originMoves.problems.has(refOf(entry))) problems.push({ kind: entry.kind, id: entry.id, name, reason: _originMoves.problems.get(refOf(entry)) });
   }
   // A newer Atmos: the updater's offer (it outlasts a check that couldn't
   // reach the source), else what the last check found.
@@ -1241,18 +1228,18 @@ function _managerSummary(status = _manager.status()) {
   };
 }
 
-/**
- * The Atmos window, to send the page what changed. Not every BrowserWindow:
- * a sign-in pop-up a web page opened in Atmos Browser is one too, and what
- * Atmos tells its page (the extensions, their folders, what's waiting) is
- * none of that page's business.
- */
 /** Atmos's desktop window (role desktop), not whichever window came first. */
 function _desktopWindow() {
   const contents = _roles.contentsOf([ROLE.desktop])[0];
   return contents ? BrowserWindow.fromWebContents(contents) : null;
 }
 
+/**
+ * The Atmos window, to send the page what changed. Not every BrowserWindow:
+ * a sign-in pop-up a web page opened in Atmos Browser is one too, and what
+ * Atmos tells its page (the extensions, their folders, what's waiting) is
+ * none of that page's business.
+ */
 function _atmosWindows() {
   return BrowserWindow.getAllWindows().filter(win => !win.isDestroyed() && !win.webContents.isDestroyed() && !_web.isWebSession(win.webContents.session));
 }
@@ -1265,7 +1252,7 @@ function _broadcastManager(status = _manager.status()) {
 
 /**
  * Upgrading from an Atmos that bundled every extension, without packages of
- * its own: download what it had from the official source, stage it, and
+ * its own: download what it had from the Atmos's own source, stage it, and
  * ask for a restart (Settings → Extensions opens on "Waiting for a
  * restart"). Offline, nothing is marked done, so the next start tries again.
  */
@@ -1294,7 +1281,7 @@ async function _checkForUpdates() {
     let status = await _manager.checkForUpdates();
     _lastUpdateCheck = Date.now();
     _updateRetry.afterCheck(status.core?.seen === true);
-    // What Atmos Browser recommends (Now Playing), the first time it does,
+    // What an extension Atmos comes with recommends, the first time it does,
     // and Location for an extension that reads the location (it was part
     // of Atmos before 0.21): staged for the next restart, as an update that
     // first recommends one brings it. Not before the first start's choice.
@@ -1387,6 +1374,8 @@ _page.handle('extensions:develop-folder', [ROLE.desktop], async event => {
 // From the background window too (its boot frames), for the extensions it speaks for.
 _page.handle('extensions:frame-failed', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, reason) => {
   _mustActFor(event, `${kind}:${id}`);
+  // A stand-in's frame isn't the update's (its record stays as it is).
+  if (_catalog.find(kind === 'plugin' ? 'plugins' : 'services', String(id))?.standIn) return false;
   const failed = _manager.startFailed(String(kind), String(id), String(reason || '').slice(0, 300));
   if (failed) console.warn(`[extensions] the update of ${kind}:${id} didn't start (${reason}); the version before it runs from the next start`);
   return failed;
@@ -1416,22 +1405,27 @@ _managerHandler('open-atmos-download', async () => {
 _managerHandler('setup', async () => {
   // upgradeDownloaded: the page may start after the download finished.
   if (_manager.setupDone()) return { needed: false, packages: [], upgradeDownloaded: _upgradeDownloaded };
-  // What comes with Atmos already (Atmos Browser), for the picker to say so.
+  // What comes with Atmos already (core/built-in-extensions.json), for the picker to say so.
   const builtIn = _catalog.list('plugins').filter(entry => _isBuiltIn(entry))
     .map(entry => ({ id: entry.id, displayName: entry.manifest?.displayName || entry.id }));
+  let packages;
   try {
-    return {
-      needed: true,
-      builtIn,
-      packages: (await _manager.seedPackages()).map(item => ({
-        kind: item.kind, id: item.id, version: item.version, displayName: item.displayName, description: item.description,
-        dependencies: item.named,
-      })),
-    };
+    packages = (await _manager.seedPackages()).map(item => ({
+      kind: item.kind, id: item.id, version: item.version, displayName: item.displayName, description: item.description,
+      dependencies: item.named,
+    }));
   } catch (error) {
-    // Offline, or the source can't be reached: the picker says so and offers to try again.
-    return { needed: true, builtIn, packages: [], error: error.message };
+    // Offline, or the source can't be reached: nothing asked now (28 Oct: the shell is released alone, so there may
+    // be nothing to choose; it opened Settings on a page saying the list couldn't be reached), asked at the next start.
+    console.warn('[extensions] the first-run choice waits for a source to be reached:', error.message);
+    return { needed: false, packages: [], upgradeDownloaded: _upgradeDownloaded };
   }
+  // No plugin on offer (the shell released alone): no picker, and nothing to ask again.
+  if (!packages.some(item => item.kind === 'plugin')) {
+    _manager.finishSetup('nothing offered');
+    return { needed: false, packages: [], upgradeDownloaded: _upgradeDownloaded };
+  }
+  return { needed: true, builtIn, packages };
 });
 _managerHandler('finish-setup', async chosen => {
   const wanted = Array.isArray(chosen) ? chosen.filter(item => ['plugin', 'service'].includes(item?.kind) && typeof item?.id === 'string') : [];
@@ -1452,7 +1446,7 @@ function _checkedExtension(kind, id) {
 }
 
 // ── Atmos's own saved state (shell-state.cjs) ─────────────────────────────────
-// persist.js's blob: appearance, the sidebar, panels, the taskbar. Kept here,
+// persist.js's blob: appearance, panels, the taskbar. Kept here,
 // not in the page's localStorage, so more than one window of Atmos's page
 // can share one copy. Read synchronously: the page
 // needs it before its first paint (js/boot/theme.js) and as it starts.
@@ -1479,6 +1473,12 @@ const _wallpaperSource = createWallpaperSource({
   keptFolder: path.join(app.getPath('userData'), 'wallpaper-video'),
 });
 _page.handle('wallpaper:remember', [ROLE.desktop], (_event, filePath) => _wallpaperSource.remember(typeof filePath === 'string' ? filePath : null));
+// The lock screen's look (lock-look.cjs): the theme's colours, font and corners
+// and a still of the wallpaper, sent by Atmos's page as they change, kept in
+// lock/ for linux/atmos-lock to read at Super+L and when the computer starts.
+// In the Atmos session only: elsewhere false, and the page stops sending.
+const _lockLook = createLockLook({ folder: path.join(app.getPath('userData'), 'lock') });
+_page.handle('lock:look', [ROLE.desktop], (_event, look) => (_inSession ? _lockLook.save(look) : false));
 // A video wallpaper is played from where it is: its address is the main
 // process's (atmos-wallpaper://current/<n>, a new n for each video so
 // nothing is played from a cache), and only the one video remembered is
@@ -1488,8 +1488,8 @@ const _wallpaperVideoReply = () => {
   const video = _wallpaperSource.currentVideo();
   return video ? { url: `atmos-wallpaper://current/${_wallpaperVideoGeneration}`, name: video.name, type: video.type } : null;
 };
-_page.handle('wallpaper:next', [ROLE.desktop], () => {
-  const next = _wallpaperSource.next();
+_page.handle('wallpaper:next', [ROLE.desktop], async () => {
+  const next = await _wallpaperSource.next();
   if (next.error) return { error: next.error };
   if (next.video) { _wallpaperVideoGeneration += 1; return { name: next.name, type: next.type, video: _wallpaperVideoReply() }; }
   return { name: next.name, type: next.type, bytes: next.bytes };
@@ -1527,7 +1527,6 @@ _page.handle('wallpaper:applied', [ROLE.desktop], (_event, id, error) => {
 });
 // Atmos Files' viewer (files-media.cjs): what a token made for Files' window shows.
 function _registerFilesProtocol() {
-  if (process.platform !== 'linux') return;
   protocol.handle('atmos-files', async request => {
     try {
       const answer = await _files().serve(request);
@@ -1547,7 +1546,8 @@ function _registerWallpaperProtocol() {
       const opened = _wallpaperSource.openVideo(request.headers.get('range'));
       const headers = { ...opened.headers, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': 'atmos-app://local' };
       if (opened.status !== 200 && opened.status !== 206) return new Response(null, { status: opened.status, headers });
-      const stream = fs.createReadStream(opened.path, { start: opened.start, end: opened.end });
+      // Never through a link, never waiting on a FIFO put in its place since it was checked.
+      const stream = fs.createReadStream(opened.path, { start: opened.start, end: opened.end, flags: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK });
       return new Response(Readable.toWeb(stream), { status: opened.status, headers });
     } catch (error) {
       console.warn('[wallpaper] video request failed:', error.message);
@@ -1555,6 +1555,69 @@ function _registerWallpaperProtocol() {
     }
   });
 }
+
+// ── Extensions' effects (SDK 1.12) ───────────────────────────────────────────
+// Their window is the desktop page's own (surface-window.js 'effects', open
+// while one runs; effects-layer.js), over the work area. While it's open,
+// where the apps' windows are is read from hyprland.lua several times a
+// second and told to the page as it changes, in that window's coordinates
+// (effects-scene.cjs): Hyprland says nothing as a window moves.
+// Asked many times a second while an effect runs: on Hyprland's request socket (hypr-request.cjs), not a
+// hyprctl process each time; hyprctl only if the socket can't be reached, or didn't answer in time, so only for
+// reads and for what's the same done twice (a shape told again); anything else goes through _hyprEval.
+const _hyprRequest = createHyprRequest({ socketPath: requestSocketPath() });
+async function _hyprEvalOften(lua) {
+  try {
+    return await _hyprRequest(`/eval ${lua}`);
+  } catch {
+    const answer = await _runProgram(HYPRCTL, ['eval', lua]);
+    return `${answer.stdout}\n${answer.stderr}`;
+  }
+}
+/**
+ * Lua for Hyprland that changes something (a window placed, raised, given the keyboard; the look told): on the same
+ * socket, so no hyprctl process for each (12 Nov: 3.4 ms a process against 0.08 ms a request, measured on the running
+ * desktop). hyprctl only if Hyprland was never sent it: one it was sent and didn't answer in time may have run, and
+ * isn't run again. Resolves with Hyprland's answer ("ok", or what it refused it with).
+ */
+async function _hyprEval(lua) {
+  try {
+    return (await _hyprRequest(`/eval ${lua}`)).trim();
+  } catch (error) {
+    if (error?.asked) throw error;
+    const result = await _runProgram(HYPRCTL, ['eval', lua]);
+    if (result.code !== 0) throw new Error(result.stderr.trim() || result.stdout.trim() || `hyprctl exited ${result.code}`);
+    return result.stdout.trim();
+  }
+}
+/** The same, refused unless Hyprland says "ok" (the shell's and the panels' hosts, own-windows.cjs). */
+async function _hyprEvalOk(lua) {
+  const answer = await _hyprEval(lua);
+  if (answer !== 'ok') throw new Error(answer || 'Hyprland refused it');
+}
+const _effectsWatch = createEffectsWatch({
+  area: () => _workArea(),
+  ask: () => _hyprEvalOften(hyprLua.effectsReport()),
+  tell: scene => { for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('effects:scene', scene); },
+});
+// Their pixel art on the windows' tops (atmos.surface.setWindowArt; window-art.cjs), drawn by Atmos's compositor
+// with each window: written to $XDG_RUNTIME_DIR/atmos/window-art (0600, replaced by a rename) for it to read.
+const _WINDOW_ART = (() => {
+  const runtime = process.env.XDG_RUNTIME_DIR || (process.getuid ? `/run/user/${process.getuid()}` : null);
+  return runtime ? path.join(runtime, 'atmos', 'window-art') : null;
+})();
+const _windowArt = createWindowArt({
+  stableOf: id => _effectsWatch.stableOf(id),
+  write: async bytes => {
+    if (!_WINDOW_ART) throw new Error('no runtime folder');
+    await fs.promises.mkdir(path.dirname(_WINDOW_ART), { recursive: true, mode: 0o700 });
+    const temporary = `${_WINDOW_ART}.${process.pid}.tmp`;
+    await fs.promises.writeFile(temporary, bytes, { mode: 0o600 });
+    await fs.promises.rename(temporary, _WINDOW_ART);
+  },
+  run: () => _hyprEvalOften(hyprLua.windowArt()),
+});
+_page.handle('effects:art', [ROLE.desktop], (_event, owner, art) => (_inSession ? _windowArt.set(owner, art) : false));
 
 // Whether anyone can see the wallpaper (wallpaper-visibility.cjs): a video
 // one is paused while nobody can. Told to the desktop page as it changes,
@@ -1572,9 +1635,17 @@ function _wallpaperVisibility() {
   for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('wallpaper:visibility', { visible: !why, why });
 }
 _page.handle('wallpaper:visibility', [ROLE.desktop], () => ({ visible: !_wallpaperHiddenWhy, why: _wallpaperHiddenWhy }));
+// hyprland.lua's timers (the shell's 50 ms and 20 ms) stopped while locked;
+// told unlocked as Atmos starts too, in case a lock ended while it wasn't running.
+function _tellShellPaused() {
+  if (!_inSession || !process.env.HYPRLAND_INSTANCE_SIGNATURE) return;
+  void _hyprEvalOften(hyprLua.shellPaused(_screenLocked)).catch(() => {});
+}
 /** The screen locked or unlocked (atmos-lock says so); while locked, the locker looked for every 5 s, in case "unlocked" never comes. */
 function _setScreenLocked(locked) {
   _screenLocked = locked === true;
+  _effectsWatch.locked(_screenLocked);
+  _tellShellPaused();
   clearInterval(_lockWatch);
   _lockWatch = null;
   if (_screenLocked) {
@@ -1663,8 +1734,8 @@ async function _clearRemovedStorage() {
 }
 
 // ── What extensions share with each other ("exports") ───────────────────
-// An extension reaches another's IPC handlers, events, exposed methods and
-// resource providers only when it declares it in "permissions.invokes" and
+// An extension reaches another's IPC handlers, events and exposed methods
+// only when it declares it in "permissions.invokes" and
 // the other lists them in "exports" for its tier (extension-permissions.cjs).
 
 function _entryOf(targetRef) {
@@ -1702,7 +1773,7 @@ function _describeSharing(entry) {
   const lines = [];
   for (const target of _trust?.get(entry)?.permissions.invokes || []) {
     if (target === `${entry.kind}:${entry.id}`) continue;
-    // Atmos's own calls (atmos.audio, atmos.nowPlaying…): Core in between,
+    // Atmos's own calls (atmos.wallpaper, atmos.location…): Core in between,
     // nothing the other extension shares. The permissions list says them.
     if (Object.hasOwn(SYSTEM_INVOKES, target)) continue;
     const owner = _entryOf(target);
@@ -1711,7 +1782,7 @@ function _describeSharing(entry) {
     // The Wallpaper and Audio system services are Atmos's own SDK calls, and
     // a library without a main.cjs is only code the extension imports:
     // nothing to share.
-    if (owner.tier === 'system' || (owner.manifest?.library === true && !_trust?.get(owner)?.hasMain)) continue;
+    if (owner.access === 'system' || (owner.manifest?.library === true && !_trust?.get(owner)?.hasMain)) continue;
     const reach = _reachOf(entry, target);
     if (reach.ipc.includes('*')) { lines.push(`${name}: everything (it doesn't list what it shares yet)`); continue; }
     // With what each gives, where the owner says (SDK 1.1 descriptions).
@@ -1728,7 +1799,7 @@ function _describeSharing(entry) {
     ];
     lines.push(parts.length
       ? `${name}: ${parts.join(', ')}`
-      : `${name} shares nothing with ${entry.tier === 'third-party' ? 'community' : 'other'} extensions`);
+      : `${name} shares nothing with ${entry.access === 'sandboxed' ? 'community' : 'other'} extensions`);
   }
   return lines;
 }
@@ -1747,11 +1818,11 @@ function _describeOwnExports(entry) {
   const declared = entry.manifest && !entry.manifest.invalid ? entry.manifest.exports : undefined;
   let shares = null;
   try { shares = describeExports(declared); } catch { shares = []; }
-  // A community extension without a block shares with official extensions only.
-  if (shares === null && entry.tier !== 'system') {
+  // A sandboxed extension without a block shares with extensions with full access only.
+  if (shares === null && entry.access !== 'system') {
     let offers = !!_trust?.get(entry)?.hasMain;
-    try { offers ||= frames.describeContributions(entry, _walkRelativeFiles(entry.path)).some(item => item.surface === 'boot'); } catch { /* no surfaces to speak of */ }
-    shares = offers ? ['Official extensions can use everything it offers (it doesn\u2019t list what it shares)'] : [];
+    try { offers ||= frames.describeContributions(entry, _filesOf(entry)).some(item => item.surface === 'boot'); } catch { /* no surfaces to speak of */ }
+    shares = offers ? ['Extensions with full access can use everything it offers (it doesn\u2019t list what it shares)'] : [];
   }
   return { shares: shares || [], sharingRisk: sharingRisk(entry.manifest?.permissions, declared) };
 }
@@ -1772,16 +1843,24 @@ function _describeTrust(entry) {
     approvalChanged: trust.approvalChanged === true,
     // Its approval was removed this session, and it stopped then.
     stoppedNow: _stoppedNow.has(refOf(entry)),
-    // A community extension: whether its author signed it (and with which
-    // key), and the GitHub repository it was installed from, if any.
+    // Whether its author signed it (and with which key), who it says made it,
+    // and the GitHub repository it was installed from, if any.
     authorSignature: trust.authorSignature || null,
-    origin: entry.tier === 'third-party' ? _communityOrigin(entry) : null,
+    creator: _creatorOf(entry, trust),
+    origin: entry.source === 'installed' ? _repoOrigin(entry) : null,
   };
 }
 
-/** The repository a community extension came from: { repo, keyId, keyChanged }, or null (added by hand). */
-function _communityOrigin(entry) {
-  const origin = _manager.communityOrigin(entry.kind, entry.id);
+/** The repository a sandboxed extension came from: { repo, keyId, keyChanged }, or null (added by hand). */
+/** Who it says made it. Anyone can write a name; only Atmos's own files and keys get to be Atmos. */
+function _creatorOf(entry, trust) {
+  const said = typeof entry.manifest?.publisher === 'string' ? entry.manifest.publisher.trim() : '';
+  if (said.toLowerCase() !== 'atmos') return said || null;
+  return entry.source === 'bundled' || entry.source === 'core' || trust?.authorSignature?.known === true ? said : null;
+}
+
+function _repoOrigin(entry) {
+  const origin = _manager.repoOrigin(entry.kind, entry.id);
   // Only while what's installed is what came from it (not a copy put over it by hand).
   if (!origin || (origin.version && entry.version !== origin.version)) return null;
   return { repo: origin.repo || null, keyId: origin.keyId || null, keyChanged: origin.keyChanged === true, file: origin.source === 'file' ? origin.file || '' : null };
@@ -1800,11 +1879,11 @@ function _describeRuntime(entry) {
     origin: frames.frameOrigin(entry),
     base: frames.extensionPath(entry),
     allow: frames.framePermissionsPolicy(trust?.permissions),
-    contributions: frames.describeContributions(entry, _walkRelativeFiles(entry.path)),
+    contributions: frames.describeContributions(entry, _filesOf(entry)),
     // rev/ commands for Atmos's command bar ("contributes.commands").
     commands: frames.describeCommands(entry),
-    // atmos-resource:// providers it may load (its audio channel checks these).
-    resourceProviders: _resourceProvidersFor(entry),
+    // What it takes and gives on Settings' board ("contributes.inputs", "contributes.outputs"; bindings.js).
+    bindings: frames.describeBindings(entry),
     // What the extensions it declares share with it (the bridge checks these).
     reach: _reachFor(entry),
   };
@@ -1815,17 +1894,40 @@ function _describeExtension(entry, files, disabled) {
   return {
     id: entry.id, kind: entry.kind, path: entry.path, files,
     manifest: entry.manifest,
-    tier: entry.tier,
+    access: entry.access,
     source: entry.source,
     // One of the extensions Atmos ships with: its panel is the default.
     builtIn: _isBuiltIn(entry),
     developerRestart: _developerRestart.has(refOf(entry)),
+    developerMainChanged: _developerMainChanged.has(refOf(entry)),
     developerIgnored: entry.developerIgnored || null,
-    enabled: entry.tier === 'system' || !disabled.has(entry.id),
+    ..._describeStandIn(entry),
+    enabled: entry.access === 'system' || !disabled.has(entry.id),
     active: _isActive(entry),
     ..._describeTrust(entry),
     ..._describePackage(entry),
     ..._describeRuntime(entry),
+  };
+}
+
+/**
+ * A developer folder standing in for a plugin (21 October 2026),
+ * for Settings: the one running (`standIn`), the one the setting names now
+ * (`standInSetting`: differs from the running one until a restart), the
+ * one that couldn't load (`standInRefused`), and whether the row may offer
+ * one (`mayStandIn`: a plugin, or an approved community plugin
+ * installed here, 25 October 2026).
+ */
+function _describeStandIn(entry) {
+  if (entry.kind !== 'plugin') return { mayStandIn: false };
+  const base = entry.standIn?.base || _standInBase(entry);
+  let setting = null;
+  try { setting = _extensionPreferences?.standIns()[entry.id] || null; } catch { /* unreadable: none */ }
+  return {
+    mayStandIn: !!base,
+    standIn: entry.standIn ? { folder: entry.standIn.folder, baseVersion: base.version || null, baseSource: base.source } : null,
+    standInSetting: setting,
+    standInRefused: entry.standInRefused || null,
   };
 }
 
@@ -1844,35 +1946,35 @@ _page.handle('plugins:list', [ROLE.desktop, ROLE.background, ROLE.panel], async 
   try {
     // Start order ("after", else alphabetical) decides the order the renderer
     // loads entry points in, and so the panel discovery/default order.
-    return _forWindow(event, _catalog.list('plugins')).map(entry => _describeExtension(entry,
-      fs.readdirSync(entry.path, { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name),
-      disabled));
+    return _describeEach(_forWindow(event, _catalog.list('plugins')), disabled, 'plugins:list');
   } catch (e) {
     console.error('[main] plugins:list error:', e.message);
     return [];
   }
 });
 
-// Renderer code only ever addresses a service's own source files, so skip
-// installed dependencies and dot-folders (.git, caches) instead of shipping
-// hundreds of irrelevant paths over IPC on every launch.
-const _UNLISTED_SERVICE_DIRS = new Set(['node_modules']);
+// An extension's files, walked once (extension-files.cjs).
+const _extensionFiles = createExtensionFiles();
+const _filesOf = entry => _extensionFiles.filesOf(entry);
+const _listedFiles = entry => _extensionFiles.listedFiles(entry);
 
-function _walkRelativeFiles(root, dir = root, files = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!entry.name.startsWith('.') && !_UNLISTED_SERVICE_DIRS.has(entry.name)) _walkRelativeFiles(root, full, files);
+/** Each extension described (_describeExtension), one that can't be left out and said, not the whole list. */
+function _describeEach(entries, disabled, channel) {
+  const out = [];
+  for (const entry of entries) {
+    try {
+      out.push(_describeExtension(entry, _listedFiles(entry), disabled));
+    } catch (e) {
+      console.error(`[main] ${channel}: ${entry.kind} '${entry.id}' left out:`, e.message);
     }
-    else if (entry.isFile()) files.push(path.relative(root, full).replace(/\\/g, '/'));
   }
-  return files;
+  return out;
 }
 
 _page.handle('services:list', [ROLE.desktop, ROLE.background, ROLE.panel], async event => {
   const disabled = _extensionPreferences?.disabledIds('service') ?? new Set();
   try {
-    return _forWindow(event, _catalog.list('services')).map(entry => _describeExtension(entry, _walkRelativeFiles(entry.path), disabled));
+    return _describeEach(_forWindow(event, _catalog.list('services')), disabled, 'services:list');
   } catch (e) {
     console.error('[main] services:list error:', e.message);
     return [];
@@ -1881,28 +1983,26 @@ _page.handle('services:list', [ROLE.desktop, ROLE.background, ROLE.panel], async
 
 _page.handle('extensions:set-enabled', [ROLE.desktop], async (_event, kind, id, enabled) => {
   const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
-  if (entry?.tier === 'system' && enabled === false) throw new Error(`'${id}' is a system extension and cannot be disabled`);
+  if (entry?.access === 'system' && enabled === false) throw new Error(`'${id}' is a system extension and cannot be disabled`);
   const result = _extensionPreferences.setEnabled(kind, id, enabled);
-  // Switched off: what Atmos Files handed it is let go at once (it stops at the restart).
-  if (enabled === false && entry) _extensionHost?.dropOpened(refOf(entry));
   _broadcastManager(); // "Keep disabled" ends a wait for approval
   return result;
 });
 
 /**
- * A community extension approved while Atmos runs loads at once, with any
- * community extension that was waiting only for it (a plugin that needs a
+ * A sandboxed extension approved while Atmos runs loads at once, with any
+ * sandboxed extension that was waiting only for it (a plugin that needs a
  * service just approved). They run only in frames, so there is no main.cjs
  * to start: what a start does for them is trust (reassessed here), their
  * dependencies (resolved again), their files served and browser
  * permissions granted (both follow _isActive), and their surfaces, which
- * the page registers from the descriptions this returns. An official
+ * the page registers from the descriptions this returns. One with full access
  * extension that could now load too waits for a restart. Returns null,
  * and changes nothing, when the approved one can't load this session
  * (switched off at startup, or a dependency that isn't loading).
  */
 function _loadApprovedNow(folder, entry) {
-  if (!entry || entry.tier !== 'third-party' || entry.source === 'developer') return null;
+  if (!entry || entry.access !== 'sandboxed' || entry.source === 'developer') return null;
   const all = [..._catalog.list('plugins'), ..._catalog.list('services')];
   const before = new Set(all.filter(_isActive).map(refOf));
   // This one, and any approved earlier this session that couldn't load then
@@ -1910,7 +2010,7 @@ function _loadApprovedNow(folder, entry) {
   const assessed = new Map([[entry, _trust.assess(folder, entry)]]);
   for (const item of all) {
     const trust = _trust.get(item);
-    if (item !== entry && item.tier === 'third-party' && item.source !== 'developer' && trust?.approvalChanged && !trust.loadable) {
+    if (item !== entry && item.access === 'sandboxed' && item.source !== 'developer' && trust?.approvalChanged && !trust.loadable) {
       assessed.set(item, _trust.assess(`${item.kind}s`, item));
     }
   }
@@ -1918,7 +2018,7 @@ function _loadApprovedNow(folder, entry) {
     ? assessed.get(item).loadable && !_isStartupDisabled(item) && !_activationFailures.has(refOf(item))
     : _isUsableAlone(item));
   const fresh = resolveDependencies(all, usable);
-  let loading = all.filter(item => !before.has(refOf(item)) && item.tier === 'third-party' && item.source !== 'developer'
+  let loading = all.filter(item => !before.has(refOf(item)) && item.access === 'sandboxed' && item.source !== 'developer'
     && usable(item) && fresh.get(refOf(item))?.ok);
   // Each needs what it requires to be loading already, or loading with it.
   for (let changed = true; changed;) {
@@ -1935,9 +2035,7 @@ function _loadApprovedNow(folder, entry) {
   // Services before plugins, each in start order, as at startup.
   const disabled = { plugin: _extensionPreferences?.disabledIds('plugin') ?? new Set(), service: _extensionPreferences?.disabledIds('service') ?? new Set() };
   const order = [..._catalog.list('services'), ..._catalog.list('plugins')];
-  return order.filter(item => loading.includes(item)).map(item => _describeExtension(item,
-    item.kind === 'plugin' ? fs.readdirSync(item.path, { withFileTypes: true }).filter(file => file.isFile()).map(file => file.name) : _walkRelativeFiles(item.path),
-    disabled[item.kind]));
+  return order.filter(item => loading.includes(item)).map(item => _describeExtension(item, _listedFiles(item), disabled[item.kind]));
 }
 
 // Third-party approval: the renderer passes the fingerprint it showed the
@@ -1962,7 +2060,7 @@ _page.handle('extensions:approve', [ROLE.desktop], async (_event, kind, id, fing
 });
 
 /**
- * A community extension whose approval was just removed stops now, with
+ * A sandboxed extension whose approval was just removed stops now, with
  * whatever needed it: it no longer counts as running (every channel to
  * Core, its files and its browser permissions follow _isActive), and the
  * page tears down its frames (extensions:stopped). Returns the refs that
@@ -1983,8 +2081,13 @@ function _stopNow(entry) {
 
 _page.handle('extensions:revoke', [ROLE.desktop], async (_event, kind, id) => {
   const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
-  if (!entry || entry.tier !== 'third-party') throw new Error('Only community extensions have approvals');
+  if (!entry || !['installed', 'previous'].includes(entry.source)) throw new Error('Only installed extensions have approvals');
   _trust.revoke(entry);
+  // Its main-process code can't be stopped while Atmos runs: it stops at the restart.
+  if (entry.access === 'full') {
+    _broadcastManager();
+    return { restartRequired: true, stopped: [] };
+  }
   const stopped = _stopNow(entry);
   if (stopped.length) {
     for (const win of _atmosWindows()) win.webContents.send('extensions:stopped', stopped);
@@ -1995,11 +2098,75 @@ _page.handle('extensions:revoke', [ROLE.desktop], async (_event, kind, id) => {
   return { restartRequired: false, stopped };
 });
 
+// ── Developer stand-ins (21 October 2026) ────────────────────────────────────
+// A developer folder may run in a plugin's place, as it, with its
+// storage and saved state, once the user lets it: Settings → Extensions, on
+// that plugin's row. The folder is chosen and the risk confirmed here, in
+// the system's own dialogs, so the page asks only for the plugin's id and
+// a click in each dialog is what sets it; extension frames can't reach this
+// channel at all (ipc-gate.cjs), and no flag sets it. It applies at the
+// next start (the catalog decides then whether the folder may load).
+// Clearing it is one click, no question.
+/**
+ * The copy a developer folder may stand in for: one in Atmos's own files, or one installed here and approved
+ * (the folder runs on that approval); null for anything else.
+ */
+function _standInBase(entry) {
+  if (!entry || entry.kind !== 'plugin' || entry.source === 'developer') return null;
+  if (entry.source === 'bundled') return entry;
+  return entry.source === 'installed' && _trust?.get(entry)?.status === 'approved' ? entry : null;
+}
+
+_page.handle('extensions:choose-stand-in', [ROLE.desktop], async (event, id) => {
+  const entry = typeof id === 'string' ? _catalog.find('plugins', id) : null;
+  const base = entry?.standIn?.base || _standInBase(entry);
+  if (!base) throw new Error('Only a plugin approved here can have a developer folder stand in for it');
+  const copy = 'installed copy';
+  const name = base.manifest?.displayName || base.id;
+  // Asked over Settings' own window (_settingsParent), as Add from file is.
+  const win = _settingsParent(event);
+  const pick = {
+    title: `Developer folder for ${name}`,
+    buttonLabel: 'Choose',
+    properties: ['openDirectory', 'dontAddToRecent'],
+  };
+  const picked = await _choose(event, pick);
+  if (picked.canceled || !picked.filePaths?.[0]) return null;
+  const folder = path.resolve(picked.filePaths[0]);
+  const problem = standInProblem({ id: base.id, folder, manifest: readManifest(folder), base });
+  if (problem) throw new Error(`${folder} can't stand in for ${name}: ${problem}`);
+  const hasMain = fs.existsSync(path.join(folder, 'main.cjs'));
+  const question = {
+    type: 'warning', buttons: ['Cancel', 'Let it stand in'], defaultId: 0, cancelId: 0, noLink: true,
+    title: 'Let a developer folder stand in?',
+    message: `Let ${folder} stand in for ${name}?`,
+    detail: `Its code will run as ${name}, instead of the ${copy}, with ${name}'s permissions and its saved data (settings, connections and everything it keeps). `
+      + `It is unsigned: Atmos doesn\u2019t check it, and it reloads whenever its files change.${base.source === 'installed' ? ' It runs only while the installed copy is approved.' : ''}`
+      + (hasMain ? ` It has main-process code (main.cjs), which runs inside Atmos with full access to your files and computer.` : '')
+      + `\n\nAnything that can write to this folder can change what ${name} does. Allow it only for a folder you are developing yourself.`
+      + `\n\nIt takes effect when Atmos restarts. To stop, use Settings \u2192 Extensions; the ${copy} runs again after a restart.`,
+  };
+  const { response } = win ? await dialog.showMessageBox(win, question) : await dialog.showMessageBox(question);
+  if (response !== 1) return null;
+  _extensionPreferences.setStandIn(base.id, folder);
+  console.log(`[extensions] ${folder} will stand in for plugin '${base.id}' from the next start`);
+  _broadcastManager();
+  return { folder, restartRequired: true };
+});
+
+_page.handle('extensions:clear-stand-in', [ROLE.desktop], async (_event, id) => {
+  if (typeof id !== 'string') throw new Error('Invalid developer stand-in');
+  const cleared = _extensionPreferences.clearStandIn(id);
+  if (cleared) console.log(`[extensions] plugin '${id}': its developer stand-in is off from the next start`);
+  _broadcastManager();
+  return { cleared, restartRequired: !!_catalog.find('plugins', id)?.standIn };
+});
+
 _page.handle('extensions:restart', [ROLE.desktop], () => {
   // Any restart Atmos makes itself (Restart to apply, the first start's
   // Install and restart): an Atmos update that would install on quit goes
-  // in now instead, and the installer starts Atmos again; the extensions'
-  // changes apply then.
+  // in now instead, and Atmos starts again from the new AppImage; the
+  // extensions' changes apply then.
   if (_updater.wouldInstallOnQuit()) {
     try {
       _quitToInstall();
@@ -2010,7 +2177,7 @@ _page.handle('extensions:restart', [ROLE.desktop], () => {
   }
   // quit() (not exit()) closes windows normally, so the renderer's unload
   // handlers flush pending saves and the window state is written. Nothing
-  // installs on the way out: the installer would close the new Atmos.
+  // installs on the way out: the restart is this version's.
   _relaunching = true;
   _relaunchAtmos();
   app.quit();
@@ -2023,6 +2190,8 @@ _page.handle('extensions:restart', [ROLE.desktop], () => {
 _page.handle('power:available', [ROLE.desktop], () => powerAvailable());
 _page.handle('power:run', [ROLE.desktop], (_event, action) => runPower(action, {
   available: powerAvailable(),
+  before: () => _outBeforePower(),
+  after: started => _outAfterPower(started),
   exists: file => { try { return fs.statSync(file).isFile(); } catch { return false; } },
   spawn: (file, args) => {
     const child = require('child_process').spawn(file, args, { detached: true, stdio: 'ignore' });
@@ -2030,6 +2199,16 @@ _page.handle('power:run', [ROLE.desktop], (_event, action) => runPower(action, {
     if (child.pid === undefined) throw new Error(`${path.basename(file)} couldn’t be started`);
     child.unref();
   },
+  run: (file, args, { timeoutMs }) => new Promise(resolve => {
+    let child, stderr = '', done = false;
+    const finish = result => { if (!done) { done = true; clearTimeout(timer); resolve(result); } };
+    const timer = setTimeout(() => { child?.stderr?.destroy(); child?.unref(); finish({ code: null, stderr, timedOut: true }); }, timeoutMs);
+    try { child = require('child_process').spawn(file, args, { stdio: ['ignore', 'ignore', 'pipe'] }); }
+    catch (error) { finish({ code: -1, stderr: error.message }); return; }
+    child.stderr.setEncoding('utf8').on('data', chunk => { if (stderr.length < 4096) stderr += chunk; });
+    child.on('error', error => finish({ code: -1, stderr: error.message }));
+    child.on('close', code => finish({ code, stderr }));
+  }),
   quit: () => { _sessionRestart = false; app.quit(); },
 }));
 
@@ -2043,7 +2222,6 @@ const _terminalOwners = new Map(); // webContents id -> owner
 const _terminalFocused = new Set(); // webContents ids whose terminal has the keyboard (Ctrl+R is the shell's)
 
 function _terminal() {
-  if (process.platform !== 'linux') throw new Error('The terminal is on Linux only');
   if (!_terminalHost) {
     const pty = require('atmos-terminal-pty');
     _terminalHost = createTerminalHost({
@@ -2085,6 +2263,8 @@ _page.handle('terminal:open', [ROLE.desktop, ROLE.panel], (event, size) => {
   return _terminal().open(_terminalOwner(event.sender), { cols: Number(size?.cols), rows: Number(size?.rows) });
 });
 _page.on('terminal:write', [ROLE.desktop, ROLE.panel], (event, id, data) => { if (_ownedTerminal(event, id)) _terminalHost.write(_terminalOwners.get(event.sender.id), id, data); });
+// How much of a shell's output the page has drawn: the pty waits past what it hasn't (terminal-host.cjs flow control).
+_page.on('terminal:ack', [ROLE.desktop, ROLE.panel], (event, id, count) => { if (_ownedTerminal(event, id)) _terminalHost.ack(_terminalOwners.get(event.sender.id), id, count); });
 _page.on('terminal:resize', [ROLE.desktop, ROLE.panel], (event, id, cols, rows) => { if (_ownedTerminal(event, id)) _terminalHost.resize(_terminalOwners.get(event.sender.id), id, cols, rows); });
 _page.on('terminal:close', [ROLE.desktop, ROLE.panel], (event, id) => { if (_ownedTerminal(event, id)) _terminalHost.close(_terminalOwners.get(event.sender.id), id); });
 // Copy and paste (Ctrl+Shift+C, Ctrl+Shift+V) through Electron's
@@ -2097,6 +2277,18 @@ _page.on('terminal:copy', [ROLE.desktop, ROLE.panel], (event, text) => {
 _page.handle('terminal:paste', [ROLE.desktop, ROLE.panel], event => (_terminalOwners.has(event.sender.id) ? clipboard.readText() : ''));
 _page.on('terminal:focus', [ROLE.desktop, ROLE.panel], (event, focused) => {
   if (focused === true) _terminalFocused.add(event.sender.id); else _terminalFocused.delete(event.sender.id);
+});
+// A path pressed in a terminal. Its text is whatever a program printed, so it's shown,
+// never opened: a folder in Files, a file chosen in its folder (whichever way
+// shell.showItemInFolder goes: Files, or the system's with Files off). You open it from there.
+_page.handle('terminal:locate', [ROLE.desktop, ROLE.panel], (event, id, printed) => (_ownedTerminal(event, id) ? _terminalHost.locate(_terminalOwners.get(event.sender.id), id, printed) : []));
+_page.on('terminal:show', [ROLE.desktop, ROLE.panel], async (event, where) => {
+  const full = _terminalOwners.has(event.sender.id) ? localPathOf(where, require('os').hostname()) : null;
+  if (!full) return;
+  const stats = await fs.promises.stat(full).catch(() => null);
+  if (!stats) return;
+  if (stats.isDirectory() && _filesPrefs().enabled()) _openFiles(full);
+  else shell.showItemInFolder(full);
 });
 
 // ── Atmos Files (files-host.cjs; its window: core/js/files) ─────────────────
@@ -2118,11 +2310,10 @@ const _filesPrefs = () => (_filesPrefsStore ??= createFilesPrefs(path.join(app.g
 // An XDG base directory: the variable when it's an absolute path (the spec), else its default under home.
 const _xdgDir = (name, ...fallback) => (typeof process.env[name] === 'string' && process.env[name].startsWith('/') ? process.env[name] : path.join(app.getPath('home'), ...fallback));
 function _files() {
-  if (process.platform !== 'linux') throw Object.assign(new Error('Linux only'), { code: 'ENOSYS' });
   if (!_filesHost) {
     const { spawn, execFile } = require('child_process');
     _filesHost = createFilesHost({
-      fs, spawn, execFile, entryFor: id => _appCatalog().entryFor(id),
+      fs, spawn, execFile, removableMounts: () => _removable().mountPoints(), entryFor: id => _appCatalog().entryFor(id), execFor: id => _appCatalog().execFor(id),
       appEnv: filesAppEnv(terminalEnv(process.env, { version: app.getVersion() })),
       procIo: pid => { try { return fs.readFileSync(`/proc/${Number(pid)}/io`, 'utf8'); } catch { return null; } },
       home: app.getPath('home'), user: require('os').userInfo().username, uid: process.getuid(),
@@ -2159,7 +2350,7 @@ function _filesOwner(contents) {
 // Who may use Files: its own window (a panel window whose panel is 'files'), or, without panel windows, Atmos's one window.
 // `desktop`: Atmos's own desktop window too, panel windows or not (its command bar: fast search's channels).
 function _mayUseFiles(event, desktop = false) {
-  if (process.platform !== 'linux' || !_filesPrefs().enabled()) return false;
+  if (!_filesPrefs().enabled()) return false;
   const record = _roles.of(event);
   if (record?.role === ROLE.panel) return record.panel === 'files';
   return record?.role === ROLE.desktop && (desktop || !_panelWindows);
@@ -2181,6 +2372,21 @@ const _filesTab = tab => (typeof tab === 'string' && /^[a-z0-9-]{1,32}$/.test(ta
 const _filesRequest = id => (Number.isSafeInteger(id) && id > 0 ? id : null);
 
 _filesHandle('files:places', () => _files().places());
+// Removable drives (files-removable.cjs): USB sticks mounted as they're plugged in (udisks2, as you), Files'
+// windows told to read their places again when one comes, goes or is ejected; eject from the sidebar.
+let _removableMade = null;
+function _removable() {
+  _removableMade ??= createRemovable({
+    execFile: require('child_process').execFile, fs,
+    onChange: () => { for (const owner of _filesOwners.values()) owner.send('files:places-changed'); },
+  });
+  return _removableMade;
+}
+_filesHandle('files:eject', async (_owner, where) => {
+  const asked = typeof where === 'string' ? where : null;
+  if (!asked || !asked.startsWith('/') || asked.length > 4096) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+  return _removable().eject(asked);
+});
 _filesHandle('files:list', async (owner, request, where) => {
   if (!_filesRequest(request)) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
   const key = `${owner.key}:${request}`;
@@ -2207,10 +2413,11 @@ _filesHandle('files:media-release', owner => { _files().mediaRelease(owner); ret
 // The viewer fills the screen while it's open: its own window only (Hyprland's fullscreen in the session).
 _filesHandle('files:fullscreen', (owner, on) => _filesFullscreen(owner, on === true));
 // Thumbnails for what a tab shows (made in the sandbox: files-sandbox.cjs), said as each is done; let go as the tab leaves.
-_filesHandle('files:thumbs', (owner, tab, where, names) => {
+_filesHandle('files:thumbs', (owner, tab, where, names, size) => {
   const id = _filesTab(tab);
   if (!id) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
-  return _files().thumbs(owner, id, where, names, (name, url) => owner.send('files:thumb', id, where, name, url));
+  // 'xlarge' for the Immersive view (512 px), 'normal' otherwise; each made one said with its size.
+  return _files().thumbs(owner, id, where, names, (name, url, dims) => owner.send('files:thumb', id, where, name, url, dims), { size: size === 'xlarge' ? 'xlarge' : 'normal' });
 });
 _filesHandle('files:thumbs-release', (owner, tab) => { const id = _filesTab(tab); if (id) _files().releaseThumbs(owner, id); return true; });
 // Space: a folder's size (walked, capped), a song's tags (ffprobe in the sandbox).
@@ -2251,6 +2458,9 @@ _filesHandle('files:rename', (owner, where, name) => _files().rename(owner, wher
 _filesHandle('files:trash', (owner, paths) => _files().trash(owner, paths));
 _filesHandle('files:trash-list', () => _files().trashList());
 _filesHandle('files:restore', (owner, items) => _files().restore(owner, items));
+// Deleted for good: only what's in the Trash, and only after the window asked (Delete permanently, Empty Trash).
+_filesHandle('files:erase', (owner, items) => _files().erase(owner, items));
+_filesHandle('files:empty-trash', owner => _files().emptyTrash(owner));
 _filesHandle('files:plan', (owner, sources, destination, mode) => _files().plan(owner, sources, destination, mode));
 // Drag and drop (files-drop.cjs): what was dropped checked here first (Files' own items by device and
 // inode; another app's by file:// URI only), then acted on by its id, through the same plan, paste and Trash.
@@ -2261,7 +2471,6 @@ _filesHandle('files:device', (_owner, where) => _files().deviceOf(where));
 _filesHandle('files:paste', (owner, plan, answers) => _files().paste(owner, String(plan), answers && typeof answers === 'object' ? answers : {}, progress => owner.send('files:progress', String(plan), progress)));
 _filesHandle('files:cancel', owner => { _files().cancel(owner); return true; });
 _filesHandle('files:undo', owner => _files().undo(owner));
-_filesHandle('files:can-undo', owner => _files().canUndo(owner));
 _filesHandle('files:watch', (owner, tab, where) => {
   const id = _filesTab(tab);
   if (!id) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
@@ -2271,9 +2480,10 @@ _filesHandle('files:unwatch', (owner, tab) => { const id = _filesTab(tab); if (i
 _filesHandle('files:bookmark', (_owner, where, label) => _files().bookmark(where, typeof label === 'string' ? label : ''));
 _filesHandle('files:unbookmark', (_owner, where) => _files().unbookmark(where));
 _filesHandle('files:rename-bookmark', (_owner, where, label) => _files().renameBookmark(where, typeof label === 'string' ? label : ''));
+_filesHandle('files:move-bookmark', (_owner, where, step) => _files().moveBookmark(where, step === -1 ? -1 : 1));
 _filesHandle('files:prefs', () => _filesPrefs().get());
 // The window's own choices (hidden files, sort, a folder's view); never the switch, which is Settings'.
-_filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, view: change?.view }));
+_filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, view: change?.view, last: change?.last }));
 _filesHandle('files:copy-text', (_owner, text) => {
   if (typeof text !== 'string' || text.length > 1024 * 1024) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
   clipboard.writeText(text);
@@ -2282,9 +2492,8 @@ _filesHandle('files:copy-text', (_owner, text) => {
 // Folders asked for before (or while) the window was there: its to take, once.
 _filesHandle('files:take-pending', () => _filesPending.splice(0));
 // Settings' switch (the desktop page's Settings): Files offered or not. Off: its window closes.
-_page.handle('files:enabled', [ROLE.desktop], () => process.platform === 'linux' && _filesPrefs().enabled());
+_page.handle('files:enabled', [ROLE.desktop], () => _filesPrefs().enabled());
 _page.handle('files:set-enabled', [ROLE.desktop], async (_event, on) => {
-  if (process.platform !== 'linux') return false;
   _filesPrefs().set({ enabled: on === true });
   if (on !== true) {
     _panelWindows?.quit('files');
@@ -2313,15 +2522,19 @@ let _fileIndexMade = null;
 let _fileIndexMaking = null;
 const _FILE_INDEX_DELAY_MS = (() => { const ms = Number(process.env.ATMOS_FILE_INDEX_DELAY_MS); return Number.isFinite(ms) && ms >= 0 && ms <= 60_000 ? ms : 15_000; })();
 function _fileIndex() {
-  if (process.platform !== 'linux') return Promise.resolve(null);
   _fileIndexMaking ??= (async () => {
     const latin1 = text => Buffer.from(text, 'utf8').toString('latin1');
     const guarded = await _files().guarded().catch(() => []);
+    const root = latin1(fs.realpathSync(app.getPath('home')));
+    // Never walked either: caches, and the Trash (what's thrown away isn't found again), when hidden folders are indexed.
+    const realOrNull = where => { try { return latin1(fs.realpathSync(where)); } catch { return null; } };
+    const unwalked = [_xdgDir('XDG_CACHE_HOME', '.cache'), path.join(_xdgDir('XDG_DATA_HOME', '.local', 'share'), 'Trash')]
+      .map(realOrNull).filter(real => real && real !== root && real.startsWith(`${root}/`));
     _fileIndexMade = createFileIndex({
       fs,
       dir: path.join(_xdgDir('XDG_DATA_HOME', '.local', 'share'), 'atmos', 'files-index'),
-      root: latin1(fs.realpathSync(app.getPath('home'))),
-      exclude: () => guarded,
+      root,
+      exclude: () => [...guarded, ...unwalked],
       prefs: { get: () => _filesPrefs().get().index, set: change => _filesPrefs().set(change) },
       // Its own process: never the window, never this thread; PATH alone in its environment.
       fork: () => {
@@ -2344,7 +2557,7 @@ function _fileIndex() {
 }
 /** As Atmos starts (a little after), or Files switched on: the index running if it's on; leftovers of one deleted if it's off. */
 async function _bootFileIndex() {
-  if (process.platform !== 'linux' || !_filesPrefs().enabled()) return;
+  if (!_filesPrefs().enabled()) return;
   try { (await _fileIndex())?.boot(); } catch (error) { console.warn(`[files] index: ${error.code || 'EFAIL'}`); }
 }
 _filesHandle('files:index-status', async () => (await _fileIndex())?.status() ?? null);
@@ -2353,6 +2566,8 @@ _filesHandle('files:index-status', async () => (await _fileIndex())?.status() ??
 // back is checked here: rings and planets as numbers and well-formed text; every file by its path,
 // exactly as a typed path is, and more (files-host.cjs indexRows) before the window sees it.
 const _indexFail = code => Object.assign(new Error('index'), { code: typeof code === 'string' && _FILES_CODE.test(code) ? code : 'EFAIL' });
+// How the index's rows are checked: hidden names on their way only while Settings indexes them.
+const _indexChecks = () => ({ hidden: _filesPrefs().get().index.hidden === true });
 async function _indexAsk(op, args) {
   const index = await _fileIndex();
   if (!index || !_filesPrefs().get().index.on) throw _indexFail('ENOINDEX');
@@ -2368,15 +2583,17 @@ _filesHandle('files:index-planet', async (_owner, facet) => {
 _filesHandle('files:index-files', async (_owner, ask) => {
   const filters = _checkFilters(ask?.filters);
   const page = await _indexAsk('files', { filters, offset: Number(ask?.offset) || 0, limit: Number(ask?.limit) || 100, sort: typeof ask?.sort === 'string' ? ask.sort : 'recent' });
-  const { items, dropped } = await _files().indexRows(Array.isArray(page?.rows) ? page.rows.slice(0, 500) : []);
+  const { items, dropped } = await _files().indexRows(Array.isArray(page?.rows) ? page.rows.slice(0, 500) : [], _indexChecks());
   return { total: Number.isSafeInteger(page?.total) ? page.total : items.length, offset: Number.isSafeInteger(page?.offset) ? page.offset : 0, items, dropped };
 });
-// Open by the index's entry id: its path checked as above, then opened as any path Files opens (files:open).
-_filesHandle('files:index-open', async (_owner, id) => {
+// Open by the index's entry id: its path checked as above, then opened as any path Files opens (files:open);
+// or ({ show: true }, rev/find's Shift+Enter) its folder in Files with it chosen, as "Show in folder".
+_filesHandle('files:index-open', async (_owner, id, how) => {
   if (!Number.isSafeInteger(id) || id < 1) throw _indexFail('EINVAL');
   const row = await _indexAsk('resolve', { id });
   if (!row) throw _indexFail('ENOENT');
-  return _files().openIndexed(row);
+  if (how?.show === true) { _pendShow(await _files().showIndexed(row, _indexChecks())); return { shown: true }; }
+  return _files().openIndexed(row, _indexChecks());
 }, { desktop: true });
 // Fast search (files-search-query.cjs over the index's names list), from Files' window and Atmos's command
 // bar alike: the query checked here, asked in the index's process, each result's path checked as a typed
@@ -2399,8 +2616,8 @@ async function _pumpSearch(queue) {
   queue.busy = true;
   try {
     const answer = await _indexAsk('search', ask);
-    const rows = Array.isArray(answer?.items) ? answer.items.slice(0, 200) : [];
-    const { items, dropped } = await _files().indexRows(rows);
+    const rows = Array.isArray(answer?.items) ? answer.items.slice(0, ask.limit) : [];
+    const { items, dropped } = await _files().indexRows(rows, _indexChecks());
     // Where the words are, for the window to mark: checked as numbers within each name.
     const byEntry = new Map(rows.map(row => [row.id, row.ranges]));
     for (const item of items) {
@@ -2408,7 +2625,7 @@ async function _pumpSearch(queue) {
       const ranges = byEntry.get(item.entry);
       item.ranges = Array.isArray(ranges) ? ranges.slice(0, 16).filter(range => Array.isArray(range) && Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) && range[0] >= 0 && range[0] < range[1] && range[1] <= length).map(range => [range[0], range[1]]) : [];
     }
-    settle({ items, dropped, matched: Number.isSafeInteger(answer?.matched) ? answer.matched : items.length, capped: answer?.capped === true, problems: Array.isArray(answer?.problems) ? answer.problems.filter(text => typeof text === 'string').slice(0, 8).map(text => text.slice(0, 80)) : [], ms: Number.isFinite(answer?.ms) ? Math.round(answer.ms * 10) / 10 : null });
+    settle({ items, dropped, hidden: _indexChecks().hidden, matched: Number.isSafeInteger(answer?.matched) ? answer.matched : items.length, capped: answer?.capped === true, problems: Array.isArray(answer?.problems) ? answer.problems.filter(text => typeof text === 'string').slice(0, 8).map(text => text.slice(0, 80)) : [], ms: Number.isFinite(answer?.ms) ? Math.round(answer.ms * 10) / 10 : null });
   } catch (error) {
     settle({ error: typeof error?.code === 'string' && _FILES_CODE.test(error.code) ? error.code : 'EFAIL' });
   } finally {
@@ -2418,23 +2635,124 @@ async function _pumpSearch(queue) {
 }
 _filesHandle('files:index-search', async (owner, query, options) => {
   if (typeof query !== 'string') throw _indexFail('EINVAL');
-  _parseSearch(query); // throws EINVAL for what isn't a search (too long, control characters, too many words)
-  const limit = Number.isSafeInteger(options?.limit) && options.limit > 0 && options.limit <= 200 ? options.limit : 200;
-  const answer = await _indexSearch(owner, { query, limit });
+  const spec = _parseSearch(query); // throws EINVAL for what isn't a search (too long, control characters, too many words)
+  // With #tags, more at once (a tag's pictures): 1,000; 200 otherwise (as asked, or the most).
+  const most = spec.tags.include.length || spec.tags.exclude.length ? 1000 : 200;
+  const limit = Number.isSafeInteger(options?.limit) && options.limit > 0 && options.limit <= most ? options.limit : most;
+  // Sorted by the index over every match (Size, Modified, Name), not the best names re-sorted after.
+  const order = ['size', 'modified', 'name'].includes(options?.order?.key) ? { key: options.order.key, descending: options.order.descending === true } : null;
+  const answer = await _indexSearch(owner, order ? { query, limit, order } : { query, limit });
   if (answer.error) throw _indexFail(answer.error);
   return answer;
 }, { desktop: true });
+// Folder sizes from the index: the folders directly in `where` (a folder Files may read), each with the bytes
+// of everything indexed under it: [{ name, total }] (names as files-paths.cjs toIpc gives them), or [] when
+// the index is off or doesn't hold that folder. Numbers only; nothing is opened.
+// Albums (Files' Albums view): the folders of songs under `where`, from the index, each checked; [] when the
+// index is off. And one album's songs with their tags (read in the sandbox), the index or not.
+_filesHandle('files:index-albums', async (_owner, where) => {
+  if (!_filesPrefs().get().index.on) return [];
+  return _files().albums(where, real => _indexAsk('albums', { path: real }), _indexChecks());
+});
+_filesHandle('files:album-tracks', (_owner, where) => _files().albumTracks(where));
+// ── Atmos's player (player.cjs; 29 Nov: Music moving into Files) ──
+// The queue here; the sound in Atmos's hidden background window (player-engine.js), or the desktop window
+// when there's none (Atmos as one window); Files' windows shown its state (files:player-state) and steering
+// it; the media keys straight to it.
+const _playerEngine = () => _backgroundContents() || _desktopWindow()?.webContents || null;
+let _playerMade = null;
+function _player() {
+  _playerMade ??= createPlayer({
+    check: value => _files().playerSong(value),
+    urlFor: real => { const contents = _playerEngine(); if (!contents) throw _indexFail('ENOPLAYER'); return _files().playerUrl(_filesOwner(contents), real); },
+    tagsOf: real => _files().playerTags(real),
+    engine: command => { const contents = _playerEngine(); if (contents && !contents.isDestroyed()) contents.send('player:command', command); },
+    broadcast: state => {
+      const engine = _playerEngine();
+      for (const owner of _filesOwners.values()) if (owner.key !== engine?.id) owner.send('files:player-state', state);
+    },
+    prefs: { ..._filesPrefs().get().player, onChange: player => _filesPrefs().set({ player }) },
+    // The queue kept (userData/player-queue.json) and put back paused at the next start.
+    save: snapshot => { try { _playerQueueFile().write(snapshot); } catch (error) { console.warn('[player] queue not kept:', error.message); } },
+  });
+  return _playerMade;
+}
+function _playerQueueFile() {
+  const file = path.join(app.getPath('userData'), 'player-queue.json');
+  return {
+    read: () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } },
+    write: snapshot => { const temp = `${file}.${process.pid}.tmp`; fs.writeFileSync(temp, JSON.stringify(snapshot), { mode: 0o600 }); fs.renameSync(temp, file); },
+  };
+}
+/** At start: the player made (the media keys work before Files opens) and what was queued put back, paused. */
+function _restorePlayer() {
+  const saved = _playerQueueFile().read();
+  void _player().restore(saved).catch(error => console.warn('[player] queue not put back:', error.message));
+}
+_page.handle('player:report', [ROLE.background, ROLE.desktop], (event, report) => {
+  if (event.sender !== _playerEngine() || !report || typeof report !== 'object') return false;
+  if (report.type === 'ready') _player().engineReady();
+  else _player().report({ type: String(report.type), generation: Number(report.generation), position: Number(report.position), duration: Number(report.duration) });
+  return true;
+});
+_filesHandle('files:player-play', (_owner, values, start) => _player().play(Array.isArray(values) ? values : [], Number.isSafeInteger(start) ? start : 0));
+_filesHandle('files:player-add', (_owner, values) => _player().add(Array.isArray(values) ? values : []));
+_filesHandle('files:player-state', () => _player().state());
+_filesHandle('files:player-waveform', (_owner, where) => _files().playerWaveform(where));
+_filesHandle('files:player-command', (_owner, name, value) => {
+  const player = _player();
+  const commands = {
+    toggle: () => player.toggle(), next: () => player.next(), previous: () => player.previous(), clear: () => player.clear(),
+    seek: () => player.seek(Number(value)), volume: () => player.setVolume(Number(value)), jump: () => player.jump(Number(value)),
+    shuffle: () => player.setShuffle(value === true), repeat: () => player.setRepeat(String(value)),
+  };
+  if (!Object.hasOwn(commands, name)) throw _indexFail('EINVAL');
+  commands[name]();
+  return true;
+});
+_filesHandle('files:index-folder-totals', async (_owner, where) => {
+  if (!_filesPrefs().get().index.on) return [];
+  return _files().folderTotals(where, real => _indexAsk('folder-totals', { path: real }));
+});
+// Your tags (files-tags.cjs; docs/ATMOS_FILES.md, "Tags"): on the files themselves (user.xdg.tags), read and
+// written by files-host.cjs on a descriptor it opened and checked; the index mirrors what's written, for
+// #tag searches and the sidebar's list. Files' window alone.
+// Every tag and how many carry it (the index's; none while it's off): [{ tag, count }], each tag checked again.
+_filesHandle('files:tags', async () => {
+  if (!_filesPrefs().get().index.on) return [];
+  const list = await _indexAsk('tags', {});
+  return (Array.isArray(list) ? list : []).slice(0, 5000)
+    .filter(item => typeof item?.tag === 'string' && _FILE_TAGS.cleanTag(item.tag) === item.tag)
+    .map(item => ({ tag: item.tag, count: Number.isSafeInteger(item.count) && item.count >= 0 ? item.count : 0 }));
+});
+_filesHandle('files:tags-of', async (_owner, values) => (await _files().tagsOf(values))
+  .map(item => (item.ok ? { path: item.path, ok: true, tags: item.tags } : { path: item.path, ok: false, code: item.code })));
+_filesHandle('files:set-tags', async (_owner, values, change) => {
+  const results = await _files().setTags(values, change);
+  const written = results.filter(item => item.ok && item.changed).map(item => ({ dev: item.dev, ino: item.ino, tags: item.tags }));
+  // Mirrored at once (a #tag search right after finds them); the index off: nothing to tell.
+  if (written.length && _filesPrefs().get().index.on) await _indexAsk('set-tags', { items: written }).catch(() => {});
+  return results.map(item => (item.ok ? { path: item.path, ok: true, tags: item.tags } : { path: item.path, ok: false, code: item.code }));
+});
+// "Tag everything inside" a folder: { tagged, already, failed, capped }, the index told in batches.
+_filesHandle('files:tag-inside', async (_owner, where, change) => {
+  const done = await _files().tagInside(where, change);
+  if (done.items.length && _filesPrefs().get().index.on) {
+    for (let at = 0; at < done.items.length; at += 1000) await _indexAsk('set-tags', { items: done.items.slice(at, at + 1000) }).catch(() => {});
+  }
+  return { tagged: done.tagged, already: done.already, failed: done.failed, capped: done.capped };
+});
 // Settings: the switch and its options (the desktop window only).
-_page.handle('files:index', [ROLE.desktop], async () => (process.platform === 'linux' ? (await _fileIndex())?.status() ?? null : null));
+_page.handle('files:index', [ROLE.desktop], async () => (await _fileIndex())?.status() ?? null);
 _page.handle('files:set-index', [ROLE.desktop], async (_event, change) => {
-  if (process.platform !== 'linux' || !change || typeof change !== 'object') return null;
+  if (!change || typeof change !== 'object') return null;
   const index = await _fileIndex();
   try {
     if (typeof change.on === 'boolean') {
       if (change.on && !_filesPrefs().enabled()) throw Object.assign(new Error('Atmos Files is switched off'), { code: 'EINVAL' });
       await index.setOn(change.on);
     }
-    if (typeof change.includeRepos === 'boolean' || typeof change.fts === 'boolean') index.setOptions({ includeRepos: change.includeRepos, fts: change.fts });
+    if (typeof change.includeRepos === 'boolean' || typeof change.fts === 'boolean' || typeof change.hidden === 'boolean') index.setOptions({ includeRepos: change.includeRepos, fts: change.fts, hidden: change.hidden });
     return index.status();
   } catch (error) {
     return { ...index.status(), error: typeof error.code === 'string' ? error.code : 'EFAIL' };
@@ -2482,18 +2800,16 @@ async function _setFolderHandler(on) {
   }
   return _folderHandlerState();
 }
-_page.handle('files:handler', [ROLE.desktop], () => (process.platform === 'linux' ? _folderHandlerState() : null));
+_page.handle('files:handler', [ROLE.desktop], () => _folderHandlerState());
 _page.handle('files:set-handler', [ROLE.desktop], async (_event, on) => {
-  if (process.platform !== 'linux') return null;
   try { return await _setFolderHandler(on === true); }
   catch (error) { return { ...(await _folderHandlerState().catch(() => ({}))), error: typeof error.code === 'string' ? error.code : 'EFAIL', message: String(error.message).slice(0, 200) }; }
 });
 // Atmos Files as the desktop's file chooser (files-chooser.cjs: your portals.conf naming linux/atmos-portal).
 let _fileChooserMade = null;
 const _fileChooser = () => (_fileChooserMade ??= createFileChooser({ fs, execFile: require('child_process').execFile, configHome: _xdgDir('XDG_CONFIG_HOME', '.config'), env: { ...process.env } }));
-_page.handle('files:chooser', [ROLE.desktop], () => (process.platform === 'linux' ? _fileChooser().state() : null));
+_page.handle('files:chooser', [ROLE.desktop], () => _fileChooser().state());
 _page.handle('files:set-chooser', [ROLE.desktop], async (_event, on) => {
-  if (process.platform !== 'linux') return null;
   try {
     if (on === true && !_filesPrefs().enabled()) throw Object.assign(new Error('Atmos Files is switched off'), { code: 'EINVAL' });
     return await _fileChooser().set(on === true);
@@ -2504,7 +2820,7 @@ _page.handle('files:set-chooser', [ROLE.desktop], async (_event, on) => {
 
 /** A folder another app opened with Atmos Files (`where`: a file:// URI or an absolute path): checked, then a tab there. */
 async function _openFolderFromApp(where) {
-  if (process.platform !== 'linux' || !_filesPrefs().enabled()) return;
+  if (!_filesPrefs().enabled()) return;
   const bytes = where.startsWith('file://') ? pathOfUri(where) : Buffer.from(where, 'utf8').toString('latin1');
   if (!bytes) return;
   let folder;
@@ -2514,28 +2830,6 @@ async function _openFolderFromApp(where) {
   if (_panelWindows) _panelWindows.open('files');
   for (const owner of _filesOwners.values()) owner.send('files:pending');
 }
-
-// ── Files opened in an Atmos app ("opens"; SDK 1.9 atmos.files.onOpen) ──
-// Open on an audio file in Atmos Files: the official extension that
-// declares the type in "opens" (Audio Player, "audio/*") gets exactly those
-// files (files-handover.cjs): checked here, granted to its main.cjs by real
-// path and inode (extension-host.cjs grantOpened; in memory only), handed
-// to its boot frame by the relay's main-only "open". An extension that
-// doesn't declare the type is never handed anything.
-let _extensionHost = null;
-const _handover = createHandover({
-  entries: () => [..._catalog.list('plugins'), ..._catalog.list('services')],
-  isEnabled: (kind, id) => _extensionPreferences.isEnabled(kind, id),
-  isActive: entry => _isActive(entry),
-  setEnabled: (kind, id, on) => { _extensionPreferences.setEnabled(kind, id, on); _broadcastManager(); },
-  host: () => _extensionHost,
-  deliver: (ref, payload) => _relay.deliver('open', ref, payload),
-  checkAudio: paths => _files().checkAudio(paths),
-  folderCover: dir => _files().folderCover(dir),
-});
-_filesHandle('files:play-audio', (_owner, paths) => _handover.playAudio(paths));
-// "Switch it on" in Files' dialog: an installed official extension that opens files, switched off; it starts at the next restart.
-_filesHandle('files:switch-on', (_owner, ref) => _handover.switchOn(typeof ref === 'string' ? ref : ''));
 
 /** Files' own window full screen (its viewer open) or not: through Hyprland in the session, else Electron's. */
 async function _filesFullscreen(owner, on) {
@@ -2547,8 +2841,8 @@ async function _filesFullscreen(owner, on) {
   return on;
 }
 
-// "Show in folder" from anywhere in Atmos (Atmos Browser's downloads, Music's
-// songs; an extension's main.cjs is given this same shell): Atmos Files at
+// "Show in folder" from anywhere in Atmos (Atmos Browser's downloads; an
+// extension's main.cjs is given this same shell): Atmos Files at
 // that folder, the item chosen there, while Files is on; else, or if Files
 // can't show it, the system's file manager as before.
 const _systemShowItemInFolder = shell.showItemInFolder.bind(shell);
@@ -2556,14 +2850,18 @@ shell.showItemInFolder = full => {
   void _showInFiles(full).then(shown => { if (!shown) _systemShowItemInFolder(full); }, () => _systemShowItemInFolder(full));
 };
 async function _showInFiles(full) {
-  if (process.platform !== 'linux' || !_filesPrefs().enabled() || typeof full !== 'string' || !full.startsWith('/')) return false;
+  if (!_filesPrefs().enabled() || typeof full !== 'string' || !full.startsWith('/')) return false;
   let shown;
   try { shown = await _files().itemToShow(Buffer.from(full, 'utf8').toString('latin1')); } catch { return false; }
+  _pendShow(shown);
+  return true;
+}
+/** Files' window at a folder with an item in it chosen (itemToShow's answer, checked). */
+function _pendShow(shown) {
   _filesPending.push({ path: shown.folder, select: shown.select });
   if (_filesPending.length > 8) _filesPending.shift();
   if (_panelWindows) _panelWindows.open('files');
   for (const owner of _filesOwners.values()) owner.send('files:pending');
-  return true;
 }
 
 // ── Atmos Files as the file chooser (docs/ATMOS_FILES.md, "The file chooser") ──
@@ -2614,7 +2912,7 @@ async function _askPicker(request, signal, nonce) {
   });
 }
 async function _startPicker() {
-  if (_pickerServer || process.platform !== 'linux' || !_inSession || !_panelWindows || !_filesPrefs().enabled()) return;
+  if (_pickerServer || !_inSession || !_panelWindows || !_filesPrefs().enabled()) return;
   const control = controlPath();
   if (!control) return;
   const server = createPickerServer({ net: require('net'), fs, socketPath: path.join(path.dirname(control), 'picker.sock'), ask: _askPicker, globs2: _mimeGlobs2, log: line => console.log(line) });
@@ -2647,7 +2945,7 @@ _filesHandle('files:pick-answer', async (owner, nonce, chosen) => {
 
 /** Files' window opened or brought forward, at `where` if given (a new tab there): rev/files [path]. */
 function _openFiles(where) {
-  if (process.platform !== 'linux' || !_filesPrefs().enabled()) return false;
+  if (!_filesPrefs().enabled()) return false;
   if (typeof where === 'string' && where.length <= 4096 && !where.includes('\0')) {
     const expanded = where === '~' || where.startsWith('~/') ? path.join(app.getPath('home'), where.slice(1)) : where;
     if (expanded.startsWith('/')) {
@@ -2669,7 +2967,6 @@ let _snip = null;
 const _screenshots = new Map(); // id -> file, the last 20
 let _screenshotId = 0;
 
-/** A program's end: { code, stdout, stderr }, `input` written to it first. */
 // ── The window model (windows.cjs) ────────────────────────────────────────────
 // Every window Hyprland manages, Atmos's and native apps', mirrored from its
 // event socket: what the shell's taskbar and Alt+Tab will read. In the Atmos
@@ -2683,8 +2980,13 @@ function _startWindowModel() {
   _windows = createWindowModel({
     // A panel's window (step 5) is an app's, as the taskbar and Alt+Tab see it.
     panelOf: title => _panelWindows?.panelOf(title) ?? null,
+    // On Hyprland's request socket (each resync, each reconnect); hyprctl only if that can't be had.
     readClients: async () => {
-      const result = await _runProgram('/usr/bin/hyprctl', ['clients', '-j']);
+      try {
+        const list = JSON.parse(await _hyprRequest('j/clients'));
+        if (Array.isArray(list)) return list;
+      } catch { /* hyprctl, below */ }
+      const result = await _runProgram(HYPRCTL, ['clients', '-j']);
       if (result.code !== 0) throw new Error(result.stderr.trim() || `hyprctl exited ${result.code}`);
       return JSON.parse(result.stdout);
     },
@@ -2692,14 +2994,10 @@ function _startWindowModel() {
   // Which of them are Atmos's own, told to hyprland.lua by address: it never goes by their titles (Security V8).
   _ownWindows = createOwnWindows({
     model: _windows,
-    hyprEval: async text => {
-      const result = await _runProgram('/usr/bin/hyprctl', ['eval', text]);
-      if (result.code !== 0 || result.stdout.trim() !== 'ok') throw new Error(result.stderr.trim() || result.stdout.trim() || 'refused');
-    },
+    hyprEval: _hyprEvalOk,
   });
   _windows.onChange(list => {
-    const shown = _withIcons(list);
-    for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('windows:changed', shown);
+    _sendWindows(list);
     _wallpaperVisibility();
     _tellSquare();
   });
@@ -2710,22 +3008,35 @@ function _startWindowModel() {
     // afresh) has Atmos's own windows told again; the rest is the window model's.
     onEvent: event => {
       if (event.type === 'openlayer' || event.type === 'closelayer') { _snipTimeline?.layer(event); return; }
-      if (event.type === 'reloaded') { _ownWindows.reloaded(); return; }
+      if (event.type === 'reloaded') {
+        _ownWindows.reloaded();
+        _tellShadow(_shadowWanted?.roles, _shadowWanted?.apps, { again: true });
+        if (_cornersTold !== null) _tellCorners(_cornersTold, { again: true });
+        return;
+      }
+      // A monitor back (turned on again at its button): the shell's windows left on no monitor are made again on it.
+      if (event.type === 'monitor') { if (event.change === 'added') void _shell?.monitorBack?.().catch(error => console.warn(`[shell] monitor back: ${error.message}`)); void _windows.resync(); return; }
       _windows.onEvent(event);
     },
     onConnect: () => void _windows.resync(),
   });
   app.on('will-quit', () => { _windowEvents?.close(); _windows?.stop(); });
 }
-_page.handle('windows:list', [ROLE.desktop, ROLE.shell], () => (_windows ? _withIcons(_windows.list()) : null));
+_page.handle('windows:list', [ROLE.desktop, ROLE.shell], () => (_windows ? _forPages(_withIcons(_windows.list()), { all: true }) : null));
+// Their icons sent once each, by id (window-icons.cjs; the preload puts them back).
+const _forPages = createWindowIcons();
+/** The window list to the desktop and shell pages (windows:changed). */
+function _sendWindows(list) {
+  const shown = _forPages(_withIcons(list), { all: false });
+  for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('windows:changed', shown);
+}
 /** Each native window with its app's name and icon (desktop-entries.cjs appFor), for the taskbar and Alt+Tab. */
 function _withIcons(list) {
   return list.map(window => {
     if (window.kind === 'panel') {
       // A panel's, or a window the desktop page made (Settings', 7b): what the panel host knows it as.
       const spec = _panelWindows?.specOf(window.panel) || _panelWindowSpecs().get(window.panel);
-      // A community extension's (the spec's record, from its tier): the taskbar and Alt+Tab mark it (Q22).
-      return { ...window, icon: spec?.icon || null, app: spec?.label || null, community: spec?.community === true };
+      return { ...window, icon: spec?.icon || null, app: spec?.label || null };
     }
     if (window.kind !== 'native') return window;
     const app = _appCatalog().appFor(window.class);
@@ -2738,28 +3049,23 @@ let _shell = null;
 // The panels' own windows (panel-window-host.cjs; step 5), with the shell's.
 let _panelWindows = null;
 // Which panels have windows of their own (step 5): Core's Terminal, and the
-// official panels Core lists that don't use background() (Music waits for
-// step 6c, with its engine and the Audio service: it hands them Blobs); and
+// panels Core lists that don't use background(); and
 // the apps (step 6): Atmos Browser (6a), its engine and web pages in its
 // window, and Matrix Chat (6b), its engine in its window, each made hidden
-// as Atmos starts; and Music (6c), Audio Player's panel, its drawer pinned
-// open, its engine in the background window. And every community
+// as Atmos starts; and Finance's. And every other
 // extension's panel (approved, or a developer folder), as Atmos starts.
-const _WINDOWED_EXTENSIONS = new Set(['plugin:finance', 'plugin:browser', 'plugin:matrix-chat', 'plugin:audio-player']);
+const _WINDOWED_EXTENSIONS = new Set(['plugin:finance', 'plugin:browser', 'plugin:matrix-chat']);
 const _APP_EXTENSIONS = new Set(['plugin:browser', 'plugin:matrix-chat']);
 // The first version of each made to run that way (its views reach its engine
-// through Atmos, not the same window). An older copy installed (official
-// packages update on their own schedule, not with Core's) stays in the
-// desktop window as it was made for: Music came up blank in a window of its
-// own with Audio Player 1.2.3 (8 October), whose view asks the Audio service
-// itself.
-const _WINDOW_READY = Object.freeze({ 'plugin:browser': '1.3.0', 'plugin:matrix-chat': '1.2.0', 'plugin:audio-player': '1.3.0' });
-/** Whether this copy of an official extension is new enough for a window of its own, or the background window. */
+// through Atmos, not the same window). An older copy installed (packages update on their own schedule, not with Core's) stays in the
+// desktop window as it was made for.
+const _WINDOW_READY = Object.freeze({ 'plugin:browser': '1.3.0', 'plugin:matrix-chat': '1.2.0' });
+/** Whether this copy of an extension with full access is new enough for a window of its own, or the background window. */
 function _windowReady(entry) {
   const least = _WINDOW_READY[refOf(entry)];
   return !least || compareVersions(String(entry.manifest?.version || entry.version || '0.0.0'), least) >= 0;
 }
-const _TERMINAL_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>';
+const { TERMINAL_ICON: _TERMINAL_ICON } = require('./js/core/terminal-icon.mjs'); // the one copy, its panel's and tabs' too
 /** An SVG as a data: URL for the taskbar (its currentColor light, as Atmos's icons on the glass). */
 function _iconData(svg) {
   if (typeof svg !== 'string' || !svg.trim().startsWith('<svg') || svg.length > 64 * 1024) return null;
@@ -2767,58 +3073,84 @@ function _iconData(svg) {
   return `data:image/svg+xml;base64,${Buffer.from(coloured).toString('base64')}`;
 }
 let _panelSpecs = null;
+/** An extension's panel (its manifest's), or null. */
+function _panelOf(entry) {
+  try { return frames.describeContributions(entry, _filesOf(entry)).find(item => item.surface === 'panel') || null; } catch { return null; }
+}
+// An icon is 64 K characters at most (_iconData), so 192 KB of UTF-8 at
+// most: a bigger file, or one that isn't a file, is never read, and no
+// more than that of one that grows meanwhile.
+const _ICON_BYTES = 3 * 64 * 1024;
+/** A panel's icon, read from its extension's folder now, as a data: URL (or null). */
+function _panelIconOf(entry, panel) {
+  try {
+    const file = panel?.icon ? resolveContainedPath(entry.path, `/${panel.icon}`) : null;
+    const bytes = file && file.endsWith('.svg') ? readFileAtMost(file, _ICON_BYTES) : null;
+    return bytes ? _iconData(bytes.toString('utf8')) : null;
+  } catch { return null; }
+}
+/**
+ * A developer folder's app icon read again once its files change (11 Nov: Sable's new icon, deployed, kept the old
+ * one until Atmos started again): its windows' specs given it, the taskbar and the window list told.
+ */
+function _freshPanelIcons(entry) {
+  if (!_panelSpecs) return;
+  const ref = refOf(entry);
+  const icon = _panelIconOf(entry, _panelOf(entry));
+  let changed = false;
+  for (const [id, spec] of _panelSpecs) {
+    if (spec.ref !== ref || !icon || spec.icon === icon) continue;
+    spec.icon = icon;
+    // An open window keeps the spec it opened with (one from before _refreshPanelWindows made new ones).
+    const held = _panelWindows?.specOf(id);
+    if (held && held !== spec) held.icon = icon;
+    changed = true;
+  }
+  if (!changed) return;
+  // The taskbar's apps (open and pinned), then the window list (Alt+Tab's).
+  _tellApps();
+  if (_windows) _sendWindows(_windows.list());
+}
 /**
  * window id -> { label, ref (its extension, or null for Core's Terminal), icon, resident (an app: made hidden at start, its engine there), web (its web pages there) }.
- * A window's id is its panel's, but a community extension's: "community:<its panel's id>" (communityWindowId), with `panel`, its panel's id.
+ * A window's id is its panel's, but a sandboxed extension's: "community:<its panel's id>" (ownWindowId), with `panel`, its panel's id.
  */
 function _panelWindowSpecs({ previous = null } = {}) {
   if (_panelSpecs) return _panelSpecs;
   const specs = new Map();
-  if (process.platform === 'linux') specs.set('terminal', { label: 'Terminal', ref: null, icon: _iconData(_TERMINAL_ICON) });
-  if (process.platform === 'linux') specs.set('files', { label: 'Files', ref: null, icon: _iconData(_FILES_ICON) });
+  specs.set('terminal', { label: 'Terminal', ref: null, icon: _iconData(_TERMINAL_ICON) });
+  specs.set('files', { label: 'Files', ref: null, icon: _iconData(_FILES_ICON) });
   // Files as the file chooser (files-picker.cjs): a window of its own, Files' to the gate.
-  if (process.platform === 'linux') specs.set(_PICK_WINDOW, { label: 'Choose Files', ref: null, icon: _iconData(_FILES_ICON), role: 'files' });
-  const panelOf = entry => {
-    try { return frames.describeContributions(entry, _walkRelativeFiles(entry.path)).find(item => item.surface === 'panel') || null; } catch { return null; }
-  };
-  // An icon is 64 K characters at most (_iconData), so 192 KB of UTF-8 at
-  // most: a bigger file, or one that isn't a file, is never read, and no
-  // more than that of one that grows meanwhile.
-  const ICON_BYTES = 3 * 64 * 1024;
-  const iconOf = (entry, panel) => {
-    try {
-      const file = panel.icon ? resolveContainedPath(entry.path, `/${panel.icon}`) : null;
-      const bytes = file && file.endsWith('.svg') ? readFileAtMost(file, ICON_BYTES) : null;
-      return bytes ? _iconData(bytes.toString('utf8')) : null;
-    } catch { return null; }
-  };
+  specs.set(_PICK_WINDOW, { label: 'Choose Files', ref: null, icon: _iconData(_FILES_ICON), role: 'files' });
+  const panelOf = _panelOf;
+  const iconOf = _panelIconOf;
   const framed = _framedEntries();
   for (const entry of framed) {
     const ref = refOf(entry);
-    if (!_WINDOWED_EXTENSIONS.has(ref) || entry.tier === 'third-party' || !_windowReady(entry)) continue;
+    if (!_WINDOWED_EXTENSIONS.has(ref) || entry.access === 'sandboxed' || !_windowReady(entry)) continue;
     const panel = panelOf(entry);
-    // A drawer panel (Music's) is a window with its drawer pinned open (6c).
     if (!panel) continue;
     const app = _APP_EXTENSIONS.has(ref);
-    // Atmos Browser's panel is its window's title bar (its tabs in that row, Chrome's way).
-    // Music's window closes to the background as the apps' do (its engine plays on in the background window).
-    specs.set(panel.id, { label: String(panel.label || entry.id).slice(0, 60), ref, icon: iconOf(entry, panel), resident: app, keepsRunning: app || ref === 'plugin:audio-player', web: app && _isWebExtension(ref), titleBar: ref === 'plugin:browser' });
+    // Atmos Browser's panel is its window's title bar (its tabs in that row, Chrome's way); Sable's too (19 Nov: its
+    // instrument and timeframes in that row -- the window's own title row was a second header).
+    specs.set(panel.id, { label: String(panel.label || entry.id).slice(0, 60), ref, icon: iconOf(entry, panel), resident: app, keepsRunning: app, web: app && _isWebExtension(ref), titleBar: ref === 'plugin:browser' || ref === 'plugin:finance' });
   }
-  // Community extensions' panels: a window each, as an official panel's,
+  // Sandboxed extensions' panels: a window each, as Core's listed panels',
   // with Core's title bar. Never an app's: their boot frames stay where
   // _bootFrameHome puts them, and their panels reach them through main as
   // Finance's does. One started while Atmos runs (approved, or a developer
   // folder handed over) gets its window then (_refreshPanelWindows); its
   // boot frame is the desktop window's until the next start.
   // A title that would be Atmos's own or another window's keeps its panel
-  // in the desktop window (communityWindowTitle), as does a panel id one of
+  // in the desktop window (ownWindowTitle), as does a panel id one of
   // Core's panels has, or one longer than a window's can be. Their windows'
-  // ids are in a namespace of their own (communityWindowId), so never one of
+  // ids are in a namespace of their own (ownWindowId), so never one of
   // Core's windows' (Settings', or the Terminal's and Files', which the gate
   // knows by theirs). Those with windows already keep theirs as they are
   // (their titles, which the window model knows them by), before any new one.
   const titles = [...[...specs.values()].map(spec => spec.label), ...Object.values(SURFACE_TITLES)];
-  const community = framed.filter(entry => entry.tier === 'third-party');
+  // (Every extension but the few above that Core knows by name.)
+  const community = framed.filter(entry => entry.access === 'sandboxed' || !_WINDOWED_EXTENSIONS.has(refOf(entry)));
   for (const entry of community) {
     for (const [id, spec] of previous || []) {
       if (!spec.community || spec.ref !== refOf(entry) || specs.has(id)) continue;
@@ -2830,12 +3162,12 @@ function _panelWindowSpecs({ previous = null } = {}) {
     if ([...specs.values()].some(spec => spec.ref === refOf(entry))) continue;
     const panel = panelOf(entry);
     if (!panel || specs.has(panel.id) || [...specs.values()].some(spec => spec.panel === panel.id)) continue;
-    const id = communityWindowId(panel.id);
+    const id = ownWindowId(panel.id);
     if (!id) {
       console.warn(`[panel-windows] ${refOf(entry)}: its panel stays in Atmos's window (its id is longer than a window's can be)`);
       continue;
     }
-    const label = communityWindowTitle(panel.label || entry.id, titles);
+    const label = ownWindowTitle(panel.label || entry.id, titles);
     if (!label) {
       console.warn(`[panel-windows] ${refOf(entry)}: its panel stays in Atmos's window (its title, "${String(panel.label || entry.id).slice(0, 60)}", is Atmos's own or another window's)`);
       continue;
@@ -2843,12 +3175,29 @@ function _panelWindowSpecs({ previous = null } = {}) {
     titles.push(label);
     specs.set(id, { label, ref: refOf(entry), icon: iconOf(entry, panel), resident: false, keepsRunning: false, web: false, titleBar: false, community: true, panel: panel.id });
   }
+  // An extension's settings page: a window of its own for it ("<its name> settings"), opened from its card on
+  // Settings → Extensions (extensions:open-settings), never on the taskbar's list of panels to open
+  // (_panelWindowPanels). A sandboxed one's title as its panel's would be.
+  for (const entry of framed) {
+    const ref = refOf(entry);
+    let settings = null;
+    try { settings = frames.describeContributions(entry, _filesOf(entry)).find(item => item.surface === 'settings') || null; } catch { settings = null; }
+    if (!settings) continue;
+    const id = `settings:${ref.replace(':', '-')}`;
+    if (id.length > 'settings:'.length + 64) continue;
+    const community = entry.access === 'sandboxed';
+    const name = `${String(entry.manifest?.displayName || settings.label || entry.id).slice(0, 48)} settings`;
+    const label = community ? ownWindowTitle(name, titles) : name;
+    if (!label) continue;
+    titles.push(label);
+    specs.set(id, { label, ref, icon: null, resident: false, keepsRunning: false, web: false, titleBar: false, community, settingsOnly: true });
+  }
   _panelSpecs = specs;
   return specs;
 }
 
 /**
- * The panel windows again, once a community extension has started or
+ * The panel windows again, once a sandboxed extension has started or
  * stopped while Atmos runs: one that started gets a window as it would have
  * at the start; one that stopped loses its window (closed) and shows in the
  * desktop window, as a stopped panel does. The desktop window is told.
@@ -2861,16 +3210,18 @@ function _refreshPanelWindows() {
   for (const [id, spec] of previous) if (spec.community && !specs.has(id)) _panelWindows.quit(id);
   const ids = _panelWindowPanels();
   for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('panel-window:changed', ids);
+  // A pinned community app shows again, or not, with its extension.
+  _tellTaskbarApps();
 }
 
-// The desktop window knows a panel's window by its panel's id (a community one's window id isn't it).
-const _panelWindowPanels = () => [..._panelWindowSpecs()].map(([id, spec]) => spec.panel || id);
+// The desktop window knows a panel's window by its panel's id (a sandboxed one's window id isn't it).
+const _panelWindowPanels = () => [..._panelWindowSpecs()].filter(([, spec]) => !spec.settingsOnly).map(([id, spec]) => spec.panel || id);
 function _panelWindowFor(panelId) {
   for (const [id, spec] of _panelWindowSpecs()) if ((spec.panel || id) === panelId) return id;
   return null;
 }
 
-/** A community extension's panel window, while its extension runs (its approval can be removed meanwhile: _stopNow). */
+/** A sandboxed extension's panel window, while its extension runs (its approval can be removed meanwhile: _stopNow). */
 function _panelWindowRuns(spec) {
   if (!spec?.community) return true;
   const entry = _framedEntries().find(item => refOf(item) === spec.ref);
@@ -2890,12 +3241,22 @@ _page.handle('panel-window:info', [ROLE.panel], event => {
   const info = _panelWindows?.infoFor(event) ?? null;
   return info ? { ...info, bootKeys: _bootKeys() } : null;
 });
+// An extension's settings (28 Oct: "it's confusing as fuck to have individual plugin controls inside of Atmos
+// settings"), from its card on Settings → Extensions: the window for its settings alone (opened, or brought forward).
+// 'here' where Atmos has no windows of its own for them (Atmos as one window): Settings shows them on its card.
+_page.handle('extensions:open-settings', [ROLE.desktop], (_event, kind, id) => {
+  if (!_panelWindows || typeof id !== 'string') return 'here';
+  const ref = `${kind === 'service' ? 'service' : 'plugin'}:${id}`;
+  const [windowId, spec] = [..._panelWindowSpecs()].find(([, item]) => item.ref === ref && item.settingsOnly) || [];
+  if (!windowId || !_panelWindowRuns(spec)) return 'here';
+  return _panelWindows.open(windowId) ? 'window' : 'here';
+});
 _page.handle('panel-window:control', [ROLE.panel], (event, action) => _panelWindows?.control(event, String(action)) ?? false);
 // Atmos's own keys pressed in a panel's window or one of the shell's
 // (window-keys.js): the desktop window acts as if they'd been pressed there.
 // Settings comes to the front with it; a boot frame's key goes where its
 // boot frame is (the desktop window relays it on).
-const _FORWARDED_KEYS = new Set(['command-bar', 'settings', 'sidebar']);
+const _FORWARDED_KEYS = new Set(['command-bar']);
 _page.on('shell:shortcut', [ROLE.panel, ROLE.shell], (_event, id, code) => {
   let message = null;
   if (_FORWARDED_KEYS.has(id)) message = ['shortcut', { id }];
@@ -2910,7 +3271,7 @@ function _bootKeys() {
   const codes = new Set();
   for (const entry of _framedEntries()) {
     try {
-      for (const item of frames.describeContributions(entry, _walkRelativeFiles(entry.path))) {
+      for (const item of frames.describeContributions(entry, _filesOf(entry))) {
         if (item.surface === 'boot') for (const code of item.keys || []) if (typeof code === 'string' && /^[A-Za-z0-9]{1,30}$/.test(code)) codes.add(code);
       }
     } catch { /* none of its own */ }
@@ -2919,6 +3280,64 @@ function _bootKeys() {
   return _bootKeyCodes;
 }
 const _shellCache = new Map(); // what the desktop window last told the shell, for a shell window that starts later
+// The shutdown animation (js/shell/intro.js): the taskbar's window over the whole screen while it plays. A shutdown
+// waits for it, not for long, and it stays on the mark while the session ends under it. rev/intro: a preview, which
+// comes back. Whatever happens in its page, the screen is given back: never a dark screen.
+const INTRO_PREVIEW_MS = 14000, INTRO_OUT_MS = 8000, INTRO_OUT_GOING_MS = 45000;
+let _introTimer = null;
+let _introOut = null; // a shutdown waiting for it
+const _introStats = stats => { if (stats) console.log(`[intro] played: ${stats.frames} frames, the slowest ${stats.slowest} ms, ${stats.slow} slower than 34 ms`); };
+function _endIntro() {
+  clearTimeout(_introTimer);
+  _introTimer = null;
+  const running = _shellCache.delete('intro');
+  _shell?.taskbar({ fill: false });
+  if (running) _toShell('intro', { stop: true });
+}
+function _introGiveBackAfter(ms) {
+  clearTimeout(_introTimer);
+  _introTimer = setTimeout(() => { console.warn('[intro] still here: the desktop given back'); _endIntro(); }, ms);
+}
+function _playIntro(run) {
+  const say = { play: true, run };
+  _shellCache.set('intro', say);
+  _toShell('intro', say);
+  // After the page's told, so its taskbar stays at the bottom as its window grows.
+  _shell.taskbar({ fill: true });
+}
+/** Before a shutdown (power.cjs): resolves when the animation's on the splash, or it's taken too long: the power command never depends on it. */
+function _outBeforePower() {
+  return new Promise(resolve => {
+    if (!_shell || _shellCache.has('intro')) { resolve(); return; }
+    _introOut = resolve;
+    _introTimer = setTimeout(() => { console.warn('[intro] didn\u2019t reach the splash: going on'); _introOut = null; resolve(); }, INTRO_OUT_MS);
+    _playIntro('out');
+  });
+}
+/** The power command's been asked of the system: if that worked, this stays until the session ends; if not, or it's refused later, the desktop's back. */
+function _outAfterPower(started) {
+  if (!_shellCache.has('intro')) return;
+  if (started) _introGiveBackAfter(INTRO_OUT_GOING_MS);
+  else _endIntro();
+}
+_page.handle('shell:intro', [ROLE.desktop], () => {
+  if (!_shell || _shellCache.has('intro')) return false;
+  _introGiveBackAfter(INTRO_PREVIEW_MS);
+  _playIntro('preview');
+  return true;
+});
+_page.handle('taskbar:intro-at-splash', [ROLE.shell], (_event, stats) => {
+  _introStats(stats);
+  clearTimeout(_introTimer);
+  const resolve = _introOut;
+  _introOut = null;
+  resolve?.();
+});
+_page.handle('taskbar:intro-done', [ROLE.shell], (_event, stats) => {
+  _introStats(stats);
+  _shellCache.delete('intro');
+  _endIntro();
+});
 function _startShell() {
   if (!_shellMode || !_windows || _shell) return;
   _shell = createShellHost({
@@ -2936,14 +3355,16 @@ function _startShell() {
     workArea: () => _workArea(),
     // The snap layouts flyout gone by itself (the pointer left it): its page emptied.
     onFlyoutGone: () => { _clipboardShown = false; _toShell('flyout', { type: 'hide' }); },
-    // The sidebar's window standing on the taskbar (or not): the taskbar draws no edge under it.
-    onSidebarJoin: join => { _shellCache.set('sidebar-join', { join }); _toShell('sidebar-join', { join }); },
-    hyprEval: async text => {
-      const result = await _runProgram('/usr/bin/hyprctl', ['eval', text]);
-      if (result.code !== 0 || result.stdout.trim() !== 'ok') throw new Error(result.stderr.trim() || result.stdout.trim() || 'refused');
+    // The launcher standing on the taskbar (or not): the taskbar draws no edge under it.
+    onBarJoin: join => {
+      _shellCache.set('bar-join', { join });
+      _toShell('bar-join', { join });
+      // The edge light along the launcher and the taskbar as one shape (the compositor's src/atmos/rim.cpp): what it shows, or nothing.
+      void _hyprEvalOften(hyprLua.launcherShape(join)).catch(() => {});
     },
+    hyprEval: _hyprEvalOk,
     readScreen: async () => {
-      const result = await _runProgram('/usr/bin/hyprctl', ['monitors', '-j']);
+      const result = await _runProgram(HYPRCTL, ['monitors', '-j']);
       const monitor = readMonitor(result.stdout);
       return { width: Math.round(monitor.width / monitor.scale), height: Math.round(monitor.height / monitor.scale) };
     },
@@ -2956,13 +3377,28 @@ function _startShell() {
   // Alt+Tab and Task View: one list of windows (the window model and the
   // desktop's panels), drawn in one window; each chosen as the taskbar would.
   const entriesNow = everywhere => switcherEntries({ windows: _withIcons(_windows.list()), panels: _shellCache.get('panels')?.list || [], selfPid: process.pid, everywhere });
+  // Each window's picture (window-previews.cjs), taken as it opens: the last ones at once, the new as they come.
+  // One opening is one list (each Tab draws the same again): its pictures go with its number.
+  const previews = createWindowPreviews();
+  let opening = 0;
+  let openEntries = null;
   const drawSwitcher = (mode, entries, index) => {
+    const fresh = entries !== openEntries;
+    if (fresh) { openEntries = entries; opening += 1; }
     const shown = shownEntries(entries);
     const screen = _shell?.state().screen;
     const max = screen ? { width: Math.min(1600, screen.width - 64), height: Math.min(900, screen.height - 64) } : { width: 1600, height: 900 };
-    for (const contents of _roles.contentsOf([ROLE.shell])) contents.send('shell:message', 'switcher', { type: 'show', mode, entries: shown, index, max });
+    _toSwitcher({ type: 'show', mode, entries: shown, index, max, opening });
+    if (!fresh) return;
+    const mine = opening;
+    // By the entry, not where it was: one closed meanwhile (a middle click) moves the rest along.
+    const asked = [...entries];
+    previews.open(asked.map(entry => (entry.kind === 'window' ? entry.stableId : null)), (at, jpeg) => {
+      const now = entries.indexOf(asked[at]);
+      if (now >= 0) _toSwitcher({ type: 'preview', opening: mine, index: now, jpeg });
+    });
   };
-  const clearSwitcher = () => { for (const contents of _roles.contentsOf([ROLE.shell])) contents.send('shell:message', 'switcher', { type: 'hide' }); };
+  const clearSwitcher = () => { openEntries = null; previews.close(); _toSwitcher({ type: 'hide' }); };
   const chooseEntry = entry => {
     if (entry.kind === 'window') { _shell?.bringForward(entry.address); return; }
     _shell?.raiseDesktop();
@@ -2974,6 +3410,7 @@ function _startShell() {
     show: ({ entries, index }) => { drawSwitcher('hold', entries, index); _shell?.showSwitcher(); },
     hide: () => { _switcherClosedAt = Date.now(); clearSwitcher(); _shell?.hideSwitcher(); },
     choose: chooseEntry,
+    drop: ({ at, index }) => _toSwitcher({ type: 'remove', index: at, lit: index }),
   });
   _taskView = createTaskView({
     list: () => entriesNow(true),
@@ -2981,9 +3418,10 @@ function _startShell() {
     // Let go: the keyboard back; a tile picked: the window chosen takes it.
     hide: ({ chosen }) => { clearSwitcher(); _shell?.hideSwitcher({ giveBack: !chosen }); },
     choose: chooseEntry,
+    drop: ({ at }) => _toSwitcher({ type: 'remove', index: at }),
   });
   // Once the screen is known: the work area maximised windows fill (hyprland.lua atmosMax).
-  void _shell.start(['taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip']).then(_tellWorkArea);
+  void _shell.start(['taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip']).then(_tellKeptSpace);
   // Clipboard history (Super+V): watched from now on, while it's on.
   _clipboardHistory().start();
   app.on('will-quit', () => _clipboard?.stop());
@@ -2994,10 +3432,8 @@ function _startShell() {
     fontDefaults: () => _fontDefaults,
     geometry: createPanelGeometry({ file: path.join(app.getPath('userData'), 'panel-windows.json') }),
     model: _windows,
-    hyprEval: lines => _runProgram('/usr/bin/hyprctl', ['eval', lines]).then(result => {
-      if (result.code !== 0 || result.stdout.trim() !== 'ok') throw new Error(result.stderr.trim() || result.stdout.trim() || 'Hyprland refused it');
-    }),
-    // The screen above the taskbar, and beside the sidebar while it's shown, as Hyprland keeps it.
+    hyprEval: _hyprEvalOk,
+    // The screen above the taskbar, as Hyprland keeps it.
     area: () => _workArea(),
     specs: () => _panelWindowSpecs(),
     // Settings' window (7b) is the desktop page's, adopted as it opens: placed as it maps too.
@@ -3017,9 +3453,6 @@ function _startShell() {
       _relay.windowGone(contents);
       // Files' picker closed by its own button: cancelled.
       if (id === _PICK_WINDOW && _pick?.contents === contents.id) _pick.settle(null);
-      // An app quit: what it played goes from Now Playing (the background window's hub, 6c).
-      const ref = _panelWindowSpecs().get(id)?.resident ? _panelWindowSpecs().get(id).ref : null;
-      if (ref) _backgroundContents()?.send('frames:push', { topic: 'app:gone', payload: { ref } });
     },
     // Ctrl+R reloads what has the keyboard, as in the desktop window: the
     // panel's frame by itself (the Terminal's shell keeps it: history
@@ -3045,6 +3478,8 @@ function _startShell() {
   app.on('will-quit', () => _panelWindows?.stop());
   // The apps (Atmos Browser): running from the start, hidden until shown.
   _panelWindows.startResident();
+  // Your order and pinned apps, for the taskbar as it starts.
+  _tellTaskbarApps();
   // Files as the file chooser: its socket, while Files is on.
   void _startPicker();
   app.on('will-quit', () => { void _stopPicker(); });
@@ -3058,15 +3493,55 @@ function _tellApps() {
   const list = _panelWindows ? _panelWindows.apps() : [];
   _shellCache.set('apps', { list });
   _toShell('apps', { list });
+  _tellTaskbarApps();
+}
+
+// ── The taskbar's order and pinned apps (taskbar-apps.cjs) ───────────────────
+// Yours, as on Windows: an app's icon dragged along the taskbar, an app
+// pinned from its menu. The taskbar sends keys only; what a pinned app is
+// called, its icon and what starts it are the main process's own (its spec,
+// or the desktop file found for its windows' class).
+let _taskbarAppsStore = null;
+const _taskbarApps = () => (_taskbarAppsStore ??= createTaskbarApps({ file: path.join(app.getPath('userData'), 'taskbar.json') }));
+/** An Atmos app a key names, as a window of its own: its window id and spec, or null (Files' picker, Settings' never). */
+function _taskbarPanel(key) {
+  const id = typeof key === 'string' && key.startsWith('panel:') ? key.slice(6) : null;
+  const spec = id && id !== _PICK_WINDOW ? _panelWindowSpecs().get(id) : null;
+  return spec && _panelWindowRuns(spec) ? { id, spec } : null;
+}
+/** A program a key names, from one of its windows now: { name, desktop (its desktop file, installed and listed, or null) }, or null. */
+function _taskbarProgram(key) {
+  if (typeof key !== 'string' || !key.startsWith('class:') || !_windows) return null;
+  const window = _windows.list().find(item => item.kind === 'native' && typeof item.class === 'string' && item.class.toLowerCase() === key.slice(6));
+  if (!window) return null;
+  const found = _appCatalog().appFor(window.class);
+  return { name: found?.name || window.class, desktop: found?.id && _appCatalog().has(found.id) ? found.id : null };
+}
+const _taskbarDesktopOf = key => _taskbarProgram(key)?.desktop ?? null;
+/** A pinned app as the taskbar draws it while it isn't running: { key, label, icon, mono, community }, or null (gone: not drawn, still kept). */
+function _taskbarPinShown(pin) {
+  if (pin.desktop) {
+    const found = _appCatalog().list().find(item => item.id === pin.desktop);
+    return found ? { key: pin.key, label: found.name || pin.desktop, icon: found.icon || null, mono: false, community: false } : null;
+  }
+  const panel = _taskbarPanel(pin.key);
+  return panel ? { key: pin.key, label: panel.spec.label, icon: panel.spec.icon || null, mono: true, community: panel.spec.community === true } : null;
+}
+function _tellTaskbarApps() {
+  if (!_shellMode) return;
+  const { order, pinned } = _taskbarApps().state();
+  const payload = { order, pinned: pinned.map(_taskbarPinShown).filter(Boolean) };
+  _shellCache.set('taskbar-apps', payload);
+  _toShell('taskbar-apps', payload);
 }
 // ── The desktop page's own child windows (surface-window.js; step 7) ──────────
-// The sidebar's (7a), on every workspace beside the taskbar: opened by the
-// desktop page itself (window.open, the same renderer), which draws it.
+// Opened by the desktop page itself (window.open, the same renderer), which
+// draws them.
 // Allowed only by a name made up each run and given to the desktop window
 // alone, so no extension frame can open one (Electron doesn't say which
 // frame opened a window); with no role of their own, they can't ask the main
 // process for anything. Their input counts as Atmos's window's (a link
-// opened just after, Now Playing's "you clicked it").
+// opened just after).
 const _surfaceNames = Object.fromEntries(Object.keys(SURFACE_TITLES).map(kind => [kind, `atmos-${kind}-${require('crypto').randomBytes(16).toString('hex')}`]));
 const _surfaceWindows = new Map(); // kind -> BrowserWindow
 let _surfacePress = null;          // { kind, x, y, at }: the last mouse-button press in one
@@ -3094,7 +3569,16 @@ function _adoptSurface(opener, win, frameName) {
   win.webContents.on('before-mouse-event', (_event, mouse) => {
     if (mouse.type === 'mouseDown') _surfacePress = { kind, x: mouse.x, y: mouse.y, at: Date.now() };
   });
-  // Settings' is an app's window (7b): placed, on the taskbar and in Alt+Tab as a panel's is; the sidebar's is the shell's.
+  // Extensions' effects (SDK 1.12): drawn over the apps, never under the pointer (surface-windows.cjs).
+  if (passPointerThrough(kind, win)) {
+    _effectsWatch.start();
+    win.on('closed', () => {
+      if (_surfaceWindows.get('effects') !== win && _surfaceWindows.has('effects')) return;
+      _effectsWatch.stop();
+      _windowArt.clearAll();
+    });
+  }
+  // Settings' is an app's window (7b): placed, on the taskbar and in Alt+Tab as a panel's is; the effects' are the shell's.
   if (kind === 'settings') _panelWindows?.adopt(_SETTINGS_WINDOW, win, { label: SURFACE_TITLES.settings, ref: null, icon: _iconData(_SETTINGS_ICON), minWidth: SURFACE_SIZES.settings.minWidth, minHeight: SURFACE_SIZES.settings.minHeight });
   else _shell?.adopt(kind, win);
   win.on('closed', () => { if (_surfaceWindows.get(kind) === win) _surfaceWindows.delete(kind); });
@@ -3103,6 +3587,41 @@ function _adoptSurface(opener, win, frameName) {
 const _SETTINGS_WINDOW = 'atmos-settings';
 const _SETTINGS_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 _page.handle('surface-window:control', [ROLE.desktop], (_event, kind, action) => (kind === 'settings' && typeof action === 'string' ? _panelWindows?.controlOf(_SETTINGS_WINDOW, action) ?? false : false));
+
+/**
+ * Super and a right-click (27 Oct: "you see something you want to change, you change it"; hyprland.lua
+ * atmosInspect says which window, and where): what it is, as the inspector knows it -- the taskbar, a
+ * menu ('menus'), the desktop ('background'), a panel's window (`panel:<id>`), Settings' ('settings'), another
+ * program's (`app:<class>`) -- told to the desktop page, which draws its inspector (look-inspector.js) and asks for
+ * it shown beside the click (inspector:show); the window marked with a border meanwhile (hypr.cjs inspectMark).
+ */
+const _APP_CLASS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+let _inspected = null; // { address, at } while its inspector is open
+function _inspect({ address, at }) {
+  if (!_shellMode || !_shell || !_windows) return;
+  const window = _windows.list().find(item => item.address === address);
+  if (!window) return;
+  const role = ownRoleOf(window, process.pid);
+  let target = null;
+  if (role === 'taskbar') target = role;
+  else if (role === 'bar' || role === 'switcher' || role === 'flyout') target = 'menus';
+  else if (role === 'desktop') target = 'background';
+  else if (!role && window.kind === 'panel' && typeof window.panel === 'string') target = window.panel === _SETTINGS_WINDOW ? 'settings' : `panel:${window.panel}`;
+  else if (!role && window.kind === 'native' && _APP_CLASS.test(String(window.class))) target = `app:${window.class}`;
+  if (!target) return;
+  if (_inspected?.address !== address) void _hyprEval(hyprLua.inspectMark(address)).catch(() => {});
+  _inspected = { address, at };
+  for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('inspector:open', target);
+}
+// The inspector drawn (its size), shown beside the click; and away (the keyboard back where it was, or left where a
+// click took it), the mark taken off.
+_page.handle('inspector:show', [ROLE.desktop], (_event, size) => (_inspected
+  ? _shell?.showInspector({ at: _inspected.at, width: Number(size?.width), height: Number(size?.height) }) ?? false : false));
+_page.handle('inspector:hide', [ROLE.desktop], (_event, focus) => {
+  if (_inspected) void _hyprEval(hyprLua.inspectClear()).catch(() => {});
+  _inspected = null;
+  return _shell?.hideInspector(focus === 'none' ? 'none' : 'back') ?? false;
+});
 
 // Whether the shell's windows gave way this login, and why (the page says so once).
 _page.handle('shell:fell-back', [ROLE.desktop], () => _shellFellBack);
@@ -3123,8 +3642,12 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
     if (message.topic === 'appearance') {
       for (const contents of _roles.contentsOf([ROLE.panel])) contents.send('shell:message', message.topic, message.payload);
       _tellBlur(message.payload.theme === 'amoled' ? 0 : message.payload.shellBlur);
+      if (message.payload.corners !== undefined) _tellCorners(message.payload.corners);
       _tellBars(message.payload);
+      _tellShadow(message.payload.shadow, message.payload.shadowApps);
     }
+    // The wallpaper's colours changed: the ambient edge light's with them.
+    if (message.topic === 'wallpaper-tone') _tellBars(_shellCache.get('appearance'));
     if (message.topic === 'bar' && message.payload.type === 'open') _shell?.showBar();
     else if (message.topic === 'bar' && message.payload.type === 'flash') _shell?.showBar({ focus: false });
     else if (message.topic === 'bar' && message.payload.type === 'close') _shell?.hideBar(message.payload.focus);
@@ -3149,8 +3672,18 @@ let _taskViewOpenedAt = 0;
 let _lateCommitAt = 0;
 let _switcherClosedAt = 0;
 const _ARROWS = { 'switcher-left': 'ArrowLeft', 'switcher-right': 'ArrowRight', 'switcher-up': 'ArrowUp', 'switcher-down': 'ArrowDown' };
+/**
+ * Alt+Tab's and Task View's page only (18 Nov): it alone takes 'switcher' messages (js/shell/switcher.js), and each
+ * window's picture is a full-size JPEG (window-previews.cjs, hundreds of KB): sent to every shell window, it was
+ * copied to the taskbar's, the command bar's, the flyout's, the snap preview's and the snipping tool's pages too,
+ * which dropped it.
+ */
+function _toSwitcher(payload) {
+  const contents = _shell?.switcherContents?.();
+  if (contents && !contents.isDestroyed()) contents.send('shell:message', 'switcher', payload);
+}
 // Task View's keys are its window's (it knows the rows of tiles): said to its page.
-const _taskViewKey = key => { for (const contents of _roles.contentsOf([ROLE.shell])) contents.send('shell:message', 'switcher', { type: 'key', key }); };
+const _taskViewKey = key => _toSwitcher({ type: 'key', key });
 function _switcherCommand(command) {
   if (!_switcher) return;
   if (command === 'taskview') {
@@ -3186,6 +3719,40 @@ function _switcherCommand(command) {
 _page.handle('switcher:pick', [ROLE.shell], (_event, index) => ((_taskView?.isOpen() ? _taskView.pick(Number(index)) : _switcher?.pick(Number(index))) ? true : null));
 // Task View let go from its window (Esc, a click beside the tiles, the keyboard taken elsewhere).
 _page.handle('switcher:cancel', [ROLE.shell], () => { _taskView?.cancel(); return true; });
+// A tile middle-clicked, as on the taskbar: its window asked to close as its own close button would (an app may ask to
+// save first), or its panel in Atmos's window closed. The tile goes; the switcher stays open, and goes with the last.
+// The desktop as a canvas (11 Nov: "make my background essentially an infinite canvas"): the desktop page's press on
+// its bare background, still held. On Hyprland's request socket, not a hyprctl process: the sooner the compositor has it,
+// the less of the drag it misses. Fixed text; nothing of the page's goes in. _hyprEval, not _hyprEvalOften (18 Nov):
+// a zoom step or Show desktop (a toggle) Hyprland was sent and was slow to answer is never run a second time by hyprctl.
+// Its wheel there: zoomed out (down) or back in (up), around the pointer (the compositor's src/atmos/zoom.cpp takes the wheel from then on).
+_page.handle('canvas:zoom', [ROLE.desktop], async (_event, steps) => {
+  if (!_shellMode || !Number.isFinite(Number(steps)) || Number(steps) === 0) return false;
+  try { await _hyprEval(hyprLua.canvasZoom(Number(steps))); return true; } catch { return false; }
+});
+_page.handle('canvas:grab', [ROLE.desktop], async () => {
+  if (!_shellMode) return false;
+  try { await _hyprEval(hyprLua.canvasGrab()); return true; } catch { return false; }
+});
+// The desktop's right-click menu (js/core/desktop-menu.js; 15 Nov: "add more controls to the right click ctx menu when
+// u right click the desktop"): what its keys do, asked by a word of a few. "available": whether this is the session
+// (elsewhere the menu has none of them). Fixed text to Hyprland; nothing of the page's goes in.
+_page.handle('desktop:do', [ROLE.desktop], async (_event, word) => {
+  if (!_shellMode) return false;
+  if (word === 'available') return true;
+  if (word === 'task-view') { _switcherCommand('taskview'); return true; }
+  const lua = word === 'fit' ? hyprLua.canvasFit() : word === 'show-desktop' ? hyprLua.showDesktop() : null;
+  if (!lua) return false;
+  try { await _hyprEval(lua); return true; } catch { return false; }
+});
+_page.handle('switcher:close', [ROLE.shell], (_event, index) => {
+  const at = Number(index);
+  const gone = _taskView?.isOpen() ? _taskView.remove(at) : _switcher?.remove(at);
+  if (!gone) return null;
+  if (gone.kind === 'window') _shell?.closeApp(gone.address);
+  else if (gone.kind === 'panel') for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', 'panel-close', { id: gone.id });
+  return true;
+});
 // Alt+` in Atmos's own window (task-view.js), with the shell's windows: Alt+Tab's
 // switcher, held (on, or back with Shift), and Alt coming up there chooses.
 _page.handle('switcher:hold', [ROLE.desktop, ROLE.panel, ROLE.shell], (_event, back) => {
@@ -3199,7 +3766,7 @@ _page.handle('switcher:release', [ROLE.desktop, ROLE.panel, ROLE.shell], () => (
 const _drawnSize = value => Number.isFinite(value) && value > 0 && value < 100000;
 // The command bar's window lost the keyboard as it opened: given it back (bar.js; shell-host.cjs refocusBar).
 _page.handle('bar:refocus', [ROLE.shell], () => _shell?.refocusBar() ?? false);
-_page.handle('bar:size', [ROLE.shell], (_event, height) => (_drawnSize(height) ? _shell?.barSize(height) ?? null : null));
+_page.handle('bar:size', [ROLE.shell], (_event, height, standing, tall) => (_drawnSize(height) ? _shell?.barSize(height, standing, tall) ?? null : null));
 _page.handle('switcher:size', [ROLE.shell], (_event, size) => (_drawnSize(size?.width) && _drawnSize(size?.height) ? _shell?.switcherResize(size) ?? null : null));
 // A taskbar flyout (the volume, the calendar, an app's windows): its own
 // window, the size of what it draws, above the taskbar's button, with the
@@ -3208,11 +3775,22 @@ const _toShell = (topic, payload) => { for (const contents of _roles.contentsOf(
 _page.handle('flyout:open', [ROLE.shell], (_event, request) => {
   const flyout = checkFlyout(request);
   if (!flyout || !_shell) return null;
-  // An app's menu: what it says is the main process's own.
+  // An app's menu: what it says is the main process's own. An Atmos app's
+  // window: what closing it does, Quit; any app that can be: Pin to taskbar,
+  // or Unpin. Nothing to say: no menu.
   if (flyout.kind === 'app') {
-    const found = _panelWindows?.apps().find(item => item.id === flyout.data.id);
-    if (!found) return null;
-    flyout.data = { id: found.id, label: found.label, hidden: found.hidden, closes: found.closes, community: found.community === true };
+    const key = flyout.data.key;
+    const panel = _taskbarPanel(key);
+    const found = panel ? _panelWindows?.apps().find(item => item.id === panel.id) : null;
+    const pinned = !!_taskbarApps().pinnedOf(key);
+    const pinnable = !pinned && (!!panel || !!_taskbarDesktopOf(key));
+    const shown = pinned ? _taskbarPinShown(_taskbarApps().pinnedOf(key)) : null;
+    const label = found?.label || panel?.spec.label || shown?.label || _taskbarProgram(key)?.name || key.slice(6);
+    if (!found && !pinned && !pinnable) return null;
+    flyout.data = {
+      key, id: found?.id ?? null, label: String(label).slice(0, 120), hidden: found?.hidden === true, closes: found ? found.closes : null,
+      community: found ? found.community === true : panel?.spec.community === true, pinned, pinnable,
+    };
   }
   _clipboardShown = false;
   _toShell('flyout', { type: 'show', kind: flyout.kind, data: flyout.data });
@@ -3237,8 +3815,8 @@ function _showSnapLayouts(address, anchor) {
   _toShell('flyout', { type: 'show', kind: 'snap', data: { layouts: SNAP_LAYOUTS } });
   return _shell.showSnapLayouts({ address, anchor });
 }
-// The same for an app's window, its title bar Atmos's (linux/atmos-bars, through the control channel):
-// only a native window the window model has, the point on its screen (layout points) where the plugin says.
+// The same for an app's window, its title bar Atmos's (drawn by the compositor, through the control channel):
+// only a native window the window model has, the point on its screen (layout points) where the compositor says.
 function _snapLayoutsOfApp({ address, at, leave }) {
   if (!_shell || !_windows) return false;
   const window = _windows.list().find(item => item.address === address);
@@ -3255,7 +3833,7 @@ _page.handle('flyout:snap', [ROLE.shell], (_event, zone) => {
   const chosen = _shell?.chooseSnap(typeof zone === 'string' ? zone : '');
   if (!chosen) return false;
   _toShell('flyout', { type: 'hide' });
-  void _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.snapWindow(chosen.address, chosen.zone)]).catch(() => {});
+  void _hyprEval(hyprLua.snapWindow(chosen.address, chosen.zone)).catch(() => {});
   return true;
 });
 _page.handle('flyout:size', [ROLE.shell], (_event, size) => (_drawnSize(size?.width) && _drawnSize(size?.height) ? _shell?.flyoutSize(size) ?? null : null));
@@ -3316,7 +3894,7 @@ _page.handle('clipboard:paste', [ROLE.shell], async (_event, id) => {
   const target = _pasteTarget(_shell.state().flyout.previous);
   if (!await _clipboard.write(typeof id === 'string' ? id : '')) return false;
   _closeClipboard('back');
-  if (target) setTimeout(() => { void _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.paste(target.address, target.keys)]); }, _PASTE_DELAY_MS);
+  if (target) setTimeout(() => { void _hyprEval(hyprLua.paste(target.address, target.keys)).catch(() => {}); }, _PASTE_DELAY_MS);
   return true;
 });
 // Text an extension copies just after you ran one of its commands (the command bar's Enter, a media
@@ -3330,9 +3908,14 @@ _page.handle('clipboard:command-copy', [ROLE.desktop, ROLE.background, ROLE.pane
 _page.handle('clipboard:pin', [ROLE.shell], (_event, id, on) => _clipboard?.pin(typeof id === 'string' ? id : '', on === true) ?? false);
 _page.handle('clipboard:remove', [ROLE.shell], (_event, id) => _clipboard?.remove(typeof id === 'string' ? id : '') ?? false);
 _page.handle('clipboard:clear', [ROLE.shell, ROLE.desktop], () => _clipboard?.clear() ?? false);
-// On or off: the flyout's Turn on, Settings → Display's switch (off forgets the history, keeps the pinned).
+// On or off: the flyout's Turn on, Settings → Desktop's switch (off forgets the history, keeps the pinned).
 _page.handle('clipboard:set-on', [ROLE.shell, ROLE.desktop], (_event, on) => ({ ok: true, on: _clipboardHistory().setOn(on === true) }));
-_page.handle('clipboard:state', [ROLE.desktop], () => ({ available: !!_shell, on: _clipboardHistory().isOn(), count: _clipboard?.count() ?? 0 }));
+_page.handle('clipboard:state', [ROLE.desktop], () => ({ available: !!_shell, on: _clipboardHistory().isOn(), count: _clipboard?.count() ?? 0,
+  ..._clipboardHistory().limits(), keepChoices: [...KEEP_CHOICES], forgetChoices: Object.keys(FORGET_CHOICES) }));
+// How many it keeps and how long (Settings → Desktop → Clipboard): clipboard-history.cjs takes only its own choices.
+_page.handle('clipboard:set-limits', [ROLE.desktop], (_event, limits) => ({ ok: true, ..._clipboardHistory().setLimits({
+  keep: limits?.keep === undefined ? undefined : Number(limits.keep), forget: typeof limits?.forget === 'string' ? limits.forget : undefined,
+}) }));
 // The command bar's window, done showing what a command did (a flash): away, the keyboard left where it is.
 _page.handle('bar:hide', [ROLE.shell], () => _shell?.hideBar('none') ?? null);
 // A shell window as it starts: what the desktop last said.
@@ -3345,6 +3928,37 @@ _page.handle('shell:state', [ROLE.shell, ROLE.panel], event => (_roles.of(event)
 _page.handle('app-window:show', [ROLE.shell], (_event, id) => (typeof id === 'string' && _panelWindows?.isOpen(id) ? _panelWindows.open(id) : false));
 _page.handle('app-window:quit', [ROLE.shell], (_event, id) => (typeof id === 'string' && _panelWindows ? _panelWindows.quit(id) : false));
 _page.handle('app-window:closes', [ROLE.shell], (_event, id, value) => (typeof id === 'string' && _panelWindows ? _panelWindows.setCloseChoice(id, value === 'hide' ? 'hide' : 'quit') : false));
+// The taskbar's order, as you left it after a drag (keys only: taskbar-apps.cjs keeps the ones that are keys).
+_page.handle('taskbar:arrange', [ROLE.shell], (_event, order) => {
+  if (!_shellMode || !_taskbarApps().arrange(order)) return false;
+  _tellTaskbarApps();
+  return true;
+});
+// Pin to taskbar, or Unpin (an app's menu): an Atmos app with a window of
+// its own, or a program whose windows' desktop file is installed (the
+// main process finds it, from a window of it now; the taskbar names none).
+_page.handle('taskbar:pin', [ROLE.shell], (_event, key, on) => {
+  if (!_shellMode || !isEntryKey(key)) return false;
+  let done;
+  if (on !== true) done = _taskbarApps().unpin(key);
+  else if (_taskbarPanel(key)) done = _taskbarApps().pin(key);
+  else {
+    const desktop = _taskbarDesktopOf(key);
+    done = desktop ? _taskbarApps().pin(key, desktop) : false;
+  }
+  if (done) _tellTaskbarApps();
+  return done;
+});
+// A pinned app that isn't running, clicked: started (an Atmos app's window
+// opened; a program by its desktop file, as the command bar starts one).
+_page.handle('taskbar:launch', [ROLE.shell], async (_event, key) => {
+  const pin = _shellMode && isEntryKey(key) ? _taskbarApps().pinnedOf(key) : null;
+  if (!pin) return false;
+  if (pin.desktop) return (await _launchApp(pin.desktop)).ok === true;
+  const panel = _taskbarPanel(key);
+  if (!panel || !_panelWindows) return false;
+  return panel.id === 'files' ? _openFiles(null) : _panelWindows.open(panel.id);
+});
 // A click on a native window's taskbar entry: focus, minimise, put back.
 _page.handle('windows:click', [ROLE.shell], (_event, address) => _shell?.taskbarClick(typeof address === 'string' ? address : '') ?? null);
 // A middle click on an app's taskbar entry: its window asked to close (an app's or a panel's only).
@@ -3365,30 +3979,24 @@ _page.handle('taskbar:place', [ROLE.shell], (_event, patch) => _shell?.taskbar({
 let _background = null;
 let _backgroundQuitting = false;
 // Which extensions' boot frames the background window holds (4c): in the
-// Atmos session with the shell's windows, the official ones Core lists (6c:
-// Audio Player's engine too, playing through the background window's own
-// Audio service), and a community one unless it plays through the Audio
-// service: its widgets in the desktop window follow its channel there
-// (atmos.audio.state), which they couldn't from another window. Wallpaper
-// and Now Playing reach the other windows as plain data (6b, 6c). A
-// community extension can't use background(). Decided once, at start: one
-// approved later runs in the desktop window until the next start.
-const _BACKGROUND_OFFICIAL = new Set(['service:location', 'service:now-playing', 'plugin:finance', 'plugin:audio-player']);
-const _DESKTOP_ONLY_SERVICES = ['service:audio'];
+// Atmos session with the shell's windows, the ones Core lists, and every
+// sandboxed one. Wallpaper reaches
+// the other windows as plain data (6b). A sandboxed
+// extension can't use background(). Decided once, at start: one approved
+// later runs in the desktop window until the next start.
+const _BACKGROUND_LISTED = new Set(['service:location', 'plugin:finance']);
 let _backgroundRefs = null;
 function _bootFrameHome(entry) {
   if (!_shellMode) return 'desktop';
-  const ref = refOf(entry);
-  if (entry.tier !== 'third-party') return _BACKGROUND_OFFICIAL.has(ref) && _windowReady(entry) ? 'background' : 'desktop';
-  const invokes = _trust?.get(entry)?.permissions.invokes || [];
-  return invokes.some(target => _DESKTOP_ONLY_SERVICES.includes(target)) ? 'desktop' : 'background';
+  if (entry.access === 'sandboxed') return 'background';
+  return _BACKGROUND_LISTED.has(refOf(entry)) && _windowReady(entry) ? 'background' : 'desktop';
 }
 function _backgroundExtensions() {
   if (!_shellMode || !_trust) return [];
   if (_backgroundRefs) return _backgroundRefs;
   _backgroundRefs = _framedEntries().filter(entry => {
     if (_bootFrameHome(entry) !== 'background') return false;
-    try { return frames.describeContributions(entry, _walkRelativeFiles(entry.path)).some(item => item.surface === 'boot'); }
+    try { return frames.describeContributions(entry, _filesOf(entry)).some(item => item.surface === 'boot'); }
     catch { return false; }
   }).map(entry => refOf(entry));
   return _backgroundRefs;
@@ -3434,9 +4042,39 @@ app.on('will-quit', () => { _backgroundQuitting = true; });
  * before then waits. Its own page only: a frame in it still loading (a panel
  * just shown) is no reason to wait, and no load of the page would end it.
  */
+// What waits for each window's page, in order: one listener a window, not
+// one a message. A load that fails (or a window gone) drops what waited, so
+// it never goes to a later page that didn't ask for it; the relay's own
+// timeouts answer the callers.
+const _waitingForLoad = new Map(); // webContents -> [send]
+const _WAITING_MAX = 2000;
 function _whenLoaded(contents, send) {
   if (!contents.isLoadingMainFrame()) { send(); return; }
-  contents.once('did-finish-load', () => { if (!contents.isDestroyed()) send(); });
+  let waiting = _waitingForLoad.get(contents);
+  if (!waiting) {
+    waiting = [];
+    _waitingForLoad.set(contents, waiting);
+    const done = sendAll => {
+      contents.removeListener('did-finish-load', finished);
+      contents.removeListener('did-fail-load', failed);
+      contents.removeListener('destroyed', gone);
+      const queued = _waitingForLoad.get(contents) || [];
+      _waitingForLoad.delete(contents);
+      if (sendAll && !contents.isDestroyed()) for (const item of queued) item();
+    };
+    const finished = () => done(true);
+    const failed = (_event, code, _description, _url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return; // a frame's, or an aborted load another replaces
+      console.warn(`[main] a window's page failed to load (${code}): ${(_waitingForLoad.get(contents) || []).length} messages for it dropped`);
+      done(false);
+    };
+    const gone = () => done(false);
+    contents.on('did-finish-load', finished);
+    contents.on('did-fail-load', failed);
+    contents.once('destroyed', gone);
+  }
+  if (waiting.length >= _WAITING_MAX) { console.warn('[main] too many messages waiting for a window to load: one dropped'); return; }
+  waiting.push(send);
 }
 const _backgroundContents = () => (_background && !_background.isDestroyed() ? _background.webContents : null);
 const _relay = createFrameRelay({
@@ -3449,15 +4087,16 @@ const _relay = createFrameRelay({
   // services, commands and keys go there.
   homeOf: (target, kind) => {
     const desktop = _roles.contentsOf([ROLE.desktop])[0] || null;
-    if (target === 'window:background' || target === 'hub:location' || target === 'hub:now-playing') return _backgroundContents();
-    if (target === 'window:desktop' || kind === 'state' || kind === 'panel' || kind === 'hub') return desktop;
+    if (target === 'window:background' || target === 'hub:location') return _backgroundContents();
+    // An extension's state and its inputs and outputs (bindings.js) are the desktop window's.
+    if (target === 'window:desktop' || kind === 'state' || kind === 'bindings' || kind === 'panel' || kind === 'hub') return desktop;
     if (_appExtensions().includes(target)) return _panelWindows?.contentsFor(target) ?? null;
     return _backgroundExtensions().includes(target) ? _backgroundContents() : desktop;
   },
   send: (contents, message, how = 'request') => _whenLoaded(contents, () => contents.send(how === 'push' ? 'frames:push' : 'frames:relay', message)),
   // The windows that hold extension frames.
   pushTargets: () => _roles.contentsOf([ROLE.desktop, ROLE.background, ROLE.panel]),
-  // A hub op that needs a service (Now Playing, Wallpaper, Location's
+  // A hub op that needs a service (Wallpaper, Location's
   // reads), and a hub's value (Location's): only for an extension that
   // declares it.
   mayUse: (ref, service) => {
@@ -3469,19 +4108,11 @@ const _relay = createFrameRelay({
   // A method another extension exposed: running, declared and shared with it, as its bridge checks.
   authorizeCall: (ref, target, method) => _invokes.authorizeCall(ref, target, method),
   // What Atmos's page saved before the extension had state of its own: an
-  // official one's, for the namespaces it declares, as its bridge checks.
+  // one with full access's, for the namespaces it declares, as its bridge checks.
   mayReadLegacy: (ref, namespace) => {
     const entry = _framedEntries().find(item => refOf(item) === ref);
     const declared = entry?.manifest?.legacyStorage?.state;
-    return !!entry && entry.tier !== 'third-party' && Array.isArray(declared) && declared.includes(namespace);
-  },
-  // Who it is, as Now Playing shows it.
-  callerInfo: ref => {
-    const entry = _framedEntries().find(item => refOf(item) === ref);
-    if (!entry) return null;
-    const declared = entry.manifest?.displayName;
-    const name = typeof declared === 'string' && declared.trim() ? declared.trim().slice(0, 80) : String(entry.id).split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-    return { name, community: entry.tier === 'third-party' };
+    return !!entry && entry.access !== 'sandboxed' && Array.isArray(declared) && declared.includes(namespace);
   },
 });
 _page.handle('frames:relay', [ROLE.desktop, ROLE.background, ROLE.panel], (event, message) => _relay.request(event, message));
@@ -3497,23 +4128,34 @@ _page.on('frames:push', [ROLE.desktop, ROLE.background, ROLE.panel], (event, mes
 // detached gtk-launch.
 let _apps = null;
 const _appCatalog = () => (_apps ??= createAppCatalog());
-_page.handle('apps:list', [ROLE.desktop], () => (process.platform === 'linux' ? _appCatalog().list() : []));
-_page.handle('apps:launch', [ROLE.desktop], async (_event, id) => {
-  if (process.platform !== 'linux') return { ok: false, error: 'Apps are started from here on Linux only' };
+_page.handle('apps:list', [ROLE.desktop], () => _appCatalog().list());
+_page.handle('apps:launch', [ROLE.desktop], (_event, id) => _launchApp(id));
+/** An installed app started: { ok } or { ok: false, error }. The command bar's, and a pinned app's on the taskbar. */
+async function _launchApp(id) {
   if (!_appCatalog().has(id)) return { ok: false, error: 'That app isn\u2019t installed' };
   if (process.env.HYPRLAND_INSTANCE_SIGNATURE) {
-    const result = await _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.launchApp(id)]);
-    return result.code === 0 && result.stdout.trim() === 'ok' ? { ok: true } : { ok: false, error: result.stderr.trim() || result.stdout.trim() || 'Hyprland didn\u2019t start it' };
+    try {
+      const answer = await _hyprEval(hyprLua.launchApp(id));
+      return answer === 'ok' ? { ok: true } : { ok: false, error: answer || 'Hyprland didn\u2019t start it' };
+    } catch (error) {
+      return { ok: false, error: error.message || 'Hyprland didn\u2019t start it' };
+    }
   }
-  try {
-    const { spawn } = require('child_process');
-    spawn('/usr/bin/gtk-launch', [id], { detached: true, stdio: 'ignore' }).unref();
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, error: error.message };
-  }
-});
+  // Started, or why not: a missing gtk-launch (Debian's libgtk-3-bin) comes
+  // as an 'error' event after spawn returns, never a throw.
+  return new Promise(resolve => {
+    try {
+      const { spawn } = require('child_process');
+      const child = spawn('/usr/bin/gtk-launch', [id], { detached: true, stdio: 'ignore' });
+      child.once('error', error => resolve({ ok: false, error: error.code === 'ENOENT' ? 'gtk-launch isn\u2019t installed' : error.message }));
+      child.once('spawn', () => { child.unref(); resolve({ ok: true }); });
+    } catch (error) {
+      resolve({ ok: false, error: error.message });
+    }
+  });
+}
 
+/** A program's end: { code, stdout, stderr }, `input` written to it first. */
 function _runProgram(file, args, { input = null } = {}) {
   return new Promise(resolve => {
     const { spawn } = require('child_process');
@@ -3587,20 +4229,25 @@ function _grabScreen() {
     child.on('close', code => resolve(code === 0 ? parsePpm(Buffer.concat(parts)) : null));
   });
 }
-/** A part of a frame (its own pixels) as PNG: RGB to the BGRA Electron draws from, then encoded. */
-function _encodeCrop(frame, { x, y, width, height }) {
-  const out = Buffer.allocUnsafe(width * height * 4);
-  const rgb = frame.rgb;
-  for (let row = 0; row < height; row++) {
-    let from = ((y + row) * frame.width + x) * 3;
-    let to = row * width * 4;
-    for (let col = 0; col < width; col++) {
-      out[to] = rgb[from + 2]; out[to + 1] = rgb[from + 1]; out[to + 2] = rgb[from]; out[to + 3] = 255;
-      from += 3; to += 4;
-    }
-  }
-  return nativeImage.createFromBitmap(out, { width, height }).toPNG();
+// The crop's PNG, made on a worker thread (png-encode.cjs): a full 4K or several screens' selection
+// took the shell hundreds of milliseconds here, pixel by pixel and through nativeImage.
+function _encodeCrop(frame, rect) {
+  const rgb = cropRgb(frame, rect);
+  const moved = rgb.byteOffset === 0 && rgb.buffer.byteLength === rgb.length ? rgb.buffer : rgb.buffer.slice(rgb.byteOffset, rgb.byteOffset + rgb.length);
+  return new Promise((resolve, reject) => {
+    const { Worker } = require('worker_threads');
+    const worker = new Worker(path.join(__dirname, 'js', 'core', 'png-encode-worker.cjs'), { workerData: { rgb: moved, width: rect.width, height: rect.height }, transferList: [moved] });
+    worker.once('message', answer => {
+      if (answer?.ok) resolve(Buffer.from(answer.png.buffer, answer.png.byteOffset, answer.png.byteLength));
+      else reject(new Error(`the screenshot couldn\u2019t be encoded: ${answer?.error}`));
+      void worker.terminate();
+    });
+    worker.once('error', reject);
+    worker.once('exit', code => { if (code !== 0) reject(new Error(`the screenshot's encoder ended (${code})`)); });
+  });
 }
+
+_page.handle('effects:scene', [ROLE.desktop], () => _effectsWatch.scene());
 
 function _screenshotter() {
   if (_snip) return _snip;
@@ -3611,12 +4258,14 @@ function _screenshotter() {
     grab: _grabScreen,
     overlay: _snipOverlay,
     encodeCrop: _encodeCrop,
-    write: (file, bytes) => fs.writeFileSync(file, bytes),
+    write: (file, bytes) => fs.promises.writeFile(file, bytes),
     home: app.getPath('home'),
     hyprland: !!process.env.HYPRLAND_INSTANCE_SIGNATURE,
     run: _runProgram,
-    // Hyprland paints software cursors into the screen: hidden for a capture.
-    cursor: visible => _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.cursorVisible(visible === true)]),
+    selfPid: process.pid,
+    // Hyprland paints software cursors into the screen: hidden for a capture. On the request socket (18 Nov), not a
+    // hyprctl process: showing it again comes between the frame taken and the overlay shown.
+    cursor: visible => _hyprEval(hyprLua.cursorVisible(visible === true)).catch(() => null),
     exists: file => fs.existsSync(file),
     mkdir: dir => fs.mkdirSync(dir, { recursive: true }),
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
@@ -3628,9 +4277,17 @@ function _screenshotter() {
     // wl-copy stays behind to hand the picture over; its first process ends once it has it.
     copy: file => new Promise((resolve, reject) => {
       const input = fs.openSync(file, 'r');
-      const child = spawn('/usr/bin/wl-copy', ['-t', 'image/png'], { stdio: [input, 'ignore', 'ignore'] });
-      child.on('error', reject);
-      child.on('exit', code => { fs.closeSync(input); code === 0 ? resolve() : reject(new Error(`wl-copy ${code}`)); });
+      // The picture's descriptor is closed however it ends (wl-copy missing too).
+      let open = true;
+      const close = () => { if (open) { open = false; try { fs.closeSync(input); } catch { /* gone */ } } };
+      try {
+        const child = spawn('/usr/bin/wl-copy', ['-t', 'image/png'], { stdio: [input, 'ignore', 'ignore'] });
+        child.on('error', error => { close(); reject(error); });
+        child.on('exit', code => { close(); code === 0 ? resolve() : reject(new Error(`wl-copy ${code}`)); });
+      } catch (error) {
+        close();
+        reject(error);
+      }
     }),
   });
   return _snip;
@@ -3675,7 +4332,7 @@ _page.handle('snip:image', [ROLE.desktop], (_event, id) => {
   try { return file ? fs.readFileSync(file) : null; } catch { return null; }
 });
 
-// Settings → Display → Scale (display-scale.cjs): the whole screen's
+// Settings → Appearance → Scale (display-scale.cjs): the whole screen's
 // scale, in the Atmos session on Hyprland. Applied at once and kept for the
 // next login (display.conf in Atmos's folder, read by linux/hyprland.lua).
 let _displayScale = null;
@@ -3717,9 +4374,6 @@ _page.handle('keyboard:get', [ROLE.desktop], () => {
 _page.handle('keyboard:set', [ROLE.desktop], async (_event, choice) => {
   try { return { ok: true, ...(await _keyboard().set({ layout: typeof choice?.layout === 'string' ? choice.layout : undefined, variant: typeof choice?.variant === 'string' ? choice.variant : '' })) }; } catch (error) { return { ok: false, error: error.message }; }
 });
-_page.handle('display:autohide', [ROLE.desktop], async () => {
-  try { return _display().autohide(); } catch { return false; }
-});
 // The taskbar's own settings ({ autohide, centre }): read from display.conf
 // in the session, under sway too (only applying a scale needs Hyprland).
 _page.handle('display:taskbar', [ROLE.desktop, ROLE.shell], async () => {
@@ -3735,7 +4389,46 @@ _page.handle('display:set-centre', [ROLE.desktop], async (_event, on) => {
     return done;
   } catch (error) { return { ok: false, error: error.message }; }
 });
-// The shell's windows on or off (Settings → Display): taken up as Atmos next starts.
+// Liquid glass (Settings → Desktop → Glass): windows' glass a lens, drawn by Atmos's compositor
+// (src/atmos/liquid.cpp), told with the rest of the look (_tellBars), at once.
+function _liquidGlass() {
+  if (!powerAvailable()) return false;
+  try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).liquidGlass(); } catch { return false; }
+}
+_page.handle('display:set-liquid-glass', [ROLE.desktop], async (_event, on) => {
+  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
+  try {
+    const done = { ok: true, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setLiquidGlass(on === true) };
+    _tellBars(_shellCache.get('appearance'));
+    return done;
+  } catch (error) { return { ok: false, error: error.message }; }
+});
+// Edge light (Settings → Desktop → Glass): windows' edges catch the pointer's light, drawn by the compositor too (rim.cpp).
+function _edgeLight() {
+  if (!powerAvailable()) return false;
+  try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).edgeLight(); } catch { return false; }
+}
+// …and its style (Settings → Desktop → Glass → Edge light → Style): one of edge-light-presets.cjs's, saved in display.conf.
+function _edgeLightStyle() {
+  try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).edgeLightStyle(); } catch { return DEFAULT_EDGE_LIGHT_PRESET; }
+}
+_page.handle('display:set-edge-light-style', [ROLE.desktop], async (_event, id) => {
+  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
+  try {
+    const done = { ok: true, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setEdgeLightStyle(String(id)) };
+    _tellBars(_shellCache.get('appearance'));
+    return done;
+  } catch (error) { return { ok: false, error: error.message }; }
+});
+_page.handle('display:set-edge-light', [ROLE.desktop], async (_event, on) => {
+  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
+  try {
+    const done = { ok: true, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setEdgeLight(on === true) };
+    _tellBars(_shellCache.get('appearance'));
+    return done;
+  } catch (error) { return { ok: false, error: error.message }; }
+});
+// The shell's windows on or off (Settings → Desktop): taken up as Atmos next starts.
 _page.handle('display:set-shell-windows', [ROLE.desktop], async (_event, on) => {
   if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
   // On again: a try again too, if they gave way this login (shell-guard.cjs).
@@ -3744,7 +4437,7 @@ _page.handle('display:set-shell-windows', [ROLE.desktop], async (_event, on) => 
 });
 _page.handle('display:set-autohide', [ROLE.desktop], async (_event, on) => {
   _shell?.setAutohide(on === true);
-  try { const done = { ok: true, ...(await _display().setAutohide(on === true, { sidebar: _sidebarKept })) }; _tellWorkArea(); return done; } catch (error) { return { ok: false, error: error.message }; }
+  try { const done = { ok: true, ...(await _display().setAutohide(on === true)) }; _autohideSaved = done.autohide; _tellWorkArea(); return done; } catch (error) { return { ok: false, error: error.message }; }
 });
 
 // ── Glass windows, measured (atmos-control measure-glass; glass-measure.cjs) ─
@@ -3755,7 +4448,7 @@ async function _measureGlass() {
   const screen = _shell?.state().screen;
   if (!screen) return null;
   _glassMeasure ??= createGlassMeasure({
-    BrowserWindow, run: _runProgram, lua: hyprLua,
+    BrowserWindow, run: _runProgram, lua: hyprLua, hyprEval: _hyprEvalOften,
     windows: () => _windows?.list() ?? [],
     reportFile: path.join(app.getPath('home'), '.local', 'state', 'atmos', 'glass-measure.json'),
     log: line => console.log(line),
@@ -3777,65 +4470,95 @@ async function _restackWindows() {
   if (!_shell) return 'Nothing to put right: the taskbar isn\u2019t a window of its own.';
   _switcher?.cancel();
   _taskView?.cancel();
-  await _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.rescue()]).catch(() => null);
+  await _hyprEval(hyprLua.rescue()).catch(() => null);
   await _shell.rescue();
-  _sidebarTold = false;
-  _keepSidebar();
-  _tellWorkArea();
+  _tellKeptSpace();
   const moved = _panelWindows?.rescue((rect, area) => fitOnScreen(rect, area)) ?? 0;
   const active = _windows?.active();
-  if (active) await _runProgram('/usr/bin/hyprctl', ['eval', `${hyprLua.focusWindow(active)}; ${hyprLua.raiseWindow(active)}`]).catch(() => null);
+  if (active) await _hyprEval(`${hyprLua.focusWindow(active)}; ${hyprLua.raiseWindow(active)}`).catch(() => null);
   return moved ? `Atmos\u2019s windows put right (${moved} back on the screen).` : 'Atmos\u2019s windows put right.';
 }
 _page.handle('shell:restack', [ROLE.desktop], () => _restackWindows());
 
-// The sidebar's width kept on its side of the screen while it's shown, as
-// the taskbar's along the bottom (Hyprland's reserved area): maximised and
-// snapped windows stop beside it; a fullscreen one still covers it. Said by
-// the window that draws the sidebar (the desktop window's, and from step 7
-// its own shell window), as it's shown, hidden, resized or moved to the
-// other side; Hyprland told only on a change, a moment after the last one
-// (a drag of its edge says many).
 /**
  * The work area: the screen above the taskbar (all of it while it hides
- * itself) and beside the sidebar while it's shown, as Hyprland keeps it.
+ * itself), as Hyprland keeps it.
  * Panel windows open in it; maximised windows fill it.
  */
 function _workArea() {
   const screen = _shell?.state().screen;
-  let autohide = false;
-  try { autohide = _display().autohide(); } catch { autohide = false; }
-  const whole = screen
-    ? { x: 0, y: 0, width: screen.width, height: Math.max(240, screen.height - (autohide ? 0 : TASKBAR_HEIGHT)) }
+  return screen
+    ? { x: 0, y: 0, width: screen.width, height: Math.max(240, screen.height - (_autohide() ? 0 : TASKBAR_HEIGHT)) }
     : { x: 0, y: 0, width: 1600, height: 900 };
-  const kept = _sidebarKept ? Math.min(_sidebarKept.width, whole.width - 360) : 0;
-  return kept > 0 ? { ...whole, x: _sidebarKept.side === 'left' ? kept : 0, width: whole.width - kept } : whole;
+}
+/**
+ * Whether the taskbar hides itself, as saved in display.conf: read once, then kept as Settings changes it
+ * (display:set-autohide, display.conf's only writer of it). 18 Nov: _workArea read the file each time it was asked,
+ * several times for every change in the window list (the shell's places, the panels' windows, the wallpaper's
+ * visibility, square corners) and at each of an effect's polls, up to 20 a second: a synchronous read on the main
+ * process each.
+ */
+let _autohideSaved = null;
+function _autohide() {
+  if (_autohideSaved === null) {
+    try { _autohideSaved = _display().autohide(); } catch { _autohideSaved = false; } // not the session: never hides
+  }
+  return _autohideSaved;
 }
 /** Hyprland's blur, Appearance's interface blur (the glass of the taskbar and panel windows), told only on a change. */
 let _blurTold = null;
 /**
- * Atmos's look to the title bars it puts on apps' windows (linux/atmos-bars, a
- * Hyprland plugin): the theme's ink and surface, the interface's opacity, the
- * glass solid or the theme black, the font. Said on a change only; nothing
- * happens where the plugin isn't loaded.
+ * Atmos's look to the title bars its compositor puts on apps' windows
+ * (hl.atmos.style): the theme's ink and surface, the interface's opacity, the
+ * glass solid or the theme black, the font. Said on a change only.
  */
 let _barsTold = '';
 function _tellBars(appearance) {
-  if (!_shellMode) return;
+  if (!_shellMode || !appearance) return;
   let lua;
   try {
+    // Edge light's style (edge-light-presets.cjs): its colour the theme's text, or its accent, as it is now.
+    // Ambient's: the wallpaper's colours across the screen, as the desktop page last sampled them (system/wallpaper/tone.js).
+    const lightLook = edgeLightLook(_edgeLightStyle(), { ink: appearance.tokens.ink, accent: appearance.accent, tones: _shellCache.get('wallpaper-tone')?.grid ?? null });
     lua = hyprLua.barStyle({ ink: appearance.tokens.ink, surface: appearance.tokens.surface, opacity: appearance.shellOpacity,
-      solid: appearance.glassWindows === false, black: appearance.theme === 'amoled', font: appearance.font });
+      solid: appearance.shellOpacity >= 1, black: appearance.theme === 'amoled', liquid: _liquidGlass(), light: _edgeLight(), lightLook, font: appearance.font });
   } catch { return; }
   if (lua === _barsTold) return;
   _barsTold = lua;
-  void _runProgram('/usr/bin/hyprctl', ['eval', lua]).catch(() => { _barsTold = ''; });
+  void _hyprEval(lua).catch(() => { _barsTold = ''; });
+}
+/**
+ * Backdrop Shadow where Settings wired it (bindings.js): the shell's windows by role, every other window
+ * ('windows'), apps' by window class (hyprland.lua atmosShadow draws it with Hyprland's shadow): told on a change, and again after a config
+ * reload (Lua starts afresh and forgets it; the windows' roles are told again by own-windows.cjs, each
+ * taking it; an app's window takes it as it opens).
+ */
+let _shadowTold = null;
+let _shadowWanted = null;
+function _tellShadow(roles, apps = [], { again = false } = {}) {
+  if (!_shellMode || !Array.isArray(roles)) return;
+  _shadowWanted = { roles, apps: Array.isArray(apps) ? apps : [] };
+  const lua = hyprLua.shadow(roles, _shadowWanted.apps);
+  if (lua === _shadowTold && !again) return;
+  _shadowTold = lua;
+  void _hyprEval(lua).catch(() => { _shadowTold = null; });
 }
 function _tellBlur(px) {
   const value = Math.max(0, Math.min(60, Math.round(Number(px) || 0)));
   if (!_shellMode || value === _blurTold) return;
   _blurTold = value;
-  void _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.blur(value)]).catch(() => {});
+  void _hyprEval(hyprLua.blur(value)).catch(() => {});
+}
+/**
+ * Every window's corners (Settings → Appearance → Style: the theme's) to Hyprland (hyprland.lua atmosCorners), told
+ * on a change, and again when its Lua starts afresh (a config reload: 10 again there).
+ */
+let _cornersTold = null;
+function _tellCorners(px, { again = false } = {}) {
+  const value = Math.max(0, Math.min(24, Math.round(Number(px) || 0)));
+  if (!_shellMode || (value === _cornersTold && !again)) return;
+  _cornersTold = value;
+  void _hyprEval(hyprLua.corners(value)).catch(() => { _cornersTold = null; });
 }
 /**
  * Atmos's own app windows square their corners while maximised or snapped
@@ -3873,59 +4596,34 @@ function _tellSquare() {
 /** Hyprland told the work area (maximised windows follow it). */
 function _tellWorkArea() {
   if (!_shell?.state().screen) return;
-  void _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.workArea(_workArea())]).catch(() => {});
+  void _hyprEval(hyprLua.workArea(_workArea())).catch(() => {});
 }
-let _sidebarKept = null; // { side, width } while shown, else null
-let _sidebarTold = false;
-let _sidebarTimer = null;
-function _keepSidebar() {
-  clearTimeout(_sidebarTimer);
-  _sidebarTimer = setTimeout(() => {
-    let autohide = false;
-    try { autohide = _display().autohide(); } catch { autohide = false; }
-    void _runProgram('/usr/bin/hyprctl', ['eval', hyprLua.reserved(autohide, _sidebarKept)]).then(result => {
-      if (result.code !== 0 || result.stdout.trim() !== 'ok') console.warn('[shell] Hyprland refused the sidebar\'s space:', (result.stderr || result.stdout).trim().slice(0, 160));
-      _tellWorkArea();
-    });
-  }, 60);
+// Hyprland's kept space, the taskbar's: told as Atmos starts too, for an Atmos that ended with more kept.
+function _tellKeptSpace() {
+  void _hyprEval(hyprLua.reserved(_autohide())).then(answer => {
+    if (answer !== 'ok') console.warn('[shell] Hyprland refused the kept space:', answer);
+  }, error => console.warn('[shell] Hyprland refused the kept space:', error.message)).then(_tellWorkArea);
 }
-_page.handle('shell:sidebar', [ROLE.desktop, ROLE.shell], (_event, state) => {
-  if (!_shellMode || !powerAvailable()) return false;
-  const width = Math.round(Number(state?.width));
-  const next = state?.shown === true && Number.isFinite(width) && width > 0
-    ? { side: state.side === 'left' ? 'left' : 'right', width: Math.min(SIDEBAR_MAX, width) }
-    : null;
-  // The first word since Atmos started is told even if hidden: an Atmos that ended left its space kept.
-  // The sidebar's own window (step 7a) placed for it: on its side, or away while hidden.
-  _shell?.sidebar({ shown: !!next, side: state?.side === 'left' ? 'left' : 'right', width: next?.width || null });
-  if (_sidebarTold && JSON.stringify(next) === JSON.stringify(_sidebarKept)) return true;
-  _sidebarTold = true;
-  _sidebarKept = next;
-  _keepSidebar();
-  return true;
-});
 _page.handle('display:set', [ROLE.desktop], async (_event, percent) => {
   try { const done = { ok: true, ...(await _display().set(Number(percent))) }; void _shell?.relayout().then(_tellWorkArea); return done; } catch (error) { return { ok: false, error: error.message }; }
 });
 
-// The taskbar's tray (session-tray.cjs; taskbar-tray.js), in the Atmos
-// session on Linux: the network (NetworkManager) and the volume (wpctl, as
-// the volume keys). The volume's changes come as volume:changed already
-// (volume-watch.cjs); the network's from `nmcli monitor`, and each minute
-// for the Wi-Fi signal.
+// The session's facts (session-tray.cjs), in the Atmos session on Linux: the
+// network (NetworkManager), watched for retrying updates (`nmcli monitor`, and
+// each minute), and the sound (wpctl, as the volume keys; pactl), which the
+// launcher's rev/volume and rev/output read and set.
 let _tray = null;
 function _sessionTray() {
   if (!powerAvailable()) throw new Error('Only in the Atmos session on Linux');
   _tray ??= createSessionTray({ run: _runProgram });
   return _tray;
 }
-_page.handle('tray:network', [ROLE.desktop, ROLE.shell], () => _sessionTray().network().catch(() => null));
-_page.handle('tray:volume', [ROLE.desktop, ROLE.shell], () => _sessionTray().volume().catch(() => null));
-_page.handle('tray:set-volume', [ROLE.desktop, ROLE.shell], (_event, percent) => _sessionTray().setVolume(Number(percent)).catch(() => null));
-_page.handle('tray:toggle-mute', [ROLE.desktop, ROLE.shell], () => _sessionTray().toggleMute().catch(() => null));
+_page.handle('tray:volume', [ROLE.desktop], () => _sessionTray().volume().catch(() => null));
+_page.handle('tray:set-volume', [ROLE.desktop], (_event, percent) => _sessionTray().setVolume(Number(percent)).catch(() => null));
+_page.handle('tray:toggle-mute', [ROLE.desktop], () => _sessionTray().toggleMute().catch(() => null));
 // The outputs to play through (speakers, headphones…: pactl), and one chosen: only one listed, checked again there.
-_page.handle('tray:outputs', [ROLE.desktop, ROLE.shell], () => _sessionTray().outputs().catch(() => []));
-_page.handle('tray:set-output', [ROLE.desktop, ROLE.shell], (_event, choice) => {
+_page.handle('tray:outputs', [ROLE.desktop], () => _sessionTray().outputs().catch(() => []));
+_page.handle('tray:set-output', [ROLE.desktop], (_event, choice) => {
   const sink = typeof choice?.sink === 'string' && choice.sink.length <= 200 ? choice.sink : null;
   const port = choice?.port == null ? null : typeof choice.port === 'string' && choice.port.length <= 200 ? choice.port : undefined;
   if (!sink || port === undefined) return null;
@@ -3936,16 +4634,9 @@ function _watchNetwork(win) {
   if (!powerAvailable() || !fs.existsSync(NMCLI)) return;
   const { spawn } = require('child_process');
   let settle = null;
-  let told = null; // what the windows were last told (they ask for it themselves as they start: tray:network)
   const tell = () => {
     settle = null;
     _sessionTray().network().then(network => {
-      // The minute's check (for the Wi-Fi signal) mostly finds it the same: then nobody is told.
-      const now = JSON.stringify(network ?? null);
-      if (now !== told) {
-        told = now;
-        for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('tray:network-changed', network);
-      }
       // Up at last after a check that couldn't reach a source: checked again.
       _updateRetry.network(network?.state);
     }, () => {});
@@ -3964,12 +4655,11 @@ function _watchNetwork(win) {
   win.once('closed', () => { clearInterval(minute); clearTimeout(settle); monitor?.kill(); });
 }
 
-// Settings → Appearance → Font on Linux: the fonts installed, from
-// fontconfig (system-fonts.cjs), asked once. Windows keeps Atmos's list.
+// Settings → Appearance → Font: the fonts installed, from fontconfig
+// (system-fonts.cjs), asked once.
 let _systemFonts = null;
-let _fontDefaults = {}; // the window's generic families (Linux: fontconfig's)
+let _fontDefaults = {}; // the window's generic families (fontconfig's)
 _page.handle('fonts:system', [ROLE.desktop], () => {
-  if (process.platform !== 'linux') return { defaultSans: null, fonts: [] };
   _systemFonts ??= listSystemFonts(_runProgram).catch(() => ({ defaultSans: null, fonts: [] }));
   return _systemFonts;
 });
@@ -3981,16 +4671,16 @@ _page.handle('fonts:system', [ROLE.desktop], () => {
 const _shownNotifications = new Set(); // kept referenced until closed, so clicks arrive
 // A link an extension's frame asks Atmos to open (atmos-sdk.js routes link
 // clicks and window.open here; community frames can't open windows
-// themselves). Official ones open; a community one opens after a click in
+// themselves). Official ones open; a sandboxed one opens after a click in
 // its own frame, and otherwise asks (extension-links.cjs, the A5 fix).
 const _linkQuestions = new Set();  // "kind:id" with a question up
 const _linksBlocked = new Set();   // "kind:id" blocked until Atmos restarts
 // Where the Atmos window last had a mouse button pressed, and how long ago:
-// what Now Playing asks before it lets a community extension's start count
-// as one you made (extension-frame-host.js _usedJustNow). From Chromium's
+// whether you just clicked in an extension (extension-frame-host.js
+// _clickedJustNow: Location's Detect). From Chromium's
 // own input, so no frame can make one up.
 _page.handle('atmos:last-click', [ROLE.desktop], () => {
-  // Atmos's window's, or one of its page's own child windows' (the sidebar's: step 7), the later.
+  // Atmos's window's, or one of its page's own child windows', the later.
   const press = _web.atmosPointerDown();
   const latest = _surfacePress && (!press || _surfacePress.at > press.at) ? _surfacePress : press;
   return latest ? { x: latest.x, y: latest.y, ago: Date.now() - latest.at, surface: latest.kind || null } : null;
@@ -4008,11 +4698,26 @@ _page.handle('atmos:last-click', [ROLE.desktop], () => {
 // Each window's own clock (input-clocks.cjs): also what lets a community
 // link open without asking, and a panel's window go full screen
 // (_panelWindows' actedJustNow).
-const { followInput, actedWithin, askingWindow } = require('./js/core/input-clocks.cjs');
+const { followInput, actedWithin, actedInFrame, askingWindow } = require('./js/core/input-clocks.cjs');
 const _windowActedAt = new Map(); // webContents id -> when it last had a click, key or tap
-app.on('browser-window-created', (_event, win) => followInput(win.webContents, _windowActedAt));
+const _windowInputs = new Map();  // webContents id -> where the last click went down, which frame the last key went to
+app.on('browser-window-created', (_event, win) => followInput(win.webContents, _windowActedAt, undefined, _windowInputs));
 /** The window whose clicks and keys count for a frame asking: its own (the page says which of its child windows it's in). */
 const _askingWindow = (event, surface) => askingWindow(event.sender, { surface, desktop: _roles.of(event)?.role === ROLE.desktop, children: _surfaceWindows });
+/**
+ * Whether you just used the frame asking (entry's), not only its window: a
+ * click inside its box (the page measures it) or a key Chromium gave a
+ * frame of its origin, in the last links.CLICK_MS. Any frame can take the
+ * keyboard (focus()) just after you click another, so its having the
+ * keyboard isn't enough.
+ */
+function _usedFrameJustNow(event, entry, info) {
+  const contents = _askingWindow(event, info?.surface);
+  if (!contents || info?.focused !== true) return false;
+  let zoom = 1;
+  try { zoom = contents.getZoomFactor(); } catch { zoom = 1; }
+  return actedInFrame(_windowInputs, contents, { origin: frames.frameOrigin(entry), rect: info?.rect, zoom }, links.CLICK_MS);
+}
 const { createSaveTargets } = require('./js/core/extension-saves.cjs');
 const _saveTargets = createSaveTargets(); // the files chosen, by token, and their writes
 const _saveAsking = new Set();  // refs with a save dialog open
@@ -4043,7 +4748,7 @@ _page.handle('extensions:save-file', [ROLE.desktop, ROLE.panel], async (event, k
   const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
   if (!entry || !_isActive(entry)) return { refused: 'it isn\u2019t running' };
   const ref = refOf(entry);
-  if (!(info?.focused === true && actedWithin(_windowActedAt, _askingWindow(event, info?.surface), links.CLICK_MS))) {
+  if (!_usedFrameJustNow(event, entry, info)) {
     return { refused: 'atmos.files.save() needs a click or a key in your frame just before' };
   }
   if (_saveAsking.has(ref)) return { refused: 'a save dialog of yours is open already' };
@@ -4099,8 +4804,9 @@ _page.handle('extensions:open-link', [ROLE.desktop, ROLE.background, ROLE.panel]
   const href = links.externalLink(url);
   if (!href) return false;
   const ref = `${entry.kind}:${entry.id}`;
+  const usedNow = entry.access === 'sandboxed' && _usedFrameJustNow(event, entry, info);
   const decision = links.linkDecision({
-    tier: entry.tier, focused: info?.focused === true, actedAt: _windowActedAt.get(_askingWindow(event, info?.surface)?.id) || 0, now: Date.now(),
+    access: entry.access, focused: usedNow, actedAt: usedNow ? Date.now() : 0, now: Date.now(),
     blocked: _linksBlocked.has(ref), asking: _linkQuestions.has(ref),
   });
   if (decision === 'open') { _openExternally(href); return true; }
@@ -4138,25 +4844,27 @@ _page.handle('extensions:notify', [ROLE.desktop, ROLE.background, ROLE.panel], (
     || !(_trust.get(entry)?.permissions.browser || []).includes('notifications')) {
     throw new Error(`${kind} '${id}' may not show notifications`);
   }
-  if (!Notification.isSupported()) return false;
   const title = String(options?.title ?? '').slice(0, 120);
   if (!title.trim()) throw new Error('a notification needs a title');
   const tag = String(options?.tag ?? '').slice(0, 200);
-  const notification = new Notification({
-    title,
-    body: String(options?.body ?? '').slice(0, 500),
-    silent: options?.silent === true,
-  });
   const sender = event.sender;
   const fromBackground = _roles.of(event)?.role === ROLE.background;
-  notification.on('click', () => {
+  const clicked = () => {
     // A background frame's: the desktop window comes forward (the hidden one never shows), and
     // every window with the extension's frames hears it.
     const win = fromBackground ? _desktopWindow() : BrowserWindow.fromWebContents(sender);
     if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
     const told = fromBackground ? [..._roles.contentsOf([ROLE.desktop]), sender] : [sender];
     for (const contents of told) if (!contents.isDestroyed()) contents.send('extensions:notification-click', kind, id, tag);
+  };
+  // The Atmos session has no notifications (3 Nov 2026): the extension hears that none was shown.
+  if (powerAvailable() || !Notification.isSupported()) return false;
+  const notification = new Notification({
+    title,
+    body: String(options?.body ?? '').slice(0, 500),
+    silent: options?.silent === true,
   });
+  notification.on('click', clicked);
   const forget = () => _shownNotifications.delete(notification);
   notification.on('close', forget);
   notification.on('failed', forget);
@@ -4182,7 +4890,12 @@ function _fetchTestOptions() {
   }
 }
 const _extensionFetch = createExtensionFetch({ userAgent: `Atmos/${app.getVersion()}`, ..._fetchTestOptions() });
-const _fetchesInFlight = new Map(); // "caller requestId" -> AbortController
+// "sender caller requestId" -> AbortController. Request ids are counted per
+// page, so two windows' (the desktop's and a panel's) start alike: the
+// sending webContents is part of the key, so one window's abort or finish
+// never touches the other's request.
+const _fetchesInFlight = new Map();
+const _fetchKey = (event, caller, requestId) => `${event.sender.id} ${caller} ${requestId}`;
 
 _page.handle('extensions:fetch', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, caller, requestId, request) => {
   if (!_roles.actsFor(event, caller)) return { error: { name: 'AtmosPermissionError', message: 'Not allowed' } };
@@ -4190,7 +4903,7 @@ _page.handle('extensions:fetch', [ROLE.desktop, ROLE.background, ROLE.panel], as
   if (!entry || !_isActive(entry) || frames.resolveRuntime(entry) !== 'frame') {
     return { error: { name: 'AtmosPermissionError', message: `${caller} is not running` } };
   }
-  const key = `${caller} ${requestId}`;
+  const key = _fetchKey(event, caller, requestId);
   const controller = new AbortController();
   _fetchesInFlight.set(key, controller);
   try {
@@ -4203,7 +4916,7 @@ _page.handle('extensions:fetch', [ROLE.desktop, ROLE.background, ROLE.panel], as
 });
 _page.on('extensions:fetch-abort', [ROLE.desktop, ROLE.background, ROLE.panel], (event, caller, requestId) => {
   if (!_roles.actsFor(event, caller)) return;
-  _fetchesInFlight.get(`${caller} ${requestId}`)?.abort();
+  _fetchesInFlight.get(_fetchKey(event, caller, requestId))?.abort();
 });
 
 _page.handle('extensions:open-root', [ROLE.desktop], async (_event, kind) => {
@@ -4221,7 +4934,7 @@ function _framedEntries() {
   return _activeEntries().filter(entry => frames.resolveRuntime(entry) === 'frame');
 }
 
-// Which frame origins may use a library's modules or a resource provider:
+// Which frame origins may use a library's modules:
 // atmos-ext-protocol.cjs (createFrameAccess).
 const _frameAccess = createFrameAccess({
   framedEntries: () => _framedEntries(),
@@ -4229,8 +4942,6 @@ const _frameAccess = createFrameAccess({
   findService: id => _catalog.find('services', id),
   isActive: entry => _isActive(entry),
 });
-function _resourceProvidersFor(entry) { return _frameAccess.resourceProvidersFor(entry); }
-function _originMayUseResource(origin, provider) { return _frameAccess.originMayUseResource(origin, provider); }
 
 function _registerAtmosExtProtocol() {
   const handler = createAtmosExtHandler({
@@ -4238,21 +4949,39 @@ function _registerAtmosExtProtocol() {
     trustOf: entry => _trust.get(entry),
     libraryService: _frameAccess.libraryService,
     libraryOriginsFor: _frameAccess.libraryOriginsFor,
-    resourceProvidersFor: _frameAccess.resourceProvidersFor,
     originMayUseLibrary: _frameAccess.originMayUseLibrary,
-    moveInProgress: () => _moveInProgress,
+    moveInProgress: () => _originMoves.inProgress(),
     sdkDir: path.join(__dirname, 'js', 'sdk'),
     originMoveScript: path.join(__dirname, 'js', 'core', 'extension-origin-move.js'),
   });
   protocol.handle('atmos-ext', request => handler.handle(request));
 }
 
-// ── Developer folders (--dev-extension) ─────────────────────────────────────
+// ── Developer folders (--dev-extension) and stand-ins ───────────────────────
 // A change to a file reloads the extension's frames; a changed extension.json
 // is read again first (permissions, network hosts). New or removed surfaces
-// need a restart, which Settings says.
+// need a restart, which Settings says. So does a change to a stand-in's
+// main-process code (21 October 2026): its main.cjs, and every file of the
+// folder it loaded, run once, at startup (extension-host.cjs requires them;
+// starting them again would leave the old copy's timers, sockets and
+// handlers running beside the new one's).
 const _developerRestart = new Set(); // refs whose surfaces changed since start
+const _developerMainChanged = new Set(); // stand-ins whose main-process code changed since start
 const _DEV_IGNORED = /(^|[\\/])(\.|node_modules([\\/]|$)|tests([\\/]|$))/;
+
+/**
+ * Which of `names` (paths relative to `folder`) are main-process code: its
+ * main.cjs, or a file of the folder the main process has loaded (what
+ * main.cjs requires). require.cache holds real paths, so they're compared
+ * through the folder's.
+ */
+function _mainProcessChanges(folder, names) {
+  let real = folder;
+  try { real = fs.realpathSync(folder); } catch { /* gone: compare as it is */ }
+  const inside = `${real}${path.sep}`;
+  const loaded = new Set([path.join(real, 'main.cjs'), ...Object.keys(require.cache).filter(file => file.startsWith(inside))]);
+  return names.filter(name => loaded.has(path.join(real, name)));
+}
 
 function _watchDeveloperFolders() {
   for (const entry of [..._catalog.list('plugins'), ..._catalog.list('services')]) {
@@ -4265,26 +4994,57 @@ function _watchDeveloperFolder(entry) {
   const kind = `${entry.kind}s`;
   let timer = null;
   let manifestChanged = false;
+  const changed = new Set();
   const flush = () => {
     timer = null;
     let restart = false;
+    const names = [...changed];
+    changed.clear();
+    // Its walk, as it was: kept for "before", then forgotten.
+    const walked = _filesOf(entry);
+    _extensionFiles.forget(entry);
     if (manifestChanged) {
       manifestChanged = false;
-      const before = JSON.stringify(frames.describeContributions(entry, _walkRelativeFiles(entry.path)));
+      // Its surfaces, and what it takes and gives on Settings' board (registered as it starts): either changed, a restart.
+      const before = JSON.stringify([frames.describeContributions(entry, walked), frames.describeBindings(entry)]);
+      let manifest;
       try {
         const text = fs.readFileSync(path.join(entry.path, 'extension.json'), 'utf8');
-        const manifest = JSON.parse(text);
-        entry.manifest = manifest && typeof manifest === 'object' && !Array.isArray(manifest) ? manifest : { invalid: true, error: 'manifest root must be an object' };
+        manifest = JSON.parse(text);
+        if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) manifest = { invalid: true, error: 'manifest root must be an object' };
       } catch (error) {
-        entry.manifest = { invalid: true, error: error.message };
+        manifest = { invalid: true, error: error.message };
       }
-      _trust.reassess(kind, entry);
-      restart = JSON.stringify(frames.describeContributions(entry, _walkRelativeFiles(entry.path))) !== before
-        || _trust.get(entry)?.loadable === false;
-      if (restart) _developerRestart.add(refOf(entry));
-      console.log(`[extensions] ${entry.kind} '${entry.id}': extension.json changed${restart ? '; restart Atmos to apply its surfaces' : ''}`);
+      // A stand-in's may never ask for more than the own copy's: one
+      // that does isn't taken, and at the next start the own copy loads.
+      const problem = entry.standIn
+        ? standInProblem({ id: entry.id, folder: entry.path, manifest, base: entry.standIn.base })
+        : null;
+      if (problem) {
+        restart = true;
+        _developerRestart.add(refOf(entry));
+        console.warn(`[extensions] ${entry.kind} '${entry.id}': extension.json changed, not applied: ${problem}; its own copy loads at the next start`);
+      } else {
+        entry.manifest = manifest;
+        _trust.reassess(kind, entry);
+        restart = JSON.stringify([frames.describeContributions(entry, _filesOf(entry)), frames.describeBindings(entry)]) !== before
+          || _trust.get(entry)?.loadable === false;
+        if (restart) _developerRestart.add(refOf(entry));
+        console.log(`[extensions] ${entry.kind} '${entry.id}': extension.json changed${restart ? '; restart Atmos to apply its surfaces' : ''}`);
+      }
     }
-    const description = _describeExtension(entry, _walkRelativeFiles(entry.path), new Set());
+    if (entry.access !== 'sandboxed') {
+      const main = _mainProcessChanges(entry.path, names);
+      if (main.length) {
+        restart = true;
+        _developerRestart.add(refOf(entry));
+        _developerMainChanged.add(refOf(entry));
+        console.log(`[extensions] ${entry.kind} '${entry.id}': main-process code changed (${main.join(', ')}); restart Atmos to run it`);
+      }
+    }
+    // Its app icon, as its files have it now (the taskbar's, Alt+Tab's).
+    _freshPanelIcons(entry);
+    const description = _describeExtension(entry, _listedFiles(entry), new Set());
     for (const win of _atmosWindows()) win.webContents.send('extensions:developer-changed', { kind: entry.kind, id: entry.id, restart, extension: description });
   };
   try {
@@ -4292,10 +5052,11 @@ function _watchDeveloperFolder(entry) {
       const name = String(filename || '');
       if (name && _DEV_IGNORED.test(name)) return;
       if (name === 'extension.json') manifestChanged = true;
+      if (name) changed.add(name);
       clearTimeout(timer);
       timer = setTimeout(flush, 150);
     });
-    console.log(`[extensions] developing ${entry.kind} '${entry.id}' from ${entry.path}`);
+    console.log(`[extensions] ${entry.standIn ? 'standing in for its own copy' : 'developing'} ${entry.kind} '${entry.id}' from ${entry.path}`);
   } catch (error) {
     console.warn(`[extensions] can't watch ${entry.path} (${error.message}); restart Atmos to see changes`);
   }
@@ -4427,10 +5188,7 @@ function _loadDeveloperNow(entry) {
   _dependencyState.set(refOf(entry), state);
   _installBrowserPermissions(_activeEntries());
   console.log(`[extensions] developing ${entry.kind} '${entry.id}' from ${entry.path} (handed over while Atmos runs; until it restarts)`);
-  const files = entry.kind === 'plugin'
-    ? fs.readdirSync(entry.path, { withFileTypes: true }).filter(file => file.isFile()).map(file => file.name)
-    : _walkRelativeFiles(entry.path);
-  return { description: _describeExtension(entry, files, new Set()) };
+  return { description: _describeExtension(entry, _listedFiles(entry), new Set()) };
 }
 
 // ── Web hardening ─────────────────────────────────────────────────────────────
@@ -4451,20 +5209,21 @@ function _loadDeveloperNow(entry) {
 // shell.openExternal goes through Atmos Browser first (see _web.routeShell).
 function _openExternally(url) {
   try {
-    if (mayOpenExternally(url)) shell.openExternal(url);
+    // A mailto: keeps only its address, subject and body fields (no attach=).
+    // shell.openExternal's promise rejects when xdg-open fails: said, not unhandled.
+    if (mayOpenExternally(url)) shell.openExternal(links.safeMailto(url)).catch(error => console.warn('[main] could not open', url, error?.message || error));
     else console.warn('[main] refused to open', url);
   } catch {
     console.warn('[main] refused to open', url);
   }
 }
 
-/** An active official extension declaring "web": true ("plugin:<id>"). */
+/** An active extension with full access declaring "web": true ("plugin:<id>"). */
 function _isWebExtension(ref) {
   const entry = typeof ref === 'string' ? _entryOf(ref) : null;
-  return !!entry && entry.tier !== 'third-party' && _isActive(entry) && _trust?.get(entry)?.permissions.web === true;
+  return !!entry && entry.access !== 'sandboxed' && _isActive(entry) && _trust?.get(entry)?.permissions.web === true;
 }
 
-/** Whether a frame of the Atmos window is one of a web extension's (its panel, say). */
 /**
  * The frame directly inside the Atmos page that `frame` is in (an
  * extension's frame, whatever frame of its own has the keyboard), or null
@@ -4514,6 +5273,7 @@ _page.on('atmos:reload', [ROLE.desktop], event => {
   if (win && !win.isDestroyed()) _reloadAtmos(win);
 });
 
+/** Whether a frame of the Atmos window is one of a web extension's (its panel, say). */
 function _isWebExtensionFrame(frame) {
   const origin = frame?.origin;
   if (!origin || !origin.startsWith('atmos-ext://')) return false;
@@ -4526,7 +5286,7 @@ function _isWebExtensionFrame(frame) {
 let _downloadOpener = null;
 function _openDownload(real, stat) {
   const { execFile, spawn } = require('child_process');
-  _downloadOpener ??= createFileOpener({ execFile, spawn, env: filesAppEnv(terminalEnv(process.env, { version: app.getVersion() })) });
+  _downloadOpener ??= createFileOpener({ execFile, spawn, env: filesAppEnv(terminalEnv(process.env, { version: app.getVersion() })), execFor: id => _appCatalog().execFor(id) });
   return _downloadOpener.open(real, stat);
 }
 
@@ -4546,7 +5306,7 @@ const _web = createWebHost({
   actsFor: (event, ref) => _roles.actsFor(event, ref),
   // Open on a finished download goes by what the file is, as Files' Open
   // does: on Linux, xdg-open picks the app by its bytes alone.
-  openFile: process.platform === 'linux' ? _openDownload : null,
+  openFile: _openDownload,
   // Chromium's sandbox off: no page loads, and the web layer says why.
   refuseWeb: _webRefusal,
   // Set as Wallpaper on a page's image: your own, like a pasted one (no folder for rev/wallpaper next).
@@ -4593,7 +5353,7 @@ const _web = createWebHost({
     return options;
   })(),
 });
-// Every shell.openExternal in the main process (Core's and official main.cjs)
+// Every shell.openExternal in the main process (Core's and main.cjs)
 // gives Atmos Browser the link first, when the user asked for that.
 _web.routeShell();
 
@@ -4614,7 +5374,7 @@ app.on('web-contents-created', (_, contents) => {
 });
 
 // Location stays off until you press Detect (see location-gate.cjs): the
-// official Location service's frame, and the Atmos page itself.
+// Location service's frame, and the Atmos page itself.
 let _locationOrigins = new Set([_APP_ORIGIN]);
 const _locationGate = createLocationGate({ gated: origin => _locationOrigins.has(origin) });
 _page.handle('location:allow-detect', [ROLE.desktop], event => {
@@ -4649,7 +5409,7 @@ function _installBrowserPermissions(activeEntries) {
   const midiRefs = new Set(); // the extensions declaring "midi"
   _locationOrigins = new Set([_APP_ORIGIN]);
   for (const entry of activeEntries) {
-    if (entry.kind === 'service' && entry.id === 'location' && entry.tier !== 'third-party' && frames.resolveRuntime(entry) === 'frame') {
+    if (entry.kind === 'service' && entry.id === 'location' && entry.access !== 'sandboxed' && frames.resolveRuntime(entry) === 'frame') {
       _locationOrigins.add(frames.frameOrigin(entry));
     }
     const origin = frames.resolveRuntime(entry) === 'frame' ? frames.frameOrigin(entry) : _APP_ORIGIN;
@@ -4673,7 +5433,7 @@ function _installBrowserPermissions(activeEntries) {
   const granted = (permission, url, contents) => (permission === 'midi' || permission === 'midiSysex'
     ? _originOf(url) === _APP_ORIGIN && midiWindow(contents)
     : allowedFor(url)?.has(permission) === true && _locationGate.allows(permission, _originOf(url)));
-  // The desktop page's own child windows (the sidebar's, Settings') are
+  // The desktop page's own child windows (Settings') are
   // about:blank in its origin: they ask as the page (surface-windows.cjs).
   const asking = (contents, details, url) => (asksAsSurface(contents, details, _surfaceWindows.values()) ? `${_APP_ORIGIN}/` : url);
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
@@ -4689,193 +5449,9 @@ function _installBrowserPermissions(activeEntries) {
   if (midiRefs.size) console.log('[main] MIDI for the windows holding', [...midiRefs].join(', '));
 }
 
-/**
- * First-party extensions that moved to an origin of their own ("isolation":
- * "origin") may have left databases in the shared first-party origin, where
- * every other first-party extension can read them. Delete the ones each
- * declares ("legacyStorage.sharedOriginIndexedDB") once, from a hidden page
- * in that origin; nothing else there is touched. Done jobs are recorded, so
- * this runs again only if an extension's list changes.
- */
-// ── Moving an extension's storage into an origin of its own ─────────────────
-// An official extension with "isolation": "origin" runs in an origin of its
-// own. What it kept in the shared first-party origin before (its manifest's
-// "legacyStorage.sharedOrigin") is copied across once, before its frames
-// start (extension-origin-move.js), and the shared copies are deleted at a
-// later start, once it has run from its own. If the copy fails, it runs
-// from the shared origin this session, where its data still is, and the
-// move is tried again at the next start. Records: extension-origin-moves.json.
-// A copy counts only once its record is saved: one made but not recorded is
-// made again at the next start, over whatever the extension saved since.
-const _MOVES_FILE = path.join(app.getPath('userData'), 'extension-origin-moves.json');
-const _SESSION = new Date().toISOString();
-// Unpackaged, --origin-move-timeout=<ms> changes it (the end-to-end check
-// makes one move fail this way).
-const _MOVE_TIMEOUT_MS = (() => {
-  const flag = app.isPackaged ? null : process.argv.find(arg => arg.startsWith('--origin-move-timeout='));
-  const value = flag ? Number(flag.slice('--origin-move-timeout='.length)) : NaN;
-  return Number.isFinite(value) && value > 0 ? value : 180_000;
-})();
-let _moveInProgress = null; // { host, removeHost }: the move (or removal) whose pages are served
-const _moveProblems = new Map(); // ref → reason, for Settings
-
-const _MOVES_BACKUP = `${_MOVES_FILE}.bak`;
-
-/** A record file's moves; null if there's no such file. Throws if it can't be read. */
-function _readMoveRecord(file) {
-  let text;
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  }
-  const saved = JSON.parse(text);
-  if (saved?.format !== 1 || !saved.moves || typeof saved.moves !== 'object') throw new Error('not a record of moves');
-  return saved.moves;
-}
-
-/**
- * The moves made so far: from the record (asked twice: a scanner may hold
- * it a moment), else from its backup (a write cut short), else none. With
- * none, a move is made again: it copies only what the shared origin still
- * holds, which is nothing once a move's shared copies are cleaned, and the
- * record is written anew. (Moving nothing while it can't be read left it
- * unreadable for good, and data stranded with it.)
- */
-function _readMoves() {
-  for (const file of [_MOVES_FILE, _MOVES_BACKUP]) {
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
-      try {
-        const moves = _readMoveRecord(file);
-        if (moves) return moves;
-        break; // no such file: its backup
-      } catch (error) {
-        console.warn(`[extensions] couldn't read ${path.basename(file)}:`, error.message);
-        if (attempt === 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
-      }
-    }
-  }
-  return {};
-}
-
-/** Written whole and flushed to disk, then renamed into place. */
-function _writeRecordFile(file, text) {
-  const temporary = `${file}.tmp`;
-  const handle = fs.openSync(temporary, 'w');
-  try {
-    fs.writeFileSync(handle, text);
-    fs.fsyncSync(handle);
-  } finally {
-    fs.closeSync(handle);
-  }
-  fs.renameSync(temporary, file);
-}
-
-function _writeMoves(moves) {
-  const text = JSON.stringify({ format: 1, moves }, null, 2);
-  _writeRecordFile(_MOVES_FILE, text);
-  try { _writeRecordFile(_MOVES_BACKUP, text); } catch (error) { console.warn('[extensions] could not back up the record of storage moves:', error.message); }
-}
-
-/**
- * Run `script` (frames.storageHostScript) in Core's hidden storage page: an
- * atmos-app page, so its frames see the same storage as extension frames in
- * the Atmos window (Chromium keys a frame's storage by the page it is in).
- */
-async function _withStoragePage(allowImportHost, script, timeoutMs, { removeHost = null } = {}) {
-  const { WebContentsView } = require('electron');
-  const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
-  _moveInProgress = { host: allowImportHost, removeHost };
-  let timer;
-  try {
-    await view.webContents.loadURL(`${_APP_ORIGIN}/__atmos/storage.html`);
-    const run = view.webContents.executeJavaScript(script);
-    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`it took longer than ${Math.max(1, Math.round(timeoutMs / 1000))} s`)), timeoutMs); });
-    return await Promise.race([run, timeout]);
-  } finally {
-    clearTimeout(timer);
-    _moveInProgress = null;
-    view.webContents.close();
-  }
-}
-
-function _moveOne(entry, spec) {
-  const from = `${frames.SCHEME}://${frames.FIRST_PARTY_HOST}`;
-  return _withStoragePage(frames.frameHost(entry), frames.storageHostScript({ from, to: frames.frameOrigin(entry), spec }), _MOVE_TIMEOUT_MS);
-}
-
-async function _moveToOwnOrigins() {
-  const moves = _readMoves();
-  for (const entry of _framedEntries()) {
-    const spec = frames.sharedOriginMove(entry);
-    const ref = `${entry.kind}:${entry.id}`;
-    if (!spec || moves[ref]?.status === 'copied') continue;
-    const started = Date.now();
-    let reason;
-    try {
-      const copied = await _moveOne(entry, spec);
-      const record = { status: 'copied', session: _SESSION, at: new Date().toISOString(), spec, copied };
-      try {
-        // Recorded before anything uses the new origin.
-        _writeMoves({ ...moves, [ref]: record });
-      } catch (error) {
-        throw new Error(`its record couldn't be saved: ${error.message}`);
-      }
-      moves[ref] = record;
-      console.log(`[extensions] moved ${ref}'s storage into ${frames.frameOrigin(entry)} in ${Date.now() - started}ms:`, JSON.stringify(copied));
-      continue;
-    } catch (error) {
-      reason = error?.message || String(error);
-    }
-    // Run from the shared origin this session, where its data still is.
-    entry.originFallback = true;
-    moves[ref] = { status: 'failed', at: new Date().toISOString(), error: reason, attempts: (moves[ref]?.attempts || 0) + 1 };
-    _moveProblems.set(ref, `Its data couldn't be moved to storage of its own (${reason}); it uses the shared storage this session, and Atmos tries again at the next start`);
-    console.error(`[extensions] could not move ${ref}'s storage; using the shared origin this session:`, reason);
-    try { _writeMoves(moves); } catch (error) { console.error('[extensions] could not record storage moves:', error.message); }
-  }
-}
-
-async function _cleanUpSharedOriginStorage() {
-  // (Before Atmos 0.12 this ran in a top-level page of the shared origin,
-  // which Chromium gives other storage than frames inside the Atmos window,
-  // so it deleted nothing; the v2 record makes it run again, as frames.)
-  const markerPath = path.join(app.getPath('userData'), 'shared-origin-cleanup-v2.json');
-  let done = {};
-  try { done = JSON.parse(fs.readFileSync(markerPath, 'utf8')) || {}; } catch { /* first run */ }
-  const jobs = _framedEntries()
-    .map(entry => ({ key: `${entry.kind}:${entry.id}`, patterns: frames.sharedOriginCleanupPatterns(entry), keys: [] }))
-    .filter(job => job.patterns.length && JSON.stringify(done[job.key]) !== JSON.stringify(job.patterns));
-  // Storage moved into an extension's own origin at an earlier start (so it
-  // has run from there since): its shared copies go.
-  const moves = _readMoves();
-  for (const [ref, move] of Object.entries(moves)) {
-    if (move.status !== 'copied' || move.cleaned || move.session === _SESSION) continue;
-    jobs.push({ key: ref, patterns: move.spec?.indexedDB || [], keys: move.spec?.localStorage || [], move: true });
-  }
-  if (!jobs.length) return;
-
-  const from = `${frames.SCHEME}://${frames.FIRST_PARTY_HOST}`;
-  try {
-    for (const job of jobs) {
-      const deleted = await _withStoragePage(null, frames.storageHostScript({ from, remove: { indexedDB: job.patterns, localStorage: job.keys } }), 60_000);
-      console.log(`[main] removed ${job.key}'s old shared-origin storage:`, (deleted || []).join(', ') || 'none');
-      if (job.move) moves[job.key] = { ...moves[job.key], cleaned: new Date().toISOString() };
-      else done[job.key] = job.patterns;
-    }
-  } catch (error) {
-    console.error('[main] shared-origin storage cleanup failed (will retry next launch):', error);
-  }
-  try {
-    const temporary = `${markerPath}.tmp`;
-    fs.writeFileSync(temporary, JSON.stringify(done, null, 2));
-    fs.renameSync(temporary, markerPath);
-    if (jobs.some(job => job.move)) _writeMoves(moves);
-  } catch (error) {
-    console.error('[main] could not record the shared-origin cleanup:', error.message);
-  }
-}
+// ── Moving an extension's storage into an origin of its own (origin-moves.cjs) ─
+const _originMoves = createOriginMoves({ app, WebContentsView, frames, appOrigin: _APP_ORIGIN, framedEntries: () => _framedEntries() });
+const _withStoragePage = _originMoves.withStoragePage;
 
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 
@@ -4890,7 +5466,7 @@ if (!hasInstanceLock) {
     : 'Atmos is already running (one per profile): brought to the front.');
 }
 // Atmos Files' index, a little after Atmos has started (nothing at boot competes with it).
-if (hasInstanceLock && process.platform === 'linux') app.whenReady().then(() => { setTimeout(() => void _bootFileIndex(), _FILE_INDEX_DELAY_MS); });
+if (hasInstanceLock) app.whenReady().then(() => { setTimeout(() => void _bootFileIndex(), _FILE_INDEX_DELAY_MS); if (_filesPrefs().enabled()) _removable().start(); });
 if (!hasInstanceLock) app.quit();
 app.on('second-instance', (_event, _argv, _cwd, additionalData) => {
   const win = _desktopWindow();
@@ -4898,10 +5474,6 @@ app.on('second-instance', (_event, _argv, _cwd, additionalData) => {
   const folders = additionalData?.developerFolders;
   if (folders && typeof folders === 'object') void _offerDeveloperFolders(folders).catch(error => console.warn('[extensions] developer folders:', error.message));
 });
-
-// Windows shows notifications under the app user model id; the installer's
-// shortcut carries the same id (package.json "build.appId").
-if (process.platform === 'win32') app.setAppUserModelId('com.hashy.atmosphere');
 
 // Cookies are encrypted on disk (package.json "build" "electronFuses";
 // `npm start` flips the same fuse on its Electron). One-way: an Electron
@@ -4935,12 +5507,15 @@ if (hasInstanceLock) app.whenReady().then(async () => {
   if (_webRefusal) console.warn(_webRefusal.log);
   else if (_sandbox.off) console.warn(`[main] Chromium's sandbox is off (${_sandbox.why}); web pages load all the same (ATMOS_ALLOW_NO_SANDBOX=1, for Atmos's own tests)`);
   // How video is decoded (VA-API's driver in the GPU process, or software), and any end of the GPU process, in the session's log.
-  if (process.platform === 'linux') watchVideoDecode({ app, readFile: file => fs.readFileSync(file, 'utf8') });
+  watchVideoDecode({ app, readFile: file => fs.readFileSync(file, 'utf8') });
   // How the last Atmos update went (atmos-update.cjs).
   const lastUpdate = _updater.startup();
   if (lastUpdate.installed) console.log(`[update] updated to Atmos ${lastUpdate.installed.version} from ${lastUpdate.installed.from}`);
   if (lastUpdate.failed) console.warn(`[update] Atmos ${lastUpdate.failed} didn't install`);
   powerMonitor.on('shutdown', () => { _sessionEnding = true; });
+  // Woken from sleep: the taskbar's clock reads the time again (taskbar-tray.js; its timer stood still meanwhile),
+  // in the shell's taskbar window or, without the shell's windows, Atmos's own.
+  powerMonitor.on('resume', () => { for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'clock', null); });
   // Upgrading from an Atmos that bundled every extension: what came with it
   // is installed from the packages that come with this one, at once, so
   // nothing disappears (settings and data are kept by id). A first start
@@ -4957,11 +5532,13 @@ if (hasInstanceLock) app.whenReady().then(async () => {
     _manager.finishSetup('upgrade');
   }
   // Installs, updates and removals chosen last session, before anything is listed.
+  const removedNow = [];
   for (const change of _manager.applyPending()) {
-    console.log(`[extensions] ${change.action === 'install' ? 'installed' : 'removed'} ${change.kind} '${change.id}'${change.version ? ` ${change.version}` : ''}`);
+    console.log(`[extensions] ${change.action === 'install' ? 'installed' : 'removed'} ${change.kind} '${change.id}'${change.version ? ` ${change.version}` : ''}${change.dataReset ? ' (from someone else: the data kept under its id is deleted)' : ''}`);
+    if (change.action === 'remove' || change.dataReset) removedNow.push({ kind: change.kind, id: change.id });
   }
   _catalog.refresh(); // what was listed above (to plan installs) may have changed
-  _extensionPreferences = createExtensionPreferences(path.join(app.getPath('userData'), 'extension-preferences.json'));
+  _extensionPreferences = createExtensionPreferences(_PREFERENCES_FILE);
   _startupDisabled = {
     plugin: _extensionPreferences.disabledIds('plugin'),
     service: _extensionPreferences.disabledIds('service'),
@@ -4969,26 +5546,47 @@ if (hasInstanceLock) app.whenReady().then(async () => {
   const userData = app.getPath('userData');
   _trust = createExtensionTrust({
     approvalsFile: path.join(userData, 'extension-approvals.json'),
+    adoptedFile: path.join(userData, 'extension-adopted.json'),
     hashCacheFile: path.join(userData, 'extension-hash-cache.json'),
     bundledRoot: _bundledRoot,
     trustedKeys: _trustedKeys,
     // "engines.atmos", apiVersion and capabilities, against this Atmos.
     compatibility: manifest => checkCompatibility(manifest, { appVersion: app.getVersion() }),
   });
+  // A removed sandboxed extension's approval goes with it: installed again
+  // (from anywhere), it's asked for again. So does one whose id another
+  // publisher's copy now has.
+  for (const entry of removedNow) _trust.revoke(entry);
   const trustStart = Date.now();
+  // What was running as official before there was one rule for every extension keeps running.
+  const adopted = _trust.adoptOnce(_catalog);
+  if (adopted) console.log(`[extensions] ${adopted} installed extension${adopted === 1 ? '' : 's'} signed with Atmos's key approved as they are, once`);
   // An update that failed to start last time falls back to the version it replaced.
   _trust.assessAll(_catalog, { refuse: entry => _manager.failedUpdate(entry) });
   _resolveDependencyState();
   _cleanUpRemovedData();
   console.log(`[main] checked extension integrity in ${Date.now() - trustStart}ms`);
-  const extensions = createExtensionHost({ app, BrowserWindow, ipcMain, dialog, shell, protocol, authorizeInvoke: _authorizeInvoke, appVersion: app.getVersion() });
-  _extensionHost = extensions; // Atmos Files hands opened files to an extension through it (grantOpened)
+  const extensions = createExtensionHost({
+    app, BrowserWindow, ipcMain, dialog, shell, protocol, safeStorage, webContents, authorizeInvoke: _authorizeInvoke, appVersion: app.getVersion(),
+    // A main.cjs in a process of its own ("backend": "process"; extension-process.cjs).
+    forkBackend: ({ kind, id }) => {
+      const child = utilityProcess.fork(path.join(__dirname, 'js', 'core', 'extension-process-child.cjs'), [], { serviceName: `Atmos ${kind} ${id}`, stdio: 'inherit' });
+      return {
+        post: message => child.postMessage(message),
+        onMessage: fn => child.on('message', fn),
+        onExit: fn => child.once('exit', fn),
+        kill: () => child.kill(),
+      };
+    },
+  });
+  app.on('before-quit', () => extensions.tellProcesses('before-quit'));
+  app.on('will-quit', () => extensions.stopProcesses());
   // An extension frame that called a main.cjs went (its handlers' event.callerFrame).
   _page.on('extensions:frame-closed', [ROLE.desktop, ROLE.background, ROLE.panel], (event, frame) => extensions.frameClosed(event.sender, String(frame)));
   const activePlugins = _catalog.list('plugins').filter(_isActive);
-  // Only official plugins may stand in for a service ("supersedesServices"):
-  // a community one could otherwise switch an official service off.
-  const supersededServices = extensions.supersededServices(activePlugins.filter(entry => entry.tier !== 'third-party'));
+  // Only a plugin with full access may stand in for a service ("supersedesServices"):
+  // a sandboxed one could otherwise switch a service off.
+  const supersededServices = extensions.supersededServices(activePlugins.filter(entry => entry.access !== 'sandboxed'));
   const activeServices = _catalog.list('services')
     .filter(entry => _isActive(entry) && !supersededServices.has(entry.id));
   // A main.cjs that throws or takes longer than 10 s is failed and startup
@@ -5005,21 +5603,31 @@ if (hasInstanceLock) app.whenReady().then(async () => {
         : `Didn't start: ${error?.message || error}`);
       _resolveDependencyState();
     },
+    // One in a process of its own ended after it had started: said in Settings, like one that didn't start.
+    onStopped: (kind, id, code) => {
+      _activationFailures.set(`${kind}:${id}`, `Stopped: its process ended (code ${code}). Restart Atmos to start it again`);
+      _resolveDependencyState();
+      _broadcastManager();
+    },
   };
-  // main.cjs runs only for official and system extensions. Trust already
-  // blocks a community one that has a main.cjs; this doesn't rely on it.
-  const mayRunMain = entry => entry.tier !== 'third-party';
+  // main.cjs runs only for what has full access (having one is full access,
+  // and it was approved as that: extension-trust.cjs).
+  const mayRunMain = entry => entry.access !== 'sandboxed';
   // Updates whose main.cjs starts now for the first time: if Atmos never
   // gets past this (a crash, a main.cjs that hangs it), the next start runs
   // the version before (R4).
+  // (A stand-in isn't the own copy an update installed.)
   _manager.markStarting([...activeServices, ...activePlugins.filter(_isActive)]
-    .filter(entry => mayRunMain(entry) && fs.existsSync(path.join(entry.path, 'main.cjs'))));
+    .filter(entry => !entry.standIn && mayRunMain(entry) && fs.existsSync(path.join(entry.path, 'main.cjs'))));
   await extensions.activateEntries('service', activeServices.filter(mayRunMain), activation);
   await extensions.activateEntries('plugin', activePlugins.filter(entry => _isActive(entry) && mayRunMain(entry)), activation);
   // Updates applied this start: confirmed once they've started (trust, then
   // their main.cjs); a frame that fails to load later says so (frame-failed).
   _manager.confirmApplied((kind, id) => {
     const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
+    // A stand-in runs instead: the own copy hasn't run yet, so an
+    // update of it stays on record until it does.
+    if (entry?.standIn) return { entry: entry.standIn.base, loadable: true, inactive: true };
     const trust = entry ? _trust.get(entry) : null;
     const problem = entry ? (_activationFailures.get(refOf(entry)) || '').replace(/^Didn't start: /, '') || null : null;
     const loadable = trust?.loadable !== false && !problem;
@@ -5027,23 +5635,23 @@ if (hasInstanceLock) app.whenReady().then(async () => {
       entry, loadable, problem,
       // Switched off, or waiting for what it needs: it hasn't run yet.
       inactive: loadable && !_isActive(entry),
-      awaitingApproval: entry.tier === 'third-party' && ['pending', 'changed'].includes(trust?.status),
+      awaitingApproval: ['pending', 'changed'].includes(trust?.status),
     } : null;
   });
-  extensions.registerResourceProtocol(protocol, { allowOrigin: _originMayUseResource });
   _registerAtmosAppProtocol();
   _registerWallpaperProtocol();
   _registerFilesProtocol();
   _registerAtmosExtProtocol();
   // Storage moves decide which origin an extension runs from, so they come
   // before browser permissions (granted per origin) and the window.
-  await _moveToOwnOrigins();
+  await _originMoves.moveToOwnOrigins();
   await _clearRemovedStorage();
   _installBrowserPermissions([...activePlugins, ...activeServices]);
-  if (process.platform === 'linux') _fontDefaults = await defaultFamilies(_runProgram).catch(() => ({}));
+  _fontDefaults = await defaultFamilies(_runProgram).catch(() => ({}));
   // Atmos Browser's sessions are set up when its first page attaches
   // (web-host.cjs configureSessions), so there are none without it.
   _updatePending = await _checkHyprlandLua().catch(() => null);
+  _tellShellPaused();
   if (_updatePending) console.warn(`[shell] log out to finish updating: ${_updatePending}; Atmos keeps to its own window until then`);
   _shellMode = _readShellMode();
   // The last start was ended while starting them: not this time.
@@ -5053,6 +5661,7 @@ if (hasInstanceLock) app.whenReady().then(async () => {
   _startWindowModel();
   _startShell();
   _startBackgroundHost();
+  setTimeout(_restorePlayer, 1500);
   _started = true;
   _watchDeveloperFolders();
   // Handed over by a second start before this one had started: offered now.
@@ -5064,7 +5673,7 @@ if (hasInstanceLock) app.whenReady().then(async () => {
       void _offerDeveloperFolders(folders, { ask });
     }
   }
-  void _cleanUpSharedOriginStorage();
+  void _originMoves.cleanUpSharedOriginStorage();
   // Check the sources soon after start and twice a day. Extensions only
   // download when Install or Update is pressed; a newer Atmos downloads by
   // itself with "Update Atmos automatically" (atmos-update.cjs). Hourly, a
@@ -5077,18 +5686,15 @@ if (hasInstanceLock) app.whenReady().then(async () => {
   }, 60 * 60 * 1000).unref?.();
 });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+app.on('window-all-closed', () => app.quit());
 
 // Stopped from outside rather than quit: Ctrl+C in the terminal running
-// `npm start`, its window closed (SIGHUP on Windows, which then gives about
-// 5 s), or a polite kill. Quit as if the window were closed, so browser
+// `npm start`, its terminal closed (SIGHUP), or a polite kill. Quit as if the window were closed, so browser
 // pages get their last events first: Discord writes its sign-in back as
 // its page closes, and a process killed without that comes back signed
 // out. A second signal, or no quit within 4 s, stops at once.
 let _signalled = false;
-for (const signal of ['SIGINT', 'SIGHUP', 'SIGTERM', 'SIGBREAK']) {
+for (const signal of ['SIGINT', 'SIGHUP', 'SIGTERM']) {
   try {
     process.on(signal, () => {
       // Stopped, not crashed: the shell's windows aren't to blame (shell-guard.cjs).

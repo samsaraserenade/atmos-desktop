@@ -4,30 +4,47 @@
 # alone. Run it as yourself, not root; it asks for your password (sudo) for
 # the system parts. Run it again any time: it skips what's already done.
 #
-#   atmos-setup              do it
-#   atmos-setup --dry-run    say what it would do, change nothing
+#   atmos-setup                  do it
+#   atmos-setup --dry-run        say what it would do, change nothing
+#   atmos-setup --login-screen   when the computer starts, the login screen
+#                                (tuigreet) rather than Atmos's lock screen;
+#                                kept until --lock-screen
+#   atmos-setup --lock-screen    when the computer starts, Atmos's lock screen
+#                                (the default)
 #
 #   1. Makes greetd the login screen (tuigreet, remembering the Atmos
 #      session) in place of gdm, sddm, lightdm or ly, which it switches off.
+#      When the computer starts, greetd signs you in without asking and the
+#      session opens on Atmos's lock screen (the same as Super+L), which asks
+#      your password before Atmos starts (atmos-session --locked). Logging
+#      out comes back to tuigreet.
 #   2. Unlocks gnome-keyring with your login password (PAM), so Atmos's
-#      sign-ins and keys are encrypted.
+#      sign-ins and keys are encrypted. (At the lock screen when the computer
+#      starts: the package's /etc/pam.d/atmos-lock.)
 #   3. NVIDIA: the packages for Wayland and hardware video, and DRM
 #      modesetting on (it is by default on current drivers).
 #   4. Checks that Chromium's sandbox can run (it needs unprivileged user
 #      namespaces). If not, it warns and says how to turn them on; it changes
 #      nothing there.
+#   5. The boot splash: Plymouth with Atmos's theme, in the initramfs (a
+#      drop-in, /etc/mkinitcpio.conf.d/atmos-splash.conf). It shows once the
+#      kernel's command line has "splash", which is the bootloader's: it says
+#      what to add there, and doesn't.
 #
 # It never touches disks, partitions or the bootloader. Every file it
 # replaces is kept beside it as <file>.atmos-backup. Installed as
 # /usr/bin/atmos-setup by the atmos-desktop package (linux/PKGBUILD).
 set -euo pipefail
 
-DRY=0
-case "${1:-}" in
-  --dry-run) DRY=1 ;;
-  "") ;;
-  *) printf 'usage: atmos-setup [--dry-run]\n' >&2; exit 2 ;;
-esac
+DRY=0 BOOT=
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY=1 ;;
+    --login-screen) BOOT=login ;;
+    --lock-screen) BOOT=lock ;;
+    *) printf 'usage: atmos-setup [--dry-run] [--login-screen | --lock-screen]\n' >&2; exit 2 ;;
+  esac
+done
 
 say()  { printf '\033[1m==> %s\033[0m\n' "$*"; }
 note() { printf '    %s\n' "$*"; }
@@ -35,13 +52,64 @@ die()  { printf '\033[31mxx %s\033[0m\n' "$*" >&2; exit 1; }
 warn() { printf '\033[33m!! %s\033[0m\n' "$*" >&2; }
 run()  { if [ "$DRY" = 1 ]; then note "would run: $*"; else "$@"; fi; }
 # Put $1 (a file) at $2 (a system path), keeping what was there.
+# PUT_CHANGED: 1 once it put something new there.
 put()  {
   local from=$1 to=$2 mode=${3:-0644}
+  PUT_CHANGED=0
   if [ -e "$to" ] && cmp -s "$from" "$to"; then note "$to: already in place"; return; fi
   if [ -e "$to" ] && [ ! -e "$to.atmos-backup" ]; then run sudo cp -a "$to" "$to.atmos-backup"; fi
   run sudo install -D -m "$mode" "$from" "$to"
+  PUT_CHANGED=1
   note "$to"
 }
+
+# greetd's config: tuigreet, and with $1 lock, you ($2) signed in when the
+# computer starts onto Atmos's lock screen. The login screen chosen
+# (--login-screen) is remembered by one line of its own, matched whole:
+# nothing else in the config is ever that line (on 27 Oct a comment that only
+# began like it read as that choice, and the next run took the lock screen
+# away).
+LOGIN_CHOSEN='# atmos-setup: the login screen when the computer starts (chosen with --login-screen)'
+greetd_config() {
+  cat <<'TOML'
+# greetd, set up by atmos-setup: tuigreet asks who you are and remembers the
+# session (Atmos); F3 picks another (Atmos on sway).
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --remember-session --asterisks --sessions /usr/share/wayland-sessions --cmd /usr/bin/atmos-session"
+user = "greeter"
+TOML
+  if [ "$1" = lock ]; then
+    cat <<TOML
+
+# When the computer starts, you're signed in without being asked, onto
+# Atmos's lock screen, which asks your password before Atmos starts
+# (atmos-session --locked). Logging out comes back to tuigreet above.
+# To start at tuigreet instead: atmos-setup --login-screen.
+[initial_session]
+command = "/usr/bin/atmos-session --locked"
+user = "$2"
+TOML
+  else
+    printf '\n%s\n# (atmos-setup --lock-screen: Atmos'"'"'s lock screen when the computer starts.)\n' "$LOGIN_CHOSEN"
+  fi
+}
+# The choice in a config there already: login only where that line is, whole.
+chosen_before() { if [ -r "$1" ] && grep -qxF "$LOGIN_CHOSEN" "$1"; then echo login; else echo lock; fi; }
+# Whether you can be named there; else the login screen.
+me=$(id -un)
+name_ok() { [[ $me =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; }
+
+# ATMOS_SETUP_GREETD=<a config>: the config written over it, printed, nothing
+# else done (atmos-setup.test.cjs).
+if [ -n "${ATMOS_SETUP_GREETD:-}" ]; then
+  [ -n "$BOOT" ] || BOOT=$(chosen_before "$ATMOS_SETUP_GREETD")
+  name_ok || BOOT=login
+  greetd_config "$BOOT" "$me"
+  exit 0
+fi
 
 [ -f /etc/arch-release ] || die "This is for Arch Linux."
 [ "$(id -u)" != 0 ] || die "Run it as yourself, not root: it asks for your password where it needs it."
@@ -52,17 +120,16 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 # ── 1. The login screen ──────────────────────────────────────────────────
 say "1. greetd, the login screen, with the Atmos session"
-cat > "$tmp/config.toml" <<'TOML'
-# greetd, set up by atmos-setup: tuigreet asks who you are and remembers the
-# session (Atmos); F3 picks another (Atmos on sway, plain Hyprland).
-[terminal]
-vt = 1
-
-[default_session]
-command = "tuigreet --time --remember --remember-session --asterisks --sessions /usr/share/wayland-sessions --cmd /usr/bin/atmos-session"
-user = "greeter"
-TOML
-put "$tmp/config.toml" /etc/greetd/config.toml
+# When the computer starts: Atmos's lock screen, unless you chose the login
+# screen (--login-screen), which a line in the config remembers until
+# --lock-screen.
+greetd=/etc/greetd/config.toml
+[ -n "$BOOT" ] || BOOT=$(chosen_before "$greetd")
+name_ok || { [ "$BOOT" = lock ] && warn "Your user name ($me) isn't one greetd's config can name here: the login screen at boot instead"; BOOT=login; }
+greetd_config "$BOOT" "$me" > "$tmp/config.toml"
+put "$tmp/config.toml" "$greetd"
+if [ "$BOOT" = lock ]; then note "when the computer starts: Atmos's lock screen, signed in as $me (atmos-setup --login-screen: tuigreet)"
+else note "when the computer starts: the login screen (atmos-setup --lock-screen: Atmos's lock screen)"; fi
 for dm in gdm sddm lightdm ly; do
   if systemctl is-enabled "$dm.service" >/dev/null 2>&1; then
     note "$dm is the login screen now: switching it off for greetd"
@@ -130,10 +197,58 @@ else
   note "Then run atmos-setup again to check, and log out and back in."
 fi
 
+# ── 5. The boot splash ───────────────────────────────────────────────────
+say "5. The boot splash: Plymouth with Atmos's theme"
+if [ ! -f /usr/share/plymouth/themes/atmos/atmos.plymouth ] || [ ! -f /usr/lib/initcpio/install/plymouth ]; then
+  warn "Plymouth or Atmos's theme isn't installed (the atmos-desktop package brings both): no boot splash"
+else
+  # NVIDIA's driver isn't in the initramfs (nor need it be): the splash
+  # starts on the screen the firmware set up (simpledrm), then moves to the
+  # card's own as its driver loads.
+  { printf '# Plymouth, set up by atmos-setup: Atmos'"'"'s boot splash.\n[Daemon]\nTheme=atmos\nShowDelay=0\nDeviceTimeout=8\n'
+    [ "$NVIDIA" = 1 ] && printf 'UseSimpledrm=1\n'
+  } > "$tmp/plymouthd.conf"
+  put "$tmp/plymouthd.conf" /etc/plymouth/plymouthd.conf
+  rebuild=$PUT_CHANGED
+  # Into the initramfs right after udev (or systemd), before a disk's
+  # password (encrypt), so it shows from the start. mkinitcpio reads the
+  # drop-ins after /etc/mkinitcpio.conf, as bash; this one adds its hook
+  # only while Plymouth's hook is there (Plymouth removed: nothing, rather
+  # than an initramfs that can't be built).
+  cat > "$tmp/atmos-splash.conf" <<'CONF'
+# atmos-setup: Atmos's boot splash (Plymouth) in the initramfs, right after
+# udev or systemd. Delete this file and run `sudo mkinitcpio -P` to take it out.
+if [[ -f /usr/lib/initcpio/install/plymouth && " ${HOOKS[*]} " != *" plymouth "* ]]; then
+  _atmos_hooks=()
+  for _atmos_hook in "${HOOKS[@]}"; do
+    _atmos_hooks+=("$_atmos_hook")
+    [[ $_atmos_hook == udev || $_atmos_hook == systemd ]] && _atmos_hooks+=(plymouth)
+  done
+  HOOKS=("${_atmos_hooks[@]}")
+  unset _atmos_hooks _atmos_hook
+fi
+CONF
+  put "$tmp/atmos-splash.conf" /etc/mkinitcpio.conf.d/atmos-splash.conf
+  [ "$PUT_CHANGED" = 1 ] && rebuild=1
+  if [ "$rebuild" = 1 ]; then run sudo mkinitcpio -P; else note "initramfs: has it already"; fi
+  if grep -qw splash /proc/cmdline; then
+    note "kernel command line: has \"splash\""
+  else
+    warn "The splash shows once the kernel's command line has \"splash\": that's the bootloader's, which atmos-setup leaves to you."
+    if [ -f /etc/default/grub ]; then
+      note "GRUB: add splash to GRUB_CMDLINE_LINUX_DEFAULT in /etc/default/grub (GRUB_TIMEOUT_STYLE=hidden there hides its menu;"
+      note "  Esc as it starts shows it), then: sudo grub-mkconfig -o <your grub.cfg> (often /boot/grub/grub.cfg)"
+    else
+      note "systemd-boot: add splash to the options line of your entry in /boot/loader/entries/ (or /efi/loader/entries/)"
+    fi
+  fi
+fi
+
 # install.sh and dev-install.sh say what's next themselves.
 [ -n "${ATMOS_FROM_INSTALL:-}" ] && exit 0
 say "Done."
-note "Restart the computer. At the login screen, sign in: the session is Atmos."
+if [ "$BOOT" = lock ]; then note "Restart the computer: it starts on Atmos's lock screen; your password opens Atmos."
+else note "Restart the computer. At the login screen, sign in: the session is Atmos."; fi
 note "Your keyboard layout is the system's (localectl); Settings → Hotkeys → Keyboard changes it."
-note "Escape hatches: Ctrl+Alt+F2 is a text console; F3 at the login screen picks Atmos on sway, or plain Hyprland."
-note "To undo: sudo systemctl disable greetd, and each <file>.atmos-backup put back."
+note "Escape hatches: Ctrl+Alt+F2 is a text console; F3 at the login screen picks Atmos on sway."
+note "To undo: sudo systemctl disable greetd, delete /etc/mkinitcpio.conf.d/atmos-splash.conf and run sudo mkinitcpio -P, and put back each <file>.atmos-backup."

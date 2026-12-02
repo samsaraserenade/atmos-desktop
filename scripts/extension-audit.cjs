@@ -4,7 +4,7 @@
  *
  * scanExtension(dir) reads an extension's source and reports what it
  * actually uses: Node modules and Electron APIs in main-process code, IPC,
- * shared capabilities and resource providers, browser permissions, the
+ * shared capabilities, browser permissions, the
  * network hosts it names, and other extensions' IPC it calls.
  * auditExtension(dir) compares that with the `permissions` declared in
  * extension.json and returns the problems. The test in
@@ -52,10 +52,12 @@ function stripComments(source) {
 function scanExtension(dir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'extension.json'), 'utf8'));
   const id = path.basename(dir);
+  // Itself, as another extension would name it: a service is one by its manifest or its folder (services/).
+  const self = `${manifest.kind === 'service' || path.basename(path.dirname(dir)) === 'services' ? 'service' : 'plugin'}:${id}`;
   const exclude = Array.isArray(manifest.auditExclude) ? manifest.auditExclude : [];
   const used = {
-    node: new Set(), electron: new Set(), ipc: false, web: false, opens: false,
-    provides: new Set(), resources: new Set(),
+    node: new Set(), electron: new Set(), ipc: false, web: false,
+    provides: new Set(),
     browser: new Set(), network: new Set(), invokes: new Set(), handles: new Set(),
   };
   const where = {};
@@ -90,7 +92,6 @@ function scanExtension(dir) {
       const names = pattern => [...source.matchAll(pattern)].map(([, literal, identifier]) => literal || constant(identifier) || `<${identifier}>`);
       const ARG = String.raw`\(\s*(?:['"]([\w.-]+)['"]|([A-Za-z_$][\w$]*))`;
       for (const name of names(new RegExp(String.raw`\bcontext\.provide\??\.?` + ARG, 'g'))) { used.provides.add(name); note('provides', name, rel); }
-      for (const name of names(new RegExp(String.raw`\bregisterResourceProvider` + ARG, 'g'))) { used.resources.add(name); note('resources', name, rel); }
     } else if (!vendor) {
       // Vendored libraries are skipped: their unused code paths (e.g. a chat
       // SDK's call support) would otherwise demand permissions nobody uses.
@@ -109,12 +110,16 @@ function scanExtension(dir) {
       }
       // Web pages in its panel (Atmos Browser): atmos.web, or the SDK's `web` imported.
       if (/\batmos\.web\b|\bimport\s*\{[^}]*\bweb\b[^}]*\}\s*from\s*['"]atmos-sdk['"]/.test(source)) { used.web = true; note('web', 'true', rel); }
-      // Files opened in Atmos Files (SDK 1.9): atmos.files.onOpen in a frame.
-      if (/\batmos\.files\??\.onOpen\b|\bfiles\??\.onOpen\b/.test(source)) { used.opens = true; note('opens', 'onOpen', rel); }
     }
     // Compiling WebAssembly (often inside a vendored library) needs "wasm".
     if (!main && /\bWebAssembly\.(?:instantiate|compile)|\.wasm['"`]/.test(source)) { used.browser.add('wasm'); note('browser', 'wasm', rel); }
     if (!vendor) {
+      // Another extension reached by name (the SDK's invoke, listen, call and library, which the gate checks against
+      // "invokes"); its own needs nothing. Only names written out: one built at run time isn't seen here.
+      for (const [, ref] of source.matchAll(/\b(?:invoke|listen|call|library)\(\s*['"`]((?:plugin|service):[a-z0-9][a-z0-9-]*)['"`]/g)) {
+        if (ref === self) continue;
+        used.invokes.add(ref); note('invokes', ref, rel);
+      }
       for (const [, host] of source.matchAll(/\b(?:https?|wss?):\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi)) {
         const lower = host.toLowerCase();
         if (IGNORED_HOSTS.some(pattern => pattern.test(lower))) continue;
@@ -150,9 +155,7 @@ function auditExtension(dir) {
   missing('electron', used.electron, value => declared.electron.includes(value));
   if (used.ipc && !declared.ipc) problems.push(`${id}: registers IPC handlers without "ipc": true (${where['ipc:true'].join(', ')})`);
   if (used.web && !declared.web) problems.push(`${id}: uses atmos.web without "web": true (${where['web:true'].slice(0, 3).join(', ')})`);
-  if (used.opens && !declared.opens.length) problems.push(`${id}: takes opened files (atmos.files.onOpen) without declaring their types in "opens" (${where['opens:onOpen'].slice(0, 3).join(', ')})`);
   missing('provides', used.provides, value => declared.provides.includes(value));
-  missing('resources', used.resources, value => declared.resources.includes(value));
   missing('browser', used.browser, value => declared.browser.includes(value));
   missing('invokes', used.invokes, value => declared.invokes.includes(value));
   missing('network', used.network, value => hostAllowed(value, declared.network));
@@ -168,11 +171,9 @@ function auditExtension(dir) {
   unused('node', declared.node, used.node);
   unused('electron', declared.electron, used.electron);
   unused('provides', declared.provides, used.provides);
-  unused('resources', declared.resources, used.resources);
   unused('browser', declared.browser, used.browser);
   if (declared.ipc && !used.ipc) problems.push(`${id}: declares "ipc": true but registers no IPC handlers`);
   if (declared.web && !used.web) problems.push(`${id}: declares "web": true but never uses atmos.web`);
-  if (declared.opens.length && !used.opens) problems.push(`${id}: declares "opens" but never takes files (atmos.files.onOpen)`);
 
   // What it shares with other extensions must exist: the IPC handlers it
   // registers.

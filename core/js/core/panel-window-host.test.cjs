@@ -2,7 +2,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('events');
-const { createPanelWindowHost, communityWindowTitle, readsAsAtmos } = require('./panel-window-host.cjs');
+const { createPanelWindowHost, ownWindowTitle, readsAsAtmos } = require('./panel-window-host.cjs');
+
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
 
 /** A window the desktop page made (Settings', step 7b), as Electron gives it. */
 function fakeWindow() {
@@ -43,7 +48,7 @@ test('a window the desktop page made (Settings\'): kept as a panel\'s, placed on
   assert.equal(panelHost.adopt('atmos-settings', win, { label: 'Settings', ref: null, icon: 'data:image/svg+xml;base64,AA==', minWidth: 640, minHeight: 440 }), true);
   assert.deepEqual(win.minimum, [640, 440]);
   assert.equal(panelHost.adopt('atmos-settings', fakeWindow(), { label: 'Settings' }), false, 'one at a time');
-  assert.deepEqual(panelHost.apps(), [{ id: 'atmos-settings', label: 'Settings', icon: 'data:image/svg+xml;base64,AA==', hidden: false, closes: null, app: false, community: false }]);
+  assert.deepEqual(panelHost.apps(), [{ id: 'atmos-settings', label: 'Settings', icon: 'data:image/svg+xml;base64,AA==', hidden: false, closes: null, app: false }]);
   assert.equal(panelHost.panelOf('Settings'), 'atmos-settings');
   assert.equal(panelHost.specOf('atmos-settings').label, 'Settings');
 
@@ -98,7 +103,7 @@ function windowsHost() {
     area: () => ({ x: 0, y: 0, width: 3072, height: 1674 }),
     specs: () => new Map([['files', { label: 'Files', ref: null }]]),
     bringForward: () => true, minimise: () => true, warn: () => {},
-    closesFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-panel-modes-')), 'closes.json'),
+    closesFile: path.join(tempDir(path.join(os.tmpdir(), 'atmos-panel-modes-')), 'closes.json'),
     actedJustNow: contents => { said.asked.push(contents.id); return input.now; },
   });
   panelHost.open('files');
@@ -190,36 +195,36 @@ test('borderless and full screen only just after a real click or key in that win
 
 test('a community panel\'s window title: its label as Hyprland reports it, never Atmos\'s own or another window\'s', () => {
   const taken = ['Terminal', 'Files', 'Finance', 'Settings', 'Atmos Sidebar'];
-  assert.equal(communityWindowTitle('Reckon', taken), 'Reckon');
-  assert.equal(communityWindowTitle('  Flash\tcards\n ', taken), 'Flash cards', 'spaces folded, control characters out');
-  assert.equal(communityWindowTitle('Café ☕', taken), 'Café ☕');
-  assert.equal(communityWindowTitle('a\u202edraw', taken), 'adraw', 'no bidi overrides');
-  assert.equal(communityWindowTitle('x'.repeat(80), taken), 'x'.repeat(60));
-  assert.equal(communityWindowTitle('Atmospheric', taken), 'Atmospheric', 'a word that starts like Atmos is fine');
+  assert.equal(ownWindowTitle('Reckon', taken), 'Reckon');
+  assert.equal(ownWindowTitle('  Flash\tcards\n ', taken), 'Flash cards', 'spaces folded, control characters out');
+  assert.equal(ownWindowTitle('Café ☕', taken), 'Café ☕');
+  assert.equal(ownWindowTitle('a\u202edraw', taken), 'adraw', 'no bidi overrides');
+  assert.equal(ownWindowTitle('x'.repeat(80), taken), 'x'.repeat(60));
+  assert.equal(ownWindowTitle('Atmospheric', taken), 'Atmospheric', 'a word that starts like Atmos is fine');
   for (const label of ['Atmos', 'ATMOS', 'atmos', 'Atmos Taskbar', 'Atmos Command Bar', 'Atmos Panel', 'finance', 'SETTINGS', 'terminal', '', '   ', '\u0007', null]) {
-    assert.equal(communityWindowTitle(label, taken), null, String(label));
+    assert.equal(ownWindowTitle(label, taken), null, String(label));
   }
 });
 
 test('V40: a community window\'s title can\'t pass for Atmos\'s, however it\'s spelt; names in every script stay as they are', () => {
   const taken = ['Terminal', 'Files', 'Settings'];
   // The review's: a zero-width space before it, and a Cyrillic А.
-  assert.equal(communityWindowTitle('​Atmos Browser', taken), null);
-  assert.equal(communityWindowTitle('Аtmos', taken), null, 'Cyrillic А');
+  assert.equal(ownWindowTitle('​Atmos Browser', taken), null);
+  assert.equal(ownWindowTitle('Аtmos', taken), null, 'Cyrillic А');
   for (const label of [
     'Atmos⁠ Browser', '­Atmos', 'At​mos', 'At­mos Notes', '﻿Atmos', '᠎Atmos', '\u{E0041}Atmos', 'ㅤAtmos Browser',
     'Атмоѕ Browser', 'ΑΤΜΟЅ', 'Atmοs', 'Atm0s Browser', 'ᴀtmos',
     'Ａｔｍｏｓ', '\u{1D400}\u{1D42D}\u{1D426}\u{1D428}\u{1D42C} Browser', 'Ätmos', 'Atmós',
     'Atmos-Browser', 'Atmos_Browser', 'Atmos·Browser', 'AtmosBrowser', 'Atmos2', 'ATMOSphere', '★ Atmos', '«Atmos» Notes', '(Atmos)',
-  ]) assert.equal(communityWindowTitle(label, taken), null, JSON.stringify(label));
+  ]) assert.equal(ownWindowTitle(label, taken), null, JSON.stringify(label));
   // A longer word is its own, as before.
-  for (const label of ['Atmospheric', 'ATMOSPHERE', 'Atmosféra', 'The Atmos Notes', 'Atlas']) assert.equal(communityWindowTitle(label, taken), label, label);
+  for (const label of ['Atmospheric', 'ATMOSPHERE', 'Atmosféra', 'The Atmos Notes', 'Atlas']) assert.equal(ownWindowTitle(label, taken), label, label);
   // What can't be seen goes from the title; what a name needs stays: joiners (Persian, emoji), marks, a flag's tags,
   // and it isn't normalised for show (a ™ or a ² stays one: NFKC is for comparing only).
-  assert.equal(communityWindowTitle('Rec​all⁠', taken), 'Recall');
-  assert.equal(communityWindowTitle('Notes\u{E0041}\u{E0042}', taken), 'Notes', 'tags smuggling text');
+  assert.equal(ownWindowTitle('Rec​all⁠', taken), 'Recall');
+  assert.equal(ownWindowTitle('Notes\u{E0041}\u{E0042}', taken), 'Notes', 'tags smuggling text');
   for (const label of ['می‌خوانم', 'क्‍ष', '\u{1F469}‍\u{1F4BB} Code', '❤️ Notes', '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} Games', 'Café ☕', 'Notes™', 'x²']) {
-    assert.equal(communityWindowTitle(label, taken), label, JSON.stringify(label));
+    assert.equal(ownWindowTitle(label, taken), label, JSON.stringify(label));
   }
   assert.equal(readsAsAtmos('Notes'), false);
   assert.equal(readsAsAtmos('Atmos'), true);
@@ -227,7 +232,7 @@ test('V40: a community window\'s title can\'t pass for Atmos\'s, however it\'s s
 
 // ── Community panels' windows (V15, V42) ──
 const { createWindowRoles, ROLE } = require('./window-roles.cjs');
-const { communityWindowId } = require('./panel-window-host.cjs');
+const { ownWindowId } = require('./panel-window-host.cjs');
 
 /** A host with the real window roles, making fake windows; what each was, and Settings' window to adopt. */
 function rolesHost(specs) {
@@ -265,16 +270,16 @@ function rolesHost(specs) {
     hyprEval: async () => {}, area: () => ({ x: 0, y: 0, width: 3072, height: 1674 }),
     specs: () => specs, bringForward: () => true, minimise: () => true, warn: message => warnings.push(message),
     adoptable: () => [['atmos-settings', 'Settings']],
-    closesFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-panel-community-')), 'closes.json'),
+    closesFile: path.join(tempDir(path.join(os.tmpdir(), 'atmos-panel-community-')), 'closes.json'),
   });
   const mapped = (address, title) => { list.push({ address, title, kind: 'panel', panel: panelHost.panelOf(title), workspace: { id: 1, name: '1' }, at: [5, 5], size: [800, 600] }); listener(list); };
   return { panelHost, made, roles, places, warnings, mapped };
 }
 
 test('V15: a community window\'s id: its panel\'s in a namespace of its own, as long as a panel id can be', () => {
-  assert.equal(communityWindowId('reckon'), 'community:reckon');
-  assert.equal(communityWindowId('x'.repeat(64)), `community:${'x'.repeat(64)}`, 'as long as any panel\'s');
-  for (const id of ['x'.repeat(65), '', '-x', 'A', 'a:b', null, undefined, 42]) assert.equal(communityWindowId(id), null, String(id));
+  assert.equal(ownWindowId('reckon'), 'community:reckon');
+  assert.equal(ownWindowId('x'.repeat(64)), `community:${'x'.repeat(64)}`, 'as long as any panel\'s');
+  for (const id of ['x'.repeat(65), '', '-x', 'A', 'a:b', null, undefined, 42]) assert.equal(ownWindowId(id), null, String(id));
 });
 
 test('V15: a window that can\'t have its role is never made, or goes at once: none left shown and untracked', () => {
@@ -316,13 +321,12 @@ test('V42: a community panel called atmos-settings (or terminal) gets a window o
   // Its page shows its panel, and its title bar says so (title and icon as before).
   assert.equal(sly.url, 'atmos-app://local/panel.html?panel=atmos-settings');
   assert.equal(sly.options.title, 'Sly Settings');
-  // Marked as a community extension's (Q22): main.js's spec says so, from its tier.
-  assert.deepEqual(panelHost.infoFor({ sender: sly.webContents }), { id: 'atmos-settings', label: 'Sly Settings', ref: 'plugin:atmos-settings', icon: undefined, app: false, titleBar: false, community: true });
+  assert.deepEqual(panelHost.infoFor({ sender: sly.webContents }), { id: 'atmos-settings', window: 'community:atmos-settings', label: 'Sly Settings', ref: 'plugin:atmos-settings', icon: undefined, app: false, titleBar: false, settings: false });
   // Settings opens, and is kept as Settings: placed, on the taskbar, its buttons its own.
   const settings = fakeWindow();
   settings.webContents = { id: 999, isDestroyed: () => false };
   assert.equal(panelHost.adopt('atmos-settings', settings, { label: 'Settings', ref: null }), true, 'not taken by the extension\'s window');
-  assert.deepEqual(panelHost.apps().map(app => [app.id, app.label, app.community]), [['community:atmos-settings', 'Sly Settings', true], ['atmos-settings', 'Settings', false]], 'the taskbar marks the extension\'s, never Settings\'');
+  assert.deepEqual(panelHost.apps().map(app => [app.id, app.label]), [['community:atmos-settings', 'Sly Settings'], ['atmos-settings', 'Settings']], 'the taskbar marks the extension\'s, never Settings\'');
   assert.equal(panelHost.pageOf('atmos-settings').adopted, true, 'Settings\' page is the desktop page\'s, not the extension\'s');
   assert.equal(panelHost.panelOf('Sly Settings'), 'community:atmos-settings');
   // Where each was is its own: Settings' place isn't the extension's.
@@ -341,18 +345,17 @@ test('V42: a community panel called atmos-settings (or terminal) gets a window o
   assert.equal(roles.of({ sender: made.at(-1).webContents }).panel, 'terminal');
 });
 
-test('Q22: a window is marked a community extension\'s by its spec (main.js\'s record of the extension) alone; an official one\'s and the Terminal\'s never', () => {
+test('an extension\'s settings with no panel (28 Oct): a window of its own namespace for them alone, its extension\'s to the gate, its page told so', () => {
   const specs = new Map([
-    ['terminal', { label: 'Terminal', ref: null }],
-    ['finance', { label: 'Finance', ref: 'plugin:finance' }],
-    ['community:wallet', { label: 'Wallet', ref: 'plugin:wallet', community: true, panel: 'wallet' }],
-    // Anything but true isn't a mark's yes, nor a no to forge: only main.js sets it.
-    ['community:odd', { label: 'Odd', ref: 'plugin:odd', community: 'yes', panel: 'odd' }],
+    ['settings:service-location', { label: 'Location settings', ref: 'service:location', settingsOnly: true }],
   ]);
-  const { panelHost, made } = rolesHost(specs);
-  const pages = {};
-  for (const id of specs.keys()) { assert.equal(panelHost.open(id), true, id); pages[id] = made.at(-1).webContents; }
-  assert.deepEqual(Object.fromEntries(Object.entries(pages).map(([id, contents]) => [id, panelHost.infoFor({ sender: contents }).community])),
-    { terminal: false, finance: false, 'community:wallet': true, 'community:odd': false });
-  assert.deepEqual(panelHost.apps().map(app => [app.id, app.community]), [['terminal', false], ['finance', false], ['community:wallet', true], ['community:odd', false]]);
+  const { panelHost, made, roles } = rolesHost(specs);
+  assert.equal(panelHost.open('settings:service-location'), true);
+  const win = made.at(-1);
+  assert.equal(win.url, 'atmos-app://local/panel.html?panel=settings%3Aservice-location');
+  assert.equal(roles.of({ sender: win.webContents }).panel, 'settings:service-location');
+  assert.equal(roles.actsFor({ sender: win.webContents }, 'service:location'), true, 'its extension\'s, and no other\'s');
+  assert.equal(roles.actsFor({ sender: win.webContents }, 'plugin:finance'), false);
+  assert.deepEqual(panelHost.infoFor({ sender: win.webContents }), { id: 'settings:service-location', window: 'settings:service-location', label: 'Location settings', ref: 'service:location', icon: undefined, app: false, titleBar: false, settings: true });
+  assert.equal(panelHost.open('settings:service-weather'), false, 'none for an extension it wasn\'t made for');
 });

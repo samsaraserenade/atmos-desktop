@@ -1,17 +1,16 @@
 {
   "all": {
     "declared": "all",
-    "sdkVersion": "1.11.0",
+    "sdkVersion": "1.19.0",
     "api": [
       "SDK_VERSION",
       "appearance",
-      "audio",
       "background",
+      "bindings",
       "call",
       "clipboard",
       "commands",
       "contextMenu",
-      "drawer",
       "events",
       "expose",
       "extension",
@@ -25,7 +24,6 @@
       "location",
       "midi",
       "notifications",
-      "nowPlaying",
       "panel",
       "ready",
       "shortcuts",
@@ -35,16 +33,6 @@
       "web"
     ],
     "members": {
-      "audio": [
-        "load",
-        "onChange",
-        "pause",
-        "play",
-        "seek",
-        "setVolume",
-        "state",
-        "stop"
-      ],
       "wallpaper": [
         "get",
         "onChange",
@@ -102,18 +90,10 @@
         "open",
         "refresh"
       ],
-      "nowPlaying": [
-        "clear",
-        "control",
-        "onControl",
-        "sessions",
-        "set"
-      ],
       "shortcuts": [
         "list"
       ],
       "files": [
-        "onOpen",
         "save"
       ],
       "midi": [
@@ -123,13 +103,13 @@
       ]
     },
     "extension": [
+      "access",
       "id",
       "kind",
-      "tier",
+      "standIn",
       "version"
     ],
     "surface": [
-      "drawer",
       "glass",
       "id",
       "presentation",
@@ -146,55 +126,6 @@
     "emitWithPrefix": {
       "error": "TypeError",
       "saysWhatToDeclare": false
-    },
-    "audio": {
-      "load": {
-        "ok": {
-          "currentTime": "number",
-          "duration": "number",
-          "ended": "boolean",
-          "error": "null",
-          "id": "string",
-          "loop": "boolean",
-          "playing": "boolean",
-          "source": "string",
-          "type": "string",
-          "volume": "number"
-        }
-      },
-      "loadUrl": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "state": {
-        "currentTime": "number",
-        "duration": "number",
-        "ended": "boolean",
-        "error": "null",
-        "id": "string",
-        "loop": "boolean",
-        "playing": "boolean",
-        "source": "string",
-        "type": "string",
-        "volume": "number"
-      },
-      "stateValues": {
-        "type": "state",
-        "id": "contract",
-        "source": "contract",
-        "loop": true
-      },
-      "heardLoad": true,
-      "seekText": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "afterStop": {
-        "id": null,
-        "source": null,
-        "loop": false,
-        "playing": false
-      }
     },
     "wallpaper": {
       "get": {
@@ -216,46 +147,6 @@
     },
     "location": {
       "ok": "null"
-    },
-    "nowPlaying": {
-      "set": {
-        "ok": "undefined"
-      },
-      "control": {
-        "error": "AtmosPermissionError",
-        "saysWhatToDeclare": false
-      },
-      "noTitle": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "svg": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "anAddress": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "svgAsPng": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "huge": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "unknownAction": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "badKey": {
-        "error": "TypeError",
-        "saysWhatToDeclare": false
-      },
-      "clear": {
-        "ok": "undefined"
-      }
     },
     "shortcuts": {
       "ok": "array"
@@ -291,13 +182,6 @@
       "error": "AtmosPermissionError",
       "saysWhatToDeclare": false
     },
-    "filesOnOpen": {
-      "ok": "string"
-    },
-    "filesOnOpenBad": {
-      "error": "TypeError",
-      "saysWhatToDeclare": false
-    },
     "filesSaveNoClick": {
       "error": "NotAllowedError",
       "saysWhatToDeclare": false
@@ -319,17 +203,16 @@
   },
   "none": {
     "declared": "none",
-    "sdkVersion": "1.11.0",
+    "sdkVersion": "1.19.0",
     "api": [
       "SDK_VERSION",
       "appearance",
-      "audio",
       "background",
+      "bindings",
       "call",
       "clipboard",
       "commands",
       "contextMenu",
-      "drawer",
       "events",
       "expose",
       "extension",
@@ -343,7 +226,6 @@
       "location",
       "midi",
       "notifications",
-      "nowPlaying",
       "panel",
       "ready",
       "shortcuts",
@@ -353,16 +235,6 @@
       "web"
     ],
     "members": {
-      "audio": [
-        "load",
-        "onChange",
-        "pause",
-        "play",
-        "seek",
-        "setVolume",
-        "state",
-        "stop"
-      ],
       "wallpaper": [
         "get",
         "onChange",
@@ -420,18 +292,10 @@
         "open",
         "refresh"
       ],
-      "nowPlaying": [
-        "clear",
-        "control",
-        "onControl",
-        "sessions",
-        "set"
-      ],
       "shortcuts": [
         "list"
       ],
       "files": [
-        "onOpen",
         "save"
       ],
       "midi": [
@@ -441,13 +305,13 @@
       ]
     },
     "extension": [
+      "access",
       "id",
       "kind",
-      "tier",
+      "standIn",
       "version"
     ],
     "surface": [
-      "drawer",
       "glass",
       "id",
       "presentation",
@@ -464,28 +328,6 @@
     "emitWithPrefix": {
       "error": "TypeError",
       "saysWhatToDeclare": false
-    },
-    "audio": {
-      "load": {
-        "error": "AtmosPermissionError",
-        "saysWhatToDeclare": true
-      },
-      "loadUrl": {
-        "error": "AtmosPermissionError",
-        "saysWhatToDeclare": true
-      },
-      "state": {
-        "error": "AtmosPermissionError",
-        "saysWhatToDeclare": true
-      },
-      "play": {
-        "error": "AtmosPermissionError",
-        "saysWhatToDeclare": true
-      },
-      "stop": {
-        "error": "AtmosPermissionError",
-        "saysWhatToDeclare": true
-      }
     },
     "wallpaper": {
       "get": {
@@ -504,16 +346,6 @@
     "location": {
       "error": "AtmosPermissionError",
       "saysWhatToDeclare": true
-    },
-    "nowPlaying": {
-      "set": {
-        "error": "AtmosPermissionError",
-        "saysWhatToDeclare": true
-      },
-      "control": {
-        "error": "AtmosPermissionError",
-        "saysWhatToDeclare": false
-      }
     },
     "shortcuts": {
       "ok": "array"
@@ -548,13 +380,6 @@
     },
     "webRefused": {
       "error": "AtmosPermissionError",
-      "saysWhatToDeclare": false
-    },
-    "filesOnOpen": {
-      "ok": "string"
-    },
-    "filesOnOpenBad": {
-      "error": "TypeError",
       "saysWhatToDeclare": false
     },
     "filesSaveNoClick": {

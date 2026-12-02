@@ -2,17 +2,18 @@
 
 import { load, forgetStateNamespaces }    from './js/persist.js';
 import './js/core/context-menu.js';
-import './js/core/sidebar-shell.js';
+import './js/core/atmos-status.js';
 import './js/core/taskbar.js';
 import './js/core/taskbar-panels.js';
 import './js/core/taskbar-tray.js';
-import './js/core/media-keys.js';
 import './js/core/screenshot.js';
+// Atmos's player's sound, for Atmos as one window (with the shell's windows, the background window's plays).
+import './js/core/player-engine.js';
 import { registerTerminalPanel } from './js/core/terminal-panel.js';
 import { registerFilesPanel } from './js/core/files-panel.js';
 import './js/core/command-bar.js';
 import './js/core/shell-link.js';
-import './js/core/sidebar-reserve.js';
+import './js/core/look-inspector.js';
 import './js/core/frame-relay.js';
 import './js/core/appearance.js';
 import { loadSystemState,
@@ -30,9 +31,10 @@ import { ensureDefaultPanelPlugin,
          restorePanelWorkspace }            from './js/core/panel-registry.js';
 import { openOnboardingSettings }           from './js/core/settings-menu.js';
 import { initTaskView }                     from './js/core/task-view.js';
+import { startCanvasPan }                   from './js/core/canvas-pan.js';
+import { startDesktopMenu }                 from './js/core/desktop-menu.js';
 import { runBootHooks }                    from './js/core/boot-registry.js';
 import { loadFramedExtensions }           from './js/core/extension-frame-host.js';
-import { openSidebarWindow }              from './js/core/surface-window.js';
 
 // ── Title bar controls ────────────────────────────────────────────────────────
 // In the Atmos session the page is the desktop (js/boot/session.js): no
@@ -70,11 +72,6 @@ document.getElementById('titlebar')?.addEventListener('dblclick', event => {
   window.atmosCore?.toggleFullscreen();
 });
 
-// With the shell's windows, the sidebar is a window of its own (on every
-// workspace): its element moves there before
-// any widget is made in it.
-if (document.documentElement.dataset.shell !== undefined) await openSidebarWindow();
-
 // Register the system services' state before loading the shared state blob.
 await loadSystemState();
 load();
@@ -111,7 +108,7 @@ if (document.documentElement.dataset.shell !== undefined) {
   const windowed = await window.atmosCore?.panelWindow?.list?.().catch(() => []) ?? [];
   const openWindow = id => { void window.atmosCore?.panelWindow?.open(id); };
   setWindowedPanels(windowed, openWindow);
-  // A community extension started or stopped while Atmos runs: its panel gets a window, or loses it.
+  // A sandboxed extension started or stopped while Atmos runs: its panel gets a window, or loses it.
   window.atmosCore?.panelWindow?.onChanged?.(ids => setWindowedPanels(ids, openWindow));
 }
 
@@ -128,14 +125,14 @@ if (listPanelPlugins().length > 0) {
   initTaskView();
 }
 
-// Reuse the loaders' session cache rather than re-walking both extension
-// roots in the main process.
-const [_installedPlugins, _installedServices] = await Promise.all([
-  listInstalledPlugins(),
-  listInstalledServices(),
-]);
-// First start of an installed Atmos: choose from the extensions that come
-// with it (Settings, first run). Without any, the same page explains how to add them.
+// The desktop as a canvas: a press on the bare desktop, held, moves the apps' windows with the pointer (in the session).
+startCanvasPan();
+// Its right-click menu's own controls (Show all windows, Task View, Show desktop, Screenshot, Lock), in the session.
+void startDesktopMenu();
+
+// First start of an installed Atmos: choose from the extensions its sources
+// offer (Settings, first run), only when one offers any (28 Oct: the shell is
+// released alone; with none installed, Settings opened at every start).
 const _setup = await window.atmosCore?.extensionManager?.setup?.().catch(() => null);
 // After an upgrade, extensions are downloaded in the background; once they
 // are, Settings → Extensions shows them waiting for a restart.
@@ -144,7 +141,7 @@ window.atmosCore?.extensionManager?.onUpgradeDownloaded?.(_showDownloaded);
 // A reminder that an Atmos update is waiting, clicked: Settings → Atmos.
 window.atmosCore?.extensionManager?.onShowManager?.(() => import('./js/core/settings-menu.js').then(module => module.openAtmosSettings()).catch(() => {}));
 if (_setup?.upgradeDownloaded) _showDownloaded();
-if (_setup?.needed || (_installedPlugins.length === 0 && _installedServices.length === 0)) {
+if (_setup?.needed && _setup.packages?.some(item => item.kind === 'plugin')) {
   openOnboardingSettings();
 }
 

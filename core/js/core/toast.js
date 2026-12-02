@@ -1,14 +1,12 @@
 /**
  * Atmos's toasts: a card at the bottom of the screen for a moment, saying
  * what just happened, with a picture and buttons if it has them. Away from
- * the sidebar's side while it's open. It goes by itself, or with ×;
+ * the right. It goes by itself, or with ×;
  * hovering keeps it. Esc stays the page's.
  *
  *   showToast({ title, detail, image, actions: [{ label, run }], error, ms })
  */
 import { escapeHtml } from './escape-html.js';
-import { sidebarState } from './sidebar-state.js';
-import { appearanceState } from './appearance.js';
 
 const SHOW_MS = 7000;
 let current = null; // { element, timer }
@@ -26,9 +24,7 @@ export function showToast({ title, detail = '', image = null, actions = [], erro
   const element = document.createElement('div');
   element.className = `atmos-toast${error ? ' is-error' : ''}`;
   element.setAttribute('role', error ? 'alert' : 'status');
-  // Away from the sidebar while it's open (it's on the right unless moved).
-  const sidebarRight = appearanceState.sidebarPosition !== 'left';
-  element.dataset.side = sidebarState.open === true && sidebarRight ? 'left' : 'right';
+  element.dataset.side = 'right';
   element.innerHTML = `
     ${image ? '<img class="atmos-toast-image" alt="">' : ''}
     <div class="atmos-toast-body">

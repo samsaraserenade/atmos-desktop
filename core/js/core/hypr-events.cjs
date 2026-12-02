@@ -96,6 +96,16 @@ function parseEvent(line) {
       const id = f && int(f[0]);
       return id !== null && id !== undefined ? { type: 'workspace', workspaceId: id, workspaceName: cleanText(f[1]) } : null;
     }
+    // A monitor added or gone (`monitoradded>>NAME`, v2 `ID,NAME,DESCRIPTION`): turned off at its button, a monitor
+    // is unplugged, and back, Hyprland's pinned windows -- all of the shell's -- are left on no monitor (25 Oct 2026:
+    // the taskbar and the command bar took no clicks after a night with the monitor off; shell-host.cjs monitorBack).
+    case 'monitoradded':
+    case 'monitorremoved':
+    case 'monitoraddedv2':
+    case 'monitorremovedv2': {
+      const output = cleanText(name.endsWith('v2') ? fields(data, 3)?.[1] ?? '' : data).slice(0, 64);
+      return output ? { type: 'monitor', change: name.startsWith('monitoradded') ? 'added' : 'removed', output } : null;
+    }
     // Hyprland read its config again (`hyprctl reload`): its Lua starts afresh, and what Atmos told it is gone.
     case 'configreloaded':
       return data === '' ? { type: 'reloaded' } : null;

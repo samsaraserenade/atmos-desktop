@@ -6,7 +6,6 @@ import {
 import { previewParts } from './web-layer.js';
 import { onEscape, onShortcut } from './shortcuts.js';
 import { isPanelOpen } from './taskbar-panels.js';
-import { communityMarkElement, markedName } from './community-mark.js';
 
 let _initialized = false;
 let _overlay = null;
@@ -112,19 +111,6 @@ function _previewBounds(host) {
     right: hostBounds.right,
     bottom: hostBounds.bottom,
   };
-  const sidebar = document.getElementById('settings-drawer');
-  if (!document.body.classList.contains('drawer-open') || !sidebar?.classList.contains('open')) {
-    return { x: bounds.left, y: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top };
-  }
-
-  const sidebarBounds = sidebar.getBoundingClientRect();
-  const overlapLeft = Math.max(bounds.left, sidebarBounds.left);
-  const overlapRight = Math.min(bounds.right, sidebarBounds.right);
-  if (overlapRight > overlapLeft) {
-    const sidebarOnLeft = sidebarBounds.left <= bounds.left;
-    if (sidebarOnLeft) bounds.left = overlapRight;
-    else bounds.right = overlapLeft;
-  }
   return { x: bounds.left, y: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top };
 }
 
@@ -206,7 +192,7 @@ function _render() {
     card.className = 'task-view-card';
     card.dataset.pluginId = plugin.id;
     card.setAttribute('role', 'option');
-    card.setAttribute('aria-label', `${markedName(plugin.label || _friendlyId(plugin.id), plugin.community)}${plugin.id === activeId ? ', current plugin' : ''}`);
+    card.setAttribute('aria-label', `${plugin.label || _friendlyId(plugin.id)}${plugin.id === activeId ? ', current plugin' : ''}`);
 
     const preview = document.createElement('span');
     preview.className = 'task-view-preview';
@@ -233,8 +219,6 @@ function _render() {
     label.className = 'task-view-label';
     label.textContent = plugin.label || _friendlyId(plugin.id);
     copy.appendChild(label);
-    // A community extension's panel: Core's mark under its name (Q22), on a line of its own, so the name can't push it out.
-    if (plugin.community === true) copy.appendChild(communityMarkElement(document));
     details.appendChild(copy);
 
     if (plugin.id === activeId) {

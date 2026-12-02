@@ -33,7 +33,7 @@ function vendorXterm() {
   fs.writeFileSync(path.join(OUT, 'VERSION'), `@xterm/xterm ${version('@xterm/xterm')}\n@xterm/addon-fit ${version('@xterm/addon-fit')}\n`);
 }
 
-module.exports = { FILES, OUT, vendorXterm };
+module.exports = { FILES, OUT };
 if (require.main === module) {
   vendorXterm();
   console.log(`xterm.js copied to ${path.relative(ROOT, OUT)}`);

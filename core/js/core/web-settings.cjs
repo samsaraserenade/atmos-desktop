@@ -29,6 +29,9 @@ const VALUES = new Set(['allow', 'block']);
 // "popups" (its pop-ups allowed without a click).
 const ALLOW_ONLY = new Set(['ads', 'popups']);
 const SITE_SETTINGS = Object.freeze([...PROMPTED, 'ads', 'popups']);
+// A site's zoom is written this long after it last changed (Ctrl+wheel
+// changes it a step at a time); a choice at once.
+const ZOOM_SAVE_MS = 1000;
 const allowedValue = (name, value) => VALUES.has(value) && (!ALLOW_ONLY.has(name) || value === 'allow');
 
 /** { origin: { name: 'allow'|'block' } } with only known names and http(s) origins. */
@@ -62,7 +65,8 @@ function cleanOptions(value) {
   return out;
 }
 
-function createWebSettings({ dir }) {
+/** `timers`: setTimeout and clearTimeout (tests give their own). flush() writes a zoom not yet written (as Atmos quits). */
+function createWebSettings({ dir, timers = globalThis }) {
   const sitesFile = path.join(dir, 'sites.json');
   const optionsFile = path.join(dir, 'options.json');
   const saved = readJson(sitesFile, null);
@@ -71,7 +75,19 @@ function createWebSettings({ dir }) {
   let options = { ...DEFAULT_OPTIONS, ...cleanOptions(readJson(optionsFile, {})) };
 
   const store = isPrivate => (isPrivate ? inPrivate : kept);
-  const save = () => writeJson(sitesFile, { format: 1, permissions: kept.permissions, zoom: kept.zoom });
+  let saveTimer = null;
+  const save = () => {
+    if (saveTimer) { timers.clearTimeout(saveTimer); saveTimer = null; }
+    writeJson(sitesFile, { format: 1, permissions: kept.permissions, zoom: kept.zoom });
+  };
+  const saveSoon = () => {
+    if (saveTimer) timers.clearTimeout(saveTimer);
+    saveTimer = timers.setTimeout(() => {
+      saveTimer = null;
+      try { save(); } catch (error) { console.warn('[web] could not save the sites\' zoom:', error.message); }
+    }, ZOOM_SAVE_MS);
+    saveTimer?.unref?.();
+  };
 
   return {
     /** 'allow', 'block' or undefined: what the user chose for `name` on `origin`. */
@@ -126,8 +142,10 @@ function createWebSettings({ dir }) {
       const zoom = store(isPrivate).zoom;
       if (!Number.isFinite(factor) || factor === 1) delete zoom[host];
       else zoom[host] = Math.max(0.25, Math.min(5, factor));
-      if (!isPrivate) save();
+      if (!isPrivate) saveSoon();
     },
+    /** A zoom change not yet written, written now. */
+    flush() { if (saveTimer) save(); },
     /** The private session ended: its choices and zoom go with it. */
     clearPrivate() { inPrivate = { permissions: {}, zoom: {} }; },
     clear({ permissions = false, zoom = false } = {}) {

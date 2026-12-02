@@ -10,7 +10,7 @@
  *     goes away for it too);
  *   - another workspace is shown (Atmos's desktop window isn't on it);
  *   - a window covers the whole work area (maximised, or as big): the
- *     wallpaper shows only blurred under the taskbar's and sidebar's glass
+ *     wallpaper shows only blurred under the taskbar's glass
  *     then, and a still frame there looks the same.
  *
  * Returns why it's hidden, in words, or null when it can be seen.
@@ -31,7 +31,7 @@ function wallpaperHidden({ list = [], active = null, desktopTitle = 'ATMOS', sel
   if (area && area.width > 0 && area.height > 0) {
     for (const window of windows) {
       if (ours(window) && (window.title === desktopTitle || !window.title)) continue;
-      if (window.kind === 'atmos') continue; // the shell's own windows (taskbar, sidebar, overlays)
+      if (window.kind === 'atmos') continue; // the shell's own windows (taskbar, overlays)
       if (window.workspace?.name === MINIMISED || window.workspace?.id !== (desktop?.workspace?.id ?? shown) || window.hidden === true || window.mapped === false) continue;
       const [x, y] = Array.isArray(window.at) ? window.at : [NaN, NaN];
       const [width, height] = Array.isArray(window.size) ? window.size : [NaN, NaN];

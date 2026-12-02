@@ -131,3 +131,34 @@ test('V21: a signature covers a file called __proto__ (written and read back as 
   assert.equal(result.status, 'tampered');
   assert.match(result.reason, /changed __proto__/);
 });
+
+test('the hash cache: a same-size edit with its modification time put back is hashed again; files no longer seen are pruned', t => {
+  const dir = tempDir(t);
+  const root = path.join(dir, 'ext');
+  const cacheFile = path.join(dir, 'hash-cache.json');
+  writeTree(root, { 'panel.js': 'aaaa', 'node_modules/x/index.js': 'bbbb' });
+  const first = createHasher(cacheFile).hashTree(root);
+  // Hashed from the cache the next time, from any file, not only node_modules.
+  const hasher = createHasher(cacheFile);
+  hasher.hashTree(root);
+  hasher.save();
+  const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+  assert.ok(cached[path.join(root, 'panel.js')], 'every file is cached');
+  for (const rel of ['panel.js', 'node_modules/x/index.js']) {
+    const full = path.join(root, rel);
+    const { atime, mtime } = fs.statSync(full);
+    fs.writeFileSync(full, 'cccc');
+    fs.utimesSync(full, atime, mtime);
+  }
+  const again = createHasher(cacheFile).hashTree(root);
+  assert.notEqual(again.files['panel.js'], first.files['panel.js']);
+  assert.notEqual(again.files['node_modules/x/index.js'], first.files['node_modules/x/index.js']);
+  assert.equal(again.files['panel.js'], sha256(Buffer.from('cccc')));
+  // A pruning save after hashing only one tree drops the files of the others.
+  const other = path.join(dir, 'other');
+  writeTree(other, { 'boot.js': 'dddd' });
+  const pruner = createHasher(cacheFile);
+  pruner.hashTree(other);
+  pruner.save({ prune: true });
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(cacheFile, 'utf8'))), [path.join(other, 'boot.js')]);
+});

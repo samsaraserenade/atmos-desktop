@@ -14,9 +14,10 @@ const _capabilities = new Map(Object.entries({
   'state.namespaced':         1,
   'settings.appearance-contributions': 1,
   'extensions.frames': 3, // the SDK level before SDK 1.0 (2: listen, shortcut; 3: menus, notifications, wallpaper, audio, drawers, boot keys…)
-  'files.open': 1, // files opened in Atmos Files handed to an extension that declares their type ("opens", SDK 1.9)
   'files.save': 1, // a file the user names in Atmos's save dialog, after a click (atmos.files.save, SDK 1.10)
   'midi.input': 1, // what MIDI devices play, channel messages only ("midi" in permissions.browser; atmos.midi, SDK 1.10)
+  'overlay.effect': 1, // an effect drawn over your windows ("overlay", contributes.effect; atmos.surface.onWindows, SDK 1.12)
+  'settings.bindings': 1, // inputs and outputs on Settings' board ("contributes.inputs", "contributes.outputs"; atmos.bindings, SDK 1.13)
 }));
 
 export function hasCapability(name, minimumVersion = 1) {

@@ -42,12 +42,13 @@ const icons = path.join(home, '.local', 'share', 'icons', 'hicolor', '48x48', 'a
 fs.mkdirSync(icons, { recursive: true });
 fs.writeFileSync(path.join(icons, 'atmos-e2e-app.png'), Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex'));
 
-const { luaReport } = require('../../core/js/core/hypr.cjs').lua;
+const { luaReport, shellPaused } = require('../../core/js/core/hypr.cjs').lua;
 const hypr = { evals: [] };
 const server = net.createServer(socket => socket.once('data', data => {
   const request = String(data);
-  // Atmos's check of the rules Hyprland runs, as it starts (hypr.cjs luaReport), is a read: set aside.
-  if (request === `/eval ${luaReport()}`) { socket.end('ok'); return; }
+  // Atmos's check of the rules Hyprland runs, as it starts (hypr.cjs luaReport), is a read: set aside. So is the
+  // shell's timers told to run as it starts (main.js _tellShellPaused): nothing to do with an app started.
+  if (request === `/eval ${luaReport()}` || request === `/eval ${shellPaused(false)}`) { socket.end('ok'); return; }
   if (request.startsWith('/eval ')) { hypr.evals.push(request.slice(6)); socket.end('ok'); }
   else if (request === 'j/clients') socket.end('[]');
   else if (request === 'j/monitors') socket.end('[]');

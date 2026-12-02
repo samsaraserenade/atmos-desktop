@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos's own saved state (appearance, the sidebar, panels, the taskbar…:
+ * Atmos's own saved state (appearance, panels, the taskbar…:
  * persist.js's blob), kept by the main process in user data rather than in
  * the page's localStorage. With more than one window of Atmos's page (the
  * Linux session's shell) they would share one
@@ -17,7 +17,8 @@
  * written shortly after the last one, without holding up the main process;
  * `sync` saves (the page unloading) and flush() (Atmos quitting) write at
  * once. A later write always wins: an asynchronous write that finishes after
- * a newer one was written is dropped.
+ * a newer one was written is dropped (its check and rename are one step on
+ * the main thread, as the sync write is).
  */
 const path = require('path');
 
@@ -96,7 +97,10 @@ function createShellState({ file, fs = require('fs'), delayMs = WRITE_DELAY_MS, 
     }
     // A newer copy reached the disk meanwhile (a sync save): this one is stale.
     if (written >= at) { await promises.rm(temporary, { force: true }); return; }
-    await promises.rename(temporary, file);
+    // Checked and renamed in one step on this thread, as writeNow is: an
+    // asynchronous rename could land after a sync save that came during it,
+    // putting this older copy over the newer one.
+    fs.renameSync(temporary, file);
     written = at;
   }
 
@@ -133,7 +137,7 @@ function createShellState({ file, fs = require('fs'), delayMs = WRITE_DELAY_MS, 
     try { writeNow(); } catch (error) { warn(`[shell-state] could not write ${path.basename(file)}: ${error.message}`); }
   }
 
-  return { load, save, flush, file, get revision() { return revision; } };
+  return { load, save, flush };
 }
 
-module.exports = { createShellState, MAX_CHARS };
+module.exports = { createShellState };

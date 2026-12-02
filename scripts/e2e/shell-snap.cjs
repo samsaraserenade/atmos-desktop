@@ -30,9 +30,10 @@ const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { snapRect, snapPreviewPlace, SNAP_LAYOUTS, OFF_SCREEN } = require('../../core/js/core/shell-windows.cjs');
+const { snapRect, snapPreviewPlace, SNAP_LAYOUTS } = require('../../core/js/core/shell-windows.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-snap'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -94,7 +95,7 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
     app = await electron.launch({
       executablePath: ELECTRON,
-      args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
       cwd: repo,
       env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
     });
@@ -126,21 +127,21 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
       away?.at?.[1] >= 1728 && !pinAsked && drawn?.radius === '10px', { away, pinAsked, drawn });
 
     current = 'Finance\'s window';
-    const financeId = await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Finance')?.id ?? null);
+    const financeId = await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Sable')?.id ?? null);
     await page.evaluate(id => import('atmos-core/core/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
     let finance = null;
     for (let i = 0; i < 100 && !finance; i++) {
       finance = app.windows().find(w => !w.isClosed() && w.url().startsWith(`atmos-app://local/panel.html?panel=${financeId}`));
       if (!finance || !(await finance.evaluate(() => window.__atmosPanelReady === true).catch(() => false))) { finance = null; await sleep(100); }
     }
-    await ask(`map 0xb1 ${pid} 100 80 1100 700 1 1 atmos Finance`);
+    await ask(`map 0xb1 ${pid} 100 80 1100 700 1 1 atmos Sable`);
     await focusIn('0xb1');
-    send('openwindow>>b1,1,atmos,Finance');
+    send('openwindow>>b1,1,atmos,Sable');
     await afterwards();
     await sleep(1500);
     await ask('tick');
     const placed = rectOf(await windowIn('0xb1'));
-    // The work area as Atmos said it: above the taskbar, beside the sidebar (shown).
+    // The work area as Atmos said it: above the taskbar.
     const area = JSON.parse(await ask('area'));
 
     current = 'dragged to the left edge';
@@ -162,7 +163,7 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     check('let go: Finance fills the left half, the preview goes below the screen', same(left, snapRect('left', area)) && gone?.y >= 1728, { left, gone });
     // Each step in the session's log (hyprland.lua's "[snap]" lines; here the run's own file).
     const snapLog = fs.existsSync(path.join(home, 'snap.log')) ? fs.readFileSync(path.join(home, 'snap.log'), 'utf8') : '';
-    const steps = [/watching drags: the left button's binds made pressed, made let go; a 20 ms timer running/, /button down at .*Finance/, /dragging: moved/, /zone left/, /preview said: left/,
+    const steps = [/watching drags: the left button's binds made pressed, made let go; a 20 ms timer running/, /button down at .*atmos \(0xb1\)/, /dragging: moved/, /zone left/, /preview said: left/,
       /button up at 0,700 .*: dragging; zone left/, /snapped to left: true/, /preview said: none/];
     check('…each step in the session\'s log: the binds and timer at start, the button down, the drag seen, the zone, the preview said, the button up, what was done',
       steps.every(step => step.test(snapLog)), { missing: steps.filter(step => !step.test(snapLog)).map(String), snapLog: snapLog.slice(-3000) });

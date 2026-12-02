@@ -1,8 +1,8 @@
 /**
  * Which panel Atmos opens on (panel-registry.js), decided as panels register:
  *
- *   2  one of the extensions Atmos ships with (core/built-in-extensions.json:
- *      Atmos Browser), so the browser is what a new Atmos opens on;
+ *   2  one of the extensions Atmos ships with (core/built-in-extensions.json;
+ *      it was Atmos Browser, none since 28 Oct: the shell is released alone);
  *   1  a panel whose manifest says "default": true;
  *   0  any other, the first registered.
  *

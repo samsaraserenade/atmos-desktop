@@ -1,0 +1,8 @@
+#%PAM-1.0
+# Atmos's lock screen (/etc/pam.d/atmos-lock): hyprlock with Atmos's config
+# (atmos-lock) asks your password as the login screen does, and with it
+# unlocks gnome-keyring when it's still locked: the session started when the
+# computer did, without a password (atmos-session --locked), and this is the
+# first time you type it. An unlocked keyring stays as it is.
+auth       include      login
+auth       optional     pam_gnome_keyring.so

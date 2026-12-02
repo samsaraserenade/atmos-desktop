@@ -5,12 +5,11 @@
 //     tap flips between the last two panels; held, it shows the
 //     panels, ` moves on, letting go of Alt switches, Esc lets go without;
 //   - from inside the extension's text field (which calls preventDefault on
-//     every key): Alt+`, Ctrl+` (Settings), Ctrl+Shift+` (the sidebar) and
-//     Alt+\ (the command bar) are still Atmos's, and the extension never
-//     sees them; Tab, Ctrl+Tab and Ctrl+Shift+V are left alone;
+//     every key): Alt+` and Alt+\ (the command bar) are still Atmos's, and
+//     the extension never sees them; Tab, Ctrl+Tab and Ctrl+Shift+V are left alone;
 //   - Escape closes what's on top only (a menu over Settings);
 //   - Ctrl+R in an extension's frame reloads that frame, not Atmos;
-//   - rev/sidebar-side; Settings → Hotkeys listing the shortcuts (and no commands).
+//   - Settings → Keyboard listing the shortcuts (and no commands).
 // Usage: node scripts/e2e/keys.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -18,6 +17,7 @@ const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'keys'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -32,7 +32,7 @@ async function until(check, { timeout = 8000, every = 100 } = {}) {
   }
 }
 
-// A community extension whose field keeps every key it can.
+// A sandboxed extension whose field keeps every key it can.
 const probe = path.join(home, 'key-probe');
 fs.mkdirSync(probe, { recursive: true });
 fs.writeFileSync(path.join(probe, 'extension.json'), JSON.stringify({
@@ -89,7 +89,7 @@ const check = (name, ok, detail) => {
 (async () => {
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--extensions-root=${repo}`, `--dev-extension=${probe}`, '--no-sandbox', '--disable-gpu'],
+    args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, `--dev-extension=${probe}`, '--no-sandbox', '--disable-gpu'],
     cwd: repo, env,
   });
   const page = await atmosWindow(app);
@@ -110,7 +110,6 @@ const check = (name, ok, detail) => {
     selected: document.querySelector('.task-view-card.selected')?.dataset.pluginId ?? null,
     cards: [...document.querySelectorAll('.task-view-card')].map(card => card.dataset.pluginId),
     settings: document.getElementById('settings-menu')?.classList.contains('open') === true,
-    sidebar: document.body.classList.contains('drawer-open'),
     bar: !!document.getElementById('command-bar-input')?.isConnected || document.getElementById('sidebar-footer')?.classList.contains('is-commanding') === true,
     menu: !!document.querySelector('body > .ctx-menu-surface:not(#ctx-menu), #ctx-menu.visible'),
   }));
@@ -189,12 +188,9 @@ const check = (name, ok, detail) => {
     await x.type('ab');
     check('the extension gets ordinary typing', JSON.stringify(await probeKeys()) === JSON.stringify(['a', 'b']));
 
-    await x.key('ctrl+grave');
-    await wait(500);
-    const settingsOpen = (await ui()).settings;
-    const keysSettings = await probeKeys();
-    check('Ctrl+` in its field opens Settings; the extension never saw it', settingsOpen && keysSettings.length === 0, { settingsOpen, keysSettings });
     // Escape: a menu over Settings closes first, then Settings.
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsMenu());
+    await wait(500);
     // The keyboard in Settings (it was in the extension's field, where Esc is the field's).
     await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item.active')?.focus());
     await page.evaluate(async () => (await import('atmos-core/core/context-menu.js')).openMenu(300, 300, [{ label: 'One', run() {} }]));
@@ -203,47 +199,33 @@ const check = (name, ok, detail) => {
     await wait(300);
     const afterOne = await ui();
     check('Esc closes the menu over Settings, not Settings', !afterOne.menu && afterOne.settings, afterOne);
-    await page.locator('#settings-menu .sm-nav-item', { hasText: 'Hotkeys' }).first().click();
+    // Every shortcut: Settings → Keyboard (Hotkeys until 28 Oct; still found by that name).
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
     await wait(300);
     await page.screenshot({ path: path.join(out, '02-settings-hotkeys.png') });
     const listed = await page.evaluate(() => ({
       rows: [...document.querySelectorAll('.sm-keys-row')].map(row => [row.querySelector('.sa-label')?.textContent.trim(), [...row.querySelectorAll('kbd, code')].map(key => key.textContent).join(' ')]),
-      title: document.querySelector('.sm-hotkeys-title')?.textContent,
-      groups: [...document.querySelectorAll('.sm-hotkeys .sa-heading')].map(heading => heading.textContent),
+      title: document.querySelector('#sm-pages .sm-page:not([hidden]) .sm-page-title')?.textContent,
+      groups: [...document.querySelectorAll('#sm-pages .sm-page[data-page="__hotkeys__"] .sa-heading')].map(heading => heading.textContent),
       commands: document.querySelectorAll('#settings-menu code').length,
     }));
     report.details.listed = listed.rows.slice(0, 8);
-    check('Settings → Hotkeys lists the keyboard shortcuts, Atmos Browser\'s too, and no commands (they\'re the command bar\'s)', listed.title === 'Keyboard shortcuts'
+    check('Settings → Keyboard lists Atmos\'s shortcuts, no app\'s (Atmos Browser\'s are its own to show), and no commands (they\'re the command bar\'s)', listed.title === 'Keyboard'
       && listed.rows.some(([label, keys]) => /Switch panels/.test(label) && keys === 'Alt `')
-      && listed.rows.some(([, keys]) => keys === 'Ctrl Shift `')
-      && listed.groups.includes('Atmos Browser')
-      && listed.rows.some(([label]) => label === 'New tab') && listed.commands === 0, listed);
+      && listed.groups.includes('Atmos') && !listed.groups.includes('Atmos Browser')
+      && !listed.rows.some(([label]) => label === 'New tab') && listed.commands === 0, listed);
     await x.key('Escape');
     await wait(400);
-    check('a second Esc closes Settings', !(await ui()).settings);
+    check('Esc on a page of Settings closes Settings', !(await ui()).settings);
 
     await intoField();
     await probeKeys();
-    const sidebarBefore = (await ui()).sidebar;
-    await x.key('ctrl+shift+grave');
-    await wait(500);
-    const sidebarAfter = (await ui()).sidebar;
-    check('Ctrl+Shift+` in its field opens or closes the sidebar; the extension never saw it', sidebarAfter !== sidebarBefore && (await probeKeys()).length === 0, { sidebarBefore, sidebarAfter });
-    await x.key('ctrl+shift+grave');
-    await wait(400);
-
-    await intoField();
     await x.key('alt+\\');
     await wait(500);
     const barOpen = (await ui()).bar;
     check('Alt+\\ in its field opens the command bar; the extension never saw it', barOpen && (await probeKeys()).length === 0, { barOpen });
-    await x.type('rev/sidebar-side');
+    await x.key('Escape');
     await wait(300);
-    const sideBefore = await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).appearanceState.sidebarPosition);
-    await x.key('Return');
-    await wait(500);
-    const sideAfter = await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).appearanceState.sidebarPosition);
-    check('rev/sidebar-side moves the sidebar to the other side', sideBefore !== sideAfter && ['left', 'right'].includes(sideAfter), { sideBefore, sideAfter });
 
     await intoField();
     await x.down('alt');
@@ -257,14 +239,13 @@ const check = (name, ok, detail) => {
     await wait(500);
     await intoField();
     await probeKeys();
-    const sidebarAsWas = (await ui()).sidebar;
     await x.key('Tab');
     await x.key('ctrl+Tab');
     await x.key('ctrl+shift+v');
     await wait(300);
     const kept = await probeKeys();
     const noise = await ui();
-    check('Tab, Ctrl+Tab and Ctrl+Shift+V are the extension\'s (no sidebar, no Task View)', kept.includes('Tab') && kept.includes('Ctrl+Tab') && kept.includes('Ctrl+Shift+V') && !noise.switcher && noise.sidebar === sidebarAsWas, { kept, noise });
+    check('Tab, Ctrl+Tab and Ctrl+Shift+V are the extension\'s (no Task View)', kept.includes('Tab') && kept.includes('Ctrl+Tab') && kept.includes('Ctrl+Shift+V') && !noise.switcher, { kept, noise });
     await focusWindow(); await x.click(1000, 700);
     await x.key('ctrl+Tab');
     await wait(400);

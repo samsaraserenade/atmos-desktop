@@ -12,6 +12,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const HELPER = path.join(__dirname, 'atmos-portal');
 const has = command => { try { execFileSync('sh', ['-c', `command -v ${command}`], { stdio: 'ignore' }); return true; } catch { return false; } };
 const hasGi = () => { try { execFileSync('python3', ['-I', '-c', 'import gi; gi.require_version("Gio", "2.0")'], { stdio: 'ignore' }); return true; } catch { return false; } };
@@ -88,7 +93,7 @@ function call(runtime, method, [handle, app, parent, title, options], { asPortal
 }
 
 test('open: the portal\'s request as Atmos\'s, its answer as the portal\'s (the URIs, the filter chosen)', options, async () => {
-  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-portal-'));
+  const runtime = tempDir(path.join(os.tmpdir(), 'atmos-portal-'));
   const atmos = await standIn(runtime, () => ({ response: 0, uris: ['file:///home/me/b.png'], filter: 0 }));
   try {
     const reply = await call(runtime, 'OpenFile', [
@@ -105,7 +110,7 @@ test('open: the portal\'s request as Atmos\'s, its answer as the portal\'s (the 
 });
 
 test('save: the name and folder asked; save-files: its names; cancelled: response 1', options, async () => {
-  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-portal-'));
+  const runtime = tempDir(path.join(os.tmpdir(), 'atmos-portal-'));
   const atmos = await standIn(runtime, request => (request.kind === 'save' ? { response: 0, uris: ['file:///home/me/report.pdf'] } : { response: 1 }));
   try {
     const saved = await call(runtime, 'SaveFile', ['/org/freedesktop/portal/desktop/request/1_1/t2', 'org.example.Writer', '', 'Save as', { current_name: ['s', 'report.pdf'], current_folder: ['ay', '/home/me/Documents'] }]);
@@ -121,7 +126,7 @@ test('save: the name and folder asked; save-files: its names; cancelled: respons
 });
 
 test('no Atmos, or Atmos turning it down: the request goes on to GTK\'s backend (none on this bus: response 2)', options, async () => {
-  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-portal-'));
+  const runtime = tempDir(path.join(os.tmpdir(), 'atmos-portal-'));
   assert.equal(await call(runtime, 'OpenFile', ['/org/freedesktop/portal/desktop/request/1_1/t4', 'app', '', 'Open', {}]), '(uint32 2, @a{sv} {})');
   const atmos = await standIn(runtime, () => ({ response: 2, error: 'EINVAL' }));
   try {

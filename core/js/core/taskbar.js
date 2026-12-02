@@ -1,36 +1,38 @@
 /**
  * The Atmos session's taskbar (Linux; js/boot/session.js marks the page):
- * the sidebar's footer itself, taken out of the sidebar and laid along the
- * bottom of the screen, the same height and look. The same element, so
- * what it did there it does here: the ATMOS wordmark and version (and the
- * update notice), the Extensions and Settings buttons, the command bar in
- * place (command-bar.js). Panels and the sidebar stop above it, and
- * hyprland.lua keeps native windows off it (reserved_area).
+ * laid along the bottom of the screen: the Atmos button, the command bar in
+ * place (command-bar.js). Panels stop above it, and hyprland.lua keeps native
+ * windows off it (reserved_area).
  *
  *   left     the Atmos button: the wordmark (a click: the command bar, as Super)
  *   middle   the panels shown this session (taskbar-panels.js)
- *   right    the tray, in this order: Extensions, Settings, Network,
- *            Volume, Notifications, Clock (taskbar-tray.js)
+ *   right    the tray: the clock
+ *            (taskbar-tray.js). Settings is in the launcher.
  *
  * Atmos's own: nothing of an extension's can add to it.
  */
-import { taskbarIcon } from './taskbar-icons.js';
+import { registerTarget } from './bindings.js';
+import { surfaceInputs } from './appearance.js';
+import { inSession, inShell, TRAY_ORDER } from './session-flags.js';
 
-export const inSession = document.documentElement.dataset.session !== undefined;
-/** The shell's own windows have the taskbar (shell-host.cjs): this page doesn't draw one. */
-export const inShell = document.documentElement.dataset.shell !== undefined;
+export { inSession, inShell, TRAY_ORDER };
+// A target for Backdrop Shadow, a glass and a tint (bindings.js): its CSS in this page (index.html,
+// html[data-shadow~="taskbar"], --taskbar-opacity, --taskbar-blur, --taskbar-rgb), Hyprland's shadow and the shell's
+// look (look.js) for its window of its own (hyprland.lua atmosShadow). There's a taskbar in the session only.
+if (inSession) {
+  registerTarget('taskbar', { label: 'Taskbar', order: 1, inputs: {
+    shadow: { type: 'shadow', label: 'Backdrop Shadow' },
+    ...surfaceInputs({ css: { opacity: '--taskbar-opacity', blur: '--taskbar-blur', rgb: '--taskbar-rgb' } }),
+  } });
+}
 /** Whether this page draws the taskbar itself (the session without the shell's windows). */
 const ownTaskbar = inSession && !inShell;
 
 /** The bar's element (the footer, moved), or null outside the session. */
-export function taskbarElement() {
+function taskbarElement() {
   return ownTaskbar ? document.getElementById('sidebar-footer') : null;
 }
 
-/** The tray's slots, in order; each a span the tray's items fill. */
-// No Extensions button: Settings → Extensions has it, and what it said (an
-// approval, an update, a failure) is Settings' dot (sidebar-shell.js).
-export const TRAY_ORDER = Object.freeze(['network', 'volume', 'notifications', 'settings', 'clock']);
 
 function build() {
   const bar = document.getElementById('sidebar-footer');
@@ -43,30 +45,22 @@ function build() {
   panels.className = 'taskbar-panels';
   panels.setAttribute('role', 'tablist');
   panels.setAttribute('aria-label', 'Open panels');
-  // The right: the tray, its slots in order; Settings is the footer's own button.
+  // The right: the tray, its slots in order.
   const tray = document.createElement('div');
   tray.className = 'taskbar-tray';
   for (const slot of TRAY_ORDER) {
-    const own = slot === 'settings' ? document.getElementById('sidebar-footer-settings') : null;
-    const element = own || document.createElement('span');
+    const element = document.createElement('span');
     element.dataset.tray = slot;
-    if (own) {
-      // The footer's buttons, drawn from the bar's one icon set.
-      own.classList.add('taskbar-tray-button');
-      own.innerHTML = taskbarIcon('settings');
-    } else {
-      element.className = 'taskbar-tray-item';
-    }
+    element.className = 'taskbar-tray-item';
     tray.append(element);
   }
-  bar.querySelector('.sidebar-footer-actions')?.remove();
   const brand = bar.querySelector('.sidebar-footer-brand');
   brand?.after(panels);
   panels.after(tray);
   document.body.append(bar);
 }
 
-// ── Auto-hide (Settings → Display → Taskbar) ──────────────────────────────
+// ── Auto-hide (Settings → Desktop → Taskbar) ──────────────────────────────
 // The bar slides away and the workspace takes its space; the bottom edge
 // (a 3 px strip) brings it back, and it stays while the pointer is on it,
 // the command bar is open in it or a tray popover is open.
@@ -74,7 +68,7 @@ let edge = null;
 let hideTimer = null;
 
 /** Whether the taskbar hides itself. */
-export const taskbarAutohide = () => document.documentElement.dataset.taskbarAutohide !== undefined;
+const taskbarAutohide = () => document.documentElement.dataset.taskbarAutohide !== undefined;
 
 function keepShown(bar) {
   return bar.matches(':hover') || bar.matches(':focus-within') || bar.classList.contains('is-commanding') || !!document.querySelector('.taskbar-popover');
@@ -146,7 +140,7 @@ if (inSession && !inShell) {
     if (pending) {
       void import('./toast.js').then(({ showToast }) => showToast({
         title: 'Log out to finish updating',
-        detail: `Atmos was updated, but Hyprland still runs this login's rules (${pending}). The taskbar and sidebar are in Atmos's window until you log out (Ctrl+Alt+Delete) and back in.`,
+        detail: `Atmos was updated, but Hyprland still runs this login's rules (${pending}). The taskbar is in Atmos's window until you log out (Ctrl+Alt+Delete) and back in.`,
         error: true, ms: 30000,
       }));
       return;

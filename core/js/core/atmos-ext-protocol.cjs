@@ -10,7 +10,7 @@
  *
  *   framedEntries()                   active extensions that run in frames
  *   trustOf(entry)                    its trust record ({ permissions }), or null
- *   libraryService, libraryOriginsFor, resourceProvidersFor,
+ *   libraryService, libraryOriginsFor,
  *   originMayUseLibrary               from createFrameAccess (below)
  *   moveInProgress()                  { host, removeHost } of the storage move running now, or null
  *   sdkDir, originMoveScript          where Core's SDK files and the move page's script are
@@ -31,7 +31,7 @@ const SDK_FILES = Object.freeze({
 
 /**
  * Which frame origins may use what of other extensions: a library service's
- * modules (imported cross-origin) and atmos-resource:// providers.
+ * modules (imported cross-origin).
  *
  *   framedEntries()     active extensions that run in frames
  *   trustOf(entry)      its trust record ({ permissions }), or null
@@ -59,30 +59,16 @@ function createFrameAccess({ framedEntries, trustOf, findService, isActive }) {
     return [...origins];
   }
 
-  /**
-   * atmos-resource:// providers a framed extension may load: those it
-   * registers itself ("resources"). Another extension's are never shared
-   * (that went with SDK 1.0).
-   */
-  function resourceProvidersFor(entry) {
-    return [...new Set(trustOf(entry)?.permissions.resources || [])];
-  }
-
-  /** Whether a frame origin may fetch() a resource provider's responses. */
-  function originMayUseResource(origin, provider) {
-    return framedEntries().some(entry => frames.frameOrigin(entry) === origin && resourceProvidersFor(entry).includes(provider));
-  }
-
   /** Whether a frame origin belongs to an extension that declared this library. */
   function originMayUseLibrary(origin, library) {
     return framedEntries().some(entry => frames.frameOrigin(entry) === origin && invokes(entry).includes(`service:${library.id}`));
   }
 
-  return { libraryService, libraryOriginsFor, resourceProvidersFor, originMayUseResource, originMayUseLibrary };
+  return { libraryService, libraryOriginsFor, originMayUseLibrary };
 }
 
 function createAtmosExtHandler({
-  framedEntries, trustOf, libraryService, libraryOriginsFor, resourceProvidersFor, originMayUseLibrary,
+  framedEntries, trustOf, libraryService, libraryOriginsFor, originMayUseLibrary,
   moveInProgress = () => null, sdkDir, originMoveScript, error = console.error,
 }) {
   const noStore = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
@@ -99,7 +85,6 @@ function createAtmosExtHandler({
     permissions: trustOf(entry)?.permissions,
     inlineScriptHashes: [frames.IMPORT_MAP_HASH],
     libraryOrigins: libraryOriginsFor(entry),
-    resourceProviders: resourceProvidersFor(entry),
     scripts,
   });
   // Without "webrtc", every document starts with Core's guard (V6). In the

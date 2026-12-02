@@ -7,8 +7,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { createPickerServer } = require('./files-picker.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 function place() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-picker-'));
+  const dir = tempDir(path.join(os.tmpdir(), 'atmos-picker-'));
   return { dir, socketPath: path.join(dir, 'picker.sock') };
 }
 /** One request, its one line of answer (or null if it hangs up). */

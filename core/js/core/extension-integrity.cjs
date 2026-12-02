@@ -75,28 +75,38 @@ function listFiles(root) {
 }
 
 /**
- * A hasher with an optional persistent cache for dependency files.
- * `cacheFile` may be null (no caching, e.g. at build time).
+ * A hasher with an optional persistent cache (`cacheFile` may be null: no
+ * caching, e.g. at build time). A file's hash is taken from the cache only
+ * while its size, modification and change times, inode and device are all
+ * as they were when it was hashed: writing a file always moves its change
+ * time, which no program can set back, so a same-size edit with its
+ * modification time restored is hashed again.
  */
-function createHasher(cacheFile = null) {
+function createHasher(cacheFile = null, { known = null } = {}) {
+  // `known`: full path → SHA-256 of files whose hashes were taken as they
+  // were written (a package unpacked on a worker thread), not read again.
   let cache = {};
   let dirty = false;
+  // Files hashed (or found in the cache) by this hasher: a pruning save
+  // keeps only these.
+  const seen = new Set();
   if (cacheFile) {
     try { cache = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) || {}; } catch { cache = {}; }
+    if (!cache || typeof cache !== 'object' || Array.isArray(cache)) cache = {};
   }
 
-  function hashFile(full, rel) {
-    const cacheable = cacheFile && /(^|\/)node_modules\//.test(rel);
-    if (cacheable) {
-      const stat = fs.statSync(full);
-      const hit = cache[full];
-      if (hit && hit[0] === stat.size && hit[1] === stat.mtimeMs) return hit[2];
-      const hash = sha256(fs.readFileSync(full));
-      cache[full] = [stat.size, stat.mtimeMs, hash];
-      dirty = true;
-      return hash;
-    }
-    return sha256(fs.readFileSync(full));
+  function hashFile(full) {
+    if (known?.has(full)) return known.get(full);
+    if (!cacheFile) return sha256(fs.readFileSync(full));
+    const stat = fs.statSync(full);
+    const key = [stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino, stat.dev];
+    const hit = cache[full];
+    seen.add(full);
+    if (Array.isArray(hit) && hit.length === key.length + 1 && key.every((value, i) => hit[i] === value)) return hit[key.length];
+    const hash = sha256(fs.readFileSync(full));
+    cache[full] = [...key, hash];
+    dirty = true;
+    return hash;
   }
 
   /**
@@ -107,13 +117,24 @@ function createHasher(cacheFile = null) {
    */
   function hashTree(root) {
     const files = Object.create(null);
-    for (const rel of listFiles(root)) files[rel] = hashFile(path.join(root, rel), rel);
+    for (const rel of listFiles(root)) files[rel] = hashFile(path.join(root, rel));
     const digest = sha256(Buffer.from(Object.entries(files).map(([rel, hash]) => `${rel}\0${hash}`).join('\n')));
     return { files, digest };
   }
 
-  function save() {
-    if (!cacheFile || !dirty) return;
+  /**
+   * Write the cache if it changed. `prune`: after a pass over every
+   * extension, files this hasher never saw (removed, updated away) are
+   * dropped from it.
+   */
+  function save({ prune = false } = {}) {
+    if (!cacheFile) return;
+    if (prune) {
+      for (const full of Object.keys(cache)) {
+        if (!seen.has(full)) { delete cache[full]; dirty = true; }
+      }
+    }
+    if (!dirty) return;
     try {
       fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
       fs.writeFileSync(`${cacheFile}.tmp`, JSON.stringify(cache));

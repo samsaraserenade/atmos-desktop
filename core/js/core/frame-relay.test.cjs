@@ -14,12 +14,12 @@ function setup({ timeoutMs = 1000 } = {}) {
   const roles = createWindowRoles({ fromAtmosPage: event => event.sender !== stranger });
   roles.assign(desktop, { role: ROLE.desktop });
   roles.assign(background, { role: ROLE.background, extensions: ['service:location'] });
-  const homes = { 'service:location': background, 'hub:location': background, 'hub:now-playing': desktop, 'plugin:finance': desktop, 'window:background': background, 'window:desktop': desktop };
+  const homes = { 'service:location': background, 'hub:location': background, 'plugin:finance': desktop, 'window:background': background, 'window:desktop': desktop };
   const timers = [];
   const relay = createFrameRelay({
     roles, timeoutMs,
     // 4c: every extension's state, and its panel, in the desktop window.
-    homeOf: (target, kind) => ((kind === 'state' || kind === 'panel') && /^(plugin|service):/.test(target) ? desktop : homes[target] || null),
+    homeOf: (target, kind) => ((kind === 'state' || kind === 'bindings' || kind === 'panel') && /^(plugin|service):/.test(target) ? desktop : homes[target] || null),
     send: (to, message) => to.sent.push(message),
     setTimer: (fn, ms) => { const timer = { fn, ms }; timers.push(timer); return timer; },
     clearTimer: timer => { if (timer) timer.cleared = true; },
@@ -147,7 +147,6 @@ test('a hub\'s operations, only those it has, in their shapes, from those who ma
     ['plugin:weather', { op: 'get', args: { running: true }, more: 1 }, 'nothing beside op and args'],
     ['service:location', { op: 'publish', args: { value: [1, 2] } }, 'a location is an object or null'],
   ]) await assert.rejects(ask(caller, payload), /payload refused/, why);
-  await assert.rejects(relay.request(from(desktop), { kind: 'hub', caller: 'plugin:weather', target: 'hub:audio', payload: { op: 'get', args: { running: true } } }), /payload refused/, 'a hub with no ops yet');
   await assert.rejects(relay.request(from(desktop), { kind: 'hub', caller: 'plugin:weather', target: 'plugin:finance', payload: { op: 'get', args: { running: true } } }), /payload refused/, 'only hubs');
 });
 
@@ -219,61 +218,6 @@ test('4c: commands and keys are Core\'s, from the desktop window, to the boot fr
   await assert.rejects(relay.request(from(desktop), { kind: 'panel', caller: 'plugin:finance', target: 'service:location', payload: { op: 'show' } }), /payload refused/, 'not another\'s panel');
 });
 
-test('4c: Now Playing\'s sessions and controls, for the Now Playing service only', async () => {
-  const { relay, desktop } = setup();
-  const ask = (caller, payload) => relay.request(from(desktop), { kind: 'hub', caller, target: 'hub:now-playing', payload });
-  // From the desktop window to itself: refused as in this window, after the shape is checked.
-  await assert.rejects(ask('service:now-playing', { op: 'sessions', args: null }), /is in this window/);
-  await assert.rejects(ask('service:now-playing', { op: 'control', args: { id: 's1', action: 'toggle', value: null } }), /is in this window/);
-  await assert.rejects(ask('plugin:finance', { op: 'sessions', args: null }), /payload refused/, 'the service only');
-  await assert.rejects(ask('service:now-playing', { op: 'control', args: { id: 's1', action: 'toggle', value: 'x' } }), /payload refused/);
-  await assert.rejects(ask('service:now-playing', { op: 'set', args: {} }), /payload refused/, 'a session set takes its id and the session');
-});
-
-test('6c: Now Playing\'s hub is the background window\'s: an extension elsewhere says what it plays there, stamped by the main process, and hears its controls back alone', async () => {
-  const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false, getURL: () => 'atmos-app://local/panel.html' });
-  const desktop = contents(1), browser = contents(2), finance = contents(3), background = contents(4);
-  const roles = createWindowRoles({ fromAtmosPage: () => true });
-  roles.assign(desktop, { role: ROLE.desktop });
-  roles.assign(browser, { role: ROLE.panel, extensions: ['plugin:browser'], panel: 'browser' });
-  roles.assign(finance, { role: ROLE.panel, extensions: ['plugin:finance'], panel: 'finance' });
-  roles.assign(background, { role: ROLE.background, extensions: ['service:now-playing', 'plugin:audio-player'] });
-  const invokes = { 'plugin:browser': ['service:now-playing'], 'plugin:finance': [] };
-  const relay = createFrameRelay({
-    roles, homeOf: (target, kind) => (kind === 'hub' ? background : desktop),
-    pushTargets: () => [desktop, browser, finance, background], send: (to, message) => to.sent.push(message),
-    mayUse: (caller, service) => (invokes[caller] || []).includes(service),
-    callerInfo: caller => ({ name: caller === 'plugin:browser' ? 'Atmos Browser' : caller, community: false }),
-  });
-  const ask = (sender, caller, payload) => relay.request(from(sender), { kind: 'hub', caller, target: 'hub:now-playing', payload });
-  const set = ask(browser, 'plugin:browser', { op: 'set', args: { sessionId: 'tab-3', session: { title: 'A song', playing: true, artwork: 'https://example.com/a.jpg' }, clicked: false } });
-  const sent = background.sent.at(-1);
-  assert.equal(sent.payload.op, 'set');
-  assert.equal(sent.caller, 'plugin:browser', 'stamped with the window\'s own extension');
-  assert.deepEqual(sent.info, { name: 'Atmos Browser', community: false }, 'who it is, from the main process');
-  relay.reply(from(background), { id: sent.id, ok: true, result: null });
-  assert.equal(await set, null);
-  await assert.rejects(ask(browser, 'plugin:finance', { op: 'set', args: { sessionId: 'x', session: {} } }), /may not speak for plugin:finance/);
-  await assert.rejects(ask(finance, 'plugin:finance', { op: 'set', args: { sessionId: 'x', session: {} } }), /doesn't invoke service:now-playing/, 'only an extension that declares the service');
-  await assert.rejects(ask(browser, 'plugin:browser', { op: 'set', args: { sessionId: 'x', session: 'a Blob' } }), /payload refused/);
-  await assert.rejects(ask(browser, 'plugin:browser', { op: 'set', args: { sessionId: 'x', session: {}, clicked: 'yes' } }), /payload refused/);
-  await assert.rejects(ask(browser, 'plugin:browser', { op: 'sessions', args: null }), /payload refused/, 'every session is the Now Playing service\'s to see');
-  const clear = ask(browser, 'plugin:browser', { op: 'clear', args: { sessionId: null } });
-  relay.reply(from(background), { id: background.sent.at(-1).id, ok: true, result: null });
-  assert.equal(await clear, null);
-  // Its controls: from the background window, to the windows that speak for it (the desktop window speaks for all).
-  const control = { ref: 'plugin:browser', control: { key: 'tab-3', action: 'toggle', value: null } };
-  assert.equal(relay.push({ sender: background }, { topic: 'now-playing:control', payload: control }), 2);
-  assert.deepEqual(browser.sent.at(-1), { topic: 'now-playing:control', payload: control });
-  assert.equal(finance.sent.length, 0);
-  assert.equal(relay.push({ sender: desktop }, { topic: 'now-playing:control', payload: control }), 0, 'the hub\'s to say');
-  assert.equal(relay.push({ sender: background }, { topic: 'now-playing:control', payload: { ref: 'plugin:browser', control: 'x' } }), 0);
-  // The sessions, for the Now Playing service's widget: only where it has frames.
-  assert.equal(relay.push({ sender: background }, { topic: 'hub:now-playing', payload: [{ id: 's', artwork: 'data:image/jpeg;base64,AAAA' }] }), 1);
-  assert.equal(desktop.sent.at(-1).topic, 'hub:now-playing');
-  assert.equal(relay.push({ sender: desktop }, { topic: 'hub:now-playing', payload: [] }), 0);
-});
-
 test('4c: pushes: state from the desktop window to those that speak for it; events both ways; the background window\'s own topics', () => {
   const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false });
   const desktop = contents(1), background = contents(2), shell = contents(3);
@@ -288,10 +232,9 @@ test('4c: pushes: state from the desktop window to those that speak for it; even
   assert.equal(relay.push({ sender: background }, { topic: 'state', payload: { ref: 'service:location', value: {}, tag: null } }), 0, 'state is the desktop\'s to tell');
   assert.equal(relay.push({ sender: background }, { topic: 'event', payload: { name: 'location:changed', payload: { x: 1 } } }), 1);
   assert.equal(relay.push({ sender: desktop }, { topic: 'event', payload: { name: 'location:pick', payload: null } }), 1);
-  assert.equal(relay.push({ sender: desktop }, { topic: 'event', payload: { name: 'now-playing:pick', payload: null } }), 0, 'not to a window that doesn\'t speak for its owner');
+  assert.equal(relay.push({ sender: desktop }, { topic: 'event', payload: { name: 'finance:pick', payload: null } }), 0, 'not to a window that doesn\'t speak for its owner');
   assert.equal(relay.push({ sender: desktop }, { topic: 'event', payload: { name: 'no owner', payload: null } }), 0);
   assert.equal(relay.push({ sender: shell }, { topic: 'event', payload: { name: 'a:b', payload: null } }), 0, 'the shell\'s windows say none');
-  assert.equal(relay.push({ sender: desktop }, { topic: 'hub:now-playing', payload: [] }), 0, 'the hub is the background window\'s (6c)');
   assert.equal(relay.push({ sender: desktop }, { topic: 'hub:wallpaper', payload: null }), 1, 'the wallpaper changed: read it again');
   assert.equal(relay.push({ sender: background }, { topic: 'hub:wallpaper', payload: null }), 0);
   assert.equal(relay.push({ sender: desktop }, { topic: 'hub:location', payload: null }), 0, 'the Location hub is the background window\'s');
@@ -361,7 +304,7 @@ test('a service call\'s answer and an event may be large (Finance\'s snapshot, s
 /**
  * The shell's windows as they run the official extensions: the desktop
  * window; the background window with the boot frames (Finance's, Matrix
- * Chat's, Audio Player's, Now Playing's, Location's); and a window of
+ * Chat's, Audio Player's, Location's); and a window of
  * each app or panel. Each extension's "invokes", "exports" and old
  * namespaces as they ship, checked by the real invoke-authorizer.cjs.
  */
@@ -370,22 +313,21 @@ function shipped() {
   const desktop = contents(1), background = contents(2), browser = contents(3), music = contents(4), finance = contents(5), weather = contents(6), hearth = contents(7);
   const roles = createWindowRoles({ fromAtmosPage: () => true });
   roles.assign(desktop, { role: ROLE.desktop });
-  roles.assign(background, { role: ROLE.background, extensions: ['plugin:finance', 'plugin:matrix-chat', 'plugin:audio-player', 'service:now-playing', 'service:location'] });
+  roles.assign(background, { role: ROLE.background, extensions: ['plugin:finance', 'plugin:matrix-chat', 'plugin:audio-player', 'service:location'] });
   roles.assign(browser, { role: ROLE.panel, extensions: ['plugin:browser'], panel: 'browser' });
   roles.assign(music, { role: ROLE.panel, extensions: ['plugin:audio-player'], panel: 'audio-player' });
   roles.assign(finance, { role: ROLE.panel, extensions: ['plugin:finance'], panel: 'finance' });
   roles.assign(weather, { role: ROLE.panel, extensions: ['plugin:weather'], panel: 'weather' });
   roles.assign(hearth, { role: ROLE.panel, extensions: ['plugin:hearth'], panel: 'hearth' });
-  const official = (kind, id, invokes = [], extra = {}) => ({ kind, id, tier: 'first-party', invokes, ...extra });
+  const official = (kind, id, invokes = [], extra = {}) => ({ kind, id, access: 'full', invokes, ...extra });
   const catalog = Object.fromEntries([
-    official('plugin', 'browser', ['service:now-playing']),
-    official('plugin', 'audio-player', ['service:audio', 'service:media-metadata', 'service:wallpaper', 'service:now-playing'], { exports: {} }),
+    official('plugin', 'browser'),
+    official('plugin', 'audio-player', ['service:media-metadata', 'service:wallpaper'], { exports: {} }),
     official('plugin', 'finance', ['service:charting', 'service:currency', 'service:market-data'], { exports: {}, legacy: ['portfolio-tracker', 'markets', 'watchlist', 'currency'] }),
-    official('plugin', 'matrix-chat', ['service:audio', 'service:wallpaper', 'service:fullscreen-viewer'], { exports: {} }),
-    official('service', 'now-playing', [], { exports: { methods: { showing: 'official', control: 'official' } } }),
+    official('plugin', 'matrix-chat', ['service:wallpaper', 'service:fullscreen-viewer'], { exports: {} }),
     official('service', 'location', [], { exports: {} }),
     official('plugin', 'weather', ['service:location']),
-    { kind: 'plugin', id: 'hearth', tier: 'third-party', invokes: ['service:audio', 'service:now-playing', 'service:wallpaper', 'plugin:matrix-chat'], legacy: ['matrix'] },
+    { kind: 'plugin', id: 'hearth', access: 'sandboxed', invokes: ['service:wallpaper', 'plugin:matrix-chat'], legacy: ['matrix'] },
   ].map(entry => [`${entry.kind}:${entry.id}`, entry]));
   const stopped = new Set();
   const invokes = createInvokeAuthorizer({
@@ -394,7 +336,7 @@ function shipped() {
     isActive: entry => !stopped.has(`${entry.kind}:${entry.id}`),
     trustOf: entry => ({ permissions: { invokes: entry.invokes }, exports: entry.exports }),
   });
-  const homes = { 'hub:location': background, 'hub:now-playing': background };
+  const homes = { 'hub:location': background };
   const relay = createFrameRelay({
     roles,
     homeOf: (target, kind) => homes[target] || (kind === 'state' ? desktop : background),
@@ -402,7 +344,7 @@ function shipped() {
     send: (to, message) => to.sent.push(message),
     mayUse: (caller, service) => (catalog[caller]?.invokes || []).includes(service),
     authorizeCall: invokes.authorizeCall,
-    mayReadLegacy: (caller, namespace) => catalog[caller]?.tier === 'first-party' && (catalog[caller].legacy || []).includes(namespace),
+    mayReadLegacy: (caller, namespace) => catalog[caller]?.access === 'full' && (catalog[caller].legacy || []).includes(namespace),
   });
   const ask = (sender, kind, caller, target, payload) => relay.request(from(sender), { kind, caller, target, payload });
   return { relay, ask, stopped, desktop, background, browser, music, finance, weather, hearth };
@@ -411,27 +353,22 @@ function shipped() {
 test('V5: a call to another extension is only one its window\'s bridge would make: running, declared, and a method shared with it', async () => {
   const { ask, stopped, background, browser, music, finance, hearth } = shipped();
   const call = (sender, caller, target, method) => ask(sender, 'call', caller, target, { method, args: [] });
-  // What the official extensions do: each app's window to its own boot frame, and Music's to Now Playing's.
+  // What the official extensions do: each app's window to its own boot frame.
   void call(finance, 'plugin:finance', 'plugin:finance', 'snapshot');
   void call(browser, 'plugin:browser', 'plugin:browser', 'engineSnapshot');
   void call(music, 'plugin:audio-player', 'plugin:audio-player', 'play');
-  void call(music, 'plugin:audio-player', 'service:now-playing', 'showing');
-  void call(music, 'plugin:audio-player', 'service:now-playing', 'control');
   assert.deepEqual(background.sent.map(message => `${message.caller} ${message.target} ${message.payload.method}`), [
     'plugin:finance plugin:finance snapshot', 'plugin:browser plugin:browser engineSnapshot', 'plugin:audio-player plugin:audio-player play',
-    'plugin:audio-player service:now-playing showing', 'plugin:audio-player service:now-playing control',
   ]);
   // A window taken over, past its bridge.
   await assert.rejects(call(browser, 'plugin:browser', 'plugin:matrix-chat', 'matrixSnapshot'), /not permitted to call plugin:matrix-chat/, 'Matrix\'s rooms and recovery key');
   await assert.rejects(call(browser, 'plugin:browser', 'plugin:matrix-chat', 'matrixCall'), /not permitted/);
   await assert.rejects(call(browser, 'plugin:browser', 'plugin:finance', 'snapshot'), /not permitted to call plugin:finance/, 'the whole portfolio');
-  await assert.rejects(call(music, 'plugin:audio-player', 'service:now-playing', 'everything'), /doesn't share its 'everything' method with other extensions/);
-  await assert.rejects(call(hearth, 'plugin:hearth', 'service:now-playing', 'showing'), /doesn't share its 'showing' method with community extensions/, 'Now Playing shares with official extensions only');
-  await assert.rejects(call(hearth, 'plugin:hearth', 'plugin:matrix-chat', 'matrixSnapshot'), /doesn't share its 'matrixSnapshot' method with community/, 'declared, but Matrix shares nothing');
+  await assert.rejects(call(hearth, 'plugin:hearth', 'plugin:matrix-chat', 'matrixSnapshot'), /doesn't share its 'matrixSnapshot' method with sandboxed/, 'declared, but Matrix shares nothing');
   await assert.rejects(call(browser, 'plugin:finance', 'plugin:matrix-chat', 'matrixSnapshot'), /may not speak for plugin:finance/);
-  stopped.add('plugin:audio-player');
-  await assert.rejects(call(music, 'plugin:audio-player', 'service:now-playing', 'showing'), /plugin:audio-player is not running/);
-  assert.equal(background.sent.length, 5, 'none of these sent');
+  stopped.add('plugin:hearth');
+  await assert.rejects(call(hearth, 'plugin:hearth', 'plugin:matrix-chat', 'matrixSnapshot'), /plugin:hearth is not running/);
+  assert.equal(background.sent.length, 3, 'none of these sent');
 });
 
 test('V5: the location is read only by an extension that declares the Location service, and goes only where one is', async () => {
@@ -473,12 +410,46 @@ test('V5: an extension\'s event comes only from a window that speaks for it', ()
   assert.equal(event(background, 'finance:engine'), 2, 'the desktop window, and Finance\'s');
   assert.equal(finance.sent.at(-1).payload.name, 'finance:engine');
   assert.equal(event(music, 'audio-player:album-selected'), 2, 'the desktop and background windows');
-  assert.equal(event(desktop, 'now-playing:pick'), 1, 'the desktop window speaks for every extension');
+  assert.equal(event(desktop, 'location:pick'), 1, 'the desktop window speaks for every extension');
   // A window taken over, saying another's.
   const before = [desktop, background, browser, music, finance].map(item => item.sent.length);
   assert.equal(event(browser, 'finance:engine'), 0, 'Finance\'s numbers from Browser\'s window');
   assert.equal(event(browser, 'FINANCE:engine'), 0);
-  assert.equal(event(music, 'now-playing:pick'), 0);
+  assert.equal(event(music, 'location:pick'), 0);
   assert.equal(event(background, 'browser:engine-change'), 0, 'the background window speaks for its boot frames only');
   assert.deepEqual([desktop, background, browser, music, finance].map(item => item.sent.length), before);
+});
+
+test('SDK 1.13: an extension\'s inputs and outputs, its own only, are the desktop window\'s; its inputs told to the windows that speak for it', async () => {
+  const { relay, desktop, background } = setup();
+  const ask = (caller, target, payload) => relay.request(from(background), { kind: 'bindings', caller, target, payload });
+  void ask('service:location', 'service:location', { op: 'inputs' });
+  void ask('service:location', 'service:location', { op: 'set', output: 'level', value: 40 });
+  void ask('service:location', 'service:location', { op: 'set', output: 'glass', value: { opacity: 50, blur: 12 } });
+  void ask('service:location', 'service:location', { op: 'set', output: 'glass', value: { opacity: 50, tint: '#112233' } });
+  void ask('service:location', 'service:location', { op: 'set', output: 'mode', value: 'night' });
+  void ask('service:location', 'service:location', { op: 'set', output: 'off', value: null });
+  assert.deepEqual(desktop.sent.map(message => [message.kind, message.payload.op]), [['bindings', 'inputs'], ['bindings', 'set'], ['bindings', 'set'], ['bindings', 'set'], ['bindings', 'set'], ['bindings', 'set']], 'a glass as it is now, and as an older frame says it');
+  for (const [payload, why] of [
+    [{ op: 'set', output: 'Level', value: 1 }, 'an output\'s id'],
+    [{ op: 'set', output: 'level', value: { a: 1 } }, 'a value of a kind Atmos has'],
+    [{ op: 'set', output: 'level', value: [1] }, 'not a list'],
+    [{ op: 'set', output: 'level', value: 'x'.repeat(65) }, 'a short text'],
+    [{ op: 'inputs', extra: 1 }, 'nothing more'],
+    [{ op: 'read', name: 'theme' }, 'nothing else of Atmos\'s'],
+  ]) await assert.rejects(ask('service:location', 'service:location', payload), /payload refused/, why);
+  await assert.rejects(relay.request(from(desktop), { kind: 'bindings', caller: 'plugin:finance', target: 'service:location', payload: { op: 'inputs' } }), /payload refused/, 'another\'s inputs');
+
+  const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false });
+  const home = contents(1), away = contents(2);
+  const roles = createWindowRoles({ fromAtmosPage: () => true });
+  roles.assign(home, { role: ROLE.desktop });
+  roles.assign(away, { role: ROLE.background, extensions: ['service:location'] });
+  const pushes = createFrameRelay({ roles, homeOf: () => null, pushTargets: () => [home, away], send: (to, message, how) => to.sent.push([how, message]) });
+  const told = { ref: 'service:location', inputs: { accent: '#112233', glass: { opacity: 60, blur: 12.5 } }, vars: { '--atmos-input-accent': '#112233', '--atmos-input-glass-opacity': '0.60', '--atmos-input-glass-blur': '12.5px' } };
+  assert.equal(pushes.push({ sender: home }, { topic: 'inputs', payload: told }), 1);
+  assert.deepEqual(away.sent.at(-1)[1].payload, told);
+  assert.equal(pushes.push({ sender: home }, { topic: 'inputs', payload: { ...told, ref: 'plugin:finance' } }), 0, 'not to a window that doesn\'t speak for it');
+  assert.equal(pushes.push({ sender: away }, { topic: 'inputs', payload: told }), 0, 'the desktop\'s to tell');
+  assert.equal(pushes.push({ sender: home }, { topic: 'inputs', payload: { ...told, vars: { '--ink-rgb': '0,0,0' } } }), 0, 'only its own custom properties');
 });

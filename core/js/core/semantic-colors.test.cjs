@@ -29,12 +29,6 @@ test('Core colors migrate, persist, and share subscriptions through the price-co
   core.setSemanticColor('positive', '#123456');
   assert.equal(seen.length, 2);
   assert.equal(seen[0].neutral, '#abcdef');
-  assert.equal(core.colorForChange(0), '#abcdef');
-  assert.equal(core.colorForChange(null), '#abcdef');
-  assert.equal(core.colorForChange(NaN), '#abcdef');
-  assert.equal(core.colorForChange(0, 'transparent'), 'transparent');
-  assert.equal(core.colorForChange(1), '#123456');
-  assert.equal(core.colorForChange(-1), '#445566');
   stop();
   core.setSemanticColor('negative', '#654321');
   assert.equal(seen.length, 2);

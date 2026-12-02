@@ -19,7 +19,7 @@
  */
 const fs = require('fs');
 const { KEYBOARD_LAYOUT_NAME, KEYBOARD_VARIANT_NAME, readDisplayConf, updateDisplayConf } = require('./display-scale.cjs');
-const { lua: hyprLua } = require('./hypr.cjs');
+const { lua: hyprLua, HYPRCTL } = require('./hypr.cjs');
 
 const XKB_RULES = '/usr/share/X11/xkb/rules/evdev.lst';
 
@@ -56,7 +56,7 @@ function readXkbList(text) {
  * `layout` in get() can be the system's list ("ru,us"), which isn't one of
  * the layouts on offer; `chosen` says whether it came from Settings.
  */
-function createKeyboardLayout({ run, file, env = process.env, rules = XKB_RULES, hyprctl = '/usr/bin/hyprctl' }) {
+function createKeyboardLayout({ run, file, env = process.env, rules = XKB_RULES, hyprctl = HYPRCTL }) {
   let list = null;
   const xkb = () => (list ??= readXkbList(fs.readFileSync(rules, 'utf8')));
   const saved = () => { try { return readDisplayConf(fs.readFileSync(file, 'utf8')); } catch { return readDisplayConf(''); } };
@@ -89,4 +89,4 @@ function createKeyboardLayout({ run, file, env = process.env, rules = XKB_RULES,
   };
 }
 
-module.exports = { XKB_RULES, readXkbList, createKeyboardLayout };
+module.exports = { readXkbList, createKeyboardLayout };

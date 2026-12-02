@@ -2,13 +2,13 @@
  * Where a menu goes in the window it's drawn in (context-menu.js
  * positionAt): at the pointer, flipped to the other side of it when it
  * would cross the window's edge, and then kept inside the window, 8 points
- * from each edge, whatever the window's size. The sidebar's own window is
+ * from each edge, whatever the window's size. A small window is
  * 290 wide, a panel's may be small: a menu flipped left from near the left
  * edge went past it, cut off by the window (October 2026). Taller than the
  * window, it's as tall as fits (and scrolls). Pure, for
  * menu-position.test.cjs.
  */
-export const MENU_MARGIN = 8;
+const MENU_MARGIN = 8;
 
 /** { left, top, maxHeight }: maxHeight null when it fits as drawn. */
 export function menuPosition({ x, y, width, height, viewWidth, viewHeight, margin = MENU_MARGIN }) {

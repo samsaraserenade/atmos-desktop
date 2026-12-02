@@ -21,8 +21,8 @@ export const wallpaperState = registerStateNamespace('wallpaper', {
     // which the main process remembers (wallpaper-source.json), never a copy here.
     videoWallpaper: false,
     // Set by an extension (atmos.wallpaper.set): which one ("plugin:<id>"),
-    // its name for Settings, and what it replaced ('own', 'default' or
-    // 'none'; an own image is kept as the 'wallpaper:previous' asset).
+    // its name for Settings, and what it replaced ('own', 'video' or 'none';
+    // an own image is kept as the 'wallpaper:previous' asset).
     setBy: null,
     setByName: null,
     previous: null,
@@ -39,7 +39,7 @@ export const wallpaperState = registerStateNamespace('wallpaper', {
  * opaque window showed that image). Saved before the flag existed,
  * See-through at 0% was how no wallpaper was kept.
  */
-export function withoutSeeThrough(data) {
+function withoutSeeThrough(data) {
   if (!data || typeof data !== 'object') return data;
   const { mode, opacity, ...rest } = data;
   if (rest.wallpaperRemoved === undefined && mode === 'transparent' && Number(opacity) === 0) rest.wallpaperRemoved = true;

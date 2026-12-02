@@ -97,7 +97,7 @@ function exportTo(dest, ref = 'HEAD') {
     }
     fs.mkdirSync(dest, { recursive: true });
     for (const entry of fs.readdirSync(dest)) if (entry !== '.git') fs.rmSync(path.join(dest, entry), { recursive: true, force: true });
-    for (const entry of fs.readdirSync(tree)) fs.cpSync(path.join(tree, entry), path.join(dest, entry), { recursive: true });
+    for (const entry of fs.readdirSync(tree)) fs.cpSync(path.join(tree, entry), path.join(dest, entry), { recursive: true, verbatimSymlinks: true });
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }

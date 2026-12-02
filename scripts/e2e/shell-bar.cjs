@@ -44,13 +44,13 @@ let current = 'starting';
 setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [`finished (stalled at: ${current})`]: false } })); process.exit(3); }, 240000).unref();
 
 const SCREEN = { width: 3072, height: 1728 };
-// Each shell window is the size of what it draws: the bar's height is its page's.
-// Its places, read from the Lua Atmos sent: shown, anchored 8 points above the taskbar, 720 wide; hidden, below the screen.
+// The bar's window is one size while it's open (what's in it moves without Hyprland); a flash, the taskbar's row.
+// Its places, read from the Lua Atmos sent: shown, at the screen's bottom left with its field in the taskbar's row, 560 wide; hidden, below the screen.
 const placesOf = (address, evals) => evals.filter(text => text.includes(`'${address}'`)).map(text => {
   const size = /resize\(\{ x = (\d+), y = (\d+)/.exec(text), at = /move\(\{ x = (-?\d+), y = (-?\d+)/.exec(text);
   return size && at ? { width: +size[1], height: +size[2], x: +at[1], y: +at[2], text } : null;
 }).filter(Boolean);
-const isShown = place => place.width === 720 && place.x === 8 && place.y + place.height === SCREEN.height - 54 - 8 && place.height >= 48;
+const isShown = place => place.width === 560 && place.x === 0 && place.y + place.height === SCREEN.height && place.height >= 54;
 const isHidden = place => place.y > SCREEN.height + 1000;
 
 const hypr = { clients: [], evals: [], eventSockets: new Set() };
@@ -75,11 +75,6 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
   while (Date.now() < end) { if (placesOf(address, hypr.evals.slice(from)).some(place => fits(place) && place.text.includes(also))) return true; await sleep(50); }
   return false;
 };
-const told = async (text, from = 0, timeout = 4000) => {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) { if (hypr.evals.slice(from).some(item => item.includes(text))) return true; await sleep(50); }
-  return false;
-};
 
 (async () => {
   let app;
@@ -98,12 +93,13 @@ const told = async (text, from = 0, timeout = 4000) => {
     hypr.clients = [
       client('0xa1', { title: 'ATMOS', class: 'atmos', pid, size: [3072, 1728], focusHistoryID: 1 }),
       client('0xa2', { title: 'Atmos Taskbar', class: 'atmos', pid, at: [0, 1674], size: [3072, 54], pinned: true, focusHistoryID: 3 }),
-      client('0xa3', { title: 'Atmos Command Bar', class: 'atmos', pid, at: [0, 9999], size: [720, 480], pinned: true, focusHistoryID: 4 }),
+      client('0xa3', { title: 'Atmos Command Bar', class: 'atmos', pid, at: [0, 9999], size: [560, 480], pinned: true, focusHistoryID: 4 }),
       client('0xb2', { title: 'Steam', class: 'steam', pid: 777, workspace: { id: 2, name: '2' }, floating: false, focusHistoryID: 0 }),
     ];
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
     send('activewindowv2>>b2');
+    check('a start: the taskbar never over the screen (js/shell/intro.js is rev/intro\'s)', !placesOf('0xa2', hypr.evals).some(place => place.height > 54));
 
     current = 'the bar\'s window';
     let bar = null;
@@ -112,7 +108,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     check('the command bar\'s window is made once, as Atmos starts', !!bar);
     check('…drawing nothing until it\'s first opened (it maps on the screen and is moved away)', await bar.evaluate(() => document.querySelector('.bar-window').hidden === true));
     check('…and kept below the screen', await placed('0xa3', isHidden), hypr.evals);
-    setClient('0xa3', { at: [8, 9999] });
+    setClient('0xa3', { at: [0, 9999] });
 
     const barState = () => bar.evaluate(() => ({
       value: document.querySelector('.bar-window input').value,
@@ -128,10 +124,13 @@ const told = async (text, from = 0, timeout = 4000) => {
     const opened = await placed('0xa3', isShown, lua.focusWindow('0xa3'), mark);
     check('Super over another app: the bar placed above the taskbar and given the keyboard', opened, hypr.evals.slice(mark));
     check('…Atmos\'s own window left where it is', !hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xa1'))), hypr.evals.slice(mark));
-    setClient('0xa3', { at: [8, 1100], focusHistoryID: 0 }); setClient('0xb2', { focusHistoryID: 1 });
+    setClient('0xa3', { at: [0, 1100], focusHistoryID: 0 }); setClient('0xb2', { focusHistoryID: 1 });
     send('activewindowv2>>a3');
     await bar.waitForFunction(() => document.activeElement === document.querySelector('.bar-window input'), null, { timeout: 4000 }).catch(() => {});
     check('…its field has the keyboard in the window', (await barState()).focused);
+
+    await sleep(500);
+    await bar.screenshot({ path: path.join(out, 'bar-empty.png') }).catch(() => {});
 
     current = 'typing';
     mark = hypr.evals.length;
@@ -139,8 +138,9 @@ const told = async (text, from = 0, timeout = 4000) => {
     await bar.waitForFunction(() => document.querySelectorAll('.command-bar-item').length > 0, null, { timeout: 4000 }).catch(() => {});
     let state = await barState();
     check('typed in its window: the list is the desktop\'s logic\'s', state.value === 'rev/theme light' && state.rows.length > 0, state);
-    const drawnHeight = await bar.evaluate(() => Math.ceil(document.querySelector('.bar-window').getBoundingClientRect().height));
-    check('…the window exactly as tall as the field and its list (nothing empty to blur)', drawnHeight > 48 && await placed('0xa3', place => isShown(place) && Math.abs(place.height - drawnHeight) <= 1, '', mark), { drawnHeight, places: placesOf('0xa3', hypr.evals.slice(mark)).map(({ text, ...place }) => place) });
+    const shownPlaces = placesOf('0xa3', hypr.evals).filter(isShown);
+    // At most the one placing Atmos does anyway, this stand-in never moving the window: not one for each key.
+    check('…the window one size while it\'s open, Hyprland not told as you type', shownPlaces.length > 0 && shownPlaces.every(place => place.height === 480) && placesOf('0xa3', hypr.evals.slice(mark)).length <= 1, { shown: shownPlaces.map(({ text, ...place }) => place), sinceTyping: placesOf('0xa3', hypr.evals.slice(mark)).map(({ text, ...place }) => place) });
     await bar.screenshot({ path: path.join(out, 'bar.png') }).catch(() => {});
     await bar.keyboard.press('Enter');
     await page.waitForFunction(() => document.documentElement.dataset.appTheme === 'atmos-light', null, { timeout: 4000 }).catch(() => {});
@@ -231,13 +231,187 @@ const told = async (text, from = 0, timeout = 4000) => {
     current = 'a flash';
     mark = hypr.evals.length;
     await page.evaluate(() => window.atmosCore.shellLink.send('bar', { type: 'flash', text: 'Wallpaper changed', ms: 600 }));
-    const shownFlash = await placed('0xa3', place => place.x === 8 && place.width === 720 && place.y + place.height === SCREEN.height - 54 - 8, lua.raiseWindow('0xa3'), mark);
+    const shownFlash = await placed('0xa3', place => place.x === 0 && place.width === 560 && place.y + place.height === SCREEN.height, lua.raiseWindow('0xa3'), mark);
+    const flashSized = await placed('0xa3', place => place.height === 54 && place.y + place.height === SCREEN.height, '', mark);
+    check('…the taskbar\'s row alone, nothing else of it in the way of a click', flashSized, placesOf('0xa3', hypr.evals.slice(mark)).map(({ text, ...place }) => place));
     const flashText = await bar.evaluate(() => !document.querySelector('.bar-window-flash').hidden && document.querySelector('.bar-window-flash').textContent);
     const flashEvals = hypr.evals.slice(mark);
     check('a flash of what a command did: shown without the keyboard', shownFlash && flashText === 'Wallpaper changed' && !flashEvals.some(text => text.includes(lua.focusWindow('0xa3'))), { flashText, flashEvals });
     setClient('0xa3', { at: [8, 1100] });
     mark = hypr.evals.length;
     check('…then away', await placed('0xa3', isHidden, '', mark, 3000), hypr.evals.slice(mark));
+
+    current = 'the whole list';
+    // 3 Nov 2026: the top line was missing. The window is 480 at most (BAR_SIZE), the list was drawn 5 taller, and
+    // focusing the field scrolled the extra out of the top.
+    await toggle();
+    await sleep(300);
+    await bar.keyboard.type('rev/', { delay: 15 });
+    await sleep(500);
+    const whole = await bar.evaluate(() => { const root = document.querySelector('.bar-window'), list = root.querySelector('.bar-window-list').getBoundingClientRect(); return { top: Math.round(list.top), height: Math.round(list.height), scrolled: root.scrollTop }; });
+    check('the whole list open fits the launcher\'s window, so its top line stays in view', whole.height > 340 && whole.top >= 0 && whole.scrolled === 0, whole);
+    await bar.keyboard.press('Escape');
+    await sleep(200);
+    if (await isOpen()) await bar.keyboard.press('Escape');
+    await placed('0xa3', isHidden, '', hypr.evals.length, 4000);
+    setClient('0xa3', { at: [8, 9999], focusHistoryID: 4 }); setClient('0xb2', { focusHistoryID: 0 });
+    send('activewindowv2>>b2');
+    await sleep(300);
+
+    current = 'in the taskbar\'s row';
+    await bar.evaluate(() => {
+      window.__moved = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (keys, options) { window.__moved.push({ what: String(this.className), pseudo: options?.pseudoElement || null, delay: options?.delay || 0 }); return animate.call(this, keys, options); };
+    });
+    await toggle();
+    await sleep(900);
+    const rose = await bar.evaluate(() => window.__moved.slice());
+    const inRow = await bar.evaluate(() => {
+      const root = document.querySelector('.bar-window'), field = root.querySelector('.bar-window-field'), input = root.querySelector('input'), box = root.getBoundingClientRect();
+      const list = root.querySelector('.bar-window-list');
+      const items = [...root.querySelectorAll('.command-bar-item')];
+      return {
+        onTaskbar: root.dataset.onTaskbar !== undefined, rail: root.hasAttribute('data-rail'),
+        fieldHeight: Math.round(field.getBoundingClientRect().height), fieldLast: Math.round(box.bottom - field.getBoundingClientRect().bottom),
+        glass: getComputedStyle(field).backgroundColor, listGlass: getComputedStyle(list).backgroundColor, mark: !!root.querySelector('.bar-window-mark'),
+        wordsAt: Math.round(input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft)),
+        listWidth: Math.round(list.getBoundingClientRect().width), listBottom: Math.round(list.getBoundingClientRect().bottom), fieldTop: Math.round(field.getBoundingClientRect().top),
+        headings: root.querySelectorAll('.command-bar-heading').length,
+        rows: items.map(item => ({ title: item.querySelector('.command-bar-item-title')?.textContent.trim(), app: item.classList.contains('is-app'), active: item.classList.contains('active'), width: Math.round(item.getBoundingClientRect().width), height: Math.round(item.getBoundingClientRect().height), top: Math.round(item.getBoundingClientRect().top), says: getComputedStyle(item.querySelector('.command-bar-item-text')).display !== 'none' })),
+      };
+    });
+    check('the field is in the taskbar\'s row: its height, the window\'s last, no glass over the taskbar\'s, no mark, its words where the mark was', inRow.onTaskbar && inRow.fieldHeight === 54 && inRow.fieldLast === 0 && inRow.glass === 'rgba(0, 0, 0, 0)' && !inRow.mark && inRow.wordsAt === 15, inRow);
+    check('nothing typed: the bar bends, the apps alone up the screen\'s edge, as wide as the taskbar is tall, resting on the field', inRow.rail && inRow.rows.length > 0 && inRow.headings === 0 && inRow.rows.every(row => row.app && row.height === 54) && inRow.listWidth === 54 && inRow.listBottom === inRow.fieldTop, inRow);
+    check('…the first next to the typing, chosen, the only one saying its name', inRow.rows[0].active && inRow.rows.every((row, index) => !index || row.top < inRow.rows[index - 1].top) && inRow.rows.every(row => row.says === row.active), inRow.rows);
+    check('…its own glass over the wallpaper: the taskbar\'s tint and opacity, no stronger', /, 0\.88\)$/.test(inRow.listGlass), inRow.listGlass);
+    check('…Hyprland told not to blur the window\'s rectangle', hypr.evals.some(text => text.includes(lua.noBlurWindow('0xa3'))), hypr.evals.filter(text => text.includes('0xa3')).slice(-3));
+    await bar.screenshot({ path: path.join(out, 'bar-apps.png') }).catch(() => {});
+    const activeTitle = () => bar.evaluate(() => document.querySelector('.command-bar-item.active .command-bar-item-title')?.textContent.trim());
+    await bar.keyboard.press('ArrowUp');
+    await sleep(200);
+    const upTitle = await activeTitle();
+    await bar.keyboard.press('ArrowDown');
+    await sleep(200);
+    check('…↑ goes up it, ↓ back down', inRow.rows.length < 2 || (upTitle === inRow.rows[1].title && await activeTitle() === inRow.rows[0].title), { upTitle, rows: inRow.rows.map(row => row.title) });
+    const windowed = await bar.evaluate(async () => {
+      const { listMarkup, RAIL_ROWS } = await import('./js/core/command-bar-view.js');
+      const rows = Array.from({ length: 12 }, (_, index) => ({ title: `Row ${index}`, glyph: 'command' }));
+      const shown = activeIndex => { const holder = document.createElement('div'); holder.innerHTML = listMarkup({ rows, activeIndex, rail: true }); return [...holder.querySelectorAll('[data-index]')].map(item => Number(item.dataset.index)); };
+      return { RAIL_ROWS, first: shown(0), far: shown(10) };
+    });
+    const moving = await bar.evaluate(() => window.__moved);
+    check('opening it moves it: the rail rises, once, and nothing else waits its turn (no icon, name or field set moving)', rose.filter(item => item.what.includes('bar-window-list')).length === 1 && rose.every(item => item.what.includes('bar-window-list') && !item.delay), rose);
+    await bar.evaluate(() => { window.__moved = []; });
+    await bar.keyboard.press('ArrowUp');
+    await sleep(120);
+    await bar.keyboard.press('ArrowDown');
+    await sleep(350);
+    const stepped = await bar.evaluate(() => window.__moved);
+    check('…↑ glides the band and the name to the next, nothing else', inRow.rows.length < 2 || (stepped.some(item => item.pseudo === '::before') && stepped.some(item => item.what === 'command-bar-item-text') && !stepped.some(item => item.what.includes('bar-window-list'))), stepped);
+    await bar.evaluate(() => { window.__moved = []; });
+    const typedFrom = hypr.evals.length;
+    await bar.keyboard.type(inRow.rows[0].title.slice(0, 3), { delay: 15 });
+    await sleep(60);
+    const leaving = await bar.evaluate(() => document.querySelectorAll('.bar-rail-ghost').length);
+    await sleep(500);
+    const narrowed = await bar.evaluate(() => ({ moved: window.__moved, rows: document.querySelectorAll('.command-bar-item').length, ghosts: document.querySelectorAll('.bar-rail-ghost').length, height: Math.round(document.querySelector('.bar-window-list').getBoundingClientRect().height) }));
+    check('typing: what no longer matches shrinks away, the rail follows, as tall as what\'s left, Hyprland not told for each key', leaving > 0 && narrowed.ghosts === 0 && narrowed.moved.some(item => item.what.includes('bar-window-list')) && narrowed.height === narrowed.rows * 54 + 1 && placesOf('0xa3', hypr.evals.slice(typedFrom)).length <= 1, { leaving, narrowed, places: placesOf('0xa3', hypr.evals.slice(typedFrom)).length });
+    await bar.keyboard.press('Escape');
+    await sleep(350);
+    check('…as many as fit, the chosen one always among them', windowed.first.length === windowed.RAIL_ROWS && windowed.first[0] === 0 && windowed.far.length === windowed.RAIL_ROWS && windowed.far.at(-1) === 10, windowed);
+    const taskbarWindow = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar'));
+    const underBar = () => taskbarWindow.evaluate(() => {
+      const bar = document.querySelector('#sidebar-footer');
+      return { joined: document.documentElement.dataset.barJoin !== undefined, from: getComputedStyle(bar).getPropertyValue('--join-to').trim(), brand: getComputedStyle(bar.querySelector('.sidebar-footer-brand')).visibility, glass: getComputedStyle(bar).backgroundColor };
+    });
+    const drawn = await underBar();
+    check('…the taskbar whole under it, its top line open under the rail alone', drawn.joined && drawn.from === '54px' && drawn.brand === 'hidden', drawn);
+    await bar.keyboard.type('rev/', { delay: 15 });
+    await sleep(400);
+    const listed = await bar.evaluate(() => ({ rail: document.querySelector('.bar-window').hasAttribute('data-rail'), width: Math.round(document.querySelector('.bar-window-list').getBoundingClientRect().width), says: getComputedStyle(document.querySelector('.command-bar-item .command-bar-item-text')).display !== 'none' }));
+    const underList = await underBar();
+    check('"rev/" alone: a list to read, the taskbar\'s line open under all of it', !listed.rail && listed.width === 560 && listed.says && underList.from === '560px', { listed, underList });
+    await bar.keyboard.press('Escape');
+    await sleep(200);
+    await toggle();
+    check('…and closed, it\'s gone', await placed('0xa3', isHidden, '', hypr.evals.length - 2, 4000) && !(await isOpen()), await isOpen());
+    const back = await underBar();
+    check('…the taskbar as it was at once', !back.joined && back.brand === 'visible' && (back.from === '0px' || back.from === ''), back);
+    setClient('0xa3', { at: [8, 9999], focusHistoryID: 4 }); setClient('0xb2', { focusHistoryID: 0 });
+    send('activewindowv2>>b2');
+    await sleep(300);
+
+    current = 'the sound';
+    // rev/output and rev/volume: stand-ins for the main process's handlers (this run has no PipeWire, and never touches yours).
+    await app.evaluate(({ ipcMain }) => {
+      const outputs = [
+        { sink: 'card.analog', port: 'lineout', label: 'Line Out', detail: 'Built-in Audio', current: true },
+        { sink: 'card.analog', port: 'headphones', label: 'Headphones', detail: 'Built-in Audio', current: false },
+        { sink: 'card.hdmi', port: null, label: 'HDMI', detail: 'Monitor', current: false },
+      ];
+      let volume = { percent: 30, muted: true };
+      globalThis.__sound = [];
+      const handle = (name, fn) => { ipcMain.removeHandler(name); ipcMain.handle(name, fn); };
+      handle('tray:outputs', () => outputs.map(output => ({ ...output })));
+      handle('tray:volume', () => ({ ...volume }));
+      handle('tray:set-output', (_event, choice) => {
+        globalThis.__sound.push({ output: choice });
+        for (const output of outputs) output.current = output.sink === choice.sink && output.port === choice.port;
+        return { outputs: outputs.map(output => ({ ...output })), volume: { ...volume } };
+      });
+      handle('tray:set-volume', (_event, percent) => { globalThis.__sound.push({ percent }); volume = { ...volume, percent }; return { ...volume }; });
+      handle('tray:toggle-mute', () => { globalThis.__sound.push('mute'); volume = { ...volume, muted: !volume.muted }; return { ...volume }; });
+    });
+    await sleep(1000); // the flash above gone
+    const sound = () => app.evaluate(() => globalThis.__sound);
+    const backToTheApp = async () => {
+      await placed('0xa3', isHidden, '', hypr.evals.length, 4000);
+      setClient('0xa3', { at: [8, 9999], focusHistoryID: 4 }); setClient('0xb2', { focusHistoryID: 0 });
+      send('activewindowv2>>b2');
+      await sleep(300);
+    };
+    const flashed = () => bar.evaluate(() => { const element = document.querySelector('.bar-window-flash'); return element.hidden ? null : element.textContent; });
+
+    await toggle();
+    await sleep(400);
+    await bar.keyboard.type('output', { delay: 15 });
+    await sleep(300);
+    await bar.keyboard.press('Enter');
+    await sleep(400);
+    state = await barState();
+    await bar.screenshot({ path: path.join(out, 'bar-output.png') }).catch(() => {});
+    check('rev/output: Enter on its name lists the outputs, the one playing last, and changes nothing', state.value === 'output ' && /Headphones/.test(state.rows[0]) && /HDMI/.test(state.rows[1]) && /Line Out/.test(state.rows[2]) && (await sound()).length === 0, state);
+    await bar.keyboard.press('Enter');
+    await sleep(300);
+    const swappedTo = await sound();
+    check('…and Enter again swaps: plays through the next one, its port too', JSON.stringify(swappedTo) === JSON.stringify([{ output: { sink: 'card.analog', port: 'headphones' } }]), swappedTo);
+    check('…said where the bar was', await flashed() === 'Playing through Headphones', await flashed());
+    await backToTheApp();
+    await sleep(1800); // the flash gone
+
+    await toggle();
+    await sleep(400);
+    await bar.keyboard.type('volume 40', { delay: 15 });
+    await sleep(300);
+    await bar.keyboard.press('Enter');
+    await sleep(300);
+    const setTo = await sound();
+    check('rev/volume 40: sets it, and takes the mute off (no icon says it is still on)', JSON.stringify(setTo.slice(1)) === JSON.stringify([{ percent: 40 }, 'mute']), setTo);
+    check('…said where the bar was', await flashed() === 'Volume 40%', await flashed());
+    await backToTheApp();
+    await sleep(1800);
+
+    await toggle();
+    await sleep(400);
+    await bar.keyboard.type('volume ', { delay: 15 });
+    await sleep(300);
+    state = await barState();
+    check('rev/volume lists Mute first, the levels after it', /^Mute/.test(state.rows[0]) && state.rows.length === 5, state);
+    await bar.keyboard.press('Enter');
+    await sleep(300);
+    check('…a second Enter mutes, and says so', (await sound()).at(-1) === 'mute' && await flashed() === 'Muted', await sound());
+    await backToTheApp();
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

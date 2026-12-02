@@ -9,7 +9,8 @@ import { createLifecycleScope } from './lifecycle.js';
 import { PANEL_LAYOUTS, panelState, layoutDescriptor as _layoutDescriptor } from './panel-state.js';
 import { createFittedContent as _createFittedContent, mountSplitters } from './panel-layouts.js';
 import { mountFreeformWindows } from './panel-windows.js';
-import { getPanelAppearance, onAppearanceChange } from './appearance.js';
+import { getPanelAppearance, onAppearanceChange, surfaceInputs, panelWiredFrom } from './appearance.js';
+import { registerTarget, isTargetId } from './bindings.js';
 import { nextDefault } from './panel-default.js';
 
 export { PANEL_LAYOUTS };
@@ -39,12 +40,15 @@ let _activeLifecycle = null;
 let _activeMountContentEl = null;
 const _sectionMounts = new Map();
 
+// A panel's own look (appearance.js getPanelAppearance: its glass at its wire's level, solid with none, and its
+// tint's colour) on its element, for panel.css and its frame.
 function _applyPanelAppearance(element, pluginId) {
   if (!element || !pluginId) return;
   const appearance = getPanelAppearance(pluginId);
   element.dataset.panelPlugin = pluginId;
   element.style.setProperty('--panel-blur', `${appearance.blur}px`);
   element.style.setProperty('--panel-opacity', (appearance.opacity / 100).toFixed(2));
+  element.style.setProperty('--panel-tint-rgb', appearance.rgb);
 }
 
 function _syncPanelAppearance() {
@@ -86,13 +90,6 @@ function _presentation(sectionId) {
   return sectionId === 'main' ? 'full' : 'tile';
 }
 
-/** A pass-through panel only takes pointer events where it draws something. */
-function _syncPassThrough() {
-  const { hostEl } = _panelEls();
-  const plugin = _activeId ? _plugins.get(_activeId) : null;
-  hostEl?.classList.toggle('panel-pass-through', panelState.layout === 'single' && !!plugin?.passThrough);
-}
-
 /**
  * Register a panel plugin. Does NOT mount it — see file header. Throws on a
  * duplicate id rather than silently overwriting a previous registration,
@@ -113,13 +110,20 @@ export function registerPanelPlugin(id, config) {
   const normalized = {
     ...config,
     panelAppearance: config.panelAppearance === true,
-    passThrough: config.passThrough === true,
   };
   _plugins.set(id, normalized);
+  // Every panel takes a glass and a tint of its own (bindings.js, 'panel:<id>': what its window, or its place in
+  // the workspace, is drawn with under it), changed on its inspector (look-inspector.js); the first time it's seen, as the others are
+  // (22 Oct: "each panel its own wire", no "Panels" behind it unseen).
+  if (isTargetId(`panel:${id}`)) {
+    const inputs = surfaceInputs({ base: 'panelTint', from: panelWiredFrom });
+    inputs.tint.from = ({ target }) => panelWiredFrom({ target, input: 'tint' });
+    registerTarget(`panel:${id}`, { label: config.label || id, group: 'panels', inputs });
+  }
   for (const legacyId of config.legacyIds || []) {
     if (panelState.activePlugin === legacyId) panelState.activePlugin = id;
   }
-  // Atmos Browser (built in) over a manifest's "default": true over the first registered.
+  // One built in (core/built-in-extensions.json; none since 28 Oct) over a manifest's "default": true over the first registered.
   const next = nextDefault(_default, { id, builtIn: config.builtIn === true, declared: normalized.default === true });
   if (next.ignored) console.warn(`[panel-registry] '${next.ignored}' asks to be the default panel, but '${next.id}' already is`);
   _default = { id: next.id, rank: next.rank };
@@ -152,7 +156,6 @@ export function activatePanelPlugin(id, sectionId = 'main') {
     if (mounted.pluginId !== id) continue;
     _unmountSection(otherSection);
     delete panelState.sections[otherSection];
-    if (panelState.layout !== 'single') _mountEmptySection(otherSection);
   }
 
   const { hostEl, contentEl } = _panelEls();
@@ -166,7 +169,6 @@ export function activatePanelPlugin(id, sectionId = 'main') {
   panelState.activePlugin = id;
   panelState.sections.main = id;
   _mountPrimary();
-  _syncPassThrough();
 
   if (panelState.layout === 'freeform') _mountFreeformWindows(hostEl, _layoutDescriptor());
   else if (panelState.layout !== 'single') _mountSplitters(hostEl, _layoutDescriptor());
@@ -226,18 +228,6 @@ export function ensureDefaultPanelPlugin() {
   if (id) activatePanelPlugin(id);
 }
 
-/**
- * Hand the panel back to the default (first-registered) plugin, even if
- * something else is currently active. For plugins that temporarily take
- * over the panel and need to give it back without hardcoding a recipient —
- * same reasoning ensureDefaultPanelPlugin() already documents for the
- * bootstrap case, just callable mid-session too.
- */
-export function activateDefaultPanelPlugin() {
-  if (_defaultId === null) return;
-  activatePanelPlugin(_defaultId);
-}
-
 export function getActivePanelPluginId() { return _activeId; }
 export function getPersistedPanelPluginId() { return panelState.activePlugin; }
 export function isPanelPluginRegistered(id) { return _plugins.has(id); }
@@ -256,10 +246,6 @@ function _mountFreeformWindows(host, layout) {
     labelFor: sectionId => {
       const pluginId = sectionId === 'main' ? _activeId : panelState.sections[sectionId];
       return pluginId ? _plugins.get(pluginId)?.label : null;
-    },
-    communityFor: sectionId => {
-      const pluginId = sectionId === 'main' ? _activeId : panelState.sections[sectionId];
-      return pluginId ? _plugins.get(pluginId)?.community === true : false;
     },
     onClose: sectionId => assignPanelPlugin(sectionId, null),
     onMaximize: sectionId => {
@@ -320,12 +306,6 @@ function _mountSection(sectionId, pluginId) {
   }
 }
 
-function _mountEmptySection(sectionId) {
-  // Empty slots remain assignable in Settings but have no workspace DOM.
-  // This keeps tiled layouts visually clear and prevents freeform mode from
-  // presenting placeholder windows the user never opened.
-}
-
 function _remountPrimary() {
   if (!_activeId) return;
   const { hostEl, contentEl } = _panelEls();
@@ -361,9 +341,8 @@ function _rebuildWorkspace() {
       if (pluginId && _plugins.has(pluginId) && !mountedPluginIds.has(pluginId)) {
         mountedPluginIds.add(pluginId);
         _mountSection(id, pluginId);
-      } else {
-        if (pluginId) delete panelState.sections[id];
-        _mountEmptySection(id);
+      } else if (pluginId) {
+        delete panelState.sections[id];
       }
     }
     _mountFreeformWindows(host, layout);
@@ -371,7 +350,6 @@ function _rebuildWorkspace() {
       primary.hidden = true;
     }
   }
-  _syncPassThrough();
 }
 
 /** Choose one of Core's non-overlapping workspace layouts. */
@@ -437,9 +415,6 @@ export function assignPanelPlugin(sectionId, pluginId) {
     if (otherSection !== sectionId && assigned === pluginId) {
       delete panelState.sections[otherSection];
       _unmountSection(otherSection);
-      if (_layoutDescriptor().sections.some(candidate => candidate.id === otherSection)) {
-        _mountEmptySection(otherSection);
-      }
     }
   }
   if (pluginId === _activeId) {
@@ -452,10 +427,7 @@ export function assignPanelPlugin(sectionId, pluginId) {
   }
   if (pluginId === null) {
     delete panelState.sections[sectionId];
-    if (panelState.layout !== 'freeform') {
-      _unmountSection(sectionId);
-      _mountEmptySection(sectionId);
-    }
+    if (panelState.layout !== 'freeform') _unmountSection(sectionId);
   } else {
     panelState.sections[sectionId] = pluginId;
     // Freeform is rebuilt once below so its title bar, saved geometry, and
@@ -473,8 +445,7 @@ export function assignPanelPlugin(sectionId, pluginId) {
 
 /** For the future switcher UI (icon/label per registered plugin). */
 export function listPanelPlugins() {
-  return [..._plugins.entries()].map(([id, { icon, label, panelAppearance, passThrough, default: isDefault, community }]) => ({
-    // community: a community extension's panel (extension-frame-host.js, from its tier): marked where Core shows its name (Q22).
-    id, icon, label, panelAppearance, passThrough, default: !!isDefault, community: community === true,
+  return [..._plugins.entries()].map(([id, { icon, label, panelAppearance, default: isDefault }]) => ({
+    id, icon, label, panelAppearance, default: !!isDefault,
   }));
 }

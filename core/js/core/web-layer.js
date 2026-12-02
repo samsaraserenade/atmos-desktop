@@ -364,7 +364,7 @@ function siteOf(url) {
 }
 
 /**
- * A page that goes fullscreen covers everything, Atmos included, so it could
+ * A page that goes fullscreen covers its window, address bar included, so it could
  * draw something that looks like Atmos or a sign-in screen: Core says which
  * site it is and how to leave, over the page, for a few seconds (as Chrome
  * does). Plain text, never markup. A page that takes the mouse (pointer
@@ -448,7 +448,7 @@ api?.onEvent((guestId, type, payload) => {
   }
   const { owner, tabId } = tab;
   // Atmos's own keys taken from a page (keymap.mjs's 'atmos' group:
-  // switcher, command bar, Settings, sidebar) are Atmos's, not the
+  // switcher, command bar, Settings) are Atmos's, not the
   // browser's; Alt coming up in a page ends a held switcher.
   if (type === 'command' && ATMOS_KEY_IDS.has(payload?.command)) {
     if (_inOwnWindow) forwardShortcut(payload.command); else runShortcut(payload.command);
@@ -498,7 +498,7 @@ api?.onEvent((guestId, type, payload) => {
 });
 
 /**
- * What a frame of `extension` (an official extension with "web") gets: the
+ * What a frame of `extension` (an extension with full access with "web") gets: the
  * bridge has checked the tier and the permission; setSurface only for its
  * panel.
  */

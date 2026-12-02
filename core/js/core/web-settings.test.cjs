@@ -81,12 +81,14 @@ test('zoom per site, with private tabs starting from the ordinary zoom and keepi
   const settings = createWebSettings({ dir });
   assert.equal(settings.zoom('a.example'), 1);
   settings.setZoom('a.example', 1.25);
+  settings.flush();
   assert.equal(createWebSettings({ dir }).zoom('a.example'), 1.25);
   assert.equal(settings.zoom('a.example', { private: true }), 1.25);
   settings.setZoom('a.example', 2, { private: true });
   assert.equal(settings.zoom('a.example', { private: true }), 2);
   assert.equal(settings.zoom('a.example'), 1.25);
   settings.setZoom('a.example', 1);
+  settings.flush();
   assert.equal(createWebSettings({ dir }).zoom('a.example'), 1, '100% isn\'t stored');
   settings.clearPrivate();
   assert.equal(settings.zoom('a.example', { private: true }), 1);
@@ -149,4 +151,22 @@ test('clearing site settings', t => {
   assert.equal(settings.zoom('a.example'), 1.5);
   settings.clear({ zoom: true });
   assert.equal(createWebSettings({ dir }).zoom('a.example'), 1);
+});
+
+test('zooming a step at a time writes the file once, a moment after the last step; a choice made meanwhile writes it at once', t => {
+  const dir = folder(t);
+  const pending = [];
+  const timers = { setTimeout: (fn, ms) => { const timer = { fn, ms }; pending.push(timer); return timer; }, clearTimeout: timer => { const at = pending.indexOf(timer); if (at >= 0) pending.splice(at, 1); } };
+  const settings = createWebSettings({ dir, timers });
+  const file = path.join(dir, 'sites.json');
+  for (const factor of [1.1, 1.25, 1.5, 1.75, 2]) settings.setZoom('a.example', factor);
+  assert.equal(fs.existsSync(file), false, 'not written at each step');
+  assert.equal(pending.length, 1);
+  pending.shift().fn();
+  assert.equal(createWebSettings({ dir }).zoom('a.example'), 2);
+  settings.setZoom('a.example', 1.5);
+  settings.setPermission('https://a.example', 'camera', 'allow');
+  assert.equal(pending.length, 0, 'the choice wrote the zoom with it');
+  assert.equal(createWebSettings({ dir }).zoom('a.example'), 1.5);
+  settings.flush();
 });

@@ -13,17 +13,17 @@ html, body {
   font-family: var(--app-font-family);
   font-size: 13px;
 }
-/* Panels fill their surface; sidebar widgets and settings are sized to their content. */
+/* Panels fill their surface; settings are sized to their content. */
 html[data-atmos-surface="panel"], html[data-atmos-surface="panel"] body { height: 100%; }
-html[data-atmos-surface="sidebar"] body, html[data-atmos-surface="settings"] body { overflow: hidden; }
-/* The SDK measures <body> to size a widget or settings frame, so a
-   `height: 100%` (or 100vh) reset there would make the frame as tall as
-   itself: 0 px for a settings page, and never smaller for a widget.
-   Content decides their height. */
-html[data-atmos-surface="sidebar"], html[data-atmos-surface="sidebar"] body,
+/* An effect (SDK 1.12) is the whole screen, over your windows: see-through, nothing to scroll or select. */
+html[data-atmos-surface="effect"], html[data-atmos-surface="effect"] body { height: 100%; overflow: hidden; background: transparent !important; user-select: none; pointer-events: none; }
+html[data-atmos-surface="settings"] body { overflow: hidden; }
+/* The SDK measures <body> to size a settings frame, so a `height: 100%` (or
+   100vh) reset there would make the frame as tall as itself: 0 px. Content
+   decides its height. */
 html[data-atmos-surface="settings"], html[data-atmos-surface="settings"] body { height: auto !important; }
 
-/* Atmos's scrollbar (the sidebar's): thin, no track, no arrows, a faint
+/* Atmos's scrollbar: thin, no track, no arrows, a faint
    thumb in the theme's ink. Every frame has it unless it styles its own;
    a more specific ::-webkit-scrollbar rule of the extension's wins, and an
    element with `scrollbar-width` or `scrollbar-color` set gets Chromium's

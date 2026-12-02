@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('events');
-const { followInput, actedWithin, askingWindow } = require('./input-clocks.cjs');
+const { followInput, actedWithin, actedInFrame, askingWindow } = require('./input-clocks.cjs');
 
 /** A window's webContents, as Electron reports its input. */
 const window = id => Object.assign(new EventEmitter(), { id });
@@ -72,14 +72,53 @@ test('the window whose input counts: the asker\'s own, or the desktop page\'s ch
   assert.equal(askingWindow(desktop, { surface: '__proto__', desktop: true, children }), null);
   assert.equal(askingWindow(panel, { surface: 'sidebar', children }), null, 'only the desktop page has child windows');
 
-  // The frame host says whether the frame has the keyboard and which window it's in; main.js asks that window's clock.
+  // The frame host says whether the frame has the keyboard, which window it's in and its box there;
+  // main.js asks that window whether the click or key was in that frame.
   const host = fs.readFileSync(path.join(__dirname, 'extension-frame-host.js'), 'utf8');
-  assert.match(host, /return \{ focused: _hasKeyboard\(iframe\), surface \};/);
+  assert.match(host, /return \{ focused: _hasKeyboard\(iframe\), surface, rect: \{ x: box\.x, y: box\.y, width: box\.width, height: box\.height \} \};/);
   assert.equal((host.match(/_askingFrom\(iframe\)\)/g) || []).length, 2, 'links and saves');
   const main = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
-  assert.ok(main.includes("app.on('browser-window-created', (_event, win) => followInput(win.webContents, _windowActedAt));"), 'every window followed');
+  assert.ok(main.includes("app.on('browser-window-created', (_event, win) => followInput(win.webContents, _windowActedAt, undefined, _windowInputs));"), 'every window followed');
   assert.ok(main.includes("_page.handle('extensions:save-file', [ROLE.desktop, ROLE.panel],"), 'never the background window');
-  assert.ok(main.includes('actedWithin(_windowActedAt, _askingWindow(event, info?.surface), links.CLICK_MS)'), 'a save: its window\'s clock');
-  assert.ok(main.includes('actedAt: _windowActedAt.get(_askingWindow(event, info?.surface)?.id) || 0'), 'a link: its window\'s clock');
+  assert.ok(main.includes('const contents = _askingWindow(event, info?.surface);'), 'its own window');
+  assert.ok(main.includes("actedInFrame(_windowInputs, contents, { origin: frames.frameOrigin(entry), rect: info?.rect, zoom }, links.CLICK_MS)"), 'that frame of that window');
+  assert.equal((main.match(/_usedFrameJustNow\(event, entry, info\)/g) || []).length, 3, 'defined, and asked by a save and a link');
   assert.ok(!main.includes('_web.atmosActedAt()'), 'never any window\'s');
+});
+
+test('the frame you used: a click inside its box, or a key Chromium gave a frame of its origin; a frame that took the keyboard afterwards wasn\'t', () => {
+  const clock = new Map();
+  const inputs = new Map();
+  let now = 1000;
+  let focused = { origin: 'atmos-ext://plugin-b' };
+  const desktop = Object.defineProperty(window(1), 'focusedFrame', { get: () => focused });
+  followInput(desktop, clock, () => now, inputs);
+  const a = { origin: 'atmos-ext://plugin-a', rect: { x: 0, y: 0, width: 300, height: 200 } };
+  const b = { origin: 'atmos-ext://plugin-b', rect: { x: 0, y: 200, width: 300, height: 200 } };
+  // A click in b's box: b was used; a, which then takes the keyboard, wasn't.
+  desktop.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left', x: 120, y: 250 });
+  now = 2000;
+  assert.equal(actedInFrame(inputs, desktop, b, 5000, now), true);
+  assert.equal(actedInFrame(inputs, desktop, a, 5000, now), false, 'focus() after a click in another frame isn\'t a click');
+  assert.equal(actedWithin(clock, desktop, 5000, now), true, 'the window\'s clock still counts it, for what goes by the window');
+  // A key goes to whichever frame has the keyboard as Chromium dispatches it.
+  focused = { origin: 'atmos-ext://plugin-a' };
+  desktop.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter' });
+  assert.equal(actedInFrame(inputs, desktop, a, 5000, now), true, 'a key it was given');
+  now = 7000;
+  assert.equal(actedInFrame(inputs, desktop, a, 5000, now), false, 'not just now');
+  assert.equal(actedInFrame(inputs, desktop, b, 5000, now), false);
+  // The box scales with the window's zoom; one the page doesn't give, or an empty one, counts no click.
+  desktop.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left', x: 450, y: 50 });
+  assert.equal(actedInFrame(inputs, desktop, { ...a, origin: null }, 5000, now), false);
+  assert.equal(actedInFrame(inputs, desktop, { ...a, origin: null, zoom: 2 }, 5000, now), true, '300 CSS px wide at 2× is 600 px');
+  assert.equal(actedInFrame(inputs, desktop, { origin: null, rect: null }, 5000, now), false);
+  assert.equal(actedInFrame(inputs, desktop, { origin: null, rect: { x: 0, y: 0, width: 0, height: 0 } }, 5000, now), false);
+  assert.equal(actedInFrame(inputs, window(9), a, 5000, now), false, 'a window with no input');
+  // No frame has the keyboard: the key is noted with none.
+  focused = null;
+  desktop.emit('before-input-event', {}, { type: 'keyDown', key: 'x' });
+  assert.equal(inputs.get(1).key.origin, null);
+  desktop.emit('destroyed');
+  assert.equal(inputs.has(1), false, 'forgotten as it goes');
 });

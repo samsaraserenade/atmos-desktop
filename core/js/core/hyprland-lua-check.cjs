@@ -5,7 +5,7 @@
  * installed since puts a new Atmos beside the old rules (or an old Atmos
  * beside new ones) until you log out, and the two can disagree: on 8 October
  * the sidebar stopped taking clicks. Checked as Atmos starts; on any difference Atmos keeps to its one
- * window (the taskbar and the sidebar in it), which needs nothing of the
+ * window (the taskbar in it), which needs nothing of the
  * rules, and says "log out to finish updating".
  *
  * The running config says what it is (hyprland.lua `atmosLua`): its contract
@@ -16,8 +16,8 @@
  */
 const fs = require('fs');
 
-/** What each side expects of the other; bumped with hyprland.lua's atmosLua.contract (2: snapping, step 8; 3: the snip's pointer hidden in the bind, its overlay window; 4: Atmos's own windows told by address, never found by title: atmosWindows, Security V8). */
-const HYPRLAND_LUA_CONTRACT = 4;
+/** What each side expects of the other; bumped with hyprland.lua's atmosLua.contract (2: snapping, step 8; 3: the snip's pointer hidden in the bind, its overlay window; 4: Atmos's own windows told by address, never found by title: atmosWindows, Security V8; 5: extensions' effects' window, which only the new rules keep from taking every click: atmos-effects, atmosEffects; 6: atmosEffects.report says each window's address; 7: and its stable id, for effects' art on it; 8: and the shown workspace's id, and windows Hyprland maximises; 9: a docked drawer's window, "dock", sent away for a fullscreen window and one glass with the taskbar; 10: no docked drawer any more, "dock" gone; 11: every window's corners told, atmosCorners; 12: the inspector's window, "inspector", and the window it's on marked, atmosInspect). */
+const HYPRLAND_LUA_CONTRACT = 12;
 
 /** 32-bit FNV-1a over bytes, as hyprland.lua sums its own text. */
 function fnv1a(bytes) {
@@ -34,7 +34,8 @@ function fnv1a(bytes) {
  */
 function readLuaReport(answer) {
   const text = String(answer || '').trim();
-  const said = /atmos-lua (\d{1,6}) (\d{1,10}|-) (\/[^\s'"\n]{1,512}\.lua|-)/.exec(text);
+  // The path is the last thing said, so it may hold spaces (a checkout in "~/Atmos Public").
+  const said = /atmos-lua (\d{1,6}) (\d{1,10}|-) (\/[^'"\n]{1,512}\.lua|-)/.exec(text);
   if (said) return { contract: Number(said[1]), sum: said[2] === '-' ? null : Number(said[2]), path: said[3] === '-' ? null : said[3] };
   // A hyprland.lua from before this check: no atmosLua to read (Lua: attempt to index a nil value).
   if (/^error:/.test(text) && /attempt to index a nil value/.test(text)) return { contract: 0, sum: null, path: null };

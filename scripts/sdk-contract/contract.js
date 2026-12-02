@@ -8,8 +8,8 @@
  *
  * It records shapes (key → type) and the values that matter, never timing.
  * `declared` says which extension it runs as:
- *   'all'   declares service:audio, service:wallpaper, service:location,
- *           service:now-playing, "notifications" and "midi"
+ *   'all'   declares service:wallpaper, service:location,
+ *           "notifications" and "midi"
  *   'none'  declares nothing
  * Neither declares a network host, another extension or a library.
  *
@@ -39,18 +39,6 @@ async function outcome(run) {
 }
 
 /** A tiny silent WAV (a tenth of a second, 8 kHz mono). */
-function silentWav() {
-  const samples = 800;
-  const bytes = new Uint8Array(44 + samples * 2);
-  const view = new DataView(bytes.buffer);
-  const text = (at, value) => [...value].forEach((character, index) => view.setUint8(at + index, character.charCodeAt(0)));
-  text(0, 'RIFF'); view.setUint32(4, 36 + samples * 2, true); text(8, 'WAVE');
-  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, 8000, true); view.setUint32(28, 16000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  text(36, 'data'); view.setUint32(40, samples * 2, true);
-  return new Blob([bytes], { type: 'audio/wav' });
-}
-
 /** A 1×1 PNG. */
 function pixelPng() {
   const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -64,7 +52,7 @@ export async function runContract(atmos, { declared }) {
   // What the SDK has.
   report.sdkVersion = atmos.SDK_VERSION;
   report.api = members(atmos).filter(name => name !== 'fake');
-  report.members = Object.fromEntries(['audio', 'wallpaper', 'location', 'state', 'events', 'lifecycle', 'notifications', 'appearance', 'contextMenu', 'clipboard', 'panel', 'commands', 'nowPlaying', 'shortcuts', 'files', 'midi']
+  report.members = Object.fromEntries(['wallpaper', 'location', 'state', 'events', 'lifecycle', 'notifications', 'appearance', 'contextMenu', 'clipboard', 'panel', 'commands', 'shortcuts', 'files', 'midi']
     .map(name => [name, members(atmos[name])]));
   report.extension = members(atmos.extension);
   report.surface = members(atmos.surface).filter(name => typeof atmos.surface[name] !== 'function');
@@ -81,32 +69,6 @@ export async function runContract(atmos, { declared }) {
   offEvent();
   report.ownEvent = heardEvents.length ? heardEvents[0] : null;
   report.emitWithPrefix = await outcome(() => atmos.events.emit('other:thing', {}));
-
-  // Audio: the extension's own channel.
-  const heardAudio = [];
-  const offAudio = atmos.audio.onChange(value => heardAudio.push(value));
-  await wait(250);
-  report.audio = {
-    load: await outcome(() => atmos.audio.load(silentWav(), { id: 'contract', loop: true })),
-    loadUrl: await outcome(() => atmos.audio.load('https://example.com/a.wav')),
-  };
-  if (all) {
-    await atmos.audio.load(silentWav(), { id: 'contract', loop: true });
-    const loaded = await atmos.audio.state();
-    report.audio.state = shape(loaded);
-    report.audio.stateValues = { type: loaded.type, id: loaded.id, source: loaded.source, loop: loaded.loop };
-    await wait(300);
-    report.audio.heardLoad = heardAudio.some(value => value.type === 'source' && value.id === 'contract' && value.loop === true);
-    report.audio.seekText = await outcome(() => atmos.audio.seek('later'));
-    await atmos.audio.stop();
-    const stopped = await atmos.audio.state();
-    report.audio.afterStop = { id: stopped.id, source: stopped.source, loop: stopped.loop, playing: stopped.playing };
-  } else {
-    report.audio.state = await outcome(() => atmos.audio.state());
-    report.audio.play = await outcome(() => atmos.audio.play());
-    report.audio.stop = await outcome(() => atmos.audio.stop());
-  }
-  offAudio();
 
   // Wallpaper: set, then put back what it replaced.
   // (The thumbnail is null while there is no image, as in the fake.)
@@ -128,28 +90,6 @@ export async function runContract(atmos, { declared }) {
   // Location: read-only; null until the user sets one.
   report.location = await outcome(() => atmos.location.get());
 
-  // Now Playing (1.4): what this extension plays, checked as it's set; all
-  // sessions, and controls, are the Now Playing service's alone.
-  report.nowPlaying = {
-    set: await outcome(() => atmos.nowPlaying.set({ title: 'Contract', artist: 'Tester', playing: true, duration: 10, position: 2, actions: ['toggle', 'seek'], artwork: pixelPng() })),
-    control: await outcome(() => atmos.nowPlaying.control('plugin:contract|main', 'toggle')),
-  };
-  if (all) {
-    report.nowPlaying.noTitle = await outcome(() => atmos.nowPlaying.set({ playing: false }));
-    report.nowPlaying.svg = await outcome(() => atmos.nowPlaying.set({ title: 'x', playing: false, artwork: new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>'], { type: 'image/svg+xml' }) }));
-    report.nowPlaying.anAddress = await outcome(() => atmos.nowPlaying.set({ title: 'x', playing: false, artwork: 'https://example.com/cover.png' }));
-    // An SVG claiming to be a PNG; a PNG claiming 5000 pixels a side.
-    report.nowPlaying.svgAsPng = await outcome(() => atmos.nowPlaying.set({ title: 'x', playing: false, artwork: new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>'], { type: 'image/png' }) }));
-    report.nowPlaying.huge = await outcome(async () => {
-      const bytes = new Uint8Array(await pixelPng().arrayBuffer());
-      new DataView(bytes.buffer).setUint32(16, 5000);
-      return atmos.nowPlaying.set({ title: 'x', playing: false, artwork: new Blob([bytes], { type: 'image/png' }) });
-    });
-    report.nowPlaying.unknownAction = await outcome(() => atmos.nowPlaying.set({ title: 'x', playing: false, actions: ['delete'] }));
-    report.nowPlaying.badKey = await outcome(() => atmos.nowPlaying.set({ title: 'x', playing: false }, 'no spaces'));
-    report.nowPlaying.clear = await outcome(() => atmos.nowPlaying.clear());
-  }
-
   // Shortcuts (1.8): read only, copies, nothing asked. What they are is
   // Atmos's own table (the fake has none unless given some).
   report.shortcuts = await outcome(() => {
@@ -161,9 +101,6 @@ export async function runContract(atmos, { declared }) {
     return atmos.shortcuts.list('no-such-group');
   });
   report.shortcutsBadGroup = await outcome(() => atmos.shortcuts.list(42));
-  // SDK 1.9: neither run declares "opens": onOpen still gives stop() (Atmos refuses it, and the SDK logs that).
-  report.filesOnOpen = await outcome(() => { const stop = atmos.files.onOpen(() => true); const kind = typeof stop; stop(); return kind; });
-  report.filesOnOpenBad = await outcome(() => atmos.files.onOpen('not a function'));
   // SDK 1.10: a save dialog only just after a click or key in the frame (none here), whatever is declared.
   report.filesSaveNoClick = await outcome(() => atmos.files.save({ name: 'contract.txt', type: 'text/plain', data: 'contract' }));
   report.filesSaveBad = await outcome(() => atmos.files.save({ name: 42 }));
@@ -182,7 +119,7 @@ export async function runContract(atmos, { declared }) {
   report.invokeUndeclared = await outcome(() => atmos.invoke('service:somebody', 'thing'));
   report.callUndeclared = await outcome(() => atmos.call('service:somebody', 'thing'));
   report.libraryUndeclared = await outcome(() => atmos.library('service:somebody', 'index.js'));
-  // First-party (SDK 1.2): web pages are for official extensions declaring "web".
+  // Full access (SDK 1.2): web pages are for extensions with full access declaring "web".
   report.webRefused = await outcome(() => atmos.web.open('contract', { url: 'https://example.com/' }));
 
   return report;

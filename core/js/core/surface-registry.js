@@ -37,7 +37,7 @@ export function registerSurface(id, def) {
   return () => unregisterSurface(id);
 }
 
-export function unregisterSurface(id) {
+function unregisterSurface(id) {
   const entry = entries.get(id);
   if (!entry) return;
   try { entry.def.unmount?.(entry.host, entry.scope.context); }

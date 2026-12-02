@@ -21,7 +21,7 @@ export function upgradeSelects(root) {
 }
 
 /** One <select>, drawn as a picker beside it (it, hidden, keeps the value and says 'change'). */
-export function upgradeSelect(select) {
+function upgradeSelect(select) {
   if (!select || select.dataset.picker !== undefined || select.multiple) return;
   select.dataset.picker = '';
   const doc = select.ownerDocument;

@@ -25,7 +25,7 @@ jobs:
     container: archlinux:base-devel
     timeout-minutes: 20
     steps:
-      - run: pacman -Syu --noconfirm --needed nodejs npm python git
+      - run: pacman -Syu --noconfirm --needed nodejs npm python git lua
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: useradd -m tester && chown -R tester .
       - name: Every unit test, as that user
@@ -33,6 +33,5 @@ jobs:
         run: |
           runuser -u tester -- env HOME=/home/tester ELECTRON_SKIP_BINARY_DOWNLOAD=1 bash -ec '
             npm ci
-            if [ -f plugins/matrix-chat/package-lock.json ]; then (cd plugins/matrix-chat && npm ci); fi
             npm run test:all
           '

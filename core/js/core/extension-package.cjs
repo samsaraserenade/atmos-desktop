@@ -6,10 +6,12 @@
  * zip64, no encryption. Reading checks every name (no absolute paths, no
  * "..", no backslashes) and size before anything is written, so a package
  * can't reach outside the folder it is unpacked into. The main process
- * reads one on a thread of its own (readPackageInWorker): inflating up to
- * 2 GB there would hold up the desktop.
+ * unpacks one on a thread of its own, from its file (unpackPackageInWorker):
+ * inflating up to 2 GB there would hold up the desktop, and holding the
+ * package and its files there would double what it takes.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -113,8 +115,13 @@ function writePackage(files) {
   return Buffer.concat([...locals, ...centrals, end]);
 }
 
-/** Read a zip into [{ name, data }], checking names, sizes and checksums. */
-function readPackage(buffer, limits = LIMITS) {
+/**
+ * Read a zip into [{ name, data }], checking names, sizes and checksums.
+ * `onEntry({ name, data })`: each file as it's read and checked, kept by
+ * nobody else (the list returned is then empty), so a package's files
+ * needn't all be in memory at once.
+ */
+function readPackage(buffer, limits = LIMITS, onEntry = null) {
   let endAt = -1;
   for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 22 - 0xffff); i -= 1) {
     if (buffer.readUInt32LE(i) === 0x06054b50) { endAt = i; break; }
@@ -154,7 +161,8 @@ function readPackage(buffer, limits = LIMITS) {
     if (body.length !== compressedSize) throw new Error(`Package entry ${name} is truncated`);
     const data = method === 8 ? zlib.inflateRawSync(body, { maxOutputLength: Math.max(size, 1) }) : Buffer.from(body);
     if (data.length !== size || crc32(data) !== crc) throw new Error(`Package entry ${name} is corrupt`);
-    out.push({ name, data });
+    if (onEntry) onEntry({ name, data });
+    else out.push({ name, data });
   }
   return out;
 }
@@ -204,6 +212,89 @@ if (!isMainThread && workerData?.readPackage) {
   }
 }
 
+/**
+ * A package file unpacked into `dir` (made; it mustn't exist) on a worker
+ * thread: the file is read, checked against `size` and `sha256` (hex) when
+ * given, and each file written as it's inflated, so neither the package nor
+ * its files pass through the thread asking (the main process's). Resolves
+ * { sha256, files: [{ name, sha256 }] } (the package's hash and each file's,
+ * for the signature check: hashTree's `known`). A package that isn't the
+ * size or hash it should be rejects with code 'EMISMATCH'; any other error
+ * is readPackage's. Whatever was written stays for the caller to remove.
+ */
+function unpackPackageInWorker({ file, dir, size = null, sha256 = null, maxBytes = null, limits = LIMITS }) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const settle = (fn, value) => { if (!settled) { settled = true; fn(value); } };
+    let worker;
+    try {
+      worker = new Worker(__filename, { workerData: { unpackPackage: { file, dir, size, sha256, maxBytes, limits: { ...limits } } } });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    worker.once('message', message => {
+      if (message?.mismatch) settle(reject, Object.assign(new Error('the package isn\'t the one its index lists'), { code: 'EMISMATCH' }));
+      else if (typeof message?.error === 'string') settle(reject, new Error(message.error));
+      else settle(resolve, { sha256: message.sha256, files: message.files });
+    });
+    worker.once('error', error => settle(reject, error));
+    worker.once('exit', code => settle(reject, new Error(`the package couldn't be read (its reader stopped, ${code})`)));
+  });
+}
+
+// On unpackPackageInWorker's thread.
+if (!isMainThread && workerData?.unpackPackage) {
+  const { file, dir, size, sha256: expected, maxBytes, limits } = workerData.unpackPackage;
+  const hex = data => crypto.createHash('sha256').update(data).digest('hex');
+  try {
+    // Read through one descriptor (what was checked is what's read), never
+    // a FIFO or device that would hold this thread, and never past the size
+    // its index says (or `maxBytes`).
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+    let buffer = null;
+    let mismatch = false;
+    try {
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile()) throw new Error('not a file');
+      if (maxBytes !== null && stat.size > maxBytes) throw new Error('too large');
+      if (size !== null && stat.size !== size) mismatch = true;
+      else {
+        // What fstat said and no more (a file that grows meanwhile isn't read past it).
+        buffer = Buffer.alloc(stat.size);
+        let read = 0;
+        while (read < stat.size) {
+          const got = fs.readSync(fd, buffer, read, stat.size - read, read);
+          if (!got) throw new Error('the package file was cut short as it was read');
+          read += got;
+        }
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (mismatch) {
+      parentPort.postMessage({ mismatch: true });
+    } else {
+      const hash = hex(buffer);
+      if ((size !== null && buffer.length !== size) || (expected && hash !== expected)) {
+        parentPort.postMessage({ mismatch: true });
+      } else {
+        fs.mkdirSync(dir);
+        const files = [];
+        readPackage(buffer, limits, ({ name, data }) => {
+          const target = path.join(dir, ...name.split('/'));
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, data, { flag: 'wx' });
+          files.push({ name, sha256: hex(data) });
+        });
+        parentPort.postMessage({ sha256: hash, files });
+      }
+    }
+  } catch (error) {
+    parentPort.postMessage({ error: error.message });
+  }
+}
+
 /** Zip every file under `dir` (as listed by `listFiles`) into a package. */
 function packFolder(dir, listFiles) {
   return writePackage(listFiles(dir).map(name => ({ name, data: fs.readFileSync(path.join(dir, ...name.split('/'))) })));
@@ -222,4 +313,4 @@ function unpackTo(buffer, dir) {
   return entries.map(entry => entry.name);
 }
 
-module.exports = { PACKAGE_EXTENSION, OBJECT_NAMES, LIMITS, writePackage, readPackage, readPackageInWorker, packFolder, unpackTo, isSafeName };
+module.exports = { PACKAGE_EXTENSION, OBJECT_NAMES, LIMITS, writePackage, readPackage, readPackageInWorker, unpackPackageInWorker, packFolder, unpackTo, isSafeName };

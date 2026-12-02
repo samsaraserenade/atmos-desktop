@@ -102,6 +102,7 @@ function openStore(file) {
     root: db.prepare('SELECT * FROM entries WHERE parent IS NULL'),
     byId: db.prepare('SELECT * FROM entries WHERE id = ?'),
     children: db.prepare('SELECT * FROM entries WHERE parent = ?'),
+    child: db.prepare('SELECT * FROM entries WHERE parent = ? AND name = ?'),
     childFolders: db.prepare('SELECT id, name FROM entries WHERE parent = ? AND kind = 1'),
     byInode: db.prepare('SELECT * FROM entries WHERE dev = ? AND ino = ?'),
     insert: db.prepare('INSERT INTO entries(parent, name, kind, size, mtime, dev, ino, repo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -116,6 +117,11 @@ function openStore(file) {
     dropDerived: db.prepare(`DELETE FROM facts WHERE entry = ? AND source <> ${SOURCE_ID.user}`),
     addFact: db.prepare('INSERT OR REPLACE INTO facts(val, entry, source) VALUES (?, ?, ?)'),
     factsOf: db.prepare('SELECT v.key, v.value, f.source FROM facts f JOIN vals v ON v.id = f.val WHERE f.entry = ? ORDER BY v.key, v.value'),
+    dropTags: db.prepare(`DELETE FROM facts WHERE entry = ? AND source = ${SOURCE_ID.user} AND val IN (SELECT id FROM vals WHERE key = 'tag')`),
+    tagsOf: db.prepare(`SELECT v.value FROM facts f JOIN vals v ON v.id = f.val WHERE f.entry = ? AND f.source = ${SOURCE_ID.user} AND v.key = 'tag' ORDER BY v.value`),
+    tagged: db.prepare(`SELECT f.entry FROM facts f JOIN vals v ON v.id = f.val WHERE v.key = 'tag' AND v.value = ? AND f.source = ${SOURCE_ID.user}`),
+    tagCounts: db.prepare(`SELECT v.value AS tag, count(*) AS count FROM facts f JOIN vals v ON v.id = f.val JOIN entries e ON e.id = f.entry
+      WHERE v.key = 'tag' AND f.source = ${SOURCE_ID.user} AND e.kind IN (0, 1) GROUP BY f.val ORDER BY v.value`),
     repo: db.prepare('SELECT * FROM repos WHERE id = ?'),
     addRepo: db.prepare('INSERT INTO repos(id, rel, worktree) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET rel = excluded.rel, worktree = excluded.worktree'),
     dropRepo: db.prepare('DELETE FROM repos WHERE id = ?'),
@@ -157,6 +163,8 @@ function openStore(file) {
       for (const row of q.children.all(parent)) out.set(bytesOf(row.name), row);
       return out;
     },
+    /** A folder's row of that name (a byte string), or null. */
+    child: (parent, name) => q.child.get(parent, blobOf(name)) ?? null,
     childFolders: parent => q.childFolders.all(parent).map(row => ({ id: row.id, name: bytesOf(row.name) })),
     byInode: (dev, ino) => q.byInode.all(dev, ino),
     /** A new row: its id. A folder's mtime is -1 until it has been listed. */
@@ -189,6 +197,18 @@ function openStore(file) {
     /** One fact added (a test's user fact, later the "Tag…" menu). */
     addFact: (entry, key, value, source) => { q.addFact.run(valId(key, value), entry, SOURCE_ID[source]); },
     dropDerived: entry => { q.dropDerived.run(entry); },
+
+    // ── Your tags (files-tags.cjs): user facts tag:<tag>, mirrored from the file's user.xdg.tags ──
+    /** A file's or folder's tags made `tags` (cleaned lists only: the caller's). */
+    setTags(entry, tags) {
+      q.dropTags.run(entry);
+      for (const tag of tags) q.addFact.run(valId('tag', tag), entry, SOURCE_ID.user);
+    },
+    tagsOf: entry => q.tagsOf.all(entry).map(row => row.value),
+    /** The entries tagged `tag`: a Set of ids. */
+    tagged: tag => new Set(q.tagged.all(tag).map(row => row.entry)),
+    /** Every tag with how many files and folders carry it: [{ tag, count }], by name. */
+    tagCounts: () => q.tagCounts.all().map(row => ({ tag: row.tag, count: row.count })),
     factsOf: entry => q.factsOf.all(entry).map(row => [row.key, row.value, F.SOURCES[row.source]]),
 
     /** A folder holding .git: a project (its fact project:<rel>, source folder). */
@@ -209,13 +229,15 @@ function openStore(file) {
     refreshAges(now) {
       let moved = 0;
       const ids = F.AGES.map(age => valId('age', age));
+      // Prepared once, not once a file (18 Nov: a day's files all move on after midnight, thousands of them).
+      const dropAge = db.prepare(`DELETE FROM facts WHERE entry = ? AND val IN (${ids.join(',')})`);
       for (const [age, from, to] of F.ageRanges(now)) {
         const want = valId('age', age);
         const others = ids.filter(id => id !== want);
         const stale = db.prepare(`SELECT f.entry FROM facts f JOIN entries e ON e.id = f.entry WHERE f.val IN (${others.join(',')}) AND e.mtime >= ? AND e.mtime < ?`)
           .all(Number.isFinite(from) ? from : -8.64e15, Number.isFinite(to) ? to : 8.64e15);
         for (const { entry } of stale) {
-          db.prepare(`DELETE FROM facts WHERE entry = ? AND val IN (${ids.join(',')})`).run(entry);
+          dropAge.run(entry);
           q.addFact.run(want, entry, SOURCE_ID.names);
           moved++;
         }
@@ -270,4 +292,4 @@ function openStore(file) {
   return store;
 }
 
-module.exports = { SCHEMA_VERSION, KIND, SOURCE_ID, openStore, textOf, bytesOf };
+module.exports = { KIND, openStore, textOf, bytesOf };

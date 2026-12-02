@@ -14,8 +14,10 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { HYPRCTL } = require('./hypr.cjs');
 
 const TITLE = 'Atmos Glass Test';
+const TEST_TITLE = new RegExp(`^${TITLE} \\d+$`);
 const TEST_PAGE = `<!doctype html><meta charset="utf-8"><title>${TITLE}</title><style>
 html,body{margin:0;height:100%;background:transparent;font:500 14px system-ui,sans-serif;color:#fff}
 body{box-sizing:border-box;background:rgba(22,22,24,.62);border:1px solid rgba(255,255,255,.12);border-radius:10px;display:grid;place-items:center}
@@ -45,7 +47,12 @@ const average = (list, key) => (list.length ? +(list.reduce((sum, item) => sum +
 /** Whether glass holds 60 fps: about 60 on average, the slowest 1% not under 55. */
 const holds60 = all => !!all && all.fps >= 59 && all.low1 >= 55;
 
-function createGlassMeasure({ BrowserWindow, run, lua, windows, reportFile, log = () => {}, count = 6 }) {
+/**
+ * `hyprEval(lua)` runs the moves (every 16 ms for the whole measure): on
+ * Hyprland's request socket, given; a hyprctl process each time, not (1,800
+ * of them in 30 s, skewing what's measured).
+ */
+function createGlassMeasure({ BrowserWindow, run, lua, windows, reportFile, log = () => {}, count = 6, hyprEval = text => run(HYPRCTL, ['eval', text]) }) {
   let measuring = false;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const gpu = async () => readGpu((await run('/usr/bin/nvidia-smi', ['--query-gpu=utilization.gpu,power.draw,clocks.gr', '--format=csv,noheader,nounits']).catch(() => null))?.stdout);
@@ -56,7 +63,7 @@ function createGlassMeasure({ BrowserWindow, run, lua, windows, reportFile, log 
     const opened = [];
     const report = { at: new Date().toISOString(), windows: count, seconds, blur, screen, gpu: {}, frames: {} };
     try {
-      const monitors = await run('/usr/bin/hyprctl', ['monitors', '-j']).catch(() => null);
+      const monitors = await run(HYPRCTL, ['monitors', '-j']).catch(() => null);
       try { report.refreshRate = JSON.parse(monitors.stdout)[0]?.refreshRate ?? null; } catch { report.refreshRate = null; }
       const before = [];
       for (const at = Date.now(); Date.now() - at < baseline * 1000;) { const sample = await gpu(); if (sample) before.push(sample); await sleep(500); }
@@ -75,7 +82,7 @@ function createGlassMeasure({ BrowserWindow, run, lua, windows, reportFile, log 
       let addresses = [];
       for (let i = 0; i < 50 && addresses.length < count; i++) {
         await sleep(200);
-        addresses = windows().filter(window => window.kind === 'atmos' && new RegExp(`^${TITLE} \\d+$`).test(window.title)).map(window => window.address);
+        addresses = windows().filter(window => window.kind === 'atmos' && TEST_TITLE.test(window.title)).map(window => window.address);
       }
       for (const win of opened) await win.webContents.executeJavaScript('window.__frames.length = 0').catch(() => {});
       const during = [];
@@ -88,7 +95,7 @@ function createGlassMeasure({ BrowserWindow, run, lua, windows, reportFile, log 
           x: Math.max(0, Math.round((screen.width - width) * (0.5 + 0.45 * Math.sin(t * 0.9 + i * 1.1)))),
           y: Math.max(0, Math.round((screen.height - height - 54) * (0.5 + 0.45 * Math.sin(t * 0.7 + i * 0.8)))),
         }));
-        if (lines.length) await run('/usr/bin/hyprctl', ['eval', lines.join('; ')]).catch(() => null);
+        if (lines.length) await Promise.resolve().then(() => hyprEval(lines.join('; '))).catch(() => null);
         await sleep(16);
       }
       await sampling;

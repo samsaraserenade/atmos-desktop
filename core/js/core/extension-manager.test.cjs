@@ -12,6 +12,11 @@ const { createExtensionCatalog } = require('./extension-catalog.cjs');
 const { createExtensionTrust } = require('./extension-trust.cjs');
 const { createExtensionManager } = require('./extension-manager.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 /** A temp world: a key, a source folder, bundled and installed roots, user data. */
 function world(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-manager-'));
@@ -68,6 +73,18 @@ function world(t) {
     });
     const trust = createExtensionTrust({ approvalsFile: path.join(userData, 'approvals.json'), bundledRoot: kind => root('bundled', kind), trustedKeys, warn() {} });
     trust.assessAll(catalog, { refuse: entry => manager.failedUpdate?.(entry) ?? null });
+    // These are about how packages move: you approve whatever's asked (extension-trust.test.cjs is about that).
+    let approved = false;
+    for (const [folder, list] of [['plugins', catalog.list('plugins')], ['services', catalog.list('services')]]) {
+      for (const entry of list) {
+        const asked = trust.get(entry);
+        if (asked?.status === 'pending' || asked?.status === 'changed') { trust.approve(folder, entry, asked.fingerprint); approved = true; }
+      }
+    }
+    if (approved) {
+      catalog.refresh();
+      trust.assessAll(catalog, { refuse: entry => manager.failedUpdate?.(entry) ?? null });
+    }
     entries = [...catalog.list('plugins'), ...catalog.list('services')].map(entry => ({ ...entry, loadable: trust.get(entry).loadable, active: !off.includes(entry.id) }));
     manager.markStarting?.(entries.filter(entry => entry.active && entry.loadable));
     const find = (kind, id) => entries.find(entry => entry.kind === kind && entry.id === id) || null;
@@ -114,7 +131,7 @@ test('install stages a verified package and applies it at the next start, depend
 
   s = w.start();
   assert.deepEqual(s.applied.map(a => `${a.action} ${a.id}`), ['install charting', 'install finance']);
-  assert.equal(s.find('plugin', 'finance').tier, 'first-party');
+  assert.equal(s.find('plugin', 'finance').signature.known, true);
   assert.equal(s.find('plugin', 'finance').loadable, true);
   assert.equal(s.find('service', 'charting').version, '1.2.0');
   assert.deepEqual(s.manager.status().pending, []);
@@ -432,7 +449,7 @@ test('keeping data leaves the folder; cancel undoes a pending change', async t =
   assert.deepEqual(s.manager.dataCleanup(), []);
 });
 
-test('sources must be signed with an official key, and packages must match the index and their signature', async t => {
+test('sources must be signed with one of Atmos\'s keys, and packages must match the index and their signature', async t => {
   const w = world(t);
   w.publish('plugin', 'sounds', '1.0.0');
   const indexFile = path.join(w.source, 'index.json');
@@ -461,10 +478,10 @@ test('sources must be signed with an official key, and packages must match the i
   await assert.rejects(s.manager.install('plugin', 'sounds'), /doesn't match the source's index/);
   fs.writeFileSync(packageFile, original);
 
-  // A package signed with an unknown key, listed by an official index, is refused.
+  // A package claiming to be Atmos's, signed with another key, is refused.
   w.publish('plugin', 'clock', '1.0.0', { key: w.stranger.privateKey });
   await s.manager.checkForUpdates();
-  await assert.rejects(s.manager.install('plugin', 'clock'), /not an official package/);
+  await assert.rejects(s.manager.install('plugin', 'clock'), /publisher is Atmos, and it isn't signed with one of Atmos's keys/);
 
   // Unsatisfiable dependencies are named.
   w.publish('plugin', 'needs', '1.0.0', { dependencies: { weather: '^2.0.0' } });
@@ -555,18 +572,18 @@ test('a recommended optional dependency comes with a first install or the update
 
   // An update that first recommends one brings it (it wasn't removed: it
   // didn't exist); the next update doesn't, once it's removed.
-  w.publish('service', 'now-playing', '1.0.0');
-  w.publish('plugin', 'finance', '1.1.0', { dependencies: { ...deps, 'now-playing': { version: '^1.0.0', optional: true, recommended: true } } });
+  w.publish('service', 'visualizer', '1.0.0');
+  w.publish('plugin', 'finance', '1.1.0', { dependencies: { ...deps, 'visualizer': { version: '^1.0.0', optional: true, recommended: true } } });
   s = w.start();
   await s.manager.checkForUpdates();
   result = await s.manager.install('plugin', 'finance');
-  assert.deepEqual(result.changes.map(c => `${c.id}:${c.reason}`), ['now-playing:recommended', 'finance:update'], 'Market Data, removed before, stays removed');
+  assert.deepEqual(result.changes.map(c => `${c.id}:${c.reason}`), ['visualizer:recommended', 'finance:update'], 'Market Data, removed before, stays removed');
 
   // Its install cancelled: no other extension's recommendation brings it
   // back (nor Market Data, removed), and planning Finance again doesn't either.
-  s.manager.cancel('service', 'now-playing');
+  s.manager.cancel('service', 'visualizer');
   w.publish('plugin', 'audio-player', '1.2.0', { dependencies: {
-    'now-playing': { version: '^1.0.0', optional: true, recommended: true },
+    'visualizer': { version: '^1.0.0', optional: true, recommended: true },
     'market-data': { version: '^0.4.0', optional: true, recommended: true },
   } });
   s = w.start();
@@ -574,12 +591,12 @@ test('a recommended optional dependency comes with a first install or the update
   assert.deepEqual((await s.manager.install('plugin', 'audio-player')).changes.map(c => `${c.id}:${c.reason}`), ['audio-player:install']);
   assert.deepEqual((await s.manager.install('plugin', 'finance')).changes.map(c => `${c.id}:${c.reason}`), ['finance:update']);
   // Installed by hand, it's wanted again.
-  assert.deepEqual((await s.manager.install('service', 'now-playing')).changes.map(c => c.id), ['now-playing']);
-  s.manager.cancel('service', 'now-playing');
+  assert.deepEqual((await s.manager.install('service', 'visualizer')).changes.map(c => c.id), ['visualizer']);
+  s.manager.cancel('service', 'visualizer');
   s.manager.cancel('plugin', 'audio-player');
   s.manager.cancel('plugin', 'finance');
   const declined = () => JSON.parse(fs.readFileSync(path.join(w.userData, 'extension-declined.json'), 'utf8')).declined;
-  assert.deepEqual(declined(), ['plugin:audio-player', 'service:market-data', 'service:now-playing'],
+  assert.deepEqual(declined(), ['plugin:audio-player', 'service:market-data', 'service:visualizer'],
     'a cancelled first install is declined, a cancelled update (Finance) isn\'t');
 
   // A plain optional one that becomes recommended counts as new.
@@ -618,7 +635,7 @@ test('the packages that come with Atmos: first-run choice, upgrade install, neve
   s.manager.finishSetup('chosen');
   s = w.start({ seed: true });
   assert.equal(s.manager.setupDone(), true);
-  assert.equal(s.find('plugin', 'finance').tier, 'first-party');
+  assert.equal(s.find('plugin', 'finance').signature.known, true);
   assert.equal(s.find('plugin', 'sounds'), null);
 
   // Everything (the upgrade path), with a newer Sounds already installed: it stays.
@@ -633,6 +650,33 @@ test('the packages that come with Atmos: first-run choice, upgrade install, neve
   n = newer.start({ seed: true });
   assert.deepEqual(await n.manager.installFromSeed(), []);
   assert.equal(newer.start({ seed: true }).find('plugin', 'sounds').version, '0.9.1');
+});
+
+test('a check for updates while the setup installs keeps its result (the setup plans from its own packages)', async t => {
+  const w = world(t);
+  w.publish('plugin', 'finance', '1.0.0');
+  const s = w.start({ seed: true });
+  // The setup's download of the package waits until the check is done.
+  const stat = fs.promises.stat;
+  let reading, checked = null;
+  const read = new Promise(resolve => { reading = resolve; });
+  let release;
+  const released = new Promise(resolve => { release = resolve; });
+  t.mock.method(fs.promises, 'stat', async (file, ...rest) => {
+    if (String(file).endsWith('.atmos')) { reading(); await released; }
+    return stat(file, ...rest);
+  });
+  const seeding = s.manager.installFromSeed([{ kind: 'plugin', id: 'finance' }]);
+  await read;
+  // The 5-second timer's check, meanwhile.
+  checked = (await s.manager.checkForUpdates()).checkedAt;
+  release();
+  const changes = await seeding;
+  assert.deepEqual(changes.map(c => c.id), ['finance']);
+  assert.ok(checked);
+  const status = s.manager.status();
+  assert.equal(status.checkedAt, checked, 'the check\'s result stands, not what was there before the setup began');
+  assert.deepEqual(status.packages.map(p => p.id), ['finance']);
 });
 
 test('what Atmos ships with (Atmos Browser) is never offered in the picker, nor installed over by the setup', async t => {
@@ -667,20 +711,20 @@ test('what Atmos ships with (Atmos Browser) is never offered in the picker, nor 
 
 test('what Atmos Browser recommends comes once: with the first start\'s choice, or after an Atmos update; removed, it stays removed', async t => {
   const builtIn = (kind, id) => kind === 'plugin' && id === 'browser';
-  const recommends = { dependencies: { 'now-playing': { version: '^1.0.0', optional: true, recommended: true } } };
+  const recommends = { dependencies: { 'visualizer': { version: '^1.0.0', optional: true, recommended: true } } };
   const w = world(t);
   w.bundle('plugin', 'browser', '1.2.0', recommends);
-  w.publish('service', 'now-playing', '1.0.0');
+  w.publish('service', 'visualizer', '1.0.0');
   w.publish('plugin', 'finance', '1.0.0');
-  // The first start's choice (Finance): Now Playing comes with the browser, at the same restart.
+  // The first start's choice (Finance): Visualizer comes with the browser, at the same restart.
   let s = w.start({ seed: true, builtIn });
-  assert.deepEqual((await s.manager.installFromSeed([{ kind: 'plugin', id: 'finance' }])).map(c => `${c.id}:${c.reason}`), ['finance:install', 'now-playing:recommended']);
+  assert.deepEqual((await s.manager.installFromSeed([{ kind: 'plugin', id: 'finance' }])).map(c => `${c.id}:${c.reason}`), ['finance:install', 'visualizer:recommended']);
   s = w.start({ seed: true, builtIn });
-  assert.equal(s.find('service', 'now-playing').source, 'installed');
+  assert.equal(s.find('service', 'visualizer').source, 'installed');
   // Removed: no later check brings it back.
-  s.manager.remove('service', 'now-playing');
+  s.manager.remove('service', 'visualizer');
   s = w.start({ builtIn });
-  assert.equal(s.find('service', 'now-playing'), null);
+  assert.equal(s.find('service', 'visualizer'), null);
   await s.manager.checkForUpdates();
   assert.deepEqual(await s.manager.installBuiltInRecommendations(), []);
 
@@ -695,15 +739,15 @@ test('what Atmos Browser recommends comes once: with the first start\'s choice, 
   su = u.start({ builtIn });
   await su.manager.checkForUpdates();
   assert.deepEqual(await su.manager.installBuiltInRecommendations(), [], 'no source has it yet: nothing, and looked at again next time');
-  u.publish('service', 'now-playing', '1.0.0');
+  u.publish('service', 'visualizer', '1.0.0');
   await su.manager.checkForUpdates();
-  assert.deepEqual((await su.manager.installBuiltInRecommendations()).map(c => `${c.id}:${c.reason}`), ['now-playing:recommended']);
+  assert.deepEqual((await su.manager.installBuiltInRecommendations()).map(c => `${c.id}:${c.reason}`), ['visualizer:recommended']);
   assert.deepEqual(await su.manager.installBuiltInRecommendations(), [], 'once');
-  su.manager.cancel('service', 'now-playing');
+  su.manager.cancel('service', 'visualizer');
   su = u.start({ builtIn });
   await su.manager.checkForUpdates();
   assert.deepEqual(await su.manager.installBuiltInRecommendations(), [], 'cancelled: not again');
-  assert.equal(su.find('service', 'now-playing'), null);
+  assert.equal(su.find('service', 'visualizer'), null);
 });
 
 test('an extension that reads the location brings Location once, now that it is a package (0.21); removed, it stays removed', async t => {
@@ -775,7 +819,7 @@ test('first run from a web source: offline it says so and stays pending; online 
   m.finishSetup('chosen');
   assert.equal(manager().setupDone(), true);
   // No setup sources (running from source): no first run at all.
-  assert.equal(createExtensionManager({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-nosetup-')), installedRoot: () => w.dir, trustedKeys: new Map() }).setupDone(), true);
+  assert.equal(createExtensionManager({ userData: tempDir(path.join(os.tmpdir(), 'atmos-nosetup-')), installedRoot: () => w.dir, trustedKeys: new Map() }).setupDone(), true);
 });
 
 test('a first run stays a first run across restarts until the choice is made', t => {
@@ -853,25 +897,20 @@ test('a signed index naming a newer Atmos offers it; an older, equal or malforme
   status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
   assert.deepEqual(status.core, {
     current: '0.12.0', available: '0.13.0', seen: true,
-    offer: { version: '0.13.0', installer: null, installers: [], source: w.source },
+    offer: { version: '0.13.0', installers: [], source: w.source },
   });
   assert.equal(status.packages.length, 1, 'the packages are read as before');
 
-  // The installer an index names comes with the offer, from that source;
-  // only its known fields (atmos-update.cjs checks them).
-  const installer = { file: 'Atmos.Setup.0.13.0.exe', size: 1234, sha256: 'a'.repeat(64), platform: 'win32', arch: 'x64', url: 'https://elsewhere.example/x.exe' };
-  w.resignWith({ core: { version: '0.13.0', installer } });
+  // The AppImage an index names comes with the offer, from that source: "installers", only their known fields
+  // (atmos-update.cjs checks them), at most 8. "installer" (the Windows one Atmos 0.19 to 0.23 read) isn't read.
+  const appImage = { file: 'Atmos-0.13.0.AppImage', size: 4321, sha256: 'b'.repeat(64), platform: 'linux', arch: 'x64', url: 'https://elsewhere.example/x', extra: true };
+  const windows = { file: 'Atmos.Setup.0.13.0.exe', size: 1234, sha256: 'a'.repeat(64), platform: 'win32', arch: 'x64' };
+  w.resignWith({ core: { version: '0.13.0', installer: windows, installers: [appImage, 'junk', ...Array(10).fill(appImage)] } });
   status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
-  const { url: _ignored, ...fields } = installer;
-  assert.deepEqual(status.core.offer, { version: '0.13.0', installer: fields, installers: [], source: w.source });
-
-  // Every platform's (0.24): "installers", the same fields each, at most 8.
-  const appImage = { file: 'Atmos-0.13.0.AppImage', size: 4321, sha256: 'b'.repeat(64), platform: 'linux', arch: 'x64', extra: true };
-  w.resignWith({ core: { version: '0.13.0', installer, installers: [installer, appImage, 'junk', ...Array(10).fill(appImage)] } });
-  status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
-  const { extra: _extra, ...linux } = appImage;
-  assert.deepEqual(status.core.offer.installers.slice(0, 2), [fields, linux]);
+  const { url: _ignored, extra: _extra, ...linux } = appImage;
+  assert.deepEqual(status.core.offer.installers[0], linux);
   assert.equal(status.core.offer.installers.length, 7, 'at most 8 looked at; one not an entry');
+  assert.equal('installer' in status.core.offer, false, 'the Windows one not passed on');
 
   for (const [version, app] of [['0.12.0', '0.12.0'], ['0.11.0', '0.12.0'], ['not a version', '0.12.0'], ['0.13.0', null]]) {
     w.resignWith({ core: { version } });
@@ -898,13 +937,13 @@ test('"core" is covered by the index signature', async t => {
   assert.equal(status.sources[0].ok, false);
 });
 
-test('the installer\'s hash is covered by the index signature', async t => {
+test('the AppImage\'s hash is covered by the index signature', async t => {
   const w = world(t);
   w.publish('plugin', 'sounds', '1.0.0');
-  w.resignWith({ core: { version: '0.13.0', installer: { file: 'Atmos.Setup.0.13.0.exe', size: 10, sha256: 'a'.repeat(64), platform: 'win32', arch: 'x64' } } });
+  w.resignWith({ core: { version: '0.13.0', installers: [{ file: 'Atmos-0.13.0.AppImage', size: 10, sha256: 'a'.repeat(64), platform: 'linux', arch: 'x64' }] } });
   const indexFile = path.join(w.source, 'index.json');
   const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
-  index.core.installer.sha256 = 'b'.repeat(64);
+  index.core.installers[0].sha256 = 'b'.repeat(64);
   fs.writeFileSync(indexFile, JSON.stringify(index));
   const status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
   assert.equal(status.core.offer, null);

@@ -29,7 +29,7 @@
  * inside a folder being copied may be anything (cp reads those itself).
  */
 const path = require('path');
-const { fsPath, fromBuffer, textOf, isInside, identity } = require('./files-paths.cjs');
+const { fsPath, fromBuffer, textOf, isInside, identity, renameNoReplace } = require('./files-paths.cjs');
 
 const posix = path.posix;
 const MAX_ITEMS = 10000;          // in one paste
@@ -243,8 +243,7 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
         const fromStat = await fsp.lstat(fsPath(item.from));
         if (identity(fromStat) !== item.id) throw fail('ECHANGED', 'It changed since');
         if (record.mode === 'move' && fromStat.dev === record.intoDevice) {
-          if (await lstatOrNull(to)) throw fail('EEXIST', 'Something of that name is there now');
-          await fsp.rename(fsPath(item.from), fsPath(to));
+          await renameNoReplace(fsp, item.from, to, { folder: fromStat.isDirectory() });
           done.push({ kind: 'move', from: item.from, to, id: item.id, replaced });
           results.push({ from: item.from, to, ok: true });
           continue;
@@ -297,4 +296,4 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
   };
 }
 
-module.exports = { MAX_ITEMS, GENTLE_TYPES, copyFlags, numbered, wcharOf, createTransfers };
+module.exports = { numbered, wcharOf, createTransfers };

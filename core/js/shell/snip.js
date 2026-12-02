@@ -24,13 +24,11 @@ let mode = 'region';
 let rects = [];    // the windows, top first, in points
 let start = null;  // { x, y } where the button went down
 let dragging = false;
-let shown = null;  // the box shown: { x, y, width, height }
 let frame = 0;
 let next = null;
 
 /** The box over `rect` (its part undimmed), or none (all dimmed). */
 function showBox(rect) {
-  shown = rect;
   if (!rect) { box.hidden = true; dim.hidden = false; return; }
   dim.hidden = true; // the box's own shadow dims the rest
   box.hidden = false;

@@ -24,12 +24,12 @@ const crypto = require('crypto');
 const IDLE_MS = 10 * 60 * 1000;
 const MAX_PER_OWNER = 64;
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
-const MEDIA_TYPE = /^(image|video)\/[a-z0-9][a-z0-9.+-]{0,100}$/;
+const MEDIA_TYPE = /^(image|video|audio)\/[a-z0-9][a-z0-9.+-]{0,100}$/;
 
-/** Which kind of viewing a content type allows: 'image' | 'video' | null. */
+/** Which kind of viewing a content type allows: 'image' | 'video' | 'audio' (Atmos's player: player.cjs) | null. */
 function viewKind(type) {
   if (typeof type !== 'string' || !MEDIA_TYPE.test(type)) return null;
-  return type.startsWith('video/') ? 'video' : 'image';
+  return type.startsWith('video/') ? 'video' : type.startsWith('audio/') ? 'audio' : 'image';
 }
 
 const SNIFF_BYTES = 4096;
@@ -111,20 +111,47 @@ function parseRange(header, size) {
   return { start, end };
 }
 
-function createMediaTokens({ now = Date.now, randomBytes = crypto.randomBytes, idleMs = IDLE_MS, max = MAX_PER_OWNER } = {}) {
-  const tokens = new Map(); // token -> { owner, real, type, kind, used }
+// Idle tokens are swept this often at most (use and keep check each token's idle time themselves).
+const SWEEP_EVERY_MS = 60 * 1000;
 
-  const sweep = () => { for (const [token, record] of tokens) if (now() - record.used > idleMs) tokens.delete(token); };
+function createMediaTokens({ now = Date.now, randomBytes = crypto.randomBytes, idleMs = IDLE_MS, max = MAX_PER_OWNER } = {}) {
+  const tokens = new Map(); // token -> { owner, real, type, kind, group, used }
+  // Each owner's tokens, the least recently used first (renewed: moved to the end): minting is O(1), not a sort of every token.
+  const byOwner = new Map(); // owner key -> Map(token -> record)
+  const drop = token => {
+    const record = tokens.get(token);
+    if (!record) return;
+    tokens.delete(token);
+    const mine = byOwner.get(record.owner);
+    mine?.delete(token);
+    if (mine && !mine.size) byOwner.delete(record.owner);
+  };
+  const renew = (token, record) => {
+    record.used = now();
+    const mine = byOwner.get(record.owner);
+    mine.delete(token);
+    mine.set(token, record);
+  };
+  let swept = now();
+  const sweep = () => {
+    if (now() - swept < Math.min(idleMs, SWEEP_EVERY_MS)) return;
+    swept = now();
+    for (const [token, record] of tokens) if (now() - record.used > idleMs) drop(token);
+  };
   return {
     /** A token for `owner` to show the real path `real` (a byte string) of `type` (`group`: a tab's thumbnails). The oldest of its own goes past `max`. */
     mint(owner, { real, type, group = null }) {
       const kind = viewKind(type);
       if (!kind) throw Object.assign(new Error('Not an image or a video'), { code: 'ENOTMEDIA' });
       sweep();
-      const mine = [...tokens].filter(([, record]) => record.owner === owner.key).sort((a, b) => a[1].used - b[1].used);
-      for (const [token] of mine.slice(0, Math.max(0, mine.length - max + 1))) tokens.delete(token);
+      let mine = byOwner.get(owner.key);
+      if (!mine) byOwner.set(owner.key, mine = new Map());
+      while (mine.size >= max) drop(mine.keys().next().value);
+      if (!byOwner.has(owner.key)) byOwner.set(owner.key, mine);
       const token = randomBytes(24).toString('base64url');
-      tokens.set(token, { owner: owner.key, real, type, kind, group, used: now() });
+      const record = { owner: owner.key, real, type, kind, group, used: now() };
+      tokens.set(token, record);
+      mine.set(token, record);
       return { token, kind };
     },
     /** What a token shows, its life renewed (it's being read), or null. */
@@ -132,8 +159,8 @@ function createMediaTokens({ now = Date.now, randomBytes = crypto.randomBytes, i
       if (typeof token !== 'string' || !TOKEN.test(token)) return null;
       const record = tokens.get(token);
       if (!record) return null;
-      if (now() - record.used > idleMs) { tokens.delete(token); return null; }
-      record.used = now();
+      if (now() - record.used > idleMs) { drop(token); return null; }
+      renew(token, record);
       return record;
     },
     /** The viewer still showing these (its own): their lives renewed. Returns those renewed (the rest are gone: asked for again). */
@@ -141,13 +168,15 @@ function createMediaTokens({ now = Date.now, randomBytes = crypto.randomBytes, i
       const kept = [];
       for (const token of Array.isArray(list) ? list.slice(0, max) : []) {
         const record = typeof token === 'string' ? tokens.get(token) : null;
-        if (record && record.owner === owner.key && now() - record.used <= idleMs) { record.used = now(); kept.push(token); }
+        if (record && record.owner === owner.key && now() - record.used <= idleMs) { renew(token, record); kept.push(token); }
       }
       return kept;
     },
     /** Every token of `owner`'s gone (its viewer closed, or its window), or those of one `group` (a tab's thumbnails). */
     release(owner, group) {
-      for (const [token, record] of tokens) if (record.owner === owner.key && (group === undefined || record.group === group)) tokens.delete(token);
+      const mine = byOwner.get(owner.key);
+      if (!mine) return;
+      for (const [token, record] of [...mine]) if (group === undefined || record.group === group) drop(token);
     },
     size: () => tokens.size,
   };

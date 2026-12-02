@@ -17,7 +17,8 @@
  * terminal program, and Atmos's Terminal isn't one it knows).
  *
  * Everything in a .desktop file is data here: names are cut and cleaned,
- * nothing is run, and the Exec line isn't read (gtk-launch reads it). An
+ * nothing is run, and the Exec line is only read for Files to see what an
+ * app does with a file (execFor; gtk-launch reads it to start one). An
  * icon is a PNG or SVG file found by the Icon Theme rules (or an absolute
  * path to one), at most MAX_ICON bytes, handed over as a data: URL for an
  * <img>.
@@ -221,9 +222,11 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
       return catalogue().map(app => ({ ...app, keywords: [...app.keywords] }));
     },
     /**
-     * The app a window of class `cls` belongs to: { name, icon } (either may
+     * The app a window of class `cls` belongs to: { name, icon, id } (any may
      * be null), by its StartupWMClass, else its desktop file's id; a Proton
-     * game (steam_app_<id>) has Steam's icon for it. Null when none is known.
+     * game (steam_app_<id>) has Steam's icon for it, and no id. `id` is the
+     * desktop file's, to start it by (a pinned app on the taskbar). Null when
+     * none is known.
      */
     appFor(cls) {
       if (typeof cls !== 'string' || !cls || cls.length > 200) return null;
@@ -233,12 +236,12 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
       const game = /^steam_app_(\d{1,12})$/.exec(cls);
       if (game) {
         const icon = iconData(`steam_icon_${game[1]}`);
-        found = icon ? { name: null, icon } : null;
+        found = icon ? { name: null, icon, id: null } : null;
       } else {
         const name = cls.toLowerCase();
         const app = apps.find(item => item.wmClass.toLowerCase() === name)
           || apps.find(item => item.id.toLowerCase() === `${name}.desktop` || item.id.toLowerCase().endsWith(`.${name}.desktop`));
-        found = app ? { name: app.name || null, icon: app.icon || null } : null;
+        found = app ? { name: app.name || null, icon: app.icon || null, id: app.id } : null;
       }
       if (appsByClass.size >= 500) appsByClass.clear();
       appsByClass.set(cls, found);
@@ -272,11 +275,30 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
       }
       return null;
     },
+    /**
+     * The Exec value (string-unescaped) of the first desktop file of `id`,
+     * whatever else it says, or null (none, Hidden, too big): for Atmos
+     * Files to see what an app does with a file before handing it one.
+     * Nothing in it is run here.
+     */
+    execFor(id) {
+      if (typeof id !== 'string' || !DESKTOP_ID.test(id)) return null;
+      for (const dir of applicationDirs(env)) {
+        const found = filesIn(dir).find(item => item.id === id);
+        if (!found) continue;
+        try {
+          if (fsImpl.statSync(found.file).size > MAX_FILE) return null;
+          const entry = parseDesktopEntry(fsImpl.readFileSync(found.file, 'utf8'));
+          return isTrue(entry.Hidden) || !entry.Exec ? null : unescape(entry.Exec);
+        } catch { return null; }
+      }
+      return null;
+    },
     /** Whether `id` is one of the apps listed (only those are started). */
     has(id) {
-      return typeof id === 'string' && DESKTOP_ID.test(id) && this.list().some(app => app.id === id);
+      return typeof id === 'string' && DESKTOP_ID.test(id) && catalogue().some(app => app.id === id);
     },
   };
 }
 
-module.exports = { createAppCatalog, parseDesktopEntry, localised, applicationDirs, DESKTOP_ID, MAX_ICON };
+module.exports = { createAppCatalog, parseDesktopEntry, localised };

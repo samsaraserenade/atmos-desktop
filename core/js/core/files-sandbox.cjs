@@ -18,7 +18,11 @@
  *   seccomp   x86_64 only (anything else is killed; the x32 calls refused),
  *             DENIED below answered EPERM: sockets, ptrace and other
  *             processes' memory, mounts, namespaces, keyrings, BPF, perf,
- *             io_uring, kernel modules, kexec, file handles
+ *             io_uring, kernel modules, kexec, file handles; clone with a
+ *             new namespace's flag EPERM too, and clone3 (whose flags
+ *             seccomp can't read) ENOSYS, so threads fall back to clone:
+ *             nothing inside makes a namespace of its own, a user one
+ *             least of all
  *
  * The result comes back on stdout, capped; a wall-clock limit kills it (its
  * own process, by its handle: bwrap takes everything inside with it), and
@@ -46,10 +50,14 @@ const X32_SYSCALL_BIT = 0x40000000;
 const RET_ALLOW = 0x7fff0000;
 const RET_KILL_PROCESS = 0x80000000;
 const RET_ERRNO = errno => (0x00050000 | errno) >>> 0;
-const EPERM = 1;
+const EPERM = 1, ENOSYS = 38;
 // Classic BPF: struct sock_filter { u16 code; u8 jt; u8 jf; u32 k; }.
-const BPF_LD_W_ABS = 0x20, BPF_JEQ_K = 0x15, BPF_JGE_K = 0x35, BPF_RET_K = 0x06;
-const SECCOMP_DATA_NR = 0, SECCOMP_DATA_ARCH = 4;
+const BPF_LD_W_ABS = 0x20, BPF_JEQ_K = 0x15, BPF_JGE_K = 0x35, BPF_JSET_K = 0x45, BPF_RET_K = 0x06;
+// seccomp_data: nr, arch, instruction pointer, then args[6] (u64 each; little-endian, so the low word first).
+const SECCOMP_DATA_NR = 0, SECCOMP_DATA_ARCH = 4, SECCOMP_DATA_ARG0 = 16;
+const SYS_CLONE = 56, SYS_CLONE3 = 435;
+// CLONE_NEWNS, CLONE_NEWCGROUP, CLONE_NEWUTS, CLONE_NEWIPC, CLONE_NEWUSER, CLONE_NEWPID, CLONE_NEWNET.
+const CLONE_NEW_FLAGS = 0x00020000 | 0x02000000 | 0x04000000 | 0x08000000 | 0x10000000 | 0x20000000 | 0x40000000;
 
 function instruction(code, jt, jf, k) {
   const out = Buffer.alloc(8);
@@ -60,7 +68,11 @@ function instruction(code, jt, jf, k) {
   return out;
 }
 
-/** The seccomp program bwrap loads (--seccomp): the architecture checked, DENIED answered EPERM, the rest allowed. */
+/**
+ * The seccomp program bwrap loads (--seccomp): the architecture checked,
+ * clone with a namespace flag EPERM, clone3 ENOSYS, DENIED answered EPERM,
+ * the rest allowed.
+ */
 function seccompFilter(denied = Object.values(DENIED)) {
   const program = [
     instruction(BPF_LD_W_ABS, 0, 0, SECCOMP_DATA_ARCH),
@@ -69,6 +81,14 @@ function seccompFilter(denied = Object.values(DENIED)) {
     instruction(BPF_LD_W_ABS, 0, 0, SECCOMP_DATA_NR),
     instruction(BPF_JGE_K, 0, 1, X32_SYSCALL_BIT),
     instruction(BPF_RET_K, 0, 0, RET_ERRNO(EPERM)),
+    // clone: its flags (the first argument's low word) asking for a new namespace refused, else allowed.
+    instruction(BPF_JEQ_K, 0, 4, SYS_CLONE),
+    instruction(BPF_LD_W_ABS, 0, 0, SECCOMP_DATA_ARG0),
+    instruction(BPF_JSET_K, 0, 1, CLONE_NEW_FLAGS),
+    instruction(BPF_RET_K, 0, 0, RET_ERRNO(EPERM)),
+    instruction(BPF_RET_K, 0, 0, RET_ALLOW),
+    instruction(BPF_JEQ_K, 0, 1, SYS_CLONE3),
+    instruction(BPF_RET_K, 0, 0, RET_ERRNO(ENOSYS)),
   ];
   for (const nr of [...new Set(denied)].sort((a, b) => a - b)) {
     program.push(instruction(BPF_JEQ_K, 0, 1, nr), instruction(BPF_RET_K, 0, 0, RET_ERRNO(EPERM)));

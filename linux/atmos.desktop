@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Atmos
-Comment=Atmos as the desktop, on Hyprland
+Comment=Atmos as the desktop, on its own compositor
 Exec=/usr/bin/atmos-session
 Type=Application
 DesktopNames=Hyprland

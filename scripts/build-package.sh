@@ -8,7 +8,9 @@
 #
 # Writes atmos-desktop-<version>-<rel>-x86_64.pkg.tar.zst there, and the same
 # as atmos-desktop-x86_64.pkg.tar.zst, the name the desktop-latest release
-# keeps for the newest. Needs makepkg (base-devel). Run as yourself.
+# keeps for the newest, and SHA256SUMS for both, which the installer checks the
+# package against (install.sh): all three go up with the release. Needs makepkg
+# (base-devel). Run as yourself.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OUT=$(realpath -m "${1:-$ROOT/dist/release-packages}")
@@ -24,4 +26,5 @@ pkg=$(ls "$work"/atmos-desktop-*.pkg.tar.zst | head -n 1)
 mkdir -p "$OUT"
 cp "$pkg" "$OUT/"
 cp "$pkg" "$OUT/atmos-desktop-x86_64.pkg.tar.zst"
-echo "build-package: $OUT/$(basename "$pkg") (and atmos-desktop-x86_64.pkg.tar.zst)"
+(cd "$OUT" && sha256sum "$(basename "$pkg")" atmos-desktop-x86_64.pkg.tar.zst >SHA256SUMS)
+echo "build-package: $OUT/$(basename "$pkg") (and atmos-desktop-x86_64.pkg.tar.zst, SHA256SUMS)"

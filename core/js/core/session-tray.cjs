@@ -1,15 +1,13 @@
 /**
- * The taskbar tray's facts from the system, in the Atmos session on Linux
- * (taskbar-tray.js shows them): the network, from NetworkManager (nmcli),
- * and the volume, read and set through PipeWire's wpctl, the same path as
+ * The session's facts from the system, in the Atmos session on Linux: the
+ * network, from NetworkManager (nmcli), and the volume (the launcher's
+ * rev/volume), read and set through PipeWire's wpctl, the same path as
  * the volume keys (hyprland.lua); the outputs to play through (speakers,
  * headphones, HDMI, a USB headset) from PipeWire's PulseAudio server
  * (pactl), the one chosen becoming the default the volume follows. Atmos's
  * own: through the gate, to Atmos's page only.
  */
 'use strict';
-
-const { parseVolume } = require('./volume-watch.cjs');
 
 const NMCLI = '/usr/bin/nmcli';
 const WPCTL = '/usr/bin/wpctl';
@@ -52,7 +50,9 @@ function readOutputs(sinksJson, defaultSink) {
         outputs.push({ sink: name, port: port.name, label: plain(port.description, 80) || plain(port.name, 80), detail: description, current: isDefault && sink.active_port === port.name });
       }
     } else {
-      outputs.push({ sink: name, port: null, label: description, detail: ports[0] ? plain(ports[0].description, 80) : '', current: isDefault });
+      // What it is first ("Headphones"), its card under it: a card's name fills a launcher row.
+      const what = ports[0] ? plain(ports[0].description, 80) : '';
+      outputs.push({ sink: name, port: null, label: what || description, detail: what ? description : '', current: isDefault });
     }
   }
   return outputs;
@@ -98,6 +98,13 @@ function volumeArgs(percent) {
   const value = Math.round(Number(percent));
   if (!Number.isFinite(value)) throw new Error('Not a volume');
   return ['set-volume', '-l', '1', SINK, (Math.max(0, Math.min(100, value)) / 100).toFixed(2)];
+}
+
+/** "Volume: 0.40 [MUTED]" (wpctl) → { percent: 40, muted: true }, or null. */
+function parseVolume(text) {
+  const match = /^Volume:\s*([0-9]*\.?[0-9]+)(\s*\[MUTED\])?/m.exec(String(text || ''));
+  if (!match) return null;
+  return { percent: Math.round(Number(match[1]) * 100), muted: !!match[2] };
 }
 
 /** run(file, args) → Promise<{ code, stdout }>. */
@@ -146,4 +153,4 @@ function createSessionTray({ run }) {
   };
 }
 
-module.exports = { terseFields, readNetwork, volumeArgs, readOutputs, createSessionTray, NMCLI, PACTL };
+module.exports = { terseFields, readNetwork, parseVolume, volumeArgs, readOutputs, createSessionTray, NMCLI, PACTL };

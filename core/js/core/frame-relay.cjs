@@ -32,18 +32,18 @@
  */
 const { EXTENSION_REF } = require('./window-roles.cjs');
 
-const HUBS = Object.freeze(['hub:audio', 'hub:now-playing', 'hub:location', 'hub:wallpaper']);
+const HUBS = Object.freeze(['hub:location', 'hub:wallpaper']);
 // JSON characters, each way: an extension's whole state (1 MB, extension-state.cjs) and a little.
 const MAX_PAYLOAD = 1024 * 1024 + 64 * 1024;
 // A service call's arguments and answer, and an event, can be much more: Finance's snapshot
 // (your portfolio's whole history) is several MB (8 October: past 1 MB, refused, the charts empty).
 const MAX_LARGE = 32 * 1024 * 1024;
-const MAX_BY_KIND = Object.freeze({ call: MAX_LARGE, open: MAX_LARGE });
+const MAX_BY_KIND = Object.freeze({ call: MAX_LARGE });
 // …and an image set as the wallpaper from another window (20 MB as base64, and a little).
 const MAX_BY_TARGET = Object.freeze({ 'hub:wallpaper': MAX_LARGE });
 const TIMEOUT_MS = 15000;
 // A service call may wait for its boot frame to start and then do its work (Finance's first snapshot).
-const TIMEOUT_BY_KIND = Object.freeze({ call: 120000, command: 20000, open: 20000 });
+const TIMEOUT_BY_KIND = Object.freeze({ call: 120000, command: 20000 });
 
 // A hub's requests (kind "hub", 4b): each hub's operations, the arguments
 // each takes, and who may ask: `callers`, only those; `invokes`, only an
@@ -61,28 +61,6 @@ const HUB_OPS = Object.freeze({
     // The Location service stopped.
     forget: { args: args => args === null, callers: ['service:location'] },
   }),
-  // The hub is the background window's (6c), with the Now Playing service's
-  // boot frame; the other windows reach it here.
-  'hub:now-playing': Object.freeze({
-    // Every session (artwork left out: a Blob stays in its window).
-    sessions: { args: args => args === null, callers: ['service:now-playing'] },
-    // A control for one session (now-playing.js checks the action against what it takes).
-    control: {
-      args: args => onlyKeys(args, ['id', 'action', 'value']) && shortString(args.id, 300) && shortString(args.action, 20)
-        && (args.value === null || args.value === undefined || Number.isFinite(args.value)),
-      callers: ['service:now-playing'],
-    },
-    // Step 6: an extension in another window (Atmos Browser's tabs, a widget
-    // in the desktop window) saying what it plays, as plain data
-    // (now-playing.js checks the session); `clicked`: you clicked in it just
-    // now (its window's own record of the last click).
-    set: {
-      args: args => onlyKeys(args, ['sessionId', 'session', 'clicked']) && shortString(args.sessionId, 100) && plainObject(args.session)
-        && (args.clicked === undefined || typeof args.clicked === 'boolean'),
-      invokes: 'service:now-playing',
-    },
-    clear: { args: args => onlyKeys(args, ['sessionId']) && (args.sessionId === null || shortString(args.sessionId, 100)), invokes: 'service:now-playing' },
-  }),
   // Step 6b: an app in its own window (Matrix Chat's "set as wallpaper")
   // setting an image, as base64, through the desktop window's Wallpaper
   // service (which checks the image; the desktop window, that the
@@ -94,7 +72,7 @@ const HUB_OPS = Object.freeze({
       invokes: 'service:wallpaper',
     },
     restore: { args: args => args === null, invokes: 'service:wallpaper' },
-    // What the wallpaper is (6c: Music's seek colours in its own window), as Wallpaper's get() says it.
+    // What the wallpaper is (an app in its own window reading its colours), as Wallpaper's get() says it.
     get: { args: args => args === null, invokes: 'service:wallpaper' },
   }),
 });
@@ -104,7 +82,7 @@ const KEY_CODE = /^[A-Za-z0-9]{1,30}$/;
 const NAMESPACE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 // What a frame does with its extension's own state (atmos.state), and the
 // Location service's with the location Atmos kept before it (location-legacy.js).
-// `legacy`: only an official extension, for a namespace it declares (the main process checks).
+// `legacy`: only an extension with full access, for a namespace it declares (the main process checks).
 const STATE_OPS = Object.freeze({
   get: payload => onlyKeys(payload, ['op']),
   set: payload => onlyKeys(payload, ['op', 'value', 'tag']) && plainObject(payload.value) && (payload.tag == null || shortString(payload.tag, 40)),
@@ -113,6 +91,19 @@ const STATE_OPS = Object.freeze({
   legacy: payload => onlyKeys(payload, ['op', 'namespace']) && typeof payload.namespace === 'string' && NAMESPACE.test(payload.namespace),
   'take-earlier': (payload, caller) => onlyKeys(payload, ['op']) && caller === 'service:location',
   'forget-earlier': (payload, caller) => onlyKeys(payload, ['op']) && caller === 'service:location',
+});
+
+// An extension's inputs and outputs (atmos.bindings, SDK 1.13; bindings.js), which the desktop window keeps:
+// its inputs as they are now, or one of its outputs given a value (a number, a colour or a choice as text, on or
+// off, a glass's opacity and tint, or none). Its extension.json says which; the desktop window checks.
+const BINDING_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+const bindingValue = value => value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
+  // A glass: its opacity and blur (22 Oct; a tint of its own until then, which an older frame may still say).
+  || shortString(value, 64) || (onlyKeys(value, ['opacity', 'blur', 'tint']) && Number.isFinite(value.opacity)
+    && (value.blur == null || Number.isFinite(value.blur)) && (value.tint == null || shortString(value.tint, 7)));
+const BINDING_OPS = Object.freeze({
+  inputs: payload => onlyKeys(payload, ['op']),
+  set: payload => onlyKeys(payload, ['op', 'output', 'value']) && typeof payload.output === 'string' && BINDING_NAME.test(payload.output) && bindingValue(payload.value),
 });
 
 /** Each kind and the payload it takes (with its target and caller). */
@@ -135,6 +126,9 @@ const KINDS = Object.freeze({
   // The calling extension's own state, which the desktop window keeps.
   state: (payload, target, caller) => target === caller && plainObject(payload) && typeof payload.op === 'string'
     && Object.prototype.hasOwnProperty.call(STATE_OPS, payload.op) && STATE_OPS[payload.op](payload, caller),
+  // The calling extension's own inputs and outputs, which the desktop window keeps.
+  bindings: (payload, target, caller) => target === caller && plainObject(payload) && typeof payload.op === 'string'
+    && Object.prototype.hasOwnProperty.call(BINDING_OPS, payload.op) && BINDING_OPS[payload.op](payload),
   // One of an extension's rev/ commands, from Atmos's command bar (caller "core").
   command: (payload, target, caller) => caller === 'core' && EXTENSION_REF.test(target) && onlyKeys(payload, ['action', 'name', 'input'])
     && (payload.action === 'run' || payload.action === 'suggest') && typeof payload.name === 'string' && COMMAND_NAME.test(payload.name),
@@ -142,19 +136,7 @@ const KINDS = Object.freeze({
   key: (payload, target, caller) => caller === 'core' && EXTENSION_REF.test(target) && onlyKeys(payload, ['code']) && typeof payload.code === 'string' && KEY_CODE.test(payload.code),
   // Its own panel shown (atmos.panel.show() from a boot frame elsewhere).
   panel: (payload, target, caller) => target === caller && onlyKeys(payload, ['op']) && payload.op === 'show',
-  // Files opened in Atmos Files, for the extension that opens their type
-  // (atmos.files.onOpen): from the main process only (`deliver`), never a window.
-  open: (payload, target, caller) => caller === 'core' && EXTENSION_REF.test(target) && onlyKeys(payload, ['files'])
-    && Array.isArray(payload.files) && payload.files.length > 0 && payload.files.length <= MAX_OPEN_FILES
-    && payload.files.every(file => onlyKeys(file, ['path', 'name', 'type', 'cover']) && shortString(file.path, 4096) && file.path.startsWith('/')
-      && shortString(file.name, 1024) && shortString(file.type, 200) && openedCover(file.cover)),
 });
-// With audio, the album cover beside it (files-handover.cjs): null, or that one image's path and type.
-const openedCover = cover => cover === undefined || cover === null || (onlyKeys(cover, ['path', 'type']) && shortString(cover.path, 4096)
-  && cover.path.startsWith('/') && ['image/jpeg', 'image/png', 'image/webp'].includes(cover.type));
-const MAX_OPEN_FILES = 1000;
-// Kinds only the main process sends (`deliver`): a window asking for one is refused.
-const MAIN_ONLY = new Set(['open']);
 
 // What the window holding the hubs tells the others (frames:push): a hub's
 // value changed, or it (re)started and wants what it should know again.
@@ -166,15 +148,17 @@ const EVENT_NAME = /^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9:._-]*$/i;
 const PUSH_TOPICS = Object.freeze({
   'hub:location': { roles: ['background'], check: payload => payload === null || plainObject(payload), readers: 'service:location' },
   'host:ready': { roles: ['background'], check: payload => payload === null },
-  // Now Playing's sessions changed (the hub is the background window's, 6c),
-  // for the Now Playing service's frames elsewhere (its widget), artwork as data: URLs.
-  'hub:now-playing': { roles: ['background'], max: MAX_LARGE, check: payload => Array.isArray(payload), refs: () => ['service:now-playing'] },
   // The wallpaper changed (the Wallpaper service is the desktop window's): read it again.
   'hub:wallpaper': { roles: ['desktop'], check: payload => payload === null },
-  // Now Playing's control for an extension in another window than the hub (step 6): { ref, control }, to its windows.
-  'now-playing:control': {
-    roles: ['background'],
-    check: payload => onlyKeys(payload, ['ref', 'control']) && EXTENSION_REF.test(payload.ref) && plainObject(payload.control),
+  // An extension's inputs changed (the desktop window keeps them, bindings.js): { ref, inputs, vars }, to its
+  // frames in the other windows: each input's value, and the custom properties they make in its frames.
+  inputs: {
+    roles: ['desktop'],
+    check: payload => onlyKeys(payload, ['ref', 'inputs', 'vars']) && EXTENSION_REF.test(payload.ref)
+      && plainObject(payload.inputs) && Object.keys(payload.inputs).length <= 16
+      && Object.entries(payload.inputs).every(([name, value]) => BINDING_NAME.test(name) && bindingValue(value))
+      && plainObject(payload.vars) && Object.keys(payload.vars).length <= 48
+      && Object.entries(payload.vars).every(([name, value]) => /^--atmos-input-[a-z0-9-]{1,60}$/.test(name) && shortString(value, 120)),
     refs: payload => [payload.ref],
   },
   // An extension's state changed (the desktop window keeps it): { ref, value, tag }.
@@ -226,13 +210,11 @@ class RelayError extends Error {}
  * target, method)`: null if the extension may call that method of another's
  * (invoke-authorizer.cjs), else why not; `mayReadLegacy(caller, namespace)`:
  * whether it may read that namespace Atmos's page saved before it had state
- * of its own; `callerInfo(caller)`: { name, community } for a hub (what Now
- * Playing shows of who plays). All from the main process, never the asking
- * window.
+ * of its own. All from the main process, never the asking window.
  */
 function createFrameRelay({
   roles, homeOf, send, pushTargets = () => [], timeoutMs = null, setTimer = setTimeout, clearTimer = clearTimeout,
-  mayUse = () => false, authorizeCall = () => 'Not allowed', mayReadLegacy = () => false, callerInfo = () => null,
+  mayUse = () => false, authorizeCall = () => 'Not allowed', mayReadLegacy = () => false,
 }) {
   const pending = new Map(); // id -> { contents, resolve, reject, timer }
   let nextId = 1;
@@ -240,7 +222,7 @@ function createFrameRelay({
   /** A request from a page window (`event`): resolves with the reply, or rejects with why not. */
   function request(event, message) {
     const { kind, caller, target } = message || {};
-    if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(KINDS, kind) || MAIN_ONLY.has(kind)) return Promise.reject(new RelayError('no such kind'));
+    if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(KINDS, kind)) return Promise.reject(new RelayError('no such kind'));
     if (!isCaller(kind, caller)) return Promise.reject(new RelayError('no caller'));
     if (!isTarget(kind, target)) return Promise.reject(new RelayError('no such target'));
     const sender = roles.of(event);
@@ -260,7 +242,6 @@ function createFrameRelay({
     if (kind === 'state' && payload.op === 'legacy' && !mayReadLegacy(caller, payload.namespace)) {
       return Promise.reject(new RelayError(`${caller} may not read '${payload.namespace}'`));
     }
-    const info = kind === 'hub' ? plain(callerInfo(caller) ?? null) ?? null : undefined;
     const contents = homeOf(target, kind);
     if (!contents || contents.isDestroyed?.()) return Promise.reject(new RelayError(`${target} isn't running`));
     if (contents === event.sender || contents.id === event.sender?.id) return Promise.reject(new RelayError(`${target} is in this window`));
@@ -270,32 +251,7 @@ function createFrameRelay({
       timer?.unref?.();
       pending.set(id, { contents, resolve, reject, timer, max: MAX_BY_KIND[kind] ?? MAX_PAYLOAD });
       try {
-        send(contents, { id, kind, caller, target, payload, ...(info !== undefined ? { info } : {}) });
-      } catch {
-        clearTimer(timer);
-        pending.delete(id);
-        reject(new RelayError(`${target} isn't running`));
-      }
-    });
-  }
-
-  /**
-   * The main process's own request (caller "core"; a MAIN_ONLY kind such as
-   * "open"): to the window that holds `target`, checked as a window's is.
-   */
-  function deliver(kind, target, payload) {
-    if (!MAIN_ONLY.has(kind) || !isTarget(kind, target)) return Promise.reject(new RelayError('no such kind'));
-    const clean = plain(payload, MAX_BY_KIND[kind] ?? MAX_PAYLOAD);
-    if (clean === undefined || !KINDS[kind](clean, target, 'core')) return Promise.reject(new RelayError('payload refused'));
-    const contents = homeOf(target, kind);
-    if (!contents || contents.isDestroyed?.()) return Promise.reject(new RelayError(`${target} isn't running`));
-    const id = nextId++;
-    return new Promise((resolve, reject) => {
-      const timer = setTimer(() => { pending.delete(id); reject(new RelayError(`${target} didn't answer`)); }, timeoutMs ?? TIMEOUT_BY_KIND[kind] ?? TIMEOUT_MS);
-      timer?.unref?.();
-      pending.set(id, { contents, resolve, reject, timer, max: MAX_PAYLOAD });
-      try {
-        send(contents, { id, kind, caller: 'core', target, payload: clean });
+        send(contents, { id, kind, caller, target, payload });
       } catch {
         clearTimer(timer);
         pending.delete(id);
@@ -365,7 +321,7 @@ function createFrameRelay({
     return sent;
   }
 
-  return { request, deliver, reply, push, windowGone, pendingCount: () => pending.size };
+  return { request, reply, push, windowGone, pendingCount: () => pending.size };
 }
 
 module.exports = { createFrameRelay, KINDS, HUBS, HUB_OPS, PUSH_TOPICS, CORE_KINDS, MAX_PAYLOAD, MAX_LARGE, RelayError };

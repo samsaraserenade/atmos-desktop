@@ -6,7 +6,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { createShellState } = require('./shell-state.cjs');
 
-function folder() { return fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-shell-state-')); }
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
+function folder() { return tempDir(path.join(os.tmpdir(), 'atmos-shell-state-')); }
 const quiet = [];
 function setup(options = {}) {
   const dir = folder();
@@ -59,6 +64,21 @@ test('an asynchronous write finishing after a newer sync one doesn\'t replace it
   await settle(150);
   assert.equal(fs.readFileSync(file, 'utf8'), blob({ n: 'sync' }));
   assert.equal(state.load().raw, blob({ n: 'sync' }), 'a fresh reader agrees');
+});
+
+test('an asynchronous write renames on the main thread, right after its check: no sync save can land in between', async () => {
+  const { file } = setup();
+  // An asynchronous rename after the check let a sync save that came during it be overwritten by this older copy.
+  const noAsyncRename = { ...fs, promises: { ...fs.promises, rename: async () => { throw new Error('renamed asynchronously'); } } };
+  const warned = [];
+  const state = createShellState({ file, fs: noAsyncRename, delayMs: 1, warn: message => warned.push(message) });
+  state.save(blob({ n: 'async' }));
+  await settle(80);
+  assert.deepEqual(warned, []);
+  assert.equal(fs.readFileSync(file, 'utf8'), blob({ n: 'async' }));
+  state.save(blob({ n: 'sync' }), { sync: true });
+  await settle(40);
+  assert.equal(fs.readFileSync(file, 'utf8'), blob({ n: 'sync' }));
 });
 
 test('flush() writes what is pending, at once', () => {

@@ -26,8 +26,6 @@
  * MIT licence, like the SDK.
  */
 
-import { normalizeSession, readArtwork, sessionKey } from '../now-playing-checks.mjs';
-import { mayOpenFiles } from '../extension-tiers.mjs';
 import { channelMessage } from '../midi-filter.mjs';
 
 const clone = value => (value === undefined ? undefined : structuredClone(value));
@@ -54,9 +52,9 @@ function toResponse(answer) {
 
 /**
  * @param {object} [options]
- * @param {{ id?: string, kind?: string, tier?: string, version?: string }} [options.extension]
+ * @param {{ id?: string, kind?: string, access?: string, version?: string }} [options.extension]
  * @param {{ type?: string, id?: string, presentation?: string|null }} [options.surface]
- * @param {object} [options.permissions]    as in extension.json: network, invokes, browser (and web, opens: first-party)
+ * @param {object} [options.permissions]    as in extension.json: network, invokes, browser (and web: full access)
  * @param {object} [options.state]          the saved state to start from
  * @param {object|Function} [options.fetch] URL → answer, or (request) => answer
  * @param {object|null} [options.location]  { lat, lon, label, mode } or null
@@ -65,9 +63,12 @@ function toResponse(answer) {
  * @param {object} [options.appearance]
  * @param {Array<{ name: string }>} [options.commands]  as in extension.json "contributes.commands" (SDK 1.3)
  * @param {Array<object>} [options.shortcuts]  what atmos.shortcuts.list() gives (SDK 1.8): [{ group, title, rows }]; none by default
+ * @param {Array<object>} [options.inputs]    as in extension.json "contributes.inputs" (SDK 1.13): each starts at its value
+ * @param {Array<object>} [options.outputs]   as in extension.json "contributes.outputs" (SDK 1.13)
  */
 export function createFakeAtmos(options = {}) {
-  const extension = Object.freeze({ id: 'example', kind: 'plugin', tier: 'third-party', version: '0.0.0', ...options.extension });
+  // standIn: as Atmos says it (false unless a developer folder stands in for the plugin, 21 Oct).
+  const extension = Object.freeze({ id: 'example', kind: 'plugin', access: 'sandboxed', version: '0.0.0', standIn: false, ...options.extension });
   const self = `${extension.kind}:${extension.id}`;
   const permissions = { network: [], invokes: [], browser: [], ...options.permissions };
   const declared = target => target === self || (permissions.invokes || []).includes(target);
@@ -82,6 +83,21 @@ export function createFakeAtmos(options = {}) {
   const deliver = (topic, payload) => { for (const fn of [...(listeners.get(topic) || [])]) fn(clone(payload)); };
 
   let saved = clone(options.state) || {};
+  // Its inputs and outputs (SDK 1.13): each input at its own value until the test wires something in (fake.setInput).
+  const inputDefs = new Map((options.inputs || []).map(def => [String(def.id), { ...def, type: def.type === 'color' ? 'colour' : def.type }]));
+  const outputDefs = new Map((options.outputs || []).map(def => [String(def.id), { ...def, type: def.type === 'color' ? 'colour' : def.type }]));
+  const inputsNow = Object.fromEntries([...inputDefs].map(([id, def]) => [id, def.type === 'glass' ? null : clone(def.value ?? null)]));
+  const outputsNow = {};
+  /** A value as Atmos takes it for `def` (a number within its range, a colour in lower case), or undefined. */
+  const bindingValue = (def, value) => {
+    if (value === null) return null;
+    if (def.type === 'number') return typeof value === 'number' && Number.isFinite(value) ? Math.max(def.min ?? -Infinity, Math.min(def.max ?? Infinity, value)) : undefined;
+    if (def.type === 'colour') return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : undefined;
+    if (def.type === 'toggle') return typeof value === 'boolean' ? value : undefined;
+    if (def.type === 'choice') return (def.options || []).some(option => option.value === value) ? value : undefined;
+    if (def.type === 'glass') return value && Number.isFinite(value.opacity) ? { opacity: Math.max(0, Math.min(100, Math.round(value.opacity))), blur: Number.isFinite(value.blur) ? Math.max(0, Math.min(60, value.blur)) : 30 } : undefined;
+    return undefined;
+  };
   let location = options.location === undefined ? null : clone(options.location);
   // What a system service call needs declared, refused as Atmos refuses it.
   const needs = (target, what) => (declared(target) ? null
@@ -94,20 +110,7 @@ export function createFakeAtmos(options = {}) {
     return off;
   };
 
-  // The audio channel, as the Audio service reports it (core/system/audio/engine.js).
-  let audioState = Object.freeze({ type: 'source', id: null, source: null, loop: false, playing: false, currentTime: 0, duration: 0, volume: 1, ended: false, error: null });
-  const setAudio = (patch, type) => {
-    audioState = Object.freeze({ ...audioState, ...clone(patch), type });
-    deliver('audio', audioState);
-    return audioState;
-  };
-  // Now Playing (SDK 1.4): this extension's sessions by key, checked as Atmos
-  // checks them (../now-playing-checks.mjs, which Atmos itself uses).
-  const nowPlayingSessions = new Map();
-  let nowPlayingChain = Promise.resolve(); // set and clear apply in the order asked, as in Atmos
-  const inOrder = job => { const run = nowPlayingChain.then(job); nowPlayingChain = run.catch(() => {}); return run; };
-  const isNowPlayingService = () => extension.kind === 'service' && extension.id === 'now-playing' && extension.tier !== 'third-party';
-  const isLocationService = () => extension.kind === 'service' && extension.id === 'location' && extension.tier !== 'third-party';
+  const isLocationService = () => extension.kind === 'service' && extension.id === 'location' && extension.access !== 'sandboxed';
   const notLocationService = () => new AtmosPermissionError("only Atmos's Location service sets the location");
 
   // The wallpaper as a frame sees it; `mine` is whether this extension set it.
@@ -128,12 +131,12 @@ export function createFakeAtmos(options = {}) {
   const timers = new Set();
   const controller = new AbortController();
 
-  // Web pages (first-party, SDK 1.2): refused as Atmos refuses them; for an
-  // official extension declaring "web": true, recorded in fake.web.
+  // Web pages (full access, SDK 1.2): refused as Atmos refuses them; for an
+  // extension with full access declaring "web": true, recorded in fake.web.
   const webPages = new Map(); // tabId -> { url, title, private, zoom, muted, back: [], forward: [], blocked }
   const webRecord = { calls: [], surface: null, shown: null, options: { openLinks: false, askWhereToSave: true, blockAds: true }, adsAllowed: [] };
-  const webAllowed = () => extension.tier !== 'third-party' && permissions.web === true;
-  const webRefusal = () => refuse(`${self} may not show web pages; that takes "web": true in its permissions, for official extensions`);
+  const webAllowed = () => extension.access !== 'sandboxed' && permissions.web === true;
+  const webRefusal = () => refuse(`${self} may not show web pages; that takes "web": true in its permissions, for extensions with full access`);
   const siteOfUrl = url => { try { const parsed = new URL(url); return /^https?:$/.test(parsed.protocol) ? parsed.origin : ''; } catch { return ''; } };
   const shieldOf = page => {
     const origin = siteOfUrl(page.url);
@@ -253,7 +256,6 @@ export function createFakeAtmos(options = {}) {
     };
   }
 
-  let openHandler = null; // atmos.files.onOpen's (SDK 1.9)
   let lastClick = 0;        // fake.click(): atmos.files.save needs one just before (SDK 1.10)
   let usedAt = 0;           // fake.click(), or a choice from contextMenu.open: the clipboard is written only within 5 s (SDK 1.11)
   let commandRunAt = 0;     // fake.runCommand(): its text is copied within 5 s too, from any frame (SDK 1.11)
@@ -273,26 +275,22 @@ export function createFakeAtmos(options = {}) {
       throw Object.assign(new Error(`the clipboard is written only after you click or type in ${extension.id}`), { name: 'NotAllowedError' });
     }
   };
-  const opensType = type => {
-    const kind = String(type).split('/')[0];
-    return mayOpenFiles(extension.tier) && (permissions.opens || []).some(pattern => pattern === type || pattern === `${kind}/*`);
-  };
+  let windowsNow = null; // what an effect was last told of the windows (setWindows)
   const fake = {
-    /**
-     * Atmos Files opening files for this extension (SDK 1.9): what its
-     * atmos.files.onOpen handler answers (true unless it resolved false).
-     * Refused as Atmos refuses it: a type it doesn't declare in
-     * "permissions.opens", or a community extension.
-     */
-    async openFiles(files) {
-      const list = clone(files).map(file => ({ path: String(file.path), name: String(file.name ?? String(file.path).split('/').pop()), type: String(file.type) }));
-      if (!list.length || !list.every(file => opensType(file.type))) throw new AtmosPermissionError(`${self} doesn't declare the files it opens ("opens" in its extension.json permissions; official extensions only)`);
-      if (!openHandler) throw new Error(`${self} isn't taking files now`);
-      return (await openHandler(Object.freeze({ files: Object.freeze(list.map(Object.freeze)) }))) !== false;
+    /** What its outputs were last given (atmos.bindings.set, SDK 1.13): { id: value }. */
+    get outputs() { return clone(outputsNow); },
+    /** Something wired into one of its inputs (or taken out: its own value again): its frames hear it. */
+    setInput(id, value) {
+      const def = inputDefs.get(id);
+      if (!def) throw new Error(`no input '${id}' ("contributes.inputs")`);
+      const clean = value === undefined ? (def.type === 'glass' ? null : clone(def.value ?? null)) : bindingValue(def, value);
+      if (clean === undefined) throw new TypeError(`'${id}' takes a ${def.type}`);
+      inputsNow[id] = clean;
+      deliver('inputs', { inputs: inputsNow, changed: [id] });
     },
     /** The saved state now. */
     get state() { return clone(saved); },
-    /** Web pages (first-party): { pages, surface, shown, calls, options, adsAllowed }. */
+    /** Web pages (full access): { pages, surface, shown, calls, options, adsAllowed }. */
     get web() { return { ...clone(webRecord), pages: Object.fromEntries([...webPages].map(([tabId, value]) => [tabId, webState(tabId, value)])) }; },
     /** What Atmos would tell the extension's frames about its pages (atmos.web.onEvent listeners hear it). */
     webEvent(event) { deliver('web', event); },
@@ -372,28 +370,6 @@ export function createFakeAtmos(options = {}) {
       if (typeof handler?.suggest !== 'function') throw new Error(`rev/${name} lists nothing (atmos.commands.handle(name, run, { suggest }))`);
       return clone(await handler.suggest({ args: '', options: {}, ...clone(input) }));
     },
-    /** Now Playing (SDK 1.4): this extension's sessions as Atmos holds them, by key. */
-    get nowPlaying() { return Object.fromEntries([...nowPlayingSessions].map(([key, session]) => [key, clone(session)])); },
-    /** Use the widget on one of this extension's sessions: onControl hears { key, action, value }. */
-    controlNowPlaying(key = 'main', action = 'toggle', value = null) {
-      const session = nowPlayingSessions.get(key);
-      if (!session) throw new Error(`no Now Playing session '${key}'`);
-      if (!session.actions.includes(action)) throw new TypeError(`this session doesn't take “${action}” (its actions: ${session.actions.join(', ') || 'none'})`);
-      // As Atmos sends it: seek in seconds within the length, volume 0–100.
-      let amount = null;
-      if (action === 'seek') {
-        if (!Number.isFinite(value) || value < 0) throw new TypeError('seek to a number of seconds, 0 or more');
-        amount = session.duration == null ? value : Math.min(value, session.duration);
-      } else if (action === 'volume') {
-        if (!Number.isFinite(value) || value < 0 || value > 100) throw new TypeError('volume is 0–100');
-        amount = value;
-      }
-      deliver('nowPlaying.control', { key, action, value: amount });
-    },
-    /** As the Now Playing service: what atmos.nowPlaying.sessions() listeners hear. */
-    showNowPlaying(sessions) { deliver('nowPlaying.sessions', sessions); },
-    /** As the Now Playing service: the controls it sent ({ id, action, value }). */
-    nowPlayingControls: [],
     /** The last image atmos.wallpaper.set() was given (null after restore()). */
     wallpaper: null,
     /** Change the wallpaper as the user would in Settings (onChange listeners hear it; restore() then does nothing). */
@@ -402,25 +378,15 @@ export function createFakeAtmos(options = {}) {
       wallpaperMine = false;
       deliver('wallpaper', wallpaperSummary());
     },
-    /** The audio channel: what load() was given, and playback steered from the test. */
-    audio: {
-      /** Each load(): { source, id, position, play, loop }. */
-      loads: [],
-      /** The channel's state now, as state() gives it. */
-      get state() { return audioState; },
-      /** Change the state as playback would, and tell onChange listeners (type: 'time', 'loaded', …). */
-      update(patch, type = 'time') { return setAudio(patch, type); },
-      /** The source reaches its end: with loop it starts over ('time'), otherwise it stops ('ended'). */
-      end() {
-        return audioState.loop
-          ? setAudio({ currentTime: 0 }, 'time')
-          : setAudio({ playing: false, ended: true, currentTime: audioState.duration }, 'ended');
-      },
-    },
     /** Change the state as another frame would (onChange listeners hear it). */
     setState(next) { saved = clone(next); deliver('state', saved); },
     /** A key a background frame declared ("keys": ["Space"]), pressed in Atmos: surface.onKey hears { code }. */
     pressKey(code) { deliver('key', { code }); },
+    /** An effect (SDK 1.12): where the windows are now, as Atmos tells it: surface.onWindows hears { shown, floor, workspace, windows }. */
+    setWindows(next) {
+      windowsNow = { shown: next?.shown !== false, floor: Number.isFinite(next?.floor) ? next.floor : null, workspace: Number.isFinite(next?.workspace) ? next.workspace : null, windows: clone(next?.windows || []) };
+      deliver('windows', clone(windowsNow));
+    },
     /** Deliver an event, as another frame (or extension) emitting it would. */
     emit(name, payload) { deliver(`event:${name}`, payload); },
     /** Change the location as the user would in Settings. */
@@ -472,15 +438,26 @@ export function createFakeAtmos(options = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.11.0',
+    SDK_VERSION: '1.19.0',
     ready: Promise.resolve({ extension }),
     extension,
     surface: {
-      type: 'panel', id: extension.id, presentation: 'full', glass: false, drawer: null, titlebar: true, ...options.surface,
-      setMenu: async items => { fake.headerMenu = items; },
+      type: 'panel', id: extension.id, presentation: 'full', glass: false, titlebar: true, ...options.surface,
       setGlass: async regions => { fake.glass = regions; },
       trackGlass: () => () => {},
       onKey: fn => on('key', fn),
+      onWindows: fn => {
+        if (typeof fn !== 'function') throw new TypeError('atmos: listener must be a function');
+        const off = on('windows', fn);
+        if (windowsNow) queueMicrotask(() => fn(clone(windowsNow)));
+        return off;
+      },
+      // What the effect last put on the windows (fake.windowArt); drawn unless options.windowArt is false.
+      setWindowArt: async art => {
+        if (!Array.isArray(art)) throw new TypeError('setWindowArt: a list of art');
+        fake.windowArt = art.map(one => ({ ...one, palette: [...one.palette], pixels: Uint8Array.from(one.pixels) }));
+        return options.windowArt !== false;
+      },
     },
     state: {
       get: async () => clone(saved),
@@ -598,50 +575,7 @@ export function createFakeAtmos(options = {}) {
       },
       onChange: fn => follow('wallpaper', 'service:wallpaper', 'follow the wallpaper of', 'the wallpaper', fn),
     },
-    audio: (() => {
-      const check = () => { const refused = needs('service:audio', 'play audio through'); if (refused) throw refused; };
-      return {
-        async load(source, loadOptions) {
-          check();
-          if (!(source instanceof Blob) && !(typeof source === 'string' && source.startsWith('atmos-resource://'))) {
-            throw new TypeError('audio.load(source) takes a Blob, or an atmos-resource:// URL from a provider the extension registers or invokes');
-          }
-          const { id = null, position = 0, play = false, loop = false } = loadOptions && typeof loadOptions === 'object' ? loadOptions : {};
-          const label = id == null ? null : String(id).slice(0, 500);
-          fake.audio.loads.push({ source, id: label, position: Math.max(0, Number(position) || 0), play: play === true, loop: loop === true });
-          const loaded = setAudio({ id: label, source: label, loop: loop === true, playing: false, currentTime: 0, duration: 0, ended: false, error: null }, 'source');
-          if (play === true) setAudio({ playing: true }, 'play');
-          return loaded;
-        },
-        async play() { check(); if (audioState.source === null && !fake.audio.loads.length) return false; setAudio({ playing: true, ended: false }, 'play'); return true; },
-        async pause() { check(); setAudio({ playing: false }, 'pause'); },
-        async seek(seconds) {
-          check();
-          if (!Number.isFinite(seconds)) throw new TypeError('audio.seek(seconds)');
-          const target = Math.max(0, seconds);
-          setAudio({ currentTime: audioState.duration ? Math.min(target, audioState.duration) : target }, 'time');
-        },
-        async setVolume(value) {
-          check();
-          if (!Number.isFinite(value)) throw new TypeError('audio.setVolume(0–1)');
-          setAudio({ volume: Math.max(0, Math.min(1, value)) }, 'volume');
-        },
-        async stop() { check(); setAudio({ id: null, source: null, loop: false, playing: false, currentTime: 0, duration: 0, ended: false, error: null }, 'source'); },
-        async state() { check(); return { ...audioState, type: 'state' }; },
-        onChange: fn => follow('audio', 'service:audio', 'play audio through', 'audio', fn),
-      };
-    })(),
     files: {
-      onOpen(handler) {
-        if (typeof handler !== 'function') throw new TypeError('atmos.files.onOpen(handler): handler must be a function');
-        // Atmos refuses a frame that doesn't declare "opens" (or a community one): the SDK logs it and takes nothing.
-        if (!(permissions.opens || []).length || !mayOpenFiles(extension.tier)) {
-          console.error('[atmos-sdk] cannot take opened files:', `${self} doesn't declare the files it opens ("opens" in its extension.json permissions; official extensions only)`);
-          return () => {};
-        }
-        openHandler = handler;
-        return () => { if (openHandler === handler) openHandler = null; };
-      },
       // SDK 1.10: only just after a click (fake.click()), as Atmos, and never from a background frame; the answer is fake.click's.
       async save(options = {}) {
         if (atmos.surface.type === 'boot') {
@@ -678,44 +612,6 @@ export function createFakeAtmos(options = {}) {
       list(group) {
         if (group !== undefined && typeof group !== 'string') throw new TypeError('atmos.shortcuts.list(group?)');
         return clone((options.shortcuts || []).filter(section => group === undefined || section.group === group));
-      },
-    },
-    nowPlaying: {
-      async set(session, key = 'main') {
-        const refused = needs('service:now-playing', 'show what it plays in');
-        if (refused) throw refused;
-        const id = sessionKey(key ?? 'main');
-        const checked = normalizeSession(session);
-        return inOrder(async () => {
-          const art = await readArtwork(session.artwork);
-          if (!nowPlayingSessions.has(id) && nowPlayingSessions.size >= 16) throw new RangeError('an extension shows 16 sessions in Now Playing at most');
-          const others = [...nowPlayingSessions].filter(([other]) => other !== id).reduce((sum, [, item]) => sum + (item.artwork?.size ?? 0), 0);
-          if (art && others + art.bytes > 4 * 1024 * 1024) throw new RangeError('an extension’s Now Playing artwork is 4 MB at most, all together');
-          nowPlayingSessions.set(id, { ...checked, artwork: art?.blob ?? null });
-        });
-      },
-      async clear(key = null) {
-        const refused = needs('service:now-playing', 'show what it plays in');
-        if (refused) throw refused;
-        if (key != null && typeof key !== 'string') throw new TypeError('atmos.nowPlaying.clear(key?)');
-        return inOrder(() => {
-          if (key == null) nowPlayingSessions.clear();
-          else nowPlayingSessions.delete(key);
-        });
-      },
-      onControl: fn => {
-        if (typeof fn !== 'function') throw new TypeError('atmos.nowPlaying.onControl(fn)');
-        return on('nowPlaying.control', fn);
-      },
-      sessions(fn) {
-        if (typeof fn !== 'function') throw new TypeError('atmos.nowPlaying.sessions(fn)');
-        const off = on('nowPlaying.sessions', fn);
-        if (!isNowPlayingService()) { off(); console.error('[atmos-sdk] cannot follow Now Playing:', 'only Atmos\'s Now Playing service sees what extensions play'); }
-        return off;
-      },
-      async control(id, action, value = null) {
-        if (!isNowPlayingService()) throw new AtmosPermissionError('only Atmos\'s Now Playing service sees what extensions play');
-        fake.nowPlayingControls.push({ id, action, value });
       },
     },
     fetch: fakeFetch,
@@ -783,6 +679,17 @@ export function createFakeAtmos(options = {}) {
         return on('midiInputs', fn);
       },
     },
+    bindings: {
+      inputs: async () => clone(inputsNow),
+      onInputs: fn => on('inputs', ({ inputs, changed }) => fn(inputs, changed)),
+      async set(output, value) {
+        const def = outputDefs.get(output);
+        if (!def) throw new Error(`'${output}' isn't one of ${self}'s outputs; declare it in extension.json "contributes.outputs"`);
+        const clean = bindingValue(def, value);
+        if (clean === undefined) throw new TypeError(`${output} gives a ${def.type}; not ${JSON.stringify(value)}`);
+        outputsNow[output] = clean;
+      },
+    },
     notifications: {
       show: async notification => {
         if (!(permissions.browser || []).includes('notifications')) return refuse(`${self} may not show notifications; declare "notifications" in extension.json "permissions.browser"`);
@@ -791,9 +698,8 @@ export function createFakeAtmos(options = {}) {
       },
       onClick: fn => on('notificationClick', fn),
     },
-    drawer: { state: null, onChange: fn => on('drawer', fn), onKey: fn => on('drawerKey', fn), open: async () => {}, close: async () => {}, expand: async () => {}, collapse: async () => {}, setBarPlacement: async () => {}, setPlacement: async () => {} },
     legacy: { readIndexedDB: async () => null, readState: async () => null, readLocalStorage: async () => ({}), deleteIndexedDB: async () => [] },
-    background: async () => { throw new Error('background() is for first-party extensions'); },
+    background: async () => { throw new Error('background() is for extensions with full access'); },
     web: fakeWeb(),
     fake,
   };

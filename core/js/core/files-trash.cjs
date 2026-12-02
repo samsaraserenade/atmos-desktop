@@ -20,8 +20,9 @@
  * never deleted).
  *
  * Restoring renames files/<name> back where it was, only if nothing is
- * there now, and then removes that entry's own .trashinfo: the only unlink
- * in Atmos Files. Nothing here empties the Trash. A trashed folder's disk
+ * there now, and then removes that entry's own .trashinfo. Erasing (Delete
+ * permanently, Empty Trash) is the one real delete in Atmos Files, and only
+ * of what's already in a Trash's files/. A trashed folder's disk
  * usage goes into the Trash's directorysizes (spec 1.0), and out again when
  * it's restored.
  *
@@ -36,7 +37,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { fsPath, fromBuffer, isInside, identity } = require('./files-paths.cjs');
+const { fsPath, fromBuffer, isInside, identity, renameNoReplace } = require('./files-paths.cjs');
 
 const posix = path.posix;
 const MAX_TRIES = 1000;      // "name.2" … before giving up
@@ -252,13 +253,15 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
 
   return {
     homeTrash,
+    /** Once every directorysizes change asked for so far is written (each Trash's in turn). */
+    settled: () => Promise.all([...sizeQueues.values()]),
     /** Whether a Trash may be listed and restored from (its folders yours and real; a shared .Trash with its sticky bit). */
     usable,
     /**
      * Moves the entry at the real path `real` (lstat'ed as `stat`; the
      * caller checked Files may change it) to its Trash:
      * { trash, name, id, original }. A folder's size goes into the Trash's
-     * directorysizes.
+     * directorysizes, after (settled()).
      */
     async trash(real, stat) {
       const { dir, top } = await trashFor(real, stat);
@@ -276,10 +279,15 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
         }
         const into = posix.join(dir, 'files', name);
         // The info file is ours (made just now, exclusively); the name in files/ may still be taken by another program's.
-        if (await lstatOrNull(into)) continue;
-        await fsp.rename(fsPath(real), fsPath(into));
+        try { await renameNoReplace(fsp, real, into, { folder: stat.isDirectory() }); } catch (error) {
+          // Not moved: the info file made for it goes (it would name another program's entry there as ours).
+          await fsp.unlink(fsPath(info)).catch(() => {});
+          if (error.code !== 'EEXIST') throw error;
+          continue;
+        }
+        // Its disk use walked after: a big folder (node_modules) is in the Trash at once, its size line a moment later.
         if (stat.isDirectory()) {
-          await updateSizes(dir, async sizes => {
+          void updateSizes(dir, async sizes => {
             const infoStat = await fsp.stat(fsPath(info));
             sizes.set(name, { size: await diskUsage(into), mtime: Math.floor(infoStat.mtimeMs / 1000) });
             return true;
@@ -331,7 +339,7 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
       if (expectId && identity(stat) !== expectId) throw fail('ECHANGED', 'It’s no longer the same in the Trash');
       if (await lstatOrNull(original)) throw fail('EEXIST', 'Something of that name is there now');
       await fsp.mkdir(fsPath(posix.dirname(original)), { recursive: true });
-      await fsp.rename(fsPath(from), fsPath(original));
+      await renameNoReplace(fsp, from, original, { folder: stat.isDirectory() });
       const infoDir = posix.join(dir, 'info');
       const info = posix.join(infoDir, name + INFO);
       if (posix.dirname(info) === infoDir && posix.basename(info) === name + INFO) {
@@ -341,7 +349,53 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
       if (stat.isDirectory()) await updateSizes(dir, async sizes => sizes.delete(name));
       return { id: identity(stat) };
     },
+
+    /**
+     * Deletes files/<name> of the Trash `dir` for good (Delete permanently,
+     * Empty Trash: asked for, 29 November 2026, always confirmed in the
+     * window first), then its info/<name>.trashinfo and directorysizes line.
+     * Only ever inside that Trash's files/: never through a link (a link is
+     * removed itself, not what it points to), never onto another file system
+     * mounted inside a trashed folder (EBUSY, and nothing there touched).
+     * Folders of yours made read-only inside it are made writable first, so
+     * they can be emptied. `expectId`: still the entry that was listed.
+     */
+    async erase(dir, name, { expectId = null } = {}) {
+      if (!name || name.includes('/') || name === '.' || name === '..') throw fail('EINVAL', 'Not in the Trash');
+      const filesDir = posix.join(dir, 'files');
+      const from = posix.join(filesDir, name);
+      if (posix.dirname(from) !== filesDir) throw fail('EINVAL', 'Not in the Trash');
+      const stat = await lstatOrNull(from);
+      if (stat) {
+        if (expectId && identity(stat) !== expectId) throw fail('ECHANGED', 'It’s no longer the same in the Trash');
+        const device = stat.dev;
+        const remove = async (where, st) => {
+          if (st.dev !== device) throw fail('EBUSY', 'Another drive is mounted inside it');
+          if (st.isDirectory() && !st.isSymbolicLink()) {
+            if (st.uid === uid && (st.mode & 0o700) !== 0o700) await fsp.chmod(fsPath(where), (st.mode & 0o7777) | 0o700);
+            const names = await fsp.readdir(fsPath(where), { encoding: 'buffer' });
+            for (const raw of names) {
+              const child = posix.join(where, fromBuffer(raw));
+              const childStat = await lstatOrNull(child);
+              if (childStat) await remove(child, childStat);
+            }
+            await fsp.rmdir(fsPath(where));
+          } else {
+            await fsp.unlink(fsPath(where)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+          }
+        };
+        await remove(from, stat);
+      }
+      const infoDir = posix.join(dir, 'info');
+      const info = posix.join(infoDir, name + INFO);
+      if (posix.dirname(info) === infoDir) {
+        const infoStat = await lstatOrNull(info);
+        if (infoStat && (infoStat.isFile() || infoStat.isSymbolicLink())) await fsp.unlink(fsPath(info)).catch(() => {});
+      }
+      await updateSizes(dir, async sizes => sizes.delete(name));
+      return { ok: true };
+    },
   };
 }
 
-module.exports = { createTrash, infoText, parseInfo, originalOf, parseSizes, formatSizes, encodePath, decodePath, deletionDate, candidate };
+module.exports = { createTrash, infoText, parseInfo, originalOf, parseSizes, formatSizes, candidate };

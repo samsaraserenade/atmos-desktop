@@ -8,14 +8,28 @@
  * Each shell belongs to the page that opened it (`owner.key`): only that
  * page writes to it, resizes or closes it, and they all end when it goes
  * (closeOwner: the window closing or the page reloading).
+ *
+ * Flow control: the page says how much of a shell's output xterm has drawn
+ * (ack, from xterm's write callback). Past HIGH_WATER characters sent and
+ * not yet drawn the pty is paused, so a program that writes without end
+ * (`yes`, `cat /dev/urandom`) waits for the screen as it would in any
+ * terminal, rather than piling up in this process and the page; under
+ * LOW_WATER it goes on.
  */
 'use strict';
 
+const fsp = require('fs').promises;
+const { posix } = require('path');
+
+const MAX_LOCATE = 16;          // paths looked for in one go (terminal-model.js linksIn)
+const MAX_PATH = 4096;
 const MAX_SESSIONS = 16;        // tabs open at once, all windows
 const MAX_WRITE = 64 * 1024;    // what the page may type or paste in one go
 const FLUSH_MS = 8;             // a shell's output, gathered this long, goes as one message
 const MAX_COLS = 1000;
 const MAX_ROWS = 500;
+const HIGH_WATER = 1024 * 1024;   // characters sent and not yet drawn: the pty paused past this…
+const LOW_WATER = 256 * 1024;     // …and on again under this
 
 // The AppImage's own: its runtime (APPDIR…), Electron's, and the session's
 // for Atmos. A shell started with them would run programs as if inside the
@@ -56,12 +70,45 @@ function loginShell(env, exists) {
 
 const size = (value, max, fallback) => (Number.isInteger(value) && value >= 1 ? Math.min(value, max) : fallback);
 
+/** A path as a program printed it, whole: ~/… from your home, a relative one from `here` (the shell's folder, if known). */
+function absolutePrinted(printed, { home, here }) {
+  if (typeof printed !== 'string' || !printed || printed.length > MAX_PATH || printed.includes('\0')) return null;
+  if (printed.startsWith('/')) return posix.normalize(printed);
+  if (printed.startsWith('~/')) return posix.join(home, printed.slice(2));
+  return here ? posix.join(here, printed) : null;
+}
+
+/**
+ * The local path a link goes to: an absolute path as it is, or a file:// URI of this
+ * machine's (`ls --hyperlink` names its host; over ssh, that's the other machine's
+ * file, not one here). Else null.
+ */
+function localPathOf(where, hostname) {
+  if (typeof where !== 'string' || where.length > MAX_PATH * 3) return null;
+  let full = where;
+  if (!where.startsWith('/')) {
+    try {
+      const url = new URL(where);
+      if (url.protocol !== 'file:' || !['', 'localhost', String(hostname).toLowerCase()].includes(url.hostname)) return null;
+      full = decodeURIComponent(url.pathname);
+    } catch { return null; }
+  }
+  if (!full.startsWith('/') || full.includes('\0')) return null;
+  // As Files takes a folder: `ls`'s dir/ would be a last breadcrumb with no name.
+  const clean = posix.normalize(full);
+  return clean.length > 1 ? clean.replace(/\/$/, '') : clean;
+}
+
 /**
  * spawn(file, args, { name, cols, rows, cwd, env }) gives a pty
- * ({ pid, onData(fn), onExit(fn), write, resize, kill }).
+ * ({ pid, onData(fn), onExit(fn), write, resize, kill }). `folderOf(pid)` and
+ * `stat(path)` (a shell's folder, and whether a path is there) are the system's.
  */
-function createTerminalHost({ spawn, shell, cwd, env, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  const sessions = new Map(); // id -> { owner, pty, pending, timer }
+function createTerminalHost({
+  spawn, shell, cwd, env, setTimer = setTimeout, clearTimer = clearTimeout,
+  folderOf = pid => fsp.readlink(`/proc/${pid}/cwd`), stat = file => fsp.stat(file),
+}) {
+  const sessions = new Map(); // id -> { owner, pty, pending, timer, unacked, paused }
   let next = 1;
 
   const flush = id => {
@@ -72,6 +119,11 @@ function createTerminalHost({ spawn, shell, cwd, env, setTimer = setTimeout, cle
     const data = session.pending;
     session.pending = '';
     session.owner.send('terminal:data', id, data);
+    session.unacked += data.length;
+    if (!session.paused && session.unacked > HIGH_WATER) {
+      session.paused = true;
+      try { session.pty.pause(); } catch { /* gone */ }
+    }
   };
 
   const mine = (owner, id) => {
@@ -86,7 +138,7 @@ function createTerminalHost({ spawn, shell, cwd, env, setTimer = setTimeout, cle
       const id = next++;
       // A login shell (-l), as a console's: your profile, your PATH.
       const pty = spawn(shell, ['-l'], { name: 'xterm-256color', cols: size(cols, MAX_COLS, 80), rows: size(rows, MAX_ROWS, 24), cwd, env });
-      const session = { owner, pty, pending: '', timer: null };
+      const session = { owner, pty, pending: '', timer: null, unacked: 0, paused: false };
       sessions.set(id, session);
       pty.onData(data => {
         session.pending += data;
@@ -104,6 +156,16 @@ function createTerminalHost({ spawn, shell, cwd, env, setTimer = setTimeout, cle
       const session = mine(owner, id);
       if (session && typeof data === 'string' && data.length <= MAX_WRITE) session.pty.write(data);
     },
+    /** The page drew `count` more characters of the shell's output: on again under LOW_WATER. */
+    ack(owner, id, count) {
+      const session = mine(owner, id);
+      if (!session || !Number.isInteger(count) || count < 0) return;
+      session.unacked = Math.max(0, session.unacked - count);
+      if (session.paused && session.unacked < LOW_WATER) {
+        session.paused = false;
+        try { session.pty.resume(); } catch { /* gone */ }
+      }
+    },
     resize(owner, id, cols, rows) {
       const session = mine(owner, id);
       if (session && Number.isInteger(cols) && Number.isInteger(rows) && cols >= 1 && rows >= 1) {
@@ -114,6 +176,20 @@ function createTerminalHost({ spawn, shell, cwd, env, setTimer = setTimeout, cle
       const session = mine(owner, id);
       if (session) session.pty.kill();
     },
+    /**
+     * Paths a shell's programs printed (a link only if it's really there): for each, its
+     * absolute path, or null. Relative ones from the folder the shell is in now.
+     */
+    async locate(owner, id, printed) {
+      const session = mine(owner, id);
+      if (!session || !Array.isArray(printed)) return [];
+      const here = await folderOf(session.pty.pid).catch(() => null);
+      return Promise.all(printed.slice(0, MAX_LOCATE).map(async text => {
+        const full = absolutePrinted(text, { home: cwd, here });
+        if (!full) return null;
+        return stat(full).then(() => full, () => null);
+      }));
+    },
     /** Every shell of `owner`'s ends: its window closed, or its page reloads. */
     closeOwner(owner) {
       for (const session of sessions.values()) if (session.owner.key === owner.key) session.pty.kill();
@@ -122,4 +198,4 @@ function createTerminalHost({ spawn, shell, cwd, env, setTimer = setTimeout, cle
   };
 }
 
-module.exports = { MAX_SESSIONS, MAX_WRITE, terminalEnv, loginShell, createTerminalHost };
+module.exports = { MAX_SESSIONS, MAX_WRITE, HIGH_WATER, LOW_WATER, terminalEnv, loginShell, localPathOf, createTerminalHost };

@@ -6,7 +6,12 @@ const os = require('os');
 const path = require('path');
 const { createShellGuard, STARTING, FAILED } = require('./shell-guard.cjs');
 
-const folder = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-guard-')), 'atmos');
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
+const folder = () => path.join(tempDir(path.join(os.tmpdir(), 'atmos-guard-')), 'atmos');
 
 test('a start that gets as far as stable leaves nothing; the next starts the shell\'s windows again', () => {
   const dir = folder();

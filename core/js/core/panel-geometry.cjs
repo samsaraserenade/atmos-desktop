@@ -109,4 +109,4 @@ function createPanelGeometry({ file, warn = message => console.warn(message), se
   };
 }
 
-module.exports = { createPanelGeometry, fitOnScreen, cascade, DEFAULT_SIZE, MIN_SIZE, CASCADE };
+module.exports = { createPanelGeometry, fitOnScreen, cascade, DEFAULT_SIZE, CASCADE };

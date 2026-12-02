@@ -195,6 +195,7 @@ function createAdblock({
   let resourcesHash = null;
   let parserHash = null;
   const compiled = new Map();   // a bundle's hash → whether it parses
+  const pieces = new Map();     // a scriptlet's definition or call → the name it declares ('' none), or false: it doesn't stand alone
 
   function resources() {
     if (resourcesText === null) {
@@ -224,10 +225,11 @@ function createAdblock({
     await fs.promises.writeFile(`${file}.tmp`, data);
     await fs.promises.rename(`${file}.tmp`, file);
   }
+  const listPath = id => (localLists ? path.join(localLists, `${id}.txt`) : listFile(id));
   async function readList(id) {
-    if (localLists) return fs.promises.readFile(path.join(localLists, `${id}.txt`), 'utf8').catch(() => null);
-    return fs.promises.readFile(listFile(id), 'utf8').catch(() => null);
+    return fs.promises.readFile(listPath(id), 'utf8').catch(() => null);
   }
+  const listKept = id => fs.promises.access(listPath(id)).then(() => true, () => false);
 
   /** The engine kept from last time, if it's still this library's and these resources'. */
   async function loadKept() {
@@ -312,7 +314,7 @@ function createAdblock({
     running = (async () => {
       if (!engine) setPhase('loading', null);
       resources();
-      const texts = new Map();   // lists read or downloaded this time
+      const texts = new Map();   // lists read or downloaded this time (null: only known to be on disk)
       const problems = [];
       let changed = false;
       for (const list of LISTS) {
@@ -349,13 +351,14 @@ function createAdblock({
       const stale = !engine || !current() || trustChanged() || newer;
       if (changed || stale) {
         for (const list of LISTS) {
-          if (texts.has(list.id)) continue;
-          const kept = await readList(list.id);
-          if (kept) texts.set(list.id, kept);
+          if (!texts.has(list.id) && await listKept(list.id)) texts.set(list.id, null);
         }
       }
       if (texts.size && (changed || stale)) {
-        const lists = LISTS.filter(list => texts.has(list.id)).map(list => ({ id: list.id, trusted: trustedNow(list), text: texts.get(list.id) }));
+        // By their files (each list's text is on disk by now): the builder
+        // reads them itself, so megabytes of lists aren't read here only to
+        // be copied to it.
+        const lists = LISTS.filter(list => texts.has(list.id)).map(list => ({ id: list.id, trusted: trustedNow(list), file: listPath(list.id) }));
         const built = await buildEngine({ lists, resources: resources() });
         const buffer = built.buffer instanceof Uint8Array ? built.buffer : new Uint8Array(built.buffer);
         install(FiltersEngine.deserialize(buffer));
@@ -451,6 +454,45 @@ function createAdblock({
   }
 
   /**
+   * What one piece of a bundle declares, checked once each (uBlock
+   * Origin's scriptlets are a fixed set, so these few hundred checks are
+   * all there ever are): a definition that is one function or class
+   * declaration and parses on its own, its name; a call that parses on its
+   * own, ''; anything else false. Pieces that stand alone and declare no
+   * name twice make a bundle that parses (bundle: each on lines of its own,
+   * none starting where the one before could go on), so a page starting
+   * doesn't wait for a bundle to be parsed in the main process.
+   */
+  function piece(code, definition) {
+    let known = pieces.get(code);
+    if (known === undefined) {
+      const declared = definition
+        ? /^\s*(?:async\s+)?function\s*\*?\s*([A-Za-z0-9_$]+)\s*\(|^\s*class\s+([A-Za-z0-9_$]+)[\s{]/.exec(code)
+        : null;
+      const name = declared ? declared[1] || declared[2] : '';
+      known = (!definition || name) && parses(`(function () {\n${code}\n})();`) ? name : false;
+      if (pieces.size >= MAX_COMPILED * 4) pieces.delete(pieces.keys().next().value);
+      pieces.set(code, known);
+    }
+    return known;
+  }
+  /** Whether a bundle of `calls` parses, from its pieces where that tells (piece), else by parsing it whole. */
+  function bundleParses(calls) {
+    const names = new Map(); // name -> its definition
+    let known = true;
+    for (const call of calls) {
+      if (piece(call.call, false) === false) return false;
+      for (const definition of call.definitions) {
+        const name = piece(definition, true);
+        if (name === false) return false;
+        if (names.has(name) && names.get(name) !== definition) known = false;
+        names.set(name, definition);
+      }
+    }
+    return known || parses(bundle(calls));
+  }
+
+  /**
    * One scriptlet filter as { world, priority, definitions, call }: the
    * scriptlet's function and its helpers (defined once per script) and a
    * call with its arguments as JSON; { other } for a resource the engine
@@ -521,14 +563,12 @@ function createAdblock({
     for (const world of ['main', 'isolated']) {
       let calls = byWorld[world];
       if (!calls.length) continue;
-      let code = bundle(calls);
-      if (!parses(code)) {
-        calls = calls.filter(call => parses(bundle([call])));
+      if (!bundleParses(calls)) {
+        calls = calls.filter(call => bundleParses([call]));
         log.warn?.(`[adblock] ${byWorld[world].length - calls.length} scriptlet(s) left out: they don't parse`);
-        code = calls.length ? bundle(calls) : '';
-        if (!code || !parses(code)) continue;
+        if (!calls.length || !bundleParses(calls)) continue;
       }
-      out[world].push(code);
+      out[world].push(bundle(calls));
     }
     out.main.push(...others);
     return out;
@@ -612,4 +652,4 @@ function createAdblock({
   };
 }
 
-module.exports = { createAdblock, LISTS, MIRRORS, expiresMs, looksLikeList, cleanTokens, cleanMeta, RESOURCES_FILE, PARSER_FILE };
+module.exports = { createAdblock, LISTS, MIRRORS, expiresMs, looksLikeList, cleanTokens, cleanMeta };

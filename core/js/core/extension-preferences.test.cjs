@@ -32,3 +32,35 @@ test('extension enablement rejects invalid kinds and ids', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('developer stand-ins: kept beside enablement, absolute folders only, cleared in one call', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extension-preferences-'));
+  try {
+    const file = path.join(root, 'preferences.json');
+    const preferences = createExtensionPreferences(file);
+    assert.deepEqual(preferences.standIns(), {});
+    preferences.setEnabled('plugin', 'clock', false);
+    const folder = path.join(root, 'dev', 'finance');
+    assert.equal(preferences.setStandIn('finance', `${folder}${path.sep}`), folder);
+    assert.deepEqual(createExtensionPreferences(file).standIns(), { finance: folder });
+    // Its own key: never read as a kind, and enablement keeps working beside it.
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).developerStandIns, { finance: folder });
+    assert.deepEqual([...preferences.disabledIds('plugin')], ['clock']);
+    assert.deepEqual([...preferences.disabledIds('developerStandIns')], []);
+    assert.throws(() => preferences.setStandIn('finance', 'relative/finance'), /Invalid/);
+    assert.throws(() => preferences.setStandIn('../escape', folder), /Invalid/);
+    assert.throws(() => preferences.setStandIn('finance', null), /Invalid/);
+    assert.equal(preferences.clearStandIn('finance'), true);
+    assert.equal(preferences.clearStandIn('finance'), false);
+    assert.deepEqual(preferences.standIns(), {});
+    assert.equal('developerStandIns' in JSON.parse(fs.readFileSync(file, 'utf8')), false);
+    assert.equal(preferences.isEnabled('plugin', 'clock'), false);
+    // What a hand-edited file holds is checked when read: relative paths and bad ids are dropped.
+    fs.writeFileSync(file, JSON.stringify({ developerStandIns: { finance: 'dev/finance', 'Bad Id': folder, ok: folder } }));
+    assert.deepEqual(preferences.standIns(), { ok: folder });
+    fs.writeFileSync(file, JSON.stringify({ developerStandIns: [folder] }));
+    assert.deepEqual(preferences.standIns(), {});
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

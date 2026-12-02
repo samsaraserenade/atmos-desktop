@@ -14,11 +14,16 @@
  * the pointer resting on it shows the snap layouts) and close it. Atmos's own keys typed here do what they
  * do in the desktop window (window-keys.js); Ctrl+R reloads the panel's
  * frame (main's, as in the desktop window).
+ *
+ * An extension's settings page has a window for it alone (`info.settings`:
+ * Music's, Location's), opened from its card on Settings → Extensions, that
+ * page all there is. Nothing of them is drawn on a panel's own window (3 Nov:
+ * "The settings menu icon and the settings menu itself that atmos adds onto
+ * windows is awful").
  */
 import { followLook } from '../shell/look.js';
 import { forwardAtmosKeys } from '../core/window-keys.js';
 import { snapLayoutsOnHover } from '../core/snap-layouts-hover.js';
-import { communityMarkElement } from '../core/community-mark.js';
 
 const api = window.atmosCore?.panelWindow;
 const body = document.getElementById('panel-body');
@@ -30,13 +35,9 @@ const info = await api?.info?.().catch(() => null);
 if (info) {
   document.title = info.label;
   document.querySelector('.panel-titlebar-label').textContent = info.label;
-  // A community extension's panel (Q22): marked beside its name, in this
-  // page's own title bar, which its frame (below it) can't reach. The main
-  // process says so from its record of the extension, not the panel's word.
-  if (info.community === true) document.querySelector('.panel-titlebar-label').after(communityMarkElement(document));
   if (typeof info.icon === 'string' && ICON_DATA.test(info.icon)) {
     // Atmos's own monochrome icon, as a mask in the title bar's text colour: it follows the theme
-    // (Audio Player's is drawn in black: as an <img> it stayed black on a dark title bar).
+    // (an icon drawn in black, as an <img>, stayed black on a dark title bar).
     const image = document.createElement('span');
     image.className = 'panel-titlebar-mask';
     image.style.setProperty('--panel-icon', `url('${info.icon}')`);
@@ -45,7 +46,7 @@ if (info) {
   document.documentElement.dataset.panel = info.id;
 }
 
-for (const button of document.querySelectorAll('.panel-titlebar-buttons button:not([data-action="maximise"])')) {
+for (const button of document.querySelectorAll('.panel-titlebar-buttons button[data-action]:not([data-action="maximise"])')) {
   button.addEventListener('click', () => { void api?.control(button.dataset.action); });
 }
 
@@ -62,6 +63,7 @@ let press = null;
 const MAXIMISE_TITLE = 'Maximise (hold: borderless; Ctrl+click: full screen)';
 function showMode(next) {
   mode = next;
+  press = null;
   if (next === 'window') delete document.documentElement.dataset.chrome; else document.documentElement.dataset.chrome = next;
   document.documentElement.removeAttribute('data-chrome-peek');
   maximiseButton.title = next === 'window' ? MAXIMISE_TITLE : 'Back to a window (Esc)';
@@ -136,15 +138,43 @@ document.querySelector('.panel-titlebar').addEventListener('dblclick', event => 
 // Atmos's own keys: here, or handed over by the panel's frame (its SDK posts them; the frame host dispatches them on this document).
 forwardAtmosKeys({ bootKeys: Array.isArray(info?.bootKeys) ? info.bootKeys : [] });
 
-if (info?.id === 'terminal') {
+if (info?.settings) {
+  // A window for an extension's settings alone: the main process lists that extension alone.
+  document.documentElement.dataset.settingsWindow = '';
+  const [{ mountSettingsWindow }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
+    import('../core/extension-frame-host.js'), import('../core/extension-list.js'),
+  ]);
+  const [plugins, services] = await Promise.all([listInstalledPlugins(), listInstalledServices()]);
+  const element = document.createElement('section');
+  element.className = 'panel-settings';
+  element.setAttribute('aria-label', info.label || 'Settings');
+  element.innerHTML = '<div class="panel-settings-inner"><div class="panel-settings-body"></div></div>';
+  document.body.append(element);
+  mountSettingsWindow({ plugins, services, ref: info.ref, container: element.querySelector('.panel-settings-body') });
+} else if (info?.id === 'terminal') {
+  // Its tabs are its window's title bar, as Atmos Browser's: no title row of
+  // Core's, its buttons over the row's right end, and where the row is empty
+  // the window drags (panel.css; a double-click maximises).
+  document.documentElement.dataset.titleBar = '';
+  document.documentElement.style.setProperty('--panel-controls-w', `${Math.round(document.querySelector('.panel-titlebar-buttons').getBoundingClientRect().width) || 138}px`);
   const terminal = await import('../core/terminal-panel.js');
   terminal.mountTerminal(body);
+  body.querySelector('.terminal-tabs')?.addEventListener('dblclick', event => {
+    if (event.target === event.currentTarget) void api?.control('maximise');
+  });
   api?.onNewTab?.(() => terminal.newTerminalTab());
 } else if (info?.id === 'files' || info?.id === 'files-pick') {
   // Atmos Files (core/js/files): its folders asked for come through its own channel (files:pending).
   // Its picker (the file chooser, files-pick): Files choosing, for whoever asked.
+  // Files' own window (not the picker's): its tabs are the window's title bar, as the Terminal's (files.css .files-titled).
+  const titleBar = info.id === 'files';
+  if (titleBar) {
+    document.documentElement.dataset.titleBar = '';
+    document.documentElement.dataset.titleBarGlass = '';
+    document.documentElement.style.setProperty('--panel-controls-w', `${Math.round(document.querySelector('.panel-titlebar-buttons').getBoundingClientRect().width) || 138}px`);
+  }
   const files = await import('../core/files-panel.js');
-  files.mountFiles(body, { pick: info.id === 'files-pick' });
+  files.mountFiles(body, { pick: info.id === 'files-pick', titleBar });
 } else if (info) {
   const [{ mountPanelWindow }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
     import('../core/extension-frame-host.js'), import('../core/extension-list.js'),
@@ -152,9 +182,7 @@ if (info?.id === 'terminal') {
   // An app's window (step 6: Atmos Browser's, Matrix Chat's): its engine
   // (boot frame) here too, and its web pages, under the panel's frame, in a
   // section of its own (web-layer.js, as in the desktop window's panel
-  // host). The sound it plays stays here: an Audio service of its own (the
-  // same one, core/system/audio), not the desktop window's (a Blob can't go
-  // between windows).
+  // host).
   let container = body;
   // Its panel is the window's title bar (Atmos Browser's: its tabs in that
   // row, as Chrome's): no title row of Core's, its buttons over the panel's
@@ -163,6 +191,9 @@ if (info?.id === 'terminal') {
   let windowControls = null, onDragRegions = null;
   if (info.titleBar) {
     document.documentElement.dataset.titleBar = '';
+    // Sable's (19 Nov): its title in the row, but the panel's glass under it as any panel's -- Atmos Browser's
+    // chrome and pages paint their own.
+    if (info.ref !== 'plugin:browser') document.documentElement.dataset.titleBarGlass = '';
     const buttons = document.querySelector('.panel-titlebar-buttons').getBoundingClientRect();
     windowControls = { width: Math.round(buttons.width) || 138, height: Math.round(buttons.height) || 36 };
     const layer = document.createElement('div');
@@ -179,10 +210,6 @@ if (info?.id === 'terminal') {
     };
   }
   if (info.app) {
-    const [{ audioApi }, { provideCapability }] = await Promise.all([
-      import('../../system/audio/engine.js'), import('../core/renderer-capabilities.js'),
-    ]);
-    provideCapability('media.audio', audioApi, { owner: 'audio' });
     container = document.createElement('div');
     container.className = 'panel-section';
     body.append(container);

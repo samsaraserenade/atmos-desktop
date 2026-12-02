@@ -4,8 +4,6 @@
  * (Hyprland blurs a window's whole rectangle), with the keyboard while it's
  * open. The taskbar's window asks for one (taskbar-tray.js openPopover):
  *
- *   volume     the slider and mute (the tray's channels)
- *   calendar   the month, with the one before and after
  *   windows    an app's windows (several under one taskbar entry), each
  *              clicked as its own entry would be
  *   app        an app's menu (a window of its own: Atmos Browser's, a
@@ -26,9 +24,7 @@
  */
 import { escapeHtml } from '../core/escape-html.js';
 import { taskbarIcon } from '../core/taskbar-icons.js';
-import { renderCalendar, watchOutputs } from '../core/taskbar-tray.js';
 import { imageIcon } from './icons.js';
-import { communityMarkHtml } from '../core/community-mark.js';
 import { keyboardGrace } from '../core/keyboard-grace.js';
 
 const core = window.atmosCore;
@@ -39,7 +35,6 @@ root.tabIndex = -1;
 document.body.append(root);
 
 let kind = null;
-let offVolume = null;
 
 const close = focus => { if (kind) void core?.flyout?.close(focus); };
 
@@ -50,41 +45,6 @@ const sizer = new ResizeObserver(() => {
   void core?.flyout?.size(Math.ceil(box.width), Math.ceil(box.height));
 });
 sizer.observe(root);
-
-function volume() {
-  root.classList.add('taskbar-volume-popover');
-  root.setAttribute('aria-label', 'Volume');
-  root.innerHTML = `
-    <div class="taskbar-popover-title">Volume</div>
-    <div class="taskbar-slider-row">
-      <button type="button" class="taskbar-mute" data-mute aria-pressed="false" title="Mute">${taskbarIcon('volumeX')}</button>
-      <input type="range" min="0" max="100" step="1" aria-label="Volume">
-      <span class="taskbar-slider-value"></span>
-    </div>
-    <div class="taskbar-outputs" role="group" aria-label="Output"></div>`;
-  const range = root.querySelector('input');
-  const show = value => {
-    if (!value || kind !== 'volume') return;
-    if (document.activeElement !== range) range.value = String(value.percent);
-    root.querySelector('.taskbar-slider-value').textContent = value.muted ? 'Muted' : `${value.percent}%`;
-    root.querySelector('[data-mute]').setAttribute('aria-pressed', String(value.muted));
-  };
-  range.addEventListener('input', () => { void core?.tray?.setVolume(Number(range.value)).then(show); });
-  root.querySelector('[data-mute]').addEventListener('click', () => { void core?.tray?.toggleMute().then(show); });
-  void core?.tray?.volume().then(show);
-  // The outputs (speakers, headphones…): chosen here, read again as the volume changes (a choice elsewhere too).
-  const readOutputs = watchOutputs(root.querySelector('.taskbar-outputs'), show, () => kind === 'volume');
-  offVolume = core?.onVolumeChange?.(value => { show(value); readOutputs(); }) || null;
-  range.focus();
-}
-
-function calendar() {
-  root.classList.add('taskbar-calendar');
-  root.setAttribute('aria-label', 'Calendar');
-  const now = new Date();
-  renderCalendar(root, { year: now.getFullYear(), month: now.getMonth() });
-  root.focus();
-}
 
 function windows(data) {
   root.classList.add('taskbar-window-list');
@@ -104,18 +64,25 @@ function appMenu(data) {
     <button type="button" class="taskbar-menu-item" role="menuitemradio" aria-checked="${data.closes === value}" data-closes="${value}">
       <span class="taskbar-menu-tick" aria-hidden="true">${data.closes === value ? '✓' : ''}</span>${label}
     </button>`;
+  const item = (attribute, label) => `<button type="button" class="taskbar-menu-item" role="menuitem" ${attribute}><span class="taskbar-menu-tick" aria-hidden="true"></span>${label}</button>`;
+  // An Atmos app's window: what closing it does, and Quit; any app that can be: Pin to taskbar, or Unpin (taskbar-apps.cjs).
+  const groups = [
+    data.closes === null ? '' : `<div class="taskbar-menu-label">Closing the window</div>${choice('hide', 'Keeps it running in the background')}${choice('quit', 'Quits it')}`,
+    data.pinned ? item('data-pin="false"', 'Unpin from taskbar') : data.pinnable ? item('data-pin="true"', 'Pin to taskbar') : '',
+    data.id ? item('data-quit', `Quit ${escapeHtml(data.label)}`) : '',
+  ].filter(Boolean);
   root.innerHTML = `
-    <div class="taskbar-popover-title"><span class="taskbar-popover-name">${escapeHtml(data.label)}${data.hidden ? ' · running in the background' : ''}</span>${data.community === true ? communityMarkHtml() : ''}</div>
-    ${data.closes === null ? '' : `<div class="taskbar-menu-label">Closing the window</div>
-    ${choice('hide', 'Keeps it running in the background')}
-    ${choice('quit', 'Quits it')}
-    <div class="taskbar-menu-separator" role="separator"></div>`}
-    <button type="button" class="taskbar-menu-item" role="menuitem" data-quit><span class="taskbar-menu-tick" aria-hidden="true"></span>Quit ${escapeHtml(data.label)}</button>`;
-  root.querySelector('[data-quit]').addEventListener('click', () => { void core?.flyout?.close('back').then(() => core?.appWindows?.quit(data.id)); });
+    <div class="taskbar-popover-title"><span class="taskbar-popover-name">${escapeHtml(data.label)}${data.hidden ? ' · running in the background' : ''}</span></div>
+    ${groups.join('<div class="taskbar-menu-separator" role="separator"></div>')}`;
+  root.querySelector('[data-quit]')?.addEventListener('click', () => { void core?.flyout?.close('back').then(() => core?.appWindows?.quit(data.id)); });
+  root.querySelector('[data-pin]')?.addEventListener('click', event => {
+    const on = event.currentTarget.dataset.pin === 'true';
+    void core?.flyout?.close('back').then(() => core?.taskbar?.pin(data.key, on));
+  });
   for (const button of root.querySelectorAll('[data-closes]')) {
     button.addEventListener('click', () => { void core?.appWindows?.setCloses(data.id, button.dataset.closes).then(() => close('back')); });
   }
-  root.querySelector('[data-quit]').focus();
+  (root.querySelector('[data-quit]') || root.querySelector('[data-pin]') || root.querySelector('[data-closes]'))?.focus();
 }
 
 // Clipboard history: the main process's list (previews of texts, thumbnails of pictures), drawn as sent.
@@ -124,7 +91,9 @@ function clipboardItem(item) {
   const id = escapeHtml(String(item.id));
   const content = item.kind === 'image'
     ? (typeof item.image === 'string' && PICTURE.test(item.image) ? `<img class="clipboard-picture" src="${item.image}" alt="Picture">` : '<span class="clipboard-text is-note">Picture</span>')
-    : `<span class="clipboard-text">${escapeHtml(String(item.text ?? ''))}${item.more ? '…' : ''}</span>`;
+    : item.secret === true
+      ? `<span class="clipboard-text is-secret" title="Looks like a password: shown masked, forgotten a minute after it was copied unless pinned">${escapeHtml(String(item.text ?? ''))}</span>`
+      : `<span class="clipboard-text">${escapeHtml(String(item.text ?? ''))}${item.more ? '…' : ''}</span>`;
   return `
     <div class="clipboard-item${item.pinned ? ' is-pinned' : ''}" data-id="${id}">
       <button type="button" class="clipboard-paste" data-paste="${id}" role="option" title="Paste">${content}</button>
@@ -184,16 +153,13 @@ core?.shellLink?.onMessage((topic, payload) => {
   if (topic !== 'flyout') return;
   // Clipboard history changed while it's open: redrawn in place.
   if (payload?.type === 'clipboard') { if (kind === 'clipboard') clipboardList(payload.data); return; }
-  offVolume?.(); offVolume = null;
   root.className = 'taskbar-popover flyout-window';
   root.innerHTML = '';
   kind = null;
   if (payload?.type !== 'show') return;
   kind = payload.kind;
   if (kind !== 'snap') grace.opened(); // the snap layouts never take the keyboard
-  if (kind === 'volume') volume();
-  else if (kind === 'calendar') calendar();
-  else if (kind === 'windows' && payload.data) windows(payload.data);
+  if (kind === 'windows' && payload.data) windows(payload.data);
   else if (kind === 'app' && payload.data) appMenu(payload.data);
   else if (kind === 'snap' && payload.data) snapLayouts(payload.data);
   else if (kind === 'clipboard' && payload.data) clipboard(payload.data);
@@ -220,11 +186,10 @@ root.addEventListener('click', event => {
 document.addEventListener('keydown', event => {
   if (!kind) return;
   if (event.key === 'Escape') { event.preventDefault(); close('back'); return; }
-  if (document.activeElement?.type === 'range') return; // the volume's slider takes its own arrows
   // Clipboard history: Delete removes the item the keyboard is on.
   const copied = document.activeElement?.closest?.('.clipboard-item');
   if (kind === 'clipboard' && copied && event.key === 'Delete') { event.preventDefault(); void core?.clipboardHistory?.remove(copied.dataset.id); return; }
-  // An app's windows, its menu, the volume's outputs, what was copied: ↑↓ between them.
+  // An app's windows, its menu, what was copied: ↑↓ between them.
   const items = [...root.querySelectorAll('.taskbar-window-item, .taskbar-menu-item, .clipboard-paste')];
   const at = items.indexOf(document.activeElement);
   if (items.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {

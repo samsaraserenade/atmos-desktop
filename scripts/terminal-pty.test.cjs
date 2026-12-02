@@ -1,9 +1,8 @@
 'use strict';
-// node-pty (the Terminal panel's, Linux only) can't break the Windows build:
-// it comes only through packages/terminal-pty, an optional dependency marked
-// "os": ["linux"], so npm installs neither on Windows and electron-builder
-// finds nothing there to compile; the Windows installer leaves both out
-// anyway; and Atmos loads it only on Linux, when a terminal opens.
+// node-pty (the Terminal panel's) is the tree's one native module. It comes
+// only through packages/terminal-pty, an optional dependency (a wrapper left
+// from when a Windows build had to skip it), and Atmos loads it lazily, when
+// a terminal opens.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -30,15 +29,8 @@ test('node-pty only through a Linux-only optional package', () => {
   assert.deepEqual(native, ['node_modules/node-pty']);
 });
 
-test('the Windows installer leaves it out, and Atmos loads it only on Linux', () => {
-  for (const name of ['atmos-terminal-pty', 'node-pty', 'node-addon-api']) {
-    assert.ok(pkg.build.win.files.includes(`!node_modules/${name}\${/*}`), name);
-  }
+test('Atmos loads it through the wrapper, in one place', () => {
   const main = fs.readFileSync(path.join(repo, 'core', 'main.js'), 'utf8');
   assert.doesNotMatch(main, /require\('node-pty'\)/, 'through the wrapper only');
-  const requires = [...main.matchAll(/require\('atmos-terminal-pty'\)/g)];
-  assert.equal(requires.length, 1);
-  const before = main.slice(Math.max(0, requires[0].index - 400), requires[0].index);
-  assert.match(before, /process\.platform !== 'linux'\) throw/, 'behind the Linux check, when a terminal opens');
-  assert.match(fs.readFileSync(path.join(repo, 'core', 'preload.js'), 'utf8'), /terminal: process\.platform === 'linux' \?/);
+  assert.equal([...main.matchAll(/require\('atmos-terminal-pty'\)/g)].length, 1);
 });

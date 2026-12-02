@@ -107,4 +107,4 @@ function createPickerServer({ net, fs, socketPath, ask, globs2 = () => '', log =
   };
 }
 
-module.exports = { createPickerServer, MAX_LINE };
+module.exports = { createPickerServer };

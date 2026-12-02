@@ -81,20 +81,46 @@ function keptName(name) {
   return `${base || 'web-wallpaper'}.webm`;
 }
 
-function createWallpaperSource({ file, keptFolder = null, fsImpl = fs }) {
+// A file opened to be checked: read-only, never through a link, never waiting (a FIFO in its place opens at once, and isn't a file).
+const OPEN_CHECKED = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+// The video wallpaper's check, kept this long: a playing one asks for a byte range every few seconds.
+const VIDEO_CHECK_MS = 5000;
+
+function createWallpaperSource({ file, keptFolder = null, fsImpl = fs, now = Date.now }) {
+  // What wallpaper-source.json says, read once: only this process writes it.
+  let remembered;
+  let checked = null; // { path, video, until }: currentVideo's last answer
   function read() {
+    if (remembered !== undefined) return remembered;
     try {
       const saved = JSON.parse(fsImpl.readFileSync(file, 'utf8'));
-      return typeof saved?.path === 'string' && path.isAbsolute(saved.path) ? saved.path : null;
+      remembered = typeof saved?.path === 'string' && path.isAbsolute(saved.path) ? saved.path : null;
     } catch {
-      return null;
+      remembered = null;
     }
+    return remembered;
   }
   function write(value) {
     fsImpl.mkdirSync(path.dirname(file), { recursive: true });
     fsImpl.writeFileSync(`${file}.tmp`, JSON.stringify({ path: value }));
     fsImpl.renameSync(`${file}.tmp`, file);
+    remembered = value;
+    checked = null;
   }
+  function forget() {
+    try { fsImpl.rmSync(file, { force: true }); } catch { /* gone */ }
+    remembered = null;
+    checked = null;
+  }
+
+  /** A video's { path, name, type, size } from its open file's stat and first bytes, or null. */
+  function videoOf(value, stat, head) {
+    if (!stat.isFile() || stat.size < 12 || stat.size > MAX_VIDEO_BYTES) return null;
+    const name = path.basename(value);
+    const type = typeOf(name);
+    return looksLike(type, head) ? { path: path.normalize(value), name, type, size: stat.size } : null;
+  }
+  const videoName = value => typeof value === 'string' && path.isAbsolute(value) && !value.includes('\0') && !path.basename(value).startsWith('.') && isVideoName(path.basename(value));
 
   /**
    * A video file as it is now: { path, name, type, size } if it is a regular
@@ -102,25 +128,37 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs }) {
    * as that type does; else null.
    */
   function checkVideo(value) {
-    if (typeof value !== 'string' || !path.isAbsolute(value) || value.includes('\0')) return null;
-    const name = path.basename(value);
-    if (name.startsWith('.') || !isVideoName(name)) return null;
-    let stat;
-    try { stat = fsImpl.lstatSync(value); } catch { return null; }
-    if (!stat.isFile() || stat.size < 12 || stat.size > MAX_VIDEO_BYTES) return null;
-    const type = typeOf(name);
+    if (!videoName(value)) return null;
     let fd = null;
     try {
-      fd = fsImpl.openSync(value, 'r');
+      fd = fsImpl.openSync(value, OPEN_CHECKED);
+      const stat = fsImpl.fstatSync(fd);
+      if (!stat.isFile()) return null;
       const head = Buffer.alloc(16);
       fsImpl.readSync(fd, head, 0, 16, 0);
-      if (!looksLike(type, head)) return null;
+      return videoOf(value, stat, head);
     } catch {
       return null;
     } finally {
       if (fd !== null) try { fsImpl.closeSync(fd); } catch { /* closed */ }
     }
-    return { path: path.normalize(value), name, type, size: stat.size };
+  }
+  /** checkVideo off the main thread (fs.promises), for next's walk through a folder. */
+  async function checkVideoLater(value) {
+    if (!videoName(value)) return null;
+    let handle = null;
+    try {
+      handle = await fsImpl.promises.open(value, OPEN_CHECKED);
+      const stat = await handle.stat();
+      if (!stat.isFile()) return null;
+      const head = Buffer.alloc(16);
+      await handle.read(head, 0, 16, 0);
+      return videoOf(value, stat, head);
+    } catch {
+      return null;
+    } finally {
+      await handle?.close().catch(() => {});
+    }
   }
 
   /** Whether a path is one of keptFolder's. */
@@ -134,7 +172,7 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs }) {
    */
   function remember(value) {
     if (value === null || value === undefined || value === '') {
-      try { fsImpl.rmSync(file, { force: true }); } catch { /* gone */ }
+      forget();
       pruneKept(null);
       return false;
     }
@@ -190,23 +228,29 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs }) {
     }
   }
 
-  /** The video wallpaper remembered, still a good one: { path, name, type, size }, or null. */
+  /** The video wallpaper remembered, still a good one: { path, name, type, size }, or null (checked again past VIDEO_CHECK_MS). */
   function currentVideo() {
     const current = read();
-    return current && isVideoName(current) ? checkVideo(current) : null;
+    if (!current || !isVideoName(current)) return null;
+    if (checked && checked.path === current && now() < checked.until) return checked.video;
+    const video = checkVideo(current);
+    checked = { path: current, video, until: now() + VIDEO_CHECK_MS };
+    return video;
   }
 
   /**
    * The next image or video in the folder (natural name order, wrapping
    * round), remembered as the current one: an image as { name, type, bytes },
-   * a video as { name, type, video: true } (it plays from its place); or { error }.
+   * a video as { name, type, video: true } (it plays from its place); or
+   * { error }. Read with fs.promises: a big image or a slow folder never
+   * holds the main thread.
    */
-  function next() {
+  async function next() {
     const current = read();
     if (!current) return { error: 'Choose a wallpaper from a folder first (rev/wallpaper choose).' };
     const folder = path.dirname(current);
     let entries;
-    try { entries = fsImpl.readdirSync(folder, { withFileTypes: true }); } catch { return { error: 'The wallpaper’s folder isn’t there any more.' }; }
+    try { entries = await fsImpl.promises.readdir(folder, { withFileTypes: true }); } catch { return { error: 'The wallpaper’s folder isn’t there any more.' }; }
     const images = entries.filter(entry => entry.isFile() && usable(entry.name)).map(entry => entry.name).sort(natural.compare);
     if (!images.length) return { error: 'There are no images or videos in the wallpaper’s folder.' };
     const at = images.indexOf(path.basename(current));
@@ -215,16 +259,18 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs }) {
       const full = path.join(folder, name);
       if (images.length > 1 && full === current) continue;
       if (isVideoName(name)) {
-        const video = checkVideo(full);
+        const video = await checkVideoLater(full);
         if (!video) continue;
         write(video.path);
         return { name, type: video.type, video: true };
       }
-      let stat;
-      try { stat = fsImpl.lstatSync(full); } catch { continue; }
-      if (!stat.isFile() || stat.size > MAX_BYTES) continue;
-      let bytes;
-      try { bytes = fsImpl.readFileSync(full); } catch { continue; }
+      let bytes = null, handle = null;
+      try {
+        handle = await fsImpl.promises.open(full, OPEN_CHECKED);
+        const stat = await handle.stat();
+        if (stat.isFile() && stat.size <= MAX_BYTES) bytes = await handle.readFile();
+      } catch { /* passed over */ } finally { await handle?.close().catch(() => {}); }
+      if (!bytes || bytes.length > MAX_BYTES) continue;
       write(full);
       return { name, type: typeOf(name), bytes };
     }
@@ -256,4 +302,4 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs }) {
   return { remember, next, current: read, currentVideo, openVideo, keepVideo, pruneKept };
 }
 
-module.exports = { createWallpaperSource, imageTypeOf, wallpaperKind, keptName, MAX_BYTES, MAX_VIDEO_BYTES, TYPES, IMAGE_TYPES, VIDEO_TYPES, isVideoName };
+module.exports = { createWallpaperSource, imageTypeOf, wallpaperKind, keptName, MAX_BYTES };

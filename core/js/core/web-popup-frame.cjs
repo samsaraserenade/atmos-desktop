@@ -4,7 +4,7 @@
  * Atmos's own: a bar above the page with the site and a close button.
  * Under Hyprland in the Atmos session (linux/hyprland.lua) nothing draws a
  * window's title bar, so without it a pop-up had no way to close but
- * Super+Shift+Q. On Windows the system's frame has one; nothing changes there.
+ * Super+Shift+Q.
  *
  * The window's own page is the bar, built here (popupBarHtml): no script,
  * no preload, one link. The site's page is a WebContentsView under it: the
@@ -15,6 +15,12 @@
  * tab closes (web-host.cjs closePage: its last events first); the window
  * goes with it. The page closing itself (window.close(), the end of a
  * sign-in) takes the window too.
+ *
+ * The window is made from what Core decided alone: Electron
+ * passes on what the page's window.open features asked for too (frame=no,
+ * alwaysOnTop, fullscreen, kiosk, show=no, opacity, closable=no…), and none
+ * of that is used. Only a place it asked for is kept, inside the window it
+ * came from (popupPlace).
  */
 
 const BAR_HEIGHT = 28;                     // Atmos's own title bar (core/index.html #titlebar)
@@ -62,26 +68,38 @@ body { display: flex; align-items: flex-start; font-family: 'Segoe UI', Roboto, 
 </style></head><body><div id="bar"><span id="title">${escapeHtml(title)}</span><a id="close" href="${CLOSE_URL}" title="Close" aria-label="Close">&#x2715;</a></div></body></html>`;
 }
 
+/**
+ * Where a pop-up goes: a place the page asked for (window.open's left and
+ * top), but only inside `bounds`, the window it came from, so it can't sit
+ * over the taskbar, another app or off screen; none asked, or no window:
+ * {} (the system places it).
+ */
+function popupPlace({ x, y, width, height }, bounds) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !bounds || ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite)) return {};
+  const inside = (value, start, size, length) => Math.round(Math.max(start, Math.min(start + Math.max(0, length - size), value)));
+  return { x: inside(x, bounds.x, width || 0, bounds.width), y: inside(y, bounds.y, height || 0, bounds.height) };
+}
+
 const barUrl = options => `data:text/html;charset=utf-8,${encodeURIComponent(popupBarHtml(options))}`;
 
 /**
  * Electron's createWindow for a pop-up (setWindowOpenHandler): a window with
- * the bar, the page (options.webContents) under it. `closePage(contents)`
- * closes the page as a tab closes (resolves when it's gone). Returns
- * { window, contents, setTitle(text) }: contents is what createWindow must
- * return.
+ * the bar, the page (options.webContents) under it. `bounds`: the opener's
+ * window's (popupPlace). `closePage(contents)` closes the page as a tab
+ * closes (resolves when it's gone). Returns { window, contents,
+ * setTitle(text) }: contents is what createWindow must return.
  */
-function framePopup({ BrowserWindow, WebContentsView, options, background, closePage }) {
+function framePopup({ BrowserWindow, WebContentsView, options, background, closePage, bounds = null }) {
   const page = options.webContents;
-  const placed = ['x', 'y'].every(key => Number.isFinite(options[key])) ? { x: options.x, y: options.y } : {};
   const win = new BrowserWindow({
-    ...placed,
+    ...popupPlace({ x: options.x, y: options.y, width: options.width, height: options.height + BAR_HEIGHT }, bounds),
     width: options.width,
     height: options.height + BAR_HEIGHT,
     useContentSize: true,
     parent: options.parent,
     modal: false,
-    show: options.show !== false,
+    // Shown, whatever the page asked (show=no: a hidden window with a live page, nothing to close it by).
+    show: true,
     frame: false,
     autoHideMenuBar: true,
     backgroundColor: `#${rgbOf(background).map(value => value.toString(16).padStart(2, '0')).join('')}`,
@@ -137,4 +155,4 @@ function framePopup({ BrowserWindow, WebContentsView, options, background, close
   };
 }
 
-module.exports = { framePopup, popupBarHtml, inkFor, rgbOf, BAR_HEIGHT, CLOSE_URL };
+module.exports = { framePopup, popupPlace, popupBarHtml, inkFor, rgbOf, BAR_HEIGHT, CLOSE_URL };

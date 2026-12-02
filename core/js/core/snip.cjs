@@ -36,11 +36,13 @@
 'use strict';
 
 const path = require('path');
+const { HYPRCTL } = require('./hypr.cjs');
 
 const MODES = Object.freeze(['region', 'window', 'screen']);
+const EFFECTS_TITLE = 'Atmos Effects'; // shell-windows.cjs SHELL_TITLES.effects
 const BIN = Object.freeze({
   slurp: '/usr/bin/slurp', grim: '/usr/bin/grim', wlCopy: '/usr/bin/wl-copy',
-  hyprctl: '/usr/bin/hyprctl', hyprpicker: '/usr/bin/hyprpicker',
+  hyprctl: HYPRCTL, hyprpicker: '/usr/bin/hyprpicker',
 });
 // slurp in Atmos's colours: the screen dimmed, a white border, windows outlined.
 const SLURP_STYLE = Object.freeze(['-b', '#00000059', '-c', '#ffffffd9', '-s', '#ffffff14', '-B', '#ffffff2e', '-w', '2']);
@@ -70,20 +72,23 @@ function uniquePath(dir, name, exists) {
 /**
  * The windows you can see, from `hyprctl clients -j` and the workspaces
  * showing (`hyprctl monitors -j`), the one focused last first (the top of
- * the stack): [{ x, y, width, height, title }] in the screen's points.
+ * the stack): [{ x, y, width, height, title }] in the screen's points. Not
+ * Atmos's effects' window (`selfPid`'s "Atmos Effects", SDK 1.12): the
+ * whole screen, never focused, so it would be found first everywhere.
  */
-function windowRects(clients, monitors) {
+function windowRects(clients, monitors, { selfPid = null } = {}) {
   if (!Array.isArray(clients) || !Array.isArray(monitors)) return [];
   const showing = new Set(monitors.flatMap(monitor => [monitor?.activeWorkspace?.id, monitor?.specialWorkspace?.id]).filter(id => Number.isInteger(id) && id !== 0));
   const box = client => Array.isArray(client.at) && Array.isArray(client.size) && client.size[0] > 0 && client.size[1] > 0;
   return clients
     .filter(client => client && client.mapped && !client.hidden && showing.has(client.workspace?.id) && box(client))
+    .filter(client => !(selfPid !== null && client.pid === selfPid && client.title === EFFECTS_TITLE))
     .sort((a, b) => (a.focusHistoryID ?? 1e9) - (b.focusHistoryID ?? 1e9))
     .map(client => ({ x: Math.round(client.at[0]), y: Math.round(client.at[1]), width: Math.round(client.size[0]), height: Math.round(client.size[1]), title: String(client.title || client.class || '').replace(/[\r\n]+/g, ' ').slice(0, 80) }));
 }
 /** slurp's boxes: the same windows as "x,y wxh title" lines. */
-function windowBoxes(clients, monitors) {
-  return windowRects(clients, monitors).map(rect => `${rect.x},${rect.y} ${rect.width}x${rect.height} ${rect.title}`).join('\n');
+function windowBoxes(clients, monitors, options) {
+  return windowRects(clients, monitors, options).map(rect => `${rect.x},${rect.y} ${rect.width}x${rect.height} ${rect.title}`).join('\n');
 }
 
 /** A choice in the screen's points ({ x, y, width, height }) as the frame's own pixels, inside it; null if nothing's left. */
@@ -125,7 +130,7 @@ function parseGeometry(text) {
  * Esc was pressed, or rejects with a message to show.
  */
 function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Date(), home, hyprland = true, cursor = async () => {}, mark = () => {},
-  grab = null, overlay = null, encodeCrop = null, write = null }) {
+  grab = null, overlay = null, encodeCrop = null, write = null, selfPid = null }) {
   let busy = false;
   let hidden = false;
 
@@ -139,7 +144,7 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
       const [clients, monitors] = await Promise.all([
         run(BIN.hyprctl, ['clients', '-j']), run(BIN.hyprctl, ['monitors', '-j']),
       ]);
-      return windowBoxes(JSON.parse(clients.stdout), JSON.parse(monitors.stdout));
+      return windowBoxes(JSON.parse(clients.stdout), JSON.parse(monitors.stdout), { selfPid });
     } catch {
       return ''; // a region still works without them
     }
@@ -151,7 +156,7 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
       const [clients, monitors] = await Promise.all([run(BIN.hyprctl, ['clients', '-j']), run(BIN.hyprctl, ['monitors', '-j'])]);
       const monitorList = JSON.parse(monitors.stdout);
       const scale = Number(monitorList.find(monitor => monitor.focused)?.scale ?? monitorList[0]?.scale) || 1;
-      return { rects: windowRects(JSON.parse(clients.stdout), monitorList), scale };
+      return { rects: windowRects(JSON.parse(clients.stdout), monitorList, { selfPid }), scale };
     } catch {
       return { rects: [], scale: 1 };
     }
@@ -173,7 +178,8 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
     const dir = path.join(home, 'Pictures', 'Screenshots');
     mkdir(dir);
     const file = uniquePath(dir, screenshotName(now()), exists);
-    write(file, encodeCrop(frame, pixels));
+    // Encoded and written off the main thread (main.js: a worker, fs.promises): a 4K crop never holds the desktop.
+    await write(file, await encodeCrop(frame, pixels));
     mark(`saved (${pixels.width}×${pixels.height} PNG)`);
     try { await copy(file); } catch { /* saved still; the clipboard is extra */ }
     mark('copied');
@@ -191,7 +197,6 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
         try { return await withOverlay(mode, cursorHidden); }
         finally { await show().catch(() => {}); busy = false; }
       }
-      if (!exists(BIN.grim)) throw new Error('grim isn’t installed: sudo pacman -S grim');
       if (mode !== 'screen' && !exists(BIN.slurp)) throw new Error('slurp isn’t installed: sudo pacman -S slurp');
       busy = true;
       let freeze = null;
@@ -236,4 +241,4 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
   };
 }
 
-module.exports = { MODES, BIN, screenshotName, uniquePath, windowBoxes, windowRects, parseGeometry, parsePpm, toPixels, createSnip };
+module.exports = { BIN, screenshotName, uniquePath, windowBoxes, windowRects, parseGeometry, parsePpm, toPixels, createSnip };

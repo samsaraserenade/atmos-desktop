@@ -24,3 +24,18 @@ test('only a child window\'s own document asks as the desktop page', () => {
   assert.equal(asksAsSurface(sidebar, own, [window(sidebar, true)]), false, 'a window that went');
   assert.equal(asksAsSurface(null, own, windows), false);
 });
+
+// Extensions' effects (SDK 1.12): the whole screen over your windows, so never the keyboard nor the pointer.
+test('the effects\' window takes no keyboard and lets the pointer through; no other window does', () => {
+  const { surfaceWindowOptions, passPointerThrough, SURFACE_TITLES } = require('./surface-windows.cjs');
+  assert.equal(SURFACE_TITLES.effects, 'Atmos Effects');
+  assert.equal(surfaceWindowOptions('effects').focusable, false);
+  assert.equal(surfaceWindowOptions('effects').transparent, true);
+  assert.equal(surfaceWindowOptions('settings').focusable, undefined, 'Settings takes clicks and keys');
+  const calls = [];
+  const win = { isDestroyed: () => false, setIgnoreMouseEvents: on => calls.push(on) };
+  assert.equal(passPointerThrough('effects', win), true);
+  assert.equal(passPointerThrough('settings', win), false);
+  assert.equal(passPointerThrough('effects', { isDestroyed: () => true, setIgnoreMouseEvents: () => calls.push('gone') }), false);
+  assert.deepEqual(calls, [true]);
+});

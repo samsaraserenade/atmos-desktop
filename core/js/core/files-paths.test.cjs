@@ -6,8 +6,13 @@ const os = require('node:os');
 const path = require('node:path');
 const P = require('./files-paths.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const latin1 = text => Buffer.from(text, 'utf8').toString('latin1');
-function folder() { return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-paths-'))); }
+function folder() { return fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-files-paths-'))); }
 
 test('a path from the window is absolute, normalised and bounded', () => {
   assert.equal(P.pathFromIpc('/home/me/./a/../b/'), '/home/me/b');
@@ -110,4 +115,36 @@ test('changing a symlink changes the link, never its target; a symlinked folder 
   assert.equal(read.real, latin1(outside));
   assert.equal(read.path, latin1(path.join(home, 'door')));
   await assert.rejects(P.resolveRead(fs.promises, policy, '/proc/self'), { code: 'EACCES' });
+});
+
+test('renameNoReplace: a file linked at its new name and unlinked where it was, never over anything; a folder after a last check', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-norename-'));
+  const at = name => Buffer.from(path.join(dir, name), 'utf8').toString('latin1');
+  try {
+    fs.writeFileSync(path.join(dir, 'a'), 'mine');
+    const ino = fs.statSync(path.join(dir, 'a')).ino;
+    await P.renameNoReplace(fs.promises, at('a'), at('b'));
+    assert.equal(fs.existsSync(path.join(dir, 'a')), false);
+    assert.equal(fs.statSync(path.join(dir, 'b')).ino, ino, 'the same file');
+    assert.equal(fs.statSync(path.join(dir, 'b')).nlink, 1);
+    // Something arrived at the name meanwhile (a download finishing): never replaced.
+    fs.writeFileSync(path.join(dir, 'c'), 'theirs');
+    await assert.rejects(P.renameNoReplace(fs.promises, at('b'), at('c')), { code: 'EEXIST' });
+    assert.equal(fs.readFileSync(path.join(dir, 'c'), 'utf8'), 'theirs');
+    assert.equal(fs.readFileSync(path.join(dir, 'b'), 'utf8'), 'mine');
+    // A link is moved as itself, never followed.
+    fs.symlinkSync('/etc/hostname', path.join(dir, 'l'));
+    await P.renameNoReplace(fs.promises, at('l'), at('m'));
+    assert.equal(fs.readlinkSync(path.join(dir, 'm')), '/etc/hostname');
+    // Folders: renamed; an empty folder there is never replaced either.
+    fs.mkdirSync(path.join(dir, 'd'));
+    fs.mkdirSync(path.join(dir, 'e'));
+    await assert.rejects(P.renameNoReplace(fs.promises, at('d'), at('e'), { folder: true }), { code: 'EEXIST' });
+    await P.renameNoReplace(fs.promises, at('d'), at('f'), { folder: true });
+    assert.ok(fs.statSync(path.join(dir, 'f')).isDirectory());
+    // Where link() can't be used: renamed after the check.
+    const noLink = { ...fs.promises, link: async () => { throw Object.assign(new Error('no'), { code: 'EPERM' }); } };
+    await P.renameNoReplace(noLink, at('b'), at('g'));
+    assert.equal(fs.readFileSync(path.join(dir, 'g'), 'utf8'), 'mine');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

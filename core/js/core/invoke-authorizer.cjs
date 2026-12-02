@@ -14,7 +14,7 @@
  *
  * An extension reaches another's IPC handlers, events, exposed methods and
  * resource providers only when it declares it in "permissions.invokes" and
- * the other lists them in "exports" for its tier (extension-permissions.cjs).
+ * the other lists them in "exports" for its access (extension-permissions.cjs).
  */
 const { reachOf: permittedReach, reaches } = require('./extension-permissions.cjs');
 
@@ -27,7 +27,7 @@ function createInvokeAuthorizer({ actsFor, entryOf, isActive, trustOf }) {
     const target = entryOf(targetRef);
     if (!target) return { ipc: [], events: [], methods: [] };
     return permittedReach(
-      { kind: entry.kind, id: entry.id, tier: entry.tier, invokes: trustOf(entry)?.permissions.invokes || [] },
+      { kind: entry.kind, id: entry.id, access: entry.access, invokes: trustOf(entry)?.permissions.invokes || [] },
       { kind: target.kind, id: target.id, exports: trustOf(target)?.exports },
     ) || null;
   }
@@ -64,7 +64,7 @@ function createInvokeAuthorizer({ actsFor, entryOf, isActive, trustOf }) {
     if (!entry || !isActive(entry)) return `${caller} is not running`;
     if (!(trustOf(entry)?.permissions.invokes || []).includes(target)) return `${caller} is not permitted to ${verb} ${target}`;
     const reach = reachOf(entry, target) || NONE;
-    if (!reaches(reach[kind], name)) return `${target} doesn't share its '${name}' ${NOUNS[kind]} with ${entry.tier === 'third-party' ? 'community' : 'other'} extensions`;
+    if (!reaches(reach[kind], name)) return `${target} doesn't share its '${name}' ${NOUNS[kind]} with ${entry.access === 'sandboxed' ? 'sandboxed' : 'other'} extensions`;
     return null;
   }
 

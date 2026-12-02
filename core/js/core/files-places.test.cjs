@@ -76,3 +76,14 @@ test('a bookmark of a name that isn\'t UTF-8, and a UTF-8 label, round-trip', ()
   assert.equal(places.pathOfUri('file:///a%00b'), null);
   assert.equal(places.pathOfUri('file://localhost/a'), '/a');
 });
+
+test('a bookmark moved up and down among the bookmarks (other lines left where they are)', () => {
+  const text = 'file:///home/me/A\nsftp://server/x\nfile:///home/me/B B\nfile:///home/me/C\n';
+  const order = out => require('./files-places.cjs').parseBookmarks(out).bookmarks.map(mark => mark.path);
+  const { moveBookmark } = require('./files-places.cjs');
+  assert.deepEqual(order(moveBookmark(text, '/home/me/C', -1)), ['/home/me/A', '/home/me/C', '/home/me/B']);
+  assert.deepEqual(order(moveBookmark(text, '/home/me/A', 1)), ['/home/me/B', '/home/me/A', '/home/me/C']);
+  assert.equal(moveBookmark(text, '/home/me/A', -1), text, 'the first can\'t go up');
+  assert.equal(moveBookmark(text, '/home/me/C', 1), text, 'the last can\'t go down');
+  assert.ok(moveBookmark(text, '/home/me/A', 1).split('\n')[1] === 'sftp://server/x', 'a line that isn\'t a folder stays put');
+});

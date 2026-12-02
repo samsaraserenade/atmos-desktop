@@ -72,9 +72,10 @@ async function drawnWith(page, selector) {
   };
   const appFont = page => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-font-family').trim());
   const openAppearance = async page => {
-    await page.keyboard.press('Control+Backquote');
-    await page.locator('#settings-menu .sm-nav-item', { hasText: 'Appearance' }).first().click();
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
+    await page.locator('#settings-menu .sm-nav-item[title="Appearance"]').click();
     await page.waitForSelector('#app-font-button', { timeout: 10000 });
+    await new Promise(resolve => setTimeout(resolve, 700));
     await page.waitForFunction(() => document.querySelector('#app-font-button').textContent !== 'Default', null, { timeout: 10000 }).catch(() => {});
   };
   try {
@@ -85,7 +86,7 @@ async function drawnWith(page, selector) {
 
     current = 'Appearance';
     await openAppearance(page);
-    const labelFaces = await drawnWith(page, '.sm-nav-label');
+    const labelFaces = await drawnWith(page, '#sm-pages .sm-page:not([hidden]) .sm-page-title');
     check(jetBrains ? 'the text drawn in JetBrains Mono' : `the text drawn in ${defaultSans}`,
       labelFaces.length > 0 && labelFaces.every(face => jetBrains ? /^JetBrains ?Mono/.test(face) : face === defaultSans), labelFaces);
     // A family that isn't installed is skipped, not swapped by fontconfig:

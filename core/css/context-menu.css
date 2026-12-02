@@ -8,6 +8,9 @@
 .ctx-item:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
 .ctx-ico { width:16px; height:16px; opacity:.6; flex-shrink:0; }
 .ctx-lbl2 { flex:1; }
+/* An action's key, at the row's end ({ keys }). */
+.ctx-keys { flex-shrink:0; font-size:.66rem; letter-spacing:.02em; color:rgba(var(--ink-rgb),.38); white-space:nowrap; }
+.ctx-menu-surface:has(.ctx-keys) { max-width:300px; }
 /* Destructive rows ({ tone: 'danger' }) and press-and-hold rows ({ hold: true }):
    holding fills a bar across the row; letting go early empties it. */
 .ctx-item-danger, .ctx-item-danger:hover { color:var(--color-negative, #f87171); }
@@ -17,8 +20,7 @@
 .ctx-item-hold.ctx-holding::after { width:100%; transition:width var(--ctx-hold-ms, 900ms) linear; }
 .ctx-hold-hint { font-size:.62rem; letter-spacing:.08em; text-transform:uppercase; opacity:.55; }
 /* Non-interactive info row inside a menu (an "Artist · 4 tracks" line, a
-   track title header, ...) — generalized from audio-player's own
-   .alb-ctx-meta, which every migrated menu now uses instead of redefining. */
+   track title header, ...), which every menu uses instead of redefining. */
 .ctx-item-meta { opacity:.5; cursor:default; }
 /* A row of small buttons (a quick-reaction row, say): type 'buttons'. */
 .ctx-buttons { display:flex; flex-wrap:wrap; gap:2px; padding:2px 4px; }
@@ -50,6 +52,3 @@
 .ctx-control-colors input[type="color"]::-webkit-color-swatch-wrapper { padding:0; }
 .ctx-control-colors input[type="color"]::-webkit-color-swatch { border:0; }
 .ctx-control-colors input[type="color"]::-moz-color-swatch { border:0; }
-
-.ctx-panel { overflow:hidden; max-height:0; opacity:0; transition:max-height .35s cubic-bezier(0.22,1,0.36,1), opacity .2s ease; }
-.ctx-panel.open { max-height:800px; opacity:1; }

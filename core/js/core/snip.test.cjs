@@ -159,6 +159,15 @@ test('grim\'s raw frame (PPM) read; a choice in points as the frame\'s pixels, i
   assert.deepEqual(windowRects([{ mapped: true, workspace: { id: 1 }, at: [1.4, 2], size: [10, 20], title: 'A\nB', focusHistoryID: 0 }], [{ activeWorkspace: { id: 1 } }]), [{ x: 1, y: 2, width: 10, height: 20, title: 'A B' }]);
 });
 
+test('Atmos\'s effects\' window (SDK 1.12) is never a window to pick: the whole screen, never focused; an app titled so still is', () => {
+  const effects = { mapped: true, workspace: { id: 1 }, at: [0, 0], size: [3072, 1728], title: 'Atmos Effects', pid: 42, focusHistoryID: -1 };
+  const app = { mapped: true, workspace: { id: 1 }, at: [100, 100], size: [800, 600], title: 'foot', pid: 7, focusHistoryID: 0 };
+  const posing = { ...effects, pid: 9 };
+  const monitors = [{ activeWorkspace: { id: 1 } }];
+  assert.deepEqual(windowRects([effects, app], monitors, { selfPid: 42 }).map(rect => rect.title), ['foot']);
+  assert.deepEqual(windowRects([posing, app], monitors, { selfPid: 42 }).map(rect => rect.title), ['Atmos Effects', 'foot'], 'another program\'s');
+});
+
 function overlayHarness({ choice = { x: 10, y: 20, width: 300, height: 200 }, cursorHidden = false, available = true } = {}) {
   const calls = [];
   const written = new Map();

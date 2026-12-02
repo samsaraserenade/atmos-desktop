@@ -3,8 +3,8 @@
 # ($XDG_RUNTIME_DIR/atmos/control, core/js/core/session-control.cjs):
 #
 #   atmos-control play-pause | next | previous
-#        the media keys (hyprland.lua, sway.conf): Now Playing's rev/play,
-#        rev/next, rev/previous, for whatever its widget shows
+#        the media keys (hyprland.lua, sway.conf), for whatever player in
+#        Atmos takes them (preload.js onMediaKey)
 #   atmos-control snip | snip-window | snip-screen
 #        the snipping tool (Super+Shift+S, Print, Shift+Print): an area or a
 #        window, a window, the whole screen; with "-ready" (hyprland.lua's
@@ -35,6 +35,9 @@
 #                                     own maximising and snapping: hypr.cjs squareSignal)
 #        atmos-lock: the screen locked, and unlocked again (a video
 #        wallpaper is paused meanwhile)
+#   atmos-control inspect-<window address>-<x>-<y>
+#        Super and a right-click (hyprland.lua atmosInspect, when the
+#        compositor couldn't say it): the inspector for the window there
 #   atmos-control open-folder <file:// URI or absolute path>...
 #        a folder another app opens with Atmos Files (its desktop entry,
 #        atmos-files.desktop, Exec=atmos-control open-folder %U; written when
@@ -252,10 +255,14 @@ if [ "${1:-}" = open-folder ]; then
   exit 0
 fi
 
+# One word with the window and the place in it (hyprland.lua atmosInspect): its shape checked, as Atmos checks it again.
+if [[ ${1:-} =~ ^inspect-0x[0-9a-f]{1,16}-[0-9]{1,6}-[0-9]{1,6}$ ]] && [ $# -eq 1 ]; then :
+else
 case "${1:-}" in
   play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|taskview|taskview-close|measure-glass|screen-locked|screen-unlocked|square|clipboard|snap-preview-none|snap-preview-left|snap-preview-right|snap-preview-top|snap-preview-top-half|snap-preview-bottom-half|snap-preview-top-left|snap-preview-top-right|snap-preview-bottom-left|snap-preview-bottom-right) ;;
   *) echo "usage: atmos-control play-pause|next|previous|reload|weather|portfolio [hide|show]|open-folder <uri>|snip|snip-window|snip-screen|launcher|clipboard|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|taskview|taskview-close|measure-glass|screen-locked|screen-unlocked|square|snap-preview-<zone>|snap-preview-none" >&2; exit 2 ;;
 esac
+fi
 
 # The snipping tool's key, timed (Atmos's timeline of the snip that follows, in the same log).
 case "$1" in snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready)

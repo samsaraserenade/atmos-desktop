@@ -2,7 +2,7 @@
 /**
  * Signed extensions.
  *
- * An official extension carries signature.json beside its files:
+ * A signed extension carries signature.json beside its files:
  *
  *   {
  *     "format": 1,
@@ -16,19 +16,19 @@
  *     "signature": "<base64>"               Ed25519 over the canonical JSON of payload
  *   }
  *
- * Atmos trusts the public keys in core/trusted-keys.json. A package signed
- * with an official key there is official wherever it is installed; see
- * extension-catalog.cjs and extension-trust.cjs. The private key never
- * goes near the repo (scripts/extension-keys.cjs keeps it in an encrypted
- * file elsewhere).
+ * Anyone can sign with a key of their own. Their signature.json also carries
+ * the public key ("publicKey", base64 SPKI), so Atmos can check that the files
+ * are exactly what that key signed (verifyAuthorSignature). It proves who the
+ * files came from, as far as that key goes, and that an update comes from the
+ * same key as before; it grants nothing (every extension is approved the same
+ * way, and what it can do comes from what it declares: sdk/extension-access.mjs).
  *
- * A community author can sign with a key of their own. Their signature.json
- * also carries the public key ("publicKey", base64 SPKI), so Atmos can check
- * that the files are exactly what that key signed (verifyAuthorSignature).
- * It proves who the files came from, as far as that key goes, and that an
- * update comes from the same key as before; it grants nothing (a community
- * extension is approved and sandboxed either way). Official keys are never
- * taken from a package.
+ * The keys in core/trusted-keys.json are Atmos's own. They sign the index that
+ * says "Atmos X is available" (checkIndexSignature), and a package signed with
+ * one needs no key of its own and may say its publisher is Atmos; that's all
+ * they do. They are never taken from a package, and the private key never goes
+ * near the repo (scripts/extension-keys.cjs keeps it in an encrypted file
+ * elsewhere).
  */
 
 const crypto = require('crypto');
@@ -57,11 +57,11 @@ function keyIdFor(publicKey) {
 }
 
 /** A trusted-keys.json entry for a public key. */
-function trustedKeyEntry(publicKey, { publisher = 'atmos', official = true, note } = {}) {
+function trustedKeyEntry(publicKey, { publisher = 'atmos', release = true, note } = {}) {
   const entry = {
     id: keyIdFor(publicKey),
     publisher,
-    official,
+    release,
     algorithm: 'ed25519',
     publicKey: publicKeyDer(publicKey).toString('base64'),
     addedAt: new Date().toISOString().slice(0, 10),
@@ -72,7 +72,7 @@ function trustedKeyEntry(publicKey, { publisher = 'atmos', official = true, note
 
 /**
  * Read trusted-keys.json files into a Map of key id → { key, publisher,
- * official, revoked }. Entries that don't parse, or whose id doesn't match
+ * release, revoked }. Entries that don't parse, or whose id doesn't match
  * their key, are skipped with a warning.
  */
 function loadTrustedKeys(files, warn = message => console.warn(message)) {
@@ -96,7 +96,7 @@ function loadTrustedKeys(files, warn = message => console.warn(message)) {
         if (key.asymmetricKeyType !== 'ed25519') throw new Error('not an Ed25519 key');
         if (keyIdFor(key) !== entry.id) throw new Error('id does not match the key');
         if (typeof entry.publisher !== 'string' || !entry.publisher) throw new Error('no publisher');
-        keys.set(entry.id, { id: entry.id, key, publisher: entry.publisher, official: entry.official === true, revoked: entry.revoked === true });
+        keys.set(entry.id, { id: entry.id, key, publisher: entry.publisher, release: entry.release === true || entry.official === true, revoked: entry.revoked === true });
       } catch (error) {
         warn(`[extensions] skipping trusted key ${entry?.id || '?'} in ${file}: ${error.message}`);
       }
@@ -156,14 +156,14 @@ function readSignature(dir) {
  * extensions before the files are hashed.
  *
  * Returns { signed: false } when there is no signature.json, otherwise
- * { signed: true, status, reason, keyId, publisher, official, version }
+ * { signed: true, status, reason, keyId, publisher, known, version }
  * where status is 'valid', 'untrusted' (unknown or revoked key) or
  * 'invalid' (unreadable, bad signature, or signed for another extension).
  */
 function checkSignature(dir, { kind, id, manifest, trustedKeys }) {
   const document = readSignature(dir);
   if (!document) return { signed: false };
-  const base = { signed: true, keyId: document.keyId || null, official: false };
+  const base = { signed: true, keyId: document.keyId || null, known: false };
   if (document.invalid) return { ...base, status: 'invalid', reason: document.invalid };
   const trusted = trustedKeys.get(document.keyId);
   if (!trusted) return { ...base, status: 'untrusted', reason: 'Signed with a key this copy of Atmos does not know' };
@@ -184,7 +184,7 @@ function checkSignature(dir, { kind, id, manifest, trustedKeys }) {
     return { ...base, status: 'invalid', reason: 'Its extension.json does not match what was signed' };
   }
   if (!payload.files || typeof payload.files !== 'object') return { ...base, status: 'invalid', reason: 'signature.json lists no files' };
-  return { ...base, status: 'valid', reason: null, publisher: payload.publisher, official: trusted.official, version: payload.version, files: payload.files };
+  return { ...base, status: 'valid', reason: null, publisher: payload.publisher, known: true, version: payload.version, files: payload.files };
 }
 
 /**
@@ -204,33 +204,38 @@ function verifyExtension(dir, { kind, id, manifest, trustedKeys, hasher }) {
 }
 
 /**
- * A community author's signature: checked with the public key the package
- * carries, then every file against it. Returns
+ * An author's signature: checked with the public key the package carries (or
+ * Atmos's own, for a key in core/trusted-keys.json), then every file against
+ * it. Returns
  *   { status: 'unsigned' }                    no signature.json
- *   { status: 'signed', keyId, publisher }    the files are what that key signed
+ *   { status: 'signed', keyId, keyFingerprint, publisher, known }
+ *                                             the files are what that key signed;
+ *                                             known: it's one of Atmos's own
  *   { status: 'unverifiable', keyId, reason } signed, but without its public key
- *   { status: 'official', keyId }             signed with a key Atmos trusts
- *                                             (left to verifyExtension)
  *   { status: 'invalid', keyId, reason }      broken: a file, the manifest or
- *                                             the signature doesn't match
+ *                                             the signature doesn't match, or
+ *                                             one of Atmos's keys, revoked
  */
 function verifyAuthorSignature(dir, { kind, id, manifest, hasher, trustedKeys = new Map() }) {
   const document = readSignature(dir);
   if (!document) return { status: 'unsigned', keyId: null };
   if (document.invalid) return { status: 'invalid', keyId: null, reason: document.invalid };
   const keyId = document.keyId;
-  if (trustedKeys.has(keyId)) return { status: 'official', keyId };
-  if (typeof document.publicKey !== 'string') {
-    return { status: 'unverifiable', keyId, reason: 'It is signed, but without the public key Atmos needs to check it' };
+  const own = trustedKeys.get(keyId);
+  if (own?.revoked) return { status: 'invalid', keyId, reason: 'It is signed with a key that has been revoked' };
+  let key = own?.key || null;
+  if (!key) {
+    if (typeof document.publicKey !== 'string') {
+      return { status: 'unverifiable', keyId, reason: 'It is signed, but without the public key Atmos needs to check it' };
+    }
+    try {
+      key = crypto.createPublicKey({ key: Buffer.from(document.publicKey, 'base64'), format: 'der', type: 'spki' });
+    } catch {
+      return { status: 'invalid', keyId, reason: 'Its signature carries a key Atmos can\'t read' };
+    }
+    if (key.asymmetricKeyType !== 'ed25519') return { status: 'invalid', keyId, reason: 'Its signature carries a key that isn\'t Ed25519' };
+    if (keyIdFor(key) !== keyId) return { status: 'invalid', keyId, reason: 'Its signature names a different key than the one it carries' };
   }
-  let key;
-  try {
-    key = crypto.createPublicKey({ key: Buffer.from(document.publicKey, 'base64'), format: 'der', type: 'spki' });
-  } catch {
-    return { status: 'invalid', keyId, reason: 'Its signature carries a key Atmos can\'t read' };
-  }
-  if (key.asymmetricKeyType !== 'ed25519') return { status: 'invalid', keyId, reason: 'Its signature carries a key that isn\'t Ed25519' };
-  if (keyIdFor(key) !== keyId) return { status: 'invalid', keyId, reason: 'Its signature names a different key than the one it carries' };
   let ok = false;
   try { ok = crypto.verify(null, Buffer.from(canonicalJson(document.payload)), key, Buffer.from(document.signature, 'base64')); } catch { ok = false; }
   if (!ok) return { status: 'invalid', keyId, reason: 'Its signature does not match' };
@@ -247,7 +252,7 @@ function verifyAuthorSignature(dir, { kind, id, manifest, hasher, trustedKeys = 
   // The whole key's fingerprint, for telling one author's key from another
   // (the 16-digit id is for showing).
   const keyFingerprint = crypto.createHash('sha256').update(key.export({ type: 'spki', format: 'der' })).digest('hex');
-  return { status: 'signed', keyId, keyFingerprint, publisher: typeof payload.publisher === 'string' ? payload.publisher : null };
+  return { status: 'signed', keyId, keyFingerprint, publisher: typeof payload.publisher === 'string' ? payload.publisher : null, known: !!own };
 }
 
 // ── Package indexes (sources) ────────────────────────────────────────────
@@ -263,13 +268,13 @@ function signIndex(index, privateKey) {
   return { ...body, keyId: keyIdFor(crypto.createPublicKey(privateKey)), signature };
 }
 
-/** { ok, reason, keyId, publisher } for an index. Only official keys can sign one. */
+/** { ok, reason, keyId, publisher } for an index. Only Atmos's own keys can sign one. */
 function checkIndexSignature(index, trustedKeys) {
   if (!index || typeof index !== 'object' || typeof index.signature !== 'string' || typeof index.keyId !== 'string') {
     return { ok: false, reason: 'The source\'s index is not signed' };
   }
   const trusted = trustedKeys.get(index.keyId);
-  if (!trusted || trusted.revoked || !trusted.official) return { ok: false, reason: 'The source\'s index is not signed with an official key' };
+  if (!trusted || trusted.revoked || !trusted.release) return { ok: false, reason: 'The source\'s index is not signed with one of Atmos\'s keys' };
   const { keyId, signature, ...body } = index;
   let ok = false;
   try { ok = crypto.verify(null, Buffer.from(canonicalJson(body)), trusted.key, Buffer.from(signature, 'base64')); } catch { ok = false; }

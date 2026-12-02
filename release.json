@@ -1,18 +1,5 @@
 {
-  "$comment": "What is released: the extensions a release packs and lists (npm run pack:extensions; an installer bundles none, scripts/after-pack.cjs drops them all) and what scripts/export-release.cjs copies into the public repo. Add a plugin, and any service only it uses, when you release it. The system services (audio, wallpaper) are part of Core (core/system) and always go with it; Location and Now Playing are official services, installed with what uses them.",
-  "plugins": [
-    "audio-player",
-    "matrix-chat",
-    "finance",
-    "browser"
-  ],
-  "services": [
-    "media-metadata",
-    "fullscreen-viewer",
-    "charting",
-    "currency",
-    "market-data",
-    "now-playing",
-    "location"
-  ]
+  "$comment": "What is released: the shell alone. Core, with Atmos Files, the Terminal and the system service (wallpaper; core/system), Atmos's compositor (compositor/), the SDK and linux/. Since 3 November 2026 no extension is in this repository: each has its own (DECISIONS). scripts/export-release.cjs copies the rest into the public repo, less export.exclude and the e2e checks that need extensions (export.e2e).",
+  "plugins": [],
+  "services": []
 }

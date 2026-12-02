@@ -3,12 +3,17 @@
  * Clipboard history, as Windows' Super+V,
  * in the Atmos session: the last 25 things copied, text and pictures, in
  * the main process's memory only, each forgotten a day after it was copied;
- * the ones you pin are kept on disk (clipboard.json in Atmos's folder, yours
- * alone, sealed with Electron's safeStorage) and stay through a restart and
- * Clear all. Without secure storage, pins last until Atmos quits: never
+ * the ones you pin are kept on disk (each sealed with Electron's safeStorage
+ * in a file of its own in clipboard-pins/, listed in clipboard.json, in
+ * Atmos's folder, yours alone; written off the main thread, one pin at a
+ * time) and stay through a restart and Clear all. Without secure storage, pins last until Atmos quits: never
  * written in plain text. Nothing a password manager marks as secret
  * (KeePassXC's `x-kde-passwordManagerHint`, which wl-paste reports as the
- * state "sensitive") is ever kept.
+ * state "sensitive") is ever kept. Most password managers mark nothing, so a
+ * copy that looks like a password or a token (looksSecret: one word, no
+ * spaces, mixed kinds of characters, not a link, a path, an address or a
+ * number) is kept but shown masked, and forgotten a minute after it was
+ * copied, unless you pin it.
  *
  * Watched with wl-clipboard (the compositor's data-control protocol):
  * `wl-paste --watch` runs a one-line shell for each change, which says the
@@ -36,9 +41,21 @@ const BIN = Object.freeze({ wlPaste: '/usr/bin/wl-paste', wlCopy: '/usr/bin/wl-c
 const MAX_ITEMS = 25;          // as Windows: the last 25 copies, pinned ones besides
 const MAX_PINS = 25;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;   // an unpinned item: forgotten a day after it was copied
+const SECRET_AGE_MS = 60 * 1000;          // one that looks like a password (looksSecret): a minute
+const MASK = '\u2022'.repeat(8);
+// How many to keep and how long, yours to choose (Settings → Desktop → Clipboard; 19 Oct): these, kept in clipboard.json.
+const KEEP_CHOICES = Object.freeze([10, 25, 50, 100]);
+const FORGET_CHOICES = Object.freeze({ hour: 60 * 60 * 1000, day: MAX_AGE_MS, week: 7 * MAX_AGE_MS, never: Infinity });
+const keepOf = value => (KEEP_CHOICES.includes(value) ? value : MAX_ITEMS);
+const forgetOf = value => (Object.hasOwn(FORGET_CHOICES, value) ? value : 'day');
 const SWEEP_MS = 10 * 60 * 1000;          // how often the forgotten ones leave memory (a view never shows one)
 const MAX_TEXT_BYTES = 1 << 20;
 const MAX_IMAGE_BYTES = 16 << 20;
+// What the history holds in memory at most, besides the pins (pictures are up to 16 MB each): past it the oldest go.
+const MAX_HISTORY_BYTES = 96 << 20;
+// The pins' bytes together at most: a pin past it is refused.
+const MAX_PINNED_BYTES = 128 << 20;
+const PIN_FILE = /^[0-9a-f]{64}$/;
 const PREVIEW_CHARS = 600;     // what the flyout is sent of a text (it shows a few lines)
 const READ_TIMEOUT_MS = 5000;
 const ID = /^c[0-9]{1,12}$/;
@@ -85,6 +102,34 @@ function chooseType(types) {
   return image ? { kind: 'image', type: image } : null;
 }
 
+/**
+ * Whether a copied text looks like a password or a token: one word of 8 to
+ * 128 characters (a newline at its end aside), no whitespace in it, not a
+ * link, a path, an e-mail address, a number or words joined by dots, dashes
+ * and the like (an identifier, a domain); and either three kinds of
+ * character (lower, upper, digits, symbols) or two over 20 characters long,
+ * with enough entropy for either (so "Password" or "aaaaaaaa1" aren't).
+ */
+function looksSecret(text) {
+  if (typeof text !== 'string') return false;
+  const word = text.replace(/\r?\n$/, '');
+  const length = [...word].length;
+  if (length < 8 || length > 128 || /\s/u.test(word)) return false;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(word) && /^(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:|magnet:|file:|data:|urn:)/i.test(word)) return false;
+  if (/^(?:\/|~\/|\.\.?\/)/.test(word) || /^[A-Za-z]:\\/.test(word)) return false;
+  if (/^[^@]+@[^@]+\.[A-Za-z]{2,}$/.test(word)) return false;
+  if (/^[+-]?[0-9][0-9.,:_/'-]*$/.test(word)) return false;
+  const parts = word.split(/[._\-/:]+/).filter(Boolean);
+  if (parts.length >= 2 && parts.every(part => /^\p{L}+$/u.test(part))) return false;
+  const kinds = [/\p{Ll}/u, /\p{Lu}/u, /\p{Nd}/u, /[^\p{L}\p{Nd}]/u].filter(kind => kind.test(word)).length;
+  const counts = new Map();
+  for (const char of word) counts.set(char, (counts.get(char) || 0) + 1);
+  let bits = 0;
+  for (const count of counts.values()) bits -= (count / length) * Math.log2(count / length);
+  if (kinds >= 3) return bits >= 2.5;
+  return kinds === 2 && length >= 20 && bits >= 3.2;
+}
+
 /** A text worth keeping: not empty, not only whitespace. */
 const worthKeeping = text => typeof text === 'string' && /\S/.test(text);
 
@@ -96,22 +141,26 @@ function preview(text) {
 
 /**
  * The list, most recent first. An item: { id, kind: 'text' | 'image', type,
- * bytes (Buffer), hash, pinned, at, thumb }. A copy already there goes to the
- * top (pinned or not). Past `max` unpinned items, the oldest unpinned goes;
- * an unpinned one `maxAge` after it was copied (or unpinned) goes too.
+ * bytes (Buffer), hash, pinned, at, thumb, secret }. A copy already there
+ * goes to the top (pinned or not). Past `max` unpinned items, the oldest
+ * unpinned goes; an unpinned one `maxAge` after it was copied (or unpinned)
+ * goes too, and one that looks like a password (`secret`) `secretAge` after.
  */
-function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_MS, now = Date.now } = {}) {
+function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_MS, secretAge = SECRET_AGE_MS, maxBytes = MAX_HISTORY_BYTES, maxPinnedBytes = MAX_PINNED_BYTES, now = Date.now } = {}) {
   let items = [];
+  let limit = max, age = maxAge;
   let next = 1;
   const hashOf = (type, bytes) => crypto.createHash('sha256').update(type.startsWith('image/') ? type : 'text').update('\0').update(bytes).digest('hex');
-  /** Drops what's past `max` or `maxAge` (pins never); says how many went. */
+  /** Drops what's past `max`, `maxBytes` or `maxAge` (pins never); says how many went. */
   const trim = () => {
     const before = items.length;
-    const oldest = now() - maxAge;
-    let unpinned = 0;
-    items = items.filter(item => item.pinned || (item.at > oldest && ++unpinned <= max));
+    const oldest = now() - age;
+    const oldestSecret = now() - Math.min(age, secretAge);
+    let unpinned = 0, bytes = 0;
+    items = items.filter(item => item.pinned || (item.at > (item.secret ? oldestSecret : oldest) && ++unpinned <= limit && (bytes += item.bytes.length) <= maxBytes));
     return before - items.length;
   };
+  const pinnedBytes = () => items.reduce((sum, item) => sum + (item.pinned ? item.bytes.length : 0), 0);
   return {
     /** A copy: added at the top, or the same one there moved up. Returns the item. */
     add({ kind, type, bytes, pinned = false, at = now(), thumb = null }) {
@@ -123,7 +172,8 @@ function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_M
         found.at = at;
         return found;
       }
-      const item = { id: `c${next++}`, kind, type, bytes, hash, pinned: false, at, thumb };
+      const secret = kind === 'text' && looksSecret(bytes.toString('utf8'));
+      const item = { id: `c${next++}`, kind, type, bytes, hash, pinned: false, at, thumb, secret };
       items.unshift(item);
       if (pinned) this.pin(item.id, true);
       trim();
@@ -134,7 +184,7 @@ function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_M
     pin(id, on) {
       const item = this.get(id);
       if (!item) return false;
-      if (on === true && !item.pinned && items.filter(other => other.pinned).length >= maxPins) return false;
+      if (on === true && !item.pinned && (items.filter(other => other.pinned).length >= maxPins || pinnedBytes() + item.bytes.length > maxPinnedBytes)) return false;
       // Unpinned: its day starts now, however long ago it was copied.
       if (item.pinned && on !== true) item.at = now();
       item.pinned = on === true;
@@ -151,6 +201,8 @@ function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_M
     clear() { items = items.filter(item => item.pinned); },
     /** What's a day old forgotten now: whether anything was. */
     expire: () => trim() > 0,
+    /** How many unpinned to keep and for how long (ms; Infinity: until they're pushed out): what's past them goes now. */
+    setLimits({ max: nextMax = limit, maxAge: nextAge = age } = {}) { limit = nextMax; age = nextAge; return trim(); },
     list() { trim(); return [...items]; },
     pinned: () => items.filter(item => item.pinned),
   };
@@ -286,9 +338,10 @@ function createPictureDecoder({ session, WebContentsView, nativeImage, setTimer 
   };
 }
 
-/** What the flyout gets for an item: never the whole of a long text, a thumbnail for a picture. */
+/** What the flyout gets for an item: never the whole of a long text, a password's mask, a thumbnail for a picture. */
 function viewOf(item) {
   const base = { id: item.id, kind: item.kind, pinned: item.pinned, at: item.at };
+  if (item.kind === 'text' && item.secret) return { ...base, text: MASK, more: false, secret: true };
   if (item.kind === 'text') return { ...base, ...preview(item.bytes.toString('utf8')) };
   return { ...base, image: typeof item.thumb === 'string' ? item.thumb : null };
 }
@@ -298,7 +351,7 @@ function canSeal(storage) {
   try { return !!storage?.isEncryptionAvailable?.(); } catch { return false; }
 }
 
-/** Pinned items as records: [{ kind, type, data (text, or base64), at }], the oldest pin last. */
+/** Pinned items as records: [{ kind, type, data (text, or base64), at }], the oldest pin last (an earlier Atmos's format). */
 function pinRecords(items) {
   return items.map(item => ({ kind: item.kind, type: item.type, data: item.kind === 'text' ? item.bytes.toString('utf8') : item.bytes.toString('base64'), at: item.at }));
 }
@@ -313,32 +366,56 @@ function pinsFrom(records) {
   }).filter(Boolean);
 }
 
+/** The pins as clipboard.json lists them: [{ file (the item's hash), kind, type, at }], the oldest pin last. */
+function pinList(items) {
+  return items.map(item => ({ file: item.hash, kind: item.kind, type: item.type, at: item.at }));
+}
+
+/** A listed pin, as clipboard.json says it: only a file name of a hash, a kind and type Atmos keeps, a time. */
+const listedPin = pin => !!pin && typeof pin.file === 'string' && PIN_FILE.test(pin.file) && Number.isFinite(pin.at)
+  && ((pin.kind === 'text' && TEXT_TYPES.includes(pin.type)) || (pin.kind === 'image' && IMAGE_TYPES.includes(pin.type)));
+
+/** One pin's file: its text, or its picture in base64, sealed with safeStorage. */
+function sealPin(item, storage) {
+  return storage.encryptString(item.kind === 'text' ? item.bytes.toString('utf8') : item.bytes.toString('base64'));
+}
+/** A pin's file opened (throws when it can't be: another keyring's); null for what it isn't. */
+function openPin(listed, sealed, storage) {
+  return pinsFrom([{ kind: listed.kind, type: listed.type, at: listed.at, data: storage.decryptString(sealed) }])[0] || null;
+}
+
 /**
- * clipboard.json: { on, sealed }, `sealed` the pins' records as JSON, sealed
- * with safeStorage, in base64. An earlier Atmos wrote them as { on, pins }
- * in plain text: read once (`plain`), then sealed. Returns { on, pins }, and
- * with it `plain`; or `sealed` (kept as it is) when there's no secure
- * storage to open it now; or `unreadable` when it never will open (another
- * keyring's).
+ * clipboard.json: { on, keep, forget, pins: [{ file, kind, type, at }] },
+ * each pin's content in clipboard-pins/<file>, sealed (sealPin). Returns
+ * { on, keep, forget, listed } for that. Earlier Atmoses wrote the pins
+ * inside it: `sealed`, all of them as JSON sealed with safeStorage in
+ * base64, or `pins` with their data in plain text. Those come back as
+ * { on, pins } and with them `plain`; or `sealed` (kept as it is) when there's
+ * no secure storage to open it now; or `unreadable` when it never will open
+ * (another keyring's). Either is written as files at the next save.
  */
 function readSaved(raw, storage = null) {
   let saved;
   try { saved = JSON.parse(raw); } catch { return { on: true, pins: [] }; }
   if (!saved || typeof saved !== 'object') return { on: true, pins: [] };
   const on = saved.on !== false;
+  const limits = { keep: keepOf(saved.keep), forget: forgetOf(saved.forget) };
   if (typeof saved.sealed === 'string') {
-    if (!canSeal(storage)) return { on, pins: [], sealed: saved.sealed };
-    try { return { on, pins: pinsFrom(JSON.parse(storage.decryptString(Buffer.from(saved.sealed, 'base64')))) }; }
-    catch { return { on, pins: [], unreadable: true }; }
+    if (!canSeal(storage)) return { on, ...limits, pins: [], sealed: saved.sealed };
+    try { return { on, ...limits, pins: pinsFrom(JSON.parse(storage.decryptString(Buffer.from(saved.sealed, 'base64')))) }; }
+    catch { return { on, ...limits, pins: [], unreadable: true }; }
+  }
+  if (Array.isArray(saved.pins) && (!saved.pins.length || saved.pins.some(pin => pin && typeof pin.file === 'string'))) {
+    return { on, ...limits, pins: [], listed: saved.pins.filter(listedPin).slice(0, MAX_PINS) };
   }
   const pins = pinsFrom(saved.pins);
-  return { on, pins, plain: pins.length > 0 };
+  return { on, ...limits, pins, plain: pins.length > 0 };
 }
 
-/** What clipboard.json is to hold: { on, sealed }, or null when there's no secure storage to seal the pins with. */
-function savedOf({ on, pins }, storage = null) {
+/** What clipboard.json is to hold: { on, keep, forget, pins }, or null when there's no secure storage to seal the pins with. */
+function savedOf({ on, keep = MAX_ITEMS, forget = 'day', pins }, storage = null) {
   if (!canSeal(storage)) return null;
-  return { on: on !== false, sealed: storage.encryptString(JSON.stringify(pinRecords(pins))).toString('base64') };
+  return { on: on !== false, keep: keepOf(keep), forget: forgetOf(forget), pins: pinList(pins) };
 }
 
 /** A program's output as bytes, at most `limit` of them (more: it's ended, and null). */
@@ -363,6 +440,7 @@ function readProgram(spawn, file, args, { limit, timeout = READ_TIMEOUT_MS }) {
 function createClipboardHistory({ spawn, file, fs = require('fs'), storage = null, thumbnail = () => null, onChange = () => {}, warn = console.warn, bins = BIN, max = MAX_ITEMS, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const history = createHistory({ max, now });
   let on = true;
+  let keep = max, forget = 'day';
   let watcher = null;       // wl-paste --watch, while watching
   let stopped = true;
   let restartTimer = null;
@@ -374,51 +452,152 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
   // ones (less those since unpinned or deleted). This run's own pins are
   // never written.
   let sealedBefore = null;
+  let listedBefore = [];
   const plainBefore = new Set();
   let toldUnsealed = false;
   const thumbing = new Set();   // pictures whose thumbnail is being made
+  const pinDir = path.join(path.dirname(file), 'clipboard-pins');
+  const pinPath = name => path.join(pinDir, name);
+  const onDisk = new Set();     // the pins' files there now (by hash): each written once
   const unsealed = () => {
     if (toldUnsealed) return;
     toldUnsealed = true;
     warn('[clipboard] no secure storage (safeStorage): pinned items are kept until Atmos quits, never written in plain text');
   };
 
+  /**
+   * What a save writes: clipboard.json's body, and the pins' files not
+   * there yet (sealed as they're written); `tidy` when the folder holds
+   * the pins listed and no others.
+   */
+  function plan() {
+    const pins = history.pinned();
+    let body = null;
+    try { body = savedOf({ on, keep, forget, pins }, storage); } catch (error) { warn(`[clipboard] pins not sealed: ${error.message}`); }
+    if (body) {
+      sealedBefore = null;
+      listedBefore = [];
+      plainBefore.clear();
+      return { body, files: pins.filter(item => !onDisk.has(item.hash)), tidy: true };
+    }
+    // One of the plain ones unpinned or deleted leaves the file for good (pinned again, it's this run's).
+    for (const item of plainBefore) if (!pins.includes(item)) plainBefore.delete(item);
+    if (pins.some(item => !plainBefore.has(item))) unsealed();
+    const before = pins.filter(item => plainBefore.has(item));
+    const kept = listedBefore.length ? listedBefore : before.length ? pinRecords(before) : null;
+    return { body: { on, keep, forget, ...(sealedBefore ? { sealed: sealedBefore } : {}), ...(kept ? { pins: kept } : {}) }, files: [], tidy: false };
+  }
+  /** A pin's file sealed now; null (and left out of the list) when it can't be. */
+  function sealed(item, body) {
+    try { return sealPin(item, storage); } catch (error) {
+      warn(`[clipboard] a pin not sealed: ${error.message}`);
+      body.pins = body.pins.filter(pin => pin.file !== item.hash);
+      return null;
+    }
+  }
+  // Saves go one after another, off the main thread (fs.promises); each writes what's pinned when it runs.
+  // A save superseded meanwhile writes its pins' files but not clipboard.json (the next one does).
+  const io = fs.promises ? fs.promises : {
+    mkdir: async (...args) => fs.mkdirSync(...args), writeFile: async (...args) => fs.writeFileSync(...args),
+    rename: async (...args) => fs.renameSync(...args), readdir: async (...args) => fs.readdirSync(...args), unlink: async (...args) => fs.unlinkSync(...args),
+  };
+  let writing = Promise.resolve();
+  let queued = false;
+  let generation = 0, written = 0;
+  async function writeLater() {
+    queued = false;
+    const at = generation;
+    const { body, files, tidy } = plan();
+    try {
+      await io.mkdir(path.dirname(file), { recursive: true });
+      if (files.length) await io.mkdir(pinDir, { recursive: true, mode: 0o700 });
+      for (const item of files) {
+        const bytes = sealed(item, body);
+        if (!bytes) continue;
+        await io.writeFile(pinPath(`${item.hash}.tmp`), bytes, { mode: 0o600 });
+        await io.rename(pinPath(`${item.hash}.tmp`), pinPath(item.hash));
+        onDisk.add(item.hash);
+      }
+      if (at !== generation) return;
+      await io.writeFile(`${file}.tmp`, JSON.stringify(body), { mode: 0o600 });
+      // Written at quit meanwhile (saveNow, its own temporary file): that one stands.
+      if (at !== generation) return;
+      await io.rename(`${file}.tmp`, file);
+      written = at;
+      if (tidy) await tidyPins(body, name => io.unlink(name), () => io.readdir(pinDir));
+    } catch (error) { warn(`[clipboard] not saved: ${error.message}`); }
+  }
+  /** The pins' files clipboard.json no longer lists, removed (never anything else in the folder). */
+  async function tidyPins(body, unlink, readdir) {
+    let names;
+    try { names = await readdir(); } catch { return; }
+    const listed = new Set(body.pins.map(pin => pin.file));
+    for (const name of names) {
+      if (!PIN_FILE.test(name) || listed.has(name)) continue;
+      try { await unlink(pinPath(name)); } catch { /* gone */ }
+      onDisk.delete(name);
+    }
+  }
+  function save() {
+    generation += 1;
+    if (queued) return;
+    queued = true;
+    writing = writing.then(writeLater);
+  }
+  /** At quit: what isn't written yet, written now, on this thread. */
+  function saveNow() {
+    if (written === generation && !queued) return;
+    generation += 1;
+    const at = generation;
+    const { body, files, tidy } = plan();
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      if (files.length) fs.mkdirSync(pinDir, { recursive: true, mode: 0o700 });
+      for (const item of files) {
+        const bytes = sealed(item, body);
+        if (!bytes) continue;
+        fs.writeFileSync(pinPath(`${item.hash}.tmp`), bytes, { mode: 0o600 });
+        fs.renameSync(pinPath(`${item.hash}.tmp`), pinPath(item.hash));
+        onDisk.add(item.hash);
+      }
+      fs.writeFileSync(`${file}.now.tmp`, JSON.stringify(body), { mode: 0o600 });
+      fs.renameSync(`${file}.now.tmp`, file);
+      written = at;
+      if (tidy) void tidyPins(body, async name => fs.unlinkSync(name), async () => fs.readdirSync(pinDir));
+    } catch (error) { warn(`[clipboard] not saved: ${error.message}`); }
+  }
   // What was pinned, back as it was (the oldest first, so the newest ends on top).
   let saved = null;
   try { saved = readSaved(fs.readFileSync(file, 'utf8'), storage); } catch { /* nothing saved yet */ }
   if (saved) {
     on = saved.on;
-    for (const pin of [...saved.pins].reverse()) {
+    keep = saved.keep ?? keep;
+    forget = saved.forget ?? forget;
+    history.setLimits({ max: keep, maxAge: FORGET_CHOICES[forget] });
+    let unreadable = !!saved.unreadable;
+    const pins = [...saved.pins];
+    if (saved.listed && !canSeal(storage)) { listedBefore = saved.listed; if (listedBefore.length) unsealed(); }
+    else if (saved.listed) {
+      for (const listed of saved.listed) {
+        try {
+          if (fs.statSync(pinPath(listed.file)).size > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4096) continue;
+          const pin = openPin(listed, fs.readFileSync(pinPath(listed.file)), storage);
+          if (pin) pins.push({ ...pin, file: listed.file });
+        } catch (error) { if (error?.code !== 'ENOENT') unreadable = true; }
+      }
+    }
+    for (const pin of pins.reverse()) {
       const item = history.add({ ...pin, pinned: true });
       makeThumb(item);
       if (item && saved.plain) plainBefore.add(item);
+      if (item && pin.file === item.hash) onDisk.add(item.hash);
     }
-    if (saved.unreadable) warn('[clipboard] the pinned items saved before can\u2019t be opened (sealed with another keyring): starting without them');
+    if (unreadable) warn('[clipboard] the pinned items saved before can\u2019t be opened (sealed with another keyring): starting without them');
     if (saved.sealed) { sealedBefore = saved.sealed; unsealed(); }
-    // An earlier Atmos's plain text: sealed now, if it can be.
-    if (saved.plain && canSeal(storage)) save();
+    // An earlier Atmos's pins inside clipboard.json (plain, or sealed together): each in a file of its own now, if it can be.
+    if (saved.pins.length && canSeal(storage)) save();
   }
 
-  function save() {
-    const pins = history.pinned();
-    let body = null;
-    try { body = savedOf({ on, pins }, storage); } catch (error) { warn(`[clipboard] pins not sealed: ${error.message}`); }
-    if (body) {
-      sealedBefore = null;
-      plainBefore.clear();
-    } else {
-      // One of the plain ones unpinned or deleted leaves the file for good (pinned again, it's this run's).
-      for (const item of plainBefore) if (!pins.includes(item)) plainBefore.delete(item);
-      if (pins.some(item => !plainBefore.has(item))) unsealed();
-      const before = pins.filter(item => plainBefore.has(item));
-      body = { on, ...(sealedBefore ? { sealed: sealedBefore } : {}), ...(before.length ? { pins: pinRecords(before) } : {}) };
-    }
-    try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(body), { mode: 0o600 });
-      fs.renameSync(`${file}.tmp`, file);
-    } catch (error) { warn(`[clipboard] not saved: ${error.message}`); }
-  }
   const changed = () => { try { onChange(); } catch { /* the flyout's to redraw */ } };
 
   // A picture's thumbnail comes after it (made out of this process): the flyout is told then.
@@ -430,6 +609,14 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
       item.thumb = thumb;
       if (history.get(item.id) === item) changed();
     }, () => {}).finally(() => thumbing.delete(item));
+  }
+
+  // One that looks like a password leaves memory a minute after it was copied, not at the next sweep.
+  let secretTimer = null;
+  function forgetSoon() {
+    clearTimer(secretTimer);
+    secretTimer = setTimer(() => { secretTimer = null; if (history.expire()) changed(); }, SECRET_AGE_MS + 1000);
+    secretTimer?.unref?.();
   }
 
   // A day after it was copied, an unpinned item leaves memory, shown or not.
@@ -467,6 +654,7 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
         if (chosen.kind === 'text' && !worthKeeping(bytes.toString('utf8'))) continue;
         const item = history.add({ ...chosen, bytes });
         makeThumb(item);
+        if (item?.secret && !item.pinned) forgetSoon();
         if (item) changed();
       } while (again);
     })().finally(() => { reading = null; });
@@ -509,9 +697,11 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
 
   return {
     start() { stopped = false; failures = 0; watch(); sweep(); },
-    stop() { stopped = true; unwatch(); clearTimer(sweepTimer); sweepTimer = null; },
+    stop() { stopped = true; unwatch(); clearTimer(sweepTimer); sweepTimer = null; clearTimer(secretTimer); secretTimer = null; saveNow(); },
+    /** For the tests: once what's been saved is on disk. */
+    saved: () => writing.then(() => writing),
     isOn: () => on,
-    /** On or off (Settings → Display; the flyout's Turn on). Off: the history forgotten, the pinned ones kept. */
+    /** On or off (Settings → Desktop; the flyout's Turn on). Off: the history forgotten, the pinned ones kept. */
     setOn(value) {
       on = value === true;
       if (on) { failures = 0; watch(); } else { unwatch(); history.clear(); }
@@ -519,6 +709,15 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
       changed();
       return on;
     },
+    /** How many to keep (KEEP_CHOICES) and for how long (FORGET_CHOICES' names): what's past them forgotten now, kept. */
+    setLimits({ keep: nextKeep = keep, forget: nextForget = forget } = {}) {
+      keep = keepOf(nextKeep);
+      forget = forgetOf(nextForget);
+      if (history.setLimits({ max: keep, maxAge: FORGET_CHOICES[forget] })) changed();
+      save();
+      return { keep, forget };
+    },
+    limits: () => ({ keep, forget }),
     view: () => ({ on, items: on ? history.list().map(viewOf) : [] }),
     count: () => history.list().length,
     /** The item on the clipboard again (wl-copy, which stays to hand it over): { kind }, or null. */
@@ -538,6 +737,9 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
     pin(id, value) {
       const item = history.get(id);
       if (!item || !history.pin(id, value === true)) return false;
+      if (item.secret && !item.pinned) forgetSoon();
+      // An earlier Atmos's plain pin unpinned leaves its file for good (pinned again, it's this run's).
+      if (!item.pinned) plainBefore.delete(item);
       save();
       changed();
       return true;
@@ -545,6 +747,7 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
     remove(id) {
       const item = history.get(id);
       if (!item || !history.remove(id)) return false;
+      plainBefore.delete(item);
       if (item.pinned) save();
       changed();
       return true;
@@ -570,6 +773,6 @@ function pasteKeys(window) {
   return 'plain';
 }
 
-module.exports = { BIN, MAX_ITEMS, MAX_PINS, MAX_AGE_MS, SWEEP_MS, MAX_TEXT_BYTES, MAX_IMAGE_BYTES, PREVIEW_CHARS, TEXT_TYPES, IMAGE_TYPES, SECRET_HINT, WATCH_SCRIPT, ID,
-  THUMB_WIDTH, THUMB_HEIGHT, parseTypes, chooseType, preview, createHistory, viewOf, readSaved, savedOf, createClipboardHistory, pasteKeys, decodable,
+module.exports = { BIN, MAX_ITEMS, MAX_AGE_MS, SECRET_AGE_MS, MAX_HISTORY_BYTES, MAX_PINNED_BYTES, KEEP_CHOICES, FORGET_CHOICES, SWEEP_MS, PREVIEW_CHARS, SECRET_HINT, WATCH_SCRIPT,
+  THUMB_WIDTH, THUMB_HEIGHT, parseTypes, chooseType, preview, looksSecret, createHistory, viewOf, readSaved, savedOf, sealPin, openPin, createClipboardHistory, pasteKeys, decodable,
   thumbBitmap, createPictureDecoder };

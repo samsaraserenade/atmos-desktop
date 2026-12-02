@@ -13,11 +13,16 @@ const { pathToFileURL } = require('node:url');
 const { createFilesHost } = require('./files-host.cjs');
 const { droppedPath, uriList } = require('./files-drop.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const owner = { key: 11 };
 const other = { key: 12 };
 const uri = where => pathToFileURL(where).href;
 function setup() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-drop-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-files-drop-')));
   const home = path.join(root, 'home');
   for (const dir of ['Documents/Taxes', 'Pictures', '.config/atmos', '.cache/thumbnails', '.cache/atmos']) fs.mkdirSync(path.join(home, dir), { recursive: true });
   fs.writeFileSync(path.join(home, 'Documents', 'notes.txt'), 'notes');
@@ -153,7 +158,7 @@ test('dropped on the Trash: as Delete does (the Trash\'s own code), then undone'
 test('across drives: sameDevice false (a copy by default), the copy made with cp, the original kept', { skip: !fs.existsSync('/var/tmp') && 'no /var/tmp' }, async t => {
   const { home, host } = setup();
   // Another drive than the temp folder's, when /var/tmp is on disk and /tmp in memory (a temp folder either way).
-  const away = fs.realpathSync(fs.mkdtempSync('/var/tmp/atmos-files-drop-'));
+  const away = fs.realpathSync(tempDir('/var/tmp/atmos-files-drop-'));
   if (fs.statSync(away).dev === fs.statSync(home).dev) { t.skip('/var/tmp is on the same drive as the temp folder here'); return; }
   fs.writeFileSync(path.join(away, 'elsewhere.txt'), 'from another drive');
   const checked = await host.dropSources(owner, { uris: [uri(path.join(away, 'elsewhere.txt'))] }, path.join(home, 'Documents'));

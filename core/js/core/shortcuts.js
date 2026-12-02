@@ -6,7 +6,7 @@
  * Atmos's page, handed over by a frame (its SDK takes them before the
  * extension's code and posts them as `ui.key`, which the frame host
  * dispatches on `document`), or taken from a web page by Core
- * (web-policy.cjs → web-layer.js → `atmos:shortcut`). Whoever owns one
+ * (web-policy.cjs → web-layer.js → runShortcut). Whoever owns one
  * registers with onShortcut().
  *
  * Escape is one stack: each layer that Escape closes registers with
@@ -18,7 +18,7 @@ import { atmosKeyFor } from './keymap.mjs';
 const _handlers = new Map();
 const _escapeLayers = new Set();
 
-/** Run `fn(event)` when Atmos's key `id` ('switcher', 'sidebar'…) is pressed. */
+/** Run `fn(event)` when Atmos's key `id` ('switcher', 'command-bar') is pressed. */
 export function onShortcut(id, fn) {
   _handlers.set(id, fn);
   return () => { if (_handlers.get(id) === fn) _handlers.delete(id); };
@@ -42,7 +42,7 @@ export function onEscape(layer) {
 }
 
 /** The open layer Escape would close now, or null. */
-export function topEscapeLayer() {
+function topEscapeLayer() {
   let top = null;
   for (const layer of _escapeLayers) {
     let open = false;
@@ -76,9 +76,7 @@ function onShortcutKey(event) {
 }
 document.addEventListener('keydown', onShortcutKey, true);
 
-/** Atmos's keys and Esc in another document this page draws (the sidebar's or Settings' window: surface-window.js). */
+/** Atmos's keys and Esc in another document this page draws (Settings' window: surface-window.js). */
 export function listenForShortcuts(doc) {
   doc.addEventListener('keydown', onShortcutKey, true);
 }
-
-window.addEventListener('atmos:shortcut', event => runShortcut(String(event.detail?.id || '')));

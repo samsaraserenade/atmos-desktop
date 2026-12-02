@@ -1,9 +1,9 @@
-// Settings → Display → Scale (display-scale.cjs) in the Atmos session, on a
+// Settings → Desktop → Screen → Scale (display-scale.cjs; Display's page until 28 Oct, Appearance's until 29 Oct) in the Atmos session, on a
 // Wayland display, against a stand-in for Hyprland: a socket where hyprctl
 // looks for one ($XDG_RUNTIME_DIR/hypr/<signature>/.socket.sock, in a runtime
 // folder of this run's own), answering `monitors` and `eval` as Hyprland
-// 0.56 does. The real hyprctl talks to it; no compositor is started. The
-// page shows the screen and the five scales (175% marked ≈166.7% on
+// 0.56 does. The real hyprctl talks to it; no compositor is started. No Display page; its old name opens
+// Desktop, whose Screen shows the five scales (175% marked ≈166.7% on
 // 3840×2160), the one in use chosen; choosing 150% sends Hyprland
 // `scale = 180/120` with the mouse's `sensitivity = 120/180 - 1` (one
 // count a real pixel) and saves "scale 1.5" in display.conf; 175% sends
@@ -82,48 +82,49 @@ const server = net.createServer(socket => socket.once('data', data => {
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
 
-    current = 'Settings → Display';
-    await page.keyboard.press('Control+Backquote');
-    // Settings → Hotkeys first: the session's own keys listed, first.
-    await page.locator('#settings-menu .sm-nav-item', { hasText: 'Hotkeys' }).first().click().catch(() => {});
+    current = 'Settings → Appearance → Scale';
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
+    // Settings → Keyboard first (every shortcut): the session's own keys listed, first.
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
     const keys = await page.waitForFunction(() => {
       // The shortcuts' sections (data-group); the keyboard layout's section (.sm-keyboard) comes above them.
-      const sections = [...document.querySelectorAll('.sm-hotkeys .sa-section[data-group]')];
+      const sections = [...document.querySelectorAll('#sm-pages .sm-page[data-page="__hotkeys__"] .sa-section[data-group]')];
       const headings = sections.map(section => section.querySelector('.sa-heading')?.textContent);
-      return headings.length ? { headings, desktop: sections[0]?.textContent.replace(/\s+/g, ' '), keyboard: !!document.querySelector('.sm-hotkeys .sm-keyboard') } : null;
+      return headings.length ? { headings, desktop: sections[0]?.textContent.replace(/\s+/g, ' '), keyboard: !!document.querySelector('#sm-pages .sm-page[data-page="__hotkeys__"] .sm-keyboard') } : null;
     }, null, { timeout: 10000 }).then(handle => handle.jsonValue()).catch(() => null);
-    check('Settings → Hotkeys lists the session\'s keys first (Desktop), under the keyboard layout', keys?.headings?.[0] === 'Desktop' && /Super\+Shift\+F/.test(keys.desktop) && /Ctrl\+Alt\+Delete/.test(keys.desktop), keys);
-    const nav = page.locator('#settings-menu .sm-nav-item', { hasText: 'Display' });
-    await nav.waitFor({ timeout: 10000 });
-    await nav.click();
+    check('Settings → Keyboard lists the session\'s keys first (Desktop), under the keyboard layout', keys?.headings?.[0] === 'Desktop' && /Super\+Shift\+F/.test(keys.desktop) && /Ctrl\+Alt\+Delete/.test(keys.desktop), keys);
+    // 28 Oct ("the entire display menu is legit just an appearance"): no Display page; 29 Oct: its old name opens
+    // Desktop, the scale in its Screen section.
+    const navNames = await page.evaluate(() => [...document.querySelectorAll('#settings-menu .sm-nav-label')].map(label => label.textContent.trim()));
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('display'));
     await page.waitForSelector('.sm-display-scales [data-percent]', { timeout: 10000 });
-    const shown = await page.evaluate(() => ({
-      facts: document.querySelector('.sm-display-facts')?.textContent,
-      screen: document.querySelector('.sa-section .sa-label')?.textContent,
+    await sleep(700);
+    const scaleNow = () => page.evaluate(() => ({
+      showing: !document.querySelector('#sm-pages .sm-page[data-page="__desktop__"]')?.hidden && !!document.querySelector('#sm-pages .sm-page[data-page="__desktop__"] [data-section="screen"]'),
       pills: [...document.querySelectorAll('.sm-display-scales [data-percent]')].map(button => ({ text: button.textContent.replace(/\s+/g, ' ').trim(), active: button.classList.contains('active') })),
-      note: document.querySelector('.sm-display-note')?.textContent,
+      note: document.querySelector('#sm-pages [data-section="screen"] .sm-display-note')?.textContent,
     }));
-    check('the screen: its name, 3840×2160 · 144 Hz', /M28U/.test(shown.screen) && shown.facts === '3840×2160 · 144 Hz', shown);
+    const shown = await scaleNow();
+    check('no Display page in the list; "display" opens Desktop, its Screen', !navNames.includes('Display') && navNames.includes('Desktop') && shown.showing, { navNames, shown });
     check('five scales, 175% marked ≈166.7% on this screen', JSON.stringify(shown.pills.map(pill => pill.text)) === JSON.stringify(['100%', '125%', '150%', '175% ≈166.7%', '200%']), shown.pills);
-    check('125%, the one in use, chosen', shown.pills.filter(pill => pill.active).map(pill => pill.text).join() === '125%', shown.pills);
-    check('…and said: the desktop 3072×1728', shown.note === 'Now 125%: the desktop is 3072×1728.', shown.note);
+    check('125%, the one in use, chosen; nothing said', shown.pills.filter(pill => pill.active).map(pill => pill.text).join() === '125%' && !shown.note, shown);
     await page.screenshot({ path: path.join(out, '1-display.png') });
 
     current = 'choosing 150%';
     const pick = async percent => {
       await page.click(`.sm-display-scales [data-percent="${percent}"]`);
       await page.waitForFunction(p => document.querySelector(`.sm-display-scales [data-percent="${p}"]`)?.classList.contains('active') || document.querySelector('.sm-display-note.is-error'), percent, { timeout: 10000 }).catch(() => {});
-      return page.evaluate(() => document.querySelector('.sm-display-note')?.textContent);
+      return page.evaluate(() => document.querySelector('#sm-pages [data-section="screen"] .sm-display-note')?.textContent);
     };
-    const note150 = await pick(150);
+    await pick(150);
     check('150%: Hyprland told scale = 180/120, and the mouse 120/180 - 1 (a count a real pixel)', hypr.evals.at(-1) === 'hl.monitor({ output = "", scale = 180/120 }); hl.config({ input = { sensitivity = 120/180 - 1 } })', hypr.evals);
     check('…saved for the next login as "scale 1.5"', fs.existsSync(conf) && fs.readFileSync(conf, 'utf8') === 'scale 1.5\nshell-windows 0\n');
-    check('…and said', note150 === 'Now 150%: the desktop is 2560×1440. Kept for your next login.', note150);
+    check('…and chosen', (await scaleNow()).pills.find(pill => pill.active)?.text === '150%');
 
     current = 'choosing 175%';
-    const note175 = await pick(175);
+    await pick(175);
     check('175%: Hyprland told 200/120, the nearest it takes, and the mouse 120/200 - 1', hypr.evals.at(-1) === 'hl.monitor({ output = "", scale = 200/120 }); hl.config({ input = { sensitivity = 120/200 - 1 } })', hypr.evals);
-    check('…saved as "scale 1.666667", and said ≈166.7%', fs.readFileSync(conf, 'utf8') === 'scale 1.666667\nshell-windows 0\n' && /≈166\.7%/.test(note175 || ''), note175);
+    check('…saved as "scale 1.666667", chosen as ≈166.7%', fs.readFileSync(conf, 'utf8') === 'scale 1.666667\nshell-windows 0\n' && (await scaleNow()).pills.find(pill => pill.active)?.text === '175% ≈166.7%');
     await page.screenshot({ path: path.join(out, '2-chosen.png') });
 
     current = 'a refusal';
@@ -137,8 +138,10 @@ const server = net.createServer(socket => socket.once('data', data => {
       const bar = document.getElementById('sidebar-footer').getBoundingClientRect();
       return { barTop: Math.round(bar.top), panelsBottom: Math.round(document.getElementById('media-fullscreen').getBoundingClientRect().bottom), height: innerHeight, autohide: document.documentElement.dataset.taskbarAutohide !== undefined };
     });
-    // ── The panels centred (Settings → Display → Taskbar) ──
+    // ── The panels centred (Settings → Desktop → Taskbar, 28 Oct: it was Display's) ──
     current = 'centre';
+    await page.locator('#settings-menu .sm-nav-item[title="Desktop"]').click();
+    await page.waitForSelector('#sm-pages .sm-page[data-page="__desktop__"] .sm-display-centre .sm-toggle', { timeout: 10000 });
     const centred = () => page.evaluate(() => {
       const bar = document.getElementById('sidebar-footer').getBoundingClientRect();
       const panels = document.querySelector('#sidebar-footer .taskbar-panels').getBoundingClientRect();
@@ -150,7 +153,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.click('.sm-display-centre .sm-toggle');
     await page.waitForFunction(() => document.documentElement.dataset.taskbarCentre !== undefined, null, { timeout: 5000 }).catch(() => {});
     const middle = await centred();
-    check('Centre the panels: in the middle of the bar, saved, Hyprland not told', middle.on && middle.offCentre <= 1 && /taskbar-centre 1/.test(fs.readFileSync(conf, 'utf8')) && !hypr.evals.some(lua => /centre/.test(lua)), middle);
+    check('Centre the apps: in the middle of the bar, saved, Hyprland not told', middle.on && middle.offCentre <= 1 && /taskbar-centre 1/.test(fs.readFileSync(conf, 'utf8')) && !hypr.evals.some(lua => /centre/.test(lua)), middle);
     await page.click('.sm-display-centre .sm-toggle');
     await page.waitForFunction(() => document.documentElement.dataset.taskbarCentre === undefined, null, { timeout: 5000 }).catch(() => {});
     check('…and off again', !(await centred()).on && !/taskbar-centre/.test(fs.readFileSync(conf, 'utf8')));
@@ -158,7 +161,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     check('the taskbar shown, panels above it', !before.autohide && before.barTop === before.height - 54 && before.panelsBottom === before.height - 54, before);
     await page.click('.sm-display-autohide .sm-toggle');
     await page.waitForFunction(() => document.documentElement.dataset.taskbarAutohide !== undefined, null, { timeout: 5000 }).catch(() => {});
-    await page.keyboard.press('Control+Backquote'); // Settings closed: the workspace in view
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu()); // Settings closed: the workspace in view
     await page.mouse.move(400, 300);
     await sleep(1200);
     const hidden = await layout();
@@ -172,35 +175,61 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.mouse.move(400, 300);
     await sleep(1300);
     check('…and it goes again when the pointer leaves', (await layout()).barTop >= hidden.height);
-    await page.keyboard.press('Control+Backquote');
-    await page.locator('#settings-menu .sm-nav-item', { hasText: 'Display' }).click();
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
+    await page.locator('#settings-menu .sm-nav-item[title="Desktop"]').click();
     await page.waitForSelector('.sm-display-autohide .sm-toggle', { timeout: 10000 });
+    await sleep(700);
     await page.click('.sm-display-autohide .sm-toggle');
     await page.waitForFunction(() => document.documentElement.dataset.taskbarAutohide === undefined, null, { timeout: 5000 }).catch(() => {});
-    await page.keyboard.press('Control+Backquote');
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
     await sleep(500);
     const back = await layout();
     check('off again: Hyprland keeps 54, the bar back, panels above it', hypr.evals.at(-1) === 'hl.monitor({ output = "", reserved_area = { bottom = 54 } })' && !/taskbar-autohide/.test(fs.readFileSync(conf, 'utf8')) && back.barTop === back.height - 54 && back.panelsBottom === back.height - 54, { back, last: hypr.evals.at(-1) });
 
-    current = 'Settings → Appearance → Cursor';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('appearance'));
+    current = 'Settings → Desktop → Screen: the cursor';
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('desktop'));
     await page.waitForSelector('.sa-pick[data-for~="sm-cursor-theme"] .sa-pick-button', { timeout: 10000 });
+    // Found by Settings' search.
+    await page.fill('#sm-search-input', 'Cursor');
+    await sleep(700);
+    const found = await page.evaluate(() => [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section:not(.sm-search-miss) > .sa-heading')].map(heading => heading.textContent.trim()));
+    check('Settings\' search for Cursor: the Screen section on Desktop', found.includes('Screen'), found);
     const listed = await page.evaluate(() => ({ themes: [...document.querySelectorAll('.sm-cursor-theme option')].map(option => option.value), sizes: [...document.querySelectorAll('.sm-cursor-size option')].map(option => option.value), theme: document.querySelector('.sm-cursor-theme').value }));
-    check('Settings → Appearance → Cursor: your themes and the system\'s, the sizes; XCursor\'s default in use with none saved', listed.themes.includes('E2E-Cursors') && listed.themes.includes('Adwaita') && !listed.themes.includes('hicolor') && listed.sizes.join() === '24,32,40,48' && listed.theme === 'default', listed);
+    check('Settings → Desktop → Screen: your cursor themes and the system\'s, their sizes; XCursor\'s default in use with none saved', listed.themes.includes('E2E-Cursors') && listed.themes.includes('Adwaita') && !listed.themes.includes('hicolor') && listed.sizes.join() === '24,32,40,48' && listed.theme === 'default', listed);
     // Settings' drop-downs are pickers (select-picker.js): its button, then the option in its list.
     const choose = async (select, value) => { await page.click(`.sa-pick[data-for~="${select}"] .sa-pick-button`); await page.click(`.sa-font-pop:popover-open .sa-font-option[data-value="${value}"]`); };
     await choose('sm-cursor-size', '32');
     await page.waitForFunction(() => !document.querySelector('.sm-cursor-size').disabled, null, { timeout: 5000 });
     await choose('sm-cursor-theme', 'E2E-Cursors');
-    await page.waitForFunction(() => /E2E-Cursors at 32/.test(document.querySelector('.sm-cursor-note').textContent), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => !document.querySelector('.sm-cursor-theme').disabled, null, { timeout: 5000 }).catch(() => {});
     const chosen = {
-      told: hypr.cursors.slice(), note: await page.textContent('.sm-cursor-note'),
+      told: hypr.cursors.slice(), note: await page.textContent('[data-section="screen"] .sm-display-note'),
       saved: fs.readFileSync(conf, 'utf8'), env: await app.evaluate(() => [process.env.XCURSOR_THEME, process.env.XCURSOR_SIZE]),
     };
-    check('…one chosen with a size: Hyprland told (setcursor), the apps Atmos starts after get it, kept in display.conf with the rest', chosen.told.at(-1) === 'E2E-Cursors 32' && /changed everywhere/.test(chosen.note) && /cursor-theme E2E-Cursors\ncursor-size 32\n/.test(chosen.saved) && !/taskbar-autohide/.test(chosen.saved) && chosen.env.join() === 'E2E-Cursors,32', chosen);
+    check('…one chosen with a size: Hyprland told (setcursor), nothing said (it\'s on now), the apps Atmos starts after get it, kept in display.conf with the rest', chosen.told.at(-1) === 'E2E-Cursors 32' && chosen.note === '' && /cursor-theme E2E-Cursors\ncursor-size 32\n/.test(chosen.saved) && !/taskbar-autohide/.test(chosen.saved) && chosen.env.join() === 'E2E-Cursors,32', chosen);
     const toldBefore = hypr.cursors.length;
-    const cursorRefused = await page.evaluate(async () => [await window.atmosCore.cursor.set({ theme: '../E2E-Cursors', size: 24 }), await window.atmosCore.cursor.set({ theme: 'Nope', size: 24 }), await window.atmosCore.cursor.set({ theme: 'E2E-Cursors', size: 25 })]);
-    check('…a theme that isn\'t there, a path, or a size not offered: refused, Hyprland not told', cursorRefused.every(result => result.ok === false) && hypr.cursors.length === toldBefore, { cursorRefused, told: hypr.cursors });
+    const cursorRefused = await page.evaluate(async () => [await window.atmosCore.cursor.set({ theme: '../E2E-Cursors', size: 24 }), await window.atmosCore.cursor.set({ theme: 'Nope', size: 24 }), await window.atmosCore.cursor.set({ theme: 'E2E-Cursors', size: 300 })]);
+    check('…a theme that isn\'t there, a path, or a size out of range: refused, Hyprland not told', cursorRefused.every(result => result.ok === false) && hypr.cursors.length === toldBefore, { cursorRefused, told: hypr.cursors });
+
+    current = 'Settings → Desktop, again';
+    // The search let go by going to a page: Desktop, its scales as they are.
+    await page.locator('#settings-menu .sm-nav-item[title="Desktop"]').click();
+    await sleep(700);
+    await page.waitForSelector('#sm-pages .sm-page[data-page="__desktop__"] [data-percent]', { timeout: 10000 });
+    const again = await page.evaluate(() => ({
+      search: document.querySelector('#sm-search-input').value,
+      shown: [...document.querySelectorAll('#sm-pages > .sm-page:not([hidden])')].map(element => element.dataset.page),
+      scales: [...document.querySelectorAll('#sm-pages .sm-page[data-page="__desktop__"] [data-percent]')].map(button => `${button.dataset.percent}${button.classList.contains('active') ? '*' : ''}`),
+      cursor: document.querySelector('#sm-pages .sm-cursor-theme')?.value,
+    }));
+    check('a page chosen lets the search go: Desktop alone, its scales as they are, the cursor kept', again.search === '' && again.shown.join() === '__desktop__' && again.scales.length === 5 && again.scales.filter(scale => scale.endsWith('*')).length === 1 && again.cursor === 'E2E-Cursors', again);
+    await page.click('#sm-pages .sm-page[data-page="__desktop__"] .sm-display-centre .sm-toggle');
+    await page.waitForFunction(() => document.documentElement.dataset.taskbarCentre !== undefined, null, { timeout: 5000 }).catch(() => {});
+    const centredAgain = await page.evaluate(() => ({ on: document.documentElement.dataset.taskbarCentre !== undefined }));
+    check('…Desktop\'s Centre the apps: the taskbar centred', centredAgain.on, centredAgain);
+    await page.click('#sm-pages .sm-page[data-page="__desktop__"] .sm-display-centre .sm-toggle');
+    await page.waitForFunction(() => document.documentElement.dataset.taskbarCentre === undefined, null, { timeout: 5000 }).catch(() => {});
+    await page.screenshot({ path: path.join(out, '4-display.png') });
   } catch (error) {
     details.error = error.stack || String(error);
   }

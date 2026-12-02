@@ -49,7 +49,7 @@ function configText(system = '') {
   }
   if (!kept.some(line => /^default\s*=/.test(line))) kept.unshift('default=gtk');
   return [
-    '# Written by Atmos: Settings → Panels → Atmos Files, "Pick and save files with Atmos Files".',
+    '# Written by Atmos: Settings → Files, "Pick and save files with Atmos Files".',
     '# Atmos removes this file when that is switched off. Your desktop\'s own portals otherwise, as installed.',
     MARK,
     '[preferred]',

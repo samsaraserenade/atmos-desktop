@@ -36,10 +36,10 @@ line ranges are approximate.
   - every page of Settings except one section under Appearance.
 - The **extension platform is further along than the shell**. The pattern
   of Core keeping the mediation and an official service supplying the
-  part you see (5 October decision) already works for Now Playing and
-  Location. It stops short in three places:
-  1. Providers are picked by **hard-coded id** (`service:now-playing`,
-     `service:location`), never by interface.
+  part you see (5 October decision) already works for Location. It stops
+  short in three places:
+  1. Providers are picked by **hard-coded id** (`service:location`), never
+     by interface.
   2. The manifest's `provides` is validated but **does nothing**
      (`extension-host.cjs:260-266`), and the `contract` block is never
      read.
@@ -65,7 +65,7 @@ line ranges are approximate.
   them sensitive.
 - **Recommended first steps:**
   1. Make `provides` real (a provider registry keyed by interface), with
-     Now Playing and Location as its first users.
+     Location as its first user.
   2. Open the internal registries that are already safe (Settings pages,
      the desktop context menu, data-only themes).
   3. Build notifications as a standard D-Bus server in Core with the UI as
@@ -91,7 +91,7 @@ which call.
 |---|---|---|---|---|---|
 | **Main-process wiring** | `main.js` (4,143), `preload.js` (528), `app.js` (153), `index.html` (1,253, of which about 1,170 are inline CSS) | 4 files, 6,077 | everything (61 requires) | everything | nothing |
 | **Window roles and the IPC gate** | `window-roles.cjs`, `ipc-gate.cjs` (`gated()`); `main.js:474-482`, `1270-1282` | 2 files, 197 [tests 300+] | — | all 167 channels in `main.js` | nothing |
-| **Frame relay** | `frame-relay.cjs` (342), `frame-relay.js` (56), `background.html`/`.js` | 4 files, 444 [tests 330] | window-roles | location, now-playing, wallpaper hubs; boot frames in B; Files' `open` kind | indirectly: it carries extensions' `call`, `state`, `event` |
+| **Frame relay** | `frame-relay.cjs` (342), `frame-relay.js` (56), `background.html`/`.js` | 4 files, 444 [tests 330] | window-roles | location, wallpaper hubs; boot frames in B; Files' `open` kind | indirectly: it carries extensions' `call`, `state`, `event` |
 | **Extension platform, main** | catalog, trust, signing, integrity, manager, permissions, dependencies, version, host, fetch, links, package, preferences, state, `atmos-ext-protocol`, `protocol-files`, `path-security`, `invoke-authorizer`, `app-navigation`, `source-fetch` | 20 files, 5,061 [tests 3,414] | Electron, `trusted-keys.json`, GitHub source | every extension | it *is* the outside-Core interface |
 | **Extension platform, page** | `extension-frame-host.js` (2,028), `extension-bridge.js` (909), the registries (`boot-`, `surface-`, `renderer-capabilities`, `capabilities`), `system-services.js`, `lifecycle.js`, `events.js` | 11 files, 3,579 [tests 713] | preload, panel and sidebar registries, appearance | every frame | same |
 | **SDK** | `core/js/sdk/` (1.9.0, `atmos-sdk.js` 1,426, typings, schema, `pack.cjs`, fake Atmos) | 12 files, 3,060 | — | every extension | published API |
@@ -109,8 +109,7 @@ which call.
 | **Alt+Tab and Task View** | `task-view.js` (416), `task-view.css`, `switcher.cjs`, `js/shell/switcher.js`; keys in `hyprland.lua:1353-1400` → `atmos-control switcher-*` | 4 files, 811 [91] | window model, panel registry, `web-layer` previews, `capturePanelPreview` | app.js, frame host | no |
 | **Snap** | `hyprland.lua` `atmosSnap` (`:560-925`), `js/shell/snap.js`, `snap-layouts-hover.js`; M `hypr.snapWindow` | 2 files, 57, plus about 365 lines of Lua | Hyprland | panel and surface windows' maximise button | no |
 | **Snipping tool** | `snip.cjs` (239: slurp, grim, wl-copy, hyprpicker), `snip-timeline.cjs`, `js/shell/snip.js`, `screenshot.js`; `main.js:2927-3071` | 4 files, 471 [241] | grim etc., toast | command bar, keys | **no**, by design (`snip.cjs:4`: no extension, frame or page can start a capture) |
-| **Sidebar** | `sidebar-shell.js` (756), `sidebar-registry.js`, `sidebar-state.js`, `sidebar-document.js`, `sidebar-reserve.js` | 5 files, 1,092 [0] | appearance, panels, persist, settings, context menu | frame host, Settings, command bar | **widgets only**: `contributes.sidebar`, `surface.setMenu`. The sidebar itself and its dock: no |
-| **Panels, layouts and panel windows** | `panel-registry.js` (475), `panel-layouts.js`, `panel-windows.js`, `panel-state.js`, `panel-drawer.js`, `panel-default.js`; M `panel-window-host.cjs` (380), `panel-geometry.cjs`; `js/panel/panel-window.js`, `panel.html` | 10 files, 1,851 [408] | appearance, persist, the frame host | about 10 modules | **panels only**: `contributes.panel` (drawer: official). The seven layouts and the window host: no |
+| **Panels, layouts and panel windows** | `panel-registry.js` (475), `panel-layouts.js`, `panel-windows.js`, `panel-state.js`, `panel-default.js`; M `panel-window-host.cjs` (380), `panel-geometry.cjs`; `js/panel/panel-window.js`, `panel.html` | 10 files, 1,851 [408] | appearance, persist, the frame host | about 10 modules | **panels only**: `contributes.panel` (drawer: official). The seven layouts and the window host: no |
 | **Context menus** | `context-menu.js` (413), `context-menu-registry.js`, `menu-position.js`, css | 4 files, 510 [47] | shortcuts | app, frame host, sidebar, web layer | frames open their own (`atmos.contextMenu.open`); the desktop menu: **no** (`registerContextMenuItem` is used only by Wallpaper) |
 | **Keys** | `keymap.mjs` (175), `shortcuts.js`, `window-keys.js`; `hyprland.lua:1181-1424` (49 binds); `atmos-control` | 3 files, 322 plus Lua [121] | Hyprland, control pipe | about 12 modules, `web-policy.cjs` | read-only `atmos.shortcuts.list()`; official boot frames may take up to 8 keys. No rebinding, no global hotkeys |
 | **Control pipe** | `session-control.cjs` (122), `linux/atmos-control` (269); `main.js:368-406` | 2 files, 391 [128] | `$XDG_RUNTIME_DIR/atmos/control` (0600) | Hyprland binds, `atmos-lock`, the folder handler | no |
@@ -130,10 +129,8 @@ which call.
 
 | Component | Where | Size | Depends on | Depended on by | Outside Core today |
 |---|---|---|---|---|---|
-| **Audio channels** (per-extension `<audio>`) | `core/system/audio/` (system tier), copies in B and P | 3 files, 188 | capability registry | `atmos.audio.*` | **use** via `invokes service:audio`; replace: no |
 | **System volume and outputs** | `volume-watch.cjs` (`pactl subscribe`, wpctl), `session-tray.cjs`; volume keys straight to wpctl in Lua (`hyprland.lua:1191-1194`) | 2 files, about 200 | PipeWire tools | tray, flyout | no |
-| **Media keys** | `media-keys.js` → `runExtensionCommand('service:now-playing', …)` | 1 file, 19 | the control pipe, Now Playing service by **id** | — | no |
-| **Now Playing** | hub `now-playing.js` (242, Core), checks `now-playing-checks.mjs`; UI = `services/now-playing` (official) | 2 files, 431 [299] | relay (lives in B), bridge | widget, media keys | **yes**: any extension publishes (`atmos.nowPlaying.*`); the UI is already an extension (picked by id) |
+| **Media keys** | `preload.js` `onMediaKey`, from the control pipe; nothing takes them since 29 Nov | — | the control pipe | — | no |
 | **Location** | hub `location-hub.js`, `location-client.js`, `location-legacy.js`, `location-gate.cjs`; service = `services/location` (official) | 4 files, 208 [159] | relay, browser permissions | readers via `atmos.location.*` | **yes**: the service is an extension (picked by id) |
 | **Network** | `session-tray.cjs` (`nmcli`), `_watchNetwork` (`main.js:3294-3318`, `nmcli monitor`) | (inside the tray), about 60 | NetworkManager | tray tooltip, update retry | no. There is no network UI beyond a tooltip |
 | **Notifications** | none; extensions' `atmos.notifications.show` (experimental) → Electron `Notification` → whatever daemon runs (`main.js:3391-3420`) | — | an external daemon (none installed by `install.sh`) | — | **no server**, no history, no centre |
@@ -159,7 +156,7 @@ None of these is fixed here:
   defence in depth rather than a hole, but it widens what a compromised
   shell page can try. (Map: `preload.js` has no role branching.)
 - **`provides` is a no-op**, and `contract` blocks are never read.
-- **`hub:audio` is a declared hub with no operations** (`frame-relay.cjs:31`).
+- ~~**`hub:audio` is a declared hub with no operations**~~ (removed 29 Nov 2026, with Music).
 - **No listener for `atmos:boot-complete`**, which the removed splash
   used to listen for (`app.js:151-153`).
 - **Display channels build a fresh object on every call.** `main.js`
@@ -199,9 +196,9 @@ A component that mixes the kinds is split into its parts.
 | Control pipe and its parser | TRUST ROOT | An input channel any same-user process can write; its parsing has to be Core's. |
 | Screen capture (grim, `capturePanelPreview`) | TRUST ROOT | Screen contents are the most sensitive thing on the machine; capture is mediated, never delegated. |
 | Pty host (`terminal-host.cjs`) | TRUST ROOT | Spawning a login shell is all of your power; no permission could make it narrower. |
-| Atmos Files service (paths, Trash, transfer, journal, media tokens, thumbnail sandbox, hand-over and grants) | TRUST ROOT | It enforces the `opens` grants and the home-wide write rules; a replacement would need the same power (see the earlier answer on Files as an extension). |
+| Atmos Files service (paths, Trash, transfer, journal, media tokens, thumbnail sandbox) | TRUST ROOT | It enforces the home-wide write rules; a replacement would need the same power (see the earlier answer on Files as an extension). |
 | Power and session actions | TRUST ROOT | Small, and lock must be reliable; reboot or poweroff from an extension would be a prompt anyway. |
-| Now Playing hub, Location hub and gate, audio channel routing, wallpaper hub | TRUST ROOT (mediation only) | They stamp who an extension is and route to exactly one extension (the 5 October rule: "what Core must mediate stays"). |
+| Location hub and gate, audio channel routing, wallpaper hub | TRUST ROOT (mediation only) | They stamp who an extension is and route to exactly one extension (the 5 October rule: "what Core must mediate stays"). |
 | App launcher (`desktop-entries`, `apps:launch`) | TRUST ROOT (launch); list served to providers | Launching runs code; the list is harmless to read. |
 | Taskbar and tray | DEFAULT PROVIDER | Pure presentation over the window model, tray items and panels; the classic replaceable shell part. |
 | Flyouts (volume, calendar, windows, app) | DEFAULT PROVIDER | They belong to the taskbar provider; each reads one service. |
@@ -211,11 +208,9 @@ A component that mixes the kinds is split into its parts.
 | Notifications (server, history) | TRUST ROOT, new | Any app can send to it and it holds message text; it belongs where storage is isolated. |
 | Notifications (toasts, centre) | DEFAULT PROVIDER, new | Presentation only. |
 | Toasts (`toast.js`) | DEFAULT PROVIDER | Folded into the notifications provider. |
-| Now Playing UI | DEFAULT PROVIDER (already an extension) | Already `services/now-playing`; only its selection by id is missing. |
 | Location service | DEFAULT PROVIDER (already an extension) | Already `services/location`; same. |
 | Wallpaper engine | DEFAULT PROVIDER | It paints one surface; animated or "live" wallpaper engines are a common replacement. |
 | Settings pages other than consent (Appearance, Display, Cursor, Sidebar, Panels, Hotkeys) | DEFAULT PROVIDER | Each is a form over a Core service; a provider may add to them or replace them. |
-| Sidebar host and dock | DEFAULT PROVIDER (late) | A container for widgets; it is replaceable in principle but tightly woven (imports and is imported by 6 modules). |
 | Panel layouts (the seven presets) | EXTENSION CANDIDATE (data) | A layout is geometry; it could be a data-only contribution. |
 | Desktop context menu items | EXTENSION CANDIDATE | The registry exists (`registerContextMenuItem`); only the manifest route is missing. |
 | Themes and colours | EXTENSION CANDIDATE (data) | Three hard-coded theme objects; a theme is a set of tokens, no code needed. |
@@ -338,21 +333,6 @@ These need enablers E6 and E7 (§4).
 
 These need enablers E1 and E2 only.
 
-**`media.nowplaying.view@1` (the Now Playing UI)**
-- **Interface:** already `sessions()`, `control()`, `onSessions`. What
-  changes is that Core finds the provider by interface, not by the id
-  `service:now-playing`, and media keys go to "the active
-  `media.nowplaying.view` provider".
-- **Standard:** **MPRIS** (`org.mpris.MediaPlayer2.*`) in two directions:
-  - read native players (Spotify, mpv, Firefox) into the hub as sessions
-    stamped `native:<bus name>`;
-  - optionally publish Atmos's sessions as MPRIS players, so
-    `playerctl` and other tools see them. (Whether Chromium's own MPRIS
-    is already active in Atmos's windows is unverified.)
-- **Permission:** unchanged (official `service:now-playing` today; becomes
-  "provides `media.nowplaying.view`", official).
-- **Default:** `services/now-playing`, unchanged.
-
 **`location.source@1` (the location service)**
 - **Interface:** `publish`, `takeEarlier`, `forgetEarlier` as today, found
   by interface.
@@ -447,11 +427,11 @@ What has to exist first, in the order I'd build it:
 | # | Enabler | Effort | Why it comes here |
 |---|---|---|---|
 | E0 | **Preload per role.** The taskbar gets `windows`, `tray`, `flyout`… and nothing else; a panel window gets its own panel's bridges | S–M | Hardening that every later shell provider needs (a provider's window must not hold the full bridge). Also a security-review item |
-| E1 | **Provider registry.** `provides` made real: interface ids with versions; one active provider per interface; default from Core's list, user choice in Settings; consumers resolve by interface; media keys and the relay's hubs route by it | M | The cheapest real step. Now Playing and Location prove it with no new privilege |
+| E1 | **Provider registry.** `provides` made real: interface ids with versions; one active provider per interface; default from Core's list, user choice in Settings; consumers resolve by interface; media keys and the relay's hubs route by it | M | The cheapest real step. Location proves it with no new privilege |
 | E2 | **Interface contracts.** One schema per interface (methods, events, payload shapes and caps), checked in the bridge, as `frame-relay.cjs` checks kinds today; a contract test any provider can run against the fake Atmos (`core/js/sdk/testing`); the unread `contract` block becomes this | M | Without it, "replaceable" means "whatever the default happens to do" |
 | E3 | **Data-only contributions** (themes, layouts, wallpapers): a schema, a loader, Settings showing them | S | Independent; can go first. Zero privilege |
 | E4 | **Settings pages and the desktop context menu open to manifests** (`settings.page`, `contributes.contextMenu`), consent pages locked | S | The registries exist; only the manifest route and the lock are missing |
-| E5 | **Out-of-process host for `main.cjs`.** A `utilityProcess` per official extension; its `context` is the only way to Core (a message port); `require('electron')` unavailable; `node` modules enforced; resource providers and IPC handlers proxied; killable on timeout | L | The precondition for anything privileged leaving Core (Files' window, a terminal, any provider with a backend). The security review will likely ask for it anyway |
+| E5 | **Out-of-process host for `main.cjs`.** A `utilityProcess` per official extension; its `context` is the only way to Core (a message port); `require('electron')` unavailable; `node` modules enforced; IPC handlers proxied; killable on timeout | L | The precondition for anything privileged leaving Core (Files' window, a terminal, any provider with a backend). The security review will likely ask for it anyway |
 | E6 | **Window model as a service.** Opaque ids, `shell.windows` permission, previews through Core's capture, with rate limits | M | Needed by the taskbar, switcher and a future pager. Today the shell windows read Core's model with the full preload |
 | E7 | **Shell surfaces for extensions.** A frame Core places in a shell window: new role `shell-ext` with no preload (frames only, like panels); Core keeps placement, pinning, the strut and the keyboard hand-over (the 28-of-28 keyboard checks); a fallback to the default when the provider fails (`shell-guard.cjs`'s pattern) | L | The hardest part. The keyboard hand-over and window sizing are where the shell has broken before (`d262c57`, `ad02a51`) |
 | E8 | **A D-Bus service in main.** Own the names (`org.freedesktop.Notifications`, `org.kde.StatusNotifierWatcher`, `org.freedesktop.FileManager1`, MPRIS client), validate every message as untrusted (any same-user process can call), expose the results to providers | M per interface; adds a dependency | Unlocks every standard in §3. It is a new listening surface for same-user processes: build it after the security review and with its threat model written |
@@ -485,8 +465,7 @@ E5 and E7 are the large ones; nothing before them needs them.
 privilege. *Risk:* almost none.
 
 **Phase B: the registry, proven on what is already an extension (E1, E2)**
-- **Now Playing and Location become interface providers.** Media keys and
-  the hubs route by interface.
+- **Location becomes an interface provider.** The hubs route by interface.
 - **The wallpaper moves from a system-tier page import to an official
   framed provider** of `visual.wallpaper.engine`. This is the first Core
   piece to leave the page.
@@ -500,7 +479,6 @@ granted.
 - **Notifications:** a Core D-Bus server, history in main, and
   `services/notifications` as the default UI. The tray's empty slot gets
   its centre.
-- **MPRIS into Now Playing.**
 - **StatusNotifierItem** if tray icons from native apps matter to you
   (Steam, Discord).
 
@@ -508,8 +486,8 @@ granted.
 apps join Atmos's shell.
 
 **Phase D: the out-of-process host (E5)**
-- **Move official `main.cjs` into utility processes.** Market Data, Media
-  Metadata, Finance, Audio Player and Matrix Chat are the first tenants.
+- **Move official `main.cjs` into utility processes.** Market Data,
+  Finance and Matrix Chat are the first tenants.
 - **Then the Files window as an official extension** over the Files
   service, if it's still wanted.
 

@@ -2,7 +2,7 @@
 // Whether Chromium's sandbox is off, and what Atmos says then (chromium-sandbox.cjs; V2, Q1).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { OFF_SWITCHES, TEST_OVERRIDE, sandboxState, webRefusal } = require('./chromium-sandbox.cjs');
+const { OFF_SWITCHES, TEST_OVERRIDE, sandboxState, webRefusal, communityRefusal } = require('./chromium-sandbox.cjs');
 
 /** app.commandLine.hasSwitch, as Chromium's command line has these switches. */
 const switches = (...names) => name => names.includes(name);
@@ -48,7 +48,7 @@ test('what it says: the title, why and the fix (on Linux, user namespaces and at
   const linux = webRefusal({ off: true, why: '--no-sandbox', refuseWeb: true }, 'linux');
   assert.equal(linux.title, 'Atmos can’t safely open web pages here: Chromium’s sandbox isn’t running');
   assert.match(linux.detail, /^Atmos was started with --no-sandbox, so a bug in a web page could run programs as you\./);
-  assert.match(linux.detail, /Atmos Browser opens no pages and links go to your system’s browser/);
+  assert.match(linux.detail, /Atmos Browser opens no pages, links go to your system’s browser, and sandboxed extensions don’t load/);
   assert.match(linux.detail, /unprivileged user namespaces.*Run atmos-setup in a terminal: it checks them and says how to turn them on\. Then log out and back in\.$/);
   assert.match(linux.log, /^\[main\] Chromium's sandbox is off \(--no-sandbox\): .*run atmos-setup/);
   assert.doesNotMatch(linux.log, /\n/);
@@ -57,4 +57,12 @@ test('what it says: the title, why and the fix (on Linux, user namespaces and at
   assert.match(variable.detail, /Start Atmos without ELECTRON_DISABLE_SANDBOX\.$/);
   assert.doesNotMatch(variable.detail, /atmos-setup/, 'atmos-setup is Linux\'s');
   assert.match(webRefusal({ off: true, why: '--single-process', refuseWeb: true }, 'darwin').detail, /Start Atmos without --single-process\.$/);
+});
+
+test('sandboxed extensions don\'t load while web pages are refused for the sandbox; with it on, or allowed for a test, they do', () => {
+  assert.equal(communityRefusal({ off: false, why: null, refuseWeb: false }), null);
+  assert.equal(communityRefusal({ off: true, why: '--no-sandbox', refuseWeb: false }), null, 'the test override lets them run, as pages');
+  assert.equal(communityRefusal(null), null);
+  assert.match(communityRefusal({ off: true, why: '--no-sandbox', refuseWeb: true }), /sandbox isn’t running, so sandboxed extensions don’t load/);
+  assert.match(webRefusal({ off: true, why: '--no-sandbox', refuseWeb: true }, 'linux').log, /sandboxed extensions don't load/);
 });

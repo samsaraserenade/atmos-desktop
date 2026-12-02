@@ -7,9 +7,14 @@ const path = require('node:path');
 const { createFileChooser, configText, desktopOf, MARK } = require('./files-chooser.cjs');
 const { systemBin } = require('./system-bin.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 /** A config home and a system folder of the test's own; execFile recorded, never run. */
 function setup({ installed = true, system = '[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n' } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-chooser-'));
+  const root = tempDir(path.join(os.tmpdir(), 'atmos-chooser-'));
   const configHome = path.join(root, 'config');
   const systemDir = path.join(root, 'system');
   fs.mkdirSync(systemDir, { recursive: true });

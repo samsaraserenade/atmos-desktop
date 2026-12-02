@@ -3,7 +3,8 @@
 // started), against a stand-in /sys and driver file: NVIDIA's video decoding
 // asked for only when nvidia-vaapi-driver is installed and an NVIDIA render
 // node is there, on that node; your own LIBVA_DRIVER_NAME / NVD_BACKEND kept;
-// ATMOS_VAAPI=0 turns it off.
+// ATMOS_VAAPI=0 turns it off. And at boot (atmos-session --locked), the lock
+// screen first: Atmos only once it's unlocked, the session ended if it isn't.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -40,6 +41,7 @@ function dry(extra) {
     env: Object.fromEntries(lines.filter(line => line.startsWith('env ')).map(line => line.slice(4).split('='))),
     note: lines.find(line => line.startsWith('note ')).slice(5),
     seed: lines.find(line => line.startsWith('seed '))?.slice(5),
+    lockedFirst: lines.includes('locked first'),
   };
 }
 
@@ -88,3 +90,144 @@ test('the first login after the package is installed: Atmos copied from the pack
 });
 
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+test('session.log kept under its cap while Atmos runs: past it, its last part set aside and the log started again, Atmos writing on', () => {
+  const where = fs.mkdtempSync(path.join(root, 'cap-'));
+  const app = path.join(where, 'Atmos.AppImage');
+  // A stand-in Atmos: 3000 bytes, a pause for the watcher to look, another line, then quit (0: the session ends).
+  fs.writeFileSync(app, '#!/usr/bin/env bash\nhead -c 3000 /dev/zero | tr "\\0" x; echo\nsleep 2.5\necho after\nexit 0\n', { mode: 0o755 });
+  const state = path.join(where, 'state');
+  const env = { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: state, ATMOS_APPIMAGE: app, ATMOS_LOG_CAP: '1000', ATMOS_LOG_KEEP: '100', ATMOS_LOG_EVERY: '1' };
+  const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env, timeout: 20000 });
+  assert.equal(result.status, 0, result.stderr);
+  const log = fs.readFileSync(path.join(state, 'atmos', 'session.log'), 'utf8');
+  const trimmed = fs.readFileSync(path.join(state, 'atmos', 'session.log.trimmed'), 'utf8');
+  assert.ok(log.length < 1000, `started again: ${log.length} bytes`);
+  assert.match(log, /passed 1000 bytes .*session\.log\.trimmed/);
+  assert.match(log, /\nafter\n/, 'Atmos wrote on at the new end');
+  assert.match(log, /Atmos exited with 0/);
+  assert.equal(trimmed.length, 100, 'its last part kept');
+  assert.equal((fs.statSync(path.join(state, 'atmos', 'session.log.trimmed')).mode & 0o777), 0o600);
+});
+
+/** A stand-in AppImage: AppImage's magic at byte 8 (so it's taken for one), a program that unpacks itself and runs as Atmos, and says how it was started. */
+function fakeAppImage(where, { unpacks = true, exitCodes = '0', name = 'Atmos.AppImage' } = {}) {
+  const file = path.join(where, name);
+  const body = `#!/bin/sh
+LOG=${JSON.stringify(path.join(where, 'runs'))}
+if [ "$1" = --appimage-extract ]; then
+  echo "unpacked by $0" >> "$LOG"
+  ${unpacks ? `mkdir -p squashfs-root
+  cat > squashfs-root/AppRun <<'RUN'
+#!/bin/sh
+echo "ran AppRun from $(dirname "$0"), APPIMAGE=$APPIMAGE APPDIR=$APPDIR args=$*" >> "$RUNLOG"
+CODES=$(cat "$RUNLOG.codes" 2>/dev/null || echo 0)
+echo "\${CODES#* }" > "$RUNLOG.codes"
+exit "\${CODES%% *}"
+RUN
+  chmod +x squashfs-root/AppRun` : 'exit 1'}
+  exit 0
+fi
+echo "ran the AppImage itself, args=$*" >> "$LOG"
+CODES=$(cat "$LOG.codes" 2>/dev/null || echo 0)
+echo "\${CODES#* }" > "$LOG.codes"
+exit "\${CODES%% *}"
+`;
+  // No shebang: a first line that's a comment, with the magic at bytes 8-10 (in a real one, the ELF header's padding); bash runs it all the same.
+  const launcher = Buffer.concat([Buffer.from('#AAAAAAA\x41\x49\x02\n', 'latin1'), Buffer.from(body.replace(/^#!\/bin\/sh\n/, ''), 'latin1')]);
+  fs.writeFileSync(file, launcher, { mode: 0o755 });
+  fs.writeFileSync(path.join(where, 'runs.codes'), exitCodes);
+  return file;
+}
+function runSession(where, app, extra = {}) {
+  const state = path.join(where, 'state');
+  const env = { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: state, ATMOS_APPIMAGE: app, RUNLOG: path.join(where, 'runs'), ...extra };
+  const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env, timeout: 30000 });
+  return { result, runs: fs.readFileSync(path.join(where, 'runs'), 'utf8').trim().split('\n'), log: fs.readFileSync(path.join(state, 'atmos', 'session.log'), 'utf8') };
+}
+
+test('started unpacked: once for each AppImage, the file it updates still named; the copy before it goes', () => {
+  const where = fs.mkdtempSync(path.join(root, 'unpack-'));
+  const app = fakeAppImage(where);
+  const unpackRoot = path.join(where, 'unpacked');
+  const first = runSession(where, app, { ATMOS_UNPACK_ROOT: unpackRoot });
+  assert.equal(first.result.status, 0, first.result.stderr);
+  assert.match(first.runs[0], /^unpacked by /);
+  const [dir] = fs.readdirSync(unpackRoot);
+  assert.match(first.runs[1], new RegExp(`^ran AppRun from ${unpackRoot}/${dir}, APPIMAGE=${app} APPDIR=${unpackRoot}/${dir} args=--password-store`), 'as the runtime would: the file to update named, and where it runs');
+  assert.match(first.log, new RegExp(`from ${unpackRoot}/${dir}; unpacked into`), 'said in the log');
+  assert.equal(fs.statSync(unpackRoot).mode & 0o777, 0o700, 'yours alone');
+
+  // Started again: no unpacking.
+  fs.writeFileSync(path.join(where, 'runs'), '');
+  fs.writeFileSync(path.join(where, 'runs.codes'), '0');
+  const again = runSession(where, app, { ATMOS_UNPACK_ROOT: unpackRoot });
+  assert.equal(again.runs.length, 1);
+  assert.match(again.runs[0], /^ran AppRun/);
+  assert.doesNotMatch(again.log, /unpacked into/);
+
+  // A new AppImage in its place (an update): unpacked, the old copy gone, nothing half made left.
+  fs.utimesSync(app, new Date(), new Date(Date.now() + 5000));
+  fs.mkdirSync(path.join(unpackRoot, '.new.left'));
+  fs.writeFileSync(path.join(where, 'runs'), '');
+  fs.writeFileSync(path.join(where, 'runs.codes'), '0');
+  const updated = runSession(where, app, { ATMOS_UNPACK_ROOT: unpackRoot });
+  assert.match(updated.runs[0], /^unpacked by /);
+  const after = fs.readdirSync(unpackRoot);
+  assert.equal(after.length, 1, after.join());
+  assert.notEqual(after[0], dir);
+  assert.match(updated.runs[1], new RegExp(`^ran AppRun from ${unpackRoot}/${after[0]},`));
+});
+
+test('started from the AppImage itself when it can\'t be unpacked, is turned off, or isn\'t one; and after a crash', () => {
+  const failing = fs.mkdtempSync(path.join(root, 'unpack-fails-'));
+  const cant = runSession(failing, fakeAppImage(failing, { unpacks: false }));
+  assert.equal(cant.result.status, 0, cant.result.stderr);
+  assert.match(cant.runs.at(-1), /^ran the AppImage itself, args=--password-store/);
+  assert.deepEqual(fs.readdirSync(path.join(failing, '.')).filter(name => name === 'unpacked').flatMap(name => fs.readdirSync(path.join(failing, name))), [], 'nothing half made left');
+
+  const off = fs.mkdtempSync(path.join(root, 'unpack-off-'));
+  const said = runSession(off, fakeAppImage(off), { ATMOS_UNPACK: '0' });
+  assert.deepEqual(said.runs.map(line => line.split(',')[0]), ['ran the AppImage itself']);
+
+  const notOne = fs.mkdtempSync(path.join(root, 'unpack-not-'));
+  const script = path.join(notOne, 'Atmos.AppImage');
+  fs.writeFileSync(script, `#!/bin/sh\necho "ran with $*" >> ${JSON.stringify(path.join(notOne, 'runs'))}\nexit 0\n`, { mode: 0o755 });
+  const plain = runSession(notOne, script);
+  assert.equal(plain.runs.length, 1, 'never run to unpack itself');
+  assert.match(plain.runs[0], /^ran with --password-store/);
+
+  // A crash from the unpacked copy: the next start's from the AppImage, whichever was to blame.
+  const crash = fs.mkdtempSync(path.join(root, 'unpack-crash-'));
+  const app = fakeAppImage(crash, { exitCodes: '3 0' });
+  const run = runSession(crash, app);
+  assert.equal(run.result.status, 0, run.result.stderr);
+  assert.match(run.runs[0], /^unpacked by /);
+  assert.match(run.runs[1], /^ran AppRun/);
+  assert.match(run.runs[2], /^ran the AppImage itself/, 'the AppImage after the crash');
+});
+
+test('at boot (atmos-session --locked): the lock screen first, Atmos once it\'s unlocked; else no Atmos, and the session ends', () => {
+  assert.equal(dry({ ATMOS_START_LOCKED: '1' }).lockedFirst, true);
+  assert.equal(dry({}).lockedFirst, false, 'signed in at the login screen: no lock first');
+  const boot = lockExit => {
+    const where = fs.mkdtempSync(path.join(root, 'boot-'));
+    const said = path.join(where, 'said');
+    // A stand-in lock screen (what it was asked, then unlocked or not) and Atmos (started, and what it inherited).
+    const lock = path.join(where, 'atmos-lock');
+    fs.writeFileSync(lock, `#!/usr/bin/env bash\necho "lock $*" >> "${said}"\nexit ${lockExit}\n`, { mode: 0o755 });
+    const app = path.join(where, 'Atmos.AppImage');
+    fs.writeFileSync(app, `#!/usr/bin/env bash\necho "atmos started, told locked: \${ATMOS_START_LOCKED:-no}" >> "${said}"\nexit 0\n`, { mode: 0o755 });
+    const state = path.join(where, 'state');
+    const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', timeout: 20000,
+      env: { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: state, ATMOS_APPIMAGE: app, ATMOS_LOCK: lock, ATMOS_START_LOCKED: '1' } });
+    assert.equal(result.status, 0, result.stderr);
+    return { said: fs.readFileSync(said, 'utf8'), log: fs.readFileSync(path.join(state, 'atmos', 'session.log'), 'utf8') };
+  };
+  const unlocked = boot(0);
+  assert.equal(unlocked.said, 'lock wait\natmos started, told locked: no\n', 'locked and waited on, then Atmos, which isn\'t told');
+  assert.match(unlocked.log, /^atmos-run: starting Atmos .*; unlocked at \d{4}-/);
+  const gone = boot(1);
+  assert.equal(gone.said, 'lock wait\n', 'no Atmos');
+  assert.match(gone.log, /^atmos-run: the lock screen at boot didn't open, or went away without being unlocked .*: the session ends$/m);
+});

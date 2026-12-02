@@ -11,15 +11,14 @@
 //     dialog, their marker files never made; a text file with no app says so;
 //   - only Files' window reaches its channels: the desktop window and the
 //     Terminal's are refused;
-//   - Settings' switch off closes it and takes rev/files away.
+//   - Settings' switch off closes it and takes rev/files away;
+//   - opened again, it's in the folder it was last in (home if that's gone).
 //   - 0c: 170 synthetic wallpapers get thumbnails (made in the sandbox, by
 //     token) while the window stays responsive, only what's on screen, the
 //     rest dropped when scrolled past; an SVG, a fake, an empty file, a link
 //     keep their icons; Space: an image in the viewer (in the window, the
 //     arrows step, Space/Esc close, Enter full screen), a folder's count and
 //     size, a song's tags; every sandbox process Atmos started (by PID) gone.
-//   - Audio Player 1.5.0: a song opened shows its tags and the folder's
-//     cover.jpg in Now Playing (handed over as that one file).
 //   - 0d: drag and drop by dispatched drag events: onto folders (the view,
 //     the sidebar, a tab, the path bar) and the Trash, move or copy by drive
 //     and Ctrl/Shift (the status line and the pointer say which), a held
@@ -63,6 +62,9 @@ const { isolatedEnv, atmosWindow, requireScreen } = require('./isolate.cjs');
 const { DEFAULT_SIZE } = require('../../core/js/core/panel-geometry.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
+// Extensions, where they're here (not in the public repo): some checks use them (the relay's refusals).
+const EXTENSIONS = optionalExtensionsRoot();
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'files'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -139,7 +141,7 @@ function plantHome(home) {
   fs.writeFileSync(path.join(home, 'Media', 'notes.txt'), 'not media');
   // Its tags (Space shows them): a direction override in the title, which never reaches the page.
   ff('-f', 'lavfi', '-i', 'sine=d=20', '-metadata', 'title=Morning \u202eTone', '-metadata', 'artist=Atmos Test', '-metadata', 'album=Synthetic', path.join(home, 'Music', 'a-song.flac'));
-  // The album's cover beside it (Audio Player 1.5.0), and an image of another name that isn't handed over.
+  // The album's cover beside it (the player's tags find it), and an image of another name that isn't one.
   ff('-f', 'lavfi', '-i', 'gradients=s=600x600:c0=0x8e2de2:c1=0x4a00e0:n=2:seed=3', '-frames:v', '1', path.join(home, 'Music', 'cover.jpg'));
   ff('-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', path.join(home, 'Music', 'back.jpg'));
   // 0d: things to drag about.
@@ -224,9 +226,12 @@ function removeTree(root) {
   await new Promise(resolve => requests.listen(path.join(hyprDir, '.socket.sock'), resolve));
   await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
   const xdg = { XDG_DATA_HOME: path.join(home, '.local', 'share'), XDG_CACHE_HOME: path.join(home, '.cache'), XDG_CONFIG_HOME: path.join(home, '.config'), XDG_STATE_HOME: path.join(home, '.local', 'state') };
+  // Places beyond Home, Downloads and the Trash are the ones you add (GTK's bookmarks file): this run's.
+  fs.mkdirSync(path.join(xdg.XDG_CONFIG_HOME, 'gtk-3.0'), { recursive: true });
+  fs.writeFileSync(path.join(xdg.XDG_CONFIG_HOME, 'gtk-3.0', 'bookmarks'), ['Documents', 'Pictures', 'Videos', 'Music'].map(name => `file://${path.join(home, name)}\n`).join(''));
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+    args: [repo, `--extensions-root=${EXTENSIONS}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     cwd: repo,
     env: { ...env, ...xdg, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E', ATMOS_TEST_SEARCH_GATE: gate },
   });
@@ -269,7 +274,8 @@ function removeTree(root) {
     check('…with Core\'s title bar: where it is, and its icon (drawn in the title bar\'s text colour)', bar.label === 'Home — Files' && bar.icon && bar.colour === bar.text, bar);
     const names = () => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent).sort());
     const places = await files.evaluate(() => [...document.querySelectorAll('.files-place span')].map(el => el.textContent));
-    check('the sidebar: Home, your folders, the Trash, the file system', ['Home', 'Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Music', 'Trash', 'File system'].every(name => places.includes(name)), places);
+    check('the sidebar: Home, Downloads, the folders you added, the Trash, the file system (Desktop only if added)', ['Home', 'Downloads', 'Documents', 'Pictures', 'Videos', 'Music', 'Trash', 'File system'].every(name => places.includes(name)) && !places.includes('Desktop')
+      && places.indexOf('Downloads') < places.indexOf('Documents') && places.indexOf('Music') < places.indexOf('Trash'), places);
     const listed = await names();
     check('your home listed (folders first), hidden files not shown', listed.includes('Documents') && listed.includes('Projects') && !listed.includes('.secret-config'), listed);
     await files.evaluate(() => document.querySelector('.files-scroller').focus());
@@ -282,13 +288,14 @@ function removeTree(root) {
     current = 'Pictures';
     await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Pictures').click());
     await waitFor(names, list => list.includes('photo-12.jpg'));
-    const pictures = await files.evaluate(() => ({ mode: document.querySelector('.files-view').dataset.mode, crumbs: [...document.querySelectorAll('.files-crumb')].map(el => el.textContent) }));
-    check('Pictures opens in the grid; the path bar says Home › Pictures', pictures.mode === 'grid' && JSON.stringify(pictures.crumbs) === JSON.stringify(['Home', 'Pictures']), pictures);
-    await files.screenshot({ path: path.join(out, 'pictures-grid.png') });
-    await files.keyboard.press('Control+3');
-    check('Ctrl+3: compact', await files.evaluate(() => document.querySelector('.files-view').dataset.mode) === 'compact');
-    await files.screenshot({ path: path.join(out, 'pictures-compact.png') });
-    await files.keyboard.press('Control+2');
+    const pictures = await files.evaluate(() => ({ mode: document.querySelector('.files-view').dataset.mode, labels: [...document.querySelectorAll('.files-section-label')].map(el => el.textContent), tiles: document.querySelectorAll('.files-item[data-shape="media"]').length, crumbs: [...document.querySelectorAll('.files-crumb')].map(el => el.textContent) }));
+    check('Pictures opens in sections, its pictures as tiles; the path bar says Home › Pictures', pictures.mode === 'sections' && pictures.tiles > 0 && JSON.stringify(pictures.crumbs) === JSON.stringify(['Home', 'Pictures']), pictures);
+    await files.screenshot({ path: path.join(out, 'pictures-sections.png') });
+    // Details (Ctrl+1), kept for every folder (30 Nov): the list, as the steps after expect it.
+    await files.keyboard.press('Control+1');
+    const details = await files.evaluate(async () => ({ mode: document.querySelector('.files-view').dataset.mode, saved: (await window.atmosCore.files.prefs()).view }));
+    check('Ctrl+1: Details, the list with columns, saved for every folder', details.mode === 'list' && details.saved === 'details', details);
+    await files.screenshot({ path: path.join(out, 'pictures-details.png') });
 
     current = 'the path typed';
     await files.keyboard.press('Control+l');
@@ -353,6 +360,47 @@ function removeTree(root) {
     await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Trash').click());
     await files.screenshot({ path: path.join(out, 'trash.png') });
 
+    current = 'deleting from the Trash';
+    // Two put in the run's Trash as another program would, so Documents stays as the later checks expect.
+    const runTrash = path.join(xdg.XDG_DATA_HOME, 'Trash');
+    for (const name of ['erase-a.txt', 'erase-b.txt']) {
+      fs.mkdirSync(path.join(runTrash, 'files'), { recursive: true });
+      fs.mkdirSync(path.join(runTrash, 'info'), { recursive: true });
+      fs.writeFileSync(path.join(runTrash, 'files', name), name);
+      fs.writeFileSync(path.join(runTrash, 'info', `${name}.trashinfo`), `[Trash Info]\nPath=${path.join(home, name)}\nDeletionDate=2026-11-29T12:00:00\n`);
+    }
+    await files.evaluate(() => document.querySelector('.files-scroller').focus());
+    await files.keyboard.press('F5');
+    await waitFor(names, list => list.includes('erase-a.txt') && list.includes('erase-b.txt'));
+    await selectByName('erase-a.txt');
+    await files.keyboard.press('Delete');
+    const eraseAsk = await waitFor(() => files.evaluate(() => {
+      const box = document.querySelector('.files-dialog');
+      return box ? { title: box.querySelector('h2').textContent, focused: document.activeElement?.textContent, danger: box.querySelector('button.danger')?.textContent } : null;
+    }), Boolean);
+    check('Delete in the Trash asks first, Cancel focused (Enter never deletes)', eraseAsk && /permanently\?$/.test(eraseAsk.title) && eraseAsk.focused === 'Cancel' && eraseAsk.danger === 'Delete permanently', eraseAsk);
+    await files.keyboard.press('Enter');
+    await waitFor(() => files.evaluate(() => !document.querySelector('.files-dialog')), Boolean);
+    check('Enter (Cancel) keeps it', fs.existsSync(path.join(runTrash, 'files', 'erase-a.txt')));
+    await files.keyboard.press('Delete');
+    await waitFor(() => files.evaluate(() => !!document.querySelector('.files-dialog button.danger')), Boolean);
+    await files.evaluate(() => document.querySelector('.files-dialog button.danger').click());
+    const erased = await waitFor(async () => !fs.existsSync(path.join(runTrash, 'files', 'erase-a.txt')), Boolean);
+    check('Delete permanently: gone from the Trash, its .trashinfo too, the other kept', erased && !fs.existsSync(path.join(runTrash, 'info', 'erase-a.txt.trashinfo')) && fs.existsSync(path.join(runTrash, 'files', 'erase-b.txt')));
+    await waitFor(names, list => !list.includes('erase-a.txt'));
+    await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Trash').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 200 })));
+    const emptyRow = await waitFor(() => files.evaluate(() => {
+      const item = [...document.querySelectorAll('.files-menu *')].find(el => el.children.length <= 2 && /^Empty Trash/.test(el.textContent.trim()));
+      if (item) (item.closest('[role="menuitem"], button, .ctx-item') || item).click();
+      return !!item;
+    }), Boolean);
+    const emptyAsk = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog')?.textContent || null), Boolean);
+    check('Empty Trash (the sidebar Trash\'s menu) asks first, with the count', emptyRow && /Empty the Trash\?/.test(emptyAsk || '') && /1 item|1 thing/.test(emptyAsk || ''), emptyAsk);
+    await files.evaluate(() => document.querySelector('.files-dialog button.danger')?.click());
+    const emptied = await waitFor(async () => fs.readdirSync(path.join(runTrash, 'files')).length === 0, Boolean);
+    check('Empty Trash: the Trash\'s files/ and info/ empty, the Trash itself kept', emptied && fs.readdirSync(path.join(runTrash, 'info')).length === 0, fs.readdirSync(path.join(runTrash, 'files')));
+    await files.screenshot({ path: path.join(out, 'trash-emptied.png') });
+
     current = 'copy and paste';
     await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Documents').click());
     await waitFor(names, list => list.includes('budget.ods'));
@@ -364,6 +412,17 @@ function removeTree(root) {
     await files.keyboard.press('Control+v');
     const copied = await waitFor(async () => fs.existsSync(path.join(home, 'Documents', 'Taxes 2026', 'budget.ods')), Boolean);
     check('Ctrl+C, a double-click into a folder, Ctrl+V: copied there, the original kept', copied && fs.existsSync(path.join(home, 'Documents', 'budget.ods')));
+
+    current = 'copying a path';
+    await selectByName('budget.ods');
+    await files.evaluate(() => document.querySelector('.files-scroller').focus());
+    await files.keyboard.press('Control+Shift+C');
+    const pathOfFile = await waitFor(() => app.evaluate(({ clipboard }) => clipboard.readText()), text => text === path.join(home, 'Documents', 'Taxes 2026', 'budget.ods'));
+    check('Ctrl+Shift+C copies the chosen file\'s path', pathOfFile === path.join(home, 'Documents', 'Taxes 2026', 'budget.ods'), pathOfFile);
+    await files.keyboard.press('Escape');
+    await files.keyboard.press('Control+Shift+C');
+    const pathOfFolder = await waitFor(() => app.evaluate(({ clipboard }) => clipboard.readText()), text => text === path.join(home, 'Documents', 'Taxes 2026'));
+    check('…with nothing chosen, the folder\'s', pathOfFolder === path.join(home, 'Documents', 'Taxes 2026'), pathOfFolder);
 
     current = 'opening';
     await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Downloads').click());
@@ -445,55 +504,25 @@ function removeTree(root) {
     await selectByName('a-song.flac');
     await files.keyboard.press('Enter');
     const playing = await waitFor(() => files.evaluate(() => document.querySelector('.files-notice').textContent), text => /Playing/.test(text), 80);
-    check('Open on an audio file: Audio Player plays it, the folder\u2019s other audio queued, a fake left out', /Playing \u201ca-song\.flac\u201d in Audio Player, 1 more queued \(1 file that isn\u2019t audio left out\)/.test(playing), playing);
-    // What the Audio service plays (in whichever window holds it): Audio Player's address for that file, loaded.
+    check('Open on an audio file: Atmos\u2019s player plays it, the folder\u2019s other audio queued, a fake left out', /Playing \u201ca-song\.flac\u201d, 1 more queued \(1 file that isn\u2019t audio left out\)/.test(playing), playing);
+    // What the player's engine plays (Atmos's own page): a media token for that page, loaded; the bar says it.
     const sound = await waitFor(async () => {
       for (const page of app.windows()) {
-        const found = await page.evaluate(() => [...document.querySelectorAll('audio')].map(el => ({ src: decodeURIComponent(el.currentSrc || el.src || ''), ready: el.readyState, error: el.error?.code ?? null }))).catch(() => []);
-        const it = found.find(item => item.src.includes('a-song.flac'));
+        const found = await page.evaluate(() => [...document.querySelectorAll('audio')].map(el => ({ src: el.currentSrc || el.src || '', ready: el.readyState, error: el.error?.code ?? null }))).catch(() => []);
+        const it = found.find(item => item.src.startsWith('atmos-files://media/'));
         if (it) return it;
       }
       return null;
     }, value => value?.ready >= 1 || value?.error, 100);
-    check('…the file is read by Audio Player (granted to it), and loads', sound?.ready >= 1 && sound.error === null && /^atmos-resource:\/\/audio-player-media\//.test(sound.src), sound);
-    // Audio Player 1.5.0: its tags (read through the grant) and the folder's cover.jpg (handed over with it) in Now Playing.
-    const shownNow = await waitFor(async () => {
-      for (const page of app.windows()) {
-        for (const frame of page.frames().filter(item => item.url().includes('now-playing'))) {
-          const found = await frame.evaluate(() => document.getElementById('np-track') ? {
-            track: document.getElementById('np-track').textContent, artist: document.getElementById('np-artist')?.textContent,
-            cover: document.querySelector('#np-cover-img img')?.src.slice(0, 22) ?? null,
-          } : null).catch(() => null);
-          if (found) return found;
-        }
-      }
-      return null;
-    }, value => value?.track === 'Morning Tone' && value.cover, 100);
-    check('Audio Player 1.5.0: Now Playing shows the song\u2019s own title (its direction override gone) and artist, and the folder\u2019s cover.jpg', shownNow?.track === 'Morning Tone' && shownNow.artist === 'Atmos Test' && /^(blob:|data:image\/)/.test(shownNow.cover || ''), shownNow);
-
-    current = 'audio denied';
-    // No window can hand files over itself: the relay's "open" is the main process's alone.
-    const forged = await files.evaluate(() => window.atmosCore.frameRelay.request('open', 'core', 'plugin:finance', { files: [{ path: '/etc/passwd', name: 'passwd', type: 'audio/mpeg' }] }).then(() => 'delivered', error => String(error.message)));
-    const forgedPlayer = await page.evaluate(() => window.atmosCore.frameRelay.request('open', 'core', 'plugin:audio-player', { files: [{ path: '/etc/passwd', name: 'passwd', type: 'audio/mpeg' }] }).then(() => 'delivered', error => String(error.message)));
-    check('a window can\u2019t hand files to an extension itself (the relay\u2019s "open" is refused from Files\u2019 and the desktop window)', /no such kind/.test(forged) && /no such kind/.test(forgedPlayer), { forged, forgedPlayer });
-
-    current = 'audio switched off';
-    await page.evaluate(() => window.atmosCore.setExtensionEnabled('plugin', 'audio-player', false));
-    await selectByName('b-song.mp3');
-    await files.keyboard.press('Enter');
-    const off = await waitFor(() => files.evaluate(() => ({ title: document.querySelector('.files-dialog h2')?.textContent || null, buttons: [...document.querySelectorAll('.files-dialog-actions button')].map(el => el.textContent) })), value => !!value.title, 60);
-    check('Audio Player switched off: a dialog says so and offers to switch it on (not started without asking)', off.title === 'Audio Player is switched off' && off.buttons.includes('Switch Audio Player on'), off);
-    await files.evaluate(() => [...document.querySelectorAll('.files-dialog-actions button')].find(el => el.textContent === 'Switch Audio Player on').click());
-    const switched = await waitFor(() => files.evaluate(() => document.querySelector('.files-notice').textContent), text => /switched on/.test(text), 40);
-    const prefs = JSON.parse(fs.readFileSync(path.join(home, '.config', 'atmos', 'extension-preferences.json'), 'utf8'));
-    check('…asked, it\u2019s switched on (to start with Atmos), and said so', /Audio Player is switched on/.test(switched) && prefs.plugin?.['audio-player'] !== false, { switched, prefs });
+    const barTitle = await waitFor(() => files.evaluate(() => document.querySelector('.files-player:not([hidden]) .files-player-title')?.textContent || null), Boolean, 40);
+    check('…played by Atmos\u2019s player (by a media token, never its path), loaded, and the bar says it', sound?.ready >= 1 && sound.error === null && !!barTitle, { sound, barTitle });
+    await files.evaluate(() => window.atmosCore.files.playerCommand('clear'));
 
     current = 'audio not audio';
     await selectByName('c-fake.mp3');
     await files.keyboard.press('Enter');
-    const fakeSong = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null), Boolean, 60);
-    check('a fake .mp3 opened: not handed to anyone, a dialog says it isn\u2019t audio', /isn\u2019t audio Atmos can play/.test(fakeSong || ''), fakeSong);
-    await files.keyboard.press('Escape');
+    const fakeSong = await waitFor(() => files.evaluate(() => document.querySelector('.files-notice').textContent), text => /isn\u2019t audio/.test(text || ''), 60);
+    check('a fake .mp3 opened: not played, said it isn\u2019t audio', /\u201cc-fake\.mp3\u201d isn\u2019t audio Atmos can play/.test(fakeSong || ''), fakeSong);
 
     current = 'Open with';
     await files.keyboard.press('Control+l');
@@ -549,7 +578,7 @@ function removeTree(root) {
     await files.keyboard.press('Enter');
     await waitFor(names, list => list.includes('wall-001.jpg'));
     await files.evaluate(() => document.querySelector('.files-scroller').focus());
-    await files.keyboard.press('Control+2');
+    await files.keyboard.press('Control+1');
     const t0 = Date.now();
     const firstThumb = await waitFor(onScreen, value => value.ready > 0, 200, 50);
     const firstMs = Date.now() - t0;
@@ -597,7 +626,7 @@ function removeTree(root) {
     await files.keyboard.press('Control+1');
     await waitFor(onScreen, allReady, 100, 100);
     await files.screenshot({ path: path.join(out, 'wallpapers-list.png') });
-    await files.keyboard.press('Control+2');
+    await files.keyboard.press('Control+1');
     // The cache: the spec's place and keys, 0600 files in 0700 folders, Atmos's tag.
     const uriOf = file => `file://${file.split('/').map(part => encodeURIComponent(part)).join('/')}`;
     const keyOf = file => crypto.createHash('md5').update(uriOf(file)).digest('hex');
@@ -718,7 +747,7 @@ function removeTree(root) {
       await frames();
       const item = name => [...document.querySelectorAll('.files-item')].find(el => el.querySelector('.files-name').textContent === name);
       const chosen = () => [...document.querySelectorAll('.files-item.selected .files-name')].map(el => el.textContent).sort();
-      const targetOf = t => !t ? null : t.item ? item(t.item) : t.place ? [...document.querySelectorAll('.files-place')].find(el => el.textContent === t.place)
+      const targetOf = t => !t ? null : t.item ? item(t.item) : t.place ? [...document.querySelectorAll('.files-place')].find(el => (el.querySelector('.files-drive-name')?.textContent ?? el.textContent) === t.place)
         : t.crumb ? [...document.querySelectorAll('.files-crumb')].find(el => el.textContent === t.crumb) : t.tab ? [...document.querySelectorAll('.files-tab')].find(el => el.querySelector('.files-tab-name').textContent === t.tab)
           : t.background ? document.querySelector('.files-scroller') : null;
       const fire = (el, type, dt, mods = {}) => {
@@ -837,7 +866,9 @@ function removeTree(root) {
     check('…a web address: refused, said so', /Only files on this computer/.test(webSaid), { webDrop, webSaid });
     const textDrop = await dnd({ text: 'just some text', to: { background: true } });
     check('…text: not taken (no drop there), said so', !textDrop.allowed && /Only files/.test(textDrop.status), textDrop);
-    await dnd({ uris: [`file://${path.join(home, '.config', 'atmos', 'extension-preferences.json')}`], to: { background: true } });
+    const ownSettings = path.join(home, '.config', 'atmos', 'extension-preferences.json');
+    if (!fs.existsSync(ownSettings)) fs.writeFileSync(ownSettings, '{}');
+    await dnd({ uris: [`file://${ownSettings}`], to: { background: true } });
     const ownSaid = await waitFor(noticeText, text => /Atmos’s own/.test(text), 40);
     check('…Atmos\u2019s own settings: refused, said so, not copied', /Atmos’s own/.test(ownSaid) && !fs.existsSync(path.join(dropDir, 'extension-preferences.json')), ownSaid);
     // Onto a read-only folder (/ in the path bar): said so.
@@ -848,7 +879,7 @@ function removeTree(root) {
     const readOnly = await waitFor(noticeText, text => /can’t change things there/.test(text), 40);
     check('onto a folder Atmos Files doesn\u2019t write in (/): said so, nothing moved', /can’t change things there/.test(readOnly) && fs.existsSync(path.join(dropDir, 'move-me.txt')), readOnly);
     // A drag held over a folder in the sidebar, for the picture: marked, the status line saying what it would do.
-    await files.keyboard.press('Control+2');
+    await files.keyboard.press('Control+1');
     await waitFor(names, list => list.includes('move-me.txt'));
     await dnd({ from: ['move-me.txt', 'copy-me.txt'], to: { place: 'Pictures' }, keep: true });
     await files.screenshot({ path: path.join(out, 'drag-and-drop.png') });
@@ -1177,12 +1208,93 @@ function removeTree(root) {
     check('…the index\'s too: its status Files\' window\'s alone, its switch Settings\' alone', indexRefused.desktop === 'EACCES' && indexRefused.terminal === 'EACCES' && /Not allowed/.test(indexRefused.terminalSwitch)
       && ['desktopRings', 'terminalFiles', 'terminalOpen', 'terminalPlanet', 'terminalSearch'].every(key => indexRefused[key] === 'EACCES'), indexRefused);
 
+    current = 'links in the Terminal\'s own window';
+    // As in the session: its window, not Atmos's one (terminal.cjs tests the rest of what a press does).
+    // The browser stood in for; a path lands in Files for real.
+    await app.evaluate(({ shell }) => {
+      globalThis.__opened = [];
+      shell.openExternal = async url => { globalThis.__opened.push(url); };
+    });
+    fs.mkdirSync(path.join(home, 'link-test'));
+    fs.writeFileSync(path.join(home, 'link-test', 'note-from-terminal.txt'), 'x');
+    await waitFor(() => terminal.evaluate(() => !!document.querySelector('.terminal-view .xterm-helper-textarea')), Boolean);
+    await terminal.evaluate(() => document.querySelector('.terminal-view:not([hidden]) .xterm-helper-textarea')?.focus());
+    await terminal.keyboard.type("cd ~; clear; echo 'https://example.com/from-window link-test/ link-test/note-from-terminal.txt'");
+    await terminal.keyboard.press('Enter');
+    await waitFor(() => terminal.evaluate(() => [...document.querySelectorAll('.terminal-view:not([hidden]) .xterm-rows > div')].some(row => row.textContent.startsWith('https://example.com/from-window'))), Boolean);
+    /** A click on `word` (the lowest row with it), the pointer brought there by way of another cell, once xterm has it as a link. */
+    const pressInTerminal = async word => {
+      const spot = await terminal.evaluate(target => {
+        const row = [...document.querySelectorAll('.terminal-view:not([hidden]) .xterm-rows > div')].reverse().find(element => element.textContent.includes(target));
+        if (!row) return null;
+        let index = row.textContent.indexOf(target) + 3;
+        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (index < node.length) {
+            const range = document.createRange();
+            range.setStart(node, index);
+            range.setEnd(node, index + 1);
+            const rect = range.getBoundingClientRect();
+            return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          }
+          index -= node.length;
+        }
+        return null;
+      }, word);
+      if (!spot) return false;
+      await terminal.mouse.move(spot.x, spot.y + 120);
+      await sleep(80);
+      await terminal.mouse.move(spot.x, spot.y);
+      const link = await waitFor(() => terminal.evaluate(() => !!document.querySelector('.terminal-view:not([hidden]) .xterm-cursor-pointer')), Boolean, 20, 100);
+      await terminal.mouse.click(spot.x, spot.y);
+      return link === true;
+    };
+    const webPressed = await pressInTerminal('example.com/from-window');
+    const openedUrl = await waitFor(() => app.evaluate(() => globalThis.__opened), list => list.length > 0, 20, 100);
+    check('the Terminal in its own window: a click on a web address opens it in the browser', webPressed && openedUrl.length === 1 && openedUrl[0] === 'https://example.com/from-window', { webPressed, openedUrl });
+    const whereFiles = () => files.evaluate(() => ({
+      here: document.querySelector('.files-crumb[aria-current]')?.textContent,
+      selected: [...document.querySelectorAll('.files-item.selected .files-name')].map(el => el.textContent),
+    }));
+    const filePressed = await pressInTerminal('note-from-terminal.txt');
+    const shownFile = await waitFor(whereFiles, value => value.here === 'link-test' && value.selected[0] === 'note-from-terminal.txt');
+    check('…a click on a file\'s path shows it in Files, chosen in its folder, opened by nothing', filePressed && shownFile.here === 'link-test' && shownFile.selected.length === 1 && shownFile.selected[0] === 'note-from-terminal.txt', { filePressed, shownFile });
+    await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Documents').click());
+    await waitFor(whereFiles, value => value.here === 'Documents');
+    const folderPressed = await pressInTerminal('link-test/ ');
+    const shownFolder = await waitFor(whereFiles, value => value.here === 'link-test');
+    check('…on a folder\'s path, Files opens at it', folderPressed && shownFolder.here === 'link-test', { folderPressed, shownFolder });
+
+    // Last in Documents (its title: "<folder> — Files"), for opening again; a moment for it to be kept.
+    await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Documents').click());
+    const wasIn = await waitFor(() => files.evaluate(() => document.querySelector('.panel-titlebar-label')?.textContent), text => text === 'Documents — Files', 50, 100);
+    await sleep(800);
+
     current = 'the switch';
     await page.evaluate(async () => (await import('atmos-core/core/files-panel.js')).setFilesEnabled(false));
     const closed = await waitFor(async () => files.isClosed(), Boolean, 60);
     const listedAfter = await page.evaluate(async () => (await import('atmos-core/core/command-list.js')).commandList([], { files: (await import('atmos-core/core/files-panel.js')).filesAvailableNow() }).some(command => command.name === 'files'));
     check('Settings\' switch off: Files\' window closes and rev/files goes', closed && !listedAfter, { closed, listedAfter });
     await page.evaluate(async () => (await import('atmos-core/core/files-panel.js')).setFilesEnabled(true));
+
+    current = 'opening again';
+    // Opened again: in the folder it was last in, not home.
+    const reopen = async () => {
+      await page.evaluate(async () => (await import('atmos-core/core/files-panel.js')).showFiles());
+      const win = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
+      const title = win && await waitFor(() => win.evaluate(() => document.querySelector('.panel-titlebar-label')?.textContent), text => !!text && !/^Files$/.test(text), 50, 100);
+      return { win, title };
+    };
+    const again = await reopen();
+    check('opened again, it\'s in the folder it was last in', wasIn === 'Documents — Files' && again.title === wasIn, { wasIn, again: again.title });
+    // That folder gone: home instead.
+    await again.win.evaluate(() => window.atmosCore.files.setPrefs({ last: '/no-such-folder-atmos-e2e' }));
+    await page.evaluate(async () => (await import('atmos-core/core/files-panel.js')).setFilesEnabled(false));
+    await waitFor(async () => again.win.isClosed(), Boolean, 60);
+    await page.evaluate(async () => (await import('atmos-core/core/files-panel.js')).setFilesEnabled(true));
+    const fresh = await reopen();
+    const homeAgain = fresh.win && await waitFor(() => fresh.win.evaluate(() => document.querySelector('.panel-titlebar-label')?.textContent), text => text === 'Home — Files', 50, 100);
+    check('…and if that folder\'s gone, home', homeAgain === 'Home — Files', { title: homeAgain });
   } catch (error) {
     check(`finished (stopped at: ${current})`, false, String(error.stack || error));
   } finally {

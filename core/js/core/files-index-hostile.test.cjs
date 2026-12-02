@@ -168,6 +168,37 @@ test('a hostile index: every row checked in the main process before Files sees i
   assert.ok(answered.every(answer => answer.url === null), 'no thumbnail for a link, a missing file or a bad path');
 });
 
+test('hidden folders indexed (Settings\' switch, the main process\'s own): a real row in one passes; Atmos\'s own folders never do; switched off, none in one passes', async t => {
+  const { home, host, store, query, opened } = setup(t);
+  const rootId = store.db.prepare('SELECT id FROM entries WHERE parent IS NULL').get().id;
+  const save = path.join(home, '.local', 'share', 'Terraria', 'w.wld');
+  fs.mkdirSync(path.dirname(save), { recursive: true });
+  fs.writeFileSync(save, 'world');
+  const chain = (rel, stat) => {
+    let parent = rootId;
+    const names = rel.split('/');
+    for (const [at, name] of names.slice(0, -1).entries()) parent = store.db.prepare('SELECT id FROM entries WHERE parent = ? AND name = ?').get(parent, blob(name))?.id ?? forge(store, parent, blob(name), fs.lstatSync(path.join(home, ...names.slice(0, at + 1))), 1);
+    return forge(store, parent, blob(names.at(-1)), stat);
+  };
+  const world = chain('.local/share/Terraria/w.wld', fs.lstatSync(save));
+  const own = ['.config/atmos/extension-approvals.json', '.cache/thumbnails/normal/0123456789abcdef0123456789abcdef.png', '.cache/atmos/weather.json', '.local/share/atmos/files-index/index.sqlite']
+    .map(rel => chain(rel, fs.lstatSync(path.join(home, rel))));
+  const rows = [world, ...own].map(id => query.resolve(id));
+  // Off (the default): nothing with a hidden name on its way.
+  assert.deepEqual((await host.indexRows(rows)).items, []);
+  await assert.rejects(host.openIndexed(rows[0]), { code: 'ENOENT' });
+  // On: the save, and only it.
+  const { items, dropped } = await host.indexRows(rows, { hidden: true });
+  assert.deepEqual(items.map(item => item.rel + '/' + item.name), ['.local/share/Terraria/w.wld']);
+  assert.equal(dropped, own.length, 'Atmos\'s own data, caches and index: never, hidden names in or not');
+  for (const row of rows.slice(1)) await assert.rejects(host.openIndexed(row, { hidden: true }), error => ['ENOENT', 'EACCES'].includes(error.code));
+  assert.equal(opened.length, 0);
+  // Shown in its folder (rev/find's Shift+Enter): the folder, it chosen; checked the same way first.
+  assert.deepEqual(await host.showIndexed(rows[0], { hidden: true }), { folder: path.dirname(save), select: 'w.wld' });
+  await assert.rejects(host.showIndexed(rows[0]), { code: 'ENOENT' });
+  await assert.rejects(host.showIndexed(rows[1], { hidden: true }), { code: 'ENOENT' });
+});
+
 test('hostile values: rings and planets keep only well-formed text and numbers; a hostile question never reaches the index', () => {
   const rings = cleanRings({
     total: { files: -5, bytes: 'lots', recent: 3 },

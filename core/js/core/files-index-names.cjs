@@ -53,7 +53,10 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
   let sizes = new Float64Array(0), mtimes = new Float64Array(0);
   let extCodes = new Uint16Array(0); // each name's extension, as a number (EXT_CODES): ext: without reading the name
   let depths = new Uint8Array(0);  // how deep each is under the root (shorter paths first); 255 not yet known
+  let hiddens = new Uint8Array(0); // 1: hidden, or in a hidden folder (after what isn't); worked out with the depths
   let depthsStale = false;
+  let totals = new Float64Array(0); // each folder's files' bytes, everything indexed under it (worked out when asked)
+  let totalsStale = true;
   let originals = [];             // each name in its own case (for word starts in camelCase), as text
   let slotOf = new Int32Array(0); // entry id → slot + 1 (0: none)
   let count = 0, dead = 0;
@@ -66,9 +69,13 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
     const size = Math.max(capacity, Math.ceil(ids.length * 1.5), 1024);
     starts = grow(starts, size); chunkOf = grow(chunkOf, size); lengths = grow(lengths, size); ids = grow(ids, size); parents = grow(parents, size);
     repos = grow(repos, size); kinds = grow(kinds, size); types = grow(types, size); alive = grow(alive, size);
-    sizes = grow(sizes, size); mtimes = grow(mtimes, size); depths = grow(depths, size); extCodes = grow(extCodes, size);
+    sizes = grow(sizes, size); mtimes = grow(mtimes, size); depths = grow(depths, size); hiddens = grow(hiddens, size); extCodes = grow(extCodes, size);
   }
-  /** Each slot's depth, from its folders' (a folder moved, or names added before their folder: worked out again). */
+  /**
+   * Each slot's depth, and whether it's hidden or in a hidden folder, from
+   * its folders' (a folder moved, or names added before their folder:
+   * worked out again).
+   */
   function computeDepths() {
     depths.fill(255, 0, count);
     for (let slot = 0; slot < count; slot++) {
@@ -76,11 +83,37 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       const chain = [];
       let at = slot;
       while (at >= 0 && depths[at] === 255 && chain.length < MAX_DEPTH) { chain.push(at); at = parents[at] ? slotFor(parents[at]) : -1; }
-      let depth = at >= 0 && depths[at] !== 255 ? depths[at] : -1;
-      for (let i = chain.length - 1; i >= 0; i--) depths[chain[i]] = Math.min(254, ++depth);
+      const known = at >= 0 && depths[at] !== 255;
+      let depth = known ? depths[at] : -1;
+      let hidden = known ? hiddens[at] : 0;
+      for (let i = chain.length - 1; i >= 0; i--) {
+        const each = chain[i];
+        depths[each] = Math.min(254, ++depth);
+        hidden = hidden || (ids[each] !== rootId && originals[each].startsWith('.') ? 1 : 0);
+        hiddens[each] = hidden;
+      }
     }
     depthsStale = false;
   }
+  // Folder totals: every file's size added up into each folder above it, deepest first (one pass a bucket of
+  // depth). Only what's indexed counts: what the index leaves out (node_modules, caches, hidden folders
+  // unless asked) isn't in a folder's total.
+  function computeTotals() {
+    if (depthsStale) computeDepths();
+    totals = new Float64Array(count);
+    const buckets = Array.from({ length: 256 }, () => []);
+    for (let slot = 0; slot < count; slot++) if (slotOf[ids[slot]] === slot + 1) buckets[depths[slot]].push(slot);
+    for (let depth = 255; depth >= 0; depth--) {
+      for (const slot of buckets[depth]) {
+        const up = parents[slot] ? slotFor(parents[slot]) : -1;
+        if (up < 0 || up === slot) continue;
+        totals[up] += kinds[slot] === KIND_FOLDER ? totals[slot] : kinds[slot] === 0 ? sizes[slot] : 0;
+      }
+    }
+    totalsStale = false;
+  }
+  const sizeAt = slot => (kinds[slot] === KIND_FOLDER ? totals[slot] : sizes[slot]);
+
   function mapId(id, slot) {
     if (id >= slotOf.length) slotOf = grow(slotOf, Math.max(id + 1, Math.ceil(slotOf.length * 1.5), 1024));
     slotOf[id] = slot + 1;
@@ -145,6 +178,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
     alive[slot] = row.parent == null ? 0 : 1; // the root itself is never a result
     originals[slot] = text;
     mapId(row.id, slot);
+    totalsStale = true;
   }
 
   const self = {
@@ -171,6 +205,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
      */
     apply(touched, removed, inserted = new Set()) {
       if (!rootId) readRoot();
+      totalsStale = true;
       const get = db.prepare('SELECT id, parent, name, kind, size, mtime, repo FROM entries WHERE id = ?');
       let projectsChanged = false;
       const drop = slot => {
@@ -292,8 +327,8 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
      * The slots matching `spec` (files-search-query.cjs), best first, at most
      * `limit`: by tier (the whole name, its start, word starts, a part), then
      * (unless files in code projects count) outside a project first, then
-     * (words typed) the shorter path or (filters alone) the newest, then the
-     * newest. { slots, tiers, matched, capped }: `capped` when the names
+     * what isn't hidden (nor in a hidden folder) first, then (words typed)
+     * the shorter path or (filters alone) the newest, then the newest. { slots, tiers, matched, capped }: `capped` when the names
      * starting with the first word were enough and the rest weren't looked
      * at (then `matched` counts only those: "at least").
      *
@@ -301,9 +336,17 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
      * first word ("\n" + it), then, only if those aren't `limit`, every name
      * with the longest word anywhere in it. The best `limit` are kept as they
      * come (a heap), never all of them sorted.
+     *
+     * `allow` (a Set of entry ids: those with every tag asked) limits it to
+     * those, looked at one by one; `deny` (the same) leaves those out.
      */
-    search(spec, { limit = 200, includeRepos = true } = {}) {
+    search(spec, { limit = 200, includeRepos = true, allow = null, deny = null, order = null } = {}) {
       if (depthsStale) computeDepths();
+      // `order` ({ key: size | modified | name, descending }): the best `limit` by that over every match
+      // (never cut short by the first word's pass), as a list sorted by it shows; folders by their total.
+      const by = order && ['size', 'modified', 'name'].includes(order.key) ? order.key : null;
+      if (by === 'size' && totalsStale) computeTotals();
+      const sign = order?.descending ? -1 : 1;
       const filters = spec.filters || {};
       const extensions = filters.ext ? new Set(filters.ext.map(ext => EXT_CODES.get(ext) ?? -1)) : null;
       const type = filters.type != null ? TYPE_CODES[filters.type] : null;
@@ -317,6 +360,8 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       if ((inside && !inside.size) || (projectIds && !projectIds.size)) return none;
       const fits = slot => {
         if (!alive[slot]) return false;
+        if (deny && deny.has(ids[slot])) return false;
+        if (allow && !allow.has(ids[slot])) return false;
         if (type !== null && types[slot] !== type) return false;
         if (extensions && !extensions.has(extCodes[slot])) return false;
         if (filters.size) for (const { op, bytes } of filters.size) {
@@ -338,8 +383,13 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       const tierAt = slot => Q.tierOf(spec, nameAt(slot), originals[slot]);
       // The best `limit`, kept in a heap whose top is the worst of them.
       const byTime = !words.length;
-      const better = (a, ta, b, tb) => (ta - tb)
+      const ordered = by === 'size' ? (a, b) => sign * (sizeAt(a) - sizeAt(b))
+        : by === 'modified' ? (a, b) => sign * (mtimes[a] - mtimes[b])
+        : by === 'name' ? (a, b) => { const x = nameAt(a), y = nameAt(b); return sign * (x < y ? -1 : x > y ? 1 : 0); }
+        : () => 0;
+      const better = (a, ta, b, tb) => ordered(a, b) || (ta - tb)
         || (includeRepos ? 0 : (repos[a] ? 1 : 0) - (repos[b] ? 1 : 0))
+        || hiddens[a] - hiddens[b]
         || (byTime ? mtimes[b] - mtimes[a] : 0)
         || (depths[a] * 12 + lengths[a]) - (depths[b] * 12 + lengths[b])
         || mtimes[b] - mtimes[a]
@@ -380,13 +430,16 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       };
       // (Only for a short first word, where very many names have it: a longer one is rarer, and one pass less is faster.)
       const first = words[0] && !words[0].glob && words[0].text.length <= 3 ? words[0].text : '';
-      if (first) {
+      if (allow) {
+        // Tagged: only those (fewer than the names, by far).
+        for (const id of allow) { const slot = slotFor(id); if (slot >= 0) consider(slot); }
+      } else if (first) {
         // Names that start with the first word: tiers 0 and 1, better than any other.
         const key = `\n${first}`;
         chunks.forEach((chunk, c) => { for (let at = chunk.indexOf(key); at >= 0; at = chunk.indexOf(key, at + 1)) consider(slotAt(c, at + 1)); });
-        if (heapSlots.length >= limit) capped = true;
+        if (heapSlots.length >= limit && !by) capped = true;
       }
-      if (!capped) {
+      if (!capped && !allow) {
         const anchor = Q.anchorOf(spec);
         if (anchor) {
           // Every name with the longest word in it (one hit a name), but those already looked at.
@@ -403,14 +456,55 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
           for (let slot = 0; slot < count; slot++) consider(slot);
         }
       }
-      const order = heapSlots.map((slot, i) => i).sort((i, j) => better(heapSlots[i], heapTiers[i], heapSlots[j], heapTiers[j]));
-      return { slots: order.map(i => heapSlots[i]), tiers: order.map(i => heapTiers[i]), matched, capped };
+      const sorted = heapSlots.map((slot, i) => i).sort((i, j) => better(heapSlots[i], heapTiers[i], heapSlots[j], heapTiers[j]));
+      return { slots: sorted.map(i => heapSlots[i]), tiers: sorted.map(i => heapTiers[i]), matched, capped };
     },
     /** What a slot is: { id, name (lower), text, kind }. */
     row: slot => ({ id: ids[slot], name: nameAt(slot), text: originals[slot], kind: kinds[slot] }),
+    /**
+     * The albums under the folder `id` (itself included): every folder
+     * holding songs directly, with how many, its first song by name and a
+     * picture beside them for its cover (cover/folder/front/album.* first):
+     * [{ folder, first, cover, tracks }] (entry ids; cover null), at most
+     * `limit`, by folder path. Hidden ones (or in hidden folders) left out.
+     */
+    albumsUnder(id, { limit = 5000 } = {}) {
+      if (depthsStale) computeDepths();
+      const audio = TYPE_CODES.audio, image = TYPE_CODES.image;
+      const inside = new Set([id]);
+      const albums = new Map(); // folder id -> { first slot, tracks }
+      const pictures = new Map(); // folder id -> picture slot (a named cover beats any other)
+      const named = /^(cover|folder|front|album)\.[a-z0-9]+$/;
+      for (let slot = 0; slot < count; slot++) {
+        if (!alive[slot] || hiddens[slot] || kinds[slot] === KIND_FOLDER) continue;
+        const type = types[slot];
+        if (type !== audio && type !== image) continue;
+        const parent = parents[slot];
+        if (parent !== id && !self.under(slot, inside)) continue;
+        if (type === audio) {
+          const album = albums.get(parent);
+          if (!album) albums.set(parent, { first: slot, tracks: 1 });
+          else { album.tracks++; if (nameAt(slot) < nameAt(album.first)) album.first = slot; }
+        } else {
+          const had = pictures.get(parent);
+          if (had === undefined || (named.test(nameAt(slot)) && !named.test(nameAt(had))) || (named.test(nameAt(slot)) === named.test(nameAt(had)) && nameAt(slot) < nameAt(had))) pictures.set(parent, slot);
+        }
+      }
+      const out = [];
+      for (const [folder, { first, tracks }] of albums) {
+        const picture = pictures.get(folder);
+        out.push({ folder, first: ids[first], cover: picture === undefined ? null : ids[picture], tracks });
+      }
+      const pathKey = folder => { const slot = slotFor(folder); return slot >= 0 ? (self.pathOf(slot) ?? '') : ''; };
+      return out.map(album => ({ ...album, key: pathKey(album.folder) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).slice(0, limit).map(({ key, ...album }) => album);
+    },
+    /** A slot's size: a file's own, a folder's total (everything indexed under it). */
+    sizeOf(slot) { if (totalsStale) computeTotals(); return sizeAt(slot); },
+    /** The slot of an entry id, or -1. */
+    slotOf: id => slotFor(id),
     /** How many names (alive), and roughly what holding them costs (bytes). */
     stats() {
-      const typed = ids.length * (4 * 6 + 2 + 1 * 3 + 8 * 2) + slotOf.byteLength;
+      const typed = ids.length * (4 * 6 + 2 + 1 * 4 + 8 * 2) + slotOf.byteLength;
       let chars = 0, bytes = 0;
       for (const chunk of chunks) {
         let one = true;

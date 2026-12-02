@@ -23,14 +23,14 @@ export function registerSettingsPanel(id, def) {
 /** For the plugin manager's row list — id + display metadata only. */
 export function listSettingsPanels() {
   return [..._entries.entries()]
-    .map(([id, { icon, label, category, order, community }]) => ({ id, icon, label, category, order: order ?? 0, community: community === true }))
+    .map(([id, { icon, label, category, order, community, extension }]) => ({ id, icon, label, category, order: order ?? 0, community: community === true, extension: extension === true }))
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
 
 /**
  * Mount `id`'s settings UI into `bodyEl`. A plugin's mount() throwing is
  * caught and logged here rather than left to propagate — same reasoning
- * sidebar-registry.js's _mount() and panel-registry.js's activatePanelPlugin()
+ * panel-registry.js's activatePanelPlugin()
  * already give: one broken plugin's settings UI shouldn't take the whole
  * overlay down.
  */

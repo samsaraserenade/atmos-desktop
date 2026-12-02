@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Locks the Atmos session: hyprlock under Hyprland (with Atmos's
-# /usr/share/atmos/hyprlock.conf), swaylock under sway. Super+L runs it, and
-# so does Atmos's rev/lock (core/js/core/power.cjs).
+# /usr/share/atmos/hyprlock.conf, in your theme and wallpaper), swaylock
+# under sway. Super+L runs it, and so does Atmos's rev/lock
+# (core/js/core/power.cjs).
 #
 #   atmos-lock           lock
 #   atmos-lock suspend   lock, then sleep (rev/sleep): waking asks your
 #                        password. If the screen can't be locked, it doesn't
 #                        sleep either.
+#   atmos-lock wait      lock, and return once it's unlocked (0), or not 0
+#                        if it couldn't lock or the lock screen went away
+#                        without being unlocked: atmos-run, at a session
+#                        started at boot without a password (atmos-session
+#                        --locked), before it starts Atmos
 #
 # Installed as /usr/bin/atmos-lock by the atmos-desktop package (linux/PKGBUILD).
 set -u
@@ -25,7 +31,7 @@ find_bin() {
   return 1
 }
 # Missing: /usr/bin's, which fails as a missing program does.
-for tool in pgrep id readlink tr grep sleep setsid systemctl; do
+for tool in pgrep id readlink tr grep sleep setsid systemctl mkdir mv; do
   printf -v "bin_$tool" '%s' "$(find_bin "$tool" || printf '/usr/bin/%s' "$tool")"
 done
 
@@ -59,13 +65,93 @@ watched() {
   PATH=$path "$bin_setsid" -f "$BASH" -c '"$1" screen-locked >/dev/null 2>&1; shift; "$@"; "'"$CONTROL"'" screen-unlocked >/dev/null 2>&1' _ "$CONTROL" "$@" >/dev/null 2>&1
 }
 
+# The lock screen's look: your theme and wallpaper, which Atmos writes to
+# ~/.config/atmos/lock/look.conf as they change (core/js/core/lock-look.cjs),
+# one "name value" a line; read here as text, never run, each value checked,
+# and anything missing or wrong Atmos Dark's. hyprlock is given it as
+# variables ($atmos_text…) ahead of /usr/share/atmos/hyprlock.conf, which uses
+# them, in a config of its own in $XDG_RUNTIME_DIR/atmos (yours alone). If
+# that can't be written, hyprlock.conf as it is (hyprlock passes over the
+# lines whose variables it doesn't have, and still locks). (ATMOS_LOCK_LOOK,
+# ATMOS_LOCK_TEMPLATE, ATMOS_LOCK_PAM and ATMOS_LOCK_DRY: for
+# atmos-lock.test.cjs.)
+LOOK_DIR=${ATMOS_LOCK_LOOK:-${XDG_CONFIG_HOME:-$HOME/.config}/atmos/lock}
+TEMPLATE=${ATMOS_LOCK_TEMPLATE:-/usr/share/atmos/hyprlock.conf}
+# "r,g,b" (Atmos's colours) as hex, or nothing.
+hex_of() {
+  [[ $1 =~ ^([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3})$ ]] || return 1
+  local r=$((10#${BASH_REMATCH[1]})) g=$((10#${BASH_REMATCH[2]})) b=$((10#${BASH_REMATCH[3]}))
+  (( r <= 255 && g <= 255 && b <= 255 )) || return 1
+  printf '%02x%02x%02x' "$r" "$g" "$b"
+}
+# What look.conf says, checked: each a variable (look_*), else Atmos Dark's.
+read_look() {
+  look_ink=ffffff look_surface=161618 look_workspace=050506 look_tint=8b7cf6 look_negative=f87171
+  look_font="Noto Sans" look_corners=10 look_wallpaper=
+  local file="$LOOK_DIR/look.conf" line name value n=0 hex
+  [ -f "$file" ] && [ ! -L "$file" ] || return 0
+  while (( n++ < 64 )) && IFS= read -r -n 512 line; do
+    [[ $line =~ ^([a-z]+)\ (.+)$ ]] || continue
+    name=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]}
+    case $name in
+      ink|surface|workspace) hex=$(hex_of "$value") && printf -v "look_$name" '%s' "$hex" ;;
+      tint|negative) [[ $value =~ ^#?([0-9a-fA-F]{6})$ ]] && printf -v "look_$name" '%s' "${BASH_REMATCH[1],,}" ;;
+      # A family's name as fontconfig has it; a font only Atmos has (imported) isn't hyprlock's, which falls back.
+      font) [[ $value =~ ^[A-Za-z0-9][A-Za-z0-9\ ._\&+-]{0,63}$ ]] && look_font=$value ;;
+      corners) [[ $value =~ ^[0-9]{1,2}$ ]] && (( 10#$value <= 24 )) && look_corners=$((10#$value)) ;;
+      # A file of Atmos's own in that folder, by its name alone: no other place, no link.
+      wallpaper) [[ $value =~ ^[a-z0-9-]{1,32}\.(jpg|png)$ ]] && [ -f "$LOOK_DIR/$value" ] && [ ! -L "$LOOK_DIR/$value" ] && look_wallpaper="$LOOK_DIR/$value" ;;
+    esac
+  done < "$file"
+}
+# hyprlock's config: the look as variables, then hyprlock.conf. Its path, or nothing.
+hyprlock_config() {
+  read_look
+  # Light text (a dark theme): a shadow under it; dark text (a light one), a glow.
+  local r=$((16#${look_ink:0:2})) g=$((16#${look_ink:2:2})) b=$((16#${look_ink:4:2})) shadow=00000040
+  (( r + g + b < 384 )) && shadow=ffffff33
+  # The lock screen's own PAM service (the package's), which unlocks your keyring too; hyprlock's where it isn't there.
+  local pam=hyprlock
+  [ -f "${ATMOS_LOCK_PAM:-/etc/pam.d/atmos-lock}" ] && pam=atmos-lock
+  local text
+  text="# Written by atmos-lock as the screen locks: your theme and wallpaper (~/.config/atmos/lock/look.conf), then Atmos's lock screen.
+\$atmos_wallpaper = $look_wallpaper
+\$atmos_font = $look_font
+\$atmos_text = rgba(${look_ink}ff)
+\$atmos_text_dim = rgba(${look_ink}b3)
+\$atmos_text_faint = rgba(${look_ink}66)
+\$atmos_workspace = rgba(${look_workspace}ff)
+\$atmos_veil = rgba(${look_workspace}66)
+\$atmos_glass = rgba(${look_surface}8c)
+\$atmos_edge = rgba(${look_ink}2e)
+\$atmos_tint = rgba(${look_tint}ff)
+\$atmos_fail = rgba(${look_negative}ff)
+\$atmos_shadow = rgba($shadow)
+\$atmos_corners = $look_corners
+\$atmos_pam = $pam
+source = $TEMPLATE
+"
+  if [ -n "${ATMOS_LOCK_DRY:-}" ]; then printf '%s' "$text"; return 0; fi
+  local dir="${XDG_RUNTIME_DIR:-}/atmos"
+  [ -n "${XDG_RUNTIME_DIR:-}" ] && "$bin_mkdir" -p -m 700 "$dir" 2>/dev/null || return 1
+  (umask 077; printf '%s' "$text" > "$dir/hyprlock.conf.new") 2>/dev/null && "$bin_mv" -f "$dir/hyprlock.conf.new" "$dir/hyprlock.conf" || return 1
+  printf '%s\n' "$dir/hyprlock.conf"
+}
+# swaylock's: the workspace colour, and the wallpaper as it is.
+swaylock_args() {
+  read_look
+  swaylock_look=(--color "$look_workspace")
+  [ -n "$look_wallpaper" ] && swaylock_look+=(--image "$look_wallpaper" --scaling fill)
+}
+
 lock() {
-  local locker
+  local locker config
   if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     locker=$(find_bin hyprlock) || { echo "atmos-lock: hyprlock isn't installed" >&2; return 1; }
     locked "$locker" HYPRLAND_INSTANCE_SIGNATURE && return 0
+    config=$(hyprlock_config) || config=$TEMPLATE
     # hyprlock stays until you unlock; started on its own so this returns.
-    watched "$locker" --config /usr/share/atmos/hyprlock.conf
+    watched "$locker" --config "$config"
     # Locked before going on (to sleep): up to 3 s for it to take the screen,
     # and still there half a second later (one that couldn't lock has gone).
     for _ in {1..30}; do locked "$locker" HYPRLAND_INSTANCE_SIGNATURE && "$bin_sleep" 0.5 && locked "$locker" HYPRLAND_INSTANCE_SIGNATURE && return 0; "$bin_sleep" 0.1; done
@@ -73,7 +159,8 @@ lock() {
   elif [ -n "${SWAYSOCK:-}" ]; then
     locker=$(find_bin swaylock) || { echo "atmos-lock: swaylock isn't installed" >&2; return 1; }
     locked "$locker" SWAYSOCK && return 0
-    watched "$locker" --color 050506
+    swaylock_args
+    watched "$locker" "${swaylock_look[@]}"
     # Locked before going on (to sleep): up to 3 s for it to take the screen.
     for _ in {1..30}; do locked "$locker" SWAYSOCK && return 0; "$bin_sleep" 0.1; done
     return 1
@@ -83,8 +170,36 @@ lock() {
   fi
 }
 
+# Locked, and waited on until it's unlocked: the locker in the foreground,
+# its own answer this one's (0 once you've unlocked it; a locker killed or
+# crashed, never 0). Not one already locking: it may never be unlocked with a
+# password (a stale one from another session isn't counted, as above). Atmos
+# isn't told: at boot it isn't running yet.
+wait_unlocked() {
+  local locker config path
+  path=$(IFS=:; printf '%s' "${SYSTEM_BIN[*]}")
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    locker=$(find_bin hyprlock) || { echo "atmos-lock: hyprlock isn't installed" >&2; return 1; }
+    locked "$locker" HYPRLAND_INSTANCE_SIGNATURE && { echo "atmos-lock: another lock screen is up" >&2; return 1; }
+    config=$(hyprlock_config) || config=$TEMPLATE
+    PATH=$path "$locker" --config "$config"
+  elif [ -n "${SWAYSOCK:-}" ]; then
+    locker=$(find_bin swaylock) || { echo "atmos-lock: swaylock isn't installed" >&2; return 1; }
+    locked "$locker" SWAYSOCK && { echo "atmos-lock: another lock screen is up" >&2; return 1; }
+    swaylock_args
+    PATH=$path "$locker" "${swaylock_look[@]}"
+  else
+    echo "atmos-lock: not in the Atmos session" >&2
+    return 1
+  fi
+}
+
+# ATMOS_LOCK_DRY=1: hyprlock's config printed, nothing locked (atmos-lock.test.cjs).
+if [ -n "${ATMOS_LOCK_DRY:-}" ]; then hyprlock_config; exit 0; fi
+
 case "${1:-}" in
   '') lock ;;
   suspend) lock && exec "$bin_systemctl" suspend ;;
-  *) echo "usage: atmos-lock [suspend]" >&2; exit 2 ;;
+  wait) wait_unlocked ;;
+  *) echo "usage: atmos-lock [suspend|wait]" >&2; exit 2 ;;
 esac

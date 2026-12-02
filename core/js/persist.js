@@ -17,20 +17,40 @@ function _assertNamespaceId(id) {
 }
 
 function _hydrateNamespace(id, def, stored, blob) {
-  let data = stored?.data;
-  const fromVersion = Number.isFinite(stored?.version) ? stored.version : 0;
-  if (data === undefined && typeof def.migrateLegacy === 'function') {
-    data = def.migrateLegacy(_clone(def.defaults), blob);
+  try {
+    let data = stored?.data;
+    const fromVersion = Number.isFinite(stored?.version) ? stored.version : 0;
+    if (data === undefined && typeof def.migrateLegacy === 'function') {
+      data = def.migrateLegacy(_clone(def.defaults), blob);
+    }
+    if (data !== undefined && fromVersion !== def.version && typeof def.migrate === 'function') {
+      // The whole saved blob too: a namespace that takes over what another kept (appearance.js, the semantic colours).
+      data = def.migrate(_clone(data), fromVersion, def.version, blob);
+    }
+    Object.keys(def.state).forEach(key => delete def.state[key]);
+    Object.assign(def.state, _clone(def.defaults));
+    if (data && typeof data === 'object') {
+      if (typeof def.hydrate === 'function') def.hydrate(def.state, data);
+      else Object.assign(def.state, data);
+    }
+    def.kept = null;
+  } catch (error) {
+    // A migrate() or hydrate() that throws (a bug, a shape it didn't expect)
+    // leaves the namespace at its defaults for this session, and its saved
+    // copy is written back as it was until a later load reads it cleanly:
+    // the next save must never put those defaults over the user's settings.
+    Object.keys(def.state).forEach(key => delete def.state[key]);
+    Object.assign(def.state, _clone(def.defaults));
+    def.kept = stored && typeof stored === 'object' ? _clone(stored) : null;
+    console.error(`[persist] namespace '${id}' failed to load; its saved copy is kept as it was:`, error);
   }
-  if (data !== undefined && fromVersion !== def.version && typeof def.migrate === 'function') {
-    data = def.migrate(_clone(data), fromVersion, def.version);
-  }
-  Object.keys(def.state).forEach(key => delete def.state[key]);
-  Object.assign(def.state, _clone(def.defaults));
-  if (data && typeof data === 'object') {
-    if (typeof def.hydrate === 'function') def.hydrate(def.state, data);
-    else Object.assign(def.state, data);
-  }
+}
+
+/** What a namespace saves: its saved copy as it was while that copy won't load, else its state. */
+function _namespaceSnapshot(def) {
+  if (def.kept) return _clone(def.kept);
+  const data = typeof def.serialize === 'function' ? def.serialize(def.state) : def.state;
+  return { version: def.version, data: _clone(data) };
 }
 
 function _hydrateStateNamespace(id, def, blob) {
@@ -141,8 +161,7 @@ function _serializeStateNamespaces() {
   const out = saved && typeof saved === 'object' ? _clone(saved) : {};
   for (const [id, def] of _stateNamespaces) {
     try {
-      const data = typeof def.serialize === 'function' ? def.serialize(def.state) : def.state;
-      out[id] = { version: def.version, data: _clone(data) };
+      out[id] = _namespaceSnapshot(def);
     } catch (error) {
       console.error(`[persist] state namespace '${id}' failed to serialize:`, error);
     }
@@ -154,8 +173,7 @@ function _serializeCoreStateNamespaces() {
   const out = {};
   for (const [id, def] of _coreStateNamespaces) {
     try {
-      const data = typeof def.serialize === 'function' ? def.serialize(def.state) : def.state;
-      out[id] = { version: def.version, data: _clone(data) };
+      out[id] = _namespaceSnapshot(def);
     } catch (error) {
       console.error(`[persist] core state namespace '${id}' failed to serialize:`, error);
     }
@@ -214,10 +232,7 @@ export function forgetStateNamespaces(ids) {
 }
 
 export function readSavedNamespace(id) {
-  if (_stateNamespaces.has(id)) {
-    const def = _stateNamespaces.get(id);
-    return _clone(typeof def.serialize === 'function' ? def.serialize(def.state) : def.state);
-  }
+  if (_stateNamespaces.has(id)) return _namespaceSnapshot(_stateNamespaces.get(id)).data ?? null;
   const saved = _lastLoadedBlob?.extensionState?.[id]?.data;
   return saved === undefined ? null : _clone(saved);
 }

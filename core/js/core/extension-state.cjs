@@ -54,8 +54,13 @@ function createExtensionStateStore({ dir, warn = message => console.warn(message
     const file = fileOf(kind, id);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('state must be an object');
     // The same limit the SDK's bridge applies (the data's JSON length).
-    if (JSON.stringify(data).length > MAX_STATE_BYTES) throw new RangeError('state is larger than 1 MB');
-    const json = JSON.stringify({ format: 1, kind, id, data });
+    const text = JSON.stringify(data);
+    if (text.length > MAX_STATE_BYTES) throw new RangeError('state is larger than 1 MB');
+    // The data turned to JSON once, not twice (18 Nov): this is the text JSON.stringify({ format: 1, kind, id, data }) makes.
+    // (Strings only: anything else, which fileOf's tests let through as text, goes the long way as before.)
+    const json = typeof kind === 'string' && typeof id === 'string'
+      ? `{"format":1,"kind":${JSON.stringify(kind)},"id":${JSON.stringify(id)},"data":${text}}`
+      : JSON.stringify({ format: 1, kind, id, data });
     fs.mkdirSync(dir, { recursive: true });
     const temporary = `${file}.${process.pid}.tmp`;
     const handle = fs.openSync(temporary, 'w');
@@ -79,4 +84,4 @@ function createExtensionStateStore({ dir, warn = message => console.warn(message
   return { loadAll, save, remove, has, dir };
 }
 
-module.exports = { createExtensionStateStore, MAX_STATE_BYTES };
+module.exports = { createExtensionStateStore };

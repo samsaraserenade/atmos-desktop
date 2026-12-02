@@ -52,7 +52,7 @@ function mimeFor(filename) {
  * pointing out of an extension's folder would otherwise serve whatever it
  * points at, which no fingerprint covers. One that stays inside is served
  * (a developer folder's node_modules may be links), and the fingerprint a
- * community extension is approved on hashes it as what it points to, under
+ * sandboxed extension is approved on hashes it as what it points to, under
  * its own name (extension-integrity.cjs listFiles).
  */
 async function readServableFile(filePath, root = null) {

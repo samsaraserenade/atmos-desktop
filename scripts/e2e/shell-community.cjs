@@ -1,11 +1,11 @@
-// Community extensions' panels as windows of their own (main.js
-// _panelWindowSpecs, panel-window-host.cjs communityWindowTitle, panel.html),
+// Sandboxed extensions' panels as windows of their own (main.js
+// _panelWindowSpecs, panel-window-host.cjs ownWindowTitle, panel.html),
 // in the Atmos session with the
 // shell's windows, on a Wayland display (headless sway will do), against a
 // stand-in Hyprland in this run's own runtime folder, with the bundled
-// extensions and three community ones: the Hello Frame fixture
+// extensions and three sandboxed ones: the Hello Frame fixture
 // (fixtures/plugins), a glass panel ("glass": true), and one whose panel is
-// called "Finance", as Atmos's own Finance window is. No compositor is
+// called "Sable", as Finance's window is (its display name since 10 Nov). No compositor is
 // started and no real Hyprland is reached; Atmos's dialogs are answered by
 // the test (main's dialog stubbed). Atmos starts twice, with the same profile:
 //   1. approved while Atmos runs: Hello Frame's panel gets a window at once
@@ -20,12 +20,11 @@
 //        blocked, undeclared extensions refused), and its state and events
 //        work through Atmos (a visit counted from each start);
 //      - the window speaks for Hello Frame alone;
-//      - its title bar marks it "Community" beside its name, Core's mark
-//        outside its frame (Q22);
+//      - its title bar has its name alone;
 //      - mapped, it's an app on the taskbar with its name, marked;
 //      - a glass panel's frame fills its window under the title bar (not
 //        sized to its content: 13 October, 150 pixels high);
-//      - the "Finance" one stays in the desktop window (its title is taken);
+//      - the "Sable" one stays in the desktop window (its title is taken);
 //      - the one added from a file waits for approval, then gets a window;
 //      - a second start with --dev-extension hands its folder over: it says
 //        so where it was started, Atmos asks (naming the folder), loads it
@@ -42,7 +41,7 @@ const fs = require('fs'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
 const { packFolder } = require('../../core/js/core/extension-package.cjs');
 const { listFiles } = require('../../core/js/core/extension-integrity.cjs');
-const { isolatedEnv, atmosWindow, installCommunityPanel } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow, installCommunityPanel, extensionsRoot } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-community'));
@@ -60,10 +59,10 @@ const waitFor = async (fn, test, tries = 60, every = 150) => { let value; for (l
 
 const { home, env, installRoot } = isolatedEnv('atmos-shell-community-');
 installCommunityPanel(installRoot, { ownWindow: true });
-// A community panel called what Atmos's Finance window is called.
+// A community panel called what Finance's window is called ("Sable").
 const clash = path.join(installRoot, 'plugins', 'clash-panel');
 fs.mkdirSync(clash, { recursive: true });
-fs.writeFileSync(path.join(clash, 'extension.json'), JSON.stringify({ apiVersion: 3, displayName: 'Clash Panel', contributes: { panel: { label: 'Finance' } } }));
+fs.writeFileSync(path.join(clash, 'extension.json'), JSON.stringify({ apiVersion: 3, displayName: 'Clash Panel', contributes: { panel: { label: 'Sable' } } }));
 fs.writeFileSync(path.join(clash, 'panel.js'), "document.body.textContent = 'clash';\n");
 const glass = path.join(installRoot, 'plugins', 'glass-panel');
 fs.mkdirSync(glass, { recursive: true });
@@ -83,7 +82,10 @@ fs.writeFileSync(packed, packFolder(plainPanel(path.join(home, 'build'), 'file-p
 const devDir = path.join(home, 'dev');
 const devPanel = plainPanel(devDir, 'dev-panel', 'Dev Panel');
 // It saves a file (atmos.files.save, SDK 1.10) and asks for MIDI, which it declares.
-fs.writeFileSync(path.join(devPanel, 'extension.json'), JSON.stringify({ apiVersion: 3, version: '1.0.0', displayName: 'Dev Panel', permissions: { browser: ['midi'] }, contributes: { panel: { label: 'Dev Panel' } } }));
+fs.writeFileSync(path.join(devPanel, 'extension.json'), JSON.stringify({ apiVersion: 3, version: '1.0.0', displayName: 'Dev Panel', permissions: { browser: ['midi'] }, contributes: { panel: { label: 'Dev Panel', icon: 'icon.svg' } } }));
+// Its icon, a square; later a circle, put in as a deploy does.
+const DEV_ICON = shape => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${shape}</svg>`;
+fs.writeFileSync(path.join(devPanel, 'icon.svg'), DEV_ICON('<rect x="4" y="4" width="16" height="16" fill="currentColor"/>'));
 fs.writeFileSync(path.join(devPanel, 'panel.js'), [
   "import atmos from 'atmos-sdk';",
   "document.body.innerHTML = '<button id=\"save\" style=\"position:fixed;inset:24px;font-size:20px\">Save</button>';",
@@ -110,7 +112,7 @@ const requests = net.createServer(socket => socket.once('data', data => {
 const events = net.createServer(socket => { hypr.sockets.add(socket); socket.on('close', () => hypr.sockets.delete(socket)); });
 hypr.send = line => { for (const socket of hypr.sockets) socket.write(`${line}\n`); };
 
-const ARGS = [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'];
+const ARGS = [repo, `--extensions-root=${extensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'];
 const ENV = { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' };
 
 /**
@@ -222,7 +224,7 @@ const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boole
     current = 'started again';
     await withAtmos('second', async (app, page) => {
       const windowed = await page.evaluate(() => window.atmosCore.panelWindow.list());
-      check('started again: Hello Frame\'s panel is one with a window of its own; the one called "Finance" isn\'t (Finance\'s window has that title)',
+      check('started again: Hello Frame\'s panel is one with a window of its own; the one called "Sable" isn\'t (Finance\'s window has that title)',
         windowed.includes('hello-frame') && !windowed.includes('clash-panel') && windowed.includes('portfolio-tracker'), { windowed });
 
       await show(page, 'hello-frame');
@@ -230,18 +232,14 @@ const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boole
       const bar = win ? await win.evaluate(() => ({
         label: document.querySelector('.panel-titlebar-label')?.textContent,
         icon: !!document.querySelector('.panel-titlebar-icon .panel-titlebar-mask'),
-        buttons: [...document.querySelectorAll('.panel-titlebar-buttons button')].map(button => button.dataset.action),
-        // Core's mark (community-mark.js), in the title bar beside the name, not in the panel's body where its frame is.
-        mark: document.querySelector('.panel-titlebar-label + .atmos-community-mark')?.textContent ?? null,
-        markInBody: !!document.querySelector('#panel-body .atmos-community-mark'),
-        markShown: (() => { const mark = document.querySelector('.panel-titlebar .atmos-community-mark'); const box = mark?.getBoundingClientRect(); return !!box && box.width > 20 && box.right <= document.querySelector('.panel-titlebar-buttons').getBoundingClientRect().left; })(),
+        buttons: [...document.querySelectorAll('.panel-titlebar-buttons button[data-action]')].map(button => button.dataset.action),
+        // Its settings page (the fixture has one) is in a window of its own: nothing of it on this one's title bar.
+        gear: !!document.querySelector('[data-settings]'),
       })) : null;
       const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(item => item.getTitle()).filter(text => text === 'Hello Frame'));
       const notInDesktop = !frameIn(page, 'plugin:hello-frame');
-      check('shown: its own window, Core\'s title bar with its name and icon, not in the desktop window',
-        !!win && bar?.label === 'Hello Frame' && bar.icon && bar.buttons.join() === 'minimise,maximise,close' && title.length === 1 && notInDesktop, { bar, title, notInDesktop });
-      check('…its title bar marks it "Community" beside its name: Core\'s mark, whole, outside its frame (Q22)',
-        bar?.mark === 'Community' && bar.markInBody === false && bar.markShown === true, { bar });
+      check('shown: its own window, Core\'s title bar with its name and icon and no ⚙, not in the desktop window',
+        !!win && bar?.label === 'Hello Frame' && bar.icon && bar.buttons.join() === 'minimise,maximise,close' && !bar.gear && title.length === 1 && notInDesktop, { bar, title, notInDesktop });
       await win?.screenshot({ path: path.join(out, 'hello-frame-window.png') }).catch(() => {});
 
       const frame = win ? await waitFor(async () => frameIn(win, 'plugin:hello-frame') || null, Boolean, 60) : null;
@@ -275,8 +273,7 @@ const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boole
         list => Array.isArray(list) && list.some(entry => entry.id === 'panel:community:hello-frame'), 60, 150);
       const entry = Array.isArray(taskbar) ? taskbar.find(item => item.id === 'panel:community:hello-frame') : null;
       check('…mapped: an app on the taskbar with its name and icon', !!entry && /Hello Frame/.test(entry.label || '') && entry.icon, { taskbar });
-      check('…marked there as a community extension\'s: "Community" in its tooltip and label, Core\'s ring on its icon (Q22)',
-        !!entry && entry.label === 'Hello Frame · Community' && /\nCommunity: made by someone other than Atmos$/.test(entry.title || '') && entry.ring, { entry });
+      check('…on the taskbar by its name alone', !!entry && entry.label === 'Hello Frame', { entry });
 
       await show(page, 'glass-panel');
       const glassWin = await panelPage(app, 'glass-panel');
@@ -290,7 +287,7 @@ const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boole
 
       await show(page, 'clash-panel');
       const clashInDesktop = await inDesktop(page, 'plugin:clash-panel');
-      check('the one called "Finance" opens in the desktop window', clashInDesktop === true && !(await panelPage(app, 'clash-panel', 10)), { clashInDesktop });
+      check('the one called "Sable" opens in the desktop window', clashInDesktop === true && !(await panelPage(app, 'clash-panel', 10)), { clashInDesktop });
 
       current = 'added from a file';
       const fromFile = await page.evaluate(async () => {
@@ -351,6 +348,21 @@ const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boole
       check('atmos.midi: for the extension that declares "midi" (Atmos opens MIDI; the frame gets no Web MIDI of its own), refused to one that doesn\'t',
         !/midi/.test(allow || '') && midiDeclared?.inputs === 'array' && midiDeclared.listens === 'function' && ['SecurityError', 'NotAllowedError'].includes(midiDeclared.direct)
           && midiUndeclared === 'AtmosPermissionError', { allow, midiDeclared, midiUndeclared });
+
+      current = 'a developer folder\'s new icon';
+      // Its window mapped, an app on the taskbar; then a new icon put in its folder as a deploy does (renamed into
+      // place, then deployed-at written): the taskbar shows it without Atmos starting again (11 Nov: Sable's didn't).
+      hypr.clients = [...hypr.clients, { address: '0xc2', mapped: true, hidden: false, at: [500, 300], size: [900, 600], workspace: { id: 1, name: '1' }, floating: true, class: 'atmos', title: 'Dev Panel', pid: hypr.pid, pinned: false, fullscreen: 0, focusHistoryID: 0 }];
+      hypr.send('openwindow>>c2,1,atmos,Dev Panel');
+      const devIcon = () => shellPage(app, 'taskbar').evaluate(() => document.querySelector('.taskbar-entry[data-id="panel:community:dev-panel"] .atmos-extension-icon')?.getAttribute('style') || null);
+      const iconBefore = await waitFor(devIcon, value => typeof value === 'string' && value.includes('data:image/svg'), 60, 150);
+      fs.writeFileSync(path.join(devPanel, 'icon.svg.new'), DEV_ICON('<circle cx="12" cy="12" r="8" fill="currentColor"/>'));
+      fs.renameSync(path.join(devPanel, 'icon.svg.new'), path.join(devPanel, 'icon.svg'));
+      fs.writeFileSync(path.join(devPanel, 'deployed-at'), 'now\n');
+      const iconAfter = await waitFor(devIcon, value => typeof value === 'string' && value !== iconBefore, 80, 150);
+      const shape = style => { const data = /base64,([A-Za-z0-9+/=]+)/.exec(style || '')?.[1]; return data ? (/<(rect|circle)/.exec(Buffer.from(data, 'base64').toString())?.[1] ?? null) : null; };
+      check('a developer folder\'s icon changed (as a deploy puts it): the taskbar shows the new one, no restart',
+        shape(iconBefore) === 'rect' && shape(iconAfter) === 'circle', { before: shape(iconBefore), after: shape(iconAfter) });
 
       await app.evaluate(() => { globalThis.__asked = []; });
       const refusedStart = await secondStart([`--dev-extension=${devClash}`]);

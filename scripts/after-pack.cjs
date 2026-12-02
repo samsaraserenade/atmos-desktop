@@ -103,7 +103,7 @@ async function packOptionalExtensions(extensionsRoot, { privateKey = null, trust
     const hasher = createHasher(null);
     signExtension(dir, { kind: singular, id, privateKey, hasher });
     const check = verifyExtension(dir, { kind: singular, id, manifest, trustedKeys, hasher });
-    if (check.status !== 'verified' || !check.official) {
+    if (check.status !== 'verified' || !check.known) {
       throw new Error(`after-pack: ${kind}/${id} isn't signed by an official key in core/trusted-keys.json (${check.reason || check.status})`);
     }
     fs.writeFileSync(path.join(out, `${id}-${manifest.version}${PACKAGE_EXTENSION}`), packFolder(dir, listFiles));
@@ -138,11 +138,11 @@ function dropOptionalExtensions(extensionsRoot, builtIn = readBuiltIn()) {
 }
 
 module.exports = async function afterPack(context) {
-  const resources = context.electronPlatformName === 'darwin'
-    ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
-    : path.join(context.appOutDir, 'resources');
+  const resources = path.join(context.appOutDir, 'resources');
   const extensionsRoot = path.join(resources, 'extensions');
-  if (!fs.existsSync(extensionsRoot)) throw new Error(`after-pack: ${extensionsRoot} is missing`);
+  // No extension is in this repository (3 November 2026), so electron-builder has none to copy here: a build
+  // with none is what's made. Atmos reads this folder, its integrity list included, whatever it holds.
+  fs.mkdirSync(extensionsRoot, { recursive: true });
   // `npm run build:personal` (scripts/build-personal.cjs) keeps every
   // extension in the checkout, for your own everyday install.
   if (process.env.ATMOS_BUILD_ALL === '1') {
@@ -159,7 +159,7 @@ module.exports = async function afterPack(context) {
     console.log(`  • packages (first-run picker, offline): ${packed.map(item => `${item.id} ${item.version}`).join(', ') || 'none'}`);
   } else {
     // A release installer carries the built-in ones only: Atmos downloads
-    // the rest from the official source (core/extension-sources.json, the
+    // the rest from the Atmos's own source (core/extension-sources.json, the
     // GitHub release).
     const dropped = dropOptionalExtensions(extensionsRoot, builtIn);
     console.log(`  • extensions downloaded, not bundled: ${dropped.join(', ') || 'none'}`);
@@ -170,7 +170,6 @@ module.exports = async function afterPack(context) {
   console.log(`  • integrity.json: ${Object.keys(list.extensions).length} extensions, ${files} files`);
 };
 
-module.exports.pruneUnreleased = pruneUnreleased;
 module.exports.packOptionalExtensions = packOptionalExtensions;
 module.exports.dropOptionalExtensions = dropOptionalExtensions;
 module.exports.readBuiltIn = readBuiltIn;

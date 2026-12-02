@@ -2,11 +2,17 @@ import { registerBootHook } from 'atmos-core/core/boot-registry.js';
 import { provideCapability } from 'atmos-core/core/renderer-capabilities.js';
 import { registerSurface } from 'atmos-core/core/surface-registry.js';
 import { registerContextMenuItem } from 'atmos-core/core/context-menu-registry.js';
-import { wallpaperApi, initialize, mount, nextWallpaper, setWallpaper, useFromMain } from './engine.js';
+import { registerTarget, watchInput } from 'atmos-core/core/bindings.js';
+import { wallpaperApi, initialize, mount, nextWallpaper, setState, setWallpaper, useFromMain, repaint } from './engine.js';
+import { ADJUSTMENTS, wallpaperInputs } from './adjustments.js';
+import { wallpaperState } from './persist.js';
 import { mountWallpaperInteraction } from './interaction.js';
+import { watchLockLook } from './lock-look.js';
+import { watchTone } from './tone.js';
 
 const styleUrl = new URL('./styles.css', import.meta.url).href;
 const icon = '<svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const nextIcon = '<svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M19 9l3 3-3 3"/></svg>';
 
 function chooseWallpaper() {
   const input = document.createElement('input');
@@ -34,14 +40,32 @@ registerBootHook('wallpaper', {
       mount,
     }));
     context.onCleanup(provideCapability('visual.wallpaper', wallpaperApi, { owner: 'wallpaper' }));
+    // Its adjustments are inputs (22 Oct): a variable or an extension's output wired into one decides it; what you
+    // set is its own value. Drawn again as one changes.
+    context.onCleanup(registerTarget('wallpaper', { label: 'Wallpaper', order: 5, inputs: wallpaperInputs({
+      get: key => wallpaperState[key],
+      set: (key, value) => setState({ [key]: value }),
+    }) }));
+    for (const { input } of ADJUSTMENTS) context.onCleanup(watchInput('wallpaper', input, repaint));
     context.onCleanup(registerContextMenuItem('wallpaper.choose', {
       order: -100,
       label: 'Set Wallpaper…',
       icon,
       run: chooseWallpaper,
     }));
+    // The next image or video in the current one's folder, as rev/wallpaper next (15 Nov: more of the desktop's
+    // controls in its menu). With none there, nothing changes.
+    context.onCleanup(registerContextMenuItem('wallpaper.next', {
+      order: -90,
+      label: 'Next wallpaper',
+      icon: nextIcon,
+      run: async () => { const said = await nextWallpaper(); if (said) console.info('[wallpaper]', said); },
+    }));
 
     await initialize();
+    // The lock screen shows it, in the theme's colours (lock-look.js).
+    watchLockLook(context);
+    watchTone(context);
 
     // Set as Wallpaper in Atmos Files and Atmos Browser: what the main
     // process read or remembered, made the wallpaper here, and the answer back.

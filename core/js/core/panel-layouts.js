@@ -20,13 +20,13 @@ export function createFittedContent(frameEl) {
     const frameHeight = frameEl.clientHeight;
     if (!frameWidth || !frameHeight) return;
     // Give plugins the section's real viewport instead of trying to infer and
-    // transform their natural canvas. Existing panel CSS already uses 100%,
-    // container queries, and this legacy height variable to adapt itself.
+    // transform their natural canvas. Panel CSS uses 100% and container
+    // queries to adapt itself. (18 Nov: the --panel-content-vis-h and
+    // --panel-section-* variables set here too were read by nothing: no CSS
+    // of Core's uses them, and an extension's panel is in its own frame, which
+    // this page's variables never reach.)
     viewport.style.width = `${frameWidth}px`;
     viewport.style.height = `${frameHeight}px`;
-    viewport.style.setProperty('--panel-content-vis-h', `${frameHeight}px`);
-    viewport.style.setProperty('--panel-section-width', `${frameWidth}px`);
-    viewport.style.setProperty('--panel-section-height', `${frameHeight}px`);
   };
   const scheduleFit = () => {
     if (raf === null) raf = requestAnimationFrame(fit);

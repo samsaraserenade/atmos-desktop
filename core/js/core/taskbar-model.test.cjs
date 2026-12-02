@@ -8,32 +8,6 @@ const path = require('path');
 
 const load = () => import('./taskbar-model.js');
 
-test('the speaker for a volume: muted, none, low, high (one icon set)', async () => {
-  const { volumeIcon } = await import('./taskbar-icons.js');
-  const lines = icon => (icon.match(/<(line|path)/g) || []).length;
-  assert.equal(lines(volumeIcon({ percent: 0, muted: false })), 0);
-  assert.equal(lines(volumeIcon({ percent: 30, muted: false })), 1);
-  assert.equal(lines(volumeIcon({ percent: 80, muted: false })), 1, 'one path, both waves');
-  assert.notEqual(volumeIcon({ percent: 80, muted: false }), volumeIcon({ percent: 30, muted: false }));
-  assert.equal(lines(volumeIcon({ percent: 80, muted: true })), 2, 'the cross');
-});
-
-test('a month: six weeks from the locale\'s first day, today marked', async () => {
-  const { calendarMonth, firstDayOfWeek } = await load();
-  assert.equal(firstDayOfWeek('en-GB'), 1, 'Monday in the UK');
-  assert.equal(firstDayOfWeek('en-US'), 7, 'Sunday in the US');
-  // October 2026 starts on a Thursday.
-  const uk = calendarMonth(2026, 9, new Date(2026, 9, 7), 'en-GB');
-  assert.equal(uk.days.length, 42);
-  assert.deepEqual(uk.weekdays, ['M', 'T', 'W', 'T', 'F', 'S', 'S']);
-  assert.deepEqual(uk.days.slice(0, 4).map(day => [day.date, day.inMonth]), [[28, false], [29, false], [30, false], [1, true]]);
-  assert.deepEqual(uk.days.filter(day => day.today).map(day => day.date), [7]);
-  const us = calendarMonth(2026, 9, new Date(2026, 9, 7), 'en-US');
-  assert.equal(us.weekdays[0], 'S');
-  assert.deepEqual(us.days.slice(0, 5).map(day => day.date), [27, 28, 29, 30, 1]);
-  assert.equal(calendarMonth(2026, 1, new Date(2000, 0, 1), 'en-GB').days.filter(day => day.today).length, 0, 'not this month: none marked');
-});
-
 test('the taskbar is Atmos\'s own: no extension, frame or web page reaches it', () => {
   const core = path.join(__dirname, '..', '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
@@ -42,10 +16,10 @@ test('the taskbar is Atmos\'s own: no extension, frame or web page reaches it', 
   }
   const users = fs.readdirSync(path.join(core, 'js', 'core')).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
     .filter(file => /atmosCore\??\.tray\b/.test(read(`js/core/${file}`)));
-  assert.deepEqual(users, ['taskbar-tray.js']);
+  assert.deepEqual(users, ['command-bar.js'], 'the launcher\'s rev/volume and rev/output');
   const main = read('main.js');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(tray:[^']+)'/g)].map(match => [match[1], match[0].split('(')[0]]);
-  assert.deepEqual(channels.map(([name]) => name), ['tray:network', 'tray:volume', 'tray:set-volume', 'tray:toggle-mute', 'tray:outputs', 'tray:set-output']);
+  assert.deepEqual(channels.map(([name]) => name), ['tray:volume', 'tray:set-volume', 'tray:toggle-mute', 'tray:outputs', 'tray:set-output']);
   assert.ok(channels.every(([, how]) => how === '_page.handle'), 'all through the gate');
 });
 
@@ -91,4 +65,35 @@ test('Q22: a community extension\'s panel window\'s entry is marked, from the wi
   const { groups } = groupWindows([wallet, finance, native]);
   assert.deepEqual(groups.map(group => [group.key, group.community]), [['panel:community:wallet', true], ['panel:finance', false], ['class:foot', false]]);
   assert.equal(groups[0].label, 'Atmos Wallet?', 'its name as it is; the mark is drawn beside it, not put in it');
+});
+
+test('your order: the apps you placed as you placed them, one opened since at the end; a drag past the middle of the next', async () => {
+  const { arrangeEntries, dropIndex, moveKey } = await load();
+  const entries = ['class:foot', 'class:steam', 'panel:browser', 'class:firefox'].map(key => ({ key }));
+  assert.deepEqual(arrangeEntries(entries, ['panel:browser', 'class:gone', 'class:foot']).map(entry => entry.key), ['panel:browser', 'class:foot', 'class:steam', 'class:firefox'],
+    'the ones in your order by it (one not there passed over), the rest after as they came');
+  assert.deepEqual(arrangeEntries(entries).map(entry => entry.key), entries.map(entry => entry.key), 'no order: as they came');
+  assert.deepEqual(arrangeEntries(null, ['x']), []);
+  // Four icons 40 apart, their middles at 20, 60, 100, 140; the second (60) dragged.
+  const centres = [20, 60, 100, 140];
+  assert.equal(dropIndex(centres, 1, 70), 1, 'not past the next one\'s middle: where it was');
+  assert.equal(dropIndex(centres, 1, 101), 2, 'past it: after it');
+  assert.equal(dropIndex(centres, 1, 500), 3, 'the end');
+  assert.equal(dropIndex(centres, 1, 19), 0, 'before the first');
+  assert.deepEqual(moveKey(['a', 'b', 'c', 'd'], 'b', 2), ['a', 'c', 'b', 'd']);
+  assert.deepEqual(moveKey(['a', 'b', 'c', 'd'], 'd', 0), ['d', 'a', 'b', 'c']);
+  assert.deepEqual(moveKey(['a', 'b'], 'a', 9), ['b', 'a'], 'past the end: last');
+});
+
+test('the taskbar draws pinned apps that aren\'t running in their place, and a drag keeps your order', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const taskbar = read('shell/taskbar.js');
+  assert.match(taskbar, /data-kind="pinned" data-id="\$\{escapeHtml\(pin\.key\)\}" data-key="\$\{escapeHtml\(pin\.key\)\}"/);
+  assert.match(taskbar, /if \(entry\.dataset\.kind === 'pinned'\) \{ closePopover\(\); void core\?\.taskbar\?\.launch\(entry\.dataset\.key\); return; \}/);
+  assert.match(taskbar, /const arranged = arrangeEntries\(entries, yours\);/);
+  assert.match(taskbar, /void core\?\.taskbar\?\.arrange\(yours\.filter\(key => !key\.startsWith\('window:'\)\)\)/, 'a window by itself is no app to keep a place for');
+  assert.match(taskbar, /if \(drag\?\.moved\) return;/, 'not drawn again under the pointer');
+  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'css', 'shell.css'), 'utf8'), /\.taskbar-entry\.is-closed::after \{ display:none; \}/, 'no running mark');
+  const flyout = read('shell/flyout.js');
+  assert.match(flyout, /data\.pinned \? item\('data-pin="false"', 'Unpin from taskbar'\) : data\.pinnable \? item\('data-pin="true"', 'Pin to taskbar'\) : ''/);
 });

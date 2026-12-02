@@ -23,6 +23,7 @@
  * back (one such filter stopped every page's styles and scriptlets).
  */
 const crypto = require('crypto');
+const fs = require('fs');
 
 // What the engine loads: network and cosmetic filters, exceptions, $csp,
 // and "!#if" sections. Not procedural (extended) selectors, which need a
@@ -105,8 +106,20 @@ function networkIsSafe(filter) {
   return csp === undefined || (HEADER_TEXT.test(csp) && !CSP_REPORTS.test(csp));
 }
 
+const MAX_LIST_BYTES = 32 * 1024 * 1024; // a list read from its file (web-adblock.cjs keeps them under 16 MB)
+
+/** A list's text: its own, or its file's (web-adblock.cjs sends files); null if neither can be had. */
+function listText(list) {
+  if (typeof list?.text === 'string') return list.text;
+  if (typeof list?.file !== 'string') return null;
+  try {
+    if (fs.statSync(list.file).size > MAX_LIST_BYTES) return null;
+    return fs.readFileSync(list.file, 'utf8');
+  } catch { return null; }
+}
+
 /**
- * The engine for `lists` ([{ id, text, trusted }]) with `resources` (the
+ * The engine for `lists` ([{ id, text or file, trusted }]) with `resources` (the
  * JSON text of uBlock Origin's scriptlets and redirect resources, Atmos's
  * own copy): { buffer, rules: { network, cosmetic, left } } (left: filters
  * left out as unsafe).
@@ -121,8 +134,9 @@ function buildEngine({ lists, resources }) {
   const conditions = new Map(); // one preprocessor per "!#if" condition, across lists
   let left = 0;                  // filters left out as unsafe
   for (const list of lists || []) {
-    if (!list || typeof list.text !== 'string') continue;
-    const parsed = parseFilters(list.text, config);
+    const text = listText(list);
+    if (text === null) continue;
+    const parsed = parseFilters(text, config);
     for (const filter of parsed.networkFilters) {
       if (networkIsSafe(filter)) networkFilters.push(filter);
       else left += 1;

@@ -25,8 +25,15 @@
 // Folders never walked (docs/ATMOS_FILES.md, Phase 1, "What the index
 // leaves out"): one constant, by exact name, wherever they are.
 //   always      dependencies and caches tools make and remake (thousands of
-//               files nobody looks for by hand); the dot names are hidden
-//               anyway, and stay skipped if hidden folders are ever indexed
+//               files nobody looks for by hand); the dot names among them
+//               stay skipped when hidden folders are indexed
+//   hidden      with hidden files and folders indexed (Settings' "Include
+//               hidden folders"), the dot names still never indexed:
+//               version control's own workings (and any .Trash, .Trash-1000…)
+//   inHidden    and, only inside a hidden folder (an app's own data), the
+//               caches apps rewrite all the time (Chromium's and every
+//               Electron app's, Steam's shaders): a folder of yours called
+//               `Cache` stays indexed
 //   inProject   build output with names too common to skip everywhere: only
 //               inside a code project (a folder holding .git) or beside a
 //               manifest (a folder of yours called `build` stays indexed)
@@ -42,6 +49,12 @@ const SKIP = Object.freeze({
     '.gradle', '.zig-cache', 'zig-cache', 'CMakeFiles', '.terraform', '.direnv',
   ]),
   inProject: Object.freeze(['target', 'venv', 'build', 'dist']),
+  hidden: Object.freeze(['.git', '.hg', '.svn', '.bzr', '.jj']),
+  inHidden: Object.freeze([
+    'Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GrShaderCache', 'ShaderCache',
+    'Service Worker', 'CacheStorage', 'blob_storage', 'IndexedDB', 'Local Storage', 'Session Storage', 'Crashpad',
+    'shadercache', 'cache2', 'startupCache',
+  ]),
   manifests: Object.freeze([
     'Cargo.toml', 'pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile', 'package.json',
     'go.mod', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'CMakeLists.txt', 'meson.build',
@@ -51,14 +64,22 @@ const SKIP = Object.freeze({
 const ALWAYS = new Set(SKIP.always);
 const IN_PROJECT = new Set(SKIP.inProject);
 const MANIFESTS = new Set(SKIP.manifests);
-/** Whether a name is hidden (a dot file or folder): not indexed in v1. */
+const NEVER_HIDDEN = new Set(SKIP.hidden);
+const IN_HIDDEN = new Set(SKIP.inHidden);
+/** Whether a name is hidden (a dot file or folder). */
 const HIDDEN = name => name.startsWith('.');
+/**
+ * Whether a name is left out for being hidden: every dot name, or, with
+ * hidden ones indexed (`hidden`), only SKIP.hidden's and the Trash's.
+ */
+const skipHidden = (name, hidden = false) => HIDDEN(name) && (!hidden || NEVER_HIDDEN.has(name) || name.startsWith('.Trash'));
 /**
  * Whether a folder of this name is never walked. `inProject`: it's inside a
  * code project (or is one's own folder's child); `besideManifest`: its
- * folder holds one of SKIP.manifests.
+ * folder holds one of SKIP.manifests; `inHidden`: it's inside a hidden folder.
  */
-const skipDir = (name, { inProject = false, besideManifest = false } = {}) => ALWAYS.has(name) || ((inProject || besideManifest) && IN_PROJECT.has(name));
+const skipDir = (name, { inProject = false, besideManifest = false, inHidden = false } = {}) => ALWAYS.has(name)
+  || ((inProject || besideManifest) && IN_PROJECT.has(name)) || (inHidden && IN_HIDDEN.has(name));
 /** Whether a name is a project manifest (SKIP.manifests). */
 const isManifest = name => MANIFESTS.has(name);
 
@@ -82,7 +103,6 @@ function extensionOf(name) {
 /** The type a file's name suggests (UNVERIFIED: nothing in it is read). */
 const typeOf = name => BY_EXTENSION.get(extensionOf(name)) || 'other';
 
-const SIZES = Object.freeze(['empty', 'tiny', 'small', 'medium', 'large', 'huge']);
 function sizeOf(bytes) {
   if (!(bytes > 0)) return 'empty';
   if (bytes < 10e3) return 'tiny';
@@ -145,4 +165,4 @@ function factsOf({ name, top, mtime, size }, now) {
   ];
 }
 
-module.exports = { SKIP, HIDDEN, skipDir, isManifest, TYPES, TYPE_NAMES, typeOf, extensionOf, SIZES, sizeOf, yearMonth, AGES, ageRanges, ageOf, SOURCES, KEYS, factsOf };
+module.exports = { SKIP, HIDDEN, skipHidden, skipDir, isManifest, TYPES, TYPE_NAMES, typeOf, sizeOf, yearMonth, AGES, ageRanges, ageOf, SOURCES, KEYS, factsOf };

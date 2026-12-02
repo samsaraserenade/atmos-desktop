@@ -105,3 +105,40 @@ test('Q22: a community extension\'s tile is marked (its panel, or its panel\'s w
   assert.deepEqual(shownEntries(entries).map(entry => entry.community), [true, false, true, false, false], 'sent to the switcher\'s window with it');
   assert.deepEqual(shownEntries([{ kind: 'window', label: 'x', community: 'yes' }]).map(entry => entry.community), [false], 'only true');
 });
+
+test('a tile closed (middle click): out of the list, the same one lit (the next if it was that one), open still; the last lets go', () => {
+  const { createTaskView } = require('./switcher.cjs');
+  const dropped = []; let hidden = 0;
+  const list = ['now', 'before', 'earlier', 'oldest'];
+  const switcher = createSwitcher({
+    list: () => list, show() {}, hide: () => { hidden += 1; }, choose() {}, drop: state => dropped.push([state.at, state.index, state.entries.join()]),
+    setTimer: () => null, clearTimer: () => {},
+  });
+  assert.equal(switcher.remove(0), null, 'nothing open: nothing');
+  switcher.next(); switcher.next(); // 'earlier' lit
+  assert.equal(switcher.remove(0), 'now', 'one before the lit one');
+  assert.deepEqual(dropped.at(-1), [0, 1, 'before,earlier,oldest'], '…the lit one moves along with it');
+  assert.equal(switcher.remove(1), 'earlier', 'the lit one');
+  assert.deepEqual(dropped.at(-1), [1, 1, 'before,oldest'], '…the next lit in its place');
+  assert.equal(switcher.remove(1), 'oldest', 'the lit one, last in the row');
+  assert.deepEqual(dropped.at(-1), [1, 0, 'before'], '…the one before it lit');
+  assert.equal(switcher.remove(5), null, 'not there: nothing');
+  assert.deepEqual(list, ['now', 'before', 'earlier', 'oldest'], 'the list it was given is left alone');
+  assert.equal(switcher.commit(), 'before', 'Alt up chooses what\'s left');
+  switcher.next();
+  switcher.remove(0); switcher.remove(0); switcher.remove(0);
+  assert.equal(switcher.remove(0), 'oldest', 'the last');
+  assert.equal(switcher.state(), null, '…and it lets go');
+  assert.equal(hidden, 2);
+  assert.equal(switcher.commit(), null, 'Alt up after: nothing chosen');
+
+  const events = [];
+  const view = createTaskView({ list: () => ['a', 'b'], show() {}, hide: how => events.push(['hide', how.chosen]), choose: entry => events.push(['choose', entry]), drop: state => events.push(['drop', state.at, state.entries.join()]) });
+  assert.equal(view.remove(0), null, 'closed: nothing');
+  view.toggle();
+  assert.equal(view.remove(1), 'b');
+  assert.equal(view.isOpen(), true);
+  assert.equal(view.remove(0), 'a');
+  assert.equal(view.isOpen(), false, 'the last: let go, the keyboard back');
+  assert.deepEqual(events, [['drop', 1, 'a'], ['hide', false]]);
+});

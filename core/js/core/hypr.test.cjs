@@ -20,7 +20,7 @@ const fuzz = Array.from({ length: 400 }, () => Array.from({ length: 1 + Math.flo
 
 /** Every quoted string in a piece of Lua, which must be an address or one of the fixed names. */
 const quoted = text => [...text.matchAll(/'([^']*)'|"([^"]*)"/g)].map(match => match[1] ?? match[2]);
-const ALLOWED_STRINGS = new Set(['', 'top', 'fullscreen', 'maximized', 'toggle', 'set', 'unset', 'enable', ...Object.values(SPECIAL_WORKSPACES), ...SNAP_ZONES, ...ATMOS_ROLES, 'CTRL', 'CTRL SHIFT', 'V']);
+const ALLOWED_STRINGS = new Set(['', 'no_shadow', 'no_blur', '0', '1', 'top', 'fullscreen', 'maximized', 'toggle', 'set', 'unset', 'enable', ...Object.values(SPECIAL_WORKSPACES), ...SNAP_ZONES, ...ATMOS_ROLES, 'CTRL', 'CTRL SHIFT', 'V']);
 const SAFE = /^[A-Za-z0-9_ .,;:=(){}'"\/+\-<>~]*$/;
 
 function wellFormed(text) {
@@ -30,7 +30,7 @@ function wellFormed(text) {
 
 test('a window is named by its address only: anything else is refused before any Lua is made', () => {
   const builders = [
-    value => lua.focusWindow(value), value => lua.raiseWindow(value), value => lua.closeWindow(value), value => lua.pinWindow(value), value => lua.floatWindow(value),
+    value => lua.focusWindow(value), value => lua.raiseWindow(value), value => lua.closeWindow(value), value => lua.pinWindow(value),
     value => lua.placeWindow(value, { x: 1, y: 1 }), value => lua.fullscreen(value, 'maximized'),
     value => lua.toWorkspace(value, 2), value => lua.snapWindow(value, 'left'), value => lua.paste(value, 'plain'),
     value => lua.registerAtmos(value, 'taskbar'), value => lua.forgetAtmos(value),
@@ -64,7 +64,7 @@ test('what is made is well formed: only safe characters, only addresses and fixe
   const made = [
     lua.scale(150), lua.pointer(150), lua.reserved(true), lua.reserved(false), lua.reserved('yes'),
     lua.cursorVisible(true), lua.cursorVisible(false), lua.cursorVisible("'); os.exit() --"),
-    lua.focusWindow('0x55aa01'), lua.raiseWindow('0x55aa01'), lua.closeWindow('0x55aa01'), lua.pinWindow('0x55aa01'), lua.floatWindow('0x55aa01'),
+    lua.focusWindow('0x55aa01'), lua.raiseWindow('0x55aa01'), lua.closeWindow('0x55aa01'), lua.pinWindow('0x55aa01'),
     lua.placeWindow('0x55aa01', { x: -10, y: 20, width: 1100, height: 700 }), lua.placeWindow('0x55aa01', { x: 0, y: 4000 }),
     lua.fullscreen('0x55aa01', 'maximized', 'set'), lua.fullscreen('0x55aa01', 'fullscreen'),
     lua.toWorkspace('0x55aa01', 2), lua.toWorkspace('0x55aa01', 'minimised'), lua.toWorkspace('0x55aa01', 3, { follow: true }),
@@ -146,16 +146,11 @@ test('a shell window\'s place kept by hyprland.lua: only checked numbers, nothin
   }
 });
 
-test('the kept space: the taskbar\'s, and a shown sidebar\'s width on its side; nothing else goes in', () => {
+test('the kept space: the taskbar\'s; nothing else goes in', () => {
   assert.equal(lua.reserved(false), 'hl.monitor({ output = "", reserved_area = { bottom = 54 } })');
-  assert.equal(lua.reserved(false, { side: 'right', width: 290 }), 'hl.monitor({ output = "", reserved_area = { bottom = 54, right = 290 } })');
-  assert.equal(lua.reserved(true, { side: 'left', width: 412 }), 'hl.monitor({ output = "", reserved_area = { bottom = 0, left = 412 } })');
-  assert.equal(lua.reserved(false, { side: 'left', width: 0 }), lua.reserved(false), 'hidden: no side kept');
-  assert.equal(lua.reserved(false, { side: "'); os.exit() --", width: 10 }), lua.reserved(false, { side: 'right', width: 10 }), 'a side is left or right');
-  for (const width of [-1, 4001, 1.5, NaN, '290', null, "1 } }) os.exit() --"]) {
-    assert.throws(() => lua.reserved(false, { side: 'right', width }), /Not a sidebar width/, JSON.stringify(width));
-  }
-  wellFormed(lua.reserved(false, { side: 'left', width: 300 }));
+  assert.equal(lua.reserved(true), 'hl.monitor({ output = "", reserved_area = { bottom = 0 } })');
+  assert.equal(lua.reserved('yes'), lua.reserved(false), 'only true hides it');
+  wellFormed(lua.reserved(false));
 });
 
 test('maximised Atmos\'s way, the work area, and a raise that sets a covering window again: only addresses and integers go in', () => {
@@ -175,16 +170,18 @@ test('the glass\'s blur: Appearance\'s interface blur as Hyprland\'s, integers o
   wellFormed(lua.blur(12));
 });
 
-test('Atmos\'s look for the bars on apps\' windows: integers, an opacity in thousandths, two booleans, and font families of plain characters only', () => {
+test('Atmos\'s look for the bars on apps\' windows: integers, an opacity in thousandths, four booleans, and font families of plain characters only', () => {
+  assert.match(lua.barStyle({ ink: '1,2,3', surface: '4,5,6', opacity: 0.5, liquid: true }), /liquid = true/, 'Liquid glass on');
+  assert.match(lua.barStyle({ ink: '1,2,3', surface: '4,5,6', opacity: 0.5, light: true }), /light = true/, 'Edge light on');
   assert.equal(lua.barStyle({ ink: '255,255,255', surface: '22,22,24', opacity: 0.88, font: "'Segoe UI',Roboto,Helvetica,sans-serif" }),
-    'local p = hl.plugin and hl.plugin.atmos_bars; if p and p.style then p.style({ ink = 16777215, surface = 1447448, opacity = 880/1000, solid = false, black = false, font = "Segoe UI,Roboto,Helvetica,sans-serif" }) end');
-  assert.equal(lua.barStyle({ ink: '0,0,0', surface: '243,243,243', opacity: 1, solid: true, black: 'yes', font: '' }),
-    'local p = hl.plugin and hl.plugin.atmos_bars; if p and p.style then p.style({ ink = 0, surface = 15987699, opacity = 1000/1000, solid = true, black = false }) end',
-    'no font: the plugin keeps Atmos\'s; a boolean that isn\'t true is false');
+    'hl.atmos.style({ ink = 16777215, surface = 1447448, opacity = 880/1000, solid = false, black = false, liquid = false, light = false, font = "Segoe UI,Roboto,Helvetica,sans-serif" })');
+  assert.equal(lua.barStyle({ ink: '0,0,0', surface: '243,243,243', opacity: 1, solid: true, black: 'yes', liquid: 1, font: '' }),
+    'hl.atmos.style({ ink = 0, surface = 15987699, opacity = 1000/1000, solid = true, black = false, liquid = false, light = false })',
+    'no font: the compositor keeps Atmos\'s; a boolean that isn\'t true is false');
   // A family with anything but plain characters is left out, never quoted in.
   for (const font of [...HOSTILE, ...fuzz]) {
     const made = lua.barStyle({ ink: '1,2,3', surface: '4,5,6', opacity: 0.5, font });
-    assert.match(made, /^local p = hl\.plugin and hl\.plugin\.atmos_bars; if p and p\.style then p\.style\(\{ ink = 66051, surface = 263430, opacity = 500\/1000, solid = false, black = false(, font = "[A-Za-z0-9 ._,-]*")? \}\) end$/, JSON.stringify(font));
+    assert.match(made, /^hl\.atmos\.style\(\{ ink = 66051, surface = 263430, opacity = 500\/1000, solid = false, black = false, liquid = false, light = false(, font = "[A-Za-z0-9 ._,-]*")? \}\)$/, JSON.stringify(font));
   }
   for (const bad of [...HOSTILE, '256,0,0', '1,2', '1,2,3,4', ' 1,2,3', null, 7]) {
     assert.throws(() => lua.barStyle({ ink: bad, surface: '1,1,1', opacity: 0.5 }), /Not a colour/, JSON.stringify(bad));
@@ -209,18 +206,40 @@ test('Atmos\'s own windows told to Lua by address, with a role from the fixed li
   const pick = "local w; for _, c in ipairs(hl.get_windows()) do if c.address == '0x55aa01' then w = c end end; if w then ";
   for (const role of ATMOS_ROLES) {
     const text = lua.registerAtmos('0x55aa01', role);
-    assert.equal(text, `${pick}if atmosWindows then atmosWindows[w.address] = '${role}' end end`, 'only while the window is there');
+    // …and its Backdrop Shadow as Settings has it for that role (hyprland.lua atmosShadow), where that Lua has one.
+    // The rest cast none, even one given as the window opened, before Atmos could say whose it is.
+    const unlit = role === 'taskbar' ? '' : 'if atmosShadow and atmosShadow.lit then atmosShadow.lit[w.address] = nil end hl.dispatch(hl.dsp.window.set_prop({ prop = "no_shadow", value = "1", window = w })) ';
+    assert.equal(text, `${pick}if atmosWindows then atmosWindows[w.address] = '${role}' end ${unlit}if atmosShadow and atmosShadow.apply then atmosShadow.apply(w) end end`, 'only while the window is there');
     // As wellFormed, with the table's brackets (never two together: no long string to end).
     assert.match(text, /^[A-Za-z0-9_ .,;:=(){}'"\/+\-<>~[\]]*$/);
     assert.doesNotMatch(text, /\[\[|\]\]/);
     for (const value of quoted(text)) assert.ok(ADDRESS.test(value) || ALLOWED_STRINGS.has(value), value);
   }
   assert.equal(lua.forgetAtmos('0x55aa01'), "if atmosWindows then atmosWindows['0x55aa01'] = nil end", 'forgotten whether or not Hyprland still has it');
+
   // Every string a window could bring, the shell's own titles too: a role is never a title.
   for (const value of [...HOSTILE, ...fuzz, ...Object.values(SHELL_TITLES), 'ATMOS', 'Atmos', 'Taskbar', 'taskbar ', ' desktop', 'DESKTOP', 'panel', 'native', 'atmos',
     "taskbar' end; os.exit() --", null, undefined, 1, {}, ['taskbar'], { toString: () => 'taskbar' }]) {
     if (ATMOS_ROLES.includes(value)) continue;
     assert.throws(() => lua.registerAtmos('0x55aa01', value), /Not a role/, JSON.stringify(value));
+  }
+});
+
+test('Backdrop Shadow told to Lua: the taskbar by role, every window, apps by window class (plain characters only), nothing else ever in the text', () => {
+  const said = (roles, apps, windows = '') => `if atmosShadow and atmosShadow.set then atmosShadow.set({ ${roles} }, ${apps}${windows}) end`;
+  assert.equal(lua.shadow(['taskbar']), said('taskbar = true', '{}'));
+  // Every window (29 Oct): said only when on, so a hyprland.lua from before reads the rest as it did.
+  assert.equal(lua.shadow(['windows', 'taskbar']), said('taskbar = true', '{}', ', true'));
+  assert.equal(lua.shadow(['windows'], ['steam']), said('taskbar = false', "{ ['steam'] = true }", ', true'));
+  assert.equal(lua.shadow(['taskbar', 'sidebar'], ['org.mozilla.firefox', 'steam', 'steam']), said('taskbar = true', "{ ['org.mozilla.firefox'] = true, ['steam'] = true }"));
+  for (const value of [[], null, undefined, 'taskbar', ['desktop'], ["taskbar' }) os.exit() --"], [{ toString: () => 'taskbar' }], ...HOSTILE.map(text => [text])]) {
+    assert.equal(lua.shadow(value), said('taskbar = false', '{}'), JSON.stringify(value));
+  }
+  // A class an app chose: plain characters only (a letter or digit first, 100 at most), anything else left out,
+  // never put in the text.
+  const plain = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(value);
+  for (const value of [...HOSTILE, ...fuzz, "firefox'] = true }) os.exit() --", 'fire fox', '', '.hidden', 'a'.repeat(101), null, 1, {}, ['steam']]) {
+    assert.equal(lua.shadow([], [value]), said('taskbar = false', plain(value) ? `{ ['${value}'] = true }` : '{}'), JSON.stringify(value));
   }
 });
 
@@ -236,4 +255,19 @@ test('apps placed as they map (placeOnOpen): the titles Atmos gives its own wind
     if (typeof title === 'string' && /^[A-Za-z0-9 ._-]{1,60}$/.test(title)) continue; // a title Atmos could give: plain text
     assert.throws(() => lua.placeOnOpen([{ ...place, title }], 4242), /Not a title/, JSON.stringify(title));
   }
+});
+
+test('the launcher\'s corners: its window square, by its address alone', () => {
+  assert.match(lua.squareWindow('0xa3'), /prop = "rounding", value = "0"/);
+  assert.match(lua.squareWindow('0xa3'), /c\.address == '0xa3'/);
+  assert.throws(() => lua.squareWindow("0xa3'; os.exit() --"));
+});
+
+test('the hyprctl Atmos runs: its compositor\'s own; on a session from before it (1.0, Arch\'s Hyprland), that one\'s, so it\'s found older', () => {
+  const { hyprctlOn, OWN_HYPRCTL } = require('./hypr.cjs');
+  const on = (...present) => hyprctlOn(file => present.includes(file));
+  assert.equal(on(OWN_HYPRCTL, '/usr/bin/hyprctl'), OWN_HYPRCTL, 'both: its own');
+  assert.equal(on(OWN_HYPRCTL), OWN_HYPRCTL);
+  assert.equal(on('/usr/bin/hyprctl'), '/usr/bin/hyprctl', 'an older session: Arch\'s, until the package is updated');
+  assert.equal(on(), OWN_HYPRCTL, 'neither (not a session at all): its own, which says so by failing');
 });

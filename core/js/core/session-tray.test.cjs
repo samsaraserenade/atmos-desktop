@@ -2,7 +2,15 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { terseFields, readNetwork, volumeArgs, readOutputs, createSessionTray, PACTL } = require('./session-tray.cjs');
+const { terseFields, readNetwork, parseVolume, volumeArgs, readOutputs, createSessionTray, PACTL } = require('./session-tray.cjs');
+
+test('wpctl\'s answer', () => {
+  assert.deepEqual(parseVolume('Volume: 0.40\n'), { percent: 40, muted: false });
+  assert.deepEqual(parseVolume('Volume: 0.40 [MUTED]'), { percent: 40, muted: true });
+  assert.deepEqual(parseVolume('Volume: 1.00'), { percent: 100, muted: false });
+  assert.deepEqual(parseVolume('Volume: 0.055'), { percent: 6, muted: false });
+  for (const other of ['', 'Translate ID error: no such object', null]) assert.equal(parseVolume(other), null);
+});
 
 test('nmcli\'s terse fields, escapes and all', () => {
   assert.deepEqual(terseFields('wifi:connected:Home\\:5G'), ['wifi', 'connected', 'Home:5G']);
@@ -64,7 +72,7 @@ test('the outputs: one per usable port of a card with several, one per other dev
   assert.deepEqual(outputs.map(o => [o.label, o.detail, o.port, o.current]), [
     ['Line Out', 'Starship/Matisse HD Audio Controller Analog Stereo', 'analog-output-lineout', true],
     ['Headphones', 'Starship/Matisse HD Audio Controller Analog Stereo', 'analog-output-headphones', false],
-    ['AD102 High Definition Audio Controller Digital Stereo (HDMI)', 'HDMI / DisplayPort', null, false],
+    ['HDMI / DisplayPort', 'AD102 High Definition Audio Controller Digital Stereo (HDMI)', null, false],
     ['WH-1000XM4', '', null, false],
   ]);
   assert.equal(readOutputs(SINKS, 'alsa_output.pci-0000_01_00.1.hdmi-stereo').find(o => o.current).sink, 'alsa_output.pci-0000_01_00.1.hdmi-stereo');

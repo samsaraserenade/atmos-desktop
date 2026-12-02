@@ -9,14 +9,12 @@
  *     "node":      ["fs", "path", "child_process"],  // modules main.cjs requires
  *     "electron":  ["dialog", "shell", "app", "BrowserWindow", "clipboard", "nativeImage", "net"],
  *     "ipc":       true,                              // main.cjs registers IPC handlers
- *     "resources": ["example-art"],                   // atmos-resource:// providers
- *     "web":       true,                              // web pages in its panel (atmos.web; official only)
- *     "opens":     ["audio/*"]                        // files of these types it opens when you open one
- *                                                     // in Atmos Files (atmos.files.onOpen; official only)
+ *     "web":       true,                              // web pages in its panel (atmos.web; full access)
+ *     "overlay":   true                               // its effect drawn over your windows (contributes.effect)
  *   }
  *
- * Core enforces what passes through it: the Electron objects, IPC and
- * resource providers a main.cjs receives, the hosts a frame and
+ * Core enforces what passes through it: the Electron objects and IPC a
+ * main.cjs receives, the hosts a frame and
  * atmos.fetch() reach, and the browser permissions each origin may use.
  * Direct Node `require()` calls cannot be enforced in-process; they are
  * declared and checked statically by scripts/extension-permissions.test.cjs.
@@ -25,7 +23,11 @@
  * made before SDK 1.0 load, but means nothing: nothing could use them.
  */
 
-const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'resources', 'web', 'opens'];
+const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'overlay'];
+// "overlay" (SDK 1.12): its effect (contributes.effect) drawn over your
+// windows, in Atmos's effects window: above the apps, under the taskbar,
+// Atmos's popups, never taking a click or a key. Without
+// it, an effect isn't shown (extension-frames.cjs describeContributions).
 // "wasm" is not a Chromium permission: it lets the extension's frames
 // compile WebAssembly (their CSP gets 'wasm-unsafe-eval'). "midi" is
 // atmos.midi: what MIDI keyboards and controllers play, channel messages
@@ -37,25 +39,13 @@ const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provi
 const BROWSER_PERMISSIONS = ['geolocation', 'clipboard-read', 'notifications', 'media', 'display-capture', 'wasm', 'midi', 'webrtc'];
 // Electron objects Core can hand to a main.cjs through its context.
 const CONTEXT_ELECTRON = ['app', 'BrowserWindow', 'dialog', 'shell'];
-// Browser permissions every page may use without declaring them.
-const BASELINE_BROWSER = ['clipboard-sanitized-write', 'fullscreen'];
+// Browser permissions every page may use without declaring them. pointerLock: Chromium asks it
+// for a frame's mouse capture as the top page's, and only just after a click there.
+const BASELINE_BROWSER = ['clipboard-sanitized-write', 'fullscreen', 'pointerLock'];
 
 const EMPTY = Object.freeze({
-  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], resources: [], web: false, opens: [],
+  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], web: false, overlay: false,
 });
-// "opens": the types of file an extension opens when you open one in Atmos
-// Files: a MIME type or a whole kind ("audio/*"), of the kinds Atmos hands
-// over (never an application/* type: a program is never handed to anything).
-const OPEN_KINDS = ['audio', 'video', 'image', 'text'];
-const OPEN_TYPE = /^(audio|video|image|text)\/(\*|[a-z0-9][a-z0-9.+-]{0,100})$/;
-const MAX_OPEN_TYPES = 32;
-/** Whether the declared `opens` patterns cover a content type (audio/flac by "audio/*" or "audio/flac"). */
-function opensType(patterns, type) {
-  if (typeof type !== 'string' || !Array.isArray(patterns)) return false;
-  const kind = type.split('/')[0];
-  return patterns.some(pattern => pattern === type || pattern === `${kind}/*`);
-}
-
 // A network entry is a host name (a label or more, dots between, no
 // scheme, port, path or spaces), optionally "*." for its subdomains, or "*"
 // for any host. It becomes a CSP source and the atmos.fetch() allow-list,
@@ -108,6 +98,7 @@ function normalizePermissions(permissions) {
   if (unknown.length) throw new TypeError(`unknown permission ${unknown.map(key => `"${key}"`).join(', ')}`);
   if (permissions.ipc !== undefined && typeof permissions.ipc !== 'boolean') throw new TypeError('permissions.ipc must be true or false');
   if (permissions.web !== undefined && typeof permissions.web !== 'boolean') throw new TypeError('permissions.web must be true or false');
+  if (permissions.overlay !== undefined && typeof permissions.overlay !== 'boolean') throw new TypeError('permissions.overlay must be true or false');
   const normalized = {
     network: [...new Set(list(permissions.network, 'network').map(host => host.toLowerCase()))].sort(),
     browser: list(permissions.browser, 'browser'),
@@ -116,9 +107,8 @@ function normalizePermissions(permissions) {
     electron: list(permissions.electron, 'electron'),
     ipc: permissions.ipc === true,
     provides: list(permissions.provides, 'provides'),
-    resources: list(permissions.resources, 'resources'),
     web: permissions.web === true,
-    opens: [...new Set(list(permissions.opens, 'opens').map(type => String(type).toLowerCase()))].sort(),
+    overlay: permissions.overlay === true,
   };
   const badHosts = normalized.network.filter(entry => !isValidHost(entry));
   if (badHosts.length) {
@@ -126,10 +116,6 @@ function normalizePermissions(permissions) {
   }
   const badBrowser = normalized.browser.filter(name => !BROWSER_PERMISSIONS.includes(name));
   if (badBrowser.length) throw new TypeError(`unknown browser permission ${badBrowser.join(', ')}`);
-  const badOpens = normalized.opens.filter(type => !OPEN_TYPE.test(type));
-  if (badOpens.length || normalized.opens.length > MAX_OPEN_TYPES) {
-    throw new TypeError(`permissions.opens entries are file types like "audio/*" or "audio/flac" (${OPEN_KINDS.join(', ')}), at most ${MAX_OPEN_TYPES}${badOpens.length ? ` (${badOpens.map(entry => JSON.stringify(entry)).join(', ')})` : ''}`);
-  }
   const badInvoke = normalized.invokes.filter(name => !/^(plugin|service):[a-z0-9][a-z0-9-]*$/.test(name));
   if (badInvoke.length) throw new TypeError(`permissions.invokes entries look like "service:id" (${badInvoke.join(', ')})`);
   return normalized;
@@ -154,10 +140,8 @@ const ELECTRON_TEXT = {
 };
 // The services an extension reaches through the SDK, in plain words.
 const SYSTEM_INVOKES = {
-  'service:audio': 'Play audio',
   'service:wallpaper': 'See and change your wallpaper',
   'service:location': 'Know your location, as set in Atmos',
-  'service:now-playing': 'Show what it plays in Now Playing',
 };
 const BROWSER_TEXT = {
   geolocation: 'Use your location',
@@ -184,12 +168,7 @@ function describePermissions(permissions, { hasMain = false, everyHost = false }
   lines.push(...p.electron.map(name => ELECTRON_TEXT[name]).filter(Boolean));
   lines.push(...p.browser.map(name => BROWSER_TEXT[name]));
   if (p.web) lines.push('Show web pages from any site, in a browser session of its own');
-  if (p.opens.length) {
-    const kinds = [...new Set(p.opens.map(type => (type.endsWith('/*') ? `${type.split('/')[0]} files` : type)))];
-    // With audio, the album's cover in a song's folder comes too (that one image, while a song of it does).
-    const covers = p.opens.some(type => type.startsWith('audio/')) ? ', and the album cover beside a song' : '';
-    lines.push(`Open ${kinds.join(', ')} you open in Atmos Files${covers} (only those files, while it has them)`);
-  }
+  if (p.overlay) lines.push('Draw effects over your windows (it sees only where they are, never what’s in them, and never takes a click or a key)');
   if (p.network.includes('*')) lines.push('Connect to any website or server');
   else if (p.network.length) {
     const shown = (everyHost ? p.network : p.network.slice(0, 4)).join(', ');
@@ -223,7 +202,7 @@ function permissionsAdded(current, approved) {
   let before;
   try { before = normalizePermissions(approved ?? undefined); } catch { before = normalizePermissions(undefined); }
   const added = {};
-  for (const key of ['browser', 'invokes', 'node', 'electron', 'provides', 'resources']) {
+  for (const key of ['browser', 'invokes', 'node', 'electron', 'provides']) {
     const had = new Set(before[key]);
     const extra = now[key].filter(value => !had.has(value));
     if (extra.length) added[key] = extra;
@@ -232,15 +211,14 @@ function permissionsAdded(current, approved) {
   if (hosts.length) added.network = hosts;
   if (now.ipc && !before.ipc) added.ipc = true;
   if (now.web && !before.web) added.web = true;
-  const opens = now.opens.filter(type => !before.opens.includes(type));
-  if (opens.length) added.opens = opens;
+  if (now.overlay && !before.overlay) added.overlay = true;
   return Object.keys(added).length ? added : null;
 }
 
 // ── What an extension shares with others ("exports") ─────────────────────
 //
 //   "exports": {
-//     "ipc":       { "read-tags": "official" },   // main.cjs handlers (invoke)
+//     "ipc":       { "read-tags": "full" },   // main.cjs handlers (invoke)
 //     "events":    { "changed": "all" },          // its events: main.cjs context.send() and atmos.events
 //     "methods":   { "greet": "all" }             // methods its boot frame expose()s (call)
 //   }
@@ -250,38 +228,37 @@ function permissionsAdded(current, approved) {
 //
 //     "methods":   { "palette": { "with": "all", "description": "The sky's colours now, without your location" } }
 //
-// An extension's atmos-resource:// providers serve its own frames only
-// (sharing them, "exports.resources", went with SDK 1.0: nothing used it).
-//
 // Everything an extension offers is its own until it is listed here. The
-// level says who else may use it: "official" (system and official
-// extensions) or "all" (community extensions too). Another extension also
+// level says who else may use it: "full" (extensions with full access, and
+// Atmos's own) or "all" (sandboxed ones too). "official" is the old name of
+// "full", still read: packages made before 2 November 2026 say it. Another extension also
 // has to declare the target in "permissions.invokes". An extension always
 // reaches everything of its own; the Atmos page never invokes handlers itself.
 //
 // An extension with no "exports" block at all (made before Atmos 0.12)
-// shares everything with official extensions, as before, and nothing with
-// community ones: an official extension that hasn't been updated yet keeps
-// working with the others. Its reach lists are then ["*"].
+// shares everything with extensions that have full access, as before, and
+// nothing with sandboxed ones: one that hasn't been updated yet keeps working
+// with the others. Its reach lists are then ["*"].
 
 const EXPORT_KINDS = ['ipc', 'events', 'methods'];
-const EXPORT_LEVELS = ['official', 'all'];
+const EXPORT_LEVELS = ['full', 'all'];
+const levelNamed = level => (level === 'official' ? 'full' : level);
 const EXPORT_NAME = /^[a-z0-9][a-z0-9:._-]*$/i;
 
 const EXPORT_DESCRIPTION_MAX = 200;
 
-/** One exported name's value: "official" | "all", or { with, description }. */
+/** One exported name's value: "full" | "all", or { with, description }. */
 function exportEntry(kind, name, value) {
   if (typeof value === 'string') {
-    if (!EXPORT_LEVELS.includes(value)) throw new TypeError(`exports.${kind}.${name} must be "official" or "all"`);
-    return { level: value, description: null };
+    if (!EXPORT_LEVELS.includes(levelNamed(value))) throw new TypeError(`exports.${kind}.${name} must be "full" or "all"`);
+    return { level: levelNamed(value), description: null };
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new TypeError(`exports.${kind}.${name} must be "official", "all" or { "with": …, "description": … }`);
+    throw new TypeError(`exports.${kind}.${name} must be "full", "all" or { "with": …, "description": … }`);
   }
   const unknown = Object.keys(value).filter(key => key !== 'with' && key !== 'description');
   if (unknown.length) throw new TypeError(`exports.${kind}.${name} has unknown ${unknown.map(key => `"${key}"`).join(', ')} (use "with" and "description")`);
-  if (!EXPORT_LEVELS.includes(value.with)) throw new TypeError(`exports.${kind}.${name}.with must be "official" or "all"`);
+  if (!EXPORT_LEVELS.includes(levelNamed(value.with))) throw new TypeError(`exports.${kind}.${name}.with must be "full" or "all"`);
   let description = null;
   if (value.description !== undefined) {
     description = typeof value.description === 'string' ? value.description.replace(/\s+/g, ' ').trim() : '';
@@ -289,7 +266,7 @@ function exportEntry(kind, name, value) {
       throw new TypeError(`exports.${kind}.${name}.description must be text of 1–${EXPORT_DESCRIPTION_MAX} characters`);
     }
   }
-  return { level: value.with, description };
+  return { level: levelNamed(value.with), description };
 }
 
 /**
@@ -327,18 +304,18 @@ const exportLabel = (kind, name) => (kind === 'methods' ? `${name}()` : kind ===
 /**
  * Plain-language lines for an extension's own card and approval prompt:
  * what it shares, with whom, and (when it says) what that gives. `null`
- * for no "exports" block (it shares everything with official extensions
+ * for no "exports" block (it shares everything with extensions that have full access
  * only); [] when the block shares nothing.
  */
 function describeExports(exportsBlock) {
   if (exportsBlock === undefined || exportsBlock === null) return null;
   const details = exportDetails(exportsBlock);
   const lines = [];
-  for (const level of ['all', 'official']) {
+  for (const level of ['all', 'full']) {
     for (const kind of ['methods', 'events', 'ipc']) {
       for (const [name, entry] of Object.entries(details[kind]).sort(([a], [b]) => a.localeCompare(b))) {
         if (entry.level !== level) continue;
-        const who = level === 'all' ? 'Any extension' : 'Official extensions';
+        const who = level === 'all' ? 'Any extension' : 'Extensions with full access';
         const what = kind === 'methods' ? `can call ${name}()` : kind === 'events' ? `can hear its ${name} events` : `can use its ${name} handler`;
         lines.push(`${who} ${what}${entry.description ? `: ${entry.description}` : ''}`);
       }
@@ -373,18 +350,18 @@ function sharingRisk(permissions, exportsBlock) {
   return `It can ${joinWords([...new Set(holds)])}, and shares ${joinWords(shared)} with any extension, so what it shares could pass that on.`;
 }
 
-/** Whether an extension of `tier` may use something exported at `level`. */
-function levelAllows(level, tier) {
+/** Whether an extension of `access` may use something exported at `level`. */
+function levelAllows(level, access) {
   if (level === 'all') return true;
-  if (level === 'official') return tier === 'system' || tier === 'first-party';
+  if (level === 'full') return access === 'system' || access === 'full';
   return false;
 }
 
 /**
- * What `caller` ({ kind, id, tier, invokes }) may use of `target`
+ * What `caller` ({ kind, id, access, invokes }) may use of `target`
  * ({ kind, id, exports }): { ipc, events, methods }, each a list
  * of names, or ["*"] for everything (a target with no "exports" block,
- * to an official caller). Its own extension: `null` (everything). Not
+ * to a caller with full access). Its own extension: `null` (everything). Not
  * declared in "invokes": nothing.
  */
 
@@ -397,15 +374,15 @@ function reachOf(caller, target) {
   const empty = Object.fromEntries(EXPORT_KINDS.map(kind => [kind, []]));
   if (!(caller.invokes || []).includes(`${target.kind}:${target.id}`)) return empty;
   if (target.exports === undefined || target.exports === null) {
-    return levelAllows('official', caller.tier) ? Object.fromEntries(EXPORT_KINDS.map(kind => [kind, ['*']])) : empty;
+    return levelAllows('full', caller.access) ? Object.fromEntries(EXPORT_KINDS.map(kind => [kind, ['*']])) : empty;
   }
   let shared;
   try { shared = normalizeExports(target.exports); } catch { return empty; }
   return Object.fromEntries(EXPORT_KINDS.map(kind => [kind,
-    Object.entries(shared[kind]).filter(([, level]) => levelAllows(level, caller.tier)).map(([name]) => name).sort()]));
+    Object.entries(shared[kind]).filter(([, level]) => levelAllows(level, caller.access)).map(([name]) => name).sort()]));
 }
 
 module.exports = {
   BASELINE_BROWSER, CONTEXT_ELECTRON, SYSTEM_INVOKES, normalizePermissions, describePermissions, normalizeExports, exportDetails, describeExports, sharingRisk, levelAllows, reachOf, reaches,
-  isValidHost, hostAllowed, hostCovered, permissionsAdded, opensType, OPEN_KINDS,
+  isValidHost, hostAllowed, hostCovered, permissionsAdded,
 };

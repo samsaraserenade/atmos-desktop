@@ -65,10 +65,10 @@ test('a release build bundles only the built-in extensions; the rest are downloa
   assert.throws(() => dropOptionalExtensions(root, builtIn), /built in .* but not in the build/);
 });
 
-test('Core\'s list of built-in extensions names Atmos Browser, which release.json releases', () => {
+test('Core\'s list of built-in extensions is empty (28 Oct: the shell is released alone), and what it names release.json releases', () => {
   const { readBuiltIn } = require('./after-pack.cjs');
   const builtIn = readBuiltIn();
-  assert.deepEqual([...builtIn.plugins], ['browser']);
+  assert.deepEqual([...builtIn.plugins], []);
   assert.deepEqual([...builtIn.services], []);
   const release = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'release.json'), 'utf8'));
   for (const id of builtIn.plugins) assert.ok(release.plugins.includes(id), `${id} is built in, so it must be released`);
@@ -108,3 +108,15 @@ test('the packed Electron\'s fuses: cookies encrypted; Node\'s ways in, and file
     GrantFileProtocolExtraPrivileges: false,
   });
 });
+
+test('a build with no extensions at all: no folder to start from, and it goes through as one with none, with its integrity list', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-after-pack-none-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'resources'));
+  const log = console.log;
+  console.log = () => {};
+  t.after(() => { console.log = log; });
+  await require('./after-pack.cjs')({ electronPlatformName: 'linux', appOutDir: dir, packager: { appInfo: { productFilename: 'Atmos' } } });
+  assert.ok(fs.existsSync(path.join(dir, 'resources', 'extensions', 'integrity.json')));
+});
+

@@ -87,4 +87,4 @@ function createSaveTargets({ now = () => Date.now(), maxBytes = MAX_BYTES, targe
   };
 }
 
-module.exports = { createSaveTargets, TARGET_MS, MAX_BYTES, WRITE_MS };
+module.exports = { createSaveTargets, TARGET_MS, MAX_BYTES };

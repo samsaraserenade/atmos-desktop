@@ -7,7 +7,7 @@
  *   npm run new:extension -- <folder> --update-sdk
  *
  * The folder's name is the extension's id (lowercase letters, numbers and
- * hyphens). It gets a panel, a sidebar widget, tests and, in .atmos-sdk/,
+ * hyphens). It gets a panel, tests and, in .atmos-sdk/,
  * what an editor and the tests need from Atmos: the SDK's typings, the
  * manifest's JSON schema and the fake Atmos for tests (all MIT). With
  * --update-sdk, only .atmos-sdk/ is refreshed, from this copy of Atmos.
@@ -24,11 +24,12 @@ const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 const SDK_FILES = [
   'atmos-sdk.d.ts',
   'extension.schema.json',
-  'extension-tiers.mjs',
+  'extension-access.mjs',
   'LICENSE',
-  'now-playing-checks.mjs',
   'midi-filter.mjs',
   'pack.cjs',
+  'run-tests.cjs',
+  'deploy-dev.sh',
   'testing/fake-atmos.mjs',
   'testing/register.mjs',
   'testing/resolve.mjs',
@@ -124,7 +125,8 @@ function main() {
   }
   try {
     if (updateSdk) {
-      if (!fs.existsSync(path.join(dir, 'extension.json'))) throw new Error(`${path.resolve(dir)} has no extension.json`);
+      // An extension's folder, or a repository of several that keeps one copy at its top.
+      if (!fs.existsSync(path.join(dir, 'extension.json')) && !fs.existsSync(path.join(dir, '.atmos-sdk'))) throw new Error(`${path.resolve(dir)} has no extension.json`);
       writeSdk(path.resolve(dir), JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version);
       console.log(`updated ${path.join(path.resolve(dir), '.atmos-sdk')} to SDK ${sdkVersion()}`);
       return;
@@ -145,4 +147,4 @@ Its README says more.`);
 
 if (require.main === module) main();
 
-module.exports = { createExtension, writeSdk, SDK_FILES };
+module.exports = { createExtension, SDK_FILES };

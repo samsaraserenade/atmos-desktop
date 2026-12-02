@@ -1,13 +1,16 @@
 'use strict';
 /**
- * The extension manager: installs, updates and removes official packages
- * from sources, with every change applied on the next start.
+ * The extension manager: installs, updates and removes packages from
+ * sources, with every change applied on the next start.
  *
  * Sources. A source is a folder or an https:// URL holding index.json and
- * the .atmos packages it lists. The index is signed with an official key
- * (extension-signing.cjs signIndex), so its host needn't be trusted: every
+ * the .atmos packages it lists. The index is signed with one of Atmos's own
+ * keys (extension-signing.cjs signIndex), so its host needn't be trusted: every
  * package is also checked against the index's size and SHA-256 and then
- * against its own signature before it is staged. Sources come from
+ * against its own signature, if it has one, before it is staged. Whatever its
+ * source, an installed package loads only once you approve it, and an update
+ * only if it's signed with the key you approved and asks for nothing more
+ * (extension-trust.cjs). Sources come from
  * core/extension-sources.json (built in) and extension-sources.json in
  * user data (added in Settings).
  *
@@ -29,31 +32,32 @@
  * signed "generated" time), so a source can't be rolled back to an old
  * index that hides updates.
  *
- * Community sources. A GitHub repository added in Settings
- * ("github:owner/repo" or its github.com address) is read like any source,
- * from its latest release (releases/latest/download/index.json), except:
- *   - its index needn't be signed, and its packages are never official:
- *     they install as community extensions, which load only once you
- *     approve them, and again after every update (extension-trust.cjs);
- *   - a package is checked before it is staged: nothing that could never
- *     be approved (main.cjs, main-process permissions; communityProblem),
- *     no broken author's signature, no official key;
- *   - an id an official source has, or an official copy installed here
- *     has, or one Atmos ships with, is never taken from a repository;
+ * Repositories. A GitHub repository added in Settings ("github:owner/repo"
+ * or its github.com address) is read like any source, from its latest release
+ * (releases/latest/download/index.json), except:
+ *   - its index needn't be signed;
+ *   - an id Atmos's own sources have, or Atmos's own copy installed here has,
+ *     or one Atmos ships with, is never taken from a repository (what an
+ *     extension keeps is named by its id);
  *   - the first install binds the id to its repository
  *     (extension-community.json in user data), so the same id from another
  *     repository is refused until it is removed. The key the author signed
  *     with is remembered too, so an update signed with another key (or
  *     none) is pointed out.
+ *
+ * "official" in what's stored here (a data owner's { official: true }, the ids
+ * in extension-official-ids.json) means from Atmos's own sources. It's only
+ * about who a name and its data belong to, and grants nothing.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { readPackageInWorker, isSafeName, OBJECT_NAMES, PACKAGE_EXTENSION } = require('./extension-package.cjs');
-const { verifyExtension, verifyAuthorSignature, checkIndexSignature } = require('./extension-signing.cjs');
-const { communityProblem } = require('./extension-trust.cjs');
-const { createHasher, sha256, IGNORED_NAMES } = require('./extension-integrity.cjs');
+const { unpackPackageInWorker, isSafeName, OBJECT_NAMES, PACKAGE_EXTENSION } = require('./extension-package.cjs');
+const { verifyAuthorSignature, checkIndexSignature } = require('./extension-signing.cjs');
+const { installProblem } = require('./extension-trust.cjs');
+const { createHasher, IGNORED_NAMES } = require('./extension-integrity.cjs');
 const { readJson, writeJson } = require('./json-files.cjs');
 const { compareVersions, isValidVersion, satisfies } = require('./extension-version.cjs');
 const { normalizeDependencies } = require('./extension-dependencies.cjs');
@@ -68,9 +72,8 @@ const MAX_FILE_BYTES = 256 * 1024 * 1024;
 
 /** Move a folder, copying when a rename can't (another volume). */
 // Moves are renames: whole or not at all, so a retry finds either folder
-// complete. On Windows a folder can't be renamed while something holds a
-// file in it (a virus scanner, for a moment): tried again for under a
-// second, then the move fails as a whole. Only across drives (which user
+// complete. A folder held for a moment (EBUSY, EPERM, EACCES) is tried
+// again for under a second, then the move fails as a whole. Only across drives (which user
 // data never spans) is it a copy.
 const MOVE_RETRY_MS = [50, 100, 200, 400];
 const LOCKED = new Set(['EPERM', 'EACCES', 'EBUSY']);
@@ -148,14 +151,14 @@ function parseGitHub(input) {
   return { repo: name, location: `https://github.com/${name}/releases/latest/download/` };
 }
 
-/** The installer fields of an index's "core" entry (atmos-update.cjs checks them), or null. */
+/** An installer's fields in an index's "core" entry (atmos-update.cjs checks them), or null. */
 function installerFields(installer) {
   if (!installer || typeof installer !== 'object' || Array.isArray(installer)) return null;
   const { file, size, sha256: hash, platform, arch } = installer;
   return { file, size, sha256: hash, platform, arch };
 }
 
-/** "installers" (one per platform, Atmos 0.24), the same fields each; at most 8. */
+/** "installers" (one per platform: Linux's AppImage), their fields; at most 8. ("installer", the Windows one, isn't read.) */
 function installersFields(installers) {
   return Array.isArray(installers) ? installers.slice(0, 8).map(installerFields).filter(Boolean) : [];
 }
@@ -172,7 +175,7 @@ function installersFields(installers) {
  *        a personal build): a built-in source
  * @param {{ location: string, name?: string }[]} [options.setupSources]
  *        where the first-run picker and the upgrade install take packages
- *        from (default: seedSources; a release installer: the official
+ *        from (default: seedSources; a release build: the official
  *        source on GitHub). None: no first-run setup (running from source).
  * @param {(url: string) => Promise<Buffer>} [options.fetchUrl]  https downloads
  * @param {() => Array} [options.installed]        catalog entries of both kinds, with trust
@@ -180,12 +183,12 @@ function installersFields(installers) {
  *        "core" entry newer than it is offered as "Atmos X is available"
  * @param {(kind: 'plugin'|'service', id: string) => boolean} [options.builtIn]
  *        the extensions Atmos ships with (core/built-in-extensions.json): an
- *        official copy already there is never offered in the first-run
+ *        own copy already there is never offered in the first-run
  *        picker, nor installed over by the setup's install
  */
 function createExtensionManager({
   userData, installedRoot, trustedKeys, builtInSourceFiles = [], extraSources = [], seedSources = [], setupSources = seedSources,
-  fetchUrl = null, installed = () => [], warn = message => console.warn(message), appVersion = null,
+  fetchUrl = null, downloadUrl = null, installed = () => [], warn = message => console.warn(message), appVersion = null,
   builtIn = () => false,
 }) {
   const files = {
@@ -196,6 +199,7 @@ function createExtensionManager({
     cleanup: path.join(userData, 'extension-data-cleanup.json'),
     setup: path.join(userData, 'extension-setup.json'),
     community: path.join(userData, 'extension-community.json'),
+    dataOwners: path.join(userData, 'extension-data-owners.json'),
     officialIds: path.join(userData, 'extension-official-ids.json'),
     declined: path.join(userData, 'extension-declined.json'),
     recommended: path.join(userData, 'extension-recommended.json'),
@@ -213,14 +217,43 @@ function createExtensionManager({
     return Array.isArray(list) ? list.filter(item => typeof item?.location === 'string') : [];
   }
 
-  /** "kind:id" → { source, repo, keyId, version } for community extensions installed from a repository. */
-  function communityBindings() {
+  /** "kind:id" → { source, repo, keyId, version } for sandboxed extensions installed from a repository. */
+  function repoBindings() {
     const stored = readJson(files.community, null)?.extensions;
     return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
   }
 
-  function writeCommunityBindings(bindings) {
-    writeJson(files.community, { format: 1, extensions: bindings });
+  function writeRepoBindings(bindings) {
+    writeJson(files.community, { format: 1, extensions: bindings }, { backup: true });
+  }
+
+  /**
+   * Whose each id's data is: { official: true }, or { source, repo, keyId }
+   * of the repository (or file) a repository's copy came from. Recorded at
+   * every install and kept when an extension is removed with its data left,
+   * so that an id installed later from someone else doesn't inherit what
+   * the first one kept (its state, storage and origin are named by id).
+   */
+  function dataOwners() {
+    const stored = readJson(files.dataOwners, null)?.extensions;
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  }
+
+  function ownerOfBinding(binding) {
+    return { source: binding.source, repo: binding.repo || null, keyId: binding.keyId || null };
+  }
+
+  /** Two owners are one: both official, or the same repository (the same author's key, for files). */
+  function sameOwner(a, b) {
+    if (a.official || b.official) return a.official === true && b.official === true;
+    if (a.source !== b.source) return false;
+    return a.source !== 'file' || !a.keyId || !b.keyId || a.keyId === b.keyId;
+  }
+
+  function ownerName(owner) {
+    if (owner.official) return 'Atmos';
+    if (owner.repo) return `github.com/${owner.repo}`;
+    return owner.source === 'file' ? 'a file' : 'another source';
   }
 
   /** Every source: built in, added by the user, and this session's extras. */
@@ -295,7 +328,7 @@ function createExtensionManager({
     const seen = readJson(files.seen, null)?.sources;
     if (seen && location in seen) {
       delete seen[location];
-      try { writeJson(files.seen, { format: 1, sources: seen }); } catch { /* only a newest time */ }
+      try { writeJson(files.seen, { format: 1, sources: seen }, { backup: true }); } catch { /* only a newest time */ }
     }
     return sources();
   }
@@ -320,7 +353,7 @@ function createExtensionManager({
     if (index?.format !== 1 || !Array.isArray(index.packages)) throw new Error('index.json has an unsupported format');
     if (source.community) {
       // Unsigned is fine: each package is checked when it's downloaded, and
-      // installs only as a community extension you approve. No freshness
+      // installs only as a sandboxed extension you approve. No freshness
       // check: an unsigned time proves nothing, and a far-future one would
       // stop every later index.
       const packages = index.packages.map(readIndexEntry).filter(Boolean)
@@ -334,26 +367,28 @@ function createExtensionManager({
       .map(item => ({ ...item, source: source.location }));
     rememberOfficialIds(source.location, packages);
     // The newest Atmos, as the signed index states it ("core": { "version",
-    // "installer", "installers" }). The download page "Atmos X is available" opens is
-    // Core's own setting, never a URL from a source; the installer Atmos
+    // "installers" }). The download page "Atmos X is available" opens is
+    // Core's own setting, never a URL from a source; the AppImage Atmos
     // updates itself with comes from this source, checked against the
     // index's hash (atmos-update.cjs).
     const core = isValidVersion(index.core?.version)
-      ? { version: index.core.version, installer: installerFields(index.core.installer), installers: installersFields(index.core.installers), source: source.location }
+      ? { version: index.core.version, installers: installersFields(index.core.installers), source: source.location }
       : null;
     return { name: typeof index.name === 'string' ? index.name : null, packages, core };
   }
 
   /**
-   * The ids each official source listed the last time its signed index was
-   * read, so a repository can't take one of them while that source is
-   * unreachable.
+   * The ids each Atmos's own source has listed in a signed index, so a
+   * repository can't take one of them while that source is unreachable, or
+   * after it stops listing one (28 Oct: the shell is released alone, its
+   * index lists no packages, and the apps' ids, Atmos's to release again,
+   * would otherwise have been anyone's). Kept once listed.
    */
   function rememberOfficialIds(location, packages) {
     const stored = readJson(files.officialIds, null)?.sources || {};
-    const ids = [...new Set(packages.map(item => item.id))].sort();
+    const ids = [...new Set([...(Array.isArray(stored[location]) ? stored[location] : []), ...packages.map(item => item.id)])].sort();
     if (JSON.stringify(stored[location] || []) === JSON.stringify(ids)) return;
-    try { writeJson(files.officialIds, { format: 1, sources: { ...stored, [location]: ids } }); } catch (error) {
+    try { writeJson(files.officialIds, { format: 1, sources: { ...stored, [location]: ids } }, { backup: true }); } catch (error) {
       warn(`[extensions] could not record ${location}'s extensions: ${error.message}`);
     }
   }
@@ -381,7 +416,7 @@ function createExtensionManager({
       throw new Error(`This source's index (${generated}) is older than one Atmos has already seen (${seen[location]}), so it was not used`);
     }
     if (!Number.isFinite(newest) || time > newest) {
-      try { writeJson(files.seen, { format: 1, sources: { ...seen, [location]: new Date(time).toISOString() } }); } catch (error) {
+      try { writeJson(files.seen, { format: 1, sources: { ...seen, [location]: new Date(time).toISOString() } }, { backup: true }); } catch (error) {
         warn(`[extensions] could not record ${location}'s index time: ${error.message}`);
       }
     }
@@ -440,27 +475,27 @@ function createExtensionManager({
   }
 
   /**
-   * Community packages whose id isn't theirs to use are dropped, and each
-   * source's card says which ("refused"): an id an official source lists,
-   * an official copy installed here has, or Atmos ships with; or one already
+   * A repository's packages whose id isn't theirs to use are dropped, and each
+   * source's card says which ("refused"): an id Atmos's own sources list,
+   * Atmos's own copy installed here has, or Atmos ships with; or one already
    * installed from another repository. Two repositories offering the same
    * new id: the one listed first is used.
    */
   function withoutTakenIds(packages, results = []) {
-    // Ids, whatever the kind: a service can't take an official plugin's id
-    // (its data folder in user data is named by id alone). Official ids are
-    // also those official sources listed before, should one be unreachable.
+    // Ids, whatever the kind: a service can't take another's plugin's id (its
+    // data folder in user data is named by id alone). They're also those Atmos's
+    // own sources listed before, should one be unreachable.
     const official = new Set([...knownOfficialIds(), ...packages.filter(item => !item.community).map(item => item.id)]);
     const present = installedByRef();
-    for (const entry of present.values()) if (entry.tier !== 'third-party') official.add(entry.id);
-    const bindings = communityBindings();
+    for (const entry of present.values()) if (atmosOwn(entry)) official.add(entry.id);
+    const bindings = repoBindings();
     const owner = new Map();
     const refused = new Map();
     const kept = packages.filter(item => {
       if (!item.community) return true;
       const key = ref(item.kind, item.id);
       let why = null;
-      if (official.has(item.id) || builtIn('plugin', item.id) || builtIn('service', item.id)) why = 'an official extension has this id';
+      if (official.has(item.id) || builtIn('plugin', item.id) || builtIn('service', item.id)) why = 'Atmos\'s own source has this id';
       else if ([...present.values()].some(entry => entry.id === item.id && entry.kind !== item.kind)) why = `another installed extension has this id`;
       else if (bindings[key] && bindings[key].source !== item.source) why = `already installed from ${bindings[key].repo || (bindings[key].source === 'file' ? 'a file' : 'another source')}`;
       else if (owner.has(key) && owner.get(key) !== item.source) why = 'another repository you added has this id';
@@ -476,19 +511,25 @@ function createExtensionManager({
     return kept;
   }
 
+  /** Atmos's own copy of an id: in its files, or signed with one of its keys. Only keeps a repository from taking the name. */
+  function atmosOwn(entry) {
+    return entry.source === 'core' || entry.source === 'bundled' || entry.signature?.known === true;
+  }
+
   function installedByRef() {
     return new Map(installed().map(entry => [ref(entry.kind, entry.id), entry]));
   }
 
   /**
    * Whether a package is a newer (or the same) version of what's installed,
-   * rather than something to install over it: an official package over an
-   * official copy, or a community package over the copy installed from its
-   * own repository. (A community copy added by hand is replaced by either.)
+   * rather than something to install over it: a package from Atmos's sources
+   * over Atmos's own copy, or a repository's over the copy installed from that
+   * repository. (A copy added by hand is replaced by either.)
+   * `bindings`: repoBindings(), read once by the caller.
    */
-  function sameLine(item, entry) {
-    if (!item.community) return entry.tier !== 'third-party';
-    return entry.tier === 'third-party' && communityBindings()[ref(item.kind, item.id)]?.source === item.source;
+  function sameLine(item, entry, bindings) {
+    if (!item.community) return atmosOwn(entry);
+    return !atmosOwn(entry) && bindings[ref(item.kind, item.id)]?.source === item.source;
   }
 
   /**
@@ -507,7 +548,7 @@ function createExtensionManager({
     for (const item of best.values()) declared.set(ref(item.kind, item.id), item.dependencies);
     for (const entry of present.values()) {
       const key = ref(entry.kind, entry.id);
-      if (!declared.has(key) && !going.has(key) && entry.tier !== 'third-party') declared.set(key, entry.manifest?.dependencies);
+      if (!declared.has(key) && !going.has(key) && atmosOwn(entry)) declared.set(key, entry.manifest?.dependencies);
     }
     const offers = {};
     for (const [key, dependencies] of declared) {
@@ -516,7 +557,7 @@ function createExtensionManager({
         if (!dep.optional) continue;
         const target = ref(dep.kind, dep.id);
         const have = present.get(target);
-        if (coming.has(target) || (have && !going.has(target) && have.tier !== 'third-party' && satisfies(have.version, dep.range))) continue;
+        if (coming.has(target) || (have && !going.has(target) && atmosOwn(have) && satisfies(have.version, dep.range))) continue;
         const item = best.get(target);
         if (!item || !satisfies(item.version, dep.range)) continue;
         list.push({ kind: item.kind, id: item.id, version: item.version, displayName: item.displayName, description: item.description, size: item.size });
@@ -532,7 +573,7 @@ function createExtensionManager({
       const key = ref(dep.kind, dep.id);
       const known = best.get(key)?.displayName || present.get(key)?.manifest?.displayName;
       const name = known || dep.id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-      return { kind: dep.kind, id: dep.id, name, optional: dep.optional, system: present.get(key)?.tier === 'system' };
+      return { kind: dep.kind, id: dep.id, name, optional: dep.optional, system: present.get(key)?.access === 'system' };
     });
   }
 
@@ -542,19 +583,20 @@ function createExtensionManager({
     const pending = pendingChanges();
     const pendingBy = new Map(pending.map(change => [ref(change.kind, change.id), change]));
     const best = bestPackages(lastCheck.packages);
+    const bindings = repoBindings();
     const packages = [...best.values()].map(item => {
       const entry = present.get(ref(item.kind, item.id));
       const change = pendingBy.get(ref(item.kind, item.id)) || null;
       let action = 'install';
-      if (entry?.tier === 'system') action = 'none';
-      else if (entry && sameLine(item, entry) && entry.version && isValidVersion(entry.version)) {
+      if (entry?.access === 'system') action = 'none';
+      else if (entry && sameLine(item, entry, bindings) && entry.version && isValidVersion(entry.version)) {
         action = compareVersions(item.version, entry.version) > 0 ? 'update' : 'none';
       }
       return {
         kind: item.kind, id: item.id, version: item.version, displayName: item.displayName, description: item.description,
         publisher: item.publisher, size: item.size, source: item.source,
         ...(item.community ? { community: true, repo: item.repo } : {}),
-        installedVersion: entry?.version || null, installedTier: entry?.tier || null, installedSource: entry?.source || null,
+        installedVersion: entry?.version || null, installedAccess: entry?.access || null, installedOwn: !!entry && atmosOwn(entry), installedSource: entry?.source || null,
         action, pending: change, dependencies: namedDependencies(item.dependencies, best, present),
       };
     });
@@ -568,7 +610,7 @@ function createExtensionManager({
       updates: packages.filter(item => item.action === 'update' && !item.pending).length,
       // "Atmos X is available": the newest version a source's signed index
       // names, when it is newer than this one. `offer` is that entry with
-      // its installer and source, for Atmos to update itself; `seen` says a
+      // its AppImage and source, for Atmos to update itself; `seen` says a
       // source answered with a "core" entry at all (offline, nothing is
       // known either way).
       core: (() => {
@@ -587,7 +629,7 @@ function createExtensionManager({
 
   /**
    * Extensions the user removed, or whose install they cancelled
-   * ("service:now-playing"): a recommended dependency never brings one back,
+   * ("service:location"): a recommended dependency never brings one back,
    * whichever extension recommends it; installing it by hand does.
    */
   function declined() {
@@ -606,22 +648,23 @@ function createExtensionManager({
    * dependency that is missing or too old, from the sources, plus the
    * recommended optional ones a source has.
    */
-  function plan(kind, id, { recommendedBy = null } = {}) {
-    const best = bestPackages(lastCheck.packages);
+  function plan(kind, id, { recommendedBy = null, packages = lastCheck.packages } = {}) {
+    const best = bestPackages(packages);
     const present = installedByRef();
     const pending = new Map(pendingChanges().filter(change => change.action === 'install').map(change => [ref(change.kind, change.id), change]));
     const steps = [];
     const visiting = new Set();
     const removedByYou = declined();
+    const bindings = repoBindings();
     const visit = (targetKind, targetId, range, neededBy, recommended = false, officialParent = false) => {
       const key = ref(targetKind, targetId);
       if (visiting.has(key) || steps.some(step => ref(step.kind, step.id) === key)) return;
       const entry = present.get(key);
       const staged = pending.get(key);
       const candidate = best.get(key);
-      const have = staged?.version || (entry && (candidate ? sameLine(candidate, entry) : entry.tier !== 'third-party') ? entry.version : null);
+      const have = staged?.version || (entry && (candidate ? sameLine(candidate, entry, bindings) : atmosOwn(entry)) ? entry.version : null);
       if (neededBy && have && satisfies(have, range)) return;
-      // An official extension never pulls in a community one.
+      // A package from Atmos's sources never pulls in a repository's.
       const item = officialParent && candidate?.community ? null : candidate;
       if (!item || (range && !satisfies(item.version, range))) {
         throw new Error(neededBy
@@ -636,8 +679,7 @@ function createExtensionManager({
       for (const dep of normalizeDependencies({ dependencies: item.dependencies }).list) {
         if (!dep.optional) visit(dep.kind, dep.id, dep.range, item.displayName || item.id, false, !item.community);
         // A recommended optional dependency comes too on a first install,
-        // or with the update that first recommends it (Now Playing with
-        // Audio Player 1.2.0), when a source has it; not with a later
+        // or with the update that first recommends it, when a source has it; not with a later
         // update, and never one the user removed or cancelled (declined()).
         // Without it the extension still installs.
         else if (dep.recommended && !removedByYou.has(ref(dep.kind, dep.id)) && (!have || isNew(dep))) {
@@ -655,69 +697,81 @@ function createExtensionManager({
     return steps;
   }
 
-  /** Download, check and unpack one package into staging. */
+  /**
+   * Download, check and unpack one package into staging. A web source's
+   * package is written to a file as it comes (downloadUrl), and read,
+   * checked and unpacked on a worker thread: the main process never holds
+   * it, nor its files.
+   */
   async function stage(item) {
-    // Never more than the signed index says the package is.
-    const buffer = await readFrom(item.source, item.file, item.size);
-    if (buffer.length !== item.size || sha256(buffer) !== item.sha256) throw new Error(`${item.file} doesn't match the source's index`);
-    // Inflated on a thread of its own (up to 2 GB): the main process goes on meanwhile.
-    return unpack(item, await readPackageInWorker(buffer));
-  }
-
-  /** A package's files written to staging, checked as its source requires (official, or community). */
-  function unpack(item, entries) {
-    const target = path.join(dirs.staging, `${item.kind}-${item.id}-${item.version}`);
-    const temp = `${target}.tmp-${process.pid}`;
-    fs.rmSync(temp, { recursive: true, force: true });
-    fs.mkdirSync(temp, { recursive: true });
+    fs.mkdirSync(dirs.staging, { recursive: true });
+    const temp = path.join(dirs.staging, `.unpack-${process.pid}-${crypto.randomUUID()}`);
+    let downloaded = null;
     try {
-      for (const { name, data } of entries) {
-        const full = path.join(temp, ...name.split('/'));
-        fs.mkdirSync(path.dirname(full), { recursive: true });
-        fs.writeFileSync(full, data);
+      let file;
+      if (isUrl(item.source)) {
+        if (!fetchUrl && !downloadUrl) throw new Error('Web sources are not available here');
+        const url = new URL(item.file, item.source.endsWith('/') ? item.source : `${item.source}/`).toString();
+        downloaded = `${temp}.atmos`;
+        // Never more than the signed index says the package is.
+        if (downloadUrl) await downloadUrl(url, downloaded, item.size);
+        else await fs.promises.writeFile(downloaded, await fetchUrl(url, item.size));
+        file = downloaded;
+      } else {
+        file = path.join(item.source, ...item.file.split('/'));
+        if ((await fs.promises.stat(file)).size > item.size) throw new Error(`${item.file} is too large`);
       }
-      const manifest = readJson(path.join(temp, 'extension.json'), null);
-      if (!manifest || manifest.version !== item.version) throw new Error(`${item.file} is not version ${item.version} of ${item.id}`);
-      let community = null;
-      if (item.community) community = checkCommunityPackage(item, temp, manifest);
-      else {
-        const check = verifyExtension(temp, { kind: item.kind, id: item.id, manifest, trustedKeys, hasher: createHasher(null) });
-        if (check.status !== 'verified' || !check.official) {
-          throw new Error(`${item.file} is not an official package (${check.reason || check.status})`);
-        }
+      let unpacked;
+      try {
+        unpacked = await unpackPackageInWorker({ file, dir: temp, size: item.size, sha256: item.sha256 });
+      } catch (error) {
+        throw error.code === 'EMISMATCH' ? new Error(`${item.file} doesn't match the source's index`) : error;
       }
-      fs.rmSync(target, { recursive: true, force: true });
-      fs.renameSync(temp, target);
-      return community ? { dir: target, community } : { dir: target };
-    } catch (error) {
+      return finishStaging(item, temp, unpacked.files);
+    } finally {
       fs.rmSync(temp, { recursive: true, force: true });
-      throw error;
+      if (downloaded) fs.rmSync(downloaded, { force: true });
     }
   }
 
+  /** A hasher that takes the hashes of a package's files as its worker wrote them. */
+  function unpackedHasher(dir, unpackedFiles) {
+    return createHasher(null, { known: new Map(unpackedFiles.map(({ name, sha256: hash }) => [path.join(dir, name), hash])) });
+  }
+
   /**
-   * A downloaded community package, before it's staged: one that could
-   * never be approved, or whose author's signature is broken, or that is
-   * signed with an official key, is refused here, so it is never offered.
-   * Returns what the pending change records: { source, repo, keyId,
-   * keyChanged }.
+   * A package unpacked into `temp` (stage, installFromFile), checked
+   * (checkPackage), moved to its staging folder.
    */
-  function checkCommunityPackage(item, dir, manifest) {
+  function finishStaging(item, temp, unpackedFiles) {
+    const target = path.join(dirs.staging, `${item.kind}-${item.id}-${item.version}`);
+    const manifest = readJson(path.join(temp, 'extension.json'), null);
+    if (!manifest || manifest.version !== item.version) throw new Error(`${item.file} is not version ${item.version} of ${item.id}`);
+    const hasher = unpackedHasher(temp, unpackedFiles);
+    const checked = checkPackage(item, temp, manifest, hasher);
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(temp, target);
+    return item.community ? { dir: target, community: checked } : { dir: target };
+  }
+
+  function checkPackage(item, dir, manifest, hasher = createHasher(null)) {
     if (manifest.id !== undefined && manifest.id !== item.id) throw new Error(`${item.file} is ${manifest.id}, not ${item.id}`);
-    if (manifest.publisher === 'atmos') throw new Error(`${item.file} says its publisher is Atmos; only official extensions are`);
     // Files neither a signature nor an approval would cover (they're left
     // out of both), or that Atmos never serves, or called after what every
     // object has ("__proto__"): a package has none.
     const hidden = listAll(dir).find(rel => rel.split('/').some(part => part.startsWith('.') || IGNORED_NAMES.has(part)) || OBJECT_NAMES.has(rel.split('/').at(-1)));
-    if (hidden) throw new Error(`${item.file} contains ${hidden}, which a community package can't have`);
-    const problem = communityProblem({ manifest, dir });
+    if (hidden) throw new Error(`${item.file} contains ${hidden}, which a package can't have`);
+    const problem = installProblem({ manifest });
     if (problem) throw new Error(`${item.displayName || item.id} can't be installed: ${problem}`);
-    const author = verifyAuthorSignature(dir, { kind: item.kind, id: item.id, manifest, hasher: createHasher(null), trustedKeys });
-    if (author.status === 'official') throw new Error(`${item.file} is signed with an official key; official extensions come only from Atmos's own sources`);
+    const author = verifyAuthorSignature(dir, { kind: item.kind, id: item.id, manifest, hasher, trustedKeys });
     if (author.status === 'invalid') throw new Error(`${item.file}'s signature doesn't match its files: ${author.reason}`);
+    // However it's written ("Atmos", " ATMOS "): only Atmos's own keys can say so.
+    if (typeof manifest.publisher === 'string' && manifest.publisher.trim().toLowerCase() === 'atmos' && !(author.status === 'signed' && author.known)) {
+      throw new Error(`${item.file} says its publisher is Atmos, and it isn't signed with one of Atmos's keys`);
+    }
     const keyId = author.status === 'signed' ? author.keyId : null;
     const key = author.status === 'signed' ? author.keyFingerprint : null;
-    const before = communityBindings()[ref(item.kind, item.id)];
+    const before = repoBindings()[ref(item.kind, item.id)];
     // The author's key, remembered across unsigned versions: signed with
     // another key than the last signed version, or not signed after one was.
     const lastKey = before?.lastKey || null;
@@ -736,11 +790,10 @@ function createExtensionManager({
   }
 
   /**
-   * A community package from a file you chose (Settings → Extensions → Add
-   * from file), installed at the next start, as every install is. Checked
-   * as a repository's package is (checkCommunityPackage: nothing that could
-   * never be approved, the author's signature, no official key) and its id
-   * as theirs are: never an official one, nor one installed from a
+   * A package from a file you chose (Settings → Extensions → Add from file),
+   * installed at the next start, as every install is. Checked as any package
+   * is (checkPackage: nothing that could never be approved, the author's
+   * signature) and its id as a repository's: never Atmos's own, nor one installed from a
    * repository (remove that first). Its id, kind and version come from the
    * index.json beside it (pack.cjs writes both) when that lists this very
    * file, else from extension.json and the file's name (<id>-<version>.atmos).
@@ -754,15 +807,22 @@ function createExtensionManager({
     try { stat = fs.statSync(filePath); } catch { throw new Error(`${file} can't be read`); }
     if (!stat.isFile()) throw new Error(`${file} isn't a file`);
     if (stat.size > MAX_FILE_BYTES) throw new Error(`${file} is bigger than an extension can be (${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB)`);
-    const buffer = fs.readFileSync(filePath);
-    let entries;
-    try { entries = await readPackageInWorker(buffer); } catch (error) { throw new Error(`${file} isn't an Atmos package (${error.message})`); }
-    const manifestFile = entries.find(entry => entry.name === 'extension.json');
-    let manifest = null;
-    try { manifest = manifestFile ? JSON.parse(manifestFile.data.toString('utf8')) : null; } catch { manifest = null; }
+    fs.mkdirSync(dirs.staging, { recursive: true });
+    const temp = path.join(dirs.staging, `.unpack-${process.pid}-${crypto.randomUUID()}`);
+    try {
+      return await stageFromFile(filePath, file, temp);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  }
+
+  async function stageFromFile(filePath, file, temp) {
+    let unpacked;
+    try { unpacked = await unpackPackageInWorker({ file: filePath, dir: temp, maxBytes: MAX_FILE_BYTES }); } catch (error) { throw new Error(`${file} isn't an Atmos package (${error.message})`); }
+    const manifest = unpacked.files.some(entry => entry.name === 'extension.json') ? readJson(path.join(temp, 'extension.json'), null) : null;
     if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`${file} has no extension.json that can be read`);
     if (!isValidVersion(manifest.version)) throw new Error(`${file}'s extension.json has no version`);
-    const hash = sha256(buffer);
+    const hash = unpacked.sha256;
     const listed = (readJson(path.join(path.dirname(filePath), 'index.json'), null)?.packages || [])
       .find(item => item?.file === file && item.sha256 === hash && item.version === manifest.version) || null;
     const kind = listed ? listed.kind : 'plugin';
@@ -771,33 +831,39 @@ function createExtensionManager({
       : named.endsWith(`-${manifest.version}`) ? named.slice(0, -(manifest.version.length + 1)) : named);
     if (!KIND_FOLDER[kind]) throw new Error(`${file}'s index.json gives a kind Atmos doesn't have`);
     if (!VALID_ID.test(id)) throw new Error(`${file} doesn't say which extension it is: name it <id>-<version>${PACKAGE_EXTENSION} (npm run pack does)`);
-    // Its id is its own, as a repository's must be (withoutTakenIds).
+    // Signed with one of Atmos's own keys, it's an update of Atmos's own copy,
+    // from the repository that's now kept in: not someone else's taking its id.
+    // Its data stays (no binding to a file: finishStaging's `community` below).
+    const author = verifyAuthorSignature(temp, { kind, id, manifest, hasher: unpackedHasher(temp, unpacked.files), trustedKeys });
+    const own = author.status === 'signed' && author.known === true;
+    // Otherwise its id is its own, as a repository's must be (withoutTakenIds).
     const present = installedByRef();
     const official = new Set(knownOfficialIds());
-    for (const entry of present.values()) if (entry.tier !== 'third-party') official.add(entry.id);
-    if (official.has(id) || builtIn('plugin', id) || builtIn('service', id)) throw new Error(`An official extension has the id ${id}`);
+    for (const entry of present.values()) if (atmosOwn(entry)) official.add(entry.id);
+    if (!own && (official.has(id) || builtIn('plugin', id) || builtIn('service', id))) throw new Error(`Atmos's own source has the id ${id}`);
     if ([...present.values()].some(entry => entry.id === id && entry.kind !== kind)) throw new Error(`Another installed extension has the id ${id}`);
-    const bound = communityBindings()[ref(kind, id)];
-    if (bound && bound.source !== 'file') throw new Error(`${manifest.displayName || id} is installed from ${bound.repo ? `github.com/${bound.repo}` : 'a source'}: remove it first to add it from a file`);
+    const bound = repoBindings()[ref(kind, id)];
+    if (!own && bound && bound.source !== 'file') throw new Error(`${manifest.displayName || id} is installed from ${bound.repo ? `github.com/${bound.repo}` : 'a source'}: remove it first to add it from a file`);
     const item = { kind, id, version: manifest.version, file, displayName: typeof manifest.displayName === 'string' ? manifest.displayName : null, source: 'file', repo: null, community: true };
-    const { dir, community } = unpack(item, entries);
+    const { dir, community } = finishStaging(item, temp, unpacked.files);
     const changes = pendingChanges().filter(change => !(change.kind === kind && change.id === id));
     changes.push({
       action: 'install', kind, id, version: item.version, reason: 'file', displayName: item.displayName,
-      staged: path.relative(userData, dir), requestedAt: new Date().toISOString(), community: { ...community, file },
+      staged: path.relative(userData, dir), requestedAt: new Date().toISOString(), ...(own ? {} : { community: { ...community, file } }),
     });
     writePending(changes);
-    return { changes: [{ kind, id, version: item.version, reason: 'file', community: { ...community, file } }], status: status() };
+    return { changes: [{ kind, id, version: item.version, reason: 'file', ...(own ? {} : { community: { ...community, file } }) }], status: status() };
   }
 
   /**
    * Install or update kind:id (and what it needs) at the next start.
    * Returns { changes, status }. `recommendedBy` ({ name, range }): one a
-   * built-in extension recommends, not installed by hand.
+   * built-in extension recommends, not installed by hand. `packages`: what
+   * to plan from instead of the last check's (the setup sources').
    */
-  async function install(kind, id, { recommendedBy = null } = {}) {
-    if (!lastCheck.checkedAt) await checkForUpdates();
-    const steps = plan(kind, id, { recommendedBy });
+  async function install(kind, id, { recommendedBy = null, packages = null } = {}) {
+    if (!packages && !lastCheck.checkedAt) await checkForUpdates();
+    const steps = plan(kind, id, { recommendedBy, packages: packages || lastCheck.packages });
     const staged = [];
     for (const item of steps) staged.push({ item, ...(await stage(item)) });
     const changes = pendingChanges().filter(change => !staged.some(({ item }) => change.kind === item.kind && change.id === item.id));
@@ -829,26 +895,27 @@ function createExtensionManager({
    *    "invokes") without naming it as a dependency: one written when Atmos
    *    had it, which would find nothing there. One that names it chose
    *    already (a required one came with it; an optional one is its call).
-   *    Whatever its tier, and whatever the first start chose.
+   *    Whatever the first start chose.
    * Each is looked at once (extension-recommended.json): one the user
    * removed, or removes later, stays removed; one no source has yet
-   * (offline) is looked at again next time. Only an official package, from
-   * the last check's. Returns the changes staged.
+   * (offline) is looked at again next time. Only a package from Atmos's sources, from
+   * the last check's (or `packages`, the setup sources'). Returns the
+   * changes staged.
    */
   let recommending = null;
-  function installBuiltInRecommendations() {
+  function installBuiltInRecommendations(packages = null) {
     // One at a time: two checks at once (the timer's and a click) stage it once.
-    if (!recommending) recommending = recommendBuiltIns().finally(() => { recommending = null; });
+    if (!recommending) recommending = recommendBuiltIns(packages).finally(() => { recommending = null; });
     return recommending;
   }
-  async function recommendBuiltIns() {
-    if (!lastCheck.checkedAt) return [];
+  async function recommendBuiltIns(packages) {
+    if (!packages && !lastCheck.checkedAt) return [];
     const skipped = readJson(files.setup, null)?.how === 'skipped';
     const stored = readJson(files.recommended, null)?.looked;
     const looked = stored && typeof stored === 'object' ? { ...stored } : {};
     const present = installedByRef();
     const pending = new Set(pendingChanges().filter(change => change.action === 'install').map(change => ref(change.kind, change.id)));
-    const best = bestPackages(lastCheck.packages);
+    const best = bestPackages(packages || lastCheck.packages);
     const removedByYou = declined();
     const changes = [];
     let changed = false;
@@ -863,7 +930,7 @@ function createExtensionManager({
         // No source has it yet: next time.
         if (!offered || offered.community || !satisfies(offered.version, dep.range)) return;
         try {
-          const result = await install(dep.kind, dep.id, { recommendedBy: { name: entry.manifest?.displayName || entry.id, range: dep.range } });
+          const result = await install(dep.kind, dep.id, { recommendedBy: { name: entry.manifest?.displayName || entry.id, range: dep.range }, packages });
           changes.push(...result.changes);
           pending.add(key);
         } catch (error) {
@@ -876,7 +943,7 @@ function createExtensionManager({
       changed = true;
     };
     for (const entry of present.values()) {
-      if (skipped || !builtIn(entry.kind, entry.id) || entry.tier === 'third-party') continue;
+      if (skipped || !builtIn(entry.kind, entry.id) || !atmosOwn(entry)) continue;
       for (const dep of normalizeDependencies({ dependencies: entry.manifest?.dependencies }).list) {
         if (dep.optional && dep.recommended) await bring(entry, dep);
       }
@@ -962,7 +1029,7 @@ function createExtensionManager({
   const OWN_FILES = new Set(['cache', 'code cache', 'gpucache', 'dawncache', 'dawngraphitecache', 'dawnwebgpucache', 'indexeddb', 'local storage',
     'session storage', 'network', 'blob_storage', 'shared dictionary', 'shared_proto_db', 'crashpad', 'extension-staging', 'extension-previous',
     'sharedstorage', 'webstorage', 'service worker', 'databases', 'backups',
-    // On Windows user data is also the install folder (%APPDATA%\atmos).
+    // User data also holds the installed extensions (~/.config/atmos/plugins, services).
     'plugins', 'services', 'service', '_archive']);
   function dataFolder(id) {
     if (OWN_FILES.has(id.toLowerCase())) return null;
@@ -981,45 +1048,89 @@ function createExtensionManager({
     const done = [];
     const applied = appliedRecords();
     const cleanup = readJson(files.cleanup, null)?.extensions || [];
-    const bindings = communityBindings();
+    const bindings = repoBindings();
+    const owners = dataOwners();
     const remaining = [];
-    for (const change of changes) {
+    // The data an id keeps under its name (state, storage, userData/<id>)
+    // is deleted at this start, as for a removal with its data.
+    const deleteDataOf = (kind, id) => {
+      // userData/<id> is named by id alone: while an extension of the
+      // other kind has this id (installed, bundled or listed), it stays.
+      const other = kind === 'plugin' ? 'service' : 'plugin';
+      const shared = fs.existsSync(path.join(installedRoot(KIND_FOLDER[other]), id))
+        || installed().some(entry => entry.id === id && entry.kind === other);
+      const folder = shared ? null : dataFolder(id);
+      if (folder) fs.rmSync(folder, { recursive: true, force: true });
+      if (!cleanup.some(item => item.kind === kind && item.id === id)) cleanup.push({ kind, id });
+    };
+    // Written after every change (and before each move into place), so a
+    // start that stops part way (a crash, power cut) loses none of what was
+    // done: the next start goes on from the change it was at.
+    const persist = rest => {
+      writePending([...remaining.filter(change => !/missing/.test(change.error || '')), ...rest]);
+      writeJson(files.applied, { format: 1, applied });
+      if (Object.keys(bindings).length || fs.existsSync(files.community)) writeRepoBindings(bindings);
+      if (cleanup.length) writeJson(files.cleanup, { format: 1, extensions: cleanup });
+      writeJson(files.dataOwners, { format: 1, extensions: owners });
+    };
+    for (const [index, change] of changes.entries()) {
       const { kind, id } = change;
       if (!KIND_FOLDER[kind] || !VALID_ID.test(id || '')) continue;
       const target = path.join(installedRoot(KIND_FOLDER[kind]), id);
+      const key = ref(kind, id);
       try {
         if (change.action === 'install') {
           const staged = path.join(userData, change.staged || '');
-          if (!change.staged || !path.resolve(staged).startsWith(path.resolve(dirs.staging) + path.sep) || !fs.existsSync(staged)) {
+          const previous = previousFolder(kind, id);
+          // The last start moved it into place and stopped before writing
+          // that down: only what's written after the move is left to do.
+          const resumed = typeof change.movingAt === 'string' && !fs.existsSync(staged) && fs.existsSync(target);
+          if (!resumed && (!change.staged || !path.resolve(staged).startsWith(path.resolve(dirs.staging) + path.sep) || !fs.existsSync(staged))) {
             throw new Error('the downloaded package is missing');
           }
-          const previous = previousFolder(kind, id);
-          // Kept aside by an attempt that stopped before the new copy was in
-          // place: it is still the installed one, so it goes back first.
-          if (!fs.existsSync(target) && fs.existsSync(previous)) moveFolder(previous, target);
-          // In place, an update that didn't start (it fell back): the version
-          // kept from before it stays the one to fall back to.
-          const fellBack = applied.some(item => item.kind === kind && item.id === id && item.failed) && fs.existsSync(previous);
-          if (fellBack) {
-            fs.rmSync(target, { recursive: true, force: true });
-          } else {
-            fs.rmSync(previous, { recursive: true, force: true });
-            if (fs.existsSync(target)) moveFolder(target, previous);
-          }
-          try {
-            moveFolder(staged, target);
-          } catch (error) {
-            // Not installed: the version it was to replace goes back in
-            // place (over whatever part of the new one a copy got there).
-            if (fs.existsSync(previous)) {
+          // Whose the data under this id is now: recorded, else the
+          // repository the installed copy came from, else (installed and
+          // bound to none) official.
+          const before = resumed ? (change.before || null) : owners[key]
+            || (bindings[key] ? ownerOfBinding(bindings[key]) : (fs.existsSync(target) || fs.existsSync(previous) ? { official: true } : null));
+          if (!resumed) {
+            // Kept aside by an attempt that stopped before the new copy was in
+            // place: it is still the installed one, so it goes back first.
+            if (!fs.existsSync(target) && fs.existsSync(previous)) moveFolder(previous, target);
+            // In place, an update that didn't start (it fell back): the version
+            // kept from before it stays the one to fall back to.
+            const fellBack = applied.some(item => item.kind === kind && item.id === id && item.failed) && fs.existsSync(previous);
+            if (fellBack) {
               fs.rmSync(target, { recursive: true, force: true });
-              moveFolder(previous, target);
+            } else {
+              fs.rmSync(previous, { recursive: true, force: true });
+              if (fs.existsSync(target)) moveFolder(target, previous);
             }
-            throw error;
+            persist([{ ...change, movingAt: new Date().toISOString(), before }, ...changes.slice(index + 1)]);
+            try {
+              moveFolder(staged, target);
+            } catch (error) {
+              // Not installed: the version it was to replace goes back in
+              // place (over whatever part of the new one a copy got there).
+              if (fs.existsSync(previous)) {
+                fs.rmSync(target, { recursive: true, force: true });
+                moveFolder(previous, target);
+              }
+              throw error;
+            }
           }
           // Installed from a repository: the id is that repository's now.
-          // An official package replacing it frees it.
+          // An package from Atmos's source replacing it frees it.
           const community = change.community && typeof change.community.source === 'string' ? change.community : null;
+          // Someone else's now (another repository, or official over a
+          // repository's copy): what the one before kept isn't theirs to read.
+          const owner = community ? ownerOfBinding(community) : { official: true };
+          const dataReset = before ? !sameOwner(before, owner) : false;
+          if (dataReset) {
+            deleteDataOf(kind, id);
+            warn(`[extensions] ${kind} '${id}' is installed from ${ownerName(owner)}; the data kept from ${ownerName(before)}'s is deleted`);
+          }
+          owners[key] = owner;
           if (community) {
             bindings[ref(kind, id)] = {
               source: community.source, repo: community.repo || null, keyId: community.keyId || null,
@@ -1031,19 +1142,15 @@ function createExtensionManager({
           const record = { kind, id, version: change.version, previous: fs.existsSync(previous), appliedAt: new Date().toISOString() };
           // (fellBack: what's kept is from before the failed update, still.)
           applied.splice(0, applied.length, ...applied.filter(item => !(item.kind === kind && item.id === id)), record);
-          done.push({ action: 'install', kind, id, version: change.version });
+          done.push({ action: 'install', kind, id, version: change.version, ...(dataReset ? { dataReset: true } : {}) });
         } else if (change.action === 'remove') {
           fs.rmSync(target, { recursive: true, force: true });
           fs.rmSync(previousFolder(kind, id), { recursive: true, force: true });
           if (change.deleteData) {
-            // userData/<id> is named by id alone: while an extension of the
-            // other kind has this id (installed, bundled or listed), it stays.
-            const other = kind === 'plugin' ? 'service' : 'plugin';
-            const shared = fs.existsSync(path.join(installedRoot(KIND_FOLDER[other]), id))
-              || installed().some(entry => entry.id === id && entry.kind === other);
-            const folder = shared ? null : dataFolder(id);
-            if (folder) fs.rmSync(folder, { recursive: true, force: true });
-            if (!cleanup.some(item => item.kind === kind && item.id === id)) cleanup.push({ kind, id });
+            deleteDataOf(kind, id);
+            delete owners[key];
+          } else if (!owners[key]) {
+            owners[key] = bindings[key] ? ownerOfBinding(bindings[key]) : { official: true };
           }
           applied.splice(0, applied.length, ...applied.filter(item => !(item.kind === kind && item.id === id)));
           delete bindings[ref(kind, id)];
@@ -1051,26 +1158,24 @@ function createExtensionManager({
         }
       } catch (error) {
         warn(`[extensions] could not ${change.action} ${kind} '${id}': ${error.message}`);
-        remaining.push({ ...change, error: error.message });
+        const { movingAt: _movingAt, before: _before, ...unchanged } = change;
+        remaining.push({ ...unchanged, error: error.message });
       }
+      // Failed changes are tried again next start, unless the download is gone.
+      persist(changes.slice(index + 1));
     }
-    // Failed changes are tried again next start, unless the download is gone.
-    writePending(remaining.filter(change => !/missing/.test(change.error || '')));
-    writeJson(files.applied, { format: 1, applied });
-    if (Object.keys(bindings).length || fs.existsSync(files.community)) writeCommunityBindings(bindings);
-    if (cleanup.length) writeJson(files.cleanup, { format: 1, extensions: cleanup });
     return done;
   }
 
   /**
-   * After trust is decided and official main.cjs files have started: an
+   * After trust is decided and main.cjs files have started: an
    * update that loaded and started keeps the version it replaced through
    * its first session (a frame of it may still fail to load: startFailed),
    * and once it has run one without failing, at the next start, no longer
    * needs it. One that didn't load or start stays on record as failed, for
    * Settings, and the next start runs the version it replaced
    * (failedUpdate). `lookup(kind, id)` returns { entry, loadable,
-   * awaitingApproval, problem }: a community extension waiting for approval
+   * awaitingApproval, problem }: a sandboxed extension waiting for approval
    * (as each one does after it's installed or updated) hasn't failed.
    */
   function confirmApplied(lookup) {
@@ -1082,9 +1187,9 @@ function createExtensionManager({
         // Switched off, or waiting for what it needs: it hasn't run yet.
         keep.push(record);
       } else if (!record.failed && isIt && (loadable || awaitingApproval)) {
-        // (Nothing to wait for when nothing was kept, or for a community
+        // (Nothing to wait for when nothing was kept, or for an unsigned
         // extension, whose kept copy never runs in its place.)
-        if (record.startedAt || !record.previous || entry.tier === 'third-party') fs.rmSync(previousFolder(record.kind, record.id), { recursive: true, force: true });
+        if (record.startedAt || !record.previous || !entry.signature) fs.rmSync(previousFolder(record.kind, record.id), { recursive: true, force: true });
         else keep.push({ ...record, startedAt: new Date().toISOString() });
       } else if (isIt && !entry.fallback) {
         // Didn't start, with nothing to fall back to (a first install): that
@@ -1230,10 +1335,10 @@ function createExtensionManager({
       .map(item => ({ ...item, named: namedDependencies(item.dependencies, best, present) }));
   }
 
-  /** An official copy of a built-in extension (Atmos Browser) is already here. */
+  /** An own copy of a built-in extension (core/built-in-extensions.json) is already here. */
   function builtInPresent(present, item) {
     const have = present.get(ref(item.kind, item.id));
-    return builtIn(item.kind, item.id) && !!have && have.tier !== 'third-party';
+    return builtIn(item.kind, item.id) && !!have && atmosOwn(have);
   }
 
   /**
@@ -1243,41 +1348,37 @@ function createExtensionManager({
    */
   async function installFromSeed(wanted = null) {
     const packages = await seedPackages();
-    const saved = lastCheck;
-    lastCheck = { checkedAt: new Date().toISOString(), sources: [], packages, core: null, coreSeen: false };
+    // Planned from the setup sources' packages, passed along: the last
+    // check's stay as they are (a check running meanwhile keeps its own).
     const changes = [];
-    try {
-      const present = installedByRef();
-      for (const item of wanted || packages) {
-        // What Atmos ships with (Atmos Browser) is already here; updates to
-        // it come like any other's.
-        if (builtInPresent(present, item)) continue;
-        // Never over an installed official copy that is as new or newer.
-        const have = present.get(ref(item.kind, item.id));
-        const offered = packages.find(p => p.kind === item.kind && p.id === item.id);
-        if (have && have.tier !== 'third-party' && have.source !== 'bundled' && offered && compareVersions(have.version || '0.0.0', offered.version) >= 0) continue;
-        if (pendingChanges().some(change => change.action === 'install' && change.kind === item.kind && change.id === item.id)) continue;
-        try {
-          changes.push(...(await install(item.kind, item.id)).changes);
-        } catch (error) {
-          warn(`[extensions] could not install ${item.kind} '${item.id}' for setup: ${error.message}`);
-        }
+    const present = installedByRef();
+    for (const item of wanted || packages) {
+      // What Atmos ships with (core/built-in-extensions.json) is already here; updates to
+      // it come like any other's.
+      if (builtInPresent(present, item)) continue;
+      // Never over an installed own copy that is as new or newer.
+      const have = present.get(ref(item.kind, item.id));
+      const offered = packages.find(p => p.kind === item.kind && p.id === item.id);
+      if (have && atmosOwn(have) && have.source !== 'bundled' && offered && compareVersions(have.version || '0.0.0', offered.version) >= 0) continue;
+      if (pendingChanges().some(change => change.action === 'install' && change.kind === item.kind && change.id === item.id)) continue;
+      try {
+        changes.push(...(await install(item.kind, item.id, { packages })).changes);
+      } catch (error) {
+        warn(`[extensions] could not install ${item.kind} '${item.id}' for setup: ${error.message}`);
       }
-      // And what Atmos Browser recommends (Now Playing), with the same restart.
-      changes.push(...await installBuiltInRecommendations());
-    } finally {
-      lastCheck = saved;
     }
+    // And what the extensions Atmos comes with recommend, with the same restart.
+    changes.push(...await installBuiltInRecommendations(packages));
     return changes;
   }
 
-  /** Where a community extension was installed from: { source, repo, keyId, keyChanged, version }, or null. */
-  function communityOrigin(kind, id) {
-    return communityBindings()[ref(kind, id)] || null;
+  /** Where a sandboxed extension was installed from: { source, repo, keyId, keyChanged, version }, or null. */
+  function repoOrigin(kind, id) {
+    return repoBindings()[ref(kind, id)] || null;
   }
 
   return {
-    sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, remove, cancel, communityOrigin, installBuiltInRecommendations,
+    sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, remove, cancel, repoOrigin, installBuiltInRecommendations,
     applyPending, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
     setupDone, setupPending, beginSetup, finishSetup, seedPackages, installFromSeed,
     previousRoot: kind => path.join(dirs.previous, kind),

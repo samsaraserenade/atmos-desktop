@@ -12,19 +12,20 @@
 # What it does (each step says so as it goes):
 #   1. Builds the atmos-desktop package from this folder (PKGBUILD, with
 #      makepkg; it needs base-devel) and installs it with pacman, which
-#      brings what it depends on: Hyprland, greetd, gnome-keyring, the
-#      screen lockers, the desktop portals, fonts, and what the AppImage
-#      needs. The package puts the session in place (atmos-session,
-#      atmos-run, atmos-lock, atmos-control, atmos-portal and atmos-setup in
-#      /usr/bin; hyprland.lua, sway.conf and hyprlock.conf in
-#      /usr/share/atmos; "Atmos" and "Atmos (sway)" at the login screen) and
-#      builds Atmos's window bars (a Hyprland plugin) for the Hyprland here,
-#      again after each Hyprland update.
+#      brings what it depends on: what Atmos's compositor needs, greetd,
+#      gnome-keyring, the screen lockers, the desktop portals, fonts, and
+#      what the AppImage needs. The package puts the session in place
+#      (atmos-session, atmos-run, atmos-lock, atmos-control, atmos-portal and
+#      atmos-setup in /usr/bin; hyprland.lua, sway.conf and hyprlock.conf in
+#      /usr/share/atmos; Atmos's compositor in /usr/lib/atmos/compositor,
+#      built from ../compositor unless ATMOS_COMPOSITOR_PREFIX names one
+#      built already; "Atmos" and "Atmos (sway)" at the login screen; the
+#      lock screen's PAM service; the boot splash's theme).
 #   2. Puts Atmos at ~/.local/share/atmos/Atmos.AppImage, yours to write,
 #      so Atmos can update itself.
-#   3. Runs atmos-setup: greetd as the login screen, gnome-keyring unlocked
-#      at login, NVIDIA's packages and modesetting, Chromium's sandbox
-#      checked.
+#   3. Runs atmos-setup: greetd as the login screen, and Atmos's lock screen
+#      when the computer starts; gnome-keyring unlocked at login, NVIDIA's
+#      packages and modesetting, Chromium's sandbox checked, the boot splash.
 #
 # It never touches disks, partitions or the bootloader. atmos-setup keeps
 # each system file it replaces beside it as <file>.atmos-backup. Run it again
@@ -46,7 +47,7 @@ run()  { if [ "$DRY" = 1 ]; then note "would run: $*"; else "$@"; fi; }
 [ -n "$APPIMAGE_SRC" ] || die "Give the Atmos AppImage: ./install.sh ~/Downloads/Atmos-1.0.0.AppImage"
 [ -f "$APPIMAGE_SRC" ] || die "No file at $APPIMAGE_SRC"
 case "$APPIMAGE_SRC" in *.AppImage) ;; *) die "$APPIMAGE_SRC isn't an AppImage" ;; esac
-for f in PKGBUILD atmos-desktop.install atmos-bars.hook atmos-session atmos-run atmos-lock atmos-control atmos-portal atmos-setup atmos.portal org.freedesktop.impl.portal.desktop.atmos.service hyprland.lua hyprlock.conf sway.conf atmos.desktop atmos-sway.desktop README.md atmos-bars/build.sh atmos-bars/src/main.cpp; do
+for f in PKGBUILD atmos-desktop.install atmos-session atmos-run atmos-lock atmos-lock.pam atmos-control atmos-portal atmos-setup atmos.portal org.freedesktop.impl.portal.desktop.atmos.service hyprland.lua hyprlock.conf sway.conf atmos.desktop atmos-sway.desktop README.md plymouth/atmos.plymouth plymouth/atmos.script plymouth/mark-144.png; do
   [ -f "$HERE/$f" ] || die "$HERE/$f is missing: run this from Atmos's linux/ folder"
 done
 [ "$DRY" = 1 ] && say "Dry run: nothing will change"
@@ -99,7 +100,7 @@ fi
 # dev-install.sh says what's next itself (log out, not restart).
 [ -n "${ATMOS_DEV_INSTALL:-}" ] && exit 0
 say "Done."
-note "Restart the computer. At the login screen, sign in: the session is Atmos."
+note "Restart the computer: it starts on Atmos's lock screen; your password opens Atmos (atmos-setup --login-screen: the login screen instead)."
 note "Your keyboard layout is the system's (localectl); Settings → Hotkeys → Keyboard changes it."
-note "Escape hatches: Ctrl+Alt+F2 is a text console; F3 at the login screen picks Atmos on sway, or plain Hyprland."
+note "Escape hatches: Ctrl+Alt+F2 is a text console; F3 at the login screen picks Atmos on sway."
 note "To undo: sudo pacman -R atmos-desktop, sudo systemctl disable greetd, and each <file>.atmos-backup put back."

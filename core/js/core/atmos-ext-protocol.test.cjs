@@ -37,14 +37,14 @@ try { fs.symlinkSync(path.join(root, 'outside.txt'), path.join(root, 'plugins/we
 try { fs.symlinkSync(path.join(root, 'plugins/finance'), path.join(root, 'plugins/weather/finance-dir')); } catch { /* no symlinks here */ }
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const ext = (kind, id, tier, more = {}) => ({ kind, id, tier, path: path.join(root, `${kind}s`, id), manifest: {}, ...more });
-const weather = ext('plugin', 'weather', 'third-party', { source: 'developer' });
-const finance = ext('plugin', 'finance', 'first-party');
-const matrix = ext('plugin', 'matrix', 'first-party', { manifest: { isolation: 'origin' } });
-const charting = ext('service', 'charting', 'first-party', { manifest: { library: true } });
-const calls = ext('plugin', 'calls', 'third-party');
+const ext = (kind, id, access, more = {}) => ({ kind, id, access, path: path.join(root, `${kind}s`, id), manifest: {}, ...more });
+const weather = ext('plugin', 'weather', 'sandboxed', { source: 'developer' });
+const finance = ext('plugin', 'finance', 'full');
+const matrix = ext('plugin', 'matrix', 'full', { manifest: { isolation: 'origin' } });
+const charting = ext('service', 'charting', 'full', { manifest: { library: true } });
+const calls = ext('plugin', 'calls', 'sandboxed');
 const trust = new Map([
-  [weather, { permissions: { network: ['api.open-meteo.com'], invokes: ['service:charting'], resources: ['weather-maps', 'weather-maps'] } }],
+  [weather, { permissions: { network: ['api.open-meteo.com'], invokes: ['service:charting'] } }],
   [finance, { permissions: { invokes: ['service:charting'] } }],
   [matrix, { permissions: {} }],
   [charting, { permissions: {} }],
@@ -68,7 +68,6 @@ function handler({ move = null, entries = [weather, finance, matrix, calls], ina
     trustOf: entry => trust.get(entry) || null,
     libraryService: rules.libraryService,
     libraryOriginsFor: rules.libraryOriginsFor,
-    resourceProvidersFor: rules.resourceProvidersFor,
     originMayUseLibrary: rules.originMayUseLibrary,
     moveInProgress: () => move,
     sdkDir: path.join(root, 'sdk'),
@@ -222,10 +221,10 @@ test('an extension that declares "webrtc" keeps it: no guard, its pages as they 
 });
 
 test('an extension whose trust can’t be read gets the guard', async () => {
-  const unknown = ext('plugin', 'weather', 'third-party');
+  const unknown = ext('plugin', 'weather', 'sandboxed');
   const response = await createAtmosExtHandler({
     framedEntries: () => [unknown], trustOf: () => null,
-    libraryService: () => null, libraryOriginsFor: () => [], resourceProvidersFor: () => [], originMayUseLibrary: () => false,
+    libraryService: () => null, libraryOriginsFor: () => [], originMayUseLibrary: () => false,
     sdkDir: path.join(root, 'sdk'), originMoveScript: path.join(root, 'move.js'),
   }).handle({ url: `${W}/__atmos/frame.html?ext=plugin:weather`, headers: new Headers() });
   assert.ok((await response.text()).includes(GUARD));
@@ -299,12 +298,12 @@ test('a failure is a 500, logged without the request’s details', async () => {
   assert.equal((await get(`${W}/plugins/weather/%E0%A4%A`)).status, 500); // a malformed escape
 });
 
-test('frame access: libraries and resource providers, as main.js decides them', () => {
+test('frame access: libraries, as main.js decides them', () => {
   const rules = access();
   assert.equal(rules.libraryService('charting'), charting);
   assert.equal(rules.libraryService('missing'), null);
   assert.equal(access({ inactive: [charting] }).libraryService('charting'), null);
-  services.notLibrary = ext('service', 'not-library', 'first-party');
+  services.notLibrary = ext('service', 'not-library', 'full');
   try { assert.equal(rules.libraryService('notLibrary'), null); } finally { delete services.notLibrary; }
   // The library's origin goes into the CSP of frames that declared it, unless it is their own origin.
   assert.deepEqual(rules.libraryOriginsFor(weather), [FP]);
@@ -315,10 +314,4 @@ test('frame access: libraries and resource providers, as main.js decides them', 
   assert.equal(rules.originMayUseLibrary(MX, charting), false);
   assert.equal(rules.originMayUseLibrary('atmos-ext://plugin-nobody', charting), false);
   assert.equal(access({ entries: [finance, matrix] }).originMayUseLibrary(W, charting), false); // not running
-  // Resource providers: its own, once each; another origin's never.
-  assert.deepEqual(rules.resourceProvidersFor(weather), ['weather-maps']);
-  assert.deepEqual(rules.resourceProvidersFor(finance), []);
-  assert.equal(rules.originMayUseResource(W, 'weather-maps'), true);
-  assert.equal(rules.originMayUseResource(FP, 'weather-maps'), false);
-  assert.equal(rules.originMayUseResource(W, 'other'), false);
 });

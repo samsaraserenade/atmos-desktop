@@ -4,4 +4,4 @@
  * panel list for the taskbar and window switcher (main.js, as a data URL:
  * hence the xmlns). One copy, imported by each (main.js requires it).
  */
-export const FILES_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M3 10h18"/></svg>';
+export const FILES_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.5 3.5H9.4C10.2 3.5 10.9 3.9 11.4 4.5L12.6 6H18.5C19.9 6 21 7.1 21 8.5V8.6H3V6C3 4.6 4.1 3.5 5.5 3.5Z"/><path d="M3 10.4H21V17.5C21 18.9 19.9 20 18.5 20H5.5C4.1 20 3 18.9 3 17.5Z"/></svg>';

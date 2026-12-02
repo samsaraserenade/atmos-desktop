@@ -157,7 +157,7 @@ function createSourceFetch({ net, stallMs = 60 * 1000, maxRedirects = 10 }) {
     await transfer(response, fs.createWriteStream(file), { url, maxBytes, signal, onProgress });
   }
 
-  return { open, fetchBuffer, downloadToFile };
+  return { fetchBuffer, downloadToFile };
 }
 
 module.exports = { createSourceFetch };

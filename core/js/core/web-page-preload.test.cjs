@@ -187,7 +187,7 @@ test('pages get Atmos\'s thin scrollbar, as a user stylesheet a page\'s own styl
   assert.doesNotThrow(() => applyScrollbar({ webFrame: { insertCSS: () => { throw new Error('no document'); } } }));
 });
 
-// ── What plays (Now Playing) ──────────────────────────────────────────────────
+// ── What plays ────────────────────────────────────────────────────────────────
 const vm = require('node:vm');
 const { installMediaSessionRelay, watchMedia, PAGE_MEDIA, MEDIA_CONTROL } = require('./web-page-preload.cjs');
 

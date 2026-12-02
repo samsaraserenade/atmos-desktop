@@ -35,26 +35,27 @@ test('Atmos\'s keys are Ctrl or Alt chords, never AltGr, and never a key that ty
   const keymap = await load();
   const atmos = keymap.BINDINGS.filter(item => item.group === 'atmos');
   assert.deepEqual(atmos.map(item => `${item.id} ${item.display}`), [
-    'switcher Alt+`', 'command-bar Alt+\\', 'settings Ctrl+`', 'sidebar Ctrl+Shift+`',
+    'switcher Alt+`', 'command-bar Alt+\\',
   ]);
   for (const item of atmos) {
     assert.ok(item.match.ctrl !== item.match.alt, `${item.id}: Ctrl or Alt, not both (AltGr types)`);
   }
   assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', altKey: true }), 'switcher');
-  assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', metaKey: true }), 'settings', 'Cmd on a Mac');
-  assert.equal(keymap.atmosKeyFor({ key: '¬', code: 'Backquote', ctrlKey: true, shiftKey: true }), 'sidebar');
+  assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', ctrlKey: true }), null, 'Settings has no key: it\'s in the launcher');
+  assert.equal(keymap.atmosKeyFor({ key: '\\', code: 'Backslash', altKey: true }), 'command-bar');
+  assert.equal(keymap.atmosKeyFor({ key: '¬', code: 'Backquote', ctrlKey: true, shiftKey: true }), null, 'Ctrl+Shift+` went with the sidebar');
   assert.equal(keymap.atmosKeyFor({ key: '\\', code: 'IntlBackslash', altKey: true }), 'command-bar');
   assert.equal(keymap.atmosKeyFor({ key: 'Tab', code: 'Tab', ctrlKey: true }), null, 'Ctrl+Tab is the browser\'s tabs, no longer Task View');
   assert.equal(keymap.atmosKeyFor({ key: 'Tab', code: 'Tab' }), null, 'Tab is never Atmos\'s');
   assert.equal(keymap.atmosKeyFor({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true }), null, 'Ctrl+Shift+V is paste as plain text');
   // Electron's Input names its modifiers otherwise.
-  assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', control: true, shift: true }), 'sidebar');
+  assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', alt: true }), 'switcher');
 });
 
 test('what a frame is given matches as the table does', async () => {
   const keymap = await load();
   const forFrames = keymap.atmosKeysForFrames();
-  assert.deepEqual(forFrames.map(m => m.id), ['switcher', 'command-bar', 'settings', 'sidebar']);
+  assert.deepEqual(forFrames.map(m => m.id), ['switcher', 'command-bar']);
   assert.deepEqual(JSON.parse(JSON.stringify(forFrames)), forFrames, 'plain data (posted to the frame)');
 });
 
@@ -89,7 +90,10 @@ test('the keys Atmos\'s page takes from a frame: every one a handler takes, no o
   assert.match(host, /dispatchKey\(init\) \{\n\s+if \(_hasKeyboard\(iframe\) && takenFromFrames\(init, _globalKeyCodes\)\) _dispatchKey\(init\);/);
 });
 
-test('Atmos Browser\'s own table (its panel\'s keys) agrees with Core\'s (its pages\' keys)', async () => {
+// Atmos Browser is an extension of its own (28 Oct: the shell is released alone): compared where it's here.
+const withBrowser = fs.existsSync(path.join(__dirname, '..', '..', '..', 'plugins', 'browser', 'src', 'shortcuts.js')) ? {} : { skip: 'Atmos Browser isn\u2019t here' };
+
+test('Atmos Browser\'s own table (its panel\'s keys) agrees with Core\'s (its pages\' keys)', withBrowser, async () => {
   const keymap = await load();
   const { commandFor } = await import('../../../plugins/browser/src/shortcuts.js');
   let compared = 0;
@@ -109,7 +113,7 @@ test('Settings → Hotkeys lists every shortcut once (the commands are the comma
   const sections = keymap.shortcutSections();
   assert.deepEqual(sections.map(section => section.title), ['Atmos', 'Atmos Browser']);
   const atmos = sections[0].rows.map(row => row.display);
-  assert.deepEqual(atmos, ['Alt+`', 'Alt+\\', 'Ctrl+`', 'Ctrl+Shift+`', 'Ctrl+R', 'Esc']);
+  assert.deepEqual(atmos, ['Alt+`', 'Alt+\\', 'Ctrl+R', 'Esc']);
   for (const row of sections.flatMap(section => section.rows)) assert.ok(row.label && row.display, row.id);
   const browser = sections[1].rows.map(row => row.id);
   assert.ok(browser.includes('new-tab') && browser.includes('tab-1') && !browser.includes('tab-2'), 'Ctrl+1…8 is one row');
@@ -120,13 +124,12 @@ test('Settings → Hotkeys lists every shortcut once (the commands are the comma
 });
 
 test('Settings lists the session\'s own keys only in the session', async () => {
-  const { shortcutSections } = await import('./keymap.mjs');
+  const { settingsShortcutSections } = await import('./keymap.mjs');
   const titles = sections => sections.map(section => section.title);
-  assert.deepEqual(titles(shortcutSections()), ['Atmos', 'Atmos Browser'], 'outside it (Windows too)');
-  const session = shortcutSections({ session: true });
-  assert.deepEqual(titles(session), ['Desktop', 'Atmos', 'Atmos Browser']);
-  assert.deepEqual(titles(shortcutSections({ session: true, terminal: true })), ['Desktop', 'Atmos', 'Atmos Browser', 'Terminal'], 'the Terminal\'s where there is one (Linux)');
-  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+V', 'Super+L', 'Super+1, Super+2, Super+3', 'Alt+Tab', 'Super+Tab, the mouse\'s DPI button', 'Super+Shift+Q', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
+  assert.deepEqual(titles(settingsShortcutSections()), ['Atmos'], 'outside it (Windows too)');
+  const session = settingsShortcutSections({ session: true });
+  assert.deepEqual(titles(session), ['Desktop', 'Atmos'], 'no app\'s keys: they\'re its own to show');
+  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+V', 'Super+L', 'Super+1, Super+2, Super+3', 'Alt+Tab', 'Super+Tab, the mouse\'s DPI button', 'Super+Shift+Q', 'Super+Right click', 'Super+Drag, a drag of the desktop', 'Super+Wheel, Super+-, Super+=', 'Super+A', 'Super+0, Esc', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
 });
 
 // Atmos Browser's new tab shows its shortcuts from the same table (the SDK's

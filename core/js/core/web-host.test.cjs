@@ -819,3 +819,229 @@ test('frames that come back wrong, or an encoder that fails: refused, the decode
   assert.equal(await set({ broken: 0 }), 'That image couldn’t be read (EncodingError: Failed to decode frame.)');
   assert.equal(wallpaper, null);
 });
+
+// ── Pop-up windows: Core's options only; names kept to their own tab ───────
+
+/** A window, a view and a page, as framePopup uses them. */
+function popupFakes() {
+  const windows = [];
+  class FakeWindow extends EventEmitter {
+    static fromWebContents() { return null; }
+    constructor(options) {
+      super();
+      this.options = options;
+      this.webContents = Object.assign(new EventEmitter(), { isDestroyed: () => false, loadURL: async () => {} });
+      this.contentView = { addChildView() {} };
+      windows.push(this);
+    }
+    isDestroyed() { return !!this.destroyed; }
+    destroy() { this.destroyed = true; }
+    getContentSize() { return [this.options.width, this.options.height]; }
+    setTitle(text) { (this.titles ||= []).push(text); }
+  }
+  class FakeView { setBackgroundColor() {} setBounds() {} }
+  const page = () => Object.assign(new EventEmitter(), {
+    destroyed: false, isDestroyed() { return this.destroyed; }, getURL: () => 'https://accounts.example/', getTitle: () => '',
+  });
+  return { FakeWindow, FakeView, windows, page };
+}
+
+test("a pop-up's window is made by Core from its own options, never from the page's features", t => {
+  const { FakeWindow, FakeView, windows, page } = popupFakes();
+  const made = refusingHost({ refuseWeb: null, decoder: FakeView, more: { BrowserWindow: FakeWindow } });
+  t.after(made.cleanup);
+  made.tab.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' });
+  const answer = made.open({ url: 'https://accounts.example/login', disposition: 'new-window', features: 'width=500,height=600,frame=no,alwaysOnTop=yes,show=no' });
+  assert.equal(answer.action, 'allow');
+  assert.equal(typeof answer.createWindow, 'function', 'on every system: Electron never makes it from what the page asked');
+  // What Electron gives createWindow: the parsed features, Core's options over them.
+  const contents = page();
+  assert.equal(answer.createWindow({ show: false, frame: true, alwaysOnTop: true, fullscreen: true, kiosk: true, ...answer.overrideBrowserWindowOptions, webContents: contents }), contents);
+  const opened = windows[0].options;
+  assert.equal(opened.show, true);
+  for (const key of ['alwaysOnTop', 'fullscreen', 'kiosk']) assert.equal(opened[key], undefined, key);
+  assert.equal(opened.frame, process.platform === 'linux' ? false : undefined, "Atmos's bar on Linux, the system's frame elsewhere");
+});
+
+test("a pop-up's name is its own tab's: another tab's window.open with it becomes a tab of its own session", t => {
+  const { FakeWindow, FakeView, page } = popupFakes();
+  const made = refusingHost({ refuseWeb: null, decoder: FakeView, more: { BrowserWindow: FakeWindow } });
+  t.after(made.cleanup);
+  const click = tab => tab.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' });
+  click(made.tab);
+  const first = made.open({ url: 'https://accounts.example/login', disposition: 'new-window', frameName: 'signin', features: 'width=500,height=600' });
+  const popup = page();
+  first.createWindow({ ...first.overrideBrowserWindowOptions, webContents: popup });
+  // Another tab (a private one, say) opening a window by that name.
+  let otherHandler = null;
+  const other = Object.assign(new EventEmitter(), {
+    id: 3, getURL: () => 'https://other.example/', getType: () => 'webview', isDestroyed: () => false, session: made.tab.session,
+    setWindowOpenHandler: fn => { otherHandler = fn; },
+  });
+  made.host.applyPolicy(other);
+  click(other);
+  assert.deepEqual(otherHandler({ url: 'https://evil.example/', disposition: 'new-window', frameName: 'signin', features: 'width=500,height=600' }), { action: 'deny' });
+  // Its own tab may use it again (the window Electron already has); once it's gone, so may anyone.
+  click(made.tab);
+  assert.equal(made.open({ url: 'https://accounts.example/again', disposition: 'new-window', frameName: 'signin', features: 'width=500' }).action, 'allow');
+  popup.destroyed = true;
+  popup.emit('destroyed');
+  click(other);
+  assert.equal(otherHandler({ url: 'https://other.example/login', disposition: 'new-window', frameName: 'signin', features: 'width=500' }).action, 'allow');
+});
+
+// ── Private browsing: a session of its own each time ────────────────────────
+
+test('each private browsing gets a session of its own: a private tab after the last one closed shares nothing with it', async t => {
+  const made = hostWith();
+  t.after(made.cleanup);
+  const attach = partition => {
+    const webPreferences = {};
+    const params = { partition, src: 'about:blank' };
+    const atmos = made.tab.hostWebContents;
+    atmos.getURL = () => 'atmos-app://local/index.html';
+    made.host.attachWebview(atmos, { preventDefault() { throw new Error('refused'); } }, webPreferences, params);
+    return { webPreferences, params };
+  };
+  const first = attach(policy.PRIVATE_PARTITION);
+  assert.equal(first.webPreferences.partition, policy.privatePartition(1));
+  assert.equal(first.params.partition, policy.privatePartition(1));
+  assert.equal(attach(policy.PARTITION).webPreferences.partition, policy.PARTITION, 'ordinary tabs as ever');
+  // A private tab in it, closed: the last one.
+  const firstSession = made.session.fromPartition(policy.privatePartition(1));
+  const cleared = [];
+  for (const method of ['clearStorageData', 'clearCache', 'clearAuthCache', 'clearHostResolverCache', 'closeAllConnections']) firstSession[method] = async () => { cleared.push(method); };
+  made.tab.session = firstSession;
+  Object.assign(made.tab, { close() { this.emit('destroyed'); } });
+  assert.equal(made.host.isWebSession(firstSession), true);
+  made.host.applyPolicy(made.tab);
+  await made.call('web:do', 2, 'close');
+  // The next private tab: the next session, at once (it doesn't wait for the clearing, R27).
+  assert.equal(attach(policy.PRIVATE_PARTITION).webPreferences.partition, policy.privatePartition(2));
+  const secondSession = made.session.fromPartition(policy.privatePartition(2));
+  assert.notEqual(secondSession, firstSession);
+  assert.equal(made.host.isWebSession(secondSession), true);
+  assert.equal(made.host.isWebSession(firstSession), true, 'the last one\'s pages may still be closing');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(cleared, ['clearStorageData', 'clearCache', 'clearAuthCache', 'clearHostResolverCache', 'closeAllConnections'], 'the old session is still cleared, for its memory');
+});
+
+// ── Site icons: one fetch per tab, a few at once ────────────────────────────
+
+test("a page changing its icon in a loop: one fetch for the tab (the one before stopped), a few at once in all, a failed one not asked again", async t => {
+  const requests = [];
+  const net = {
+    request: ({ url }) => {
+      const request = Object.assign(new EventEmitter(), {
+        url, aborted: false, setHeader() {}, end() {}, abort() { this.aborted = true; },
+        fail() { this.emit('response', Object.assign(new EventEmitter(), { statusCode: 404, headers: {} })); },
+      });
+      requests.push(request);
+      return request;
+    },
+  };
+  const made = hostWith({ pageUrl: 'https://site.example/', net });
+  t.after(made.cleanup);
+  made.host.applyPolicy(made.tab);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  for (let i = 0; i < 50; i++) made.tab.emit('page-favicon-updated', {}, [`https://site.example/icon.png?n=${i}`]);
+  await tick();
+  assert.equal(requests.filter(request => !request.aborted).length, 1, 'only the newest is being fetched for the tab');
+  // Five other tabs' icons at once: at most ICON_FETCHES (4) in flight.
+  const tabs = [];
+  for (let id = 10; id < 15; id++) {
+    const other = Object.assign(new EventEmitter(), {
+      id, hostWebContents: made.tab.hostWebContents, getURL: () => 'https://site.example/', getType: () => 'webview', isDestroyed: () => false,
+      session: made.tab.session, setWindowOpenHandler() {},
+    });
+    made.host.applyPolicy(other);
+    tabs.push(other);
+  }
+  const before = requests.length;
+  for (const other of tabs) other.emit('page-favicon-updated', {}, [`https://site.example/tab-${other.id}.png`]);
+  await tick();
+  assert.equal(requests.filter(request => !request.aborted).length, 4, 'four in all (the first tab\'s among them): the others wait their turn');
+  assert.equal(requests.length, before + 3);
+  // One fails: the waiting one goes, and the failed icon isn't fetched again.
+  const failed = requests.slice(before).find(request => !request.aborted);
+  failed.fail();
+  await tick(); await tick();
+  assert.equal(requests.length, before + 4, 'a waiting one started');
+  const asked = requests.length;
+  const owner = tabs.find(other => failed.url.endsWith(`tab-${other.id}.png`));
+  owner.emit('page-favicon-updated', {}, [failed.url]);
+  await tick();
+  assert.equal(requests.length, asked, 'not asked for again');
+});
+
+// ── Titles a page changes as fast as it likes ───────────────────────────────
+
+test("a page's title ticker reaches the browser a few times a second, not each time; a pop-up's bar likewise, a new site at once", async t => {
+  const { FakeWindow, FakeView, windows, page } = popupFakes();
+  const made = refusingHost({ refuseWeb: null, decoder: FakeView, more: { BrowserWindow: FakeWindow } });
+  t.after(made.cleanup);
+  const states = () => made.sent.filter(([, , type]) => type === 'state').length;
+  const before = states();
+  for (let i = 0; i < 100; i++) made.tab.emit('page-title-updated', {}, `tick ${i}`);
+  assert.equal(states() - before, 1, 'the first at once, the rest after');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(states() - before, 2, 'one more, with the last title');
+  // A pop-up.
+  made.tab.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' });
+  const answer = made.open({ url: 'https://accounts.example/login', disposition: 'new-window', features: 'width=500,height=600' });
+  const popup = page();
+  let url = 'https://accounts.example/';
+  let title = 'Sign in';
+  Object.assign(popup, { getTitle: () => title, getURL: () => url });
+  answer.createWindow({ ...answer.overrideBrowserWindowOptions, webContents: popup });
+  const win = windows.at(-1);
+  const shownBefore = win.titles.length;
+  for (let i = 0; i < 50; i++) { title = `tick ${i}`; popup.emit('page-title-updated', { preventDefault() {} }); }
+  assert.equal(win.titles.length - shownBefore, 1, 'its first new title at once, not fifty');
+  url = 'https://evil.example/';
+  popup.emit('did-navigate');
+  assert.equal(win.titles.at(-1), `${policy.siteOf(url)} — tick 49`, 'a new site shows at once');
+});
+
+// ── "Leave site?" without holding Atmos ─────────────────────────────────────
+
+test('"Leave site?" for the address bar, Back or a reload is asked without waiting; Leave sends the page there again, once', async t => {
+  const asked = [];
+  let answer = 0;
+  const dialog = {
+    showMessageBox: async (...args) => { asked.push(['async', args.at(-1).message]); return { response: answer }; },
+    showMessageBoxSync: (...args) => { asked.push(['sync', args.at(-1).message]); return 1; },
+  };
+  const made = refusingHost({ refuseWeb: null, more: { dialog } });
+  t.after(made.cleanup);
+  let backs = 0;
+  made.tab.navigationHistory = { canGoBack: () => true, canGoForward: () => false, clear() {}, goBack: () => { backs += 1; } };
+  const objection = () => { const event = { left: false, preventDefault() { this.left = true; } }; made.tab.emit('will-prevent-unload', event); return event; };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  // The address bar: the page objects.
+  assert.equal(await made.call('web:do', 2, 'navigate', 'https://next.example/'), 'loading');
+  const first = objection();
+  assert.equal(first.left, false, 'it stays for now: nothing waits for the answer');
+  await settle();
+  assert.deepEqual(asked, [['async', 'Leave site?']]);
+  assert.deepEqual(made.loaded, ['https://next.example/', 'https://next.example/'], 'Leave: sent there again');
+  assert.equal(objection().left, true, '…its objection let go that once');
+  assert.equal(objection().left, false, 'and only once');
+  await settle();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  // Back, answered Cancel: it stays, and nothing is done again.
+  answer = 1;
+  asked.length = 0;
+  await made.call('web:do', 2, 'back');
+  assert.equal(backs, 1);
+  objection();
+  await settle();
+  assert.equal(backs, 1);
+  // The page's own navigation (where it goes isn't known yet): asked as before, quiet after a Cancel.
+  answer = 0;
+  asked.length = 0;
+  await new Promise(resolve => setTimeout(resolve, 5));
+  made.tab.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' });
+  objection();
+  assert.deepEqual(asked, [['sync', 'Leave site?']]);
+});

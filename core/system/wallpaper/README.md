@@ -8,8 +8,8 @@ colour shows instead. The Atmos window is always opaque: the see-through
 window, its See-through mode and opacity, and the click-through that went
 with it were removed in Atmos 0.24 (Wallpaper 1.2.0; videos since 1.3.0).
 
-Together with the Audio service it makes up Atmos's background layer: the
-two things that run behind every panel for the whole session.
+It's Atmos's background layer: what runs behind every panel for the whole
+session.
 
 Part of Core (`core/system/wallpaper`): Core loads it itself
 (`core/js/core/system-services.js`). It is always on, and is never
@@ -19,8 +19,8 @@ installed, packaged or switched off.
   `atmos-core/core/renderer-capabilities.js` (`getState`,
   `getPersistentState`, `setState`, `setWallpaper`, `setWallpaperFor`,
   `restorePrevious`, `removeWallpaper`,
-  `useDefaultWallpaper`, `imageKind`, `setTemporaryEffects`,
-  `clearTemporaryEffects`, `subscribe`, `getThumbnail`). With no image of your own, it shows `core/assets/atmos-background.jpg`; Remove shows none
+  `imageKind`, `setTemporaryEffects`,
+  `clearTemporaryEffects`, `subscribe`, `getThumbnail`). With no image of your own it shows none: the theme's workspace colour
   (`wallpaperRemoved`). `setState` still takes `mode: 'transparent'` and
   an `opacity`, deprecated, and changes nothing for them; `getState` says
   `mode: 'wallpaper'` and `opacity: 100`.
@@ -30,8 +30,8 @@ installed, packaged or switched off.
   its state): what it replaced is kept (an own image as the
   `wallpaper:previous` asset), Settings → Appearance says whose it is with
   a Restore previous button, and `restorePrevious(owner)` puts it back
-  (`atmos.wallpaper.restore()`). Anything the user chooses (an image, Use
-  default, Remove, a paste) forgets it. `get()`'s `mode` and `opacity` are
+  (`atmos.wallpaper.restore()`). Anything the user chooses (an image,
+  Remove, a paste) forgets it. `get()`'s `mode` and `opacity` are
   deprecated since SDK 1.7 (always `'wallpaper'` and 100).
 
 A video can be the wallpaper too (MP4 or WebM, at most 4 GB: Settings'
@@ -47,6 +47,14 @@ paused while nobody can see it (the main process says why:
 a video keeps it as `previous: 'video'`; extensions themselves still set
 images only. Moved or deleted, the video falls back to the image before it,
 or the default.
+
+Its adjustments (parallax, blur, saturation, vignette, brightness,
+contrast, hue; `adjustments.js` says each one's range once) are inputs of
+the `wallpaper` target on Settings' board (`bindings.js`, Wallpaper 1.4.0,
+22 October): what you set is each one's own value, kept in its state as
+before, and a variable or an extension's output wired into one decides it
+while it's there. What shows (`getState`, the SDK's `atmos.wallpaper.get`)
+is each input as it is, under any temporary effects.
 
 Its saved state is version 3: version 2 (Atmos 0.23 and older) is migrated
 by dropping `mode` and `opacity`. Removed stays what `wallpaperRemoved`

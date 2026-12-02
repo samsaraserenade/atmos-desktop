@@ -10,18 +10,22 @@ const fs = require('fs'), os = require('os'), path = require('path');
 
 /**
  * `keepDisplay`: for the checks that send real X input (keys.cjs,
- * browser.cjs), the X display they were run on (xvfb-run -a's, or a headless
- * sway's own Xwayland) stays; every other check gets none.
+ * browser.cjs, extension-links.cjs), the X display they were run on
+ * (xvfb-run -a's, or a headless sway's own Xwayland) stays; every other check
+ * gets none. With one to keep, Wayland's names go: left in, Electron takes
+ * Wayland over it, which under xvfb-run from inside your session is your screen
+ * (3 November). With none to keep (browser-no-sandbox.cjs needs only a display,
+ * and a headless sway's will do), they stay.
  */
 function isolatedEnv(prefix, { keepDisplay = false } = {}) {
-  if (process.platform === 'win32') {
-    console.error('scripts/e2e: run these on Linux/macOS or in WSL; on Windows they would use your real %APPDATA%\\atmos.');
+  // From inside your session a check's window opens on your desktop, its keys go to your display, and it takes the
+  // keyboard (3 Nov: one did). Run it through a private display (README: which display), or say you mean it.
+  if (process.env.HYPRLAND_INSTANCE_SIGNATURE && process.env.ATMOS_E2E_ON_MY_DESKTOP !== '1') {
+    console.error('scripts/e2e: this would run on your real desktop. Use a private display (scripts/e2e/README.md), or set ATMOS_E2E_ON_MY_DESKTOP=1.');
     process.exit(2);
   }
   const home = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  const installRoot = process.platform === 'darwin'
-    ? path.join(home, 'Library', 'Application Support', 'atmos')
-    : path.join(home, '.config', 'atmos');
+  const installRoot = path.join(home, '.config', 'atmos');
   fs.mkdirSync(installRoot, { recursive: true });
   // Nothing of the session you're in: no Hyprland or sway to talk to (a test that wants
   // one gives its stand-in's), no X display, no session bus (D-Bus: notifications, media
@@ -31,7 +35,10 @@ function isolatedEnv(prefix, { keepDisplay = false } = {}) {
   // lets them load, for these tests only (Atmos from source; a packaged one
   // ignores it). browser-no-sandbox.cjs takes it out to check the refusal.
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), GSETTINGS_BACKEND: 'memory', DBUS_SESSION_BUS_ADDRESS: `unix:path=${path.join(home, 'no-session-bus')}`, ATMOS_ALLOW_NO_SANDBOX: '1' };
-  for (const name of ['HYPRLAND_INSTANCE_SIGNATURE', ...(keepDisplay ? [] : ['DISPLAY']), 'SWAYSOCK', 'I3SOCK', 'XCURSOR_THEME', 'XCURSOR_SIZE']) delete env[name];
+  // The extensions it had when they were in this repository (a check's --extensions-root= overrides it).
+  env.ATMOS_EXTENSIONS_ROOT = optionalExtensionsRoot();
+  const onX = keepDisplay && !!process.env.DISPLAY;
+  for (const name of ['HYPRLAND_INSTANCE_SIGNATURE', ...(keepDisplay ? [] : ['DISPLAY']), ...(onX ? ['WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'ELECTRON_OZONE_PLATFORM_HINT'] : []), 'SWAYSOCK', 'I3SOCK', 'XCURSOR_THEME', 'XCURSOR_SIZE']) delete env[name];
   return { home, installRoot, env };
 }
 
@@ -112,8 +119,8 @@ async function atmosWindow(app, { timeout = 30000 } = {}) {
 
 /**
  * The desktop page's own taskbar, not the shell's windows (shell-host.cjs):
- * what Settings → Display's "The taskbar as a window of its own" saves when
- * turned off. For the session tests that drive the page's taskbar against a
+ * what display.conf's shell-windows 0 says (its switch in Settings until 29
+ * Oct). For the session tests that drive the page's taskbar against a
  * stand-in Hyprland; scripts/e2e/shell-taskbar.cjs drives the shell's.
  */
 function pageTaskbar(installRoot) {
@@ -137,7 +144,7 @@ function installCommunityPanel(installRoot, { ownWindow = false } = {}) {
   fs.cpSync(path.join(__dirname, 'fixtures', 'plugins', 'hello-frame'), target, { recursive: true });
   if (ownWindow) return;
   // A community panel gets a window of its own, unless its title is one of
-  // Atmos's own (main.js _panelWindowSpecs, communityWindowTitle): this one's
+  // Atmos's own (main.js _panelWindowSpecs, ownWindowTitle): this one's
   // is, so it stays in Atmos's window for the checks that need one there.
   const manifestFile = path.join(target, 'extension.json');
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
@@ -153,24 +160,6 @@ async function showCommunityPanel(page) {
     registry.activatePanelPlugin('hello-frame');
     return registry.listPanelPlugins().some(panel => panel.id === 'hello-frame') ? 'hello-frame' : null;
   });
-}
-
-/**
- * The page the sidebar is in: with the shell's windows, its own window (a
- * child window of Atmos's page, step 7a), else Atmos's window (`page`).
- * Resolves once its sidebar is there (or `page` after `timeout`).
- */
-async function sidebarPage(app, page, { timeout = 15000 } = {}) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
-    for (const candidate of app.windows()) {
-      if (candidate.isClosed() || candidate === page) continue;
-      if (await candidate.evaluate(() => document.documentElement.classList.contains('atmos-surface-sidebar') && !!document.getElementById('settings-drawer')).catch(() => false)) return candidate;
-    }
-    if (await page.evaluate(() => document.documentElement.dataset.shell === undefined && !!document.getElementById('settings-drawer')).catch(() => false)) return page;
-    await new Promise(resolve => setTimeout(resolve, 150));
-  }
-  return page;
 }
 
 /**
@@ -191,4 +180,50 @@ async function settingsPage(app, page, { timeout = 15000 } = {}) {
   return page;
 }
 
-module.exports = { requireScreenAt100, requireScreen, settingsPage, sidebarPage, installCommunityPanel, showCommunityPanel, pageTaskbar, editSavedState, isolatedEnv, savedFrameState, forgetFrameState, atmosWindow };
+/**
+ * For the checks that need real extensions (a few of Core's, and the extensions' own, in their repositories):
+ * `--extensions-root=` this, a throwaway folder with plugins/ and services/ copied from the repositories in
+ * $ATMOS_EXTENSIONS_DIR (default ~/atmos-extensions), as Atmos from source once found them in its own. A repository
+ * has them in plugins/<id> and services/<id>, or is one extension (package.json's "name" and "atmos.kind").
+ * Without any, the check stops here, exit 2, saying why: nothing it could say would mean anything.
+ */
+let assembled = null;
+function extensionsRoot() {
+  if (assembled) return assembled;
+  const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'atmos-extensions');
+  const repos = fs.existsSync(from) ? fs.readdirSync(from).map(name => path.join(from, name)).filter(dir => fs.existsSync(path.join(dir, '.git'))) : [];
+  if (!repos.length) {
+    console.error(`scripts/e2e: this check needs the extensions, and there are none in ${from} (ATMOS_EXTENSIONS_DIR): skipped.`);
+    process.exit(2);
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extensions-'));
+  const skipped = new Set(['node_modules', 'dist', 'e2e', 'package.json', 'package-lock.json']);
+  const copy = (source, target) => fs.cpSync(source, target, { recursive: true, filter: file => {
+    const name = path.basename(file);
+    return file === source || !(skipped.has(name) || name.startsWith('.'));
+  } });
+  for (const repo of repos) {
+    if (fs.existsSync(path.join(repo, 'extension.json'))) {
+      const own = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
+      // Only what says so ("atmos.kind"): what was never bundled (Weather, say) is installed, approved, by a check that wants it.
+      if (own.atmos?.kind) copy(repo, path.join(root, own.atmos.kind === 'service' ? 'services' : 'plugins', own.name));
+      continue;
+    }
+    for (const kind of ['plugins', 'services']) {
+      const dir = path.join(repo, kind);
+      for (const id of fs.existsSync(dir) ? fs.readdirSync(dir) : []) copy(path.join(dir, id), path.join(root, kind, id));
+    }
+  }
+  process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
+  assembled = root;
+  return root;
+}
+
+/** For a check that only happens to run with them, as it did when they were here: an empty folder where there are none. */
+function optionalExtensionsRoot() {
+  const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'atmos-extensions');
+  if (fs.existsSync(from) && fs.readdirSync(from).length) return extensionsRoot();
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-no-extensions-'));
+}
+
+module.exports = { extensionsRoot, optionalExtensionsRoot, requireScreenAt100, requireScreen, settingsPage, installCommunityPanel, showCommunityPanel, pageTaskbar, editSavedState, isolatedEnv, savedFrameState, forgetFrameState, atmosWindow };

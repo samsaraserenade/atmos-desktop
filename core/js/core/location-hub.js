@@ -2,7 +2,7 @@
  * The user's location, on its way from the Location service to the
  * extensions that read it (atmos.location, "invokes": ["service:location"]).
  *
- * Location is an official service (services/location, Atmos 0.21): it keeps
+ * Location is an service (services/location, Atmos 0.21): it keeps
  * the location, and its Settings page sets it. Core keeps only this: what
  * the service last published, checked, handed to readers (Core is in the
  * middle so a reader needs only its declared permission, not the service's

@@ -2,18 +2,22 @@
  * The command bar's list, as markup, from what it shows as data
  * (command-bar.js listState): drawn by the bar in Atmos's page, or, with the
  * shell's windows, by the bar's own window (js/shell/bar.js), which is sent
- * the data. Every text is escaped here; an icon is drawn only as a data: URL
- * of a PNG or SVG image. A row or heading that is a community extension's
- * (`community`, from Core's record of it: command-list.js) has Core's mark
- * beside its name (community-mark.js, Q22), where the name gives way first.
+ * the data. Every text is escaped here. A row's icon is an app's data: URL of
+ * a PNG or SVG image, a panel's icon checked as the taskbar checks it, or the
+ * name of one of Atmos's own.
  */
 import { escapeHtml } from './escape-html.js';
-import { communityMarkHtml } from './community-mark.js';
+import { hasTaskbarIcon, taskbarIcon } from './taskbar-icons.js';
+import { ICON_DATA, safeIcon } from '../shell/icons.js';
 
-const ICON = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/]+=*$/;
+function iconMarkup(row) {
+  if (typeof row.icon === 'string' && ICON_DATA.test(row.icon)) return `<img class="command-bar-item-icon" src="${row.icon}" alt="" draggable="false">`;
+  const inner = safeIcon(row.mark) || (hasTaskbarIcon(row.glyph) ? taskbarIcon(row.glyph) : '');
+  return inner ? `<span class="command-bar-item-icon" aria-hidden="true">${inner}</span>` : '';
+}
 
 /** A command's options (its chips, choices and fields), each with the value chosen so far. */
-export function optionsMarkup(options = [], userOptions = {}) {
+function optionsMarkup(options = [], userOptions = {}) {
   if (!Array.isArray(options) || !options.length) return '';
   const valueOf = option => (Object.hasOwn(userOptions || {}, option.id) ? userOptions[option.id] : option.value);
   const chip = (attrs, label, on) => `<button type="button" class="command-bar-chip${on ? ' on' : ''}" ${attrs}>${escapeHtml(label)}</button>`;
@@ -35,26 +39,29 @@ export function optionsMarkup(options = [], userOptions = {}) {
   }).join('')}</div>`;
 }
 
-/** The list: options, a status line, the rows (headings, notes, commands), the keys line. */
-export function listMarkup({ rows = [], activeIndex = -1, status = null, busy = false, options = [], userOptions = {}, foot = '' } = {}) {
+// The rail (shell.css .bar-window[data-rail]): as many as fit in the launcher's window. The chosen one is always among them.
+export const RAIL_ROWS = 7;
+
+/** The list: options, a status line, the rows (headings, notes, apps and commands). `rail`: those near the chosen one alone. */
+export function listMarkup({ rows = [], activeIndex = -1, status = null, busy = false, options = [], userOptions = {}, rail = false } = {}) {
+  const from = rail ? Math.max(0, activeIndex - RAIL_ROWS + 1) : 0;
+  const to = rail ? from + RAIL_ROWS : rows.length;
   return `
     ${optionsMarkup(options, userOptions)}
     ${status ? `<div class="command-bar-status${status.error ? ' is-error' : ''}" role="status">${escapeHtml(status.text)}</div>` : ''}
     <div class="command-bar-rows">
-      ${rows.map((row, index) => (row.heading !== undefined && row.heading !== null
-        ? `<div class="command-bar-heading">${row.community === true ? `<span class="command-bar-heading-name">${escapeHtml(row.heading)}</span>${communityMarkHtml()}` : escapeHtml(row.heading)}</div>`
+      ${rows.map((row, index) => (index < from || index >= to ? '' : row.heading !== undefined && row.heading !== null
+        ? `<div class="command-bar-heading">${escapeHtml(row.heading)}</div>`
         : row.note !== undefined && row.note !== null
           ? `<div class="command-bar-note">${escapeHtml(row.note)}</div>`
-          : `<button type="button" class="command-bar-item${index === activeIndex ? ' active' : ''}${row.danger ? ' danger' : ''}${row.stale ? ' is-stale' : ''}" data-index="${index}" role="option" aria-selected="${index === activeIndex}" tabindex="-1">
-              ${typeof row.icon === 'string' && ICON.test(row.icon) ? `<img class="command-bar-item-icon" src="${row.icon}" alt="" draggable="false">` : ''}
+          : `<button type="button" class="command-bar-item${row.app ? ' is-app' : ''}${index === activeIndex ? ' active' : ''}${row.danger ? ' danger' : ''}${row.stale ? ' is-stale' : ''}" data-index="${index}" role="option" aria-selected="${index === activeIndex}" tabindex="-1">
+              ${iconMarkup(row)}
               <span class="command-bar-item-text">
                 <span class="command-bar-item-title">${escapeHtml(row.title)}${row.hint ? ` <span class="command-bar-item-hint">${escapeHtml(row.hint)}</span>` : ''}</span>
                 ${row.sub ? `<span class="command-bar-item-sub">${escapeHtml(row.sub)}</span>` : ''}
               </span>
               ${row.source ? `<span class="command-bar-item-source">${escapeHtml(row.source)}</span>` : ''}
-              ${row.community === true ? communityMarkHtml() : ''}
-              ${row.action ? `<span class="command-bar-item-action">${busy && index === activeIndex ? '…' : escapeHtml(row.action)}</span>` : ''}
+              ${busy && index === activeIndex ? '<span class="command-bar-item-action">…</span>' : ''}
             </button>`)).join('')}
-    </div>
-    <div class="command-bar-foot">${escapeHtml(foot)}</div>`;
+    </div>`;
 }

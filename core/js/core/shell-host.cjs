@@ -19,18 +19,21 @@
  * hypr.cjs's Lua, by address.
  */
 const { lua } = require('./hypr.cjs');
-const { SHELL_TITLES, PINNED_SURFACES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SIDEBAR_WIDTH, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, sidebarPlace, snapPreviewPlace, snapLayoutsPlace, snipPlace, taskbarClick } = require('./shell-windows.cjs');
+const { SHELL_TITLES, PINNED_SURFACES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapPreviewPlace, snapLayoutsPlace, snipPlace, effectsPlace, inspectorPlace, taskbarClick } = require('./shell-windows.cjs');
 
 const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
 /** The layouts flyout stays this long once the pointer has left both it and the maximise button (on its way from one to the other). */
 const SNAP_LAYOUTS_LINGER_MS = 400;
+/** A monitor back: this long for Hyprland to set its mode and hand its workspaces back before the shell's windows are looked at. */
+const MONITOR_SETTLE_MS = 1500;
 
-function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, workArea = null, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onSidebarJoin = () => {} }) {
+function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, workArea = null, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onBarJoin = () => {} }) {
   const windows = new Map();   // surface -> BrowserWindow
   const asked = new Map();     // `${address} ${kind}` -> { what, at }: the last of each kind asked of a window (place, float, pin…)
   const minimisedFrom = new Map(); // address -> workspace id it was minimised from
-  const state = { autohide: false, revealed: false, fullscreen: false, grow: 0 };
-  const bar = { shown: false, keyboard: false, previous: null, height: 48 }; // the command bar's window; whether it's open for typing; the window that had the keyboard before it; how tall its page draws
+  const state = { autohide: false, revealed: false, fullscreen: false, grow: 0, fill: false };
+  let taskbarUnblurred = false; // told Hyprland not to blur its window (the shutdown animation: all of it's clear)
+  const bar = { shown: false, keyboard: false, previous: null, height: BAR_SIZE.height, standing: 0, tall: 0 }; // the command bar's window; whether it's open for typing; the window that had the keyboard before it; how tall its page draws
   let switcherShown = false;                   // Alt+Tab's (and Task View's) window
   let switcherPrevious = null;                 // the window that had the keyboard before Task View
   let switcherSize = { width: 160, height: 160 }; // what its page draws
@@ -41,13 +44,15 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   // taskbar flyout): while one is open the keyboard doesn't follow the mouse
   // (hyprland.lua atmosShell.barOpen), or the pointer still over the taskbar
   // took it back from a flyout as it opened and the flyout closed (October
-  // 2026, the volume); put back only once none is open, whichever closes first.
-  const holdsKeyboard = () => (bar.shown && bar.keyboard === true) || (flyout.shown && flyout.kind === 'taskbar');
+  // 2026, the volume); put back only once none is open, whichever closes first. The inspector too: the pointer
+  // leaving it for the thing it's changing mustn't put it away.
+  const holdsKeyboard = () => (bar.shown && bar.keyboard === true) || (flyout.shown && flyout.kind === 'taskbar') || inspector.shown;
   const keyboardHeldLua = () => lua.barOpen(holdsKeyboard());
   let lingering = null;
   const snap = { zone: null, last: null }; // the snap preview: the zone shown (or null), where it last was
   const snip = { shown: false, previous: null }; // the snipping tool's overlay; the window that had the keyboard before it
-  const sidebar = { shown: false, side: 'right', width: SIDEBAR_WIDTH }; // the sidebar's window (the desktop page's own: step 7a)
+  // The inspector's window (the desktop page's own): shown beside the point clicked; the window that had the keyboard.
+  const inspector = { shown: false, at: { x: 0, y: 0 }, width: 320, height: 240, previous: null };
   let screen = null;
   let quitting = false;
 
@@ -73,7 +78,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     // At its size from the start: a window Hyprland resizes after it maps
     // shows the frame drawn at the old size until the page next changes.
     const target = targetFor(surface);
-    const geometry = target ? { width: target.width, height: target.height } : surface === 'taskbar' ? { width: 1200, height: TASKBAR_HEIGHT } : surface === 'bar' ? { width: BAR_SIZE.width, height: 48 } : { width: 240, height: 160 };
+    const geometry = target ? { width: target.width, height: target.height } : surface === 'taskbar' ? { width: 1200, height: TASKBAR_HEIGHT } : surface === 'bar' ? { width: BAR_SIZE.width, height: BAR_SIZE.height } : { width: 240, height: 160 };
     const win = new BrowserWindow({
       ...geometry,
       title: SHELL_TITLES[surface],
@@ -139,7 +144,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (last && last.what === what && now - last.at < SAME_COMMAND_MS) {
       // Held back, not dropped: looked at again once it may be asked again,
       // with the windows read afresh (something else, hyprland.lua's
-      // fullscreen hide, may have moved it since; 9 October: the sidebar
+      // fullscreen hide, may have moved it since; 9 October: a shell window
       // stayed away when its putting back was held here and nothing came after).
       if (!recheck.has(key)) {
         recheck.add(key);
@@ -152,6 +157,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     return true;
   }
   const recheck = new Set(); // asks held back, to look at again
+  /** Lua for Hyprland, its refusal said in the log as what it was for (18 Nov: some went unwaited, an unhandled rejection). */
+  const tell = (text, what) => void hyprEval(text).catch(error => warn(`[shell] ${what} failed: ${error.message}`));
 
   const ours = window => window.kind === 'atmos' && window.pid === selfPid;
   const surfaceOf = window => Object.keys(SHELL_TITLES).find(surface => SHELL_TITLES[surface] === window.title) || null;
@@ -160,42 +167,35 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (!screen) return null;
     if (surface === 'taskbar') return taskbarPlace(screen, state);
     const taskbarShown = !state.autohide && !state.fullscreen;
-    if (surface === 'bar') return barPlace(screen, { shown: bar.shown, taskbarShown, height: bar.height });
+    if (surface === 'bar') return barPlace(screen, { shown: bar.shown, height: bar.height });
     if (surface === 'switcher') return switcherPlace(screen, { shown: switcherShown, ...switcherSize });
     if (surface === 'flyout') return flyout.kind === 'snap' ? snapLayoutsPlace(screen, { ...flyout, anchor: flyout.at }) : flyoutPlace(screen, { ...flyout, taskbarShown });
     if (surface === 'snip') return snipPlace(screen, snip);
     if (surface === 'snap') return snapPreviewPlace(screen, { zone: snap.zone, area: currentArea(), last: snap.last });
-    if (surface === 'sidebar') return sidebarPlace(screen, { ...sidebar, taskbarShown: !state.autohide, fullscreen: state.fullscreen });
+    // Extensions' effects (the desktop page's own window, open while one runs): away under a fullscreen window.
+    if (surface === 'effects') return effectsPlace(screen, { shown: true, fullscreen: state.fullscreen, area: currentArea() });
+    if (surface === 'inspector') return inspectorPlace(screen, inspector);
     return null;
   }
 
-  /** The work area (main's: above the taskbar, beside a shown sidebar), else the screen above the taskbar. */
+  /** The work area (main's), else the screen above the taskbar. */
   function currentArea() {
     const given = typeof workArea === 'function' ? workArea() : null;
     if (given && given.width > 0 && given.height > 0) return given;
     return screen ? { x: 0, y: 0, width: screen.width, height: Math.max(1, screen.height - (state.autohide ? 0 : TASKBAR_HEIGHT)) } : null;
   }
 
-  // The sidebar's window: where it should be and why, said in the session's
-  // log each time that changes (9 October: it went unseen now and then);
-  // and each time it's found elsewhere and put back.
-  let sidebarSaid = '';
-  function sidebarWhy(active) {
-    if (!sidebar.shown) return 'hidden: closed';
-    if (state.fullscreen) return `hidden: a fullscreen window has the keyboard (${active?.class || '?'}, workspace ${active?.workspace?.id ?? '?'})`;
-    return `shown on the ${sidebar.side}, ${sidebar.width} wide`;
-  }
-
-  // Where the sidebar's window stands on the taskbar (it stops at the bar's
-  // top, auto-hide off): { side, width }, or null. The taskbar draws no edge
-  // there, so the two read as one glass (js/shell/taskbar.js, css/shell.css).
+  // The launcher standing on the taskbar (auto-hide off): how wide, or null. The taskbar draws no edge under it, so
+  // the two read as one piece of the shell (js/shell/taskbar.js, css/shell.css).
   let joinSaid;
   function tellJoin() {
-    const join = sidebar.shown && !state.autohide && windows.has('sidebar') ? { side: sidebar.side, width: sidebar.width } : null;
+    const joined = bar.shown && !state.autohide && !state.fullscreen && windows.has('bar') && !!screen;
+    // Its height too (what it shows above the taskbar), for the edge light along both (main.js onBarJoin).
+    const join = joined ? { width: bar.standing, height: bar.tall || 0 } : null;
     const said = JSON.stringify(join);
     if (said === joinSaid) return;
     joinSaid = said;
-    onSidebarJoin(join);
+    onBarJoin(join);
   }
 
   function arrange(list = model.list()) {
@@ -203,14 +203,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     const fullscreen = !!active && active.fullscreen === 2 && !(ours(active) && surfaceOf(active));
     if (fullscreen !== state.fullscreen) state.fullscreen = fullscreen;
     tellJoin();
-    if (windows.has('sidebar')) {
-      const why = sidebarWhy(active);
-      if (why !== sidebarSaid) { sidebarSaid = why; log(`[shell] sidebar ${why}`); }
-    }
     for (const window of list) {
       if (!ours(window)) continue;
       if (window.title === DESKTOP_TITLE) {
-        if (!window.floating) ask(window.address, 'float', lua.floatWindow(window.address));
         // The whole screen, beneath the taskbar, as Windows' desktop: its
         // wallpaper shows through the taskbar's glass (maximised, it would
         // stop at the taskbar's kept space). Not while a page has made it
@@ -229,10 +224,14 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       }
       const surface = surfaceOf(window);
       if (!surface) continue;
-      if (!window.floating) ask(window.address, 'float', lua.floatWindow(window.address));
       // Pinned, all but the snap preview (drawn under the window dragged; hyprland.lua puts it on that workspace):
       // by address here, as no rule pins them.
       if (!window.pinned && PINNED_SURFACES.includes(surface)) ask(window.address, 'pin', lua.pinWindow(window.address));
+      // Covering the screen for the shutdown animation: Hyprland would blur all that's behind it.
+      if (surface === 'taskbar' && taskbarUnblurred !== state.fill) {
+        taskbarUnblurred = state.fill;
+        void hyprEval(state.fill ? lua.noBlurWindow(window.address) : lua.blurWindow(window.address)).catch(() => {});
+      }
       const target = targetFor(surface);
       if (!target) continue;
       const [x, y] = window.at || [NaN, NaN];
@@ -242,17 +241,12 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const elsewhere = Math.abs(x - target.x) > 1 || Math.abs(y - target.y) > 1 || Math.abs(width - target.width) > 1 || Math.abs(height - target.height) > 1;
       // Atmos last put it somewhere else: Hyprland's list may be from before
       // that (a window's place changing raises no event), so where it says the
-      // window is proves nothing (9 October: the sidebar shown again where the
+      // window is proves nothing (9 October: a window shown again where the
       // list still had it, while it was below the screen, stayed unseen).
       const lastPlace = asked.get(`${window.address} place`);
       const askedOther = !!lastPlace && lastPlace.what !== what;
       if (elsewhere || askedOther) {
-        const asking = ask(window.address, what, `${lua.placeWindow(window.address, target)}; ${lua.keepWindow(window.address, target)}`);
-        if (surface === 'sidebar' && asking) {
-          log(`[shell] sidebar placed at ${target.x},${target.y} ${target.width}×${target.height} (Hyprland's list had it at ${x},${y} ${width}×${height}${askedOther && !elsewhere ? `, from before it was ${lastPlace.what.slice(6)}` : ''}; ${sidebarSaid})`);
-          // On the screen: drawn afresh, now and once it has settled (Chromium may have stopped painting it while away).
-          if (target.y < screen.height) for (const delay of [150, 700]) setTimer(() => { const win = windows.get('sidebar'); if (win && !win.isDestroyed()) win.webContents.invalidate(); }, delay);
-        }
+        ask(window.address, what, `${lua.placeWindow(window.address, target)}; ${lua.keepWindow(window.address, target)}`);
       }
     }
   }
@@ -262,7 +256,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   const surfaceWindow = surface => model.list().find(window => ours(window) && surfaceOf(window) === surface) || null;
   const desktopWindow = () => model.list().find(window => ours(window) && window.title === DESKTOP_TITLE) || null;
 
-  /** Hyprland's Lua bringing the desktop window to the front with the keyboard (from minimised too), or ''. */
   /**
    * A shell popup's window lost the keyboard as it opened (bar.js and
    * flyout.js, in their first 600 ms): given it back, once, and said in the
@@ -277,6 +270,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     return true;
   }
 
+  /** Hyprland's Lua bringing the desktop window to the front with the keyboard (from minimised too), or ''. */
   function desktopFocusLua() {
     const desktop = desktopWindow();
     if (!desktop) return '';
@@ -313,6 +307,37 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     relayout,
     stop() { quitting = true; },
     /**
+     * A monitor back (main.js, Hyprland's monitoradded; 25 Oct 2026, you:
+     * "everytime I wake up my PC becomes weirdly unresponsive, like the super
+     * button doesn't open the rev bar... might be because i turn my monitor
+     * off?"): turned off at its button the monitor is unplugged, Hyprland
+     * hands every window to a fallback screen, and as it's back the pinned
+     * ones -- all the shell's -- stay on that screen, gone: on no monitor
+     * (hyprctl's -1), drawn but taking no clicks, the command bar never
+     * shown. Each such window closed and made again on the monitor that's
+     * back (make's own: a window gone, another in a second; the desktop
+     * page's effects likewise, surface-window.js), the others
+     * left be; then everything placed again on the screen as it is now.
+     * Resolves to how many were made again.
+     */
+    async monitorBack() {
+      await new Promise(resolve => setTimer(resolve, MONITOR_SETTLE_MS));
+      if (quitting) return 0;
+      try { await model.resync?.(); } catch { /* the list as last read */ }
+      let lost = 0;
+      for (const window of model.list()) {
+        const surface = ours(window) ? surfaceOf(window) : null;
+        if (!surface || (Number.isInteger(window.monitor) && window.monitor >= 0)) continue;
+        const win = windows.get(surface);
+        if (!win || win.isDestroyed()) continue;
+        log(`[shell] ${surface}: on no monitor after one came back, made again`);
+        win.destroy();
+        lost += 1;
+      }
+      await relayout();
+      return lost;
+    },
+    /**
      * rev/restack: the shell's windows put right. The command bar, Alt+Tab
      * and a flyout let go (the keyboard left where it is), every shell
      * window and the desktop window placed again, Alt+Tab's keys off.
@@ -325,10 +350,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       await relayout();
       return true;
     },
-    /** The live webContents of the shell's windows (for broadcasts; not the sidebar's, the desktop page's own). */
-    contents: () => [...windows].filter(([surface, win]) => surface !== 'sidebar' && !win.isDestroyed()).map(([, win]) => win.webContents),
     /**
-     * A shell window the desktop page made itself (the sidebar's, step 7a):
+     * A shell window the desktop page made itself (the effects', SDK 1.12):
      * placed and kept as the others, fixed at its size; the page makes
      * another if it goes.
      */
@@ -337,22 +360,15 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       windows.set(surface, win);
       win.on('closed', () => { if (windows.get(surface) === win) windows.delete(surface); });
       const target = targetFor(surface);
-      fixSize(surface, target || { width: SIDEBAR_WIDTH, height: 800 });
+      fixSize(surface, target || { width: 290, height: 800 });
       arrange();
       return true;
     },
-    /** The sidebar shown or hidden, its side and width (main.js shell:sidebar). */
-    sidebar({ shown, side, width } = {}) {
-      sidebar.shown = shown === true;
-      if (side === 'left' || side === 'right') sidebar.side = side;
-      if (Number.isFinite(width) && width > 0) sidebar.width = Math.round(width);
-      arrange();
-      return { ...sidebar };
-    },
-    /** Auto-hide on or off (Settings → Display). */
+    /** Auto-hide on or off (Settings → Desktop). */
     setAutohide(on) { state.autohide = on === true; state.revealed = false; asked.clear(); arrange(); },
-    /** The taskbar page: { revealed } (the pointer at the bottom edge, or gone), { grow } (a popover's height). */
+    /** The taskbar page: { revealed } (the pointer at the bottom edge, or gone), { grow } (a popover's height); main.js: { fill } (the shutdown animation). */
     taskbar(patch = {}) {
+      if (typeof patch.fill === 'boolean') state.fill = patch.fill;
       if (typeof patch.revealed === 'boolean') state.revealed = patch.revealed;
       if (Number.isFinite(patch.grow)) state.grow = Math.max(0, Math.round(patch.grow));
       arrange();
@@ -370,13 +386,13 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const action = taskbarClick(window, { active: model.active() });
       if (action === 'minimise') {
         if (Number.isInteger(window.workspace?.id) && window.workspace.id > 0) minimisedFrom.set(address, window.workspace.id);
-        void hyprEval(lua.toWorkspace(address, 'minimised'));
+        tell(lua.toWorkspace(address, 'minimised'), `minimising ${address}`);
       } else if (action === 'restore') {
         const back = minimisedFrom.get(address) || list.find(item => ours(item) && item.title === DESKTOP_TITLE)?.workspace?.id || 1;
         minimisedFrom.delete(address);
-        void hyprEval(`${lua.toWorkspace(address, Math.max(1, Math.min(99, back)), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`);
+        tell(`${lua.toWorkspace(address, Math.max(1, Math.min(99, back)), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `putting ${address} back`);
       } else if (action === 'focus') {
-        void hyprEval(`${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`);
+        tell(`${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `focusing ${address}`);
       }
       return action;
     },
@@ -395,7 +411,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     raiseDesktop() {
       const text = desktopFocusLua();
       if (!text) return false;
-      void hyprEval(text);
+      tell(text, 'raising the desktop');
       return true;
     },
     /**
@@ -411,8 +427,10 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       if (focus) bar.keyboard = true;
       else if (!bar.shown) bar.keyboard = false;
       bar.shown = true;
+      tellJoin();
+      const raise = lua.raiseWindow(window.address);
       // With the keyboard: it stays with the bar as the mouse moves (a click elsewhere still takes it).
-      placeNow(window, targetFor('bar'), focus ? `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}` : lua.raiseWindow(window.address));
+      placeNow(window, targetFor('bar'), `${lua.squareWindow(window.address)}; ${lua.noBlurWindow(window.address)}; ${focus ? `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${raise}` : raise}`);
       return true;
     },
     /**
@@ -435,6 +453,10 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const window = surfaceWindow('bar');
       bar.shown = false;
       bar.keyboard = false;
+      bar.standing = 0;
+      bar.tall = 0;
+      bar.height = BAR_SIZE.height;
+      tellJoin();
       const previous = bar.previous && model.list().find(item => item.address === bar.previous && item.address !== window?.address);
       bar.previous = null;
       const keyboard = [keyboardHeldLua(), focus === 'none' ? ''
@@ -477,7 +499,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const window = model.list().find(item => item.address === address);
       if (!window || window.kind !== 'panel' || window.workspace?.name === MINIMISED) return false;
       if (Number.isInteger(window.workspace?.id) && window.workspace.id > 0) minimisedFrom.set(address, window.workspace.id);
-      void hyprEval(lua.toWorkspace(address, 'minimised'));
+      tell(lua.toWorkspace(address, 'minimised'), `minimising ${address}`);
       return true;
     },
     /** A window chosen (Alt+Tab): to the front with the keyboard, put back first if minimised. */
@@ -488,17 +510,26 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       if (window.workspace?.name === MINIMISED) {
         const back = minimisedFrom.get(address) || desktopWindow()?.workspace?.id || 1;
         minimisedFrom.delete(address);
-        void hyprEval(`${lua.toWorkspace(address, Math.max(1, Math.min(99, back)), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`);
+        tell(`${lua.toWorkspace(address, Math.max(1, Math.min(99, back)), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `putting ${address} back`);
       } else {
-        void hyprEval(`${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`);
+        tell(`${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `focusing ${address}`);
       }
       return true;
     },
-    /** How tall the command bar's page draws (its field and list): the window follows. */
-    barSize(height) {
-      bar.height = Math.max(1, Math.round(height));
+    /**
+     * How tall the command bar's window is to be: all of it while it's open, the taskbar's row for a flash. Only when
+     * that changes is Hyprland told: never as you type (js/shell/rail-motion.js moves what's in it).
+     * `standing`: how wide what stands on the taskbar is (its rail, its list): the taskbar's top line opens under it.
+     */
+    barSize(height, standing = 0, tall = 0) {
+      const next = Math.max(1, Math.round(height));
+      const changed = next !== bar.height;
+      bar.height = next;
+      bar.standing = Math.max(0, Math.min(BAR_SIZE.width, Math.round(Number(standing) || 0)));
+      bar.tall = Math.max(0, Math.min(BAR_SIZE.height, Math.round(Number(tall) || 0)));
+      if (bar.shown) tellJoin();
       const window = surfaceWindow('bar');
-      if (bar.shown && window && screen) placeNow(window, targetFor('bar'));
+      if (changed && bar.shown && window && screen) placeNow(window, targetFor('bar'));
       return true;
     },
     /** What Alt+Tab's page draws: the window follows, centred. */
@@ -529,6 +560,33 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const window = surfaceWindow('flyout');
       if (flyout.shown && window && screen) placeNow(window, targetFor('flyout'));
       return true;
+    },
+    /**
+     * The inspector shown beside `at` (where Super and a right-click was), its size what it draws, with the keyboard;
+     * the window that had it remembered, to give it back. Again while shown: moved there, resized.
+     */
+    showInspector({ at, width, height } = {}) {
+      const window = surfaceWindow('inspector');
+      if (!window || !screen) return false;
+      if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) inspector.at = { x: Math.round(at.x), y: Math.round(at.y) };
+      if (Number.isFinite(width) && width > 0) inspector.width = Math.round(width);
+      if (Number.isFinite(height) && height > 0) inspector.height = Math.round(height);
+      const active = model.active();
+      if (!inspector.shown && active && active !== window.address) inspector.previous = active;
+      inspector.shown = true;
+      placeNow(window, targetFor('inspector'), `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}`);
+      return true;
+    },
+    /** The inspector away: the keyboard back to the window that had it ('back'), or left where it went ('none'). */
+    hideInspector(focus = 'back') {
+      const window = surfaceWindow('inspector');
+      const was = inspector.shown;
+      inspector.shown = false;
+      const previous = inspector.previous && model.list().find(item => item.address === inspector.previous && item.address !== window?.address);
+      inspector.previous = null;
+      const keyboard = [was ? keyboardHeldLua() : '', !was || focus === 'none' ? '' : previous ? lua.focusWindow(previous.address) : ''].filter(Boolean).join('; ');
+      if (window && screen) placeNow(window, targetFor('inspector'), keyboard);
+      return was;
     },
     /** The flyout away: the keyboard back to the window that had it ('back'), or left where it went ('none'). */
     hideFlyout(focus = 'back') {
@@ -627,7 +685,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     snipReady: () => !!surfaceWindow('snip') && !!screen && windows.has('snip'),
     /** The overlay's page, for the frame and the choice (main.js). */
     snipContents: () => { const win = windows.get('snip'); return win && !win.isDestroyed() ? win.webContents : null; },
-    state: () => ({ ...state, screen, bar: { ...bar }, switcherShown, switcherSize: { ...switcherSize }, flyout: { ...flyout }, snap: { ...snap } }),
+    /** Alt+Tab's and Task View's page (main.js toSwitcher): only it takes 'switcher' messages (js/shell/switcher.js). */
+    switcherContents: () => { const win = windows.get('switcher'); return win && !win.isDestroyed() ? win.webContents : null; },
+    state: () => ({ ...state, screen, bar: { ...bar }, switcherShown, switcherSize: { ...switcherSize }, flyout: { ...flyout }, snap: { ...snap }, inspector: { ...inspector } }),
   };
 }
 

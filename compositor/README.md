@@ -1,0 +1,111 @@
+# Atmos's compositor
+
+Atmos's own compositor: [Hyprland](https://github.com/hyprwm/Hyprland), forked at **v0.57.2**
+(upstream commit `11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947`) on 17 Nov 2026, so the compositor and the desktop
+are one thing: Arch + Atmos.
+
+Why a fork and not Hyprland from Arch: Atmos's window bars, glass, edge light, canvas and zoom
+(`linux/atmos-bars`) reach deep into the compositor. As a plugin they were built against Hyprland's exact
+internal headers and hooked its private functions, so every Hyprland release could break them (0.57 did: a
+port of ~140 errors) and a hook gone wrong took the whole session down (11 Nov). Here they become the
+compositor's own code, and it changes only when Atmos changes it.
+
+## What's here
+
+| Folder | What | Upstream version |
+|---|---|---|
+| `hyprland/` | the compositor, ours from now on | Hyprland v0.57.2 (`tracy` and the default wallpapers left out; cut since, below) |
+| `deps/aquamarine` | its rendering and input backends (DRM/KMS, libinput) | v0.16.0 |
+| `deps/hyprutils` | shared utilities | v0.14.3 |
+| `deps/hyprlang` | config language | v0.6.8 |
+| `deps/hyprcursor` | cursor themes | v0.1.14 |
+| `deps/hyprgraphics` | image loading | v0.6.0 |
+| `deps/hyprwire` | `hyprctl`'s wire protocol | v0.3.1 |
+| `deps/hyprwayland-scanner` | build tool: protocol code | v0.4.6 |
+| `deps/hyprland-protocols` | Hyprland's protocol XML | v0.8.0 |
+| `deps/glaze` | JSON (headers only; tests and docs left out) | v7.2.0 |
+
+The versions are the ones Arch shipped with Hyprland 0.57.2, the combination the fork was taken from. Each
+keeps its own licence file (Hyprland and most libraries BSD-3-Clause, hyprlang LGPL-3.0, glaze MIT).
+
+## Building
+
+```sh
+sudo pacman -S --needed cmake ninja   # once
+compositor/build.sh                   # → compositor/build/prefix/{bin,lib,share,include}
+```
+
+The programs find their libraries next to them (RPATH `$ORIGIN/../lib`), never the system's hypr* packages,
+which stay installed for hyprlock, hyprpicker and the portal. Installed, the prefix is
+`/usr/lib/atmos/compositor`; `linux/atmos-session` runs it (the "Atmos" session; sway is the fallback, "Atmos (sway)").
+The window bars' unit tests (the look, app icons, window art: no compositor needed) are in `atmos-tests/`:
+`make -C compositor/atmos-tests test`.
+
+## Upstream
+
+This is a clean fork: Hyprland's later releases aren't merged. A fix worth having is brought over by hand
+(`git diff <a> <b>` in a Hyprland clone, applied with `git apply --directory=compositor/hyprland`) and noted
+below. Owning it means owning what Hyprland would have fixed: security fixes, new Wayland protocols, NVIDIA
+driver changes.
+
+### Changed from upstream
+
+- Assets (`share/hypr`) are looked for only in the compositor's own installed `share/` (`ATMOS_DATAROOTDIR`,
+  set by `build.sh`), never in a stock Hyprland's `/usr/share` beside it (`CMakeLists.txt`,
+  `src/render/types.hpp`).
+
+- **Atmos's window bars are built in** (`src/atmos/`, from the atmos-bars plugin, `linux/atmos-bars`, 17 Nov
+  2026): title bars, their glass, the edge light, the desktop canvas and its zoom, window art, the capture fix.
+  Their state is made in `CCompositor`'s constructor (`AtmosBars::init`), before the config is first read (also for
+  `--verify-config`), with the `atmos_bars:no_bar` window-rule effect; they take to the windows at the end of
+  `CCompositor::initManagers` (`AtmosBars::start`: listeners, timers, decorations) and let go in
+  `CCompositor::cleanup` (`AtmosBars::stop`). Read once, as upstream: no second pass for them.
+- **`hl.atmos`** is their Lua API, ordinary bindings from the first config pass on
+  (`src/config/lua/bindings/LuaBindingsAtmos.cpp`): `style`, `state`, `height`, `art`, `glass`, `tell`, `follow`,
+  `launcher`, `keep_under`, `zoom`, `fit`, `home`, as `hl.plugin.atmos_bars.*` took and answered them.
+  Asked before the bars start, what they can use later is kept (the look, the launcher's size,
+  the effects' art); the rest answers false. A table, so `if hl.atmos` still tells `hyprland.lua` it's on Atmos's
+  own compositor.
+- What the bars read of Hyprland's private state goes through accessors added for them, each marked `Atmos:`:
+  `CXDGToplevelResource::resource`, `CXDGDecorationProtocol::mostRecentlyRequested`,
+  `CServerDecorationKDEProtocol::mostRecentlyRequested`, `CWaylandBackend::xdgSurface`,
+  `CX11Backend::xwaylandSurface`, `CRenderPass::damage`; `AtmosBars::Capture::heldRegion` is a friend of
+  `CScreenshareManager` and `CScreenshareSession`.
+- The plugin's four hooks are now questions Hyprland's own functions ask first:
+  `CWindowState::moveToZ` → `AtmosBars::Canvas::refusesRaise` (the desktop kept under the apps),
+  `CWindowPresentation::visibleOnMonitor` → `AtmosBars::Zoom::showsOn` (zoomed out, every canvas window drawn),
+  `CHyprGLRenderer::blurFramebuffer` → `AtmosBars::Glass::blur` (each window's glass kept to it; the blur itself
+  is `blurFramebufferHyprland`, whichever style is set),
+  `CScreenshareManager::getManagedSession` (region) → `AtmosBars::Capture::heldRegion` (one session per region at
+  a fractional scale, not one per frame).
+- `deps/aquamarine` and `deps/hyprgraphics` ask pkg-config for hyprutils before the system's libraries, so the bundled
+  one is found and linked: after a system library, Arch's own hyprutils (there for hyprlock and the portal) was, and an
+  Arch update of it would have had the compositor load two. `build.sh` finds the libraries again at every configure
+  and refuses a part linked to the system's copy of a bundled one; `ATMOS_COMPOSITOR_JOBS` says how many compile at once.
+- Its identity is what it's built from (`build.sh --source-sum` → the commit hash Hyprland reports, branch
+  `atmos`, tag `v0.57.2-atmos`), never the Atmos checkout's git state (`CMakeLists.txt`).
+
+- **Cut (17 Nov 2026), what Atmos never uses** — about 91,000 lines; see `linux/hyprland.lua` for what it does use:
+  - **Tiling:** every window floats; the dwindle, master, monocle and scrolling layouts, Lua layouts, `layoutmsg`,
+    pseudo-tiling and their options are gone. `general.layout`, the `float` rule and `hl.dsp.window.float` are
+    accepted and do nothing (the window stays floating). Fullscreen and maximised behave as before.
+  - **Window groups** and their tab bar, dispatchers, options, rule and IPC events.
+  - **The plugin system** (loading, hooks, the plugin API, `hyprctl plugin`, hyprpm, udis86, the installed headers
+    and `hyprland.pc`) and **hyprtester**, which needs a plugin to run; `hl.plugin` and the config manager's plugin
+    Lua-function registry went with them once the bars had `hl.atmos`.
+  - **Blur styles:** only the dual-Kawase blur (and `decoration:blur:variant`, 33 options, 21 shaders, gone).
+  - **Motion blur and wobbly windows** (the window-transformer framework stays: Atmos's zoom is one).
+  - **Hyprland's own extras:** the welcome screen, donation nag, update news, logo, splash text, default wallpaper
+    and the translations (messages are English), with their options (`misc.disable_hyprland_logo`,
+    `misc.disable_splash_rendering`, `misc.force_default_wallpaper`, `ecosystem.no_update_news`,
+    `ecosystem.no_donation_nag`, and tiling's `general.layout`: gone once linux/hyprland.lua stopped setting them).
+- **Hyprland's project files (18 Nov 2026):** its README, contributor and AI-agent guides (`AGENTS.md`,
+  `CLAUDE.MD`), code of conduct, security policy, code owners, Nix flake and packaging, man pages, issue guidelines,
+  discussion templates, static-build patches, the flamegraph script, the systemd session target, UWSM and
+  `hyprland.desktop` session files, the example launch/shader/service files, and its gtest unit tests (never built
+  here: `BUILD_TESTING=OFF`). Kept: `LICENSE` (BSD-3: its copyright notice must stay with the code),
+  `example/hyprland.lua` (embedded as the emergency config, `DefaultConfig.hpp`), and start-hyprland's own tests.
+
+### Brought over since the fork
+
+(none yet)

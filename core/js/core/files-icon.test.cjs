@@ -16,7 +16,7 @@ test('one folder icon: the main process requires it, the pages import it, the sa
   const required = require('./files-icon.mjs').FILES_ICON;
   const imported = (await import(pathToFileURL(path.join(__dirname, 'files-icon.mjs')).href)).FILES_ICON;
   assert.equal(required, imported);
-  assert.match(required, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*stroke="currentColor"[^>]*>.*<\/svg>$/, 'drawn in the text colour; a data URL needs the xmlns');
+  assert.match(required, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*(?:fill|stroke)="currentColor"[^>]*>.*<\/svg>$/, 'drawn in the text colour; a data URL needs the xmlns');
   // (Tested without assert.match, which would print the whole of main.js on a failure.)
   assert.ok(read('main.js').includes("require('./js/core/files-icon.mjs')"), 'main.js requires it');
   assert.ok(read('js/core/files-panel.js').includes("import { FILES_ICON } from './files-icon.mjs';"), 'files-panel.js imports it');

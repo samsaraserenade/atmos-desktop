@@ -216,3 +216,34 @@ test('Open with: never an app gio doesn\'t have for the type, never for a progra
   assert.equal((await script.opener.appsFor('/home/me/a.sh', file())).blocked, 'script');
   assert.equal([...calls, ...program.calls, ...script.calls].filter(call => call[0] === 'spawn').length, 0);
 });
+
+test('Wine\'s own types are programs: winemenubuilder gives them no parent type', () => {
+  for (const type of ['application/x-wine-extension-hta', 'application/x-wine-extension-wsf', 'application/x-wine-extension-msp', 'application/x-wine-extension-vbs']) {
+    assert.deepEqual(O.openable(type, file()), { open: false, why: 'program' }, type);
+  }
+  assert.deepEqual(O.openable('application/x-winery', file()), { open: true });
+});
+
+test('an app that runs what it\'s given: Wine, a Windows script host, an interpreter with the file as its script', () => {
+  for (const exec of ['wine start /ProgIDOpen htafile %f', '/usr/bin/wine64 %f', 'env WINEPREFIX=/home/me/.wine wine start /ProgIDOpen wsffile %f', 'mshta.exe %u', 'WINEDEBUG=-all wine-stable %F',
+    'python3 %f', '/usr/bin/perl -w %f', 'java -jar %f', 'sh -c "wine start /unix %f"', 'env -u DISPLAY node %U']) {
+    assert.equal(O.handlerRuns(exec), true, exec);
+  }
+  for (const exec of ['imv-dir %f', 'evince %U', 'python3 /usr/bin/meld %F', 'env GDK_BACKEND=x11 gimp %U', 'sh -c "exec okular %f"', 'flatpak run org.gnome.Loupe %U', 'winebrowser %u', '', 'java -Dx=y -cp /opt/app.jar Main %f']) {
+    assert.equal(O.handlerRuns(exec), false, exec);
+  }
+  assert.deepEqual(O.execArgs('a "b c" "d\\"e" f'), ['a', 'b c', 'd"e', 'f']);
+});
+
+test('open and Open with: never through an app that runs the file, whatever its type', async () => {
+  const calls = [];
+  const execFile = (cmd, args, options, done) => done(null, args[0] === 'info' ? '  standard::content-type: application/x-hta-like\n' : 'Default application for “application/x-hta-like”: wine-extension-hta.desktop\nRegistered applications:\n\twine-extension-hta.desktop\n\timv.desktop\n');
+  const spawn = (...args) => { calls.push(args); throw new Error('never'); };
+  const entryFor = id => ({ id, name: id, file: `/home/me/.local/share/applications/${id}` });
+  const execFor = id => (id === 'wine-extension-hta.desktop' ? 'wine start /ProgIDOpen htafile %f' : 'imv %f');
+  const opener = O.createOpener({ execFile, spawn, env: {}, entryFor, execFor, hierarchy: () => hierarchy });
+  assert.deepEqual(await opener.open('/home/me/invoice.hta', file()), { ok: false, type: 'application/x-hta-like', why: 'program' });
+  assert.deepEqual(await opener.openWith('/home/me/invoice.hta', file(), 'wine-extension-hta.desktop'), { ok: false, type: 'application/x-hta-like', why: 'program' });
+  assert.deepEqual((await opener.appsFor('/home/me/invoice.hta', file())).apps.map(app => app.id), ['imv.desktop']);
+  assert.equal(calls.length, 0);
+});

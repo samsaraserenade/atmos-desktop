@@ -15,7 +15,7 @@
 //     runtime folder kept (another session open); the shell's windows again;
 //   - stopped by a signal (logging out): no crash, nothing noted;
 //   - an update since login (the rules Hyprland runs predate this Atmos, or
-//     their file changed since): Atmos keeps to its one window, the sidebar
+//     their file changed since): Atmos keeps to its one window, its taskbar
 //     there and working, and says "log out to finish updating"; the rules
 //     as installed (contract and checksum matching): its shell windows.
 // Usage: node scripts/e2e/shell-fallback.cjs [outDir]
@@ -148,11 +148,10 @@ const waitShell = async app => { for (let i = 0; i < 100; i++) { const found = s
       return {
         surfaces: shellPages(app),
         desktop: await page.evaluate(async () => {
-          (await import('atmos-core/core/sidebar-shell.js')).openSidebar();
-          const drawer = document.getElementById('settings-drawer');
-          const box = drawer?.getBoundingClientRect();
-          const hit = box ? document.elementFromPoint(box.x + box.width / 2, box.y + 40) : null;
-          return { shell: document.documentElement.dataset.shell !== undefined, taskbar: !!document.querySelector('#sidebar-footer.is-taskbar'), sidebarClickable: !!hit && drawer.contains(hit), toast: [...document.querySelectorAll('.atmos-toast')].map(element => element.textContent.replace(/\s+/g, ' ').trim()) };
+          const bar = document.querySelector('#sidebar-footer.is-taskbar');
+          const box = bar?.getBoundingClientRect();
+          const hit = box ? document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) : null;
+          return { shell: document.documentElement.dataset.shell !== undefined, taskbar: !!bar, taskbarClickable: !!hit && bar.contains(hit), toast: [...document.querySelectorAll('.atmos-toast')].map(element => element.textContent.replace(/\s+/g, ' ').trim()) };
         }),
         pending: await page.evaluate(() => window.atmosCore.updatePending()),
       };
@@ -161,8 +160,8 @@ const waitShell = async app => { for (let i = 0; i < 100; i++) { const found = s
     luaAnswer = 'error: [string "local a = atmosLua; error(string.format(\"atmo..."]:1: attempt to index a nil value (local \'a\')';
     await run(async (app, page) => {
       const seen = await pendingLook(app, page);
-      check('an update since login (Hyprland runs rules from before it): Atmos keeps to its window, the sidebar there taking clicks, no shell windows',
-        seen.surfaces.length === 0 && !seen.desktop.shell && seen.desktop.taskbar && seen.desktop.sidebarClickable, seen);
+      check('an update since login (Hyprland runs rules from before it): Atmos keeps to its window, its taskbar there taking clicks, no shell windows',
+        seen.surfaces.length === 0 && !seen.desktop.shell && seen.desktop.taskbar && seen.desktop.taskbarClickable, seen);
       check('…and says "log out to finish updating", with why', seen.desktop.toast.some(text => /Log out to finish updating/.test(text) && /from before this update/.test(text)) && /from before this update/.test(seen.pending), seen);
     });
     current = 'an update since login: the file changed';

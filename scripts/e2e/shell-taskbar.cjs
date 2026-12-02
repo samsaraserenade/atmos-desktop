@@ -6,14 +6,12 @@
 // run writes. No compositor is started and no real Hyprland is reached.
 //   - the taskbar opens as a window of its own (role shell), the desktop
 //     page has no taskbar of its own;
-//   - Hyprland is told: the desktop window floating over the whole screen
-//     (its wallpaper under the taskbar's glass), the
-//     taskbar floating, pinned, along the bottom (3072×54 points); once it
-//     is, nothing more is asked;
+//   - Hyprland is told: the desktop window over the whole screen (its
+//     wallpaper under the taskbar's glass), the taskbar pinned, along the
+//     bottom (3072×54 points); once it is, nothing more is asked;
 //   - the desktop's panels are on it, and a click on one shows it (the
 //     desktop window brought to the front);
-//   - the desktop window never makes itself fullscreen, and its sidebar
-//     keeps no footer;
+//   - the desktop window never makes itself fullscreen, and keeps no footer;
 //   - other apps are on it, in the order they opened, with their icon
 //     (StartupWMClass), a title meant to break out shown as text;
 //   - a click, as on Windows: focus; minimise when focused; put back;
@@ -24,14 +22,20 @@
 //     and comes back;
 //   - auto-hide: its bottom edge only, the whole of it with the pointer on
 //     it;
-//   - an app's windows and the calendar open in a flyout of its own, exactly
+//   - an app's windows open in a flyout of its own, exactly
 //     their size, above their button, the taskbar staying 54 tall;
-//   - the volume: none while PipeWire doesn't answer, shown by the watcher's
-//     first reading; kept, with its slider, when the outputs fail to list;
 //   - dragged bigger and aside, it's put back at once;
 //   - the theme follows the desktop's;
 //   - the shell's window may not do what only the desktop may, nor speak as it;
-//   - Settings' switch saves "shell-windows 0" (for the next start).
+//   - Settings' switch saves "shell-windows 0" (for the next start);
+//   - your order and pinned apps (taskbar-apps.cjs), as on Windows: an
+//     app's icon dragged past another's middle goes there (the other
+//     sliding aside), no click made, the order kept in taskbar.json; Pin to
+//     taskbar from its menu (a program by its desktop file, found by Atmos:
+//     the taskbar names none, and one with no desktop file isn't pinned);
+//     closed, its entry stays in its place without the running mark, and a
+//     click starts it by its desktop file; after a restart, pinned and in
+//     its place; Unpin from taskbar, and gone.
 // Usage: node scripts/e2e/shell-taskbar.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
@@ -39,11 +43,17 @@ const { isolatedEnv, atmosWindow, installCommunityPanel, showCommunityPanel } = 
 const { lua } = require('../../core/js/core/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
+const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-taskbar'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
 if (!process.env.WAYLAND_DISPLAY) { console.error('shell-taskbar.cjs: needs a Wayland display'); process.exit(2); }
 const { home, env, installRoot } = isolatedEnv('atmos-shell-taskbar-');
+// An extension waiting for approval: what Settings has to say, on the Atmos button.
+const dotProbe = path.join(installRoot, 'plugins', 'dot-probe');
+fs.mkdirSync(dotProbe, { recursive: true });
+fs.writeFileSync(path.join(dotProbe, 'extension.json'), JSON.stringify({ apiVersion: 4, version: '1.0.0', publisher: 'someone', displayName: 'Dot Probe', contributes: { panel: { label: 'Dot Probe' } } }));
+fs.writeFileSync(path.join(dotProbe, 'panel.js'), "document.body.textContent = 'Dot Probe';\n");
 // A panel in Atmos's own window (every bundled one has a window of its own since step 6c).
 installCommunityPanel(installRoot);
 const runtime = path.join(home, 'run');
@@ -55,7 +65,7 @@ const checks = {}, details = {};
 const check = (name, ok, detail) => { checks[name] = !!ok; if (!ok && detail !== undefined) details[name] = detail; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let current = 'starting';
-setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [`finished (stalled at: ${current})`]: false } })); process.exit(3); }, 240000).unref();
+setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [`finished (stalled at: ${current})`]: false } })); process.exit(3); }, 360000).unref();
 
 // A native app with an icon: its .desktop file says its windows' class (StartupWMClass).
 const apps = path.join(home, '.local', 'share', 'applications');
@@ -99,7 +109,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     current = 'launching';
     app = await electron.launch({
       executablePath: ELECTRON,
-      args: [repo, `--extensions-root=${repo}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
       cwd: repo,
       env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
     });
@@ -107,10 +117,10 @@ const told = async (text, from = 0, timeout = 4000) => {
     app.process().stdout.on('data', data => atmosLog.write(data));
     app.process().stderr.on('data', data => atmosLog.write(data));
     const atmosPid = await app.evaluate(() => process.pid);
-    // As Hyprland would list them as they map: neither floating, the taskbar not yet pinned or placed.
+    // As Atmos's compositor would list them as they map: floating (every window does), the taskbar not yet pinned or placed.
     hypr.clients = [
-      client('0xa1', { title: 'ATMOS', class: 'atmos', pid: atmosPid, floating: false, focusHistoryID: 0 }),
-      client('0xa2', { title: 'Atmos Taskbar', class: 'atmos', pid: atmosPid, floating: false, size: [1200, 54], focusHistoryID: 1 }),
+      client('0xa1', { title: 'ATMOS', class: 'atmos', pid: atmosPid, floating: true, focusHistoryID: 0 }),
+      client('0xa2', { title: 'Atmos Taskbar', class: 'atmos', pid: atmosPid, floating: true, size: [1200, 54], focusHistoryID: 1 }),
     ];
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
@@ -126,23 +136,28 @@ const told = async (text, from = 0, timeout = 4000) => {
     check('the taskbar opens as a window of its own, titled for hyprland.lua\'s rules', !!shell && titles.includes('Atmos Taskbar'), titles);
     check('…and the desktop page has no taskbar of its own; its panels stop above the taskbar window', desktop.shell && !desktop.ownTaskbar && desktop.height === '54px', desktop);
     const footer = await page.evaluate(() => { const element = document.getElementById('sidebar-footer'); return element ? getComputedStyle(element).display : 'none'; });
-    check('…nor the sidebar\'s footer (ATMOS, Settings: the taskbar has them)', footer === 'none', footer);
+    check('…nor a footer (ATMOS: the taskbar has it)', footer === 'none', footer);
     // Never fullscreen of itself (it would hide the taskbar, as a game does): it covers the screen as a window.
     const desktopFullscreen = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.getTitle() === 'ATMOS')?.isFullScreen());
     check('the desktop window doesn\'t make itself fullscreen', desktopFullscreen === false, desktopFullscreen);
     const tray = await shell?.evaluate(() => [...document.querySelectorAll('.taskbar-tray > [data-tray]')].map(element => element.dataset.tray));
-    check('…with ATMOS, and the tray in its order', JSON.stringify(tray) === JSON.stringify(['network', 'volume', 'notifications', 'settings', 'clock']), tray);
+    check('…with ATMOS, and the tray in its order: no Settings of its own', JSON.stringify(tray) === JSON.stringify(['clock']), tray);
+    let dot = null;
+    for (let i = 0; i < 80 && !dot; i++) {
+      dot = await shell?.evaluate(() => (document.querySelector('.sidebar-footer-brand').classList.contains('has-attention') ? document.querySelector('.sidebar-footer-name').title : null));
+      if (!dot) await sleep(150);
+    }
+    check('what Settings has to say is a dot on the Atmos button, said on hover (an extension waiting for approval)', /Dot Probe needs your approval/.test(dot || ''), dot);
+    await shell?.screenshot({ path: path.join(out, 'taskbar-dot.png') }).catch(() => {});
 
     current = 'Hyprland told where';
     const place = { x: 0, y: 1728 - 54, width: 3072, height: 54 };
     const asked = {
-      desktopFloat: await told(lua.floatWindow('0xa1')),
       desktopWhole: await told(lua.placeWindow('0xa1', { x: 0, y: 0, width: 3072, height: 1728 })),
-      taskbarFloat: await told(lua.floatWindow('0xa2')),
       taskbarPinned: await told(lua.pinWindow('0xa2')),
       taskbarPlaced: await told(lua.placeWindow('0xa2', place)),
     };
-    check('Hyprland told: the desktop window floating over the whole screen (the wallpaper under the taskbar); the taskbar floating, pinned, along the bottom (3072×54)', Object.values(asked).every(Boolean), { asked, evals: hypr.evals });
+    check('Hyprland told: the desktop window over the whole screen (the wallpaper under the taskbar); the taskbar pinned, along the bottom (3072×54)', Object.values(asked).every(Boolean), { asked, evals: hypr.evals });
     // Hyprland did as told.
     setClient('0xa1', { floating: true, at: [0, 0], size: [3072, 1728] });
     setClient('0xa2', { floating: true, pinned: true, at: [0, 1674], size: [3072, 54] });
@@ -288,139 +303,44 @@ const told = async (text, from = 0, timeout = 4000) => {
     await page.evaluate(() => window.atmosCore.display.setAutohide(false));
     setClient('0xa2', { at: [0, 1674] });
 
-    current = 'a flyout';
+    current = 'the clock';
     mark = hypr.evals.length;
     await shell.evaluate(() => document.querySelector('.taskbar-clock').click());
-    await flyout?.waitForSelector('.taskbar-calendar-grid', { timeout: 4000 }).catch(() => {});
-    const calendar = await flyout.evaluate(() => { const box = document.querySelector('.flyout-window').getBoundingClientRect(); return { width: Math.ceil(box.width), height: Math.ceil(box.height), days: document.querySelectorAll('.taskbar-calendar-day').length }; });
-    const clockRight = await shell.evaluate(() => Math.round(document.querySelector('.taskbar-clock').getBoundingClientRect().right));
-    check('the calendar opens in a flyout of its own, exactly its size, its right edge at the clock\'s, with the keyboard',
-      calendar.days >= 28 && flyoutPlaces(mark).some(place => flyoutShown(place) && place.text.includes(lua.focusWindow('0xa5')))
-        && await until(() => flyoutPlaces(mark).some(place => flyoutShown(place) && place.x + place.width === Math.min(clockRight, 3072 - 8)
-          && Math.abs(place.width - calendar.width) <= 1 && Math.abs(place.height - calendar.height) <= 1)),
-      { calendar, clockRight, places: flyoutPlaces(mark).map(({ text, ...place }) => place) });
-    check('…and the taskbar stays the bar\'s size', !hypr.evals.slice(mark).some(text => text.includes("'0xa2'") && /resize\(/.test(text)), hypr.evals.slice(mark).filter(text => text.includes("'0xa2'")));
-    await flyout.screenshot({ path: path.join(out, 'calendar-flyout.png') }).catch(() => {});
+    await sleep(400);
+    check('the clock is only the date and time: a click opens nothing', !flyoutPlaces(mark).some(flyoutShown), flyoutPlaces(mark).map(({ text, ...place }) => place));
     await page.screenshot({ path: path.join(out, 'desktop.png') }).catch(() => {});
+
+    current = 'a flyout';
+    const openFlyout = () => shell.evaluate(() => window.atmosCore.flyout.open({ kind: 'windows', anchor: 200, align: 'left', data: { title: 'Steam', windows: [{ address: '0xb2', label: 'Steam', icon: null, active: true, minimised: false }] } }));
+    await openFlyout();
+    await flyout?.waitForSelector('.taskbar-window-item', { timeout: 4000 }).catch(() => {});
+    await sleep(300);
     mark = hypr.evals.length;
     await flyout.keyboard.press('Escape');
-    check('…Esc closes it, the keyboard back', await until(() => flyoutPlaces(mark).some(place => place.y > 1728 + 1000)), hypr.evals.slice(mark));
+    check('Esc closes a flyout, the keyboard back', await until(() => flyoutPlaces(mark).some(place => place.y > 1728 + 1000)), hypr.evals.slice(mark));
 
-    current = 'the volume once PipeWire is up';
-    // 10 October 2026: no volume in the tray after a login. Atmos started a second before PipeWire, the tray's
-    // first look found none, and the main process's watcher kept its own first reading to itself. Now it says
-    // it (volume-watch.cjs, `first`), as the watcher would once PipeWire answers (this run has none).
-    const volumeSlot = () => shell.evaluate(() => {
-      const item = document.querySelector('.taskbar-tray [data-tray="volume"]');
-      const button = item?.querySelector('button');
-      // The slot is display: contents (shell.css): its button is what's drawn.
-      return { shown: !!item && !item.hidden && (button?.getBoundingClientRect().width || 0) > 0, title: button?.title || '', flashing: !!button?.classList.contains('is-flashing') };
-    });
-    const volumeBefore = await volumeSlot();
-    await app.evaluate(({ webContents }) => { for (const contents of webContents.getAllWebContents()) contents.send('volume:changed', { percent: 35, muted: false, first: true }); });
-    const volumeShown = await until(async () => (await volumeSlot()).shown);
-    const volumeAfter = await volumeSlot();
-    check('no volume while PipeWire doesn\'t answer; its first reading shows it, at once and without the flash of a change',
-      !volumeBefore.shown && volumeShown && volumeAfter.title === 'Volume: 35%' && !volumeAfter.flashing, { volumeBefore, volumeAfter });
-
-    current = 'the volume';
-    // 9 October 2026: it opened and closed at once. Hyprland moved the keyboard back to the taskbar under the
+    current = 'a flyout as it opens';
+    // 9 October 2026 (on the volume, then): it opened and closed at once. Hyprland moved the keyboard back to the taskbar under the
     // pointer as it opened (focus following the mouse), and the flyout closed on losing it. Now, as the command
     // bar: the keyboard doesn't move with the mouse while it's open, and lost in its first moments it's taken back.
+    await sleep(500);
     mark = hypr.evals.length;
-    await shell.evaluate(() => document.querySelector('.taskbar-volume').click());
-    await flyout?.waitForSelector('.taskbar-volume-popover input[type="range"]', { timeout: 4000 }).catch(() => {});
+    await openFlyout();
+    await flyout?.waitForSelector('.taskbar-window-item', { timeout: 4000 }).catch(() => {});
     const blurAt = hypr.evals.length;
     await flyout.evaluate(() => window.dispatchEvent(new Event('blur'))); // the keyboard moved as it opens
     const heldOpen = await told(lua.barOpen(true), mark);
     const takenBack = await told(`${lua.focusWindow('0xa5')}; ${lua.raiseWindow('0xa5')}`, blurAt);
     await sleep(300);
-    const stillOpen = await flyout.evaluate(() => !!document.querySelector('.taskbar-volume-popover input[type="range"]'))
+    const stillOpen = await flyout.evaluate(() => !!document.querySelector('.taskbar-window-item'))
       && !flyoutPlaces(blurAt).some(place => place.y > 1728 + 1000);
-    check('the volume flyout stays open when the keyboard is moved as it opens: taken back, once; the keyboard not moving with the mouse meanwhile',
+    check('a flyout stays open when the keyboard is moved as it opens: taken back, once; the keyboard not moving with the mouse meanwhile',
       heldOpen && takenBack && stillOpen, { heldOpen, takenBack, stillOpen, evals: hypr.evals.slice(mark) });
     await sleep(700); // past its first moments: losing the keyboard now is a click elsewhere
     mark = hypr.evals.length;
     await flyout.evaluate(() => window.dispatchEvent(new Event('blur')));
     const closedLater = await until(() => flyoutPlaces(mark).some(place => place.y > 1728 + 1000));
     check('…a click elsewhere later closes it, and the keyboard moves with the mouse as you have it again', closedLater && await told(lua.barOpen(false), mark), hypr.evals.slice(mark));
-
-    current = 'the volume\'s outputs';
-    // Speakers, headphones…: what pactl lists (session-tray.cjs), here a stand-in for the main process's two
-    // handlers (this run has no PipeWire): three outputs, the choices recorded.
-    await app.evaluate(({ ipcMain }) => {
-      const outputs = [
-        { sink: 'card.analog', port: 'lineout', label: 'Line Out', detail: 'Built-in Audio', current: true },
-        { sink: 'card.analog', port: 'headphones', label: 'Headphones', detail: 'Built-in Audio', current: false },
-        { sink: 'card.hdmi', port: null, label: 'HDMI', detail: 'Monitor', current: false },
-      ];
-      globalThis.__outputChoices = [];
-      ipcMain.removeHandler('tray:outputs');
-      ipcMain.handle('tray:outputs', () => outputs.map(output => ({ ...output })));
-      ipcMain.removeHandler('tray:set-output');
-      ipcMain.handle('tray:set-output', (_event, choice) => {
-        globalThis.__outputChoices.push(choice);
-        for (const output of outputs) output.current = output.sink === choice.sink && output.port === choice.port;
-        return { outputs: outputs.map(output => ({ ...output })), volume: { percent: 30, muted: false } };
-      });
-    });
-    await sleep(500); // its button pressed just as it closed is a click that closed it (taskbar-tray.js toggleFlyout)
-    mark = hypr.evals.length;
-    await shell.evaluate(() => document.querySelector('.taskbar-volume').click());
-    await flyout?.waitForSelector('.taskbar-output', { timeout: 4000 }).catch(() => {});
-    const outputRows = () => flyout.evaluate(() => [...document.querySelectorAll('.taskbar-output')].map(row => `${row.querySelector('.taskbar-output-label').textContent}${row.getAttribute('aria-checked') === 'true' ? ' ✓' : ''}`));
-    const outputsBefore = await outputRows();
-    // The slider keeps its arrows (↑↓ move between rows only from a row).
-    await flyout.focus('.taskbar-volume-popover input[type="range"]');
-    await flyout.keyboard.press('ArrowDown');
-    const sliderKept = await flyout.evaluate(() => document.activeElement?.type === 'range');
-    await flyout.evaluate(() => [...document.querySelectorAll('.taskbar-output')].find(row => row.textContent.includes('Headphones')).click());
-    const outputChosen = await until(async () => (await app.evaluate(() => globalThis.__outputChoices.length)) > 0);
-    const outputChoices = await app.evaluate(() => globalThis.__outputChoices);
-    await sleep(200);
-    const outputsAfter = await outputRows();
-    const outputsGrew = flyoutPlaces(mark).some(place => flyoutShown(place) && place.height > 100);
-    check('the volume flyout lists the outputs to play through, the one playing ticked; one chosen plays through it (its port too), ticked; the slider keeps its arrows',
-      JSON.stringify(outputsBefore) === JSON.stringify(['Line Out ✓', 'Headphones', 'HDMI']) && outputChosen && JSON.stringify(outputChoices) === JSON.stringify([{ sink: 'card.analog', port: 'headphones' }])
-        && JSON.stringify(outputsAfter) === JSON.stringify(['Line Out', 'Headphones ✓', 'HDMI']) && sliderKept && outputsGrew,
-      { outputsBefore, outputsAfter, outputChoices, sliderKept, outputsGrew });
-    await flyout.screenshot({ path: path.join(out, 'volume-outputs.png') }).catch(() => {});
-    mark = hypr.evals.length;
-    await flyout.keyboard.press('Escape');
-    await until(() => flyoutPlaces(mark).some(place => place.y > 1728 + 1000));
-
-    current = 'the volume\'s outputs failing';
-    // Listing them failing (pactl gone, an answer not as expected): the list goes, the volume stays.
-    await app.evaluate(({ ipcMain }) => {
-      ipcMain.removeHandler('tray:outputs');
-      ipcMain.handle('tray:outputs', () => { throw new Error('pactl: Connection refused'); });
-    });
-    await sleep(500);
-    mark = hypr.evals.length;
-    await shell.evaluate(() => document.querySelector('.taskbar-volume').click());
-    await flyout?.waitForSelector('.taskbar-volume-popover input[type="range"]', { timeout: 4000 }).catch(() => {});
-    await sleep(300);
-    const failedFlyout = await flyout.evaluate(() => ({
-      slider: !!document.querySelector('.taskbar-volume-popover input[type="range"]'),
-      outputsHidden: !!document.querySelector('.taskbar-outputs')?.hidden,
-    }));
-    await app.evaluate(({ ipcMain }) => {
-      ipcMain.removeHandler('tray:outputs');
-      ipcMain.handle('tray:outputs', () => [{ label: null, sink: {}, port: 7 }, null]);
-    });
-    await app.evaluate(({ webContents }) => { for (const contents of webContents.getAllWebContents()) contents.send('volume:changed', { percent: 40, muted: false }); });
-    await sleep(300);
-    const nonsense = await flyout.evaluate(() => ({
-      slider: !!document.querySelector('.taskbar-volume-popover input[type="range"]'),
-      value: document.querySelector('.taskbar-slider-value')?.textContent,
-    }));
-    const volumeKept = await volumeSlot();
-    check('the outputs failing to list, or listed as nonsense: no list, the slider and the tray\'s volume still there',
-      failedFlyout.slider && failedFlyout.outputsHidden && nonsense.slider && nonsense.value === '40%' && volumeKept.shown && volumeKept.title === 'Volume: 40%',
-      { failedFlyout, nonsense, volumeKept });
-    mark = hypr.evals.length;
-    await flyout.keyboard.press('Escape');
-    await until(() => flyoutPlaces(mark).some(place => place.y > 1728 + 1000));
 
     current = 'a drag';
     // Grabbed at its edge: dragged bigger and aside, as you did, a moment
@@ -488,7 +408,11 @@ const told = async (text, from = 0, timeout = 4000) => {
       };
     });
     check('the shell\'s window may not change settings, start apps or power off (desktop-only channels)', Object.values(refused).every(value => value === 'refused'), refused);
-    check('…Atmos told Hyprland nothing for it', !hypr.evals.some(text => /exec_cmd|scale|reserved_area/.test(text.replace(/reserved_area = \{ bottom = (0|54)(, (left|right) = \d+)? \}/, ''))), hypr.evals.filter(text => /exec_cmd|scale/.test(text)));
+    // (Not counted: the hook Atmos puts in with its windows' places, once a login, since 12 Oct (hypr.cjs squareSignal,
+    // panel-window-host.cjs). Its text holds an exec_cmd, of atmos-control square, that Hyprland runs as a window's
+    // corners change: nothing the shell's window asked for.)
+    const unasked = text => text.split(lua.squareSignal()).join('').replace(/reserved_area = \{ bottom = (0|54)(, (left|right) = \d+)? \}/, '');
+    check('…Atmos told Hyprland nothing for it', !hypr.evals.some(text => /exec_cmd|scale|reserved_area/.test(unasked(text))), hypr.evals.filter(text => /exec_cmd|scale|reserved_area/.test(unasked(text))));
     await page.evaluate(() => { window.__heard = []; window.atmosCore.shellLink.onMessage((topic, payload) => window.__heard.push([topic, payload])); });
     await shell.evaluate(() => {
       const link = window.atmosCore.shellLink;
@@ -501,10 +425,142 @@ const told = async (text, from = 0, timeout = 4000) => {
     const heard = await page.evaluate(() => window.__heard);
     check('…and the desktop hears from it only the messages it takes, in their shape', JSON.stringify(heard) === JSON.stringify([['open-settings', { page: 'display' }]]), heard);
 
+    current = 'your order';
+    // The viewer and foot are on it, in the order they opened.
+    const appKeys = target => target.evaluate(() => [...document.querySelectorAll('.taskbar-entry[data-key]')].map(entry => `${entry.dataset.key}${entry.dataset.kind === 'pinned' ? ' (pinned, closed)' : ''}`));
+    const middle = (target, key) => target.evaluate(id => { const box = document.querySelector(`.taskbar-entry[data-key="${id}"]`).getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; }, key);
+    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
+    const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, 'taskbar.json'), 'utf8')); } catch { return null; } };
+    const keysBefore = await appKeys(shell);
+    const footAt = await middle(shell, 'class:foot');
+    const viewerAt = await middle(shell, 'class:e2eviewer');
+    mark = hypr.evals.length;
+    await shell.mouse.move(footAt.x, footAt.y);
+    await shell.mouse.down();
+    for (let step = 1; step <= 6; step += 1) await shell.mouse.move(footAt.x + (viewerAt.x - 6 - footAt.x) * step / 6, footAt.y);
+    const midDrag = await shell.evaluate(() => ({
+      arranging: document.querySelector('.taskbar-panels').classList.contains('is-arranging'),
+      viewerShifted: getComputedStyle(document.querySelector('.taskbar-entry[data-key="class:e2eviewer"]')).transform !== 'none',
+    }));
+    await shell.mouse.up();
+    const keysAfter = await until(async () => (await appKeys(shell)).join() === 'class:foot,class:e2eviewer') ? await appKeys(shell) : await appKeys(shell);
+    const keptOrder = await until(() => (saved()?.order || []).join() === 'class:foot,class:e2eviewer');
+    await sleep(300);
+    const clickedFoot = hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xc3')) || text.includes(lua.toWorkspace('0xc3', 'minimised')));
+    await shell.screenshot({ path: path.join(out, 'taskbar-reordered.png') }).catch(() => {});
+    check('your order: foot\'s icon dragged past the viewer\'s middle goes before it, the viewer sliding aside meanwhile, and no click made',
+      keysBefore.join() === 'class:e2eviewer,class:foot' && midDrag.arranging && midDrag.viewerShifted && keysAfter.join() === 'class:foot,class:e2eviewer' && !clickedFoot,
+      { keysBefore, midDrag, keysAfter, clickedFoot, evals: hypr.evals.slice(mark) });
+    check('…kept, in taskbar.json in Atmos\'s data folder (keys only)', keptOrder, saved());
+    // A few pixels is still a click.
+    mark = hypr.evals.length;
+    await shell.mouse.move(viewerAt.x - 40, viewerAt.y);
+    const viewerNow = await middle(shell, 'class:e2eviewer');
+    await shell.mouse.move(viewerNow.x, viewerNow.y);
+    await shell.mouse.down();
+    await shell.mouse.move(viewerNow.x + 3, viewerNow.y);
+    await shell.mouse.up();
+    // (The viewer has the keyboard: a click minimises it, as on Windows.)
+    check('…a press that moves a few pixels is still a click', await until(() => hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xb2')) || text.includes(lua.toWorkspace('0xb2', 'minimised')))), hypr.evals.slice(mark));
+
+    current = 'pinned';
+    const menuOf = async key => {
+      await shell.evaluate(id => document.querySelector(`.taskbar-entry[data-key="${id}"]`).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), key);
+      await flyout.waitForSelector('.taskbar-app-menu [data-pin]', { timeout: 4000 }).catch(() => {});
+      return flyout.evaluate(() => ({
+        title: document.querySelector('.taskbar-app-menu .taskbar-popover-name')?.textContent || null,
+        items: [...document.querySelectorAll('.taskbar-app-menu .taskbar-menu-item')].map(item => item.textContent.trim()),
+      }));
+    };
+    const viewerMenu = await menuOf('class:e2eviewer');
+    await flyout.click('.taskbar-app-menu [data-pin="true"]').catch(() => {});
+    const pinnedSaved = await until(() => (saved()?.pinned || []).some(pin => pin.key === 'class:e2eviewer'));
+    check('Pin to taskbar, in its menu (its name from its desktop file): kept with the desktop file Atmos found for it',
+      viewerMenu.title === 'E2E Viewer' && JSON.stringify(viewerMenu.items) === JSON.stringify(['Pin to taskbar']) && pinnedSaved
+        && JSON.stringify(saved()?.pinned) === JSON.stringify([{ key: 'class:e2eviewer', desktop: 'org.e2e.Viewer.desktop' }]), { viewerMenu, saved: saved() });
+    // A program with no desktop file can't be pinned (nothing would start it), nor a window by itself, nor anything not open.
+    hypr.clients = [...hypr.clients, client('0xb9', { title: 'Mystery', class: 'e2e-unknown', pid: 790, focusHistoryID: 9 })];
+    send('openwindow>>b9,1,e2e-unknown,Mystery');
+    await until(async () => (await appKeys(shell)).includes('class:e2e-unknown'));
+    const refusedPins = await shell.evaluate(async () => Promise.all(['class:e2e-unknown', 'window:0xb9', 'class:nothing-open', 'class:Foot', 'panel:no-such-app'].map(key => window.atmosCore.taskbar.pin(key, true))));
+    const unknownMenu = await shell.evaluate(() => window.atmosCore.flyout?.open?.({ kind: 'app', anchor: 100, align: 'left', data: { key: 'class:e2e-unknown' } }) ?? 'none');
+    check('…one with no desktop file isn\'t pinned (no menu for it), nor a window by itself, nor an app not open, nor a key not one',
+      refusedPins.every(value => value === false) && (unknownMenu === null || unknownMenu === 'none') && JSON.stringify(saved()?.pinned) === JSON.stringify([{ key: 'class:e2eviewer', desktop: 'org.e2e.Viewer.desktop' }]),
+      { refusedPins, unknownMenu, saved: saved() });
+    hypr.clients = hypr.clients.filter(item => item.address !== '0xb9');
+    send('closewindow>>b9');
+    // Closed: its entry stays where it was, with no running mark.
+    hypr.clients = hypr.clients.filter(item => item.address !== '0xb2');
+    send('closewindow>>b2');
+    await until(async () => (await appKeys(shell)).includes('class:e2eviewer (pinned, closed)'));
+    const closedKeys = await appKeys(shell);
+    const closedLook = await shell.evaluate(() => {
+      const entry = document.querySelector('.taskbar-entry[data-key="class:e2eviewer"]');
+      return { title: entry?.title, mark: entry ? getComputedStyle(entry, '::after').display : null, icon: entry?.querySelector('img')?.getAttribute('src')?.slice(0, 22) || null };
+    });
+    await shell.screenshot({ path: path.join(out, 'taskbar-pinned-closed.png') }).catch(() => {});
+    check('…closed, its entry stays in its place, its icon and name, without the running mark',
+      closedKeys.join() === 'class:foot,class:e2eviewer (pinned, closed)' && closedLook.title === 'E2E Viewer' && closedLook.mark === 'none' && closedLook.icon === 'data:image/png;base64,', { closedKeys, closedLook });
+    mark = hypr.evals.length;
+    await click('class:e2eviewer');
+    check('…a click starts it by its desktop file (Hyprland runs gtk-launch, as the command bar\'s apps)', await told(lua.launchApp('org.e2e.Viewer.desktop'), mark), hypr.evals.slice(mark));
+    hypr.clients = [...hypr.clients, client('0xb7', { title: 'Viewer', class: 'e2eviewer', pid: 791, focusHistoryID: 1 })];
+    send('openwindow>>b7,1,e2eviewer,Viewer');
+    await until(async () => (await appKeys(shell)).join() === 'class:foot,class:e2eviewer');
+    const runningAgain = await shell.evaluate(() => {
+      const entry = document.querySelector('.taskbar-entry[data-key="class:e2eviewer"]');
+      return { kind: entry?.dataset.kind, pinned: entry?.classList.contains('is-pinned'), mark: entry ? getComputedStyle(entry, '::after').display : null };
+    });
+    check('…and once its window opens, that entry is its window\'s, in the same place, the running mark back',
+      (await appKeys(shell)).join() === 'class:foot,class:e2eviewer' && runningAgain.kind === 'app' && runningAgain.pinned && runningAgain.mark !== 'none', runningAgain);
+
     current = 'the switch';
     const switched = await page.evaluate(() => window.atmosCore.display.setShellWindows(false));
     check('Settings\' switch saves "shell-windows 0" for the next start, the windows staying till then', switched?.ok && switched.running === true && switched.shellWindows === false
       && /shell-windows 0/.test(fs.readFileSync(path.join(installRoot, 'display.conf'), 'utf8')) && !shell.isClosed(), switched);
+
+    current = 'after a restart';
+    // The shell's windows again for the next start; the viewer closed; Atmos started again with the same data.
+    await page.evaluate(() => window.atmosCore.display.setShellWindows(true));
+    hypr.clients = hypr.clients.filter(item => item.address !== '0xb7');
+    send('closewindow>>b7');
+    const exited = new Promise(resolve => app.process().once('exit', resolve));
+    app.evaluate(({ app: electronApp }) => electronApp.quit()).catch(() => {});
+    if (!(await Promise.race([exited.then(() => true), sleep(15000).then(() => false)]))) { try { app.process().kill('SIGKILL'); } catch { /* gone */ } }
+    app = await electron.launch({
+      executablePath: ELECTRON,
+      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      cwd: repo,
+      env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
+    });
+    const againLog = fs.createWriteStream(path.join(out, 'atmos-again.log'));
+    app.process().stdout.on('data', data => againLog.write(data));
+    app.process().stderr.on('data', data => againLog.write(data));
+    const againPid = await app.evaluate(() => process.pid);
+    hypr.clients = [
+      client('0xe1', { title: 'ATMOS', class: 'atmos', pid: againPid, floating: true, at: [0, 0], size: [3072, 1728], focusHistoryID: 1 }),
+      client('0xe2', { title: 'Atmos Taskbar', class: 'atmos', pid: againPid, floating: true, pinned: true, at: [0, 1674], size: [3072, 54], focusHistoryID: 2 }),
+      ...hypr.clients.filter(item => item.class !== 'atmos'),
+    ];
+    const pageAgain = await atmosWindow(app);
+    await pageAgain.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
+    send('openwindow>>e2,1,atmos,Atmos Taskbar');
+    let shellAgain = null;
+    for (let i = 0; i < 100 && !shellAgain; i++) { shellAgain = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar')); if (!shellAgain) await sleep(100); }
+    await shellAgain?.waitForSelector('.taskbar-entry[data-key="class:e2eviewer"]', { timeout: 15000 }).catch(() => {});
+    const keysAgain = await appKeys(shellAgain);
+    check('after a restart: the viewer pinned, in its place (after foot, as dragged), not running', keysAgain.join() === 'class:foot,class:e2eviewer (pinned, closed)', { keysAgain, saved: saved() });
+    hypr.clients = [...hypr.clients, client('0xe5', { title: 'Atmos Flyout', class: 'atmos', pid: againPid, at: [8, 1728 + 4000], size: [240, 120], pinned: true, focusHistoryID: 8 })];
+    send('openwindow>>e5,1,atmos,Atmos Flyout');
+    let flyoutAgain = null;
+    for (let i = 0; i < 100 && !flyoutAgain; i++) { flyoutAgain = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=flyout')); if (!flyoutAgain) await sleep(100); }
+    await shellAgain.evaluate(() => document.querySelector('.taskbar-entry[data-key="class:e2eviewer"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    await flyoutAgain?.waitForSelector('.taskbar-app-menu [data-pin="false"]', { timeout: 4000 }).catch(() => {});
+    const unpinMenu = await flyoutAgain?.evaluate(() => [...document.querySelectorAll('.taskbar-app-menu .taskbar-menu-item')].map(item => item.textContent.trim()));
+    await flyoutAgain?.click('.taskbar-app-menu [data-pin="false"]').catch(() => {});
+    const unpinned = await until(async () => !(await appKeys(shellAgain)).some(key => key.startsWith('class:e2eviewer')));
+    check('Unpin from taskbar (its menu): gone from the taskbar, and from taskbar.json', JSON.stringify(unpinMenu) === JSON.stringify(['Unpin from taskbar']) && unpinned
+      && await until(() => (saved()?.pinned || []).length === 0), { unpinMenu, keys: await appKeys(shellAgain), saved: saved() });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

@@ -1,5 +1,5 @@
 /**
- * Types for the Atmos SDK 1.10 (`import atmos from 'atmos-sdk'`).
+ * Types for the Atmos SDK 1.15 (`import atmos from 'atmos-sdk'`).
  *
  * The SDK is what a framed extension uses to talk to Atmos; Atmos serves it
  * to every frame. These typings let an editor check and complete calls; point
@@ -7,7 +7,7 @@
  *
  * Stability: everything here is stable in SDK 1.x unless marked
  * `@experimental` (may change in a minor version) or `@firstParty` (official
- * extensions only: Atmos refuses it to community ones).
+ * extensions only: Atmos refuses it to sandboxed ones).
  *
  * MIT licence, like the SDK itself.
  */
@@ -21,17 +21,23 @@ export declare const ready: Promise<unknown>;
 // ── Identity ────────────────────────────────────────────────────────────────
 
 export type ExtensionKind = 'plugin' | 'service';
-/** "first-party" is Official; "third-party" is Community. */
-export type ExtensionTier = 'system' | 'first-party' | 'third-party';
+/** "full" is outside the sandbox, by what it declares; "sandboxed" is everything else. */
+export type ExtensionAccess = 'system' | 'full' | 'sandboxed';
 /** Another extension, as `invokes`, `call` and `listen` name it. */
 export type ExtensionRef = `plugin:${string}` | `service:${string}`;
 
 export interface ExtensionInfo {
   readonly id: string;
   readonly kind: ExtensionKind;
-  readonly tier: ExtensionTier;
+  readonly access: ExtensionAccess;
   /** Its extension.json "version", or null. */
   readonly version: string | null;
+  /**
+   * (New, unreleased.) True when this is a developer folder the user let
+   * stand in for the plugin (Settings → Extensions): unsigned,
+   * running as it, with its storage and state. Absent in SDK 1.12.2 and older.
+   */
+  readonly standIn?: boolean;
 }
 
 /** Which extension this frame belongs to. */
@@ -39,7 +45,46 @@ export declare const extension: ExtensionInfo;
 
 // ── Surfaces ────────────────────────────────────────────────────────────────
 
-export type SurfaceType = 'panel' | 'sidebar' | 'settings' | 'boot';
+/** "effect" (SDK 1.12): the size of the screen, over your windows (contributes.effect, with "overlay"). */
+export type SurfaceType = 'panel' | 'settings' | 'boot' | 'effect';
+
+/** SDK 1.12: an app's window, as an effect hears of it: where it is, never whose. In the frame's pixels. */
+export interface EffectWindow {
+  /** The effects' own number for it, the same while it lives (follow it as it moves); never its address or name. */
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** SDK 1.12: what an effect hears of the screen (surface.onWindows). */
+export interface EffectScene {
+  /** False while the effect can't be seen (a fullscreen window, the screen locked): stop drawing until it's true. */
+  readonly shown: boolean;
+  /** The taskbar's top while it's on the screen, else null. */
+  readonly floor: number | null;
+  /** The shown workspace's number (null from an older Atmos): a window gone while it stayed the same was closed or minimised. */
+  readonly workspace: number | null;
+  /** The apps' windows on the shown workspace, bottom to top, title bars included. */
+  readonly windows: readonly EffectWindow[];
+}
+
+/** SDK 1.12: pixel art an effect puts on a window's top (surface.setWindowArt). */
+export interface WindowArt {
+  /** The window's id, from surface.onWindows. */
+  id: number;
+  /** Points a pixel is square, 1–8. */
+  scale: number;
+  /** In pixels, at most 1024; cut at the window's right edge. */
+  width: number;
+  /** In pixels, at most 32; height × scale at most 96 points. */
+  height: number;
+  /** Up to 16 colours, '#rrggbb' or '#rrggbbaa'. */
+  palette: string[];
+  /** width × height palette indices, rows top to bottom. */
+  pixels: Uint8Array | number[];
+}
 
 export interface GlassRegion {
   x: number;
@@ -60,22 +105,26 @@ export interface Surface {
   readonly presentation: 'full' | 'tile' | 'window' | null;
   /** The panel declared "glass": true. */
   readonly glass: boolean;
-  /** @firstParty The panel's drawer, when it declared "drawer". */
-  readonly drawer: DrawerState | null;
   /** Whether Atmos's window header lies over the top of a full panel or a top tile (the space to leave there); false in the Atmos session on Linux, which has none. */
   readonly titlebar: boolean;
-  /** Sidebar widgets: the items Atmos adds to the widget header's right-click menu. Call again when they change. */
-  setMenu(items: MenuItem[]): Promise<void>;
   /** Panels with "glass": true: where Atmos draws the frosted glass under the frame, in frame pixels. [] clears it. */
   setGlass(regions: GlassRegion[]): Promise<void>;
   /**
    * The same, kept up to date: every element marked data-atmos-glass="panel|shell"
    * (optionally data-atmos-glass-inset="top right bottom left") becomes a
-   * region. Returns a function that stops.
+   * region, followed through a transition (a bar sliding away). Returns a
+   * function that stops.
    */
   trackGlass(): () => void;
   /** @firstParty Boot frames: a key declared on the boot contribution ("keys") was pressed. */
   onKey(fn: (event: { code: string }) => void): Unsubscribe;
+  /** SDK 1.12. Effects: where the apps' windows are, now and as they change. */
+  onWindows(fn: (scene: EffectScene) => void): Unsubscribe;
+  /**
+   * SDK 1.12. Effects: pixel art on the windows' tops, drawn by Atmos with each window (it moves with it exactly).
+   * Replaces the last; [] clears it. Resolves whether Atmos draws it (false: draw it yourself).
+   */
+  setWindowArt(art: WindowArt[]): Promise<boolean>;
 }
 
 /** This frame's surface. */
@@ -132,6 +181,41 @@ export interface AppearanceApi {
 
 /** Theme. Frames are themed automatically; this is for drawing (canvas, charts). */
 export declare const appearance: AppearanceApi;
+
+// ── Inputs and outputs (SDK 1.13) ───────────────────────────────────────────
+
+/** A glass: how much of its colour shows (0–100), and its blur (0–60 px). */
+export interface GlassValue { opacity: number; blur: number; }
+/** A value along a wire: a number, a colour ('#rrggbb'), on or off, a choice's value, a glass; null for none. */
+export type BindingValue = number | string | boolean | GlassValue | null;
+
+/**
+ * This extension's inputs and outputs on Settings' board, as extension.json declares them:
+ *
+ *   "contributes": {
+ *     "inputs":  [{ "id": "accent", "type": "colour", "label": "Accent", "value": "#8edccd" },
+ *                 { "id": "speed", "type": "number", "min": 0, "max": 10, "step": 0.5, "unit": "x", "value": 1 },
+ *                 { "id": "background", "type": "glass" }],
+ *     "outputs": [{ "id": "level", "type": "number", "label": "Level", "min": 0, "max": 100 }]
+ *   }
+ *
+ * Types: "number" (min, max, step, unit: '', 'px', '%', 'deg', 's', 'ms', 'x'), "colour" (or "color"), "toggle",
+ * "choice" (options: [{ value, label }], two to 32), "glass" (an input: unwired, the panels' glass). At most 16
+ * inputs and 8 outputs. An input is its own value until you wire something into it; it also sets
+ * --atmos-input-<id> on the frame's document (a colour's -rgb too; a glass's -opacity and -rgb). Requires
+ * "settings.bindings" in "requires" to refuse older Atmos.
+ */
+export interface BindingsApi {
+  /** Its inputs now: { id: value }. */
+  inputs(): Promise<Record<string, BindingValue>>;
+  /** All of its inputs, and the ids that changed, as any of them changes. */
+  onInputs(fn: (inputs: Record<string, BindingValue>, changed: string[]) => void): Unsubscribe;
+  /** One of its outputs given a value of its type (refused otherwise); whatever it's wired to follows. */
+  set(output: string, value: BindingValue): Promise<void>;
+}
+
+/** SDK 1.13: inputs and outputs on Settings' board. */
+export declare const bindings: BindingsApi;
 
 // ── Menus ───────────────────────────────────────────────────────────────────
 
@@ -197,7 +281,7 @@ export declare const panel: PanelApi;
 
 // ── Other extensions ────────────────────────────────────────────────────────
 
-/** An official extension's main-process IPC handler: its own, or one another shares ("exports.ipc"). Needs "invokes". */
+/** An extension with full access's main-process IPC handler: its own, or one another shares ("exports.ipc"). Needs "invokes". */
 export declare function invoke<T = unknown>(target: ExtensionRef, channel: string, ...args: unknown[]): Promise<T>;
 /** Events a main.cjs sends with context.send(). Needs "invokes" for another extension's. */
 export declare function listen(target: ExtensionRef, channel: string, fn: (...args: any[]) => void): Unsubscribe;
@@ -234,50 +318,6 @@ export interface WallpaperApi {
 }
 /** Needs "invokes": ["service:wallpaper"]. */
 export declare const wallpaper: WallpaperApi;
-
-export interface AudioState {
-  /** What changed. */
-  type: 'source' | 'loaded' | 'play' | 'pause' | 'time' | 'ended' | 'volume' | 'error' | 'state';
-  /** SDK 1.1: the `id` given to load(), or null. */
-  id: string | null;
-  /** The same label as `id` (its name before SDK 1.1). */
-  source: string | null;
-  /** SDK 1.1: whether it starts over at the end (load's `loop`). */
-  loop: boolean;
-  playing: boolean;
-  /** Seconds. */
-  currentTime: number;
-  /** Seconds; 0 until known. */
-  duration: number;
-  volume: number;
-  /** Never true while `loop` is on. */
-  ended: boolean;
-  error: string | null;
-}
-export interface AudioLoadOptions {
-  /** Your own label for it (a track key), reported back as `id`. */
-  id?: string;
-  /** Where to start, in seconds. */
-  position?: number;
-  /** Start playing once loaded. */
-  play?: boolean;
-  /** SDK 1.1: start over at the end, without a gap and without an 'ended' change. */
-  loop?: boolean;
-}
-export interface AudioApi {
-  /** A Blob/File, or an atmos-resource:// URL from a provider the extension registers. Resolves with the state. */
-  load(source: Blob | string, options?: AudioLoadOptions): Promise<AudioState>;
-  /** Resolves whether playback started (false when it was interrupted or refused). */
-  play(): Promise<boolean>;
-  pause(): Promise<void>;
-  seek(seconds: number): Promise<void>;
-  setVolume(volume: number): Promise<void>;
-  stop(): Promise<void>;
-  state(): Promise<AudioState>;
-  onChange(fn: (state: AudioState) => void): Unsubscribe;
-}
-/** This extension's own playback channel, alive all session. Needs "invokes": ["service:audio"]. */
-export declare const audio: AudioApi;
 
 export interface Location {
   lat: number;
@@ -415,95 +455,6 @@ export interface CommandsApi {
 /** SDK 1.3 */
 export declare const commands: CommandsApi;
 
-/** SDK 1.4: what an extension can do from Atmos's Now Playing widget. */
-export type NowPlayingAction = 'toggle' | 'next' | 'previous' | 'seek' | 'volume';
-
-/** SDK 1.4: what an extension is playing. Atmos checks every field. */
-export interface NowPlayingSession {
-  /** Shown as plain text, 200 characters at most. */
-  title: string;
-  artist?: string | null;
-  album?: string | null;
-  /** Where it's playing, in a few words ("youtube.com"), 80 characters at most. */
-  from?: string | null;
-  /** A PNG, JPEG, WebP or GIF image (by its bytes), 1 MB and 4096 pixels a side at most: a Blob or a data: URL. No SVG, nothing Atmos would fetch. */
-  artwork?: Blob | string | null;
-  /** Seconds. */
-  duration?: number | null;
-  /** Seconds, now: set again when playback jumps; Atmos moves it on while playing. */
-  position?: number | null;
-  /** false when left out. */
-  playing?: boolean;
-  /** What the widget may ask for: onControl hears only these. */
-  actions?: NowPlayingAction[];
-  /**
-   * false: this start wasn't the user's doing (a page that began playing by
-   * itself): it shows only when nothing else plays. A community extension's
-   * start counts only after the user clicked in it anyway.
-   */
-  startedByUser?: boolean;
-  /** 0–100. */
-  volume?: number | null;
-}
-
-/** SDK 1.4: a control from the widget, for one of this extension's sessions. */
-export interface NowPlayingControl {
-  key: string;
-  action: NowPlayingAction;
-  /** Seconds for seek, 0–100 for volume, else null. */
-  value: number | null;
-}
-
-/**
- * SDK 1.4: what this extension plays, shown in Atmos's Now Playing widget
- * (the Now Playing service). Needs "invokes": ["service:now-playing"].
- */
-export interface NowPlayingApi {
-  /**
-   * Set a session, whole: what's left out is gone (send the artwork and the
-   * position every time). `key` names one of several (a tab, say); 'main'
-   * by default. 20 updates a second at most; 16 sessions and 4 MB of artwork.
-   */
-  set(session: NowPlayingSession, key?: string): Promise<void>;
-  /** That session ends; with no key, all of this extension's. They also end when its last frame goes. */
-  clear(key?: string): Promise<void>;
-  /** The widget asks this extension to do something listed in a session's `actions`. Every frame of it that listens hears it: listen in one. */
-  onControl(fn: (control: NowPlayingControl) => void): Unsubscribe;
-  /** @firstParty The Now Playing service only: every extension's sessions, now and on every change. */
-  sessions(fn: (sessions: NowPlayingSessionShown[]) => void): Unsubscribe;
-  /** @firstParty The Now Playing service only: ask a session's extension for one of its `actions`. */
-  control(id: string, action: NowPlayingAction, value?: number | null): Promise<void>;
-}
-
-/** @firstParty A session as the Now Playing service gets it: checked, and stamped by Atmos. */
-export interface NowPlayingSessionShown {
-  /** "<extension>|<key>" */
-  id: string;
-  key: string;
-  source: { id: string; name: string; community: boolean };
-  title: string;
-  artist: string | null;
-  album: string | null;
-  from: string | null;
-  /** A Blob Atmos made from the image's bytes, typed by what they are. */
-  artwork: Blob | null;
-  /** The same image, the same key. */
-  artworkKey: string | null;
-  duration: number | null;
-  position: number | null;
-  /** When `position` was set (ms). */
-  positionAt: number;
-  playing: boolean;
-  /** When it last started playing (ms), null while paused. */
-  playingSince: number | null;
-  /** When it last played (ms). */
-  lastActive: number;
-  actions: NowPlayingAction[];
-  volume: number | null;
-}
-/** SDK 1.4 */
-export declare const nowPlaying: NowPlayingApi;
-
 /** A shortcut as Settings → Hotkeys lists it (SDK 1.8). */
 export interface ShortcutRow {
   id: string;
@@ -527,32 +478,8 @@ export interface ShortcutsApi {
 /** SDK 1.8 */
 export declare const shortcuts: ShortcutsApi;
 
-/** A file opened in Atmos Files, handed to your extension (SDK 1.9). */
-export interface OpenedFile {
-  /** Its real path: your main.cjs reads it through context.opened. */
-  path: string;
-  /** Its name, to show. */
-  name: string;
-  /** Its type, read from its first bytes: 'audio/flac'. */
-  type: string;
-  /**
-   * With audio, the album cover in its folder, when there is one (cover,
-   * folder, front, album or albumart; .jpg, .jpeg, .png, .webp; checked as
-   * an image, not a link): readable through context.opened while a song it
-   * came with is, and never on its own. Null when there's none.
-   */
-  cover?: { path: string; type: string } | null;
-}
-/**
- * SDK 1.9: files you open in Atmos Files, for the extension that declares
- * their type in "permissions": { "opens": ["audio/*"] } (official only).
- */
+/** SDK 1.10: files the user saves from your extension. */
 export interface FilesApi {
-  /**
-   * Take them: the one opened first, then the others of its folder, in
-   * Files' order. Resolve false if you didn't. One handler a frame; returns stop().
-   */
-  onOpen(handler: (opened: { readonly files: readonly OpenedFile[] }) => boolean | void | Promise<boolean | void>): () => void;
   /**
    * SDK 1.10: a file the user names in Atmos's save dialog, which opens only
    * right after a click or a key in this frame (else a NotAllowedError; any
@@ -571,7 +498,7 @@ export interface SaveTarget {
   readonly name: string;
   write(data: FileData): Promise<{ readonly name: string }>;
 }
-/** SDK 1.9 */
+/** SDK 1.10 */
 export declare const files: FilesApi;
 
 /** A MIDI keyboard or controller (SDK 1.10). */
@@ -604,7 +531,7 @@ export interface MidiApi {
 /** SDK 1.10 */
 export declare const midi: MidiApi;
 
-/** @experimental Not yet seen working on Windows. Needs "notifications" in "permissions.browser". */
+/** @experimental None in the Atmos session, which shows no notifications. Needs "notifications" in "permissions.browser". */
 export interface NotificationsApi {
   /** Resolves true once shown, false where the system has none. */
   show(options: { title: string; body?: string; tag?: string; silent?: boolean }): Promise<boolean>;
@@ -614,34 +541,9 @@ export interface NotificationsApi {
 /** @experimental */
 export declare const notifications: NotificationsApi;
 
-// ── First-party ─────────────────────────────────────────────────────────────
+// ── Full access ─────────────────────────────────────────────────────────────
 
-/** @firstParty */
-export interface DrawerState {
-  open: boolean;
-  expanded: boolean;
-  placement: number;
-  barPlacement: 'top' | 'bottom';
-  locked: boolean;
-  bar: number;
-  visible?: number;
-}
-/** @firstParty A panel that lives in a drawer ("drawer" on the panel contribution). */
-export interface DrawerApi {
-  readonly state: DrawerState | null;
-  onChange(fn: (state: DrawerState) => void): Unsubscribe;
-  onKey(fn: (event: { key: string }) => void): Unsubscribe;
-  open(): Promise<unknown>;
-  close(): Promise<unknown>;
-  expand(): Promise<unknown>;
-  collapse(): Promise<unknown>;
-  setBarPlacement(placement: 'top' | 'bottom'): Promise<unknown>;
-  setPlacement(placement: 0 | 1 | 2): Promise<unknown>;
-}
-/** @firstParty */
-export declare const drawer: DrawerApi;
-
-/** @firstParty One-off reads of what an official extension kept in the Atmos page before it moved into frames. */
+/** @firstParty One-off reads of what an extension with full access kept in the Atmos page before it moved into frames. */
 export interface LegacyApi {
   readIndexedDB(name: string): Promise<{ version: number; stores: Record<string, [unknown, unknown][]> } | null>;
   readState(namespace: string): Promise<unknown>;
@@ -742,7 +644,7 @@ export interface WebMedia {
   actions: ('toggle' | 'next' | 'previous' | 'seek')[];
 }
 /**
- * @firstParty SDK 1.2: web pages, for an official extension declaring
+ * @firstParty SDK 1.2: web pages, for an extension with full access declaring
  * "web": true in its permissions (Atmos Browser). Core shows each open tab's
  * page in the extension's panel, in the browser's own session and under
  * Core's policy; a tab id is the extension's own name for a tab.
@@ -833,24 +735,22 @@ export interface Atmos {
   readonly expose: typeof expose;
   readonly library: typeof library;
   readonly wallpaper: WallpaperApi;
-  readonly audio: AudioApi;
   readonly fetch: typeof fetch;
   readonly location: LocationApi;
   readonly lifecycle: LifecycleApi;
   /** SDK 1.3 */
   readonly commands: CommandsApi;
-  /** SDK 1.4 */
-  readonly nowPlaying: NowPlayingApi;
   /** SDK 1.8 */
   readonly shortcuts: ShortcutsApi;
   /** SDK 1.9 (save: 1.10) */
   readonly files: FilesApi;
   /** SDK 1.10 */
   readonly midi: MidiApi;
+  /** SDK 1.13 */
+  readonly bindings: BindingsApi;
   /** @experimental */
   readonly notifications: NotificationsApi;
   /** @firstParty */
-  readonly drawer: DrawerApi;
   /** @firstParty */
   readonly legacy: LegacyApi;
   /** @firstParty */

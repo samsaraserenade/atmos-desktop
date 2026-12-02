@@ -15,11 +15,16 @@ const { readCommands, openFolderOf } = require('./session-control.cjs');
 const { createFilesHost } = require('./files-host.cjs');
 const { cleanPrefs } = require('./files-prefs.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const hasXdgMime = spawnSync('sh', ['-c', 'command -v xdg-mime']).status === 0;
 
 /** A home of its own: every XDG folder in it, a "Nautilus" the default for folders before. */
 function sandboxHome() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-handler-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-files-handler-')));
   const env = {
     PATH: '/usr/bin:/bin', HOME: path.join(root, 'home'),
     XDG_CONFIG_HOME: path.join(root, 'home', '.config'), XDG_DATA_HOME: path.join(root, 'home', '.local', 'share'),
@@ -120,7 +125,7 @@ test('the control channel: one open-folder line, a file:// URI or an absolute pa
 });
 
 test('a folder from another app, checked as any path Files reads: a folder, a file\'s folder; not /proc, not what isn\'t there', async () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-handler-host-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-files-handler-host-')));
   const home = path.join(root, 'home');
   for (const dir of ['Music/Albums', '.config/atmos']) fs.mkdirSync(path.join(home, dir), { recursive: true });
   fs.writeFileSync(path.join(home, 'Music', 'song.flac'), 'fLaC');

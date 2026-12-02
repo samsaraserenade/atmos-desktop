@@ -10,11 +10,16 @@ const P = require('./files-paths.cjs');
 const { createTrash } = require('./files-trash.cjs');
 const { createTransfers, numbered, wcharOf } = require('./files-transfer.cjs');
 
+// Every temporary folder made here, removed once the tests are done.
+const temps = [];
+test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
+
 const owner = { key: 1 };
 const hasXattr = (() => { try { execFileSync('setfattr', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
 function setup({ fsp = fs.promises, spawnFn = spawn, procIo = () => null } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-transfer-')));
+  const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-files-transfer-')));
   const home = path.join(root, 'home');
   fs.mkdirSync(path.join(home, 'src'), { recursive: true });
   fs.mkdirSync(path.join(home, 'dest'));

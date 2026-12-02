@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Atmos
+Description=Atmos's boot splash: its mark, its tint breathing behind it while the computer starts.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/atmos
+ScriptFile=/usr/share/plymouth/themes/atmos/atmos.script

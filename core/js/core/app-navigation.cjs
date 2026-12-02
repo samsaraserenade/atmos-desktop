@@ -54,15 +54,28 @@ function mayOpenExternally(url) {
   }
 }
 
+/** Whether `frame` is `ancestor` or inside it (WebFrameMain's parent chain). */
+function isWithin(frame, ancestor) {
+  for (let at = frame, depth = 0; at && depth < 64; at = at.parent, depth++) if (at === ancestor) return true;
+  return false;
+}
+
 /**
  * Whether a frame (not the main frame) of `contents` may go to `url`.
  * `initiator` is the frame that started the navigation (Electron's
  * details.initiator): none, or the page's main frame, is Core itself.
+ * `target` is the frame that would navigate (details.frame). A frame moves
+ * only within its own origin, and only itself, a frame inside it, or a frame
+ * of its own origin: never another extension's frame, even to its own
+ * pages (that would show its page in that extension's place, under that
+ * extension's name and without the Community mark).
  */
-function frameNavigationAllowed(url, initiator, mainFrame) {
+function frameNavigationAllowed(url, initiator, mainFrame, target) {
   const fromCore = !initiator || initiator === mainFrame;
-  return typeof url === 'string' && url.startsWith('atmos-ext://')
-    && (fromCore || (!!initiator.origin && initiator.origin === originOf(url)));
+  if (typeof url !== 'string' || !url.startsWith('atmos-ext://')) return false;
+  if (fromCore) return true;
+  if (!initiator.origin || initiator.origin !== originOf(url)) return false;
+  return !!target && (isWithin(target, initiator) || target.origin === initiator.origin);
 }
 
 /**
@@ -72,7 +85,7 @@ function frameNavigationAllowed(url, initiator, mainFrame) {
  * (web-host.cjs); `warn` logs.
  */
 function guardContents(contents, { openExternally, attachWebview, openChild = () => null, warn = console.warn }) {
-  // A child window of the page's own (the sidebar's, Settings': main.js
+  // A child window of the page's own (Settings': main.js
   // allows it by a name made up each run, `openChild`); every other
   // window.open goes to the browser.
   contents.setWindowOpenHandler(details => {
@@ -92,7 +105,7 @@ function guardContents(contents, { openExternally, attachWebview, openChild = ()
   contents.on('will-attach-webview', (event, webPreferences, params) => attachWebview(contents, event, webPreferences, params));
   contents.on('will-frame-navigate', details => {
     if (details.isMainFrame) return;
-    if (!frameNavigationAllowed(details.url, details.initiator, contents.mainFrame)) {
+    if (!frameNavigationAllowed(details.url, details.initiator, contents.mainFrame, details.frame)) {
       details.preventDefault();
       warn('[main] blocked frame navigation to', details.url);
     }

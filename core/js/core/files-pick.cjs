@@ -149,4 +149,4 @@ function uriOf(bytes) {
   return out;
 }
 
-module.exports = { KINDS, cleanRequest, cleanFilter, mimeGlobs, fileName, folderPath, uriOf };
+module.exports = { cleanRequest, mimeGlobs, fileName, folderPath, uriOf };

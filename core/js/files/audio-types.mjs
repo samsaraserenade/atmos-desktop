@@ -1,12 +1,8 @@
 /**
- * The audio Atmos Files sends to the app that opens audio (Audio Player),
- * by a file name's extension, with the type it's served as. One list, in
- * two places that are the same file: Core's (core/js/files/audio-types.mjs:
- * Files' Open, files-open.cjs, files-handover.cjs) and Audio Player's copy
- * (plugins/audio-player/src/audio-types.mjs: its library, its media
- * provider), as an extension can't load Core's files; files-audio-types
- * .test.cjs keeps them the same, and checks that Audio Player serves every
- * one. Change Core's, then copy it.
+ * The audio Atmos Files plays (Atmos's player, core/js/core/player.cjs), by
+ * a file name's extension, with its type. One list: Files' Open (model.js)
+ * and Open in main (files-open.cjs); files-audio-types.test.cjs keeps them
+ * the same.
  *
  * Only what Chromium plays: not WMA (it has no decoder for it).
  */

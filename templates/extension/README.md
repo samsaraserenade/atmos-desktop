@@ -1,8 +1,7 @@
 # {{name}}
 
 An [Atmos](https://github.com/samsaraserenade/atmos-desktop) extension, made
-from Atmos's template: a panel with a counter, and a sidebar widget that
-shows the count and asks GitHub how many stars Atmos has. Change anything.
+from Atmos's template: a panel with a counter. Change anything.
 
 ## Run it
 
@@ -17,7 +16,7 @@ open, the same command hands it over: say Load when Atmos asks):
 npm start -- --dev-extension="{{path}}"
 ```
 
-The panel is in the panel switcher and the widget in the sidebar. It loads
+The panel is in the launcher. It loads
 straight from here, without asking for approval, and its frames reload
 whenever you save a file. Adding or removing a surface in `extension.json`
 needs a restart. Add `--devtools` to open the developer tools (F12).
@@ -40,7 +39,6 @@ The tests run in Node against a fake Atmos (`.atmos-sdk/testing/`).
 |---|---|
 | `extension.json` | The manifest: its name, the Atmos it needs (`engines`), its surfaces (`contributes`) and what it may use (`permissions`) |
 | `panel.js` | The panel |
-| `sidebar.js` | The sidebar widget |
 | `src/` | Code both use, kept apart from the page so it can be tested in Node |
 | `styles.css`, `icon.svg` | Styles (Atmos's theme arrives as CSS variables) and the icon, drawn in the text colour |
 | `tests/` | Tests: `npm test` |
@@ -79,9 +77,9 @@ signed extension shows as **Signed** with your key's id, and Atmos says so
 if a later version is signed with another key or none, so sign every
 version with the same key. Unsigned works too, shown as **Unsigned**.
 
-It installs as a community extension: in its sandboxed frames, with only
-the permissions people approved. It can't have a `main.cjs`, and an id an
-official extension uses is refused.
+It installs sandboxed: in its sandboxed frames, with only the permissions people
+approved. Add a `main.cjs`, or a permission only the main process can honour, and
+it has full access to their computer instead, which its approval says plainly.
 
 Or copy the folder (without `node_modules`, `tests` and `.atmos-sdk`, if
 you like) into `%APPDATA%\atmos\plugins\` and restart Atmos. The footer's
