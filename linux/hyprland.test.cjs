@@ -221,7 +221,10 @@ test('the display scale Settings saved, read at login; 1 without a good one', op
 
 test('the cursor: the theme Settings saved, at its size (24 unless it saved another), given to Hyprland and everything it starts (and D-Bus); only a theme that\'s there; no hyprcursor', options, () => {
   assert.equal(run('', { cursorThemes: ['BreezeX-Dark'] }).cursor, 'XCURSOR_THEME=BreezeX-Dark (dbus)|XCURSOR_SIZE=24 (dbus) hyprcursor=false', 'none saved: BreezeX-Dark, the package\'s');
-  assert.equal(run('', { cursorThemes: [] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', 'none saved and BreezeX-Dark gone: XCursor\'s default');
+  // Gone only where it isn't installed system-wide (/usr/share/icons, which the test can't hide): the package puts it there.
+  if (!require('node:fs').existsSync('/usr/share/icons/BreezeX-Dark')) {
+    assert.equal(run('', { cursorThemes: [] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', 'none saved and BreezeX-Dark gone: XCursor\'s default');
+  }
   assert.equal(run('', { displayConf: 'cursor-theme default\n', cursorThemes: ['BreezeX-Dark'] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', '"default" saved: XCursor\'s own');
   assert.equal(run('', { displayConf: 'cursor-theme Bibata Modern Ice\ncursor-size 32\n', cursorThemes: ['BreezeX-Dark', 'Bibata Modern Ice'] }).cursor, 'XCURSOR_THEME=Bibata Modern Ice (dbus)|XCURSOR_SIZE=32 (dbus) hyprcursor=false', 'as Settings saved');
   assert.equal(run('', { displayConf: 'cursor-theme Bibata Modern Ice\n', cursorThemes: [] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', 'saved but not installed: XCursor\'s default');
