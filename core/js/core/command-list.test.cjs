@@ -38,14 +38,17 @@ test('isCommand: only text starting with rev/ (a message bar\'s commands)', asyn
   assert.equal(isCommand(null), false);
 });
 
-test('nothing typed lists the apps and nothing else, marked as apps', async () => {
+test('nothing typed: Atmos\'s own few, the computer\'s last, as a rail; the apps found by typing', async () => {
   const { suggest } = await load();
   for (const text of ['', '   ', null]) {
-    const rows = suggest(text, { panels: PANELS }).rows;
-    assert.deepEqual(rows.map(row => row.heading ?? row.title), ['Browser', 'Finance', 'Music', 'Chat'], String(text));
-    assert.ok(rows.every(row => row.app === true), 'they say they\'re apps');
+    const rows = suggest(text, { panels: PANELS, power: true, screenshot: true, terminal: true, files: true }).rows;
+    assert.deepEqual(titles({ rows }), ['Terminal', 'Files', 'Settings', 'Lock the screen', 'Sleep', 'Restart', 'Shut down'], String(text));
+    assert.ok(rows.every(row => !row.app), 'none of them an app');
   }
+  assert.deepEqual(titles(suggest('', { panels: PANELS })), ['Settings'], 'outside the session: what of them there is');
+  assert.deepEqual(titles(suggest('', { panels: PANELS, power: true })).at(-1), 'Shut down');
   assert.deepEqual(titles(suggest('')), ATMOS, 'no apps at all: the commands, not an empty list');
+  assert.equal(suggest('fin', { panels: PANELS }).rows[0].app, true, 'an app, typed');
   assert.equal(suggest('rev/theme', { panels: PANELS }).rows.some(row => row.app), false, 'a command isn\'t one');
 });
 
@@ -92,7 +95,7 @@ test('"rev/" or "/" alone lists Atmos\'s commands in order, with no rev/ anywher
 test('a panel Atmos has a command for is one row, the command\'s, with the panel\'s icon', async () => {
   const { suggest } = await load();
   const panels = [{ id: 'terminal', label: 'Terminal', icon: '<svg></svg>' }, { id: 'browser', label: 'Browser', icon: '<svg></svg>' }];
-  const all = [...suggest('', { panels, terminal: true }).rows, ...suggest('rev/', { panels, terminal: true }).rows];
+  const all = [...suggest('term', { panels, terminal: true }).rows, ...suggest('brow', { panels, terminal: true }).rows, ...suggest('rev/', { panels, terminal: true }).rows];
   assert.deepEqual(all.filter(row => row.title === 'Terminal').length, 1);
   const terminal = all.find(row => row.title === 'Terminal');
   assert.deepEqual(terminal.enter, { run: { command: 'terminal', target: null } }, 'the command knows what opening it means');
@@ -100,7 +103,7 @@ test('a panel Atmos has a command for is one row, the command\'s, with the panel
   assert.equal(terminal.glyph, undefined);
   assert.deepEqual(titles(suggest('term', { panels, terminal: true })), ['Terminal'], 'typed: once');
   assert.equal(all.find(row => row.title === 'Browser').mark, '<svg></svg>');
-  assert.equal(suggest('', { panels: [{ id: 'x', label: 'X' }] }).rows.find(row => row.title === 'X').glyph, 'panel', 'no icon of its own');
+  assert.equal(suggest('xylo', { panels: [{ id: 'xylo', label: 'Xylo' }] }).rows.find(row => row.title === 'Xylo').glyph, 'panel', 'no icon of its own');
 });
 
 test('words find a command: its label, what it says it does, and what it\'s also called', async () => {

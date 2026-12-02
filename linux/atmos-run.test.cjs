@@ -231,3 +231,10 @@ test('at boot (atmos-session --locked): the lock screen first, Atmos once it\'s 
   assert.equal(gone.said, 'lock wait\n', 'no Atmos');
   assert.match(gone.log, /^atmos-run: the lock screen at boot didn't open, or went away without being unlocked .*: the session ends$/m);
 });
+
+test('quitting Atmos ends the session in the compositor\'s own words (Lua: hl.dsp.exit(), never the old "dispatch exit")', () => {
+  // 2 Dec 2026: Log out quit Atmos but left the compositor running, the old syntax refused ("expected a dispatcher").
+  const text = require('node:fs').readFileSync(require('node:path').join(__dirname, 'atmos-run'), 'utf8');
+  assert.match(text, /"\$hyprctl" dispatch "hl\.dsp\.exit\(\)"/);
+  assert.doesNotMatch(text, /dispatch exit\b/);
+});

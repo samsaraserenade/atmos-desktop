@@ -101,7 +101,7 @@ swaymsg=$(find_bin swaymsg)
 swaynag=$(find_bin swaynag)
 
 end_session() {
-  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -n "$hyprctl" ]; then exec "$hyprctl" dispatch exit; fi
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -n "$hyprctl" ]; then exec "$hyprctl" dispatch "hl.dsp.exit()"; fi
   if [ -n "${SWAYSOCK:-}" ] && [ -n "$swaymsg" ]; then exec "$swaymsg" exit; fi
   exit 0
 }

@@ -48,6 +48,9 @@ export const POWER_COMMANDS = Object.freeze([
   { name: 'shutdown', label: 'Shut down', glyph: 'power', about: 'Shut down the computer', aliases: ['poweroff', 'power-off'], confirm: 'Shut down now' },
 ].map(Object.freeze));
 
+/** What the bar shows with nothing typed, those of them listed here (power only in the Atmos session). */
+const AT_REST = Object.freeze(['terminal', 'files', 'settings', 'lock', 'sleep', 'reboot', 'shutdown']);
+
 /** rev/terminal: Atmos's Terminal panel, listed only where it is (Linux; `suggest`'s `terminal`). */
 const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', label: 'Terminal', glyph: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
 
@@ -547,12 +550,15 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     return { ...row, app: true, ...(panel.icon ? { mark: panel.icon } : { glyph }) };
   };
   if (parsed.typingName) {
-    // Nothing typed: the apps, and only them, so it isn't a menu; typing finds
-    // the rest. "rev/" or "/" alone: every command, by what's showing (the panel
-    // the bar is for first), each extension's under its name. Switching to a
-    // panel is what the apps are, so it's found by typing and not listed.
+    // Nothing typed: Atmos's own few (2 Dec 2026: "it makes more sense than the apps you have installed"), a rail of
+    // icons, the computer's own last; typing finds the rest, apps among them. "rev/" or "/" alone: every command, by
+    // what's showing (the panel the bar is for first), each extension's under its name. Switching to a panel is what
+    // the apps are, so it's found by typing and not listed.
     if (!parsed.name) {
-      if (panels.length && !String(text || '').trim()) return railed(panels.map(panelEntry));
+      if (panels.length && !String(text || '').trim()) {
+        const first = AT_REST.map(name => commands.find(item => !item.source && item.name === name)).filter(Boolean).map(commandRow);
+        if (first.length) return railed(first);
+      }
       return result(grouped(commands.filter(item => item.source || !(panels.length && item.name === 'switch') && !panels.some(panel => panel.label === item.label))));
     }
     // A name: Atmos's command of that name; a panel whose name starts so
