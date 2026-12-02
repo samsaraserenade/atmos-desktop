@@ -94,7 +94,7 @@ const scaleFileText = steps => `scale ${+(steps / 120).toFixed(6)}\n`;
  * passes over lines it doesn't know).
  */
 function readDisplayConf(text) {
-  const saved = { scale: null, autohide: false, centre: false, shellWindows: true, liquidGlass: false, edgeLight: false, edgeLightStyle: DEFAULT_EDGE_LIGHT_PRESET, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null };
+  const saved = { scale: null, autohide: false, centre: false, shellWindows: true, liquidGlass: true, edgeLight: true, edgeLightStyle: DEFAULT_EDGE_LIGHT_PRESET, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null };
   for (const line of String(text || '').split('\n')) {
     // The pointer's look (Settings → Appearance → Cursor; cursor-theme.cjs), which hyprland.lua sets at login.
     const theme = /^\s*cursor-theme\s+(.+?)\s*$/.exec(line);
@@ -111,10 +111,14 @@ function readDisplayConf(text) {
     if (scale && Number(scale[1]) >= 1 && Number(scale[1]) <= 3) saved.scale = Number(scale[1]);
     if (/^\s*taskbar-autohide\s+1\s*$/.test(line)) saved.autohide = true;
     if (/^\s*taskbar-centre\s+1\s*$/.test(line)) saved.centre = true;
-    // Glass border (Settings → Desktop → Glass; Liquid glass until 15 Nov, its key kept): Atmos's alone, told to its compositor (src/atmos/liquid.cpp).
-    if (/^\s*liquid-glass\s+1\s*$/.test(line)) saved.liquidGlass = true;
-    // Edge light (Settings → Desktop → Glass): the same (src/atmos/rim.cpp).
-    if (/^\s*edge-light\s+1\s*$/.test(line)) saved.edgeLight = true;
+    // Glass border (Settings → Desktop → Glass; Liquid glass until 15 Nov, its key kept): Atmos's alone, told to its
+    // compositor (src/atmos/liquid.cpp). On unless "liquid-glass 0" (since 2 Dec 2026; off until then, so a file
+    // from before says nothing when it was off).
+    const border = /^\s*liquid-glass\s+([01])\s*$/.exec(line);
+    if (border) saved.liquidGlass = border[1] === '1';
+    // Edge light (Settings → Desktop → Glass): the same (src/atmos/rim.cpp), and on the same way.
+    const light = /^\s*edge-light\s+([01])\s*$/.exec(line);
+    if (light) saved.edgeLight = light[1] === '1';
     // …and its style, one of edge-light-presets.cjs's (anything else: the first, a line).
     const style = /^\s*edge-light-style\s+(\S+)\s*$/.exec(line);
     if (style && isPresetId(style[1])) saved.edgeLightStyle = style[1];
@@ -123,12 +127,12 @@ function readDisplayConf(text) {
 }
 
 /** display.conf's text for what's saved: "scale 1.25", "taskbar-autohide 1" and "taskbar-centre 1" when on. */
-function displayConfText({ scale, autohide, centre, shellWindows = true, liquidGlass = false, edgeLight = false, edgeLightStyle = DEFAULT_EDGE_LIGHT_PRESET, cursorTheme = null, cursorSize = null, keyboardLayout = null, keyboardVariant = null }) {
+function displayConfText({ scale, autohide, centre, shellWindows = true, liquidGlass = true, edgeLight = true, edgeLightStyle = DEFAULT_EDGE_LIGHT_PRESET, cursorTheme = null, cursorSize = null, keyboardLayout = null, keyboardVariant = null }) {
   const cursor = `${cursorTheme && CURSOR_THEME_NAME.test(cursorTheme) ? `cursor-theme ${cursorTheme}\n` : ''}${cursorSizeOk(cursorSize) ? `cursor-size ${cursorSize}\n` : ''}`;
   // A variant only with its layout: alone it would belong to the system's.
   const keyboard = keyboardLayout && KEYBOARD_LAYOUT_NAME.test(keyboardLayout)
     ? `keyboard-layout ${keyboardLayout}\n${keyboardVariant && KEYBOARD_VARIANT_NAME.test(keyboardVariant) ? `keyboard-variant ${keyboardVariant}\n` : ''}` : '';
-  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${centre ? 'taskbar-centre 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${liquidGlass === true ? 'liquid-glass 1\n' : ''}${edgeLight === true ? 'edge-light 1\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${cursor}${keyboard}`;
+  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${centre ? 'taskbar-centre 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${liquidGlass === false ? 'liquid-glass 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${cursor}${keyboard}`;
 }
 
 /** Change what's saved in `file`, keeping the rest: written whole, then put in place. */

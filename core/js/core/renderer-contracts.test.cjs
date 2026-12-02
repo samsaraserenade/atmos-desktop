@@ -301,19 +301,19 @@ async function loadAppearance(coreState, { surfaces = true } = {}) {
   return { appearance, graph, semantic, properties, savedNow, panel };
 }
 
-test('glass: nothing saved -- one Glass, its Blur; the taskbar and menus at 88, Settings and each panel at 70', async () => {
+test('glass: nothing saved -- one Glass, its Blur; the taskbar and menus at 50, Settings and each panel at 90 (2 Dec 2026; 88 and 70 before)', async () => {
   const { appearance, graph, properties, panel } = await loadAppearance({});
-  assert.deepEqual(appearance.listGlass().map(glass => [glass.id, glass.opacity, glass.blur]), [['glass', 0, 30]], 'the Glass is its Blur: its opacity 0');
-  assert.equal(properties.get('--taskbar-opacity'), '0.88');
-  assert.equal(properties.get('--taskbar-blur'), '30px', 'one Blur for everything');
-  assert.equal(properties.get('--shell-opacity'), '0.88');
-  assert.equal(properties.get('--default-panel-opacity'), '0.70');
-  assert.equal(properties.get('--default-panel-blur'), '30px');
+  assert.deepEqual(appearance.listGlass().map(glass => [glass.id, glass.opacity, glass.blur]), [['glass', 0, 16]], 'the Glass is its Blur: its opacity 0');
+  assert.equal(properties.get('--taskbar-opacity'), '0.50');
+  assert.equal(properties.get('--taskbar-blur'), '16px', 'one Blur for everything');
+  assert.equal(properties.get('--shell-opacity'), '0.50');
+  assert.equal(properties.get('--default-panel-opacity'), '0.90');
+  assert.equal(properties.get('--default-panel-blur'), '16px');
   assert.equal(properties.get('--taskbar-rgb'), '22,22,24', 'the theme\'s Background');
-  assert.deepEqual(['taskbar', 'menus', 'settings'].map(appearance.surfaceOpacity), [88, 88, 70]);
+  assert.deepEqual(['taskbar', 'menus', 'settings'].map(appearance.surfaceOpacity), [50, 50, 90]);
   panel('notes');
-  assert.deepEqual(appearance.getPanelAppearance('notes'), { blur: 30, opacity: 70, rgb: '0,0,0', glass: true }, 'a panel seen first: the windows\' 70');
-  assert.equal(appearance.windowsOpacity(), 70);
+  assert.deepEqual(appearance.getPanelAppearance('notes'), { blur: 16, opacity: 90, rgb: '0,0,0', glass: true }, 'a panel seen first: the windows\' 90');
+  assert.equal(appearance.windowsOpacity(), 90);
   // A new panel: as most of those seen are.
   panel('files');
   assert.equal(appearance.getPanelAppearance('files').glass, true, 'as Notes is');
@@ -326,7 +326,7 @@ test('glass: nothing saved -- one Glass, its Blur; the taskbar and menus at 88, 
   graph.unbindInput('panel:music', 'glass');
   panel('maps');
   assert.equal(appearance.getPanelAppearance('maps').glass, false, 'the others solid: solid too');
-  assert.equal(appearance.getSessionBlur(), 30, 'Hyprland\'s one blur: the glass\'s, as it is');
+  assert.equal(appearance.getSessionBlur(), 16, 'Hyprland\'s one blur: the glass\'s, as it is');
 });
 
 test('glass (28 Oct): each surface its own opacity, one Blur; the windows together, one set otherwise kept; a tint mixed in at its level', async () => {
@@ -334,8 +334,8 @@ test('glass (28 Oct): each surface its own opacity, one Blur; the windows togeth
   appearance.setSurfaceOpacity(['sidebar', 'taskbar'], 50);
   assert.equal(properties.get('--sidebar-opacity'), '0.50');
   assert.equal(properties.get('--taskbar-opacity'), '0.50');
-  assert.equal(properties.get('--taskbar-blur'), '30px');
-  assert.equal(properties.get('--shell-opacity'), '0.88', 'the menus their own');
+  assert.equal(properties.get('--taskbar-blur'), '16px');
+  assert.equal(properties.get('--shell-opacity'), '0.50', 'the menus their own');
   appearance.setSurfaceOpacity('menus', 50);
   assert.equal(properties.get('--shell-opacity'), '0.50');
   appearance.setSurfaceOpacity('sidebar', 100);
@@ -359,7 +359,7 @@ test('glass (28 Oct): each surface its own opacity, one Blur; the windows togeth
   graph.setLevel('sidebar#tint', 50);
   const mixed = appearance.surfaceGlass('sidebar').rgb;
   assert.equal(properties.get('--sidebar-rgb'), mixed);
-  assert.equal(mixed, '81,73,135', 'Atmos Dark\'s Background and its Tint, half and half');
+  assert.equal(mixed, '15,15,16', 'Atmos Dark\'s Background and its Tint, half and half');
   // The Blur on Atmos Dark: a copy of yours with it. The opacities are yours on every theme.
   appearance.setGlass('glass', { blur: 20 });
   assert.equal(appearance.getAppTheme(), 'custom-theme-1');
@@ -367,7 +367,7 @@ test('glass (28 Oct): each surface its own opacity, one Blur; the windows togeth
   assert.equal(properties.get('--taskbar-blur'), '20px');
   assert.equal(properties.get('--taskbar-opacity'), '0.50');
   appearance.setAppTheme('atmos-dark');
-  assert.equal(properties.get('--taskbar-blur'), '30px', 'Atmos Dark itself as it was');
+  assert.equal(properties.get('--taskbar-blur'), '16px', 'Atmos Dark itself as it was');
   assert.equal(properties.get('--taskbar-opacity'), '0.50', 'the opacity yours on it too');
   // AMOLED: no look taken, no copy.
   appearance.setAppTheme('amoled');
@@ -384,7 +384,7 @@ test('the look (29 Oct): Bars and Windows each one opacity and one tint of the a
   // A tint: that much of the accent (the theme's Tint) over each.
   appearance.setGroupTint('bars', 50);
   assert.equal(appearance.groupTint('bars'), 50);
-  assert.equal(properties.get('--taskbar-rgb'), '81,73,135', 'Atmos Dark\'s Background and its Tint, half and half');
+  assert.equal(properties.get('--taskbar-rgb'), '15,15,16', 'Atmos Dark\'s Background and its Tint, half and half');
   assert.equal(graph.sourceOf('menus', 'tint'), 'tint');
   appearance.setGroupTint('bars', 0);
   assert.equal(graph.sourceOf('taskbar', 'tint'), null, 'none of it: its own colour');
@@ -425,8 +425,8 @@ test('the look (29 Oct): Bars and Windows each one opacity and one tint of the a
 test('⟲ on a bar: what the rest of its kind have, never its own value by a tie (3 Nov: Bars holds two since the sidebar went)', async () => {
   const { appearance } = await loadAppearance({});
   appearance.setSurfaceOpacity('taskbar', 70);
-  assert.equal(appearance.surfaceOpacity('menus'), 88);
-  assert.equal(appearance.groupOpacity('bars', 'taskbar'), 88, 'the taskbar\'s ⟲: the menus\' opacity');
+  assert.equal(appearance.surfaceOpacity('menus'), 50);
+  assert.equal(appearance.groupOpacity('bars', 'taskbar'), 50, 'the taskbar\'s ⟲: the menus\' opacity');
   assert.equal(appearance.groupOpacity('bars', 'menus'), 70, 'the menus\': the taskbar\'s');
   appearance.setSurfaceTint('taskbar', 40);
   assert.equal(appearance.groupTint('bars', 'taskbar'), 0, 'its tint likewise');
@@ -441,7 +441,7 @@ test('the theme\'s colours: each a source; Background works out the desktop and 
   assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'one of Atmos\'s: a copy, yours');
   assert.equal(properties.get('--surface-rgb'), '32,48,64');
   assert.equal(properties.get('--workspace-rgb'), '8,12,16', 'dark: the desktop a quarter of it');
-  assert.equal(properties.get('--default-panel-opacity'), '0.70');
+  assert.equal(properties.get('--default-panel-opacity'), '0.90');
   semantic.setSemanticColor('positive', '#00ff00');
   assert.equal(properties.get('--color-positive'), '#00ff00', 'the semantic colours are the theme\'s');
   assert.equal(semantic.getSemanticColors().positive, '#00ff00');
@@ -492,7 +492,7 @@ test('glass (22 Oct): Atmos\'s glasses made one -- Interface glass on everything
       links: [{ source: 'glass-interface', target: 'sidebar', input: 'glass' }, { source: 'glass-interface', target: 'taskbar', input: 'glass' },
         { source: 'glass-interface', target: 'panels', input: 'glass' }, { source: 'glass-interface', target: 'menus', input: 'glass' }] } },
   });
-  assert.deepEqual(appearance.listGlass().map(glass => [glass.id, glass.opacity, glass.blur]), [['glass', 0, 30]], 'the Glass its Blur, its opacity 0');
+  assert.deepEqual(appearance.listGlass().map(glass => [glass.id, glass.opacity, glass.blur]), [['glass', 0, 16]], 'the Glass its Blur, its opacity 0');
   assert.deepEqual(graph.links().filter(link => link.source === 'glass'), [
     { source: 'glass', target: 'sidebar', input: 'glass', level: 12 }, { source: 'glass', target: 'taskbar', input: 'glass', level: 12 },
     { source: 'glass', target: 'settings', input: 'glass', level: 12 }, { source: 'glass', target: 'menus', input: 'glass', level: 12 },
@@ -502,7 +502,7 @@ test('glass (22 Oct): Atmos\'s glasses made one -- Interface glass on everything
   assert.equal(properties.get('--sidebar-opacity'), '0.88');
   assert.equal(properties.get('--default-panel-opacity'), '0.88');
   panel('browser');
-  assert.deepEqual(appearance.getPanelAppearance('browser'), { blur: 30, opacity: 88, rgb: '0,0,0', glass: true }, 'as the panels were');
+  assert.deepEqual(appearance.getPanelAppearance('browser'), { blur: 16, opacity: 88, rgb: '0,0,0', glass: true }, 'as the panels were');
   const saved = savedNow();
   assert.equal(saved.appearance.version, 4);
   assert.equal(saved.appearance.data.mergeGlass, undefined, 'done once');
@@ -551,8 +551,8 @@ test('the semantic colours from before 22 Oct: each of your themes has them, and
 test('the font and the corners are the theme\'s (27 Oct): a change on one of Atmos\'s makes it yours; each theme its own; --window-radius', async () => {
   const { appearance, properties } = await loadAppearance({});
   assert.equal(appearance.getAppFont(), 'default');
-  assert.equal(appearance.getWindowCorners(), 10);
-  assert.equal(properties.get('--window-radius'), '10px');
+  assert.equal(appearance.getWindowCorners(), 6);
+  assert.equal(properties.get('--window-radius'), '6px');
   appearance.setWindowCorners(16);
   assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'one of Atmos\'s: a copy, yours');
   assert.equal(appearance.getThemeColours().label, 'Atmos Dark (mine)');
@@ -564,7 +564,7 @@ test('the font and the corners are the theme\'s (27 Oct): a change on one of Atm
   assert.match(properties.get('--app-font-family'), /^Georgia/);
   appearance.setAppTheme('atmos-dark');
   assert.equal(appearance.getAppFont(), 'default', 'Atmos Dark as Atmos has it');
-  assert.equal(properties.get('--window-radius'), '10px');
+  assert.equal(properties.get('--window-radius'), '6px');
   assert.doesNotMatch(properties.get('--app-font-family'), /Georgia/);
   appearance.setAppTheme('custom-theme-1');
   assert.equal(appearance.getAppFont(), 'georgia');
@@ -574,7 +574,7 @@ test('the font and the corners are the theme\'s (27 Oct): a change on one of Atm
   appearance.setAppFont('verdana');
   assert.equal(appearance.getAppTheme(), 'custom-theme-2');
   assert.equal(appearance.getThemeColours().label, 'Atmos Light (mine)');
-  assert.equal(appearance.getWindowCorners(), 10, 'Atmos Light\'s corners came with it');
+  assert.equal(appearance.getWindowCorners(), 6, 'Atmos Light\'s corners came with it');
 });
 
 test('the corners are an input: a number wired into them says every window\'s; unwired, the theme\'s again', async () => {
@@ -582,14 +582,14 @@ test('the corners are an input: a number wired into them says every window\'s; u
   const spec = graph.getTarget('appearance').inputs.find(input => input.name === 'corners').spec;
   assert.deepEqual([spec.min, spec.max, spec.step, spec.unit], [0, 24, 1, 'px']);
   const round = graph.addVariable(null, { from: 'appearance#corners' });
-  assert.equal(graph.getVariable(round).value, 10);
+  assert.equal(graph.getVariable(round).value, 6);
   graph.setVariable(round, { value: 20 });
   assert.equal(appearance.getWindowCorners(), 20);
   assert.equal(properties.get('--window-radius'), '20px');
   assert.equal(appearance.getAppTheme(), 'atmos-dark', 'the theme untouched');
   graph.unbindInput('appearance', 'corners');
-  assert.equal(appearance.getWindowCorners(), 10);
-  assert.equal(properties.get('--window-radius'), '10px');
+  assert.equal(appearance.getWindowCorners(), 6);
+  assert.equal(properties.get('--window-radius'), '6px');
 });
 
 test('AMOLED Black\'s copy (a new font or corners on it) stays black: drawn as AMOLED, its colours and glass Atmos\'s, its name yours', async () => {
@@ -606,7 +606,7 @@ test('AMOLED Black\'s copy (a new font or corners on it) stays black: drawn as A
   assert.equal(appearance.getThemeColours().background, '#000000', 'its colours stay');
   assert.equal(appearance.getThemeColours().label, 'Night', 'its name is yours');
   appearance.setGlass('glass', { blur: 9 });
-  assert.equal(appearance.getGlass('glass').blur, 30, 'no glass on it');
+  assert.equal(appearance.getGlass('glass').blur, 16, 'no glass on it');
 });
 
 test('the font from before 27 Oct: each of your themes has it, and one of Atmos\'s chosen becomes yours with it', async () => {
@@ -659,7 +659,7 @@ test('glass: off a surface it\'s solid in its colour; a second glass (one saved 
   graph.setLinksFrom('glass', ['menus', 'taskbar', 'settings']);
   assert.equal(properties.get('--sidebar-opacity'), '1.00');
   assert.equal(properties.get('--sidebar-rgb'), '22,22,24');
-  assert.equal(graph.levelOf('menus', 'glass'), 12, 'the wires it keeps keep their levels');
+  assert.equal(graph.levelOf('menus', 'glass'), 50, 'the wires it keeps keep their levels');
   const id = graph.addVariable('glass');
   assert.equal(id, 'glass-2', 'Glass, then Glass 2');
   appearance.setGlass(id, { opacity: 40, label: '  Clear  ' });
@@ -686,7 +686,7 @@ test('appearance\'s settings are inputs: a wire decides the theme; unwired, your
   assert.equal(appearance.themeWired(), true);
   // While a wire shows one of Atmos's, a change to the look isn't made (its copy couldn't show).
   appearance.setGlass('glass', { blur: 9 });
-  assert.equal(appearance.getGlass('glass').blur, 30);
+  assert.equal(appearance.getGlass('glass').blur, 16);
   graph.unbindInput('appearance', 'theme');
   assert.equal(appearance.getAppTheme(), 'amoled', 'yours again');
 });

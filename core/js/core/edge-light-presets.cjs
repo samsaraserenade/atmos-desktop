@@ -21,7 +21,7 @@ const EDGE_LIGHT_PRESETS = Object.freeze([
   Object.freeze({ id: 'ambient', label: 'Ambient', about: 'The line in the wallpaper\'s colour behind each part of the edge', mode: 5, colour: 'text', strength: 1.4, reach: 300, width: 1.8, outer: 0 }),
   Object.freeze({ id: 'spotlight', label: 'Spotlight', about: 'A tight, bright light close to the pointer', mode: 0, colour: 'text', strength: 2, reach: 110, width: 2, outer: 0 }),
 ]);
-const DEFAULT_EDGE_LIGHT_PRESET = 'line';
+const DEFAULT_EDGE_LIGHT_PRESET = 'ambient';
 
 /** The preset called `id`, or the default for anything else. */
 function edgeLightPreset(id) {

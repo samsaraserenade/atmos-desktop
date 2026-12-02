@@ -19,10 +19,10 @@ test('each style has its own id and name, a mode the plugin draws, and numbers w
   assert.deepEqual([...new Set(EDGE_LIGHT_PRESETS.map(preset => preset.mode))].sort(), [0, 1, 2, 3, 4, 5]);
 });
 
-test('the first edge light is the default, and anything else falls back to it', () => {
-  assert.equal(DEFAULT_EDGE_LIGHT_PRESET, 'line');
+test('Ambient is the default edge light, and anything else falls back to it', () => {
+  assert.equal(DEFAULT_EDGE_LIGHT_PRESET, 'ambient');
   assert.deepEqual(edgeLightLook('line'), { mode: 0, colour: '255,255,255', strength: 1, reach: 260, width: 1.6, outer: 0, tones: [] });
-  assert.equal(edgeLightPreset('nope').id, 'line');
+  assert.equal(edgeLightPreset('nope').id, 'ambient');
   assert.equal(isPresetId('halo'), true);
   assert.equal(isPresetId('../etc'), false);
 });

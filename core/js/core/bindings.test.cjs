@@ -243,11 +243,11 @@ test('a version 2 save: its links name their inputs, the glasses still Appearanc
   assert.equal(graph.canUndo(), false, 'adopted, not a step');
 });
 
-test('nothing saved: Atmos\'s one glass, its opacity 0 (28 Oct); the taskbar and menus 12 see-through (88), Settings 30 (70)', async () => {
+test('nothing saved: Atmos\'s one glass, its opacity 0 (28 Oct); the taskbar and menus 50 see-through (2 Dec: 50, 12 before), Settings 10 (90)', async () => {
   const { graph } = await load();
-  assert.deepEqual(graph.listVariables().map(variable => [variable.id, variable.stored]), [['glass', { opacity: 0, blur: 30 }]]);
+  assert.deepEqual(graph.listVariables().map(variable => [variable.id, variable.stored]), [['glass', { opacity: 0, blur: 16 }]]);
   assert.deepEqual(graph.targetsOf('glass'), ['taskbar', 'menus', 'settings']);
-  assert.deepEqual(graph.links().filter(link => link.source === 'glass').map(link => link.level ?? 100), [12, 12, 30]);
+  assert.deepEqual(graph.links().filter(link => link.source === 'glass').map(link => link.level ?? 100), [50, 50, 10]);
   assert.deepEqual(graph.linksFrom('backdrop-shadow'), []);
 });
 

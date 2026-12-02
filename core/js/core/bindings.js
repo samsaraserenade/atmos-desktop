@@ -384,11 +384,11 @@ function normalizeFormer(value) {
 // seen (panel-registry.js). appearance.js has its kind.
 export const GLASS_ID = 'glass';
 const GLASS_LINKS = Object.freeze([
-  { source: GLASS_ID, target: 'taskbar', input: 'glass', level: 12 },
-  { source: GLASS_ID, target: 'menus', input: 'glass', level: 12 }, { source: GLASS_ID, target: 'settings', input: 'glass', level: 30 },
+  { source: GLASS_ID, target: 'taskbar', input: 'glass', level: 50 },
+  { source: GLASS_ID, target: 'menus', input: 'glass', level: 50 }, { source: GLASS_ID, target: 'settings', input: 'glass', level: 10 },
 ]);
 const DEFAULT_VARIABLES = Object.freeze([
-  Object.freeze({ id: GLASS_ID, type: 'glass', label: 'Glass', spec: {}, value: { opacity: 0, blur: 30 } }),
+  Object.freeze({ id: GLASS_ID, type: 'glass', label: 'Glass', spec: {}, value: { opacity: 0, blur: 16 } }),
 ]);
 // Before 22 Oct, the two Atmos started with (appearance.js makes them one as it loads).
 const GLASS_LINKS_V2 = Object.freeze([

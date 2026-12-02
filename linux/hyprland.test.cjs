@@ -220,12 +220,14 @@ test('the display scale Settings saved, read at login; 1 without a good one', op
 });
 
 test('the cursor: the theme Settings saved, at its size (24 unless it saved another), given to Hyprland and everything it starts (and D-Bus); only a theme that\'s there; no hyprcursor', options, () => {
-  assert.equal(run('', { cursorThemes: ['BreezeX-Dark'] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', 'none saved: XCursor\'s default, whatever is installed');
+  assert.equal(run('', { cursorThemes: ['BreezeX-Dark'] }).cursor, 'XCURSOR_THEME=BreezeX-Dark (dbus)|XCURSOR_SIZE=24 (dbus) hyprcursor=false', 'none saved: BreezeX-Dark, the package\'s');
+  assert.equal(run('', { cursorThemes: [] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', 'none saved and BreezeX-Dark gone: XCursor\'s default');
+  assert.equal(run('', { displayConf: 'cursor-theme default\n', cursorThemes: ['BreezeX-Dark'] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', '"default" saved: XCursor\'s own');
   assert.equal(run('', { displayConf: 'cursor-theme Bibata Modern Ice\ncursor-size 32\n', cursorThemes: ['BreezeX-Dark', 'Bibata Modern Ice'] }).cursor, 'XCURSOR_THEME=Bibata Modern Ice (dbus)|XCURSOR_SIZE=32 (dbus) hyprcursor=false', 'as Settings saved');
   assert.equal(run('', { displayConf: 'cursor-theme Bibata Modern Ice\n', cursorThemes: [] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', 'saved but not installed: XCursor\'s default');
   assert.match(run('', { displayConf: 'cursor-size 23\n' }).cursor, /XCURSOR_SIZE=23 /, 'a size of your own (16 to 128)');
   for (const bad of ['cursor-theme ../BreezeX-Dark', 'cursor-theme a/b', 'cursor-theme x")os.exit()', 'cursor-size 15', 'cursor-size 9999']) {
-    assert.equal(run('', { displayConf: bad, cursorThemes: ['BreezeX-Dark'] }).cursor, 'XCURSOR_SIZE=24 (dbus) hyprcursor=false', bad);
+    assert.equal(run('', { displayConf: bad, cursorThemes: ['BreezeX-Dark'] }).cursor, 'XCURSOR_THEME=BreezeX-Dark (dbus)|XCURSOR_SIZE=24 (dbus) hyprcursor=false', `${bad}: as none saved`);
   }
 });
 

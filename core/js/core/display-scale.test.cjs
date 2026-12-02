@@ -101,7 +101,7 @@ test('display.conf: one setting changed, the other kept', () => {
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\ntaskbar-autohide 1\n');
   updateDisplayConf(file, { autohide: false });
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\n');
-  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, centre: false, shellWindows: true, liquidGlass: false, edgeLight: false, edgeLightStyle: 'line', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null });
+  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, centre: false, shellWindows: true, liquidGlass: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null });
   // The shell's windows are on unless turned off; the line written only when off.
   assert.equal(readDisplayConf('shell-windows 0\n').shellWindows, false);
   assert.equal(readDisplayConf('shell-windows 1\n').shellWindows, true);
@@ -165,7 +165,7 @@ test('the mouse: each scale sent with sensitivity 1/scale - 1, one count a real 
 
 test('display.conf: the cursor\'s theme and size, kept with the rest; a name with a path or quotes, or a size out of range, never', () => {
   const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
-  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, centre: false, shellWindows: true, liquidGlass: false, edgeLight: false, edgeLightStyle: 'line', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null });
+  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, centre: false, shellWindows: true, liquidGlass: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null });
   assert.equal(readDisplayConf('cursor-theme Bibata Modern Ice').cursorTheme, 'Bibata Modern Ice');
   for (const bad of ['../../etc', 'a/b', 'x"); os.exit(', '.hidden', '']) assert.equal(readDisplayConf(`cursor-theme ${bad}`).cursorTheme, null, bad);
   for (const bad of ['15', '0', '200']) assert.equal(readDisplayConf(`cursor-size ${bad}`).cursorSize, null, bad);
@@ -192,22 +192,26 @@ test('display.conf: the keyboard layout and variant, kept with the rest; only XK
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.5\ncursor-size 32\nkeyboard-layout fr\n');
 });
 
-test('Liquid glass: off unless "liquid-glass 1", kept with the rest of display.conf', () => {
+test('Glass border and edge light: on unless "liquid-glass 0" / "edge-light 0", kept with the rest of display.conf', () => {
   const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
-  assert.equal(readDisplayConf('scale 1.25\n').liquidGlass, false);
+  // On by default since 2 Dec 2026: a file that says nothing has them on.
+  assert.equal(readDisplayConf('scale 1.25\n').liquidGlass, true);
   assert.equal(readDisplayConf('liquid-glass 1\n').liquidGlass, true);
   assert.equal(readDisplayConf('liquid-glass 0\n').liquidGlass, false);
-  const text = displayConfText({ scale: 1.25, autohide: true, centre: false, liquidGlass: true });
-  assert.match(text, /^liquid-glass 1$/m);
-  assert.deepEqual({ ...readDisplayConf(text), cursorTheme: null }, { ...readDisplayConf(text) }, 'read back');
+  const text = displayConfText({ scale: 1.25, autohide: true, centre: false, liquidGlass: false });
+  assert.match(text, /^liquid-glass 0$/m);
+  assert.equal(readDisplayConf(text).liquidGlass, false, 'read back');
   assert.equal(readDisplayConf(text).autohide, true, 'the rest kept');
-  assert.doesNotMatch(displayConfText({ scale: 1.25, liquidGlass: false }), /liquid/);
-  assert.equal(readDisplayConf('edge-light 1\n').edgeLight, true, 'Edge light');
-  assert.match(displayConfText({ edgeLight: true, liquidGlass: true }), /^liquid-glass 1\nedge-light 1\n$/);
-  // Its style (edge-light-presets.cjs): saved by name unless it's the first (a line); anything else read as that.
-  assert.equal(readDisplayConf('edge-light 1\nedge-light-style halo\n').edgeLightStyle, 'halo', 'a style');
-  assert.equal(readDisplayConf('edge-light-style ../../etc\n').edgeLightStyle, 'line', 'not a style: the first');
-  assert.match(displayConfText({ edgeLight: true, edgeLightStyle: 'prism' }), /^edge-light 1\nedge-light-style prism\n$/);
-  assert.equal(displayConfText({ edgeLight: true, edgeLightStyle: 'line' }), 'edge-light 1\n');
+  assert.doesNotMatch(displayConfText({ scale: 1.25, liquidGlass: true }), /liquid/);
+  assert.equal(readDisplayConf('scale 1.25\n').edgeLight, true, 'Edge light');
+  assert.equal(readDisplayConf('edge-light 0\n').edgeLight, false);
+  assert.equal(displayConfText({ edgeLight: true, liquidGlass: true }), '');
+  assert.match(displayConfText({ edgeLight: false, liquidGlass: false }), /^liquid-glass 0\nedge-light 0\n$/);
+  // Its style (edge-light-presets.cjs): saved by name unless it's the default (Ambient); anything else read as that.
+  assert.equal(readDisplayConf('edge-light-style halo\n').edgeLightStyle, 'halo', 'a style');
+  assert.equal(readDisplayConf('edge-light-style ../../etc\n').edgeLightStyle, 'ambient', 'not a style: the default');
+  assert.equal(displayConfText({ edgeLightStyle: 'prism' }), 'edge-light-style prism\n');
+  assert.equal(displayConfText({ edgeLightStyle: 'line' }), 'edge-light-style line\n', 'Line, no longer the default, is saved');
+  assert.equal(displayConfText({ edgeLightStyle: 'ambient' }), '');
   assert.equal(displayConfText({ edgeLightStyle: 'nope' }), '');
 });

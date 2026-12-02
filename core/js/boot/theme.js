@@ -64,7 +64,7 @@
     var themeHex = function (name) {
       if (name === 'surface' || name === 'ink' || name === 'panelTint') return hexOf(current[name]);
       var own = current.custom && hexOk(current[name]) ? current[name] : null;
-      return own || semantic[name] || (current.scheme === 'light' ? '#6d5bd0' : '#8b7cf6');
+      return own || semantic[name] || (current.scheme === 'light' ? '#6d5bd0' : (theme === 'amoled' || current.black) ? '#8b7cf6' : '#080807');
     };
     var sources = { background: 'surface', text: 'ink', tint: 'tint', positive: 'positive', negative: 'negative', neutral: 'neutral' };
     var levelOf = function (link) { return typeof link.level === 'number' && isFinite(link.level) ? Math.max(0, Math.min(100, link.level)) / 100 : 1; };
@@ -78,7 +78,7 @@
       if (own && own.type === 'glass') {
         var theirs = current.custom && current.glass && current.glass[own.id] || {};
         var opacity = typeof theirs.opacity === 'number' ? theirs.opacity : own.value && typeof own.value.opacity === 'number' ? own.value.opacity : 60;
-        var blur = typeof theirs.blur === 'number' ? theirs.blur : own.value && typeof own.value.blur === 'number' ? own.value.blur : 30;
+        var blur = typeof theirs.blur === 'number' ? theirs.blur : own.value && typeof own.value.blur === 'number' ? own.value.blur : 16;
         var level = levelOf(glassLink);
         out.opacity = (100 - (100 - Math.max(0, Math.min(100, opacity))) * level) / 100;
         out.blur = blur * level;

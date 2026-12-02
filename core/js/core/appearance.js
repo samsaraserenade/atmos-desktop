@@ -112,14 +112,14 @@ const SEMANTIC = Object.freeze({ positive: '#34d399', negative: '#f87171', neutr
 // Windows' corners (27 Oct: "Could you add a slider for window roundness"): every window's radius in px, the theme's
 // (main.js tells Hyprland, hyprland.lua atmosCorners; Atmos's own windows draw theirs with --window-radius). 10 was
 // every window's until then.
-const DEFAULT_CORNERS = 10;
+const DEFAULT_CORNERS = 6;
 const MAX_CORNERS = 24;
 // Each of Atmos's themes the font Atmos starts with and its corners (a theme of yours: its own, as you set them).
 const LOOK = Object.freeze({ font: DEFAULT_APP_FONT_ID, corners: DEFAULT_CORNERS });
 const APP_THEMES = Object.freeze([
   // workspace: what's behind everything with no wallpaper (removed, or not
   // loaded yet); panelTint: what a panel's glass is over the wallpaper.
-  { id: 'atmos-dark',  label: 'Atmos Dark',  ink: '255,255,255', surface: '22,22,24',   workspace: '5,5,6',       panelTint: '0,0,0', ...SEMANTIC, tint: '#8b7cf6', ...LOOK },
+  { id: 'atmos-dark',  label: 'Atmos Dark',  ink: '255,255,255', surface: '22,22,24',   workspace: '5,5,6',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807', ...LOOK },
   { id: 'amoled',      label: 'AMOLED Black', ink: '255,255,255', surface: '0,0,0',      workspace: '0,0,0',       panelTint: '0,0,0', ...SEMANTIC, tint: '#8b7cf6', ...LOOK },
   { id: 'atmos-light', label: 'Atmos Light', ink: '15,15,18',    surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252', ...SEMANTIC, tint: '#6d5bd0', ...LOOK },
 ]);
@@ -144,7 +144,7 @@ const _luminance = triplet => triplet.split(',').reduce((sum, part, index) => su
 // (By its Background since 29 Oct, its Text until then: Settings sets the font's colour now, never the background,
 // and a darker font on a dark theme is a dark theme still.)
 const _schemeOf = theme => (theme.id === 'atmos-light' || (theme.custom && _luminance(theme.surface) >= 0.5) ? 'light' : 'dark');
-const DEFAULT_SHELL_BLUR = 30;
+const DEFAULT_SHELL_BLUR = 16;
 const DEFAULT_SHELL_OPACITY = 88;
 const DEFAULT_PANEL_BLUR = 0;
 const DEFAULT_PANEL_OPACITY = 69;
@@ -550,10 +550,10 @@ function _pinGlassOpacity() {
 // Atmos's own surfaces with an opacity each on Settings → Appearance → Glass, and the opacity Atmos gives them; its
 // windows (Settings', each panel's) one more, Windows, which a window set otherwise is listed under.
 export const GLASS_SURFACES = Object.freeze([
-  Object.freeze({ id: 'taskbar', label: 'Taskbar', opacity: 88 }),
-  Object.freeze({ id: 'menus', label: 'Menus', opacity: 88 }),
+  Object.freeze({ id: 'taskbar', label: 'Taskbar', opacity: 50 }),
+  Object.freeze({ id: 'menus', label: 'Menus', opacity: 50 }),
 ]);
-export const WINDOWS_OPACITY = 70;
+export const WINDOWS_OPACITY = 90;
 const _clampOpacity = value => Math.max(0, Math.min(100, Math.round(Number(value))));
 
 /** A surface's opacity (0–100): 100 less how see-through the Glass makes it; solid (100) with no glass, null with another glass of yours. */

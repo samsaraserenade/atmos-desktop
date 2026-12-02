@@ -79,8 +79,8 @@ local DISPLAY = displayConf()
 function cursorTheme(saved)
     local home = os.getenv("HOME") or ""
     local data = os.getenv("XDG_DATA_HOME") or (home .. "/.local/share")
-    local theme = saved.cursorTheme
-    if not theme then return nil, tostring(saved.cursorSize or 24) end
+    -- None saved: BreezeX-Dark, which the package carries (2 Dec 2026); "default" saved: XCursor's own.
+    local theme = saved.cursorTheme or "BreezeX-Dark"
     for _, dir in ipairs({ data .. "/icons", home .. "/.icons", "/usr/share/icons" }) do
         local found = io.open(dir .. "/" .. theme .. "/cursors/left_ptr", "r")
         if found then

@@ -47,6 +47,10 @@ keeps its own licence; see those files and their packages. In particular:
                              resources (as converted by Ghostery's
                              adblocker project): GNU General Public License,
                              version 3, Raymond Hill and contributors.
+  linux/cursors/BreezeX-Dark.tar.xz
+                             The BreezeX-Dark cursor theme, v2.0.1, as
+                             released: GNU General Public License,
+                             version 3, Abdulkaiz Khatri (ful1e5).
 
 The filter lists Atmos Browser downloads at run time (uBlock Origin's own,
 GPLv3; EasyList and EasyPrivacy, GPLv3 or CC BY-SA 3.0) aren't part of

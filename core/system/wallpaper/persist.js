@@ -8,8 +8,8 @@ export const wallpaperState = registerStateNamespace('wallpaper', {
     // Off until chosen (Atmos 0.18): the wallpaper stays still.
     parallaxStrength: 0,
     glassBlur: 0,
-    glassSaturation: 60,
-    vignette: 25,
+    glassSaturation: 100,
+    vignette: 0,
     brightness: 90,
     contrast: 100,
     hue: 0,
