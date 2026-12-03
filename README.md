@@ -10,20 +10,20 @@
 
 **A desktop you can make your own.**
 
-Atmos is a desktop for Linux where apps are extensions, built on one SDK
-that anyone can use, in plain HTML, CSS and JavaScript. Log in and it's
-the whole screen: a taskbar, a launcher on a tap of Super, Alt+Tab and
-snapping, in one look, with your other Linux apps in windows beside
-Atmos's own. Atmos comes as that shell, with Files and a Terminal; its
-apps are extensions, released on their own.
+Atmos is a free, open-source desktop for Linux where apps are
+extensions: plain HTML, CSS and JavaScript on one SDK that anyone can
+use. Log in and it's the whole screen: a taskbar, a launcher on a tap of
+Super, Alt+Tab and snapping, frosted glass, and your other Linux apps in
+windows beside Atmos's own. It comes with Files and a Terminal; everything
+else is an extension, released on its own.
 
-Atmos runs on Arch Linux, on its own compositor (Hyprland, forked). Up to
-0.24 it was a browser for Windows; that version stays on the
+Atmos 2.0 runs on Arch Linux, on its own compositor (Hyprland, forked).
+Up to 0.24 it was a browser for Windows; that version stays on the
 [Releases](../../releases) page and on the `main` branch.
 
 ## Why Atmos?
 
-A desktop is a pile of apps that don't know each other. Your music is in
+A desktop is a pile of apps that don't know each other. Your files are in
 one, your messages in another, your portfolio in a third. Each has its own
 look, its own settings and its own idea of where things go, and adding
 something of your own means writing a whole app.
@@ -39,8 +39,8 @@ made with the same parts as the web.**
 - **One look.** Atmos draws the glass, the title bars and the menus, so
   every app looks and behaves like part of one desktop, Linux
   apps' windows included.
-- **Shared, not duplicated.** Services extensions build on: what's
-  playing, your location, charts, currency, market data, media tags.
+- **Shared, not duplicated.** Services extensions build on: your
+  location, charts, currency, market data.
 - **Safe to try.** Nothing you install runs until you approve it. An
   extension runs sandboxed, with only the permissions it declares, unless
   it asks for full access, which its approval says first; Settings shows
@@ -57,8 +57,9 @@ Log in and Atmos is the whole screen, on its own compositor underneath.
   in the order you drag them to, and the apps you pin; the date and time
   (Atmos shows no notifications). Hide it automatically, or centre the
   apps (Settings → Desktop).
-- **A launcher** on a tap of Super, standing on the taskbar: your apps,
-  any installed app by name, and commands found by the words you type
+- **A launcher** on a tap of Super, standing on the taskbar: with nothing
+  typed, the Terminal, Files, Settings and the power buttons; then any
+  installed app by name, and commands found by the words you type
   (`settings`, `theme`, `wallpaper next`, `find`, `volume`, `output`,
   `lock`, `shut down`), Atmos's own and your extensions'. `rev/` in front
   still works, and `rev/` alone lists every command.
@@ -96,12 +97,14 @@ The shell (the taskbar, the launcher, Settings), Files and the Terminal.
 
 ### Files
 
-A file manager in Atmos's look: list, grid and compact views, tabs,
-places and bookmarks, copy and move with progress, the Trash, undo,
-thumbnails and a quick look (Space), and search by name. Turn on "Index my
-files" and the search box finds anything in your home as you type (`find`
-in the launcher too). It can also be every app's Open and Save dialog
-(Settings → Files).
+A file manager in Atmos's look: one clean list, with tabs, places and
+bookmarks, copy and move with progress, the Trash and undo, and Delete
+permanently when you mean it. Space opens a text file to read or change
+in place, and a picture or video to look at. Songs play from the status
+line, the folder they're in as the queue. Alt+T tags anything, and
+`#tag` in the search box finds it. Turn on "Index my files" and search
+finds anything in your home as you type (`find` in the launcher too).
+Files can also be every app's Open and Save dialog (Settings → Files).
 
 ### Terminal
 
@@ -115,9 +118,9 @@ anywhere.
 ## Extensions
 
 Atmos's own apps are extensions, each released on its own from a
-repository of its own, not with Atmos: Atmos Browser, Music (Audio
-Player), Matrix Chat, Finance and Weather, with the services they share,
-such as Location. None comes with the shell.
+repository of its own, not with Atmos: Atmos Browser, Matrix Chat,
+Finance and Weather, with the services they share, such as Location. None
+comes with the shell.
 
 Settings → Extensions → Sources adds them: a GitHub repository
 (`github.com/owner/repo`), or a package with Add from a file. Nothing
@@ -139,9 +142,10 @@ fit.
 - **Commands** in the launcher, found as you type.
 - **A settings window**, opened from its card in Settings → Extensions,
   and Atmos's menus and clipboard.
-- **Effects** drawn over your windows (rain, snow), once you allow it.
-- **Services and libraries** for other extensions to build on, as Now
-  Playing and Location are.
+- **Effects** drawn over your windows, once you allow it: Weather's rain,
+  or its snow, which settles on them.
+- **Services and libraries** for other extensions to build on, as
+  Location is.
 - **One SDK for everyone.** Every extension runs in frames and reaches
   Atmos through the same permission-based SDK, in plain HTML, CSS and
   JavaScript. `npm run new:extension` starts one from a template, with
@@ -245,7 +249,7 @@ may do.
 
 User experiences built on top of Atmos. Plugins can provide interfaces,
 background processes and custom functionality. Atmos's own apps
-(Atmos Browser, Music, Matrix Chat, Finance, Weather) are plugins too,
+(Atmos Browser, Matrix Chat, Finance, Weather) are plugins too,
 released apart from the shell.
 
 ### Services
@@ -254,8 +258,8 @@ Reusable capabilities shared between extensions, so each one doesn't
 reimplement them. Wallpaper is part of Core itself; the others are
 extensions like any plugin, released on their own and installed with what
 uses them: Location (yours, set once, for the extensions you let read
-it), media metadata, full-screen viewing, charting, currency conversion
-and live market data.
+it), full-screen viewing, charting, currency conversion and live market
+data.
 
 Every plugin runs in sandboxed frames and talks to Core through the Atmos
 SDK. A service is a library that runs inside the frames of the extensions
@@ -460,10 +464,11 @@ Atmos/
 
 ## Project status
 
-Atmos 1.0 (15 October 2026) was the first release as a desktop. Since
-then Atmos is released as the shell alone, on its own compositor, and its
-apps on their own. It's made for one monitor, on Arch Linux, with an
-NVIDIA card or without. Next, for a desktop you can set up and live in
+Atmos 1.0 (15 October 2026) was the first release as a desktop; Atmos
+2.0 (2 December 2026) is the shell alone, on its own compositor, with its
+apps released on their own. It's made for one monitor, on Arch Linux, with
+an NVIDIA card or without, and it's light: X11 support starts only when an
+X11 app does. Next, for a desktop you can set up and live in
 without a terminal:
 
 - **More than one monitor**
@@ -478,30 +483,21 @@ Then:
 
 ---
 
-## Philosophy
-
-Atmos is not trying to replace every application.
-
-It is exploring a different question:
-
-**What happens when your browser stops being a box of tabs and becomes the
-centre of a desktop you can extend?**
-
----
-
 ## Community
 
 Follow Atmos development on [X](https://x.com/atmosdesktop).
 
-### Official token
+### $REV
 
-Atmos has an official Rev community token. This listing is included to help
-users identify the authentic token and avoid impersonators.
+Rev, the mascot of Atmos, has a community token. Its contract address is
+here so you can tell it from impersonators:
 
 - Contract address: `5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump`
-- [View the official listing](https://pump.fun/coin/5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump)
+- [$REV on pump.fun](https://pump.fun/coin/5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump)
 
-The token is not required to download, use or contribute to Atmos.
+Atmos is free and open source, and stays that way; the token's fees go to
+Atmos's development. You don't need it to download, use or contribute to
+Atmos.
 
 ## License
 
