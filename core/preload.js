@@ -430,6 +430,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
       releaseThumbs: tab => call('files:thumbs-release', String(tab)),
       folderInfo: where => call('files:folder-info', where),
       audioInfo: where => call('files:audio-info', where),
+      readText: where => call('files:read-text', where),
+      writeText: (where, text, options = {}) => call('files:write-text', where, String(text), options),
       appsFor: where => call('files:apps-for', where),
       openWith: (where, id) => call('files:open-with', where, String(id)),
       wallpaper: where => call('files:wallpaper', where),
@@ -498,7 +500,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       // Fast search (Files' search box, the command bar's rev/find): { items, dropped, matched, capped, problems, ms } or { stale }.
       indexSearch: (query, options) => call('files:index-search', String(query), { limit: Number(options?.limit) || 200, order: options?.order ? { key: String(options.order.key), descending: options.order.descending === true } : null }),
       indexFolderTotals: where => call('files:index-folder-totals', where),
-      indexAlbums: where => call('files:index-albums', where),
       // Atmos's player (main.js, player.cjs): songs played or added, a command, its state now and as it changes.
       playerPlay: (paths, start = 0) => call('files:player-play', Array.isArray(paths) ? paths : [], Number(start) || 0),
       playerAdd: paths => call('files:player-add', Array.isArray(paths) ? paths : []),
@@ -506,7 +507,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       playerState: () => call('files:player-state'),
       playerWaveform: where => call('files:player-waveform', where),
       onPlayerState: on('files:player-state', state => [state]),
-      albumTracks: where => call('files:album-tracks', where),
       // Your tags (files-tags.cjs): every tag with its count (the index's), a selection's tags, and tags added and taken away.
       tags: () => call('files:tags'),
       tagsOf: paths => call('files:tags-of', Array.isArray(paths) ? paths.slice(0, 1000) : []),

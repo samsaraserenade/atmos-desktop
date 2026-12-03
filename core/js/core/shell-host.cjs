@@ -430,7 +430,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       tellJoin();
       const raise = lua.raiseWindow(window.address);
       // With the keyboard: it stays with the bar as the mouse moves (a click elsewhere still takes it).
-      placeNow(window, targetFor('bar'), `${lua.squareWindow(window.address)}; ${lua.noBlurWindow(window.address)}; ${focus ? `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${raise}` : raise}`);
+      placeNow(window, targetFor('bar'), `${lua.squareWindow(window.address)}; ${lua.blurWindow(window.address)}; ${focus ? `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${raise}` : raise}`);
       return true;
     },
     /**

@@ -43,6 +43,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <xcb/xcb.h>
+#include <xcb/xfixes.h>
 #include <xcb/xcbext.h> // xcb_poll_for_reply
 
 #include "artwork.hpp"
@@ -132,7 +133,19 @@ void* AtmosBars::x11Connection() {
         return nullptr;
     x.lastTry    = now;
     x.connecting = true;
-    x.made       = std::async(std::launch::async, [name = std::string{display}] { return xcb_connect(name.c_str(), nullptr); });
+    x.made       = std::async(std::launch::async, [name = std::string{display}] {
+        auto* conn = xcb_connect(name.c_str(), nullptr);
+        // Not an X11 app: XWayland may still leave once the last real one has (its -terminate), as with the xwm.
+        if (conn && !xcb_connection_has_error(conn)) {
+            auto* version = xcb_xfixes_query_version_reply(conn, xcb_xfixes_query_version(conn, 6, 0), nullptr);
+            if (version && version->major_version >= 6) {
+                xcb_xfixes_set_client_disconnect_mode(conn, XCB_XFIXES_CLIENT_DISCONNECT_FLAGS_TERMINATE);
+                xcb_flush(conn);
+            }
+            free(version);
+        }
+        return conn;
+    });
     return nullptr;
 }
 

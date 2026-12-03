@@ -47,6 +47,8 @@
 #include "../render/blur/Provider.hpp"
 #include "../render/gl/GLFramebuffer.hpp"
 #include "../render/pass/Pass.hpp"
+#include "../render/pass/TexPassElement.hpp"
+#include "../desktop/view/WLSurface.hpp"
 #include "../render/Texture.hpp"
 
 #include <algorithm>
@@ -441,6 +443,42 @@ void AtmosBars::Glass::join(const std::vector<PHLWINDOW>& windows) {
         g_glass.joined.emplace_back(window);
         g_pHyprRenderer->damageWindow(window);
     }
+}
+
+// 3 Dec: "the launcher should recieve the same blur as the other bars". Its window is the size of its biggest list, at
+// the screen's bottom left, its bottom row (the field) over the taskbar; what it draws above that changes shape as it
+// opens (rail-motion.js), clear around it. Hyprland blurs a window's whole rectangle, so it had none (no_blur, from
+// shell-host.cjs). Now blurred only where its pixels are drawn (DISCARD_ALPHA: the stencil Hyprland makes for a
+// layer's ignore_alpha), and only above the taskbar: in that row the field draws on the taskbar's glass (none of its
+// own), and its words would have blur under them, a second blur over the first.
+void AtmosBars::Glass::drawnOnly(const PHLWINDOW& window, uint8_t& discardMode, float& discardOpacity) {
+    static const std::string LAUNCHER = "Atmos Command Bar", TASKBAR = "Atmos Taskbar";
+    constexpr double         ROW      = 54; // points: the taskbar's height (rim.cpp ROW, hypr.cjs TASKBAR_HEIGHT)
+    // Anything with alpha over this: its glass at any opacity Settings allows, the edges of its corners too.
+    constexpr float DRAWN = 0.02F;
+    if (!window || window->metadata().title() != LAUNCHER)
+        return;
+    const auto surface = window->wlSurface();
+    if (!surface)
+        return;
+    discardMode |= DISCARD_ALPHA;
+    discardOpacity = DRAWN;
+
+    const CBox box   = window->getWindowMainSurfaceBox();
+    const CBox field = {box.x, box.y + box.h - ROW, box.w, ROW};
+    bool       onTaskbar = false;
+    for (const auto& other : Desktop::windowState()->windows()) {
+        if (!other || other == window || !other->mapped() || other->isHidden() || other->metadata().title() != TASKBAR)
+            continue;
+        if (!other->getWindowMainSurfaceBox().intersection(field).empty()) {
+            onTaskbar = true;
+            break;
+        }
+    }
+    // The region ext-background-effect-v1 gives a surface (OpenGL.cpp renderTextureWithBlurInternal keeps the blur
+    // to it): in the surface's own points. Electron never uses the protocol, so nothing of a client's is overwritten.
+    surface->m_hasBackgroundEffect = true;
+    surface->m_blurRegion          = CRegion{0, 0, box.w, std::max(0.0, box.h - (onTaskbar ? ROW : 0.0))};
 }
 
 void AtmosBars::Glass::redraw() {

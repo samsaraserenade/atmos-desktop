@@ -1779,6 +1779,28 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
     const auto  NEEDS_STENCIL = data.discardMode != 0 && (!data.blockBlurOptimization || (data.discardMode & DISCARD_ALPHA));
     const bool  SHADERBLEND   = *PBLEND || data.forceBlurBlend;
     if (!SHADERBLEND && data.blurredBG) {
+        // handle ext-background-effect-v1 blur region if specified
+        // Atmos: with a stencil (a surface blurred only where it draws: src/atmos/glass.cpp drawnOnly), the region is
+        // kept by the stencil, drawn only in it; the blur drawn through both a stencil and a clip region came out empty.
+        CRegion blurClipRegion = data.clipRegion;
+        auto    PSURFACE       = Desktop::View::CWLSurface::fromResource(data.surface);
+        if (PSURFACE && PSURFACE->m_hasBackgroundEffect && !PSURFACE->m_blurRegion.empty()) {
+            CRegion protocolBlur = PSURFACE->m_blurRegion.copy();
+            protocolBlur.intersect(CBox{0, 0, box.width, box.height});
+            protocolBlur.scale(m_renderData.pMonitor->m_scale);
+            protocolBlur.translate(box.pos());
+            m_renderData.renderModif.applyToRegion(protocolBlur);
+            if (blurClipRegion.empty())
+                blurClipRegion = protocolBlur;
+            else
+                blurClipRegion.intersect(protocolBlur);
+        }
+
+        CRegion stencilClipRegion = data.clipRegion;
+        if (NEEDS_STENCIL) {
+            stencilClipRegion = blurClipRegion;
+            blurClipRegion    = data.clipRegion;
+        }
 
         if (NEEDS_STENCIL) {
             disableScissor(); // allow the entire window and stencil to render
@@ -1805,7 +1827,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
                               .wrapY                       = data.wrapY,
                               .discardMode                 = data.discardMode,
                               .discardOpacity              = data.discardOpacity,
-                              .clipRegion                  = data.clipRegion,
+                              .clipRegion                  = stencilClipRegion,
                               .currentLS                   = data.currentLS,
                               .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                               .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
@@ -1822,21 +1844,6 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
         const CBox  monitorSpaceBox = box;
 
         static auto PBLURIGNOREOPACITY = CConfigValue<Config::INTEGER>("decoration:blur:ignore_opacity");
-
-        // handle ext-background-effect-v1 blur region if specified
-        CRegion blurClipRegion = data.clipRegion;
-        auto    PSURFACE       = Desktop::View::CWLSurface::fromResource(data.surface);
-        if (PSURFACE && PSURFACE->m_hasBackgroundEffect && !PSURFACE->m_blurRegion.empty()) {
-            CRegion protocolBlur = PSURFACE->m_blurRegion.copy();
-            protocolBlur.intersect(CBox{0, 0, box.width, box.height});
-            protocolBlur.scale(m_renderData.pMonitor->m_scale);
-            protocolBlur.translate(box.pos());
-            m_renderData.renderModif.applyToRegion(protocolBlur);
-            if (blurClipRegion.empty())
-                blurClipRegion = protocolBlur;
-            else
-                blurClipRegion.intersect(protocolBlur);
-        }
 
         bool renderModif = ctx.m_data.renderModif.enabled;
         if (!data.blockBlurOptimization)

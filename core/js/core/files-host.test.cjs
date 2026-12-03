@@ -547,3 +547,65 @@ test('the picker never hands an app what Atmos keeps (its data, its caches), by 
   assert.deepEqual(await host.pickChosen(open, { paths: [path.join(home, 'Documents', 'mine.txt')] }), [path.join(home, 'Documents', 'mine.txt')]);
   assert.deepEqual(await host.pickChosen({ ...open, directory: true }, { paths: [configHome] }), [configHome]);
 });
+
+test('readText: UTF-8 text with its size and time; a BOM said, binary and too big refused', async () => {
+  const { home, host } = setup();
+  const docs = path.join(home, 'Documents');
+  fs.writeFileSync(path.join(docs, 'notes.md'), '# Hi\r\nthere\r\n');
+  fs.writeFileSync(path.join(docs, 'bom.txt'), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('é')]));
+  fs.writeFileSync(path.join(docs, 'bin'), Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 1, 2]));
+  fs.writeFileSync(path.join(docs, 'latin1.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9]));
+  fs.writeFileSync(path.join(docs, 'big.log'), Buffer.alloc(2 * 1024 * 1024 + 1, 0x61));
+  const read = await host.readText(path.join(docs, 'notes.md'));
+  assert.equal(read.text, '# Hi\r\nthere\r\n');
+  assert.equal(read.bom, false);
+  assert.equal(read.size, 13);
+  assert.equal(read.writable, true);
+  const bom = await host.readText(path.join(docs, 'bom.txt'));
+  assert.deepEqual([bom.text, bom.bom], ['é', true]);
+  for (const [name, code] of [['bin', 'ENOTTEXT'], ['latin1.txt', 'ENOTTEXT'], ['big.log', 'ETOOBIG']]) {
+    await assert.rejects(host.readText(path.join(docs, name)), { code });
+  }
+  await assert.rejects(host.readText(docs), { code: 'ENOTTEXT' });
+  await assert.rejects(host.readText('/proc/self/status'), { code: 'EACCES' });
+});
+
+test('writeText: in place (the same file), BOM kept, refused when it changed meanwhile unless forced', async () => {
+  const { home, host } = setup();
+  const file = path.join(home, 'Documents', 'a.txt');
+  fs.writeFileSync(file, 'one');
+  const inode = fs.statSync(file).ino;
+  const read = await host.readText(file);
+  const answer = await host.writeText(file, 'two', { seen: { size: read.size, mtime: read.mtime } });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'two');
+  assert.equal(fs.statSync(file).ino, inode);
+  assert.equal(answer.size, 3);
+  // Changed by something else since: refused, then written when forced.
+  fs.writeFileSync(file, 'someone else');
+  await assert.rejects(host.writeText(file, 'three', { seen: answer }), { code: 'ECHANGED' });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'someone else');
+  await host.writeText(file, 'three', { force: true });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'three');
+  // No `seen`: refused (never written blind).
+  await assert.rejects(host.writeText(file, 'x'), { code: 'ECHANGED' });
+  // A BOM put back.
+  const now = fs.statSync(file);
+  await host.writeText(file, 'é', { seen: { size: now.size, mtime: now.mtimeMs }, bom: true });
+  assert.deepEqual([...fs.readFileSync(file)], [0xef, 0xbb, 0xbf, 0xc3, 0xa9]);
+});
+
+test('writeText: never outside where Files changes things, nor a file you may not write', async () => {
+  const { root, home, host } = setup();
+  const outside = path.join(root, 'outside.txt');
+  fs.writeFileSync(outside, 'x');
+  const stat = fs.statSync(outside);
+  await assert.rejects(host.writeText(outside, 'y', { seen: { size: stat.size, mtime: stat.mtimeMs } }), { code: 'EACCES' });
+  const locked = path.join(home, 'Documents', 'locked.txt');
+  fs.writeFileSync(locked, 'x', { mode: 0o444 });
+  if (process.getuid() !== 0) {
+    const read = await host.readText(locked);
+    assert.equal(read.writable, false);
+    await assert.rejects(host.writeText(locked, 'y', { seen: { size: read.size, mtime: read.mtime } }), { code: 'EACCES' });
+  }
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'x');
+});

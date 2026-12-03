@@ -315,12 +315,39 @@ bool CXWaylandServer::create() {
     // Atmos: lazy, as wlroots does it. The sockets are open and DISPLAY is set; the server starts when the first
     // client connects (xSocketActivity). ATMOS_XWAYLAND_EAGER=1 starts it at once, as before.
     if (const char* eager = getenv("ATMOS_XWAYLAND_EAGER"); eager && std::string_view{eager} == "1") {
+        m_eager      = true;
         m_idleSource = wl_event_loop_add_idle(g_pCompositor->m_wlEventLoop, ::startServer, nullptr);
         return true;
     }
-    for (size_t i = 0; i < m_xFDs.size(); ++i)
-        m_xFDReadEvents[i] = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, m_xFDs[i].get(), WL_EVENT_READABLE, ::xSocketActivity, nullptr);
+    watchSockets();
+    return true;
+}
 
+void CXWaylandServer::watchSockets() {
+    for (size_t i = 0; i < m_xFDs.size(); ++i) {
+        if (!m_xFDReadEvents[i])
+            m_xFDReadEvents[i] = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, m_xFDs[i].get(), WL_EVENT_READABLE, ::xSocketActivity, nullptr);
+    }
+}
+
+// Atmos: Xwayland has exited (idle -terminate, or a crash). Keep the display number, the lock and the sockets, so
+// DISPLAY stays right for every app; drop what belonged to that run and wait for the next X11 client.
+bool CXWaylandServer::rearm() {
+    if (m_display < 0 || m_eager)
+        return false;
+
+    if (m_pipeSource)
+        wl_event_source_remove(m_pipeSource);
+    m_pipeSource = nullptr;
+    m_pipeFd.reset();
+    m_xwaylandClient = nullptr; // libwayland destroyed it when Xwayland hung up
+    m_xwmFDs[0].take(); // the xwm's xcb_disconnect closed it
+    m_xwmFDs[1].reset();
+    for (auto& fd : m_waylandFDs)
+        fd.reset();
+
+    watchSockets();
+    LOG(Log::DEBUG, "XWayland: the server has exited, waiting for the next X11 client on {}", m_displayName);
     return true;
 }
 
@@ -333,6 +360,20 @@ void CXWaylandServer::runXWayland(CFileDescriptor& notifyFD) {
 
     auto cmd = std::format("exec Xwayland {} -rootless -core -listenfd {} -listenfd {} -displayfd {} -wm {}", m_displayName, m_xFDs[0].get(), m_xFDs[1].get(), notifyFD.get(),
                            m_xwmFDs[1].get());
+
+    // Atmos: Xwayland exits once the last X11 app has been gone for a while (default 30 s); the compositor then
+    // watches the sockets again (rearm) and the next X11 app starts it anew. ATMOS_XWAYLAND_TERMINATE=0 keeps it
+    // running; the eager mode keeps it running too.
+    if (!m_eager) {
+        int delay = 30;
+        if (const char* env = getenv("ATMOS_XWAYLAND_TERMINATE")) {
+            try {
+                delay = std::stoi(env);
+            } catch (...) {}
+        }
+        if (delay > 0)
+            cmd += std::format(" -terminate {}", delay);
+    }
 
     auto waylandSocket = std::format("{}", m_waylandFDs[1].get());
     setenv("WAYLAND_SOCKET", waylandSocket.c_str(), true);
@@ -414,6 +455,11 @@ bool CXWaylandServer::start() {
         runXWayland(notifyFds[1]);
         _exit(0);
     }
+
+    // Atmos: Xwayland's ends belong to Xwayland. Kept open here, its exit would never hang up the xwm or its
+    // Wayland client, and nothing would notice it had gone.
+    m_waylandFDs[1].reset();
+    m_xwmFDs[1].reset();
 
     return true;
 }

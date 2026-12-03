@@ -285,7 +285,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     check('nothing typed: the bar bends, the apps alone up the screen\'s edge, as wide as the taskbar is tall, resting on the field', inRow.rail && inRow.rows.length > 0 && inRow.headings === 0 && inRow.rows.every(row => row.app && row.height === 54) && inRow.listWidth === 54 && inRow.listBottom === inRow.fieldTop, inRow);
     check('…the first next to the typing, chosen, the only one saying its name', inRow.rows[0].active && inRow.rows.every((row, index) => !index || row.top < inRow.rows[index - 1].top) && inRow.rows.every(row => row.says === row.active), inRow.rows);
     check('…its own glass over the wallpaper: the taskbar\'s tint and opacity, no stronger', /, 0\.88\)$/.test(inRow.listGlass), inRow.listGlass);
-    check('…Hyprland told not to blur the window\'s rectangle', hypr.evals.some(text => text.includes(lua.noBlurWindow('0xa3'))), hypr.evals.filter(text => text.includes('0xa3')).slice(-3));
+    check('…blurred, as the taskbar (the compositor keeps it to what it draws: glass.cpp drawnOnly)', hypr.evals.some(text => text.includes(lua.blurWindow('0xa3'))) && !hypr.evals.some(text => text.includes(lua.noBlurWindow('0xa3'))), hypr.evals.filter(text => text.includes('0xa3')).slice(-3));
     await bar.screenshot({ path: path.join(out, 'bar-apps.png') }).catch(() => {});
     const activeTitle = () => bar.evaluate(() => document.querySelector('.command-bar-item.active .command-bar-item-title')?.textContent.trim());
     await bar.keyboard.press('ArrowUp');

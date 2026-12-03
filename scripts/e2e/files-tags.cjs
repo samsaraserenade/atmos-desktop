@@ -1,4 +1,4 @@
-// Atmos Files' tags and its sections (docs/ATMOS_FILES.md, "Tags", "Sections"), in the Atmos
+// Atmos Files' tags and its one view (docs/ATMOS_FILES.md, "Tags", "One view: Details"), in the Atmos
 // session with the shell's windows, on a Wayland display (headless sway will do), against a stand-in
 // Hyprland, in a home of its own with real pictures and videos of many shapes (made by ffmpeg):
 //   - with the index on, Alt+T on a picture: the tag editor, a tag typed and Enter, written on the file
@@ -6,13 +6,10 @@
 //   - tags given to many at once (files:set-tags), the index mirroring them; a tag in the sidebar opens
 //     its search (#tag), every one tagged and nothing else; #a -#b in the search box;
 //   - Properties says a file's tags;
-//   - sections (30 Nov): a folder of pictures, videos and a text file: a label over each kind, the
-//     pictures and videos at their own shape (each box's width ÷ height its picture's, within a pixel),
-//     rows across the section with 1 px between, every full row exactly its width, the large (x-large,
-//     512 px) thumbnails; the text file a row under them; ↓ goes to the picture below;
-//   - a picture smaller than 512 px loaded at its own size, never enlarged;
-//   - the size: Ctrl+- to the smallest, every item a row; Ctrl+= back, saved; Details (Ctrl+1) the list;
-//   - albums: in Music, every album under it as a cover; an album folder headed by its cover, Play there;
+//   - the one view (3 Dec): a folder of pictures, videos and a text file, every item a row with its
+//     columns, the pictures' small thumbnails (128 px, a smaller picture never enlarged); ↓ the next row;
+//   - a song opened: Atmos's player plays it and queues the folder's others (the bar, its waveform, the
+//     queue, kept for the next start);
 //   - every check's picture in the output folder.
 //   - Files' tabs are its window's title bar (one tab there too, over the sidebar, Core's title row gone,
 //     the window's buttons at its right end, the row's empty part a drag region);
@@ -228,61 +225,35 @@ function plantHome(home) {
     const insideTags = [...all, path.join(home, 'Pictures', 'Trip', 'notes.txt')].map(getAttr);
     check('a folder\'s "Tag everything inside…": its name offered, every file under it tagged, said', offered === 'trip' && insideTags.every(tags => tags?.split(',').includes('trip')) && /tagged “trip”/.test(said), { offered, said, insideTags });
 
-    current = 'sections';
+    current = 'one view';
     await place('Pictures').click();
     await files.locator('.files-item', { hasText: 'Trip' }).first().dblclick();
     await files.locator('.files-scroller').click({ position: { x: 5, y: 5 } }).catch(() => {});
-    const loaded = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item[data-shape="media"] img')].filter(img => img.complete && img.naturalWidth > 0).length), n => n >= 12, 150, 200);
-    await sleep(800);
-    const layout = await files.evaluate(() => {
-      const scroller = document.querySelector('.files-scroller');
-      const items = [...document.querySelectorAll('.files-item[data-shape="media"]')].map(element => {
-        const box = element.getBoundingClientRect(), img = element.querySelector('img');
-        return { name: element.title, x: Math.round(box.left), y: Math.round(box.top), w: box.width, h: box.height, natural: img && img.naturalWidth ? img.naturalWidth / img.naturalHeight : null, nw: img?.naturalWidth || 0 };
-      });
-      return {
-        mode: document.querySelector('.files-view').dataset.mode, width: scroller.clientWidth, left: Math.round(scroller.getBoundingClientRect().left), items,
-        labels: [...document.querySelectorAll('.files-section-label')].map(el => el.textContent),
-        rows: [...document.querySelectorAll('.files-item[data-shape="row"]')].map(el => el.title),
-      };
-    });
-    await files.screenshot({ path: path.join(out, '03-sections.png') });
-    const names = layout.items.map(item => item.name);
-    check('sections: a folder of pictures, videos and a text file, a label over each kind', layout.mode === 'sections' && JSON.stringify(layout.labels) === JSON.stringify([`Pictures and videos \u00b7 ${pictures.length + videos.length}`, 'Files \u00b7 1']), layout.labels);
-    check('…the pictures and videos as tiles, the text file a row', names.length === pictures.length + videos.length && !names.includes('notes.txt') && JSON.stringify(layout.rows) === '["notes.txt"]', { names, rows: layout.rows });
-    check('…the large thumbnails (512 px)', layout.items.filter(item => item.natural).every(item => item.nw > 128) && loaded >= 12, layout.items.map(item => item.nw));
-    const off = layout.items.filter(item => item.natural && Math.abs(item.w / item.h - item.natural) * item.h > 1.5);
-    check('…each at its own shape (within a pixel), never stretched', !off.length, off);
-    const rows = new Map();
-    for (const item of layout.items) (rows.get(item.y) || rows.set(item.y, []).get(item.y)).push(item);
-    const rowList = [...rows.values()].map(row => row.sort((a, b) => a.x - b.x));
-    const full = rowList.slice(0, -1);
-    const inner = layout.width - 24;
-    const widths = full.map(row => Math.round(row.at(-1).x + row.at(-1).w - row[0].x));
-    const gaps = rowList.flatMap(row => row.slice(1).map((item, i) => Math.round(item.x - (row[i].x + row[i].w))));
-    const rowGaps = rowList.slice(1).map((row, i) => Math.round(row[0].y - (rowList[i][0].y + rowList[i][0].h)));
-    check('…rows across the section, the full ones exactly its width (12 px in from each side)', full.length >= 2 && widths.every(width => width === inner) && rowList.every(row => row[0].x === layout.left + 12), { inner, widths });
-    check('…1 px between pictures and between rows', gaps.every(gap => gap === 1) && rowGaps.every(gap => gap === 1), { gaps, rowGaps });
-
-    // ↓: the picture below.
-    await files.locator('.files-item[data-shape="media"]').first().click();
+    const loaded = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item img')].filter(img => img.complete && img.naturalWidth > 0).length), n => n >= 12, 150, 200);
+    const layout = await files.evaluate(() => ({
+      mode: document.querySelector('.files-view').dataset.mode,
+      columns: !!document.querySelector('.files-columns') && getComputedStyle(document.querySelector('.files-columns')).display !== 'none',
+      rows: [...document.querySelectorAll('.files-item')].map(el => ({ name: el.title, h: el.getBoundingClientRect().height, y: Math.round(el.getBoundingClientRect().top), size: el.querySelector('.files-col-size')?.textContent || '', nw: el.querySelector('img')?.naturalWidth || 0 })),
+      gone: document.querySelectorAll('.files-section-label, .files-zoom, .files-details, .files-hero').length,
+    }));
+    await files.screenshot({ path: path.join(out, '03-one-view.png') });
+    const names = layout.rows.map(row => row.name);
+    check('one view: every item a row with its columns, nothing of sections left', layout.mode === 'list' && layout.columns && layout.gone === 0 && names.length === pictures.length + videos.length + 1 && names.includes('notes.txt') && layout.rows.every(row => row.h === 30), { mode: layout.mode, columns: layout.columns, gone: layout.gone, count: names.length });
+    check('…the pictures\' small thumbnails (at most 128 px), loaded', loaded >= 12 && layout.rows.every(row => row.nw <= 128), layout.rows.map(row => row.nw));
+    await files.locator('.files-item').first().click();
     await waitFor(() => files.locator('.files-item.selected').count(), n => n === 1, 20, 100);
     await files.keyboard.press('ArrowDown');
     await sleep(300);
-    const focused = await files.evaluate(() => document.querySelector('.files-item.focused')?.getBoundingClientRect().top);
-    const small = layout.items.find(item => item.name.includes('240x160'));
-    check('…a picture smaller than 512 px loaded at its own size (240 px), not enlarged', small?.nw === 240, small);
-    check('…↓ goes to the picture below', focused > layout.items[0].y + 10, { focused, first: layout.items[0].y });
-
-    // Another folder (Documents: a text file) in sections too: its file a row, no labels (one kind).
+    const focused = await files.evaluate(() => Math.round(document.querySelector('.files-item.focused')?.getBoundingClientRect().top));
+    check('…↓ goes to the next row', focused === layout.rows[1].y, { focused, second: layout.rows[1].y });
     await place('Documents').click();
-    const kept = await waitFor(() => files.evaluate(async () => ({ mode: document.querySelector('.files-view').dataset.mode, crumb: document.querySelector('.files-crumbs').textContent, saved: (await window.atmosCore.files.prefs()).view, labels: document.querySelectorAll('.files-section-label').length, names: [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent) })),
+    const kept = await waitFor(() => files.evaluate(async () => ({ mode: document.querySelector('.files-view').dataset.mode, crumb: document.querySelector('.files-crumbs').textContent, prefs: await window.atmosCore.files.prefs(), names: [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent) })),
       value => /Documents/.test(value?.crumb || '') && value.names.includes('itinerary.txt'), 40, 100);
-    check('a folder of folders and text files: sections too, its things there (no picture rows), saved', kept?.mode === 'sections' && kept.saved === 'sections' && kept.names.includes('itinerary.txt'), kept);
+    check('…every folder the same list; no view or size saved', kept?.mode === 'list' && !('view' in kept.prefs) && !('zoom' in kept.prefs), kept && { mode: kept.mode, prefs: Object.keys(kept.prefs) });
     await files.keyboard.press('Control+l');
     await files.locator('.files-path-input').fill(path.join(home, 'Pictures', 'Trip'));
     await files.keyboard.press('Enter');
-    await waitFor(() => files.locator('.files-item[data-shape="media"]').count(), n => n > 10, 60, 100);
+    await waitFor(() => files.locator('.files-item').count(), n => n > 10, 60, 100);
 
     // Properties: its tags.
     await files.locator(`.files-item[title="${path.basename(all[3])}"]`).first().click();
@@ -292,19 +263,7 @@ function plantHome(home) {
     check('Properties says its tags', /Tagsholiday, beach/.test(props), props);
     await files.keyboard.press('Escape');
 
-    // The size: Ctrl+- down to the smallest, every item a row; Ctrl+= back up; kept.
-    await files.evaluate(() => document.querySelector('.files-scroller').focus());
-    await files.keyboard.press('Control+-');
-    await files.keyboard.press('Control+-');
-    const smallest = await waitFor(() => files.evaluate(async () => ({ tiles: document.querySelectorAll('.files-item[data-shape="media"]').length, rows: document.querySelectorAll('.files-item[data-shape="row"]').length, zoom: (await window.atmosCore.files.prefs()).zoom, slider: document.querySelector('.files-zoom input').value })),
-      value => value?.zoom === 0 && value.tiles === 0, 40, 100);
-    await files.screenshot({ path: path.join(out, '05-smallest.png') });
-    check('Ctrl+- twice: the smallest, every item a row (no tiles), saved, the slider there', smallest?.tiles === 0 && smallest.rows === pictures.length + videos.length + 1 && smallest.slider === '0', smallest);
-    await files.keyboard.press('Control+=');
-    await files.keyboard.press('Control+=');
-    const back = await waitFor(() => files.evaluate(async () => ({ tiles: document.querySelectorAll('.files-item[data-shape="media"]').length, zoom: (await window.atmosCore.files.prefs()).zoom })), value => value?.zoom === 2 && value.tiles > 10, 40, 100);
-    check('Ctrl+= twice: back to tiles, saved', back?.zoom === 2 && back.tiles > 10, back);
-    // F2 on a row in sections.
+    // F2 on a row.
     await files.locator('.files-item[title="notes.txt"]').first().click();
     await files.keyboard.press('F2');
     const chosen = await waitFor(() => files.evaluate(() => document.querySelector('.files-rename')?.selectionEnd), value => value === 5, 40, 100);
@@ -312,10 +271,9 @@ function plantHome(home) {
     await files.keyboard.press('Enter');
     const renamed = await waitFor(async () => fs.existsSync(path.join(home, 'Pictures', 'Trip', 'ideas.txt')), Boolean, 40, 100);
     details.rename = { chosen, rename: await files.evaluate(() => !!document.querySelector('.files-rename')) };
-    check('F2 in sections renames in place, the name before its extension chosen first', chosen === 5 && renamed, details.rename);
+    check('F2 renames in place, the name before its extension chosen first', chosen === 5 && renamed, details.rename);
 
     current = 'sizes';
-    await files.keyboard.press('Control+1');
     // "fil": 251 match; the best 200 by name are the file-NNN ones. Sorted by Size, the index sorts all 251.
     await files.locator('.files-search input').fill('fil');
     await waitFor(() => files.locator('.files-count').textContent(), text => /results/.test(text || ''), 60, 150);
@@ -337,37 +295,19 @@ function plantHome(home) {
       rows => /MB/.test(rows?.Documents || ''), 60, 150);
     await files.screenshot({ path: path.join(out, '07-folder-sizes.png') });
     check('a folder\'s list: each folder\'s size from the index', /12(\.0)? MB/.test(homeSizes?.Documents || '') && /MB|KB/.test(homeSizes?.Pictures || ''), homeSizes);
-    current = 'Albums';
-    await place('Home').click();
-    await files.locator('.files-item', { hasText: 'Music' }).first().dblclick();
-    await waitFor(() => files.evaluate(() => document.querySelector('.files-crumb[aria-current]')?.textContent), text => text === 'Music', 40, 100);
-    await files.evaluate(() => document.querySelector('.files-scroller').focus());
-    await files.keyboard.press('Control+1');
-    const tiles = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item[data-shape="cover"]')].map(el => ({ name: el.querySelector('.files-name')?.textContent, sub: el.querySelector('.files-sub')?.textContent, cover: (el.querySelector('img')?.naturalWidth || 0) }))),
-      list => list.length === 3 && list.filter(tile => tile.name !== 'Yanqui U.X.O.').every(tile => tile.cover > 0) && list.every(tile => tile.sub), 150, 200);
-    await files.screenshot({ path: path.join(out, '08-albums.png') });
-    check('sections in Music (most of its folders hold albums): every album under it a cover (a cover.jpg beside them, or the song\'s own picture), its name and artist from its songs\' tags', tiles?.length === 3 && tiles.filter(tile => tile.sub === 'Radiohead').length === 2 && tiles.map(tile => tile.name).join() === 'Yanqui U.X.O.,Kid A,OK Computer', tiles);
-    // Two disc folders, one album: its songs under a heading for each disc.
-    await files.locator('.files-item[data-shape="cover"]', { hasText: 'Yanqui' }).first().click();
-    const double = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-album:not([hidden]) .files-album-tracks > *')].map(el => el.className === 'files-album-disc' ? `# ${el.textContent}` : el.querySelector('span:nth-child(2)').textContent)), list => list?.length === 4, 80, 150);
-    check('…an album\'s disc folders (12\'\'1, 12\'\'2): one album, each disc a heading over its songs in the panel', JSON.stringify(double) === JSON.stringify(["# 12''1", '09-15-00', "# 12''2", 'Rockets Fall']), double);
-    await files.keyboard.press('Escape');
-    await files.locator('.files-item[data-shape="cover"]', { hasText: 'Kid A' }).first().click();
-    const panel = await waitFor(() => files.evaluate(() => {
-      const box = document.querySelector('.files-album:not([hidden])');
-      return box && { title: box.querySelector('h2').textContent, meta: box.querySelector('.files-album-meta').textContent, tracks: [...box.querySelectorAll('.files-album-track span:nth-child(2)')].map(el => el.textContent) };
-    }), value => value?.tracks?.length === 2, 80, 150);
-    await sleep(500);
-    await files.screenshot({ path: path.join(out, '09-album.png') });
-    check('…an album opened: its songs by track number with their titles, the album and artist from the tags', panel?.title === 'Kid A' && /^Radiohead · 2 songs/.test(panel.meta) && panel.tracks.join('|') === 'Everything In Its Right Place|Kid A', panel);
-    // Play: Atmos's own player (no app handed it): the bar under the folders, what's playing, its time going.
-    await files.locator('.files-album-play').click();
+    current = 'Player';
+    await files.keyboard.press('Control+l');
+    await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
+    await files.keyboard.press('Enter');
+    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent)), list => list?.includes('a.mp3'), 40, 100);
+    // A song opened: Atmos's own player (no app handed it), the folder's other songs queued after it.
+    await files.locator('.files-item[title="a.mp3"]').first().dblclick();
     const playerBar = await waitFor(() => files.evaluate(() => {
       const box = document.querySelector('.files-player:not([hidden])');
       return box && { title: box.querySelector('.files-player-title').textContent, artist: box.querySelector('.files-player-artist').textContent, time: box.querySelector('.files-player-time').textContent, length: box.querySelector('.files-player-length').textContent, pause: box.querySelector('.files-player-toggle').title };
-    }), value => value?.title === 'Everything In Its Right Place' && value.time !== '0:00' && value.pause === 'Pause', 80, 150);
+    }), value => value?.title === 'Kid A' && value.time !== '0:00' && value.pause === 'Pause', 80, 150);
     await files.screenshot({ path: path.join(out, '10-playing.png') });
-    check('Play: Atmos\'s player plays the album (the bar: its title, artist and album from the tags, its time going, Pause)', playerBar?.title === 'Everything In Its Right Place' && /Radiohead/.test(playerBar.artist) && playerBar.length === '0:02' && playerBar.pause === 'Pause', playerBar);
+    check('a song opened: Atmos\'s player plays it (the bar: its title, artist and album from the tags, its time going, Pause)', playerBar?.title === 'Kid A' && /Radiohead/.test(playerBar.artist) && playerBar.length === '0:02' && playerBar.pause === 'Pause', playerBar);
     // Its waveform (Music's): 500 points of the song's loudness, drawn as bars across the bar.
     const wave = await waitFor(() => files.evaluate(async where => {
       const points = await window.atmosCore.files.playerWaveform(where).catch(() => null);
@@ -376,35 +316,84 @@ function plantHome(home) {
       let inked = 0;
       for (let i = 3; i < data.length; i += 4) if (data[i] > 200) inked++;
       return { points: points?.length ?? 0, loud: points ? Math.max(...points) : 0, inked, width: canvas.width };
-    }, path.join(home, 'Music', 'Radiohead', 'Kid A', 'b.mp3')), value => value?.points === 500 && value.inked > 200, 60, 150);
+    }, path.join(home, 'Music', 'Radiohead', 'Kid A', 'a.mp3')), value => value?.points === 500 && value.inked > 200, 60, 150);
     check('…its waveform: 500 points of its loudness, drawn as bars on the player bar', wave?.points === 500 && wave.loud > 0 && wave.inked > 200, wave);
     // The song ends, the next plays; Next and the queue.
-    const second = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-title')?.textContent), text => text === 'Kid A', 60, 150);
-    await files.locator('.files-player [data-player="queue"]').click();
-    const queue = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-album:not([hidden]) .files-album-track')].map(el => `${el.classList.contains('current') ? '>' : ' '}${el.querySelector('span:nth-child(2)').textContent}`)), list => list?.length === 2, 40, 100);
-    await files.locator('.files-album:not([hidden]) .files-album-track').first().click();
-    const jumped = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-title')?.textContent), text => text === 'Everything In Its Right Place', 40, 100);
+    const second = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-title')?.textContent), text => text === 'Everything In Its Right Place', 60, 150);
+    // The folder is the queue: the song playing marked in its list; Next plays the one after it there.
+    const marked = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item.playing .files-name')].map(el => el.textContent)), list => list?.[0] === 'b.mp3', 40, 100);
+    await files.locator('.files-player [data-player="previous"]').click();
+    const jumped = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-title')?.textContent), text => text === 'Kid A', 40, 100);
+    const markedAfter = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item.playing .files-name')].map(el => el.textContent)), list => list?.[0] === 'a.mp3', 40, 100);
     await files.locator('.files-player [data-player="toggle"]').click();
     const paused = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-toggle')?.title), text => text === 'Play', 40, 100);
-    check('…the next song after it ends; the queue (the one playing marked), a click plays one; Pause', second === 'Kid A' && queue?.[1] === '>Kid A - Radiohead'.replace(' - ', ' \u00b7 ') && jumped && paused === 'Play', { second, queue, jumped, paused });
+    check('…the next song after it ends, marked in the folder\'s list (the folder is the queue); Previous; Pause', second === 'Everything In Its Right Place' && marked?.[0] === 'b.mp3' && jumped === 'Kid A' && markedAfter?.[0] === 'a.mp3' && paused === 'Play' && !(await files.locator('.files-album').count()), { second, marked, jumped, markedAfter, paused });
     // Kept for the next start: the queue, its order and the song, a moment after each change.
     const keptQueue = await waitFor(async () => { try { return JSON.parse(fs.readFileSync(path.join(home, '.config', 'atmos', 'player-queue.json'), 'utf8')); } catch { return null; } }, value => value?.paths?.length === 2, 60, 150);
     check('…the queue kept for the next start (player-queue.json: its songs, order and place)', keptQueue?.paths?.length === 2 && Array.isArray(keptQueue.order) && Number.isInteger(keptQueue.at), keptQueue);
-    await files.locator('.files-player [data-player="queue"]').click();
+    // The cover: the song's folder, the song chosen there (from elsewhere).
+    await files.keyboard.press('Alt+Home');
+    await waitFor(() => files.evaluate(() => document.querySelector('.files-crumbs [aria-current="page"]')?.textContent), text => text === 'Home', 40, 100);
+    await files.locator('.files-player-cover').click();
+    const shownAt = await waitFor(() => files.evaluate(() => ({ here: document.querySelector('.files-crumbs [aria-current="page"]')?.textContent, chosen: [...document.querySelectorAll('.files-item.selected .files-name')].map(el => el.textContent) })), value => value?.here === 'Kid A' && value.chosen[0] === 'a.mp3', 40, 100);
+    check('…its cover goes to its folder, the song chosen there', shownAt?.here === 'Kid A' && shownAt.chosen[0] === 'a.mp3', shownAt);
+
+    // Shuffle and Repeat: in the player's right-click menu (no buttons for them on the row).
+    await files.locator('.files-player-title').click({ button: 'right' });
+    const menuLabels = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.ctx-menu-surface')].map(el => el.textContent).join('|')), text => /Shuffle/.test(text || ''), 30, 100);
     await files.keyboard.press('Escape');
-    const closed = await waitFor(() => files.evaluate(() => !!document.querySelector('.files-album[hidden]')), Boolean, 20, 100);
-    // Inside one album: headed by its cover and name, its songs; Play there plays them from the first.
-    await files.locator('.files-item[data-shape="cover"]', { hasText: 'OK Computer' }).first().click({ button: 'right' });
-    await files.locator('.files-menu .ctx-item', { hasText: 'Open folder' }).first().click();
-    const inside = await waitFor(() => files.evaluate(async () => ({ mode: document.querySelector('.files-view').dataset.mode, crumb: document.querySelector('.files-crumbs')?.textContent, hero: document.querySelector('.files-hero-name')?.textContent, sub: document.querySelector('.files-hero .files-sub')?.textContent, cover: document.querySelector('.files-hero img')?.naturalWidth || 0, names: [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent), saved: (await window.atmosCore.files.prefs()).view })),
-      value => value?.names?.includes('01.mp3') && value.hero === 'OK Computer' && value.cover > 0 && /Radiohead/.test(value.sub || ''), 80, 150);
-    await files.screenshot({ path: path.join(out, '11-album-folder.png') });
-    check('…Esc closes it; an album folder: headed by its cover, name and artist (its tags), its songs under', closed && inside?.mode === 'sections' && inside.hero === 'OK Computer' && /Radiohead/.test(inside.sub) && inside.cover > 0 && inside.saved === 'sections', inside);
-    await files.locator('.files-hero-play').click();
-    const heroPlays = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-title')?.textContent), text => text === 'Airbag', 60, 150);
-    check('…its Play: Atmos\'s player plays it from the first song', heroPlays === 'Airbag', heroPlays);
-    await files.locator('.files-player [data-player="toggle"]').click();
-    await files.keyboard.press('Control+1');
+    check('the player: no Shuffle/Repeat/Queue buttons; Shuffle, Repeat and Stop in its right-click menu', /Shuffle/.test(menuLabels) && /Repeat this song/.test(menuLabels) && /Stop/.test(menuLabels) && !(await files.locator('.files-player [data-player="shuffle"]').count()), menuLabels);
+
+    current = 'Text';
+    const docs = path.join(home, 'Documents');
+    const notes = path.join(docs, 'notes.md');
+    fs.writeFileSync(notes, '# Notes\r\nfirst line\r\n');
+    fs.writeFileSync(path.join(docs, 'blob.dat'), Buffer.from([1, 0, 2, 0, 3]));
+    await files.keyboard.press('Control+l');
+    await files.locator('.files-path-input').fill(docs);
+    await files.keyboard.press('Enter');
+    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /notes\.md/.test(el.textContent))), Boolean, 40, 100);
+    const pick = async name => { await files.locator('.files-item').filter({ hasText: name }).first().click(); };
+    const lookState = () => files.evaluate(() => {
+      const look = document.querySelector('.files-text');
+      return look ? { value: look.querySelector('textarea').value, state: look.querySelector('.files-text-state').textContent, focused: document.activeElement?.classList.contains('files-text-area') } : null;
+    });
+    await pick('notes.md');
+    await files.keyboard.press(' ');
+    const shown = await waitFor(lookState, value => value?.value != null, 40, 100);
+    check('Space on a text file: its content in the window, the cursor in it', shown?.value === '# Notes\nfirst line\n' && shown.focused, shown);
+    await files.keyboard.press('Control+End');
+    await files.keyboard.type('added');
+    const edited = await lookState();
+    if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'text-look.png') });
+    check('…typing changes it ("Edited")', edited?.state === 'Edited', edited);
+    await files.keyboard.press('Control+s');
+    const onDisk = await waitFor(async () => fs.readFileSync(notes, 'utf8'), text => text.endsWith('added'), 40, 100);
+    const savedState = await lookState();
+    check('…Ctrl+S saves it in place, its CRLF line endings kept', onDisk === '# Notes\r\nfirst line\r\nadded' && savedState?.state === 'Saved', { onDisk, savedState });
+    await files.keyboard.type('!');
+    await files.keyboard.press('Escape');
+    const asked = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null), Boolean, 30, 100);
+    await files.locator('.files-dialog button').filter({ hasText: 'Don’t save' }).click();
+    const gone = await waitFor(lookState, value => value === null, 30, 100);
+    check('…Esc with changes asks; Don’t save closes, the file as it was', /Save the changes/.test(asked || '') && gone === null && fs.readFileSync(notes, 'utf8').endsWith('added'), { asked, gone });
+    await pick('notes.md');
+    await files.keyboard.press(' ');
+    await waitFor(lookState, value => value?.value != null, 40, 100);
+    fs.writeFileSync(notes, 'someone else wrote this');
+    await files.keyboard.type('mine');
+    await files.keyboard.press('Control+s');
+    const conflict = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null), Boolean, 30, 100);
+    await files.locator('.files-dialog button').filter({ hasText: 'Read it again' }).click();
+    const reread = await waitFor(lookState, value => value?.value === 'someone else wrote this', 30, 100);
+    check('…changed on the disk meanwhile: asked before saving over it; Read it again shows what\'s there', /changed on the disk/.test(conflict || '') && reread?.value === 'someone else wrote this' && fs.readFileSync(notes, 'utf8') === 'someone else wrote this', { conflict, reread });
+    await files.keyboard.press('Escape');
+    await waitFor(lookState, value => value === null, 30, 100);
+    await pick('blob.dat');
+    await files.keyboard.press(' ');
+    const blob = await waitFor(() => files.evaluate(() => ({ look: !!document.querySelector('.files-text'), dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => value?.dialog, 30, 100);
+    check('Space on a file that isn\'t text: its properties, as before (no text look)', blob?.dialog === 'blob.dat' && !blob.look, blob);
+    await files.keyboard.press('Escape');
 
     current = 'Places';
     const placeNames = () => files.evaluate(() => [...document.querySelectorAll('.files-place-group:first-child .files-place span')].map(el => el.textContent));

@@ -14,10 +14,8 @@
  *              Delete to the Trash (Shift+Delete too); in the Trash, Delete
  *              asks, then deletes for good (Empty Trash in its menus), Ctrl+C/X/V, Ctrl+Shift+C the path, Ctrl+Z undoes, Ctrl+Shift+N a new
  *              folder, Alt+Enter its properties, Ctrl+D adds a folder to Places
- *   Seeing     each folder in sections by what's in it (folders, albums,
- *              pictures and videos, songs, the rest); Ctrl+1 Details (one
- *              list with columns) on and off; Ctrl+= / Ctrl+- (or Ctrl and
- *              the wheel) larger and smaller; Ctrl+H hidden files; Ctrl+F
+ *   Seeing     one list with columns (name, modified, size, type; sorted
+ *              by a click on one); Ctrl+H hidden files; Ctrl+F
  *              filters this folder; Ctrl+Shift+F searches its subfolders by
  *              name (Esc stops a search running), Space a quick look
  *   Tabs       Ctrl+T, Ctrl+W, Ctrl+Tab / Ctrl+Shift+Tab, a middle click
@@ -31,7 +29,8 @@
  */
 import * as M from './model.js';
 import { UI, placeIcon } from './icons.js';
-import { createView, ZOOMS } from './view.js';
+import { createView } from './view.js';
+import { openText } from './text.js';
 import { openMenuAt, openMenu, closeOpenMenu } from '../core/context-menu.js';
 
 const TYPE_AHEAD_MS = 900;
@@ -64,35 +63,28 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
           <select class="files-search-type" aria-label="Kind of file">${M.SEARCH_TYPES.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
           <select class="files-search-within" aria-label="Modified">${M.SEARCH_WITHIN.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
         </div>
-        <label class="files-zoom" title="Size (Ctrl+= and Ctrl+-, or Ctrl and the wheel)">${UI.zoomSmall}<input type="range" min="0" max="4" step="1" aria-label="Size">${UI.zoomLarge}</label>
-        <button type="button" class="files-tool files-details" data-act="details" title="Details (Ctrl+1)" aria-label="Details" aria-pressed="false">${UI.list}</button>
         <button type="button" class="files-tool" data-act="more" title="More" aria-label="More">${UI.more}</button>
       </div>
       <div class="files-body"></div>
-      ${pick ? '' : `<div class="files-player" hidden>
-        <button type="button" class="files-player-cover" title="Queue" aria-label="Queue"></button>
-        <div class="files-player-text"><span class="files-player-title"></span><span class="files-player-artist"></span></div>
-        <div class="files-player-controls">
-          <button type="button" class="files-tool" data-player="previous" title="Previous" aria-label="Previous">${UI.previous}</button>
-          <button type="button" class="files-tool files-player-toggle" data-player="toggle" title="Play" aria-label="Play">${UI.play}</button>
-          <button type="button" class="files-tool" data-player="next" title="Next" aria-label="Next">${UI.nextSong}</button>
-        </div>
-        <div class="files-player-seek">
-          <span class="files-player-time"></span>
-          <div class="files-player-track" role="slider" aria-label="Position" tabindex="-1"><canvas class="files-player-wave"></canvas></div>
-          <span class="files-player-length"></span>
-        </div>
-        <div class="files-player-tools">
-          <span class="files-player-volume" aria-live="polite"></span>
-          <button type="button" class="files-tool" data-player="shuffle" title="Shuffle" aria-label="Shuffle" aria-pressed="false">${UI.shuffle}</button>
-          <button type="button" class="files-tool files-player-repeat" data-player="repeat" title="Repeat: off" aria-label="Repeat">${UI.repeat}<b>1</b></button>
-          <button type="button" class="files-tool" data-player="queue" title="Queue" aria-label="Queue">${UI.list}</button>
-        </div>
-      </div>`}
       <footer class="files-status">
         <span class="files-count"></span>
         <span class="files-index" hidden></span>
         <span class="files-notice" role="status" aria-live="polite"></span>
+        ${pick ? '' : `<div class="files-player" hidden>
+          <button type="button" class="files-player-cover" title="Queue" aria-label="Queue"></button>
+          <div class="files-player-text"><span class="files-player-title"></span><span class="files-player-artist"></span></div>
+          <div class="files-player-controls">
+            <button type="button" class="files-tool" data-player="previous" title="Previous" aria-label="Previous">${UI.previous}</button>
+            <button type="button" class="files-tool files-player-toggle" data-player="toggle" title="Play" aria-label="Play">${UI.play}</button>
+            <button type="button" class="files-tool" data-player="next" title="Next" aria-label="Next">${UI.nextSong}</button>
+          </div>
+          <div class="files-player-seek">
+            <span class="files-player-time"></span>
+            <div class="files-player-track" role="slider" aria-label="Position" tabindex="-1"><canvas class="files-player-wave"></canvas></div>
+            <span class="files-player-length"></span>
+          </div>
+          <span class="files-player-volume" aria-live="polite"></span>
+        </div>`}
         <span class="files-transfer" hidden><span class="files-transfer-label"></span><span class="files-transfer-bar"><i></i></span><button type="button" class="files-transfer-cancel">Cancel</button></span>
       </footer>
       ${pick ? `<div class="files-pickbar">
@@ -142,6 +134,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   let typed = '', typedAt = 0;
   let renaming = null;        // the rename box's close()
   let viewer = null;          // the viewer, while it's open (viewer.js)
+  let textLook = null;        // the text look, while it's open (text.js)
   let indexOn = false;        // the file index on and built: the search box is fast search
   let tagList = [];           // your tags (the index's): [{ tag, count }], by name; none while the index is off
   // The file chooser (`pick`: Files' picker window, files-pick.cjs): what it's asked, and the filter shown.
@@ -168,11 +161,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       setSort(key === prefs.sort.key ? { key, descending: !prefs.sort.descending } : { key, descending: false });
     },
     onRange: (first, last) => wantThumbs(first, last),
-    // An album's own Play, at its head: its songs from the first.
-    onHeroPlay: () => {
-      const songs = active.visible.filter(item => M.sectionOf(item) === 'songs');
-      if (songs.length) void playSongs(songs.map(item => pathOf(active, item)), M.displayOf(songs[0].name));
-    },
     onDragStart: (index, event) => dragStart(index, event),
     onDragOver: (index, event) => viewDragOver(index, event),
     onDrop: (index, event) => viewDrop(index, event),
@@ -377,7 +365,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     return {
       id: `t${++tabCount}`, location, back: [], forward: [], entries: [], visible: [], incoming: null, request: 0,
       loading: false, error: null, writable: false, selected: new Set(), anchor: null, focus: null, filter: '',
-      scroll: 0, view: 'sections', sections: null, hero: null, albums: undefined, albumTags: new Map(), coverOf: new Map(), then: null, thumbs: new Map(), thumbState: new Map(), ratios: new Map(), order: null,
+      scroll: 0, then: null, thumbs: new Map(), thumbState: new Map(), order: null,
       searchSort: { key: 'relevance', descending: false }, search: null, // a search's: its sort; its id and what it has said
     };
   }
@@ -386,7 +374,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const tab = newTab(location);
     tab.then = then;
     tabs.splice(active ? tabs.indexOf(active) + 1 : tabs.length, 0, tab);
-    tab.view = viewOf(location);
     void load(tab);
     if (focus || !active) activate(tab); else drawTabs();
     return tab;
@@ -438,9 +425,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     : location.kind === 'search' ? (location.tagged ? UI.tag : UI.search)
       : M.samePath(location.path, homePath()) ? UI.home : UI.folder);
 
-  // The view you chose (files-prefs.cjs view), everywhere but the Trash (Details: where each came from).
-  const viewOf = location => (location.kind === 'trash' || prefs.view === 'details' ? 'list' : 'sections');
-
   /** `tab` to `location`: its history kept (Back), unless `push` is false. */
   function go(tab, location, { push = true, then = null, keepSearch = false } = {}) {
     if (!tab) return;
@@ -453,10 +437,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     tab.location = location;
     tab.fromLast = false; // went elsewhere: its own errors are its own
     tab.filter = '';
-    tab.view = viewOf(location);
-    tab.albums = undefined;
-    tab.albumTags = new Map();
-    if (album?.tab === tab && !album.queue) closeAlbum();
     tab.then = then;
     if (location.kind !== 'search') tab.subfolders = false;
     if (tab === active && !keepSearch) search.value = location.kind === 'search' ? location.query : '';
@@ -508,8 +488,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       api.releaseThumbs(tab.id).catch(() => {});
       tab.thumbs = new Map();
       tab.thumbState = new Map();
-      tab.ratios = new Map();
-      tab.coverOf = new Map();
     }
     update(tab, { resetScroll: !keep });
     try {
@@ -567,7 +545,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     tab.then = null;
     update(tab, { resetScroll: !keep });
     if (indexOn && tab.location.kind === 'folder' && !tab.error) void folderTotals(tab, request);
-    if (tab.view === 'sections' && tab.location.kind === 'folder' && !tab.error && !pickRequest) void loadAlbums(tab, request);
     // Its thumbnails asked for afresh: the range on screen can read the same as the last place's (as many
     // items, scrolled to the top), and the view says a range only when it changes.
     if (tab === active && !keep) view.resendRange();
@@ -577,90 +554,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (then.rename) startRename(tab, then.select);
     }
   }
-  // ── Albums ────────────────────────────────────────────────────────────────
-  // A folder of songs is an album: the index finds every one under the folder (files:index-albums), each
-  // with its first song and a picture beside them; without the index, only the folder itself. Opened, an
-  // album's songs (their tags read in the sandbox: files:album-tracks) in a panel at the right, its cover
-  // flown there from the grid; played by Atmos's player (files:player-play), as a song opened here is.
-  async function loadAlbums(tab, request) {
-    tab.albums = null;
-    update(tab);
-    let list = [];
-    if (indexOn) { try { list = await api.indexAlbums(tab.location.path); } catch { list = []; } }
-    else {
-      // No index: the folder itself, if it holds songs.
-      const songs = tab.entries.filter(entry => M.openRoute(entry) === 'audio' && !entry.hidden).sort(M.comparator({ key: 'name' }));
-      const picture = tab.entries.filter(entry => M.kindOf(entry) === 'image').sort((a, b) => Number(/^(cover|folder|front|album)\./i.test(M.displayOf(b.name))) - Number(/^(cover|folder|front|album)\./i.test(M.displayOf(a.name))))[0];
-      if (songs.length) list = [{ folder: { path: tab.location.path, name: M.baseOf(tab.location.path) }, first: { ...songs[0], path: pathOf(tab, songs[0]) }, cover: picture ? { ...picture, path: pathOf(tab, picture) } : null, tracks: songs.length }];
-    }
-    if (tab.request !== request) return;
-    tab.albums = list;
-    update(tab);
-  }
-  /** Albums shown as covers: an entry a folder of songs, under its album's name and its artist (the folder above). */
-  // A disc or a side of an album in a folder of its own ("CD 2", "Disc 1", "Side B", "12''1", "(Two)", "A"):
-  // one album with the folder above, its discs kept apart in the panel.
-  const DISC_PREFIX = /^[\s([]*(?:(?:cd|disc|disk|side|lp|vinyl|record|tape)(?![a-z])|(?:12|10|7)\s*(?:''|"|\u2033|in\b|inch))/i;
-  const DISC_ALONE = /^[\s([]*(?:[0-9]{1,2}|[a-h]|one|two|three|four|five|six)[\s)\]]*$/i;
-  const isDisc = name => { const text = M.displayOf(name); return DISC_PREFIX.test(text) || DISC_ALONE.test(text); };
-  /** The tab's albums as shown: a folder of songs each, but discs of one album together: [{ path, name, folders }]. */
-  function albumGroups(tab) {
-    const groups = new Map();
-    for (const found of tab.albums || []) {
-      const disc = isDisc(found.folder.name) && M.parentOf(found.folder.path);
-      const path = disc || found.folder.path;
-      const key = M.keyOf(path);
-      let group = groups.get(key);
-      if (!group) groups.set(key, group = { path, name: disc ? M.baseOf(disc) : found.folder.name, folders: [] });
-      group.folders.push(found);
-    }
-    for (const group of groups.values()) group.folders.sort((a, b) => M.comparator({ key: 'name' })(a.folder, b.folder));
-    return [...groups.values()];
-  }
-  function albumEntries(tab, groups) {
-    // Its name, artist and year from its first song's tags once read (albumTags), the folder's name until then.
-    return groups.map(group => {
-      const tracks = group.folders.reduce((sum, found) => sum + found.tracks, 0);
-      const first = group.folders[0];
-      const found = { folders: group.folders, first: first.first, cover: group.folders.find(each => each.cover)?.cover || null, tracks };
-      const tags = tab.albumTags.get(M.keyOf(group.path)) || null;
-      const artist = tags?.albumArtist || tags?.artist || '';
-      const discs = group.folders.length > 1 ? ` \u00b7 ${group.folders.length} discs` : '';
-      const sub = [artist, tags?.year].filter(Boolean).join(' \u00b7 ') || (tags ? M.countLabel(tracks, 'song', 'songs') : '');
-      return {
-        kind: 'folder', name: tags?.album || group.name, path: group.path, id: first.folder.id, album: found, mtime: first.folder.mtime, size: 0, hidden: false,
-        sub, title: `${M.displayOf(group.name)} \u00b7 ${M.countLabel(tracks, 'song', 'songs')}${discs}`,
-      };
-    });
-  }
-
-  // Albums' tags, for the ones on screen: their first song's (ffprobe in the sandbox: files:audio-info),
-  // three at a time, each once a tab's folder; the grid drawn again a moment after some come in.
-  const tagQueue = [];
-  let tagsReading = 0, tagRedraw = 0;
-  function wantAlbumTags(tab, entries) {
-    for (const entry of entries) {
-      const key = M.keyOf(entry.path);
-      if (tab.albumTags.has(key)) continue;
-      tab.albumTags.set(key, null);
-      tagQueue.push({ tab, key, request: tab.request, first: entry.album.first.path });
-    }
-    pumpAlbumTags();
-  }
-  function pumpAlbumTags() {
-    while (tagsReading < 3 && tagQueue.length) {
-      const job = tagQueue.shift();
-      if (job.tab.request !== job.request) continue;
-      tagsReading++;
-      api.audioInfo(job.first).then(tags => {
-        if (job.tab.request !== job.request) return;
-        job.tab.albumTags.set(job.key, tags || {});
-        clearTimeout(tagRedraw);
-        tagRedraw = setTimeout(() => { if (job.tab.view === 'sections') update(job.tab); }, 120);
-      }, () => { job.tab.albumTags.set(job.key, {}); }).finally(() => { tagsReading--; pumpAlbumTags(); });
-    }
-  }
-
   // ── The player bar (Atmos's player: player.cjs, in the main process) ─────
   // What's playing, under the folders: its cover (a click: the queue), title and artist, Previous, Play,
   // Next, where it is (click or drag to go there), Shuffle, Repeat (off, all, one) and the queue. The wheel
@@ -755,7 +648,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const song = state?.queue?.[state.index];
     playerBar.hidden = !song;
     root.classList.toggle('files-playing', !!song);
-    if (!song) { clearInterval(waveTimer); if (album?.queue) closeAlbum(); return; }
+    if (!song) { clearInterval(waveTimer); markPlaying(); return; }
     $('.files-player-title').textContent = songTitle(song);
     $('.files-player-artist').textContent = [song.artist, song.album].filter(Boolean).join(' \u2014 ');
     const toggle = $('.files-player-toggle');
@@ -770,13 +663,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (playerWave.key !== M.keyOf(song.path)) loadWave(song.path);
     drawWave();
     steadyWave();
-    const shuffle = playerBar.querySelector('[data-player="shuffle"]');
-    shuffle.classList.toggle('active', state.shuffle);
-    shuffle.setAttribute('aria-pressed', String(state.shuffle));
-    const repeat = playerBar.querySelector('[data-player="repeat"]');
-    repeat.classList.toggle('active', state.repeat !== 'off');
-    repeat.classList.toggle('one', state.repeat === 'one');
-    repeat.title = `Repeat: ${{ off: 'off', all: 'the queue', one: 'this song' }[state.repeat]}`;
     // Its cover: a picture beside it, else its own; asked for once a song.
     const key = M.keyOf(song.path) + (song.cover ? `|${song.cover}` : '');
     if (playerCover.key !== key) {
@@ -785,7 +671,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       box.innerHTML = UI.music;
       api.thumbs('player', null, [playerCover.source], 'normal').then(answered => { for (const item of answered) playerThumb(item.name, item.url); }).catch(() => {});
     }
-    if (album?.queue) drawQueue();
+    markPlaying();
   }
   function playerThumb(name, url) {
     if (!url || !playerCover.source || !M.samePath(name, playerCover.source)) return;
@@ -800,12 +686,32 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const button = event.target.closest('[data-player]');
       if (!button) return;
       const name = button.dataset.player;
-      if (name === 'queue') { if (album?.queue) closeAlbum(); else openQueue(); return; }
       if (name === 'shuffle') { void api.playerCommand('shuffle', !player?.shuffle); return; }
       if (name === 'repeat') { void api.playerCommand('repeat', { off: 'all', all: 'one', one: 'off' }[player?.repeat || 'off']); return; }
       void api.playerCommand(name);
     });
-    $('.files-player-cover').addEventListener('click', () => { if (album?.queue) closeAlbum(); else openQueue(); });
+    // The cover (or the song's name): its folder, the song chosen there. The folder is the queue (3 Dec: no queue panel).
+    const showPlaying = () => {
+      const song = player?.queue?.[player.index];
+      if (song && active) showInFolder(active, { path: song.path, name: M.baseOf(song.path) });
+    };
+    $('.files-player-cover').addEventListener('click', showPlaying);
+    $('.files-player-text').addEventListener('click', showPlaying);
+    // Shuffle, Repeat and Stop: in its right-click menu (3 Dec: three more buttons on the row were too many).
+    playerBar.addEventListener('contextmenu', event => {
+      if (!player) return;
+      event.preventDefault();
+      const setRepeat = mode => () => void api.playerCommand('repeat', mode);
+      openMenuAt(event, [
+        { type: 'toggle', label: 'Shuffle', checked: !!player.shuffle, run: on => void api.playerCommand('shuffle', !!on) },
+        separator,
+        { type: 'toggle', label: 'Repeat the queue', checked: player.repeat === 'all', run: on => setRepeat(on ? 'all' : 'off')() },
+        { type: 'toggle', label: 'Repeat this song', checked: player.repeat === 'one', run: on => setRepeat(on ? 'one' : 'off')() },
+        separator,
+        row('Show in folder', UI.folder, showPlaying),
+        row('Stop', UI.close, () => void api.playerCommand('clear')),
+      ], { className: 'files-menu' });
+    });
     // Where it is: a click goes there; a drag shows where it would go, and goes there when let go.
     const track = $('.files-player-track');
     new ResizeObserver(() => drawWave()).observe(track);
@@ -842,150 +748,18 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }, { passive: false });
   }
 
-  /** The queue, in the panel at the right: each song (the one playing marked), a click plays it; Clear. */
-  function openQueue() {
-    closeAlbum();
-    album = { queue: true, tab: active };
-    if (!albumPanel.isConnected) $('.files-body').append(albumPanel);
-    albumPanel.hidden = false;
-    $('.files-body').classList.add('files-album-open');
-    drawQueue();
-  }
-  function drawQueue() {
-    if (!player) return;
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'files-album-close';
-    close.title = 'Close (Esc)';
-    close.setAttribute('aria-label', 'Close');
-    close.innerHTML = UI.close;
-    close.addEventListener('click', () => { closeAlbum(); view.focus(); });
-    const title = document.createElement('h2');
-    title.textContent = 'Queue';
-    const meta = document.createElement('div');
-    meta.className = 'files-album-meta';
-    meta.textContent = M.countLabel(player.queue.length, 'song', 'songs') + (player.shuffle ? ' \u00b7 shuffled' : '');
-    const clear = document.createElement('button');
-    clear.type = 'button';
-    clear.className = 'files-album-play files-queue-clear';
-    clear.textContent = 'Clear';
-    clear.addEventListener('click', () => { void api.playerCommand('clear'); });
-    const list = document.createElement('div');
-    list.className = 'files-album-tracks';
-    list.setAttribute('role', 'list');
-    // In play order (shuffled, as it will play), the one playing marked; at most 1,000 around it.
-    const from = Math.max(0, player.at - 100);
-    list.replaceChildren(...player.order.slice(from, from + 1000).map((index, i) => {
-      const song = player.queue[index];
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = `files-album-track${index === player.index ? ' current' : ''}`;
-      row.setAttribute('role', 'listitem');
-      const number = document.createElement('span'); number.textContent = String(from + i + 1);
-      const name = document.createElement('span'); name.textContent = songTitle(song) + (song.artist ? ` \u00b7 ${song.artist}` : '');
-      const time = document.createElement('span'); time.textContent = clock(song.duration);
-      row.append(number, name, time);
-      row.title = M.displayOf(song.path);
-      row.addEventListener('click', () => { void api.playerCommand('jump', index); });
-      return row;
-    }));
-    albumPanel.replaceChildren(close, title, meta, clear, list);
-    list.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
-  }
-
-  let album = null; // the album open in the panel: { tab, entry, songs, panel }
-  const albumPanel = document.createElement('aside');
-  albumPanel.className = 'files-album';
-  albumPanel.hidden = true;
-  albumPanel.setAttribute('aria-label', 'Album');
-  const clock = seconds => (Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '');
-  function closeAlbum() {
-    if (!album) return;
-    album = null;
-    albumPanel.hidden = true;
-    albumPanel.replaceChildren();
-    $('.files-body').classList.remove('files-album-open');
-  }
-  /** An album opened: the panel, its cover flown there from the grid (the tile `from`), its songs as they're read. */
-  async function openAlbum(tab, entry, from = null) {
-    const mine = album = { tab, entry, songs: null };
-    if (!albumPanel.isConnected) $('.files-body').append(albumPanel);
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'files-album-close';
-    close.title = 'Close (Esc)';
-    close.setAttribute('aria-label', 'Close');
-    close.innerHTML = UI.close;
-    close.addEventListener('click', () => { closeAlbum(); view.focus(); });
-    const cover = document.createElement('div');
-    cover.className = 'files-cover';
-    const url = tab.thumbs.get(M.itemKey(entry));
-    cover.innerHTML = url ? '<img class="files-thumb" alt="" draggable="false">' : UI.music;
-    if (url) cover.querySelector('img').src = url;
-    const title = document.createElement('h2');
-    title.textContent = M.displayOf(entry.name);
-    const meta = document.createElement('div');
-    meta.className = 'files-album-meta';
-    meta.textContent = entry.sub;
-    const play = document.createElement('button');
-    play.type = 'button';
-    play.className = 'files-album-play';
-    play.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg><span>Play</span>`;
-    play.addEventListener('click', () => { if (mine.songs?.length) void playSongs(mine.songs.map(song => song.path), mine.songs[0].title || mine.songs[0].name, 0); });
-    const list = document.createElement('div');
-    list.className = 'files-album-tracks';
-    list.setAttribute('role', 'list');
-    albumPanel.replaceChildren(close, cover, title, meta, play, list);
-    albumPanel.hidden = false;
-    // The grid makes room for it (its columns laid out again), the tile clicked kept on screen.
-    $('.files-body').classList.add('files-album-open');
-    const opened = tab.visible.indexOf(entry);
-    if (opened >= 0) requestAnimationFrame(() => view.reveal(opened));
-    // The cover flies from its tile to the panel: drawn where the tile's is, then let go to its own place.
-    const tile = from?.querySelector('.files-cover');
-    if (tile && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const a = tile.getBoundingClientRect(), b = cover.getBoundingClientRect();
-      if (a.width && b.width) {
-        cover.style.transformOrigin = '0 0';
-        cover.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width})`;
-        cover.getBoundingClientRect();
-        cover.style.transition = 'transform .34s cubic-bezier(.2,.8,.2,1)';
-        requestAnimationFrame(() => { cover.style.transform = ''; });
-      }
+  /** The song playing, marked in the list where it's shown (its folder, or a search's results). */
+  function markPlaying() {
+    const tab = active;
+    const song = player?.queue?.[player?.index];
+    let key = null;
+    if (song && tab) {
+      if (tab.location.kind === 'folder' && M.samePath(M.parentOf(song.path), tab.location.path)) key = M.keyOf(M.baseOf(song.path));
+      else if (tab.location.kind === 'search') key = M.keyOf(song.path);
     }
-    // Each disc's songs, in disc order; a heading for each when there's more than one.
-    const discs = entry.album.folders || [{ folder: { path: entry.path, name: entry.name } }];
-    let read;
-    try { read = await Promise.all(discs.map(found => api.albumTracks(found.folder.path))); } catch (error) { if (album === mine) meta.textContent = M.errorText(error.code); return; }
-    if (album !== mine) return;
-    const songs = read.flat();
-    mine.songs = songs;
-    // Its tags say better than the folders: the album's name, its artist, the year.
-    const tagged = songs.find(song => song.album) || {};
-    const artist = songs.find(song => song.albumArtist)?.albumArtist || tagged.artist || entry.sub;
-    if (tagged.album) title.textContent = tagged.album;
-    const year = songs.find(song => song.year)?.year;
-    const length = songs.reduce((sum, song) => sum + (song.duration || 0), 0);
-    meta.textContent = [artist, year, M.countLabel(songs.length, 'song', 'songs'), length >= 60 ? `${Math.round(length / 60)} min` : ''].filter(Boolean).join(' \u00b7 ');
-    const heading = name => { const line = document.createElement('div'); line.className = 'files-album-disc'; line.textContent = M.displayOf(name); return line; };
-    let at = 0;
-    list.replaceChildren(...read.flatMap((disc, d) => [...(discs.length > 1 && disc.length ? [heading(discs[d].folder.name)] : []), ...disc.map(song => {
-      const index = at++;
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'files-album-track';
-      row.setAttribute('role', 'listitem');
-      const number = document.createElement('span'); number.textContent = String(song.track ?? index + 1);
-      const name = document.createElement('span'); name.textContent = song.title || M.displayOf(song.name).replace(/\.[^.]+$/, '');
-      const time = document.createElement('span'); time.textContent = clock(song.duration);
-      row.append(number, name, time);
-      row.title = M.displayOf(song.name);
-      // From this song on (the album's order), as a song opened in a folder plays with the rest after it.
-      row.addEventListener('click', () => void playSongs(songs.map(each => each.path), song.title || song.name, index));
-      return row;
-    })]));
+    view.setState({ playing: key });
   }
-
+  const clock = seconds => (Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '');
   /** The index's sizes for the folders in a tab's folder (everything indexed under each), into its entries. */
   async function folderTotals(tab, request) {
     let list;
@@ -1173,45 +947,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     tab.visible = M.visibleEntries(tab.entries, { hidden: prefs.hidden, filter: searching ? '' : tab.filter, sort: searching ? { ...tab.searchSort, mixed: true } : prefs.sort });
     // Choosing: folders always (to go into), files only as the filter shows them, none when a folder is asked for.
     if (pickRequest) tab.visible = tab.visible.filter(item => M.isFolder(item) || (!pickRequest.directory && pickShowsName(item.name)));
-    tab.sections = null;
-    tab.hero = null;
-    if (tab.view === 'sections') arrange(tab);
     if (tab === active) render({ resetScroll });
-  }
-
-  // Sections (view.js): the place's items by kind, albums among them as covers where it holds albums
-  // (model.js albumsHere), and an album itself headed by its cover and name, its songs first.
-  const HERO = 'hero:album';
-  function arrange(tab) {
-    // A search by name: its results stay in their order (the best first), a row each, the words marked.
-    if (tab.location.kind === 'search' && !tab.location.tagged) {
-      tab.sections = [{ kind: 'files', start: 0, end: tab.visible.length, label: 'Results' }];
-      return;
-    }
-    let entries = tab.visible, albums = [], hero = null;
-    if (tab.location.kind === 'folder' && tab.albums?.length && !pickRequest) {
-      const groups = albumGroups(tab);
-      const folders = entries.filter(M.isFolder).map(item => pathOf(tab, item));
-      const here = M.albumsHere(tab.location.path, folders, groups.map(group => group.path));
-      if (here.self && entries.some(item => M.sectionOf(item) === 'songs')) {
-        const group = groups.find(each => each.path === here.self);
-        const tags = tab.albumTags.get(M.keyOf(group.path)) || null;
-        if (!tab.albumTags.has(M.keyOf(group.path))) wantAlbumTags(tab, [{ path: group.path, album: { first: group.folders[0].first } }]);
-        const tracks = group.folders.reduce((sum, found) => sum + found.tracks, 0);
-        hero = { group, key: HERO, name: tags?.album || group.name, sub: [tags?.albumArtist || tags?.artist, tags?.year, M.countLabel(tracks, 'song', 'songs')].filter(Boolean).join(' \u00b7 ') };
-      }
-      if (here.shown.length) {
-        const shown = new Set(here.shown);
-        const typed = tab.filter.trim().toLocaleLowerCase();
-        albums = albumEntries(tab, groups.filter(group => shown.has(group.path)))
-          .filter(entry => !typed || M.displayOf(entry.name).toLocaleLowerCase().includes(typed) || (entry.sub || '').toLocaleLowerCase().includes(typed));
-        if (here.taken.size) entries = entries.filter(item => !(M.isFolder(item) && here.taken.has(M.keyOf(pathOf(tab, item)))));
-      }
-    }
-    const { items, sections } = M.arrangeSections(entries, { albums, album: hero });
-    tab.visible = items;
-    tab.sections = sections;
-    tab.hero = hero;
   }
 
   // ── Thumbnails ────────────────────────────────────────────────────────────
@@ -1230,89 +966,45 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       // Search results are in many folders: asked for by their whole paths (the folder's by name).
       const scattered = tab.location.kind === 'search';
       if (!scattered && tab.loading) return;
-      // Every shown one not made yet (asked before too: what scrolled off was dropped from the queue), and in
-      // sections some way past the screen too (pictures' shapes lay out the rows ahead). Pictures and videos
-      // as tiles (zoom 2 and up) and albums' covers large (x-large, 512 px); the rest small.
-      const sections = tab.view === 'sections';
-      const shown = tab.visible.slice(first, last + 1 + (sections ? 40 : 0));
-      const settled = key => ['ready', 'none', 'asked'].includes(tab.thumbState.get(key));
-      // Albums: each cover from its picture beside the songs, else the first song's own (asked by whole path).
-      const albums = shown.filter(entry => entry.album);
-      if (albums.length) wantAlbumTags(tab, albums.slice(0, last - first + 13));
-      const covers = albums.filter(entry => !settled(M.itemKey(entry))).map(entry => {
-        const source = entry.album.cover?.path ?? entry.album.first.path;
-        tab.coverOf.set(M.keyOf(source), M.itemKey(entry));
-        tab.thumbState.set(M.itemKey(entry), 'asked');
-        return source;
-      });
-      if (tab.hero && !tab.thumbState.has(HERO)) {
-        const source = (tab.hero.group.folders.find(each => each.cover)?.cover ?? tab.hero.group.folders[0].first).path;
-        tab.coverOf.set(M.keyOf(source), HERO);
-        tab.thumbState.set(HERO, 'asked');
-        covers.push(source);
-      }
-      const files = shown.filter(entry => !entry.album && thumbable(entry) && !['ready', 'none'].includes(tab.thumbState.get(M.itemKey(entry))));
-      const large = sections && prefs.zoom >= 2 ? files.filter(entry => M.sectionOf(entry) === 'media') : [];
-      const small = files.filter(entry => !large.includes(entry));
+      // Every shown one not made yet (asked before too: what scrolled off was dropped from the queue).
+      const files = tab.visible.slice(first, last + 1).filter(entry => thumbable(entry) && !['ready', 'none'].includes(tab.thumbState.get(M.itemKey(entry))));
       const asked = tab.location;
       const ask = (names, where, size) => {
         if (!names.length) return;
         api.thumbs(tab.id, where, names, size).then(answered => {
           if (tab.location !== asked) return;
           for (const item of answered) gotThumb(tab, item.name, item.url, item.width ? { width: item.width, height: item.height } : null);
-        }, () => { for (const name of names) tab.thumbState.delete(tab.coverOf.get(M.keyOf(name)) ?? M.keyOf(name)); });
+        }, () => { for (const name of names) tab.thumbState.delete(M.keyOf(name)); });
       };
       const named = list => list.map(entry => (scattered ? entry.path : entry.name));
-      for (const name of [...named(large), ...named(small)]) tab.thumbState.set(M.keyOf(name), 'asked');
-      const where = scattered ? null : tab.location.path;
-      ask(covers, null, 'xlarge');
-      ask(named(large), where, 'xlarge');
-      ask(named(small), where, 'normal');
+      for (const name of named(files)) tab.thumbState.set(M.keyOf(name), 'asked');
+      ask(named(files), scattered ? null : tab.location.path, 'normal');
     }, 90);
   }
-  function gotThumb(tab, name, url, dims = null) {
-    // An album's cover: made of its picture or first song, shown on the album.
-    const key = tab.coverOf.get(M.keyOf(name)) ?? M.keyOf(name);
+  function gotThumb(tab, name, url) {
+    const key = M.keyOf(name);
     tab.thumbState.set(key, url ? 'ready' : 'none');
     if (!url) return;
     tab.thumbs.set(key, url);
-    // Its shape (Immersive lays pictures out by it).
-    if (dims?.width > 0 && dims?.height > 0 && tab.ratios.get(key) !== dims.width / dims.height) {
-      tab.ratios.set(key, dims.width / dims.height);
-      if (tab === active) view.setRatios(tab.ratios);
-    }
     if (tab === active) view.setThumbs(tab.thumbs);
   }
-  api.onThumb((id, where, name, url, dims) => {
+  api.onThumb((id, where, name, url) => {
     const tab = tabs.find(item => item.id === id);
     if (id === 'player') { playerThumb(name, url); return; }
-    // (Albums' covers are asked for by whole path, as a search's: `where` null.)
-    if (tab && ((tab.location.kind === 'folder' && (where === null ? tab.coverOf.has(M.keyOf(name)) : M.samePath(tab.location.path, where))) || (tab.location.kind === 'search' && where === null))) gotThumb(tab, name, url, dims);
+    if (tab && ((tab.location.kind === 'folder' && where !== null && M.samePath(tab.location.path, where)) || (tab.location.kind === 'search' && where === null))) gotThumb(tab, name, url);
   });
-  /** A tab's thumbnails let go and asked for again (at the size its view wants now). */
-  function freshThumbs(tab) {
-    api.releaseThumbs(tab.id).catch(() => {});
-    tab.coverOf = new Map();
-    tab.thumbs = new Map();
-    tab.thumbState = new Map();
-    tab.ratios = new Map();
-    if (tab === active) { view.setThumbs(tab.thumbs); view.setRatios(tab.ratios); view.resendRange(); }
-  }
 
   // ── Drawing ───────────────────────────────────────────────────────────────
   function render({ resetScroll = false } = {}) {
     const tab = active;
     if (!tab) return;
     const searching = tab.location.kind === 'search';
-    view.setMode(tab.view);
-    view.setZoom(prefs.zoom);
     view.setSort(searching ? tab.searchSort : prefs.sort);
     view.setFolders(searching);
     view.setItems(tab.visible, { keepScroll: !resetScroll });
-    view.setSections(tab.sections);
     view.setState({ selected: tab.selected, focus: tab.focus, cut: cutKeys(tab) });
     view.setThumbs(tab.thumbs);
-    view.setRatios(tab.ratios);
+    if (playerBar) markPlaying();
     let message = null;
     if (tab.error) message = tab.error === 'EACCES' && tab.location.kind === 'folder' ? 'Atmos Files doesn’t open that, or you don’t have permission' : M.errorText(tab.error);
     else if (!tab.visible.length && !tab.loading) message = searching ? 'Nothing found' : tab.filter ? 'Nothing here matches' : tab.location.kind === 'trash' ? 'The Trash is empty' : 'This folder is empty';
@@ -1323,11 +1015,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     drawTabs();
     markPlace();
     drawCount();
-    const details = $('[data-act="details"]');
-    details.classList.toggle('active', prefs.view === 'details');
-    details.setAttribute('aria-pressed', String(prefs.view === 'details'));
-    zoomInput.value = String(prefs.zoom);
-    zoomInput.closest('.files-zoom').classList.toggle('off', tab.view !== 'sections');
     $('[data-act="back"]').disabled = !tab.back.length;
     $('[data-act="forward"]').disabled = !tab.forward.length;
     $('[data-act="up"]').disabled = !(searching || (tab.location.kind === 'folder' && tab.location.path !== '/'));
@@ -1460,16 +1147,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       select(tab, keys, key);
     } else {
       select(tab, new Set([key]), key);
-      // An album: a click opens it (its songs at the right), as Music's grid did.
-      if (tab.visible[index].album) void openAlbum(tab, tab.visible[index], view.itemElement(index));
     }
   }
   function moveFocus(key, event) {
     const tab = active;
     const order = orderOf(tab).keys;
-    // Sections: rows of different lengths (chips, covers, pictures, list rows): by where things are on screen.
-    const across = view.neighbour(indexOfKey(tab, tab.focus), key);
-    const index = across ?? M.step(indexOfKey(tab, tab.focus), key, { count: order.length, columns: view.columns(), page: view.pageRows() });
+    const index = M.step(indexOfKey(tab, tab.focus), key, { count: order.length, columns: view.columns(), page: view.pageRows() });
     if (index < 0) return;
     const next = order[index];
     if (event.shiftKey) {
@@ -1496,36 +1179,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
 
   // ── Seeing ────────────────────────────────────────────────────────────────
-  /** Sections or Details, for every tab (but the Trash's: Details always), kept. */
-  function setView(mode) {
-    if (!['sections', 'details'].includes(mode)) return;
-    prefs.view = mode;
-    api.setPrefs({ view: mode }).catch(() => {});
-    for (const tab of tabs) {
-      const next = viewOf(tab.location);
-      if (next === tab.view) continue;
-      tab.view = next;
-      if (next === 'sections' && tab.location.kind === 'folder' && tab.albums === undefined && !tab.loading && !pickRequest) void loadAlbums(tab, tab.request);
-      update(tab);
-    }
-    render();
-    const index = indexOfKey(active, active.focus);
-    if (index >= 0) view.reveal(index);
-  }
-  /** How large things are in sections (0–4), kept; from Details, back to sections. */
-  function setZoom(value) {
-    const zoom = Math.max(0, Math.min(ZOOMS - 1, Math.round(value)));
-    if (prefs.view === 'details') setView('sections');
-    if (zoom === prefs.zoom) return;
-    // Pictures as tiles from 2 up, their thumbnails larger: asked for again across that line.
-    const crossed = (zoom >= 2) !== (prefs.zoom >= 2);
-    prefs.zoom = zoom;
-    api.setPrefs({ zoom }).catch(() => {});
-    if (crossed) for (const tab of tabs) if (tab.view === 'sections') freshThumbs(tab);
-    render();
-    const index = indexOfKey(active, active.focus);
-    if (index >= 0) view.reveal(index);
-  }
   function setSort(sort) {
     prefs.sort = sort;
     api.setPrefs({ sort }).catch(() => {});
@@ -1834,13 +1487,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // ── Opening ───────────────────────────────────────────────────────────────
   async function openEntries(tab, items, { newTabs = false } = {}) {
     if (tab.location.kind === 'trash') { if (items[0]) void properties(tab, items[0]); return; }
-    // An album: Enter (or a double click) plays it from the start; its songs open at a click.
-    if (items[0]?.album && !newTabs) {
-      const index = tab.visible.indexOf(items[0]);
-      if (album?.entry === items[0] && album.songs?.length) { void playSongs(album.songs.map(song => song.path), album.songs[0].title || album.songs[0].name); return; }
-      void openAlbum(tab, items[0], index >= 0 ? view.itemElement(index) : null);
-      return;
-    }
     // Choosing: a folder is gone into; a file opened is the one chosen (to save: its name taken).
     if (pickRequest && itemsHere(tab)) {
       const folder = items.length === 1 && M.isFolder(items[0]) ? items[0] : null;
@@ -1891,7 +1537,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (result.ok) return true;
     if (result.why === 'program' || result.why === 'script') await programDialog(tab, item, result);
     else if (result.why === 'not-a-file') notice(`\u201c${M.displayOf(item.name)}\u201d isn\u2019t a file an app can open`);
-    else if (result.code === 'ENOAPP' || result.why === 'unknown') { if (!quietNoApp) await noAppDialog(tab, item, result.type); return false; }
+    else if (result.code === 'ENOAPP' || result.why === 'unknown') {
+      // No app opens it: Files shows it itself if it's text (a .txt, a .md, a config), else says so.
+      if (lookable(item) && await lookInside(tab, item, { quiet: true })) return true;
+      if (!quietNoApp) await noAppDialog(tab, item, result.type);
+      return false;
+    }
     else notice(M.errorText(result.code));
     return false;
   }
@@ -1901,9 +1552,33 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       title: `\u201c${M.displayOf(item.name)}\u201d is ${result.why === 'program' ? 'a program' : 'a script'}`,
       text: 'Atmos Files doesn\u2019t run programs or scripts, so nothing was started. If you trust it, run it from the Terminal.',
       rows: propertyRows(tab, item, result.type),
-      buttons: [{ id: 'path', label: 'Copy its path' }, { id: 'close', label: 'Close', primary: true }],
+      buttons: [...(result.why === 'script' ? [{ id: 'look', label: 'Look inside' }] : []), { id: 'path', label: 'Copy its path' }, { id: 'close', label: 'Close', primary: true }],
     });
     if (choice === 'path') copyPaths([pathOf(tab, item)]);
+    if (choice === 'look') await lookInside(tab, item);
+  }
+
+  // ── The text look (text.js): a text file's content in the window, to read and change ──
+  const lookable = item => !M.isFolder(item) && (item.kind === 'file' || (item.kind === 'link' && item.target === 'file'))
+    && !['viewer', 'audio'].includes(M.openRoute(item));
+  /** `item` shown as text: resolves whether something was shown or said (`quiet`: not text says nothing, false). */
+  async function lookInside(tab, item, { quiet = false } = {}) {
+    if (textLook || viewer) return true;
+    const where = pathOf(tab, item);
+    let read;
+    try { read = await api.readText(where); } catch (error) {
+      if (quiet && (error.code === 'ENOTTEXT' || error.code === 'ETOOBIG')) return false;
+      const name = M.displayOf(item.name);
+      notice(error.code === 'ENOTTEXT' ? `\u201c${name}\u201d isn\u2019t text` : error.code === 'ETOOBIG' ? `\u201c${name}\u201d is too big to show here (2 MB at most)` : M.errorText(error.code));
+      return true;
+    }
+    if (textLook || viewer) return true;
+    root.classList.add('files-text-open');
+    textLook = openText({
+      api, host: root, path: where, name: item.name, read, ask: dialog,
+      onClose: () => { textLook = null; root.classList.remove('files-text-open'); view.focus(); },
+    });
+    return true;
   }
 
   /** Nothing opens this type: said in a dialog, never silently (with Open with when gio knows other apps for it). */
@@ -1947,12 +1622,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
    */
   let looking = false;
   async function quickLook(tab, item) {
-    if (viewer || looking || !itemsHere(tab)) return;
+    if (viewer || textLook || looking || !itemsHere(tab)) return;
     looking = true;
     try { await quickLookAt(tab, item); } finally { looking = false; }
   }
   async function quickLookAt(tab, item) {
     if (M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' && await openInViewer(tab, item, { quick: true })) return;
+    // A file that's text: its content, to read and change (text.js). Anything else: its properties, as before.
+    if (lookable(item) && await lookInside(tab, item, { quiet: true })) return;
     const rows = propertyRows(tab, item);
     let title = M.displayOf(item.name);
     if (M.isFolder(item)) {
@@ -2011,6 +1688,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (list.blocked === 'program' || list.blocked === 'script') { await programDialog(tab, item, { why: list.blocked, type: list.type }); return; }
     const rows = [];
     if (M.openRoute(item) === 'viewer') rows.push(row('Atmos Viewer', UI.eye, () => openInViewer(tab, item).then(shown => { if (!shown) notice('That isn\u2019t an image or a video Atmos can show'); })));
+    if (lookable(item)) rows.push(row('Atmos Files (as text)', UI.eye, () => lookInside(tab, item)));
     for (const app of list.apps || []) {
       rows.push(row(app.default ? `${app.name} (default)` : app.name, UI.open, async () => {
         let result;
@@ -2489,21 +2167,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const items = selectedEntries(tab);
     const one = items.length === 1 ? items[0] : null;
     let rows;
-    if (one?.album) {
-      // An album: play it, its songs, its folder.
-      const playAll = async () => {
-        const read = await Promise.all((one.album.folders || []).map(found => api.albumTracks(found.folder.path).catch(() => []))).then(list => list.flat());
-        if (read.length) void playSongs(read.map(song => song.path), read[0].title || read[0].name); else notice('No songs Atmos can play there');
-      };
-      openMenuAt(event, [
-        row('Play', UI.open, playAll),
-        row('Show songs', UI.music, () => openAlbum(tab, one, view.itemElement(index))),
-        row('Open folder', UI.folder, () => go(tab, { kind: 'folder', path: one.path })),
-        separator,
-        row('Copy path', UI.copy, () => copyPaths([one.path])),
-      ], { className: 'files-menu' });
-      return;
-    }
     if (tab.location.kind === 'trash') {
       rows = [
         row(items.length === 1 ? 'Restore' : `Restore ${M.countLabel(items.length)}`, UI.restore, () => restore(tab)),
@@ -2572,9 +2235,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const mark = on => (on ? UI.check : '<svg viewBox="0 0 24 24" aria-hidden="true"></svg>'); // sized as a row's icon by row()
   const viewRows = () => [
     { type: 'heading', label: 'View' },
-    { type: 'toggle', label: 'Details', checked: prefs.view === 'details', run: on => setView(on ? 'details' : 'sections'), closeOnChange: true },
-    row('Larger', UI.zoomLarge, () => setZoom(prefs.zoom + 1)),
-    row('Smaller', UI.zoomSmall, () => setZoom(prefs.zoom - 1)),
     { type: 'heading', label: 'Sort by' },
     ...[['name', 'Name'], ['modified', 'Modified'], ['size', 'Size'], ['type', 'Type']].map(([key, label]) => row(label, mark(prefs.sort.key === key), () => setSort({ key, descending: prefs.sort.key === key ? prefs.sort.descending : false }))),
     { type: 'toggle', label: 'Descending', checked: prefs.sort.descending, run: on => setSort({ ...prefs.sort, descending: on }), closeOnChange: true },
@@ -2691,25 +2351,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   root.querySelector('.files-toolbar').addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    if (button.dataset.act === 'details') setView(prefs.view === 'details' ? 'sections' : 'details');
-    else if (button.dataset.act === 'back') back(active);
+    if (button.dataset.act === 'back') back(active);
     else if (button.dataset.act === 'forward') forward(active);
     else if (button.dataset.act === 'up') up(active);
     else if (button.dataset.act === 'more') moreMenu(event);
     else if (button.dataset.act === 'subfolders') setSubfolders(!(active.subfolders || active.location.kind === 'search'));
   });
-  // The size: its slider, and Ctrl with the wheel over the view (a notch or a trackpad's worth a step).
-  const zoomInput = root.querySelector('.files-zoom input');
-  zoomInput.addEventListener('input', () => setZoom(Number(zoomInput.value)));
-  let wheeled = 0;
-  view.scroller.addEventListener('wheel', event => {
-    if (!event.ctrlKey) return;
-    event.preventDefault();
-    wheeled += event.deltaY;
-    if (Math.abs(wheeled) < 60) return;
-    setZoom(prefs.zoom + (wheeled < 0 ? 1 : -1));
-    wheeled = 0;
-  }, { passive: false });
   // The mouse's own back and forward buttons.
   root.addEventListener('mouseup', event => {
     if (event.button === 3) { event.preventDefault(); back(active); }
@@ -2752,9 +2399,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (lower === 'd' && tab.location.kind === 'folder') return run(() => bookmark(tab.location.path));
       // Ctrl+Enter on a search's result: Show in folder.
       if (key === 'Enter' && tab.location.kind === 'search') return run(() => { const one = selectedEntries(tab)[0]; if (one) showInFolder(tab, one); });
-      if (key === '1') return run(() => setView(prefs.view === 'details' ? 'sections' : 'details'));
-      if (key === '=' || key === '+') return run(() => setZoom(prefs.zoom + 1));
-      if (key === '-' || key === '_') return run(() => setZoom(prefs.zoom - 1));
       if (key === 'Tab' || key === 'PageDown' || key === 'PageUp') {
         const step = key === 'PageUp' || (key === 'Tab' && event.shiftKey) ? -1 : 1;
         return run(() => activate(tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]));
@@ -2772,7 +2416,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (key === 'F5') return run(() => load(tab, { keep: true }));
     if (key === 'Delete') return run(() => (tab.location.kind === 'trash' ? eraseItems(tab, selectedEntries(tab)) : toTrash(tab)));
     if (key === 'Escape') {
-      if (album) { run(() => closeAlbum()); return; }
       if (tab.search && !tab.search.done) { run(() => cancelSearch(tab)); return; }
       if (tab.selected.size) run(() => select(tab, new Set(), tab.focus));
       // Choosing, with nothing else to let go: Esc cancels, as a file dialog's does.
@@ -2818,8 +2461,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (on === indexOn) return;
     indexOn = on;
     drawSearchBar(); void loadTags(); drawSidebar();
-    // Albums found before the index was ready (only the folder itself): found again with it.
-    if (on) for (const tab of tabs) if (tab.view === 'sections' && tab.location.kind === 'folder' && !tab.loading && !pickRequest) void loadAlbums(tab, tab.request);
   };
   api.onIndexProgress?.(status => { showIndex(status); setIndexOn(status); });
   void api.indexStatus?.().then(status => { showIndex(status); setIndexOn(status); }, () => {});

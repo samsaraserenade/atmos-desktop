@@ -324,46 +324,6 @@ test('type to find, new folder names, what a rename selects, the view a folder o
   assert.equal(M.stemLength('my.folder', true), 9);
 });
 
-test('sections: folders, albums, pictures and videos, songs, the rest, each in its order; an album its songs first', async () => {
-  const M = await load();
-  const file = name => ({ kind: 'file', name });
-  const entries = [file('notes.txt'), { kind: 'folder', name: 'Screenshots' }, file('a.jpg'), file('song.flac'), file('clip.mp4'), { kind: 'folder', name: 'Old' }];
-  const { items, sections } = M.arrangeSections(entries, { albums: [{ kind: 'folder', name: 'Kid A', album: {} }] });
-  assert.deepEqual(items.map(item => item.name), ['Screenshots', 'Old', 'Kid A', 'a.jpg', 'clip.mp4', 'song.flac', 'notes.txt']);
-  assert.deepEqual(sections.map(({ kind, start, end, label }) => [kind, start, end, label]), [['folders', 0, 2, 'Folders'], ['albums', 2, 3, 'Albums'], ['media', 3, 5, 'Pictures and videos'], ['songs', 5, 6, 'Songs'], ['files', 6, 7, 'Files']]);
-  const album = { name: 'Kid A', sub: 'Radiohead', key: 'hero' };
-  const inside = M.arrangeSections([file('cover.jpg'), file('02.mp3'), file('01.mp3')], { album });
-  assert.deepEqual(inside.items.map(item => item.name), ['02.mp3', '01.mp3', 'cover.jpg'], 'its songs first');
-  assert.equal(inside.sections[0].album, album);
-  assert.deepEqual(M.arrangeSections([]).sections, [], 'nothing: no sections');
-});
-
-test('albums here: an album folder itself, a folder of albums, a music library, elsewhere', async () => {
-  const M = await load();
-  const music = '/home/me/Music';
-  const albums = [`${music}/Bones/2012 - BONES`, `${music}/Bones/2013 - SATURN`, `${music}/Radiohead/Kid A`];
-  // Music: most of its folders hold albums: every album under it, its folders kept.
-  let here = M.albumsHere(music, [`${music}/Bones`, `${music}/Radiohead`, `${music}/Podcasts`], albums);
-  assert.deepEqual(here.shown, albums);
-  assert.equal(here.taken.size, 0);
-  assert.equal(here.self, null);
-  // An artist: its albums, as covers and not as folders too.
-  here = M.albumsHere(`${music}/Bones`, albums.slice(0, 2), albums.slice(0, 2));
-  assert.deepEqual(here.shown, albums.slice(0, 2));
-  assert.deepEqual([...here.taken], albums.slice(0, 2).map(M.keyOf));
-  // Home: one folder in many holds albums: none shown.
-  here = M.albumsHere('/home/me', ['/home/me/Music', '/home/me/Documents', '/home/me/Pictures'], albums);
-  assert.deepEqual(here.shown, []);
-  // An album: itself, nothing else.
-  here = M.albumsHere(`${music}/Radiohead/Kid A`, [], [`${music}/Radiohead/Kid A`]);
-  assert.equal(here.self, `${music}/Radiohead/Kid A`);
-  assert.deepEqual(here.shown, []);
-  // A folder with songs loose in it and albums in its folders: not an album itself.
-  here = M.albumsHere(music, [`${music}/Radiohead`], [music, `${music}/Radiohead/Kid A`]);
-  assert.equal(here.self, null);
-  assert.deepEqual(here.shown, [`${music}/Radiohead/Kid A`]);
-});
-
 test('where Open sends an entry: a folder in, media to the viewer, audio to the music player, else its app', async () => {
   const M = await load();
   assert.equal(M.openRoute(entry('Music', { kind: 'folder' })), 'folder');

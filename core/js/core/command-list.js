@@ -543,6 +543,15 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
   // A panel Atmos has a command for (Terminal, Files) is that command's row:
   // the command knows what opening it means. The panel's icon stays.
   const ownCommandOf = panel => commands.find(item => !item.source && item.label === panel.label) || null;
+  // Atmos's own command for a panel (terminal, files, settings) wears the panel's icon, listed at rest or found by
+  // typing all of its name, as it does found by a part (3 Dec 2026: "some icons are different in the launcher").
+  const ownRow = (item, typed = '') => {
+    const row = commandRow(item, typed);
+    const panel = !item.source && panels.find(each => each.label === item.label);
+    if (!panel?.icon) return row;
+    const { glyph, ...rest } = row;
+    return { ...rest, app: true, mark: panel.icon };
+  };
   const panelEntry = panel => {
     const item = ownCommandOf(panel);
     if (!item) return panelRow(panel, activePanel);
@@ -556,7 +565,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     // the apps are, so it's found by typing and not listed.
     if (!parsed.name) {
       if (panels.length && !String(text || '').trim()) {
-        const first = AT_REST.map(name => commands.find(item => !item.source && item.name === name)).filter(Boolean).map(commandRow);
+        const first = AT_REST.map(name => commands.find(item => !item.source && item.name === name)).filter(Boolean).map(item => ownRow(item));
         if (first.length) return railed(first);
       }
       return result(grouped(commands.filter(item => item.source || !(panels.length && item.name === 'switch') && !panels.some(panel => panel.label === item.label))));
@@ -581,9 +590,9 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const appStarts = appRows.slice(0, appHits.starts.length);
     const said = named ? commands.filter(item => !found.includes(item) && wordsMatch(parsed.name, commandWords(item))) : [];
     const rows = uniqueRows([
-      ...found.filter(item => !item.source && isNamed(item)).map(item => commandRow(item, parsed.name)),
+      ...found.filter(item => !item.source && isNamed(item)).map(item => ownRow(item, parsed.name)),
       ...panelHits.starts.map(panelEntry),
-      ...found.filter(item => !item.source && !isNamed(item)).map(item => commandRow(item, parsed.name)),
+      ...found.filter(item => !item.source && !isNamed(item)).map(item => ownRow(item, parsed.name)),
       ...pageHits.starts.map(pageRow),
       ...found.filter(item => item.source && isNamed(item)).map(item => commandRow(item, parsed.name)),
       ...appStarts,

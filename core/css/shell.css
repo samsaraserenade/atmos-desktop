@@ -140,7 +140,7 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 /* Glass, as the taskbar: the window is exactly the bar (Hyprland blurs behind it). */
 html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 /* Part of the taskbar, at the screen's edge (shell-windows.cjs barPlace): square, its field in the taskbar's row, on the taskbar's own glass; the taskbar's line runs up the side and along the top of what stands on it, so the two are one shape.
-   What's drawn isn't the window's rectangle (the rail) and Hyprland blurs a window's whole rectangle, so Atmos turns its blur off for this one (shell-host.cjs showBar). That's also why nothing here doubles the taskbar's glass (3 Nov: "they're double overlayed"). What stands above the taskbar is its tint over the wallpaper unblurred, at the taskbar's own opacity. */
+   What's drawn isn't the window's rectangle (the rail): Atmos's compositor blurs only what it draws above the taskbar (src/atmos/glass.cpp drawnOnly, 3 Dec). Nothing here doubles the taskbar's glass (3 Nov: "they're double overlayed"): the field adds none of its own over it. What stands above the taskbar is its tint over the blurred wallpaper, at the taskbar's own opacity. */
 .bar-window {
   /* The taskbar's own glass, its tint and opacity, not a stronger one: 94 % read as a darker layer over it (11 Nov: "make the background the same as the taskbar, it had an extra layer"). */
   --surface-rgb:var(--taskbar-rgb, 22,22,24); --bar-opacity:var(--taskbar-opacity, .88);

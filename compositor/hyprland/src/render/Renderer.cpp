@@ -77,6 +77,8 @@
 
 #include <hyprutils/utils/ScopeGuard.hpp>
 using namespace Hyprutils::Utils;
+#include "../atmos/glass.hpp"
+
 using namespace Hyprutils::OS;
 using enum NContentType::eContentType;
 using namespace NColorManagement;
@@ -587,6 +589,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
     renderdata.roundingPower = standalone || renderdata.dontRound ? 2.0f : pWindow->presentation().roundingPower();
     renderdata.blur          = !standalone && !ctx.m_renderingSnapshot && pWindow->shouldBlur(presentation);
     renderdata.pWindow       = pWindow;
+    // Atmos: its launcher blurred only where it draws (src/atmos/glass.cpp drawnOnly).
+    if (renderdata.blur)
+        AtmosBars::Glass::drawnOnly(pWindow, renderdata.discardMode, renderdata.discardOpacity);
 
     if (standalone) {
         renderdata.alpha     = 1.f;

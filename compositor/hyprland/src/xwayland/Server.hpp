@@ -7,7 +7,6 @@
 struct wl_event_source;
 struct wl_client;
 
-// TODO: add lazy mode
 class CXWaylandServer {
   public:
     CXWaylandServer();
@@ -29,8 +28,13 @@ class CXWaylandServer {
     // Atmos: the first X11 client at a socket, Xwayland not yet running (lazy start).
     void socketActivity();
 
+    // Atmos: Xwayland has exited; wait at the same sockets for the next X11 client. False: not lazy, rebuild.
+    bool rearm();
+
   private:
     bool                                          tryOpenSockets();
+    void                                          watchSockets();
+    bool                                          m_eager = false;
     void                                          runXWayland(Hyprutils::OS::CFileDescriptor& notifyFD);
 
     std::string                                   m_displayName;

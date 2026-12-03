@@ -699,3 +699,17 @@ test('rev/find\'s answer: the query in quotes once; what wasn\'t understood; how
   assert.match(findAnswer('a\u0007b', { rows: [] })[0].note, /a\u2407b/, 'a control character typed shown as its symbol');
 });
 
+
+test('Atmos\'s own command for an app wears the app\'s icon, at rest and however much of its name is typed', async () => {
+  const { suggest } = await load();
+  const panels = [...PANELS, { id: 'terminal', label: 'Terminal', icon: 'term.svg' }, { id: 'files', label: 'Files', icon: 'files.svg' }];
+  const icon = (text, title) => {
+    const row = suggest(text, { panels, terminal: true, files: true, power: true }).rows.find(each => each.title === title);
+    return row.mark || `glyph ${row.glyph}`;
+  };
+  for (const [text, title, mark] of [['', 'Terminal', 'term.svg'], ['term', 'Terminal', 'term.svg'], ['terminal', 'Terminal', 'term.svg'],
+    ['', 'Files', 'files.svg'], ['fi', 'Files', 'files.svg'], ['files', 'Files', 'files.svg']]) {
+    assert.equal(icon(text, title), mark, `${title} for "${text}"`);
+  }
+  assert.equal(icon('', 'Sleep'), 'glyph sleep', 'no app of its own: its glyph');
+});

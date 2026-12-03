@@ -2366,7 +2366,7 @@ function _filesHandle(channel, run, { desktop = false } = {}) {
       return { ok: true, value: await run(_filesOwner(event.sender), ...args) };
     } catch (error) {
       const code = typeof error?.code === 'string' && _FILES_CODE.test(error.code) ? error.code : 'EFAIL';
-      if (!['ENOENT', 'EEXIST', 'EINVAL', 'EACCES', 'ENOTDIR'].includes(code)) console.warn(`[files] ${channel.slice(6)}: ${code}`);
+      if (!['ENOENT', 'EEXIST', 'EINVAL', 'EACCES', 'ENOTDIR', 'ENOTTEXT', 'ETOOBIG', 'ECHANGED'].includes(code)) console.warn(`[files] ${channel.slice(6)}: ${code}`);
       return { ok: false, code };
     }
   });
@@ -2409,6 +2409,16 @@ _filesHandle('files:list', async (owner, request, where) => {
 _filesHandle('files:list-cancel', (owner, request) => { _filesListings.get(`${owner.key}:${_filesRequest(request)}`)?.abort(); return true; });
 _filesHandle('files:infos', (_owner, dir, names) => _files().infos(dir, names));
 _filesHandle('files:open', (_owner, where) => _files().open(where));
+// The text look (files-text.cjs): a text file read, and written back whole; `seen` only as numbers.
+_filesHandle('files:read-text', (_owner, where) => _files().readText(where));
+_filesHandle('files:write-text', (_owner, where, text, options) => {
+  const seen = options?.seen;
+  return _files().writeText(where, text, {
+    seen: seen && Number.isFinite(seen.size) && Number.isFinite(seen.mtime) ? { size: seen.size, mtime: seen.mtime } : null,
+    bom: options?.bom === true,
+    force: options?.force === true,
+  });
+});
 // The viewer: a token for an image or a video, kept alive while it shows, all let go when it closes.
 _filesHandle('files:media', (owner, where) => _files().media(owner, where));
 _filesHandle('files:media-keep', (owner, tokens) => _files().mediaKeep(owner, tokens));
@@ -2651,13 +2661,6 @@ _filesHandle('files:index-search', async (owner, query, options) => {
 // Folder sizes from the index: the folders directly in `where` (a folder Files may read), each with the bytes
 // of everything indexed under it: [{ name, total }] (names as files-paths.cjs toIpc gives them), or [] when
 // the index is off or doesn't hold that folder. Numbers only; nothing is opened.
-// Albums (Files' Albums view): the folders of songs under `where`, from the index, each checked; [] when the
-// index is off. And one album's songs with their tags (read in the sandbox), the index or not.
-_filesHandle('files:index-albums', async (_owner, where) => {
-  if (!_filesPrefs().get().index.on) return [];
-  return _files().albums(where, real => _indexAsk('albums', { path: real }), _indexChecks());
-});
-_filesHandle('files:album-tracks', (_owner, where) => _files().albumTracks(where));
 // ── Atmos's player (player.cjs; 29 Nov: Music moving into Files) ──
 // The queue here; the sound in Atmos's hidden background window (player-engine.js), or the desktop window
 // when there's none (Atmos as one window); Files' windows shown its state (files:player-state) and steering

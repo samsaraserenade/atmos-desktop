@@ -461,43 +461,6 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
     },
     /** What a slot is: { id, name (lower), text, kind }. */
     row: slot => ({ id: ids[slot], name: nameAt(slot), text: originals[slot], kind: kinds[slot] }),
-    /**
-     * The albums under the folder `id` (itself included): every folder
-     * holding songs directly, with how many, its first song by name and a
-     * picture beside them for its cover (cover/folder/front/album.* first):
-     * [{ folder, first, cover, tracks }] (entry ids; cover null), at most
-     * `limit`, by folder path. Hidden ones (or in hidden folders) left out.
-     */
-    albumsUnder(id, { limit = 5000 } = {}) {
-      if (depthsStale) computeDepths();
-      const audio = TYPE_CODES.audio, image = TYPE_CODES.image;
-      const inside = new Set([id]);
-      const albums = new Map(); // folder id -> { first slot, tracks }
-      const pictures = new Map(); // folder id -> picture slot (a named cover beats any other)
-      const named = /^(cover|folder|front|album)\.[a-z0-9]+$/;
-      for (let slot = 0; slot < count; slot++) {
-        if (!alive[slot] || hiddens[slot] || kinds[slot] === KIND_FOLDER) continue;
-        const type = types[slot];
-        if (type !== audio && type !== image) continue;
-        const parent = parents[slot];
-        if (parent !== id && !self.under(slot, inside)) continue;
-        if (type === audio) {
-          const album = albums.get(parent);
-          if (!album) albums.set(parent, { first: slot, tracks: 1 });
-          else { album.tracks++; if (nameAt(slot) < nameAt(album.first)) album.first = slot; }
-        } else {
-          const had = pictures.get(parent);
-          if (had === undefined || (named.test(nameAt(slot)) && !named.test(nameAt(had))) || (named.test(nameAt(slot)) === named.test(nameAt(had)) && nameAt(slot) < nameAt(had))) pictures.set(parent, slot);
-        }
-      }
-      const out = [];
-      for (const [folder, { first, tracks }] of albums) {
-        const picture = pictures.get(folder);
-        out.push({ folder, first: ids[first], cover: picture === undefined ? null : ids[picture], tracks });
-      }
-      const pathKey = folder => { const slot = slotFor(folder); return slot >= 0 ? (self.pathOf(slot) ?? '') : ''; };
-      return out.map(album => ({ ...album, key: pathKey(album.folder) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).slice(0, limit).map(({ key, ...album }) => album);
-    },
     /** A slot's size: a file's own, a folder's total (everything indexed under it). */
     sizeOf(slot) { if (totalsStale) computeTotals(); return sizeAt(slot); },
     /** The slot of an entry id, or -1. */

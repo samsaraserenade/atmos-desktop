@@ -410,26 +410,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     }
     return id;
   }
-  /**
-   * The albums under the folder at `where` (files-index-names.cjs
-   * albumsUnder): [{ folder, first, cover, tracks }] each a row
-   * ({ id, path, kind, size, mtime, dev, ino }; cover null) for the main
-   * process to check, or null when that folder isn't indexed.
-   */
-  function albums(where) {
-    const id = folderIdOf(where);
-    if (id === null) return null;
-    const rowOf = entry => {
-      if (entry == null) return null;
-      const row = store.get(entry);
-      if (!row) return null;
-      const slot = names.slotOf(entry);
-      const path = (!namesStale && slot >= 0 && names.pathOf(slot)) || store.pathOf(entry);
-      return { id: row.id, path, kind: row.kind, size: row.size, mtime: row.mtime, dev: row.dev, ino: row.ino };
-    };
-    return names.albumsUnder(id).map(album => ({ folder: rowOf(album.folder), first: rowOf(album.first), cover: rowOf(album.cover), tracks: album.tracks }))
-      .filter(album => album.folder && album.first);
-  }
   function folderTotals(where) {
     const id = folderIdOf(where);
     if (id === null) return null;
@@ -478,7 +458,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
           else if (message.op === 'resolve') reply = { ok: true, value: query.resolve(args.id) };
           else if (message.op === 'search') reply = { ok: true, value: search(args) };
           else if (message.op === 'folder-totals') reply = { ok: true, value: folderTotals(args.path) };
-          else if (message.op === 'albums') reply = { ok: true, value: albums(args.path) };
           else if (message.op === 'tags') reply = { ok: true, value: store.tagCounts() };
           else if (message.op === 'set-tags') reply = { ok: true, value: setTags(args.items) };
           else reply = { ok: false, code: 'EINVAL' };

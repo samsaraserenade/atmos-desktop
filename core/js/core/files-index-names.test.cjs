@@ -382,19 +382,3 @@ test('folder totals follow the disk: a file added, a folder removed', async t =>
   assert.ok(found.slice(0, 2).includes(music), 'with its file, the biggest');
   assert.equal(found.find(item => item.kind === 0)?.total, null, 'a file has no total');
 });
-
-test('albums: every folder of songs under a place (itself too), its first song and a cover picture beside them', t => {
-  const { names, store } = indexed(t, {
-    'Music/Radiohead/OK Computer/01 Airbag.mp3': {}, 'Music/Radiohead/OK Computer/02 Paranoid.flac': {}, 'Music/Radiohead/OK Computer/cover.jpg': {}, 'Music/Radiohead/OK Computer/scan.png': {},
-    'Music/Radiohead/Kid A/02 Kid A.mp3': {}, 'Music/Radiohead/Kid A/01 Everything.mp3': {}, 'Music/Radiohead/Kid A/back.jpg': {},
-    'Music/loose.ogg': {}, 'Music/notes.txt': {}, 'Music/.hidden/x.mp3': {}, 'Documents/song.mp3': {},
-  });
-  const music = store.db.prepare("SELECT id FROM entries WHERE name = CAST('Music' AS BLOB)").get()?.id ?? [...Array(200).keys()].map(id => store.get(id)).find(row => row && Buffer.from(row.name).toString() === 'Music').id;
-  const pathOf = id => { const slot = names.slotOf(id); return slot < 0 ? null : names.relOf(slot); };
-  const found = names.albumsUnder(music).map(album => [pathOf(album.folder), pathOf(album.first), album.cover === null ? null : pathOf(album.cover), album.tracks]);
-  assert.deepEqual(found, [
-    ['Music', 'Music/loose.ogg', null, 1],
-    ['Music/Radiohead/Kid A', 'Music/Radiohead/Kid A/01 Everything.mp3', 'Music/Radiohead/Kid A/back.jpg', 2],
-    ['Music/Radiohead/OK Computer', 'Music/Radiohead/OK Computer/01 Airbag.mp3', 'Music/Radiohead/OK Computer/cover.jpg', 2],
-  ]);
-});

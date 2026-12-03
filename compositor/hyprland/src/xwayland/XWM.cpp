@@ -872,11 +872,13 @@ bool CXWM::handleSelectionEvent(xcb_generic_event_t* e) {
 int CXWM::onEvent(int fd, uint32_t mask) {
 
     if ((mask & WL_EVENT_HANGUP) || (mask & WL_EVENT_ERROR)) {
-        LOG(Log::ERR, "XWayland has yeeten the xwm off?!");
-        LOG(Log::CRIT, "XWayland has yeeten the xwm off?!");
-        // Attempt to create fresh instance
+        // Atmos: usually Xwayland leaving on its own after the last X11 app (-terminate). Lazy: go back to waiting
+        // at the same sockets. Otherwise, as before, a fresh instance.
+        LOG(Log::DEBUG, "XWayland has exited, the xwm connection closed");
         g_pEventLoopManager->doLater([]() {
             g_pXWayland->m_wm.reset();
+            if (g_pXWayland->m_server && g_pXWayland->m_server->rearm())
+                return;
             g_pXWayland->m_server.reset();
             g_pXWayland = makeUnique<CXWayland>(true);
         });
@@ -949,6 +951,11 @@ void CXWM::gatherResources() {
         LOG(Log::DEBUG, "xfixes version: {}.{}", xfixes_reply->major_version, xfixes_reply->minor_version);
         m_xfixesMajor = xfixes_reply->major_version;
     }
+
+    // Atmos: the xwm's own connection doesn't count as an X11 app, so Xwayland's -terminate can fire once the last
+    // real one leaves (as wlroots does it).
+    if (m_xfixesMajor >= 6)
+        xcb_xfixes_set_client_disconnect_mode(getConnection(), XCB_XFIXES_CLIENT_DISCONNECT_FLAGS_TERMINATE);
 
     const auto* xresReply1 = xcb_get_extension_data(getConnection(), &xcb_res_id);
     if (!xresReply1 || !xresReply1->present)

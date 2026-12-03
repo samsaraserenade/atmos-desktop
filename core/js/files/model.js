@@ -340,6 +340,8 @@ const ERRORS = {
   EROFS: 'That drive is read-only',
   EBUSY: 'It’s in use',
   ECHANGED: 'It changed since',
+  ENOTTEXT: 'That isn\u2019t text',
+  ETOOBIG: 'It\u2019s too big (2 MB at most)',
   ENOTRASH: 'That drive has no Trash',
   ENOUTF8: 'Its name can’t be copied (it isn’t UTF-8); move it instead',
   ECOPY: 'Some of it couldn’t be copied',
@@ -436,52 +438,6 @@ export function findByPrefix(items, prefix, start = 0) {
     if (displayOf(items[index].name).toLocaleLowerCase().startsWith(needle)) return index;
   }
   return -1;
-}
-
-// ── Sections (view.js 'sections') ─────────────────────────────────────────────
-export const SECTION_LABELS = Object.freeze({ folders: 'Folders', albums: 'Albums', media: 'Pictures and videos', songs: 'Songs', files: 'Files' });
-/** Which section an entry goes in: folders | media (pictures, videos) | songs | files. */
-export function sectionOf(item) {
-  if (isFolder(item)) return 'folders';
-  const kind = kindOf(item);
-  return kind === 'image' || kind === 'video' ? 'media' : kind === 'audio' ? 'songs' : 'files';
-}
-/**
- * A place's items in sections, each keeping the order it came in: its folders, then `albums` (entries made
- * for them), its pictures and videos, songs, the rest; with `album` (the place is one: { name, sub, key }),
- * its songs first, headed by it. Returns { items, sections: [{ kind, start, end, label, album? }] }, the
- * empty sections left out (but an album's songs).
- */
-export function arrangeSections(entries, { albums = [], album = null } = {}) {
-  const groups = { folders: [], albums, media: [], songs: [], files: [] };
-  for (const item of entries) groups[sectionOf(item)].push(item);
-  const order = album ? ['songs', 'folders', 'albums', 'media', 'files'] : ['folders', 'albums', 'media', 'songs', 'files'];
-  const items = [], sections = [];
-  for (const kind of order) {
-    const list = groups[kind];
-    if (!list.length) continue;
-    const section = { kind, start: items.length, end: items.length + list.length, label: SECTION_LABELS[kind] };
-    if (album && kind === 'songs') section.album = album;
-    sections.push(section);
-    items.push(...list);
-  }
-  return { items, sections };
-}
-/**
- * Which albums a folder shows (paths, each an album: a folder of songs, or of its discs), from the albums
- * found under `here` and its folders' paths: `self` the album `here` is, when it is one and holds no others;
- * `shown` its albums as covers: every one under it where most of its folders hold albums (Music, an
- * artist), else only its folders that are albums themselves; `taken` the folders shown as albums (by key),
- * not as folders too.
- */
-export function albumsHere(here, folders, albums) {
-  const self = albums.find(path => samePath(path, here)) || null;
-  const others = albums.filter(path => path !== self);
-  const keys = new Set(folders.map(keyOf));
-  const direct = others.filter(path => keys.has(keyOf(path)));
-  const holding = folders.filter(folder => others.some(path => isInside(path, folder))).length;
-  const shown = holding && holding * 2 >= folders.length ? others : direct;
-  return { self: others.length ? null : self, shown, taken: new Set(direct.filter(path => shown.includes(path)).map(keyOf)) };
 }
 
 /**

@@ -53,6 +53,7 @@ const T = require('./files-thumbs.cjs');
 const { wallpaperKind, MAX_BYTES: MAX_WALLPAPER_BYTES } = require('./wallpaper-source.cjs');
 const { createIndexResults } = require('./files-index-results.cjs');
 const TAGS = require('./files-tags.cjs');
+const TEXT = require('./files-text.cjs');
 
 const posix = path.posix;
 const MAX_ENTRIES = 200000;   // listed from one folder
@@ -60,9 +61,7 @@ const CHUNK = 1000;           // entries per message
 const STAT_BATCH = 64;        // lstat()s at once
 const MAX_WATCHES = 64;       // per window (one per tab)
 const MAX_TRASH_AT_ONCE = 10000;
-const MAX_ALBUM_TRACKS = 300;
 const waveforms = new Map(); // the player bar's waveforms: `${real}\0${size}\0${mtime}` -> 500 points (the last 200)     // songs in one album's list
-const AUDIO_NAME = /\.(mp3|flac|ogg|oga|opus|wav|m4a|aac)$/i; // (core/js/files/audio-types.mjs's; the sniff decides)
 // An album's cover beside its songs: these names (any case), an image by its first bytes, at most MAX_COVER_BYTES.
 const COVER_NAME = /^(cover|folder|front|album|albumart)\.(jpe?g|png|webp)$/i;
 const COVER_ORDER = ['cover', 'folder', 'front', 'album', 'albumart'];
@@ -257,6 +256,13 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     };
   }
 
+  // A text file Files may write (the policy's, not in the Trash) and you may (its permissions).
+  async function textWritable(real) {
+    if (!policy.mayChange(real) || !policy.mayWrite(posix.dirname(real))) return false;
+    if (trashDirs().some(({ dir }) => P.isInside(real, dir))) return false;
+    try { await fsp.access(P.fsPath(real), fs.constants.W_OK); return true; } catch { return false; }
+  }
+
   // The entry the window named, to change: resolved and checked, with the Trash's own folders refused.
   async function changeable(value) {
     const found = await P.resolveChange(fsp, live, value);
@@ -367,6 +373,60 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       if (stat.isDirectory()) return { folder: P.toIpc(asked) };
       if (!opener) throw fail('ENOSYS', 'Opening files isn\u2019t available');
       return opener.open(real, stat);
+    },
+
+    /**
+     * A text file's content for Files' text look (files-text.cjs): { text,
+     * bom, size, mtime, writable }. ENOTTEXT for what isn't UTF-8 text (or
+     * isn't a file), ETOOBIG past TEXT.MAX_BYTES.
+     */
+    async readText(value) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      let stat, buffer;
+      try {
+        stat = await handle.stat();
+        if (!stat.isFile()) throw fail('ENOTTEXT', 'Not a file');
+        if (stat.size > TEXT.MAX_BYTES) throw fail('ETOOBIG', 'Too big to show');
+        buffer = Buffer.alloc(TEXT.MAX_BYTES + 1);
+        let length = 0;
+        for (;;) {
+          const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+          if (!bytesRead) break;
+          length += bytesRead;
+          if (length > TEXT.MAX_BYTES) throw fail('ETOOBIG', 'Too big to show'); // grew while read
+        }
+        buffer = buffer.subarray(0, length);
+      } finally { await handle.close(); }
+      const decoded = TEXT.decode(buffer);
+      if (!decoded) throw fail('ENOTTEXT', 'Not text');
+      return { ...decoded, size: stat.size, mtime: stat.mtimeMs, writable: await textWritable(real) };
+    },
+
+    /**
+     * `text` written over the text file at `value`, in place. `seen` ({ size,
+     * mtime }, from readText or the last write): ECHANGED if the file isn't
+     * that any more, unless `force`. Answers the new { size, mtime }.
+     */
+    async writeText(value, text, { seen = null, bom = false, force = false } = {}) {
+      await current();
+      if (typeof text !== 'string') throw fail('EINVAL', 'No text');
+      const data = TEXT.encode(text, { bom: !!bom });
+      if (data.length > TEXT.MAX_BYTES) throw fail('ETOOBIG', 'Too big to save');
+      const { real } = await P.resolveRead(fsp, live, value);
+      if (!await textWritable(real)) throw fail('EACCES', 'Atmos Files can\u2019t change that');
+      const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDWR | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) throw fail('ENOTTEXT', 'Not a file');
+        if (!force && !TEXT.unchanged(stat, seen)) throw fail('ECHANGED', 'It changed since it was opened');
+        await handle.truncate(0);
+        await handle.write(data, 0, data.length, 0);
+        await handle.sync();
+        const after = await handle.stat();
+        return { size: after.size, mtime: after.mtimeMs };
+      } finally { await handle.close(); }
     },
 
     /**
@@ -629,59 +689,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       } finally {
         await checked.handle.close().catch(() => {});
       }
-    },
-
-    /**
-     * The albums under the folder `value` (Albums view): the index's folders
-     * of songs (`ask(real)`: files-index-worker.cjs albums), each folder,
-     * first song and cover checked as any index result is:
-     * [{ folder, first, cover, tracks }] (entries; cover null), those that
-     * fail left out.
-     */
-    async albums(value, ask, { hidden = false } = {}) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
-      const list = (await ask(real) || []).slice(0, 5000);
-      const rows = [];
-      for (const album of list) rows.push(album.folder, album.first, ...(album.cover ? [album.cover] : []));
-      const { items } = await indexResults.rows(rows.filter(Boolean), { hidden });
-      const byEntry = new Map(items.map(item => [item.entry, item]));
-      return list.map(album => ({
-        folder: byEntry.get(album.folder?.id), first: byEntry.get(album.first?.id), cover: (album.cover && byEntry.get(album.cover.id)) || null,
-        tracks: Number.isSafeInteger(album.tracks) && album.tracks > 0 ? album.tracks : 1,
-      })).filter(album => album.folder?.kind === 'folder' && album.first?.kind === 'file');
-    },
-    /**
-     * An album: the songs directly in the folder `value`, each with its tags
-     * (ffprobe in the sandbox, as Space's: audioInfo), sorted by disc order
-     * (track number, else name): [{ path, name, title, artist, albumArtist,
-     * album, track, year, duration }]. At most MAX_ALBUM_TRACKS, a few at once.
-     */
-    async albumTracks(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
-      const names = (await fsp.readdir(P.fsPath(real), { encoding: 'buffer' })).map(P.fromBuffer)
-        .filter(name => !name.startsWith('.') && AUDIO_NAME.test(name)).sort().slice(0, MAX_ALBUM_TRACKS);
-      const out = new Array(names.length).fill(null);
-      let next = 0;
-      const one = async () => {
-        while (next < names.length) {
-          const at = next++;
-          const where = posix.join(real, names[at]);
-          let checked;
-          try { checked = await T.inputCheck(fsp, where, { audio: true }); } catch { continue; }
-          try {
-            const result = await contained.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
-            const tags = result.ok ? T.parseTags(result.stdout) : { title: null, artist: null, album: null, duration: null };
-            out[at] = { path: P.toIpc(where), name: P.toIpc(names[at]), ...tags };
-          } finally {
-            await checked.handle.close().catch(() => {});
-          }
-        }
-      };
-      await Promise.all(Array.from({ length: Math.min(4, names.length) }, one));
-      const songs = out.filter(Boolean);
-      return songs.sort((a, b) => (a.track ?? 1e6) - (b.track ?? 1e6) || (P.bytesFromIpc(a.name) < P.bytesFromIpc(b.name) ? -1 : 1));
     },
 
     // ── Atmos's player (player.cjs) ──

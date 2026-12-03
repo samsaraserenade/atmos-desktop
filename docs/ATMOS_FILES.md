@@ -330,8 +330,8 @@ By name only: what's inside files (content search) is a later phase.
 ## Phase 0: what Atmos Files does now
 
 Done (0a–0e): a file browser in Core with list, grid and compact views of
-any size (drawn only where on screen; since 30 November one view in
-sections and Details, see "Sections"), tabs, places, bookmarks (GTK's
+any size (drawn only where on screen; since 3 December one list with
+columns, see "One view: Details"), tabs, places, bookmarks (GTK's
 file), the path bar, hidden files, a per-folder view; new folder, rename,
 copy and move (`cp -a`, gentle onto FAT/exFAT/NTFS) with progress, Cancel
 and Replace / Keep both / Skip; the freedesktop Trash (with drives'
@@ -384,8 +384,6 @@ Not done, or not possible yet:
 | Ctrl+Z | Undo |
 | Ctrl+Shift+N | New folder |
 | Ctrl+D | Add the folder to Places |
-| Ctrl+1 | Details (the list with columns), on and off |
-| Ctrl+= / Ctrl+-, Ctrl and the wheel | Larger / smaller (sections) |
 | Ctrl+H | Hidden files |
 | Ctrl+F | The filter box |
 | Ctrl+Shift+F | Search subfolders, on or off (the index off) |
@@ -1023,7 +1021,7 @@ use them. You asked for a booru's tagging without a booru's look.
   written at once). The sidebar's Tags group (only with the index on): a
   tag is a search for it, its count in its tooltip; files dragged from
   Files onto one are tagged. Properties: a Tags row. A tag search is shown
-  in sections as a folder is (its pictures as tiles).
+  as a folder is.
 - **Channels** (Files' window alone): `files:tags` (every tag and its
   count, each checked again), `files:tags-of`, `files:set-tags` (1,000
   files and 32 tags at once at most).
@@ -1050,58 +1048,40 @@ at its right end, its empty part a drag region stopping short of them, a
 double-click maximising (`.files-titled`). The file chooser's window keeps
 Core's title row. The quick look opens under the tab row.
 
-## Sections (30 November 2026)
+## The text look (3 December 2026)
 
-You: "multiple views that change the entire screen might not be the ideal
-solution", wanting the looks kept with "efficient and professional files
-app UX"; mocked up first, then "go for it". The five views (list, grid,
-compact, Immersive, Albums) are gone. Every folder (and tag search)
-is one view in the shape of what's in it (`view.js` mode `sections`;
-`model.js` `arrangeSections`, `albumsHere`; `files-app.js` `arrange`):
+A text file's content in Files' own window, to check what's in it or change a line: not an editor (writing at
+length is an app's job), but no other app needed to look inside a file. js/files/text.js (the page),
+js/core/files-text.cjs and files-host.cjs `readText` / `writeText` (the main process).
 
-- **Folders** first, as a strip of chips (icon and name); **albums** as
-  covers; **pictures and videos** as justified rows; **songs**, then
-  **the rest**, as list rows (name, modified, size, type). Each keeps the
-  sort. A label over each ("Pictures and videos · 15") only when a place
-  holds two kinds or more.
-- **Albums** (the index's `albumsUnder`, as the Albums view had): where
-  most of a folder's folders hold albums (Music, an artist), every album
-  under it is a cover; elsewhere only its folders that are albums
-  themselves, which then aren't chips too. Home, with one music folder
-  among many, shows none. A click opens the album's panel as before; Enter
-  plays it.
-- **A folder that is an album** (its songs, or its disc folders, and no
-  other albums) is headed by its cover, name, artist and year from its
-  tags, its song count and **Play** (its songs from the first); its songs
-  first, its pictures (the cover) and the rest below.
-- **Size**: one setting, 0–4 (`files-prefs.cjs` `zoom`, 2 at first): the
-  slider in the toolbar, Ctrl+= / Ctrl+-, Ctrl and the wheel, Larger /
-  Smaller in the menu. Pictures' rows 120–360 px high (at most 55% of the
-  view), covers 118–228 px; at 0 everything is a row. From Details a size
-  change goes back to sections.
-- **A search by name** stays one list of rows in its order, the best
-  first, its words marked (the sections would split the ranking).
-- **Details** (Ctrl+1, the button beside the slider, the menu's toggle):
-  the flat list with sortable columns, a search's Folder column; for every
-  tab (`files-prefs.cjs` `view`: `sections` or `details`; the old five
-  read as sections). The Trash is always Details.
-- **Layout** (`view.js` `buildLayout`): every item's box worked out at
-  once (x, y, width, height) and the rows they're in, so only what's on
-  screen is drawn. Pictures' rows as Immersive's were: pictures go into a
-  row until the height they'd fill the section's width at (12 px in from
-  each side) drops to the size's; that row is that height, its last
-  picture ending exactly at the edge, 1 px between pictures and rows; the
-  last row isn't stretched. Shapes from each thumbnail (3:2 until known, a
-  video 16:9), laid out again as they come with the item at the top kept
-  in place; thumbnails asked 40 items past the screen.
-- **Keys**: ← → the one before and after; ↑ ↓ the nearest across in the
-  row above or below, into the next section too; Page Up / Down the same a
-  screen away (`neighbour`). Shift ranges run in the order shown (folders,
-  albums, pictures, songs, the rest).
-- **Thumbnails**: pictures and videos as tiles (size 2 and up) and covers
-  get the x-large (512 px) ones, the rest normal (128); crossing size 2
-  asks for the tab's thumbnails again. Never enlarged. A picture's name is
-  kept on its tile unseen, for renaming in place (F2).
+- **Opens** with Space on any file that isn't a picture, a video or a song (not text: its properties, as
+  before); on opening a file no app opens (a .txt or .md with nothing set for it), instead of "No app opens";
+  "Look inside" on a script's won't-run dialog; Open with → Atmos Files (as text).
+- **What it shows**: UTF-8 text up to 2 MB (a NUL byte or another encoding: "isn't text"), in the Terminal's
+  font, in place of the sidebar and list (hidden, so the window's glass is behind it); the tabs stay, inert.
+- **Changing**: type; Tab is a tab; Ctrl+S saves; Esc or Ctrl+W closes (with changes: Save / Don't save /
+  Cancel). Read only where Files changes nothing or the file isn't yours to write.
+- **Saving** writes the same file in place (its tags, links, owner and permissions stay), synced before it
+  says Saved; its CRLF line endings and BOM kept. Changed on the disk since it was read (size or time):
+  asked first, Save over it or Read it again; never written blind.
+
+## One view: Details (3 December 2026)
+
+The sections view (30 November: folders as chips, albums as covers,
+pictures and videos in justified rows, an album folder headed by its
+cover, a size from 0 to 4) is gone, with the albums it showed. You, of it
+showing ~/Music as an album and Videos (one video's soundtrack among
+fifteen videos) as another: "kinda ugly", then "the traditional file app
+or our detailed mode still feels the best UI" and "just delete it".
+
+Every place is one list with sortable columns (name, modified, size, type;
+a search's Folder column), as Details was (`view.js`). Gone with it: the
+size slider and Ctrl+= / Ctrl+- / Ctrl and the wheel, Ctrl+1 and the
+Details button, the album covers, their panel and Enter playing one, and
+the index's album listing (`albumsUnder`, `files:index-albums`,
+`files:album-tracks`). `files-prefs.cjs` drops `view` and `zoom` as it
+reads them. A song still opens in Atmos's player, and the queue keeps its
+panel at the right.
 
 ## Drives (24 November 2026)
 

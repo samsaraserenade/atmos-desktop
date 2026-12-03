@@ -1652,6 +1652,8 @@ end
 -- inside it. Which windows they are, by Atmos's word (atmosWindows), told
 -- once a change, each tick (atmosShell.tick); again until it has them all
 -- (one not mapped yet).
+-- Not the launcher (bar): joined, its blur came out empty (3 Dec, in a nested compositor); its own, kept to what it
+-- draws (glass.cpp drawnOnly), is right.
 local GLASS_ROLES = { taskbar = true, sidebar = true }
 function atmosBars.glass()
     local bars = atmosBars.plugin()

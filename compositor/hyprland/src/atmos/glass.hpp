@@ -26,6 +26,12 @@ namespace AtmosBars::Glass {
      */
     SP<Render::IFramebuffer> blur(Render::CRenderContext& ctx, const SP<Render::IFramebuffer>& source, float strength, const CRegion& damage,
                                   const Render::SBlurContext& context, const FHyprlandBlur& hyprland);
+    /**
+     * Atmos's launcher (its window bigger than what it shows: its rail or list, bottom left): blurred where it draws,
+     * not its whole rectangle, and not in its row over the taskbar (the taskbar's glass is already there). Sets the
+     * window's surface `discardMode` and `discardOpacity` (Renderer.cpp, as it draws a window); any other window: nothing.
+     */
+    void drawnOnly(const PHLWINDOW& window, uint8_t& discardMode, float& discardOpacity);
     /** Every window drawn again (Glass border turned on or off). */
     void redraw();
     /** The windows whose glass is one from now on (none: each its own). */

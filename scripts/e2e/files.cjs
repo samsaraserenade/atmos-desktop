@@ -288,13 +288,8 @@ function removeTree(root) {
     current = 'Pictures';
     await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Pictures').click());
     await waitFor(names, list => list.includes('photo-12.jpg'));
-    const pictures = await files.evaluate(() => ({ mode: document.querySelector('.files-view').dataset.mode, labels: [...document.querySelectorAll('.files-section-label')].map(el => el.textContent), tiles: document.querySelectorAll('.files-item[data-shape="media"]').length, crumbs: [...document.querySelectorAll('.files-crumb')].map(el => el.textContent) }));
-    check('Pictures opens in sections, its pictures as tiles; the path bar says Home › Pictures', pictures.mode === 'sections' && pictures.tiles > 0 && JSON.stringify(pictures.crumbs) === JSON.stringify(['Home', 'Pictures']), pictures);
-    await files.screenshot({ path: path.join(out, 'pictures-sections.png') });
-    // Details (Ctrl+1), kept for every folder (30 Nov): the list, as the steps after expect it.
-    await files.keyboard.press('Control+1');
-    const details = await files.evaluate(async () => ({ mode: document.querySelector('.files-view').dataset.mode, saved: (await window.atmosCore.files.prefs()).view }));
-    check('Ctrl+1: Details, the list with columns, saved for every folder', details.mode === 'list' && details.saved === 'details', details);
+    const pictures = await files.evaluate(() => ({ mode: document.querySelector('.files-view').dataset.mode, rows: document.querySelectorAll('.files-item').length, crumbs: [...document.querySelectorAll('.files-crumb')].map(el => el.textContent) }));
+    check('Pictures opens as the list (Files\' one view since 3 Dec); the path bar says Home › Pictures', pictures.mode === 'list' && pictures.rows > 0 && JSON.stringify(pictures.crumbs) === JSON.stringify(['Home', 'Pictures']), pictures);
     await files.screenshot({ path: path.join(out, 'pictures-details.png') });
 
     current = 'the path typed';
@@ -578,19 +573,18 @@ function removeTree(root) {
     await files.keyboard.press('Enter');
     await waitFor(names, list => list.includes('wall-001.jpg'));
     await files.evaluate(() => document.querySelector('.files-scroller').focus());
-    await files.keyboard.press('Control+1');
     const t0 = Date.now();
     const firstThumb = await waitFor(onScreen, value => value.ready > 0, 200, 50);
     const firstMs = Date.now() - t0;
     // Straight to the end before the first screen is done: what was queued there is dropped.
     await sleep(500);
     await files.keyboard.press('End');
-    // The keys answer while the sandboxes work: ← through the last row, each move timed.
+    // The keys answer while the sandboxes work: ↑ through the last rows, each move timed.
     const moves = [];
     for (let n = 0; n < 6; n++) {
       const before = await files.evaluate(() => document.querySelector('.files-item.focused .files-name')?.textContent);
       const started = Date.now();
-      await files.keyboard.press('ArrowLeft');
+      await files.keyboard.press('ArrowUp');
       await waitFor(() => files.evaluate(() => document.querySelector('.files-item.focused .files-name')?.textContent), name => name && name !== before, 100, 5);
       moves.push(Date.now() - started);
     }
@@ -623,10 +617,8 @@ function removeTree(root) {
     check('drawing kept going (95% of frames within 50 ms)', gaps.p95 <= 50, gaps);
     await sleep(300);
     await files.screenshot({ path: path.join(out, 'wallpapers-grid.png') });
-    await files.keyboard.press('Control+1');
     await waitFor(onScreen, allReady, 100, 100);
     await files.screenshot({ path: path.join(out, 'wallpapers-list.png') });
-    await files.keyboard.press('Control+1');
     // The cache: the spec's place and keys, 0600 files in 0700 folders, Atmos's tag.
     const uriOf = file => `file://${file.split('/').map(part => encodeURIComponent(part)).join('/')}`;
     const keyOf = file => crypto.createHash('md5').update(uriOf(file)).digest('hex');
@@ -795,7 +787,6 @@ function removeTree(root) {
     }, spec);
 
     await goTo(dropDir);
-    await files.keyboard.press('Control+1');
     await waitFor(names, list => list.includes('move-me.txt'));
     const moveOver = await dnd({ from: ['move-me.txt'], to: { item: 'Inbox' } });
     const moved = await waitFor(async () => fs.existsSync(path.join(dropDir, 'Inbox', 'move-me.txt')) && !fs.existsSync(path.join(dropDir, 'move-me.txt')), Boolean);
@@ -879,12 +870,10 @@ function removeTree(root) {
     const readOnly = await waitFor(noticeText, text => /can’t change things there/.test(text), 40);
     check('onto a folder Atmos Files doesn\u2019t write in (/): said so, nothing moved', /can’t change things there/.test(readOnly) && fs.existsSync(path.join(dropDir, 'move-me.txt')), readOnly);
     // A drag held over a folder in the sidebar, for the picture: marked, the status line saying what it would do.
-    await files.keyboard.press('Control+1');
     await waitFor(names, list => list.includes('move-me.txt'));
     await dnd({ from: ['move-me.txt', 'copy-me.txt'], to: { place: 'Pictures' }, keep: true });
     await files.screenshot({ path: path.join(out, 'drag-and-drop.png') });
     await files.evaluate(() => document.querySelector('.files-scroller').dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: new DataTransfer() })));
-    await files.keyboard.press('Control+1');
 
     current = 'the folder handler';
     const handlerFile = path.join(xdg.XDG_DATA_HOME, 'applications', 'atmos-files.desktop');
@@ -920,7 +909,6 @@ function removeTree(root) {
     const nodeServices = () => tree(pid).filter(proc => { try { return /--utility-sub-type=node\.mojom\.NodeService/.test(fs.readFileSync(`/proc/${proc.pid}/cmdline`, 'utf8')); } catch { return false; } }).map(proc => proc.pid);
     const servicesBefore = new Set(nodeServices());
     await goTo(path.join(home, 'Documents', 'Archive'));
-    await files.keyboard.press('Control+1');
     await files.evaluate(() => document.querySelector('.files-search input').focus());
     await files.keyboard.press('Control+Shift+F');
     const toggled = await files.evaluate(() => ({ pressed: document.querySelector('.files-subfolders').getAttribute('aria-pressed'), filters: !document.querySelector('.files-search-filters').hidden, placeholder: document.querySelector('.files-search input').placeholder, pill: document.querySelector('.files-crumb-search')?.textContent ?? null, loading: /Searching/.test(document.querySelector('.files-count').textContent) }));
