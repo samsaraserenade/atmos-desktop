@@ -13,12 +13,14 @@
  * its open panels, the one showing first, and not at all with none open
  * (it's the desktop, which Windows doesn't list either: you, 9 October).
  *
- * Task View (Super+Tab, or a mouse button: hyprland.lua), as Windows'
- * Win+Tab: every window, on every workspace, as tiles that stay until one is
- * clicked (it comes to the front) or it's let go (Esc, the same key again).
- * It has the keyboard while it's open. The same list, the same window.
+ * The workspaces (Super+Tab, or a mouse button: hyprland.lua; 4 Dec, in
+ * place of Task View's every window as tiles: "super tab should show the
+ * workspaces"): each workspace as a small picture of the screen, its windows
+ * where they are, open until one is clicked (you go there) or it's let go
+ * (Esc, the same key again). It has the keyboard while it's open. The same
+ * window as Alt+Tab's.
  *
- * The pure parts, tested on their own: the list, one hold, one Task View.
+ * The pure parts, tested on their own: the lists, one hold, one workspaces view.
  */
 const { MINIMISED, SHELL_TITLES, DESKTOP_TITLE } = require('./shell-windows.cjs');
 
@@ -65,7 +67,7 @@ function switcherEntries({ windows = [], panels = [], selfPid, everywhere = fals
       // An Atmos app's window: its icon is Atmos's own, monochrome (drawn in the text colour).
       mono: window.kind === 'panel',
       community: window.kind === 'panel' && window.community === true,
-      // Task View says where each is when it isn't here.
+      // Alt+Tab says where each is when it isn't here (every workspace's, so a game's reaches the rest).
       ...(everywhere && !minimised && window.workspace?.id !== current && Number.isInteger(window.workspace?.id) ? { workspace: window.workspace.id } : {}),
     });
   }
@@ -76,7 +78,7 @@ function switcherEntries({ windows = [], panels = [], selfPid, everywhere = fals
  * What the switcher's window is sent of each entry (it draws them; addresses
  * and ids stay here): its kind, label, icon, whether that icon is Atmos's
  * monochrome one (drawn in the text colour), minimised, whether it's a
- * sandboxed extension's (its tile marked), Task View's workspace, and the
+ * sandboxed extension's (its tile marked), its workspace when it isn't this one, and the
  * window's shape (its picture's tile).
  */
 function shownEntries(entries) {
@@ -150,18 +152,79 @@ function createSwitcher({ list, show, hide, choose, drop = () => {}, idleMs = 30
   };
 }
 
+/** Shown always, empty or not: Atmos's own (Super+1) and the second (Super+2). Any other only with a window on it. */
+const ALWAYS = [1, 2];
+const GAMES = 3;
+const NAMES = { [GAMES]: 'Games' };
+
 /**
- * Task View: opened (shown with the keyboard), and then a tile picked (it
- * comes to the front: `choose`), or let go (`hide`, the keyboard back where
- * it was). The same key while open lets go.
+ * The workspaces view's entries: [{ id, label, current, windows: [{ stableId, label, icon, mono, x, y, w, h }] }], in
+ * order of their numbers, and the desktop's picture (`backdrop`: Atmos's desktop window, the wallpaper and what's on it,
+ * the same behind every workspace). Each window's place is a share of the screen (`screen`: { x, y, width, height }, in
+ * the compositor's points), so the page draws it at any size; one partly off the screen (the canvas) is cut there, one
+ * wholly off it is left out. Bottom first, so the most recently used is drawn on top. Minimised windows, Atmos's own
+ * shell windows and pop-ups, and the hidden workspaces (named, special) aren't shown.
  */
-function createTaskView({ list, show, hide, choose, drop = () => {} }) {
+function workspaceEntries({ windows = [], selfPid, current = null, screen }) {
+  const ours = window => window.kind === 'atmos' && window.pid === selfPid;
+  const backdrop = windows.find(window => ours(window) && window.title === DESKTOP_TITLE)?.stableId;
+  const ids = new Set(ALWAYS);
+  if (Number.isInteger(current) && current > 0) ids.add(current);
+  const shown = windows.filter(window => window.mapped !== false && (window.kind === 'native' || window.kind === 'panel') && Number.isInteger(window.workspace?.id) && window.workspace.id > 0);
+  for (const window of shown) ids.add(window.workspace.id);
+  const width = Number(screen?.width) > 0 ? Number(screen.width) : 1;
+  const height = Number(screen?.height) > 0 ? Number(screen.height) : 1;
+  const left = Number(screen?.x) || 0;
+  const top = Number(screen?.y) || 0;
+  const share = value => Math.round(value * 10000) / 10000;
+  const entries = [...ids].sort((a, b) => a - b).map(id => ({
+    // The desktop goes under every workspace but the games' (hyprland.lua atmosDesktopFollows).
+    id, label: NAMES[id] || `Workspace ${id}`, current: id === current, desktop: id !== GAMES,
+    windows: shown
+      .filter(window => window.workspace.id === id && Array.isArray(window.at) && Array.isArray(window.size))
+      .sort((a, b) => (b.focusHistoryID ?? 99) - (a.focusHistoryID ?? 99))
+      .map(window => ({
+        stableId: typeof window.stableId === 'string' ? window.stableId : null,
+        label: window.title || window.app || window.class || 'Window', icon: window.icon || null, mono: window.kind === 'panel',
+        x: share((window.at[0] - left) / width), y: share((window.at[1] - top) / height),
+        w: share(window.size[0] / width), h: share(window.size[1] / height),
+      }))
+      .filter(window => window.w > 0 && window.h > 0 && window.x < 1 && window.y < 1 && window.x + window.w > 0 && window.y + window.h > 0),
+  }));
+  return { entries, backdrop: typeof backdrop === 'string' ? backdrop : null };
+}
+
+/**
+ * What the switcher's window is sent of each workspace (it draws them; stableIds stay here). Pictures go by number:
+ * `shots` lists the stableIds in that order (the desktop first, as 0, if there is one), each window carrying its own.
+ */
+function shownWorkspaces({ entries, backdrop }) {
+  const shots = backdrop ? [backdrop] : [];
+  const shown = entries.map(entry => ({
+    id: entry.id, label: String(entry.label).slice(0, 60), current: entry.current === true, desktop: entry.desktop !== false,
+    windows: entry.windows.map(window => {
+      const shot = window.stableId ? shots.push(window.stableId) - 1 : null;
+      return {
+        label: String(window.label || '').slice(0, 120), icon: typeof window.icon === 'string' ? window.icon : '', mono: window.mono === true,
+        x: window.x, y: window.y, w: window.w, h: window.h, ...(shot === null ? {} : { shot }),
+      };
+    }),
+  }));
+  return { shown, shots, backdrop: backdrop ? 0 : null };
+}
+
+/**
+ * The workspaces view: opened (shown with the keyboard), and then one picked (you go there: `choose`), or let go
+ * (`hide`, the keyboard back where it was). The same key while open lets go.
+ */
+function createWorkspaceView({ list, show, hide, choose }) {
   let entries = null;
   return {
     toggle() {
       if (entries) { entries = null; hide({ chosen: false }); return null; }
       entries = [...list()];
-      show({ entries, index: 0 });
+      if (!entries.length) { entries = null; return null; }
+      show({ entries, index: Math.max(0, entries.findIndex(entry => entry.current)) });
       return entries;
     },
     pick(at) {
@@ -172,17 +235,9 @@ function createTaskView({ list, show, hide, choose, drop = () => {} }) {
       choose(chosen);
       return chosen;
     },
-    /** One closed with the middle button: out of the list, `drop({ at, entries })`; let go with the last. The one taken out. */
-    remove(at) {
-      if (!entries || !Number.isInteger(at) || at < 0 || at >= entries.length) return null;
-      const [gone] = entries.splice(at, 1);
-      if (!entries.length) { entries = null; hide({ chosen: false }); return gone; }
-      drop({ at, entries });
-      return gone;
-    },
     cancel() { if (entries) { entries = null; hide({ chosen: false }); } },
     isOpen: () => !!entries,
   };
 }
 
-module.exports = { switcherEntries, shownEntries, createSwitcher, createTaskView };
+module.exports = { switcherEntries, shownEntries, createSwitcher, workspaceEntries, shownWorkspaces, createWorkspaceView };

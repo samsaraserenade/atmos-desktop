@@ -1,5 +1,5 @@
 /**
- * Alt+Tab's and Task View's window (switcher.cjs; shell-host.cjs showSwitcher),
+ * Alt+Tab's and the workspaces' window (switcher.cjs; shell-host.cjs showSwitcher),
  * in the middle of the screen. The main
  * process keeps the list (the windows and Atmos's panels, most recent first)
  * and says what to draw:
@@ -7,10 +7,12 @@
  *   hold   Alt+Tab: a row, the one Alt coming up (or Enter) will choose
  *          lit; this window never has the keyboard (the steps come from
  *          Hyprland's binds)
- *   view   Task View: every window as tiles, with the keyboard: ←→↑↓ move,
- *          Enter or a click switches to it, Esc (or a click beside the
- *          tiles) lets go. The keys come here, or from Hyprland's binds
- *          (wherever the keyboard is) through the main process.
+ *   spaces Super+Tab: each workspace as a small picture of the screen (the
+ *          desktop's picture, each window's where it is), with the
+ *          keyboard: ←→↑↓ move, Enter or a click goes there, Esc (or a
+ *          click beside the tiles) lets go. The keys come here, or from
+ *          Hyprland's binds (wherever the keyboard is) through the main
+ *          process.
  *
  * In both, Esc, Enter and the arrows work wherever the keyboard is
  * (hyprland.lua atmosSwitcher.keys); held, Alt coming up chooses.
@@ -35,12 +37,12 @@ root.setAttribute('role', 'listbox');
 document.body.append(root);
 
 // A picture's height (points) as each shows it; its width the window's shape, within these of it.
-const FRAME_HEIGHT = { hold: 168, view: 200 };
+const FRAME_HEIGHT = { hold: 168, spaces: 180 };
 const NARROWEST = 0.76;  // × the height: a tall window's tile still has room for its name
 const WIDEST = 2.2;      // × the height: a wide one's doesn't take the row
 const DEFAULT_ASPECT = 16 / 10;
 
-let mode = null;   // 'hold' | 'view' | null (away)
+let mode = null;   // 'hold' | 'spaces' | null (away)
 let count = 0;
 let lit = 0;       // the tile lit
 let opening = 0;   // the main process's number for this list: its pictures carry it
@@ -106,7 +108,7 @@ function draw(entries, index, as, max, number) {
   entriesShown = entries;
   painted.length = 0;
   document.documentElement.dataset.switcher = as;
-  root.setAttribute('aria-label', as === 'view' ? 'Task View' : 'Switch windows');
+  root.setAttribute('aria-label', 'Switch windows');
   root.innerHTML = `<span class="switcher-ring still" aria-hidden="true"></span>${entries.map((entry, at) => `
     <button type="button" class="switcher-entry${entry.minimised ? ' is-minimised' : ''}" data-index="${at}" role="option" tabindex="-1">
       <span class="switcher-entry-head">
@@ -122,7 +124,77 @@ function draw(entries, index, as, max, number) {
     element.style.setProperty('--frame-h', `${size.height}px`);
   }
   light(index, { jump: true });
-  if (as === 'view') { shownAt = performance.now(); root.focus(); }
+}
+
+/**
+ * The workspaces (Super+Tab): one tile each, its picture the screen's shape (`aspect`): the desktop's picture behind
+ * (`backdrop`, a picture's number), each window a box where it is (shares of the screen), its picture by its number
+ * (`shot`) and its icon until that comes, or for good (a window on a workspace away may not be drawn to be taken).
+ */
+function drawSpaces(entries, index, max, number, backdrop, aspect) {
+  if (max) {
+    document.documentElement.style.setProperty('--switcher-max-width', `${Math.round(max.width)}px`);
+    document.documentElement.style.setProperty('--switcher-max-height', `${Math.round(max.height)}px`);
+  }
+  mode = 'spaces';
+  count = entries.length;
+  opening = Number(number) || 0;
+  entriesShown = entries;
+  painted.length = 0;
+  document.documentElement.dataset.switcher = 'spaces';
+  root.setAttribute('aria-label', 'Workspaces');
+  const height = FRAME_HEIGHT.spaces;
+  const width = Math.round(height * (Number.isFinite(aspect) && aspect > 0 ? Math.max(0.5, Math.min(4, aspect)) : 16 / 9));
+  const pct = value => `${(Number(value) * 100).toFixed(3)}%`;
+  const back = Number.isInteger(backdrop) ? `<span class="space-backdrop" data-shot="${backdrop}"></span>` : '';
+  root.innerHTML = `<span class="switcher-ring still" aria-hidden="true"></span>${entries.map((entry, at) => `
+    <button type="button" class="switcher-entry space-entry" data-index="${at}" role="option" tabindex="-1">
+      <span class="switcher-entry-head">
+        <span class="switcher-entry-label">${escapeHtml(entry.label)}</span>
+        ${entry.current ? '<span class="switcher-entry-where">Here</span>' : ''}
+      </span>
+      <span class="switcher-entry-frame space-frame" aria-hidden="true">${entry.desktop === false ? '' : back}${(entry.windows || []).map(win => `
+        <span class="space-window" style="left:${pct(win.x)};top:${pct(win.y)};width:${pct(win.w)};height:${pct(win.h)}"${Number.isInteger(win.shot) ? ` data-shot="${win.shot}"` : ''}>
+          <span class="space-window-icon">${icon({ kind: 'window', icon: win.icon, mono: win.mono })}</span>
+        </span>`).join('')}
+      </span>
+    </button>`).join('')}`;
+  for (const element of tiles()) {
+    element.style.setProperty('--frame-w', `${width}px`);
+    element.style.setProperty('--frame-h', `${height}px`);
+  }
+  light(index, { jump: true });
+  shownAt = performance.now();
+  root.focus();
+}
+
+/** One of the workspaces' pictures come (a JPEG, by its number): drawn into every box that shows it (the desktop's is in each). */
+async function paintShot(number, jpeg) {
+  const boxes = [...root.querySelectorAll(`[data-shot="${number}"]`)];
+  if (!boxes.length || !(jpeg instanceof Uint8Array) || !jpeg.length) return;
+  const asked = (painted[number] || 0) + 1;
+  painted[number] = asked;
+  const from = opening;
+  const scale = window.devicePixelRatio || 1;
+  const widest = Math.max(...boxes.map(box => box.offsetWidth), 1);
+  const tallest = Math.max(...boxes.map(box => box.offsetHeight), 1);
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(new Blob([jpeg], { type: 'image/jpeg' }), {
+      resizeWidth: Math.max(1, Math.round(widest * scale)), resizeHeight: Math.max(1, Math.round(tallest * scale)), resizeQuality: 'high',
+    });
+  } catch { return; }
+  if (from !== opening || painted[number] !== asked) { bitmap.close(); return; }
+  for (const box of boxes) {
+    if (!box.isConnected) continue;
+    let canvas = box.querySelector('canvas');
+    if (!canvas) { canvas = document.createElement('canvas'); canvas.className = 'space-shot'; box.append(canvas); }
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    box.classList.add('has-shot');
+  }
+  bitmap.close();
 }
 
 /** A window's picture come (a JPEG): shrunk to its tile off this thread, then shown. */
@@ -163,7 +235,7 @@ async function paint(index, jpeg) {
 /**
  * A tile closed (a middle click: main.js asked its window to close): out of the list at once, so the numbers that
  * follow (a picture, a click) are the rest's; it shrinks away, and the rest close up after it. `next`: the one lit now
- * (Alt+Tab says; Task View's is the one it was, moved along).
+ * (Alt+Tab says).
  */
 function drop(at, next) {
   const tile = tiles()[at];
@@ -184,8 +256,9 @@ function drop(at, next) {
 
 core?.shellLink?.onMessage((topic, payload) => {
   if (topic !== 'switcher') return;
-  if (payload?.type === 'show' && Array.isArray(payload.entries)) draw(payload.entries, payload.index, payload.mode === 'view' ? 'view' : 'hold', payload.max, payload.opening);
-  else if (payload?.type === 'preview' && payload.opening === opening && Number.isInteger(payload.index)) void paint(payload.index, payload.jpeg);
+  if (payload?.type === 'show' && Array.isArray(payload.entries) && payload.mode === 'spaces') drawSpaces(payload.entries, payload.index, payload.max, payload.opening, payload.backdrop, payload.aspect);
+  else if (payload?.type === 'show' && Array.isArray(payload.entries)) draw(payload.entries, payload.index, 'hold', payload.max, payload.opening);
+  else if (payload?.type === 'preview' && payload.opening === opening && Number.isInteger(payload.index)) void (mode === 'spaces' ? paintShot(payload.index, payload.jpeg) : paint(payload.index, payload.jpeg));
   else if (payload?.type === 'remove' && Number.isInteger(payload.index)) drop(payload.index, payload.lit);
   else if (payload?.type === 'key' && typeof payload.key === 'string') press(payload.key);
   else if (payload?.type === 'hide') { mode = null; count = 0; opening = 0; entriesShown = []; painted.length = 0; root.innerHTML = ''; delete document.documentElement.dataset.switcher; }
@@ -198,7 +271,7 @@ root.addEventListener('click', event => {
 });
 // A middle click closes that window, as on the taskbar (taskbar.js); the switcher stays open for the rest.
 root.addEventListener('auxclick', event => {
-  if (event.button !== 1) return;
+  if (event.button !== 1 || mode === 'spaces') return;
   const entry = event.target.closest('[data-index]');
   if (!entry) return;
   event.preventDefault();
@@ -223,12 +296,12 @@ function vertical(from, down) {
   return best;
 }
 
-// Between the tiles: nothing; a click elsewhere takes the keyboard away, and Task View lets go (blur, below).
-// Task View's keys: here when it has the keyboard, or said by the main
-// process (Hyprland's binds while it's open, wherever the keyboard is).
-// Returns whether the key was Task View's.
+// Between the tiles: nothing; a click elsewhere takes the keyboard away, and the workspaces let go (blur, below).
+// The workspaces' keys: here when they have the keyboard, or said by the main
+// process (Hyprland's binds while open, wherever the keyboard is).
+// Returns whether the key was theirs.
 function press(key) {
-  if (mode !== 'view') return false;
+  if (mode !== 'spaces') return false;
   if (key === 'ArrowRight') light(lit + 1);
   else if (key === 'ArrowLeft') light(lit - 1);
   else if (key === 'ArrowDown' || key === 'ArrowUp') light(vertical(lit, key === 'ArrowDown'));
@@ -238,8 +311,8 @@ function press(key) {
   return true;
 }
 document.addEventListener('keydown', event => { if (press(event.key)) event.preventDefault(); });
-// The keyboard taken elsewhere (a click on another window): Task View lets go.
+// The keyboard taken elsewhere (a click on another window): the workspaces let go.
 // Not in its first moments: Hyprland settling where the keyboard goes as it
 // opens (the button that opened it coming up) isn't you leaving it.
 let shownAt = 0;
-window.addEventListener('blur', () => { if (mode === 'view' && performance.now() - shownAt > 400) void core?.switcher?.cancel(); });
+window.addEventListener('blur', () => { if (mode === 'spaces' && performance.now() - shownAt > 400) void core?.switcher?.cancel(); });

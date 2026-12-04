@@ -289,11 +289,23 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 /* Minimised: there, but put away. */
 .switcher-entry.is-minimised .switcher-entry-frame { opacity:.45; }
 .switcher-entry.is-minimised:not(.active) .switcher-entry-head { opacity:.75; }
-/* Task View: the same, larger (switcher.js FRAME_HEIGHT), more room between. */
-html[data-switcher="view"] .switcher-window { gap:10px; padding:18px; }
+/* The workspaces (Super+Tab): a tile each, more room between; its picture the screen's shape (switcher.js drawSpaces):
+   the desktop's picture behind, each window a box where it is, its picture or its icon. */
+html[data-switcher="spaces"] .switcher-window { gap:10px; padding:18px; }
+.space-frame { display:block; background:rgba(var(--workspace-rgb),.5); }
+.space-backdrop, .space-window { position:absolute; overflow:hidden; }
+.space-backdrop { inset:0; }
+.space-window {
+  display:grid; place-items:center; box-sizing:border-box; border-radius:3px;
+  background:rgba(var(--surface-rgb),.92); box-shadow:0 1px 4px rgba(0,0,0,.35), inset 0 0 0 1px rgba(var(--ink-rgb),.1);
+}
+.space-window-icon { display:grid; place-items:center; color:rgba(var(--ink-rgb),.5); }
+.space-window-icon :is(img, svg, .atmos-extension-icon) { width:20px; height:20px; object-fit:contain; stroke-width:1.5; }
+.space-shot { position:absolute; inset:0; width:100%; height:100%; display:block; animation:switcher-shot-in .14s ease-out; }
+.space-window.has-shot .space-window-icon { visibility:hidden; }
 @media (prefers-reduced-motion:reduce) {
   .switcher-ring, .switcher-entry { transition:none; }
-  .switcher-entry-shot, .switcher-entry.is-closing { animation:none; }
+  .switcher-entry-shot, .switcher-entry.is-closing, .space-shot { animation:none; }
 }
 
 /* ── A taskbar flyout (js/shell/flyout.js): exactly the popover ──────────── */

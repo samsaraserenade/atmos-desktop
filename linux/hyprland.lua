@@ -256,7 +256,7 @@ hl.config({
         -- XCursor themes only (XCURSOR_THEME, above): no hyprcursor theme takes over.
         enable_hyprcursor = false,
         -- The pointer stays where you put it: giving a window the keyboard
-        -- (Atmos's command bar, Task View, a window chosen) never moves it.
+        -- (Atmos's command bar, the workspaces, a window chosen) never moves it.
         no_warps = true,
     },
 })
@@ -1540,14 +1540,35 @@ hl.on("window.close", function(window)
             if atmosOpening.placed then atmosOpening.placed[window.address] = nil end
         end
         if atmosMax.before then atmosMax.before[window.address] = nil end
-        -- Alt+Tab's and Task View's keys (Esc, Enter, the arrows) are taken
+        -- Alt+Tab's and the workspaces' keys (Esc, Enter, the arrows) are taken
         -- from every app while they're on, and only Atmos turns them off: its
         -- switcher or desktop window gone (Atmos ended, or crashed mid
         -- Alt+Tab), they go off with it.
         if (role == "switcher" or role == "desktop") and atmosSwitcher and atmosSwitcher.keys then atmosSwitcher.keys(false) end
     end
 end)
-hl.on("workspace.active", function() atmosTaskbar.place(false) end)
+-- The desktop (Atmos's own window: the wallpaper, its panels) under every workspace, as on Windows (4 Dec: "i checked
+-- workspace 2 and it didn't have it anyway, even though 1 did"): it moves to the one shown, the view staying there,
+-- and goes under its apps. Not to the games' (3): a game covers it, and a fullscreen one is left alone.
+-- (atmosDesktopFollows is a global so linux/hyprland.test.cjs can reach it.)
+function atmosDesktopFollows()
+    -- The compositor's workspace is userdata, not a table: its id read under pcall (none: nothing).
+    local found, id = pcall(function() return tonumber(hl.get_active_workspace().id) end)
+    if not found or id == nil or id < 1 or id == GAMES_WORKSPACE then return end
+    for _, window in ipairs(hl.get_windows()) do
+        if roleOf(window) == "desktop" and window.workspace and window.workspace.id ~= id
+            and window.workspace.name ~= MINIMISED_WORKSPACE then
+            pcall(function()
+                hl.dispatch(hl.dsp.window.move({ workspace = id, follow = false, window = window }))
+                hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = window }))
+            end)
+        end
+    end
+end
+hl.on("workspace.active", function()
+    atmosDesktopFollows()
+    atmosTaskbar.place(false)
+end)
 -- Handled on the guard's next tick (atmosShell.activated), not inside Hyprland's own focus change.
 hl.on("window.active", function(window, reason)
     atmosShell.activeChanged = true
@@ -2047,7 +2068,7 @@ hl.bind("ALT + SHIFT + Tab", atmosSwitcher.step("previous"), { repeating = true 
 for _, keys in ipairs({ "ALT + Alt_L", "ALT + Alt_R", "ALT + SHIFT + Alt_L", "ALT + SHIFT + Alt_R" }) do
     hl.bind(keys, atmosSwitcher.released, { release = true, non_consuming = true, transparent = true })
 end
--- While Alt+Tab or Task View is open, its keys wherever the keyboard is (a
+-- While Alt+Tab or the workspaces are open, their keys wherever the keyboard is (a
 -- web page that kept it, say), with Alt held or not: Esc lets go, Enter
 -- chooses, the arrows move. Binds of their own, on only while it's open:
 -- Atmos turns them on and off with it (hypr.cjs switcherKeys), and off as it
@@ -2065,7 +2086,7 @@ for _, entry in ipairs(SWITCHER_KEYS) do
         table.insert(atmosSwitcher.binds, bind)
     end
 end
--- On with Alt+Tab held (`holding`: Alt coming up chooses) or Task View open; off as either goes.
+-- On with Alt+Tab held (`holding`: Alt coming up chooses) or the workspaces open; off as either goes.
 function atmosSwitcher.keys(on, holding)
     for _, bind in ipairs(atmosSwitcher.binds) do
         if bind and bind.set_enabled then bind:set_enabled(on == true) end
@@ -2081,15 +2102,15 @@ hl.on("input.keyboard.key", function(keycode, timeMs, state)
     atmosSnip.key(keycode, timeMs, state)
 end)
 
--- Task View, as Windows' Win+Tab: every window as tiles, open until one is
--- clicked or chosen with the arrows and Enter, or it's let go (Esc, or the
--- same key again): the keys are Alt+Tab's, above. Super+Tab; a mouse
--- button can be bound to it in your own config (atmosTaskView, and "Your
--- own config" at the end). A tap of Super with Tab is no tap: the command
--- bar stays shut.
--- (atmosTaskView is a global so your own config can bind it.)
-function atmosTaskView() atmosTell("taskview") end
-hl.bind("SUPER + Tab", atmosTaskView)
+-- The workspaces (4 Dec, in place of Task View): each as a small picture of
+-- the screen, open until one is clicked or chosen with the arrows and Enter
+-- (you go there), or it's let go (Esc, or the same key again): the keys are
+-- Alt+Tab's, above. Super+Tab; a mouse button can be bound to it in your own
+-- config (atmosWorkspaces, and "Your own config" at the end). A tap of Super
+-- with Tab is no tap: the command bar stays shut.
+-- (atmosWorkspaces is a global so your own config can bind it.)
+function atmosWorkspaces() atmosTell("workspaces") end
+hl.bind("SUPER + Tab", atmosWorkspaces)
 
 -- Snapping (atmosSnap, above): Super and the arrows; Super+D the desktop;
 -- the left button seen down and up for edge drags, passed on as it was
@@ -2180,7 +2201,7 @@ end)
 -- Hyprland's folder, not Atmos's, which Atmos and its extensions write to.
 -- For example:
 --   atmosGames.add("my-game", "^(mygame)$")    -- a native game, as Steam's
---   hl.bind("mouse:277", atmosTaskView)       -- a mouse button for Task View
+--   hl.bind("mouse:277", atmosWorkspaces)     -- a mouse button for the workspaces
 -- An error in it is written to the session's log and stops only it.
 do
     local config = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")

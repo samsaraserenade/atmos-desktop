@@ -29,11 +29,11 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   // The snipping tool's keys from hyprland.lua, the pointer already hidden there (atmosSnip).
   'snip-ready', 'snip-window-ready', 'snip-screen-ready',
   // Alt+Tab (hyprland.lua): on, back, chosen (Alt up, Enter), let go (Esc);
-  // the arrows, while it or Task View is open.
+  // the arrows, while it or the workspaces are open.
   'switcher-next', 'switcher-previous', 'switcher-commit', 'switcher-cancel',
   'switcher-left', 'switcher-right', 'switcher-up', 'switcher-down',
-  // Task View (Super+Tab, or a mouse button of yours: hyprland.lua): open or let go.
-  'taskview', 'taskview-close',
+  // The workspaces (Super+Tab, or a mouse button of yours: hyprland.lua): open or let go.
+  'workspaces', 'workspaces-close',
   // Glass windows measured (main.js _measureGlass): only when you run it.
   'measure-glass',
   // The screen locked and unlocked (atmos-lock): a video wallpaper waits meanwhile.

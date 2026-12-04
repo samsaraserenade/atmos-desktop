@@ -335,7 +335,7 @@ function keepWindow(addr, { x, y, width, height }) {
 /** A shell popup with the keyboard (the command bar, a taskbar flyout) open or not: while one is, the keyboard doesn't move with the mouse (hyprland.lua atmosShell.barOpen; shell-host.cjs holdsKeyboard). */
 const barOpen = open => `if atmosShell and atmosShell.barOpen then atmosShell.barOpen(${open === true ? 'true' : 'false'}) end`;
 /**
- * Alt+Tab's and Task View's keys (hyprland.lua atmosSwitcher.keys): Esc,
+ * Alt+Tab's and the workspaces' keys (hyprland.lua atmosSwitcher.keys): Esc,
  * Enter and the arrows, on while either is open, so they work wherever the
  * keyboard is; `holding`: Alt+Tab held, so Alt coming up chooses.
  */

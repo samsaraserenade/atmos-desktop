@@ -485,7 +485,7 @@ test('the command bar\'s and Alt+Tab\'s windows map on the screen (never below i
   assert.ok(new RegExp(rules['atmos-shell'].title).test(SHELL_TITLES.bar) && !rules['atmos-shell'].pin, 'the shell rule\'s, which pins nothing: Atmos pins them by address');
 });
 
-// Alt+Tab and Task View: what each key tells Atmos (atmos-control), and Alt
+// Alt+Tab and the workspaces: what each key tells Atmos (atmos-control), and Alt
 // coming up choosing only while a hold is on.
 const SWITCHER_HARNESS = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
@@ -545,7 +545,7 @@ test('Alt+Tab: Tab on, Shift+Tab back, Alt up chooses (seen as a key, the releas
   assert.deepEqual(keysSay('ALT + SHIFT + Tab,ALT + SHIFT + Alt_R^').said, ['switcher-previous', 'switcher-commit'], 'Shift still held as Alt comes up');
 });
 
-test('Alt+Tab\'s and Task View\'s keys (Esc, Enter, the arrows), with Alt held or not: on only while Atmos has either open', options, () => {
+test('Alt+Tab\'s and the workspaces\' keys (Esc, Enter, the arrows), with Alt held or not: on only while Atmos has either open', options, () => {
   assert.deepEqual(keysSay('Escape,Return,Left,Right,Up,Down,ALT + Escape,ALT + Return,KP_Enter').said, [], 'closed: every one off, the keys left to the apps');
   assert.deepEqual(keysSay('ALT + Tab,atmos:hold,ALT + Right,ALT + Left,ALT + SHIFT + Right,ALT + Return').said,
     ['switcher-next', 'switcher-right', 'switcher-left', 'switcher-right', 'switcher-commit'], 'held: the arrows move, Enter chooses');
@@ -553,30 +553,30 @@ test('Alt+Tab\'s and Task View\'s keys (Esc, Enter, the arrows), with Alt held o
   // 8 October: Alt up missed, the switcher stayed with Alt up; Enter and Esc did nothing.
   assert.deepEqual(keysSay('ALT + Tab,atmos:hold,Return').said, ['switcher-next', 'switcher-commit'], 'Enter without Alt');
   assert.deepEqual(keysSay('ALT + Tab,atmos:hold,Escape').said, ['switcher-next', 'switcher-cancel'], 'Esc without Alt');
-  assert.deepEqual(keysSay('SUPER + Tab,atmos:view,Down,Right,KP_Enter,atmos:off,Return').said, ['taskview', 'switcher-down', 'switcher-right', 'switcher-commit'], 'Task View: the arrows and Enter, then off');
-  assert.deepEqual(keysSay('SUPER + Tab,atmos:view,key:-64').said, ['taskview'], 'Task View open: Alt up chooses nothing');
+  assert.deepEqual(keysSay('SUPER + Tab,atmos:view,Down,Right,KP_Enter,atmos:off,Return').said, ['workspaces', 'switcher-down', 'switcher-right', 'switcher-commit'], 'the workspaces: the arrows and Enter, then off');
+  assert.deepEqual(keysSay('SUPER + Tab,atmos:view,key:-64').said, ['workspaces'], 'the workspaces open: Alt up chooses nothing');
   assert.deepEqual(keysSay('atmos:hold,key:-64').said, ['switcher-commit'], 'held from Atmos\'s own window (Alt+`): Alt up chooses');
   assert.deepEqual(keysSay('ALT + Tab,atmos:hold,atmos:off,key:-64').said, ['switcher-next'], 'closed by Atmos (a click): Alt up says nothing');
 });
 
-test('Task View: Super+Tab, and Super with Tab is no tap; no mouse button of its own (yours, in your own config)', options, () => {
+test('the workspaces: Super+Tab, and Super with Tab is no tap; no mouse button of its own (yours, in your own config)', options, () => {
   const { said, mouse } = keysSay('SUPER + Tab');
-  assert.deepEqual(said, ['taskview']);
+  assert.deepEqual(said, ['workspaces']);
   assert.equal(mouse, 'nil', 'no TASK_VIEW_MOUSE any more');
   assert.equal(run('+133,+23,-23,-133').opened, 0, 'Super+Tab (Tab is 23) never opens the command bar');
   const { binds } = run('');
   for (const button of ['mouse:275', 'mouse:276', 'mouse:277']) assert.ok(!binds.includes(button), `${button} left to the apps`);
 });
 
-test('your own config (~/.config/hypr/atmos-local.lua) runs last: a game of yours, a mouse button for Task View; an error in it stops only it, and is logged', options, () => {
-  const mine = run('', { local: 'atmosGames.add("my-game", "^(mygame)$")\nhl.bind("mouse:277", atmosTaskView)\n' });
+test('your own config (~/.config/hypr/atmos-local.lua) runs last: a game of yours, a mouse button for the workspaces; an error in it stops only it, and is logged', options, () => {
+  const mine = run('', { local: 'atmosGames.add("my-game", "^(mygame)$")\nhl.bind("mouse:277", atmosWorkspaces)\n' });
   assert.equal(mine.rules['my-game-on-workspace-3'].workspace, '3');
   assert.ok(matches(mine.rules['my-game-on-workspace-3'].class, 'mygame'));
   assert.equal(mine.rules['my-game-on-workspace-3'].center, true);
   assert.ok(mine.binds.includes('mouse:277'), 'your button');
   assert.deepEqual(mine.ruleOrder.slice(-2), ['my-game-on-workspace-3', 'my-game-no-bar'], 'after Atmos\'s rules');
   fs.mkdirSync(path.join(process.env.XDG_STATE_HOME, 'atmos'), { recursive: true }); // atmos-run makes it, at the first login
-  const broken = run('', { local: 'hl.bind("mouse:277", atmosTaskView)\nerror("oops")\n' });
+  const broken = run('', { local: 'hl.bind("mouse:277", atmosWorkspaces)\nerror("oops")\n' });
   assert.ok(broken.binds.includes('SUPER + Tab') && broken.binds.includes('CTRL + ALT + Delete'), 'Atmos\'s config whole');
   const log = fs.readFileSync(path.join(process.env.XDG_STATE_HOME, 'atmos', 'session.log'), 'utf8');
   assert.match(log, /\[hyprland\.lua\] .*atmos-local\.lua: .*oops/);
@@ -867,7 +867,7 @@ print('zero:' .. table.concat(said, '|'))
   assert.doesNotMatch(result.stdout, /resize [^ ]+ 0,|resize [^ ]+ \d+,0\b/, 'no resize to nothing, ever');
 });
 
-test('the pointer is never moved for a window given the keyboard; Esc is Atmos\'s only while Task View or Alt+Tab is open; no edge drag or resize cursor at a shell window or the desktop\'s edges', options, () => {
+test('the pointer is never moved for a window given the keyboard; Esc is Atmos\'s only while the workspaces or Alt+Tab are open; no edge drag or resize cursor at a shell window or the desktop\'s edges', options, () => {
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 local warps = 'unset'
@@ -928,9 +928,9 @@ print('moves:' .. table.concat(moves, ' '))
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
   assert.equal(lines.no_warps, 'true', 'cursor.no_warps');
-  assert.equal(lines['esc at load'], 'false', 'Esc is yours until Task View opens');
+  assert.equal(lines['esc at load'], 'false', 'Esc is yours until the workspaces open');
   assert.equal(lines['esc open'], 'true');
-  assert.equal(lines['esc says'], '/usr/bin/atmos-control switcher-cancel', 'Task View let go (main: Task View first)');
+  assert.equal(lines['esc says'], '/usr/bin/atmos-control switcher-cancel', 'the workspaces let go (main: the workspaces first)');
   assert.equal(lines['esc closed'], 'false');
   assert.equal(lines.edges, '-,false,-,true,false,true,false,true,-,false', 'edge resizing off within a shell window\'s reach, or the desktop\'s edges where no app window is; on again away from them; said only on a change');
   assert.equal(lines.moves, '1500,1650 1500,1620 3100,1700 1500,900 20,900 100,900 20,300', 'each change has Hyprland pick the cursor again, where the pointer is');
@@ -1891,7 +1891,7 @@ print('unlocked:' .. guards .. ',' .. reads)
   assert.equal(lines.unlocked, '1,2', 'going again as soon as it unlocks (the guard\'s read and the tick\'s)');
 });
 
-test('Alt+Tab, Task View, the Super tap and the snap preview tell Atmos through the compositor (hl.atmos.tell), else atmos-control', options, () => {
+test('Alt+Tab, the workspaces, the Super tap and the snap preview tell Atmos through the compositor (hl.atmos.tell), else atmos-control', options, () => {
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 local told = {}
@@ -1899,7 +1899,7 @@ local answer = true
 hl.atmos.tell = function(word) table.insert(told, word) return answer end
 local before = #recorded.execs
 atmosSwitcher.step('next')()
-atmosTaskView()
+atmosWorkspaces()
 atmosTell('snap-preview-left')
 print('compositor:' .. table.concat(told, ' ') .. '|' .. (#recorded.execs - before))
 -- Super+V and the media keys (18 Nov: atmos-control each press until then), the media keys on the lock screen too.
@@ -1918,7 +1918,7 @@ print('keys refused:' .. tostring(recorded.execs[#recorded.execs]))
 atmosSwitcher.released()
 print('refused:' .. tostring(recorded.execs[#recorded.execs]))
 hl.atmos.tell = function() error('the pipe') end
-atmosTaskView()
+atmosWorkspaces()
 print('failed:' .. tostring(recorded.execs[#recorded.execs]))
 `;
   const file = path.join(path.dirname(harness), 'tell.lua');
@@ -1926,12 +1926,12 @@ print('failed:' .. tostring(recorded.execs[#recorded.execs]))
   const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
-  assert.equal(lines.compositor, 'switcher-next taskview snap-preview-left|0', 'through the compositor: no process started');
+  assert.equal(lines.compositor, 'switcher-next workspaces snap-preview-left|0', 'through the compositor: no process started');
   assert.equal(lines.keys, 'clipboard play-pause play-pause next previous|0|XF86AudioPlay XF86AudioPause XF86AudioNext XF86AudioPrev',
     'Super+V and the media keys through it too, the media keys still on the lock screen');
   assert.equal(lines['keys refused'], '/usr/bin/atmos-control clipboard', 'refused: atmos-control, as before');
   assert.equal(lines.refused, '/usr/bin/atmos-control switcher-commit', 'the compositor couldn\'t write it: atmos-control');
-  assert.equal(lines.failed, '/usr/bin/atmos-control taskview', 'an error in it: atmos-control');
+  assert.equal(lines.failed, '/usr/bin/atmos-control workspaces', 'an error in it: atmos-control');
 });
 
 test('Alt+Tab\'s keys go off with Atmos: its switcher or desktop window closing lets Esc, Enter and the arrows go back to the apps', options, () => {
@@ -2088,4 +2088,55 @@ step('in the tick', function() finance.at = { x = 3, y = 3 }; atmosShell.tick();
   assert.equal(lines['put back'], 'window.move 0xb1 756,400');
   assert.equal(lines.again, '', 'put back at the same place again: left there');
   assert.equal(lines['in the tick'], 'window.move 0xb1 4,4', 'part of the 50 ms tick');
+});
+
+test('the desktop under every workspace (4 Dec): it moves to the one shown and under its apps; never to the games\' or a hidden one', options, () => {
+  const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
+dofile(arg[1])
+local desktop = { address = '0xa1', class = 'atmos', title = 'ATMOS', workspace = { id = 1, name = '1' } }
+local app = { address = '0xb2', class = 'foot', title = 'foot', workspace = { id = 1, name = '1' } }
+local workspace = { id = 1, name = '1' }
+local said = {}
+hl.get_windows = function() return { desktop, app } end
+${ownLua('0xa1', 'desktop')}
+-- As the compositor gives it: userdata, not a table (4 Dec: a table check let nothing through live).
+hl.get_active_workspace = function()
+  local proxy = io.tmpfile()
+  debug.setmetatable(proxy, { __index = workspace })
+  return proxy
+end
+hl.dispatch = function(d)
+  local a = d.arg or {}
+  if d.dispatcher == 'window.move' and a.workspace then
+    table.insert(said, 'move ' .. a.window.address .. ' ' .. a.workspace .. ' ' .. tostring(a.follow))
+    a.window.workspace = { id = a.workspace, name = tostring(a.workspace) }
+  elseif d.dispatcher == 'window.alter_zorder' then
+    table.insert(said, a.mode .. ' ' .. a.window.address)
+  end
+end
+local function step(label, id, name)
+  workspace = { id = id, name = name or tostring(id) }
+  said = {}
+  atmosDesktopFollows()
+  print(label .. ':' .. table.concat(said, ' | '))
+end
+step('same', 1)
+step('to 2', 2)
+step('games', 3)
+step('back to 1', 1)
+step('special', -98, 'special:atmos-minimised')
+desktop.workspace = { id = -98, name = 'special:atmos-minimised' }
+step('desktop minimised', 2)
+`;
+  const file = path.join(path.dirname(harness), 'follows.lua');
+  fs.writeFileSync(file, script);
+  const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
+  assert.equal(lines.same, '', 'already there: nothing');
+  assert.equal(lines['to 2'], 'move 0xa1 2 false | bottom 0xa1', 'moved, the view staying, under the apps; no app moved');
+  assert.equal(lines.games, '', 'the games\' workspace: left where it was');
+  assert.equal(lines['back to 1'], 'move 0xa1 1 false | bottom 0xa1');
+  assert.equal(lines.special, '', 'a hidden workspace: nothing');
+  assert.equal(lines['desktop minimised'], '', 'put away by Show desktop\'s minimise: Atmos brings it back');
 });

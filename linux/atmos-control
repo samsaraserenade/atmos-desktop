@@ -18,10 +18,10 @@
 #        Atmos's switcher on, back, chosen, let go (Enter and Esc: Task
 #        View's too)
 #   atmos-control switcher-left | switcher-right | switcher-up | switcher-down
-#        the arrows while Alt+Tab or Task View is open (hyprland.lua)
-#   atmos-control taskview | taskview-close
-#        Super+Tab or the mouse's DPI button (hyprland.lua): Task View, opened
-#        or let go (taskview-close: as Esc)
+#        the arrows while Alt+Tab or the workspaces are open (hyprland.lua)
+#   atmos-control workspaces | workspaces-close
+#        Super+Tab, or a mouse button of yours (hyprland.lua): the workspaces,
+#        opened or let go (workspaces-close: as Esc)
 #   atmos-control measure-glass
 #        six glass windows moved by Hyprland over the wallpaper for half a
 #        minute: the frame rate and the GPU's use and power, reported in a
@@ -259,8 +259,8 @@ fi
 if [[ ${1:-} =~ ^inspect-0x[0-9a-f]{1,16}-[0-9]{1,6}-[0-9]{1,6}$ ]] && [ $# -eq 1 ]; then :
 else
 case "${1:-}" in
-  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|taskview|taskview-close|measure-glass|screen-locked|screen-unlocked|square|clipboard|snap-preview-none|snap-preview-left|snap-preview-right|snap-preview-top|snap-preview-top-half|snap-preview-bottom-half|snap-preview-top-left|snap-preview-top-right|snap-preview-bottom-left|snap-preview-bottom-right) ;;
-  *) echo "usage: atmos-control play-pause|next|previous|reload|weather|portfolio [hide|show]|open-folder <uri>|snip|snip-window|snip-screen|launcher|clipboard|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|taskview|taskview-close|measure-glass|screen-locked|screen-unlocked|square|snap-preview-<zone>|snap-preview-none" >&2; exit 2 ;;
+  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|measure-glass|screen-locked|screen-unlocked|square|clipboard|snap-preview-none|snap-preview-left|snap-preview-right|snap-preview-top|snap-preview-top-half|snap-preview-bottom-half|snap-preview-top-left|snap-preview-top-right|snap-preview-bottom-left|snap-preview-bottom-right) ;;
+  *) echo "usage: atmos-control play-pause|next|previous|reload|weather|portfolio [hide|show]|open-folder <uri>|snip|snip-window|snip-screen|launcher|clipboard|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|measure-glass|screen-locked|screen-unlocked|square|snap-preview-<zone>|snap-preview-none" >&2; exit 2 ;;
 esac
 fi
 

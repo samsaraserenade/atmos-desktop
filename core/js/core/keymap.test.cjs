@@ -129,7 +129,7 @@ test('Settings lists the session\'s own keys only in the session', async () => {
   assert.deepEqual(titles(settingsShortcutSections()), ['Atmos'], 'outside it (Windows too)');
   const session = settingsShortcutSections({ session: true });
   assert.deepEqual(titles(session), ['Desktop', 'Atmos'], 'no app\'s keys: they\'re its own to show');
-  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+V', 'Super+L', 'Super+1, Super+2, Super+3', 'Alt+Tab', 'Super+Tab, the mouse\'s DPI button', 'Super+Shift+Q', 'Super+Right click', 'Super+Drag, a drag of the desktop', 'Super+Wheel, Super+-, Super+=', 'Super+A', 'Super+0, Esc', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
+  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+V', 'Super+L', 'Super+Tab, Super+1, Super+2, Super+3', 'Alt+Tab', 'Super+Shift+Q', 'Super+Right click', 'Super+Drag, a drag of the desktop', 'Super+Wheel, Super+-, Super+=', 'Super+A', 'Super+0, Esc', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
 });
 
 // Atmos Browser's new tab shows its shortcuts from the same table (the SDK's

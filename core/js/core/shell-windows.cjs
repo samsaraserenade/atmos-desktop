@@ -71,7 +71,7 @@ function barPlace(screen, { shown = false, height: drawn = BAR_FIELD } = {}) {
   return { x: 0, y: bottom - height, width, height };
 }
 
-/** Alt+Tab's and Task View's window: in the middle of the screen, the size of its row or tiles, 1600×900 at most. */
+/** Alt+Tab's and the workspaces' window: in the middle of the screen, the size of its row or tiles, 1600×900 at most. */
 const SWITCHER_SIZE = Object.freeze({ width: 1600, height: 900 });
 
 /** Alt+Tab's window on `screen`: centred while shown, `width`×`height` (what it draws); below the screen otherwise. */

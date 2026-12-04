@@ -495,9 +495,9 @@ here so you can tell it from impersonators:
 - Contract address: `5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump`
 - [$REV on pump.fun](https://pump.fun/coin/5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump)
 
-Atmos is free and open source, and stays that way; the token's fees go to
-Atmos's development. You don't need it to download, use or contribute to
-Atmos.
+Atmos is free and open source, and stays that way. Creator fees help fund
+Atmos development. You don't need the token to download, use or contribute
+to Atmos.
 
 ## License
 

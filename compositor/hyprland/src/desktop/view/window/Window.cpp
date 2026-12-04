@@ -462,6 +462,8 @@ void CWindow::moveToWorkspace(PHLWORKSPACE pWorkspace) {
     }
 
     m_workspace = pWorkspace;
+    // Atmos: a slide's offset belonged to the workspace it left (WindowPresentation.cpp onWorkspaceAnimUpdate).
+    m_presentation->clearFloatingOffset();
     updateFullscreenInputState();
     *m_presentation->alpha(WINDOW_ALPHA_FULLSCREEN) = isBlockedByFullscreen() ? 0.F : 1.F;
 

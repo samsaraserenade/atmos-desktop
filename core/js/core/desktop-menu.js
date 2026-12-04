@@ -24,7 +24,7 @@ import { registerContextMenuItem } from './context-menu-registry.js';
 const svg = body => `<svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const ICONS = {
   fit: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="9" y="9" width="6" height="6" rx="1"/>'),
-  taskView: svg('<rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/>'),
+  workspaces: svg('<rect x="2" y="6" width="9" height="12" rx="1"/><rect x="13" y="6" width="9" height="12" rx="1"/>'),
   desktop: svg('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
   screenshot: svg('<path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><circle cx="12" cy="12" r="2.5"/>'),
   lock: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'),
@@ -35,7 +35,7 @@ export function desktopMenuItems(core) {
   const ask = word => () => core.desktopDo(word);
   const items = [
     ['desktop.fit', { order: -300, label: 'Show all windows', keys: 'Super+A', icon: ICONS.fit, run: ask('fit') }],
-    ['desktop.task-view', { order: -290, label: 'Task View', keys: 'Super+Tab', icon: ICONS.taskView, run: ask('task-view') }],
+    ['desktop.workspaces', { order: -290, label: 'Workspaces', keys: 'Super+Tab', icon: ICONS.workspaces, run: ask('workspaces') }],
     ['desktop.show', { order: -280, label: 'Show desktop', keys: 'Super+D', icon: ICONS.desktop, run: ask('show-desktop') }],
     ['desktop.sep-windows', { order: -200, type: 'separator' }],
     // The wallpaper's rows are at -100 and -90.

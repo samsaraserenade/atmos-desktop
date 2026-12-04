@@ -427,6 +427,15 @@ void CWindowPresentation::onWorkspaceAnimUpdate() {
     if (!WORKSPACE)
         return;
 
+    // Atmos (4 Dec: windows fullscreen off-centre, click-through, or not drawn at all, until dragged by the title bar):
+    // the offset is only for the frames of a slide. Left set where the slide ended (the workspace slid out, or Atmos's
+    // animations off, so it jumps), a window sticking out past the screen's edge kept it, drawn that far from where it
+    // takes input, fullscreen too, once on another workspace (minimised) or brought back by the canvas.
+    if (!WORKSPACE->m_renderOffset->isBeingAnimated()) {
+        clearFloatingOffset();
+        return;
+    }
+
     const auto MONITOR = m_window.m_monitor.lock();
     if (!MONITOR)
         return;

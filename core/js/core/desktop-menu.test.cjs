@@ -15,9 +15,9 @@ test('in the session: the windows\' controls, the screenshot and the lock, each 
   const items = new Map();
   const stop = await startDesktopMenu({ core, register: (id, def) => { items.set(id, def); return () => items.delete(id); } });
   const ordered = [...items].sort((a, b) => a[1].order - b[1].order).map(([id]) => id);
-  assert.deepStrictEqual(ordered, ['desktop.fit', 'desktop.task-view', 'desktop.show', 'desktop.sep-windows', 'desktop.sep-wallpaper', 'desktop.screenshot', 'desktop.lock', 'desktop.sep-settings']);
-  for (const id of ['desktop.fit', 'desktop.task-view', 'desktop.show', 'desktop.screenshot', 'desktop.lock']) await items.get(id).run();
-  assert.deepStrictEqual(asked, ['available', 'fit', 'task-view', 'show-desktop', 'snip region', 'power lock']);
+  assert.deepStrictEqual(ordered, ['desktop.fit', 'desktop.workspaces', 'desktop.show', 'desktop.sep-windows', 'desktop.sep-wallpaper', 'desktop.screenshot', 'desktop.lock', 'desktop.sep-settings']);
+  for (const id of ['desktop.fit', 'desktop.workspaces', 'desktop.show', 'desktop.screenshot', 'desktop.lock']) await items.get(id).run();
+  assert.deepStrictEqual(asked, ['available', 'fit', 'workspaces', 'show-desktop', 'snip region', 'power lock']);
   assert.strictEqual(items.get('desktop.show').keys, 'Super+D');
   stop();
   assert.strictEqual(items.size, 0);

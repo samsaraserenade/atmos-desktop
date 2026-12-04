@@ -265,7 +265,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // The wheel on the bare desktop: down zooms out, up back in.
     zoom: steps => ipcRenderer.invoke('canvas:zoom', Number(steps) < 0 ? -1 : 1),
   },
-  // The desktop's right-click menu (js/core/desktop-menu.js): 'available', 'fit' (every window in view), 'task-view',
+  // The desktop's right-click menu (js/core/desktop-menu.js): 'available', 'fit' (every window in view), 'workspaces',
   // 'show-desktop'. False where it isn't the session, or the word isn't one of them.
   desktopDo: word => ipcRenderer.invoke('desktop:do', String(word)),
   // Alt+Tab's window (js/shell/switcher.js): the entry clicked.

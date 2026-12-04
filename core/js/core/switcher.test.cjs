@@ -69,8 +69,7 @@ test('a click chooses that one; a single window is shown and chosen; nothing to 
   assert.deepEqual(chosen, ['c']);
 });
 
-test('Task View lists every window on every workspace, saying where; it stays until a tile is picked or it\'s let go', () => {
-  const { createTaskView } = require('./switcher.cjs');
+test('Alt+Tab lists every window on every workspace, saying where', () => {
   const windows = [
     win('0xb2', { title: 'Steam', focusHistoryID: 0 }),
     win('0xc3', { title: 'Viewer', workspace: { id: 2, name: '2' }, focusHistoryID: 1 }),
@@ -78,18 +77,52 @@ test('Task View lists every window on every workspace, saying where; it stays un
   ];
   const entries = switcherEntries({ windows, panels: [{ id: 'plugin:finance', label: 'Finance', active: true }], selfPid: SELF, everywhere: true });
   assert.deepEqual(entries.map(entry => [entry.label, entry.workspace]), [['Steam', undefined], ['Viewer', 2], ['Finance', undefined]]);
+});
+
+test('the workspaces (Super+Tab): 1 and 2 always, any other with a window, each window where it is on the screen, the newest on top', () => {
+  const { workspaceEntries, shownWorkspaces } = require('./switcher.cjs');
+  const screen = { x: 0, y: 0, width: 2000, height: 1000 };
+  const windows = [
+    win('0xa1', { kind: 'atmos', pid: SELF, title: 'ATMOS', class: 'atmos', stableId: 'a1', focusHistoryID: 9 }),
+    win('0xb2', { title: 'Editor', stableId: 'b2', at: [100, 100], size: [1000, 500], focusHistoryID: 0 }),
+    win('0xc3', { title: 'Terminal', stableId: 'c3', at: [500, 200], size: [500, 500], focusHistoryID: 2 }),
+    win('0xd4', { title: 'Game', workspace: { id: 3, name: '3' }, at: [0, 0], size: [2000, 1000], focusHistoryID: 3 }),
+    win('0xe5', { title: 'Away', at: [-3000, 0], size: [500, 500], focusHistoryID: 4 }),
+    win('0xf6', { title: 'Half off', stableId: 'f6', at: [-250, 0], size: [500, 500], focusHistoryID: 5 }),
+    win('0x07', { title: 'Put away', workspace: { id: -99, name: 'special:atmos-minimised' }, at: [0, 0], size: [10, 10], focusHistoryID: 1 }),
+  ];
+  const spaces = workspaceEntries({ windows, selfPid: SELF, current: 1, screen });
+  assert.deepEqual(spaces.entries.map(entry => [entry.id, entry.label, entry.current, entry.desktop]), [[1, 'Workspace 1', true, true], [2, 'Workspace 2', false, true], [3, 'Games', false, false]], 'the desktop under each but the games\'');
+  assert.deepEqual(spaces.entries[0].windows.map(window => window.label), ['Half off', 'Terminal', 'Editor'], 'bottom first; one wholly off the screen left out; minimised not here');
+  assert.deepEqual(spaces.entries[0].windows.at(-1), { stableId: 'b2', label: 'Editor', icon: null, mono: false, x: 0.05, y: 0.1, w: 0.5, h: 0.5 });
+  assert.equal(spaces.entries[0].windows[0].x, -0.125, 'partly off: cut where it\'s drawn');
+  assert.deepEqual(spaces.entries[1].windows, [], 'empty, but shown');
+  assert.equal(spaces.backdrop, 'a1', 'the desktop behind each');
+  const { shown, shots, backdrop } = shownWorkspaces(spaces);
+  assert.deepEqual(shots, ['a1', 'f6', 'c3', 'b2'], 'by number, the desktop first');
+  assert.equal(backdrop, 0);
+  assert.deepEqual(shown[0].windows.map(window => window.shot), [1, 2, 3]);
+  assert.equal(shown[2].windows[0].shot, undefined, 'no stableId: its icon');
+  assert.ok(!JSON.stringify(shown).includes('a1'), 'no stableId sent to the page');
+  assert.deepEqual(workspaceEntries({ windows: [], selfPid: SELF, current: 5, screen }).entries.map(entry => entry.id), [1, 2, 5], 'the one you\'re on, empty or not');
+});
+
+test('the workspaces open on the one you\'re on, and stay until one is picked or they\'re let go', () => {
+  const { createWorkspaceView } = require('./switcher.cjs');
   const events = [];
-  const view = createTaskView({ list: () => ['a', 'b'], show: state => events.push(['show', state.index]), hide: how => events.push(['hide', how.chosen]), choose: entry => events.push(['choose', entry]) });
+  const list = [{ id: 1 }, { id: 2, current: true }];
+  const view = createWorkspaceView({ list: () => list, show: state => events.push(['show', state.index]), hide: how => events.push(['hide', how.chosen]), choose: entry => events.push(['choose', entry.id]) });
   view.toggle();
   assert.equal(view.isOpen(), true);
-  assert.equal(view.pick(1), 'b');
+  assert.equal(view.pick(0).id, 1);
   assert.equal(view.isOpen(), false);
   view.toggle();
   view.toggle();
   view.toggle();
   view.cancel();
   assert.equal(view.pick(0), null, 'closed');
-  assert.deepEqual(events, [['show', 0], ['hide', true], ['choose', 'b'], ['show', 0], ['hide', false], ['show', 0], ['hide', false]]);
+  assert.deepEqual(events, [['show', 1], ['hide', true], ['choose', 1], ['show', 1], ['hide', false], ['show', 1], ['hide', false]]);
+  assert.equal(createWorkspaceView({ list: () => [], show() {}, hide() {}, choose() {} }).toggle(), null, 'nothing to show: not opened');
 });
 
 test('Q22: a community extension\'s tile is marked (its panel, or its panel\'s window); a native window never, whatever it says', () => {
@@ -107,7 +140,6 @@ test('Q22: a community extension\'s tile is marked (its panel, or its panel\'s w
 });
 
 test('a tile closed (middle click): out of the list, the same one lit (the next if it was that one), open still; the last lets go', () => {
-  const { createTaskView } = require('./switcher.cjs');
   const dropped = []; let hidden = 0;
   const list = ['now', 'before', 'earlier', 'oldest'];
   const switcher = createSwitcher({
@@ -131,14 +163,4 @@ test('a tile closed (middle click): out of the list, the same one lit (the next 
   assert.equal(switcher.state(), null, '…and it lets go');
   assert.equal(hidden, 2);
   assert.equal(switcher.commit(), null, 'Alt up after: nothing chosen');
-
-  const events = [];
-  const view = createTaskView({ list: () => ['a', 'b'], show() {}, hide: how => events.push(['hide', how.chosen]), choose: entry => events.push(['choose', entry]), drop: state => events.push(['drop', state.at, state.entries.join()]) });
-  assert.equal(view.remove(0), null, 'closed: nothing');
-  view.toggle();
-  assert.equal(view.remove(1), 'b');
-  assert.equal(view.isOpen(), true);
-  assert.equal(view.remove(0), 'a');
-  assert.equal(view.isOpen(), false, 'the last: let go, the keyboard back');
-  assert.deepEqual(events, [['drop', 1, 'a'], ['hide', false]]);
 });

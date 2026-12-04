@@ -80,7 +80,7 @@ const { createWindowIcons } = require('./js/core/window-icons.cjs');
 const { createShellGuard } = require('./js/core/shell-guard.cjs');
 const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions, asksAsSurface, passPointerThrough } = require('./js/core/surface-windows.cjs');
 const { createFrameRelay } = require('./js/core/frame-relay.cjs');
-const { switcherEntries, shownEntries, createSwitcher, createTaskView } = require('./js/core/switcher.cjs');
+const { switcherEntries, shownEntries, createSwitcher, workspaceEntries, shownWorkspaces, createWorkspaceView } = require('./js/core/switcher.cjs');
 const { createWindowPreviews } = require('./js/core/window-previews.cjs');
 const { TO_DESKTOP, TO_SHELL, checkMessage, RAISES_DESKTOP, checkFlyout, SNAP_LAYOUTS, SNAP_ZONES, snapRect, SHELL_TITLES } = require('./js/core/shell-windows.cjs');
 const { createClipboardHistory, createPictureDecoder, pasteKeys, KEEP_CHOICES, FORGET_CHOICES } = require('./js/core/clipboard-history.cjs');
@@ -441,7 +441,7 @@ function createWindow() {
           const word = ready ? command.slice(0, -'-ready'.length) : command;
           void _takeScreenshot(win, { snip: 'region', 'snip-window': 'window', 'snip-screen': 'screen' }[word], { cursorHidden: ready });
         }
-        else if (command.startsWith('switcher-') || command.startsWith('taskview')) _switcherCommand(command);
+        else if (command.startsWith('switcher-') || command.startsWith('workspaces')) _switcherCommand(command);
         else if (command === 'measure-glass') void _measureGlass();
         // The screen locked and unlocked (atmos-lock): a video wallpaper waits meanwhile.
         else if (command === 'screen-locked' || command === 'screen-unlocked') _setScreenLocked(command === 'screen-locked');
@@ -3380,7 +3380,7 @@ function _startShell() {
   // crash at any point (Chromium ending Atmos in a shell window's frame) is
   // found at the next start, which gives way.
   app.on('will-quit', () => { _shell?.stop(); _shellGuard.stopped(); });
-  // Alt+Tab and Task View: one list of windows (the window model and the
+  // Alt+Tab: one list of windows (the window model and the
   // desktop's panels), drawn in one window; each chosen as the taskbar would.
   const entriesNow = everywhere => switcherEntries({ windows: _withIcons(_windows.list()), panels: _shellCache.get('panels')?.list || [], selfPid: process.pid, everywhere });
   // Each window's picture (window-previews.cjs), taken as it opens: the last ones at once, the new as they come.
@@ -3411,21 +3411,46 @@ function _startShell() {
     if (entry.kind === 'panel') for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', 'panel-activate', { id: entry.id });
   };
   _switcher = createSwitcher({
-    // Every workspace's windows, as Task View: from a game on its own workspace, Alt+Tab reaches the rest.
+    // Every workspace's windows: from a game on its own workspace, Alt+Tab reaches the rest.
     list: () => entriesNow(true),
     show: ({ entries, index }) => { drawSwitcher('hold', entries, index); _shell?.showSwitcher(); },
     hide: () => { _switcherClosedAt = Date.now(); clearSwitcher(); _shell?.hideSwitcher(); },
     choose: chooseEntry,
     drop: ({ at, index }) => _toSwitcher({ type: 'remove', index: at, lit: index }),
   });
-  _taskView = createTaskView({
-    list: () => entriesNow(true),
-    show: ({ entries, index }) => { drawSwitcher('view', entries, index); _shell?.showSwitcher({ focus: true }); },
-    // Let go: the keyboard back; a tile picked: the window chosen takes it.
-    hide: ({ chosen }) => { clearSwitcher(); _shell?.hideSwitcher({ giveBack: !chosen }); },
-    choose: chooseEntry,
-    drop: ({ at }) => _toSwitcher({ type: 'remove', index: at }),
+  // The workspaces (Super+Tab): each a small picture of the screen, from the window model and the screen read as it opens
+  // (_switcherCommand); its pictures the same as Alt+Tab's, the desktop's behind each.
+  let spacesNow = null;
+  _workspaces = createWorkspaceView({
+    list: () => spacesNow?.entries || [],
+    show: ({ index }) => {
+      const { shown, shots, backdrop } = shownWorkspaces(spacesNow);
+      const screen = _shell?.state().screen;
+      const max = screen ? { width: Math.min(1600, screen.width - 64), height: Math.min(900, screen.height - 64) } : { width: 1600, height: 900 };
+      openEntries = null;
+      opening += 1;
+      const mine = opening;
+      _toSwitcher({ type: 'show', mode: 'spaces', entries: shown, index, max, opening, backdrop, aspect: spacesNow.aspect });
+      previews.open(shots, (at, jpeg) => _toSwitcher({ type: 'preview', opening: mine, index: at, jpeg }));
+      _shell?.showSwitcher({ focus: true });
+    },
+    // Let go: the keyboard back; one picked: the workspace's own window takes it.
+    hide: ({ chosen }) => { spacesNow = null; clearSwitcher(); _shell?.hideSwitcher({ giveBack: !chosen }); },
+    choose: entry => { void _hyprEval(hyprLua.focusWorkspace(entry.id)).catch(() => {}); },
   });
+  _openWorkspaces = async () => {
+    let monitor = null;
+    try { monitor = JSON.parse((await _runProgram(HYPRCTL, ['monitors', '-j'])).stdout).find(item => item.focused); } catch { /* none read */ }
+    const scale = Number(monitor?.scale) > 0 ? Number(monitor.scale) : 1;
+    const turned = [1, 3, 5, 7].includes(monitor?.transform);
+    const screen = monitor
+      ? { x: monitor.x, y: monitor.y, width: (turned ? monitor.height : monitor.width) / scale, height: (turned ? monitor.width : monitor.height) / scale }
+      : _shell?.state().screen;
+    const current = Number.isInteger(monitor?.activeWorkspace?.id) ? monitor.activeWorkspace.id : null;
+    spacesNow = { ...workspaceEntries({ windows: _withIcons(_windows.list()), selfPid: process.pid, current, screen }), aspect: screen?.width > 0 && screen?.height > 0 ? screen.width / screen.height : 16 / 9 };
+    if (_switcher.state() || _workspaces.isOpen()) return false;
+    return !!_workspaces.toggle();
+  };
   // Once the screen is known: the work area maximised windows fill (hyprland.lua atmosMax).
   void _shell.start(['taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip']).then(_tellKeptSpace);
   // Clipboard history (Super+V): watched from now on, while it's on.
@@ -3673,13 +3698,14 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
 // Esc, Enter and the arrows come from Hyprland's binds too, wherever the
 // keyboard is (hyprland.lua atmosSwitcher.keys).
 let _switcher = null;
-let _taskView = null;
-let _taskViewOpenedAt = 0;
+let _workspaces = null;
+let _openWorkspaces = async () => false;
+let _workspacesOpenedAt = 0;
 let _lateCommitAt = 0;
 let _switcherClosedAt = 0;
 const _ARROWS = { 'switcher-left': 'ArrowLeft', 'switcher-right': 'ArrowRight', 'switcher-up': 'ArrowUp', 'switcher-down': 'ArrowDown' };
 /**
- * Alt+Tab's and Task View's page only (18 Nov): it alone takes 'switcher' messages (js/shell/switcher.js), and each
+ * Alt+Tab's and the workspaces' page only (18 Nov): it alone takes 'switcher' messages (js/shell/switcher.js), and each
  * window's picture is a full-size JPEG (window-previews.cjs, hundreds of KB): sent to every shell window, it was
  * copied to the taskbar's, the command bar's, the flyout's, the snap preview's and the snipping tool's pages too,
  * which dropped it.
@@ -3688,27 +3714,29 @@ function _toSwitcher(payload) {
   const contents = _shell?.switcherContents?.();
   if (contents && !contents.isDestroyed()) contents.send('shell:message', 'switcher', payload);
 }
-// Task View's keys are its window's (it knows the rows of tiles): said to its page.
-const _taskViewKey = key => _toSwitcher({ type: 'key', key });
+// The workspaces' keys are its window's (it knows the rows of tiles): said to its page.
+const _workspacesKey = key => _toSwitcher({ type: 'key', key });
 function _switcherCommand(command) {
   if (!_switcher) return;
-  if (command === 'taskview') {
+  if (command === 'workspaces') {
     // Said twice in a moment (a mouse button's press and release): once. The key again later closes it.
-    if (_taskView.isOpen() && Date.now() - _taskViewOpenedAt < 400) return;
+    if (Date.now() - _workspacesOpenedAt < 400) return;
+    _workspacesOpenedAt = Date.now();
+    if (_workspaces.isOpen()) { _workspaces.cancel(); return; }
     _switcher.cancel();
-    if (_taskView.toggle()) _taskViewOpenedAt = Date.now();
+    void _openWorkspaces();
     return;
   }
-  if (command === 'taskview-close') { _taskView.cancel(); return; }
-  if (_taskView.isOpen() && command !== 'switcher-next' && command !== 'switcher-previous') {
-    if (command === 'switcher-cancel') _taskView.cancel();
-    else if (command === 'switcher-commit') _taskViewKey('Enter');
-    else if (_ARROWS[command]) _taskViewKey(_ARROWS[command]);
+  if (command === 'workspaces-close') { _workspaces.cancel(); return; }
+  if (_workspaces.isOpen() && command !== 'switcher-next' && command !== 'switcher-previous') {
+    if (command === 'switcher-cancel') _workspaces.cancel();
+    else if (command === 'switcher-commit') _workspacesKey('Enter');
+    else if (_ARROWS[command]) _workspacesKey(_ARROWS[command]);
     return;
   }
-  // Alt+Tab while Task View is open: Task View goes first.
+  // Alt+Tab while the workspaces are open: they go first.
   if (command === 'switcher-next' || command === 'switcher-previous') {
-    _taskView.cancel();
+    _workspaces.cancel();
     if (command === 'switcher-next') _switcher.next(); else _switcher.previous();
     // Alt came up before the step was heard (each is said by a program of
     // its own, and the two can cross): the quick Alt+Tab chooses as it should.
@@ -3722,9 +3750,9 @@ function _switcherCommand(command) {
   else if (open && (command === 'switcher-left' || command === 'switcher-up')) _switcher.previous();
   else if (open && (command === 'switcher-right' || command === 'switcher-down')) _switcher.next();
 }
-_page.handle('switcher:pick', [ROLE.shell], (_event, index) => ((_taskView?.isOpen() ? _taskView.pick(Number(index)) : _switcher?.pick(Number(index))) ? true : null));
-// Task View let go from its window (Esc, a click beside the tiles, the keyboard taken elsewhere).
-_page.handle('switcher:cancel', [ROLE.shell], () => { _taskView?.cancel(); return true; });
+_page.handle('switcher:pick', [ROLE.shell], (_event, index) => ((_workspaces?.isOpen() ? _workspaces.pick(Number(index)) : _switcher?.pick(Number(index))) ? true : null));
+// The workspaces let go from their window (Esc, a click beside the tiles, the keyboard taken elsewhere).
+_page.handle('switcher:cancel', [ROLE.shell], () => { _workspaces?.cancel(); return true; });
 // A tile middle-clicked, as on the taskbar: its window asked to close as its own close button would (an app may ask to
 // save first), or its panel in Atmos's window closed. The tile goes; the switcher stays open, and goes with the last.
 // The desktop as a canvas (11 Nov: "make my background essentially an infinite canvas"): the desktop page's press on
@@ -3746,14 +3774,14 @@ _page.handle('canvas:grab', [ROLE.desktop], async () => {
 _page.handle('desktop:do', [ROLE.desktop], async (_event, word) => {
   if (!_shellMode) return false;
   if (word === 'available') return true;
-  if (word === 'task-view') { _switcherCommand('taskview'); return true; }
+  if (word === 'workspaces') { _switcherCommand('workspaces'); return true; }
   const lua = word === 'fit' ? hyprLua.canvasFit() : word === 'show-desktop' ? hyprLua.showDesktop() : null;
   if (!lua) return false;
   try { await _hyprEval(lua); return true; } catch { return false; }
 });
 _page.handle('switcher:close', [ROLE.shell], (_event, index) => {
   const at = Number(index);
-  const gone = _taskView?.isOpen() ? _taskView.remove(at) : _switcher?.remove(at);
+  const gone = _workspaces?.isOpen() ? null : _switcher?.remove(at);
   if (!gone) return null;
   if (gone.kind === 'window') _shell?.closeApp(gone.address);
   else if (gone.kind === 'panel') for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', 'panel-close', { id: gone.id });
@@ -3763,7 +3791,7 @@ _page.handle('switcher:close', [ROLE.shell], (_event, index) => {
 // switcher, held (on, or back with Shift), and Alt coming up there chooses.
 _page.handle('switcher:hold', [ROLE.desktop, ROLE.panel, ROLE.shell], (_event, back) => {
   if (!_switcher) return null;
-  _taskView.cancel();
+  _workspaces.cancel();
   return (back === true ? _switcher.previous() : _switcher.next()) ? true : null;
 });
 _page.handle('switcher:release', [ROLE.desktop, ROLE.panel, ROLE.shell], () => (_switcher?.commit() ? true : null));
@@ -4475,7 +4503,7 @@ async function _measureGlass() {
 async function _restackWindows() {
   if (!_shell) return 'Nothing to put right: the taskbar isn\u2019t a window of its own.';
   _switcher?.cancel();
-  _taskView?.cancel();
+  _workspaces?.cancel();
   await _hyprEval(hyprLua.rescue()).catch(() => null);
   await _shell.rescue();
   _tellKeptSpace();
