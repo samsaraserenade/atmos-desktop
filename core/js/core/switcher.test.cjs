@@ -104,6 +104,11 @@ test('the workspaces (Super+Tab): 1 and 2 always, any other with a window, each 
   assert.deepEqual(shown[0].windows.map(window => window.shot), [1, 2, 3]);
   assert.equal(shown[2].windows[0].shot, undefined, 'no stableId: its icon');
   assert.ok(!JSON.stringify(shown).includes('a1'), 'no stableId sent to the page');
+  // 6 Dec: a window dragged onto another workspace, by the number it was sent with.
+  const { refs } = shownWorkspaces(spaces);
+  assert.deepEqual(refs, ['f6', 'c3', 'b2'], 'each window that can be named, in order; never the desktop');
+  assert.deepEqual(shown[0].windows.map(window => window.ref), [0, 1, 2]);
+  assert.equal(shown[2].windows[0].ref, undefined, 'no stableId: not to be dragged');
   assert.deepEqual(workspaceEntries({ windows: [], selfPid: SELF, current: 5, screen }).entries.map(entry => entry.id), [1, 2, 5], 'the one you\'re on, empty or not');
 });
 
@@ -123,6 +128,22 @@ test('the workspaces open on the one you\'re on, and stay until one is picked or
   assert.equal(view.pick(0), null, 'closed');
   assert.deepEqual(events, [['show', 1], ['hide', true], ['choose', 1], ['show', 1], ['hide', false], ['show', 1], ['hide', false]]);
   assert.equal(createWorkspaceView({ list: () => [], show() {}, hide() {}, choose() {} }).toggle(), null, 'nothing to show: not opened');
+  view.toggle();
+  assert.equal(view.at(1).id, 2, 'open: the workspace at a place');
+  assert.equal(view.at(2), null);
+  assert.equal(view.at('1'), null);
+  view.cancel();
+  assert.equal(view.at(0), null, 'closed: none');
+});
+
+test('the workspaces held (Super, as Alt over Alt+Tab): Tab a step on, Shift+Tab back, Super up chooses, each a key to their page', () => {
+  const { WORKSPACE_HOLD_KEYS } = require('./switcher.cjs');
+  assert.deepEqual(WORKSPACE_HOLD_KEYS, { 'workspaces-next': 'Tab', 'workspaces-previous': 'Shift+Tab', 'workspaces-commit': 'Enter' });
+  // The words hyprland.lua says are the ones taken here.
+  const lua = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'linux', 'hyprland.lua'), 'utf8');
+  // ...and Atmos's control channel lets them through (session-control.cjs; atmos-control's list is checked against it).
+  const { CONTROL_COMMANDS } = require('./session-control.cjs');
+  for (const word of Object.keys(WORKSPACE_HOLD_KEYS)) assert.ok(lua.includes(`"${word}"`) && CONTROL_COMMANDS.includes(word), word);
 });
 
 test('Q22: a community extension\'s tile is marked (its panel, or its panel\'s window); a native window never, whatever it says', () => {

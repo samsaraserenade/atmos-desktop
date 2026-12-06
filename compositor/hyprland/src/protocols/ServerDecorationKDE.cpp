@@ -33,6 +33,9 @@ uint32_t CServerDecorationKDE::kdeDefaultModeCSD() {
 }
 
 uint32_t CServerDecorationKDE::kdeModeOnRequestCSD(uint32_t modeRequestedByClient) {
+    // Atmos: as xdg-decoration's (XDGDecoration.cpp): an app asking to draw its own title bar is told it may.
+    if (modeRequestedByClient == ORG_KDE_KWIN_SERVER_DECORATION_MANAGER_MODE_CLIENT)
+        return ORG_KDE_KWIN_SERVER_DECORATION_MANAGER_MODE_CLIENT;
     return kdeDefaultModeCSD();
 }
 

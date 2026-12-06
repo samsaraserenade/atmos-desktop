@@ -84,6 +84,7 @@ namespace Desktop::View {
             CHyprSignalListener configureRequest;
             CHyprSignalListener setGeometry;
             CHyprSignalListener activate;
+            CHyprSignalListener moveResize;
             CHyprSignalListener pong;
         } m_listeners;
     };

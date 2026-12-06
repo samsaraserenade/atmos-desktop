@@ -429,6 +429,36 @@ export function range(order, from, to) {
   return order.slice(Math.max(0, a), b + 1);
 }
 
+/**
+ * Box selection (a rectangle drawn from a row's empty part or the space below the rows): the rows it
+ * touches, as [first, last] indexes, or null for none. `top` and `bottom` are the box's edges in the list's
+ * own coordinates (scrolled content, not the screen); rows are `row` tall from `offset` on, `count` of them.
+ * Computed from the numbers alone: rows not drawn (a long folder's, scrolled past) count the same.
+ */
+export function rowsInBox(top, bottom, { row, offset = 0, count }) {
+  const [a, b] = top <= bottom ? [top, bottom] : [bottom, top];
+  if (!count || !(row > 0)) return null;
+  const first = Math.max(0, Math.floor((a - offset) / row));
+  // A row touched only at its top edge isn't in (a box from the space below to a row's bottom edge: that row only).
+  const last = Math.min(count - 1, Math.max(Math.floor((a - offset) / row), Math.ceil((b - offset) / row) - 1));
+  return first > last || last < 0 || first > count - 1 ? null : [first, last];
+}
+
+/** A box selection's way with the selection there before it: Shift adds to it, Ctrl turns what it touches over, else it replaces it. */
+export function boxMode({ ctrl = false, shift = false } = {}) {
+  return shift ? 'add' : ctrl ? 'toggle' : 'replace';
+}
+
+/** The selection a box makes: `base` (the keys chosen when it began), the `keys` it touches now, its `mode` (boxMode). */
+export function boxSelection(base, keys, mode) {
+  if (mode === 'replace') return new Set(keys);
+  const next = new Set(base);
+  for (const key of keys) {
+    if (mode === 'toggle' && base.has(key)) next.delete(key); else next.add(key);
+  }
+  return next;
+}
+
 /** Type-to-find: the first item from `start` on (wrapping) whose shown name starts with `prefix`, or -1. */
 export function findByPrefix(items, prefix, start = 0) {
   const needle = prefix.toLocaleLowerCase();

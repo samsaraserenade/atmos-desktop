@@ -583,10 +583,11 @@ function _wireAtmosActions() {
 // Settings → Hotkeys: every keyboard shortcut, from the same table the keys
 // come from (keymap.mjs). The commands are in the command bar, each with
 // what it does.
+// Each combination one unbroken piece ("or" with the one it leads), so a long row wraps between them, never inside one.
 function _keysHtml(display) {
   return displayKeys(display)
-    .map(keys => keys.map(key => `<kbd>${escapeHtml(key)}</kbd>`).join('<span class="sm-keys-plus">+</span>'))
-    .join('<span class="sm-keys-or">or</span>');
+    .map((keys, i) => `<span class="sm-keys-combo">${i ? '<span class="sm-keys-or">or</span>' : ''}${keys.map(key => `<kbd>${escapeHtml(key)}</kbd>`).join('<span class="sm-keys-plus">+</span>')}</span>`)
+    .join('');
 }
 
 /** Hotkeys: the keyboard's layout (in the session), then every shortcut: into `host` (its page). */
@@ -1122,6 +1123,8 @@ function _needsRestart(extension) {
   // Its approval removed this session: it stopped then, so nothing waits
   // for a restart, unless it was approved again since.
   if (extension.stoppedNow) return !extension.approvalChanged;
+  // You removed it this session and it stopped then: a restart deletes it, or (cancelled) starts it again.
+  if (extension.removedNow) return true;
   if (extension.approvalChanged || extension.developerRestart || _standInPending(extension)) return true;
   const wouldLoad = extension.enabled && !_UNTRUSTED.has(extension.status) && !(extension.dependencyProblems || []).length;
   return wouldLoad !== extension.active;
@@ -1184,6 +1187,18 @@ const _SANDBOX_WARNING = 'It runs in its own sandboxed frame: it cannot see the 
 const _FULL_ACCESS_WARNING = 'This extension has full access to your computer. It isn\u2019t sandboxed: it can read and change your files, '
   + 'run programs, and reach everything Atmos and your other extensions keep, keys and sign-ins too. '
   + 'Approve it only if you trust whoever made it.';
+// Full access only to show web pages (extension-access.mjs fullAccessForWebOnly): its code stays in a frame.
+const _WEB_ONLY_WARNING = 'It has full access only to show web pages, from any site, in a browser session of its own. '
+  + 'Its own code runs in a sandboxed frame with an origin of its own: it can\u2019t read your files, run programs, '
+  + 'or reach what Atmos and your other extensions keep. It can save what pages download to your Downloads folder '
+  + 'and open those (documents, media and archives, never programs), open links and windows without asking, '
+  + 'and use more of what the extensions it names share. Approve it only if you trust whoever made it.';
+
+/** The warning under an approval: what being outside the sandbox, or in it, means for this one. */
+function _accessWarning(extension) {
+  if (extension.access !== 'full') return _SANDBOX_WARNING;
+  return extension.webOnly ? _WEB_ONLY_WARNING : _FULL_ACCESS_WARNING;
+}
 
 function _permissionList(lines, highlight = []) {
   const added = new Set(highlight);
@@ -1292,6 +1307,11 @@ function _packageDetailsHtml(extension) {
 function _extensionTrustHtml(extension) {
   const summary = extension.permissionSummary || [];
   const status = extension.status;
+  // Removed this session and stopped then, and the removal cancelled since (main.js _stopRemovedNow).
+  if (extension.removedNow) {
+    return `<div class="sm-trust-note">Kept. It starts again when Atmos restarts.
+      <button type="button" class="sm-trust-secondary" data-trust-action="restart">Restart now</button></div>`;
+  }
   // Its approval was removed this session: it stopped then (main.js _stopNow).
   if (extension.stoppedNow) {
     return extension.approvalChanged
@@ -1331,7 +1351,7 @@ function _extensionTrustHtml(extension) {
         ${_sharingHtml(extension)}
         ${_sharesHtml(extension)}
         ${_sharingRiskHtml(extension, 'p')}
-        <p class="sm-trust-warning">${extension.access === 'full' ? _FULL_ACCESS_WARNING : _SANDBOX_WARNING}</p>
+        <p class="sm-trust-warning">${_accessWarning(extension)}</p>
         <div class="sm-trust-actions">
           <button type="button" class="sm-restart-button" data-trust-action="approve">Approve</button>
           <button type="button" class="sm-trust-secondary" data-trust-action="keep-disabled">Keep disabled</button>
@@ -1387,7 +1407,8 @@ function _cardDetail(extension) {
  * removed (`remove`), and its approval, problems and Details below.
  * `below` goes under the card (Remove's confirmation, optional extras).
  */
-function _installedCardHtml(extension, { remove = '', below = '' } = {}) {
+function _installedCardHtml(extension, { remove = '', below = '', removing = null } = {}) {
+  if (removing) return _removingCardHtml(extension, removing, remove);
   const key = `${extension.kind}:${extension.id}`;
   const label = _extensionLabel(extension);
   const system = extension.access === 'system';
@@ -1408,6 +1429,34 @@ function _installedCardHtml(extension, { remove = '', below = '' } = {}) {
       <div class="sm-extension-trust">${_extensionTrustHtml(extension)}</div>
       ${settings ? '<div class="sm-extension-settings sa-card" data-extension-settings-body hidden></div>' : ''}
       ${below}
+      ${_managerErrorHtml(key)}
+    </div>`;
+}
+
+/**
+ * The card of an extension removed at the next start (`change`, its pending
+ * removal): dimmed, saying so and whether it still runs until then, with
+ * Undo (`undo`). No switch, settings or approval: none of them matter now.
+ */
+function _removingCardHtml(extension, change, undo) {
+  const key = `${extension.kind}:${extension.id}`;
+  const label = _extensionLabel(extension);
+  const data = change.deleteData ? 'Its settings and data go with it.' : 'Its settings and data are kept.';
+  // main.js _stopRemovedNow stops a sandboxed one at once; main-process code runs until the restart.
+  const now = extension.removedNow && !extension.active ? 'It has stopped.'
+    : extension.active ? 'It keeps running until then.' : '';
+  const bundled = extension.bundledFallback === true ? ' The version that comes with Atmos is used again.' : '';
+  return `
+    <div class="sm-card sm-extension-card sm-manager-row sm-removing" data-key="${escapeHtml(key)}">
+      <div class="sm-card-main">
+        <div class="sm-icon">${_extensionIconHtml(extension)}</div>
+        <div class="sm-card-text">
+          <div class="sm-card-name">${escapeHtml(label)}</div>
+          <div class="sm-card-detail">Removed when Atmos restarts</div>
+        </div>
+        <div class="sm-manager-actions">${undo}</div>
+      </div>
+      <div class="sm-extension-trust"><div class="sm-trust-note">${[now, data].filter(Boolean).join(' ')}${bundled}</div></div>
       ${_managerErrorHtml(key)}
     </div>`;
 }
@@ -1730,6 +1779,7 @@ async function _refreshExtensions() {
 let _manager = null;
 let _managerBusy = new Set();     // "kind:id" or 'check'/'source' while a request runs
 let _managerError = null;          // { key, message } shown beside what failed
+let _fileResults = null;           // the last Add from a file: [{ file, changes } or { file, error }]
 let _confirmRemove = null;         // "kind:id" whose remove confirmation is open
 let _managerSubscribed = false;
 
@@ -1894,6 +1944,21 @@ function _button(action, label, { key, primary = false, busyLabel = null } = {})
  * Optional extensions a row's extension can use (its optional dependencies
  * that a source has and that aren't installed), each with its own Install.
  */
+/** What an extension waiting for a restart needs and nothing brings (status.missing): said at once. */
+function _missingHtml(key) {
+  const item = (_manager?.status?.missing || []).find(entry => `${entry.kind}:${entry.id}` === key);
+  if (!item) return '';
+  return item.needs.map(dep => `<div class="sm-trust-note sm-trust-alert">${escapeHtml(item.name)} needs ${escapeHtml(dep.name)}${dep.range && dep.range !== '*' ? ` ${escapeHtml(dep.range)}` : ''} — add it from a file</div>`).join('');
+}
+
+/** Each file of the last Add from a file: what it added, or why it couldn't. */
+function _fileResultsHtml() {
+  if (!_fileResults?.length) return '';
+  return `<div class="sm-manager-file-results">${_fileResults.map(result => (result.error
+    ? `<div class="sm-trust-note sm-trust-alert">${escapeHtml(result.file)}: ${escapeHtml(result.error)}</div>`
+    : `<div class="sm-trust-note">${escapeHtml(result.file)}: ${escapeHtml((result.changes || []).map(change => `${change.displayName || change.id} ${change.version}`).join(', '))}, installed at the next restart</div>`)).join('')}</div>`;
+}
+
 function _optionalOffersHtml(key) {
   const offers = _manager?.status?.optional?.[key] || [];
   return offers.map(offer => {
@@ -2131,7 +2196,7 @@ function _renderSourcesList(status, sections) {
         <button type="button" class="sm-source-add" data-manager-action="add-file"${_managerBusy.has('file') ? ' disabled' : ''}><span class="sm-icon">${_FILE_ADD_ICON}</span>${_managerBusy.has('file') ? 'Checking…' : 'Add from a file…'}</button>
         <button type="button" class="sm-source-add" data-manager-action="develop-folder"${_managerBusy.has('folder') ? ' disabled' : ''}><span class="sm-icon">${_FOLDER_DEVELOP_ICON}</span>Develop from a folder…</button>
       </div>
-      ${_managerErrorHtml('file')}${_managerErrorHtml('folder')}
+      ${_managerErrorHtml('file')}${_managerErrorHtml('folder')}${_fileResultsHtml()}
       <p class="sm-source-hint">A file installs on restart and doesn't update itself. A folder loads now, without approval, until Atmos restarts.</p>
     </div>`);
   _listEl.innerHTML = sections.join('');
@@ -2202,9 +2267,20 @@ function _renderExtensionManagerPage() {
     sections.push(`<div class="sm-trust-note sm-trust-alert sm-manager-problem">The update of ${escapeHtml(record.id)} to ${escapeHtml(record.version)} ${what}${record.running ? `; ${escapeHtml(record.running.version || '')} is running instead` : record.reason ? '; the version before it runs from the next start' : ''}.</div>`);
   }
 
-  if (status.pending.length) {
+  // The last Add from a file: one line per file (what failed stays said here).
+  sections.push(_fileResultsHtml());
+
+  // What's installed, as the lists below show it: apps, then the services no app needs (29 Oct: one an app needs
+  // comes and goes with it, its details say so; a search finds it).
+  const needed = extension => (extension.usedBy || []).some(user => !user.optional);
+  const installedLists = [['Apps', _extensions.Plugins], ['Services', _extensions.Services.filter(item => item.access !== 'system' && (_searchTerm || !needed(item)))]]
+    .map(([label, list]) => [label, list.filter(extension => _matchesSearch(_extensionLabel(extension), extension.id))]);
+  const carded = new Set(installedLists.flatMap(([, list]) => list.map(extension => `${extension.kind}:${extension.id}`)));
+  // A removal shows on its own card (dimmed, with Undo), not twice.
+  const waiting = status.pending.filter(change => !(change.action === 'remove' && carded.has(`${change.kind}:${change.id}`)));
+  if (waiting.length) {
     sections.push(`<div class="sm-manager-heading">Waiting for a restart</div><div class="sm-card-group">`);
-    for (const change of status.pending) {
+    for (const change of waiting) {
       const key = `${change.kind}:${change.id}`;
       const what = change.action === 'remove'
         ? `Remove${change.deleteData ? ', and delete its data' : ', keeping its data'}`
@@ -2216,7 +2292,7 @@ function _renderExtensionManagerPage() {
         name: escapeHtml(change.displayName || change.id),
         detail: `${escapeHtml(what)}${fromRepo}${change.error ? ` · failed last time: ${escapeHtml(change.error)}` : ''}`,
         actions: _button('cancel', 'Cancel', { key }),
-        extra: change.action === 'install' ? _optionalOffersHtml(key) : '',
+        extra: change.action === 'install' ? `${_missingHtml(key)}${_optionalOffersHtml(key)}` : '',
       }));
     }
     sections.push('</div>');
@@ -2256,11 +2332,13 @@ function _renderExtensionManagerPage() {
     }));
   }
 
-  // What's installed: apps, then the services no app needs (29 Oct: one an app needs comes and goes with it, its
-  // details say so; a search finds it), each by name: one list, each row saying who made it and whether it's signed.
+  // What's installed (installedLists, above), each by name: one list, each row saying who made it and whether it's signed.
   const removeHtml = extension => {
     const key = `${extension.kind}:${extension.id}`;
-    if (!extension.removable || pendingByKey.has(key)) return { remove: '', below: '' };
+    const change = pendingByKey.get(key);
+    // Removed at the next start: its card says so, with Undo (the manager's cancel).
+    if (change?.action === 'remove') return { remove: _button('cancel', 'Undo', { key }), below: '', removing: change };
+    if (!extension.removable || change) return { remove: '', below: '' };
     if (_confirmRemove !== key) return { remove: _button('ask-remove', 'Remove', { key }), below: _optionalOffersHtml(key) };
     const bundled = extension.bundledFallback === true;
     const unused = _leftUnused(extension, installedExtensions, pendingByKey);
@@ -2281,9 +2359,7 @@ function _renderExtensionManagerPage() {
     };
   };
   let shown = 0;
-  const needed = extension => (extension.usedBy || []).some(user => !user.optional);
-  for (const [label, list] of [['Apps', _extensions.Plugins], ['Services', _extensions.Services.filter(item => item.access !== 'system' && (_searchTerm || !needed(item)))]]) {
-    const mine = list.filter(extension => _matchesSearch(_extensionLabel(extension), extension.id));
+  for (const [label, mine] of installedLists) {
     if (!mine.length) continue;
     shown += mine.length;
     sections.push(`<div class="sm-manager-heading">${label}</div>`);
@@ -2346,7 +2422,8 @@ function _onManagerAction(event, button) {
     const [targetKind, targetId] = target.split(':');
     return _managerRequest(target, api => api.install(targetKind, targetId));
   }
-  if (action === 'cancel') return _managerRequest(key, api => api.cancel(kind, id));
+  // A removal undone: its card is drawn again as it is now (stopped this session, if it was).
+  if (action === 'cancel') return _managerRequest(key, api => api.cancel(kind, id)).then(payload => (payload ? _refreshExtensions() : null));
   if (action === 'ask-remove') { _confirmRemove = key; _managerError = null; return _renderList(); }
   if (action === 'keep') { _confirmRemove = null; return _renderList(); }
   if (action === 'remove') {
@@ -2357,8 +2434,10 @@ function _onManagerAction(event, button) {
       let payload = await api.remove(kind, id, { deleteData });
       for (const [alsoKind, alsoId] of also) payload = await api.remove(alsoKind, alsoId, { deleteData });
       return payload;
-    }).then(payload => {
+    }).then(async payload => {
       if (payload) _confirmRemove = null;
+      // Whether it stopped at once (main.js _stopRemovedNow): the cards say.
+      if (payload) await _refreshExtensions();
       _renderList();
     });
   }
@@ -2369,8 +2448,14 @@ function _onManagerAction(event, button) {
   // Atmos asks which file or folder; once added, the list shows it (waiting for a restart, or running).
   if (action === 'add-file' || action === 'develop-folder') {
     const key = action === 'add-file' ? 'file' : 'folder';
+    if (action === 'add-file') _fileResults = null;
     return _managerRequest(key, api => (action === 'add-file' ? api.addFromFile() : api.developFolder())).then(payload => {
       if (!payload || payload.canceled) return;
+      if (action === 'add-file') {
+        _fileResults = payload.results || null;
+        // Nothing added: stay beside the button, where each file's reason shows.
+        if (!(payload.changes || []).length) return _renderList();
+      }
       _extensionsMode = 'installed';
       _renderList();
     });

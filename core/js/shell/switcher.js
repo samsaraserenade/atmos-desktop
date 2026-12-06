@@ -154,7 +154,7 @@ function drawSpaces(entries, index, max, number, backdrop, aspect) {
         ${entry.current ? '<span class="switcher-entry-where">Here</span>' : ''}
       </span>
       <span class="switcher-entry-frame space-frame" aria-hidden="true">${entry.desktop === false ? '' : back}${(entry.windows || []).map(win => `
-        <span class="space-window" style="left:${pct(win.x)};top:${pct(win.y)};width:${pct(win.w)};height:${pct(win.h)}"${Number.isInteger(win.shot) ? ` data-shot="${win.shot}"` : ''}>
+        <span class="space-window" style="left:${pct(win.x)};top:${pct(win.y)};width:${pct(win.w)};height:${pct(win.h)}"${Number.isInteger(win.shot) ? ` data-shot="${win.shot}"` : ''}${Number.isInteger(win.ref) ? ` data-ref="${win.ref}"` : ''}>
           <span class="space-window-icon">${icon({ kind: 'window', icon: win.icon, mono: win.mono })}</span>
         </span>`).join('')}
       </span>
@@ -261,11 +261,13 @@ core?.shellLink?.onMessage((topic, payload) => {
   else if (payload?.type === 'preview' && payload.opening === opening && Number.isInteger(payload.index)) void (mode === 'spaces' ? paintShot(payload.index, payload.jpeg) : paint(payload.index, payload.jpeg));
   else if (payload?.type === 'remove' && Number.isInteger(payload.index)) drop(payload.index, payload.lit);
   else if (payload?.type === 'key' && typeof payload.key === 'string') press(payload.key);
-  else if (payload?.type === 'hide') { mode = null; count = 0; opening = 0; entriesShown = []; painted.length = 0; root.innerHTML = ''; delete document.documentElement.dataset.switcher; }
+  else if (payload?.type === 'hide') { endWindowDrag(); mode = null; count = 0; opening = 0; entriesShown = []; painted.length = 0; root.innerHTML = ''; delete document.documentElement.dataset.switcher; }
 });
 root.tabIndex = -1;
 root.addEventListener('mousedown', event => event.preventDefault());
 root.addEventListener('click', event => {
+  // The click that ends a window's drag (below) picks nothing.
+  if (performance.now() - draggedAt < 300) return;
   const entry = event.target.closest('[data-index]');
   if (entry) void core?.switcher?.pick(Number(entry.dataset.index));
 });
@@ -305,14 +307,85 @@ function press(key) {
   if (key === 'ArrowRight') light(lit + 1);
   else if (key === 'ArrowLeft') light(lit - 1);
   else if (key === 'ArrowDown' || key === 'ArrowUp') light(vertical(lit, key === 'ArrowDown'));
+  // Tab (Super held, said by the main process; or here with the keyboard): on, round to the first after the last, as Alt+Tab goes.
+  else if (key === 'Tab') light(count ? (lit + 1) % count : 0);
+  else if (key === 'Shift+Tab') light(count ? (lit - 1 + count) % count : 0);
   else if (key === 'Enter' || key === ' ') void core?.switcher?.pick(lit);
   else if (key === 'Escape') void core?.switcher?.cancel();
   else return false;
   return true;
 }
-document.addEventListener('keydown', event => { if (press(event.key)) event.preventDefault(); });
+document.addEventListener('keydown', event => { if (press(event.key === 'Tab' && event.shiftKey ? 'Shift+Tab' : event.key)) event.preventDefault(); });
 // The keyboard taken elsewhere (a click on another window): the workspaces let go.
 // Not in its first moments: Hyprland settling where the keyboard goes as it
 // opens (the button that opened it coming up) isn't you leaving it.
 let shownAt = 0;
 window.addEventListener('blur', () => { if (mode === 'spaces' && performance.now() - shownAt > 400) void core?.switcher?.cancel(); });
+
+// ── A window dragged onto another workspace (6 Dec) ─────────────────────────
+// A window's box pressed and moved: a copy of it follows the pointer and the workspace under it is outlined; let go
+// over another workspace, the window moves there (the main process: switcher:move) and its box with it, the view
+// staying open. Let go anywhere else: nothing. Only windows sent with a number (data-ref) are moved.
+const DRAG_SLOP = 5;
+let windowDrag = null; // { box, ref, from, x, y, dx, dy, ghost, over }
+let draggedAt = 0;
+function endWindowDrag() {
+  if (!windowDrag) return;
+  windowDrag.ghost?.remove();
+  windowDrag.box.classList.remove('is-dragged');
+  windowDrag.over?.classList.remove('is-drop-target');
+  root.classList.remove('is-dragging');
+  windowDrag = null;
+}
+root.addEventListener('pointerdown', event => {
+  if (mode !== 'spaces' || event.button !== 0) return;
+  const box = event.target.closest('.space-window[data-ref]');
+  const tile = box?.closest('.space-entry[data-index]');
+  if (!box || !tile) return;
+  endWindowDrag();
+  windowDrag = { box, ref: Number(box.dataset.ref), from: tile, x: event.clientX, y: event.clientY, dx: 0, dy: 0, ghost: null, over: null };
+  root.setPointerCapture?.(event.pointerId);
+});
+root.addEventListener('pointermove', event => {
+  if (!windowDrag) return;
+  if (!windowDrag.ghost) {
+    if (Math.hypot(event.clientX - windowDrag.x, event.clientY - windowDrag.y) < DRAG_SLOP) return;
+    const rect = windowDrag.box.getBoundingClientRect();
+    const ghost = windowDrag.box.cloneNode(true);
+    // A canvas comes without its picture: drawn again into the copy.
+    const shot = windowDrag.box.querySelector('canvas');
+    const copy = ghost.querySelector('canvas');
+    if (shot && copy) { copy.width = shot.width; copy.height = shot.height; copy.getContext('2d').drawImage(shot, 0, 0); }
+    ghost.classList.add('space-window-ghost');
+    ghost.removeAttribute('data-shot');
+    ghost.removeAttribute('data-ref');
+    ghost.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
+    document.body.append(ghost);
+    windowDrag.ghost = ghost;
+    windowDrag.box.classList.add('is-dragged');
+    root.classList.add('is-dragging');
+  }
+  windowDrag.ghost.style.transform = `translate(${event.clientX - windowDrag.x}px, ${event.clientY - windowDrag.y}px)`;
+  const under = document.elementFromPoint(event.clientX, event.clientY)?.closest('.space-entry[data-index]');
+  const over = under && under !== windowDrag.from ? under : null;
+  if (over !== windowDrag.over) {
+    windowDrag.over?.classList.remove('is-drop-target');
+    over?.classList.add('is-drop-target');
+    windowDrag.over = over;
+  }
+});
+root.addEventListener('pointerup', event => {
+  if (!windowDrag) return;
+  const { box, ref, over, ghost } = windowDrag;
+  endWindowDrag();
+  if (!ghost) return;
+  draggedAt = performance.now();
+  event.preventDefault();
+  const frame = over?.querySelector('.space-frame');
+  if (!frame) return;
+  // Moved at once, as it looks; put back if the main process says it couldn't be.
+  const was = box.parentElement;
+  frame.append(box);
+  void core?.switcher?.move(ref, Number(over.dataset.index)).then(done => { if (!done && box.isConnected && was?.isConnected) was.append(box); }, () => {});
+});
+root.addEventListener('pointercancel', endWindowDrag);

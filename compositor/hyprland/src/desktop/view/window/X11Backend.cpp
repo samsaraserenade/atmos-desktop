@@ -215,6 +215,19 @@ CX11Backend::CX11Backend(SP<CXWaylandSurface> surface) : m_xwaylandSurface(surfa
     });
     m_listeners.activate    = surface->m_events.activate.listen([this] { m_events.activationRequest.emit(); });
     m_listeners.pong        = surface->m_events.pong.listen([this] { m_events.pong.emit(); });
+    // _NET_WM_MOVERESIZE (XWM.cpp): a move, or a resize from an edge or corner, as xdg_toplevel.move/resize are.
+    m_listeners.moveResize = surface->m_events.moveResize.listen([this](int direction) {
+        static constexpr eBackendResizeEdge EDGES[] = {
+            eBackendResizeEdge::BACKEND_RESIZE_EDGE_TOP_LEFT,     eBackendResizeEdge::BACKEND_RESIZE_EDGE_TOP,
+            eBackendResizeEdge::BACKEND_RESIZE_EDGE_TOP_RIGHT,    eBackendResizeEdge::BACKEND_RESIZE_EDGE_RIGHT,
+            eBackendResizeEdge::BACKEND_RESIZE_EDGE_BOTTOM_RIGHT, eBackendResizeEdge::BACKEND_RESIZE_EDGE_BOTTOM,
+            eBackendResizeEdge::BACKEND_RESIZE_EDGE_BOTTOM_LEFT,  eBackendResizeEdge::BACKEND_RESIZE_EDGE_LEFT,
+        };
+        if (direction == 8)
+            m_events.moveRequest.emit();
+        else if (direction >= 0 && direction < 8)
+            m_events.resizeRequest.emit(EDGES[direction]);
+    });
 }
 
 void CX11Backend::attach(PHLWINDOWREF window) {

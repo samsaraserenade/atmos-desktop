@@ -288,10 +288,24 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     void hyprEval(`${lua.placeWindow(window.address, target)}${extra ? `; ${extra}` : ''}; ${lua.keepWindow(window.address, target)}`).catch(error => warn(`[shell] place failed: ${error.message}`));
   }
 
+  /**
+   * Hyprland's list read afresh, then the shell's windows placed. A window's
+   * place changing raises no event, so the list still has the shell's windows
+   * where they were when it was last read, not where Atmos has put them since
+   * (5 Dec, 2.0.7: the UI scale up then back down left the desktop window and
+   * the taskbar at the bigger scale's place, as the stale list said they were
+   * already where they belonged; auto-hide turned off left the taskbar below
+   * the screen). Read, not guessed: a failed read is the list as it was.
+   */
+  async function arrangeFresh() {
+    try { await model.resync?.(); } catch { /* the list as last read */ }
+    arrange();
+  }
+
   async function relayout() {
     try { screen = await readScreen(); } catch (error) { warn(`[shell] no screen: ${error.message}`); }
     asked.clear();
-    arrange();
+    await arrangeFresh();
   }
 
   model.onChange(list => arrange(list));
@@ -364,8 +378,12 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       arrange();
       return true;
     },
-    /** Auto-hide on or off (Settings → Desktop). */
-    setAutohide(on) { state.autohide = on === true; state.revealed = false; asked.clear(); arrange(); },
+    /**
+     * Auto-hide on or off (Settings → Desktop): placed at once by what Atmos
+     * last asked (kept: the list may not show the taskbar's last move), then
+     * again with the list read afresh.
+     */
+    setAutohide(on) { state.autohide = on === true; state.revealed = false; arrange(); return arrangeFresh(); },
     /** The taskbar page: { revealed } (the pointer at the bottom edge, or gone), { grow } (a popover's height); main.js: { fill } (the shutdown animation). */
     taskbar(patch = {}) {
       if (typeof patch.fill === 'boolean') state.fill = patch.fill;

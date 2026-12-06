@@ -169,3 +169,19 @@ test('across drives: sameDevice false (a copy by default), the copy made with cp
   assert.equal(fs.readFileSync(path.join(home, 'Documents', 'elsewhere.txt'), 'utf8'), 'from another drive');
   assert.ok(fs.existsSync(path.join(away, 'elsewhere.txt')), 'a copy: the original stays');
 });
+
+test('a drag out to another app (a browser\'s upload): Files\' items checked as a drop\'s are, their paths as text; one bad, none given', async () => {
+  const { home, host, idOf } = setup();
+  const notes = path.join(home, 'Documents', 'notes.txt'), taxes = path.join(home, 'Documents', 'Taxes');
+  assert.deepEqual(await host.dragOut({ items: [{ path: notes, id: idOf(notes) }, { path: taxes, id: idOf(taxes) }] }), [notes, taxes]);
+  assert.equal(await codeOf(host.dragOut({ items: [{ path: notes, id: '1:2' }] })), 'ECHANGED', 'not the entry the window showed');
+  const secrets = path.join(home, '.config', 'atmos', 'secrets.json');
+  assert.notEqual(await codeOf(host.dragOut({ items: [{ path: notes, id: idOf(notes) }, { path: secrets, id: idOf(secrets) }] })), 'ok', 'Atmos\'s own data never given');
+  for (const bad of [{}, { items: [] }, { uris: [uri(notes)] }, { items: [{ path: notes }] }, { items: [{ path: 'relative', id: idOf(notes) }] }]) {
+    assert.notEqual(await codeOf(host.dragOut(bad)), 'ok', JSON.stringify(bad));
+  }
+  const odd = path.join(home, 'Documents', 'caf\xe9'); // a byte string: "café" in Latin-1, not UTF-8
+  fs.writeFileSync(Buffer.from(odd, 'latin1'), 'x');
+  const oddStat = fs.lstatSync(Buffer.from(odd, 'latin1'));
+  assert.equal(await codeOf(host.dragOut({ items: [{ path: { bytes: Buffer.from(odd, 'latin1').toString('base64') }, id: `${oddStat.dev}:${oddStat.ino}` }] })), 'ENOTTEXT', 'a name that isn\'t UTF-8 can\'t be dragged out by path');
+});

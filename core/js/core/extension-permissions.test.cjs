@@ -96,3 +96,14 @@ test('"overlay" (SDK 1.12): an effect over your windows, said at approval; an up
   assert.equal(permissionsAdded({ overlay: true }, { overlay: true }), null);
   assert.equal(permissionsAdded({}, { overlay: true }), null, 'dropping it asks nothing');
 });
+
+test('"resources" and "opens" (deleted in SDK 1.19) are accepted from older packages and grant nothing', () => {
+  const old = { resources: ['old-art'], opens: ['audio/*'], network: ['api.example.com'] };
+  const normalized = normalizePermissions(old);
+  assert.deepEqual(normalized, normalizePermissions({ network: ['api.example.com'] }));
+  assert.equal('resources' in normalized, false);
+  assert.equal('opens' in normalized, false);
+  assert.deepEqual(describePermissions(old), ['Connect to api.example.com']);
+  assert.equal(permissionsAdded(old, { network: ['api.example.com'] }), null);
+  assert.throws(() => normalizePermissions({ drawers: true }), /unknown permission "drawers"/);
+});

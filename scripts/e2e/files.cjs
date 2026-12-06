@@ -25,7 +25,9 @@
 //     folder springing open and back, a name in the way asked about, undo;
 //     out of the Trash: Restore; out to other apps: file:// URIs only; in
 //     from other apps: file:// only, Atmos's own data refused; a read-only
-//     folder said so. The folder handler: Settings' switch writes
+//     folder said so. Box selection by the real pointer: from past a name
+//     (Ctrl too), from below the rows, no drag; a drag starts at the name.
+//     The folder handler: Settings' switch writes
 //     atmos-files.desktop and xdg-mime's default (this run's home), and
 //     gives the default back; atmos-control open-folder opens a tab there.
 //   - 0e: search subfolders by name (the toggle, Ctrl+Shift+F) in a tree of
@@ -874,6 +876,80 @@ function removeTree(root) {
     await dnd({ from: ['move-me.txt', 'copy-me.txt'], to: { place: 'Pictures' }, keep: true });
     await files.screenshot({ path: path.join(out, 'drag-and-drop.png') });
     await files.evaluate(() => document.querySelector('.files-scroller').dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: new DataTransfer() })));
+
+    // Out to other apps as the system's file drag (5 Dec): the channel checks what's dragged as a drop's sources;
+    // a real drag (the pointer's) stops the page's drag and asks for it; Files and the main process answer after.
+    current = 'the system\u2019s file drag';
+    const idOf = where => { const stat = fs.lstatSync(where); return `${stat.dev}:${stat.ino}`; };
+    const copyMe = path.join(dropDir, 'copy-me.txt');
+    const dragCode = items => files.evaluate(items => window.atmosCore.files.dragOut(items).then(() => 'ok', error => error.message), items);
+    const changedCode = await dragCode([{ path: copyMe, id: '1:2' }]);
+    const ownCode = await dragCode([{ path: ownSettings, id: idOf(ownSettings) }]);
+    check('a drag out: refused for an item that isn\u2019t the one shown, and for Atmos\u2019s own settings', changedCode === 'ECHANGED' && ['ENOGIVE', 'EACCES'].includes(ownCode), { changedCode, ownCode });
+    const placesNow = await files.evaluate(() => window.atmosCore.files.places());
+    check('the places carry the drives that could be mounted (an array; none on this machine)', Array.isArray(placesNow.offers), placesNow.offers);
+    await files.evaluate(() => {
+      window.__e2eDrags = [];
+      window.addEventListener('dragstart', event => window.__e2eDrags.push({ trusted: event.isTrusted, stopped: event.defaultPrevented }));
+    });
+
+    // Box selection (6 Dec), as Windows Explorer's Details view: pressed past an item's name (its Size column) and
+    // drawn over the next row, both chosen as it goes and no drag started; the click that ends it doesn't clear
+    // them. Ctrl turns over what it touches; a press let go without moving still chooses that row; from the space
+    // below the rows up into the last one, that one.
+    current = 'box selection';
+    const rowsNow = () => files.evaluate(() => [...document.querySelectorAll('.files-item')].sort((a, b) => a.dataset.index - b.dataset.index).map(el => {
+      const row = el.getBoundingClientRect(), size = el.querySelector('.files-col-size').getBoundingClientRect();
+      return { name: el.querySelector('.files-name').textContent, x: size.left + size.width / 2, y: row.top + row.height / 2, bottom: row.bottom };
+    }));
+    const chosenNow = () => files.evaluate(() => [...document.querySelectorAll('.files-item.selected .files-name')].map(el => el.textContent).sort());
+    const boxed = async (from, to, { ctrl = false, shot = null } = {}) => {
+      if (ctrl) await files.keyboard.down('Control');
+      await files.mouse.move(from.x, from.y);
+      await files.mouse.down();
+      for (let step = 1; step <= 8; step++) await files.mouse.move(from.x + (to.x - from.x) * step / 8, from.y + (to.y - from.y) * step / 8);
+      const drawn = await files.evaluate(() => { const shape = document.querySelector('.files-box'); return !!shape && !shape.hidden && shape.getBoundingClientRect().height > 0; });
+      if (shot) await files.screenshot({ path: path.join(out, shot) });
+      await files.mouse.up();
+      if (ctrl) await files.keyboard.up('Control');
+      await sleep(150);
+      return drawn;
+    };
+    const boxRows = await rowsNow();
+    const [boxFirst, boxSecond, boxThird] = boxRows;
+    const boxDrawn = await boxed(boxFirst, { x: boxSecond.x - 40, y: boxSecond.y }, { shot: 'box-selection.png' });
+    const boxChosen = await chosenNow();
+    check('a box from past a name over the next row: the rectangle drawn, both rows chosen, kept after the click that ends it, no drag', boxDrawn && JSON.stringify(boxChosen) === JSON.stringify([boxFirst.name, boxSecond.name].sort()) && (await files.evaluate(() => window.__e2eDrags.length)) === 0, { boxDrawn, boxChosen, drags: await files.evaluate(() => window.__e2eDrags) });
+    await boxed({ x: boxSecond.x, y: boxSecond.y - 4 }, { x: boxSecond.x + 30, y: boxSecond.y + 4 }, { ctrl: true });
+    const boxToggled = await chosenNow();
+    check('…with Ctrl: what it touches turned over (the second row let go), the rest kept', JSON.stringify(boxToggled) === JSON.stringify([boxFirst.name]), boxToggled);
+    if (boxThird) {
+      await files.mouse.click(boxThird.x, boxThird.y);
+      await sleep(150);
+      const boxClicked = await chosenNow();
+      check('…a press past a name let go without moving: that row chosen, as a click on it', JSON.stringify(boxClicked) === JSON.stringify([boxThird.name]), boxClicked);
+    }
+    const boxLast = boxRows[boxRows.length - 1];
+    const below = await files.evaluate(() => document.querySelector('.files-scroller').getBoundingClientRect().bottom);
+    if (below - boxLast.bottom > 60) {
+      await boxed({ x: boxLast.x, y: boxLast.bottom + 40 }, { x: boxLast.x - 60, y: boxLast.y });
+      const boxBelow = await chosenNow();
+      check('…from the space below the rows up into the last one: that one chosen (not cleared by the click)', JSON.stringify(boxBelow) === JSON.stringify([boxLast.name]), boxBelow);
+    }
+    const at = await files.evaluate(() => {
+      // Dragged by its name (only an item's icon and name drag it: the rest of a row draws a box).
+      const el = [...document.querySelectorAll('.files-item')].find(each => each.querySelector('.files-name').textContent === 'copy-me.txt');
+      const box = el.querySelector('.files-name').getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+    await files.mouse.move(at.x, at.y);
+    await files.mouse.down();
+    for (let step = 1; step <= 12; step++) await files.mouse.move(at.x + step * 15, at.y + step * 6);
+    await files.mouse.up();
+    await sleep(1500);
+    const drags = await files.evaluate(() => window.__e2eDrags);
+    const answers = await Promise.race([files.evaluate(() => window.atmosCore.files.places().then(() => 'answered')), sleep(5000).then(() => 'stuck')]);
+    check('a real drag: the page\u2019s drag stopped (the system\u2019s file drag asked for instead); Files answers after it, the file where it was', drags.some(each => each.trusted && each.stopped) && answers === 'answered' && fs.existsSync(copyMe), { drags, answers });
 
     current = 'the folder handler';
     const handlerFile = path.join(xdg.XDG_DATA_HOME, 'applications', 'atmos-files.desktop');

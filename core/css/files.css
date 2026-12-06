@@ -35,6 +35,9 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-drive:hover .files-drive-eject, .files-drive-eject:focus-visible { opacity:1; }
 .files-drive-eject:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
 .files-drive-eject svg { width:13px; height:13px; }
+/* A drive that isn't mounted (a click mounts it): dimmed. */
+.files-drive-offer .files-place { opacity:.5; }
+.files-drive-offer .files-place:hover, .files-drive-offer .files-place:focus-visible { opacity:.85; }
 .files-place-heading { margin:14px 10px 5px; font-size:.64rem; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:rgba(var(--ink-rgb),.4); }
 .files-place-group:first-child .files-place-heading { margin-top:6px; }
 .files-place { display:flex; align-items:center; gap:10px; width:100%; height:30px; padding:0 10px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.78); text-align:left; cursor:default; }
@@ -123,6 +126,9 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-col-type { flex:0 0 170px; }
 .files-scroller { position:relative; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; outline:none; }
 .files-canvas { position:relative; }
+/* Box selection's rectangle: white ink, faint (no colour), over the rows. */
+.files-box { position:absolute; left:0; top:0; z-index:3; box-sizing:border-box; border:1px solid rgba(var(--ink-rgb),.38); background:rgba(var(--ink-rgb),.07); pointer-events:none; }
+.files-box[hidden] { display:none; }
 .files-message { position:absolute; inset:28px 0 0; display:flex; align-items:center; justify-content:center; padding:20px; color:rgba(var(--ink-rgb),.45); text-align:center; pointer-events:none; }
 .files-view:not([data-mode="list"]) .files-message { inset:0; }
 .files-message[hidden] { display:none; }
@@ -140,7 +146,9 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 /* A row: name, (a search's folder,) modified, size, type. */
 .files-item { display:flex; align-items:center; }
 .files-item .files-cell { display:flex; align-items:center; min-width:0; padding:0 10px; white-space:nowrap; overflow:hidden; color:rgba(var(--ink-rgb),.55); font-size:.73rem; }
-.files-item .files-cell.files-col-name { gap:9px; color:inherit; font-size:.78rem; }
+.files-item .files-cell.files-col-name { align-self:stretch; color:inherit; font-size:.78rem; }
+/* What drags an item: its icon and name, no wider (the rest of the row draws a box: .files-box). */
+.files-item .files-grab { display:flex; align-items:center; align-self:stretch; gap:9px; min-width:0; flex:0 1 auto; }
 .files-item .files-col-name .files-name { white-space:nowrap; }
 .files-item .files-icon svg { width:20px; height:20px; }
 

@@ -16,7 +16,7 @@ CXDGDecoration::CXDGDecoration(SP<CZxdgToplevelDecorationV1> resource_, wl_resou
             default: modeString = "INVALID"; break;
         }
 
-        LOG(Log::DEBUG, "setMode: {}. {} MODE_SERVER_SIDE as reply.", modeString, (mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE ? "Sending" : "Ignoring and sending"));
+        LOG(Log::DEBUG, "setMode: {}. Answered as asked for client side, else server side.", modeString);
         auto sendMode = xdgModeOnRequestCSD(mode);
         m_resource->sendConfigure(sendMode);
         mostRecentlySent      = sendMode;
@@ -41,6 +41,10 @@ zxdgToplevelDecorationV1Mode CXDGDecoration::xdgDefaultModeCSD() {
 }
 
 zxdgToplevelDecorationV1Mode CXDGDecoration::xdgModeOnRequestCSD(uint32_t modeRequestedByClient) {
+    // Atmos: an app that asks to draw its own title bar is told it may. Answered "server" it would draw none, and
+    // Atmos's bar keeps off a window that asked for its own (atmos/look.hpp waylandWantsBar): no buttons at all.
+    if (modeRequestedByClient == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE)
+        return ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
     return xdgDefaultModeCSD();
 }
 

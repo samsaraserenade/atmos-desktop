@@ -55,7 +55,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { unpackPackageInWorker, isSafeName, OBJECT_NAMES, PACKAGE_EXTENSION } = require('./extension-package.cjs');
-const { verifyAuthorSignature, checkIndexSignature } = require('./extension-signing.cjs');
+const { verifyAuthorSignature, checkIndexSignature, SIGNATURE_FILE } = require('./extension-signing.cjs');
 const { installProblem } = require('./extension-trust.cjs');
 const { createHasher, IGNORED_NAMES } = require('./extension-integrity.cjs');
 const { readJson, writeJson } = require('./json-files.cjs');
@@ -606,6 +606,7 @@ function createExtensionManager({
       packages,
       pending,
       optional: optionalOffers(best, present, pending),
+      missing: missingDependencies(present, pending, best),
       applied: appliedRecords(),
       updates: packages.filter(item => item.action === 'update' && !item.pending).length,
       // "Atmos X is available": the newest version a source's signed index
@@ -796,11 +797,65 @@ function createExtensionManager({
    * signature) and its id as a repository's: never Atmos's own, nor one installed from a
    * repository (remove that first). Its id, kind and version come from the
    * index.json beside it (pack.cjs writes both) when that lists this very
-   * file, else from extension.json and the file's name (<id>-<version>.atmos).
-   * It has no source, so it never updates itself; another file of it can
-   * replace it. Returns { changes, status }.
+   * file; else from its signature (what its author signed it as), extension.json
+   * and the file's name (<id>-<version>.atmos). It has no source, so it never
+   * updates itself; another file of it can replace it. What it needs
+   * (required dependencies) comes from the sources when one has it; what
+   * none has is in `missing` (status().missing). Returns { changes, missing, status }.
    */
   async function installFromFile(filePath) {
+    const result = await installFromFiles([filePath]);
+    if (result.results[0]?.error) throw new Error(result.results[0].error);
+    return { changes: result.changes, missing: result.missing, status: result.status };
+  }
+
+  /**
+   * Several files at once (Add from a file, more than one chosen): each is
+   * installed as installFromFile's is, one failing doesn't stop the others,
+   * and what one needs another brings. Returns { results: [{ file, changes }
+   * or { file, error }] in the order given, changes (every file's and the
+   * dependencies the sources brought), missing (what still isn't there, for
+   * this batch's extensions), status }.
+   */
+  async function installFromFiles(filePaths) {
+    const list = Array.isArray(filePaths) ? filePaths : [filePaths];
+    const results = new Array(list.length).fill(null);
+    const opened = [];
+    try {
+      for (const [index, filePath] of list.entries()) {
+        try {
+          opened.push({ index, ...(await openFile(filePath)) });
+        } catch (error) {
+          results[index] = { file: path.basename(String(filePath || '')), error: error.message };
+        }
+      }
+      // A bare dependency id means a service: an unsigned package without an
+      // index that another one names that way is that service.
+      const wanted = servicesNamed(opened.map(item => item.manifest));
+      for (const item of opened) {
+        try {
+          results[item.index] = { file: item.file, changes: stageOpened(item, wanted) };
+        } catch (error) {
+          results[item.index] = { file: item.file, error: error.message };
+        }
+      }
+    } finally {
+      for (const item of opened) fs.rmSync(item.temp, { recursive: true, force: true });
+    }
+    const added = results.flatMap(result => result?.changes || []);
+    const brought = added.length ? await fileDependencies(added) : [];
+    const mine = new Set(added.map(change => ref(change.kind, change.id)));
+    const current = status();
+    return {
+      results,
+      changes: [...added, ...brought],
+      missing: current.missing.filter(item => mine.has(ref(item.kind, item.id))),
+      status: current,
+    };
+  }
+
+  /** A package file checked and unpacked into a temporary folder: { file, temp, unpacked, manifest }. */
+  async function openFile(filePath) {
     const file = path.basename(String(filePath || ''));
     if (!file.endsWith(PACKAGE_EXTENSION)) throw new Error(`Choose a ${PACKAGE_EXTENSION} file (npm run pack makes one)`);
     let stat;
@@ -810,25 +865,67 @@ function createExtensionManager({
     fs.mkdirSync(dirs.staging, { recursive: true });
     const temp = path.join(dirs.staging, `.unpack-${process.pid}-${crypto.randomUUID()}`);
     try {
-      return await stageFromFile(filePath, file, temp);
-    } finally {
+      let unpacked;
+      try { unpacked = await unpackPackageInWorker({ file: filePath, dir: temp, maxBytes: MAX_FILE_BYTES }); } catch (error) { throw new Error(`${file} isn't an Atmos package (${error.message})`); }
+      const manifest = unpacked.files.some(entry => entry.name === 'extension.json') ? readJson(path.join(temp, 'extension.json'), null) : null;
+      if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`${file} has no extension.json that can be read`);
+      if (!isValidVersion(manifest.version)) throw new Error(`${file}'s extension.json has no version`);
+      return { filePath, file, temp, unpacked, manifest };
+    } catch (error) {
       fs.rmSync(temp, { recursive: true, force: true });
+      throw error;
     }
   }
 
-  async function stageFromFile(filePath, file, temp) {
-    let unpacked;
-    try { unpacked = await unpackPackageInWorker({ file: filePath, dir: temp, maxBytes: MAX_FILE_BYTES }); } catch (error) { throw new Error(`${file} isn't an Atmos package (${error.message})`); }
-    const manifest = unpacked.files.some(entry => entry.name === 'extension.json') ? readJson(path.join(temp, 'extension.json'), null) : null;
-    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`${file} has no extension.json that can be read`);
-    if (!isValidVersion(manifest.version)) throw new Error(`${file}'s extension.json has no version`);
+  /** The service ids these manifests name: bare dependencies and "service:<id>" ones, and "invokes". */
+  function servicesNamed(manifests) {
+    const out = new Set();
+    for (const manifest of manifests) {
+      for (const dep of normalizeDependencies(manifest).list) if (dep.kind === 'service') out.add(dep.id);
+      const invokes = manifest?.permissions?.invokes;
+      if (Array.isArray(invokes)) for (const name of invokes) if (typeof name === 'string' && name.startsWith('service:')) out.add(name.slice(8));
+    }
+    return out;
+  }
+
+  /** The manifests of what's installed and of what waits to be. */
+  function knownManifests() {
+    const out = installed().map(entry => entry.manifest).filter(Boolean);
+    for (const change of pendingChanges()) {
+      if (change.action !== 'install' || typeof change.staged !== 'string') continue;
+      const manifest = readJson(path.join(userData, change.staged, 'extension.json'), null);
+      if (manifest) out.push(manifest);
+    }
+    return out;
+  }
+
+  /**
+   * Which kind a file's package is, without an index.json listing it:
+   * what its author signed it as (verifyAuthorSignature checks that the
+   * signature is good, and refuses the package otherwise); unsigned, a
+   * service when it's shaped as one (a library, a service's contract) or
+   * when another extension (installed, waiting, or in the same batch) names
+   * its id as a service; else a plugin.
+   */
+  function kindOfFile(temp, manifest, id, wanted) {
+    const signed = readJson(path.join(temp, SIGNATURE_FILE), null)?.payload;
+    if (signed && KIND_FOLDER[signed.kind]) return { kind: signed.kind, signedId: typeof signed.id === 'string' ? signed.id : null };
+    if (manifest.library === true || (manifest.contract && typeof manifest.contract === 'object')) return { kind: 'service', signedId: null };
+    if (id && (wanted.has(id) || servicesNamed(knownManifests()).has(id))) return { kind: 'service', signedId: null };
+    return { kind: 'plugin', signedId: null };
+  }
+
+  function stageOpened({ filePath, file, temp, unpacked, manifest }, wanted = new Set()) {
     const hash = unpacked.sha256;
     const listed = (readJson(path.join(path.dirname(filePath), 'index.json'), null)?.packages || [])
       .find(item => item?.file === file && item.sha256 === hash && item.version === manifest.version) || null;
-    const kind = listed ? listed.kind : 'plugin';
     const named = file.slice(0, -PACKAGE_EXTENSION.length);
+    const fromName = named.endsWith(`-${manifest.version}`) ? named.slice(0, -(manifest.version.length + 1)) : named;
+    const guess = typeof manifest.id === 'string' ? manifest.id : fromName;
+    const found = listed ? { kind: listed.kind, signedId: null } : kindOfFile(temp, manifest, guess, wanted);
+    const kind = found.kind;
     const id = listed?.id || (typeof manifest.id === 'string' ? manifest.id
-      : named.endsWith(`-${manifest.version}`) ? named.slice(0, -(manifest.version.length + 1)) : named);
+      : found.signedId && VALID_ID.test(found.signedId) ? found.signedId : fromName);
     if (!KIND_FOLDER[kind]) throw new Error(`${file}'s index.json gives a kind Atmos doesn't have`);
     if (!VALID_ID.test(id)) throw new Error(`${file} doesn't say which extension it is: name it <id>-<version>${PACKAGE_EXTENSION} (npm run pack does)`);
     // Signed with one of Atmos's own keys, it's an update of Atmos's own copy,
@@ -841,7 +938,8 @@ function createExtensionManager({
     const official = new Set(knownOfficialIds());
     for (const entry of present.values()) if (atmosOwn(entry)) official.add(entry.id);
     if (!own && (official.has(id) || builtIn('plugin', id) || builtIn('service', id))) throw new Error(`Atmos's own source has the id ${id}`);
-    if ([...present.values()].some(entry => entry.id === id && entry.kind !== kind)) throw new Error(`Another installed extension has the id ${id}`);
+    const other = [...present.values()].find(entry => entry.id === id && entry.kind !== kind);
+    if (other) throw new Error(`Another installed extension (a ${other.kind}) has the id ${id}: remove it first`);
     const bound = repoBindings()[ref(kind, id)];
     if (!own && bound && bound.source !== 'file') throw new Error(`${manifest.displayName || id} is installed from ${bound.repo ? `github.com/${bound.repo}` : 'a source'}: remove it first to add it from a file`);
     const item = { kind, id, version: manifest.version, file, displayName: typeof manifest.displayName === 'string' ? manifest.displayName : null, source: 'file', repo: null, community: true };
@@ -852,7 +950,67 @@ function createExtensionManager({
       staged: path.relative(userData, dir), requestedAt: new Date().toISOString(), ...(own ? {} : { community: { ...community, file } }),
     });
     writePending(changes);
-    return { changes: [{ kind, id, version: item.version, reason: 'file', ...(own ? {} : { community: { ...community, file } }) }], status: status() };
+    return [{ kind, id, version: item.version, reason: 'file', displayName: item.displayName, ...(own ? {} : { community: { ...community, file } }) }];
+  }
+
+  /**
+   * What the extensions just added from files need and don't have: each
+   * required dependency neither installed nor waiting (in its range), from
+   * the sources when one has it (as install() brings one). Whatever no
+   * source has stays missing (status().missing). Returns the changes made.
+   */
+  async function fileDependencies(added) {
+    const brought = [];
+    for (const change of added) {
+      const pending = pendingChanges().find(item => item.action === 'install' && item.kind === change.kind && item.id === change.id);
+      const manifest = pending?.staged ? readJson(path.join(userData, pending.staged, 'extension.json'), null) : null;
+      for (const dep of normalizeDependencies(manifest).list) {
+        if (dep.optional || dependencyMet(dep)) continue;
+        try {
+          if (!lastCheck.checkedAt) await checkForUpdates();
+          const best = bestPackages(lastCheck.packages).get(ref(dep.kind, dep.id));
+          if (!best || !satisfies(best.version, dep.range)) continue;
+          const steps = plan(dep.kind, dep.id, { packages: lastCheck.packages }).map(step => (ref(step.kind, step.id) === ref(dep.kind, dep.id) ? { ...step, reason: 'dependency' } : step));
+          brought.push(...(await stageSteps(steps)));
+        } catch (error) {
+          warn(`[extensions] couldn't bring ${dep.id} for ${change.id}: ${error.message}`);
+        }
+      }
+    }
+    return brought;
+  }
+
+  /** Whether a dependency is installed (and not being removed) or waiting to be, in its range. */
+  function dependencyMet(dep, present = installedByRef(), pending = pendingChanges()) {
+    const key = ref(dep.kind, dep.id);
+    const change = pending.find(item => ref(item.kind, item.id) === key);
+    if (change) return change.action === 'install' && satisfies(change.version, dep.range);
+    const entry = present.get(key);
+    return !!entry && satisfies(entry.version || entry.manifest?.version, dep.range);
+  }
+
+  /**
+   * For each extension waiting to be installed, the required dependencies
+   * that are neither installed nor waiting: [{ kind, id, name, needs: [{
+   * kind, id, name, range }] }]. One added from a file whose dependency no
+   * source has says so at once, not after the restart.
+   */
+  function missingDependencies(present, pending, best) {
+    const out = [];
+    const going = new Set(pending.filter(change => change.action === 'remove').map(change => ref(change.kind, change.id)));
+    const kept = new Map([...present].filter(([key]) => !going.has(key)));
+    const nameOf = (kind, id) => best.get(ref(kind, id))?.displayName || present.get(ref(kind, id))?.manifest?.displayName
+      || pending.find(change => change.kind === kind && change.id === id)?.displayName
+      || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+    for (const change of pending) {
+      if (change.action !== 'install' || typeof change.staged !== 'string') continue;
+      const manifest = readJson(path.join(userData, change.staged, 'extension.json'), null);
+      const needs = normalizeDependencies(manifest).list
+        .filter(dep => !dep.optional && !dependencyMet(dep, kept, pending))
+        .map(dep => ({ kind: dep.kind, id: dep.id, name: nameOf(dep.kind, dep.id), range: dep.range }));
+      if (needs.length) out.push({ kind: change.kind, id: change.id, name: change.displayName || nameOf(change.kind, change.id), needs });
+    }
+    return out;
   }
 
   /**
@@ -864,6 +1022,14 @@ function createExtensionManager({
   async function install(kind, id, { recommendedBy = null, packages = null } = {}) {
     if (!packages && !lastCheck.checkedAt) await checkForUpdates();
     const steps = plan(kind, id, { recommendedBy, packages: packages || lastCheck.packages });
+    const changes = await stageSteps(steps);
+    // Installed by hand: recommendations may bring it back again later.
+    if (!recommendedBy) setDeclined(ref(kind, id), false);
+    return { changes, status: status() };
+  }
+
+  /** Stage what plan() gave and write it as waiting for the next start. Returns the changes. */
+  async function stageSteps(steps) {
     const staged = [];
     for (const item of steps) staged.push({ item, ...(await stage(item)) });
     const changes = pendingChanges().filter(change => !staged.some(({ item }) => change.kind === item.kind && change.id === item.id));
@@ -875,12 +1041,7 @@ function createExtensionManager({
       });
     }
     writePending(changes);
-    // Installed by hand: recommendations may bring it back again later.
-    if (!recommendedBy) setDeclined(ref(kind, id), false);
-    return {
-      changes: staged.map(({ item, community }) => ({ kind: item.kind, id: item.id, version: item.version, reason: item.reason, ...(community ? { community } : {}) })),
-      status: status(),
-    };
+    return staged.map(({ item, community }) => ({ kind: item.kind, id: item.id, version: item.version, reason: item.reason, ...(community ? { community } : {}) }));
   }
 
   /**
@@ -1378,7 +1539,7 @@ function createExtensionManager({
   }
 
   return {
-    sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, remove, cancel, repoOrigin, installBuiltInRecommendations,
+    sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, installFromFiles, remove, cancel, repoOrigin, installBuiltInRecommendations,
     applyPending, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
     setupDone, setupPending, beginSetup, finishSetup, seedPackages, installFromSeed,
     previousRoot: kind => path.join(dirs.previous, kind),

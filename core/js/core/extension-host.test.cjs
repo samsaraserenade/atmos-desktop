@@ -4,13 +4,23 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createExtensionHost } = require('./extension-host.cjs');
+const { createExtensionHost, checkCompatibility } = require('./extension-host.cjs');
 
 test('renderer and main-process capability registries stay aligned', () => {
   const rendererSource = fs.readFileSync(path.join(__dirname, 'capabilities.js'), 'utf8');
   const mainSource = fs.readFileSync(path.join(__dirname, 'extension-host.cjs'), 'utf8');
   const names = source => [...source.matchAll(/'([a-z][a-z0-9.-]+)'\s*:\s*1/g)].map(match => match[1]).sort();
   assert.deepEqual(names(mainSource), names(rendererSource));
+});
+
+test('a capability deleted without a new API version (files.open, SDK 1.19) doesn\'t refuse an older package; an unknown one still does', async () => {
+  assert.equal(checkCompatibility({ apiVersion: 4, requires: { 'files.open': 1 } }).compatible, true);
+  assert.equal(checkCompatibility({ apiVersion: 4, requires: ['files.open'] }).compatible, true);
+  assert.equal(checkCompatibility({ apiVersion: 4, requires: { 'files.open': 1, 'never.was': 1 } }).compatible, false);
+  const { checkExtensionCompatibility, hasCapability, listCapabilities } = await import('./capabilities.js');
+  assert.equal(checkExtensionCompatibility({ apiVersion: 4, requires: { 'files.open': 1 } }).compatible, true);
+  assert.equal(hasCapability('files.open'), false, 'not said to be there');
+  assert.equal('files.open' in listCapabilities(), false);
 });
 
 test('capabilities Core still has do not prevent main-process activation', async () => {

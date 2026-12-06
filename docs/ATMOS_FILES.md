@@ -230,6 +230,23 @@ folder onto itself or into a folder inside it, a move into the folder it's
 already in, a read-only folder shown; anything else Files can't do is
 said after (the same words as a paste).
 
+**Where a drag starts; box selection (6 Dec 2026).** As Windows Explorer's
+Details view: an item is dragged by its icon and name only (`.files-grab`,
+the one draggable part of a row). Pressed anywhere else in a row (past its
+name, its Modified, Size or Type) or on the space below the rows and moved
+4 px, a rectangle is drawn (white ink, faint: `.files-box`), and the rows
+it touches are chosen as it goes: a plain box replaces the selection, Ctrl
+turns over what it touches against the selection held when it began,
+Shift adds to it. Held within 32 px of the list's top or bottom edge, the
+list scrolls. The rows come from the numbers (`model.js` `rowsInBox`:
+rows 30 px from 4 px down), never from what's drawn, so a box over a long
+folder counts rows scrolled past; `boxMode` and `boxSelection` make the
+selection. The focus ends at the row the pointer is on, Shift+click's anchor
+where the box began. The click that ends a box is swallowed (else the
+background's click would clear it); a press let go without moving is a
+click as before (a row's empty part chooses the row, the space below clears
+the selection). Super+drag stays the compositor's (the desktop canvas).
+
 Every drop goes through the main process first (`files-drop.cjs`,
 `files:drop-sources`): Files' own items by path and identity (device and
 inode: still the entry the window showed), another app's as `file://`
@@ -242,9 +259,21 @@ window gets back an id and nothing it could change: `files:drop-plan`
 runs the same plan as a paste (then the same paste, with Replace / Keep
 both / Skip, progress, Cancel and undo), `files:drop-trash` the same
 Trash as Delete. Out of the Trash a drag only restores, to where each came
-from. Out to other apps: the selected files as `text/uri-list` `file://`
-URIs, nothing else (from the Trash, nothing). A drop elsewhere in the
-window does nothing; nothing is ever opened or run by a drop.
+from. Out to other apps: the selected files themselves, as the system's
+file drag (5 Dec 2026: a page's `text/uri-list` reached a browser as a
+link, not an upload). A real drag's `dragstart` stops the page's drag and
+asks `files:drag-out` with the items (`{ path, id }`, checked as a drop's:
+`files-drop.cjs` `outgoing`, the paths as text; a name that isn't UTF-8
+keeps the page's drag), and the main process calls
+`webContents.startDrag({ files, icon })` (the icon theme's icon for the
+first file, else Atmos's mark), which answers when the drag is over.
+Inside Files that drag is still Files' own (its state kept until
+0.4 s after the answer): a drop is the same move or copy, a held folder
+springs open. The system's drag offers copy and link only, so a move is
+shown to it as copy and done as a move. Another app's files dropped
+without URIs are read from the drop's files (`webUtils.getPathForFile`)
+and checked as URIs. From the Trash, nothing goes out. A drop elsewhere in
+the window does nothing; nothing is ever opened or run by a drop.
 
 **The folder handler.** Settings → Files → "Open folders
 from other apps", off by default (and switched off with Atmos Files). On
@@ -1102,3 +1131,26 @@ again, so an ejected stick isn't mounted straight back. Eject
 (`files:eject`): tabs inside it go home, every partition of the stick
 unmounted, then the stick powered off. Without udisks2 (the package now
 depends on it) nothing is mounted, said once in the log.
+
+Mounts made anywhere else (a terminal, another app) show at once (5 Dec
+2026): `findmnt --poll --output ACTION,TARGET` runs while Atmos Files is
+switched on (started with it in Settings, stopped with it; started again
+1 s, 5 s, then every 30 s if it ends), each burst of lines one
+`files:places-changed`. A Files window also reads its places again each
+time it comes to the front (at most every 1.5 s).
+
+Drives that aren't mounted are listed under the mounted ones, dimmed, with
+their size and "not mounted" (`files-removable.cjs` `offers`): a partition
+(or a disk formatted whole) with a filesystem Files reads, 100 MiB or
+more, not on the system's own disk (whatever is mounted at `/`, `/boot`,
+`/home`… or used as swap, followed through LUKS and LVM by lsblk's
+`PKNAME`), never swap or LUKS, never an EFI, Windows recovery, Microsoft
+reserved or BIOS boot partition (`PARTTYPE`). A click (or right-click →
+Mount) runs `files:mount`: the device must be one `offers` lists after
+lsblk is read again, then `udisksctl mount --no-user-interaction -b
+<device>` as you, and the tab goes to its mount point. A removable one
+mounts; an internal disk needs an administrator (polkit's
+`filesystem-mount-system`, and Atmos runs no agent to ask with): that
+says so, with `udisksctl mount -b <device>` to type in a Terminal
+(udisksctl asks for the password there). Right-click → Unmount on a
+mounted drive (`files:unmount`) unmounts it without powering it off.

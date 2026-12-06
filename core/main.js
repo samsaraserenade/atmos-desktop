@@ -35,6 +35,7 @@ const { createFilesPrefs } = require('./js/core/files-prefs.cjs');
 const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('./js/core/files-open.cjs');
 const { createDisplayScale, readDisplayConf, readMonitor } = require('./js/core/display-scale.cjs');
 const { createCursorTheme } = require('./js/core/cursor-theme.cjs');
+const { createAppLook } = require('./js/core/app-look.cjs');
 const { createKeyboardLayout } = require('./js/core/keyboard-layout.cjs');
 const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
 const { createEffectsWatch } = require('./js/core/effects-scene.cjs');
@@ -80,7 +81,7 @@ const { createWindowIcons } = require('./js/core/window-icons.cjs');
 const { createShellGuard } = require('./js/core/shell-guard.cjs');
 const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions, asksAsSurface, passPointerThrough } = require('./js/core/surface-windows.cjs');
 const { createFrameRelay } = require('./js/core/frame-relay.cjs');
-const { switcherEntries, shownEntries, createSwitcher, workspaceEntries, shownWorkspaces, createWorkspaceView } = require('./js/core/switcher.cjs');
+const { switcherEntries, shownEntries, createSwitcher, workspaceEntries, shownWorkspaces, createWorkspaceView, WORKSPACE_HOLD_KEYS } = require('./js/core/switcher.cjs');
 const { createWindowPreviews } = require('./js/core/window-previews.cjs');
 const { TO_DESKTOP, TO_SHELL, checkMessage, RAISES_DESKTOP, checkFlyout, SNAP_LAYOUTS, SNAP_ZONES, snapRect, SHELL_TITLES } = require('./js/core/shell-windows.cjs');
 const { createClipboardHistory, createPictureDecoder, pasteKeys, KEEP_CHOICES, FORGET_CHOICES } = require('./js/core/clipboard-history.cjs');
@@ -1089,9 +1090,11 @@ function _isUsableAlone(entry) {
     && !_stoppedNow.has(refOf(entry)) && !_refusedForSandbox(entry);
 }
 
-// Sandboxed extensions whose approval was removed this session: stopped at
-// once (_stopNow) and not running again until the next start.
+// Sandboxed extensions whose approval was removed this session, or that you
+// removed: stopped at once (_stopNow) and not running again until the next start.
 const _stoppedNow = new Set();
+// Of those, the ones stopped because you removed them (extensions:remove).
+const _removedNow = new Set();
 
 // main.cjs activations that threw or ran out of time this session
 // (extension-host.cjs): ref → reason. They count as not loading, so what
@@ -1107,6 +1110,7 @@ function _resolveDependencyState() {
   const all = [..._catalog.list('plugins'), ..._catalog.list('services')];
   _dependencyState = resolveDependencies(all, _isUsableAlone, entry => (_isStartupDisabled(entry)
     ? 'is switched off'
+    : _removedNow.has(refOf(entry)) ? 'is being removed'
     : _stoppedNow.has(refOf(entry)) ? 'was stopped (its approval was removed)'
     : _refusedForSandbox(entry) ? 'isn’t loaded: Chromium’s sandbox isn’t running'
     : _activationFailures.has(refOf(entry)) ? 'failed to start'
@@ -1206,7 +1210,8 @@ function _managerSummary(status = _manager.status()) {
     else if (trust && !trust.loadable && ['tampered', 'blocked', 'incompatible'].includes(trust.status)) problems.push({ kind: entry.kind, id: entry.id, name, reason: trust.reason });
     else if (_activationFailures.has(refOf(entry))) problems.push({ kind: entry.kind, id: entry.id, name, reason: _activationFailures.get(refOf(entry)) });
     else if (trust?.fellBackFrom) problems.push({ kind: entry.kind, id: entry.id, name, reason: `version ${trust.fellBackFrom.version} couldn't load` });
-    else if (deps && !deps.ok && trust?.loadable) problems.push({ kind: entry.kind, id: entry.id, name, reason: deps.problems[0] });
+    // One stopped this session (removed, or its approval removed) isn't a problem of its own: its card says so.
+    else if (deps && !deps.ok && trust?.loadable && !_stoppedNow.has(refOf(entry))) problems.push({ kind: entry.kind, id: entry.id, name, reason: deps.problems[0] });
     // A developer folder the user let stand in for it that couldn't (while the setting still names it).
     else if (entry.standInRefused && _describeStandIn(entry).standInSetting === entry.standInRefused.folder) {
       problems.push({ kind: entry.kind, id: entry.id, name, reason: `its developer folder didn't stand in: ${entry.standInRefused.reason}` });
@@ -1335,7 +1340,12 @@ _managerHandler('install', async (kind, id) => {
   const result = await _manager.install(kind, id);
   return { changes: result.changes, ..._broadcastManager(result.status) };
 });
-_managerHandler('remove', (kind, id, options) => _broadcastManager(_manager.remove(kind, id, { deleteData: options?.deleteData === true })));
+_managerHandler('remove', (kind, id, options) => {
+  const status = _manager.remove(kind, id, { deleteData: options?.deleteData === true });
+  // Gone from use now where that's safe; deleted at the next start either way.
+  try { _stopRemovedNow(kind, id); } catch (error) { console.warn(`[extensions] ${kind} '${id}' is removed at the next start; it couldn't stop now (${error.message})`); }
+  return _broadcastManager(status);
+});
 _managerHandler('cancel', (kind, id) => _broadcastManager(_manager.cancel(kind, id)));
 _managerHandler('add-source', async location => { _manager.addSource(location); return _checkForUpdates(); });
 _managerHandler('remove-source', async location => { _manager.removeSource(location); return _checkForUpdates(); });
@@ -1350,18 +1360,23 @@ function _choose(event, options) {
   const parent = _settingsParent(event);
   return parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options);
 }
-// Settings → Extensions → Add from file: main asks which file, so the page
-// never names a path. Checked as a repository's package is, installed at the
-// next start, then reviewed (extension-manager.cjs installFromFile).
+// Settings → Extensions → Add from file: main asks which files, so the page
+// never names a path. Each is checked as a repository's package is, installed
+// at the next start, then reviewed; one failing doesn't stop the others, and
+// what one needs another can bring (extension-manager.cjs installFromFiles).
+// The page gets each file's name and outcome, and what's still missing.
 _page.handle('extensions:add-file', [ROLE.desktop], async event => {
   const { canceled, filePaths } = await _choose(event, {
-    title: 'Add an extension from a file', buttonLabel: 'Add', properties: ['openFile'],
+    title: 'Add extensions from files', buttonLabel: 'Add', properties: ['openFile', 'multiSelections'],
     filters: [{ name: 'Atmos extensions', extensions: ['atmos'] }],
   });
   if (canceled || !filePaths?.length) return { canceled: true };
-  const result = await _manager.installFromFile(filePaths[0]);
-  console.log(`[extensions] added from ${filePaths[0]}: ${result.changes.map(change => `${change.kind} '${change.id}' ${change.version}`).join(', ')}, installed at the next start`);
-  return { changes: result.changes, ..._broadcastManager(result.status) };
+  const result = await _manager.installFromFiles(filePaths);
+  for (const [index, outcome] of result.results.entries()) {
+    if (outcome.error) console.warn(`[extensions] couldn't add ${filePaths[index]}: ${outcome.error}`);
+    else console.log(`[extensions] added from ${filePaths[index]}: ${outcome.changes.map(change => `${change.kind} '${change.id}' ${change.version}`).join(', ')}, installed at the next start`);
+  }
+  return { results: result.results, changes: result.changes, missing: result.missing, ..._broadcastManager(result.status) };
 });
 // … → Develop from a folder: a developer folder for this session, as
 // --dev-extension's. You chose it here, so nothing asks again.
@@ -1842,10 +1857,15 @@ function _describeTrust(entry) {
     ..._describeOwnExports(entry),
     newPermissions: trust.newPermissions || [],
     hasMain: trust.hasMain,
+    // Full access only to show web pages (extension-access.mjs): Settings's warning says so.
+    webOnly: trust.webOnly === true,
     fingerprint: trust.fingerprint || null,
     approvalChanged: trust.approvalChanged === true,
     // Its approval was removed this session, and it stopped then.
-    stoppedNow: _stoppedNow.has(refOf(entry)),
+    stoppedNow: _stoppedNow.has(refOf(entry)) && !_removedNow.has(refOf(entry)),
+    // You removed it this session, and it stopped then (extensions:remove):
+    // it stays stopped until the next start, even if you cancel the removal.
+    removedNow: _removedNow.has(refOf(entry)),
     // Whether its author signed it (and with which key), who it says made it,
     // and the GitHub repository it was installed from, if any.
     authorSignature: trust.authorSignature || null,
@@ -2070,15 +2090,37 @@ _page.handle('extensions:approve', [ROLE.desktop], async (_event, kind, id, fing
  * stopped. The reverse of _loadApprovedNow; approving it again this
  * session takes a restart.
  */
-function _stopNow(entry) {
+function _stopNow(entry, { removed = false } = {}) {
   const all = [..._catalog.list('plugins'), ..._catalog.list('services')];
   const before = new Set(all.filter(_isActive).map(refOf));
   if (!before.has(refOf(entry))) return [];
   _stoppedNow.add(refOf(entry));
+  if (removed) _removedNow.add(refOf(entry));
   _resolveDependencyState();
   const stopped = all.filter(item => before.has(refOf(item)) && !_isActive(item)).map(refOf);
   _installBrowserPermissions(_activeEntries());
-  console.log(`[extensions] approval removed for ${refOf(entry)}; stopped ${stopped.join(', ')}`);
+  console.log(`[extensions] ${removed ? 'removing' : 'approval removed for'} ${refOf(entry)}; stopped ${stopped.join(', ')}`);
+  return stopped;
+}
+
+/**
+ * An extension you just removed (deleted at the next start) stops now when
+ * that is safe: a sandboxed one installed here, its frames only, with no
+ * copy bundled with Atmos to take its place at the restart and no developer
+ * folder standing in for it. Main-process code (full access) can't be
+ * stopped while Atmos runs, so the rest keep running until the restart.
+ * Cancelling the removal doesn't start it again before the restart (frames
+ * stopped this session stay stopped, as after Remove approval).
+ */
+function _stopRemovedNow(kind, id) {
+  const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
+  if (!entry || entry.access !== 'sandboxed' || entry.standIn || !['installed', 'previous'].includes(entry.source)
+    || entry.fallback?.source === 'bundled') return [];
+  const stopped = _stopNow(entry, { removed: true });
+  if (stopped.length) {
+    for (const win of _atmosWindows()) win.webContents.send('extensions:stopped', stopped, { reason: 'removed' });
+    _refreshPanelWindows();
+  }
   return stopped;
 }
 
@@ -2316,7 +2358,7 @@ function _files() {
   if (!_filesHost) {
     const { spawn, execFile } = require('child_process');
     _filesHost = createFilesHost({
-      fs, spawn, execFile, removableMounts: () => _removable().mountPoints(), entryFor: id => _appCatalog().entryFor(id), execFor: id => _appCatalog().execFor(id),
+      fs, spawn, execFile, removableMounts: () => _removable().mountPoints(), removableOffers: () => _removable().offers(), entryFor: id => _appCatalog().entryFor(id), execFor: id => _appCatalog().execFor(id),
       appEnv: filesAppEnv(terminalEnv(process.env, { version: app.getVersion() })),
       procIo: pid => { try { return fs.readFileSync(`/proc/${Number(pid)}/io`, 'utf8'); } catch { return null; } },
       home: app.getPath('home'), user: require('os').userInfo().username, uid: process.getuid(),
@@ -2376,19 +2418,33 @@ const _filesRequest = id => (Number.isSafeInteger(id) && id > 0 ? id : null);
 
 _filesHandle('files:places', () => _files().places());
 // Removable drives (files-removable.cjs): USB sticks mounted as they're plugged in (udisks2, as you), Files'
-// windows told to read their places again when one comes, goes or is ejected; eject from the sidebar.
+// windows told to read their places again when one comes, goes, is ejected, or anything is mounted or
+// unmounted anywhere (findmnt --poll, while Files is on); eject, unmount and mount from the sidebar.
 let _removableMade = null;
 function _removable() {
   _removableMade ??= createRemovable({
-    execFile: require('child_process').execFile, fs,
+    execFile: require('child_process').execFile, spawn: require('child_process').spawn, fs,
     onChange: () => { for (const owner of _filesOwners.values()) owner.send('files:places-changed'); },
   });
   return _removableMade;
 }
+app.once('will-quit', () => _removableMade?.stop()); // findmnt ends with Atmos
 _filesHandle('files:eject', async (_owner, where) => {
   const asked = typeof where === 'string' ? where : null;
   if (!asked || !asked.startsWith('/') || asked.length > 4096) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
   return _removable().eject(asked);
+});
+_filesHandle('files:unmount', async (_owner, where) => {
+  const asked = typeof where === 'string' ? where : null;
+  if (!asked || !asked.startsWith('/') || asked.length > 4096) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+  return _removable().unmount(asked);
+});
+// A drive the sidebar offers (not mounted) mounted through udisks, as you, by its device (only one lsblk lists
+// and offers() offers now): { path } its mount point.
+_filesHandle('files:mount', async (_owner, device) => {
+  const asked = typeof device === 'string' && /^\/dev\/[a-z0-9]{1,32}$/.test(device) ? device : null;
+  if (!asked) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+  return _removable().mount(asked);
 });
 _filesHandle('files:list', async (owner, request, where) => {
   if (!_filesRequest(request)) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
@@ -2478,6 +2534,21 @@ _filesHandle('files:plan', (owner, sources, destination, mode) => _files().plan(
 // Drag and drop (files-drop.cjs): what was dropped checked here first (Files' own items by device and
 // inode; another app's by file:// URI only), then acted on by its id, through the same plan, paste and Trash.
 _filesHandle('files:drop-sources', (owner, what, destination) => _files().dropSources(owner, what && typeof what === 'object' ? what : {}, destination ?? null));
+// A drag out of Files as the system's own file drag (a browser's upload, another file manager), not a page's link:
+// the window's dragstart stops its own drag and asks for this, its items checked (files-drop.cjs outgoing), then
+// the system drag started from its window. Answers when the drag ends (Chromium holds it in a nested loop).
+let _filesDragIcon = null;
+const _filesDragFallback = () => (_filesDragIcon ??= nativeImage.createFromPath(path.join(__dirname, 'assets', 'atmos-mark.png')).resize({ width: 32, height: 32 }));
+_filesHandle('files:drag-out', async (owner, what) => {
+  const files = await _files().dragOut(what && typeof what === 'object' ? what : {});
+  const contents = webContents.fromId(owner.key);
+  if (!contents || contents.isDestroyed()) throw Object.assign(new Error('gone'), { code: 'EINVAL' });
+  // The first file's own icon (the icon theme's), else Atmos's mark; never waited on long, the button's held down.
+  const themed = await Promise.race([app.getFileIcon(files[0], { size: 'normal' }).catch(() => null), new Promise(resolve => setTimeout(resolve, 150, null))]);
+  const icon = themed && !themed.isEmpty() ? themed : _filesDragFallback();
+  contents.startDrag({ file: files[0], files, icon });
+  return true;
+});
 _filesHandle('files:drop-plan', (owner, id, mode) => _files().dropPlan(owner, String(id), mode === 'move' ? 'move' : 'copy'));
 _filesHandle('files:drop-trash', (owner, id) => _files().dropTrash(owner, String(id)));
 _filesHandle('files:device', (_owner, where) => _files().deviceOf(where));
@@ -2521,6 +2592,8 @@ _page.handle('files:set-enabled', [ROLE.desktop], async (_event, on) => {
     void _bootFileIndex();
     void _startPicker();
   }
+  // Drives and mounts watched while Files can be opened (it's off: nothing to tell).
+  if (_filesPrefs().enabled()) _removable().start(); else _removableMade?.stop();
   return _filesPrefs().enabled();
 });
 
@@ -3424,7 +3497,8 @@ function _startShell() {
   _workspaces = createWorkspaceView({
     list: () => spacesNow?.entries || [],
     show: ({ index }) => {
-      const { shown, shots, backdrop } = shownWorkspaces(spacesNow);
+      const { shown, shots, refs, backdrop } = shownWorkspaces(spacesNow);
+      _workspaceRefs = refs;
       const screen = _shell?.state().screen;
       const max = screen ? { width: Math.min(1600, screen.width - 64), height: Math.min(900, screen.height - 64) } : { width: 1600, height: 900 };
       openEntries = null;
@@ -3435,7 +3509,7 @@ function _startShell() {
       _shell?.showSwitcher({ focus: true });
     },
     // Let go: the keyboard back; one picked: the workspace's own window takes it.
-    hide: ({ chosen }) => { spacesNow = null; clearSwitcher(); _shell?.hideSwitcher({ giveBack: !chosen }); },
+    hide: ({ chosen }) => { spacesNow = null; _workspaceRefs = []; clearSwitcher(); _shell?.hideSwitcher({ giveBack: !chosen }); },
     choose: entry => { void _hyprEval(hyprLua.focusWorkspace(entry.id)).catch(() => {}); },
   });
   _openWorkspaces = async () => {
@@ -3549,6 +3623,10 @@ function _taskbarProgram(key) {
   return { name: found?.name || window.class, desktop: found?.id && _appCatalog().has(found.id) ? found.id : null };
 }
 const _taskbarDesktopOf = key => _taskbarProgram(key)?.desktop ?? null;
+/** Another program's windows under a taskbar key (`class:<class>`), as listed. */
+const _taskbarNativeWindows = key => (typeof key === 'string' && key.startsWith('class:') && _windows
+  ? _windows.list().filter(item => item.kind === 'native' && typeof item.class === 'string' && item.class.toLowerCase() === key.slice(6))
+  : []);
 /** A pinned app as the taskbar draws it while it isn't running: { key, label, icon, mono, community }, or null (gone: not drawn, still kept). */
 function _taskbarPinShown(pin) {
   if (pin.desktop) {
@@ -3675,6 +3753,8 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
       _tellBlur(message.payload.theme === 'amoled' ? 0 : message.payload.shellBlur);
       if (message.payload.corners !== undefined) _tellCorners(message.payload.corners);
       _tellBars(message.payload);
+      // Other apps' look follows (app-look.cjs): GTK and Qt's light or dark and accent, in gsettings.
+      _appLook.apply(message.payload);
       _tellShadow(message.payload.shadow, message.payload.shadowApps);
     }
     // The wallpaper's colours changed: the ambient edge light's with them.
@@ -3701,6 +3781,10 @@ let _switcher = null;
 let _workspaces = null;
 let _openWorkspaces = async () => false;
 let _workspacesOpenedAt = 0;
+// The workspaces opening (the screen read first): Super+Tab's steps and Super coming up wait for it.
+let _workspacesOpening = null;
+// The stableIds of the windows the workspaces show, by the number each was sent with (shownWorkspaces' refs).
+let _workspaceRefs = [];
 let _lateCommitAt = 0;
 let _switcherClosedAt = 0;
 const _ARROWS = { 'switcher-left': 'ArrowLeft', 'switcher-right': 'ArrowRight', 'switcher-up': 'ArrowUp', 'switcher-down': 'ArrowDown' };
@@ -3724,7 +3808,15 @@ function _switcherCommand(command) {
     _workspacesOpenedAt = Date.now();
     if (_workspaces.isOpen()) { _workspaces.cancel(); return; }
     _switcher.cancel();
-    void _openWorkspaces();
+    const opening = _openWorkspaces().catch(() => false).finally(() => { if (_workspacesOpening === opening) _workspacesOpening = null; });
+    _workspacesOpening = opening;
+    return;
+  }
+  // Super held after Super+Tab (hyprland.lua atmosSpaces): Tab again a step on (Shift+Tab back), Super coming up goes to
+  // the one lit; said to its page as keys, after it has opened. Closed meanwhile (Esc, a click): nothing.
+  if (WORKSPACE_HOLD_KEYS[command]) {
+    const say = () => { if (_workspaces.isOpen()) _workspacesKey(WORKSPACE_HOLD_KEYS[command]); };
+    if (_workspacesOpening) void _workspacesOpening.then(say); else say();
     return;
   }
   if (command === 'workspaces-close') { _workspaces.cancel(); return; }
@@ -3753,6 +3845,15 @@ function _switcherCommand(command) {
 _page.handle('switcher:pick', [ROLE.shell], (_event, index) => ((_workspaces?.isOpen() ? _workspaces.pick(Number(index)) : _switcher?.pick(Number(index))) ? true : null));
 // The workspaces let go from their window (Esc, a click beside the tiles, the keyboard taken elsewhere).
 _page.handle('switcher:cancel', [ROLE.shell], () => { _workspaces?.cancel(); return true; });
+// A window's box in the workspaces dragged onto another workspace's tile (6 Dec): the window moved there, the view
+// staying open. By the number it was sent with; never Atmos's own windows (they're never sent), nor a pinned one.
+_page.handle('switcher:move', [ROLE.shell], async (_event, ref, to) => {
+  const target = _workspaces?.isOpen() ? _workspaces.at(Number(to)) : null;
+  const stableId = Number.isInteger(ref) ? _workspaceRefs[ref] : null;
+  const window = target && stableId ? _windows.list().find(item => item.stableId === stableId && (item.kind === 'native' || item.kind === 'panel') && !item.pinned) : null;
+  if (!window || window.workspace?.id === target.id) return null;
+  try { await _hyprEval(hyprLua.toWorkspace(window.address, target.id)); return true; } catch { return null; }
+});
 // A tile middle-clicked, as on the taskbar: its window asked to close as its own close button would (an app may ask to
 // save first), or its panel in Atmos's window closed. The tile goes; the switcher stays open, and goes with the last.
 // The desktop as a canvas (11 Nov: "make my background essentially an infinite canvas"): the desktop page's press on
@@ -3771,7 +3872,8 @@ _page.handle('canvas:grab', [ROLE.desktop], async () => {
 // The desktop's right-click menu (js/core/desktop-menu.js; 15 Nov: "add more controls to the right click ctx menu when
 // u right click the desktop"): what its keys do, asked by a word of a few. "available": whether this is the session
 // (elsewhere the menu has none of them). Fixed text to Hyprland; nothing of the page's goes in.
-_page.handle('desktop:do', [ROLE.desktop], async (_event, word) => {
+// The taskbar's Show desktop strip (taskbar.js) asks the same, as Super+D does.
+_page.handle('desktop:do', [ROLE.desktop, ROLE.shell], async (_event, word) => {
   if (!_shellMode) return false;
   if (word === 'available') return true;
   if (word === 'workspaces') { _switcherCommand('workspaces'); return true; }
@@ -3820,10 +3922,12 @@ _page.handle('flyout:open', [ROLE.shell], (_event, request) => {
     const pinnable = !pinned && (!!panel || !!_taskbarDesktopOf(key));
     const shown = pinned ? _taskbarPinShown(_taskbarApps().pinnedOf(key)) : null;
     const label = found?.label || panel?.spec.label || shown?.label || _taskbarProgram(key)?.name || key.slice(6);
-    if (!found && !pinned && !pinnable) return null;
+    // Another program's windows (not an Atmos app's: those have Quit): Close window, or Close all windows (6 Dec, the user).
+    const windows = found ? 0 : _taskbarNativeWindows(key).length;
+    if (!found && !pinned && !pinnable && !windows) return null;
     flyout.data = {
       key, id: found?.id ?? null, label: String(label).slice(0, 120), hidden: found?.hidden === true, closes: found ? found.closes : null,
-      community: found ? found.community === true : panel?.spec.community === true, pinned, pinnable,
+      community: found ? found.community === true : panel?.spec.community === true, pinned, pinnable, windows,
     };
   }
   _clipboardShown = false;
@@ -3997,6 +4101,12 @@ _page.handle('taskbar:launch', [ROLE.shell], async (_event, key) => {
 _page.handle('windows:click', [ROLE.shell], (_event, address) => _shell?.taskbarClick(typeof address === 'string' ? address : '') ?? null);
 // A middle click on an app's taskbar entry: its window asked to close (an app's or a panel's only).
 _page.handle('windows:close', [ROLE.shell], (_event, address) => _shell?.closeApp(typeof address === 'string' ? address : '') ?? false);
+// An app's menu, Close window / Close all windows: each of another program's windows under that key asked to close.
+_page.handle('taskbar:close-windows', [ROLE.shell], (_event, key) => {
+  let asked = 0;
+  for (const window of _taskbarNativeWindows(typeof key === 'string' ? key : '')) if (_shell?.closeApp(window.address)) asked += 1;
+  return asked;
+});
 // The taskbar: the pointer at its edge (auto-hide), a popover's height.
 _page.handle('taskbar:place', [ROLE.shell], (_event, patch) => _shell?.taskbar({
   ...(typeof patch?.revealed === 'boolean' ? { revealed: patch.revealed } : {}),
@@ -4378,6 +4488,9 @@ function _display() {
 _page.handle('display:get', [ROLE.desktop], async () => {
   try { return { ok: true, ...(await _display().get()) }; } catch (error) { return { ok: false, error: error.message }; }
 });
+// Atmos's light or dark and accent for every other app (app-look.cjs), written to gsettings as the theme
+// reaches the shell: at start and on each change, in the session only (the 'appearance' message is the shell's).
+const _appLook = createAppLook({ run: _runProgram });
 // Settings → Appearance → Cursor (cursor-theme.cjs): the pointer's theme and
 // size for every window, applied at once and kept for the next login
 // (display.conf, which linux/hyprland.lua reads).

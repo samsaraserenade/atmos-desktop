@@ -21,6 +21,8 @@
  *                               a drop (files-drop.cjs): what was dropped
  *                               checked first, then the same plan, paste and
  *                               Trash as the keys use, by the drop's id
+ *   dragOut(what)               a drag out to another app: the items checked
+ *                               the same way, their paths for the system's drag
  *   searchStart / searchCancel  a search by name under a folder (files-search.cjs:
  *                               a process of its own; results in batches)
  *   deviceOf(path)              the drive a folder is on (move or copy, shown
@@ -82,7 +84,7 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
  * thumbnails, dataHome, configHome }): `fs` Node's fs (its promises used
  * for everything but watching); paths as plain strings (UTF-8).
  */
-function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => new Set(), appEnv = null, entryFor = () => null, execFor = () => null, procIo, readMountinfo = null, home, user, uid, userData, thumbnails, dataHome, configHome, cacheHome = null, sandbox = null, forkSearch = null, now = () => new Date() }) {
+function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => new Set(), removableOffers = () => [], appEnv = null, entryFor = () => null, execFor = () => null, procIo, readMountinfo = null, home, user, uid, userData, thumbnails, dataHome, configHome, cacheHome = null, sandbox = null, forkSearch = null, now = () => new Date() }) {
   // Every call through a gate: a hung mount holds two of the main process's threads at most (files-gate.cjs).
   const fsp = gateFs(fs.promises);
   const bytes = text => Buffer.from(text, 'utf8').toString('latin1');
@@ -311,6 +313,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         drives: await Promise.all(drives.map(async drive => ({ id: drive.id, label: P.textOf(drive.label) ?? P.toIpc(drive.label).text, path: P.toIpc(drive.path), fsType: drive.fsType,
           removable: removable.has(P.textOf(drive.path)), space: await spaceOf(drive.path) }))),
         root: { space: await spaceOf('/') },
+        // Drives that aren't mounted and could be (files-removable.cjs offers()): shown dimmed, mounted when chosen.
+        offers: removableOffers().map(offer => ({ device: offer.device, label: offer.label || null, size: offer.size, fsType: offer.fsType, removable: offer.removable === true })),
         bookmarks: bookmarks.map(mark => ({ path: P.toIpc(mark.path), label: mark.label || (P.textOf(posix.basename(mark.path)) ?? '?') })),
         trash: true,
       };
@@ -911,6 +915,11 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       const { sources, destination } = drops.take(owner, id);
       if (destination === null) throw fail('EINVAL', 'That drop was for the Trash');
       return transfers.plan(owner, sources.map(P.toIpc), P.toIpc(destination), mode);
+    },
+    /** A drag out to another app: Files' items checked as a drop's are (files-drop.cjs outgoing), their paths as text. */
+    async dragOut(what) {
+      await current();
+      return drops.outgoing(what);
     },
     /** A checked drop onto the Trash: as Delete does. */
     async dropTrash(owner, id) {

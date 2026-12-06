@@ -15,14 +15,16 @@
  *     onContextMenu(index | -1, event), onBackground(event), onSort(key),
  *     onDragStart(index, event), onDragOver(index | -1, event),
  *     onDrop(index | -1, event), onDragLeave(event), onDragEnd(event)
- *     (drag and drop: -1 is the folder's background)
+ *     (drag and drop: -1 is the folder's background; only an item's icon and name start one),
+ *     onBoxStart({ ctrlKey, shiftKey }), onBox([first, last] | null, { start, end } | null), onBoxEnd()
+ *     (box selection: a rectangle drawn from a row's empty part or the space below the rows)
  *   setItems(items), setState({ selected, focus, cut }) (sets of keys; `playing` one key: the song playing),
  *   setSort(sort), setMessage(text | null), reveal(index), columns(),
  *   pageRows(), itemElement(index), scrollState(),
  *   setDropTarget(index | null) (the item a drag is over, marked),
  *   setFolders(on) (search results: a Folder column, where each one is)
  */
-import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts } from './model.js';
+import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox } from './model.js';
 import { kindIcon, UI } from './icons.js';
 
 const ROW = 30;          // a list row's height
@@ -102,7 +104,6 @@ export function createView(host, handlers) {
     element.classList.toggle('playing', state.playing === key);
     element.classList.toggle('hidden-file', !!item.hidden);
     element.classList.toggle('files-drop-target', index === dropTarget);
-    element.draggable = true;
     element.setAttribute('aria-selected', String(state.selected.has(key)));
     const thumb = thumbs.get(key) || null;
     if (element._item === item && element._thumb === thumb) return;
@@ -113,7 +114,7 @@ export function createView(host, handlers) {
     element.title = item.title || displayOf(item.name);
     // A thumbnail (made in the sandbox, served by token) where there is one, else the kind's icon.
     const icon = `<span class="files-icon${thumb ? ' files-has-thumb' : ''}">${thumb ? '<img class="files-thumb" alt="" draggable="false">' : kindIcon(kind)}</span>`;
-    element.innerHTML = `<span class="files-cell files-col-name">${icon}<span class="files-name"></span></span><span class="files-cell files-col-folder"></span><span class="files-cell files-col-modified"></span><span class="files-cell files-col-size"></span><span class="files-cell files-col-type"></span>`;
+    element.innerHTML = `<span class="files-cell files-col-name"><span class="files-grab" draggable="true">${icon}<span class="files-name"></span></span></span><span class="files-cell files-col-folder"></span><span class="files-cell files-col-modified"></span><span class="files-cell files-col-size"></span><span class="files-cell files-col-type"></span>`;
     // Where a search result is, from where the search began ("·": there itself).
     if (item.rel !== undefined) element.querySelector('.files-col-folder').textContent = displayOf(item.rel) || '·';
     element.querySelector('.files-col-modified').textContent = formatDate(item.mtime, now);
@@ -207,13 +208,118 @@ export function createView(host, handlers) {
   // Drag and drop: what's dragged, and what it's over (an item, or -1 for the folder itself).
   scroller.addEventListener('dragstart', event => {
     const index = indexOf(event);
-    if (index < 0) { event.preventDefault(); return; }
+    if (index < 0 || box?.on) { event.preventDefault(); return; }
     handlers.onDragStart?.(index, event);
   });
   scroller.addEventListener('dragover', event => handlers.onDragOver?.(indexOf(event), event));
   scroller.addEventListener('drop', event => handlers.onDrop?.(indexOf(event), event));
   scroller.addEventListener('dragleave', event => { if (!scroller.contains(event.relatedTarget)) handlers.onDragLeave?.(event); });
   scroller.addEventListener('dragend', event => handlers.onDragEnd?.(event));
+
+  // Box selection, as Windows Explorer's Details view (6 Dec 2026): only an item's icon and name drag it
+  // (.files-grab); pressed on the rest of a row (past its name, its other columns) or on the space below the
+  // rows and moved, a rectangle, the rows it touches chosen as it goes (onBox; files-app.js makes the selection,
+  // model.js boxSelection). The rows come from the numbers (model.js rowsInBox), not from what's drawn: the list
+  // is drawn only where it's on screen. Held near the top or bottom edge, the list scrolls. The click that ends a
+  // box is swallowed (else the background's click would clear what it chose); a press let go without moving is
+  // a click as before.
+  const box = createBox();
+  function createBox() {
+    const SLOP = 4;  // px moved before a press is a box
+    const EDGE = 32; // px from the list's top or bottom edge where a box scrolls it
+    const win = globalThis;
+    const shape = document.createElement('div');
+    shape.className = 'files-box';
+    shape.hidden = true;
+    canvas.append(shape);
+    let press = null; // { pointer, from: { x, y } (the list's own coordinates), x, y (the pointer, client), on, rows }
+    let swallow = false;
+    let tick = 0;
+    const at = (x, y) => {
+      const rect = scroller.getBoundingClientRect();
+      // Held inside the list (a box past its foot would make it longer): as wide as it, as tall as its rows or its window.
+      return {
+        x: Math.max(0, Math.min(scroller.clientWidth, x - rect.left)),
+        y: Math.max(0, Math.min(Math.max(items.length * ROW + 8, scroller.clientHeight), y - rect.top + scroller.scrollTop)),
+      };
+    };
+    function update() {
+      if (!press?.on) return;
+      const to = at(press.x, press.y);
+      const left = Math.min(press.from.x, to.x), top = Math.min(press.from.y, to.y);
+      Object.assign(shape.style, { transform: `translate(${left}px, ${top}px)`, width: `${Math.abs(to.x - press.from.x)}px`, height: `${Math.abs(to.y - press.from.y)}px` });
+      const rows = rowsInBox(press.from.y, to.y, { row: ROW, offset: 4, count: items.length });
+      const said = rows ? rows.join(':') : '';
+      if (said === press.rows) return;
+      press.rows = said;
+      // Its ends: the row where it began, and the one the pointer's at (the focus).
+      const down = press.from.y <= to.y;
+      handlers.onBox?.(rows, rows ? { start: down ? rows[0] : rows[1], end: down ? rows[1] : rows[0] } : null);
+    }
+    function frame() {
+      tick = 0;
+      if (!press?.on) return;
+      const rect = scroller.getBoundingClientRect();
+      const over = press.y < rect.top + EDGE ? press.y - (rect.top + EDGE) : press.y > rect.bottom - EDGE ? press.y - (rect.bottom - EDGE) : 0;
+      if (over) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop += Math.sign(over) * Math.min(48, 2 + Math.abs(over) / 2);
+        if (scroller.scrollTop !== before) schedule();
+      }
+      update();
+      tick = requestAnimationFrame(frame);
+    }
+    function move(event) {
+      if (!press || event.pointerId !== press.pointer) return;
+      press.x = event.clientX; press.y = event.clientY;
+      if (!press.on) {
+        if (Math.hypot(event.clientX - press.downX, event.clientY - press.downY) < SLOP) return;
+        press.on = true;
+        try { scroller.setPointerCapture(press.pointer); } catch {}
+        shape.hidden = false;
+        handlers.onBoxStart?.({ ctrlKey: press.ctrl, shiftKey: press.shift });
+        if (!tick) tick = requestAnimationFrame(frame);
+      }
+      update();
+    }
+    function end(event) {
+      if (!press || (event && event.pointerId !== press.pointer)) return;
+      const was = press;
+      press = null;
+      win.removeEventListener('pointermove', move, true);
+      win.removeEventListener('pointerup', end, true);
+      win.removeEventListener('pointercancel', end, true);
+      if (tick) { cancelAnimationFrame(tick); tick = 0; }
+      shape.hidden = true;
+      if (!was.on) return;
+      try { scroller.releasePointerCapture(was.pointer); } catch {}
+      if (event?.type === 'pointerup') { swallow = true; setTimeout(() => { swallow = false; }); }
+      handlers.onBoxEnd?.();
+    }
+    scroller.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || press || event.target.closest?.('.files-grab, input, textarea, button')) return;
+      if (event.clientX >= scroller.getBoundingClientRect().left + scroller.clientWidth) return; // the scroll bar
+      press = { pointer: event.pointerId, from: at(event.clientX, event.clientY), downX: event.clientX, downY: event.clientY, x: event.clientX, y: event.clientY, ctrl: event.ctrlKey, shift: event.shiftKey, on: false, rows: null };
+      win.addEventListener('pointermove', move, true);
+      win.addEventListener('pointerup', end, true);
+      win.addEventListener('pointercancel', end, true);
+    });
+    // A press that may become a box: no text chosen, no page drag; the list focused (a rename box let go).
+    scroller.addEventListener('mousedown', event => {
+      if (event.button === 0 && press && !press.on) { event.preventDefault(); scroller.focus({ preventScroll: true }); }
+    });
+    win.addEventListener?.('click', event => {
+      if (!swallow) return;
+      swallow = false;
+      event.stopPropagation();
+      event.preventDefault();
+    }, true);
+    return {
+      get on() { return !!press?.on; },
+      /** The items changed under a box: its rows said again. */
+      refresh() { if (press?.on) { press.rows = null; update(); } },
+    };
+  }
 
   return {
     element: root,
@@ -224,6 +330,7 @@ export function createView(host, handlers) {
       fitCanvas();
       if (!keepScroll) scroller.scrollTop = 0;
       schedule();
+      box.refresh();
     },
     setState(next) { state = { ...state, ...next }; schedule(); },
     /** The item a drag is over (a folder it would go into), or null. */

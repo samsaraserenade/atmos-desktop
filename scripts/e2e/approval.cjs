@@ -4,7 +4,8 @@
 // read the location and shares with every extension; approving loads it at
 // once (and one approved earlier that needed it), with no restart;
 // what another extension may use of it names what that gives; its icon is
-// in Settings; after a restart both load as usual.
+// in Settings; after a restart both load as usual. One with full access only
+// to show web pages is warned about as that, not as full access to your computer.
 // Usage: node scripts/e2e/approval.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -63,6 +64,18 @@ write(path.join(installRoot, 'plugins', 'sky-reader'), {
   ].join('\n'),
 });
 
+// Full access only to show web pages (as Atmos Browser): its frames in an origin of their own.
+// Its warning says what it can do, not "full access to your computer"; one in the shared origin keeps that.
+for (const [id, isolation] of [['web-only', 'origin'], ['web-shared', undefined]]) {
+  write(path.join(installRoot, 'plugins', id), {
+    'extension.json': {
+      apiVersion: 4, engines: { atmos: '>=0.16.0' }, version: '0.1.0', displayName: id === 'web-only' ? 'Web Only' : 'Web Shared',
+      contributes: { panel: { label: 'Web' } }, permissions: { web: true }, ...(isolation ? { isolation } : {}),
+    },
+    'panel.js': "document.body.textContent = 'web';\n",
+  });
+}
+
 async function launch() {
   const noBundled = path.join(home, 'no-bundled');
   fs.mkdirSync(noBundled, { recursive: true });
@@ -107,6 +120,11 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
     return item ? { highlighted: item.classList.contains('sm-card-highlight'), page: document.querySelector('.sm-nav-item.active .sm-nav-label')?.textContent.trim() } : null;
   }));
   r.skyloomPrompt = await card(s.page, 'Skyloom');
+  const warning = id => s.page.evaluate(key => document.querySelector(`.sm-extension-card[data-key="${key}"] .sm-trust-warning`)?.textContent.replace(/\s+/g, ' ').trim() || null, id);
+  r.webOnlyWarning = await warning('plugin:web-only');
+  r.webSharedWarning = await warning('plugin:web-shared');
+  r.webWarningsRight = /only to show web pages/.test(r.webOnlyWarning || '') && !/full access to your computer/.test(r.webOnlyWarning || '')
+    && /full access to your computer/.test(r.webSharedWarning || '');
   r.skyloomCaution = await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:skyloom"] .sm-trust-caution')?.textContent || null);
   await s.page.screenshot({ path: path.join(out, '20-review.png') });
 
@@ -148,4 +166,5 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   r.errors2 = s.errors;
   await s.app.close();
   console.log(JSON.stringify(r, null, 2));
+  if (!r.webWarningsRight) process.exit(1);
 })().catch(error => { console.error(error); process.exit(1); });

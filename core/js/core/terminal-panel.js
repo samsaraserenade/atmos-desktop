@@ -40,7 +40,7 @@ const FONT = "'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace
 
 let xterm = null;          // the loaded modules: { Terminal, FitAddon }
 let root = null;           // the panel's element, kept across switches
-let tabsEl = null, viewEl = null, emptyEl = null;
+let tabsEl = null, viewEl = null;
 const tabs = [];           // { id, term, fit, el, title, number }
 let active = null;         // the tab showing
 let opened = 0;            // tabs opened, for their numbers
@@ -91,19 +91,14 @@ function ensureRoot() {
   if (root) return root;
   root = document.createElement('div');
   root.className = 'terminal-panel';
+  root.tabIndex = -1;
   root.innerHTML = `
     <div class="terminal-tabs" role="tablist" aria-label="Terminals"></div>
-    <div class="terminal-views"></div>
-    <div class="terminal-empty" hidden>
-      <p>No terminal is open.</p>
-      <button type="button" class="terminal-empty-new">New terminal <kbd>Ctrl+Shift+T</kbd></button>
-    </div>`;
+    <div class="terminal-views"></div>`;
   tabsEl = root.querySelector('.terminal-tabs');
   viewEl = root.querySelector('.terminal-views');
-  emptyEl = root.querySelector('.terminal-empty');
-  emptyEl.querySelector('button').addEventListener('click', () => { void newTab(); });
   root.addEventListener('keydown', event => {
-    // The empty state: Enter or Ctrl+Shift+T opens one.
+    // No tab (the panel in the desktop's page, its last closed): Enter or Ctrl+Shift+T opens one.
     if (!tabs.length && (event.key === 'Enter' || tabKeyAction(event) === 'new')) { event.preventDefault(); void newTab(); }
   });
   tabsEl.addEventListener('click', event => {
@@ -125,8 +120,6 @@ function renderTabs() {
     </div>`).join('');
   tabsEl.innerHTML = `${buttons}<button type="button" class="terminal-tab-new" aria-label="New terminal" title="New terminal (Ctrl+Shift+T)">${PLUS}</button>`;
   tabsEl.querySelector('.terminal-tab-new').addEventListener('click', () => { void newTab(); });
-  emptyEl.hidden = tabs.length > 0;
-  if (!tabs.length) emptyEl.querySelector('button').focus();
 }
 
 function fitActive() {
@@ -339,7 +332,14 @@ function removeTab(id) {
   if (active === tab) {
     active = null;
     if (tabs.length) show(tabs[Math.min(index, tabs.length - 1)]);
-    else { api.focus(false); renderTabs(); }
+    else {
+      api.focus(false);
+      renderTabs();
+      // The last closed: its window closes, as any terminal's (6 Dec, the user: the "No terminal is open" page
+      // deleted). Kept running in the background, it opens a fresh tab when it's shown again (mountTerminal).
+      if (inOwnWindow) void window.atmosCore?.panelWindow?.control('close');
+      else root.focus(); // the desktop's panel: the keyboard here, for Enter or Ctrl+Shift+T
+    }
   } else {
     renderTabs();
   }
@@ -378,6 +378,8 @@ export function mountTerminal(el) {
   follow();
   el.append(ensureRoot());
   if (!started) { started = true; void newTab(); }
+  // Shown again after its last tab closed its window (kept running in the background): a fresh tab.
+  window.addEventListener('focus', () => { if (started && !tabs.length) void newTab(); });
   return true;
 }
 

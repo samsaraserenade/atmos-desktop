@@ -841,6 +841,11 @@ void CWindow::onUpdateState(const SBackendStateRequest& request) {
         .fullscreenMonitor = request.fullscreenMonitor,
         .origin            = SClientFullscreenRequest::ORIGIN_BACKEND,
     });
+
+    // An app's own minimise button (xdg_toplevel.set_minimized, X11 WM_CHANGE_STATE / _NET_WM_STATE_HIDDEN):
+    // said on the bus as foreign-toplevel's is, so the config (Atmos: linux/hyprland.lua) minimises it its way.
+    if (request.minimized.has_value() && m_isMapped)
+        Event::bus()->m_events.window.minimize.emit(m_self.lock(), request.minimized.value());
 }
 
 void CWindow::requestClientFullscreen(const SClientFullscreenRequest& request) {

@@ -24,6 +24,12 @@
  */
 
 const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'overlay'];
+// Keys Atmos once read and no longer does (SDK 1.19 deleted resource
+// providers and receiving opened files): a package made before still
+// installs, and the key means nothing. It never grants anything: it's left
+// out of the normalised permissions, so nothing reads it, no prompt shows
+// it and no check compares it.
+const LEGACY_KEYS = ['resources', 'opens'];
 // "overlay" (SDK 1.12): its effect (contributes.effect) drawn over your
 // windows, in Atmos's effects window: above the apps, under the taskbar,
 // Atmos's popups, never taking a click or a key. Without
@@ -94,7 +100,7 @@ function list(value, key) {
 function normalizePermissions(permissions) {
   if (permissions === undefined || permissions === null) return { ...EMPTY };
   if (typeof permissions !== 'object' || Array.isArray(permissions)) throw new TypeError('permissions must be an object');
-  const unknown = Object.keys(permissions).filter(key => !KEYS.includes(key));
+  const unknown = Object.keys(permissions).filter(key => !KEYS.includes(key) && !LEGACY_KEYS.includes(key));
   if (unknown.length) throw new TypeError(`unknown permission ${unknown.map(key => `"${key}"`).join(', ')}`);
   if (permissions.ipc !== undefined && typeof permissions.ipc !== 'boolean') throw new TypeError('permissions.ipc must be true or false');
   if (permissions.web !== undefined && typeof permissions.web !== 'boolean') throw new TypeError('permissions.web must be true or false');
@@ -384,5 +390,5 @@ function reachOf(caller, target) {
 
 module.exports = {
   BASELINE_BROWSER, CONTEXT_ELECTRON, SYSTEM_INVOKES, normalizePermissions, describePermissions, normalizeExports, exportDetails, describeExports, sharingRisk, levelAllows, reachOf, reaches,
-  isValidHost, hostAllowed, hostCovered, permissionsAdded,
+  isValidHost, hostAllowed, hostCovered, permissionsAdded, LEGACY_KEYS,
 };

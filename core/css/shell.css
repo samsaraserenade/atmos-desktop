@@ -58,6 +58,15 @@ html[data-bar-join]:not([data-taskbar-centre]) .taskbar-panels { visibility:hidd
 .sidebar-footer-name:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:3px; border-radius:3px; }
 .taskbar-panels { min-width:0; display:flex; align-items:center; gap:var(--tb-gap); overflow:hidden; }
 .taskbar-tray { justify-self:end; display:flex; align-items:center; gap:var(--tb-gap); }
+/* Show desktop (taskbar.js), as Windows' to the right of the clock: a strip the bar's height at its far end, as good as
+   unseen (no divider line: the user, 6 Dec); the pointer over it, a touch of the ink. Square, no colour. */
+#sidebar-footer.is-taskbar .taskbar-show-desktop {
+  position:absolute; top:0; right:0; bottom:0; width:7px; margin:0; padding:0; border:0; border-radius:0;
+  background:none; cursor:default; transition:background-color .12s ease;
+}
+#sidebar-footer.is-taskbar .taskbar-show-desktop:hover { background:rgba(var(--ink-rgb),.07); }
+#sidebar-footer.is-taskbar .taskbar-show-desktop:active { background:rgba(var(--ink-rgb),.12); }
+#sidebar-footer.is-taskbar .taskbar-show-desktop:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 html[data-taskbar-centre] #sidebar-footer.is-taskbar { grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); padding-left:8px; }
 html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { margin-left:7px; }
 #sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-item) {
@@ -303,6 +312,11 @@ html[data-switcher="spaces"] .switcher-window { gap:10px; padding:18px; }
 .space-window-icon :is(img, svg, .atmos-extension-icon) { width:20px; height:20px; object-fit:contain; stroke-width:1.5; }
 .space-shot { position:absolute; inset:0; width:100%; height:100%; display:block; animation:switcher-shot-in .14s ease-out; }
 .space-window.has-shot .space-window-icon { visibility:hidden; }
+/* A window dragged onto another workspace (switcher.js): its box dimmed where it was, a copy under the pointer, the
+   workspace it would go to outlined in the ink. */
+.space-window.is-dragged { opacity:.3; }
+.space-window-ghost { position:fixed; z-index:10; pointer-events:none; opacity:.92; box-shadow:0 6px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(var(--ink-rgb),.3); }
+.space-entry.is-drop-target .space-frame { box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.7); }
 @media (prefers-reduced-motion:reduce) {
   .switcher-ring, .switcher-entry { transition:none; }
   .switcher-entry-shot, .switcher-entry.is-closing, .space-shot { animation:none; }

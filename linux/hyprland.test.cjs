@@ -568,6 +568,69 @@ test('the workspaces: Super+Tab, and Super with Tab is no tap; no mouse button o
   for (const button of ['mouse:275', 'mouse:276', 'mouse:277']) assert.ok(!binds.includes(button), `${button} left to the apps`);
 });
 
+// 6 Dec (a tester: "win tab then win tab does not move between work spaces, the same way repeating alt tab moves
+// through tabs"): Super held as Alt is over Alt+Tab. Super_L is xkb's 133, Super_R 134, Shift_L 50.
+test('the workspaces held: Super+Tab opens, Tab again steps (Shift+Tab back), Super up goes to the one lit; let go at once, they stay open', options, () => {
+  assert.deepEqual(keysSay('key:+133,SUPER + Tab,SUPER + Tab,SUPER + SHIFT + Tab,SUPER + Tab,key:-133').said,
+    ['workspaces', 'workspaces-next', 'workspaces-previous', 'workspaces-next', 'workspaces-commit'], 'held: steps, Super up chooses');
+  assert.deepEqual(keysSay('key:+134,SUPER + Tab,SUPER + Tab,key:-134').said, ['workspaces', 'workspaces-next', 'workspaces-commit'], 'Super_R too');
+  assert.deepEqual(keysSay('key:+133,SUPER + Tab,key:-133').said, ['workspaces'], 'Super+Tab let go at once: open, nothing chosen');
+  assert.deepEqual(keysSay('key:+133,SUPER + Tab,key:-133,key:+133,SUPER + Tab,key:-133').said, ['workspaces', 'workspaces'], 'a new press of Super: Super+Tab lets them go, as before');
+  assert.deepEqual(keysSay('key:+133,SUPER + Tab,SUPER + Tab,key:+50,key:-50,key:-23').said, ['workspaces', 'workspaces-next'], 'other keys coming up: nothing chosen');
+  assert.deepEqual(keysSay('key:+133,SUPER + SHIFT + Tab,SUPER + SHIFT + Tab,key:-133').said, ['workspaces', 'workspaces-previous', 'workspaces-commit'], 'Shift+Tab first: opens too');
+  // A release missed (switching consoles): the next press of Super starts afresh, nothing chosen by it.
+  assert.deepEqual(keysSay('SUPER + Tab,SUPER + Tab,key:+133,SUPER + Tab,key:-133').said, ['workspaces', 'workspaces-next', 'workspaces'], 'a missed release: no stale hold');
+  assert.deepEqual(keysSay('key:+133,key:-133,key:+64,key:-64').said, [], 'Super alone: nothing of the workspaces\'');
+  assert.equal(run('+133,+23,-23,+23,-23,-133').opened, 0, 'Super+Tab twice never opens the command bar');
+});
+
+// 6 Dec (a tester: no way to move a running window to another workspace): Super+Shift and its number.
+test('Super+Shift+1/2/3: the app window with the keyboard moved there, you staying; the keyboard to the app used last here; never Atmos\'s own, a pinned or minimised one', options, () => {
+  const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
+dofile(arg[1])
+local said = {}
+local function win(fields) fields.floating = true; fields.fullscreen = 0; return object(fields) end
+local foot = win({ address = '0xb1', class = 'foot', workspace = { id = 1, name = '1' }, focus_history_id = 0 })
+local desktop = win({ address = '0xa1', class = 'atmos', title = 'ATMOS', workspace = { id = 1, name = '1' }, focus_history_id = 1 })
+local kate = win({ address = '0xb2', class = 'kate', workspace = { id = 1, name = '1' }, focus_history_id = 2 })
+local hidden = win({ address = '0xb4', class = 'gimp', workspace = { id = -98, name = 'special:atmos-minimised' }, focus_history_id = 3 })
+local all = { foot, desktop, kate, hidden }
+local active = foot
+hl.get_windows = function() return all end
+${ownLua('0xa1', 'desktop')}
+hl.get_active_window = function() return active end
+hl.dispatch = function(d)
+  local a = d.arg or {}
+  if d.dispatcher == 'focus' then table.insert(said, 'focus ' .. a.window.address) return end
+  if d.dispatcher == 'window.move' and a.workspace then a.window.workspace = { id = a.workspace, name = tostring(a.workspace) } end
+  table.insert(said, d.dispatcher .. ' ' .. a.window.address .. ' ' .. tostring(a.workspace) .. ' ' .. tostring(a.follow))
+end
+local function key(k) for _, b in ipairs(recorded.binds) do if b.keys == k then b.action() end end end
+local function step(name, fn) said = {}; fn(); print(name .. ':' .. table.concat(said, '|')) end
+step('to 2', function() key('SUPER + SHIFT + 2') end)
+step('there already', function() active = foot; key('SUPER + SHIFT + 2') end)
+active = kate
+step('last one to 3', function() all = { foot, desktop, kate }; key('SUPER + SHIFT + 3') end)
+step('atmos', function() active = desktop; key('SUPER + SHIFT + 2') end)
+step('minimised', function() active = hidden; key('SUPER + SHIFT + 1') end)
+step('pinned', function() active = win({ address = '0xc1', pinned = true, workspace = { id = 1, name = '1' } }); key('SUPER + SHIFT + 2') end)
+step('none', function() active = nil; key('SUPER + SHIFT + 2') end)
+`;
+  const file = path.join(path.dirname(harness), 'move-to.lua');
+  fs.writeFileSync(file, script);
+  const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
+  assert.equal(lines['to 2'], 'window.move 0xb1 2 false|focus 0xb2', 'moved, you staying; the keyboard to kate (used last here), not Atmos\'s desktop or a minimised app');
+  assert.equal(lines['there already'], '', 'already there: nothing');
+  assert.equal(lines['last one to 3'], 'window.move 0xb2 3 false', 'the last app: moved, the keyboard left to Hyprland (the desktop)');
+  assert.equal(lines.atmos, '', 'Atmos\'s own: never');
+  assert.equal(lines.minimised, '', 'a minimised one: never');
+  assert.equal(lines.pinned, '', 'a pinned one: on every workspace already');
+  assert.equal(lines.none, '', 'no window: nothing');
+  assert.ok(run('').binds.includes('SUPER + SHIFT + 1') && run('').binds.includes('SUPER + SHIFT + 3'));
+});
+
 test('your own config (~/.config/hypr/atmos-local.lua) runs last: a game of yours, a mouse button for the workspaces; an error in it stops only it, and is logged', options, () => {
   const mine = run('', { local: 'atmosGames.add("my-game", "^(mygame)$")\nhl.bind("mouse:277", atmosWorkspaces)\n' });
   assert.equal(mine.rules['my-game-on-workspace-3'].workspace, '3');
@@ -1304,6 +1367,7 @@ step('left from right', function() key('Left') end)
 step('down to minimised', function() key('Down') end)
 foot.workspace = { id = 1, name = '1' }
 step('the desktop', function() active = desktop; key('Left') end)
+atmosSnap.snapped[foot.address] = nil; foot.size = { x = 1000, y = 600 }; foot.at = { x = 400, y = 300 }
 step('a game', function() active = game; key('Left') end)
 active = foot
 step('a click, no drag', function() bind('mouse:272').action(); atmosShell.fast(); atmosShell.fast(); bind('mouse:272', true).action() end)
@@ -1337,6 +1401,12 @@ foot.at = { x = 450, y = 300 }; cursor = { x = 950, y = 320 }; atmosShell.fast()
 foot.at = { x = 500, y = 300 }; cursor = { x = 1000, y = 320 }; atmosShell.fast()
 print('log unseen:' .. table.concat(logged, ' / '))
 step('super d, then a window chosen', function() active = foot; key('D'); active = music; music.workspace = { id = 1, name = '1' }; key('D') end)
+-- 6 Dec: asked from the taskbar's Show desktop strip, the taskbar (Atmos's own) with the keyboard: back to the app used last.
+atmosSnap.desktop = nil
+foot.workspace = { id = 1, name = '1' }; music.workspace = { id = 1, name = '1' }
+foot.focus_history_id = 2; music.focus_history_id = 1
+step('strip', function() active = taskbar; key('D') end)
+step('strip again', function() active = taskbar; key('D') end)
 `;
   const file = path.join(path.dirname(harness), 'snap.lua');
   fs.writeFileSync(file, script);
@@ -1352,8 +1422,8 @@ step('super d, then a window chosen', function() active = foot; key('D'); active
   assert.equal(lines['down to before'], 'window.resize 0xb1 1000,600|window.move 0xb1 400,300', 'maximised down: where it was before it was first snapped');
   assert.equal(lines.right, snapped('0xb1', 1536, 0, 1536, 1674));
   assert.equal(lines['left from right'], 'window.resize 0xb1 1000,600|window.move 0xb1 400,300', 'from the other side: back where it was');
-  assert.equal(lines['down to minimised'], 'window.move 0xb1 special:atmos-minimised', 'as it was, down: minimised as the taskbar does it');
-  assert.equal(lines['the desktop'], '', 'Atmos\'s own window is Atmos\'s to place');
+  assert.equal(lines['down to minimised'], 'window.move 0xb1 special:atmos-minimised|focus 0xb2', 'as it was, down: minimised as the taskbar does it, the keyboard to the other app window there (never the desktop window)');
+  assert.doesNotMatch(lines['the desktop'], /0xa1/, 'Atmos\'s own window is Atmos\'s to place (6 Dec: the keys go to the app used last instead)');
   assert.equal(lines['a game'], '', 'a game is never resized');
   assert.equal(lines['a click, no drag'], '', 'a click says nothing');
   assert.equal(lines['resized at its edge'], '', 'resized at its edge: not a drag, no preview');
@@ -1380,6 +1450,8 @@ step('super d, then a window chosen', function() active = foot; key('D'); active
     'again: back, each where it was (Hyprland would put one off the screen on it: the desktop as a canvas), the one that had the keyboard with it');
   assert.equal(lines['super d, then a window chosen'], 'window.move 0xb1 special:atmos-minimised|window.move 0xb2 special:atmos-minimised|focus 0xa1|window.move 0xb2 special:atmos-minimised|focus 0xa1',
     'a window chosen after Super+D: the next Super+D shows the desktop again, as on Windows');
+  assert.equal(lines.strip, 'window.move 0xb1 special:atmos-minimised|window.move 0xb2 special:atmos-minimised|focus 0xa1', 'from the taskbar: the same');
+  assert.match(lines['strip again'], /^window.move 0xb1 1\|.*window.move 0xb2 1\|.*\|focus 0xb2$/, 'from the taskbar again: back, the keyboard to the app used last (Music), not left with the taskbar');
 });
 
 test('the snap zones: the same names and parts as shell-windows.cjs draws the preview at, and hypr.cjs takes', options, () => {
@@ -1709,6 +1781,7 @@ step('close posing', function() active = posing; key('SUPER + SHIFT + Q') end)
 step('taskbar asks to be maximised', function() taskbar.fullscreen = 1; recorded.events['window.fullscreen'](taskbar); atmosMax.tick(); taskbar.fullscreen = 0 end)
 step('posing asks to be maximised', function() posing.fullscreen = 1; recorded.events['window.fullscreen'](posing); atmosMax.tick() end)
 step('snap desktop', function() active = desktop; key('SUPER + Left') end)
+atmosSnap.snapped[posing.address] = nil
 step('snap posing', function() active = posing; key('SUPER + Left') end)
 step('super d', function() active = posing; key('SUPER + D') end)
 -- Closed, Atmos's taskbar is forgotten: Hyprland can give its address to the next window.
@@ -1736,7 +1809,7 @@ step('its address, another window', function() active = next; key('SUPER + SHIFT
   assert.equal(lines['close posing'], 'window.close 0xe1', '…but closes an app titled as it');
   assert.equal(lines['taskbar asks to be maximised'], '', 'Atmos\'s own: Atmos places it');
   assert.match(lines['posing asks to be maximised'], /^window\.fullscreen 0xe1\|window\.resize 0xe1 3072,1674\|window\.move 0xe1 0,0\|/, 'the app: maximised Atmos\'s way, as any app');
-  assert.equal(lines['snap desktop'], '', 'Atmos\'s desktop window isn\'t snapped');
+  assert.doesNotMatch(lines['snap desktop'], /0xa1/, 'Atmos\'s desktop window isn\'t snapped (6 Dec: the app used last is, instead)');
   assert.match(lines['snap posing'], /^window\.resize 0xe1 1536,1674\|window\.move 0xe1 0,0\|/, 'the app is');
   assert.equal(lines['super d'], 'window.move 0xe1 special:atmos-minimised|focus 0xa1', 'Super+D: the app minimised, Atmos\'s own left (the desktop given the keyboard)');
   assert.equal(lines['its address, another window'], 'window.close 0xa2', 'a window given a closed one\'s address is no one\'s');
@@ -1819,7 +1892,7 @@ glassStep('glass sidebar gone', function() atmosWindows['0xa3'] = nil; atmosShel
   assert.equal(lines.back, 'window.resize 0xf1 800,600|window.move 0xf1 200,300|window.set_prop 0xf1 rounding=10 told:0xf1=window', 'back exactly where it was, round again');
   assert.equal(lines.snapped, 'window.resize 0xf1 1536,1636|window.move 0xf1 0,38|window.alter_zorder 0xf1 top,nil|window.set_prop 0xf1 rounding=0 told:0xf1=snapped', 'the left half, bar and all; square');
   assert.equal(lines.unsnapped, 'window.resize 0xf1 800,600|window.move 0xf1 200,300|window.set_prop 0xf1 rounding=10 told:0xf1=window');
-  assert.equal(lines.minimise, 'window.move 0xf1 to special:atmos-minimised told:', 'minimised as the taskbar does it');
+  assert.equal(lines.minimise, 'window.move 0xf1 to special:atmos-minimised|focus 0xf2  told:', 'minimised as the taskbar does it, the keyboard to the app window under it');
   assert.equal(lines.fullscreen, 'window.fullscreen 0xf1 fullscreen,toggle told:', 'Ctrl+click maximise: full screen');
   assert.equal(lines.close, 'window.close 0xf1  told:');
   assert.equal(lines['not a word'], ' told:');
@@ -2139,4 +2212,106 @@ step('desktop minimised', 2)
   assert.equal(lines['back to 1'], 'move 0xa1 1 false | bottom 0xa1');
   assert.equal(lines.special, '', 'a hidden workspace: nothing');
   assert.equal(lines['desktop minimised'], '', 'put away by Show desktop\'s minimise: Atmos brings it back');
+});
+
+// 5 Dec (a tester on 2.0.7): Super+Down minimised the window and left the keyboard with Atmos's desktop window, so
+// Super and the arrows did nothing until Alt+Tab twice; and a terminal that sized itself to whole cells after a snap
+// was no longer seen as snapped.
+test('Super+Down to minimised: the keyboard to the app used last on that workspace (not Atmos\'s own, a minimised one or another workspace\'s); a window a little off its zone still snapped', options, () => {
+  const { lua: built } = require('../core/js/core/hypr.cjs');
+  const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
+dofile(arg[1])
+atmosSnap.log = function() end
+local said = {}
+local function win(fields) fields.floating = true; fields.fullscreen = 0; return object(fields) end
+local foot = win({ address = '0xb1', class = 'foot', at = { x = 400, y = 300 }, size = { x = 1000, y = 600 }, workspace = { id = 1, name = '1' }, focus_history_id = 0 })
+local desktop = win({ address = '0xa1', class = 'atmos', title = 'ATMOS', at = { x = 0, y = 0 }, size = { x = 3072, y = 1728 }, workspace = { id = 1, name = '1' }, focus_history_id = 1 })
+local older = win({ address = '0xb2', class = 'kate', at = { x = 10, y = 10 }, size = { x = 800, y = 600 }, workspace = { id = 1, name = '1' }, focus_history_id = 4 })
+local newer = win({ address = '0xb3', class = 'mpv', at = { x = 20, y = 20 }, size = { x = 800, y = 600 }, workspace = { id = 1, name = '1' }, focus_history_id = 3 })
+local hidden = win({ address = '0xb4', class = 'gimp', at = { x = 30, y = 30 }, size = { x = 800, y = 600 }, workspace = { id = -98, name = 'special:atmos-minimised' }, focus_history_id = 2 })
+local elsewhere = win({ address = '0xb5', class = 'zed', at = { x = 40, y = 40 }, size = { x = 800, y = 600 }, workspace = { id = 2, name = '2' }, focus_history_id = 2 })
+local all = { foot, desktop, older, newer, hidden, elsewhere }
+local active = foot
+hl.get_windows = function() return all end
+${ownLua('0xa1', 'desktop')}
+hl.get_active_window = function() return active end
+hl.get_cursor_pos = function() return { x = 900, y = 320 } end
+hl.get_active_workspace = function() return object({ id = 1, has_fullscreen = false, fullscreen_mode = 0 }) end
+hl.get_active_monitor = function() return object({ x = 0, y = 0, width = 3840, height = 2160, scale = 1.25 }) end
+hl.get_monitor_at_cursor = hl.get_active_monitor
+hl.dsp.cursor = { move = function(arg) return { dispatcher = 'cursor.move', arg = arg } end }
+hl.dispatch = function(d)
+  local a = d.arg or {}
+  local w = a.window
+  if d.dispatcher == 'cursor.move' then return end
+  if d.dispatcher == 'window.resize' then w.size = { x = a.x, y = a.y }
+  elseif d.dispatcher == 'window.move' and a.workspace then w.workspace = { id = -98, name = tostring(a.workspace) }
+  elseif d.dispatcher == 'window.move' then w.at = { x = a.x, y = a.y } end
+  if d.dispatcher == 'focus' then table.insert(said, 'focus ' .. w.address) return end
+  table.insert(said, d.dispatcher .. ' ' .. (w and w.address or '') .. ' ' .. tostring(a.workspace or a.x or a.mode or '') .. (a.y and (',' .. a.y) or ''))
+end
+local function key(k) for _, b in ipairs(recorded.binds) do if b.keys == 'SUPER + ' .. k then b.action() end end end
+local function step(name, fn) said = {}; fn(); print(name .. ':' .. table.concat(said, '|')) end
+assert(load(${luaString(built.workArea({ x: 0, y: 0, width: 3072, height: 1674 }))}))()
+step('minimised', function() key('Down') end)
+step('last one', function() all = { foot, desktop }; foot.workspace = { id = 1, name = '1' }; key('Down') end)
+foot.workspace = { id = 1, name = '1' }
+step('left', function() key('Left') end)
+-- The terminal takes whole cells: a little narrower and shorter than the half.
+foot.size = { x = 1523, y = 1660 }
+step('cells short, up', function() key('Up') end)
+foot.size = { x = 1200, y = 1660 }
+step('resized by hand, up', function() key('Up') end)
+-- 6 Dec: the keyboard on Atmos's desktop (a click on it): the keys take the app used last there.
+all = { foot, desktop, newer }
+foot.size = { x = 1000, y = 600 }; foot.at = { x = 400, y = 300 }; atmosMax.max[foot.address] = nil; atmosSnap.snapped[foot.address] = nil
+newer.at = { x = 20, y = 20 }; newer.size = { x = 800, y = 600 }
+active = desktop
+step('desktop has it, left', function() key('Left') end)
+active = foot
+step('left again', function() key('Left') end)
+step('left from the right', function() key('Left') end)
+all = { desktop }
+active = desktop
+step('no app, left', function() key('Left') end)
+-- 6 Dec: a minimised window given the keyboard (it asked for attention): to the app used last, else the desktop.
+hidden.workspace = { id = -98, name = 'special:atmos-minimised' }
+all = { foot, desktop, hidden }
+foot.workspace = { id = 1, name = '1' }
+active = hidden
+step('minimised has it', function() atmosShell.activated() end)
+all = { desktop, hidden }
+step('minimised has it, no app', function() atmosShell.activated() end)
+-- 6 Dec: an app that opened at the screen's size (Steam): maximised and put back, it comes back smaller, centred.
+all = { foot, desktop }
+active = foot
+foot.workspace = { id = 1, name = '1' }; foot.at = { x = 0, y = 0 }; foot.size = { x = 3072, y = 1674 }
+atmosSnap.snapped[foot.address] = nil; atmosMax.max[foot.address] = nil
+atmosMax.last[foot.address] = { x = 0, y = 0, width = 3072, height = 1674 }
+step('screen-sized, up', function() key('Up') end)
+step('screen-sized, down', function() key('Down') end)
+foot.at = { x = 0, y = 0 }; foot.size = { x = 3072, y = 1674 }
+atmosSnap.snapped[foot.address] = nil; atmosMax.max[foot.address] = nil
+step('screen-sized, left', function() key('Left') end)
+step('screen-sized, right back', function() key('Right') end)
+`;
+  const file = path.join(path.dirname(harness), 'minimise-focus.lua');
+  fs.writeFileSync(file, script);
+  const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
+  assert.equal(lines.minimised, 'window.move 0xb1 special:atmos-minimised|focus 0xb3', 'the app used last on the workspace (mpv), not the desktop window, a minimised or another workspace\'s app');
+  assert.equal(lines['last one'], 'window.move 0xb1 special:atmos-minimised', 'no app left: nothing focused by hand (the desktop has it)');
+  assert.match(lines.left, /^window.resize 0xb1 1536,1674\|window.move 0xb1 0,0\|/, 'snapped left');
+  assert.match(lines['cells short, up'], /^window.resize 0xb1 1536,837\|/, 'a few pixels short of the half: still the left half, up to its top quarter');
+  assert.match(lines['desktop has it, left'], /^focus 0xb1\|window.resize 0xb1 1536,1674\|window.move 0xb1 0,0\|/, 'the desktop with the keyboard: foot (used last) gets it and goes left');
+  assert.match(lines['left again'], /^window.resize 0xb1 1536,1674\|window.move 0xb1 1536,0\|/, 'left on the left half: over to the right half, as Windows cycles');
+  assert.match(lines['left from the right'], /^window.resize 0xb1 1000,600\|window.move 0xb1 400,300/, 'left from the right half: back where it was');
+  assert.equal(lines['no app, left'], '', 'no app window on the workspace: nothing');
+  assert.equal(lines['minimised has it'], 'focus 0xb1', 'a minimised window with the keyboard: it goes to the app used last there');
+  assert.match(lines['screen-sized, down'], /^window.resize 0xb1 2150,1171\|window.move 0xb1 461,251/, 'put back from maximised: centred at 70%, not the screen-sized place it opened at');
+  assert.match(lines['screen-sized, right back'], /^window.resize 0xb1 2150,1171\|window.move 0xb1 461,251/, 'snapped and put back with the keys: centred, not the screen-sized place');
+  assert.equal(lines['minimised has it, no app'], 'focus 0xa1', 'none: to Atmos\'s desktop, which hides the minimised workspace');
+  assert.equal(lines['resized by hand, up'], 'window.resize 0xb1 3072,1674|window.move 0xb1 0,0|window.alter_zorder 0xb1 top', 'resized by hand well off the half: no longer snapped, Up maximises');
 });

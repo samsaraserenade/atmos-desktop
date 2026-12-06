@@ -25,6 +25,7 @@
  *            and opens again later goes at the end.
  *   right    the tray (taskbar-tray.js, the same as the desktop's was):
  *            the clock. Settings and the sound are in the launcher.
+ *            Past it, at the far end, a thin Show desktop strip.
  *
  * The window is the bar and nothing else (Hyprland blurs a window's whole
  * rectangle): the tray's popovers and an app's list of windows are flyouts,
@@ -61,7 +62,8 @@ bar.setAttribute('aria-label', 'Taskbar');
 bar.innerHTML = `
   <div class="sidebar-footer-brand"><span class="sidebar-footer-name" role="button" tabindex="0" title="Command bar (Super)" aria-label="Atmos: command bar">ATMOS</span></div>
   <div class="taskbar-panels" role="tablist" aria-label="Open windows"></div>
-  <div class="taskbar-tray"></div>`;
+  <div class="taskbar-tray"></div>
+  <button type="button" class="taskbar-show-desktop" title="Show desktop" aria-label="Show desktop"></button>`;
 const tray = bar.querySelector('.taskbar-tray');
 for (const slot of TRAY_ORDER) {
   const element = document.createElement('span');
@@ -82,6 +84,10 @@ function showDot({ state = null, said = '' } = {}) {
   wordmark.setAttribute('aria-label', said ? `Atmos: ${said}` : 'Atmos: command bar');
 }
 wordmark.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); link?.send('command-bar'); } });
+// Show desktop (6 Dec, the user: "just copy the windows way of doing it where its essentially invisible to the right of
+// the clock"): a thin strip at the bar's far end; a click shows the desktop and again brings the windows back, as
+// Super+D (hyprland.lua atmosSnap.showDesktop, asked as the desktop's menu asks it).
+bar.querySelector('.taskbar-show-desktop').addEventListener('click', () => { void core?.desktopDo?.('show-desktop'); });
 
 // ── The entries ──────────────────────────────────────────────────────────────
 let groups = [];
@@ -356,11 +362,23 @@ void core?.windows?.list().then(list => { windows = Array.isArray(list) ? list :
 startTray();
 
 // ── Auto-hide: its edge brings it back; it goes again once the pointer leaves ─
+// The pointer rests on the edge a moment before it comes (5 Dec: at once, it popped up whenever the pointer only
+// passed the bottom on its way somewhere); back on it before it has gone, it stays at once.
+const REVEAL_DWELL_MS = 300;
 let hideTimer = null;
-bar.addEventListener('pointerenter', () => { clearTimeout(hideTimer); void core?.taskbar?.place({ revealed: true }); });
+let revealTimer = null;
+let revealed = false;
+bar.addEventListener('pointerenter', () => {
+  clearTimeout(hideTimer);
+  clearTimeout(revealTimer);
+  if (revealed) { void core?.taskbar?.place({ revealed: true }); return; }
+  revealTimer = setTimeout(() => { revealed = true; void core?.taskbar?.place({ revealed: true }); }, REVEAL_DWELL_MS);
+});
 bar.addEventListener('pointerleave', () => {
   clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => { if (!document.querySelector('[aria-expanded="true"]')) void core?.taskbar?.place({ revealed: false }); }, 700);
+  clearTimeout(revealTimer);
+  if (!revealed) return;
+  hideTimer = setTimeout(() => { if (!document.querySelector('[aria-expanded="true"]')) { revealed = false; void core?.taskbar?.place({ revealed: false }); } }, 700);
 });
 void core?.display?.taskbar?.().then(saved => {
   if (saved?.centre) document.documentElement.dataset.taskbarCentre = '';

@@ -16,6 +16,11 @@
  *     one is on the destination's drive (a move then, by default).
  *   take(owner, id)  the checked sources and destination, once
  *     ({ sources, destination }), or EINVAL
+ *   outgoing(what)  a drag out of Files to another app (a browser's upload,
+ *     another file manager): `what` { items: [{ path, id }] } checked as a
+ *     drop's are (still the entry shown, one Files may read and give away);
+ *     their paths as text for the system's drag (a name that isn't UTF-8
+ *     can't be one: ENOTTEXT). One bad, none given.
  *
  * What's held goes after TTL_MS, or when another drop of that window's is
  * checked (MAX_HELD each).
@@ -58,17 +63,32 @@ function createDrops({ fsp, policy, paths, now = Date.now }) {
     return { target, stat };
   }
 
-  async function sources(owner, what, destination) {
+  // Files' own items ({ path, id } each: the path and the device and inode the window showed), each checked.
+  async function itemsAt(items) {
+    if (!items.length || items.length > MAX_DROPPED) throw fail('EINVAL', 'Nothing dropped');
     const list = [];
+    for (const item of items) {
+      if (typeof item?.id !== 'string') throw fail('EINVAL', 'Not an item');
+      const { target, stat } = await entryAt(paths.pathFromIpc(item.path));
+      // The one the window showed, not something put in its place since.
+      if (paths.identity(stat) !== item.id) throw fail('ECHANGED', 'It changed since');
+      list.push({ target, stat });
+    }
+    return list;
+  }
+
+  async function outgoing(what) {
+    if (!Array.isArray(what?.items)) throw fail('EINVAL', 'Nothing dragged');
+    const list = await itemsAt(what.items);
+    const texts = list.map(({ target }) => paths.textOf(target));
+    if (texts.some(text => text === null)) throw fail('ENOTTEXT', 'A name that isn’t text');
+    return [...new Set(texts)];
+  }
+
+  async function sources(owner, what, destination) {
+    let list = [];
     if (Array.isArray(what?.items)) {
-      if (!what.items.length || what.items.length > MAX_DROPPED) throw fail('EINVAL', 'Nothing dropped');
-      for (const item of what.items) {
-        if (typeof item?.id !== 'string') throw fail('EINVAL', 'Not an item');
-        const { target, stat } = await entryAt(paths.pathFromIpc(item.path));
-        // The one the window showed, not something put in its place since.
-        if (paths.identity(stat) !== item.id) throw fail('ECHANGED', 'It changed since');
-        list.push({ target, stat });
-      }
+      list = await itemsAt(what.items);
     } else if (Array.isArray(what?.uris)) {
       if (!what.uris.length || what.uris.length > MAX_DROPPED) throw fail('EINVAL', 'Nothing dropped');
       const found = what.uris.map(droppedPath);
@@ -102,7 +122,7 @@ function createDrops({ fsp, policy, paths, now = Date.now }) {
     return { sources: record.sources, destination: record.destination };
   }
 
-  return { sources, take };
+  return { sources, take, outgoing };
 }
 
 module.exports = { droppedPath, uriList, createDrops };

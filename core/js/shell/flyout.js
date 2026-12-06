@@ -69,12 +69,14 @@ function appMenu(data) {
   const groups = [
     data.closes === null ? '' : `<div class="taskbar-menu-label">Closing the window</div>${choice('hide', 'Keeps it running in the background')}${choice('quit', 'Quits it')}`,
     data.pinned ? item('data-pin="false"', 'Unpin from taskbar') : data.pinnable ? item('data-pin="true"', 'Pin to taskbar') : '',
-    data.id ? item('data-quit', `Quit ${escapeHtml(data.label)}`) : '',
+    data.id ? item('data-quit', `Quit ${escapeHtml(data.label)}`)
+      : data.windows > 0 ? item('data-close-windows', data.windows > 1 ? 'Close all windows' : 'Close window') : '',
   ].filter(Boolean);
   root.innerHTML = `
     <div class="taskbar-popover-title"><span class="taskbar-popover-name">${escapeHtml(data.label)}${data.hidden ? ' · running in the background' : ''}</span></div>
     ${groups.join('<div class="taskbar-menu-separator" role="separator"></div>')}`;
   root.querySelector('[data-quit]')?.addEventListener('click', () => { void core?.flyout?.close('back').then(() => core?.appWindows?.quit(data.id)); });
+  root.querySelector('[data-close-windows]')?.addEventListener('click', () => { void core?.flyout?.close('back').then(() => core?.taskbar?.closeWindows(data.key)); });
   root.querySelector('[data-pin]')?.addEventListener('click', event => {
     const on = event.currentTarget.dataset.pin === 'true';
     void core?.flyout?.close('back').then(() => core?.taskbar?.pin(data.key, on));
@@ -82,7 +84,7 @@ function appMenu(data) {
   for (const button of root.querySelectorAll('[data-closes]')) {
     button.addEventListener('click', () => { void core?.appWindows?.setCloses(data.id, button.dataset.closes).then(() => close('back')); });
   }
-  (root.querySelector('[data-quit]') || root.querySelector('[data-pin]') || root.querySelector('[data-closes]'))?.focus();
+  (root.querySelector('[data-quit]') || root.querySelector('[data-close-windows]') || root.querySelector('[data-pin]') || root.querySelector('[data-closes]'))?.focus();
 }
 
 // Clipboard history: the main process's list (previews of texts, thumbnails of pictures), drawn as sent.

@@ -38,3 +38,20 @@ test('full access is what an extension declares, never who made it', () => {
   assert.match(installProblem({ manifest: { permissions: { network: 'nope' } } }), /permissions are invalid/);
   assert.equal(installProblem({ manifest: { permissions: { ipc: true, web: true } } }), null);
 });
+
+test('why it has full access; and full access only to show web pages, said as that', () => {
+  const reasons = options => rule.fullAccessReasons({ kind: 'plugin', id: 'x', ...options });
+  assert.deepEqual(reasons({ manifest: {} }), []);
+  assert.deepEqual(reasons({ manifest: { permissions: { web: true } } }), ['web']);
+  assert.deepEqual(reasons({ manifest: { library: true, permissions: { node: ['fs'], web: true } }, hasMain: true }), ['main', 'library', 'node', 'web']);
+  assert.deepEqual(rule.fullAccessReasons({ kind: 'service', id: 'location', manifest: { invalid: true } }), ['provider']);
+  const webOnly = (manifest, hasMain = false) => rule.fullAccessForWebOnly({ kind: 'plugin', id: 'x', manifest, hasMain });
+  // Atmos Browser's shape: web pages, its frames in an origin of their own.
+  assert.equal(webOnly({ isolation: 'origin', permissions: { web: true, network: ['a.example'], invokes: ['service:x'] } }), true);
+  assert.equal(webOnly({ permissions: { web: true } }), false, 'frames in the shared origin can read the others\' storage');
+  assert.equal(webOnly({ isolation: 'origin', permissions: { web: true } }, true), false, 'main-process code');
+  assert.equal(webOnly({ isolation: 'origin', permissions: { web: true, ipc: true } }), false, 'another reason');
+  assert.equal(webOnly({ isolation: 'origin', library: true, permissions: { web: true } }), false, 'a library');
+  assert.equal(webOnly({ isolation: 'origin', legacyStorage: { state: ['x'] }, permissions: { web: true } }), false, 'reads what the Atmos page kept');
+  assert.equal(webOnly({ isolation: 'origin', permissions: {} }), false, 'sandboxed: not full access at all');
+});

@@ -10,7 +10,9 @@
 //  3. 0.9.1 is published: the update shows (nothing downloads until
 //     Update), Update, restart: 0.9.1 runs, and the kept 0.9.0 stays
 //     through that first session and is gone at the next start (R4).
-//  4. Remove, keeping its data (the default), restart: gone. Install again:
+//  4. Remove, keeping its data (the default): its card says it's removed at
+//     the restart, dimmed, and it stops at once; Undo keeps it (it starts
+//     again at the restart); removed again, restart: gone. Install again:
 //     its saved value is still there.
 //  5. Remove, deleting its data: after reinstalling, the value is gone.
 //  6. A package changed on the source after its index was signed is refused
@@ -184,8 +186,25 @@ const r = { home };
   await s.page.screenshot({ path: path.join(out, '40-remove-confirm.png') });
   r['4-confirm'] = await s.page.evaluate(() => document.querySelector('.sm-manager-confirm')?.innerText.replace(/\s+/g, ' ').trim());
   r['4-defaultChoice'] = await s.page.evaluate(() => document.querySelector('.sm-manager-confirm input:checked')?.value);
+  r['4-runningBefore'] = await sampleState(s.page) !== 'no frame';
   await press(s.page, 'plugin:sample', 'remove');
-  await waitFor(s.page, () => /Remove, keeping its data/.test(document.getElementById('settings-menu-list').textContent));
+  // Its card says so at once, dimmed, with Undo; a sandboxed one stops now.
+  const removingCard = () => s.page.evaluate(() => document.querySelector('.sm-removing[data-key="plugin:sample"]')?.innerText.replace(/\s+/g, ' ').trim() ?? null);
+  await waitFor(s.page, () => /It has stopped/.test(document.querySelector('.sm-removing[data-key="plugin:sample"]')?.textContent || ''));
+  await s.page.screenshot({ path: path.join(out, '41-removing.png') });
+  r['4-removing'] = await removingCard();
+  r['4-stoppedNow'] = await sampleState(s.page) === 'no frame';
+  r['4-noProblem'] = !(await s.page.evaluate(() => [...document.querySelectorAll('.sm-manager-problem')].some(el => /Sample/.test(el.textContent))));
+  r['4-notTwice'] = !/Waiting for a restart/.test(await s.page.evaluate(() => document.getElementById('settings-menu-list').textContent));
+  // Undo: kept, and it starts again at the restart.
+  await press(s.page, 'plugin:sample', 'cancel');
+  await waitFor(s.page, () => /Kept\. It starts again when Atmos restarts/.test(document.querySelector('.sm-extension-card[data-key="plugin:sample"]')?.textContent || ''));
+  r['4-undone'] = (await s.page.evaluate(async () => (await window.atmosCore.extensionManager.status()).status.pending.length)) === 0;
+  // And removed again.
+  await press(s.page, 'plugin:sample', 'ask-remove');
+  await press(s.page, 'plugin:sample', 'remove');
+  await waitFor(s.page, () => /Its settings and data are kept/.test(document.querySelector('.sm-removing[data-key="plugin:sample"]')?.textContent || ''));
+  r['4-removingAgain'] = await removingCard();
   await s.app.close();
   s = await launch();
   r['4-afterRemove'] = await sample(s.page);
@@ -205,7 +224,7 @@ const r = { home };
   await press(s.page, 'plugin:sample', 'ask-remove');
   await s.page.check('.sm-manager-confirm input[value="delete"]');
   await press(s.page, 'plugin:sample', 'remove');
-  await waitFor(s.page, () => /Remove, and delete its data/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, () => /Its settings and data go with it/.test(document.querySelector('.sm-removing[data-key="plugin:sample"]')?.textContent || ''));
   await s.app.close();
   s = await launch();
   r['5-afterRemove'] = await sample(s.page);
@@ -272,7 +291,9 @@ const r = { home };
   r['8-state'] = await sampleState(s.page);
   await s.app.close();
   // What this script checks for R4 (the rest is read from its report).
-  r.ok = r['3-previousKept'] === true && r['3-previousGoneNextStart'] === true
+  r.ok = r['3-previousKept'] === true
+    && r['4-runningBefore'] === true && r['4-stoppedNow'] === true && r['4-notTwice'] === true && r['4-noProblem'] === true && r['4-undone'] === true
+    && /Removed when Atmos restarts/.test(r['4-removing'] || '') && r['4-afterRemove'] === null && r['3-previousGoneNextStart'] === true
     && /installed 0\.9\.4$/.test(r['8-loaded'] || '') && r['8-recorded']?.failed === true
     && /didn't start/.test(r['8-says'] || '') && /previous 0\.9\.1$/.test(r['8-next'] || '');
 

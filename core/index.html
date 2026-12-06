@@ -164,14 +164,10 @@ html[data-shadow~="taskbar"] #sidebar-footer.is-taskbar { box-shadow: 0 -8px 32p
 .terminal-tab-close:hover, .terminal-tab-new:hover { background:rgba(var(--ink-rgb),.14); color:rgb(var(--ink-rgb)); }
 .terminal-tab-new { width:26px; height:26px; margin:0 0 1px 2px; border-radius:6px; }
 .terminal-tab-new svg { width:14px; height:14px; }
-:is(.terminal-tab-name, .terminal-tab-close, .terminal-tab-new, .terminal-empty button):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
+:is(.terminal-tab-name, .terminal-tab-close, .terminal-tab-new):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 .terminal-views { position:relative; flex:1; min-height:0; }
 .terminal-view { position:absolute; inset:8px 6px 6px 12px; }
 .terminal-view[hidden] { display:none; }
-.terminal-empty { position:absolute; inset:36px 0 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; color:rgba(var(--ink-rgb),.5); font-size:.8rem; }
-.terminal-empty[hidden] { display:none; }
-.terminal-empty button { padding:8px 14px; border:1px solid rgba(var(--ink-rgb),.14); border-radius:9px; background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); font:500 .78rem var(--app-font-family, sans-serif); }
-.terminal-empty kbd { margin-left:8px; color:rgba(var(--ink-rgb),.45); font:inherit; font-size:.7rem; }
 .sidebar-footer-name { font-size:.72rem; font-weight:650; letter-spacing:.16em; color:rgba(var(--ink-rgb),.82); }
 /* The command bar (command-bar.js): Atmos's bar lies over the panel's own bottom
    bar, or along its bottom: 54 px of shell glass, like the panels' bars. The list
@@ -529,6 +525,9 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
 }
 .sm-extension-card.disabled .sm-icon,
 .sm-extension-card.disabled .sm-card-name { opacity: .5; }
+/* Removed at the next start (Settings → Extensions): dimmed, its Undo and note as they are. */
+.sm-extension-card.sm-removing .sm-icon,
+.sm-extension-card.sm-removing .sm-card-text { opacity: .45; }
 .sm-tier-badge { display:inline-block; margin-left:8px; font-size:.58rem; font-weight:500; letter-spacing:.04em; vertical-align:1px; color:rgba(var(--ink-rgb),.55); }
 .sm-tier-badge[data-tier="signed"] { color:var(--color-positive, #34d399); }
 .sm-tier-badge[data-tier="unsigned"] { color:rgba(251,191,36,.95); }
@@ -762,8 +761,11 @@ p.sm-trust-caution { margin: 0 0 8px; }
 .sm-atmos-updates > .sm-trust-error { order: 1; flex-basis: 100%; margin: 0; font-size: .6rem; }
 
 /* ── Hotkeys page: every keyboard shortcut (keymap.mjs) ───────────────── */
-.sm-keys { flex-wrap: nowrap; white-space: nowrap; gap: 3px; }
-.sa-row.sm-keys-row { min-height: 40px; }
+/* 5 Dec (a tester on 2.0.7): kept on one line, a row's keys ran left over its label in a narrower window or at a
+   bigger scale. Now each combination stays whole and they wrap, right-aligned, in at most 60% of the row. */
+.sm-keys { flex-wrap: wrap; justify-content: flex-end; gap: 4px 3px; }
+.sm-keys-combo { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.sa-row.sm-keys-row { min-height: 40px; grid-template-columns: minmax(0, 1fr) fit-content(60%); }
 .sm-keys kbd {
   font: inherit; font-size: .62rem; line-height: 1; padding: 4px 6px; border-radius: 3px;
   color: rgba(var(--ink-rgb),.85); background: rgba(var(--ink-rgb),.035);

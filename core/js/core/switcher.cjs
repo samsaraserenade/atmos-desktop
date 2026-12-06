@@ -197,20 +197,24 @@ function workspaceEntries({ windows = [], selfPid, current = null, screen }) {
 /**
  * What the switcher's window is sent of each workspace (it draws them; stableIds stay here). Pictures go by number:
  * `shots` lists the stableIds in that order (the desktop first, as 0, if there is one), each window carrying its own.
+ * Each window that can be named carries a number of its own (`ref`) too, for a drag onto another workspace: `refs`
+ * lists their stableIds in that order.
  */
 function shownWorkspaces({ entries, backdrop }) {
   const shots = backdrop ? [backdrop] : [];
+  const refs = [];
   const shown = entries.map(entry => ({
     id: entry.id, label: String(entry.label).slice(0, 60), current: entry.current === true, desktop: entry.desktop !== false,
     windows: entry.windows.map(window => {
       const shot = window.stableId ? shots.push(window.stableId) - 1 : null;
+      const ref = window.stableId ? refs.push(window.stableId) - 1 : null;
       return {
         label: String(window.label || '').slice(0, 120), icon: typeof window.icon === 'string' ? window.icon : '', mono: window.mono === true,
-        x: window.x, y: window.y, w: window.w, h: window.h, ...(shot === null ? {} : { shot }),
+        x: window.x, y: window.y, w: window.w, h: window.h, ...(shot === null ? {} : { shot }), ...(ref === null ? {} : { ref }),
       };
     }),
   }));
-  return { shown, shots, backdrop: backdrop ? 0 : null };
+  return { shown, shots, refs, backdrop: backdrop ? 0 : null };
 }
 
 /**
@@ -237,7 +241,16 @@ function createWorkspaceView({ list, show, hide, choose }) {
     },
     cancel() { if (entries) { entries = null; hide({ chosen: false }); } },
     isOpen: () => !!entries,
+    /** The workspace shown at `at` while open (a window dragged onto its tile), or null. */
+    at: at => (entries && Number.isInteger(at) && at >= 0 && at < entries.length ? entries[at] : null),
   };
 }
 
-module.exports = { switcherEntries, shownEntries, createSwitcher, workspaceEntries, shownWorkspaces, createWorkspaceView };
+/**
+ * Super held over the workspaces (hyprland.lua atmosSpaces), as Alt is over Alt+Tab: what each word says to their page
+ * (js/shell/switcher.js press): Tab again a step on, round to the first after the last; Shift+Tab back; Super coming
+ * up goes to the one lit.
+ */
+const WORKSPACE_HOLD_KEYS = Object.freeze({ 'workspaces-next': 'Tab', 'workspaces-previous': 'Shift+Tab', 'workspaces-commit': 'Enter' });
+
+module.exports = { switcherEntries, shownEntries, createSwitcher, workspaceEntries, shownWorkspaces, createWorkspaceView, WORKSPACE_HOLD_KEYS };

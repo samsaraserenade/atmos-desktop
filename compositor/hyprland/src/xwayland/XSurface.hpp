@@ -60,6 +60,7 @@ class CXWaylandSurface {
         CSignalT<>     pong;
 
         CSignalT<>     activate;
+        CSignalT<int>  moveResize; // _NET_WM_MOVERESIZE: its direction (0-7 an edge or corner, 8 a move)
     } m_events;
 
     struct {

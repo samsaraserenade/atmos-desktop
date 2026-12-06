@@ -400,3 +400,34 @@ test('a fast search\'s marks: parts of the name as text, only where the ranges f
   assert.deepEqual(M.highlightParts('a[U+202E]b', [[0, 1]], 'a‮b'), [{ text: 'a[U+202E]b', match: false }], 'shown otherwise than its text: none marked');
   assert.deepEqual(M.highlightParts('abc', [[1, 2], [0, 1]]), [{ text: 'abc', match: false }], 'out of order: none marked');
 });
+
+test('box selection: the rows a box touches, from the numbers alone (rows 30 tall from 4 down)', async () => {
+  const M = await load();
+  const list = { row: 30, offset: 4, count: 10 };
+  assert.deepEqual(M.rowsInBox(10, 70, list), [0, 2], 'row 0 to row 2 (its top at 64)');
+  assert.deepEqual(M.rowsInBox(70, 10, list), [0, 2], 'drawn upwards: the same rows');
+  assert.deepEqual(M.rowsInBox(64, 64, list), [2, 2], 'a point on a row’s top edge: that row');
+  assert.deepEqual(M.rowsInBox(40, 64, list), [1, 1], 'a row touched only at its top edge isn’t in');
+  assert.deepEqual(M.rowsInBox(0, 2, list), null, 'above the first row: none');
+  assert.deepEqual(M.rowsInBox(0, 5, list), [0, 0]);
+  assert.deepEqual(M.rowsInBox(400, 500, list), null, 'below the last row (its foot at 304): none');
+  assert.deepEqual(M.rowsInBox(500, 250, list), [8, 9], 'from the space below up into the rows: to the last row');
+  assert.deepEqual(M.rowsInBox(-50, 5000, list), [0, 9], 'past both ends: all of them');
+  assert.deepEqual(M.rowsInBox(3000004, 3000005, { row: 30, offset: 4, count: 200000 }), [100000, 100000], 'a row far down a long folder (never drawn)');
+  assert.equal(M.rowsInBox(10, 70, { ...list, count: 0 }), null, 'an empty folder');
+});
+
+test('box selection: a plain box replaces the selection, Ctrl turns over what it touches, Shift adds', async () => {
+  const M = await load();
+  assert.equal(M.boxMode({}), 'replace');
+  assert.equal(M.boxMode({ ctrl: true }), 'toggle');
+  assert.equal(M.boxMode({ shift: true }), 'add');
+  assert.equal(M.boxMode({ ctrl: true, shift: true }), 'add');
+  const base = new Set(['a', 'b']);
+  assert.deepEqual([...M.boxSelection(base, ['b', 'c'], 'replace')].sort(), ['b', 'c']);
+  assert.deepEqual([...M.boxSelection(base, ['b', 'c'], 'add')].sort(), ['a', 'b', 'c']);
+  assert.deepEqual([...M.boxSelection(base, ['b', 'c'], 'toggle')].sort(), ['a', 'c']);
+  assert.deepEqual([...M.boxSelection(base, [], 'replace')], [], 'a box over nothing: nothing chosen');
+  assert.deepEqual([...M.boxSelection(base, [], 'toggle')].sort(), ['a', 'b'], 'Ctrl, over nothing: as it was');
+  assert.deepEqual([...base].sort(), ['a', 'b'], 'the selection held at the start is left as it was');
+});

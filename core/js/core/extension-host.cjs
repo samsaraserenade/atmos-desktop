@@ -26,6 +26,11 @@ const CORE_CAPABILITIES = new Map(Object.entries({
   'overlay.effect': 1, // an effect drawn over your windows ("overlay", contributes.effect; atmos.surface.onWindows, SDK 1.12)
   'settings.bindings': 1, // inputs and outputs on Settings' board ("contributes.inputs", "contributes.outputs"; atmos.bindings, SDK 1.13)
 }));
+// Capabilities Atmos had and deleted without a new API version (SDK 1.19:
+// 'files.open', receiving files opened in Atmos Files). A package that asks
+// for one still loads, without it: the calls went with it, and nothing is
+// granted in its place. Not listed as a capability Atmos has.
+const LEGACY_CAPABILITIES = new Set(['files.open']);
 
 // How long a main.cjs activate() may take before Atmos gives up on it and
 // carries on starting without it (and without what needs it).
@@ -73,6 +78,7 @@ function checkCompatibility(manifest, { appVersion = null } = {}) {
         .map(([name, version]) => [name, Number.isFinite(version) ? version : 1])
       : [];
   for (const [name, version] of requirements) {
+    if (LEGACY_CAPABILITIES.has(name)) continue;
     if ((CORE_CAPABILITIES.get(name) ?? 0) < version) {
       return { compatible: false, reason: `Needs a capability this Atmos doesn't have ('${name}' ${version})` };
     }

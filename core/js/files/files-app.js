@@ -141,6 +141,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   let pickRequest = null;
   let pickFilterIndex = null;
   let pickShowsName = () => true;
+  let boxing = null;          // a box selection, while one's drawn: { tab, base (the keys chosen when it began), mode }
 
   const view = createView($('.files-body'), {
     onItemClick: (index, event) => clickItem(index, event),
@@ -166,6 +167,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     onDrop: (index, event) => viewDrop(index, event),
     onDragLeave: () => { spring(null); view.setDropTarget(null); showDrop(null); },
     onDragEnd: event => dragEnd(event),
+    // Box selection: what was chosen when it began kept, and the rows it touches put with it (model.js boxSelection).
+    onBoxStart: event => { boxing = { tab: active, base: new Set(active.selected), mode: M.boxMode({ ctrl: event.ctrlKey, shift: event.shiftKey }) }; },
+    onBox: (rows, ends) => boxSelect(rows, ends),
+    onBoxEnd: () => { boxing = null; },
   });
 
   // ── Places ────────────────────────────────────────────────────────────────
@@ -223,7 +228,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   /**
    * Drives, at the foot of the sidebar: the file system first, then each drive (a USB stick mounted as it's
    * plugged in: files-removable.cjs), each with how full it is as a thin bar and what's free under its
-   * name; a removable one an eject button (unmounted and powered off: safe to pull out).
+   * name; a removable one an eject button (unmounted and powered off: safe to pull out). Then the drives
+   * that aren't mounted but could be (a second disk, a stick unmounted), dimmed: one click mounts and opens it.
    */
   function drawDrives() {
     const group = document.createElement('div');
@@ -235,10 +241,29 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const rows = [
       { id: 'root', label: 'File system', icon: UI.root, space: places.root?.space, location: { kind: 'folder', path: '/' } },
       ...places.drives.map(drive => ({ id: 'drive', label: drive.label, icon: drive.removable || /^(vfat|exfat)$/.test(drive.fsType) ? UI.usb : UI.drive, space: drive.space, removable: drive.removable, location: { kind: 'folder', path: drive.path } })),
+      ...(places.offers || []).map(offer => ({ id: 'offer', label: offer.label || `${M.formatSize(offer.size)} drive`, icon: offer.removable || /^(vfat|exfat)$/.test(offer.fsType) ? UI.usb : UI.drive,
+        device: offer.device, removable: offer.removable, size: offer.size, location: { kind: 'unmounted', path: offer.device } })),
     ];
     for (const row of rows) {
       const line = document.createElement('div');
       line.className = 'files-drive';
+      if (row.id === 'offer') {
+        // Not mounted: dimmed, its size and "Not mounted" under its name; a click mounts it (and opens it).
+        line.classList.add('files-drive-offer');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'files-place';
+        button.innerHTML = `${row.icon}<span class="files-drive-text"><span class="files-drive-name"></span><span class="files-drive-free"></span></span>`;
+        button.querySelector('.files-drive-name').textContent = row.label;
+        button.querySelector('.files-drive-free').textContent = `${M.formatSize(row.size)} · not mounted`;
+        button.title = `${row.device}: click to mount`;
+        button._place = row;
+        button.addEventListener('click', () => void mountDrive(row));
+        button.addEventListener('contextmenu', event => { event.preventDefault(); placeMenu(row, event); });
+        line.append(button);
+        group.append(line);
+        continue;
+      }
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'files-place';
@@ -288,6 +313,37 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     await loadPlaces();
   }
+  /** A drive unmounted: tabs inside it go home first, then it comes off (a stick stays powered: Eject to pull it out). */
+  async function unmountDrive(row) {
+    const where = typeof row.location.path === 'string' ? row.location.path : M.displayOf(row.location.path);
+    for (const tab of tabs) if (tab.location.kind === 'folder' && M.isInside(tab.location.path, row.location.path)) go(tab, { kind: 'folder', path: homePath() });
+    try {
+      await api.unmount(where);
+      notice(`\u201c${row.label}\u201d unmounted`);
+    } catch (error) {
+      notice(error.code === 'EBUSY' ? `\u201c${row.label}\u201d is still in use (a file on it is open)`
+        : error.code === 'EACCES' ? `\u201c${row.label}\u201d was mounted by an administrator: sudo umount ${where}`
+        : error.code === 'ENOTSUP' ? 'Unmounting needs udisks2 (pacman -S udisks2)' : M.errorText(error.code));
+    }
+    await loadPlaces();
+  }
+  /** A drive that isn't mounted, mounted (udisks, as you), then opened here. */
+  async function mountDrive(row) {
+    notice(`Mounting \u201c${row.label}\u201d\u2026`);
+    let mounted;
+    try {
+      mounted = await api.mount(row.device);
+    } catch (error) {
+      notice(error.code === 'EACCES' ? `\u201c${row.label}\u201d needs an administrator to mount (an internal disk): in a Terminal, udisksctl mount -b ${row.device} asks for the password`
+        : error.code === 'ENOTSUP' ? 'Mounting needs udisks2 (pacman -S udisks2)'
+        : error.code === 'EINVAL' ? `\u201c${row.label}\u201d can\u2019t be mounted from here (gone, or mounted already)` : M.errorText(error.code));
+      await loadPlaces();
+      return;
+    }
+    await loadPlaces();
+    notice(`\u201c${row.label}\u201d mounted`);
+    if (active && mounted?.path) go(active, { kind: 'folder', path: mounted.path });
+  }
   function markPlace() {
     for (const button of sidebar.querySelectorAll('.files-place')) {
       const here = active && sameLocation(button._place.location, active.location);
@@ -324,8 +380,15 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     return results;
   }
 
-  // A drive came, went or was ejected (files-removable.cjs): the sidebar again.
+  // A drive came, went or was ejected, or something was mounted or unmounted anywhere (files-removable.cjs):
+  // the sidebar again. And each time the window comes to the front (what changed while it was behind).
   api.onPlacesChanged?.(() => { void loadPlaces(); });
+  let placesFocusedAt = 0;
+  window.addEventListener('focus', () => {
+    if (Date.now() - placesFocusedAt < 1500) return;
+    placesFocusedAt = Date.now();
+    void loadPlaces();
+  });
   async function loadPlaces() {
     try { places = await api.places(); } catch { places = places || { home: '/', folders: [], drives: [], bookmarks: [] }; }
     drawSidebar();
@@ -1149,6 +1212,15 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       select(tab, new Set([key]), key);
     }
   }
+  function boxSelect(rows, ends) {
+    const tab = active;
+    if (!boxing || boxing.tab !== tab) return;
+    const order = orderOf(tab).keys;
+    const keys = rows ? M.range(order, rows[0], rows[1]) : [];
+    // The focus at the row the pointer's at, the anchor (Shift+click's) where the box began.
+    if (ends) select(tab, M.boxSelection(boxing.base, keys, boxing.mode), order[ends.end] ?? tab.focus, order[ends.start] ?? tab.anchor);
+    else select(tab, M.boxSelection(boxing.base, keys, boxing.mode), boxing.mode === 'replace' ? null : tab.focus, tab.anchor);
+  }
   function moveFocus(key, event) {
     const tab = active;
     const order = orderOf(tab).keys;
@@ -1948,9 +2020,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // back). The main process checks what was dropped (files-drop.cjs: Files'
   // own items by device and inode, another app's file:// URIs only), then
   // the same plan, paste and Trash as the keys run. Out of the Trash: Restore
-  // only. Out to another app: the files as file:// URIs, nothing else.
+  // only. Out to another app: the files themselves, as the system's file drag
+  // (files:drag-out: a browser's upload takes them, another file manager
+  // copies them), started from the main process; inside Files that same drag
+  // is still Files' own (its state kept here), so a drop is a move or copy.
   const SPRING_MS = 800;
-  let drag = null;   // Files' own drag: { tab, trash, items, paths, ids, devices, origin, sprung, dropped }
+  const NATIVE_SETTLE_MS = 400; // the system's drag over: its drop (if into Files) is let in first
+  let drag = null;   // Files' own drag: { tab, trash, items, paths, ids, devices, origin, sprung, dropped, native }
   let hover = null;  // { key, timer }: a folder about to spring open
   let marked = null; // the element marked as where it would go (not the view's items: the view marks those)
   const devices = new Map(); // path key -> its drive, or 'asking'
@@ -1990,14 +2066,27 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     event.dataTransfer.effectAllowed = 'copyMove';
     // Other apps get the files as file:// URIs, and only that.
     event.dataTransfer.setData('text/uri-list', paths.map(M.fileUri).join('\r\n'));
+    // A real drag (the pointer's, not a page's own events): the page's drag (a link, to a browser) stopped, and
+    // the system's file drag started instead, by the main process, from here. It answers once the drag is over
+    // (a drop into Files has come first: the state is kept a moment for it). A name that isn't text: the page's.
+    if (event.isTrusted && api.dragOut && paths.every(where => typeof where === 'string')) {
+      event.preventDefault();
+      const mine = drag;
+      mine.native = true;
+      api.dragOut(items.map((entry, index) => ({ path: paths[index], id: entry.id })))
+        .catch(error => { if (drag === mine) notice(M.errorText(error.code)); })
+        .finally(() => setTimeout(() => { if (drag === mine) dragEnd(null); }, NATIVE_SETTLE_MS));
+    }
   }
 
   function dragEnd(event) {
     const was = drag;
     drag = null;
     endHover();
-    // Let go nowhere (or Esc) after a folder sprang open: back where it started.
-    if (was?.sprung && !was.dropped && event.dataTransfer?.dropEffect === 'none' && tabs.includes(was.origin.tab)) go(was.origin.tab, was.origin.location);
+    // Let go nowhere (or Esc) after a folder sprang open: back where it started. (The system's drag says nothing
+    // of where it went: not dropped in Files is taken as that.)
+    const nowhere = was?.native ? !was.dropped : event?.dataTransfer?.dropEffect === 'none';
+    if (was?.sprung && !was.dropped && nowhere && tabs.includes(was.origin.tab)) go(was.origin.tab, was.origin.location);
   }
 
   /** What a drag over `target` would do: { effect: 'copy' | 'move' | 'none', mode, text }. */
@@ -2070,7 +2159,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   function dragOver(target, event, element = null) {
     const verdict = judge(target, event);
     if (verdict.effect !== 'none') event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = verdict.effect;
+    // The system's drag offers copy (and link) only: a move inside Files is shown as copy to it, done as a move.
+    if (event.dataTransfer) event.dataTransfer.dropEffect = verdict.effect === 'move' && drag?.native ? 'copy' : verdict.effect;
     showDrop(verdict.text);
     markDrop(verdict.effect === 'none' ? null : element);
     spring(target);
@@ -2093,7 +2183,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (internal) {
       what = { items: internal.paths.map((where, index) => ({ path: where, id: internal.ids[index] })) };
     } else {
-      const uris = M.uriList(event.dataTransfer?.getData('text/uri-list'));
+      let uris = M.uriList(event.dataTransfer?.getData('text/uri-list'));
+      // Another app's files as the system's file drag (no URIs to the page): their paths, from the files.
+      if (!uris.length && event.dataTransfer?.files?.length && api.droppedPaths) uris = api.droppedPaths(event.dataTransfer.files).map(M.fileUri);
       if (!uris.length) { notice('Only files can be dropped here'); return; }
       what = { uris };
     }
@@ -2251,11 +2343,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     ], { className: 'files-menu' });
   }
   function placeMenu(place, event) {
+    if (place.id === 'offer') { openMenuAt(event, [row('Mount', UI.drive, () => mountDrive(place))], { className: 'files-menu' }); return; }
     const rows = [
       row('Open', UI.open, () => go(active, place.location)),
       row('Open in new tab', UI.tab, () => openTab(place.location)),
     ];
     if (place.location.kind === 'trash' && !pickRequest) rows.push(separator, row('Empty Trash\u2026', UI.trash, () => emptyTrash(), { tone: 'danger' }));
+    if (place.id === 'drive') rows.push(separator, ...(place.removable ? [row('Eject', UI.eject, () => ejectDrive(place))] : []), row('Unmount', UI.eject, () => unmountDrive(place)));
     if (place.bookmark) {
       const move = step => async () => { try { await api.moveBookmark(place.bookmark.path, step); await loadPlaces(); } catch (error) { notice(M.errorText(error.code)); } };
       rows.push(separator,

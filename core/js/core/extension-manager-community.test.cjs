@@ -656,3 +656,75 @@ test('Add a source: ~/ is your home folder, a relative path is refused, an exten
   assert.throws(() => s.manager.addSource(`~/${path.relative(os.homedir(), ext)}`), /an extension, not a source of them: to run it, use Develop from a folder/);
   assert.ok(!s.manager.sources().some(source => source.location === ext));
 });
+
+test('added from a file: a service is a service (its signature, its shape, or what names it), and what it needs comes or is named at once', async t => {
+  const w = world(t);
+  const downloads = path.join(w.dir, 'picked');
+  fs.mkdirSync(downloads, { recursive: true });
+  const packed = (ext, name) => {
+    const file = path.join(downloads, name);
+    fs.writeFileSync(file, packFolder(ext, listFiles));
+    return file;
+  };
+  const manifest = (version, extra) => ({ 'extension.json': JSON.stringify({ apiVersion: 3, version, publisher: 'someone', ...extra }) });
+
+  let s = w.start();
+  // Signed as a service by its author, no index.json beside it: a service (was: "signed as service, not plugin").
+  const signed = await s.manager.installFromFile(packed(w.build('service', 'charts', '1.0.0', { key: w.author.privateKey }), 'charts-1.0.0.atmos'));
+  assert.deepEqual(signed.changes.map(change => `${change.kind}:${change.id}`), ['service:charts']);
+  // Unsigned, shaped as a library service: a service; anything else unsigned and unnamed: a plugin.
+  const library = await s.manager.installFromFile(packed(w.build('service', 'maths', '1.0.0', { files: manifest('1.0.0', { library: true }) }), 'maths-1.0.0.atmos'));
+  assert.deepEqual(library.changes.map(change => `${change.kind}:${change.id}`), ['service:maths']);
+  const plain = await s.manager.installFromFile(packed(w.build('plugin', 'notes', '1.0.0'), 'notes-1.0.0.atmos'));
+  assert.deepEqual(plain.changes.map(change => `${change.kind}:${change.id}`), ['plugin:notes']);
+
+  // Picked together, in any order: the dependant names "place" bare, so the
+  // unsigned "place" is that service, and nothing is missing. A bad file
+  // among them is reported, and doesn't stop the others.
+  fs.writeFileSync(path.join(downloads, 'broken-1.0.0.atmos'), 'not a zip');
+  const both = await s.manager.installFromFiles([
+    packed(w.build('plugin', 'place', '1.2.0'), 'place-1.2.0.atmos'),
+    path.join(downloads, 'broken-1.0.0.atmos'),
+    packed(w.build('plugin', 'sky', '1.0.0', { dependencies: { place: '^1.0.0' } }), 'sky-1.0.0.atmos'),
+  ]);
+  assert.deepEqual(both.results.map(result => result.error ? `${result.file}: error` : result.changes.map(change => `${change.kind}:${change.id}`).join()),
+    ['service:place', 'broken-1.0.0.atmos: error', 'plugin:sky']);
+  assert.deepEqual(both.missing, []);
+  assert.deepEqual(both.status.missing, []);
+  await assert.rejects(s.manager.installFromFile(path.join(downloads, 'broken-1.0.0.atmos')), /isn't an Atmos package/);
+
+  // Alone, what no source has is named at once, before any restart.
+  const alone = await s.manager.installFromFile(packed(w.build('plugin', 'rain', '1.0.0', { dependencies: { drops: '^2.0.0', 'plugin:wind': { version: '*', optional: true } } }), 'rain-1.0.0.atmos'));
+  assert.deepEqual(alone.missing, [{ kind: 'plugin', id: 'rain', name: 'rain', needs: [{ kind: 'service', id: 'drops', name: 'Drops', range: '^2.0.0' }] }]);
+  assert.deepEqual(s.manager.status().missing.map(item => item.id), ['rain']);
+  // Added after it, alone and unsigned: the waiting extension names it as a service, so it is one.
+  const drops = await s.manager.installFromFile(packed(w.build('plugin', 'drops', '2.1.0'), 'drops-2.1.0.atmos'));
+  assert.deepEqual(drops.changes.map(change => `${change.kind}:${change.id}`), ['service:drops']);
+  assert.deepEqual(drops.status.missing, []);
+  s = w.start();
+  for (const key of ['service:charts', 'service:maths', 'plugin:notes', 'service:place', 'plugin:sky', 'plugin:rain', 'service:drops']) assert.ok(s.find(...key.split(':')), key);
+
+  // What a source has comes with it, as a dependency.
+  w.publishOfficial('service', 'globe', '1.0.0');
+  s = w.start({ withOfficial: true });
+  const brought = await s.manager.installFromFile(packed(w.build('plugin', 'atlas', '1.0.0', { dependencies: { globe: '^1.0.0' } }), 'atlas-1.0.0.atmos'));
+  assert.deepEqual(brought.changes.map(change => `${change.kind}:${change.id}:${change.reason}`), ['plugin:atlas:file', 'service:globe:dependency']);
+  assert.deepEqual(brought.missing, []);
+  s = w.start({ withOfficial: true });
+  assert.ok(s.find('service', 'globe'));
+});
+
+test('a package made before SDK 1.19 installs: its "resources", "opens" and files.open mean nothing, and grant nothing', async t => {
+  const w = world(t);
+  const file = path.join(w.dir, 'old-1.0.0.atmos');
+  const ext = w.build('plugin', 'old', '1.0.0', {
+    files: { 'extension.json': JSON.stringify({ apiVersion: 3, version: '1.0.0', publisher: 'someone', requires: { 'files.open': 1 }, permissions: { resources: ['old-art'], opens: ['audio/*'] } }) },
+  });
+  fs.writeFileSync(file, packFolder(ext, listFiles));
+  let s = w.start();
+  await s.manager.installFromFile(file);
+  s = w.start();
+  const entry = s.find('plugin', 'old');
+  assert.ok(entry, 'installed and found');
+  assert.equal(s.assessed('plugin', 'old').status, 'pending', 'still waits for approval');
+});

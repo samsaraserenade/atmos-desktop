@@ -265,13 +265,15 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // The wheel on the bare desktop: down zooms out, up back in.
     zoom: steps => ipcRenderer.invoke('canvas:zoom', Number(steps) < 0 ? -1 : 1),
   },
-  // The desktop's right-click menu (js/core/desktop-menu.js): 'available', 'fit' (every window in view), 'workspaces',
-  // 'show-desktop'. False where it isn't the session, or the word isn't one of them.
+  // The desktop's right-click menu (js/core/desktop-menu.js) and the taskbar's Show desktop strip: 'available', 'fit'
+  // (every window in view), 'workspaces', 'show-desktop'. False where it isn't the session, or the word isn't one of them.
   desktopDo: word => ipcRenderer.invoke('desktop:do', String(word)),
   // Alt+Tab's window (js/shell/switcher.js): the entry clicked.
   switcher: {
     pick: index => ipcRenderer.invoke('switcher:pick', Number(index)),
     cancel: () => ipcRenderer.invoke('switcher:cancel'),
+    // The workspaces: a window's box (by its number) dragged onto another workspace's tile (by its place).
+    move: (ref, to) => ipcRenderer.invoke('switcher:move', Number(ref), Number(to)),
     // A tile middle-clicked: that window (or panel) closed, as the taskbar's middle click does.
     close: index => ipcRenderer.invoke('switcher:close', Number(index)),
     // Alt+` in Atmos's window, with the shell's windows: Alt+Tab's switcher held (back: Shift), and let go (Alt up).
@@ -297,6 +299,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     place: patch => ipcRenderer.invoke('taskbar:place', patch && typeof patch === 'object' ? { ...patch } : {}),
     arrange: order => ipcRenderer.invoke('taskbar:arrange', Array.isArray(order) ? order.map(String) : []),
     pin: (key, on) => ipcRenderer.invoke('taskbar:pin', String(key), on === true),
+    // Another program's windows under a taskbar key asked to close (its menu's Close window / Close all windows).
+    closeWindows: key => ipcRenderer.invoke('taskbar:close-windows', String(key)),
     launch: key => ipcRenderer.invoke('taskbar:launch', String(key)),
     // The shutdown animation (js/shell/intro.js): its preview over, or its shutdown reached the splash; how it ran.
     introDone: stats => ipcRenderer.invoke('taskbar:intro-done', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),
@@ -417,6 +421,10 @@ contextBridge.exposeInMainWorld('atmosCore', {
       places: () => call('files:places'),
       // A removable drive ejected (unmounted and powered off) by its mount point; the places changed (a drive came or went).
       eject: where => call('files:eject', String(where)),
+      // A drive unmounted by its mount point (a stick stays powered); the places changed.
+      unmount: where => call('files:unmount', String(where)),
+      // A drive the sidebar offers mounted (udisks, as you), by its device (/dev/sdb1): { path } where it's mounted.
+      mount: device => call('files:mount', String(device)),
       onPlacesChanged: on('files:places-changed', () => []),
       list: (request, where) => call('files:list', Number(request), where),
       cancelList: request => call('files:list-cancel', Number(request)),
@@ -448,6 +456,10 @@ contextBridge.exposeInMainWorld('atmosCore', {
       dropSources: (what, destination) => call('files:drop-sources', what, destination ?? null),
       dropPlan: (id, mode) => call('files:drop-plan', String(id), mode === 'move' ? 'move' : 'copy'),
       dropTrash: id => call('files:drop-trash', String(id)),
+      // A drag out to other apps as the system's file drag (Files' items { path, id }, checked): resolves when it ends.
+      dragOut: items => call('files:drag-out', { items: Array.isArray(items) ? items : [] }),
+      // The paths of files dropped in from another app (a DataTransfer's File objects), where the drag carried no URIs.
+      droppedPaths: list => [...(list || [])].map(file => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } }).filter(Boolean),
       device: where => call('files:device', where),
       // Search by name under a folder: { id }; batches and its end come as events.
       searchStart: (tab, ask) => call('files:search-start', String(tab), ask),
@@ -604,7 +616,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   },
   // Sandboxed extensions whose approval was just removed, stopping now: ["kind:id"].
   onExtensionsStopped: callback => {
-    const listener = (_event, refs) => callback(refs);
+    const listener = (_event, refs, info) => callback(refs, { reason: info?.reason === 'removed' ? 'removed' : 'approval' });
     ipcRenderer.on('extensions:stopped', listener);
     return () => ipcRenderer.removeListener('extensions:stopped', listener);
   },
@@ -651,7 +663,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     cancel:        (kind, id)              => ipcRenderer.invoke('extensions:cancel', kind, id),
     addSource:     location                => ipcRenderer.invoke('extensions:add-source', location),
     removeSource:  location                => ipcRenderer.invoke('extensions:remove-source', location),
-    // Atmos asks which file or folder (the page never names a path).
+    // Atmos asks which files or folder (the page never names a path); add-file
+    // answers each file's outcome ({ results, missing }).
     addFromFile:   ()                      => ipcRenderer.invoke('extensions:add-file'),
     developFolder: ()                      => ipcRenderer.invoke('extensions:develop-folder'),
     takeDataCleanup: ()                    => ipcRenderer.invoke('extensions:take-data-cleanup'),

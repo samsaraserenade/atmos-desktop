@@ -25,22 +25,52 @@ export const FULL_ACCESS_KEYS = Object.freeze(['node', 'electron', 'ipc', 'provi
 // you are): whichever copy has the id has full access.
 const CORE_PROVIDERS = Object.freeze(['service:location']);
 
-/** Whether a permissions block as written asks for something on FULL_ACCESS_KEYS. */
-function asksForFullAccess(permissions) {
-  if (!permissions || typeof permissions !== 'object') return false;
-  return FULL_ACCESS_KEYS.some(key => (Array.isArray(permissions[key]) ? permissions[key].length > 0 : permissions[key] === true));
+/** The permissions on FULL_ACCESS_KEYS a permissions block as written asks for. */
+function fullAccessKeysAsked(permissions) {
+  if (!permissions || typeof permissions !== 'object') return [];
+  return FULL_ACCESS_KEYS.filter(key => (Array.isArray(permissions[key]) ? permissions[key].length > 0 : permissions[key] === true));
 }
 
 /**
- * Whether an extension is outside the sandbox: it has main-process code, it's
- * a library (its code runs in the frames of whatever imports it, with their
- * access), it asks for a permission on FULL_ACCESS_KEYS, or it's one of Core's
- * providers. Its approval says so (extension-trust.cjs).
+ * Why an extension is outside the sandbox: 'main' (it has main-process
+ * code), 'provider' (one of Core's providers), 'library' (its code runs in
+ * the frames of whatever imports it, with their access), and each
+ * permission on FULL_ACCESS_KEYS it asks for. Empty: it's sandboxed.
  */
-export function declaresFullAccess({ kind, id, manifest, hasMain = false }) {
-  if (hasMain || CORE_PROVIDERS.includes(`${kind}:${id}`)) return true;
-  if (!manifest || manifest.invalid) return false;
-  return manifest.library === true || asksForFullAccess(manifest.permissions);
+export function fullAccessReasons({ kind, id, manifest, hasMain = false }) {
+  const reasons = [];
+  if (hasMain) reasons.push('main');
+  if (CORE_PROVIDERS.includes(`${kind}:${id}`)) reasons.push('provider');
+  if (!manifest || manifest.invalid) return reasons;
+  if (manifest.library === true) reasons.push('library');
+  return [...reasons, ...fullAccessKeysAsked(manifest.permissions)];
+}
+
+/**
+ * Whether an extension is outside the sandbox (fullAccessReasons). Its
+ * approval says so (extension-trust.cjs).
+ */
+export function declaresFullAccess(options) {
+  return fullAccessReasons(options).length > 0;
+}
+
+/**
+ * Whether an extension has full access only to show web pages: "web": true is
+ * its one reason, its frames have an origin of their own ("isolation":
+ * "origin", so they can't read the storage of the others with full access),
+ * and it reads nothing Atmos's page kept ("legacyStorage"). Its code then
+ * runs only in sandboxed frames, held to the hosts it lists like any other;
+ * the web pages it shows run in Core's web host, in a session of their own.
+ * What full access still gives its frames: web pages; links and windows
+ * opened without asking; up to 8 keys heard anywhere in Atmos (a boot
+ * frame's); what other extensions share with extensions that have full
+ * access, for those it names in "invokes". Approval says this instead of
+ * "full access to your computer" (Settings, extension-trust.cjs).
+ */
+export function fullAccessForWebOnly({ kind, id, manifest, hasMain = false }) {
+  const reasons = fullAccessReasons({ kind, id, manifest, hasMain });
+  return reasons.length === 1 && reasons[0] === 'web'
+    && manifest.isolation === 'origin' && manifest.legacyStorage === undefined;
 }
 
 /** Whether an extension of `access` is held to its sandbox: everything Atmos doesn't know otherwise is. */

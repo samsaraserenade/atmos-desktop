@@ -93,3 +93,17 @@ test('Up and Back: a place given back in a longer list, before any frame', async
   made.restoreScroll(4000);
   assert.equal(dom.scroller.scrollTop, 4000, 'the place given back, not held to three rows');
 });
+
+test('only an item’s icon and name drag it: the row itself isn’t draggable (the rest of it draws a box)', async () => {
+  const { dom, made } = await view();
+  made.setItems(files(3), { keepScroll: false });
+  dom.runFrames();
+  const canvas = dom.scroller.children[0];
+  const rows = canvas.children.filter(element => element.className === 'files-item');
+  assert.equal(rows.length, 3);
+  for (const row of rows) {
+    assert.notEqual(row.draggable, true, 'the row isn’t draggable');
+    assert.match(row.innerHTML, /<span class="files-grab" draggable="true"><span class="files-icon[^"]*">[\s\S]*<span class="files-name"><\/span><\/span><\/span>/);
+  }
+  assert.equal(canvas.children.filter(element => element.className === 'files-box').length, 1, 'the box’s rectangle, there to draw');
+});

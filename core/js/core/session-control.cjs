@@ -32,8 +32,9 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   // the arrows, while it or the workspaces are open.
   'switcher-next', 'switcher-previous', 'switcher-commit', 'switcher-cancel',
   'switcher-left', 'switcher-right', 'switcher-up', 'switcher-down',
-  // The workspaces (Super+Tab, or a mouse button of yours: hyprland.lua): open or let go.
-  'workspaces', 'workspaces-close',
+  // The workspaces (Super+Tab, or a mouse button of yours: hyprland.lua): open or let go; with Super held, Tab again a
+  // step on or back, and Super coming up going to the one lit.
+  'workspaces', 'workspaces-close', 'workspaces-next', 'workspaces-previous', 'workspaces-commit',
   // Glass windows measured (main.js _measureGlass): only when you run it.
   'measure-glass',
   // The screen locked and unlocked (atmos-lock): a video wallpaper waits meanwhile.

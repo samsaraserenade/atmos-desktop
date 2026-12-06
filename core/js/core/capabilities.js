@@ -19,6 +19,9 @@ const _capabilities = new Map(Object.entries({
   'overlay.effect': 1, // an effect drawn over your windows ("overlay", contributes.effect; atmos.surface.onWindows, SDK 1.12)
   'settings.bindings': 1, // inputs and outputs on Settings' board ("contributes.inputs", "contributes.outputs"; atmos.bindings, SDK 1.13)
 }));
+// Deleted without a new API version (SDK 1.19; keep in step with
+// extension-host.cjs): an extension that asks for one still loads, without it.
+const _legacyCapabilities = new Set(['files.open']);
 
 export function hasCapability(name, minimumVersion = 1) {
   return (_capabilities.get(name) ?? 0) >= minimumVersion;
@@ -48,7 +51,7 @@ export function checkExtensionCompatibility(manifest = {}, label = 'extension') 
     reasons.push(`requires core API ${manifest.apiVersion}, current API is ${CORE_API_VERSION}`);
   }
   for (const [name, version] of _requirements(manifest)) {
-    if (!hasCapability(name, version)) reasons.push(`requires capability '${name}' v${version}`);
+    if (!_legacyCapabilities.has(name) && !hasCapability(name, version)) reasons.push(`requires capability '${name}' v${version}`);
   }
   return { compatible: reasons.length === 0, label, reasons };
 }

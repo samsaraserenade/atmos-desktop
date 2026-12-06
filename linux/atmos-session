@@ -142,6 +142,14 @@ case $console in
 esac
 exec >/dev/null 2>&1
 
+# GTK apps' title-bar buttons as Atmos's own: minimise, maximise, close on the
+# right (5 Dec: a tester saw only Close on apps not Atmos's, GNOME's default
+# 'appmenu:close'). Left alone if you've set your own layout.
+GSETTINGS=/usr/bin/gsettings
+if [ -x "$GSETTINGS" ] && [ "$("$GSETTINGS" get org.gnome.desktop.wm.preferences button-layout 2>/dev/null)" = "'appmenu:close'" ]; then
+  "$GSETTINGS" set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close' 2>/dev/null || true
+fi
+
 # Atmos's compositor, unless sway is asked for. Its folder's bin first on
 # PATH: start-hyprland runs "Hyprland" by name (and asks it --version-json),
 # so it's told the path too; and whatever runs `hyprctl` by name (the

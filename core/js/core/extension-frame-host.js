@@ -84,7 +84,8 @@ const _serviceWaiters = new Map(); // "kind:id" -> [resolve]
 // Keys background frames declared ("keys": ["Space"]): theirs anywhere outside a field.
 const _globalKeyCodes = new Set();
 const _withBootFrame = new Set();  // "kind:id" of framed extensions that have a boot.js
-const _stopped = new Set();        // "kind:id" stopped this session: its approval was removed (stopExtensions)
+const _stopped = new Set();        // "kind:id" stopped this session: its approval was removed, or you removed it (stopExtensions)
+const _removedStops = new Set();   // of those, the ones you removed (main.js _stopRemovedNow)
 const _effectRemovers = new Map(); // "kind:id" -> takes its effect off the screen (effects-layer.js addEffect)
 const _keyRemovers = new Map();    // "kind:id" -> takes its boot frame's keys off the document (_takeBootKeys)
 // Methods exposed by boot frames. Callers that arrive before a boot frame
@@ -407,9 +408,9 @@ window.atmosCore?.onExtensionsLoaded?.(list => {
 });
 
 // Sandboxed extensions whose approval was just removed (main.js _stopNow).
-window.atmosCore?.onExtensionsStopped?.(refs => {
+window.atmosCore?.onExtensionsStopped?.((refs, info) => {
   import('./extension-list.js').then(module => module.forgetInstalledLists()).catch(() => {});
-  const count = stopExtensions(Array.isArray(refs) ? refs : []);
+  const count = stopExtensions(Array.isArray(refs) ? refs : [], { reason: info?.reason });
   console.log(`[extension-frames] ${count} extension${count === 1 ? '' : 's'} stopped`);
 });
 
@@ -1402,7 +1403,9 @@ function _stoppedNote(extension, container) {
   note.className = 'atmos-extension-stopped';
   const name = document.createElement('strong');
   name.textContent = extension.manifest?.displayName || extension.id;
-  note.append(name, document.createTextNode(' stopped: you removed its approval. It\u2019s gone at the next start, unless you approve it again.'));
+  note.append(name, document.createTextNode(_removedStops.has(key(extension))
+    ? ' stopped: you removed it. It\u2019s deleted when Atmos restarts.'
+    : ' stopped: you removed its approval. It\u2019s gone at the next start, unless you approve it again.'));
   container.appendChild(note);
 }
 
@@ -1680,20 +1683,22 @@ function _registerFramed({ plugins = [], services = [] }) {
 }
 
 /**
- * Sandboxed extensions whose approval was just removed (the main process's
- * _stopNow decided which, and stopped serving their files): every frame of
+ * Sandboxed extensions whose approval was just removed, or that you just
+ * removed (`reason` 'removed'; the main process's _stopNow decided which,
+ * and stopped serving their files): every frame of
  * theirs goes now (panel, widgets, settings page, background frame), their
  * what they play stops, what they offered other
  * extensions is withdrawn, and a panel or settings page left showing says
  * they stopped.
  * Resolves how many stopped.
  */
-export function stopExtensions(refs = []) {
+export function stopExtensions(refs = [], { reason = 'approval' } = {}) {
   let count = 0;
   for (const ref of refs) {
     const extension = _framed.get(ref);
     if (!extension || _stopped.has(ref)) continue;
     _stopped.add(ref);
+    if (reason === 'removed') _removedStops.add(ref);
     _midiListeners.delete(ref);
     count += 1;
     for (const record of [...(_frames.get(ref) || [])]) record.stop?.();

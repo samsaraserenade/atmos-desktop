@@ -131,6 +131,7 @@ test('full access is approved like anything else, and its approval says what it 
     assert.match(status(id).permissionSummary[0], /full access to your computer/i, id);
   }
   assert.match(status('lib').permissionSummary[0], /inside the extensions that use it/);
+  for (const id of ['delta', 'epsilon', 'lib']) assert.equal(status(id).webOnly, false, id);
   assert.match(status('zeta').reason, /no extension\.json/);
   assert.equal(status('zeta').status, 'blocked');
   assert.match(status('eta').reason, /permissions are invalid/);
@@ -604,4 +605,23 @@ test('a stand-in for an installed plugin has its access, and loads only while th
   ({ catalog, trust } = make());
   assert.equal(trust.get(catalog.find('plugins', 'weather')).fellBackFrom.status, 'pending');
   assert.equal(trust.get(catalog.find('plugins', 'weather')).status, 'changed', 'and the installed copy asks again');
+});
+
+test('full access only to show web pages: its approval says that, not "full access to your computer"', () => {
+  const { write, setup } = fixture();
+  write('installed/plugins/browser/extension.json', { apiVersion: 3, isolation: 'origin', permissions: { web: true } });
+  write('installed/plugins/shared/extension.json', { apiVersion: 3, permissions: { web: true } });
+  write('installed/plugins/native/extension.json', { apiVersion: 3, isolation: 'origin', permissions: { web: true } });
+  write('installed/plugins/native/main.cjs', 'module.exports = {};');
+  const { catalog, trust } = setup();
+  const status = id => trust.get(catalog.find('plugins', id));
+  assert.equal(catalog.find('plugins', 'browser').access, 'full', 'what it may do is unchanged');
+  assert.equal(status('browser').webOnly, true);
+  assert.match(status('browser').permissionSummary[0], /only to show web pages/);
+  assert.ok(!status('browser').permissionSummary.some(line => /full access to your computer/i.test(line)));
+  // In the shared origin, or with main-process code: full access as before.
+  assert.equal(status('shared').webOnly, false);
+  assert.match(status('shared').permissionSummary[0], /full access to your computer/i);
+  assert.equal(status('native').webOnly, false);
+  assert.match(status('native').permissionSummary[0], /main process/);
 });

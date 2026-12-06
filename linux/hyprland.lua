@@ -609,7 +609,11 @@ function atmosMax.maximise(window)
     local area = atmosMax.area
     if area == nil or window == nil or atmosOwn(window) or not window.floating then return false end
     if window.fullscreen == MAXIMISED then hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = window })) end
-    atmosMax.max[window.address] = atmosMax.last[window.address] or centred(area)
+    -- Where it goes back to: where it was, unless that was already (nearly) the whole area, as an app that opens at the
+    -- screen's size does (6 Dec, the user: Steam's maximise did nothing, "it's never in a window"); then centred.
+    local last = atmosMax.last[window.address]
+    if last and last.width >= area.width * 0.9 and last.height >= area.height * 0.9 then last = nil end
+    atmosMax.max[window.address] = last or centred(area)
     placeAt(window, area)
     hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
     return true
@@ -815,15 +819,24 @@ local function rectOf(window)
     if not (realSize(at(window.size, 1)) and realSize(at(window.size, 2))) then return nil end
     return outerRect(window)
 end
-local function sameRect(a, b)
-    return a ~= nil and b ~= nil and near(a.x, b.x) and near(a.y, b.y) and near(a.width, b.width) and near(a.height, b.height)
+-- Still where it was snapped to: each edge within SNAP_SLACK of the zone's. A window may not take the zone's size
+-- exactly (a terminal sizing itself to whole cells, an app's least size; 5 Dec, a tester on 2.0.7: Super and the arrows
+-- did nothing more to it); one resized by hand further than that is no longer snapped.
+local SNAP_SLACK = 48
+local function inZone(a, b)
+    return a ~= nil and b ~= nil and math.abs(a.x - b.x) <= SNAP_SLACK and math.abs(a.y - b.y) <= SNAP_SLACK
+        and math.abs((a.x + a.width) - (b.x + b.width)) <= SNAP_SLACK and math.abs((a.y + a.height) - (b.y + b.height)) <= SNAP_SLACK
 end
 -- Where it goes back to: what it was before it was first snapped or maximised.
 local function beforeOf(window, fallback)
     local snapped = atmosSnap.snapped[window.address]
     if snapped then return snapped.before end
     if atmosMax.max[window.address] then return atmosMax.max[window.address] end
-    return fallback or rectOf(window)
+    local here = fallback or rectOf(window)
+    -- Already (nearly) the whole work area, as an app that opens at the screen's size (Steam): back to centred instead.
+    local area = atmosMax.area
+    if here and area and here.width >= area.width * 0.9 and here.height >= area.height * 0.9 then return centred(area) end
+    return here
 end
 -- To `zone` ("top": maximised); `before`, where it was before a drag began.
 function atmosSnap.snap(window, zone, before)
@@ -859,12 +872,34 @@ end
 local function minimise(window)
     hl.dispatch(hl.dsp.window.move({ workspace = MINIMISED_WORKSPACE, follow = false, window = window }))
 end
+-- Minimised by its own hand (Super+Down, its title bar's button), the keyboard to the app window used last on its
+-- workspace, as Windows does: not left to Atmos's desktop window under it (5 Dec, a tester on 2.0.7: Super and the
+-- arrows then did nothing until Alt+Tab twice). Never to Atmos's own windows or a minimised one; none left, the desktop.
+-- The app window used last on workspace `id` (lowest focus_history_id), never `except`, Atmos's own, a minimised
+-- one or another workspace's; nil when there's none.
+local function lastAppWindow(id, except)
+    local best, bestRank = nil, nil
+    if type(id) ~= "number" or id < 1 then return nil end
+    for _, other in ipairs(hl.get_windows()) do
+        if other.address ~= except and other.mapped ~= false and not atmosOwn(other)
+            and other.workspace and other.workspace.id == id then
+            local rank = tonumber(other.focus_history_id) or math.huge
+            if best == nil or rank < bestRank then best, bestRank = other, rank end
+        end
+    end
+    return best
+end
+local function minimiseFocusNext(window)
+    local best = lastAppWindow(window.workspace and window.workspace.id, window.address)
+    minimise(window)
+    if best then hl.dispatch(hl.dsp.focus({ window = best })) end
+end
 -- The work area changed: each snapped window to its part of the new one,
 -- unless it was moved or resized since (then it's no longer snapped).
 function atmosSnap.follow(before, area)
     for address, snapped in pairs(atmosSnap.snapped) do
         local window = windowByAddress(address)
-        if window and sameRect(rectOf(window), snapped.rect) then
+        if window and inZone(rectOf(window), snapped.rect) then
             snapped.rect = atmosSnap.rect(snapped.zone, area)
             if snapped.rect then placeAt(window, snapped.rect) end
         else
@@ -877,20 +912,21 @@ function atmosSnap.state(window)
     if window == nil then return nil end
     if atmosMax.max[window.address] then return "top" end
     local snapped = atmosSnap.snapped[window.address]
-    if snapped and sameRect(rectOf(window), snapped.rect) then return snapped.zone end
+    if snapped and inZone(rectOf(window), snapped.rect) then return snapped.zone end
     return nil
 end
 
 -- Super and the arrows, from each state (none: neither snapped nor
 -- maximised): a zone, "restore" (where it was before), "minimise", or
--- nothing. Left and Right move between halves and quarters, and from the
--- other side put it back; Up and Down go a step up or down: a half to its
+-- nothing. Left and Right move between halves and quarters, from the other
+-- side put it back, and again on the same side go over to the other half (as
+-- Windows cycles them); Up and Down go a step up or down: a half to its
 -- top or bottom quarter, a top quarter up to maximised, maximised down to
 -- where it was, a bottom quarter or a window as it was down to minimised.
 SNAP_KEYS = {
-    Left = { none = "left", top = "left", right = "restore", ["top-right"] = "top-left", ["bottom-right"] = "bottom-left",
+    Left = { none = "left", top = "left", left = "right", right = "restore", ["top-right"] = "top-left", ["bottom-right"] = "bottom-left",
         ["top-half"] = "top-left", ["bottom-half"] = "bottom-left" },
-    Right = { none = "right", top = "right", left = "restore", ["top-left"] = "top-right", ["bottom-left"] = "bottom-right",
+    Right = { none = "right", top = "right", right = "left", left = "restore", ["top-left"] = "top-right", ["bottom-left"] = "bottom-right",
         ["top-half"] = "top-right", ["bottom-half"] = "bottom-right" },
     Up = { none = "top", left = "top-left", right = "top-right", ["top-left"] = "top", ["top-right"] = "top",
         ["bottom-left"] = "left", ["bottom-right"] = "right", ["top-half"] = "top", ["bottom-half"] = "restore" },
@@ -898,13 +934,29 @@ SNAP_KEYS = {
         ["top-right"] = "right", ["bottom-left"] = "minimise", ["bottom-right"] = "minimise", ["top-half"] = "restore",
         ["bottom-half"] = "minimise" },
 }
+-- With the keyboard on Atmos's own desktop (a click on the desktop or the canvas, the last app closed; 6 Dec, the user:
+-- "sometimes it just does nothing") the keys take the app window used last on the workspace, and give it the keyboard.
 function atmosSnap.key(direction)
     local window = hl.get_active_window()
-    if not snappable(window) then return end
-    local step = SNAP_KEYS[direction] and SNAP_KEYS[direction][atmosSnap.state(window) or "none"]
+    local minimised = window and window.workspace and window.workspace.name == MINIMISED_WORKSPACE
+    if not snappable(window) and (window == nil or atmosOwn(window) or minimised) then
+        local ok, workspace = pcall(hl.get_active_workspace)
+        local other = lastAppWindow(ok and object(workspace) and workspace.id or nil)
+        if other and snappable(other) then
+            hl.dispatch(hl.dsp.focus({ window = other }))
+            window = other
+        end
+    end
+    if not snappable(window) then
+        atmosSnap.log("Super+" .. direction .. ": nothing to snap (" .. (window and ((window.class or "?") .. " " .. (window.address or "")) or "no window") .. ")")
+        return
+    end
+    local state = atmosSnap.state(window) or "none"
+    local step = SNAP_KEYS[direction] and SNAP_KEYS[direction][state]
+    atmosSnap.log("Super+" .. direction .. ": " .. (window.class or "?") .. " " .. window.address .. " " .. state .. " -> " .. tostring(step))
     if step == nil then return end
     if step == "restore" then atmosSnap.restore(window)
-    elseif step == "minimise" then minimise(window)
+    elseif step == "minimise" then minimiseFocusNext(window)
     else atmosSnap.snap(window, step) end
 end
 
@@ -1116,7 +1168,10 @@ function atmosSnap.showDesktop()
         end
     end
     if #windows == 0 then return end
-    atmosSnap.desktop = { windows = {}, at = {}, workspace = id, active = active and not atmosOwn(active) and active.address or nil }
+    -- The one to give the keyboard back to: the window with it, or, asked from Atmos's own (the taskbar's Show desktop
+    -- strip, the desktop's menu), the app used last here.
+    local back = active and not atmosOwn(active) and active or lastAppWindow(id)
+    atmosSnap.desktop = { windows = {}, at = {}, workspace = id, active = back and back.address or nil }
     for _, window in ipairs(windows) do
         table.insert(atmosSnap.desktop.windows, window.address)
         local x, y = at(window.at, 1), at(window.at, 2)
@@ -1349,8 +1404,29 @@ end
 -- the Browser). Once each time the keyboard moves to it (window.active),
 -- never again while it keeps it: setting it again can say it's active again.
 atmosShell.active = nil
+-- A minimised window never keeps the keyboard. Given it (an app asking for attention: focus_on_activate; Atmos's own
+-- Electron windows do), Hyprland shows the minimised workspace over the screen, and the window there looks put back
+-- but isn't (6 Dec, the user: Super+arrows did nothing to the Terminal). The keyboard goes to the app used last on the
+-- workspace, else Atmos's desktop; focusing either hides the minimised workspace again. Put back, a window is moved
+-- off it first (the taskbar, Alt+Tab), so it's never here then.
+local function keyboardOffMinimised(window)
+    if not (window and window.workspace and window.workspace.name == MINIMISED_WORKSPACE) then return false end
+    local ok, workspace = pcall(hl.get_active_workspace)
+    local id = ok and object(workspace) and workspace.id or nil
+    local target = lastAppWindow(id, window.address)
+    if target == nil then
+        for _, other in ipairs(hl.get_windows()) do
+            if roleOf(other) == "desktop" and other.workspace and other.workspace.id == id then target = other end
+        end
+    end
+    if target then hl.dispatch(hl.dsp.focus({ window = target })) end
+    atmosSnap.log("a minimised window was given the keyboard (" .. (window.class or "?") .. " " .. tostring(window.address) .. "): to "
+        .. (target and ((target.class or "?") .. " " .. tostring(target.address)) or "nothing"))
+    return true
+end
 function atmosShell.activated()
     local window = hl.get_active_window()
+    if keyboardOffMinimised(window) then return end
     local address = window and window.address or nil
     if address == atmosShell.active then return end
     atmosShell.active = address
@@ -1582,6 +1658,11 @@ end)
 hl.on("window.fullscreen", function(window)
     atmosMax.fullscreened(window)
     atmosTaskbar.place(false)
+end)
+-- An app's own minimise button (GTK's, Qt's, an X11 app's; 5 Dec, a tester on 2.0.7: "minimise, fullscreen and close
+-- buttons are not compatible with any non atmos app"): minimised as Super+Down does it (minimiseFocusNext). Atmos's own windows are not.
+hl.on("window.minimize", function(window, on)
+    if on and object(window) and not atmosOwn(window) then minimiseFocusNext(window) end
 end)
 
 hl.window_rule({
@@ -1864,7 +1945,7 @@ function atmosBars.act(address, action)
     local window = windowByAddress(address)
     -- Never one of Atmos's (no bar of the compositor's is ever on them: their own title bars do this).
     if window == nil or window.class == "atmos" then return end
-    if action == "minimise" then minimise(window)
+    if action == "minimise" then minimiseFocusNext(window)
     elseif action == "maximise" then atmosMax.toggle(window)
     elseif action == "fullscreen" then hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle", window = window }))
     elseif action == "close" then hl.dispatch(hl.dsp.window.close({ window = window })) end
@@ -1895,6 +1976,25 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("/usr/bin/atmos-lock"))
 hl.bind("SUPER + 1", hl.dsp.focus({ workspace = 1 }))
 hl.bind("SUPER + 2", hl.dsp.focus({ workspace = 2 }))
 hl.bind("SUPER + 3", hl.dsp.focus({ workspace = 3 }))
+-- Super+Shift+1/2/3 (6 Dec, a tester: no way to move a running window to another workspace): the app window with the
+-- keyboard moved there, you staying where you are (as a window moved from Windows' Task View does); the keyboard to the
+-- app used last here, as a minimised one's goes (minimiseFocusNext). Never Atmos's own windows (the desktop follows
+-- you by itself: atmosDesktopFollows), a pinned or minimised one, or one already there. A window moved to the games'
+-- (3) is left as it is there, as any is: their rules are for windows as they open.
+-- (atmosMoveTo is a global so linux/hyprland.test.cjs can drive it.)
+function atmosMoveTo(id)
+    local window = hl.get_active_window()
+    if not object(window) or window.address == nil or atmosOwn(window) or window.pinned then return false end
+    local from = window.workspace and tonumber(window.workspace.id)
+    if from == nil or from < 1 or from == id or window.workspace.name == MINIMISED_WORKSPACE then return false end
+    local next = lastAppWindow(from, window.address)
+    hl.dispatch(hl.dsp.window.move({ workspace = id, follow = false, window = window }))
+    if next then hl.dispatch(hl.dsp.focus({ window = next })) end
+    return true
+end
+for id = 1, 3 do
+    hl.bind("SUPER + SHIFT + " .. id, function() atmosMoveTo(id) end)
+end
 -- Super+V: clipboard history, as Windows' (Atmos's: clipboard-history.cjs),
 -- opened above the taskbar with the keyboard; again closes it. Said through
 -- the compositor (atmosTell), as the switcher's keys are: atmos-control only
@@ -2095,22 +2195,50 @@ function atmosSwitcher.keys(on, holding)
 end
 atmosSwitcher.keys(false)
 
--- Every key, before Hyprland's binds: the Super tap's count, Alt coming up.
-hl.on("input.keyboard.key", function(keycode, timeMs, state)
-    superTap.key(keycode, timeMs, state)
-    atmosSwitcher.key(keycode, timeMs, state)
-    atmosSnip.key(keycode, timeMs, state)
-end)
-
 -- The workspaces (4 Dec, in place of Task View): each as a small picture of
 -- the screen, open until one is clicked or chosen with the arrows and Enter
 -- (you go there), or it's let go (Esc, or the same key again): the keys are
 -- Alt+Tab's, above. Super+Tab; a mouse button can be bound to it in your own
 -- config (atmosWorkspaces, and "Your own config" at the end). A tap of Super
 -- with Tab is no tap: the command bar stays shut.
--- (atmosWorkspaces is a global so your own config can bind it.)
+-- Held as Alt+Tab is (6 Dec, a tester: "win tab then win tab does not move between work spaces, the same way repeating
+-- alt tab moves through tabs"): Super still down, Tab again steps to the next workspace (Shift+Tab back), and Super
+-- coming up then goes to the one lit, seen as a key as Alt is (atmosSwitcher.key: a release bind would be shadowed).
+-- Super+Tab and let go at once leaves it open, as Windows' Task View stays (Tab or the arrows move, Enter or a click
+-- goes); the first Tab of a new press of Super lets it go, as before.
+-- (atmosWorkspaces and atmosSpaces are globals so your own config and linux/hyprland.test.cjs can reach them.)
 function atmosWorkspaces() atmosTell("workspaces") end
-hl.bind("SUPER + Tab", atmosWorkspaces)
+atmosSpaces = { holding = false, stepped = false }
+function atmosSpaces.tab(back)
+    return function()
+        if atmosSpaces.holding then
+            atmosSpaces.stepped = true
+            atmosTell(back and "workspaces-previous" or "workspaces-next")
+        else
+            atmosSpaces.holding, atmosSpaces.stepped = true, false
+            atmosWorkspaces()
+        end
+    end
+end
+-- xkb's keycodes for Super_L and Super_R (evdev's 125 and 126, plus 8).
+local SUPER_KEYCODES = { [133] = true, [134] = true }
+function atmosSpaces.key(keycode, _, state)
+    if not SUPER_KEYCODES[keycode] then return end
+    local stepped = state == 0 and atmosSpaces.holding and atmosSpaces.stepped
+    -- A new press of Super is a new hold (a release missed while switching consoles left the last one on).
+    atmosSpaces.holding, atmosSpaces.stepped = false, false
+    if stepped then atmosTell("workspaces-commit") end
+end
+hl.bind("SUPER + Tab", atmosSpaces.tab(false))
+hl.bind("SUPER + SHIFT + Tab", atmosSpaces.tab(true))
+
+-- Every key, before Hyprland's binds: the Super tap's count, Alt and Super coming up.
+hl.on("input.keyboard.key", function(keycode, timeMs, state)
+    superTap.key(keycode, timeMs, state)
+    atmosSwitcher.key(keycode, timeMs, state)
+    atmosSpaces.key(keycode, timeMs, state)
+    atmosSnip.key(keycode, timeMs, state)
+end)
 
 -- Snapping (atmosSnap, above): Super and the arrows; Super+D the desktop;
 -- the left button seen down and up for edge drags, passed on as it was

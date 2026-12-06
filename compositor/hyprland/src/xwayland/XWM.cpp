@@ -476,6 +476,11 @@ void CXWM::handleClientMessage(xcb_client_message_event_t* e) {
 
             XSURF->m_events.stateChanged.emit();
         }
+    } else if (e->type == HYPRATOMS["_NET_WM_MOVERESIZE"]) {
+        // Atmos, 6 Dec 2026: advertised but never handled upstream, so an X11 app that draws its own title bar (Steam)
+        // couldn't be dragged by it, nor resized at its edges. Its direction is data32[2].
+        if (e->format == 32)
+            XSURF->m_events.moveResize.emit(sc<int>(e->data.data32[2]));
     } else if (e->type == HYPRATOMS["WM_CHANGE_STATE"]) {
         int state = e->data.data32[0];
         if (state == XCB_ICCCM_WM_STATE_ICONIC || state == XCB_ICCCM_WM_STATE_WITHDRAWN)

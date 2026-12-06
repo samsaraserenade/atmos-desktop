@@ -54,6 +54,7 @@ const { createHasher, readIntegrityList, compareFiles } = require('./extension-i
 const { verifyExtension, verifyAuthorSignature, SIGNATURE_FILE } = require('./extension-signing.cjs');
 const { readJson, writeJson } = require('./json-files.cjs');
 const { describeCommands } = require('./extension-frames.cjs');
+const { fullAccessForWebOnly } = require('../sdk/extension-access.mjs');
 
 const LOADABLE = new Set(['verified', 'unverified', 'approved', 'developer', 'stand-in']);
 // Waiting for you: nothing about it is wrong.
@@ -62,9 +63,16 @@ const AWAITING = new Set(['pending', 'changed']);
 /** What full access is, on its approval, where no main.cjs says it already. */
 function _accessLine(entry, hasMain) {
   if (hasMain) return 'Runs code in Atmos’s main process, with full access to your computer';
+  // Full access only for web pages (extension-access.mjs): not to your computer.
+  if (_webOnly(entry, hasMain)) return 'Outside the sandbox only to show web pages: its own code stays in a sandboxed frame';
   return entry.manifest?.library === true
     ? 'Full access to your computer: its code runs inside the extensions that use it, with what they can do'
     : 'Full access to your computer: it runs outside the sandbox';
+}
+
+/** Whether its only reason for full access is showing web pages (fullAccessForWebOnly). */
+function _webOnly(entry, hasMain) {
+  return entry.access === 'full' && fullAccessForWebOnly({ kind: entry.kind, id: entry.id, manifest: entry.manifest, hasMain });
 }
 
 function isLoadable(status) {
@@ -276,6 +284,8 @@ function createExtensionTrust({
       // it too (they run its own code).
       permissionSummary: withCommands(withAccess(entry, describePermissions(permissions || {}, { hasMain, everyHost: true }), hasMain), commandLines(entry)),
       hasMain,
+      // Full access only to show web pages: Settings's warning says so.
+      webOnly: _webOnly(entry, hasMain),
     };
     return full;
   }

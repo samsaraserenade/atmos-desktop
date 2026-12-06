@@ -5,7 +5,7 @@
 // Atmos's own keys (Alt+`, Alt+\) still Atmos's while it has the
 // keyboard, the shell never getting them; Ctrl+Shift+V pasting the
 // clipboard and Ctrl+Shift+C copying a selection; tabs (Ctrl+Shift+T, exit
-// closing one, Ctrl+Shift+W, the empty state); Ctrl+W the shell's, Ctrl+Tab,
+// closing one, Ctrl+Shift+W, the last closing its window); Ctrl+W the shell's, Ctrl+Tab,
 // Alt+2, Ctrl+Shift+PageDown and Ctrl+= / Ctrl+0 the terminal's; rev/terminal new from the
 // command bar; a reload ending the page's shells; links: a web address and a
 // link a program made (OSC 8) opening in the browser on a click, a path shown
@@ -326,13 +326,14 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     check('exit closes its tab, the first one showing again', (await tabCount(page)) === 1 && /copyme7531/.test(await screen(page)));
     await page.keyboard.press('Control+Shift+W');
     await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 0, null, { timeout: 10000 }).catch(() => {});
-    check('Ctrl+Shift+W closes the last: the empty state', await page.evaluate(() => !document.querySelector('.terminal-empty').hidden));
+    check('Ctrl+Shift+W closes the last: no tab left, no "No terminal is open" page (its own window closes; here, the desktop\'s panel, nothing)',
+      await page.evaluate(() => document.querySelectorAll('.terminal-tab').length === 0 && !document.querySelector('.terminal-empty')));
     for (let i = 0; i < 30 && shells(mainPid).length; i++) await sleep(100);
     check('…and no shell is left running', shells(mainPid).length === 0, shells(mainPid));
     await page.screenshot({ path: path.join(out, '3-empty.png') });
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 1, null, { timeout: 10000 }).catch(() => {});
-    check('Enter there opens a new one', (await tabCount(page)) === 1);
+    check('Enter in the panel then opens a new one', (await tabCount(page)) === 1);
 
     // ── rev/terminal new ──
     await page.keyboard.press('Alt+Backslash');
