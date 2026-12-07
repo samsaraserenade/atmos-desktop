@@ -23,12 +23,6 @@ export const UI = Object.freeze({
   zoomSmall: ui('<rect x="5" y="5" width="5" height="5" rx="1"/><rect x="14" y="5" width="5" height="5" rx="1"/><rect x="5" y="14" width="5" height="5" rx="1"/><rect x="14" y="14" width="5" height="5" rx="1"/>'),
   zoomLarge: ui('<rect x="4" y="4" width="16" height="16" rx="2.5"/>'),
   // Immersive: pictures of their own widths, edge to edge, in rows.
-  previous: ui('<path d="M7 5v14"/><path d="M19 5.5v13L9 12z" fill="currentColor"/>'),
-  nextSong: ui('<path d="M17 5v14"/><path d="M5 5.5v13L15 12z" fill="currentColor"/>'),
-  play: ui('<path d="M7 4.8v14.4L19 12z" fill="currentColor"/>'),
-  pause: ui('<path d="M7.5 5h3v14h-3zM13.5 5h3v14h-3z" fill="currentColor" stroke="none"/>'),
-  shuffle: ui('<path d="M3 7h3.5c2.5 0 3.5 1.5 5 5s2.5 5 5 5H21"/><path d="M3 17h3.5c1.4 0 2.3-.5 3.1-1.4M14.4 8.4C15.2 7.5 16.1 7 17.5 7H21"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/>'),
-  repeat: ui('<path d="M4 11V9.5A2.5 2.5 0 0 1 6.5 7H20"/><path d="M17 4l3 3-3 3"/><path d="M20 13v1.5a2.5 2.5 0 0 1-2.5 2.5H4"/><path d="M7 20l-3-3 3-3"/>'),
   more: ui('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
   plus: ui('<path d="M12 5v14M5 12h14"/>'),
   close: ui('<path d="M6 6l12 12M18 6 6 18"/>'),

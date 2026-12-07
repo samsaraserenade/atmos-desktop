@@ -40,6 +40,9 @@
  *            unchecked could ship a change no install would ever get);
  *            --offline carries on without comparing.
  *
+ *   --featured  ids, comma-separated, that Settings → Extensions shows first
+ *            (Discover's wide card); ids this index doesn't list are dropped.
+ *
  *   --appimage  the AppImage to name in the index (default: --from's
  *            dist/Atmos-<version>.AppImage, as npm run build:linux writes
  *            it). It is copied into <out> under that name: attach everything
@@ -67,6 +70,9 @@ const { packFolder, readPackage, PACKAGE_EXTENSION } = require('../core/js/core/
 const fail = message => { console.error(`pack: ${message}`); process.exit(1); };
 const { spawnSync } = require('child_process');
 const { compareVersions } = require('../core/js/core/extension-version.cjs');
+const { storeForIndex } = require('../core/js/sdk/store.cjs');
+// The pictures buildIndex puts beside each package (store.cjs): "quill-0.8.0.banner.webp".
+const STORE_MEDIA = /^[a-z0-9-]+-\d[^/]*\.(banner|icon|screenshot-\d)\.(png|jpe?g|webp|gif|svg)$/;
 const FLAGS = { '--all': 'all', '--keep': 'keep', '--untrusted': 'untrusted', '--same-version': 'sameVersion', '--allow-dirty': 'allowDirty', '--no-appimage': 'noAppImage', '--any-appimage': 'anyAppImage', '--offline': 'offline' };
 // The AppImage (package.json "build.appImage"): the same name as a release asset.
 const appImageName = version => `Atmos-${version}.AppImage`;
@@ -114,13 +120,16 @@ function copyBundled(root, kind, id, dest, filters) {
 
 function parseArgs(argv) {
   const args = {
-    ids: [], all: false, keep: false, untrusted: false, sameVersion: false, allowDirty: false, noAppImage: false, anyAppImage: false, offline: false, previous: null, appimage: null,
+    ids: [], all: false, keep: false, untrusted: false, sameVersion: false, allowDirty: false, noAppImage: false, anyAppImage: false, offline: false, previous: null, appimage: null, featured: null,
     key: process.env.ATMOS_SIGNING_KEY || null, out: path.join(repo, 'dist', 'packages'), from: repo,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (FLAGS[arg]) args[FLAGS[arg]] = true;
-    else if (['--key', '--out', '--from', '--previous', '--appimage'].includes(arg)) {
+    else if (arg === '--featured') {
+      if (!argv[i + 1]) fail(`${arg} needs a value`);
+      args.featured = argv[i += 1].split(',').map(id => id.trim()).filter(Boolean);
+    } else if (['--key', '--out', '--from', '--previous', '--appimage'].includes(arg)) {
       if (!argv[i + 1]) fail(`${arg} needs a value`);
       const value = argv[i += 1];
       args[arg.slice(2)] = /^https:\/\//i.test(value) ? value : path.resolve(value);
@@ -194,7 +203,7 @@ async function main() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-pack-'));
   fs.mkdirSync(args.out, { recursive: true });
   if (!args.keep) {
-    const old = fs.readdirSync(args.out).filter(file => file.endsWith(PACKAGE_EXTENSION) || file === 'index.json' || APPIMAGE_ASSET.test(file));
+    const old = fs.readdirSync(args.out).filter(file => file.endsWith(PACKAGE_EXTENSION) || file === 'index.json' || APPIMAGE_ASSET.test(file) || STORE_MEDIA.test(file));
     for (const file of old) fs.rmSync(path.join(args.out, file));
     if (old.length) console.log(`  cleared ${old.length} file${old.length === 1 ? '' : 's'} from ${path.relative(process.cwd(), args.out) || '.'}`);
   }
@@ -227,6 +236,7 @@ async function main() {
   const appImage = appImageFrom ? await copyAppImage(args, appImageFrom, core.version) : null;
   const index = buildIndex(args.out, privateKey, 'Atmos', {
     core: core && appImage ? { ...core, installers: [appImage] } : core,
+    featured: args.featured,
   });
   console.log(`  ${path.relative(process.cwd(), path.join(args.out, 'index.json'))}  ${index.packages.length} packages${appImage ? ' and the AppImage' : ''}, signed`);
   if (untrusted) console.log('pack: packed with --untrusted: Atmos will refuse these packages unless it trusts the key (--trusted-keys, unpackaged).');
@@ -395,7 +405,7 @@ function coreOf(root) {
  * package without downloading it (kind, id, version, compatibility,
  * dependencies) and to check it once downloaded (size, SHA-256).
  */
-function buildIndex(dir, privateKey, name = 'Atmos', { core = null } = {}) {
+function buildIndex(dir, privateKey, name = 'Atmos', { core = null, featured = null } = {}) {
   const packages = [];
   for (const file of fs.readdirSync(dir).filter(f => f.endsWith(PACKAGE_EXTENSION)).sort()) {
     const buffer = fs.readFileSync(path.join(dir, file));
@@ -413,6 +423,10 @@ function buildIndex(dir, privateKey, name = 'Atmos', { core = null } = {}) {
       requires: manifest.requires || {},
       engines: manifest.engines || null,
       dependencies: manifest.dependencies || {},
+      // What Settings shows before it's installed (store.cjs): what it asks for, its signer, its pictures beside it.
+      permissions: manifest.permissions || null,
+      keyId: signature.keyId || null,
+      store: storeForIndex(manifest, entries, file.slice(0, -PACKAGE_EXTENSION.length), (name, data) => fs.writeFileSync(path.join(dir, name), data)),
       file,
       size: buffer.length,
       sha256: crypto.createHash('sha256').update(buffer).digest('hex'),
@@ -420,7 +434,9 @@ function buildIndex(dir, privateKey, name = 'Atmos', { core = null } = {}) {
     for (const key of Object.keys(item)) if (item[key] === null || item[key] === undefined) delete item[key];
     packages.push(item);
   }
-  const index = signIndex({ format: 1, name, generated: new Date().toISOString(), ...(core ? { core } : {}), packages }, privateKey);
+  // The extensions Settings → Extensions shows first (Discover's wide card), those this index lists.
+  const shown = (featured || []).filter(id => packages.some(item => item.id === id));
+  const index = signIndex({ format: 1, name, generated: new Date().toISOString(), ...(core ? { core } : {}), ...(shown.length ? { featured: shown } : {}), packages }, privateKey);
   fs.writeFileSync(path.join(dir, 'index.json'), `${JSON.stringify(index, null, 1)}\n`);
   return index;
 }

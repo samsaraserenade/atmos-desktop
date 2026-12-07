@@ -18,13 +18,13 @@
  *     (drag and drop: -1 is the folder's background; only an item's icon and name start one),
  *     onBoxStart({ ctrlKey, shiftKey }), onBox([first, last] | null, { start, end } | null), onBoxEnd()
  *     (box selection: a rectangle drawn from a row's empty part or the space below the rows)
- *   setItems(items), setState({ selected, focus, cut }) (sets of keys; `playing` one key: the song playing),
+ *   setItems(items), setState({ selected, focus, cut }) (sets of keys),
  *   setSort(sort), setMessage(text | null), reveal(index), columns(),
  *   pageRows(), itemElement(index), scrollState(),
  *   setDropTarget(index | null) (the item a drag is over, marked),
  *   setFolders(on) (search results: a Folder column, where each one is)
  */
-import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox } from './model.js';
+import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox, programTitle } from './model.js';
 import { kindIcon, UI } from './icons.js';
 
 const ROW = 30;          // a list row's height
@@ -59,11 +59,12 @@ export function createView(host, handlers) {
   host.append(root);
 
   let items = [];
-  let state = { selected: new Set(), focus: null, cut: new Set(), playing: null };
+  let state = { selected: new Set(), focus: null, cut: new Set() };
   let sort = { key: 'name', descending: false };
   const drawn = new Map(); // index -> element
   let frame = 0;
   let thumbs = new Map(); // key -> thumbnail URL
+  let programs = new Map(); // key -> { name, version }: a program's own (6 Dec)
   let dropTarget = null;  // the index a drag is over
   let range = '';
   let now = Date.now();
@@ -101,20 +102,21 @@ export function createView(host, handlers) {
     element.classList.toggle('selected', state.selected.has(key));
     element.classList.toggle('focused', state.focus === key);
     element.classList.toggle('cut', state.cut.has(key));
-    element.classList.toggle('playing', state.playing === key);
     element.classList.toggle('hidden-file', !!item.hidden);
     element.classList.toggle('files-drop-target', index === dropTarget);
     element.setAttribute('aria-selected', String(state.selected.has(key)));
     const thumb = thumbs.get(key) || null;
-    if (element._item === item && element._thumb === thumb) return;
+    const program = programs.get(key) || null;
+    if (element._item === item && element._thumb === thumb && element._program === program) return;
     element._thumb = thumb;
+    element._program = program;
     element._item = item;
     const kind = kindOf(item);
     element.dataset.kind = kind;
     element.title = item.title || displayOf(item.name);
     // A thumbnail (made in the sandbox, served by token) where there is one, else the kind's icon.
     const icon = `<span class="files-icon${thumb ? ' files-has-thumb' : ''}">${thumb ? '<img class="files-thumb" alt="" draggable="false">' : kindIcon(kind)}</span>`;
-    element.innerHTML = `<span class="files-cell files-col-name"><span class="files-grab" draggable="true">${icon}<span class="files-name"></span></span></span><span class="files-cell files-col-folder"></span><span class="files-cell files-col-modified"></span><span class="files-cell files-col-size"></span><span class="files-cell files-col-type"></span>`;
+    element.innerHTML = `<span class="files-cell files-col-name"><span class="files-grab" draggable="true">${icon}<span class="files-name"></span><span class="files-sub"></span></span></span><span class="files-cell files-col-folder"></span><span class="files-cell files-col-modified"></span><span class="files-cell files-col-size"></span><span class="files-cell files-col-type"></span>`;
     // Where a search result is, from where the search began ("·": there itself).
     if (item.rel !== undefined) element.querySelector('.files-col-folder').textContent = displayOf(item.rel) || '·';
     element.querySelector('.files-col-modified').textContent = formatDate(item.mtime, now);
@@ -132,7 +134,14 @@ export function createView(host, handlers) {
         return mark;
       }));
     } else {
-      name.textContent = displayOf(item.name);
+      name.textContent = programTitle(displayOf(item.name), program) || displayOf(item.name);
+    }
+    // A program (an AppImage, a jar): its own name in front, its file's name and version quiet after it.
+    const title = programTitle(displayOf(item.name), program);
+    if (title) {
+      // (Its version only when the file's name doesn't already say it: "SKlauncher-3.2.18.jar".)
+      const file = displayOf(item.name), version = program.version && !file.includes(program.version) ? program.version : null;
+      element.querySelector('.files-sub').textContent = [item.ranges?.length ? title : file, version].filter(Boolean).join(' · ');
     }
     const image = element.querySelector('.files-thumb');
     if (image) {
@@ -342,7 +351,7 @@ export function createView(host, handlers) {
     /** Search results: the Folder column shown (each one's folder, from where the search began). */
     setFolders(on) { if ((root.dataset.folders === '1') !== !!on) { if (on) root.dataset.folders = '1'; else delete root.dataset.folders; for (const element of drawn.values()) element._item = null; schedule(); } },
     /** Thumbnails by item key (model.js itemKey): drawn in place of the icons. */
-    setThumbs(next) { thumbs = next; schedule(); },
+    setThumbs(next, nextPrograms = programs) { thumbs = next; programs = nextPrograms; schedule(); },
     /** The range on screen said again (a new folder's thumbnails). */
     resendRange() { range = ''; schedule(); },
     setSort(next) { sort = next; drawHeader(); },

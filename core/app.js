@@ -7,8 +7,6 @@ import './js/core/taskbar.js';
 import './js/core/taskbar-panels.js';
 import './js/core/taskbar-tray.js';
 import './js/core/screenshot.js';
-// Atmos's player's sound, for Atmos as one window (with the shell's windows, the background window's plays).
-import './js/core/player-engine.js';
 import { registerTerminalPanel } from './js/core/terminal-panel.js';
 import { registerFilesPanel } from './js/core/files-panel.js';
 import './js/core/command-bar.js';

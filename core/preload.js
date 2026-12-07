@@ -34,15 +34,6 @@ function windowIconsPrimed() {
 }
 
 contextBridge.exposeInMainWorld('atmosCore', {
-  // Atmos's player's engine (player-engine.js, in the background window): what to do, and what happened.
-  player: {
-    onCommand: callback => {
-      const listener = (_event, command) => callback(command);
-      ipcRenderer.on('player:command', listener);
-      return () => ipcRenderer.removeListener('player:command', listener);
-    },
-    report: report => ipcRenderer.invoke('player:report', report).catch(() => false),
-  },
   // Every window Hyprland manages (windows.cjs), in the Atmos session on
   // Hyprland; null elsewhere. For the shell's taskbar and Alt+Tab.
   windows: {
@@ -512,13 +503,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       // Fast search (Files' search box, the command bar's rev/find): { items, dropped, matched, capped, problems, ms } or { stale }.
       indexSearch: (query, options) => call('files:index-search', String(query), { limit: Number(options?.limit) || 200, order: options?.order ? { key: String(options.order.key), descending: options.order.descending === true } : null }),
       indexFolderTotals: where => call('files:index-folder-totals', where),
-      // Atmos's player (main.js, player.cjs): songs played or added, a command, its state now and as it changes.
-      playerPlay: (paths, start = 0) => call('files:player-play', Array.isArray(paths) ? paths : [], Number(start) || 0),
-      playerAdd: paths => call('files:player-add', Array.isArray(paths) ? paths : []),
-      playerCommand: (name, value = null) => call('files:player-command', String(name), value),
-      playerState: () => call('files:player-state'),
-      playerWaveform: where => call('files:player-waveform', where),
-      onPlayerState: on('files:player-state', state => [state]),
       // Your tags (files-tags.cjs): every tag with its count (the index's), a selection's tags, and tags added and taken away.
       tags: () => call('files:tags'),
       tagsOf: paths => call('files:tags-of', Array.isArray(paths) ? paths.slice(0, 1000) : []),
@@ -537,7 +521,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
       onSearchBatch: on('files:search-batch', (tab, id, items, progress) => [String(tab), String(id), Array.isArray(items) ? items : [], progress || {}]),
       onSearchDone: on('files:search-done', (tab, id, summary) => [String(tab), String(id), summary || {}]),
       onThumb: on('files:thumb', (tab, where, name, url, dims) => [String(tab), where, name, typeof url === 'string' ? url : null,
-        Number.isSafeInteger(dims?.width) && Number.isSafeInteger(dims?.height) && dims.width > 0 && dims.height > 0 ? { width: dims.width, height: dims.height } : null]),
+        Number.isSafeInteger(dims?.width) && Number.isSafeInteger(dims?.height) && dims.width > 0 && dims.height > 0 ? { width: dims.width, height: dims.height } : null,
+        // A program's own name and version (files-programs.cjs), as text.
+        dims?.program ? { name: typeof dims.program.name === 'string' ? dims.program.name.slice(0, 80) : null, version: typeof dims.program.version === 'string' ? dims.program.version.slice(0, 40) : null } : null]),
     };
   })(),
   // The terminal panel (terminal-panel.js; its shells: terminal-host.cjs).
@@ -661,6 +647,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     install:       (kind, id)              => ipcRenderer.invoke('extensions:install', kind, id),
     remove:        (kind, id, options)     => ipcRenderer.invoke('extensions:remove', kind, id, options),
     cancel:        (kind, id)              => ipcRenderer.invoke('extensions:cancel', kind, id),
+    // A banner, icon or screenshot (store.cjs) as a data: address, or null.
+    media:         (kind, id, role, n)     => ipcRenderer.invoke('extensions:media', kind, id, role, n),
     addSource:     location                => ipcRenderer.invoke('extensions:add-source', location),
     removeSource:  location                => ipcRenderer.invoke('extensions:remove-source', location),
     // Atmos asks which files or folder (the page never names a path); add-file

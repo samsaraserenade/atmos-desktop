@@ -1391,7 +1391,8 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
   return {
     element: iframe,
     ready,
-    /** The widget header's menu, as the frame last set it; choosing runs the frame's item. */
+    /** Tell the frame something (an effect: where the windows are, effects-layer.js). */
+    post: message => record.bridge?.post(message),
     dispose,
   };
 }

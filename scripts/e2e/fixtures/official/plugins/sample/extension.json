@@ -20,5 +20,14 @@
       "entry": "boot.js"
     }
   },
-  "permissions": {}
+  "permissions": {},
+  "banner": "store/banner.png",
+  "screenshots": [
+    "store/shot-1.png"
+  ],
+  "about": "An official-style plugin for the end-to-end checks.\n\nIt has a panel, a background frame and saved state, and shows the store: a banner, a screenshot and links.",
+  "links": {
+    "website": "https://atmos.you",
+    "source": "https://github.com/samsaraserenade/atmos-desktop"
+  }
 }

@@ -57,7 +57,7 @@ function publish(version, { broken = false } = {}) {
   signExtension(dir, { kind: 'plugin', id: 'sample', privateKey: key.privateKey, hasher: createHasher(null) });
   fs.writeFileSync(path.join(source, `sample-${version}.atmos`), packFolder(dir, listFiles));
   fs.rmSync(staging, { recursive: true, force: true });
-  buildIndex(source, key.privateKey, 'Test source');
+  buildIndex(source, key.privateKey, 'Test source', { featured: ['sample'] });
 }
 publish('0.9.0');
 
@@ -100,15 +100,32 @@ const dot = page => page.evaluate(async () => {
 /** Open Settings → Extensions. */
 async function openManager(page, shot) {
   await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionManager());
-  await page.waitForSelector('.sm-manager-heading', { timeout: 10000 });
+  await page.waitForSelector('#sm-header-actions .sx-tabs', { timeout: 10000 });
   await page.waitForTimeout(300);
   if (shot) await page.screenshot({ path: path.join(out, shot) });
 }
 const rows = page => page.evaluate(() => [...document.querySelectorAll('#settings-menu-list .sm-manager-heading, #settings-menu-list .sm-manager-row, #settings-menu-list .sm-manager-source, #settings-menu-list .sm-manager-problem')]
   .map(el => el.innerText.replace(/\s+/g, ' ').trim()));
+/** A button on an extension's own page (the store, 6 Dec): opened first when it isn't. */
 async function press(page, key, action) {
-  await page.click(`.sm-manager-row[data-key="${key}"] [data-manager-action="${action}"]`);
+  const selector = `.sx-detail [data-key="${key}"] [data-manager-action="${action}"]`;
+  if (!(await page.$(selector))) {
+    const [kind, id] = key.split(':');
+    await page.evaluate(async ([k, i]) => (await import('atmos-core/core/settings-menu.js')).openExtensionCard(k, i), [kind, id]);
+    await page.waitForSelector(selector, { timeout: 20000 });
+  }
+  await page.click(selector);
 }
+/** Sample offered to install again (the check has read the source). */
+async function installable(page) {
+  for (let at = 0; at < 100; at += 1) {
+    if (await page.evaluate(async () => (await window.atmosCore.extensionManager.status()).status.packages.some(item => item.id === 'sample' && item.action === 'install'))) return;
+    await page.waitForTimeout(200);
+  }
+  throw new Error('Sample isn\'t offered to install');
+}
+// An update offered: the Updates tab's count.
+const updateOffered = () => !!document.querySelector('#sm-header-actions .sx-tabs .sx-pill');
 const waitFor = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 20000 });
 const sampleState = async page => {
   const frame = page.frames().find(f => f.url().includes('ext=plugin%3Asample') && f.url().includes('surface=boot'));
@@ -117,7 +134,7 @@ const sampleState = async page => {
 };
 /** What's installed waits for you: approve Sample (a sandboxed one loads at once). */
 async function approveSample(page) {
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('extensions'));
+  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', 'sample'));
   await page.waitForSelector('.sm-extension-card[data-key="plugin:sample"] [data-trust-action="approve"]', { state: 'attached', timeout: 20000 });
   await page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:sample"] [data-trust-action="approve"]').click());
   for (let at = 0; at < 100 && !page.frames().some(f => f.url().includes('ext=plugin%3Asample') && f.url().includes('surface=boot')); at += 1) await page.waitForTimeout(200);
@@ -137,11 +154,23 @@ const r = { home };
   r['1-before'] = await sample(s.page);
   await openManager(s.page);
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
-  await waitFor(s.page, () => [...document.querySelectorAll('.sm-manager-row')].some(row => /Sample/.test(row.textContent)));
+  await waitFor(s.page, () => [...document.querySelectorAll('.sx-card')].some(card => /Sample/.test(card.textContent)));
+  // The store (6 Dec): featured, its banner from the source (checked against the signed index), and its page.
+  await waitFor(s.page, () => document.querySelector('.sx-featured .sx-banner.sx-has-media'));
   await s.page.screenshot({ path: path.join(out, '10-available.png') });
   r['1-available'] = await rows(s.page);
+  r['1-featuredBanner'] = true;
+  await s.page.click('.sx-featured .sx-name');
+  await waitFor(s.page, () => document.querySelector('.sx-detail .sx-shot img:not([hidden])') && document.querySelector('.sx-detail .sx-hero-banner.sx-has-media'));
+  r['1-page'] = await s.page.evaluate(() => ({
+    links: [...document.querySelectorAll('.sx-detail [data-store-link]')].map(link => link.dataset.storeLink),
+    about: document.querySelectorAll('.sx-detail .sx-about').length,
+    badge: document.querySelector('.sx-detail .sx-badge')?.textContent.trim(),
+  }));
+  await s.page.screenshot({ path: path.join(out, '12-page.png') });
+  await s.page.click('.sx-detail [data-store-back]');
   await press(s.page, 'plugin:sample', 'install');
-  await waitFor(s.page, () => /Waiting for a restart/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, () => /Waiting for a restart|when Atmos restarts/.test(document.getElementById('settings-menu-list').textContent));
   await s.page.screenshot({ path: path.join(out, '11-pending.png') });
   r['1-pending'] = await rows(s.page);
   r['1-dot'] = await dot(s.page);
@@ -163,13 +192,13 @@ const r = { home };
   s = await launch();
   await openManager(s.page);
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
-  await waitFor(s.page, () => /Updates/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, updateOffered);
   await s.page.screenshot({ path: path.join(out, '30-update.png') });
   r['3-update'] = await rows(s.page);
   r['3-dot'] = await dot(s.page);
   r['3-downloadedBeforeUpdate'] = fs.existsSync(path.join(userData, 'extension-staging')) ? fs.readdirSync(path.join(userData, 'extension-staging')) : [];
   await press(s.page, 'plugin:sample', 'install');
-  await waitFor(s.page, () => /Update to 0\.9\.1/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, () => /Updates to 0\.9\.1 when Atmos restarts/.test(document.getElementById('settings-menu-list').textContent));
   await s.app.close();
   s = await launch();
   r['3-after'] = await sample(s.page);
@@ -211,9 +240,9 @@ const r = { home };
   r['4-folderGone'] = !fs.existsSync(path.join(cfg, 'plugins', 'sample'));
   await openManager(s.page);
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
-  await waitFor(s.page, () => document.querySelector('.sm-manager-row[data-key="plugin:sample"] [data-manager-action="install"]'));
+  await installable(s.page);
   await press(s.page, 'plugin:sample', 'install');
-  await waitFor(s.page, () => /Waiting for a restart/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, () => /Waiting for a restart|when Atmos restarts/.test(document.getElementById('settings-menu-list').textContent));
   await s.app.close();
   s = await launch();
   r['4-reinstalled'] = await sample(s.page);
@@ -231,9 +260,9 @@ const r = { home };
   await s.page.waitForTimeout(500);
   await openManager(s.page);
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
-  await waitFor(s.page, () => document.querySelector('.sm-manager-row[data-key="plugin:sample"] [data-manager-action="install"]'));
+  await installable(s.page);
   await press(s.page, 'plugin:sample', 'install');
-  await waitFor(s.page, () => /Waiting for a restart/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, () => /Waiting for a restart|when Atmos restarts/.test(document.getElementById('settings-menu-list').textContent));
   await s.app.close();
   s = await launch();
   r['5-reinstalled'] = await sample(s.page);
@@ -244,11 +273,11 @@ const r = { home };
   fs.appendFileSync(path.join(source, 'sample-0.9.2.atmos'), 'x');
   await openManager(s.page);
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
-  await waitFor(s.page, () => /Updates/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, updateOffered);
   await press(s.page, 'plugin:sample', 'install');
-  await waitFor(s.page, () => document.querySelector('.sm-manager-row[data-key="plugin:sample"] .sm-trust-error'));
+  await waitFor(s.page, () => document.querySelector('[data-key="plugin:sample"] .sm-trust-error:not([hidden])'));
   await s.page.screenshot({ path: path.join(out, '60-refused.png') });
-  r['6-error'] = await s.page.evaluate(() => document.querySelector('.sm-manager-row[data-key="plugin:sample"] .sm-trust-error')?.textContent);
+  r['6-error'] = await s.page.evaluate(() => document.querySelector('[data-key="plugin:sample"] .sm-trust-error:not([hidden])')?.textContent);
   r['6-pending'] = await s.page.evaluate(async () => (await window.atmosCore.extensionManager.status()).status.pending.length);
 
   // 7. The source's signed index names a newer Atmos: the Atmos button's dot
@@ -273,9 +302,9 @@ const r = { home };
   publish('0.9.4', { broken: true });
   await openManager(s.page);
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
-  await waitFor(s.page, () => /0\.9\.4/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, updateOffered);
   await press(s.page, 'plugin:sample', 'install');
-  await waitFor(s.page, () => /Update to 0\.9\.4/.test(document.getElementById('settings-menu-list').textContent));
+  await waitFor(s.page, () => /Updates to 0\.9\.4 when Atmos restarts/.test(document.getElementById('settings-menu-list').textContent));
   await s.app.close();
   s = await launch();
   r['8-loaded'] = await sample(s.page);
@@ -291,7 +320,8 @@ const r = { home };
   r['8-state'] = await sampleState(s.page);
   await s.app.close();
   // What this script checks for R4 (the rest is read from its report).
-  r.ok = r['3-previousKept'] === true
+  r.ok = r['1-featuredBanner'] === true && r['1-page']?.links?.length === 2 && r['1-page']?.about === 2 && r['1-page']?.badge === 'Signed'
+    && r['3-previousKept'] === true
     && r['4-runningBefore'] === true && r['4-stoppedNow'] === true && r['4-notTwice'] === true && r['4-noProblem'] === true && r['4-undone'] === true
     && /Removed when Atmos restarts/.test(r['4-removing'] || '') && r['4-afterRemove'] === null && r['3-previousGoneNextStart'] === true
     && /installed 0\.9\.4$/.test(r['8-loaded'] || '') && r['8-recorded']?.failed === true

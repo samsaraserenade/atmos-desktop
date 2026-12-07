@@ -158,3 +158,7 @@ html[data-settings-window] .panel-settings { position:absolute; }
 html[data-chrome] .panel-settings { inset:0; }
 .panel-settings-inner { max-width:720px; margin:0 auto; padding:18px 20px 28px; }
 .panel-settings .atmos-extension-frame { position:static; width:100%; }
+
+/* An app's frame never gets selected (7 Dec): a press on the window's edge dragged across it painted the
+   whole app with the selection's grey until a click elsewhere. Its own text stays selectable (its own page). */
+iframe.atmos-extension-frame, body:has(iframe.atmos-extension-frame) { user-select: none; -webkit-user-select: none; }

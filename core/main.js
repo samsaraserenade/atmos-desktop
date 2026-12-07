@@ -14,6 +14,7 @@ const { loadTrustedKeys } = require('./js/core/extension-signing.cjs');
 const links = require('./js/core/extension-links.cjs');
 const { resolveDependencies, dependentsOf, normalizeDependencies, refOf } = require('./js/core/extension-dependencies.cjs');
 const { createExtensionManager } = require('./js/core/extension-manager.cjs');
+const { readStoreManifest, mediaType: storeMediaType, LIMITS: STORE_LIMITS } = require('./js/sdk/store.cjs');
 const { createAtmosUpdater } = require('./js/core/atmos-update.cjs');
 const { createOriginMoves } = require('./js/core/origin-moves.cjs');
 const { powerAvailable, runPower } = require('./js/core/power.cjs');
@@ -27,7 +28,6 @@ const { createFileChooser } = require('./js/core/files-chooser.cjs');
 const { searchTestEnv } = require('./js/core/files-search.cjs');
 const { createFileIndex } = require('./js/core/files-index.cjs');
 const { parseQuery: _parseSearch } = require('./js/core/files-search-query.cjs');
-const { createPlayer } = require('./js/core/player.cjs');
 const _FILE_TAGS = require('./js/core/files-tags.cjs');
 const { createRemovable } = require('./js/core/files-removable.cjs');
 const { checkFacet: _checkFacet, checkFilters: _checkFilters, cleanRings: _cleanRings, cleanPlanet: _cleanPlanet } = require('./js/core/files-query.cjs');
@@ -463,8 +463,6 @@ function createWindow() {
           if (!_shellMode && !win.isFocused()) win.focus();
           win.webContents.send('atmos:launcher');
         }
-        // The media keys: Atmos's player's when it has something queued, else the page's as before.
-        else if (['play-pause', 'next', 'previous', 'stop'].includes(command) && _playerMade?.mediaKey(command)) { /* taken */ }
         else win.webContents.send('media:key', command);
       },
       warn: message => console.warn(`[control] ${message}`),
@@ -1347,6 +1345,30 @@ _managerHandler('remove', (kind, id, options) => {
   return _broadcastManager(status);
 });
 _managerHandler('cancel', (kind, id) => _broadcastManager(_manager.cancel(kind, id)));
+// A picture of an extension's for Settings → Extensions (store.cjs: 'banner', 'icon', 'screenshot' n), as a data:
+// address: from the copy installed here when it has one (its own files, named by its extension.json), else from the
+// source that offers it, checked against that source's index. Null when it has none.
+_managerHandler('media', async (kind, id, role, n) => {
+  if (!['plugin', 'service'].includes(kind) || typeof id !== 'string' || !['banner', 'icon', 'screenshot'].includes(role)) return null;
+  const index = Number.isInteger(n) && n >= 0 ? n : 0;
+  const entry = _catalog.find(`${kind}s`, id);
+  if (entry?.path && entry.manifest && !entry.manifest.invalid) {
+    const { fields } = readStoreManifest(entry.manifest);
+    const file = role === 'screenshot' ? fields.screenshots[index] : fields[role];
+    const type = file && storeMediaType(file, role);
+    if (type) {
+      try {
+        const root = fs.realpathSync(entry.path);
+        const full = fs.realpathSync(path.join(root, ...file.split('/')));
+        if (full.startsWith(`${root}${path.sep}`) && fs.statSync(full).size <= STORE_LIMITS[role]) {
+          return `data:${type};base64,${fs.readFileSync(full).toString('base64')}`;
+        }
+      } catch { /* not there: the source's copy, if any */ }
+    }
+  }
+  const found = await _manager.media(kind, id, role, index);
+  return found ? `data:${found.type};base64,${found.data.toString('base64')}` : null;
+});
 _managerHandler('add-source', async location => { _manager.addSource(location); return _checkForUpdates(); });
 _managerHandler('remove-source', async location => { _manager.removeSource(location); return _checkForUpdates(); });
 
@@ -2734,61 +2756,6 @@ _filesHandle('files:index-search', async (owner, query, options) => {
 // Folder sizes from the index: the folders directly in `where` (a folder Files may read), each with the bytes
 // of everything indexed under it: [{ name, total }] (names as files-paths.cjs toIpc gives them), or [] when
 // the index is off or doesn't hold that folder. Numbers only; nothing is opened.
-// ── Atmos's player (player.cjs; 29 Nov: Music moving into Files) ──
-// The queue here; the sound in Atmos's hidden background window (player-engine.js), or the desktop window
-// when there's none (Atmos as one window); Files' windows shown its state (files:player-state) and steering
-// it; the media keys straight to it.
-const _playerEngine = () => _backgroundContents() || _desktopWindow()?.webContents || null;
-let _playerMade = null;
-function _player() {
-  _playerMade ??= createPlayer({
-    check: value => _files().playerSong(value),
-    urlFor: real => { const contents = _playerEngine(); if (!contents) throw _indexFail('ENOPLAYER'); return _files().playerUrl(_filesOwner(contents), real); },
-    tagsOf: real => _files().playerTags(real),
-    engine: command => { const contents = _playerEngine(); if (contents && !contents.isDestroyed()) contents.send('player:command', command); },
-    broadcast: state => {
-      const engine = _playerEngine();
-      for (const owner of _filesOwners.values()) if (owner.key !== engine?.id) owner.send('files:player-state', state);
-    },
-    prefs: { ..._filesPrefs().get().player, onChange: player => _filesPrefs().set({ player }) },
-    // The queue kept (userData/player-queue.json) and put back paused at the next start.
-    save: snapshot => { try { _playerQueueFile().write(snapshot); } catch (error) { console.warn('[player] queue not kept:', error.message); } },
-  });
-  return _playerMade;
-}
-function _playerQueueFile() {
-  const file = path.join(app.getPath('userData'), 'player-queue.json');
-  return {
-    read: () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } },
-    write: snapshot => { const temp = `${file}.${process.pid}.tmp`; fs.writeFileSync(temp, JSON.stringify(snapshot), { mode: 0o600 }); fs.renameSync(temp, file); },
-  };
-}
-/** At start: the player made (the media keys work before Files opens) and what was queued put back, paused. */
-function _restorePlayer() {
-  const saved = _playerQueueFile().read();
-  void _player().restore(saved).catch(error => console.warn('[player] queue not put back:', error.message));
-}
-_page.handle('player:report', [ROLE.background, ROLE.desktop], (event, report) => {
-  if (event.sender !== _playerEngine() || !report || typeof report !== 'object') return false;
-  if (report.type === 'ready') _player().engineReady();
-  else _player().report({ type: String(report.type), generation: Number(report.generation), position: Number(report.position), duration: Number(report.duration) });
-  return true;
-});
-_filesHandle('files:player-play', (_owner, values, start) => _player().play(Array.isArray(values) ? values : [], Number.isSafeInteger(start) ? start : 0));
-_filesHandle('files:player-add', (_owner, values) => _player().add(Array.isArray(values) ? values : []));
-_filesHandle('files:player-state', () => _player().state());
-_filesHandle('files:player-waveform', (_owner, where) => _files().playerWaveform(where));
-_filesHandle('files:player-command', (_owner, name, value) => {
-  const player = _player();
-  const commands = {
-    toggle: () => player.toggle(), next: () => player.next(), previous: () => player.previous(), clear: () => player.clear(),
-    seek: () => player.seek(Number(value)), volume: () => player.setVolume(Number(value)), jump: () => player.jump(Number(value)),
-    shuffle: () => player.setShuffle(value === true), repeat: () => player.setRepeat(String(value)),
-  };
-  if (!Object.hasOwn(commands, name)) throw _indexFail('EINVAL');
-  commands[name]();
-  return true;
-});
 _filesHandle('files:index-folder-totals', async (_owner, where) => {
   if (!_filesPrefs().get().index.on) return [];
   return _files().folderTotals(where, real => _indexAsk('folder-totals', { path: real }));
@@ -3135,6 +3102,9 @@ let _panelWindows = null;
 // extension's panel (approved, or a developer folder), as Atmos starts.
 const _WINDOWED_EXTENSIONS = new Set(['plugin:finance', 'plugin:browser', 'plugin:matrix-chat']);
 const _APP_EXTENSIONS = new Set(['plugin:browser', 'plugin:matrix-chat']);
+// Panels that are their window's title bar: Core's buttons over their top right, no title row of Core's.
+// Atmos Browser (its tabs), Sable (its instrument), Music (the playing song, 7 Dec 2026: "no shit its music").
+const _TITLE_BAR_EXTENSIONS = new Set(['plugin:browser', 'plugin:finance', 'plugin:music']);
 // The first version of each made to run that way (its views reach its engine
 // through Atmos, not the same window). An older copy installed (packages update on their own schedule, not with Core's) stays in the
 // desktop window as it was made for.
@@ -3212,7 +3182,7 @@ function _panelWindowSpecs({ previous = null } = {}) {
     const app = _APP_EXTENSIONS.has(ref);
     // Atmos Browser's panel is its window's title bar (its tabs in that row, Chrome's way); Sable's too (19 Nov: its
     // instrument and timeframes in that row -- the window's own title row was a second header).
-    specs.set(panel.id, { label: String(panel.label || entry.id).slice(0, 60), ref, icon: iconOf(entry, panel), resident: app, keepsRunning: app, web: app && _isWebExtension(ref), titleBar: ref === 'plugin:browser' || ref === 'plugin:finance' });
+    specs.set(panel.id, { label: String(panel.label || entry.id).slice(0, 60), ref, icon: iconOf(entry, panel), resident: app, keepsRunning: app, web: app && _isWebExtension(ref), titleBar: _TITLE_BAR_EXTENSIONS.has(ref) });
   }
   // Sandboxed extensions' panels: a window each, as Core's listed panels',
   // with Core's title bar. Never an app's: their boot frames stay where
@@ -3252,7 +3222,7 @@ function _panelWindowSpecs({ previous = null } = {}) {
       continue;
     }
     titles.push(label);
-    specs.set(id, { label, ref: refOf(entry), icon: iconOf(entry, panel), resident: false, keepsRunning: false, web: false, titleBar: false, community: true, panel: panel.id });
+    specs.set(id, { label, ref: refOf(entry), icon: iconOf(entry, panel), resident: false, keepsRunning: false, web: false, titleBar: _TITLE_BAR_EXTENSIONS.has(refOf(entry)), community: true, panel: panel.id });
   }
   // An extension's settings page: a window of its own for it ("<its name> settings"), opened from its card on
   // Settings → Extensions (extensions:open-settings), never on the taskbar's list of panels to open
@@ -5614,6 +5584,22 @@ if (!hasInstanceLock) {
 }
 // Atmos Files' index, a little after Atmos has started (nothing at boot competes with it).
 if (hasInstanceLock) app.whenReady().then(() => { setTimeout(() => void _bootFileIndex(), _FILE_INDEX_DELAY_MS); if (_filesPrefs().enabled()) _removable().start(); });
+// Your programs in ~/Applications as apps (app-programs.cjs, 6 Dec): their desktop entries made a little after start
+// (after the index's start), and again as the folder changes, so the launcher and the taskbar find them.
+if (hasInstanceLock && process.platform === 'linux') app.whenReady().then(() => setTimeout(() => {
+  const { createProgramEntries } = require('./js/core/app-programs.cjs');
+  const { createSandbox } = require('./js/core/files-sandbox.cjs');
+  const home = require('os').homedir();
+  const entries = createProgramEntries({
+    home, dataHome: process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'),
+    sandbox: createSandbox({ spawn: require('child_process').spawn }), fsp: fs.promises, warn: message => console.warn(message),
+  });
+  void entries.sync();
+  let timer = 0;
+  try {
+    fs.watch(entries.folder, { persistent: false }, () => { clearTimeout(timer); timer = setTimeout(() => void entries.sync(), 1500); }).on('error', () => {});
+  } catch { /* no ~/Applications: read at the next start */ }
+}, _FILE_INDEX_DELAY_MS + 4000));
 if (!hasInstanceLock) app.quit();
 app.on('second-instance', (_event, _argv, _cwd, additionalData) => {
   const win = _desktopWindow();
@@ -5808,7 +5794,6 @@ if (hasInstanceLock) app.whenReady().then(async () => {
   _startWindowModel();
   _startShell();
   _startBackgroundHost();
-  setTimeout(_restorePlayer, 1500);
   _started = true;
   _watchDeveloperFolders();
   // Handed over by a second start before this one had started: offered now.

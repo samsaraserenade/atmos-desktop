@@ -11,8 +11,6 @@ import { relayPush } from './js/core/frame-relay.js';
 import { listInstalledPlugins, listInstalledServices } from './js/core/extension-list.js';
 import { loadFramedExtensions } from './js/core/extension-frame-host.js';
 import { runBootHooks } from './js/core/boot-registry.js';
-// Atmos's player's sound (player-engine.js): the queue is the main process's (player.cjs).
-import './js/core/player-engine.js';
 
 // The main process lists only what this window holds (and the libraries they load).
 loadFramedExtensions({ plugins: await listInstalledPlugins(), services: await listInstalledServices() });

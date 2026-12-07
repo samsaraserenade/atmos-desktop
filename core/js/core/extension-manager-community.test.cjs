@@ -728,3 +728,39 @@ test('a package made before SDK 1.19 installs: its "resources", "opens" and file
   assert.ok(entry, 'installed and found');
   assert.equal(s.assessed('plugin', 'old').status, 'pending', 'still waits for approval');
 });
+
+test('the store: a repository\'s banner, screenshots, links and asks are shown before installing, each picture checked', async t => {
+  const w = world(t);
+  const { storeForIndex } = require('../sdk/store.cjs');
+  const out = path.join(w.dir, 'github', 'someone', 'quill');
+  fs.mkdirSync(out, { recursive: true });
+  const banner = Buffer.from('banner-bytes');
+  const shot = Buffer.from('shot-bytes');
+  const manifest = { banner: 'b.webp', screenshots: ['s.png'], about: 'Play music.\n\nWith a pen.', links: { website: 'https://quill.example' } };
+  const store = storeForIndex(manifest, new Map([['b.webp', banner], ['s.png', shot]]), 'quill-1.0.0', (name, data) => fs.writeFileSync(path.join(out, name), data));
+  w.release('someone/quill', 'plugin', 'quill', '1.0.0', w.build('plugin', 'quill', '1.0.0'),
+    { extra: { store, keyId: 'abcdef0123456789', permissions: { network: ['api.example.net'] } } });
+  const s = w.start();
+  s.manager.addSource('https://github.com/someone/quill');
+  const status = await s.manager.checkForUpdates();
+  const item = status.packages.find(p => p.id === 'quill');
+  assert.equal(item.store.about, 'Play music.\n\nWith a pen.');
+  assert.deepEqual(item.store.links, { website: 'https://quill.example/' });
+  assert.equal(item.keyId, 'abcdef0123456789');
+  assert.deepEqual(item.asks, ['Connect to api.example.net']);
+  assert.deepEqual(status.featured, [], 'only a signed index features anything');
+
+  const got = await s.manager.media('plugin', 'quill', 'banner');
+  assert.equal(got.type, 'image/webp');
+  assert.deepEqual(got.data, banner);
+  assert.deepEqual((await s.manager.media('plugin', 'quill', 'screenshot', 0)).data, shot);
+  assert.equal(await s.manager.media('plugin', 'quill', 'screenshot', 3), null);
+  assert.equal(await s.manager.media('plugin', 'quill', 'icon'), null);
+
+  // A picture swapped after the index was written is refused.
+  fs.writeFileSync(path.join(out, 'quill-1.0.0.screenshot-1.png'), Buffer.from('shot-BYTES'));
+  const fresh = w.start();
+  fresh.manager.addSource('https://github.com/someone/quill');
+  await fresh.manager.checkForUpdates();
+  await assert.rejects(fresh.manager.media('plugin', 'quill', 'screenshot', 0), /doesn't match the source's index/);
+});

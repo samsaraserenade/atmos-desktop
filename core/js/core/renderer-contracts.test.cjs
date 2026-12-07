@@ -234,9 +234,10 @@ test('28 Oct fixes: a stopped extension gives its keys back; AMOLED Settings is 
 test('settings gives system capabilities their own destination; the rest are on Extensions', () => {
   const settings = fs.readFileSync(path.resolve(appDir, 'core/settings-menu.js'), 'utf8');
 
-  assert.match(settings, /_systemExtensions\(\) \{\r?\n  return _extensions\.Services\.filter\(extension => extension\.access === 'system'\)/);
-  // 29 Oct: apps, then the services no app needs (a search finds those too).
-  assert.match(settings, /\['Services', _extensions\.Services\.filter\(item => item\.access !== 'system' && \(_searchTerm \|\| !needed\(item\)\)\)\]/);
+  // 6 Dec: what's built in (Wallpaper) isn't listed in the store at all.
+  assert.doesNotMatch(settings, /_systemExtensions|>Built in</);
+  // 29 Oct: apps, then the services no app needs (a search finds those too); 6 Dec: the store's Installed tab.
+  assert.match(settings, /\.\.\._extensions\.Services\.filter\(item => item\.access !== 'system' && \(_searchTerm \|\| !needed\(item\)\)\)\]/);
   assert.doesNotMatch(settings, /_PLUGINS_PAGE_ID|_SERVICES_PAGE_ID/);
 });
 

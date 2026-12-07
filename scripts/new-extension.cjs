@@ -28,6 +28,7 @@ const SDK_FILES = [
   'LICENSE',
   'midi-filter.mjs',
   'pack.cjs',
+  'store.cjs',
   'run-tests.cjs',
   'deploy-dev.sh',
   'testing/fake-atmos.mjs',

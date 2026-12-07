@@ -19,7 +19,6 @@
  *   image, video   Atmos's own viewer, in Files' window (files-media.cjs;
  *                  the types Chromium draws, as the name says; the main
  *                  process checks the content again before it serves it)
- *   audio          Atmos's own player (player.cjs), in Files' window
  *   anything else  its type's default app (gio open); Open with lists the
  *                  apps gio has registered for the type (`gio mime`), and
  *                  starts the one chosen with `gio launch` (its .desktop
@@ -78,7 +77,7 @@ const MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126
 
 // What Atmos's own viewer shows (Chromium draws these), by extension.
 const VIEWER_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg', 'ico', 'apng', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv']);
-// What Atmos's player plays: the one list (audio-types.mjs).
+// Audio (the one list, audio-types.mjs): its app, as anything else; known so Space can show its tags.
 const AUDIO_EXTENSIONS = new Set(require('../files/audio-types.mjs').AUDIO_EXTENSIONS);
 const extensionOf = name => { const dot = name.lastIndexOf('.'); return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''; };
 /** Where Open sends a file by its name: 'viewer' | 'audio' | 'system'. */

@@ -103,7 +103,7 @@ test('only an item’s icon and name drag it: the row itself isn’t draggable (
   assert.equal(rows.length, 3);
   for (const row of rows) {
     assert.notEqual(row.draggable, true, 'the row isn’t draggable');
-    assert.match(row.innerHTML, /<span class="files-grab" draggable="true"><span class="files-icon[^"]*">[\s\S]*<span class="files-name"><\/span><\/span><\/span>/);
+    assert.match(row.innerHTML, /<span class="files-grab" draggable="true"><span class="files-icon[^"]*">[\s\S]*<span class="files-name"><\/span><span class="files-sub"><\/span><\/span><\/span>/);
   }
   assert.equal(canvas.children.filter(element => element.className === 'files-box').length, 1, 'the box’s rectangle, there to draw');
 });

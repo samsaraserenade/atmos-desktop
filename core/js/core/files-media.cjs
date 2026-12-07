@@ -26,7 +26,7 @@ const MAX_PER_OWNER = 64;
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 const MEDIA_TYPE = /^(image|video|audio)\/[a-z0-9][a-z0-9.+-]{0,100}$/;
 
-/** Which kind of viewing a content type allows: 'image' | 'video' | 'audio' (Atmos's player: player.cjs) | null. */
+/** Which kind of viewing a content type allows: 'image' | 'video' | 'audio' | null. */
 function viewKind(type) {
   if (typeof type !== 'string' || !MEDIA_TYPE.test(type)) return null;
   return type.startsWith('video/') ? 'video' : type.startsWith('audio/') ? 'audio' : 'image';
@@ -64,7 +64,7 @@ function sniff(head) {
 }
 
 /**
- * Whether the first bytes of a file are audio Atmos hands to a player:
+ * Whether the first bytes of a file are audio (its tags, its picture read):
  * { type } or null. MP3 (an ID3 tag or a frame), AAC (ADTS), FLAC, Ogg
  * (Vorbis, Opus), WAV, and MP4 audio (M4A, M4B: its own brands).
  */

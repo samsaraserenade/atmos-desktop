@@ -500,26 +500,11 @@ function removeTree(root) {
     await waitFor(names, list => list.includes('a-song.flac'));
     await selectByName('a-song.flac');
     await files.keyboard.press('Enter');
-    const playing = await waitFor(() => files.evaluate(() => document.querySelector('.files-notice').textContent), text => /Playing/.test(text), 80);
-    check('Open on an audio file: Atmos\u2019s player plays it, the folder\u2019s other audio queued, a fake left out', /Playing \u201ca-song\.flac\u201d, 1 more queued \(1 file that isn\u2019t audio left out\)/.test(playing), playing);
-    // What the player's engine plays (Atmos's own page): a media token for that page, loaded; the bar says it.
-    const sound = await waitFor(async () => {
-      for (const page of app.windows()) {
-        const found = await page.evaluate(() => [...document.querySelectorAll('audio')].map(el => ({ src: el.currentSrc || el.src || '', ready: el.readyState, error: el.error?.code ?? null }))).catch(() => []);
-        const it = found.find(item => item.src.startsWith('atmos-files://media/'));
-        if (it) return it;
-      }
-      return null;
-    }, value => value?.ready >= 1 || value?.error, 100);
-    const barTitle = await waitFor(() => files.evaluate(() => document.querySelector('.files-player:not([hidden]) .files-player-title')?.textContent || null), Boolean, 40);
-    check('…played by Atmos\u2019s player (by a media token, never its path), loaded, and the bar says it', sound?.ready >= 1 && sound.error === null && !!barTitle, { sound, barTitle });
-    await files.evaluate(() => window.atmosCore.files.playerCommand('clear'));
-
-    current = 'audio not audio';
-    await selectByName('c-fake.mp3');
-    await files.keyboard.press('Enter');
-    const fakeSong = await waitFor(() => files.evaluate(() => document.querySelector('.files-notice').textContent), text => /isn\u2019t audio/.test(text || ''), 60);
-    check('a fake .mp3 opened: not played, said it isn\u2019t audio', /\u201cc-fake\.mp3\u201d isn\u2019t audio Atmos can play/.test(fakeSong || ''), fakeSong);
+    // Files has no player (7 Dec): a song goes to its app, as any file; none here, so the dialog says so.
+    const songOpen = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null), Boolean, 60);
+    const playedHere = await files.evaluate(() => !!document.querySelector('.files-player') || [...document.querySelectorAll('audio')].some(el => (el.currentSrc || el.src || '').startsWith('atmos-files://')));
+    check('Open on an audio file: its app (none here: the dialog says so); Files plays nothing itself', /No app opens/.test(songOpen || '') && !playedHere, { songOpen, playedHere });
+    await files.keyboard.press('Escape');
 
     current = 'Open with';
     await files.keyboard.press('Control+l');

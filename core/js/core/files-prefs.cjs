@@ -29,21 +29,14 @@ const DEFAULTS = Object.freeze({ enabled: true, hidden: false, sort: { key: 'nam
 const DESKTOP_ID = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.desktop$/;
 const cleanHandler = raw => ({ on: raw?.on === true, previous: typeof raw?.previous === 'string' && DESKTOP_ID.test(raw.previous) ? raw.previous : null });
 const cleanIndex = raw => ({ on: raw?.on === true, includeRepos: raw?.includeRepos === true, fts: raw?.fts === true, hidden: raw?.hidden === true });
-// Atmos's player (player.cjs): its volume, shuffle and repeat, kept.
-const cleanPlayer = raw => ({
-  volume: Number.isFinite(raw?.volume) ? Math.min(1, Math.max(0, raw.volume)) : 0.8,
-  shuffle: raw?.shuffle === true,
-  repeat: ['off', 'all', 'one'].includes(raw?.repeat) ? raw.repeat : 'off',
-});
 const cleanLast = raw => (typeof raw === 'string' && raw.startsWith('/') && raw.length <= MAX_KEY && !/[\u0000-\u001f]/.test(raw) ? raw : null);
 
 function clean(raw) {
-  const out = { enabled: DEFAULTS.enabled, hidden: DEFAULTS.hidden, sort: { ...DEFAULTS.sort }, handler: cleanHandler(null), index: cleanIndex(null), player: cleanPlayer(null), last: null };
+  const out = { enabled: DEFAULTS.enabled, hidden: DEFAULTS.hidden, sort: { ...DEFAULTS.sort }, handler: cleanHandler(null), index: cleanIndex(null), last: null };
   if (!raw || typeof raw !== 'object') return out;
   out.last = cleanLast(raw.last);
   out.handler = cleanHandler(raw.handler);
   out.index = cleanIndex(raw.index);
-  out.player = cleanPlayer(raw.player);
   if (typeof raw.enabled === 'boolean') out.enabled = raw.enabled;
   if (typeof raw.hidden === 'boolean') out.hidden = raw.hidden;
   if (raw.sort && SORT_KEYS.includes(raw.sort.key)) out.sort = { key: raw.sort.key, descending: raw.sort.descending === true };
@@ -63,7 +56,6 @@ function createFilesPrefs(file) {
       if (typeof change.enabled === 'boolean') next.enabled = change.enabled;
       if (change.handler && typeof change.handler === 'object') next.handler = cleanHandler(change.handler);
       if (change.index && typeof change.index === 'object') next.index = cleanIndex(change.index);
-      if (change.player && typeof change.player === 'object') next.player = cleanPlayer(change.player);
       if (typeof change.hidden === 'boolean') next.hidden = change.hidden;
       if (change.last === null || cleanLast(change.last)) next.last = cleanLast(change.last);
       if (change.sort && SORT_KEYS.includes(change.sort.key)) next.sort = { key: change.sort.key, descending: change.sort.descending === true };

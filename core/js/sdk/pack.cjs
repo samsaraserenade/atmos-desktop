@@ -14,8 +14,11 @@
  *                          signature.json when signed
  *   index.json             what Atmos reads first: the package's id,
  *                          version, size and SHA-256
+ *   <id>-<version>.banner.webp …  its banner, icon and screenshots, when
+ *                          extension.json names them (store.cjs), so
+ *                          Settings shows them before it's installed
  *
- * Attach both to a GitHub release (the latest release is the one Atmos
+ * Attach them all to a GitHub release (the latest release is the one Atmos
  * reads). People add your repository in Settings → Extensions → sources
  * (github.com/you/repo), install it, and approve what it asks for; every
  * new version asks them again.
@@ -41,6 +44,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { storeForIndex } = require('./store.cjs');
 
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 const LEFT_OUT = new Set(['node_modules', 'tests', 'package.json', 'package-lock.json', 'jsconfig.json']);
@@ -213,13 +217,17 @@ function pack(argv = process.argv.slice(2)) {
   const buffer = writeZip(files);
   const file = `${id}-${manifest.version}.atmos`;
   fs.mkdirSync(outDir, { recursive: true });
-  for (const old of fs.readdirSync(outDir).filter(name => name.endsWith('.atmos') || name === 'index.json')) fs.rmSync(path.join(outDir, old));
+  for (const old of fs.readdirSync(outDir).filter(name => name.endsWith('.atmos') || name === 'index.json' || /\.(banner|icon|screenshot-\d)\.(png|jpe?g|webp|gif|svg)$/.test(name))) fs.rmSync(path.join(outDir, old));
   fs.writeFileSync(path.join(outDir, file), buffer);
+  // Its banner, icon and screenshots beside it (store.cjs), for Settings to show before it's installed.
+  const store = storeForIndex(manifest, new Map(files.map(entry => [entry.name, entry.data])), file.slice(0, -'.atmos'.length),
+    (name, data) => fs.writeFileSync(path.join(outDir, name), data));
   const item = {
     kind: args.kind, id, version: manifest.version, publisher: manifest.publisher,
     displayName: manifest.displayName || null, description: manifest.description || null,
     apiVersion: manifest.apiVersion, requires: manifest.requires || {}, engines: manifest.engines || null,
-    dependencies: manifest.dependencies || {}, file, size: buffer.length, sha256: sha256(buffer),
+    dependencies: manifest.dependencies || {}, permissions: manifest.permissions || null, keyId, store,
+    file, size: buffer.length, sha256: sha256(buffer),
   };
   for (const key of Object.keys(item)) if (item[key] === null || item[key] === undefined) delete item[key];
   const index = { format: 1, name: manifest.displayName || id, generated: new Date().toISOString(), packages: [item] };
@@ -227,7 +235,7 @@ function pack(argv = process.argv.slice(2)) {
   const where = path.relative(process.cwd(), outDir) || '.';
   console.log(`pack: ${path.join(where, file)}  ${files.length} files, ${(buffer.length / 1024).toFixed(0)} KB, ${keyId ? `signed (key ${keyId})` : 'unsigned'}`);
   console.log(`pack: ${path.join(where, 'index.json')}`);
-  console.log('pack: attach both to a GitHub release; people add github.com/<you>/<repo> as a source in Atmos.');
+  console.log(`pack: attach ${store ? 'everything in it' : 'both'} to a GitHub release; people add github.com/<you>/<repo> as a source in Atmos.`);
   return { file: path.join(outDir, file), index: path.join(outDir, 'index.json'), keyId };
 }
 

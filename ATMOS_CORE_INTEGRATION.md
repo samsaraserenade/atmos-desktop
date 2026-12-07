@@ -396,6 +396,7 @@ Every extension has an `extension.json`. A typical sandboxed one:
 | `version` | Its own version, `MAJOR.MINOR.PATCH`. Needed to be packaged, and for others to depend on it | below |
 | `publisher` | Who publishes it. `"atmos"` for extensions with full access, and it must match the key that signs them | 7 |
 | `displayName`, `description` | Its name in Settings (and default label), and one line about it | 2 |
+| `banner`, `icon`, `screenshots`, `about`, `links` | Its store page in Settings → Extensions, all optional: a 3:1 banner (PNG, JPEG, WebP or GIF, 1 MB), an icon (also SVG, 256 KB; default its panel's), up to four screenshots (2 MB each), a longer text (paragraphs split by a blank line, 4,000 characters) and https links (`website`, `source`, `docs`, `support`, `x`, `discord`). Packers copy the pictures beside the package with their hashes in the index, so Settings shows them before it's installed | below |
 | `contributes` | Its surfaces: labels, icons, entry files and options; its rev/ commands (1.3); its inputs and outputs (1.13, see "Inputs and outputs") | 2 |
 | `permissions` | Everything it uses: network hosts, browser permissions, other extensions | 7 |
 | `exports` | What it shares with other extensions, with whom, and (Atmos 0.16) what each gives | 7 |

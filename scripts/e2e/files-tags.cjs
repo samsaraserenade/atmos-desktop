@@ -8,8 +8,7 @@
 //   - Properties says a file's tags;
 //   - the one view (3 Dec): a folder of pictures, videos and a text file, every item a row with its
 //     columns, the pictures' small thumbnails (128 px, a smaller picture never enlarged); ↓ the next row;
-//   - a song opened: Atmos's player plays it and queues the folder's others (the bar, its waveform, the
-//     queue, kept for the next start);
+//   - a song opened: its app's (Files has no player since 7 Dec), nothing played or queued in Files;
 //   - every check's picture in the output folder.
 //   - Files' tabs are its window's title bar (one tab there too, over the sidebar, Core's title row gone,
 //     the window's buttons at its right end, the row's empty part a drag region);
@@ -300,49 +299,13 @@ function plantHome(home) {
     await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent)), list => list?.includes('a.mp3'), 40, 100);
-    // A song opened: Atmos's own player (no app handed it), the folder's other songs queued after it.
+    // A song opened: its app's, as any file (Files has no player, 7 Dec); none here, so the dialog says so.
     await files.locator('.files-item[title="a.mp3"]').first().dblclick();
-    const playerBar = await waitFor(() => files.evaluate(() => {
-      const box = document.querySelector('.files-player:not([hidden])');
-      return box && { title: box.querySelector('.files-player-title').textContent, artist: box.querySelector('.files-player-artist').textContent, time: box.querySelector('.files-player-time').textContent, length: box.querySelector('.files-player-length').textContent, pause: box.querySelector('.files-player-toggle').title };
-    }), value => value?.title === 'Kid A' && value.time !== '0:00' && value.pause === 'Pause', 80, 150);
-    await files.screenshot({ path: path.join(out, '10-playing.png') });
-    check('a song opened: Atmos\'s player plays it (the bar: its title, artist and album from the tags, its time going, Pause)', playerBar?.title === 'Kid A' && /Radiohead/.test(playerBar.artist) && playerBar.length === '0:02' && playerBar.pause === 'Pause', playerBar);
-    // Its waveform (Music's): 500 points of the song's loudness, drawn as bars across the bar.
-    const wave = await waitFor(() => files.evaluate(async where => {
-      const points = await window.atmosCore.files.playerWaveform(where).catch(() => null);
-      const canvas = document.querySelector('.files-player-wave');
-      const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-      let inked = 0;
-      for (let i = 3; i < data.length; i += 4) if (data[i] > 200) inked++;
-      return { points: points?.length ?? 0, loud: points ? Math.max(...points) : 0, inked, width: canvas.width };
-    }, path.join(home, 'Music', 'Radiohead', 'Kid A', 'a.mp3')), value => value?.points === 500 && value.inked > 200, 60, 150);
-    check('…its waveform: 500 points of its loudness, drawn as bars on the player bar', wave?.points === 500 && wave.loud > 0 && wave.inked > 200, wave);
-    // The song ends, the next plays; Next and the queue.
-    const second = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-title')?.textContent), text => text === 'Everything In Its Right Place', 60, 150);
-    // The folder is the queue: the song playing marked in its list; Next plays the one after it there.
-    const marked = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item.playing .files-name')].map(el => el.textContent)), list => list?.[0] === 'b.mp3', 40, 100);
-    await files.locator('.files-player [data-player="previous"]').click();
-    const jumped = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-title')?.textContent), text => text === 'Kid A', 40, 100);
-    const markedAfter = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item.playing .files-name')].map(el => el.textContent)), list => list?.[0] === 'a.mp3', 40, 100);
-    await files.locator('.files-player [data-player="toggle"]').click();
-    const paused = await waitFor(() => files.evaluate(() => document.querySelector('.files-player-toggle')?.title), text => text === 'Play', 40, 100);
-    check('…the next song after it ends, marked in the folder\'s list (the folder is the queue); Previous; Pause', second === 'Everything In Its Right Place' && marked?.[0] === 'b.mp3' && jumped === 'Kid A' && markedAfter?.[0] === 'a.mp3' && paused === 'Play' && !(await files.locator('.files-album').count()), { second, marked, jumped, markedAfter, paused });
-    // Kept for the next start: the queue, its order and the song, a moment after each change.
-    const keptQueue = await waitFor(async () => { try { return JSON.parse(fs.readFileSync(path.join(home, '.config', 'atmos', 'player-queue.json'), 'utf8')); } catch { return null; } }, value => value?.paths?.length === 2, 60, 150);
-    check('…the queue kept for the next start (player-queue.json: its songs, order and place)', keptQueue?.paths?.length === 2 && Array.isArray(keptQueue.order) && Number.isInteger(keptQueue.at), keptQueue);
-    // The cover: the song's folder, the song chosen there (from elsewhere).
-    await files.keyboard.press('Alt+Home');
-    await waitFor(() => files.evaluate(() => document.querySelector('.files-crumbs [aria-current="page"]')?.textContent), text => text === 'Home', 40, 100);
-    await files.locator('.files-player-cover').click();
-    const shownAt = await waitFor(() => files.evaluate(() => ({ here: document.querySelector('.files-crumbs [aria-current="page"]')?.textContent, chosen: [...document.querySelectorAll('.files-item.selected .files-name')].map(el => el.textContent) })), value => value?.here === 'Kid A' && value.chosen[0] === 'a.mp3', 40, 100);
-    check('…its cover goes to its folder, the song chosen there', shownAt?.here === 'Kid A' && shownAt.chosen[0] === 'a.mp3', shownAt);
-
-    // Shuffle and Repeat: in the player's right-click menu (no buttons for them on the row).
-    await files.locator('.files-player-title').click({ button: 'right' });
-    const menuLabels = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.ctx-menu-surface')].map(el => el.textContent).join('|')), text => /Shuffle/.test(text || ''), 30, 100);
+    const songOpen = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null), Boolean, 60, 100);
+    await files.screenshot({ path: path.join(out, '10-song-opened.png') });
+    const noPlayer = await files.evaluate(() => !document.querySelector('.files-player') && !document.querySelector('.files-item.playing'));
+    check('a song opened: its app (none here: said), no player bar, nothing marked playing', /No app opens/.test(songOpen || '') && noPlayer, { songOpen, noPlayer });
     await files.keyboard.press('Escape');
-    check('the player: no Shuffle/Repeat/Queue buttons; Shuffle, Repeat and Stop in its right-click menu', /Shuffle/.test(menuLabels) && /Repeat this song/.test(menuLabels) && /Stop/.test(menuLabels) && !(await files.locator('.files-player [data-player="shuffle"]').count()), menuLabels);
 
     current = 'Text';
     const docs = path.join(home, 'Documents');

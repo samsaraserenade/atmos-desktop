@@ -1,4 +1,4 @@
-# Atmos Files: a booru for the whole file system
+# Atmos Files: tags for the whole file system
 
 8 October 2026. A design sketch. Phase 0 (a plain, fast file browser, the
 groundwork for the rest) under way since 10 October: see "Phase 0" at the end. Comes after the windows
@@ -8,8 +8,8 @@ it up.
 ## The idea
 
 Folders force everything into one place. Forza Horizon is a racing game,
-open world and multiplayer; a folder makes you pick one. Atmos Files treats
-files like a booru treats images: every file can carry many tags, and you
+open world and multiplayer; a folder makes you pick one. In Atmos Files
+every file can carry many tags, and you
 find things by asking for tags, not by remembering where you put them.
 
 The real files stay where they are, on ext4, in ordinary folders. Atmos
@@ -36,7 +36,7 @@ The start screen is a small solar system built from your tags:
 
 It fits Atmos's space theme (Liftoff, the Eagle, Exosphere).
 
-## The tag model (borrowed from boorus)
+## The tag model
 
 - Namespaced tags: `genre:racing`, `mode:multiplayer`, `series:forza`,
   `platform:native`, `type:audiobook`, `source:github.com`, `rating:5`.
@@ -107,8 +107,8 @@ It fits Atmos's space theme (Liftoff, the Eagle, Exosphere).
 
 BeOS BFS (attributes and live queries), WinFS (cancelled: too big),
 macOS tags, Smart Folders and Spotlight, KDE Dolphin with Baloo, TMSU
-(tags as a FUSE file system), boorus (Danbooru, Gelbooru, Hydrus Network:
-the closest to this for local files).
+(tags as a FUSE file system), Hydrus Network (the closest to this for
+local files).
 
 ## Suggested order
 
@@ -1011,7 +1011,7 @@ gi): a request closed before Atmos is asked, the filter given back.
 ## Tags (24 November 2026)
 
 Stage 4's own tags, built small and quiet: Files looks as it did until you
-use them. You asked for a booru's tagging without a booru's look.
+use them.
 
 - **Where they live.** On the file: the extended attribute
   `user.xdg.tags`, UTF-8, comma-separated (KDE's). `files-tags.cjs` reads

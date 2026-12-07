@@ -1407,8 +1407,8 @@ function _cardDetail(extension) {
  * removed (`remove`), and its approval, problems and Details below.
  * `below` goes under the card (Remove's confirmation, optional extras).
  */
-function _installedCardHtml(extension, { remove = '', below = '', removing = null } = {}) {
-  if (removing) return _removingCardHtml(extension, removing, remove);
+function _installedCardHtml(extension, { remove = '', below = '', removing = null, inDetail = false } = {}) {
+  if (removing) return _removingCardHtml(extension, removing, remove, { inDetail });
   const key = `${extension.kind}:${extension.id}`;
   const label = _extensionLabel(extension);
   const system = extension.access === 'system';
@@ -1416,17 +1416,25 @@ function _installedCardHtml(extension, { remove = '', below = '', removing = nul
   const settings = _settingsSurfaceOf(extension) ? `<button type="button" class="sm-trust-secondary" data-extension-settings title="${escapeHtml(label)}'s settings">Settings</button>` : '';
   const restartReason = _restartReason(extension);
   const restart = restartReason ? _markHtml(_RELOAD_ICON, restartReason, { attrs: 'data-trust-action="restart"' }) : '';
-  return `
-    <div class="sm-card sm-extension-card sm-manager-row${extension.enabled ? '' : ' disabled'}" data-key="${escapeHtml(key)}">
-      <div class="sm-card-main">
-        <div class="sm-icon">${_extensionIconHtml(extension)}</div>
+  // On its own page (the store): the switch and buttons under a word on whether it's on; its name and badge are above.
+  const head = inDetail
+    ? `<div class="sm-card-text">
+          <div class="sm-card-name">${system ? 'Built in, always on' : extension.enabled ? 'On' : 'Off'}${_developerMarkHtml(extension)}</div>
+          <div class="sm-card-detail">${_cardDetail(extension)}</div>
+        </div>`
+    : `<div class="sm-icon">${_extensionIconHtml(extension)}</div>
         <div class="sm-card-text">
           <div class="sm-card-name">${escapeHtml(label)}${_developerMarkHtml(extension)}${_signatureBadge(extension)}</div>
           <div class="sm-card-detail">${_cardDetail(extension)}</div>
-        </div>
+        </div>`;
+  const trust = inDetail ? _extensionTrustHtml(extension).replace('<details class="sm-permissions">', '<details class="sm-permissions" open>') : _extensionTrustHtml(extension);
+  return `
+    <div class="sm-card sm-extension-card sm-manager-row${extension.enabled ? '' : ' disabled'}${inDetail ? ' sx-own' : ''}" data-key="${escapeHtml(key)}">
+      <div class="sm-card-main">
+        ${head}
         <div class="sm-manager-actions">${restart}${settings}${remove}${system ? '' : _toggleHtml(extension.enabled, `Enable ${label}`)}</div>
       </div>
-      <div class="sm-extension-trust">${_extensionTrustHtml(extension)}</div>
+      <div class="sm-extension-trust">${trust}</div>
       ${settings ? '<div class="sm-extension-settings sa-card" data-extension-settings-body hidden></div>' : ''}
       ${below}
       ${_managerErrorHtml(key)}
@@ -1438,7 +1446,7 @@ function _installedCardHtml(extension, { remove = '', below = '', removing = nul
  * removal): dimmed, saying so and whether it still runs until then, with
  * Undo (`undo`). No switch, settings or approval: none of them matter now.
  */
-function _removingCardHtml(extension, change, undo) {
+function _removingCardHtml(extension, change, undo, { inDetail = false } = {}) {
   const key = `${extension.kind}:${extension.id}`;
   const label = _extensionLabel(extension);
   const data = change.deleteData ? 'Its settings and data go with it.' : 'Its settings and data are kept.';
@@ -1447,11 +1455,11 @@ function _removingCardHtml(extension, change, undo) {
     : extension.active ? 'It keeps running until then.' : '';
   const bundled = extension.bundledFallback === true ? ' The version that comes with Atmos is used again.' : '';
   return `
-    <div class="sm-card sm-extension-card sm-manager-row sm-removing" data-key="${escapeHtml(key)}">
+    <div class="sm-card sm-extension-card sm-manager-row sm-removing${inDetail ? ' sx-own' : ''}" data-key="${escapeHtml(key)}">
       <div class="sm-card-main">
-        <div class="sm-icon">${_extensionIconHtml(extension)}</div>
+        ${inDetail ? '' : `<div class="sm-icon">${_extensionIconHtml(extension)}</div>`}
         <div class="sm-card-text">
-          <div class="sm-card-name">${escapeHtml(label)}</div>
+          <div class="sm-card-name">${inDetail ? 'Removing' : escapeHtml(label)}</div>
           <div class="sm-card-detail">Removed when Atmos restarts</div>
         </div>
         <div class="sm-manager-actions">${undo}</div>
@@ -1576,10 +1584,6 @@ function _wireInstalledCards(host = _listEl) {
   });
 }
 
-function _systemExtensions() {
-  return _extensions.Services.filter(extension => extension.access === 'system');
-}
-
 /** Whether the search box's text is in its name or id. */
 function _matchesSearch(name, id) {
   return !_searchTerm || `${name} ${id}`.toLowerCase().includes(_searchTerm);
@@ -1601,7 +1605,7 @@ function _renderList() {
   _headerActionsEl.innerHTML = '';
   if (page === _ONBOARDING_PAGE_ID) _renderOnboarding();
   else _renderExtensionManagerPage();
-  if (_searchTerm) _listEl.closest('.sm-page').hidden = !_listEl.querySelector('.sm-extension-card, .sm-manager-row');
+  if (_searchTerm) _listEl.closest('.sm-page').hidden = !_listEl.querySelector('.sm-extension-card, .sm-manager-row, .sx-card');
 }
 
 /**
@@ -1791,6 +1795,10 @@ function _managerAttentionCount() {
 /** Settings on an extension's own card (from "Review" on the Extensions page, or elsewhere). */
 export function openExtensionCard(kind, id) {
   _extensionsMode = 'installed';
+  // Its own page in the store (6 Dec): its switch, approval and details are there.
+  _storeTab = 'installed';
+  _storeDetail = `${kind}:${id}`;
+  _confirmRemove = null;
   // Every one is on Extensions (the extension manager), what's built in at its foot (28 Oct).
   const page = _EXTENSIONS_PAGE_ID;
   if (!_overlay?.classList.contains('open') && !_window) { _activeCategory = page; _searchTerm = ''; openSettingsMenu(); }
@@ -2203,6 +2211,331 @@ function _renderSourcesList(status, sections) {
   _wireManagerActions();
 }
 
+// ── The store (6 Dec 2026: "like an app store essentially") ─────────────────
+// Settings → Extensions as three tabs, Discover (what the sources offer), Installed and Updates, each extension a card
+// with its banner, name, who made it and whether it's signed; a card opens the extension's own page (its banner,
+// screenshots, About, links, and everything that was on its row: the switch, approval, Remove). Pictures come from
+// extension.json's store fields (js/sdk/store.cjs), from the copy installed here or the source's index, checked; an
+// extension without a banner gets a pattern of its own, by its id.
+let _storeTab = 'discover';
+let _storeDetail = null; // "kind:id" whose page is open
+const _storeMedia = new Map(); // "kind:id|role|n|version" → data: address; null when it has none; false while asked
+
+const _SIGNED_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>';
+const _BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
+const _CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5"/></svg>';
+const _LINKS = [
+  ['website', 'Website', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>'],
+  ['source', 'Source code', '<path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>'],
+  ['docs', 'Documentation', '<path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h6"/>'],
+  ['support', 'Support its creator', '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'],
+  ['x', 'X', '<path d="M5 4l14 16M19 4 5 20"/>'],
+  ['discord', 'Discord', '<path d="M7 7c3-1.3 7-1.3 10 0l2 9c-2 1.6-4 2.3-5 2.5l-1-2h-2l-1 2C9 18.3 7 17.6 5 16z"/><circle cx="9.5" cy="12.5" r="1"/><circle cx="14.5" cy="12.5" r="1"/>'],
+];
+
+function _hashOf(text) {
+  let hash = 2166136261;
+  for (const char of String(text)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  return hash;
+}
+
+function _installedOf(key) {
+  return [..._extensions.Plugins, ..._extensions.Services].find(item => `${item.kind}:${item.id}` === key) || null;
+}
+
+function _packageOf(key) {
+  return (_manager?.status?.packages || []).find(item => `${item.kind}:${item.id}` === key) || null;
+}
+
+/** Links from an installed extension.json: https only, the kinds Settings knows. */
+function _ownLinks(links) {
+  if (!links || typeof links !== 'object' || Array.isArray(links)) return null;
+  const out = {};
+  for (const [kind] of _LINKS) {
+    if (typeof links[kind] === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(links[kind])) out[kind] = links[kind];
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Whether it's signed, as the store's badge says it: { tier, title } or null (built in, a developer folder). */
+function _storeTier(installed, pkg) {
+  if (installed) {
+    if (installed.access === 'system' || installed.source === 'developer') return null;
+    const signature = installed.authorSignature;
+    if (signature?.status === 'invalid') return { tier: 'broken', title: 'Its files aren’t what its creator signed' };
+    if (installed.source === 'bundled') return installed.status === 'verified' ? { tier: 'signed', title: 'Comes with Atmos, signed' } : null;
+    if (signature?.status === 'signed') return { tier: 'signed', title: `Signed by its creator (key ${signature.keyId})` };
+    if (signature) return { tier: 'unsigned', title: 'Not signed: Atmos can’t tell who made it' };
+    return null;
+  }
+  if (!pkg) return null;
+  if (!pkg.community) return { tier: 'signed', title: 'From Atmos’s own source, signed' };
+  return pkg.keyId
+    ? { tier: 'signed', title: `Signed by its creator (key ${pkg.keyId}); checked when it downloads` }
+    : { tier: 'unsigned', title: 'Not signed: Atmos can’t tell who made it' };
+}
+
+/** One extension as the store shows it, from the copy installed here and what a source offers. */
+function _storeItem(key) {
+  const installed = _installedOf(key);
+  const pkg = _packageOf(key);
+  if (!installed && !pkg) return null;
+  const [kind, id] = key.split(':');
+  const manifest = installed?.manifest && !installed.manifest.invalid ? installed.manifest : null;
+  const store = pkg?.store || null;
+  const ownShots = Array.isArray(manifest?.screenshots) ? Math.min(manifest.screenshots.length, 4) : 0;
+  const publisher = pkg && !pkg.community && pkg.publisher === 'atmos' ? 'Atmos' : (pkg?.publisher || pkg?.repo || '');
+  return {
+    key, kind, id, installed, pkg,
+    name: installed ? _extensionLabel(installed) : (pkg.displayName || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')),
+    line: (typeof manifest?.description === 'string' && manifest.description) || pkg?.description || '',
+    about: (typeof manifest?.about === 'string' && manifest.about.trim()) || store?.about || '',
+    links: _ownLinks(manifest?.links) || store?.links || {},
+    by: ((installed && _creatorOf(installed)) || publisher).replace(/^atmos$/, 'Atmos'),
+    version: installed?.version || manifest?.version || pkg?.version || '',
+    hasBanner: !!(manifest?.banner || store?.banner),
+    hasIcon: !!(manifest?.icon || store?.icon),
+    screenshots: Math.max(ownShots, store?.screenshots?.length || 0),
+    tier: _storeTier(installed, pkg),
+  };
+}
+
+function _mediaRef(item, role, n = 0) {
+  return `${item.key}|${role}|${n}|${item.version}`;
+}
+
+function _tierBadgeHtml(tier) {
+  if (!tier) return '';
+  const label = tier.tier === 'signed' ? 'Signed' : tier.tier === 'broken' ? 'Signature broken' : 'Unsigned';
+  return `<span class="sx-badge" data-tier="${tier.tier}" title="${escapeHtml(tier.title)}">${tier.tier === 'signed' ? _SIGNED_ICON : ''}${label}</span>`;
+}
+
+/** A word or two on a card: on, off, waiting, an update. */
+function _storeState(item, pendingByKey) {
+  const change = pendingByKey.get(item.key);
+  if (change) return change.action === 'remove' ? 'Removed on restart' : 'On restart';
+  if (item.pkg?.action === 'update') return 'Update';
+  const ext = item.installed;
+  if (!ext) return '';
+  if (_UNTRUSTED.has(ext.status) && ext.enabled) return ext.status === 'pending' || ext.status === 'changed' ? 'Needs approval' : 'Not loaded';
+  if (ext.access === 'system') return 'Built in';
+  return ext.enabled ? 'Installed' : 'Off';
+}
+
+function _bannerHtml(item, cls = 'sx-banner') {
+  const media = item.hasBanner ? ` data-store-media="${escapeHtml(_mediaRef(item, 'banner'))}"` : '';
+  return `<div class="${cls} sx-pattern-${_hashOf(item.id) % 6}"${media}></div>`;
+}
+
+function _storeCardHtml(item, pendingByKey, { wide = false } = {}) {
+  const state = _storeState(item, pendingByKey);
+  const head = `
+    <div class="sx-card-head">
+      <button type="button" class="sx-name" data-store-open-link>${escapeHtml(item.name)}</button>
+      ${_tierBadgeHtml(item.tier)}
+      ${state ? `<span class="sx-state">${escapeHtml(state)}</span>` : ''}
+    </div>
+    ${item.by ? `<div class="sx-by">by ${escapeHtml(item.by)}</div>` : ''}`;
+  if (wide) {
+    return `
+      <article class="sx-card sx-featured" data-store-open="${escapeHtml(item.key)}">
+        ${_bannerHtml(item)}
+        <div class="sx-card-body">
+          <div class="sx-kicker">Featured</div>
+          ${head}
+          <p class="sx-about">${escapeHtml(item.line)}</p>
+        </div>
+      </article>`;
+  }
+  return `
+    <article class="sx-card" data-store-open="${escapeHtml(item.key)}">
+      ${_bannerHtml(item)}
+      <div class="sx-card-body">${head}<div class="sx-line">${escapeHtml(item.line)}</div></div>
+    </article>`;
+}
+
+function _storeGridHtml(items, pendingByKey) {
+  return `<div class="sx-grid">${items.map(item => _storeCardHtml(item, pendingByKey)).join('')}</div>`;
+}
+
+function _aboutHtml(text) {
+  return String(text).split(/\n\s*\n/).map(part => part.trim()).filter(Boolean)
+    .map(part => `<p class="sx-about">${escapeHtml(part).replace(/\n/g, '<br>')}</p>`).join('');
+}
+
+/** What it needs, by name. */
+function _needsNames(item) {
+  const deps = item.pkg?.dependencies || [];
+  const named = Array.isArray(deps) ? deps.filter(dep => !dep.optional).map(dep => dep.name || dep.id) : [];
+  if (named.length) return named.join(', ');
+  const own = (item.installed?.dependencies || []).filter(dep => !dep.optional).map(dep => dep.name || dep.id);
+  return own.length ? own.join(', ') : 'Nothing else';
+}
+
+function _whereFrom(item) {
+  const ext = item.installed;
+  if (ext?.access === 'system' || ext?.source === 'core') return 'Built into Atmos';
+  if (ext?.source === 'developer') return 'A developer folder';
+  if (ext?.source === 'bundled') return 'Comes with Atmos';
+  const origin = ext?.origin;
+  if (origin?.repo) return `github.com/${origin.repo}`;
+  if (typeof origin?.file === 'string') return 'A file';
+  if (item.pkg?.community) return item.pkg.repo ? `github.com/${item.pkg.repo}` : 'A source you added';
+  if (item.pkg || ext?.authorSignature?.known) return 'Atmos’s own source';
+  return 'Added by hand';
+}
+
+/** An extension's own page. `controls(extension)`: its Remove button and confirmation (as on its card before). */
+function _storeDetailHtml(item, pendingByKey, controls) {
+  const ext = item.installed;
+  const pkg = item.pkg;
+  const change = pendingByKey.get(item.key);
+  const iconFallback = ext ? _extensionIconHtml(ext) : _FALLBACK_ICON;
+  const icon = `
+    <div class="sx-hero-icon">
+      ${item.hasIcon ? `<img alt="" hidden data-store-media="${escapeHtml(_mediaRef(item, 'icon'))}">` : ''}
+      <span class="sx-icon-fallback">${iconFallback}</span>
+    </div>`;
+  const links = _LINKS.filter(([kind]) => item.links[kind])
+    .map(([kind, label, path]) => `<button type="button" class="sx-link" data-store-link="${escapeHtml(item.links[kind])}" title="${escapeHtml(`${label}: ${item.links[kind]}`)}" aria-label="${escapeHtml(label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg></button>`).join('');
+  const shots = Array.from({ length: item.screenshots }, (_, n) => `<button type="button" class="sx-shot" data-store-shot aria-label="Screenshot ${n + 1}, larger"><img alt="" hidden data-store-media="${escapeHtml(_mediaRef(item, 'screenshot', n))}"></button>`).join('');
+
+  // What can be done: install, update, wait for a restart, or (installed) everything its card had.
+  let action = '';
+  if (change && !(change.action === 'remove' && ext)) {
+    action = `
+      <div class="sx-action" data-key="${escapeHtml(item.key)}">
+        <div class="sx-action-note">${change.action === 'remove' ? 'Removed when Atmos restarts.' : `${change.reason === 'update' ? 'Updates to' : 'Installs'} ${escapeHtml(change.version || '')} when Atmos restarts.`}</div>
+        <div class="sx-action-buttons">
+          <button type="button" class="sm-restart-button" data-manager-action="restart">Restart now</button>
+          ${_button('cancel', 'Cancel', { key: item.key })}
+        </div>
+        ${_managerErrorHtml(item.key)}
+      </div>`;
+  } else if (!ext && pkg) {
+    action = `
+      <div class="sx-action" data-key="${escapeHtml(item.key)}">
+        <div class="sx-action-buttons">${_button('install', 'Install', { key: item.key, primary: true, busyLabel: 'Downloading…' }).replace('class="sm-restart-button"', 'class="sm-restart-button sx-primary"')}</div>
+        ${pkg.community ? '<div class="sx-action-note">You approve what it asks for before it runs.</div>' : ''}
+        ${_needsHtml({ dependencies: pkg.dependencies })}
+        ${_optionalOffersHtml(item.key)}
+        ${_managerErrorHtml(item.key)}
+      </div>`;
+  }
+  const update = ext && pkg?.action === 'update' && !change
+    ? `<div class="sx-action" data-key="${escapeHtml(item.key)}">
+        <div class="sx-action-buttons">${_button('install', `Update to ${pkg.version}`, { key: item.key, primary: true, busyLabel: 'Downloading…' }).replace('class="sm-restart-button"', 'class="sm-restart-button sx-primary"')}</div>
+        ${pkg.community ? '<div class="sx-action-note">It asks for your approval again.</div>' : ''}
+        ${_managerErrorHtml(item.key)}
+      </div>` : '';
+  const own = ext ? _installedCardHtml(ext, { ...controls(ext), inDetail: true }) : '';
+
+  const facts = [
+    ['Version', ext && pkg?.action === 'update' ? `${ext.version || ''} → ${pkg.version}` : item.version],
+    ['Size', pkg?.size ? _formatSize(pkg.size) : ''],
+    ['Kind', item.kind === 'plugin' ? 'App' : 'Service'],
+    ['From', _whereFrom(item)],
+    ['Needs', _needsNames(item)],
+  ].filter(([, value]) => value);
+  const asks = ext ? [] : (pkg?.asks || []);
+  return `
+    <div class="sx-detail">
+      <div class="sx-hero">
+        ${_bannerHtml(item, 'sx-hero-banner')}
+        <button type="button" class="sx-back" data-store-back>${_BACK_ICON}Extensions</button>
+        ${icon}
+      </div>
+      <div class="sx-detail-body">
+        <div class="sx-detail-main">
+          <div class="sx-title-row"><h2 class="sx-title">${escapeHtml(item.name)}</h2>${_tierBadgeHtml(item.tier)}</div>
+          <div class="sx-by-row">${item.by ? `<span>by ${escapeHtml(item.by)}</span>` : ''}${links ? `<span class="sx-links">${links}</span>` : ''}</div>
+          ${shots ? `<div class="sx-shots">${shots}</div>` : ''}
+          <h3 class="sx-heading">About</h3>
+          ${_aboutHtml(item.about || item.line || 'Its creator hasn’t said more about it.')}
+        </div>
+        <aside class="sx-side">
+          ${update}${action}${own}
+          <dl class="sx-facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>
+          ${asks.length ? `<div class="sx-asks"><div class="sx-heading">It asks to</div><ul>${asks.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>` : ''}
+        </aside>
+      </div>
+    </div>`;
+}
+
+/** The pictures the page just drawn shows: each asked for once, put in place as it comes. */
+function _loadStoreMedia() {
+  const api = window.atmosCore?.extensionManager;
+  if (!api?.media || !_listEl) return;
+  const apply = (node, url) => {
+    if (node.tagName === 'IMG') {
+      node.src = url;
+      node.hidden = false;
+      node.closest('.sx-hero-icon')?.classList.add('sx-has-media');
+    } else {
+      node.style.backgroundImage = `url("${url}")`;
+      node.classList.add('sx-has-media');
+    }
+  };
+  _listEl.querySelectorAll('[data-store-media]').forEach(node => {
+    const ref = node.dataset.storeMedia;
+    const known = _storeMedia.get(ref);
+    if (typeof known === 'string') { apply(node, known); return; }
+    if (known !== undefined) return;
+    const [key, role, n] = ref.split('|');
+    const [kind, id] = key.split(':');
+    _storeMedia.set(ref, false);
+    Promise.resolve(api.media(kind, id, role, Number(n))).then(url => {
+      const ok = typeof url === 'string' && url.startsWith('data:image/');
+      _storeMedia.set(ref, ok ? url : null);
+      if (ok) _listEl?.querySelectorAll(`[data-store-media="${CSS.escape(ref)}"]`).forEach(found => apply(found, url));
+    }, () => _storeMedia.set(ref, null));
+  });
+}
+
+function _openStoreDetail(key) {
+  _storeDetail = key;
+  _confirmRemove = null;
+  _managerError = null;
+  _renderList();
+  if (_scrollEl) _scrollEl.scrollTop = 0;
+}
+
+/** The cards, tabs, links and pictures of the page just drawn. */
+function _wireStore() {
+  _listEl.querySelectorAll('[data-store-open]').forEach(card => card.addEventListener('click', event => {
+    if (event.target.closest('a, input, label, select, textarea, button:not([data-store-open-link])')) return;
+    _openStoreDetail(card.dataset.storeOpen);
+  }));
+  _listEl.querySelectorAll('[data-store-back]').forEach(button => button.addEventListener('click', () => {
+    _storeDetail = null;
+    _confirmRemove = null;
+    _renderList();
+  }));
+  _listEl.querySelectorAll('[data-store-link]').forEach(button => button.addEventListener('click', () => {
+    void window.atmosCore?.web?.openExternal?.(button.dataset.storeLink);
+  }));
+  _listEl.querySelectorAll('[data-store-shot]').forEach(button => button.addEventListener('click', () => {
+    const open = !button.classList.contains('sx-shot-open');
+    _listEl.querySelectorAll('.sx-shot-open').forEach(other => other.classList.remove('sx-shot-open'));
+    button.classList.toggle('sx-shot-open', open);
+  }));
+  _headerActionsEl.querySelectorAll('[data-store-tab]').forEach(button => button.addEventListener('click', () => {
+    _storeTab = button.dataset.storeTab;
+    _storeDetail = null;
+    _extensionsMode = 'installed';
+    _confirmRemove = null;
+    _renderList();
+  }));
+  _headerActionsEl.querySelector('[data-store-sources]')?.addEventListener('click', () => {
+    _extensionsMode = _extensionsMode === 'sources' ? 'installed' : 'sources';
+    _storeDetail = null;
+    _searchTerm = '';
+    _searchEl.value = '';
+    _renderList();
+  });
+  _loadStoreMedia();
+}
+
 function _renderExtensionManagerPage() {
   _headerEl.classList.remove('sm-no-search');
   if (!window.atmosCore?.extensionManager) {
@@ -2217,126 +2550,40 @@ function _renderExtensionManagerPage() {
   const pendingByKey = new Map(status.pending.map(change => [`${change.kind}:${change.id}`, change]));
   const installedExtensions = [..._extensions.Plugins, ..._extensions.Services];
   const sections = [];
-
-  // Beside the search box: restart when changes wait, check now (when it
-  // last did, on hover), and what the page lists (installed or sources). One
-  // list (29 Oct: the grid of tiles gone).
   const sourcesMode = _extensionsMode === 'sources';
   const sourceTrouble = status.sources.some(source => source.ok === false);
+
+  // What's installed, as Installed lists it: apps, then the services no app needs (29 Oct: one an app needs comes
+  // and goes with it, its page says so; a search finds it).
+  const needed = extension => (extension.usedBy || []).some(user => !user.optional);
+  const mine = [..._extensions.Plugins, ..._extensions.Services.filter(item => item.access !== 'system' && (_searchTerm || !needed(item)))];
+  const updates = status.packages.filter(item => item.action === 'update' && !pendingByKey.has(`${item.kind}:${item.id}`));
+  const matches = item => _matchesSearch(item.name, item.id) || (_searchTerm && _matchesSearch(item.line || '', ''));
+
+  // Beside the search box: restart when changes wait, the tabs, check now (when it last did, on hover), and the
+  // sources (with a dot when one has a problem).
+  const tab = (id, label) => `<button type="button" role="tab" data-store-tab="${id}" aria-selected="${!sourcesMode && _storeTab === id}">${label}</button>`;
   _headerActionsEl.innerHTML = `
     ${status.pending.length || _hasPendingRestart() ? '<button type="button" class="sm-restart-button" data-manager-action="restart">Restart to apply</button>' : ''}
-    ${_button('check', 'Check for updates', { key: 'check', busyLabel: 'Checking…' }).replace('<button ', `<button title="${status.checkedAt ? `Checked ${escapeHtml(_formatWhen(status.checkedAt))}` : 'Not checked yet'}" `)}
-    <span class="sm-view-toggle" role="group" aria-label="Show">
-      <button type="button" data-extensions-mode="installed" aria-pressed="${!sourcesMode}" title="Extensions">${_MODE_INSTALLED_ICON}</button>
-      <button type="button" data-extensions-mode="sources" aria-pressed="${sourcesMode}" title="${sourceTrouble ? 'Sources: one has a problem' : 'Sources'}">${_MODE_SOURCES_ICON}${sourceTrouble ? '<i class="sm-source-dot error"></i>' : ''}</button>
-    </span>`;
+    <span class="sx-tabs" role="tablist" aria-label="Extensions">
+      ${tab('discover', 'Discover')}
+      ${tab('installed', `Installed <span class="sx-count">${mine.length}</span>`)}
+      ${tab('updates', `Updates${updates.length ? ` <span class="sx-pill">${updates.length}</span>` : ''}`)}
+    </span>
+    <button type="button" class="sx-icon-button" data-manager-action="check" title="${_managerBusy.has('check') ? 'Checking…' : `Check for updates${status.checkedAt ? ` (checked ${escapeHtml(_formatWhen(status.checkedAt))})` : ''}`}" aria-label="Check for updates"${_managerBusy.has('check') ? ' disabled' : ''}>${_CHECK_ICON}</button>
+    <button type="button" class="sx-icon-button" data-store-sources aria-pressed="${sourcesMode}" title="${sourceTrouble ? 'Sources, files and folders: a source has a problem' : 'Sources, files and folders'}" aria-label="Sources, files and folders">${_MODE_SOURCES_ICON}${sourceTrouble ? '<i class="sm-source-dot error"></i>' : ''}</button>`;
   sections.push(_managerErrorHtml('check'));
 
   if (sourcesMode) {
     _renderSourcesList(status, sections);
+    _wireStore();
     return;
   }
 
-  // Extensions copied in by hand wait for approval without
-  // showing anything; say which, and take the user to each one's card.
-  if (summary.approvals?.length) {
-    sections.push(`<div class="sm-manager-heading">Waiting for your approval</div><div class="sm-card-group">`);
-    for (const item of summary.approvals) {
-      sections.push(_managerRow({
-        key: `${item.kind}:${item.id}`,
-        name: escapeHtml(item.name),
-        detail: item.status === 'changed'
-          ? 'Changed since you approved it'
-          : 'Off until you approve it',
-        actions: _button('review', 'Review', { key: `${item.kind}:${item.id}`, primary: true }),
-      }));
-    }
-    sections.push('</div>');
-  }
-
-  if (summary.problems.length) {
-    sections.push(`<div class="sm-manager-heading">Needs attention</div>`);
-    for (const problem of summary.problems) {
-      sections.push(`<div class="sm-trust-note sm-trust-alert sm-manager-problem">${escapeHtml(problem.name)}: ${escapeHtml(problem.reason)}</div>`);
-    }
-  }
-
-  const failed = (status.applied || []).filter(record => record.failed);
-  for (const record of failed) {
-    const what = record.reason ? `didn't start (${escapeHtml(record.reason)})` : "couldn't load";
-    sections.push(`<div class="sm-trust-note sm-trust-alert sm-manager-problem">The update of ${escapeHtml(record.id)} to ${escapeHtml(record.version)} ${what}${record.running ? `; ${escapeHtml(record.running.version || '')} is running instead` : record.reason ? '; the version before it runs from the next start' : ''}.</div>`);
-  }
-
-  // The last Add from a file: one line per file (what failed stays said here).
-  sections.push(_fileResultsHtml());
-
-  // What's installed, as the lists below show it: apps, then the services no app needs (29 Oct: one an app needs
-  // comes and goes with it, its details say so; a search finds it).
-  const needed = extension => (extension.usedBy || []).some(user => !user.optional);
-  const installedLists = [['Apps', _extensions.Plugins], ['Services', _extensions.Services.filter(item => item.access !== 'system' && (_searchTerm || !needed(item)))]]
-    .map(([label, list]) => [label, list.filter(extension => _matchesSearch(_extensionLabel(extension), extension.id))]);
-  const carded = new Set(installedLists.flatMap(([, list]) => list.map(extension => `${extension.kind}:${extension.id}`)));
-  // A removal shows on its own card (dimmed, with Undo), not twice.
-  const waiting = status.pending.filter(change => !(change.action === 'remove' && carded.has(`${change.kind}:${change.id}`)));
-  if (waiting.length) {
-    sections.push(`<div class="sm-manager-heading">Waiting for a restart</div><div class="sm-card-group">`);
-    for (const change of waiting) {
-      const key = `${change.kind}:${change.id}`;
-      const what = change.action === 'remove'
-        ? `Remove${change.deleteData ? ', and delete its data' : ', keeping its data'}`
-        : `${change.reason === 'update' ? 'Update to' : change.reason === 'dependency' ? 'Install (needed by another extension)' : change.reason === 'recommended' ? 'Install (comes with another extension)' : 'Install'} ${change.version}`;
-      const fromRepo = change.community?.repo ? ` · from ${escapeHtml(change.community.repo)}, review after the restart`
-        : change.community?.source === 'file' ? ' · from a file, review after the restart' : '';
-      sections.push(_managerRow({
-        key,
-        name: escapeHtml(change.displayName || change.id),
-        detail: `${escapeHtml(what)}${fromRepo}${change.error ? ` · failed last time: ${escapeHtml(change.error)}` : ''}`,
-        actions: _button('cancel', 'Cancel', { key }),
-        extra: change.action === 'install' ? `${_missingHtml(key)}${_optionalOffersHtml(key)}` : '',
-      }));
-    }
-    sections.push('</div>');
-  }
-
-  const updates = status.packages.filter(item => item.action === 'update' && !pendingByKey.has(`${item.kind}:${item.id}`) && _matchesSearch(item.displayName || '', item.id));
-  if (updates.length) {
-    sections.push(`<div class="sm-manager-heading">Updates</div>`);
-    sections.push(_groupByKind(updates, item => {
-      const key = `${item.kind}:${item.id}`;
-      return _managerRow({
-        key,
-        name: escapeHtml(item.displayName || item.id),
-        detail: `${escapeHtml(item.installedVersion)} → ${escapeHtml(item.version)} · ${escapeHtml(_formatSize(item.size))}${item.community ? ` · ${escapeHtml(item.repo)} · asks for approval again` : ''}`,
-        actions: _button('install', 'Update', { key, primary: true, busyLabel: 'Downloading…' }),
-      });
-    }));
-  }
-
-  const available = status.packages.filter(item => item.action === 'install' && !pendingByKey.has(`${item.kind}:${item.id}`) && _matchesSearch(item.displayName || '', item.id));
-  if (available.length) {
-    sections.push(`<div class="sm-manager-heading">Available</div>`);
-    sections.push(_groupByKind(available, item => {
-      const key = `${item.kind}:${item.id}`;
-      // Over a copy added by hand: possibly someone else's extension with the same id.
-      const replaces = !item.installedOwn
-        ? (item.community ? ` · replaces the copy you added by hand, which may not be from ${escapeHtml(item.repo)}` : ' · replaces the repository\u2019s copy')
-        : '';
-      return _managerRow({
-        key,
-        name: `${escapeHtml(item.displayName || item.id)}`,
-        detail: `${escapeHtml(item.version)} · ${escapeHtml(_formatSize(item.size))}${item.community ? ` · ${escapeHtml(item.repo)}` : ''}${item.description ? ` · ${escapeHtml(item.description)}` : ''}${replaces}`,
-        needs: _needsHtml({ dependencies: item.dependencies }),
-        actions: _button('install', 'Install', { key, primary: true, busyLabel: 'Downloading…' }),
-        extra: _optionalOffersHtml(key),
-      });
-    }));
-  }
-
-  // What's installed (installedLists, above), each by name: one list, each row saying who made it and whether it's signed.
-  const removeHtml = extension => {
+  // Remove, and its confirmation, as each installed extension's page shows them.
+  const controls = extension => {
     const key = `${extension.kind}:${extension.id}`;
     const change = pendingByKey.get(key);
-    // Removed at the next start: its card says so, with Undo (the manager's cancel).
     if (change?.action === 'remove') return { remove: _button('cancel', 'Undo', { key }), below: '', removing: change };
     if (!extension.removable || change) return { remove: '', below: '' };
     if (_confirmRemove !== key) return { remove: _button('ask-remove', 'Remove', { key }), below: _optionalOffersHtml(key) };
@@ -2358,30 +2605,123 @@ function _renderExtensionManagerPage() {
         </div>`,
     };
   };
+
+  // An extension's own page.
+  const detail = _storeDetail ? _storeItem(_storeDetail) : null;
+  if (_storeDetail && !detail) _storeDetail = null;
+  if (detail) {
+    sections.push(_storeDetailHtml(detail, pendingByKey, controls));
+    _listEl.innerHTML = sections.join('');
+    _wireInstalledCards();
+    _wireManagerActions();
+    _wireStore();
+    return;
+  }
+
+  // What needs you, on every tab: approvals (extensions copied in by hand wait without showing anything), problems,
+  // updates that failed, the last Add from a file, and what waits for a restart.
+  if (summary.approvals?.length) {
+    sections.push(`<div class="sm-manager-heading">Waiting for your approval</div><div class="sm-card-group">`);
+    for (const item of summary.approvals) {
+      sections.push(_managerRow({
+        key: `${item.kind}:${item.id}`,
+        name: escapeHtml(item.name),
+        detail: item.status === 'changed' ? 'Changed since you approved it' : 'Off until you approve it',
+        actions: _button('review', 'Review', { key: `${item.kind}:${item.id}`, primary: true }),
+      }));
+    }
+    sections.push('</div>');
+  }
+  if (summary.problems.length) {
+    sections.push(`<div class="sm-manager-heading">Needs attention</div>`);
+    for (const problem of summary.problems) {
+      sections.push(`<div class="sm-trust-note sm-trust-alert sm-manager-problem">${escapeHtml(problem.name)}: ${escapeHtml(problem.reason)}</div>`);
+    }
+  }
+  for (const record of (status.applied || []).filter(item => item.failed)) {
+    const what = record.reason ? `didn't start (${escapeHtml(record.reason)})` : "couldn't load";
+    sections.push(`<div class="sm-trust-note sm-trust-alert sm-manager-problem">The update of ${escapeHtml(record.id)} to ${escapeHtml(record.version)} ${what}${record.running ? `; ${escapeHtml(record.running.version || '')} is running instead` : record.reason ? '; the version before it runs from the next start' : ''}.</div>`);
+  }
+  sections.push(_fileResultsHtml());
+  const carded = new Set(mine.map(extension => `${extension.kind}:${extension.id}`));
+  const waiting = status.pending.filter(change => !(change.action === 'remove' && carded.has(`${change.kind}:${change.id}`)));
+  if (waiting.length) {
+    sections.push(`<div class="sm-manager-heading">Waiting for a restart</div><div class="sm-card-group">`);
+    for (const change of waiting) {
+      const key = `${change.kind}:${change.id}`;
+      const what = change.action === 'remove'
+        ? `Remove${change.deleteData ? ', and delete its data' : ', keeping its data'}`
+        : `${change.reason === 'update' ? 'Update to' : change.reason === 'dependency' ? 'Install (needed by another extension)' : change.reason === 'recommended' ? 'Install (comes with another extension)' : 'Install'} ${change.version}`;
+      const fromRepo = change.community?.repo ? ` · from ${escapeHtml(change.community.repo)}, review after the restart`
+        : change.community?.source === 'file' ? ' · from a file, review after the restart' : '';
+      sections.push(_managerRow({
+        key,
+        name: escapeHtml(change.displayName || change.id),
+        detail: `${escapeHtml(what)}${fromRepo}${change.error ? ` · failed last time: ${escapeHtml(change.error)}` : ''}`,
+        actions: _button('cancel', 'Cancel', { key }),
+        extra: change.action === 'install' ? `${_missingHtml(key)}${_optionalOffersHtml(key)}` : '',
+      }));
+    }
+    sections.push('</div>');
+  }
+
   let shown = 0;
-  for (const [label, mine] of installedLists) {
-    if (!mine.length) continue;
-    shown += mine.length;
-    sections.push(`<div class="sm-manager-heading">${label}</div>`);
-    const byName = [...mine].sort((a, b) => _extensionLabel(a).localeCompare(_extensionLabel(b)));
-    sections.push(`<div class="sm-card-group">${byName.map(extension => _installedCardHtml(extension, removeHtml(extension))).join('')}</div>`);
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  if (_searchTerm) {
+    // A search (here, or Settings's own) looks through everything: installed and offered alike.
+    const keys = new Set([...mine.map(item => `${item.kind}:${item.id}`), ...status.packages.filter(item => item.installedAccess !== 'system').map(item => `${item.kind}:${item.id}`)]);
+    const found = [...keys].map(_storeItem).filter(Boolean).filter(matches).sort(byName);
+    shown = found.length;
+    if (found.length) sections.push(_storeGridHtml(found, pendingByKey));
+  } else if (_storeTab === 'installed') {
+    const items = mine.map(extension => _storeItem(`${extension.kind}:${extension.id}`)).filter(Boolean).sort(byName);
+    shown = items.length;
+    if (items.length) sections.push(_storeGridHtml(items, pendingByKey));
+    else sections.push('<div class="sx-empty">Nothing installed yet. Discover has what your sources offer.</div>');
+    // Not what's built into Atmos (Wallpaper): always on, nothing to add or remove (6 Dec).
+  } else if (_storeTab === 'updates') {
+    if (updates.length) {
+      sections.push(_groupByKind(updates, item => {
+        const key = `${item.kind}:${item.id}`;
+        return _managerRow({
+          key,
+          name: `<button type="button" class="sx-name" data-store-open-row="${escapeHtml(key)}">${escapeHtml(item.displayName || item.id)}</button>`,
+          detail: `${escapeHtml(item.installedVersion)} → ${escapeHtml(item.version)} · ${escapeHtml(_formatSize(item.size))}${item.community ? ` · ${escapeHtml(item.repo)} · asks for approval again` : ''}`,
+          actions: _button('install', 'Update', { key, primary: true, busyLabel: 'Downloading…' }),
+        });
+      }));
+    } else {
+      sections.push(`<div class="sx-empty">Everything is up to date.${status.checkedAt ? ` Checked ${escapeHtml(_formatWhen(status.checkedAt))}.` : ''}</div>`);
+    }
+    shown = updates.length;
+  } else {
+    // Discover: what the sources offer, installed or not (the card says which), one of them wide when an index
+    // features it.
+    const offered = status.packages.filter(item => item.installedAccess !== 'system')
+      .map(item => _storeItem(`${item.kind}:${item.id}`)).filter(Boolean).sort(byName);
+    const featured = (status.featured || []).map(id => offered.find(item => item.id === id)).find(Boolean) || null;
+    if (featured) sections.push(_storeCardHtml(featured, pendingByKey, { wide: true }));
+    const rest = offered.filter(item => item !== featured);
+    if (rest.length) {
+      if (featured) sections.push('<div class="sm-manager-heading sx-section">All extensions</div>');
+      sections.push(_storeGridHtml(rest, pendingByKey));
+    }
+    if (!offered.length) {
+      sections.push(status.checkedAt
+        ? '<div class="sx-empty">Your sources offer no extensions yet. Add a source, or an extension from a file, with the button at the top right.</div>'
+        : '<div class="sx-empty">Checking your sources…</div>');
+    }
+    shown = offered.length;
   }
-  // What's built into Atmos and always on (Audio, Wallpaper), each with its Details: at the foot (28 Oct: it was a
-  // page of its own, System).
-  const builtIn = _systemExtensions().filter(extension => _matchesSearch(_extensionLabel(extension), extension.id));
-  if (builtIn.length) {
-    shown += builtIn.length;
-    sections.push('<div class="sm-manager-heading">Built in</div>');
-    sections.push(`<div class="sm-card-group">${builtIn.map(extension => _installedCardHtml(extension)).join('')}</div>`);
-  }
-  if (_searchTerm && !shown && !updates.length && !available.length) {
+  if (_searchTerm && !shown) {
     sections.push(`<div id="settings-menu-empty">No matches for "${escapeHtml(_searchEl.value.trim())}".</div>`);
   }
 
   _listEl.innerHTML = sections.join('');
+  _listEl.querySelectorAll('[data-store-open-row]').forEach(button => button.addEventListener('click', () => _openStoreDetail(button.dataset.storeOpenRow)));
   _wireInstalledCards();
-
   _wireManagerActions();
+  _wireStore();
 }
 
 /** The manager's buttons, switches and forms on the page just drawn (Extensions, or Atmos's own). */

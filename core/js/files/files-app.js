@@ -70,21 +70,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         <span class="files-count"></span>
         <span class="files-index" hidden></span>
         <span class="files-notice" role="status" aria-live="polite"></span>
-        ${pick ? '' : `<div class="files-player" hidden>
-          <button type="button" class="files-player-cover" title="Queue" aria-label="Queue"></button>
-          <div class="files-player-text"><span class="files-player-title"></span><span class="files-player-artist"></span></div>
-          <div class="files-player-controls">
-            <button type="button" class="files-tool" data-player="previous" title="Previous" aria-label="Previous">${UI.previous}</button>
-            <button type="button" class="files-tool files-player-toggle" data-player="toggle" title="Play" aria-label="Play">${UI.play}</button>
-            <button type="button" class="files-tool" data-player="next" title="Next" aria-label="Next">${UI.nextSong}</button>
-          </div>
-          <div class="files-player-seek">
-            <span class="files-player-time"></span>
-            <div class="files-player-track" role="slider" aria-label="Position" tabindex="-1"><canvas class="files-player-wave"></canvas></div>
-            <span class="files-player-length"></span>
-          </div>
-          <span class="files-player-volume" aria-live="polite"></span>
-        </div>`}
         <span class="files-transfer" hidden><span class="files-transfer-label"></span><span class="files-transfer-bar"><i></i></span><button type="button" class="files-transfer-cancel">Cancel</button></span>
       </footer>
       ${pick ? `<div class="files-pickbar">
@@ -428,7 +413,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     return {
       id: `t${++tabCount}`, location, back: [], forward: [], entries: [], visible: [], incoming: null, request: 0,
       loading: false, error: null, writable: false, selected: new Set(), anchor: null, focus: null, filter: '',
-      scroll: 0, then: null, thumbs: new Map(), thumbState: new Map(), order: null,
+      scroll: 0, then: null, thumbs: new Map(), programs: new Map(), thumbState: new Map(), order: null,
       searchSort: { key: 'relevance', descending: false }, search: null, // a search's: its sort; its id and what it has said
     };
   }
@@ -550,6 +535,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!keep) {
       api.releaseThumbs(tab.id).catch(() => {});
       tab.thumbs = new Map();
+      tab.programs = new Map();
       tab.thumbState = new Map();
     }
     update(tab, { resetScroll: !keep });
@@ -617,212 +603,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (then.rename) startRename(tab, then.select);
     }
   }
-  // ── The player bar (Atmos's player: player.cjs, in the main process) ─────
-  // What's playing, under the folders: its cover (a click: the queue), title and artist, Previous, Play,
-  // Next, where it is (click or drag to go there), Shuffle, Repeat (off, all, one) and the queue. The wheel
-  // over it is the volume. Hidden with nothing queued.
-  const playerBar = $('.files-player');
-  let player = null;          // the state as the main process said it
-  let playerCover = { key: null, source: null };
-  let seeking = null;         // a drag on the position: { fraction }
-  let volumeTimer = 0;
-  const songTitle = song => song.title || M.displayOf(song.name).replace(/\.[^.]+$/, '');
-
-  // The waveform (Music's, kept: 29 Nov "it's so sexy"): the song's loudness as rounded bars, those played
-  // bright, the rest faint, a glowing playhead; while the volume shows (the wheel), lit as far as it. No
-  // waveform yet: a faint wave. Drawn ten times a second while playing, at once when anything changes.
-  let playerWave = { key: null, points: null, max: 1 };
-  let playerAt = { position: 0, length: 0, playing: false, when: 0 };
-  let volumeShown = null, waveTimer = 0;
-  async function loadWave(where) {
-    const key = M.keyOf(where);
-    playerWave = { key, points: null, max: 1 };
-    drawWave();
-    let points = null;
-    try { points = await api.playerWaveform(where); } catch { points = null; }
-    if (playerWave.key !== key || !Array.isArray(points)) return;
-    playerWave = { key, points, max: Math.max(...points) || 1 };
-    drawWave();
-  }
-  function steadyWave() {
-    clearInterval(waveTimer);
-    if (playerAt.playing && !playerBar.hidden) waveTimer = setInterval(drawWave, 100);
-  }
-  function drawWave() {
-    const canvas = $('.files-player-wave');
-    if (!canvas || playerBar.hidden) return;
-    const box = canvas.getBoundingClientRect();
-    const ratio = window.devicePixelRatio || 1;
-    const W = Math.round(box.width), H = Math.round(box.height);
-    if (!W || !H) return;
-    if (canvas.width !== W * ratio || canvas.height !== H * ratio) { canvas.width = W * ratio; canvas.height = H * ratio; }
-    const context = canvas.getContext('2d');
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, W, H);
-    const ink = getComputedStyle(root).getPropertyValue('--ink-rgb').trim() || '255,255,255';
-    const position = playerAt.playing ? Math.min(playerAt.length, playerAt.position + (performance.now() - playerAt.when) / 1000) : playerAt.position;
-    const fraction = volumeShown !== null ? volumeShown : playerAt.length ? position / playerAt.length : 0;
-    const playedX = fraction * W, mid = H / 2;
-    const points = playerWave.points;
-    if (!points) {
-      context.beginPath();
-      context.moveTo(0, mid);
-      for (let x = 1; x <= W; x++) context.lineTo(x, mid + Math.sin(x * 0.035) * H * 0.12);
-      context.strokeStyle = `rgba(${ink},0.1)`;
-      context.lineWidth = 1;
-      context.stroke();
-    } else {
-      // About a bar every 4.5 px, each the mean of its points; rounded, 65% of its slot wide.
-      const bins = Math.max(40, Math.min(points.length, Math.round(W / 4.5)));
-      const slot = W / bins, barW = Math.max(1, slot * 0.65), gap = (slot - barW) / 2;
-      for (let i = 0; i < bins; i++) {
-        const start = Math.floor((i * points.length) / bins), end = Math.max(start + 1, Math.floor(((i + 1) * points.length) / bins));
-        let sum = 0;
-        for (let j = start; j < end; j++) sum += points[j];
-        const h = Math.max(1, ((sum / (end - start)) / playerWave.max) * H * 0.44);
-        const x = i * slot + gap;
-        context.fillStyle = x + barW / 2 < playedX ? `rgb(${ink})` : `rgba(${ink},0.12)`;
-        context.beginPath();
-        context.roundRect(x, mid - h, barW, h * 2, barW * 0.5);
-        context.fill();
-      }
-    }
-    if (volumeShown !== null || !playerAt.length) return;
-    // The playhead: a soft line and a glowing dot.
-    context.strokeStyle = `rgba(${ink},0.55)`;
-    context.lineWidth = 1.5;
-    context.shadowColor = `rgba(${ink},0.25)`;
-    context.shadowBlur = 5;
-    context.beginPath();
-    context.moveTo(playedX, mid - H * 0.38);
-    context.lineTo(playedX, mid + H * 0.38);
-    context.stroke();
-    context.fillStyle = `rgb(${ink})`;
-    context.shadowColor = `rgba(${ink},0.4)`;
-    context.shadowBlur = 7;
-    context.beginPath();
-    context.arc(playedX, mid, 3.5, 0, Math.PI * 2);
-    context.fill();
-    context.shadowBlur = 0;
-  }
-  function drawPlayer(state) {
-    player = state;
-    if (!playerBar) return;
-    const song = state?.queue?.[state.index];
-    playerBar.hidden = !song;
-    root.classList.toggle('files-playing', !!song);
-    if (!song) { clearInterval(waveTimer); markPlaying(); return; }
-    $('.files-player-title').textContent = songTitle(song);
-    $('.files-player-artist').textContent = [song.artist, song.album].filter(Boolean).join(' \u2014 ');
-    const toggle = $('.files-player-toggle');
-    const showPause = state.playing;
-    if (toggle.dataset.showing !== String(showPause)) { toggle.innerHTML = showPause ? UI.pause : UI.play; toggle.dataset.showing = String(showPause); }
-    toggle.title = showPause ? 'Pause' : 'Play';
-    const length = state.duration || song.duration || 0;
-    const at = seeking ? seeking.fraction * length : state.position;
-    $('.files-player-time').textContent = clock(at) || '0:00';
-    $('.files-player-length').textContent = clock(length);
-    playerAt = { position: at, length, playing: state.playing && !seeking, when: performance.now() };
-    if (playerWave.key !== M.keyOf(song.path)) loadWave(song.path);
-    drawWave();
-    steadyWave();
-    // Its cover: a picture beside it, else its own; asked for once a song.
-    const key = M.keyOf(song.path) + (song.cover ? `|${song.cover}` : '');
-    if (playerCover.key !== key) {
-      playerCover = { key, source: song.cover || song.path };
-      const box = $('.files-player-cover');
-      box.innerHTML = UI.music;
-      api.thumbs('player', null, [playerCover.source], 'normal').then(answered => { for (const item of answered) playerThumb(item.name, item.url); }).catch(() => {});
-    }
-    markPlaying();
-  }
-  function playerThumb(name, url) {
-    if (!url || !playerCover.source || !M.samePath(name, playerCover.source)) return;
-    const box = $('.files-player-cover');
-    box.innerHTML = '<img alt="" draggable="false">';
-    box.querySelector('img').src = url;
-  }
-  if (playerBar) {
-    api.playerState().then(drawPlayer, () => {});
-    api.onPlayerState(drawPlayer);
-    playerBar.addEventListener('click', event => {
-      const button = event.target.closest('[data-player]');
-      if (!button) return;
-      const name = button.dataset.player;
-      if (name === 'shuffle') { void api.playerCommand('shuffle', !player?.shuffle); return; }
-      if (name === 'repeat') { void api.playerCommand('repeat', { off: 'all', all: 'one', one: 'off' }[player?.repeat || 'off']); return; }
-      void api.playerCommand(name);
-    });
-    // The cover (or the song's name): its folder, the song chosen there. The folder is the queue (3 Dec: no queue panel).
-    const showPlaying = () => {
-      const song = player?.queue?.[player.index];
-      if (song && active) showInFolder(active, { path: song.path, name: M.baseOf(song.path) });
-    };
-    $('.files-player-cover').addEventListener('click', showPlaying);
-    $('.files-player-text').addEventListener('click', showPlaying);
-    // Shuffle, Repeat and Stop: in its right-click menu (3 Dec: three more buttons on the row were too many).
-    playerBar.addEventListener('contextmenu', event => {
-      if (!player) return;
-      event.preventDefault();
-      const setRepeat = mode => () => void api.playerCommand('repeat', mode);
-      openMenuAt(event, [
-        { type: 'toggle', label: 'Shuffle', checked: !!player.shuffle, run: on => void api.playerCommand('shuffle', !!on) },
-        separator,
-        { type: 'toggle', label: 'Repeat the queue', checked: player.repeat === 'all', run: on => setRepeat(on ? 'all' : 'off')() },
-        { type: 'toggle', label: 'Repeat this song', checked: player.repeat === 'one', run: on => setRepeat(on ? 'one' : 'off')() },
-        separator,
-        row('Show in folder', UI.folder, showPlaying),
-        row('Stop', UI.close, () => void api.playerCommand('clear')),
-      ], { className: 'files-menu' });
-    });
-    // Where it is: a click goes there; a drag shows where it would go, and goes there when let go.
-    const track = $('.files-player-track');
-    new ResizeObserver(() => drawWave()).observe(track);
-    const fractionAt = event => { const box = track.getBoundingClientRect(); return Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)); };
-    track.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || !player) return;
-      track.setPointerCapture(event.pointerId);
-      seeking = { fraction: fractionAt(event) };
-      drawPlayer(player);
-    });
-    track.addEventListener('pointermove', event => { if (seeking) { seeking.fraction = fractionAt(event); drawPlayer(player); } });
-    const letGo = event => {
-      if (!seeking) return;
-      const length = player?.duration || 0;
-      if (length && event.type === 'pointerup') void api.playerCommand('seek', seeking.fraction * length);
-      seeking = null;
-    };
-    track.addEventListener('pointerup', letGo);
-    track.addEventListener('pointercancel', letGo);
-    // The wheel: the volume, 5% a notch, said for a moment where the tools are.
-    playerBar.addEventListener('wheel', event => {
-      if (!player) return;
-      event.preventDefault();
-      const volume = Math.round(Math.min(1, Math.max(0, player.volume + (event.deltaY < 0 ? 0.05 : -0.05))) * 100) / 100;
-      player = { ...player, volume };
-      void api.playerCommand('volume', volume);
-      const said = $('.files-player-volume');
-      said.textContent = `Volume ${Math.round(volume * 100)}%`;
-      said.classList.add('shown');
-      volumeShown = volume;
-      drawWave();
-      clearTimeout(volumeTimer);
-      volumeTimer = setTimeout(() => { said.classList.remove('shown'); volumeShown = null; drawWave(); }, 1200);
-    }, { passive: false });
-  }
-
-  /** The song playing, marked in the list where it's shown (its folder, or a search's results). */
-  function markPlaying() {
-    const tab = active;
-    const song = player?.queue?.[player?.index];
-    let key = null;
-    if (song && tab) {
-      if (tab.location.kind === 'folder' && M.samePath(M.parentOf(song.path), tab.location.path)) key = M.keyOf(M.baseOf(song.path));
-      else if (tab.location.kind === 'search') key = M.keyOf(song.path);
-    }
-    view.setState({ playing: key });
-  }
-  const clock = seconds => (Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '');
   /** The index's sizes for the folders in a tab's folder (everything indexed under each), into its entries. */
   async function folderTotals(tab, request) {
     let list;
@@ -1019,7 +799,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // said as it's done. What scrolled away is dropped from the queue there
   // (each ask replaces the last). An SVG keeps its icon.
   let thumbTimer = 0;
-  const thumbable = entry => M.openRoute(entry) === 'viewer' && M.extensionOf(entry.name) !== 'svg' && entry.kind === 'file';
+  // 6 Dec: a program too (an AppImage, a jar): its own icon, name and version, read in the sandbox (files-programs.cjs).
+  const thumbable = entry => entry.kind === 'file' && ((M.openRoute(entry) === 'viewer' && M.extensionOf(entry.name) !== 'svg') || M.isProgramWithIcon(entry));
   // (A search's results are drawn as they come: their range asked again after each batch is drawn.)
   function wantThumbs(first, last) {
     clearTimeout(thumbTimer);
@@ -1036,7 +817,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         if (!names.length) return;
         api.thumbs(tab.id, where, names, size).then(answered => {
           if (tab.location !== asked) return;
-          for (const item of answered) gotThumb(tab, item.name, item.url, item.width ? { width: item.width, height: item.height } : null);
+          for (const item of answered) gotThumb(tab, item.name, item.url, item.program || null);
         }, () => { for (const name of names) tab.thumbState.delete(M.keyOf(name)); });
       };
       const named = list => list.map(entry => (scattered ? entry.path : entry.name));
@@ -1044,17 +825,17 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       ask(named(files), scattered ? null : tab.location.path, 'normal');
     }, 90);
   }
-  function gotThumb(tab, name, url) {
+  function gotThumb(tab, name, url, program = null) {
     const key = M.keyOf(name);
     tab.thumbState.set(key, url ? 'ready' : 'none');
     if (!url) return;
     tab.thumbs.set(key, url);
-    if (tab === active) view.setThumbs(tab.thumbs);
+    if (program?.name || program?.version) tab.programs.set(key, program);
+    if (tab === active) view.setThumbs(tab.thumbs, tab.programs);
   }
-  api.onThumb((id, where, name, url) => {
+  api.onThumb((id, where, name, url, _dims, program) => {
     const tab = tabs.find(item => item.id === id);
-    if (id === 'player') { playerThumb(name, url); return; }
-    if (tab && ((tab.location.kind === 'folder' && where !== null && M.samePath(tab.location.path, where)) || (tab.location.kind === 'search' && where === null))) gotThumb(tab, name, url);
+    if (tab && ((tab.location.kind === 'folder' && where !== null && M.samePath(tab.location.path, where)) || (tab.location.kind === 'search' && where === null))) gotThumb(tab, name, url, program);
   });
 
   // ── Drawing ───────────────────────────────────────────────────────────────
@@ -1066,8 +847,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     view.setFolders(searching);
     view.setItems(tab.visible, { keepScroll: !resetScroll });
     view.setState({ selected: tab.selected, focus: tab.focus, cut: cutKeys(tab) });
-    view.setThumbs(tab.thumbs);
-    if (playerBar) markPlaying();
+    view.setThumbs(tab.thumbs, tab.programs);
     let message = null;
     if (tab.error) message = tab.error === 'EACCES' && tab.location.kind === 'folder' ? 'Atmos Files doesn’t open that, or you don’t have permission' : M.errorText(tab.error);
     else if (!tab.visible.length && !tab.loading) message = searching ? 'Nothing found' : tab.filter ? 'Nothing here matches' : tab.location.kind === 'trash' ? 'The Trash is empty' : 'This folder is empty';
@@ -1588,8 +1368,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
 
   /**
    * Open, by where the file goes (model.js openRoute): Atmos's viewer for an
-   * image or a video, Atmos's music player for audio (not yet: see
-   * openAudio), else its app (gio open). Nothing is ever run.
+   * image or a video, else its app (gio open), a song included (7 Dec: Files
+   * has no player; a music app plays them). Nothing is ever run.
    */
   async function openFile(tab, item, route = M.openRoute(item)) {
     if (route === 'none') {
@@ -1597,7 +1377,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       return;
     }
     if (route === 'viewer' && await openInViewer(tab, item)) return;
-    if (route === 'audio') { await openAudio(tab, item); return; }
     await openWithApp(tab, item);
   }
 
@@ -1663,26 +1442,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       buttons: [...(found.apps?.length ? [{ id: 'with', label: 'Open with\u2026' }] : []), { id: 'close', label: 'Close', primary: true }],
     });
     if (choice === 'with') await chooseApp(tab, item, found);
-  }
-
-  /**
-   * Audio: Atmos's player (player.cjs): the opened file plays, the folder's
-   * other audio files queued around it in Files' order (the main process
-   * checks each by its first bytes). What played before is replaced. When
-   * it can't, a notice says why, never silence.
-   */
-  async function openAudio(tab, item) {
-    // The folder's songs (as shown), from this one: Previous goes back through the ones before it.
-    const songs = tab.visible.filter(entry => M.openRoute(entry) === 'audio');
-    await playSongs(songs.map(entry => pathOf(tab, entry)), item.name, Math.max(0, songs.indexOf(item)));
-  }
-  /** Songs (`paths`) played by Atmos's player from the one at `start`, the rest queued around it; said. */
-  async function playSongs(paths, firstName, start = 0) {
-    let result;
-    try { result = await api.playerPlay(paths, start); } catch (error) { notice(M.errorText(error.code)); return; }
-    if (!result.played) { notice(`\u201c${M.displayOf(firstName)}\u201d isn\u2019t audio Atmos can play`); return; }
-    const skipped = result.skipped ? ` (${M.countLabel(result.skipped, 'file', 'files')} that ${result.skipped === 1 ? 'isn\u2019t' : 'aren\u2019t'} audio left out)` : '';
-    notice(`Playing \u201c${M.displayOf(firstName)}\u201d${result.played > 1 ? `, ${M.countLabel(result.played - 1, 'more', 'more')} queued` : ''}${skipped}`);
   }
 
   /**

@@ -62,6 +62,8 @@ const { readJson, writeJson } = require('./json-files.cjs');
 const { compareVersions, isValidVersion, satisfies } = require('./extension-version.cjs');
 const { normalizeDependencies } = require('./extension-dependencies.cjs');
 const { checkCompatibility } = require('./extension-host.cjs');
+const { describePermissions } = require('./extension-permissions.cjs');
+const { readIndexStore, mediaType, LIMITS: STORE_LIMITS } = require('../sdk/store.cjs');
 
 const KIND_FOLDER = { plugin: 'plugins', service: 'services' };
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -121,7 +123,18 @@ function readIndexEntry(item) {
     requires: item.requires,
     engines: item.engines && typeof item.engines === 'object' && !Array.isArray(item.engines) ? item.engines : undefined,
     dependencies: item.dependencies && typeof item.dependencies === 'object' ? item.dependencies : {},
+    // What Settings shows before it's installed (store.cjs). Only shown: the
+    // package itself is what's checked, approved and run.
+    permissions: item.permissions && typeof item.permissions === 'object' && !Array.isArray(item.permissions) ? item.permissions : null,
+    keyId: typeof item.keyId === 'string' && /^[0-9a-f]{8,64}$/.test(item.keyId) ? item.keyId : null,
+    store: readIndexStore(item.store),
   };
+}
+
+/** What a package says it will ask for, in Settings's words; [] when it can't be read. */
+function describeAsks(permissions) {
+  if (!permissions) return [];
+  try { return describePermissions(permissions, { everyHost: true }); } catch { return []; }
 }
 
 /**
@@ -208,7 +221,7 @@ function createExtensionManager({
     staging: path.join(userData, 'extension-staging'),
     previous: path.join(userData, 'extension-previous'),
   };
-  let lastCheck = { checkedAt: null, sources: [], packages: [], core: null, coreSeen: false };
+  let lastCheck = { checkedAt: null, sources: [], packages: [], core: null, coreSeen: false, featured: [] };
 
   // ── Sources ────────────────────────────────────────────────────────────
 
@@ -374,7 +387,8 @@ function createExtensionManager({
     const core = isValidVersion(index.core?.version)
       ? { version: index.core.version, installers: installersFields(index.core.installers), source: source.location }
       : null;
-    return { name: typeof index.name === 'string' ? index.name : null, packages, core };
+    const featured = Array.isArray(index.featured) ? index.featured.filter(id => typeof id === 'string' && VALID_ID.test(id)).slice(0, 8) : [];
+    return { name: typeof index.name === 'string' ? index.name : null, packages, core, featured };
   }
 
   /**
@@ -459,10 +473,12 @@ function createExtensionManager({
     const packages = [];
     let core = null;
     let coreSeen = false;
+    const featured = [];
     for (const source of sources()) {
       try {
         const read = await readSource(source);
         packages.push(...read.packages);
+        for (const id of read.featured || []) if (!featured.includes(id)) featured.push(id);
         if (read.core) coreSeen = true;
         if (read.core && (!core || compareVersions(read.core.version, core.version) > 0)) core = read.core;
         results.push({ ...source, ok: true, name: source.name || read.name, packages: read.packages.length, error: null });
@@ -470,7 +486,7 @@ function createExtensionManager({
         results.push({ ...source, ok: false, packages: 0, error: error.code === 'ENOENT' ? 'Not found' : error.message });
       }
     }
-    lastCheck = { checkedAt: new Date().toISOString(), sources: results, packages: withoutTakenIds(packages, results), core, coreSeen };
+    lastCheck = { checkedAt: new Date().toISOString(), sources: results, packages: withoutTakenIds(packages, results), core, coreSeen, featured };
     return status();
   }
 
@@ -595,6 +611,7 @@ function createExtensionManager({
       return {
         kind: item.kind, id: item.id, version: item.version, displayName: item.displayName, description: item.description,
         publisher: item.publisher, size: item.size, source: item.source,
+        store: item.store, asks: describeAsks(item.permissions), keyId: item.keyId,
         ...(item.community ? { community: true, repo: item.repo } : {}),
         installedVersion: entry?.version || null, installedAccess: entry?.access || null, installedOwn: !!entry && atmosOwn(entry), installedSource: entry?.source || null,
         action, pending: change, dependencies: namedDependencies(item.dependencies, best, present),
@@ -602,6 +619,7 @@ function createExtensionManager({
     });
     return {
       checkedAt: lastCheck.checkedAt,
+      featured: lastCheck.featured || [],
       sources: lastCheck.checkedAt ? lastCheck.sources : sources().map(source => ({ ...source, ok: null })),
       packages,
       pending,
@@ -1538,7 +1556,34 @@ function createExtensionManager({
     return repoBindings()[ref(kind, id)] || null;
   }
 
+  // Pictures already read and checked, by SHA-256 (a few MB at most: Settings asks for what it shows).
+  const mediaCache = new Map();
+
+  /**
+   * One of a package's pictures from its source (store.cjs: 'banner', 'icon',
+   * or 'screenshot' with its number), checked against the index: { type,
+   * data } (a Buffer), or null when the package has none.
+   */
+  async function media(kind, id, role, n = 0) {
+    const item = bestPackages(lastCheck.packages).get(ref(kind, id));
+    const store = item?.store;
+    if (!store) return null;
+    const entry = role === 'screenshot' ? store.screenshots?.[n] : role === 'banner' || role === 'icon' ? store[role] : null;
+    if (!entry) return null;
+    const type = mediaType(entry.file, role);
+    if (!type) return null;
+    if (mediaCache.has(entry.sha256)) return { type, data: mediaCache.get(entry.sha256) };
+    const data = await readFrom(item.source, entry.file, Math.min(entry.size, STORE_LIMITS[role]));
+    if (data.length !== entry.size || crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) {
+      throw new Error(`${entry.file} doesn't match the source's index`);
+    }
+    if (mediaCache.size >= 48) mediaCache.delete(mediaCache.keys().next().value);
+    mediaCache.set(entry.sha256, data);
+    return { type, data };
+  }
+
   return {
+    media,
     sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, installFromFiles, remove, cancel, repoOrigin, installBuiltInRecommendations,
     applyPending, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
     setupDone, setupPending, beginSetup, finishSetup, seedPackages, installFromSeed,

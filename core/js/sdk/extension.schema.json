@@ -21,6 +21,22 @@
     "publisher": { "description": "Who made it, shown beside it (\"atmos\" only with one of Atmos's own keys).", "type": "string" },
     "displayName": { "description": "Its name in Settings, and the default label of its surfaces.", "type": "string", "maxLength": 60 },
     "description": { "description": "One line for Settings and the extension manager.", "type": "string" },
+    "banner": { "description": "A picture at the top of its card and its page in Settings → Extensions, 3:1 (1200 × 400 looks sharp): PNG, JPEG, WebP or GIF inside the extension, 1 MB at most.", "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.(png|jpe?g|webp|gif)$" },
+    "icon": { "description": "Its icon on its page in Settings → Extensions (default: its panel's icon): PNG, JPEG, WebP, GIF or SVG inside the extension, 256 KB at most.", "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.(png|jpe?g|webp|gif|svg)$" },
+    "screenshots": {
+      "description": "Up to four pictures on its page in Settings → Extensions: PNG, JPEG, WebP or GIF inside the extension, 2 MB each at most.",
+      "type": "array", "maxItems": 4, "items": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.(png|jpe?g|webp|gif)$" }
+    },
+    "about": { "description": "What it is and does, longer than its description: paragraphs split by a blank line, on its page in Settings → Extensions.", "type": "string", "maxLength": 4000 },
+    "links": {
+      "description": "Links on its page in Settings → Extensions, each an https:// address.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "website": { "type": "string", "pattern": "^https://" }, "source": { "type": "string", "pattern": "^https://" },
+        "docs": { "type": "string", "pattern": "^https://" }, "support": { "type": "string", "pattern": "^https://" },
+        "x": { "type": "string", "pattern": "^https://" }, "discord": { "type": "string", "pattern": "^https://" }
+      }
+    },
     "library": { "description": "true for a service that is a library: code other extensions import, with no lifecycle, UI or state.", "type": "boolean" },
     "dependencies": {
       "description": "Services (bare id) or plugins (\"plugin:<id>\") it needs, with version ranges.",

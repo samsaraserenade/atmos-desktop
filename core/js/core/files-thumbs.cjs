@@ -35,6 +35,7 @@ const { constants: FS } = require('fs');
 const { fsPath, fromBuffer } = require('./files-paths.cjs');
 const { uriOf } = require('./files-places.cjs');
 const { sniff, sniffAudio } = require('./files-media.cjs');
+const programs = require('./files-programs.cjs');
 
 const posix = path.posix;
 const SOFTWARE = 'Atmos Files';
@@ -246,6 +247,27 @@ function thumbnailCommand(kind, demuxer, px = NORMAL) {
   ];
 }
 
+/** ffmpeg's arguments for a picture coming on pipe:0 (a program's icon, files-programs.cjs): probed, one frame, scaled down to fit `px`. */
+function pipeThumbnailCommand(px = NORMAL) {
+  return ['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1', '-filter_threads', '1',
+    '-protocol_whitelist', 'pipe', '-max_pixels', String(FFMPEG_MAX_PIXELS), '-i', 'pipe:0', '-an', '-sn', '-dn', '-frames:v', '1',
+    '-vf', `scale=w=min(${px}\\,iw):h=min(${px}\\,ih):force_original_aspect_ratio=decrease:flags=bicubic`,
+    '-threads', '1', '-f', 'image2pipe', '-c:v', 'png', '-'];
+}
+
+/** A program's name and version kept in its thumbnail's text (tEXt is latin1: UTF-8 percent-encoded). */
+const PROGRAM_KEYS = Object.freeze({ name: 'Atmos::ProgramName', version: 'Atmos::ProgramVersion' });
+function programText(program) {
+  const out = {};
+  for (const [field, key] of Object.entries(PROGRAM_KEYS)) if (program?.[field]) out[key] = encodeURIComponent(program[field]);
+  return out;
+}
+function programOf(text) {
+  const read = key => { try { return text?.[key] ? decodeURIComponent(text[key]).slice(0, 80) : null; } catch { return null; } };
+  const name = read(PROGRAM_KEYS.name), version = read(PROGRAM_KEYS.version);
+  return name || version ? { name, version } : null;
+}
+
 /** ffprobe's arguments for a song's tags (title, artist, album) and length, as JSON on stdout. */
 function tagsCommand(demuxer) {
   return ['ffprobe', '-v', 'error', '-protocol_whitelist', 'file', '-f', demuxer,
@@ -369,19 +391,19 @@ function createThumbCache({ fsp, cacheHome, now = Date.now }) {
       for (const name of want.read) {
         const file = posix.join(dirs[name], `${meta.key}.png`);
         const bytes = await readSmall(file, want.maxBytes);
-        if (validFor(bytes, meta, want)) { const info = pngInfo(bytes); return { state: 'hit', file, width: info.width, height: info.height }; }
+        if (validFor(bytes, meta, want)) { const info = pngInfo(bytes); const program = programOf(info.text); return { state: 'hit', file, width: info.width, height: info.height, ...(program && { program }) }; }
       }
       const marker = await readSmall(posix.join(dirs.fail, `${meta.key}.png`));
       if (marker && pngInfo(marker)?.text['Thumb::URI'] === meta.uri && pngInfo(marker).text['Thumb::MTime'] === meta.mtime && pngInfo(marker).text['Thumb::Size'] === meta.size) return { state: 'failed' };
       return { state: 'miss' };
     },
     /** ffmpeg's PNG for `meta`, checked (a PNG at most `size`'s px a side), its keys added, put in its folder: { file, width, height }. */
-    async store(meta, png, size = 'normal') {
+    async store(meta, png, size = 'normal', program = null) {
       const want = sizeOf(size);
       const info = pngInfo(png);
       if (!info || !complete(png) || !info.width || !info.height || info.width > want.px || info.height > want.px || png.length > want.maxBytes) throw fail('EBADPNG', 'Not a thumbnail');
-      await writeAtomic(dirs[want.write], `${meta.key}.png`, withText(png, { 'Thumb::URI': meta.uri, 'Thumb::MTime': meta.mtime, 'Thumb::Size': meta.size, Software: SOFTWARE }));
-      return { file: posix.join(dirs[want.write], `${meta.key}.png`), width: info.width, height: info.height };
+      await writeAtomic(dirs[want.write], `${meta.key}.png`, withText(png, { 'Thumb::URI': meta.uri, 'Thumb::MTime': meta.mtime, 'Thumb::Size': meta.size, Software: SOFTWARE, ...programText(program) }));
+      return { file: posix.join(dirs[want.write], `${meta.key}.png`), width: info.width, height: info.height, ...(programOf(programText(program)) && { program: programOf(programText(program)) }) };
     },
     /** A failure marker for `meta`: not tried again until the file changes. */
     async markFailed(meta) {
@@ -458,6 +480,11 @@ function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () =
       try { checked = await inputCheck(fsp, job.real); } catch (error) {
         // Not a picture or a video: a song's own cover (its attached picture), when it's a song.
         if (error.code === 'ENOTMEDIA') checked = await inputCheck(fsp, job.real, { audio: true }).catch(() => null);
+        // Or a program's own icon, name and version (an AppImage, a jar: files-programs.cjs).
+        if (!checked && error.code === 'ENOTMEDIA') {
+          const program = await programs.programCheck(fsp, job.real).catch(() => null);
+          if (program) return makeProgram(job, program);
+        }
         if (!checked) {
           // Not one to thumbnail (an SVG, a link, not media): no marker, nothing tried.
           if (['ESVG', 'ENOTFILE', 'ENOTMEDIA', 'EEMPTY', 'ENOENT'].includes(error.code)) return null;
@@ -478,6 +505,18 @@ function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () =
     })().finally(() => inFlight.delete(flight));
     inFlight.set(flight, work);
     return work;
+  }
+
+  async function makeProgram(job, checked) {
+    try {
+      const now = thumbMeta(job.real, checked.stat);
+      const read = await programs.readProgram(sandbox, checked, pipeThumbnailCommand(sizeOf(job.size).px), { timeoutMs: timeouts.program || 15000 });
+      if (read.unsupported) return null;
+      if (!read.png) { await cache.markFailed(now).catch(() => {}); return null; }
+      return await cache.store(now, read.png, job.size, { name: read.name, version: read.version }).catch(async () => { await cache.markFailed(now).catch(() => {}); return null; });
+    } finally {
+      await checked.handle.close().catch(() => {});
+    }
   }
 
   function pump() {
@@ -503,6 +542,6 @@ function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () =
 
 module.exports = {
   SOFTWARE, PRUNE_RULE, SIZES, MAX_SIDE, MAX_PIXELS, MAX_IMAGE_BYTES, MAX_THUMB_BYTES,
-  pngInfo, withText, tinyPng, imageDimensions, inputCheck, thumbnailCommand, tagsCommand, parseTags,
+  pngInfo, withText, tinyPng, imageDimensions, inputCheck, thumbnailCommand, pipeThumbnailCommand, tagsCommand, parseTags, programOf,
   thumbMeta, ours, createThumbCache, createThumbnailer,
 };

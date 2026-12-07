@@ -63,7 +63,6 @@ const CHUNK = 1000;           // entries per message
 const STAT_BATCH = 64;        // lstat()s at once
 const MAX_WATCHES = 64;       // per window (one per tab)
 const MAX_TRASH_AT_ONCE = 10000;
-const waveforms = new Map(); // the player bar's waveforms: `${real}\0${size}\0${mtime}` -> 500 points (the last 200)     // songs in one album's list
 // An album's cover beside its songs: these names (any case), an image by its first bytes, at most MAX_COVER_BYTES.
 const COVER_NAME = /^(cover|folder|front|album|albumart)\.(jpe?g|png|webp)$/i;
 const COVER_ORDER = ['cover', 'folder', 'front', 'album', 'albumart'];
@@ -227,7 +226,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       if (!waiter || (waiter.dir === null ? !waiter.paths.has(real) : posix.dirname(real) !== waiter.dir)) return;
       const url = made ? `atmos-files://thumb/${thumbTokens.mint(waiter.owner, { real: made.file, type: 'image/png', group: tab }).token}` : null;
       // Its size too: the Immersive view lays pictures out by their shape (the thumbnail's is the picture's, turned as shown).
-      waiter.onThumb(P.toIpc(name), url, made ? { width: made.width, height: made.height } : null);
+      waiter.onThumb(P.toIpc(name), url, made ? { width: made.width, height: made.height, program: made.program || null } : null);
     },
   });
   let pruneAsked = false;
@@ -633,7 +632,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         if (!stat.isFile()) { answered.push({ name: P.toIpc(name), url: null, state: 'none' }); continue; }
         const meta = T.thumbMeta(real, stat);
         const found = await thumbCache.lookup(meta, size).catch(() => ({ state: 'miss' }));
-        if (found.state === 'hit') answered.push({ name: P.toIpc(name), url: `atmos-files://thumb/${thumbTokens.mint(owner, { real: found.file, type: 'image/png', group: tab }).token}`, state: 'ready', width: found.width, height: found.height });
+        if (found.state === 'hit') answered.push({ name: P.toIpc(name), url: `atmos-files://thumb/${thumbTokens.mint(owner, { real: found.file, type: 'image/png', group: tab }).token}`, state: 'ready', width: found.width, height: found.height, program: found.program || null });
         else if (found.state === 'failed') answered.push({ name: P.toIpc(name), url: null, state: 'failed' });
         else wanted.push({ name, real, stat, size });
       }
@@ -690,72 +689,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         const result = await contained.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
         if (!result.ok) return { title: null, artist: null, album: null, duration: null, unread: true };
         return T.parseTags(result.stdout);
-      } finally {
-        await checked.handle.close().catch(() => {});
-      }
-    },
-
-    // ── Atmos's player (player.cjs) ──
-    /** A song to queue: `value` a file Files may read whose first bytes are audio: { real, path, name }. */
-    async playerSong(value) {
-      await current();
-      const { path: asked, real } = await P.resolveRead(fsp, live, value);
-      const checked = await T.inputCheck(fsp, real, { audio: true });
-      await checked.handle.close().catch(() => {});
-      return { real, path: P.toIpc(asked), name: P.toIpc(posix.basename(asked)) };
-    },
-    /** The song at the real path `real` for `owner` (the player's page) to play: a media token's URL, its type by its first bytes now. */
-    async playerUrl(owner, real) {
-      await current();
-      if (!policy.mayRead(real)) throw fail('EACCES', 'Not one Files reads');
-      const checked = await T.inputCheck(fsp, real, { audio: true });
-      await checked.handle.close().catch(() => {});
-      const { token } = media.mint(owner, { real, type: checked.type });
-      return `atmos-files://media/${token}`;
-    },
-    /**
-     * A song's waveform (the player bar's): 500 points, each the mean loudness of its part of the song
-     * (as Music's was), from its first channel decoded by ffmpeg in the sandbox at 2 kHz; kept for the
-     * last 200 songs by their path, size and time.
-     */
-    async playerWaveform(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
-      const checked = await T.inputCheck(fsp, real, { audio: true });
-      try {
-        const key = `${real}\0${checked.stat.size}\0${checked.stat.mtimeMs}`;
-        const kept = waveforms.get(key);
-        if (kept) { waveforms.delete(key); waveforms.set(key, kept); return kept; }
-        const result = await contained.run(checked.handle.fd, [
-          'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1', '-protocol_whitelist', 'file',
-          '-f', checked.demuxer, '-i', 'file:/in/input', '-map', '0:a:0', '-ac', '1', '-ar', '2000', '-f', 's16le', '-',
-        ], { timeoutMs: 30000, maxOutput: 32 * 1024 * 1024 });
-        if (!result.ok || !result.stdout?.length) return null;
-        const samples = new Int16Array(result.stdout.buffer, result.stdout.byteOffset, Math.floor(result.stdout.length / 2));
-        const points = new Array(500).fill(0);
-        for (let i = 0; i < 500; i++) {
-          const start = Math.floor((i * samples.length) / 500), end = Math.max(start + 1, Math.floor(((i + 1) * samples.length) / 500));
-          let sum = 0;
-          for (let j = start; j < end && j < samples.length; j++) sum += Math.abs(samples[j]);
-          points[i] = Math.round((sum / (end - start)) * 1000 / 32768) / 1000;
-        }
-        waveforms.set(key, points);
-        if (waveforms.size > 200) waveforms.delete(waveforms.keys().next().value);
-        return points;
-      } finally {
-        await checked.handle.close().catch(() => {});
-      }
-    },
-    /** A queued song's tags (as audioInfo's), by its real path. */
-    async playerTags(real) {
-      await current();
-      const checked = await T.inputCheck(fsp, real, { audio: true });
-      try {
-        const result = await contained.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
-        const tags = result.ok ? T.parseTags(result.stdout) : {};
-        // Its cover: a picture beside it (cover.jpg…), else (the window asks for the song's own picture) none here.
-        const cover = await self.folderCover(P.toIpc(posix.dirname(real))).catch(() => null);
-        return { ...tags, cover: cover?.path ?? null };
       } finally {
         await checked.handle.close().catch(() => {});
       }
