@@ -455,7 +455,7 @@ test('the largest images allowed, through the real sandbox: a thumbnail or a cle
   assert.ok(fs.existsSync(path.join(root, 'normal')));
 });
 
-test('never enlarged: a picture smaller than the size asked is made at its own size (normal and x-large), a larger one shrunk to fit', async () => {
+test('never enlarged: a picture smaller than the size asked is made at its own size (normal and x-large), a larger one shrunk to fit', { skip: !real && 'bwrap, prlimit or ffmpeg missing (or not x86_64)' }, async () => {
   const { cache } = cacheAt();
   const dir = temp();
   const make = (name, size) => { const file = path.join(dir, name); spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `testsrc2=s=${size}`, '-frames:v', '1', file]); return file; };
