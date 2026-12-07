@@ -6,14 +6,14 @@
   </picture>
 </p>
 
+![Atmos 2.0: the launcher, the desktop menu and Super+Tab workspaces](docs/images/atmos-2.0.webp)
+
 Atmos is a desktop environment for Arch Linux. The shell (taskbar,
 launcher, Settings, Files, Terminal) is an Electron app running on its own
 Wayland compositor, a fork of Hyprland 0.57.2. Apps for it are extensions
 written in HTML, CSS and JavaScript against one SDK, and run sandboxed with
 the permissions they declare. Ordinary Linux apps run beside them in normal
 windows.
-
-![Atmos 2.0: the launcher, the desktop menu and Super+Tab workspaces](docs/images/atmos-2.0.webp)
 
 Free and open source under the GPL-3.0. Up to 0.24 Atmos was a browser for
 Windows; that version is still on the [Releases](../../releases) page and
