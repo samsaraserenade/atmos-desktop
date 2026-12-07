@@ -126,7 +126,7 @@ Extensions run in sandboxed frames and can only use what they declare
 An extension that needs full access says so when you approve it, and
 Settings shows who made each extension and whether it's signed. Updates
 are checked against a signed index. More in
-[docs/SECURITY.md](docs/SECURITY.md).
+[docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md).
 
 To write one, see [Build an extension](#build-an-extension) below and the
 API guide, [ATMOS_CORE_INTEGRATION.md](ATMOS_CORE_INTEGRATION.md). The SDK
