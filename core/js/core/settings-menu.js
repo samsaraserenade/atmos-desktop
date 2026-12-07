@@ -689,6 +689,45 @@ function _toggleHtml(checked, label) {
   </label>`;
 }
 
+// Settings → Desktop → Recording, in the Atmos session (7 Dec): the screen recorder's size and sound
+// (recording.cjs, read by linux/atmos-record at each start). Super+Shift+R or `record` starts and stops it.
+const _RECORDING_SIZES = [['1440', '1440p'], ['1080', '1080p'], ['screen', 'The screen’s own']];
+async function _renderRecording(host) {
+  const api = window.atmosCore?.recording;
+  if (!api) return;
+  const state = await api.get().catch(error => ({ ok: false, error: error.message }));
+  if (!host.isConnected || !state.ok) return;
+  host.innerHTML = `
+    <section class="sa-section sm-recording">
+      <div class="sa-heading">Recording</div>
+      <div class="sa-card">
+        <div class="sa-row"><span class="sa-label">Size</span>
+          <span class="sa-control"><select class="sa-select sm-recording-size" aria-label="Recording size">${_RECORDING_SIZES.map(([value, label]) => `<option value="${value}"${value === state.size ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></span></div>
+        <div class="sa-row sm-recording-audio"><span class="sa-label">Sound</span>
+          <span class="sa-control">${_toggleHtml(state.audio === true, 'Record the sound')}</span></div>
+        <div class="sa-row"><span class="sa-label">Start and stop</span>
+          <span class="sa-control sm-keys">${_keysHtml('Super+Shift+R')}</span></div>
+      </div>
+      <div class="sm-display-note sm-recording-note" role="status"${state.installed === false ? '' : ' hidden'}>${state.installed === false ? 'Needs Atmos’s session files from 2.0.10: run the README’s <code>sudo pacman -U</code> line once' : ''}</div>
+    </section>`;
+  const size = host.querySelector('.sm-recording-size');
+  const audio = host.querySelector('.sm-recording-audio input');
+  const note = host.querySelector('.sm-recording-note');
+  const save = async change => {
+    const result = await api.set(change).catch(error => ({ ok: false, error: error.message }));
+    if (!result.ok || state.installed !== false) {
+      note.hidden = result.ok;
+      note.classList.toggle('is-error', !result.ok);
+      note.textContent = result.ok ? '' : result.error;
+    }
+    if (result.ok) { state.size = result.size; state.audio = result.audio; }
+    size.value = state.size;
+    audio.checked = state.audio;
+  };
+  size.addEventListener('change', () => { void save({ size: size.value }); });
+  audio.addEventListener('change', () => { void save({ audio: audio.checked }); });
+}
+
 // Settings → Desktop → Screen, in the Atmos session on Hyprland (29 Oct; until then Appearance's Scale and Cursor):
 // the whole screen's scale (display-scale.cjs: at once through Hyprland, kept for the next login; Atmos's own zoom is
 // separate), one of the choices or your own, and the pointer's theme and size (cursor-theme.cjs: the XCursor themes in
@@ -1284,27 +1323,27 @@ function _sharingRiskHtml(extension, tag = 'div') {
 }
 
 /** Version, signer and dependencies, shown in the row's details. */
-function _packageDetailsHtml(extension) {
+function _packageDetailsHtml(extension, { inDetail = false } = {}) {
   const names = list => list.map(item => escapeHtml(item.name)).join(', ');
   const required = (extension.dependencies || []).filter(dep => !dep.optional);
   const optional = (extension.dependencies || []).filter(dep => dep.optional);
   const lines = [];
   const publisher = _creatorOf(extension);
-  if (extension.version) lines.push(`Version ${escapeHtml(extension.version)}${publisher ? ` · ${escapeHtml(publisher)}` : ''}`);
-  if (extension.standIn) {
+  if (extension.version && !inDetail) lines.push(`Version ${escapeHtml(extension.version)}${publisher ? ` · ${escapeHtml(publisher)}` : ''}`);
+  if (inDetail) { /* its page's Details: Version and From */ } else if (extension.standIn) {
     lines.push(`Unsigned developer folder, standing in for its own copy${extension.standIn.baseVersion ? ` (version ${escapeHtml(extension.standIn.baseVersion)})` : ''}`);
   } else if (extension.source === 'bundled') {
     lines.push(extension.status === 'verified' ? 'Bundled with Atmos, checked' : 'Bundled with Atmos (running from source)');
   }
-  lines.push(..._originLines(extension));
-  if (required.length) lines.push(`Needs ${names(required)}`);
+  if (!inDetail) lines.push(..._originLines(extension));
+  if (required.length && !inDetail) lines.push(`Needs ${names(required)}`);
   if (optional.length) lines.push(`Works better with ${names(optional)}${(extension.optionalMissing || []).length ? ` (not loaded: ${extension.optionalMissing.map(escapeHtml).join(', ')})` : ''}`);
   if ((extension.usedBy || []).length) lines.push(`Used by ${names(extension.usedBy)}`);
   return lines.length ? `<ul class="sm-permission-list sm-package-details">${lines.map(line => `<li>${line}</li>`).join('')}</ul>` : '';
 }
 
 /** Approval, status and permissions shown under an extension's row. */
-function _extensionTrustHtml(extension) {
+function _extensionTrustHtml(extension, { inDetail = false } = {}) {
   const summary = extension.permissionSummary || [];
   const status = extension.status;
   // Removed this session and stopped then, and the removal cancelled since (main.js _stopRemovedNow).
@@ -1371,10 +1410,10 @@ function _extensionTrustHtml(extension) {
     ? '<div class="sm-trust-note">Approved. It\u2019s running now.</div>'
     : '';
   return `${developer}${fellBack}${loadedNow}${_keyChangedHtml(extension)}${_sharingRiskHtml(extension)}
-    <details class="sm-permissions">
-      <summary hidden>Details</summary>
-      ${_packageDetailsHtml(extension)}
-      ${_permissionList(summary)}
+    <${inDetail ? 'div' : 'details'} class="sm-permissions${inDetail ? ' sx-own-more' : ''}">
+      ${inDetail ? '' : '<summary hidden>Details</summary>'}
+      ${_packageDetailsHtml(extension, { inDetail })}
+      ${inDetail ? '' : _permissionList(summary)}
       ${_sharingHtml(extension)}
       ${_sharesHtml(extension)}
       ${status === 'approved'
@@ -1384,7 +1423,7 @@ function _extensionTrustHtml(extension) {
         ? '<button type="button" class="sm-trust-secondary" data-trust-action="stand-in">Let a developer folder stand in\u2026</button>'
         : ''}
       <div class="sm-trust-error" hidden></div>
-    </details>`;
+    </${inDetail ? 'div' : 'details'}>`;
 }
 
 /**
@@ -1392,14 +1431,14 @@ function _extensionTrustHtml(extension) {
  * Approval and problems are said under the card, a developer folder by its
  * icons.
  */
-function _cardDetail(extension) {
+function _cardDetail(extension, { stateOnly = false } = {}) {
   let state = '';
   if (extension.access !== 'system') {
     const blocked = _UNTRUSTED.has(extension.status) || (extension.dependencyProblems || []).length || extension.approvalChanged;
     if (!extension.enabled) state = extension.active ? 'off after a restart' : 'off';
     else if (!blocked && _needsRestart(extension) && !_restartReason(extension)) state = 'on after a restart';
   }
-  return [extension.version, _creatorOf(extension), state].filter(Boolean).map(escapeHtml).join(' · ');
+  return (stateOnly ? [state] : [extension.version, _creatorOf(extension), state]).filter(Boolean).map(escapeHtml).join(' · ');
 }
 
 /**
@@ -1420,14 +1459,14 @@ function _installedCardHtml(extension, { remove = '', below = '', removing = nul
   const head = inDetail
     ? `<div class="sm-card-text">
           <div class="sm-card-name">${system ? 'Built in, always on' : extension.enabled ? 'On' : 'Off'}${_developerMarkHtml(extension)}</div>
-          <div class="sm-card-detail">${_cardDetail(extension)}</div>
+          ${_cardDetail(extension, { stateOnly: true }) ? `<div class="sm-card-detail">${_cardDetail(extension, { stateOnly: true })}</div>` : ''}
         </div>`
     : `<div class="sm-icon">${_extensionIconHtml(extension)}</div>
         <div class="sm-card-text">
           <div class="sm-card-name">${escapeHtml(label)}${_developerMarkHtml(extension)}${_signatureBadge(extension)}</div>
           <div class="sm-card-detail">${_cardDetail(extension)}</div>
         </div>`;
-  const trust = inDetail ? _extensionTrustHtml(extension).replace('<details class="sm-permissions">', '<details class="sm-permissions" open>') : _extensionTrustHtml(extension);
+  const trust = _extensionTrustHtml(extension, { inDetail });
   return `
     <div class="sm-card sm-extension-card sm-manager-row${extension.enabled ? '' : ' disabled'}${inDetail ? ' sx-own' : ''}" data-key="${escapeHtml(key)}">
       <div class="sm-card-main">
@@ -1661,6 +1700,9 @@ function _renderPages() {
       const screen = doc.createElement('div');
       desktop.append(screen);
       void _renderScreen(screen);
+      const recording = doc.createElement('div');
+      desktop.append(recording);
+      void _renderRecording(recording);
     });
   }
   _drawHotkeys(page(_HOTKEYS_PAGE_ID));
@@ -2375,7 +2417,7 @@ function _needsNames(item) {
 function _whereFrom(item) {
   const ext = item.installed;
   if (ext?.access === 'system' || ext?.source === 'core') return 'Built into Atmos';
-  if (ext?.source === 'developer') return 'A developer folder';
+  if (ext?.source === 'developer' || ext?.standIn) return 'Developer folder, unsigned';
   if (ext?.source === 'bundled') return 'Comes with Atmos';
   const origin = ext?.origin;
   if (origin?.repo) return `github.com/${origin.repo}`;
@@ -2383,6 +2425,48 @@ function _whereFrom(item) {
   if (item.pkg?.community) return item.pkg.repo ? `github.com/${item.pkg.repo}` : 'A source you added';
   if (item.pkg || ext?.authorSignature?.known) return 'Atmos’s own source';
   return 'Added by hand';
+}
+
+const _ACCESS_ICONS = {
+  full: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+  programs: '<path d="m4 17 6-5-6-5M12 19h8"/>',
+  files: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  network: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  device: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  windows: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  dialog: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M14 15h3"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  other: '<circle cx="12" cy="12" r="2"/>',
+};
+// The permission lines Atmos writes (extension-permissions.cjs, extension-trust.cjs) as a short name and an icon.
+const _ACCESS_SHORT = new Map([
+  ['Runs code in Atmos’s main process, with full access to your computer', ['full', 'Full access to your computer']],
+  ['Full access to your computer: it runs outside the sandbox', ['full', 'Full access to your computer']],
+  ['Run other programs on your computer', ['programs', 'Runs other programs']],
+  ['Read and write files on your computer', ['files', 'Your files']],
+  ['Open network connections or run a local server', ['network', 'Network connections']],
+  ['Read information about your computer', ['device', 'Computer details']],
+  ['Read Atmos app details and folders', ['folder', 'Atmos’s folders']],
+  ['Control Atmos windows', ['windows', 'Atmos windows']],
+  ['Show open and save dialogs', ['dialog', 'Open and save dialogs']],
+  ['Open files, folders and links in other apps', ['open', 'Opens things in other apps']],
+  ['Use the clipboard from the main process', ['clipboard', 'Clipboard']],
+  ['Read the clipboard', ['clipboard', 'Reads the clipboard']],
+  ['Make network requests from the main process', ['network', 'Network requests']],
+  ['Connect to any website or server', ['network', 'Any website']],
+  ['Encrypt data with your system’s secure storage', ['lock', 'Secure storage']],
+]);
+/** What it can reach, one row each: an icon and a few words, the whole sentence on hover. */
+function _accessHtml(lines) {
+  const rows = lines.map(line => {
+    const [kind, short] = _ACCESS_SHORT.get(line) || [/^Connect to /.test(line) ? 'network' : 'other', line];
+    const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_ACCESS_ICONS[kind]}</svg>`;
+    return `<li title="${escapeHtml(line)}"${kind === 'full' ? ' class="sx-access-full"' : ''}>${icon}<span>${escapeHtml(short)}</span></li>`;
+  });
+  return `<ul class="sx-access">${rows.join('')}</ul>`;
 }
 
 /** An extension's own page. `controls(extension)`: its Remove button and confirmation (as on its card before). */
@@ -2437,7 +2521,7 @@ function _storeDetailHtml(item, pendingByKey, controls) {
     ['From', _whereFrom(item)],
     ['Needs', _needsNames(item)],
   ].filter(([, value]) => value);
-  const asks = ext ? [] : (pkg?.asks || []);
+  const asks = ext ? (ext.permissionSummary || []) : (pkg?.asks || []);
   return `
     <div class="sx-detail">
       <div class="sx-hero">
@@ -2455,8 +2539,9 @@ function _storeDetailHtml(item, pendingByKey, controls) {
         </div>
         <aside class="sx-side">
           ${update}${action}${own}
+          <div class="sx-heading">Details</div>
           <dl class="sx-facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>
-          ${asks.length ? `<div class="sx-asks"><div class="sx-heading">It asks to</div><ul>${asks.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>` : ''}
+          ${asks.length ? `<div class="sx-heading">${ext ? 'Access' : 'It asks for'}</div>${_accessHtml(asks)}` : ''}
         </aside>
       </div>
     </div>`;

@@ -119,6 +119,27 @@ test('a window\'s icon from its class: StartupWMClass, the desktop file\'s name,
   for (const bad of ['', null, 42, '../steam', 'x'.repeat(300)]) assert.equal(catalog.iconFor(bad), null, String(bad));
 });
 
+test('a native Steam game (its own class, not steam_app_<id>): found by its process\'s SteamAppId, Steam\'s shortcut naming it', () => {
+  const { env } = setup();
+  const environ = { 4242: 'HOME=/h\0SteamAppId=2416620\0SteamGameId=2416620\0', 4343: 'SteamAppId=0\0', 4444: 'PATH=/bin\0' };
+  const fsImpl = { ...fs, readFileSync(file, ...rest) {
+    const pid = /^\/proc\/(\d+)\/environ$/.exec(String(file));
+    if (pid) { if (environ[pid[1]] === undefined) throw new Error('ENOENT'); return environ[pid[1]]; }
+    return fs.readFileSync(file, ...rest);
+  } };
+  const catalog = createAppCatalog({ env, fsImpl, pixmapDirs: [] });
+  assert.equal(catalog.appFor('momentum'), null, 'its class names no app');
+  const game = catalog.appFor('momentum', { pid: 4242 });
+  assert.equal(game.name, 'Momentum Mod Playtest');
+  assert.equal(game.id, 'Momentum Mod Playtest.desktop', 'Steam\'s shortcut, to start it by');
+  assert.match(game.icon, /^data:image\/png/);
+  assert.equal(catalog.appFor('steam_app_2416620').id, 'Momentum Mod Playtest.desktop', 'a Proton game with a shortcut is named by it too');
+  assert.equal(catalog.appFor('momentum', { pid: 4343 }), null, 'SteamAppId=0 (a non-Steam shortcut) is no game');
+  assert.equal(catalog.appFor('momentum', { pid: 4444 }), null, 'not started by Steam');
+  assert.equal(catalog.appFor('momentum', { pid: 99999 }), null, 'a process gone');
+  assert.equal(catalog.appFor('steam', { pid: 4242 }).id, 'steam.desktop', 'a class that names an app is that app');
+});
+
 test('execFor: an app\'s Exec as written (unescaped), whatever else it says; none for a hidden or missing one', () => {
   const { catalog } = setup();
   assert.equal(catalog.execFor('steam.desktop'), '/usr/bin/steam %U');

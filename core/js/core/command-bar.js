@@ -658,6 +658,15 @@ function run({ command, target }, go = false) {
       .catch(error => flash(error.message, where));
     return;
   }
+  if (command === 'record') {
+    // The bar goes first, so it isn't in the video; atmos-record's label says it started.
+    const where = barRect();
+    closeBar({ restoreFocus: false, focus: 'back' });
+    window.atmosCore?.recording?.toggle()
+      .then(reply => { if (reply && !reply.ok) flash(reply.error || 'The recorder didn’t start', where); })
+      .catch(error => flash(error.message, where));
+    return;
+  }
   if (command === 'screenshot') {
     // The bar goes first: slurp's selection is drawn over what's on screen.
     closeBar({ restoreFocus: false, focus: 'back' });

@@ -74,6 +74,8 @@ const INTRO_COMMAND = Object.freeze({ name: 'intro', label: 'Preview the shutdow
 const RESTACK_COMMAND = Object.freeze({ name: 'restack', label: 'Put Atmos\u2019s windows right', glyph: 'windows', about: 'Put Atmos\u2019s windows right: on top as they should be, back on the screen, nothing stuck', aliases: ['reset-windows'] });
 
 /** rev/screenshot: the snipping tool, in the Atmos session on Linux (`suggest`'s `screenshot`). */
+/** rev/record: the screen recorder (linux/atmos-record), in the Atmos session on Linux, as rev/screenshot is. */
+const RECORD_COMMAND = Object.freeze({ name: 'record', label: 'Record the screen', glyph: 'video', about: 'Start or stop recording the screen (Super+Shift+R)', aliases: ['recording', 'video'] });
 const SCREENSHOT_COMMAND = Object.freeze({ name: 'screenshot', label: 'Screenshot', glyph: 'camera', args: 'region|window|screen', about: 'Take a screenshot (Super+Shift+S)', optionalArgs: true, aliases: ['snip'] });
 const SCREENSHOT_MODES = Object.freeze([
   { id: 'region', label: 'Region', about: 'Drag an area, or click a window' },
@@ -277,7 +279,7 @@ export function commandList(sources = [], { power = false, terminal = false, fil
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
-    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND] : []), ...(restack ? [RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
+    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(restack ? [RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
     ...sorted.filter(source => source.rank > CORE_RANK).flatMap(of),
   ];
 }

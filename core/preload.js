@@ -380,6 +380,12 @@ contextBridge.exposeInMainWorld('atmosCore', {
     set: choice => ipcRenderer.invoke('keyboard:set', { layout: String(choice?.layout ?? ''), variant: String(choice?.variant ?? '') }),
   },
   // The snipping tool (snip.cjs), in the Atmos session on Linux: rev/screenshot, and what was taken.
+  // The screen recorder (Settings → Desktop → Recording, `record` in the launcher), in the Atmos session.
+  recording: {
+    get:    ()     => ipcRenderer.invoke('recording:get'),
+    set:    change => ipcRenderer.invoke('recording:set', { size: change?.size === undefined ? undefined : String(change.size), audio: change?.audio === undefined ? undefined : change.audio === true }),
+    toggle: ()     => ipcRenderer.invoke('recording:toggle'),
+  },
   snip: {
     run:     mode     => ipcRenderer.invoke('snip:run', String(mode || 'region')),
     image:   id       => ipcRenderer.invoke('snip:image', Number(id)),

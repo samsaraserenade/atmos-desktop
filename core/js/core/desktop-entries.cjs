@@ -101,6 +101,8 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
   // appFor's answers by window class, for as long as `cache` is the catalogue
   // (the taskbar asks for every window on every title change).
   let appsByClass = new Map();
+  // A Steam game's by its process (SteamAppId), when its class names no app.
+  let appsByPid = new Map();
 
   /** Every .desktop file under `dir`: [{ id, file }] (ids from the path, "/" as "-"). */
   function filesIn(dir, prefix = '', depth = 0, out = []) {
@@ -194,6 +196,8 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
           keywords: list(localised(entry, 'Keywords', lang)).map(clean).filter(Boolean).slice(0, 12),
           icon: iconData(unescape(entry.Icon || '')),
           wmClass: clean(entry.StartupWMClass || ''),
+          // Steam's shortcut for a game (Exec=steam steam://rungameid/<id>): its window is found by the id.
+          steamApp: (/steam:\/\/rungameid\/(\d{1,12})(?!\d)/.exec(entry.Exec) || [])[1] || null,
         });
       }
     }
@@ -206,10 +210,26 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
     if (!cache || current !== stamp || now() - builtAt > REREAD_MS) {
       cache = build(); stamp = current; builtAt = now();
       appsByClass = new Map();
+      appsByPid = new Map();
     }
     return cache;
   }
   const copyOf = found => (found ? { ...found } : null);
+
+  /** The Steam game a process belongs to (Steam sets SteamAppId for it and what it starts), or null. */
+  function steamAppOf(pid) {
+    if (!Number.isInteger(pid) || pid <= 1) return null;
+    let text;
+    try { text = fsImpl.readFileSync(`/proc/${pid}/environ`, 'latin1'); } catch { return null; }
+    const match = /(?:^|\0)SteamAppId=(\d{1,12})(?:\0|$)/.exec(text.slice(0, 256 * 1024));
+    return match && match[1] !== '0' ? match[1] : null;
+  }
+  /** A Steam game's app: its shortcut's name and id if Steam made one, its icon; else null. */
+  function steamGame(apps, appId) {
+    const app = apps.find(item => item.steamApp === appId);
+    const icon = app?.icon || iconData(`steam_icon_${appId}`);
+    return app || icon ? { name: app?.name || null, icon: icon || null, id: app?.id || null } : null;
+  }
 
   /** The folders' change times: read again when an app is installed or removed. */
   function currentStamp() {
@@ -228,15 +248,23 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
      * desktop file's, to start it by (a pinned app on the taskbar). Null when
      * none is known.
      */
-    appFor(cls) {
+    appFor(cls, { pid } = {}) {
       if (typeof cls !== 'string' || !cls || cls.length > 200) return null;
       const apps = catalogue();
-      if (appsByClass.has(cls)) return copyOf(appsByClass.get(cls));
+      const byPid = () => {
+        if (!Number.isInteger(pid)) return null;
+        if (!appsByPid.has(pid)) {
+          if (appsByPid.size >= 500) appsByPid.clear();
+          const appId = steamAppOf(pid);
+          appsByPid.set(pid, appId ? steamGame(apps, appId) : null);
+        }
+        return copyOf(appsByPid.get(pid));
+      };
+      if (appsByClass.has(cls)) return copyOf(appsByClass.get(cls)) || byPid();
       let found = null;
       const game = /^steam_app_(\d{1,12})$/.exec(cls);
       if (game) {
-        const icon = iconData(`steam_icon_${game[1]}`);
-        found = icon ? { name: null, icon, id: null } : null;
+        found = steamGame(apps, game[1]);
       } else {
         const name = cls.toLowerCase();
         const app = apps.find(item => item.wmClass.toLowerCase() === name)
@@ -245,7 +273,7 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
       }
       if (appsByClass.size >= 500) appsByClass.clear();
       appsByClass.set(cls, found);
-      return copyOf(found);
+      return copyOf(found) || byPid();
     },
     /** The icon of the app a window of class `cls` belongs to (appFor), or null. */
     iconFor(cls) {

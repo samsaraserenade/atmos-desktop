@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Atmos's screen recorder: Super+Shift+R (linux/hyprland.lua), `record` in the
+# launcher, or this from a terminal.
+#
+#   atmos-record           start, or stop the one running
+#   atmos-record start     start (nothing if one is running)
+#   atmos-record stop      stop (nothing if none is)
+#   atmos-record status    prints "recording <file>" or "idle"
+#
+# gpu-screen-recorder does the work: the screen taken and encoded on the
+# graphics card (NVENC, VA-API), so a game hardly notices. 60 fps, HEVC
+# (H.264 when the card can't), at a steady bitrate for the size, with what
+# the computer plays; into ~/Videos/Recordings, named after the window in
+# front. Settings → Desktop → Recording keeps the size and the sound in
+# ~/.config/atmos/recording.conf ("size 1440", "size 1080" or "size screen";
+# "audio on" or "audio off"): read at each start.
+#
+# A label says so at the top of the screen, over a full-screen game too
+# (atmos-record-label, a layer-shell overlay): before recording starts and
+# after it stops, never during, so it's never in the video. (The
+# compositor's no_screen_share would draw a black box in its place.)
+set -u
+
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/atmos/recording.conf"
+RUN="${XDG_RUNTIME_DIR:-/tmp}/atmos-record"
+LOG="${XDG_STATE_HOME:-$HOME/.local/state}/atmos/record.log"
+here=$(dirname "$(readlink -f "$0")")
+LABEL="${ATMOS_RECORD_LABEL:-/usr/lib/atmos/atmos-record-label}"
+[ -x "$LABEL" ] || LABEL="$here/atmos-record-label"
+SOUNDS=/usr/share/sounds/freedesktop/stereo
+mkdir -p "$RUN" "$(dirname "$LOG")"
+
+# Every child closes fd 9, the lock: one that kept it (the recorder) would keep the next press from stopping it.
+label() { [ -x "$LABEL" ] && "$LABEL" "$@" 9>&- 2>>"$LOG"; }
+sound() { command -v pw-play >/dev/null && { pw-play "$SOUNDS/$1" >/dev/null 2>&1 9>&- & }; }
+running() { [ -f "$RUN/pid" ] && kill -0 "$(cat "$RUN/pid")" 2>/dev/null; }
+setting() { [ -f "$CONF" ] && awk -v k="$1" '$1 == k { print $2; exit }' "$CONF"; }
+
+stop() {
+  running || return 0
+  local pid file started secs size
+  pid=$(cat "$RUN/pid"); file=$(cat "$RUN/file"); started=$(cat "$RUN/started")
+  kill -INT "$pid"   # it finishes the file
+  for _ in $(seq 100); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  rm -f "$RUN/pid"
+  secs=$(( $(date +%s) - started ))
+  size=$(du -m "$file" 2>/dev/null | cut -f1)
+  sound complete.oga
+  label "Saved · $((secs / 60)):$(printf %02d $((secs % 60))) · ${size:-0} MB" 2.2 &
+}
+
+start() {
+  running && return 0
+  command -v gpu-screen-recorder >/dev/null || {
+    sound dialog-error.oga
+    label "Recording needs gpu-screen-recorder: sudo pacman -S gpu-screen-recorder" 4 &
+    return 1
+  }
+  local size audio width height target kbps dir name file
+  size=$(setting size); size=${size:-1440}
+  audio=$(setting audio); audio=${audio:-on}
+  read -r width height < <(hyprctl monitors -j 2>/dev/null | python3 -c 'import json,sys
+try: m=next((m for m in json.load(sys.stdin) if m.get("focused")), {}); print(m.get("width", 0), m.get("height", 0))
+except Exception: print(0, 0)')
+  [[ "${width:-}" =~ ^[0-9]+$ && "${height:-}" =~ ^[0-9]+$ ]] || { width=0; height=0; }
+  # Never made bigger than the screen.
+  case "$size" in
+    1080) target=1080 ;;
+    screen) target=$height ;;
+    *) target=1440 ;;
+  esac
+  (( height > 0 && target > height )) && target=$height
+  if (( target > 0 && target <= 1080 )); then kbps=8000      # ~60 MB a minute
+  elif (( target > 0 && target <= 1440 )); then kbps=12000   # ~90 MB
+  else kbps=30000; fi                                         # 4K: ~225 MB
+  dir=$(xdg-user-dir VIDEOS 2>/dev/null); [ -n "$dir" ] && [ "$dir" != "$HOME" ] || dir="$HOME/Videos"
+  dir="$dir/Recordings"; mkdir -p "$dir"
+  name=$(hyprctl activewindow -j 2>/dev/null | python3 -c 'import json,sys,re
+try: w=json.load(sys.stdin); n="" if w.get("class") == "atmos" else (w.get("initialTitle") or w.get("class") or "")
+except Exception: n=""
+print(re.sub(r"[^\w .-]+","",n).strip()[:40])')
+  file="$dir/${name:-Recording} $(date '+%Y-%m-%d %H-%M-%S').mp4"
+
+  sound camera-shutter.oga
+  label "Recording" 0.6   # waits until it's gone, so it isn't in the video
+
+  local args=(-w screen -f 60 -fm cfr -bm cbr -q "$kbps" -c mp4 -o "$file")
+  [ "$size" != screen ] && (( target > 0 && target < height )) && args+=(-s "$(( target * width / height / 2 * 2 ))x$target")   # the screen's shape
+  [ "$audio" = off ] || args+=(-a default_output -ac aac)
+  local codec pid
+  for codec in hevc h264; do
+    echo "--- $(date '+%F %T') $codec ${args[*]}" >>"$LOG"
+    gpu-screen-recorder -k "$codec" "${args[@]}" >>"$LOG" 2>&1 9>&- &
+    pid=$!
+    echo "$pid" >"$RUN/pid"; echo "$file" >"$RUN/file"; date +%s >"$RUN/started"
+    sleep 1.5
+    running && return 0
+    rm -f "$RUN/pid" "$file"
+  done
+  sound dialog-error.oga
+  label "Recording failed: see ~/.local/state/atmos/record.log" 3 &
+  return 1
+}
+
+# One press at a time: a double press starts one recorder, not two.
+exec 9>"$RUN/lock"
+case "${1:-toggle}" in
+  status) if running; then echo "recording $(cat "$RUN/file")"; else echo idle; fi; exit 0 ;;
+esac
+flock -n 9 || exit 0
+case "${1:-toggle}" in
+  start) start ;;
+  stop) stop ;;
+  toggle) if running; then stop; else start; fi ;;
+  *) echo "usage: atmos-record [start|stop|status]" >&2; exit 2 ;;
+esac

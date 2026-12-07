@@ -80,6 +80,8 @@ if something goes wrong.
 - Wallpaper can be a picture, an animation or a video
 - Snipping tool (Super+Shift+S), clipboard history (Super+V), lock screen
   (Super+L)
+- Screen recorder (Super+Shift+R): 60 fps, encoded on the graphics card
+  (gpu-screen-recorder), 1440p by default, into Videos/Recordings
 - Settings for display scale, keyboard layout, fonts, cursor and themes
   (dark, light, AMOLED)
 - Atmos's shortcuts work even when an app or text field has focus;
@@ -133,7 +135,7 @@ API guide, [ATMOS_CORE_INTEGRATION.md](ATMOS_CORE_INTEGRATION.md). The SDK
 is MIT-licensed, so your extension can use any licence.
 
 How the compositor, Core, plugins and services fit together:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+[docs/OVERVIEW.md](docs/OVERVIEW.md).
 
 ## Development
 

@@ -194,6 +194,11 @@ const r = { home };
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
   await waitFor(s.page, updateOffered);
   await s.page.screenshot({ path: path.join(out, '30-update.png') });
+  // Its own page while installed (7 Dec): the switch, Details, Access.
+  await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', 'sample'));
+  await s.page.waitForSelector('.sx-detail .sx-own', { timeout: 20000 });
+  await s.page.screenshot({ path: path.join(out, '31-installed-page.png') });
+  r['3-page'] = await s.page.evaluate(() => ({ access: document.querySelectorAll('.sx-detail .sx-access li').length, versionLines: [...document.querySelectorAll('.sx-detail .sx-own li')].filter(li => /^Version /.test(li.textContent)).length }));
   r['3-update'] = await rows(s.page);
   r['3-dot'] = await dot(s.page);
   r['3-downloadedBeforeUpdate'] = fs.existsSync(path.join(userData, 'extension-staging')) ? fs.readdirSync(path.join(userData, 'extension-staging')) : [];

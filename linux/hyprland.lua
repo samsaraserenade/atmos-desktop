@@ -2105,6 +2105,11 @@ hl.bind("Print",             atmosSnip.begin("snip"))
 hl.bind("SUPER + SHIFT + F", atmosSnip.begin("snip-screen"))
 hl.bind("SHIFT + Print",     atmosSnip.begin("snip-screen"))
 
+-- The screen recorder (/usr/bin/atmos-record, gpu-screen-recorder underneath):
+-- Super+Shift+R starts it, and again stops it. It runs by itself, not in
+-- Atmos, so it records a game whatever Atmos is doing.
+hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("/usr/bin/atmos-record"))
+
 -- Super tapped on its own toggles Atmos's command bar (atmos-control
 -- launcher), as Alt+\ does. A release bind on Super_L fires whenever Super
 -- comes up, Super+Shift+S included, so Atmos counts the keys pressed since

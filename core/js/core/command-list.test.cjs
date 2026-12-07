@@ -477,6 +477,14 @@ test('rev/screenshot (rev/snip): only in the session; region by default, or a mo
   assert.deepEqual(titles(at('rev/screenshot zz')), ['note: Screenshot takes region, window or screen.']);
 });
 
+test('rev/record: the screen recorder, only in the session, as rev/screenshot is; Enter starts or stops it', async () => {
+  const { suggest } = await load();
+  assert.ok(!titles(suggest('record', {})).includes('Record the screen'));
+  const at = text => suggest(text, { screenshot: true });
+  for (const text of ['record', 'rev/rec', 'recording', 'video']) assert.equal(at(text).rows[0].title, 'Record the screen', text);
+  assert.deepEqual(at('record').rows[0].enter, { run: { command: 'record', target: null } });
+});
+
 const THEMES = { list: [{ id: 'atmos-dark', label: 'Atmos Dark', dark: true }, { id: 'amoled', label: 'AMOLED Black', dark: true }, { id: 'atmos-light', label: 'Atmos Light', dark: false }], current: 'atmos-dark' };
 
 test('rev/theme: lists the themes; a name, or dark or light, switches', async () => {

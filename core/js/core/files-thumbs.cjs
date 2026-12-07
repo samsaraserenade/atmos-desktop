@@ -542,6 +542,6 @@ function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () =
 
 module.exports = {
   SOFTWARE, PRUNE_RULE, SIZES, MAX_SIDE, MAX_PIXELS, MAX_IMAGE_BYTES, MAX_THUMB_BYTES,
-  pngInfo, withText, tinyPng, imageDimensions, inputCheck, thumbnailCommand, pipeThumbnailCommand, tagsCommand, parseTags, programOf,
+  pngInfo, withText, tinyPng, imageDimensions, inputCheck, thumbnailCommand, tagsCommand, parseTags, programOf,
   thumbMeta, ours, createThumbCache, createThumbnailer,
 };

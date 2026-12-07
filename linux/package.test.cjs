@@ -25,7 +25,7 @@ test('its version is Atmos\'s (package.json): raised together', () => {
 
 test('the session\'s files point at the package\'s places, never /usr/local', () => {
   const files = ['hyprland.lua', 'sway.conf', 'hyprlock.conf', 'atmos-lock.pam', 'plymouth/atmos.plymouth', 'atmos.desktop', 'atmos-sway.desktop', 'org.freedesktop.impl.portal.desktop.atmos.service',
-    'atmos-session', 'atmos-run', 'atmos-lock', 'atmos-control', 'atmos-setup', 'atmos-desktop.install']
+    'atmos-session', 'atmos-run', 'atmos-lock', 'atmos-control', 'atmos-setup', 'atmos-record', 'atmos-record-label', 'atmos-desktop.install']
     .map(name => path.join(HERE, name))
     .concat(['hypr.cjs', 'power.cjs'].map(name => path.join(ROOT, 'core', 'js', 'core', name)));
   for (const file of files) {
@@ -45,7 +45,7 @@ test('no Hyprland from Arch, no plugin: what the compositor links to and runs, a
   const depends = /^depends=\(([\s\S]*?)^\)/m.exec(PKGBUILD)[1].replace(/#.*$/gm, '').split(/\s+/).filter(Boolean);
   assert.ok(!depends.includes('hyprland'), 'Arch\'s Hyprland: none');
   for (const dep of ['gcc', 'pkgconf']) assert.ok(!depends.includes(dep), `${dep}: nothing is built as it installs`);
-  for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'libinput', 'lua', 'seatd', 're2', 'sway']) assert.ok(depends.includes(dep), dep);
+  for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'libinput', 'lua', 'seatd', 're2', 'sway', 'gpu-screen-recorder', 'gtk4-layer-shell']) assert.ok(depends.includes(dep), dep);
   assert.doesNotMatch(PKGBUILD, /atmos-bars|atmos-own|libalpm/, 'no plugin, its hook or the old login entry');
   const install = fs.readFileSync(path.join(HERE, 'atmos-desktop.install'), 'utf8');
   assert.doesNotMatch(install, /build\.sh/, 'nothing built as it installs');
@@ -66,9 +66,10 @@ test('built from this checkout as install.sh builds it: every file in its place,
     const pkg = fs.readdirSync(dir).find(name => /^atmos-desktop-.+\.pkg\.tar\./.test(name));
     const listed = spawnSync('bsdtar', ['-tvf', path.join(dir, pkg)], { encoding: 'utf8' }).stdout.trim().split('\n');
     const modes = Object.fromEntries(listed.map(line => { const parts = line.trim().split(/\s+/); return [parts.at(-1), parts[0]]; }));
-    for (const name of ['atmos-session', 'atmos-run', 'atmos-lock', 'atmos-control', 'atmos-portal', 'atmos-setup']) {
+    for (const name of ['atmos-session', 'atmos-run', 'atmos-lock', 'atmos-control', 'atmos-portal', 'atmos-setup', 'atmos-record']) {
       assert.equal(modes[`usr/bin/${name}`], '-rwxr-xr-x', name);
     }
+    assert.equal(modes['usr/lib/atmos/atmos-record-label'], '-rwxr-xr-x', 'the recorder\'s label');
     for (const file of ['usr/share/atmos/hyprland.lua', 'usr/share/atmos/hyprlock.conf', 'usr/share/atmos/sway.conf', 'usr/share/atmos/README',
       'usr/share/wayland-sessions/atmos.desktop', 'usr/share/wayland-sessions/atmos-sway.desktop',
       'usr/share/xdg-desktop-portal/portals/atmos.portal', 'usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.atmos.service',

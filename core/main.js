@@ -34,6 +34,7 @@ const { checkFacet: _checkFacet, checkFilters: _checkFilters, cleanRings: _clean
 const { createFilesPrefs } = require('./js/core/files-prefs.cjs');
 const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('./js/core/files-open.cjs');
 const { createDisplayScale, readDisplayConf, readMonitor } = require('./js/core/display-scale.cjs');
+const { createRecording } = require('./js/core/recording.cjs');
 const { createCursorTheme } = require('./js/core/cursor-theme.cjs');
 const { createAppLook } = require('./js/core/app-look.cjs');
 const { createKeyboardLayout } = require('./js/core/keyboard-layout.cjs');
@@ -3085,7 +3086,7 @@ function _withIcons(list) {
       return { ...window, icon: spec?.icon || null, app: spec?.label || null };
     }
     if (window.kind !== 'native') return window;
-    const app = _appCatalog().appFor(window.class);
+    const app = _appCatalog().appFor(window.class, { pid: window.pid });
     return { ...window, icon: app?.icon || null, app: app?.name || null };
   });
 }
@@ -3589,7 +3590,7 @@ function _taskbarProgram(key) {
   if (typeof key !== 'string' || !key.startsWith('class:') || !_windows) return null;
   const window = _windows.list().find(item => item.kind === 'native' && typeof item.class === 'string' && item.class.toLowerCase() === key.slice(6));
   if (!window) return null;
-  const found = _appCatalog().appFor(window.class);
+  const found = _appCatalog().appFor(window.class, { pid: window.pid });
   return { name: found?.name || window.class, desktop: found?.id && _appCatalog().has(found.id) ? found.id : null };
 }
 const _taskbarDesktopOf = key => _taskbarProgram(key)?.desktop ?? null;
@@ -4435,6 +4436,26 @@ async function _takeScreenshot(win, mode, { cursorHidden = false } = {}) {
   }
 }
 
+// The screen recorder (recording.cjs; linux/atmos-record does the recording): Settings → Desktop → Recording's
+// size and sound (recording.conf in Atmos's folder), and `record` in the launcher. Super+Shift+R is the compositor's.
+let _recording = null;
+function _recorder() {
+  _recording ??= createRecording({ file: path.join(app.getPath('userData'), 'recording.conf'), run: _runProgram });
+  return _recording;
+}
+_page.handle('recording:get', [ROLE.desktop], async () => {
+  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
+  return { ok: true, ..._recorder().get(), ...(await _recorder().status()) };
+});
+_page.handle('recording:set', [ROLE.desktop], (_event, change) => {
+  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
+  try { return { ok: true, ..._recorder().set({ size: change?.size, audio: change?.audio }) }; }
+  catch (error) { return { ok: false, error: error.message }; }
+});
+_page.handle('recording:toggle', [ROLE.desktop], () => {
+  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
+  return _recorder().toggle();
+});
 _page.handle('snip:run', [ROLE.desktop], (event, mode) => {
   if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
   const win = BrowserWindow.fromWebContents(event.sender);
@@ -5584,21 +5605,19 @@ if (!hasInstanceLock) {
 }
 // Atmos Files' index, a little after Atmos has started (nothing at boot competes with it).
 if (hasInstanceLock) app.whenReady().then(() => { setTimeout(() => void _bootFileIndex(), _FILE_INDEX_DELAY_MS); if (_filesPrefs().enabled()) _removable().start(); });
-// Your programs in ~/Applications as apps (app-programs.cjs, 6 Dec): their desktop entries made a little after start
-// (after the index's start), and again as the folder changes, so the launcher and the taskbar find them.
-if (hasInstanceLock && process.platform === 'linux') app.whenReady().then(() => setTimeout(() => {
-  const { createProgramEntries } = require('./js/core/app-programs.cjs');
-  const { createSandbox } = require('./js/core/files-sandbox.cjs');
-  const home = require('os').homedir();
-  const entries = createProgramEntries({
-    home, dataHome: process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'),
-    sandbox: createSandbox({ spawn: require('child_process').spawn }), fsp: fs.promises, warn: message => console.warn(message),
-  });
-  void entries.sync();
-  let timer = 0;
+// ~/Applications' programs no longer get launcher entries made for them (7 Dec: apps register with their own desktop
+// entries, the Linux way). Removes the ones 2.0.9 made: only atmos-program-*.desktop carrying Atmos's mark, and their icons.
+if (hasInstanceLock && process.platform === 'linux') app.whenReady().then(() => setTimeout(async () => {
+  const dataHome = process.env.XDG_DATA_HOME || path.join(require('os').homedir(), '.local', 'share');
+  const folder = path.join(dataHome, 'applications');
   try {
-    fs.watch(entries.folder, { persistent: false }, () => { clearTimeout(timer); timer = setTimeout(() => void entries.sync(), 1500); }).on('error', () => {});
-  } catch { /* no ~/Applications: read at the next start */ }
+    for (const name of await fs.promises.readdir(folder)) {
+      if (!/^atmos-program-[0-9a-f]{16}\.desktop$/.test(name)) continue;
+      const file = path.join(folder, name);
+      if (/^X-Atmos-Program=/m.test(await fs.promises.readFile(file, 'utf8'))) await fs.promises.rm(file, { force: true });
+    }
+  } catch { /* no applications folder */ }
+  await fs.promises.rm(path.join(dataHome, 'atmos', 'program-icons'), { recursive: true, force: true }).catch(() => {});
 }, _FILE_INDEX_DELAY_MS + 4000));
 if (!hasInstanceLock) app.quit();
 app.on('second-instance', (_event, _argv, _cwd, additionalData) => {

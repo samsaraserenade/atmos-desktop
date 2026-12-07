@@ -139,16 +139,26 @@
 .sx-own .sm-extension-trust { padding: 0 12px 4px; }
 .sx-own .sm-extension-settings { margin: 4px 12px 12px; }
 .sx-own .sm-trust-note.sm-manager-confirm, .sx-own .sm-trust-error { margin-left: 12px; margin-right: 12px; }
-.sx-facts {
-  margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; padding: 14px 16px; font-size: .66rem;
-  border-radius: 3px; background: rgba(var(--ink-rgb),.02); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.07);
-}
+.sx-facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; font-size: .66rem; }
 .sx-facts dt { color: rgba(var(--ink-rgb),.5); }
 .sx-facts dd { margin: 0; text-align: right; color: rgba(var(--ink-rgb),.88); overflow-wrap: anywhere; }
-.sx-asks { padding: 14px 16px; border-radius: 3px; background: rgba(var(--ink-rgb),.02); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.07); }
-.sx-asks .sx-heading { margin: 0 0 8px; }
-.sx-asks ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; font-size: .66rem; line-height: 1.5; color: rgba(var(--ink-rgb),.8); }
 @media (max-width: 860px) {
   .sx-detail-body { flex-direction: column; }
   .sx-side { width: 100%; }
 }
+
+/* The page's side (7 Dec): the switch in its box, then Details and Access as headed sections like About. */
+.sx-side .sx-heading { margin: 10px 0 -2px; }
+.sx-own .sm-card-main { padding: 12px 12px 12px 14px; }
+.sx-access { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: .66rem; color: rgba(var(--ink-rgb),.78); }
+.sx-access li { display: flex; align-items: center; gap: 10px; cursor: default; }
+.sx-access svg { width: 15px; height: 15px; flex-shrink: 0; color: rgba(var(--ink-rgb),.45); }
+.sx-access .sx-access-full { color: rgb(var(--ink-rgb)); }
+.sx-access .sx-access-full svg { color: rgba(var(--ink-rgb),.8); }
+.sx-own .sx-own-more { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 0 2px 10px; margin-top: -4px; }
+.sx-own .sx-own-more > ul { flex-basis: 100%; }
+.sx-own .sx-own-more .sm-trust-secondary { height: auto; padding: 2px 0; border: 0; background: none; font-size: .6rem; color: rgba(var(--ink-rgb),.45); }
+.sx-own .sx-own-more .sm-trust-secondary:hover { color: rgb(var(--ink-rgb)); background: none; }
+.sx-own .sx-own-more:not(:has(ul, button)) { display: none; }
+/* Nothing under the switch (no links, no notes): no empty band below it (7 Dec: the row sat off centre). */
+.sx-own .sm-extension-trust:has(> .sx-own-more:only-child:not(:has(ul, button))) { display: none; }

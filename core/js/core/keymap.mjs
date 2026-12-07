@@ -141,6 +141,7 @@ export const SESSION_ROWS = Object.freeze([
   { id: 'super-tap', label: 'Launcher', display: 'Super' },
   { id: 'snip', label: 'Screenshot of an area', display: 'Super+Shift+S, Print' },
   { id: 'snip-screen', label: 'Screenshot of the screen', display: 'Super+Shift+F, Shift+Print' },
+  { id: 'record', label: 'Record the screen, and stop', display: 'Super+Shift+R' },
   { id: 'clipboard', label: 'Clipboard history', display: 'Super+V' },
   { id: 'lock', label: 'Lock', display: 'Super+L' },
   { id: 'workspaces', label: 'Workspaces', display: 'Super+Tab, Super+1, Super+2, Super+3' },

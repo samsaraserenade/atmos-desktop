@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+# atmos-record's label: a line at the top of the screen, above everything (a
+# full-screen game too: a layer-shell overlay, which Atmos's own windows can't
+# be), for a moment, then gone: atmos-record-label "Recording" [seconds].
+# It takes no keyboard and no clicks, so the game keeps them.
+import ctypes, sys
+
+# gtk4-layer-shell has to be loaded before libwayland-client.
+ctypes.CDLL("libgtk4-layer-shell.so")
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import Gtk, Gdk, GLib, Gtk4LayerShell as Layer
+
+text = sys.argv[1] if len(sys.argv) > 1 else "Recording"
+seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
+dot = text == "Recording"
+
+CSS = b"""
+window { background: transparent; }
+.pill {
+  background: rgba(8, 8, 8, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 9px 16px;
+}
+.pill label { color: #fff; font-family: "JetBrains Mono", monospace; font-size: 15px; }
+.dot {
+  min-width: 9px; min-height: 9px; border-radius: 99px;
+  background: #fff; box-shadow: 0 0 10px 2px rgba(255, 255, 255, 0.55);
+}
+"""
+
+
+def activate(app):
+    win = Gtk.ApplicationWindow(application=app)
+    Layer.init_for_window(win)
+    Layer.set_layer(win, Layer.Layer.OVERLAY)
+    Layer.set_namespace(win, "atmos-record")
+    Layer.set_anchor(win, Layer.Edge.TOP, True)
+    Layer.set_margin(win, Layer.Edge.TOP, 36)
+    Layer.set_keyboard_mode(win, Layer.KeyboardMode.NONE)
+    Layer.set_exclusive_zone(win, -1)
+
+    css = Gtk.CssProvider()
+    css.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    box = Gtk.Box(spacing=11)
+    box.add_css_class("pill")
+    if dot:
+        d = Gtk.Box(valign=Gtk.Align.CENTER)
+        d.add_css_class("dot")
+        box.append(d)
+    box.append(Gtk.Label(label=text))
+    win.set_child(box)
+    win.set_opacity(0)
+    win.present()
+    # Clicks pass through it.
+    surface = win.get_surface()
+    if surface:
+        surface.set_input_region(__import__("cairo").Region())
+
+    steps, fade_ms = 8, 120
+    def fade(target, done=None):
+        start = win.get_opacity()
+        state = {"i": 0}
+        def tick():
+            state["i"] += 1
+            win.set_opacity(start + (target - start) * state["i"] / steps)
+            if state["i"] < steps:
+                return True
+            if done:
+                done()
+            return False
+        GLib.timeout_add(fade_ms // steps, tick)
+
+    fade(1.0)
+    GLib.timeout_add(int(seconds * 1000), lambda: (fade(0.0, app.quit), False)[1])
+
+
+app = Gtk.Application(application_id=None)
+app.connect("activate", activate)
+app.run([])

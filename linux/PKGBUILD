@@ -28,7 +28,7 @@
 #
 # Maintainer: Samsara Serenade
 pkgname=atmos-desktop
-pkgver=2.0.9
+pkgver=2.0.10
 pkgrel=1
 pkgdesc='Atmos as the desktop: Atmos as the shell, on its own compositor (Hyprland forked)'
 arch=('x86_64')
@@ -66,6 +66,8 @@ depends=(
   # sway: the emergency session, "Atmos (sway)" at the login screen.
   sway swaylock
   hyprlock grim slurp hyprpicker wl-clipboard
+  # The screen recorder (atmos-record, Super+Shift+R) and its label over games.
+  gpu-screen-recorder gtk4-layer-shell python-cairo
   greetd greetd-tuigreet gnome-keyring libsecret
   pipewire wireplumber pipewire-pulse libpulse
   networkmanager
@@ -129,10 +131,11 @@ package() {
   cd "$srcdir"
   local l="$_linux"
   # The session's programs.
-  for f in atmos-session atmos-run atmos-lock atmos-control atmos-portal atmos-setup; do
+  for f in atmos-session atmos-run atmos-lock atmos-control atmos-portal atmos-setup atmos-record; do
     install -Dm0755 "$l/$f" "$pkgdir/usr/bin/$f"
   done
   # The compositor's and sway's config, the lock screen, and what the session's README says.
+  install -Dm0755 "$l/atmos-record-label" "$pkgdir/usr/lib/atmos/atmos-record-label"
   install -Dm0644 "$l/hyprland.lua" "$pkgdir/usr/share/atmos/hyprland.lua"
   install -Dm0644 "$l/hyprlock.conf" "$pkgdir/usr/share/atmos/hyprlock.conf"
   # The lock screen's PAM service (your password, your keyring).

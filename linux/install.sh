@@ -47,7 +47,7 @@ run()  { if [ "$DRY" = 1 ]; then note "would run: $*"; else "$@"; fi; }
 [ -n "$APPIMAGE_SRC" ] || die "Give the Atmos AppImage: ./install.sh ~/Downloads/Atmos-1.0.0.AppImage"
 [ -f "$APPIMAGE_SRC" ] || die "No file at $APPIMAGE_SRC"
 case "$APPIMAGE_SRC" in *.AppImage) ;; *) die "$APPIMAGE_SRC isn't an AppImage" ;; esac
-for f in PKGBUILD atmos-desktop.install atmos-session atmos-run atmos-lock atmos-lock.pam atmos-control atmos-portal atmos-setup atmos.portal org.freedesktop.impl.portal.desktop.atmos.service hyprland.lua hyprlock.conf sway.conf atmos.desktop atmos-sway.desktop README.md plymouth/atmos.plymouth plymouth/atmos.script plymouth/mark-144.png; do
+for f in PKGBUILD atmos-desktop.install atmos-session atmos-run atmos-lock atmos-lock.pam atmos-control atmos-portal atmos-setup atmos-record atmos-record-label atmos.portal org.freedesktop.impl.portal.desktop.atmos.service hyprland.lua hyprlock.conf sway.conf atmos.desktop atmos-sway.desktop README.md plymouth/atmos.plymouth plymouth/atmos.script plymouth/mark-144.png; do
   [ -f "$HERE/$f" ] || die "$HERE/$f is missing: run this from Atmos's linux/ folder"
 done
 [ "$DRY" = 1 ] && say "Dry run: nothing will change"
