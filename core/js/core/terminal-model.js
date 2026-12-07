@@ -101,7 +101,10 @@ export function tabLabel({ title, number }) {
 // box drawing a full-screen program frames its text with. A word for a path stops at
 // brackets and a shell's punctuation too.
 const WEB_IN_TEXT = /\bhttps?:\/\/[^\s"'<>`\\^{|}─-▟]+/gi;
-const WORD_IN_TEXT = /[^\s"'<>`\\^{|}()[\],;=*?$&─-▟]+/g;
+const WORD_IN_TEXT = /(?:\\ |[^\s"'<>`\\^{|}()[\],;=*?$&─-▟])+/g;
+// A path in quotes, as a shell or ls prints one with a space in it: 'My Files/a.txt'.
+// The quotes stand apart from the words around them, so an apostrophe (it's, don't) isn't one.
+const QUOTED_IN_TEXT = /(?<![^\s=(:])(["'])([^"'\s][^"'\n]*\/[^"'\n]*?)\1(?=$|[\s:.,;)])/g;
 // Paths in one line of text checked at once (each is asked of the main process).
 const MOST_PATHS = 16;
 const CLOSES = Object.freeze({ ')': '(', ']': '[' });
@@ -153,11 +156,24 @@ export function linksIn(text) {
     if (linkTarget(address)) links.push({ start: match.index, end: match.index + address.length, kind: 'web', target: address });
   }
   let paths = 0;
+  const quoted = [];
+  for (const match of String(text ?? '').matchAll(QUOTED_IN_TEXT)) {
+    const start = match.index + 1, end = start + match[2].length;
+    if (links.some(link => start < link.end && link.start < end)) continue;
+    const path = printedPath(match[2]);
+    if (!path || !path.includes(' ')) continue;
+    quoted.push({ start: match.index, end: match.index + match[0].length });
+    if (paths === MOST_PATHS) break;
+    paths++;
+    links.push({ start, end: start + match[2].replace(/[.:]$/, '').length, kind: 'path', target: path });
+  }
   for (const match of String(text ?? '').matchAll(WORD_IN_TEXT)) {
     if (paths === MOST_PATHS) break;
     const end = match.index + match[0].length;
     if (links.some(link => link.kind === 'web' && match.index < link.end && link.start < end)) continue;
-    const path = printedPath(match[0]);
+    if (quoted.some(span => match.index < span.end && span.start < end)) continue;
+    // A space written as "\ " (as a shell, or ls, prints it) is part of the path.
+    const path = printedPath(match[0].replace(/\\ /g, ' '));
     if (!path) continue;
     paths++;
     // The whole word pressed, its line number too; only the path is looked for.

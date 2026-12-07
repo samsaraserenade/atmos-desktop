@@ -145,6 +145,9 @@ test('what can be pressed in a line: anything that may be a path, with a slash',
   assert.equal(paths(Array.from({ length: 40 }, (_, i) => `a/${i}`).join(' ')).length, 16, 'a bounded number asked for');
   const [link] = linksIn('x core/main.js:12: y');
   assert.deepEqual([link.start, link.end], [2, 17], 'the line number pressed with it, not the colon after');
+  assert.deepEqual(paths('/home/r/Atmos\\ Public/ and "/home/r/My Files/a.txt" x=\'~/a b/c\':3'), ['/home/r/Atmos Public/', '/home/r/My Files/a.txt', '~/a b/c'], 'a space escaped or quoted, as a shell prints it');
+  assert.deepEqual(paths("it's /etc/hosts and don't"), ['/etc/hosts'], 'an apostrophe isn\'t a quote');
+  assert.deepEqual(linksIn('"a b/c" d').map(l => [l.start, l.end]), [[1, 6]], 'a quoted path pressed without its quotes');
   assert.deepEqual(linksIn(''), []);
   assert.deepEqual(linksIn(undefined), []);
 });
