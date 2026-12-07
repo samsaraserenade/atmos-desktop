@@ -6,8 +6,6 @@
   </picture>
 </p>
 
-# Atmos
-
 Atmos is a desktop environment for Arch Linux. The shell (taskbar,
 launcher, Settings, Files, Terminal) is an Electron app running on its own
 Wayland compositor, a fork of Hyprland 0.57.2. Apps for it are extensions
