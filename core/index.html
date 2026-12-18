@@ -693,18 +693,6 @@ p.sm-trust-caution { margin: 0 0 8px; }
 @container (min-width: 760px) { .sm-look { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 #sm-main[data-searching] .sm-look { display: block; }
 /* Appearance → Theme → Accent: Atmos's few, then your own (a colour picker, drawn in it and marked when it's none of them). */
-.sa-accents { display: flex; gap: 10px; }
-.sa-accent, .sa-accent-own {
-  position: relative; width: 16px; height: 16px; padding: 0; box-sizing: border-box; border: 0; border-radius: 2px;
-  background: var(--swatch, transparent); cursor: pointer;
-}
-.sa-accent.active, .sa-accent-own.active { box-shadow: 0 0 0 2px rgb(var(--surface-rgb)), 0 0 0 3px rgb(var(--ink-rgb)); }
-.sa-accent:disabled, .sa-accent-own:has(input:disabled) { opacity: .4; cursor: default; }
-.sa-accent-own { margin-left: 4px; display: grid; place-items: center; border: 1px dashed rgba(var(--ink-rgb),.35); }
-.sa-accent-own::before { content: '+'; font-size: .62rem; line-height: 1; color: rgba(var(--ink-rgb),.6); }
-.sa-accent-own.active { border: 0; }
-.sa-accent-own.active::before { content: none; }
-.sa-accent-own input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 /* Appearance → Theme → Font colour, Positive, Negative: the colour (a picker, square as the accents), its hex as the
    sliders' values, and back to the mode's once changed. */
 .sa-colour {
@@ -898,23 +886,9 @@ select[data-picker] { display: none !important; }
 .sa-swatch:has(input:disabled) { opacity: .4; cursor: default; }
 .sa-swatch:has(input:disabled) .sa-swatch-dot { box-shadow: none; }
 .sa-swatch-dot input[type=color]:disabled { cursor: default; }
-/* A collapsible group of rows (Wallpaper's image adjustments). */
-.sa-details > summary {
-  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
-  padding: 0; min-height: 44px; font-size: .74rem; color: rgba(var(--ink-rgb),.9);
-}
-.sa-details > summary::-webkit-details-marker { display: none; }
 /* The wallpaper's status: the Image row's tooltip (controls.js), under its label only when it's an error. */
 .sa-label small:has(> .wallpaper-image-status:not(.is-error)) { display: none; }
 .wallpaper-image-status.is-error { color: var(--color-negative, #f87171); }
-.sa-details > summary::after {
-  content: ''; margin-left: auto; width: 6px; height: 6px;
-  border-right: 1.5px solid rgba(var(--ink-rgb),.45); border-bottom: 1.5px solid rgba(var(--ink-rgb),.45);
-  transform: rotate(45deg); transition: transform .15s;
-}
-.sa-details[open] > summary::after { transform: rotate(225deg); }
-.sa-details > summary small { font-size: .6rem; color: rgba(var(--ink-rgb),.32); }
-.sa-details > summary:hover { color: rgb(var(--ink-rgb)); }
 
 /* ── First-run onboarding ─────────────────────────────────────────────── */
 .sm-onboarding { max-width:620px; padding:34px 38px; }
@@ -1011,7 +985,6 @@ html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0
 .sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.88); letter-spacing: 0; }
 .sa-label small { margin-top: 4px; font-size: .62rem; color: rgba(var(--ink-rgb),.5); }
 .sa-value, .sa-slider output, .sa-colour-hex { color: rgba(var(--ink-rgb),.5); }
-.sa-details > summary { min-height: 50px; font-size: .74rem; color: rgba(var(--ink-rgb),.88); }
 /* Buttons, inputs, drop-downs: one shape */
 .sa-btn, .sa-select, .sa-input, .sa-font-button, .sm-trust-secondary {
   height: var(--sm-control); box-sizing: border-box; padding-top: 0; padding-bottom: 0; border-radius: var(--sm-radius);
@@ -1052,10 +1025,6 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 .sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: scale(1.15); background: #fff; }
 .sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 0; box-shadow: 0 1px 3px rgba(0,0,0,.4), 0 0 0 4px color-mix(in srgb, var(--accent, #8b7cf6) 35%, transparent); }
 /* Swatches: round */
-.sa-accents { gap: 9px; align-items: center; }
-.sa-accent, .sa-accent-own { width: 18px; height: 18px; border-radius: 50%; }
-.sa-accent.active, .sa-accent-own.active { box-shadow: 0 0 0 2px rgb(var(--surface-rgb)), 0 0 0 3.5px var(--swatch, rgb(var(--ink-rgb))); }
-.sa-accent-own { margin-left: 2px; border-color: rgba(var(--ink-rgb),.3); }
 .sa-colour { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.18); }
 .sa-colour:hover { box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.18), 0 0 0 3px rgba(var(--ink-rgb),.12); }
 /* The Extensions page's view switch: the same sunken strip */
@@ -1093,7 +1062,6 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 .sa-row { min-height: 52px; }
 .sa-label { font-size: .8rem; }
 .sa-label small { font-size: .64rem; }
-.sa-details > summary { font-size: .8rem; min-height: 52px; }
 .sm-keys kbd { font-size: .66rem; }
 /* A panel's drop-down (Panels → Workspace) as tall and wide as the others, its text level. */
 .sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: 200px; padding-top: 0; padding-bottom: 0; font-size: .68rem; }

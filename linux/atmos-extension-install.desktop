@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install in Atmos
+Comment=Install an Atmos extension
+Exec=atmos-control install %f
+MimeType=application/x-atmos-extension;
+NoDisplay=true
+Terminal=false

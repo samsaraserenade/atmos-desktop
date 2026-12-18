@@ -14,26 +14,30 @@ function fakeProgram() {
   return program;
 }
 
-test('recording.conf: size and sound as written; anything else the default (1440, sound on)', () => {
-  assert.deepEqual(readRecordingConf(''), { size: '1440', audio: true });
-  assert.deepEqual(readRecordingConf('size 1080\naudio off\n'), { size: '1080', audio: false });
-  assert.deepEqual(readRecordingConf('  size screen  \n'), { size: 'screen', audio: true });
-  assert.deepEqual(readRecordingConf('size 4320\naudio maybe\nsize ../x\n'), { size: '1440', audio: true }, 'not one on offer');
-  assert.deepEqual(readRecordingConf(undefined), { size: '1440', audio: true });
-  assert.equal(recordingConfText({ size: '1080', audio: false }), 'size 1080\naudio off\n');
-  assert.deepEqual(readRecordingConf(recordingConfText({ size: 'screen', audio: false })), { size: 'screen', audio: false }, 'read back as written');
+test('recording.conf: size, sound and limit as written; anything else the default (1440, sound on, 10 GB)', () => {
+  const D = { size: '1440', audio: true, limit: '10' };
+  assert.deepEqual(readRecordingConf(''), D);
+  assert.deepEqual(readRecordingConf('size 1080\naudio off\nlimit 20\n'), { size: '1080', audio: false, limit: '20' });
+  assert.deepEqual(readRecordingConf('  size screen  \n'), { ...D, size: 'screen' });
+  assert.deepEqual(readRecordingConf('limit off\n'), { ...D, limit: 'off' });
+  assert.deepEqual(readRecordingConf('size 4320\naudio maybe\nsize ../x\nlimit 999\n'), D, 'not one on offer');
+  assert.deepEqual(readRecordingConf(undefined), D);
+  assert.equal(recordingConfText({ size: '1080', audio: false }), 'size 1080\naudio off\nlimit 10\n');
+  assert.deepEqual(readRecordingConf(recordingConfText({ size: 'screen', audio: false, limit: '5' })), { size: 'screen', audio: false, limit: '5' }, 'read back as written');
 });
 
-test('set: saved whole (one setting changed keeps the other), a size not on offer refused', () => {
+test('set: saved whole (one setting changed keeps the others), a size or limit not on offer refused', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-recording-'));
   const file = path.join(dir, 'atmos', 'recording.conf');
   const recording = createRecording({ file, run: async () => ({ code: 0, stdout: '', stderr: '' }), program: path.join(dir, 'none') });
-  assert.deepEqual(recording.get(), { size: '1440', audio: true, installed: false }, 'none saved yet');
-  assert.deepEqual(recording.set({ size: '1080' }), { size: '1080', audio: true });
-  assert.deepEqual(recording.set({ audio: false }), { size: '1080', audio: false });
-  assert.equal(fs.readFileSync(file, 'utf8'), 'size 1080\naudio off\n');
+  assert.deepEqual(recording.get(), { size: '1440', audio: true, limit: '10', installed: false }, 'none saved yet');
+  assert.deepEqual(recording.set({ size: '1080' }), { size: '1080', audio: true, limit: '10' });
+  assert.deepEqual(recording.set({ audio: false }), { size: '1080', audio: false, limit: '10' });
+  assert.deepEqual(recording.set({ limit: 'off' }), { size: '1080', audio: false, limit: 'off' });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'size 1080\naudio off\nlimit off\n');
   assert.throws(() => recording.set({ size: '8k' }), /Not a size/);
-  assert.deepEqual(recording.get(), { size: '1080', audio: false, installed: false }, 'unchanged by the refused one');
+  assert.throws(() => recording.set({ limit: '100' }), /Not a limit/);
+  assert.deepEqual(recording.get(), { size: '1080', audio: false, limit: 'off', installed: false }, 'unchanged by the refused ones');
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ['recording.conf'], 'no temporary file left');
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -64,4 +68,18 @@ test('atmos-record not installed (Atmos updated by itself, the session files fro
   assert.match(NOT_INSTALLED, /pacman -U/);
   assert.deepEqual(await recording.status(), { recording: false });
   assert.deepEqual(calls, []);
+});
+
+test('what is being recorded, from atmos-record\'s run folder: its start, file and size while its recorder runs', () => {
+  const { readRecordingState } = require('./recording.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-rec-'));
+  assert.deepEqual(readRecordingState(dir), { recording: false }, 'nothing there: idle');
+  const video = path.join(dir, 'Game 2026-12-07.mp4');
+  fs.writeFileSync(video, Buffer.alloc(4096));
+  fs.writeFileSync(path.join(dir, 'pid'), '4242\n');
+  fs.writeFileSync(path.join(dir, 'file'), `${video}\n`);
+  fs.writeFileSync(path.join(dir, 'started'), '1765100000\n');
+  assert.deepEqual(readRecordingState(dir, { alive: pid => pid === 4242 }), { recording: true, started: 1765100000000, file: video, bytes: 4096 });
+  assert.deepEqual(readRecordingState(dir, { alive: () => false }), { recording: false }, 'a pid left behind by a recorder gone: idle');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

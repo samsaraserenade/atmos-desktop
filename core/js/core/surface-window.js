@@ -32,7 +32,9 @@ const SURFACE_CSS = {
     html.atmos-surface-settings.atmos-surface-maximised body { border-width:0; border-radius:0; }
     html.atmos-surface-settings.atmos-surface-maximised body::after { display:none; }
     html.atmos-surface-settings[data-glass="off"] body { background:rgb(var(--surface-rgb)) !important; }
-    html.atmos-surface-settings[data-app-theme="amoled"] body { background:#000 !important; }
+    /* AMOLED: the window's own colour (black with its tint, as its pages), so its 1px edge isn't a black line round a
+       tinted window (18 Dec: "a weird border around the settings menu"). */
+    html.atmos-surface-settings[data-app-theme="amoled"] body { background:rgb(var(--panel-tint-rgb, 0,0,0)) !important; }
     html.atmos-surface-settings #settings-menu {
       position:absolute !important; inset:38px 0 0 !important; display:block !important; z-index:auto !important;
       opacity:1 !important; pointer-events:all !important; transition:none !important;
@@ -47,7 +49,7 @@ const SURFACE_CSS = {
     /* The title bar looks as Settings' page list does (its .sm-sidebar): the interface's glass, a 1.5 % tint of the ink, a faint line on its edge. */
     .atmos-surface-titlebar { position:absolute; inset:0 0 auto; height:38px; display:flex; align-items:center; gap:9px; padding-left:12px; user-select:none; -webkit-app-region:drag; color:rgba(var(--ink-rgb),.8); font-size:.76rem; font-weight:500;
       background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.07); }
-    html[data-app-theme="amoled"] .atmos-surface-titlebar { background:#000; }
+    html[data-app-theme="amoled"] .atmos-surface-titlebar { background:rgb(var(--surface-rgb, 0,0,0)); }
     .atmos-surface-titlebar-icon { width:16px; height:16px; flex:0 0 auto; display:flex; color:rgba(var(--ink-rgb),.85); }
     .atmos-surface-titlebar-icon svg { width:16px; height:16px; }
     .atmos-surface-titlebar-label { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
@@ -56,26 +58,6 @@ const SURFACE_CSS = {
     .atmos-surface-titlebar-buttons button:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
     .atmos-surface-titlebar-buttons button[data-action="close"]:hover { background:#c42b1c; color:#fff; }
     .atmos-surface-titlebar-buttons svg { width:10px; height:10px; }`,
-  // The look's inspector (look-inspector.js): a menu's glass (css/shell.css's popups), the window its size (shell-host.cjs) and as round.
-  inspector: `
-    html.atmos-surface-inspector body { color:rgb(var(--ink-rgb)); font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); }
-    .look-inspector { position:absolute; top:0; left:0; width:320px; box-sizing:border-box; padding:10px 10px 12px; display:flex; flex-direction:column; gap:10px;
-      border-radius:var(--window-radius, 10px); background:rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.1); }
-    html[data-glass="off"] .look-inspector { background:rgb(var(--surface-rgb)); }
-    html[data-app-theme="amoled"] .look-inspector { background:#000; }
-    .li-head, .li-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 2px 0 6px; }
-    .li-title { font-size:.8rem; font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-    .li-close { width:26px; height:26px; border:0; border-radius:6px; background:transparent; color:rgba(var(--ink-rgb),.6); font-size:1rem; line-height:1; cursor:pointer; }
-    .li-close:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
-    .look-inspector .sa-row { min-height:44px; padding:8px 12px; }
-    .look-inspector .sa-slider { width:150px; }
-    .li-part { padding:2px 6px 0; font-size:.66rem; color:rgba(var(--ink-rgb),.55); }
-    .li-reset { align-self:flex-start; display:inline-flex; align-items:center; gap:6px; margin-top:-4px; padding:2px 6px; border:0; background:none; color:rgba(var(--ink-rgb),.55); font:inherit; font-size:.66rem; cursor:pointer; }
-    .li-reset svg { width:12px; height:12px; flex:0 0 auto; }
-    .li-reset:hover { color:rgb(var(--ink-rgb)); }
-    .li-actions { display:flex; gap:6px; padding:0 2px; }
-    .li-look { font-size:.64rem; color:rgba(var(--ink-rgb),.5); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-    .li-none { margin:0; padding:0 6px; font-size:.7rem; color:rgba(var(--ink-rgb),.6); }`,
   // Extensions' effects (SDK 1.12; effects-layer.js): each a frame over the whole window, one over the other, taking nothing.
   effects: `
     html.atmos-surface-effects, html.atmos-surface-effects body { pointer-events:none !important; user-select:none !important; }

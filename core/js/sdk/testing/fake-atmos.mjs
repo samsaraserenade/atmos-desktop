@@ -65,6 +65,14 @@ function toResponse(answer) {
  * @param {Array<object>} [options.shortcuts]  what atmos.shortcuts.list() gives (SDK 1.8): [{ group, title, rows }]; none by default
  * @param {Array<object>} [options.inputs]    as in extension.json "contributes.inputs" (SDK 1.13): each starts at its value
  * @param {Array<object>} [options.outputs]   as in extension.json "contributes.outputs" (SDK 1.13)
+ * @param {object} [options.files]           SDK 1.20: the files on the fake computer, by absolute path: text or bytes.
+ *                                          atmos.folders reaches those inside folders picked (fake.click({ folder })) or
+ *                                          given at the start (options.givenFolders, a list of paths)
+ * @param {string[]} [options.givenFolders]
+ * @param {Function} [options.ai]            SDK 1.21: the fake local model, (messages, { think }) => its answer (text, or
+ *                                          a list of pieces, streamed to onToken in turn); none: atmos.ai.chat refuses
+ * @param {Function} [options.aiSearch]      SDK 1.21: query => the web's results as text (atmos.ai.search)
+ * @param {Function} [options.aiRead]        SDK 1.21: url => a page's text (atmos.ai.read)
  */
 export function createFakeAtmos(options = {}) {
   // standIn: as Atmos says it (false unless a developer folder stands in for the plugin, 21 Oct).
@@ -262,6 +270,26 @@ export function createFakeAtmos(options = {}) {
   let midiListening = false; // atmos.midi.onMessage called (SDK 1.10)
   let midiInputs = [];
   let saveAnswer;           // what the save dialog gives back (undefined: the name suggested)
+  let folderAnswer;         // what the folder dialog gives back (SDK 1.20; undefined or null: Cancel)
+  let openAnswer;           // what the open dialog gives back (SDK 1.20): a path in options.files, or null
+  // The fake computer's files (SDK 1.20), by absolute path, as bytes; and the folders this extension was given.
+  const disk = new Map(Object.entries(options.files || {}).map(([file, data]) => [file, typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data)]));
+  const given = new Set(options.givenFolders || []);
+  const foldersLevel = () => permissions.folders ?? null;
+  const notAllowed = message => Object.assign(new Error(message), { name: 'NotAllowedError' });
+  const insideGiven = file => {
+    if (typeof file !== 'string' || !file.startsWith('/')) throw new TypeError('a path from atmos.folders');
+    const root = [...given].find(folder => file === folder || file.startsWith(`${folder}/`));
+    if (!root) throw notAllowed('that isn’t in a folder you were given');
+    if (file.slice(root.length).split('/').some(part => part.startsWith('.'))) throw notAllowed('hidden files can’t be reached');
+    return file;
+  };
+  const needFolders = (write = false) => {
+    const level = foldersLevel();
+    if (level !== 'read' && level !== 'write') throw new AtmosPermissionError(`${self} may not reach folders; declare it in extension.json "permissions" ("folders": "read" or "write")`);
+    if (write && level !== 'write') throw new AtmosPermissionError(`${self} may only read its folders; changing files takes "folders": "write"`);
+  };
+  const folderOf = file => ({ path: file, name: file.split('/').filter(Boolean).pop() || file });
   const mayWriteClipboard = ({ image = false } = {}) => {
     // Just after you ran one of its commands: text, from any frame.
     if (Date.now() - commandRunAt < 5000) {
@@ -346,7 +374,11 @@ export function createFakeAtmos(options = {}) {
      * the name the save dialog gives back, or null for Cancel (default: the
      * name suggested).
      */
-    click({ answer } = {}) { lastClick = usedAt = Date.now(); saveAnswer = answer; },
+    click({ answer, folder, open } = {}) { lastClick = usedAt = Date.now(); saveAnswer = answer; folderAnswer = folder; openAnswer = open; },
+    /** SDK 1.20: the fake computer's files now (written ones too), by path, as bytes. */
+    get files() { return new Map([...disk].map(([file, bytes]) => [file, bytes.slice()])); },
+    /** SDK 1.20: the folders this extension was given. */
+    get givenFolders() { return [...given]; },
     /** Times atmos.panel.show() was called. */
     panelShown: 0,
     /** rev/ commands (SDK 1.3): the element atmos.commands.bar() was given (null after stop()). */
@@ -438,7 +470,7 @@ export function createFakeAtmos(options = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.19.0',
+    SDK_VERSION: '1.22.0',
     ready: Promise.resolve({ extension }),
     extension,
     surface: {
@@ -607,6 +639,102 @@ export function createFakeAtmos(options = {}) {
         if (blob) { await write(blob); return Object.freeze({ name: chosen }); }
         return Object.freeze({ name: chosen, write });
       },
+      // SDK 1.20: the file fake.click({ open }) named, after that click; null for none.
+      async open(options = {}) {
+        if (atmos.surface.type === 'boot') throw notAllowed('only a panel, widget or settings page can open a file dialog');
+        if (!(Date.now() - lastClick < 5000)) throw notAllowed('atmos.files.open() needs a click or a key in your frame just before');
+        lastClick = 0;
+        if (openAnswer == null || !disk.has(openAnswer)) return null;
+        return Object.freeze({ name: openAnswer.split('/').pop(), type: '', bytes: disk.get(openAnswer).slice() });
+      },
+    },
+    // SDK 1.20: folders you choose, on the fake computer (options.files), as Atmos checks them.
+    folders: {
+      async pick() {
+        needFolders();
+        if (atmos.surface.type === 'boot') throw notAllowed('only a panel, widget or settings page can ask for a folder');
+        if (!(Date.now() - lastClick < 5000)) throw notAllowed('atmos.folders.pick() needs a click or a key in your frame just before');
+        lastClick = 0;
+        if (folderAnswer == null) return null;
+        given.add(folderAnswer);
+        return folderOf(folderAnswer);
+      },
+      async list() { needFolders(); return [...given].map(folderOf); },
+      async forget(folder) { needFolders(); return given.delete(folder); },
+      async walk(folder, { extensions } = {}) {
+        needFolders();
+        insideGiven(folder);
+        const wanted = extensions ? new Set(extensions.map(e => String(e).toLowerCase().replace(/^\./, ''))) : null;
+        return [...disk].filter(([file]) => file.startsWith(`${folder}/`) && !file.slice(folder.length).split('/').some(part => part.startsWith('.')))
+          .filter(([file]) => !wanted || wanted.has(file.split('.').pop().toLowerCase()))
+          .map(([file, bytes]) => ({ path: file, size: bytes.length, modified: 0 }))
+          .sort((a, b) => (a.path < b.path ? -1 : 1));
+      },
+      async readWithSize(file, { offset = 0, length = null } = {}) {
+        needFolders();
+        const bytes = disk.get(insideGiven(file));
+        if (!bytes) throw Object.assign(new Error('that file can’t be found'), { name: 'NotFoundError' });
+        let start = offset < 0 ? Math.max(0, bytes.length + offset) : Math.min(offset || 0, bytes.length);
+        const end = length == null ? bytes.length : Math.min(bytes.length, start + length);
+        return Object.freeze({ bytes: bytes.slice(start, end), size: bytes.length });
+      },
+      async read(file, options) { return (await atmos.folders.readWithSize(file, options)).bytes; },
+      async stat(file) {
+        needFolders();
+        const bytes = disk.get(insideGiven(file));
+        if (!bytes) throw Object.assign(new Error('that file can’t be found'), { name: 'NotFoundError' });
+        return { size: bytes.length, modified: 0 };
+      },
+      async write(file, data) {
+        needFolders(true);
+        insideGiven(file);
+        const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : new Uint8Array(ArrayBuffer.isView(data) ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data);
+        disk.set(file, bytes);
+        return { size: bytes.length };
+      },
+      async reveal(file) { needFolders(); insideGiven(file); return true; },
+    },
+    // SDK 1.22: the launcher's harmless commands, as options.control answers ({ ok: true, text } by default).
+    control: {
+      async run(text) {
+        if (permissions.control !== true) throw new AtmosPermissionError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
+        return options.control?.run ? options.control.run(String(text)) : { ok: true, text: String(text) };
+      },
+      async wallpaper(file) {
+        if (permissions.control !== true) throw new AtmosPermissionError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
+        return options.control?.wallpaper ? options.control.wallpaper(String(file)) : { ok: true, text: 'Wallpaper set' };
+      },
+    },
+    // SDK 1.21: the local AI model, as options.ai answers.
+    ai: {
+      async status() {
+        if (permissions.ai !== true) throw new AtmosPermissionError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
+        return { ready: typeof options.ai === 'function' };
+      },
+      async chat(messages, chatOptions = {}) {
+        if (permissions.ai !== true) throw new AtmosPermissionError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
+        if (!Array.isArray(messages) || !messages.every(m => ['system', 'user', 'assistant'].includes(m?.role) && typeof m?.content === 'string')) {
+          throw new TypeError('ai.chat(messages): each { role: "system" | "user" | "assistant", content: text }');
+        }
+        if (typeof options.ai !== 'function') throw new Error('The local model: no local AI model is running');
+        const answer = await options.ai(clone(messages), { think: chatOptions.think === true });
+        const pieces = Array.isArray(answer) ? answer.map(String) : [String(answer ?? '')];
+        for (const piece of pieces) {
+          if (chatOptions.signal?.aborted) break;
+          chatOptions.onToken?.(piece);
+        }
+        return { text: pieces.join(''), stats: null, stopped: !!chatOptions.signal?.aborted };
+      },
+      async search(query) {
+        if (permissions.ai !== true) throw new AtmosPermissionError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
+        return typeof options.aiSearch === 'function' ? String(await options.aiSearch(query)) : '';
+      },
+      async read(url) {
+        if (permissions.ai !== true) throw new AtmosPermissionError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
+        return typeof options.aiRead === 'function' ? String(await options.aiRead(url)) : '';
+      },
+      async voices() { return []; },
+      async speak() { throw new Error('the voice: no voice is running'); },
     },
     shortcuts: {
       list(group) {

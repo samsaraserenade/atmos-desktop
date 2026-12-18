@@ -201,6 +201,7 @@ export function openRoute(entry) {
 
 /** The icon an entry gets. */
 export function kindOf(entry) {
+  if (entry.kind === 'app') return 'app'; // an installed app (the Applications place)
   if (isFolder(entry)) return entry.kind === 'link' ? 'folder-link' : 'folder';
   if (entry.kind === 'link' && entry.target === 'broken') return 'broken';
   if (entry.kind === 'other' || entry.target === 'other') return 'special';
@@ -213,6 +214,7 @@ const TYPE_NAMES = { desktop: 'Launcher', appimage: 'AppImage program', exe: 'Wi
 const TYPE_WORDS = { image: 'image', video: 'video', audio: 'audio', pdf: 'PDF document', ebook: 'e-book', archive: 'archive', document: 'document', spreadsheet: 'spreadsheet', presentation: 'presentation', code: 'source code', text: 'text', font: 'font', program: 'program' };
 /** The Type column: "Folder", "PNG image", "Link (broken)", "File". */
 export function typeLabel(entry) {
+  if (entry.kind === 'app') return entry.typeLabel || 'Application';
   if (isFolder(entry)) return entry.kind === 'link' ? 'Link to folder' : 'Folder';
   if (entry.kind === 'link' && entry.target === 'broken') return 'Link (broken)';
   if (entry.kind === 'other' || entry.target === 'other') return 'Special file';
@@ -372,6 +374,16 @@ const ERRORS = {
   ENOTWALLPAPER: 'Only a PNG, JPEG, GIF, WebP, AVIF or BMP image, or an MP4 or WebM video, can be the wallpaper',
   EFBIG: 'It’s too large to be the wallpaper (an image of at most 128 MB)',
   EWALLPAPER: 'The wallpaper couldn’t be set',
+  // The tools (files-tools.cjs).
+  ENOTSUP: 'That doesn’t work for this kind of file',
+  ENOTMEDIA: 'It isn’t a picture, a video or a song Atmos Files can read',
+  ENOTAUDIO: 'It isn’t a picture, a video or a song Atmos Files can read',
+  ECONVERT: 'ffmpeg couldn’t convert it',
+  EARCHIVE: 'It isn’t an archive Atmos Files can read, or it’s damaged',
+  EZIP: 'It couldn’t be zipped',
+  ENOSANDBOX: 'Atmos Files’ sandbox can’t start here (bubblewrap), so nothing was read',
+  ETIMEDOUT: 'It took too long, so it was stopped',
+  ENOWINE: 'Wine isn’t installed',
 };
 // ── Drag and drop ──────────────────────────────────────────────────────────
 /**
@@ -408,6 +420,13 @@ export function newFolderName(taken) {
   const names = new Set([...taken].map(name => displayOf(name).toLocaleLowerCase()));
   if (!names.has('new folder')) return 'New folder';
   for (let n = 2; ; n++) if (!names.has(`new folder (${n})`)) return `New folder (${n})`;
+}
+
+/** "New text file.txt", or "New text file (2).txt" … : a name not taken in `taken`. */
+export function newFileName(taken) {
+  const names = new Set([...taken].map(name => displayOf(name).toLocaleLowerCase()));
+  if (!names.has('new text file.txt')) return 'New text file.txt';
+  for (let n = 2; ; n++) if (!names.has(`new text file (${n}).txt`)) return `New text file (${n}).txt`;
 }
 
 /** The part of a name a rename selects first: before its extension (all of it for a folder or a dotfile). */

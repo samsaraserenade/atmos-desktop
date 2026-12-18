@@ -72,7 +72,7 @@ const THEME_VARS = Object.freeze([
 const _appearanceVars = () => [...new Set([...THEME_VARS, ...Object.keys(cssOfTargets({ frames: true }))])];
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/js/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.19.0';
+export const SDK_VERSION = '1.22.0';
 
 const _states = new Map();   // "kind:id" -> { extension, value }: each extension's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
@@ -1219,6 +1219,36 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     writeFile(token, data) {
       if (!window.atmosCore?.writeExtensionFile) return Promise.resolve({ refused: 'saving files isn\u2019t available here' });
       return window.atmosCore.writeExtensionFile(extension.kind, extension.id, token, data);
+    },
+    // atmos.files.open (SDK 1.20): the system's open dialog, after a click or key in this frame, as a save.
+    openFile(options) {
+      if (!window.atmosCore?.openExtensionFile) return Promise.resolve({ refused: 'opening files isn\u2019t available here' });
+      return window.atmosCore.openExtensionFile(extension.kind, extension.id, options, _askingFrom(iframe));
+    },
+    // atmos.ai (SDK 1.21): the local AI model, through the main process; its pieces come back as they're written.
+    ai: {
+      chat(stream, messages, options, onToken) {
+        if (!window.atmosCore?.extensionAi) return Promise.resolve({ refused: 'the local AI model isn\u2019t available here' });
+        const off = window.atmosCore.onExtensionAiToken?.((kind, id, from, text, what) => {
+          if (kind === extension.kind && id === extension.id && from === stream) onToken(text, what);
+        });
+        return window.atmosCore.extensionAi(extension.kind, extension.id, 'chat', [stream, messages, options]).finally(() => off?.());
+      },
+      call(op, ...args) {
+        if (!window.atmosCore?.extensionAi) return Promise.resolve({ refused: 'the local AI model isn\u2019t available here' });
+        return window.atmosCore.extensionAi(extension.kind, extension.id, op, args);
+      },
+    },
+    // atmos.folders (SDK 1.20): picking one needs a click or key in this frame; the rest, a path in a folder it was given.
+    folders: {
+      pick() {
+        if (!window.atmosCore?.extensionFolders) return Promise.resolve({ refused: 'folders aren\u2019t available here' });
+        return window.atmosCore.extensionFolders(extension.kind, extension.id, 'pick', [], _askingFrom(iframe));
+      },
+      call(op, ...args) {
+        if (!window.atmosCore?.extensionFolders) return Promise.resolve({ refused: 'folders aren\u2019t available here' });
+        return window.atmosCore.extensionFolders(extension.kind, extension.id, op, args, null);
+      },
     },
     resize(height) {
       if (surface.type === 'settings') iframe.style.height = `${height}px`;

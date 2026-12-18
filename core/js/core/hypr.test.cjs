@@ -171,17 +171,16 @@ test('the glass\'s blur: Appearance\'s interface blur as Hyprland\'s, integers o
 });
 
 test('Atmos\'s look for the bars on apps\' windows: integers, an opacity in thousandths, four booleans, and font families of plain characters only', () => {
-  assert.match(lua.barStyle({ ink: '1,2,3', surface: '4,5,6', opacity: 0.5, liquid: true }), /liquid = true/, 'Liquid glass on');
   assert.match(lua.barStyle({ ink: '1,2,3', surface: '4,5,6', opacity: 0.5, light: true }), /light = true/, 'Edge light on');
   assert.equal(lua.barStyle({ ink: '255,255,255', surface: '22,22,24', opacity: 0.88, font: "'Segoe UI',Roboto,Helvetica,sans-serif" }),
-    'hl.atmos.style({ ink = 16777215, surface = 1447448, opacity = 880/1000, solid = false, black = false, liquid = false, light = false, font = "Segoe UI,Roboto,Helvetica,sans-serif" })');
-  assert.equal(lua.barStyle({ ink: '0,0,0', surface: '243,243,243', opacity: 1, solid: true, black: 'yes', liquid: 1, font: '' }),
-    'hl.atmos.style({ ink = 0, surface = 15987699, opacity = 1000/1000, solid = true, black = false, liquid = false, light = false })',
+    'hl.atmos.style({ ink = 16777215, surface = 1447448, opacity = 880/1000, solid = false, black = false, light = false, font = "Segoe UI,Roboto,Helvetica,sans-serif" })');
+  assert.equal(lua.barStyle({ ink: '0,0,0', surface: '243,243,243', opacity: 1, solid: true, black: 'yes', light: 1, font: '' }),
+    'hl.atmos.style({ ink = 0, surface = 15987699, opacity = 1000/1000, solid = true, black = false, light = false })',
     'no font: the compositor keeps Atmos\'s; a boolean that isn\'t true is false');
   // A family with anything but plain characters is left out, never quoted in.
   for (const font of [...HOSTILE, ...fuzz]) {
     const made = lua.barStyle({ ink: '1,2,3', surface: '4,5,6', opacity: 0.5, font });
-    assert.match(made, /^hl\.atmos\.style\(\{ ink = 66051, surface = 263430, opacity = 500\/1000, solid = false, black = false, liquid = false, light = false(, font = "[A-Za-z0-9 ._,-]*")? \}\)$/, JSON.stringify(font));
+    assert.match(made, /^hl\.atmos\.style\(\{ ink = 66051, surface = 263430, opacity = 500\/1000, solid = false, black = false, light = false(, font = "[A-Za-z0-9 ._,-]*")? \}\)$/, JSON.stringify(font));
   }
   for (const bad of [...HOSTILE, '256,0,0', '1,2', '1,2,3,4', ' 1,2,3', null, 7]) {
     assert.throws(() => lua.barStyle({ ink: bad, surface: '1,1,1', opacity: 0.5 }), /Not a colour/, JSON.stringify(bad));

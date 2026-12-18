@@ -83,6 +83,10 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 
 .files-toolbar { flex:0 0 46px; display:flex; align-items:center; gap:6px; padding:0 10px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
 .files-nav { display:flex; gap:2px; }
+/* The actions (New folder, Cut, Copy, Paste, Rename, Delete): beside the path, a hairline before them; gone in a narrow window (their keys and menus stay). */
+.files-actions { display:flex; gap:2px; padding-left:6px; border-left:1px solid rgba(var(--ink-rgb),.08); }
+.files-actions[hidden] { display:none; }
+@container (max-width: 640px) { .files-actions { display:none; } }
 .files-tool { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.72); cursor:default; }
 .files-tool svg { width:17px; height:17px; }
 .files-tool:hover:not(:disabled) { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
@@ -124,6 +128,10 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-col-modified { flex:0 0 150px; }
 .files-col-size { flex:0 0 86px; justify-content:flex-end; text-align:right; }
 .files-col-type { flex:0 0 170px; }
+/* Applications: no dates or sizes to show, so Type (what each app is, often a sentence) takes their room, ending in "…" (the row's tooltip has all of it). */
+.files-app[data-place="apps"] .files-col-modified, .files-app[data-place="apps"] .files-col-size { display:none !important; }
+.files-app[data-place="apps"] .files-col-type { flex:0 1 420px; min-width:120px; }
+.files-app[data-place="apps"] .files-item .files-col-type { display:block; line-height:30px; text-overflow:ellipsis; }
 .files-scroller { position:relative; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; outline:none; }
 .files-canvas { position:relative; }
 /* Box selection's rectangle: white ink, faint (no colour), over the rows. */
@@ -327,10 +335,6 @@ html[data-square] .files-viewer.files-viewer-quick { border-radius:0; }
    stay in view, still while it's open); the theme's colours, the Terminal's font, a quiet bar with its name. */
 .files-text { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; }
 /* The folder under it hidden, not covered: the window's own background (its glass) shows, as it does behind the list. */
-.files-text-open > .files-sidebar, .files-text-open > .files-main { visibility:hidden; }
-.files-titled .files-text { top:36px; }
-.files-text-open > .files-tabs { pointer-events:none; }
-.files-text-open > .files-tabs > * { opacity:.6; }
 .files-text-bar { flex:none; display:flex; align-items:center; gap:12px; height:40px; padding:0 6px 0 16px; border-bottom:1px solid rgba(var(--ink-rgb),.07); }
 .files-text-name { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:500; unicode-bidi:isolate; }
 .files-text-state { flex:1; color:rgba(var(--ink-rgb),.45); font-size:.7rem; white-space:nowrap; }
@@ -346,3 +350,44 @@ html[data-square] .files-viewer.files-viewer-quick { border-radius:0; }
 html[data-square] .files-text-save, html[data-square] .files-text-close { border-radius:0; }
 
 /* The song playing, in its folder's list (the folder is the queue): its name and icon in the accent. */
+
+/* The preview panel (preview.js): on the right of the list, under the toolbar; its left edge drags its width.
+   Gone in a narrow window (the list needs the room): Alt+P shows it again once there's space. */
+.files-preview { position:absolute; top:0; right:0; bottom:0; width:var(--files-preview-width, 380px); display:flex; flex-direction:column; min-width:0; border-left:1px solid rgba(var(--ink-rgb),.07); background:rgba(var(--ink-rgb),.015); }
+.files-preview[hidden] { display:none; }
+.files-body.files-previewing .files-view { right:var(--files-preview-width, 380px); }
+@container (max-width: 760px) { .files-preview { display:none !important; } .files-body.files-previewing .files-view { right:0; } }
+.files-preview-edge { position:absolute; left:-3px; top:0; bottom:0; width:6px; z-index:2; cursor:col-resize; }
+.files-preview-edge:hover, .files-preview-edge:active { background:color-mix(in srgb, var(--files-accent) 45%, transparent); }
+.files-preview-head { flex:none; display:flex; align-items:center; gap:10px; min-height:58px; padding:10px 6px 10px 14px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
+.files-preview-icon { flex:none; width:36px; height:36px; display:grid; place-items:center; }
+.files-preview-icon svg { width:34px; height:34px; }
+.files-preview-icon img { width:36px; height:36px; object-fit:cover; border-radius:5px; }
+.files-preview-titles { flex:1; min-width:0; }
+.files-preview-name { font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; unicode-bidi:isolate; }
+.files-preview-sub { margin-top:2px; color:rgba(var(--ink-rgb),.5); font-size:.7rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.files-preview-close { flex:none; display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:6px; background:none; cursor:default; }
+.files-preview-close svg { width:14px; height:14px; }
+.files-preview-close:hover { background:rgba(var(--ink-rgb),.08); }
+.files-preview-body { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
+.files-preview-text { overflow:hidden; }
+.files-preview-media { gap:4px; padding:12px 12px 0; }
+.files-preview-picture { display:block; max-width:100%; max-height:min(70vh, 640px); margin:0 auto; object-fit:contain; border-radius:6px; }
+video.files-preview-picture { width:100%; background:#000; }
+.files-preview-note { padding:28px 18px; color:rgba(var(--ink-rgb),.45); text-align:center; }
+.files-preview-big { padding-bottom:6px; color:rgb(var(--ink-rgb)); font-size:.9rem; }
+.files-preview-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 14px; margin:0; padding:12px 16px 18px; font-size:.72rem; }
+.files-preview-facts dt { color:rgba(var(--ink-rgb),.48); white-space:nowrap; }
+.files-preview-facts dd { margin:0; overflow-wrap:anywhere; unicode-bidi:isolate; }
+/* A text file in the panel: the text look embedded (text.js), its bar's name left to the panel's head. */
+.files-text.files-text-embedded { position:relative; inset:auto; z-index:auto; flex:1; min-height:0; }
+.files-text-embedded .files-text-name { display:none; }
+.files-text-embedded .files-text-bar { height:34px; padding-left:14px; }
+.files-text-embedded .files-text-close[hidden] { display:none; }
+html[data-square] .files-preview-close, html[data-square] .files-preview-picture, html[data-square] .files-preview-icon img { border-radius:0; }
+
+/* The item menu's top row (10 Dec 2026): Cut, Copy, Duplicate, Rename, Move to Trash as icons across it. */
+.files-menu .ctx-buttons[data-context-menu-item="files-quick"] { flex-wrap:nowrap; justify-content:space-between; gap:4px; padding:4px 8px; }
+.files-menu [data-context-menu-item="files-quick"] .ctx-button { flex:1; height:32px; color:rgba(var(--ink-rgb),.7); }
+.files-menu [data-context-menu-item="files-quick"] .ctx-button svg { width:17px; height:17px; }
+.files-menu .ctx-lbl2 { white-space:nowrap; }

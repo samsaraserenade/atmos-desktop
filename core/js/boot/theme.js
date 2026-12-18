@@ -64,7 +64,7 @@
     var themeHex = function (name) {
       if (name === 'surface' || name === 'ink' || name === 'panelTint') return hexOf(current[name]);
       var own = current.custom && hexOk(current[name]) ? current[name] : null;
-      return own || semantic[name] || (current.scheme === 'light' ? '#6d5bd0' : (theme === 'amoled' || current.black) ? '#8b7cf6' : '#080807');
+      return own || semantic[name] || (current.scheme === 'light' ? '#6d5bd0' : '#080807');
     };
     var sources = { background: 'surface', text: 'ink', tint: 'tint', positive: 'positive', negative: 'negative', neutral: 'neutral' };
     var levelOf = function (link) { return typeof link.level === 'number' && isFinite(link.level) ? Math.max(0, Math.min(100, link.level)) / 100 : 1; };

@@ -367,7 +367,30 @@ function createExtensionCatalog({
     return { entry };
   }
 
-  return { list, find, useFallback, addDeveloperFolder, refresh: () => cache.clear() };
+  /**
+   * A package installed while Atmos runs (main.js _installOpenedNow): the
+   * id's first copy here, added to the list as the start would have found it.
+   * Returns its entry, or null when the id is taken (an update: next start).
+   */
+  function addInstalled(kind, id) {
+    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    if (!VALID_ID.test(String(id || ''))) return null;
+    if ([...list('plugins'), ...list('services')].some(entry => entry.id === id)) return null;
+    const folder = path.join(installedRoot(kind), id);
+    if (!fs.existsSync(path.join(folder, 'extension.json'))) return null;
+    const entry = candidateFor(kind, id, 'installed', folder);
+    if (!entry.manifest || entry.manifest.invalid) return null;
+    list(kind).push(entry);
+    return entry;
+  }
+
+  /** What `folder` would be as installed copy `id` (an update looked at before it's applied), not listed. */
+  function peek(kind, id, folder) {
+    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    return candidateFor(kind, id, 'installed', folder);
+  }
+
+  return { list, find, useFallback, addDeveloperFolder, addInstalled, peek, refresh: () => cache.clear() };
 }
 
 // ── Developer folders handed over (main.js _offerDeveloperFolders) ─────────

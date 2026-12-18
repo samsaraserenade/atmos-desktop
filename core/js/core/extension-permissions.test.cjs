@@ -97,6 +97,21 @@ test('"overlay" (SDK 1.12): an effect over your windows, said at approval; an up
   assert.equal(permissionsAdded({}, { overlay: true }), null, 'dropping it asks nothing');
 });
 
+test('"folders" (SDK 1.20): read or write, said at approval, sandboxed; reading to writing asks again', async () => {
+  const { fullAccessReasons } = await import('../sdk/extension-access.mjs');
+  assert.equal(normalizePermissions({ folders: 'read' }).folders, 'read');
+  assert.equal(normalizePermissions({}).folders, null);
+  assert.throws(() => normalizePermissions({ folders: true }), /permissions.folders must be "read" or "write"/);
+  assert.throws(() => normalizePermissions({ folders: 'all' }), /permissions.folders must be "read" or "write"/);
+  assert.deepEqual(describePermissions({ folders: 'read' }), ['Read files in folders you choose']);
+  assert.deepEqual(describePermissions({ folders: 'write' }), ['Read and change files in folders you choose']);
+  assert.deepEqual(permissionsAdded({ folders: 'read' }, {}), { folders: 'read' });
+  assert.deepEqual(permissionsAdded({ folders: 'write' }, { folders: 'read' }), { folders: 'write' });
+  assert.equal(permissionsAdded({ folders: 'read' }, { folders: 'write' }), null, 'less asks nothing');
+  assert.equal(permissionsAdded({}, { folders: 'write' }), null);
+  assert.deepEqual(fullAccessReasons({ kind: 'plugin', id: 'music', manifest: { permissions: { folders: 'write' } } }), [], 'it stays sandboxed');
+});
+
 test('"resources" and "opens" (deleted in SDK 1.19) are accepted from older packages and grant nothing', () => {
   const old = { resources: ['old-art'], opens: ['audio/*'], network: ['api.example.com'] };
   const normalized = normalizePermissions(old);
@@ -106,4 +121,22 @@ test('"resources" and "opens" (deleted in SDK 1.19) are accepted from older pack
   assert.deepEqual(describePermissions(old), ['Connect to api.example.com']);
   assert.equal(permissionsAdded(old, { network: ['api.example.com'] }), null);
   assert.throws(() => normalizePermissions({ drawers: true }), /unknown permission "drawers"/);
+});
+
+test('"ai": the local model, a yes or no; said as staying on the computer, and asked for again when an update adds it', () => {
+  const { normalizePermissions, describePermissions, permissionsAdded } = require('./extension-permissions.cjs');
+  assert.equal(normalizePermissions({ ai: true }).ai, true);
+  assert.equal(normalizePermissions({}).ai, false);
+  assert.throws(() => normalizePermissions({ ai: 'yes' }), /permissions\.ai must be true or false/);
+  assert.ok(describePermissions({ ai: true }).some(line => /local AI model.*nothing is sent anywhere, but web searches/.test(line)));
+  assert.deepEqual(permissionsAdded({ ai: true, folders: 'write' }, { folders: 'write' }), { ai: true });
+  assert.equal(permissionsAdded({ ai: true }, { ai: true }), null);
+});
+
+test('"control": a yes or no, said plainly, and asked for again when added', () => {
+  assert.equal(normalizePermissions({ control: true }).control, true);
+  assert.equal(normalizePermissions({}).control, false);
+  assert.throws(() => normalizePermissions({ control: 'yes' }), /permissions\.control must be true or false/);
+  assert.ok(describePermissions({ control: true }).some(line => /Change Atmos for you \(theme.*find and read your files/.test(line)));
+  assert.deepEqual(permissionsAdded({ ai: true, control: true }, { ai: true }), { control: true });
 });

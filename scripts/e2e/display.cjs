@@ -186,16 +186,16 @@ const server = net.createServer(socket => socket.once('data', data => {
     const back = await layout();
     check('off again: Hyprland keeps 54, the bar back, panels above it', hypr.evals.at(-1) === 'hl.monitor({ output = "", reserved_area = { bottom = 54 } })' && !/taskbar-autohide/.test(fs.readFileSync(conf, 'utf8')) && back.barTop === back.height - 54 && back.panelsBottom === back.height - 54, { back, last: hypr.evals.at(-1) });
 
-    current = 'Settings → Desktop → Screen: the cursor';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('desktop'));
+    current = 'Settings → Keyboard & mouse → Mouse: the cursor';
+    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
     await page.waitForSelector('.sa-pick[data-for~="sm-cursor-theme"] .sa-pick-button', { timeout: 10000 });
     // Found by Settings' search.
     await page.fill('#sm-search-input', 'Cursor');
     await sleep(700);
     const found = await page.evaluate(() => [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section:not(.sm-search-miss) > .sa-heading')].map(heading => heading.textContent.trim()));
-    check('Settings\' search for Cursor: the Screen section on Desktop', found.includes('Screen'), found);
+    check('Settings\' search for Cursor: the Mouse section (17 Dec; Desktop → Screen\'s until then)', found.includes('Mouse'), found);
     const listed = await page.evaluate(() => ({ themes: [...document.querySelectorAll('.sm-cursor-theme option')].map(option => option.value), sizes: [...document.querySelectorAll('.sm-cursor-size option')].map(option => option.value), theme: document.querySelector('.sm-cursor-theme').value }));
-    check('Settings → Desktop → Screen: your cursor themes and the system\'s, their sizes; XCursor\'s default in use with none saved', listed.themes.includes('E2E-Cursors') && listed.themes.includes('Adwaita') && !listed.themes.includes('hicolor') && listed.sizes.join() === '24,32,40,48' && listed.theme === 'default', listed);
+    check('Settings → Keyboard & mouse → Mouse: your cursor themes and the system\'s, their sizes; XCursor\'s default in use with none saved', listed.themes.includes('E2E-Cursors') && listed.themes.includes('Adwaita') && !listed.themes.includes('hicolor') && listed.sizes.join() === '24,32,40,48' && listed.theme === 'default', listed);
     // Settings' drop-downs are pickers (select-picker.js): its button, then the option in its list.
     const choose = async (select, value) => { await page.click(`.sa-pick[data-for~="${select}"] .sa-pick-button`); await page.click(`.sa-font-pop:popover-open .sa-font-option[data-value="${value}"]`); };
     await choose('sm-cursor-size', '32');

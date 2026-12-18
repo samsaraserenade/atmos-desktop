@@ -13,6 +13,10 @@
  *             written over (or read again)
  *
  * Every key is the look's while it's open (Files under it gets none).
+ *
+ * Embedded (10 Dec 2026: the preview panel, preview.js): in the panel, not
+ * over the window; no close button of its own (the panel's), Esc gives the
+ * keys back to the list (onEscape), and it doesn't take the focus as it opens.
  */
 import { UI } from './icons.js';
 import { displayOf, errorText } from './model.js';
@@ -31,11 +35,11 @@ export function stateLabel({ writable, dirty, saved }) {
  * Opens the look over `host` for `path` (named `name`), its content already
  * read (`read`: files:read-text's answer). `ask(options)` is Files' dialog
  * (resolves a button's id or null); `onClose()` once it's gone.
- * Returns { close (asks first if there are changes), get dirty }.
+ * Returns { close (asks first if there are changes), get dirty, get closed }.
  */
-export function openText({ api, host, path, name, read, ask, onClose = () => {} }) {
+export function openText({ api, host, path, name, read, ask, onClose = () => {}, embedded = false, focus = true, onEscape = () => {} }) {
   const look = document.createElement('div');
-  look.className = 'files-text';
+  look.className = embedded ? 'files-text files-text-embedded' : 'files-text';
   look.setAttribute('role', 'dialog');
   look.setAttribute('aria-label', displayOf(name));
   look.innerHTML = `
@@ -137,9 +141,9 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {} 
   look.addEventListener('keydown', event => {
     event.stopPropagation();
     const ctrl = event.ctrlKey || event.metaKey;
-    if (event.key === 'Escape') { event.preventDefault(); void close(); return; }
+    if (event.key === 'Escape') { event.preventDefault(); if (embedded) onEscape(); else void close(); return; }
     if (ctrl && !event.altKey && event.key.toLowerCase() === 's') { event.preventDefault(); void save(); return; }
-    if (ctrl && !event.altKey && event.key.toLowerCase() === 'w') { event.preventDefault(); void close(); return; }
+    if (ctrl && !event.altKey && event.key.toLowerCase() === 'w' && !embedded) { event.preventDefault(); void close(); return; }
     // Tab: a tab in the text (the browser's own insert, so Ctrl+Z takes it back), not the next button.
     if (event.key === 'Tab' && !ctrl && !event.altKey && !event.shiftKey && event.target === area && writable) {
       event.preventDefault();
@@ -147,7 +151,8 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {} 
     }
   });
 
+  if (embedded) look.querySelector('.files-text-close').hidden = true;
   draw();
-  area.focus();
-  return { close, get dirty() { return dirty(); } };
+  if (focus) area.focus();
+  return { close, get dirty() { return dirty(); }, get closed() { return closed; } };
 }

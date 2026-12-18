@@ -183,14 +183,14 @@ async function settingsPage(app, page, { timeout = 15000 } = {}) {
 /**
  * For the checks that need real extensions (a few of Core's, and the extensions' own, in their repositories):
  * `--extensions-root=` this, a throwaway folder with plugins/ and services/ copied from the repositories in
- * $ATMOS_EXTENSIONS_DIR (default ~/atmos-extensions), as Atmos from source once found them in its own. A repository
+ * $ATMOS_EXTENSIONS_DIR (default ~/Atmos/atmos-extensions), as Atmos from source once found them in its own. A repository
  * has them in plugins/<id> and services/<id>, or is one extension (package.json's "name" and "atmos.kind").
  * Without any, the check stops here, exit 2, saying why: nothing it could say would mean anything.
  */
 let assembled = null;
 function extensionsRoot() {
   if (assembled) return assembled;
-  const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'atmos-extensions');
+  const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'Atmos', 'atmos-extensions');
   const repos = fs.existsSync(from) ? fs.readdirSync(from).map(name => path.join(from, name)).filter(dir => fs.existsSync(path.join(dir, '.git'))) : [];
   if (!repos.length) {
     console.error(`scripts/e2e: this check needs the extensions, and there are none in ${from} (ATMOS_EXTENSIONS_DIR): skipped.`);
@@ -221,7 +221,7 @@ function extensionsRoot() {
 
 /** For a check that only happens to run with them, as it did when they were here: an empty folder where there are none. */
 function optionalExtensionsRoot() {
-  const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'atmos-extensions');
+  const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'Atmos', 'atmos-extensions');
   if (fs.existsSync(from) && fs.readdirSync(from).length) return extensionsRoot();
   return fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-no-extensions-'));
 }

@@ -11,15 +11,11 @@
  *   strength  × how bright; reach: points, its fall-off from the pointer; width: points, the line;
  *   outer     points, how far past the edge it shines (halo)
  */
+// 17 Dec: Ambient and White alone ("Remove the other edge light styles, just keep Ambient and Line, rename line to
+// white"); White keeps Line's id, so a saved "line" stays. Any other saved style is Ambient now.
 const EDGE_LIGHT_PRESETS = Object.freeze([
-  Object.freeze({ id: 'line', label: 'Line', about: 'A fine line of light along the edges nearest the pointer', mode: 0, colour: 'text', strength: 1, reach: 260, width: 1.6, outer: 0 }),
-  Object.freeze({ id: 'accent', label: 'Accent', about: 'The line in your accent colour', mode: 0, colour: 'accent', strength: 1.15, reach: 260, width: 1.6, outer: 0 }),
-  Object.freeze({ id: 'prism', label: 'Prism', about: 'The line split into a spectrum as it runs away from the pointer, as light through glass', mode: 1, colour: 'text', strength: 1.5, reach: 300, width: 2, outer: 0 }),
-  Object.freeze({ id: 'halo', label: 'Halo', about: 'A soft glow out from the edge onto what\'s behind, in your accent', mode: 2, colour: 'accent', strength: 0.9, reach: 300, width: 1.2, outer: 18 }),
-  Object.freeze({ id: 'brackets', label: 'Brackets', about: 'The corners alone, as a viewfinder', mode: 3, colour: 'text', strength: 1.8, reach: 420, width: 2.4, outer: 0 }),
-  Object.freeze({ id: 'stitch', label: 'Stitch', about: 'The light in short dashes', mode: 4, colour: 'text', strength: 1.2, reach: 300, width: 1.8, outer: 0 }),
   Object.freeze({ id: 'ambient', label: 'Ambient', about: 'The line in the wallpaper\'s colour behind each part of the edge', mode: 5, colour: 'text', strength: 1.4, reach: 300, width: 1.8, outer: 0 }),
-  Object.freeze({ id: 'spotlight', label: 'Spotlight', about: 'A tight, bright light close to the pointer', mode: 0, colour: 'text', strength: 2, reach: 110, width: 2, outer: 0 }),
+  Object.freeze({ id: 'line', label: 'White', about: 'A fine white line of light along the edges nearest the pointer', mode: 0, colour: 'text', strength: 1, reach: 260, width: 1.6, outer: 0 }),
 ]);
 const DEFAULT_EDGE_LIGHT_PRESET = 'ambient';
 

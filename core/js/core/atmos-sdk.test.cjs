@@ -88,8 +88,8 @@ test('the SDK surface: stable, experimental and first-party calls, nothing else'
   const { atmos } = await connectedSdk(t);
   assert.ok(Object.isFrozen(atmos));
   assert.deepEqual(Object.keys(atmos).sort(), [
-    'SDK_VERSION', 'appearance', 'background', 'bindings', 'call', 'clipboard', 'commands', 'contextMenu', 'events', 'expose',
-    'extension', 'fetch', 'files', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'panel',
+    'SDK_VERSION', 'ai', 'appearance', 'background', 'bindings', 'call', 'clipboard', 'commands', 'contextMenu', 'control', 'events', 'expose',
+    'extension', 'fetch', 'files', 'folders', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'panel',
     'ready', 'shortcuts', 'state', 'surface', 'wallpaper', 'web',
   ]);
   assert.equal(atmos.surface.onFileDrop, undefined, 'file drops went with SDK 1.0');

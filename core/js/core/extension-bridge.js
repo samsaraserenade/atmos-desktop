@@ -274,6 +274,39 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       throw new BridgeError(`${self} may not hear MIDI devices; declare it in extension.json "permissions.browser" ("midi")`);
     }
   };
+  // Folders you choose (atmos.folders, SDK 1.20): "folders": "read" or "write" declared. The main process
+  // checks it again, and that every path is inside a folder you picked for this extension (extension-folders.cjs).
+  const requireFolders = (write = false) => {
+    const level = extension.permissions?.folders;
+    if (level !== 'read' && level !== 'write') {
+      throw new BridgeError(`${self} may not reach folders; declare it in extension.json "permissions" ("folders": "read" or "write")`);
+    }
+    if (write && level !== 'write') throw new BridgeError(`${self} may only read its folders; changing files takes "folders": "write"`);
+    if (!deps.folders) throw new BridgeError('folders aren\u2019t available here', 'Error');
+    return deps.folders;
+  };
+  // The local AI model (atmos.ai, SDK 1.21): "ai": true declared. The main process checks it again.
+  // "control": the harmless part of the launcher, run for the extension (command-bar.js runTyped, with these alone).
+  const requireControl = () => {
+    if (extension.permissions?.control !== true) throw new BridgeError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
+  };
+  const requireAi = () => {
+    if (extension.permissions?.ai !== true) throw new BridgeError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
+    if (!deps.ai) throw new BridgeError('the local AI model isn\u2019t available here', 'Error');
+    return deps.ai;
+  };
+  const aiStream = value => {
+    if (typeof value !== 'string' || !/^[a-z0-9]{1,32}$/.test(value)) throw new BridgeError('ai: a stream from atmos.ai', 'TypeError');
+    return value;
+  };
+  const folderPath = (value, what) => {
+    if (typeof value !== 'string' || !value.startsWith('/') || value.length > 4096 || value.includes('\0')) throw new BridgeError(`${what}: a path from atmos.folders`, 'TypeError');
+    return value;
+  };
+  const answered = result => {
+    if (result?.refused) throw new BridgeError(result.refused, result.name || 'NotAllowedError');
+    return result;
+  };
   const requireTarget = (target, what) => {
     const parsed = parseTarget(target);
     if (!may(target)) {
@@ -645,6 +678,162 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       const written = await deps.writeFile(token, new Uint8Array(await data.arrayBuffer()));
       if (written?.refused) throw new BridgeError(written.refused, 'NotAllowedError');
       return { name: String(written?.name ?? '') };
+    },
+
+    // A file you pick to open (atmos.files.open, SDK 1.20): the system's open
+    // dialog, right after a click or key in this frame, like a save; its
+    // bytes come back, the frame never learns where it was. Any extension.
+    'files.open': async options => {
+      if (surface.type === 'boot' || surface.type === 'effect') throw new BridgeError('only a panel, widget or settings page can open a file dialog', 'NotAllowedError');
+      const { types } = options == null ? {} : plainObject(options, 'files.open options');
+      const kinds = types == null ? [] : Array.isArray(types) ? types : null;
+      if (!kinds || kinds.length > 20 || !kinds.every(type => typeof type === 'string' && /^[a-z]+\/[a-z0-9.+*-]+$/i.test(type))) throw new BridgeError('files.open({ types }): MIME types like "image/png" or "image/*"', 'TypeError');
+      if (!deps.openFile) throw new BridgeError('opening files isn\u2019t available here', 'Error');
+      const chosen = answered(await deps.openFile({ types: kinds }));
+      return chosen ? { name: String(chosen.name), type: String(chosen.type || ''), bytes: chosen.bytes } : null;
+    },
+
+    'folders.pick': async () => {
+      if (surface.type === 'boot' || surface.type === 'effect') throw new BridgeError('only a panel, widget or settings page can ask for a folder', 'NotAllowedError');
+      return answered(await requireFolders().pick()) ?? null;
+    },
+    'folders.list': async () => answered(await requireFolders().call('list')),
+    'folders.forget': async folder => answered(await requireFolders().call('forget', folderPath(folder, 'folders.forget(path)'))),
+    'folders.walk': async (folder, options) => {
+      const { extensions } = options == null ? {} : plainObject(options, 'folders.walk options');
+      if (extensions != null && !(Array.isArray(extensions) && extensions.length <= 100 && extensions.every(e => typeof e === 'string' && /^\.?[a-z0-9]{1,10}$/i.test(e)))) {
+        throw new BridgeError('folders.walk(path, { extensions }): a list like ["mp3", "flac"]', 'TypeError');
+      }
+      return answered(await requireFolders().call('walk', folderPath(folder, 'folders.walk(path)'), { extensions: extensions ?? null }));
+    },
+    'folders.read': async (file, options) => {
+      const { offset, length } = options == null ? {} : plainObject(options, 'folders.read options');
+      if (offset != null && !Number.isSafeInteger(offset)) throw new BridgeError('folders.read(path, { offset }): a whole number', 'TypeError');
+      if (length != null && !(Number.isSafeInteger(length) && length >= 0)) throw new BridgeError('folders.read(path, { length }): a whole number', 'TypeError');
+      return answered(await requireFolders().call('read', folderPath(file, 'folders.read(path)'), { offset: offset ?? 0, length: length ?? null }));
+    },
+    'folders.stat': async file => answered(await requireFolders().call('stat', folderPath(file, 'folders.stat(path)'))),
+    // Its bytes in two steps, as files.write: the size first (checked with the path and the cap), then the bytes.
+    'folders.write': async (file, data) => {
+      const folders = requireFolders(true);
+      folderPath(file, 'folders.write(path)');
+      if (!(typeof Blob !== 'undefined' && data instanceof Blob)) throw new BridgeError('folders.write(path, data): data must be a Blob, bytes or text', 'TypeError');
+      answered(await folders.call('may-write', file, data.size));
+      return answered(await folders.call('write', file, new Uint8Array(await data.arrayBuffer())));
+    },
+    'folders.reveal': async file => answered(await requireFolders().call('reveal', folderPath(file, 'folders.reveal(path)'))),
+
+    // atmos.ai (SDK 1.21): the answer streams to this frame as "ai:<stream>" while it's written.
+    // Through the main process, which checks "control" again and has the desktop's launcher run it (any window).
+    'control.run': async text => {
+      requireControl();
+      if (typeof text !== 'string' || !text.trim() || text.length > 500 || /[\u0000-\u001f\u007f]/.test(text)) throw new BridgeError('control.run(text): one line, 500 characters at most', 'TypeError');
+      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'run', text);
+      return { ok: answer?.ok === true, text: String(answer?.text || '') };
+    },
+    'control.download': async (url, name) => {
+      requireControl();
+      if (typeof url !== 'string' || !/^https:\/\//.test(url) || url.length > 2000 || /[\s\u0000-\u001f\u007f]/.test(url)) throw new BridgeError('control.download(url, name?): an https:// address', 'TypeError');
+      if (name != null && (typeof name !== 'string' || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name))) throw new BridgeError('control.download(url, name?): name is up to 80 characters', 'TypeError');
+      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'download', name ? `${url}\n${name}` : url);
+      return { ok: answer?.ok === true, text: String(answer?.text || '') };
+    },
+    'control.picture': async file => {
+      requireControl();
+      if (typeof file !== 'string' || !/^(\/|~\/)/.test(file) || file.length > 4096 || /[\u0000-\u001f\u007f]/.test(file)) throw new BridgeError('control.picture(path): a path (absolute, or ~/ for home) to a picture', 'TypeError');
+      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'picture', file);
+      return { ok: answer?.ok === true, text: String(answer?.text || '') };
+    },
+    'control.find': async query => {
+      requireControl();
+      if (typeof query !== 'string' || !query.trim() || query.length > 200 || /[\u0000-\u001f\u007f]/.test(query)) throw new BridgeError('control.find(query): what to look for, 200 characters at most', 'TypeError');
+      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'find', query);
+      return { ok: answer?.ok === true, text: String(answer?.text || '') };
+    },
+    'control.read': async file => {
+      requireControl();
+      if (typeof file !== 'string' || !/^(\/|~\/)/.test(file) || file.length > 4096 || /[\u0000-\u001f\u007f]/.test(file)) throw new BridgeError('control.read(path): a path (absolute, or ~/ for home) to a text file', 'TypeError');
+      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'read', file);
+      return { ok: answer?.ok === true, text: String(answer?.text || '') };
+    },
+    'control.wallpaper': async file => {
+      requireControl();
+      if (typeof file !== 'string' || !/^(\/|~\/)/.test(file) || file.length > 4096 || /[\u0000-\u001f\u007f]/.test(file)) throw new BridgeError('control.wallpaper(path): a path (absolute, or ~/ for home) to an image or video', 'TypeError');
+      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'wallpaper', file);
+      return { ok: answer?.ok === true, text: String(answer?.text || '') };
+    },
+    'ai.status': async () => answered(await requireAi().call('status')),
+    'ai.cancel': async stream => answered(await requireAi().call('cancel', aiStream(stream))),
+    'ai.search': async (query, count) => {
+      if (typeof query !== 'string' || !query.trim() || query.length > 400) throw new BridgeError('ai.search(query): text, 400 characters at most', 'TypeError');
+      return answered(await requireAi().call('search', query, Number.isSafeInteger(count) ? count : null));
+    },
+    'ai.read': async url => {
+      if (typeof url !== 'string' || !/^https?:\/\//.test(url) || url.length > 4096) throw new BridgeError('ai.read(url): an http(s) address', 'TypeError');
+      return answered(await requireAi().call('read', url));
+    },
+    'ai.voices': async () => answered(await requireAi().call('voices')),
+    'ai.speak': async (text, voice) => {
+      if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new BridgeError('ai.speak(text): text, 2000 characters at most', 'TypeError');
+      return answered(await requireAi().call('speak', text, typeof voice === 'string' ? voice : null));
+    },
+    'ai.chat': async (stream, messages, options) => {
+      const ai = requireAi();
+      const id = aiStream(stream);
+      if (!Array.isArray(messages) || !messages.length || messages.length > 400) throw new BridgeError('ai.chat(messages): a list of { role, content }', 'TypeError');
+      let size = 0;
+      let pictures = 0;
+      const shape = 'ai.chat(messages): each { role: "system" | "user" | "assistant" | "tool", content: text, or [{ type: "text", text } | { type: "image", data: bytes, mediaType }] }, an assistant one may carry toolCalls [{ id, name, arguments }], a tool one its toolCallId';
+      const clean = messages.map(message => {
+        const { role, content, toolCalls, toolCallId } = plainObject(message, 'ai.chat message');
+        if (!['system', 'user', 'assistant', 'tool'].includes(role)) throw new BridgeError(shape, 'TypeError');
+        // A tool's answer, and the assistant's turn that asked for tools: plain text and short ids only.
+        if (role === 'tool') {
+          if (typeof content !== 'string' || typeof toolCallId !== 'string' || toolCallId.length > 80) throw new BridgeError(shape, 'TypeError');
+          size += content.length;
+          return { role, content, toolCallId };
+        }
+        if (role === 'assistant' && toolCalls != null) {
+          if (!Array.isArray(toolCalls) || toolCalls.length > 8 || typeof content !== 'string') throw new BridgeError(shape, 'TypeError');
+          const calls = toolCalls.map(call => {
+            const { id: callId, name, arguments: args } = plainObject(call, 'ai.chat tool call');
+            if (typeof callId !== 'string' || callId.length > 80 || typeof name !== 'string' || !/^[a-z_][a-z0-9_]{0,63}$/i.test(name) || typeof args !== 'string' || args.length > 20000) throw new BridgeError(shape, 'TypeError');
+            return { id: callId, name, arguments: args };
+          });
+          size += content.length;
+          return { role, content, toolCalls: calls };
+        }
+        if (typeof content === 'string') { size += content.length; return { role, content }; }
+        if (!Array.isArray(content) || !content.length || content.length > 20) throw new BridgeError(shape, 'TypeError');
+        return { role, content: content.map(part => {
+          const item = plainObject(part, 'ai.chat content part');
+          if (item.type === 'text' && typeof item.text === 'string') { size += item.text.length; return { type: 'text', text: item.text }; }
+          if (item.type === 'image' && item.data instanceof Uint8Array && /^image\/(png|jpeg|webp|gif)$/.test(String(item.mediaType))) {
+            if (++pictures > 6) throw new BridgeError('ai.chat(messages): six pictures at most', 'RangeError');
+            if (item.data.byteLength > 12 * 1024 * 1024) throw new BridgeError('ai.chat(messages): a picture is 12 MB at most', 'RangeError');
+            return { type: 'image', data: item.data, mediaType: item.mediaType };
+          }
+          throw new BridgeError(shape, 'TypeError');
+        }) };
+      });
+      if (size > 2_000_000) throw new BridgeError('ai.chat(messages): too much text (2 million characters at most)', 'RangeError');
+      const { think, maxTokens, temperature, tools } = options == null ? {} : plainObject(options, 'ai.chat options');
+      // Tools the model may ask for (the extension runs them): { name, description, parameters (a JSON schema) }.
+      let offered = null;
+      if (tools != null) {
+        if (!Array.isArray(tools) || tools.length > 16) throw new BridgeError('ai.chat({ tools }): up to 16 { name, description, parameters }', 'TypeError');
+        offered = tools.map(tool => {
+          const { name, description, parameters } = plainObject(tool, 'ai.chat tool');
+          if (typeof name !== 'string' || !/^[a-z_][a-z0-9_]{0,63}$/i.test(name) || typeof description !== 'string' || description.length > 2000) throw new BridgeError('ai.chat({ tools }): each { name, description, parameters }', 'TypeError');
+          const schema = parameters == null ? { type: 'object', properties: {} } : JSON.parse(JSON.stringify(plainObject(parameters, 'ai.chat tool parameters')));
+          if (JSON.stringify(schema).length > 8000) throw new BridgeError('ai.chat({ tools }): parameters too large', 'RangeError');
+          return { name, description, parameters: schema };
+        });
+      }
+      if (maxTokens != null && !(Number.isSafeInteger(maxTokens) && maxTokens > 0 && maxTokens <= 32768)) throw new BridgeError('ai.chat({ maxTokens }): a whole number up to 32768', 'TypeError');
+      if (temperature != null && !(typeof temperature === 'number' && temperature >= 0 && temperature <= 2)) throw new BridgeError('ai.chat({ temperature }): a number from 0 to 2', 'TypeError');
+      return answered(await ai.chat(id, clean, { think: think === true, maxTokens: maxTokens ?? null, temperature: temperature ?? null, tools: offered },
+        (text, kind) => post({ topic: `ai:${id}`, payload: { text: String(text), kind: kind === 'think' ? 'think' : 'text' } })));
     },
 
     // System notifications. Chromium refuses the Notification API inside

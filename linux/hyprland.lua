@@ -20,7 +20,7 @@
 -- now at that path; any difference, and it keeps to its one window and says
 -- "log out to finish updating".
 -- (atmosLua is a global so Atmos's `hyprctl eval` and linux/hyprland.test.cjs can read it.)
-atmosLua = { contract = 12 }
+atmosLua = { contract = 13 }
 do
     local info = debug and debug.getinfo and debug.getinfo(1, "S")
     local path = info and type(info.source) == "string" and info.source:match("^@(/.+%.lua)$")
@@ -58,6 +58,16 @@ function displayConf()
         if theme and #theme <= 64 then saved.cursorTheme = theme end
         local size = tonumber(line:match("^%s*cursor%-size%s+(%d+)%s*$"))
         if size and size >= CURSOR_MIN and size <= CURSOR_MAX then saved.cursorSize = size end
+        -- The mouse (Settings → Hotkeys → Mouse, mouse-settings.cjs): its ranges display-scale.cjs's.
+        local speed = tonumber(line:match("^%s*mouse%-speed%s+(%d+)%s*$"))
+        if speed and speed >= 25 and speed <= 200 then saved.mouseSpeed = speed end
+        local wheel = tonumber(line:match("^%s*mouse%-scroll%s+(%d+)%s*$"))
+        if wheel and wheel >= 25 and wheel <= 300 then saved.mouseScroll = wheel end
+        if line:match("^%s*mouse%-accel%s+1%s*$") then saved.mouseAccel = true end
+        if line:match("^%s*mouse%-natural%s+1%s*$") then saved.mouseNatural = true end
+        if line:match("^%s*mouse%-left%-handed%s+1%s*$") then saved.mouseLeftHanded = true end
+        if line:match("^%s*touchpad%-natural%s+1%s*$") then saved.touchpadNatural = true end
+        if line:match("^%s*touchpad%-tap%s+0%s*$") then saved.touchpadTap = false end
     end
     return saved
 end
@@ -126,8 +136,9 @@ local KEYBOARD = keyboardLayout()
 -- 0 at 100%, -0.2 at 125%, -1/3 at 150%, -0.5 at 200%. Settings → Display
 -- sends the same with each new scale (display-scale.cjs pointerLua).
 -- (A global so linux/hyprland.test.cjs can check it.)
-function pointerSensitivity(scale)
-    return math.max(-1, math.min(1, 1 / scale - 1))
+-- At `speed` % of that (Settings → Hotkeys → Mouse; 100 unless saved): hypr.cjs sensitivity.
+function pointerSensitivity(scale, speed)
+    return math.max(-1, math.min(1, (speed or 100) / 100 / scale - 1))
 end
 
 -- Atmos's taskbar (54 points along the bottom, in Atmos's window): native
@@ -240,8 +251,17 @@ hl.config({
         -- Raw mouse movement, like Windows with "Enhance pointer precision"
         -- off: no acceleration (libinput's flat profile), one count a real
         -- pixel at the saved scale (pointerSensitivity). For every mouse.
-        accel_profile = "flat",
-        sensitivity   = pointerSensitivity(DISPLAY.scale),
+        -- Settings → Hotkeys → Mouse changes these (mouse-settings.cjs).
+        accel_profile = DISPLAY.mouseAccel and "adaptive" or "flat",
+        sensitivity   = pointerSensitivity(DISPLAY.scale, DISPLAY.mouseSpeed),
+        scroll_factor = (DISPLAY.mouseScroll or 100) / 100,
+        natural_scroll = DISPLAY.mouseNatural == true,
+        left_handed   = DISPLAY.mouseLeftHanded == true,
+        touchpad = {
+            natural_scroll = DISPLAY.touchpadNatural == true,
+            tap_to_click   = DISPLAY.touchpadTap ~= false,
+            scroll_factor  = (DISPLAY.mouseScroll or 100) / 100,
+        },
     },
 
     -- X11 programs (through XWayland) draw at the screen's own pixels
@@ -371,7 +391,7 @@ hl.window_rule({
 -- Hyprland can give its address to the next window.
 -- (atmosWindows is a global so Atmos's `hyprctl eval` and linux/hyprland.test.cjs can reach it.)
 atmosWindows = {}
-local SHELL_ROLES = { taskbar = true, bar = true, switcher = true, flyout = true, sidebar = true, snap = true, snip = true, inspector = true }
+local SHELL_ROLES = { taskbar = true, bar = true, switcher = true, flyout = true, sidebar = true, snap = true, snip = true }
 -- What Atmos said a window is, or nil.
 local function roleOf(window)
     return window and window.address and atmosWindows[window.address] or nil
@@ -691,7 +711,7 @@ end
 -- (atmosCorners is a global so Atmos's `hyprctl eval` and
 -- linux/hyprland.test.cjs can reach it.)
 atmosCorners = { px = 10 }
-local ROUND_ROLES = { bar = true, switcher = true, flyout = true, snap = true, inspector = true }
+local ROUND_ROLES = { bar = true, switcher = true, flyout = true, snap = true }
 function atmosCorners.set(px)
     if type(px) ~= "number" or px ~= px then return end
     atmosCorners.px = math.max(0, math.min(24, math.floor(px + 0.5)))
@@ -1409,10 +1429,27 @@ atmosShell.active = nil
 -- but isn't (6 Dec, the user: Super+arrows did nothing to the Terminal). The keyboard goes to the app used last on the
 -- workspace, else Atmos's desktop; focusing either hides the minimised workspace again. Put back, a window is moved
 -- off it first (the taskbar, Alt+Tab), so it's never here then.
-local function keyboardOffMinimised(window)
+-- Given it again and again (11 Dec, the user: Alt+Tabbed-to windows "flash in and out in and out until you open a
+-- specific one or super + d a couple times"; the log had a minimised Terminal handed the keyboard twice a second):
+-- the third time within 3 s it's taken as wanted, and put back on the workspace shown, so the bounce ends.
+local bounced = { address = nil, times = 0, since = 0 }
+local function keyboardOffMinimised(window, reason)
     if not (window and window.workspace and window.workspace.name == MINIMISED_WORKSPACE) then return false end
     local ok, workspace = pcall(hl.get_active_workspace)
     local id = ok and object(workspace) and workspace.id or nil
+    local now = os.time()
+    if bounced.address == window.address and now - bounced.since <= 3 then bounced.times = bounced.times + 1
+    else bounced.address, bounced.times, bounced.since = window.address, 1, now end
+    if bounced.times >= 3 and type(id) == "number" and id >= 1 then
+        bounced.address = nil
+        pcall(function()
+            hl.dispatch(hl.dsp.window.move({ workspace = id, follow = true, window = window }))
+            hl.dispatch(hl.dsp.focus({ window = window }))
+        end)
+        atmosSnap.log("a minimised window kept being given the keyboard (" .. (window.class or "?") .. " " .. tostring(window.address)
+            .. ", why " .. tostring(reason) .. "): put back on workspace " .. tostring(id))
+        return true
+    end
     local target = lastAppWindow(id, window.address)
     if target == nil then
         for _, other in ipairs(hl.get_windows()) do
@@ -1420,13 +1457,13 @@ local function keyboardOffMinimised(window)
         end
     end
     if target then hl.dispatch(hl.dsp.focus({ window = target })) end
-    atmosSnap.log("a minimised window was given the keyboard (" .. (window.class or "?") .. " " .. tostring(window.address) .. "): to "
+    atmosSnap.log("a minimised window was given the keyboard (" .. (window.class or "?") .. " " .. tostring(window.address) .. ", why " .. tostring(reason) .. "): to "
         .. (target and ((target.class or "?") .. " " .. tostring(target.address)) or "nothing"))
     return true
 end
 function atmosShell.activated()
     local window = hl.get_active_window()
-    if keyboardOffMinimised(window) then return end
+    if keyboardOffMinimised(window, atmosShell.activeReason) then return end
     local address = window and window.address or nil
     if address == atmosShell.active then return end
     atmosShell.active = address
@@ -1648,6 +1685,7 @@ end)
 -- Handled on the guard's next tick (atmosShell.activated), not inside Hyprland's own focus change.
 hl.on("window.active", function(window, reason)
     atmosShell.activeChanged = true
+    atmosShell.activeReason = reason
     -- The desktop as a canvas: clicked, the desktop stays under the apps; one given the keyboard from elsewhere while
     -- it's out of view glides into it (atmosCanvas).
     if atmosCanvas then
@@ -2253,61 +2291,6 @@ for _, direction in ipairs({ "Left", "Right", "Up", "Down" }) do
     hl.bind("SUPER + " .. direction, function() atmosSnap.key(direction) end)
 end
 hl.bind("SUPER + D", atmosSnap.showDesktop)
-
--- Hold Super and right-click anything on the screen (27 October: "you see
--- something you want to change, you change it"): Atmos's inspector for it
--- opens beside the pointer (core/js/core/look-inspector.js), the click the
--- inspector's, never the window's. What's clicked is the window drawn on top
--- there: Atmos's pinned ones first (the taskbar, the sidebar, a menu open),
--- then whichever had the keyboard last (Hyprland's focus_history_id, 0 the
--- latest: a click raises what it focuses), the desktop (its background) last.
--- Said to Atmos as one word, inspect-<address>-<x>-<y> (atmos-control and
--- the compositor's hl.atmos.tell take words alone). While its inspector is open Atmos
--- marks it (atmosInspect.mark: a border round it, by property, its size put
--- back by clear: no rule gives a window one).
--- (atmosInspect is a global so Atmos's `hyprctl eval` and
--- linux/hyprland.test.cjs can reach it.)
-atmosInspect = { marked = nil }
-local NOT_INSPECTED = { inspector = true, snap = true, snip = true, effects = true }
-function atmosInspect.click()
-    local found, pos = pcall(function() return hl.get_cursor_pos() end)
-    if not found or type(pos) ~= "table" or type(pos.x) ~= "number" or type(pos.y) ~= "number" then return end
-    local okWs, active = pcall(function() return hl.get_active_workspace() end)
-    local activeId = okWs and object(active) and active.id or nil
-    local best, bestRank = nil, nil
-    for _, window in ipairs(windowsNow()) do
-        local role = roleOf(window)
-        local shown = window.pinned or (object(window.workspace) and window.workspace.id == activeId)
-        local r = shown and window.address and not NOT_INSPECTED[role or ""] and outerRect(window) or nil
-        if r and pos.x >= r.x and pos.x < r.x + r.width and pos.y >= r.y and pos.y < r.y + r.height then
-            local rank = role == "desktop" and math.huge or (window.pinned and -1) or (tonumber(window.focus_history_id) or 1e6)
-            if bestRank == nil or rank < bestRank then best, bestRank = window, rank end
-        end
-    end
-    if best == nil or not tostring(best.address):match("^0x[0-9a-f]+$") then return end
-    atmosTell(string.format("inspect-%s-%d-%d", best.address, math.max(0, math.floor(pos.x + 0.5)), math.max(0, math.floor(pos.y + 0.5))))
-end
-function atmosInspect.mark(address)
-    atmosInspect.clear()
-    local window = windowByAddress(address)
-    if window == nil then return end
-    atmosInspect.marked = address
-    for _, prop in ipairs({ { "border_size", "2" }, { "active_border_color", "rgba(ffffffd9)" }, { "inactive_border_color", "rgba(ffffffd9)" } }) do
-        pcall(function() hl.dispatch(hl.dsp.window.set_prop({ prop = prop[1], value = prop[2], window = window })) end)
-    end
-end
-function atmosInspect.clear()
-    local window = atmosInspect.marked and windowByAddress(atmosInspect.marked)
-    atmosInspect.marked = nil
-    if window == nil then return end
-    for _, prop in ipairs({ "border_size", "active_border_color", "inactive_border_color" }) do
-        pcall(function() hl.dispatch(hl.dsp.window.set_prop({ prop = prop, value = "unset", window = window })) end)
-    end
-end
--- Super and the right button (15 Nov: "would super + right click be better than ctrl super click"): it was Super+Ctrl
--- and a click. The right button is the one that asks about a thing, Super and the left one is the canvas's, and it's
--- one key fewer. Super held for it isn't a tap of it (the launcher stays shut), as for the canvas's drag.
-hl.bind("SUPER + mouse:273", function() superUsed() atmosInspect.click() end)
 
 local PASS_CLICK = { non_consuming = true, ignore_mods = true, dont_inhibit = true, transparent = true }
 atmosSnap.binds = {

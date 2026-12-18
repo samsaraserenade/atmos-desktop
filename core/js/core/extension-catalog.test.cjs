@@ -120,6 +120,38 @@ test('a developer folder handed over while Atmos runs: added as one given at the
   }
 });
 
+test('a package installed while Atmos runs: listed as the start would list it, only under an id that is new here', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-catalog-'));
+  try {
+    const bundled = path.join(dir, 'bundled', 'plugins');
+    const installed = path.join(dir, 'installed', 'plugins');
+    makeExtension(bundled, 'browser', {});
+    makeExtension(installed, 'reckon', {});
+    const catalog = createExtensionCatalog({
+      bundledRoot: kind => (kind === 'plugins' ? bundled : null),
+      installedRoot: kind => (kind === 'plugins' ? installed : null),
+      warn: () => {},
+    });
+    catalog.list('plugins');
+    makeExtension(installed, 'notes', { displayName: 'Notes' });
+    assert.equal(catalog.find('plugins', 'notes'), null, 'the list is the start\'s until told');
+    const entry = catalog.addInstalled('plugins', 'notes');
+    assert.deepEqual([entry.id, entry.kind, entry.source, entry.access], ['notes', 'plugin', 'installed', 'sandboxed']);
+    assert.equal(catalog.find('plugins', 'notes'), entry);
+    assert.equal(catalog.addInstalled('plugins', 'notes'), null, 'once');
+    assert.equal(catalog.addInstalled('plugins', 'reckon'), null, 'an update waits for the next start');
+    assert.equal(catalog.addInstalled('services', 'browser'), null, 'an id taken in either kind');
+    assert.equal(catalog.addInstalled('plugins', 'missing'), null);
+    assert.equal(catalog.addInstalled('plugins', '../x'), null);
+    makeExtension(path.join(dir, 'staged'), 'reckon', { displayName: 'Reckon 2' });
+    const peeked = catalog.peek('plugins', 'reckon', path.join(dir, 'staged', 'reckon'));
+    assert.deepEqual([peeked.source, peeked.manifest.displayName], ['installed', 'Reckon 2']);
+    assert.notEqual(catalog.find('plugins', 'reckon'), peeked, 'only looked at');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('V41: a folder handed over is asked about with what it asks for, as the approval screen says it, and its path on one line', t => {
   const { createExtensionTrust } = require('./extension-trust.cjs');
   const { developerFolderQuestion, oneLine } = require('./extension-catalog.cjs');

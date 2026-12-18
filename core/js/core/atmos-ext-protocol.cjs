@@ -162,8 +162,9 @@ function createAtmosExtHandler({
     const filePath = resolveContainedPath(entry.path, file);
     let buf = filePath ? await readServableFile(filePath, entry.path) : null;
     if (!buf) return new Response('Not found', { status: 404 });
-    // A developer folder changes under Atmos: never serve a stale copy.
-    if (entry.source === 'developer') headers['Cache-Control'] = 'no-store';
+    // Never a stale copy: a developer folder changes under Atmos, and an installed extension updates live (its
+    // frames reload, and a cached module would run the old code beside the new). Files on this disk: cheap to reread.
+    headers['Cache-Control'] = 'no-store';
     const type = mimeFor(filePath);
     // A frame may navigate to its extension's own pages. Without "webrtc",
     // an HTML one gets the guard first, and an SVG one (which could run a

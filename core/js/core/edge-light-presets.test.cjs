@@ -15,23 +15,23 @@ test('each style has its own id and name, a mode the plugin draws, and numbers w
     assert.ok(preset.width >= 0.5 && preset.width <= 8 && preset.outer >= 0 && preset.outer <= 64, preset.id);
     assert.ok(preset.about.length > 0, preset.id);
   }
-  // Every way the plugin draws it has a style.
-  assert.deepEqual([...new Set(EDGE_LIGHT_PRESETS.map(preset => preset.mode))].sort(), [0, 1, 2, 3, 4, 5]);
+  // 17 Dec: the line (White) and ambient alone; the compositor's other modes (1-4) drawn for no style now.
+  assert.deepEqual([...new Set(EDGE_LIGHT_PRESETS.map(preset => preset.mode))].sort(), [0, 5]);
 });
 
 test('Ambient is the default edge light, and anything else falls back to it', () => {
   assert.equal(DEFAULT_EDGE_LIGHT_PRESET, 'ambient');
   assert.deepEqual(edgeLightLook('line'), { mode: 0, colour: '255,255,255', strength: 1, reach: 260, width: 1.6, outer: 0, tones: [] });
   assert.equal(edgeLightPreset('nope').id, 'ambient');
-  assert.equal(isPresetId('halo'), true);
+  assert.deepEqual(EDGE_LIGHT_PRESETS.map(preset => `${preset.id}:${preset.label}`), ['ambient:Ambient', 'line:White'], '17 Dec: Ambient and White (Line\'s id) alone');
+  assert.equal(isPresetId('line'), true);
+  assert.equal(isPresetId('halo'), false, 'gone: a saved one is Ambient');
   assert.equal(isPresetId('../etc'), false);
 });
 
-test('its colour: the theme\'s text, or its accent (the text\'s with none)', () => {
+test('its colour: the theme\'s text', () => {
   assert.equal(edgeLightLook('line', { ink: '15,15,18', accent: '#8b7cf6' }).colour, '15,15,18');
-  assert.equal(edgeLightLook('accent', { ink: '255,255,255', accent: '#8b7cf6' }).colour, '139,124,246');
-  assert.equal(edgeLightLook('halo', { ink: '255,255,255' }).colour, '255,255,255');
-  assert.equal(edgeLightLook('accent', { ink: '255,255,255', accent: 'red; os.exit()' }).colour, '255,255,255');
+  assert.equal(edgeLightLook('ambient', { ink: '255,255,255', accent: '#8b7cf6' }).colour, '255,255,255');
 });
 
 test('what the plugin is told for each, whole numbers and bounds kept', () => {
@@ -56,7 +56,7 @@ test('ambient: the wallpaper\'s colours across the screen, told for it alone; a 
   assert.equal(look.tones[0], '0,0,255');
   assert.equal(look.tones[3], '240,240,244', 'grey there: the text\'s colour');
   assert.deepEqual(edgeLightLook('ambient', { tones: null }).tones, [], 'no wallpaper to go by: the plain line');
-  assert.deepEqual(edgeLightLook('prism', { tones: grid }).tones, [], 'another style is told none');
+  assert.deepEqual(edgeLightLook('line', { tones: grid }).tones, [], 'another style is told none');
   const text = lua.barStyle({ ink: '255,255,255', surface: '22,22,24', opacity: 0.6, light: true, lightLook: look });
   assert.match(text, /light_mode = 5, .*light_tones = \{ 255, (\d+, ){22}\d+ \}/);
   assert.throws(() => lua.barStyle({ ink: '255,255,255', surface: '22,22,24', opacity: 0.6, lightLook: { ...look, tones: look.tones.slice(2) } }), 'a grid short');

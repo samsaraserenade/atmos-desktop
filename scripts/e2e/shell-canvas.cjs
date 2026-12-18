@@ -131,14 +131,14 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
     const styles = await page.evaluate(async () => {
       const display = window.atmosCore.display;
       const before = await display.get();
-      const chosen = await display.setEdgeLightStyle('halo');
+      const chosen = await display.setEdgeLightStyle('line');
       const refused = await display.setEdgeLightStyle('../../etc');
       const after = await display.get();
       return { offered: (before.edgeLightStyles || []).map(style => style.id), was: before.edgeLightStyle, chosen, refused: refused.ok, now: after.edgeLightStyle };
     });
     const conf = (() => { try { return fs.readFileSync(path.join(env.ATMOS_PROFILE_DIR || '', 'display.conf'), 'utf8'); } catch { return null; } })();
-    check('Edge light\'s styles offered (a line first, the default), one chosen and kept, anything else refused',
-      styles.offered.join() === 'line,accent,prism,halo,brackets,stitch,spotlight' && styles.was === 'line' && styles.chosen?.ok === true && styles.refused === false && styles.now === 'halo', { styles, conf });
+    check('Edge light\'s styles offered (Ambient, the default, then White), one chosen and kept, anything else refused',
+      styles.offered.join() === 'ambient,line' && styles.was === 'ambient' && styles.chosen?.ok === true && styles.refused === false && styles.now === 'line', { styles, conf });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

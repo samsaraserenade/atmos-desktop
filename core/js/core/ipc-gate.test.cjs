@@ -102,9 +102,8 @@ test('main.js registers every channel through the gate, and the window controls 
   assert.deepEqual(desktopToo.sort(), ['files:index-open', 'files:index-search']);
   assert.match(source, /return record\?\.role === ROLE\.desktop && \(desktop \|\| !_panelWindows\);/);
   for (const channel of filesChannels) channels.add(channel);
-  // The file index (Phase 1): its status Files' window's alone (the gate above); its switch Settings' (the desktop window) alone.
-  for (const channel of ['files:index-status', 'files:index-rings', 'files:index-planet', 'files:index-files', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
-  for (const channel of ['files:index', 'files:set-index']) assert.match(source, new RegExp(`_page\\.handle\\('${channel}', \\[ROLE\\.desktop\\],`), `${channel}: the desktop window only`);
+  // The file index (Phase 1): its status and its switch (Files' ⋯ menu since 10 Dec 2026) Files' window's alone (the gate above).
+  for (const channel of ['files:index', 'files:set-index', 'files:index-status', 'files:index-rings', 'files:index-planet', 'files:index-files', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
   for (const channel of [
     'toggle-fullscreen', 'app:version', 'is-fullscreen', 'is-maximized', 'task-view:capture-preview', 'appearance:color-scheme',
     'win-minimize', 'win-maximize', 'win-close',

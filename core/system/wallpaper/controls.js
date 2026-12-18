@@ -19,14 +19,11 @@ export function mountControls(body, context) {
       <button type="button" class="sa-btn wallpaper-restore" hidden>Restore previous</button>
       <button type="button" class="sa-btn wallpaper-choose">Choose…</button>
       <button type="button" class="sa-btn wallpaper-remove">Remove</button>`, '<span class="wallpaper-image-status"></span>')}
-    <details class="sa-details">
-      <summary>Adjustments</summary>
-      ${ADJUSTMENTS.map(({ key, input, label, min, max }) => row(label, `
+    ${ADJUSTMENTS.map(({ key, input, label, min, max }) => row(label, `
         <span class="sa-slider">
           <input type="range" class="crange" data-wallpaper-key="${key}" min="${min}" max="${max}" step="1" aria-label="Wallpaper ${label.toLowerCase()}">
           <output></output>
         </span>`, '', input)).join('')}
-    </details>
     <input class="wallpaper-file" type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" hidden>`;
 
   const input = body.querySelector('.wallpaper-file');

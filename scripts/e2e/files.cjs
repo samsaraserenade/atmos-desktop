@@ -1125,7 +1125,7 @@ function removeTree(root) {
     check('F11: back to a window', unfull.mode === 'window' && hypr.evals.slice(fullBefore).some(text => /action = 'unset'/.test(text)), unfull);
 
     current = 'the file index';
-    // Phase 1: Settings' "Index my files", off by default; on, its own process
+    // Phase 1: "Index my files" (Files' ⋯ menu), off by default; on, its own process
     // (nice 19, ionice idle) indexes the run's home into its 0700 folder (0600
     // files); every file the rules say (hidden, skipped and other drives left
     // out, links not followed) counted; a new file seen through its folder's
@@ -1135,7 +1135,7 @@ function removeTree(root) {
       const before = await files.evaluate(() => window.atmosCore.files.indexStatus());
       check('the index: off by default, nothing on disk', before?.on === false && before?.state === 'off' && !fs.existsSync(indexDir), before);
       const indexStarted = Date.now();
-      await page.evaluate(() => window.atmosCore.files.setIndex({ on: true }));
+      await files.evaluate(() => window.atmosCore.files.setIndex({ on: true }));
       const ready = await waitFor(() => files.evaluate(() => window.atmosCore.files.indexStatus()), status => status?.state === 'ready' && !!status.stats, 200, 100);
       details.index = { firstPassMs: ready?.lastPass?.ms, readyAfterMs: Date.now() - indexStarted, rssMB: Math.round((ready?.rss || 0) / 1e6), files: ready?.stats?.files, watches: ready?.watch?.watches };
       check('…on: its first pass done, kept current by watches', ready?.state === 'ready' && ready.watch?.mode === 'live', ready);
@@ -1228,10 +1228,10 @@ function removeTree(root) {
       const fromBar = await page.evaluate(() => window.atmosCore.files.indexSearch('invoice', { limit: 12 }).then(answer => ({ names: answer.items.map(item => item.name), entries: answer.items.every(item => Number.isSafeInteger(item.entry)) }), error => ({ error: error.message })));
       check('…and from Atmos\'s own window (the command bar\'s rev/find): the same search, the same checks', fromBar.names?.length === fastFound.names.length && fromBar.entries && fromBar.names.every(name => name.startsWith('invoice')), fromBar);
 
-      const fromFiles = await files.evaluate(() => window.atmosCore.files.setIndex({ on: false }).then(() => 'answered', error => String(error.message)));
-      check('…its switch is Settings\' alone: Files\' window is refused it', /Not allowed|EACCES/.test(fromFiles), fromFiles);
+      const fromDesktop = await page.evaluate(() => window.atmosCore.files.setIndex({ on: false }).then(() => 'answered', error => String(error.message)));
+      check('…its switch is Files\' own (its ⋯ menu): Atmos\'s desktop window is refused it', /Not allowed|EACCES/.test(fromDesktop), fromDesktop);
       const indexPid = ready?.pid;
-      await page.evaluate(() => window.atmosCore.files.setIndex({ on: false }));
+      await files.evaluate(() => window.atmosCore.files.setIndex({ on: false }));
       const gone = await waitFor(async () => !fs.existsSync(`/proc/${indexPid}`) && !fs.existsSync(dbFile), Boolean, 60, 100);
       const off = await files.evaluate(() => window.atmosCore.files.indexStatus());
       check('…off: its process gone and the index deleted', gone && off?.state === 'off' && !fs.existsSync(indexDir), { gone, off, left: fs.existsSync(indexDir) ? fs.readdirSync(indexDir) : null });
@@ -1254,7 +1254,7 @@ function removeTree(root) {
       terminalPlanet: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexPlanet({ key: 'type', value: 'image' }).then(() => 'answered', error => error.message)) : null,
       terminalSearch: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexSearch('invoice').then(() => 'answered', error => error.message)) : null,
     };
-    check('…the index\'s too: its status Files\' window\'s alone, its switch Settings\' alone', indexRefused.desktop === 'EACCES' && indexRefused.terminal === 'EACCES' && /Not allowed/.test(indexRefused.terminalSwitch)
+    check('…the index\'s too: its status and its switch Files\' window\'s alone', indexRefused.desktop === 'EACCES' && indexRefused.terminal === 'EACCES' && /Not allowed|EACCES/.test(indexRefused.terminalSwitch)
       && ['desktopRings', 'terminalFiles', 'terminalOpen', 'terminalPlanet', 'terminalSearch'].every(key => indexRefused[key] === 'EACCES'), indexRefused);
 
     current = 'links in the Terminal\'s own window';

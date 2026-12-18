@@ -83,42 +83,6 @@ test('a monitor back with every shell window on it: nothing closed', async () =>
   assert.equal(made[0].destroyed, false);
 });
 
-test('the inspector (27 Oct): shown beside the click with the keyboard, the keyboard held from the mouse meanwhile; away, the keyboard back where it was and let go', async () => {
-  const { FakeWindow } = fakeBrowserWindow();
-  const evals = [];
-  let active = '0xf1';
-  const inspector = shellWindow('inspector', '0xa9', 0);
-  const list = [inspector, { address: '0xf1', kind: 'native', pid: 99, title: 'foot', class: 'foot', workspace: { id: 1, name: '1' }, at: [0, 0], size: [800, 600] }];
-  const host = createShellHost({
-    BrowserWindow: FakeWindow, roles: { assign() {} }, ROLE: { shell: 'shell' }, preload: '/dev/null',
-    hyprEval: async text => { evals.push(text); },
-    readScreen: async () => ({ x: 0, y: 0, width: 3072, height: 1728 }),
-    model: { list: () => list, onChange() {}, resync: async () => {}, active: () => active }, selfPid: 7, warn() {}, log() {},
-    setTimer: () => 0, clearTimer() {},
-  });
-  await host.start([]);
-  host.adopt('inspector', new FakeWindow({}));
-  evals.length = 0;
-  assert.equal(host.showInspector({ at: { x: 1000, y: 500 }, width: 320, height: 260 }), true);
-  const shown = evals.join('\n');
-  assert.match(shown, /atmosShell\.barOpen\(true\)/, 'the keyboard doesn\'t follow the mouse while it\'s open');
-  assert.match(shown, /0xa9/);
-  assert.deepEqual(host.state().inspector, { shown: true, at: { x: 1000, y: 500 }, width: 320, height: 260, previous: '0xf1' });
-  active = '0xa9';
-  evals.length = 0;
-  host.showInspector({ at: { x: 1200, y: 600 }, width: 320, height: 300 });
-  assert.equal(host.state().inspector.previous, '0xf1', 'shown again (another thing clicked): still the window before it');
-  evals.length = 0;
-  assert.equal(host.hideInspector('back'), true);
-  const hidden = evals.join('\n');
-  assert.match(hidden, /atmosShell\.barOpen\(false\)/, 'let go');
-  assert.match(hidden, /0xf1/, 'the keyboard back to foot');
-  assert.equal(host.state().inspector.shown, false);
-  evals.length = 0;
-  assert.equal(host.hideInspector('back'), false, 'already away');
-  assert.doesNotMatch(evals.join('\n'), /barOpen/, 'nothing let go twice');
-});
-
 // 5 Dec (2.0.7): a window's place changing raises no Hyprland event, so the window model's list keeps the shell's
 // windows where they were when last read. Hyprland's truth here: where Atmos last placed each window.
 function placingSetup({ autohide = false } = {}) {

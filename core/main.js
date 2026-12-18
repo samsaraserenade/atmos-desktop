@@ -18,7 +18,7 @@ const { readStoreManifest, mediaType: storeMediaType, LIMITS: STORE_LIMITS } = r
 const { createAtmosUpdater } = require('./js/core/atmos-update.cjs');
 const { createOriginMoves } = require('./js/core/origin-moves.cjs');
 const { powerAvailable, runPower } = require('./js/core/power.cjs');
-const { controlPath, listenForControl, stampFile, fileReplaced, openFolderOf, snapLayoutsOf, inspectOf } = require('./js/core/session-control.cjs');
+const { controlPath, listenForControl, stampFile, fileReplaced, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./js/core/session-control.cjs');
 const { terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./js/core/terminal-host.cjs');
 const { createSnip, parsePpm } = require('./js/core/snip.cjs');
 const { cropRgb } = require('./js/core/png-encode.cjs');
@@ -34,10 +34,11 @@ const { checkFacet: _checkFacet, checkFilters: _checkFilters, cleanRings: _clean
 const { createFilesPrefs } = require('./js/core/files-prefs.cjs');
 const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('./js/core/files-open.cjs');
 const { createDisplayScale, readDisplayConf, readMonitor } = require('./js/core/display-scale.cjs');
-const { createRecording } = require('./js/core/recording.cjs');
+const { createRecording, watchRecording } = require('./js/core/recording.cjs');
 const { createCursorTheme } = require('./js/core/cursor-theme.cjs');
 const { createAppLook } = require('./js/core/app-look.cjs');
 const { createKeyboardLayout } = require('./js/core/keyboard-layout.cjs');
+const { createMouseSettings } = require('./js/core/mouse-settings.cjs');
 const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
 const { createEffectsWatch } = require('./js/core/effects-scene.cjs');
 const { createWindowArt } = require('./js/core/window-art.cjs');
@@ -50,7 +51,7 @@ const { createExtensionStateStore } = require('./js/core/extension-state.cjs');
 const { createShellState } = require('./js/core/shell-state.cjs');
 const { createWallpaperSource } = require('./js/core/wallpaper-source.cjs');
 const { createLockLook } = require('./js/core/lock-look.cjs');
-const { BASELINE_BROWSER, SYSTEM_INVOKES, exportDetails, describeExports, sharingRisk } = require('./js/core/extension-permissions.cjs');
+const { BASELINE_BROWSER, SYSTEM_INVOKES, exportDetails, describeExports, sharingRisk, normalizePermissions } = require('./js/core/extension-permissions.cjs');
 const { createFolderHandler } = require('./js/core/files-handler.cjs');
 const { pathOfUri } = require('./js/core/files-places.cjs');
 const { createLocationGate } = require('./js/core/location-gate.cjs');
@@ -427,15 +428,26 @@ function createWindow() {
       mkfifo: target => require('child_process').execFileSync('/usr/bin/mkfifo', ['-m', '600', target]),
       onCommand: command => {
         if (win.isDestroyed()) return;
+        // The `atmos` command (linux/atmos): a line for the command bar, or a file as the wallpaper; answered in
+        // replies/<id> (session-control.cjs writeReply), which it waits on.
+        const asked = atmosCommandOf(command);
+        if (asked?.file) {
+          _wallpaperAnswer(asked.file).then(answer => writeReply(file, asked.id, answer.ok, answer.text));
+          return;
+        }
+        if (asked) {
+          _runTyped(asked.text).then(answer => writeReply(file, asked.id, answer.ok, answer.text));
+          return;
+        }
         // A folder another app opens with Atmos Files (its desktop entry: files-handler.cjs).
         const folder = openFolderOf(command);
         if (folder !== null) { void _openFolderFromApp(folder); return; }
+        // A .atmos file opened from another app (atmos-extension-install.desktop).
+        const extensionFile = installFileOf(command);
+        if (extensionFile !== null) { void _installFromApp(extensionFile); return; }
         // An app's window's maximise button, in the title bar Atmos's compositor puts on it: its snap layouts.
         const snap = snapLayoutsOf(command);
         if (snap) { _snapLayoutsOfApp(snap); return; }
-        // Super and a right-click on something (hyprland.lua atmosInspect): its inspector (look-inspector.js).
-        const inspect = inspectOf(command);
-        if (inspect) { _inspect(inspect); return; }
         if (command === 'reload') _reloadAtmos(win);
         // The snipping tool's keys; "-ready": hyprland.lua has hidden the pointer already (atmosSnip), so no wait.
         else if (command.startsWith('snip')) {
@@ -1334,6 +1346,14 @@ function _managerHandler(name, fn) {
 }
 
 _managerHandler('manager-status', () => ({ status: _manager.status(), summary: _managerSummary() }));
+// The folders an extension was given (atmos.folders), for its page in Settings, and one taken back there.
+_managerHandler('given-folders', (kind, id) => _folderGrants().list(`${kind === 'service' ? 'service' : 'plugin'}:${String(id)}`));
+_managerHandler('forget-given-folder', (kind, id, folder) => {
+  const ref = `${kind === 'service' ? 'service' : 'plugin'}:${String(id)}`;
+  const forgotten = _folderGrants().forget(ref, String(folder));
+  if (forgotten) console.log(`[extensions] ${ref} no longer has ${folder} (taken back in Settings)`);
+  return forgotten;
+});
 _managerHandler('check-updates', () => _checkForUpdates());
 _managerHandler('install', async (kind, id) => {
   const result = await _manager.install(kind, id);
@@ -1397,10 +1417,183 @@ _page.handle('extensions:add-file', [ROLE.desktop], async event => {
   const result = await _manager.installFromFiles(filePaths);
   for (const [index, outcome] of result.results.entries()) {
     if (outcome.error) console.warn(`[extensions] couldn't add ${filePaths[index]}: ${outcome.error}`);
-    else console.log(`[extensions] added from ${filePaths[index]}: ${outcome.changes.map(change => `${change.kind} '${change.id}' ${change.version}`).join(', ')}, installed at the next start`);
+    else console.log(`[extensions] added from ${filePaths[index]}: ${outcome.changes.map(change => `${change.kind} '${change.id}' ${change.version}`).join(', ')}`);
   }
-  return { results: result.results, changes: result.changes, missing: result.missing, ..._broadcastManager(result.status) };
+  // A new one is installed now, and waits for your approval in the list (approved, it starts at once).
+  const now = new Set(_installNewNow(result.changes).map(entry => `${entry.kind}:${entry.id}`));
+  // An update of one running now: asked, and put in place now when it can be.
+  const parent = _settingsParent(event);
+  const show = options => (parent ? dialog.showMessageBox(parent, { noLink: true, ...options }) : dialog.showMessageBox({ noLink: true, ...options }));
+  for (const change of result.changes) {
+    const running = now.has(`${change.kind}:${change.id}`) ? null : _catalog.find(`${change.kind}s`, change.id);
+    if (running && running.version !== change.version && await _offerUpdateNow(running, change, show)) now.add(`${change.kind}:${change.id}`);
+  }
+  const marked = change => ({ ...change, now: now.has(`${change.kind}:${change.id}`) });
+  const results = result.results.map(outcome => (outcome?.changes ? { ...outcome, changes: outcome.changes.map(marked) } : outcome));
+  return { results, changes: result.changes.map(marked), missing: result.missing, ..._broadcastManager() };
 });
+
+/**
+ * Staged installs of extensions this Atmos doesn't have yet, put in place
+ * now rather than at the next start: listed and assessed as the start
+ * would have (waiting for approval). An update, or a removal, still waits
+ * for the next start (the copy running now stays until then). Returns the
+ * new catalog entries.
+ */
+function _installNewNow(changes) {
+  const fresh = (changes || []).filter(change => ['plugin', 'service'].includes(change.kind)
+    && !_catalog.find(`${change.kind}s`, change.id));
+  if (!fresh.length) return [];
+  const added = [];
+  for (const change of _manager.applyPending({ only: new Set(fresh.map(change => `${change.kind}:${change.id}`)) })) {
+    if (change.action !== 'install') continue;
+    const entry = _catalog.addInstalled(`${change.kind}s`, change.id);
+    if (!entry) continue;
+    _trust.reassess(`${change.kind}s`, entry);
+    added.push(entry);
+    console.log(`[extensions] installed ${change.kind} '${change.id}' ${change.version} now (new here: nothing to replace)`);
+  }
+  return added;
+}
+
+/**
+ * Why the update of `entry` staged in `staged` can't replace it while Atmos
+ * runs, or null when it can: both sandboxed, frames alone (no main.cjs),
+ * installed here (not a stand-in, not Atmos's own), the same surfaces. Then
+ * its frames reload from the new files, as a developer folder's do.
+ */
+function _updateNowProblem(entry, staged) {
+  if (!entry || entry.source !== 'installed' || entry.standIn) return 'it isn\u2019t an installed copy';
+  if (!staged) return 'its update isn\u2019t staged';
+  if (_removedNow.has(refOf(entry)) || _stoppedNow.has(refOf(entry))) return 'it was stopped this session';
+  const next = _catalog.peek(`${entry.kind}s`, entry.id, staged);
+  for (const item of [entry, next]) {
+    if (item.access !== 'sandboxed' || fs.existsSync(path.join(item.path, 'main.cjs')) || frames.resolveRuntime(item) !== 'frame') return 'it has main-process code';
+  }
+  const shape = item => JSON.stringify([frames.describeContributions(item, _filesOf(item)), frames.describeBindings(item)]);
+  try { if (shape(entry) !== shape(next)) return 'its surfaces changed'; } catch (error) { return error.message; }
+  _extensionFiles.forget(next);
+  return null;
+}
+
+/**
+ * An update of a running extension, put in place now (from a .atmos file):
+ * asked first with what it asks for, then its files replaced and its
+ * frames reloaded. False when it has to wait for the next start (said why
+ * in the log), or you said not now.
+ */
+async function _offerUpdateNow(entry, wanted, show) {
+  const kindFolder = `${entry.kind}s`;
+  const staged = _manager.stagedFolder(entry.kind, entry.id);
+  const problem = _updateNowProblem(entry, staged);
+  if (problem) { console.log(`[extensions] ${refOf(entry)} ${wanted.version} applies at the next start: ${problem}`); return false; }
+  const preview = _trust.assess(kindFolder, _catalog.peek(kindFolder, entry.id, staged));
+  // New files (an unsigned update's always are) wait for approval like a new install: this question is that approval.
+  const awaiting = ['pending', 'changed'].includes(preview.status);
+  if (!preview.loadable && !awaiting) { console.log(`[extensions] ${refOf(entry)} ${wanted.version} applies at the next start: ${preview.reason || preview.status}`); return false; }
+  const name = oneLine(String(wanted.displayName || entry.manifest?.displayName || entry.id).slice(0, 80));
+  const added = awaiting ? (preview.newPermissions || []) : [];
+  const { response } = await show({
+    type: 'question', buttons: ['Update now', 'At the next start'], defaultId: 0, cancelId: 1, title: 'Extensions',
+    message: `Update ${name} to ${oneLine(wanted.version)}?`,
+    detail: [
+      `${name} ${oneLine(entry.version || '')} \u2192 ${oneLine(wanted.version)}`,
+      added.length ? ['It now also asks to:', ...added.map(line => `\u2022 ${oneLine(line)}`)].join('\n') : 'It asks for nothing new.',
+      'Its windows reload with the new version.',
+    ].join('\n\n'),
+  });
+  if (response !== 0) return false;
+  const done = _manager.applyPending({ only: new Set([refOf(entry)]) });
+  if (!done.some(change => change.action === 'install')) return false;
+  // The same entry, read again from its folder: everything that holds it sees the new version.
+  const fresh = _catalog.peek(kindFolder, entry.id, entry.path);
+  Object.assign(entry, { manifest: fresh.manifest, version: fresh.version, signature: fresh.signature, access: fresh.access });
+  _extensionFiles.forget(entry);
+  // Copies of the old files cached before extension files were served no-store: gone, so the reload runs the new code.
+  try { await session.defaultSession.clearCache(); } catch { /* the reload still fetches what isn't cached */ }
+  let trust = _trust.reassess(kindFolder, entry);
+  if (['pending', 'changed'].includes(trust.status)) {
+    _trust.approve(kindFolder, entry, trust.fingerprint);
+    trust = _trust.reassess(kindFolder, entry);
+  }
+  _installBrowserPermissions(_activeEntries());
+  _freshPanelIcons(entry);
+  const description = _describeExtension(entry, _listedFiles(entry), new Set());
+  for (const win of _atmosWindows()) win.webContents.send('extensions:developer-changed', { kind: entry.kind, id: entry.id, restart: !trust.loadable, extension: description });
+  console.log(`[extensions] updated ${refOf(entry)} to ${entry.version} now (its frames reloaded)`);
+  _broadcastManager();
+  return true;
+}
+
+/**
+ * A .atmos file opened from another app (atmos-control install: Files,
+ * a browser's download, xdg-open, through atmos-extension-install.desktop):
+ * checked as Settings' Add from file checks it, then one question, the
+ * approval screen's: what it asks for. Install approves it and starts it
+ * now; Cancel takes it away again. An update installs at the next start.
+ */
+let _installAsking = false;
+async function _installFromApp(where) {
+  let file;
+  try { file = where.startsWith('file://') ? require('url').fileURLToPath(where) : path.resolve(where); } catch { return; }
+  // Any program running as you can ask: one question at a time, never a pile.
+  if (_installAsking || !file.endsWith('.atmos')) return;
+  _installAsking = true;
+  try {
+    const focused = BrowserWindow.getFocusedWindow();
+    const parent = focused && !focused.isDestroyed() && _atmosWindows().includes(focused) ? focused : null;
+    const show = options => (parent ? dialog.showMessageBox(parent, { noLink: true, ...options }) : dialog.showMessageBox({ noLink: true, ...options }));
+    const result = await _manager.installFromFiles([file]);
+    const outcome = result.results[0];
+    if (!outcome || outcome.error) {
+      await show({ type: 'info', buttons: ['OK'], title: 'Extensions', message: 'Atmos can\u2019t install that file', detail: oneLine(outcome?.error || 'unknown problem') });
+      return;
+    }
+    const added = _installNewNow(result.changes);
+    const wanted = outcome.changes[0];
+    const entry = added.find(item => item.kind === wanted.kind && item.id === wanted.id);
+    const name = oneLine(String(wanted.displayName || wanted.id).slice(0, 80));
+    _broadcastManager();
+    if (!entry) {
+      const running = _catalog.find(`${wanted.kind}s`, wanted.id);
+      if (running && await _offerUpdateNow(running, wanted, show)) return;
+      await show({ type: 'info', buttons: ['OK'], title: 'Extensions', message: `${name} ${oneLine(wanted.version)} is installed`, detail: 'It replaces the copy running now at Atmos\u2019s next start.' });
+      return;
+    }
+    const assessed = _trust.get(entry);
+    if (assessed && !assessed.loadable && assessed.status !== 'pending') {
+      await show({ type: 'info', buttons: ['OK'], title: 'Extensions', message: `${name} can\u2019t run here`, detail: oneLine(assessed.reason || assessed.status) });
+      return;
+    }
+    const signed = entry.signature?.status === 'verified' ? `Signed by ${oneLine(entry.signature.publisher || entry.manifest?.publisher || 'its author')}.` : 'Not signed: install it only if you know where it came from.';
+    const { response } = await show({
+      type: 'question', buttons: ['Install', 'Cancel'], defaultId: 0, cancelId: 1, title: 'Extensions',
+      message: `Install ${name}?`,
+      detail: [`${name} ${oneLine(wanted.version)} (${wanted.kind} '${wanted.id}')`, ['It asks to:', ...(assessed?.permissionSummary || []).map(line => `\u2022 ${oneLine(line)}`)].join('\n'), signed].join('\n\n'),
+    });
+    const kindFolder = `${entry.kind}s`;
+    if (response !== 0) {
+      try { _manager.remove(entry.kind, entry.id, { deleteData: true }); } catch (error) { console.warn(`[extensions] ${entry.kind} '${entry.id}' not installed after all; it couldn't be taken away (${error.message})`); }
+      console.log(`[extensions] ${entry.kind} '${entry.id}' opened from a file and cancelled: removed at the next start`);
+      _broadcastManager();
+      return;
+    }
+    let loaded = null;
+    if (assessed?.status === 'pending') _trust.approve(kindFolder, entry, assessed.fingerprint);
+    try { loaded = _loadApprovedNow(kindFolder, entry); } catch (error) { console.warn(`[extensions] ${entry.kind} '${entry.id}' approved; it loads at the next start (${error.message})`); }
+    if (loaded) {
+      for (const win of _atmosWindows()) win.webContents.send('extensions:loaded', loaded);
+      _refreshPanelWindows();
+    } else {
+      await show({ type: 'info', buttons: ['OK'], title: 'Extensions', message: `${name} is installed`, detail: entry.access === 'full' ? 'It has full access, which starts with Atmos: it runs from Atmos\u2019s next start.' : 'It runs from Atmos\u2019s next start.' });
+    }
+    _broadcastManager();
+  } catch (error) {
+    console.warn(`[extensions] couldn't install ${file}: ${error.message}`);
+  } finally {
+    _installAsking = false;
+  }
+}
 // … → Develop from a folder: a developer folder for this session, as
 // --dev-extension's. You chose it here, so nothing asks again.
 _page.handle('extensions:develop-folder', [ROLE.desktop], async event => {
@@ -2525,10 +2718,14 @@ _filesHandle('files:search-start', (owner, tab, ask) => {
 _filesHandle('files:search-cancel', (owner, search) => _files().searchCancel(owner, String(search)));
 _filesHandle('files:audio-info', (_owner, where) => _files().audioInfo(where));
 _filesHandle('files:apps-for', (_owner, where) => _files().appsFor(where));
+// Files' Applications place: every installed app (the command bar's list, desktop-entries.cjs), and one started.
+_filesHandle('files:apps', () => _appCatalog().list().map(({ id, name, generic, icon }) => ({ id, name, generic, icon })));
+_filesHandle('files:launch-app', (_owner, id) => _launchApp(String(id)));
 // Set as Wallpaper: the file checked as Files reads it (files-host.cjs
 // wallpaper), then the wallpaper, remembered for rev/wallpaper next. A video
 // is remembered first: it plays from its place, served from what's remembered.
-_filesHandle('files:wallpaper', async (_owner, where) => {
+_filesHandle('files:wallpaper', (_owner, where) => _wallpaperFromFile(where));
+async function _wallpaperFromFile(where) {
   const chosen = await _files().wallpaper(where);
   const refused = code => Object.assign(new Error('not the wallpaper'), { code });
   let reply;
@@ -2543,9 +2740,167 @@ _filesHandle('files:wallpaper', async (_owner, where) => {
   if (error) { console.warn('[files] wallpaper not set:', error); throw refused('EWALLPAPER'); }
   if (!chosen.video) _wallpaperSource.remember(chosen.path);
   return true;
+}
+// A file as the wallpaper, answered { ok, text } (the `atmos` command and atmos.control.wallpaper).
+const _wallpaperAnswer = where => _wallpaperFromFile(String(where).replace(/^~(?=\/)/, app.getPath('home'))).then(
+  () => ({ ok: true, text: 'Wallpaper set' }),
+  error => ({ ok: false, text: error?.code === 'ENOENT' ? 'There is no such file' : error?.code === 'EFBIG' ? 'It’s too large for the wallpaper' : 'That isn’t an image or video Atmos can use' }));
+// A line run by the desktop page's command bar (command-bar.js runTyped), from whichever window asked: { ok, text }.
+// `allow`: the commands it may run (null: all of the bar's own, as the `atmos` command may).
+let _cliCount = 0;
+function _runTyped(text, allow = null) {
+  const desktop = _roles.contentsOf([ROLE.desktop])[0];
+  if (!desktop) return Promise.resolve({ ok: false, text: 'Atmos’s desktop isn’t there to do it' });
+  const id = `x${Date.now().toString(36)}${(++_cliCount).toString(36)}`;
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { _cliReplies.delete(id); resolve({ ok: false, text: 'Atmos didn’t say whether it worked' }); }, 10_000);
+    _cliReplies.set(id, (ok, said) => { clearTimeout(timer); resolve({ ok, text: said }); });
+    desktop.send('atmos:cli', id, String(text), allow);
+  });
+}
+// What "control" may run of the launcher's commands (installed apps are 'launch'): nothing that records, shows the
+// screen to anyone, locks, powers off, opens Settings or runs an extension's command.
+const _CONTROL_COMMANDS = Object.freeze(['theme', 'font', 'volume', 'output', 'wallpaper', 'switch', 'files', 'terminal', 'launch']);
+// Your files, read-only, for "control" (find and read): in your home, never anything hidden (.ssh, .config, .env…)
+// or named like a secret (keys, certificates, wallets, password stores, tokens), checked on the path and on where its
+// links lead. The model has the web too, so what may hold a secret is never shown to it.
+const _SECRET_NAME = /(^id_[a-z0-9]+|\.(pem|key|p12|pfx|kdbx|keystore|jks|gpg|asc|ovpn|wallet)$|secret|token|credential|password|passwd|private|wallet|seed|mnemonic|api[-_]?key|\.env)/i;
+function _controlPathAllowed(where) {
+  const home = app.getPath('home');
+  const check = file => {
+    const relative = path.relative(home, file);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return false;
+    return relative.split(path.sep).every(part => !part.startsWith('.') && !_SECRET_NAME.test(part));
+  };
+  let real = where;
+  try { real = fs.realpathSync(where); } catch { return check(where); }
+  return check(where) && check(real);
+}
+const _homeShort = file => { const home = app.getPath('home'); return file.startsWith(`${home}/`) ? `~/${file.slice(home.length + 1)}` : file; };
+async function _controlFind(ref, query) {
+  let answer;
+  try { answer = await _indexSearch({ key: `control:${ref}` }, { query: query.slice(0, 200), limit: 120 }); } catch { answer = { error: 'EFAIL' }; }
+  if (answer.error === 'EINVAL') return { ok: false, text: 'That isn’t a search the file index takes' };
+  if (answer.error || answer.stale) return { ok: false, text: 'The file index isn’t available (Files → ⋯ → the index)' };
+  const found = (answer.items || []).map(item => (typeof item.path === 'string' ? item.path : item.path?.text)).filter(file => typeof file === 'string' && _controlPathAllowed(file)).slice(0, 40);
+  return { ok: true, text: found.length ? found.map(_homeShort).join('\n') + (answer.matched > found.length ? `\n(${answer.matched} matched; the first shown)` : '') : 'No files match' };
+}
+async function _controlRead(where) {
+  const file = path.resolve(where.replace(/^~(?=\/)/, app.getPath('home')));
+  if (!_controlPathAllowed(file)) return { ok: false, text: 'That file isn’t readable here (hidden, outside your home, or may hold a secret)' };
+  try {
+    const read = await _files().readText(file);
+    const text = String(read.text ?? '');
+    return { ok: true, text: text.length > 40_000 ? `${text.slice(0, 40_000)}\n…(the rest cut: ${read.size} bytes in all)` : text };
+  } catch (error) {
+    return { ok: false, text: error?.code === 'ENOENT' ? 'There is no such file' : error?.code === 'ETOOBIG' ? 'It’s too big to read' : error?.code === 'ENOTTEXT' ? 'It isn’t a text file' : 'It couldn’t be read' };
+  }
+}
+// A picture or video from the web into ~/Pictures/Wallpapers, for "control" (atmos.control.download): only after you
+// say yes in Atmos's own prompt (the extension can't answer it), then through extension-fetch.cjs's rules (https,
+// never a private or local address, no cookies), at most 60 MB, never over a file that's there.
+// A page (not a picture) is looked in once for the picture it shares (og:image), which is then what's saved.
+let _downloadFetch = null;
+const _DOWNLOAD_TYPES = Object.freeze({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'video/mp4': 'mp4', 'video/webm': 'webm' });
+async function _controlDownload(event, entry, url, wanted) {
+  let shown;
+  try { shown = new URL(url); } catch { return { ok: false, text: 'That isn’t a web address' }; }
+  if (shown.protocol !== 'https:') return { ok: false, text: 'Only https:// addresses' };
+  const folder = path.join(app.getPath('home'), 'Pictures', 'Wallpapers');
+  const parent = BrowserWindow.fromWebContents(event.sender) || undefined;
+  const question = { type: 'question', buttons: ['Cancel', 'Download'], defaultId: 0, cancelId: 0, noLink: true,
+    title: 'Download a wallpaper?', message: `${_shownName(entry)} wants to download a picture from ${shown.hostname}`,
+    detail: `${shown.href.slice(0, 300)}\n\nInto ~/Pictures/Wallpapers (60 MB at most; nothing is replaced).` };
+  const { response } = parent ? await dialog.showMessageBox(parent, question) : await dialog.showMessageBox(question);
+  if (response !== 1) return { ok: false, text: 'They said no: nothing was downloaded' };
+  _downloadFetch ||= createExtensionFetch({ userAgent: `Atmos/${app.getVersion()}`, limits: { maxResponseBytes: 60 * 1024 * 1024, timeoutMs: 60_000 } });
+  const get = async address => {
+    const answer = await _downloadFetch.fetch(`control:${refOf(entry)}`, ['*'], { url: address, method: 'GET', headers: [['accept', 'image/*,video/*,text/html;q=0.5']] });
+    const type = String(answer.headers.find(([name]) => name.toLowerCase() === 'content-type')?.[1] || '').split(';')[0].trim().toLowerCase();
+    return { answer, type };
+  };
+  try {
+    let { answer, type } = await get(shown.href);
+    if (answer.status >= 400) return { ok: false, text: `The site answered ${answer.status}` };
+    if (type === 'text/html') {
+      const page = Buffer.from(answer.body).toString('utf8', 0, 2_000_000);
+      const found = /<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)(?::url)?["'][^>]*content=["']([^"']+)["']/i.exec(page)
+        || /<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image)["']/i.exec(page);
+      if (!found) return { ok: false, text: 'That page has no picture it shares: give the picture’s own address' };
+      ({ answer, type } = await get(new URL(found[1].replace(/&amp;/g, '&'), answer.url).href));
+      if (answer.status >= 400) return { ok: false, text: `The site answered ${answer.status}` };
+    }
+    const extension = _DOWNLOAD_TYPES[type];
+    if (!extension) return { ok: false, text: `That isn’t a picture or video (${type || 'no type'})` };
+    const base = String(wanted || path.basename(new URL(answer.url).pathname).replace(/\.[a-z0-9]{2,5}$/i, '') || 'wallpaper')
+      .replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/^[-. ]+|[-. ]+$/g, '').slice(0, 80) || 'wallpaper';
+    await fs.promises.mkdir(folder, { recursive: true });
+    for (let n = 0; n < 100; n++) {
+      const file = path.join(folder, `${base}${n ? ` (${n + 1})` : ''}.${extension}`);
+      try { await fs.promises.writeFile(file, Buffer.from(answer.body), { flag: 'wx', mode: 0o644 }); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
+      return { ok: true, text: `Saved ${_homeShort(file)} (${Math.round(answer.body.byteLength / 1024)} KB)` };
+    }
+    return { ok: false, text: 'There are too many files with that name' };
+  } catch (error) {
+    return { ok: false, text: /private or local/.test(String(error?.message)) ? 'That address is on a private or local network' : /too large|exceeds|bytes/.test(String(error?.message)) ? 'It’s larger than 60 MB' : 'It couldn’t be downloaded' };
+  }
+}
+// A picture of yours to show (atmos.control.picture): a JPEG at most 1024 px across as a data: URL, with the same
+// limits as reading (in your home, nothing hidden or named like a secret), from an image file of 40 MB at most.
+async function _controlPicture(where) {
+  const file = path.resolve(where.replace(/^~(?=\/)/, app.getPath('home')));
+  if (!_controlPathAllowed(file)) return { ok: false, text: 'That picture isn’t shown here (hidden, outside your home, or may hold a secret)' };
+  try {
+    const stat = await fs.promises.stat(file);
+    if (!stat.isFile()) return { ok: false, text: 'It isn’t a file' };
+    if (stat.size > 40 * 1024 * 1024) return { ok: false, text: 'It’s too big to show' };
+    let image = nativeImage.createFromBuffer(await fs.promises.readFile(file));
+    if (image.isEmpty()) return { ok: false, text: 'It isn’t a picture Atmos can show' };
+    const { width, height } = image.getSize();
+    if (Math.max(width, height) > 1024) image = image.resize(width >= height ? { width: 1024, quality: 'good' } : { height: 1024, quality: 'good' });
+    return { ok: true, text: `data:image/jpeg;base64,${image.toJPEG(82).toString('base64')}` };
+  } catch (error) {
+    return { ok: false, text: error?.code === 'ENOENT' ? 'There is no such file' : 'It couldn’t be read' };
+  }
+}
+// atmos.control (SDK 1.22), from any of Atmos's windows: its "control" permission checked here, as "ai" is.
+_page.handle('extensions:control', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, op, value) => {
+  const entry = _askingExtension(event, kind, id);
+  if (!entry) return { ok: false, text: 'it isn’t running' };
+  let allowed = false;
+  try { allowed = normalizePermissions(entry.manifest?.permissions).control === true; } catch { allowed = false; }
+  if (!allowed) return { ok: false, text: `${refOf(entry)} may not change Atmos: it doesn’t declare "control"` };
+  const text = typeof value === 'string' ? value : '';
+  // A download's address and name come as two lines; nothing else may hold a line break or other control character.
+  const lines = op === 'download' ? text.split('\n') : [text];
+  if (!text.trim() || text.length > 4096 || lines.length > 2 || lines.some(line => /[\u0000-\u001f\u007f]/.test(line))) {
+    console.log(`[control] ${refOf(entry)} ${String(op).slice(0, 20)}: refused (not one line)`);
+    return { ok: false, text: 'Nothing to do' };
+  }
+  const [address, wanted] = op === 'download' ? text.split('\n') : [];
+  const answer = op === 'download' && /^https:\/\//.test(address) ? await _controlDownload(event, entry, address, wanted)
+    : op === 'find' && text.length <= 200 ? await _controlFind(refOf(entry), text)
+    : op === 'read' && /^(\/|~\/)/.test(text) ? await _controlRead(text)
+    : op === 'picture' && /^(\/|~\/)/.test(text) ? await _controlPicture(text)
+    : op === 'wallpaper' && /^(\/|~\/)/.test(text) ? await _wallpaperAnswer(text)
+    : op === 'run' && text.length <= 500 ? await _runTyped(text, _CONTROL_COMMANDS)
+    : { ok: false, text: `control: no ${String(op).slice(0, 40)}` };
+  // What it did, never what it read or found (that's the model's, on this computer).
+  const what = { wallpaper: 'set the wallpaper', find: 'searched your files', read: 'read a file', download: 'downloaded a picture', picture: 'showed a picture' }[op] || `ran “${text.slice(0, 80)}”`;
+  console.log(`[control] ${refOf(entry)} ${what}: ${answer.ok ? 'done' : `not done (${answer.text.slice(0, 120)})`}`);
+  return answer;
+});
+// The command bar's answer to a line from the `atmos` command (command-bar.js runTyped): to the file it waits on.
+const _cliReplies = new Map();
+_page.handle('cli:reply', [ROLE.desktop], (_event, id, ok, text) => {
+  const reply = _cliReplies.get(String(id));
+  _cliReplies.delete(String(id));
+  reply?.(ok === true, String(text ?? '').slice(0, 2000));
+  return true;
 });
 _filesHandle('files:open-with', (_owner, where, id) => _files().openWith(where, typeof id === 'string' ? id : null));
 _filesHandle('files:mkdir', (owner, parent, name) => _files().mkdir(owner, parent, name));
+_filesHandle('files:mkfile', (owner, parent, name) => _files().mkfile(owner, parent, name));
 _filesHandle('files:rename', (owner, where, name) => _files().rename(owner, where, name));
 _filesHandle('files:trash', (owner, paths) => _files().trash(owner, paths));
 _filesHandle('files:trash-list', () => _files().trashList());
@@ -2577,6 +2932,25 @@ _filesHandle('files:drop-trash', (owner, id) => _files().dropTrash(owner, String
 _filesHandle('files:device', (_owner, where) => _files().deviceOf(where));
 _filesHandle('files:paste', (owner, plan, answers) => _files().paste(owner, String(plan), answers && typeof answers === 'object' ? answers : {}, progress => owner.send('files:progress', String(plan), progress)));
 _filesHandle('files:cancel', owner => { _files().cancel(owner); return true; });
+// The tools (files-tools.cjs): one at a time per window, its progress as 'files:tool-progress'.
+const _toolProgress = owner => progress => owner.send('files:tool-progress', progress && typeof progress === 'object' ? progress : {});
+_filesHandle('files:convert', (owner, values, id) => _files().convert(owner, values, String(id), _toolProgress(owner)));
+_filesHandle('files:compress', (owner, values) => _files().compress(owner, values, _toolProgress(owner)));
+_filesHandle('files:extract', (owner, where) => _files().extract(owner, where, _toolProgress(owner)));
+_filesHandle('files:tool-cancel', owner => _files().cancelTool(owner));
+// A Windows program with Wine: offered only when it's installed, run only from its dialog's button.
+_filesHandle('files:wine', () => _files().wine());
+_filesHandle('files:run-wine', (_owner, where) => _files().runWithWine(where));
+// Move to… / Copy to…: Files' own picker asked for a folder by Files' window (never by the picker itself);
+// the folder chosen, checked as any pick is (files-host.cjs pickChosen), or null when it's closed.
+_filesHandle('files:choose-folder', async (owner, ask) => {
+  if (_isPickWindow(owner)) throw Object.assign(new Error('Not from the picker'), { code: 'EACCES' });
+  const { cleanRequest } = require('./js/core/files-pick.cjs');
+  const request = cleanRequest({ kind: 'open', directory: true, app: 'Atmos Files', title: ask?.title, acceptLabel: ask?.acceptLabel, currentFolder: typeof ask?.from === 'string' ? ask.from : null });
+  const answer = await _askPicker(request, new AbortController().signal, require('crypto').randomBytes(16).toString('hex'));
+  const chosen = answer?.paths?.[0];
+  return chosen ? require('./js/core/files-paths.cjs').toIpc(chosen) : null;
+});
 _filesHandle('files:undo', owner => _files().undo(owner));
 _filesHandle('files:watch', (owner, tab, where) => {
   const id = _filesTab(tab);
@@ -2590,7 +2964,7 @@ _filesHandle('files:rename-bookmark', (_owner, where, label) => _files().renameB
 _filesHandle('files:move-bookmark', (_owner, where, step) => _files().moveBookmark(where, step === -1 ? -1 : 1));
 _filesHandle('files:prefs', () => _filesPrefs().get());
 // The window's own choices (hidden files, sort, a folder's view); never the switch, which is Settings'.
-_filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, view: change?.view, last: change?.last }));
+_filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, view: change?.view, last: change?.last, preview: change?.preview }));
 _filesHandle('files:copy-text', (_owner, text) => {
   if (typeof text !== 'string' || text.length > 1024 * 1024) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
   clipboard.writeText(text);
@@ -2621,7 +2995,7 @@ _page.handle('files:set-enabled', [ROLE.desktop], async (_event, on) => {
 });
 
 // ── Atmos Files' index (files-index.cjs; docs/ATMOS_FILES.md, Phase 1) ──
-// Settings → Panels → Atmos Files → "Index my files", off by default: the
+// Atmos Files → ⋯ menu → "Index my files" (Settings' until 10 Dec 2026), off by default: the
 // names, sizes and dates of the files in your home (never what's in them)
 // in $XDG_DATA_HOME/atmos/files-index (0700; its files 0600), kept by a
 // utility process of its own at the lowest priority. Off: stopped, and the
@@ -2789,9 +3163,9 @@ _filesHandle('files:tag-inside', async (_owner, where, change) => {
   }
   return { tagged: done.tagged, already: done.already, failed: done.failed, capped: done.capped };
 });
-// Settings: the switch and its options (the desktop window only).
-_page.handle('files:index', [ROLE.desktop], async () => (await _fileIndex())?.status() ?? null);
-_page.handle('files:set-index', [ROLE.desktop], async (_event, change) => {
+// The switch and its options: Files' own (its ⋯ menu; 10 Dec 2026, out of Settings), checked as Files' other channels.
+_filesHandle('files:index', async () => (await _fileIndex())?.status() ?? null);
+_filesHandle('files:set-index', async (_owner, change) => {
   if (!change || typeof change !== 'object') return null;
   const index = await _fileIndex();
   try {
@@ -3668,41 +4042,6 @@ const _SETTINGS_WINDOW = 'atmos-settings';
 const _SETTINGS_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 _page.handle('surface-window:control', [ROLE.desktop], (_event, kind, action) => (kind === 'settings' && typeof action === 'string' ? _panelWindows?.controlOf(_SETTINGS_WINDOW, action) ?? false : false));
 
-/**
- * Super and a right-click (27 Oct: "you see something you want to change, you change it"; hyprland.lua
- * atmosInspect says which window, and where): what it is, as the inspector knows it -- the taskbar, a
- * menu ('menus'), the desktop ('background'), a panel's window (`panel:<id>`), Settings' ('settings'), another
- * program's (`app:<class>`) -- told to the desktop page, which draws its inspector (look-inspector.js) and asks for
- * it shown beside the click (inspector:show); the window marked with a border meanwhile (hypr.cjs inspectMark).
- */
-const _APP_CLASS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-let _inspected = null; // { address, at } while its inspector is open
-function _inspect({ address, at }) {
-  if (!_shellMode || !_shell || !_windows) return;
-  const window = _windows.list().find(item => item.address === address);
-  if (!window) return;
-  const role = ownRoleOf(window, process.pid);
-  let target = null;
-  if (role === 'taskbar') target = role;
-  else if (role === 'bar' || role === 'switcher' || role === 'flyout') target = 'menus';
-  else if (role === 'desktop') target = 'background';
-  else if (!role && window.kind === 'panel' && typeof window.panel === 'string') target = window.panel === _SETTINGS_WINDOW ? 'settings' : `panel:${window.panel}`;
-  else if (!role && window.kind === 'native' && _APP_CLASS.test(String(window.class))) target = `app:${window.class}`;
-  if (!target) return;
-  if (_inspected?.address !== address) void _hyprEval(hyprLua.inspectMark(address)).catch(() => {});
-  _inspected = { address, at };
-  for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('inspector:open', target);
-}
-// The inspector drawn (its size), shown beside the click; and away (the keyboard back where it was, or left where a
-// click took it), the mark taken off.
-_page.handle('inspector:show', [ROLE.desktop], (_event, size) => (_inspected
-  ? _shell?.showInspector({ at: _inspected.at, width: Number(size?.width), height: Number(size?.height) }) ?? false : false));
-_page.handle('inspector:hide', [ROLE.desktop], (_event, focus) => {
-  if (_inspected) void _hyprEval(hyprLua.inspectClear()).catch(() => {});
-  _inspected = null;
-  return _shell?.hideInspector(focus === 'none' ? 'none' : 'back') ?? false;
-});
-
 // Whether the shell's windows gave way this login, and why (the page says so once).
 _page.handle('shell:fell-back', [ROLE.desktop], () => _shellFellBack);
 // An update waiting for you to log out (the rules Hyprland runs aren't this Atmos's): why, or null.
@@ -4449,13 +4788,27 @@ _page.handle('recording:get', [ROLE.desktop], async () => {
 });
 _page.handle('recording:set', [ROLE.desktop], (_event, change) => {
   if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
-  try { return { ok: true, ..._recorder().set({ size: change?.size, audio: change?.audio }) }; }
+  try { return { ok: true, ..._recorder().set({ size: change?.size, audio: change?.audio, limit: change?.limit }) }; }
   catch (error) { return { ok: false, error: error.message }; }
 });
-_page.handle('recording:toggle', [ROLE.desktop], () => {
+_page.handle('recording:toggle', [ROLE.desktop, ROLE.shell], () => {
   if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
   return _recorder().toggle();
 });
+// A recording running is shown on the taskbar (taskbar-tray.js): its time and size, a click stops it. Followed from
+// atmos-record's run folder, whoever started it (Super+Shift+R, the launcher, a terminal).
+let _recordingWatch = null;
+function _recordingState() {
+  if (!powerAvailable()) return { recording: false };
+  _recordingWatch ??= watchRecording(path.join(process.env.XDG_RUNTIME_DIR || '/tmp', 'atmos-record'), state => {
+    const shown = { recording: state.recording, started: state.started ?? null, bytes: state.bytes ?? null };
+    for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('recording:changed', shown);
+  });
+  const state = _recordingWatch.state();
+  return { recording: state.recording, started: state.started ?? null, bytes: state.bytes ?? null };
+}
+_page.handle('recording:state', [ROLE.desktop, ROLE.shell], () => _recordingState());
+app.whenReady().then(() => { if (powerAvailable()) _recordingState(); });
 _page.handle('snip:run', [ROLE.desktop], (event, mode) => {
   if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
   const win = BrowserWindow.fromWebContents(event.sender);
@@ -4512,6 +4865,20 @@ _page.handle('keyboard:get', [ROLE.desktop], () => {
 _page.handle('keyboard:set', [ROLE.desktop], async (_event, choice) => {
   try { return { ok: true, ...(await _keyboard().set({ layout: typeof choice?.layout === 'string' ? choice.layout : undefined, variant: typeof choice?.variant === 'string' ? choice.variant : '' })) }; } catch (error) { return { ok: false, error: error.message }; }
 });
+// Settings → Hotkeys → Mouse (mouse-settings.cjs, 17 Dec): the pointer's and the wheel's speed and the rest, for
+// every mouse, applied at once and kept for the next login (display.conf, which linux/hyprland.lua reads).
+let _mouseSettings = null;
+function _mouse() {
+  if (!powerAvailable() || !process.env.HYPRLAND_INSTANCE_SIGNATURE) throw new Error('The mouse is set here only in the Atmos session on Hyprland');
+  _mouseSettings ??= createMouseSettings({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') });
+  return _mouseSettings;
+}
+_page.handle('mouse:get', [ROLE.desktop], async () => {
+  try { return { ok: true, ...(await _mouse().get()) }; } catch (error) { return { ok: false, error: error.message }; }
+});
+_page.handle('mouse:set', [ROLE.desktop], async (_event, changes) => {
+  try { return { ok: true, ...(await _mouse().set(changes && typeof changes === 'object' ? changes : {})) }; } catch (error) { return { ok: false, error: error.message }; }
+});
 // The taskbar's own settings ({ autohide, centre }): read from display.conf
 // in the session, under sway too (only applying a scale needs Hyprland).
 _page.handle('display:taskbar', [ROLE.desktop, ROLE.shell], async () => {
@@ -4524,20 +4891,6 @@ _page.handle('display:set-centre', [ROLE.desktop], async (_event, on) => {
     const done = { ok: true, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setCentre(on === true) };
     // The shell's taskbar window, if there is one, centres too.
     for (const contents of _roles.contentsOf([ROLE.shell])) contents.send('shell:message', 'taskbar-settings', { centre: on === true });
-    return done;
-  } catch (error) { return { ok: false, error: error.message }; }
-});
-// Liquid glass (Settings → Desktop → Glass): windows' glass a lens, drawn by Atmos's compositor
-// (src/atmos/liquid.cpp), told with the rest of the look (_tellBars), at once.
-function _liquidGlass() {
-  if (!powerAvailable()) return false;
-  try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).liquidGlass(); } catch { return false; }
-}
-_page.handle('display:set-liquid-glass', [ROLE.desktop], async (_event, on) => {
-  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
-  try {
-    const done = { ok: true, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setLiquidGlass(on === true) };
-    _tellBars(_shellCache.get('appearance'));
     return done;
   } catch (error) { return { ok: false, error: error.message }; }
 });
@@ -4659,7 +5012,7 @@ function _tellBars(appearance) {
     // Ambient's: the wallpaper's colours across the screen, as the desktop page last sampled them (system/wallpaper/tone.js).
     const lightLook = edgeLightLook(_edgeLightStyle(), { ink: appearance.tokens.ink, accent: appearance.accent, tones: _shellCache.get('wallpaper-tone')?.grid ?? null });
     lua = hyprLua.barStyle({ ink: appearance.tokens.ink, surface: appearance.tokens.surface, opacity: appearance.shellOpacity,
-      solid: appearance.shellOpacity >= 1, black: appearance.theme === 'amoled', liquid: _liquidGlass(), light: _edgeLight(), lightLook, font: appearance.font });
+      solid: appearance.shellOpacity >= 1, black: appearance.theme === 'amoled', light: _edgeLight(), lightLook, font: appearance.font });
   } catch { return; }
   if (lua === _barsTold) return;
   _barsTold = lua;
@@ -4932,6 +5285,366 @@ _page.handle('extensions:write-file', [ROLE.desktop, ROLE.background, ROLE.panel
   }
   console.log(`[extensions] ${ref} saved ${path.basename(target.path)} (${data.byteLength} bytes)`);
   return { name: path.basename(target.path) };
+});
+
+// ── Files you open and folders you choose (atmos.files.open, atmos.folders; SDK 1.20) ─────────────
+// A sandboxed extension reaches your files only through these: a file you
+// pick, once, or the folders you picked for it ("folders": "read" | "write"
+// in its permissions), never anything hidden or outside them
+// (extension-folders.cjs). 7 Dec 2026: Music had full access only for this.
+const { createFolderGrants } = require('./js/core/extension-folders.cjs');
+let _folderGrantsMade = null;
+function _folderGrants() {
+  return (_folderGrantsMade ??= createFolderGrants({
+    file: path.join(app.getPath('userData'), 'extension-folders.json'),
+    atmosDir: app.getPath('userData'),
+  }));
+}
+const _folderAsking = new Set();  // refs with a folder or open dialog showing
+/** The window to put a dialog over: the one asking, only while it shows (one hidden never opens it, 7 Dec). */
+function _dialogOwner(event) {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return win && !win.isDestroyed() && win.isVisible() ? win : null;
+}
+const _showOpen = (owner, options) => (owner ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options));
+const _OPEN_TYPES = {
+  'image/jpeg': ['jpg', 'jpeg'], 'image/png': ['png'], 'image/webp': ['webp'], 'image/gif': ['gif'], 'image/avif': ['avif'], 'image/svg+xml': ['svg'],
+  'audio/mpeg': ['mp3'], 'audio/flac': ['flac'], 'audio/ogg': ['ogg', 'oga', 'opus'], 'audio/wav': ['wav'], 'audio/mp4': ['m4a'], 'audio/aac': ['aac'],
+  'video/mp4': ['mp4'], 'video/webm': ['webm'], 'application/json': ['json'], 'text/plain': ['txt'], 'text/csv': ['csv'], 'text/markdown': ['md'], 'application/pdf': ['pdf'],
+};
+const _OPEN_MAX = 100 * 1024 * 1024;
+/** The file name extensions `types` (MIME types, "image/*" for every image) cover; [] for any file. */
+function _openExtensions(types) {
+  const out = new Set();
+  for (const type of types || []) {
+    const wanted = String(type).toLowerCase();
+    for (const [known, extensions] of Object.entries(_OPEN_TYPES)) {
+      if (known === wanted || (wanted.endsWith('/*') && known.startsWith(wanted.slice(0, -1)))) extensions.forEach(e => out.add(e));
+    }
+  }
+  return [...out];
+}
+const _typeOfName = name => {
+  const extension = path.extname(name).slice(1).toLowerCase();
+  return Object.entries(_OPEN_TYPES).find(([, extensions]) => extensions.includes(extension))?.[0] || '';
+};
+/** The running extension `kind`/`id` asking from the page, after the page's own checks; null if it isn't running. */
+function _askingExtension(event, kind, id) {
+  if (!_isAppUrl(event.senderFrame?.url) || event.senderFrame !== event.sender.mainFrame) throw new Error('not allowed');
+  _mustActFor(event, `${kind}:${id}`);
+  const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
+  return entry && _isActive(entry) ? entry : null;
+}
+const _shownName = entry => String(entry.manifest?.displayName || entry.id).replace(/[\u0000-\u001f]/g, '').slice(0, 60);
+
+_page.handle('extensions:open-file', [ROLE.desktop, ROLE.panel], async (event, kind, id, options, info) => {
+  const entry = _askingExtension(event, kind, id);
+  if (!entry) return { refused: 'it isn’t running' };
+  const ref = refOf(entry);
+  if (!_usedFrameJustNow(event, entry, info)) return { refused: 'atmos.files.open() needs a click or a key in your frame just before' };
+  if (_folderAsking.has(ref)) return { refused: 'a dialog of yours is open already' };
+  const extensions = _openExtensions(Array.isArray(options?.types) ? options.types.slice(0, 20) : []);
+  _folderAsking.add(ref);
+  try {
+    const { canceled, filePaths } = await _showOpen(_dialogOwner(event), {
+      title: `Open a file in ${_shownName(entry)}`, buttonLabel: 'Open', properties: ['openFile'],
+      ...(extensions.length ? { filters: [{ name: 'Files it can open', extensions }] } : {}),
+    });
+    const chosen = !canceled && filePaths?.[0];
+    if (!chosen) return null;
+    const stat = await fs.promises.stat(chosen);
+    if (!stat.isFile()) return { refused: 'that isn’t a file' };
+    if (stat.size > _OPEN_MAX) return { refused: 'a file opened this way is 100 MB at most' };
+    if (extensions.length && !extensions.includes(path.extname(chosen).slice(1).toLowerCase())) return { refused: 'it can’t open that kind of file' };
+    console.log(`[extensions] ${ref} opened ${path.basename(chosen)} (${stat.size} bytes)`);
+    return { name: path.basename(chosen), type: _typeOfName(chosen), bytes: await fs.promises.readFile(chosen) };
+  } finally {
+    _folderAsking.delete(ref);
+  }
+});
+
+// ── The local AI model (atmos.ai, SDK 1.21) ─────────────────────────────────
+// An OpenAI-style server (llama.cpp's llama-server) listening on a unix
+// socket, $XDG_RUNTIME_DIR/atmos/ai.sock (a link to it will do): never a
+// port, so nothing else on the network reaches it, and extensions, which
+// can't reach anything local, reach it only through here, declaring "ai".
+// Not running, and an executable ~/.config/atmos/ai-start there: that is
+// run (once at a time) to start it, and Atmos waits for the socket.
+const _AI_DIR = () => path.join(process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`, 'atmos');
+const _AI_SOCKET = () => path.join(_AI_DIR(), 'ai.sock');
+// Beside it, when the model's kit has them: guarded web search (an MCP server that refuses anything private
+// in a query or an address on your network) and a voice (an OpenAI-style speech server).
+const _AI_WEB = () => path.join(_AI_DIR(), 'web.sock');
+const _AI_VOICE = () => path.join(_AI_DIR(), 'voice.sock');
+const _isSocket = file => { try { return fs.statSync(file).isSocket(); } catch { return false; } };
+const _AI_START = () => path.join(_xdgDir('XDG_CONFIG_HOME', '.config'), 'atmos', 'ai-start');
+const _aiRequests = new Map(); // "kind:id/stream" -> http request
+let _aiStarting = null;
+
+function _aiReady() {
+  return _isSocket(_AI_SOCKET());
+}
+
+/** One request to a unix socket: { status, type, body (Buffer) }, at most `max` bytes. */
+function _aiSocketRequest(socketPath, { method = 'GET', path: where, headers = {}, body = null, timeout = 60_000, max = 20 * 1024 * 1024 }) {
+  const http = require('http');
+  return new Promise((resolve, reject) => {
+    const request = http.request({ socketPath, path: where, method, headers: { ...(body ? { 'content-length': Buffer.byteLength(body) } : {}), ...headers }, timeout }, response => {
+      const chunks = [];
+      let size = 0;
+      response.on('data', chunk => {
+        size += chunk.length;
+        if (size > max) { request.destroy(new Error('the answer was too big')); return; }
+        chunks.push(chunk);
+      });
+      response.on('end', () => resolve({ status: response.statusCode, type: String(response.headers['content-type'] || ''), body: Buffer.concat(chunks) }));
+      response.on('error', reject);
+    });
+    request.on('timeout', () => request.destroy(new Error('it took too long')));
+    request.on('error', reject);
+    request.end(body || undefined);
+  });
+}
+
+/** A tool of the web helper (search, read), its text answer. */
+async function _aiWebTool(name, args) {
+  if (!_isSocket(_AI_WEB())) throw new Error('web search isn’t running (it starts with the model)');
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const answer = await _aiSocketRequest(_AI_WEB(), {
+    method: 'POST', path: '/mcp', body, timeout: 60_000, max: 2 * 1024 * 1024,
+    // The helper checks the Host it's asked under (DNS rebinding): the address it was made for.
+    headers: { host: '127.0.0.1:8098', 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+  });
+  let data = null;
+  try { data = JSON.parse(answer.body.toString('utf8')); } catch { throw new Error(`web search answered ${answer.status}`); }
+  if (data?.error) throw new Error(String(data.error.message || 'web search failed').slice(0, 300));
+  return (data?.result?.content || []).map(part => (part?.type === 'text' ? String(part.text) : '')).join('\n').slice(0, 60_000);
+}
+
+/** A message's content for the model: text, or parts with pictures as data: addresses. */
+function _aiContent(content) {
+  if (typeof content === 'string') return content;
+  return content.map(part => (part.type === 'image'
+    ? { type: 'image_url', image_url: { url: `data:${part.mediaType};base64,${Buffer.from(part.data).toString('base64')}` } }
+    : { type: 'text', text: part.text }));
+}
+
+/** A message as the model server takes it: a tool's answer, and the turn that asked for tools, included. */
+function _aiMessage(message) {
+  if (message.role === 'tool') return { role: 'tool', tool_call_id: String(message.toolCallId), content: String(message.content) };
+  const out = { role: message.role, content: _aiContent(message.content) };
+  if (message.role === 'assistant' && Array.isArray(message.toolCalls) && message.toolCalls.length) {
+    out.tool_calls = message.toolCalls.map(call => ({ id: String(call.id), type: 'function', function: { name: String(call.name), arguments: String(call.arguments) } }));
+  }
+  return out;
+}
+
+/** The model there, started if it can be: resolves true once its socket answers, false if it can't be. */
+// The socket there and something answering on it: a model server that stopped (or sleeps it out) can leave the file.
+function _aiListening() {
+  if (!_aiReady()) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const socket = require('net').connect(_AI_SOCKET());
+    const done = ok => { socket.destroy(); resolve(ok); };
+    socket.setTimeout(1500, () => done(false));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+  });
+}
+async function _aiStart() {
+  if (await _aiListening()) return true;
+  const start = _AI_START();
+  try { fs.accessSync(start, fs.constants.X_OK); } catch { return false; }
+  _aiStarting ??= new Promise(resolve => {
+    console.log(`[ai] starting the local model (${start})`);
+    const child = require('child_process').spawn(start, [], { detached: true, stdio: 'ignore', env: terminalEnv(process.env, { version: app.getVersion() }) });
+    child.on('error', () => {});
+    child.unref();
+    const began = Date.now();
+    const look = async () => {
+      if (await _aiListening()) { _aiStarting = null; resolve(true); return; }
+      if (Date.now() - began > 180_000) { _aiStarting = null; resolve(false); return; }
+      setTimeout(look, 500);
+    };
+    look();
+  });
+  return _aiStarting;
+}
+
+/** One chat: the pieces sent to `sender` as they're written, the whole answer resolved. */
+function _aiChat(sender, entry, stream, messages, { think = false, maxTokens = null, temperature = null, tools = null } = {}) {
+  const http = require('http');
+  const key = `${refOf(entry)}/${stream}`;
+  let stats = null;
+  const calls = [];   // tools it asks for, put together as they stream in
+  return new Promise((resolve, reject) => {
+    let text = '';
+    let rest = '';
+    const body = JSON.stringify({
+      model: 'local', messages: messages.map(_aiMessage), stream: true,
+      ...(Array.isArray(tools) && tools.length ? { tools: tools.map(tool => ({ type: 'function', function: { name: String(tool.name), description: String(tool.description || ''), parameters: tool.parameters || { type: 'object', properties: {} } } })) } : {}),
+      ...(maxTokens ? { max_tokens: maxTokens } : {}),
+      ...(typeof temperature === 'number' ? { temperature } : {}),
+      chat_template_kwargs: { enable_thinking: think === true },
+    });
+    const request = http.request({
+      socketPath: _AI_SOCKET(), path: '/v1/chat/completions', method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+      timeout: 600_000,
+    }, response => {
+      if (response.statusCode !== 200) {
+        let error = '';
+        response.setEncoding('utf8');
+        response.on('data', chunk => { if (error.length < 2000) error += chunk; });
+        response.on('end', () => reject(new Error(`the model answered ${response.statusCode}: ${error.slice(0, 300)}`)));
+        return;
+      }
+      response.setEncoding('utf8');
+      response.on('data', chunk => {
+        const lines = (rest + chunk).split('\n');
+        rest = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data: ') || line === 'data: [DONE]') continue;
+          let data = null;
+          try { data = JSON.parse(line.slice(6)); } catch { data = null; }
+          const delta = data?.choices?.[0]?.delta || {};
+          const timings = data?.timings;
+          if (timings) stats = { tokens: Number(timings.predicted_n) || 0, perSecond: Number(timings.predicted_per_second) || 0, promptMs: Number(timings.prompt_ms) || 0, promptTokens: Number(timings.prompt_n) || 0 };
+          // Its reasoning (think: true) apart from the answer.
+          if (delta.reasoning_content && !sender.isDestroyed()) sender.send('extensions:ai-token', entry.kind, entry.id, stream, String(delta.reasoning_content), 'think');
+          // Tools it asks for, written in pieces: each call's name and arguments put together by its index.
+          for (const part of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+            const at = Number.isInteger(part?.index) ? part.index : calls.length;
+            calls[at] ??= { id: '', name: '', arguments: '' };
+            if (part.id) calls[at].id = String(part.id);
+            if (part.function?.name) calls[at].name += String(part.function.name);
+            if (part.function?.arguments) calls[at].arguments += String(part.function.arguments);
+          }
+          const piece = typeof delta.content === 'string' ? delta.content : '';
+          if (!piece) continue;
+          text += piece;
+          if (!sender.isDestroyed()) sender.send('extensions:ai-token', entry.kind, entry.id, stream, piece, 'text');
+        }
+      });
+      response.on('end', () => resolve(text));
+      response.on('error', reject);
+    });
+    _aiRequests.set(key, request);
+    request.on('timeout', () => request.destroy(new Error('the model took too long')));
+    request.on('error', error => reject(error.message === 'socket hang up' && request.destroyed ? new Error('stopped') : error));
+    request.on('close', () => { if (_aiRequests.get(key) === request) _aiRequests.delete(key); });
+    // The frame's window gone: nobody to answer.
+    sender.once('destroyed', () => request.destroy());
+    request.end(body);
+  }).then(answer => ({ text: answer, stats, toolCalls: calls.filter(call => call?.name).map((call, index) => ({ id: call.id || `call${index}`, name: call.name, arguments: call.arguments || '{}' })) }), error => (/stopped|aborted/.test(error.message) ? { text: '', stopped: true } : { refused: `The local model: ${error.message}` }));
+}
+
+_page.handle('extensions:ai', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, op, args) => {
+  const entry = _askingExtension(event, kind, id);
+  if (!entry) return { refused: 'it isn’t running' };
+  let allowed = false;
+  try { allowed = normalizePermissions(entry.manifest?.permissions).ai === true; } catch { allowed = false; }
+  if (!allowed) return { refused: `${refOf(entry)} may not use the local AI model: it doesn’t declare "ai"` };
+  const list = Array.isArray(args) ? args : [];
+  const stream = typeof list[0] === 'string' && /^[a-z0-9]{1,32}$/.test(list[0]) ? list[0] : null;
+  switch (op) {
+    case 'status': return { ready: _aiReady(), starting: !!_aiStarting, web: _isSocket(_AI_WEB()), voice: _isSocket(_AI_VOICE()) };
+    case 'search':
+    case 'read': {
+      const value = typeof list[0] === 'string' ? list[0].slice(0, op === 'search' ? 400 : 4096) : '';
+      if (!value.trim()) return { refused: `ai.${op}: nothing to ${op === 'search' ? 'search for' : 'read'}` };
+      if (!(await _aiStart())) return { refused: 'No local AI model is running' };
+      try {
+        const text = await _aiWebTool(op, op === 'search' ? { query: value, max_results: Math.min(10, Math.max(1, Number(list[1]) || 6)) } : { url: value });
+        console.log(`[ai] ${refOf(entry)} ${op === 'search' ? 'searched the web' : 'read a page'}`);
+        return { text };
+      } catch (error) { return { refused: `Web ${op}: ${error.message}` }; }
+    }
+    case 'voices': {
+      if (!_isSocket(_AI_VOICE())) return [];
+      try { return JSON.parse((await _aiSocketRequest(_AI_VOICE(), { path: '/v1/audio/voices', timeout: 5_000 })).body.toString('utf8'))?.voices?.slice(0, 50).map(String) || []; } catch { return []; }
+    }
+    case 'speak': {
+      const text = typeof list[0] === 'string' ? list[0].slice(0, 2000) : '';
+      if (!text.trim()) return { refused: 'ai.speak: nothing to say' };
+      if (!_isSocket(_AI_VOICE()) && !(await _aiStart())) return { refused: 'No voice is running' };
+      if (!_isSocket(_AI_VOICE())) return { refused: 'No voice is running' };
+      const voice = typeof list[1] === 'string' && /^[a-z0-9_-]{1,40}$/i.test(list[1]) ? list[1] : undefined;
+      try {
+        const answer = await _aiSocketRequest(_AI_VOICE(), {
+          method: 'POST', path: '/v1/audio/speech', body: JSON.stringify({ input: text, ...(voice ? { voice } : {}) }),
+          headers: { 'content-type': 'application/json' }, timeout: 60_000,
+        });
+        if (answer.status !== 200) return { refused: `the voice answered ${answer.status}` };
+        return { type: answer.type.split(';')[0] || 'audio/wav', bytes: new Uint8Array(answer.body) };
+      } catch (error) { return { refused: `the voice: ${error.message}` }; }
+    }
+    case 'cancel': {
+      _aiRequests.get(`${refOf(entry)}/${stream}`)?.destroy(new Error('stopped'));
+      return true;
+    }
+    case 'chat': {
+      if (!stream) return { refused: 'ai.chat: no stream' };
+      if (!(await _aiStart())) return { refused: 'No local AI model is running (and ~/.config/atmos/ai-start isn’t there to start one)' };
+      const messages = Array.isArray(list[1]) ? list[1] : [];
+      const options = list[2] && typeof list[2] === 'object' ? list[2] : {};
+      return _aiChat(event.sender, entry, stream, messages, options);
+    }
+    default: return { refused: `ai: no ${String(op).slice(0, 40)}` };
+  }
+});
+
+// Every atmos.folders call: `op` with its `args`. Picking needs a click or key in the frame; the rest, a path in a folder it was given.
+_page.handle('extensions:folders', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, op, args, info) => {
+  const entry = _askingExtension(event, kind, id);
+  if (!entry) return { refused: 'it isn’t running' };
+  const ref = refOf(entry);
+  let level = null;
+  try { level = normalizePermissions(entry.manifest?.permissions).folders; } catch { level = null; }
+  if (!level) return { refused: `${ref} may not reach folders: it doesn’t declare "folders"` };
+  const write = op === 'may-write' || op === 'write';
+  if (write && level !== 'write') return { refused: `${ref} may only read its folders` };
+  const list = Array.isArray(args) ? args : [];
+  const grants = _folderGrants();
+  try {
+    switch (op) {
+      case 'pick': {
+        if (!_usedFrameJustNow(event, entry, info)) return { refused: 'atmos.folders.pick() needs a click or a key in your frame just before' };
+        if (_folderAsking.has(ref)) return { refused: 'a dialog of yours is open already' };
+        _folderAsking.add(ref);
+        try {
+          const verb = level === 'write' ? 'read and change' : 'read';
+          const { canceled, filePaths } = await _showOpen(_dialogOwner(event), {
+            title: `Choose a folder ${_shownName(entry)} may ${verb}`, buttonLabel: 'Choose', properties: ['openDirectory', 'createDirectory'],
+          });
+          const chosen = !canceled && filePaths?.[0];
+          if (!chosen) return null;
+          const given = grants.add(ref, chosen);
+          console.log(`[extensions] ${ref} was given ${given.path} (${verb})`);
+          return given;
+        } finally {
+          _folderAsking.delete(ref);
+        }
+      }
+      case 'list': return grants.list(ref);
+      case 'forget': return grants.forget(ref, String(list[0]));
+      case 'walk': return await grants.walk(ref, list[0], { extensions: Array.isArray(list[1]?.extensions) ? list[1].extensions.slice(0, 100) : null });
+      case 'read': return await grants.read(ref, list[0], { offset: Number(list[1]?.offset) || 0, length: list[1]?.length == null ? null : Number(list[1].length) });
+      case 'stat': return await grants.stat(ref, list[0]);
+      case 'may-write': grants.mayWrite(ref, list[0], list[1]); return { ready: true };
+      case 'write': {
+        const bytes = list[1];
+        if (!(bytes instanceof Uint8Array)) return { refused: 'write(path, data): its bytes', name: 'TypeError' };
+        const written = await grants.write(ref, list[0], bytes);
+        console.log(`[extensions] ${ref} wrote ${path.basename(String(list[0]))} (${bytes.byteLength} bytes)`);
+        return written;
+      }
+      case 'reveal': shell.showItemInFolder(grants.resolve(ref, list[0])); return true;
+      default: return { refused: `no such folders call: ${String(op).slice(0, 40)}`, name: 'TypeError' };
+    }
+  } catch (error) {
+    return { refused: error?.message || String(error), name: error?.name && error.name !== 'Error' ? error.name : undefined };
+  }
 });
 
 _page.handle('extensions:open-link', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, url, info) => {
@@ -5709,6 +6422,8 @@ if (hasInstanceLock) app.whenReady().then(async () => {
   // (from anywhere), it's asked for again. So does one whose id another
   // publisher's copy now has.
   for (const entry of removedNow) _trust.revoke(entry);
+  // And the folders you gave it (atmos.folders): installed again, it asks for them again.
+  for (const entry of removedNow) _folderGrants().forgetAll(`${entry.kind}:${entry.id}`);
   const trustStart = Date.now();
   // What was running as official before there was one rule for every extension keeps running.
   const adopted = _trust.adoptOnce(_catalog);

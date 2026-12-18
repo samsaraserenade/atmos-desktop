@@ -1,9 +1,10 @@
 {
   "all": {
     "declared": "all",
-    "sdkVersion": "1.19.0",
+    "sdkVersion": "1.22.0",
     "api": [
       "SDK_VERSION",
+      "ai",
       "appearance",
       "background",
       "bindings",
@@ -11,11 +12,13 @@
       "clipboard",
       "commands",
       "contextMenu",
+      "control",
       "events",
       "expose",
       "extension",
       "fetch",
       "files",
+      "folders",
       "invoke",
       "legacy",
       "library",
@@ -94,7 +97,19 @@
         "list"
       ],
       "files": [
+        "open",
         "save"
+      ],
+      "folders": [
+        "forget",
+        "list",
+        "pick",
+        "read",
+        "readWithSize",
+        "reveal",
+        "stat",
+        "walk",
+        "write"
       ],
       "midi": [
         "inputs",
@@ -155,6 +170,32 @@
       "error": "TypeError",
       "saysWhatToDeclare": false
     },
+    "filesSaveNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "filesSaveBad": {
+      "error": "TypeError",
+      "saysWhatToDeclare": false
+    },
+    "filesOpenNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "foldersUndeclared": {
+      "error": "AtmosPermissionError",
+      "saysWhatToDeclare": true
+    },
+    "clipboardNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "midiInputs": {
+      "ok": "array"
+    },
+    "midiOnMessage": {
+      "ok": "string"
+    },
     "notifications": {
       "ok": "boolean"
     },
@@ -181,31 +222,14 @@
     "webRefused": {
       "error": "AtmosPermissionError",
       "saysWhatToDeclare": false
-    },
-    "filesSaveNoClick": {
-      "error": "NotAllowedError",
-      "saysWhatToDeclare": false
-    },
-    "filesSaveBad": {
-      "error": "TypeError",
-      "saysWhatToDeclare": false
-    },
-    "clipboardNoClick": {
-      "error": "NotAllowedError",
-      "saysWhatToDeclare": false
-    },
-    "midiOnMessage": {
-      "ok": "string"
-    },
-    "midiInputs": {
-      "ok": "array"
     }
   },
   "none": {
     "declared": "none",
-    "sdkVersion": "1.19.0",
+    "sdkVersion": "1.22.0",
     "api": [
       "SDK_VERSION",
+      "ai",
       "appearance",
       "background",
       "bindings",
@@ -213,11 +237,13 @@
       "clipboard",
       "commands",
       "contextMenu",
+      "control",
       "events",
       "expose",
       "extension",
       "fetch",
       "files",
+      "folders",
       "invoke",
       "legacy",
       "library",
@@ -296,7 +322,19 @@
         "list"
       ],
       "files": [
+        "open",
         "save"
+      ],
+      "folders": [
+        "forget",
+        "list",
+        "pick",
+        "read",
+        "readWithSize",
+        "reveal",
+        "stat",
+        "walk",
+        "write"
       ],
       "midi": [
         "inputs",
@@ -354,6 +392,33 @@
       "error": "TypeError",
       "saysWhatToDeclare": false
     },
+    "filesSaveNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "filesSaveBad": {
+      "error": "TypeError",
+      "saysWhatToDeclare": false
+    },
+    "filesOpenNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "foldersUndeclared": {
+      "error": "AtmosPermissionError",
+      "saysWhatToDeclare": true
+    },
+    "clipboardNoClick": {
+      "error": "NotAllowedError",
+      "saysWhatToDeclare": false
+    },
+    "midiInputs": {
+      "error": "AtmosPermissionError",
+      "saysWhatToDeclare": true
+    },
+    "midiOnMessage": {
+      "ok": "string"
+    },
     "notifications": {
       "error": "AtmosPermissionError",
       "saysWhatToDeclare": false
@@ -381,25 +446,6 @@
     "webRefused": {
       "error": "AtmosPermissionError",
       "saysWhatToDeclare": false
-    },
-    "filesSaveNoClick": {
-      "error": "NotAllowedError",
-      "saysWhatToDeclare": false
-    },
-    "filesSaveBad": {
-      "error": "TypeError",
-      "saysWhatToDeclare": false
-    },
-    "clipboardNoClick": {
-      "error": "NotAllowedError",
-      "saysWhatToDeclare": false
-    },
-    "midiOnMessage": {
-      "ok": "string"
-    },
-    "midiInputs": {
-      "error": "AtmosPermissionError",
-      "saysWhatToDeclare": true
     }
   }
 }

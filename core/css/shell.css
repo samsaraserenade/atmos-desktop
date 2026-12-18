@@ -75,6 +75,14 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
   color:rgba(var(--ink-rgb),.8); font:inherit; cursor:default;
 }
 .taskbar-tray-item:empty, #sidebar-footer .taskbar-tray [hidden] { display:none !important; }
+/* A recording running (taskbar-tray.js): a red dot, its time and size, as wide as it needs; a click stops it. The one
+   colour in the tray, on purpose: a recording you didn't know about cost 11 GB (7 Dec). */
+#sidebar-footer.is-taskbar .taskbar-tray-item.taskbar-record { width:auto; display:flex; gap:7px; padding:0 9px; font-size:12px; font-variant-numeric:tabular-nums; color:rgb(var(--ink-rgb)); }
+.taskbar-record-dot { width:8px; height:8px; border-radius:50%; background:var(--color-negative, #f87171); animation:taskbar-record-pulse 1.6s ease-in-out infinite; }
+.taskbar-record-size { color:rgba(var(--ink-rgb),.55); }
+.taskbar-record-size:empty { display:none; }
+@keyframes taskbar-record-pulse { 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .taskbar-record-dot { animation:none; } }
 /* The shell is solid, its lines straight; windows are the rounded things (11 Nov: "the shell should feel solid and
    straight lines seem to make it feel that way, square selected effect would be a start"). No box behind an app: the
    one with the keyboard is underlined, a straight line under its icon, and the rest are dimmer. A running app has a

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An Atmos extension's package (npm run pack): a zip, opened with Atmos (atmos-extension-install.desktop). -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-atmos-extension">
+    <comment>Atmos extension</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.atmos" weight="80"/>
+  </mime-type>
+</mime-info>

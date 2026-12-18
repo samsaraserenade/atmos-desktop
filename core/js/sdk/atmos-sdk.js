@@ -34,7 +34,7 @@
  * The SDK itself is MIT-licensed (LICENSE beside this file).
  */
 
-export const SDK_VERSION = '1.19.0';
+export const SDK_VERSION = '1.22.0';
 
 let port = null;
 let nextId = 1;
@@ -1396,7 +1396,148 @@ const filesApi = Object.freeze({
     if (blob) { await write(blob); return Object.freeze({ name: chosen.name }); }
     return Object.freeze({ name: chosen.name, write });
   },
+  /**
+   * open({ types? }) (1.20): a file you pick in the system's open dialog,
+   * which opens only right after a click or a key in this frame, like
+   * save(). Resolves null if you cancel; else { name, type, bytes }
+   * (a Uint8Array, 100 MB at most). Where it was stays yours. `types`:
+   * MIME types it can open, like ["image/*"] or ["image/png"].
+   */
+  async open(options = {}) {
+    const { types } = options && typeof options === 'object' ? options : {};
+    const chosen = await ask('files.open', { types: types ?? null });
+    return chosen ? Object.freeze({ name: chosen.name, type: chosen.type, bytes: toBytes(chosen.bytes) }) : null;
+  },
 });
+
+/** Bytes as they come through the port (a Uint8Array, or an ArrayBuffer), as a Uint8Array. */
+function toBytes(value) {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  return new Uint8Array(0);
+}
+
+/**
+ * atmos.folders (1.20): folders you choose for this extension, for one
+ * declaring "folders": "read" or "write" in extension.json "permissions".
+ * Nothing else on the computer is reachable, nor anything hidden (a name
+ * starting with ".") in them; a link leading outside isn't followed. Paths
+ * are absolute, as these give them.
+ *   pick()                 the system's folder dialog, right after a click
+ *                          or a key in this frame: { path, name }, or null.
+ *                          Kept across restarts until forget()
+ *   list()                 the folders it was given: [{ path, name }]
+ *   forget(path)           one no longer given
+ *   walk(path, { extensions? })  every file under a folder (or a folder in
+ *                          one): [{ path, size, modified }], sorted
+ *   read(path, { offset?, length? })  a file's bytes (a Uint8Array), or
+ *                          some of them; a negative offset counts from its end
+ *   readWithSize(path, { offset?, length? })  { bytes, size }: and the whole file's size
+ *   stat(path)             { size, modified }
+ *   write(path, data)      ("write" only) a file written whole, new or replacing
+ *                          one: text, bytes or a Blob, 1 GB at most
+ *   reveal(path)           the file shown in Atmos Files
+ */
+const foldersApi = Object.freeze({
+  pick: () => ask('folders.pick'),
+  list: () => ask('folders.list'),
+  forget: folder => ask('folders.forget', folder),
+  walk: (folder, options = {}) => ask('folders.walk', folder, { extensions: options?.extensions ?? null }),
+  async read(file, options = {}) {
+    return (await foldersApi.readWithSize(file, options)).bytes;
+  },
+  async readWithSize(file, options = {}) {
+    const read = await ask('folders.read', file, { offset: options?.offset ?? null, length: options?.length ?? null });
+    return Object.freeze({ bytes: toBytes(read?.bytes), size: Number(read?.size) || 0 });
+  },
+  stat: file => ask('folders.stat', file),
+  write: (file, data) => ask('folders.write', file, asBlob(data)),
+  reveal: file => ask('folders.reveal', file),
+});
+
+export { foldersApi as folders };
+
+/**
+ * atmos.ai (1.21): your local AI model, the one running on this computer,
+ * for an extension declaring "ai": true in extension.json "permissions".
+ * Atmos reaches it for the frame (extensions can't reach anything local);
+ * nothing sent leaves the computer, but web searches, through a helper that
+ * refuses anything private in them.
+ *   status()               { ready, starting?, web?, voice? }
+ *   chat(messages, { onToken?, onThinking?, think?, temperature?, maxTokens?, tools?, signal? })
+ *                          messages [{ role: "system" | "user" | "assistant" | "tool",
+ *                          content: text, or [{ type: "text", text } |
+ *                          { type: "image", data: bytes, mediaType }] }]:
+ *                          { text, stats?, toolCalls? } once it's done.
+ *                          tools [{ name, description, parameters }]: the
+ *                          model may answer with toolCalls [{ id, name,
+ *                          arguments (JSON text) }] instead; run them, then
+ *                          chat again with its turn ({ role: "assistant",
+ *                          content, toolCalls }) and each result ({ role:
+ *                          "tool", toolCallId, content }). onToken(piece)
+ *                          as the answer is written, onThinking(piece) as it
+ *                          reasons (think: true); signal stops it
+ *   search(query, count?)  the web's results, as text
+ *   read(url)              a page's text
+ *   voices()               the voices it can speak in
+ *   speak(text, voice?)    { type, bytes }: the text spoken (a WAV)
+ */
+/**
+ * atmos.control ("control": true in its permissions, SDK 1.22): the harmless part of what the launcher does, for you.
+ *   run(text)          what you'd type in the launcher ("theme dark", "volume 40", "firefox", "files ~/Music",
+ *                      "wallpaper next"): { ok, text } what ran, or why not. Only the theme, font, volume, sound
+ *                      output, wallpaper, and opening apps, panels and folders; anything else is refused.
+ *   wallpaper(path)    an image or video file (an absolute path) as the wallpaper: { ok, text }
+ *   find(query)        files in your home by name, as the launcher finds them (ext:jpg, in:Pictures…): their paths,
+ *                      one a line; never hidden ones or ones named like a secret
+ *   read(path)         a text file's content, read-only, with the same limits
+ *   download(url, name?) a picture or video into ~/Pictures/Wallpapers, once they say yes in Atmos's own prompt
+ */
+const controlApi = Object.freeze({
+  run: text => ask('control.run', text),
+  wallpaper: file => ask('control.wallpaper', file),
+  find: query => ask('control.find', query),
+  download: (url, name) => ask('control.download', url, name),
+  picture: file => ask('control.picture', file),
+  read: file => ask('control.read', file),
+});
+let aiStreams = 0;
+const aiApi = Object.freeze({
+  status: () => ask('ai.status'),
+  async chat(messages, options = {}) {
+    const stream = `${Math.random().toString(36).slice(2, 10)}${(++aiStreams).toString(36)}`;
+    const off = subscribe(`ai:${stream}`, payload => {
+      const piece = typeof payload === 'string' ? { text: payload, kind: 'text' } : payload || {};
+      if (piece.kind === 'think') options?.onThinking?.(String(piece.text));
+      else options?.onToken?.(String(piece.text));
+    });
+    const signal = options?.signal;
+    const stop = () => { ask('ai.cancel', stream).catch(() => {}); };
+    if (signal?.aborted) { off(); throw new DOMException('Stopped', 'AbortError'); }
+    signal?.addEventListener?.('abort', stop, { once: true });
+    try {
+      const done = await ask('ai.chat', stream, messages, {
+        think: options?.think === true, maxTokens: options?.maxTokens ?? null, temperature: options?.temperature ?? null,
+        ...(Array.isArray(options?.tools) ? { tools: options.tools } : {}),
+      });
+      const toolCalls = Array.isArray(done?.toolCalls) ? done.toolCalls.map(call => Object.freeze({ id: String(call.id), name: String(call.name), arguments: String(call.arguments) })) : [];
+      return Object.freeze({ text: String(done?.text ?? ''), stats: done?.stats ?? null, stopped: done?.stopped === true, toolCalls: Object.freeze(toolCalls) });
+    } finally {
+      off();
+      signal?.removeEventListener?.('abort', stop);
+    }
+  },
+  search: (query, count) => ask('ai.search', query, count ?? null).then(result => String(result?.text ?? '')),
+  read: url => ask('ai.read', url).then(result => String(result?.text ?? '')),
+  voices: () => ask('ai.voices'),
+  async speak(text, voice) {
+    const spoken = await ask('ai.speak', text, voice ?? null);
+    return Object.freeze({ type: String(spoken?.type || 'audio/wav'), bytes: toBytes(spoken?.bytes) });
+  },
+});
+
+export { aiApi as ai };
 
 export { filesApi as files };
 
@@ -1433,7 +1574,7 @@ export { midiApi as midi };
 const atmos = Object.freeze({
   SDK_VERSION, ready, extension, surface, state, events, appearance, contextMenu, clipboard, panel,
   invoke, listen, call, expose, library, wallpaper, fetch: atmosFetch, location: locationApi, lifecycle,
-  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, midi: midiApi,
+  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, ai: aiApi, control: controlApi, midi: midiApi,
   bindings, notifications,
   legacy, background, web,
 });

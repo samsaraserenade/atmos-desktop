@@ -76,13 +76,14 @@ test('the window whose input counts: the asker\'s own, or the desktop page\'s ch
   // main.js asks that window whether the click or key was in that frame.
   const host = fs.readFileSync(path.join(__dirname, 'extension-frame-host.js'), 'utf8');
   assert.match(host, /return \{ focused: _hasKeyboard\(iframe\), surface, rect: \{ x: box\.x, y: box\.y, width: box\.width, height: box\.height \} \};/);
-  assert.equal((host.match(/_askingFrom\(iframe\)\)/g) || []).length, 2, 'links and saves');
+  assert.equal((host.match(/_askingFrom\(iframe\)\)/g) || []).length, 4, 'links, saves, opening a file and picking a folder');
   const main = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
   assert.ok(main.includes("app.on('browser-window-created', (_event, win) => followInput(win.webContents, _windowActedAt, undefined, _windowInputs));"), 'every window followed');
   assert.ok(main.includes("_page.handle('extensions:save-file', [ROLE.desktop, ROLE.panel],"), 'never the background window');
   assert.ok(main.includes('const contents = _askingWindow(event, info?.surface);'), 'its own window');
   assert.ok(main.includes("actedInFrame(_windowInputs, contents, { origin: frames.frameOrigin(entry), rect: info?.rect, zoom }, links.CLICK_MS)"), 'that frame of that window');
-  assert.equal((main.match(/_usedFrameJustNow\(event, entry, info\)/g) || []).length, 3, 'defined, and asked by a save and a link');
+  assert.ok(main.includes("_page.handle('extensions:open-file', [ROLE.desktop, ROLE.panel],"), 'opening a file: never the background window');
+  assert.equal((main.match(/_usedFrameJustNow\(event, entry, info\)/g) || []).length, 5, 'defined, and asked by a save, a link, opening a file and picking a folder');
   assert.ok(!main.includes('_web.atmosActedAt()'), 'never any window\'s');
 });
 

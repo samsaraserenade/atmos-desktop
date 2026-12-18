@@ -120,7 +120,7 @@ const APP_THEMES = Object.freeze([
   // workspace: what's behind everything with no wallpaper (removed, or not
   // loaded yet); panelTint: what a panel's glass is over the wallpaper.
   { id: 'atmos-dark',  label: 'Atmos Dark',  ink: '255,255,255', surface: '22,22,24',   workspace: '5,5,6',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807', ...LOOK },
-  { id: 'amoled',      label: 'AMOLED Black', ink: '255,255,255', surface: '0,0,0',      workspace: '0,0,0',       panelTint: '0,0,0', ...SEMANTIC, tint: '#8b7cf6', ...LOOK },
+  { id: 'amoled',      label: 'AMOLED Black', ink: '255,255,255', surface: '0,0,0',      workspace: '0,0,0',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807', ...LOOK },
   { id: 'atmos-light', label: 'Atmos Light', ink: '15,15,18',    surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252', ...SEMANTIC, tint: '#6d5bd0', ...LOOK },
 ]);
 const DEFAULT_APP_THEME_ID = 'atmos-dark';
@@ -1040,7 +1040,7 @@ export function applyAppearance({ quiet = false } = {}) {
     // A copy of AMOLED Black is drawn as it is (solid black: index.html, the shell's and the panels' windows).
     appTheme: theme.black ? 'amoled' : theme.id,
     // Backdrop Shadow: Atmos's own surfaces that cast it, for their own CSS (html[data-shadow~="taskbar"]).
-    shadow: getShadowTargets().filter(id => !id.startsWith('app:')).join(' '),
+    shadow: shownShadowTargets().filter(id => !id.startsWith('app:')).join(' '),
     // Light or dark, whichever theme (one of your own too): for what draws differently on each (the wordmark).
     appScheme: scheme,
   };
@@ -1061,7 +1061,7 @@ export function applyAppearance({ quiet = false } = {}) {
   if (root.style.colorScheme !== scheme) { root.style.colorScheme = scheme; changed = true; }
   // What the shell's and the panels' windows are told that isn't on <html> (shell-link.js): Backdrop Shadow on
   // apps' windows, and each panel's own glass. A change to either is a change.
-  const told = JSON.stringify([getShadowTargets(), panelGlasses()]);
+  const told = JSON.stringify([shownShadowTargets(), panelGlasses()]);
   if (_drawn.get('told') !== told) { _drawn.set('told', told); changed = true; }
   // Web pages and everything else Chromium draws follow the theme too, and
   // the window's own background is the workspace colour. Told only when one
@@ -1237,6 +1237,9 @@ registerTarget('windows', { label: 'Windows', order: 4, inputs: { shadow: { type
 export const getShadowTargets = () => targetsOf(SHADOW_SOURCE);
 /** Backdrop Shadow on these (and nothing else): each thing's inspector (look-inspector.js). Undoable (bindings.js). */
 export const setShadowTargets = ids => setLinksFrom(SHADOW_SOURCE, ids);
+/** What casts a shadow now: none on AMOLED Black or a copy (17 Dec: AMOLED the minimal, fastest look, its edge light
+ *  kept), your choice kept for the other modes. */
+export const shownShadowTargets = () => (_isBlack(_themeNow()) ? [] : getShadowTargets());
 
 // The page drawn as a value it shows changes -- a wire, a glass, an input's own value, a variable -- and only
 // once the saved state is in (before, Appearance would draw its defaults over the saved theme).
@@ -1445,7 +1448,8 @@ function _syncOnStateLoaded(context, fn) {
 
 // The theme's colours every app reads, under the accent (29 Oct: "bring them back. Font Color, Positive, Negative
 // only"): the text, gains, losses. Each its own colour, and back to its mode's (Atmos's theme of it) once changed.
-const THEME_COLOUR_ROWS = Object.freeze([['text', 'Font colour'], ['positive', 'Positive'], ['negative', 'Negative']]);
+// The accent is one of them since 17 Dec ("color picker* just like the rest"), its swatches gone.
+const THEME_COLOUR_ROWS = Object.freeze([['tint', 'Accent'], ['text', 'Font colour'], ['positive', 'Positive'], ['negative', 'Negative']]);
 // Back to the mode's: the inspector's arrow (look-inspector.js RESET_ICON).
 const RESET_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3.2 2.4v2.8H6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const _colourRow = (id, label) => _row(label, `<button type="button" class="sa-colour-reset" id="app-colour-${id}-reset" title="Reset" aria-label="Reset ${escapeHtml(label.toLowerCase())}" hidden>${RESET_ICON}</button>
@@ -1457,12 +1461,6 @@ const _modeColour = id => {
   const value = APP_THEMES.find(theme => theme.id === MODE_THEMES[getMode()])[key];
   return TRIPLET.test(String(value)) ? _hexOf(value) : value;
 };
-
-// The accents to pick from, Atmos's first: each reads as text and as a switch on the mode's background.
-const ACCENTS = Object.freeze({
-  dark: Object.freeze(['#8b7cf6', '#5b8def', '#2db7a3', '#e3a33b', '#ec6a88', '#a1a1aa']),
-  light: Object.freeze(['#6d5bd0', '#3b6fd6', '#14897a', '#b7791f', '#c2416a', '#5b6170']),
-});
 
 /**
  * Settings → Appearance (29 Oct: "I don't think atmos should show the configuration, that can be app specific"):
@@ -1477,14 +1475,13 @@ export function mountLookControls(body, context) {
   body.innerHTML = [
     _section('Theme', [
       _row('Mode', _segmented('app-mode', 'Mode', [['dark', 'Dark'], ['light', 'Light'], ['amoled', 'AMOLED']]), { input: 'appearance#theme' }),
-      _row('Accent', `<span class="sa-accents" id="app-accents" role="radiogroup" aria-label="Accent"></span>
-        <label class="sa-accent-own" title="Your own"><input type="color" id="app-accent-own" aria-label="Accent of your own"></label>`),
+      _colourRow('tint', 'Accent'),
       _row('Font', `
         ${IS_LINUX ? '<div id="app-font-picker"></div>' : '<select id="app-font-select" class="sa-select" aria-label="Font"></select>'}
         <button type="button" id="app-font-remove" class="sa-btn sa-btn-icon" title="Remove font" aria-label="Remove font" hidden>&times;</button>
         <button type="button" id="app-font-import" class="sa-btn sa-btn-icon" title="Import font" aria-label="Import font">+</button>
         <input type="file" id="app-font-file" accept=".ttf,.otf,.woff,.woff2" hidden>`),
-      ...THEME_COLOUR_ROWS.map(([id, label]) => _colourRow(id, label)),
+      ...THEME_COLOUR_ROWS.filter(([id]) => id !== 'tint').map(([id, label]) => _colourRow(id, label)),
       _sliderRow('Blur', 'app-glass-blur', 0, 60),
     ].join(''), { card: 'theme', keywords: 'dark light amoled colour color text gains losses' }),
     ...LOOK_GROUPS.map(group => _section(group.label, [
@@ -1499,8 +1496,6 @@ export function mountLookControls(body, context) {
   const doc = body.ownerDocument;
   const $ = selector => body.querySelector(selector);
   const mode = $('#app-mode');
-  const accents = $('#app-accents');
-  const own = $('#app-accent-own');
   const blur = $('#app-glass-blur');
   const corners = $('#app-window-corners');
   const groups = LOOK_GROUPS.map(group => ({ id: group.id, opacity: $(`#app-${group.id}-opacity`), tint: $(`#app-${group.id}-tint`), shadow: $(`#app-${group.id}-shadow`) }));
@@ -1512,7 +1507,6 @@ export function mountLookControls(body, context) {
     input.setAttribute('aria-valuetext', `${value}${unit}`);
     input.closest('.sa-slider').querySelector('output').textContent = `${value}${unit}`;
   };
-  let drawnAccents = '';
   const sync = () => {
     const theme = _themeNow();
     // AMOLED Black is solid black (its background and text Atmos's, no opacity or blur); a wire showing one of Atmos's
@@ -1521,23 +1515,6 @@ export function mountLookControls(body, context) {
     const held = !theme.custom && themeWired();
     _pressSegmented(mode, getMode());
     for (const button of mode.querySelectorAll('button')) button.disabled = themeWired();
-    const list = ACCENTS[_schemeOf(theme) === 'light' ? 'light' : 'dark'];
-    const accent = String(_themeHex('tint') || '').toLowerCase();
-    const html = list.map(hex => `<button type="button" class="sa-accent" role="radio" data-accent="${hex}" style="--swatch:${hex}" aria-label="${hex}"></button>`).join('');
-    if (html !== drawnAccents) { accents.innerHTML = html; drawnAccents = html; }
-    for (const button of accents.querySelectorAll('[data-accent]')) {
-      const on = button.dataset.accent === accent;
-      button.classList.toggle('active', on);
-      button.setAttribute('aria-checked', String(on));
-      // AMOLED's accent is yours too (11 Nov: "fix amoled so I can change the tint"): its black isn't.
-      button.disabled = held;
-    }
-    // Your own: drawn in it, and marked, when it's none of these.
-    const ownLabel = own.closest('.sa-accent-own');
-    if (doc.activeElement !== own && /^#[0-9a-f]{6}$/.test(accent)) own.value = accent;
-    own.disabled = held;
-    ownLabel.classList.toggle('active', !list.includes(accent));
-    ownLabel.style.setProperty('--swatch', list.includes(accent) ? 'transparent' : accent);
     for (const colour of colours) {
       const hex = String(_themeHex(colour.key) || '').toLowerCase();
       if (doc.activeElement !== colour.input && /^#[0-9a-f]{6}$/.test(hex)) colour.input.value = hex;
@@ -1555,7 +1532,8 @@ export function mountLookControls(body, context) {
       group.opacity.disabled = black;
       show(group.opacity, black ? 100 : groupOpacity(group.id), '%');
       show(group.tint, groupTint(group.id), '%');
-      if (group.shadow) group.shadow.checked = groupShadow(group.id);
+      // None on AMOLED (shownShadowTargets): shown off and held there, yours again in the other modes.
+      if (group.shadow) { group.shadow.checked = !black && groupShadow(group.id); group.shadow.disabled = black; }
     }
     corners.disabled = held;
     show(corners, getWindowCorners(), 'px');
@@ -1565,11 +1543,6 @@ export function mountLookControls(body, context) {
     const button = event.target.closest('button[data-value]');
     if (button && !button.disabled) setMode(button.dataset.value);
   });
-  context.listen(accents, 'click', event => {
-    const button = event.target.closest('[data-accent]');
-    if (button && !button.disabled) setThemeColour('tint', button.dataset.accent);
-  });
-  context.listen(own, 'input', () => setThemeColour('tint', own.value));
   for (const colour of colours) {
     context.listen(colour.input, 'input', () => setThemeColour(colour.id, colour.input.value));
     context.listen(colour.reset, 'click', () => setThemeColour(colour.id, _modeColour(colour.id)));

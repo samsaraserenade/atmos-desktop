@@ -207,14 +207,3 @@ test('the effects\' window (SDK 1.12): the work area, never behind the taskbar\'
   assert.equal(SHELL_TITLES.effects, 'Atmos Effects');
   assert.ok(PINNED_SURFACES.includes('effects'), 'pinned over the apps (hyprland.lua keeps it under the other pinned ones)');
 });
-
-test('the inspector\'s window (27 Oct): beside the point clicked, its size what it draws, kept on the screen; pinned; away below it', () => {
-  const { inspectorPlace, OFF_SCREEN } = require('./shell-windows.cjs');
-  assert.deepEqual(inspectorPlace(SCREEN, { shown: true, at: { x: 1000, y: 500 }, width: 320, height: 260 }), { x: 1014, y: 514, width: 320, height: 260 }, 'right of the pointer and below it');
-  assert.equal(inspectorPlace(SCREEN, { shown: true, at: { x: 2900, y: 500 }, width: 320, height: 260 }).x, 2900 - 14 - 320, 'no room on the right: left of it');
-  assert.equal(inspectorPlace(SCREEN, { shown: true, at: { x: 1000, y: 1700 }, width: 320, height: 260 }).y, 1728 - 54 - 8 - 260, 'clicked on the taskbar: above it, never over it');
-  assert.equal(inspectorPlace(SCREEN, { shown: true, at: { x: 1000, y: 500 }, width: 320, height: 5000 }).height, 700, 'never taller than a flyout');
-  assert.deepEqual(inspectorPlace(SCREEN, { at: { x: 1000, y: 500 }, width: 320, height: 260 }), { x: 0, y: 1728 + OFF_SCREEN, width: 320, height: 260 });
-  assert.equal(SHELL_TITLES.inspector, 'Atmos Inspector');
-  assert.ok(PINNED_SURFACES.includes('inspector'), 'on every workspace, over the apps');
-});

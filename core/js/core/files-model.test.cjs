@@ -431,3 +431,20 @@ test('box selection: a plain box replaces the selection, Ctrl turns over what it
   assert.deepEqual([...M.boxSelection(base, [], 'toggle')].sort(), ['a', 'b'], 'Ctrl, over nothing: as it was');
   assert.deepEqual([...base].sort(), ['a', 'b'], 'the selection held at the start is left as it was');
 });
+
+test('an installed app (the Applications place) is an app, its type its kind of app, never a file by its name', async () => {
+  const M = await load();
+  const app = { name: 'Visual Studio Code.exe', path: 'code.desktop', app: 'code.desktop', kind: 'app', hidden: false, typeLabel: 'Text Editor' };
+  assert.equal(M.kindOf(app), 'app');
+  assert.equal(M.typeLabel(app), 'Text Editor');
+  assert.equal(M.typeLabel({ ...app, typeLabel: '' }), 'Application');
+  assert.equal(M.isFolder(app), false);
+  // Two apps of one name are two rows (keyed by their desktop file's id).
+  assert.notEqual(M.itemKey(app), M.itemKey({ ...app, path: 'code-insiders.desktop' }));
+});
+
+test('a new text file\'s name: not one taken (case aside)', async () => {
+  const M = await load();
+  assert.equal(M.newFileName([]), 'New text file.txt');
+  assert.equal(M.newFileName(['new text file.TXT', 'New text file (2).txt']), 'New text file (3).txt');
+});

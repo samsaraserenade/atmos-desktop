@@ -1,6 +1,6 @@
 {
   "name": "atmos",
-  "version": "2.0.10",
+  "version": "2.0.11",
   "description": "A modular personal desktop environment.",
   "license": "GPL-3.0-only",
   "author": "hashy",
@@ -86,7 +86,7 @@
     "@electron/fuses": "1.8.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
-    "electron": "44.12.1",
+    "electron": "44.13.2",
     "electron-builder": "^26.15.3"
   },
   "dependencies": {

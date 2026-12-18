@@ -70,7 +70,6 @@ static int hlAtmosStyle(lua_State* L) {
     lua_pop(L, 1);
     flag("solid", look.solid);
     flag("black", look.black);
-    flag("liquid", look.liquid);
     flag("light", look.light);
     // Edge light's style (hypr.cjs barStyle keeps to the same bounds).
     double mode = look.lightMode;

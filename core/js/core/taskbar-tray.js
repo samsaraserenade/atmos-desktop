@@ -1,6 +1,7 @@
 /**
  * The taskbar's tray (taskbar.js): the clock, the time and date in the system's
- * time zone, and nothing else. Atmos's own: no extension adds to it. And what
+ * time zone, and, while the screen is being recorded, a red dot with how long and
+ * how big (a click stops it). Atmos's own: no extension adds to it. And what
  * opens above the taskbar: an app's windows and its menu.
  */
 import { inSession, inShell } from './session-flags.js';
@@ -101,11 +102,53 @@ function setupClock() {
   window.atmosCore?.shellLink?.onMessage(topic => { if (topic === 'clock') tick(); });
 }
 
+// ── A recording running ───────────────────────────────────────────
+// 7 Dec, the user: "there needs to be an indicator of whether you're recording, i didnt know i was and it hit 11gb LOL".
+// The label at the top of the screen is shown only before and after (never in the video); this stays while it runs.
+const clockText = ms => {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+};
+const sizeText = bytes => (!(bytes > 0) ? '' : bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
+
+function setupRecording() {
+  const api = window.atmosCore?.recording;
+  const element = slot('record');
+  if (!api?.state || !element) return;
+  element.classList.add('taskbar-record');
+  element.setAttribute('role', 'button');
+  element.tabIndex = 0;
+  element.innerHTML = '<span class="taskbar-record-dot" aria-hidden="true"></span><span class="taskbar-record-time"></span><span class="taskbar-record-size"></span>';
+  element.hidden = true;
+  let state = { recording: false }, ticker = null;
+  const draw = () => {
+    element.hidden = !state.recording;
+    if (!state.recording) return;
+    const time = state.started ? clockText(Date.now() - state.started) : '';
+    element.querySelector('.taskbar-record-time').textContent = time;
+    element.querySelector('.taskbar-record-size').textContent = sizeText(state.bytes);
+    element.title = `Recording the screen${time ? ` · ${time}` : ''}${state.bytes ? ` · ${sizeText(state.bytes)}` : ''} — click or Super+Shift+R to stop`;
+    element.setAttribute('aria-label', element.title);
+  };
+  const apply = next => {
+    state = next && typeof next === 'object' ? next : { recording: false };
+    clearInterval(ticker); ticker = null;
+    if (state.recording) ticker = setInterval(draw, 1000);
+    draw();
+  };
+  const stop = () => { if (state.recording) void api.toggle(); };
+  element.addEventListener('click', stop);
+  element.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); stop(); } });
+  api.onChange?.(apply);
+  void api.state().then(apply, () => {});
+}
+
 let started = false;
 /** The tray in a taskbar: this page's own (the session without the shell's windows), or the shell's taskbar window's (js/shell/taskbar.js). */
 export function startTray() {
   if (started) return;
   started = true;
+  setupRecording();
   setupClock();
   onEscape({ priority: 95, isOpen: () => !!popover, close: closePopover });
   document.addEventListener('pointerdown', event => {

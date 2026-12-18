@@ -116,7 +116,6 @@ namespace AtmosBars {
         double      opacity = DEFAULT_OPACITY; // the interface's opacity (--shell-opacity), 0–1
         bool        solid   = false;           // Glass Windows off: the surface, solid
         bool        black   = false;           // the AMOLED theme: black
-        bool        liquid  = false;           // Glass border (Settings → Desktop → Glass): windows' glass clear at its edge (liquid.cpp)
         bool        light   = false;           // Edge light (Settings → Desktop → Glass): windows' edges lit by the pointer (rim.cpp)
         // Edge light's style (Settings → Desktop → Glass → Edge light → Style; core/js/core/edge-light-presets.cjs).
         int         lightMode     = 0;        // 0 a line, 1 prism, 2 halo, 3 brackets, 4 stitch, 5 ambient

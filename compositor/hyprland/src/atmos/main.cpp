@@ -10,7 +10,7 @@
 // draws its windows' (bar.cpp), and hands what the buttons do to
 // hyprland.lua (atmosBars.act: Atmos's minimise, maximise and close).
 // Atmos and hyprland.lua tell it, through hl.atmos (config/lua/bindings/LuaBindingsAtmos.cpp), among the rest:
-//   style{ ink, surface, opacity, solid, black, liquid, light, font }   Atmos's look (hypr.cjs barStyle)
+//   style{ ink, surface, opacity, solid, black, light, font }   Atmos's look (hypr.cjs barStyle)
 //   state(address, "window" | "snapped" | "maximised")  a window's (hyprland.lua atmosMax.squareCorners)
 //   height(address)                                      the bar's height, 0 for none (placing windows)
 //   art()                                                effects' pixel art on windows' tops (artwork.cpp), from
@@ -323,7 +323,7 @@ bool AtmosBars::style(const SLook& look) {
         return false;
     if (look == g_bars->look)
         return true;
-    const bool lens = look.liquid != g_bars->look.liquid || look.light != g_bars->look.light || look.lightMode != g_bars->look.lightMode
+    const bool lens = look.light != g_bars->look.light || look.lightMode != g_bars->look.lightMode
         || look.lightColour != g_bars->look.lightColour || look.lightStrength != g_bars->look.lightStrength || look.lightReach != g_bars->look.lightReach
         || look.lightWidth != g_bars->look.lightWidth || look.lightOuter != g_bars->look.lightOuter || look.lightTones != g_bars->look.lightTones
         || look.lightToneCount != g_bars->look.lightToneCount;

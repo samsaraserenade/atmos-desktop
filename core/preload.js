@@ -150,17 +150,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('surface-window:square', listener);
     },
   },
-  // Super and a right-click on something (hyprland.lua atmosInspect): its inspector, drawn by the desktop page in a
-  // window of its own (look-inspector.js): what was clicked; shown beside the click at the size it draws; away.
-  inspector: {
-    onOpen: callback => {
-      const listener = (_event, target) => callback(String(target));
-      ipcRenderer.on('inspector:open', listener);
-      return () => ipcRenderer.removeListener('inspector:open', listener);
-    },
-    show: size => ipcRenderer.invoke('inspector:show', { width: Number(size?.width) || 0, height: Number(size?.height) || 0 }),
-    hide: focus => ipcRenderer.invoke('inspector:hide', focus === 'none' ? 'none' : 'back'),
-  },
   // Panels as windows of their own (step 5): the desktop opens them; a panel's window has its title bar.
   panelWindow: {
     list: () => ipcRenderer.invoke('panel-window:list'),
@@ -360,8 +349,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     setAutohide: on  => ipcRenderer.invoke('display:set-autohide', on === true),
     taskbar:     ()  => ipcRenderer.invoke('display:taskbar'),
     setCentre:   on  => ipcRenderer.invoke('display:set-centre', on === true),
-    // Liquid glass (Settings → Desktop → Glass): windows' glass a lens (Atmos's compositor).
-    setLiquidGlass: on => ipcRenderer.invoke('display:set-liquid-glass', on === true),
     // Edge light (Settings → Desktop → Glass): windows' edges catch the pointer's light (the same).
     setEdgeLight: on => ipcRenderer.invoke('display:set-edge-light', on === true),
     // Edge light's style: one of its presets, by id (edge-light-presets.cjs).
@@ -379,12 +366,29 @@ contextBridge.exposeInMainWorld('atmosCore', {
     get: ()     => ipcRenderer.invoke('keyboard:get'),
     set: choice => ipcRenderer.invoke('keyboard:set', { layout: String(choice?.layout ?? ''), variant: String(choice?.variant ?? '') }),
   },
+  // Settings → Hotkeys → Mouse (mouse-settings.cjs), in the Atmos session on Hyprland: as it is, and a change.
+  mouse: {
+    get: ()      => ipcRenderer.invoke('mouse:get'),
+    set: changes => {
+      const sent = {};
+      for (const key of ['speed', 'scroll']) if (changes?.[key] !== undefined) sent[key] = Number(changes[key]);
+      for (const key of ['accel', 'natural', 'leftHanded', 'touchpadNatural', 'touchpadTap']) if (changes?.[key] !== undefined) sent[key] = changes[key] === true;
+      return ipcRenderer.invoke('mouse:set', sent);
+    },
+  },
   // The snipping tool (snip.cjs), in the Atmos session on Linux: rev/screenshot, and what was taken.
   // The screen recorder (Settings → Desktop → Recording, `record` in the launcher), in the Atmos session.
   recording: {
     get:    ()     => ipcRenderer.invoke('recording:get'),
-    set:    change => ipcRenderer.invoke('recording:set', { size: change?.size === undefined ? undefined : String(change.size), audio: change?.audio === undefined ? undefined : change.audio === true }),
+    set:    change => ipcRenderer.invoke('recording:set', { size: change?.size === undefined ? undefined : String(change.size), audio: change?.audio === undefined ? undefined : change.audio === true, limit: change?.limit === undefined ? undefined : String(change.limit) }),
     toggle: ()     => ipcRenderer.invoke('recording:toggle'),
+    // { recording, started (ms), bytes }: now, and as it changes (every 2 s while one runs).
+    state:  ()     => ipcRenderer.invoke('recording:state'),
+    onChange: callback => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on('recording:changed', listener);
+      return () => ipcRenderer.removeListener('recording:changed', listener);
+    },
   },
   snip: {
     run:     mode     => ipcRenderer.invoke('snip:run', String(mode || 'region')),
@@ -441,9 +445,24 @@ contextBridge.exposeInMainWorld('atmosCore', {
       openWith: (where, id) => call('files:open-with', where, String(id)),
       wallpaper: where => call('files:wallpaper', where),
       mkdir: (parent, name) => call('files:mkdir', parent, String(name)),
+      mkfile: (parent, name) => call('files:mkfile', parent, String(name)),
       rename: (where, name) => call('files:rename', where, String(name)),
       trash: paths => call('files:trash', paths),
       trashList: () => call('files:trash-list'),
+      // The Applications place: the installed apps [{ id, name, generic, icon }], and one started ({ ok } or { ok: false, error }).
+      apps: () => call('files:apps'),
+      launchApp: id => call('files:launch-app', String(id)),
+      // The tools (files-tools.cjs): convert with a preset, zip, extract; their progress; stopping the one running.
+      convert: (paths, id) => call('files:convert', Array.isArray(paths) ? paths : [], String(id)),
+      compress: paths => call('files:compress', Array.isArray(paths) ? paths : []),
+      extract: where => call('files:extract', where),
+      cancelTool: () => call('files:tool-cancel'),
+      onToolProgress: on('files:tool-progress', progress => [progress && typeof progress === 'object' ? progress : {}]),
+      // Wine: whether it's installed; a Windows program run with it (its dialog's button).
+      wine: () => call('files:wine'),
+      runWithWine: where => call('files:run-wine', where),
+      // Move to… / Copy to…: a folder chosen in Files' picker ({ title, acceptLabel, from }), or null.
+      chooseFolder: ask => call('files:choose-folder', { title: String(ask?.title || ''), acceptLabel: String(ask?.acceptLabel || ''), from: typeof ask?.from === 'string' ? ask.from : null }),
       restore: items => call('files:restore', items),
       erase: items => call('files:erase', Array.isArray(items) ? items : []),
       emptyTrash: () => call('files:empty-trash'),
@@ -490,9 +509,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
       // The file chooser: Atmos Files for every app's Open and Save dialogs (files-chooser.cjs).
       chooser: () => ipcRenderer.invoke('files:chooser'),
       setChooser: on => ipcRenderer.invoke('files:set-chooser', on === true),
-      // "Index my files" (files-index.cjs): Settings' switch and options; the window's status and its progress.
-      index: () => ipcRenderer.invoke('files:index'),
-      setIndex: change => ipcRenderer.invoke('files:set-index', {
+      // "Index my files" (files-index.cjs): the switch and its options (Files' ⋯ menu), its status and its progress.
+      index: () => call('files:index'),
+      setIndex: change => call('files:set-index', {
         ...(typeof change?.on === 'boolean' ? { on: change.on } : {}),
         ...(typeof change?.includeRepos === 'boolean' ? { includeRepos: change.includeRepos } : {}),
         ...(typeof change?.fts === 'boolean' ? { fts: change.fts } : {}),
@@ -555,6 +574,15 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('terminal:exit', listener);
     },
   },
+  // A line from the `atmos` command (linux/atmos): run as the command bar runs what's typed, then answered.
+  onCli: callback => {
+    const listener = (_event, id, text, allow) => callback(String(id), String(text), Array.isArray(allow) ? allow.map(String) : null);
+    ipcRenderer.on('atmos:cli', listener);
+    return () => ipcRenderer.removeListener('atmos:cli', listener);
+  },
+  // atmos.control (an extension with "control", checked by the main process): run a launcher line, or set a wallpaper file.
+  extensionControl: (kind, id, op, value) => ipcRenderer.invoke('extensions:control', String(kind), String(id), String(op), String(value ?? '')),
+  cliReply: (id, ok, text) => ipcRenderer.invoke('cli:reply', String(id), ok === true, String(text ?? '')),
   // Super tapped alone, in the Atmos session on Linux (session-control.cjs): the command bar.
   onLauncher: callback => {
     const listener = () => callback();
@@ -588,6 +616,15 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // atmos.files.save (SDK 1.10): Atmos's save dialog for a frame, then its bytes for the file chosen.
   saveExtensionFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:save-file', kind, id, options, info),
   writeExtensionFile: (kind, id, token, bytes) => ipcRenderer.invoke('extensions:write-file', kind, id, token, bytes),
+  openExtensionFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:open-file', kind, id, options, info),
+  extensionFolders: (kind, id, op, args, info) => ipcRenderer.invoke('extensions:folders', kind, id, op, args, info),
+  // atmos.ai (SDK 1.21): the local AI model; an answer's pieces as they're written: (kind, id, stream, text).
+  extensionAi: (kind, id, op, args) => ipcRenderer.invoke('extensions:ai', kind, id, op, args),
+  onExtensionAiToken: callback => {
+    const listener = (_event, kind, id, stream, text, what) => callback(kind, id, stream, text, what === 'think' ? 'think' : 'text');
+    ipcRenderer.on('extensions:ai-token', listener);
+    return () => ipcRenderer.removeListener('extensions:ai-token', listener);
+  },
   // { x, y, ago }: the Atmos window's last mouse-button press (Location's Detect).
   lastClick: () => ipcRenderer.invoke('atmos:last-click'),
   // A framed extension's atmos.fetch(), made by the main process on its
@@ -655,6 +692,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     cancel:        (kind, id)              => ipcRenderer.invoke('extensions:cancel', kind, id),
     // A banner, icon or screenshot (store.cjs) as a data: address, or null.
     media:         (kind, id, role, n)     => ipcRenderer.invoke('extensions:media', kind, id, role, n),
+    givenFolders:  (kind, id)              => ipcRenderer.invoke('extensions:given-folders', kind, id),
+    forgetGivenFolder: (kind, id, folder)  => ipcRenderer.invoke('extensions:forget-given-folder', kind, id, folder),
     addSource:     location                => ipcRenderer.invoke('extensions:add-source', location),
     removeSource:  location                => ipcRenderer.invoke('extensions:remove-source', location),
     // Atmos asks which files or folder (the page never names a path); add-file

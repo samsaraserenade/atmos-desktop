@@ -8,12 +8,18 @@
 #   atmos-record status    prints "recording <file>" or "idle"
 #
 # gpu-screen-recorder does the work: the screen taken and encoded on the
-# graphics card (NVENC, VA-API), so a game hardly notices. 60 fps, HEVC
+# graphics card (NVENC, VA-API), so a game hardly notices. The screen comes
+# through the desktop's screen-sharing portal (10 Dec 2026), as any app's
+# screen share: no privileged helper (its own KMS capture runs gsr-kms-server
+# with cap_sys_admin). The portal asks which screen the first time; that
+# choice is kept (-restore-portal-session), so it doesn't ask again. 60 fps, HEVC
 # (H.264 when the card can't), at a steady bitrate for the size, with what
 # the computer plays; into ~/Videos/Recordings, named after the window in
 # front. Settings → Desktop → Recording keeps the size and the sound in
 # ~/.config/atmos/recording.conf ("size 1440", "size 1080" or "size screen";
-# "audio on" or "audio off"): read at each start.
+# "audio on" or "audio off"; "limit 10", in GB, or "limit off"): read at each
+# start. A recording stops by itself at its limit, 10 GB unless set (7 Dec:
+# one left running unnoticed reached 11 GB).
 #
 # A label says so at the top of the screen, over a full-screen game too
 # (atmos-record-label, a layer-shell overlay): before recording starts and
@@ -45,8 +51,32 @@ stop() {
   rm -f "$RUN/pid"
   secs=$(( $(date +%s) - started ))
   size=$(du -m "$file" 2>/dev/null | cut -f1)
-  sound complete.oga
-  label "Saved · $((secs / 60)):$(printf %02d $((secs % 60))) · ${size:-0} MB" 2.2 &
+  sound camera-shutter.oga   # the shutter again: complete.oga's ding was loud (7 Dec)
+  local why=""
+  [ -f "$RUN/limited" ] && why=" · stopped at the $(cat "$RUN/limited") GB limit" && rm -f "$RUN/limited"
+  size=${size:-0}
+  if (( size >= 1000 )); then size="$((size / 1000)).$(( (size % 1000) / 100 )) GB"; else size="$size MB"; fi
+  label "Saved · $((secs / 60)):$(printf %02d $((secs % 60))) · $size$why" "${why:+4}${why:-2.2}" &
+}
+
+# Stops the recording once its file reaches the limit (none with "limit off"). Run beside it; its own lock-free
+# loop, ended by the recording ending.
+guard() {
+  local file=$1 limit bytes
+  limit=$(setting limit); limit=${limit:-10}
+  [ "$limit" = off ] && return 0
+  [[ "$limit" =~ ^[0-9]+$ ]] && (( limit > 0 )) || limit=10
+  bytes=$(( limit * 1000000000 ))
+  exec 9>&-
+  while running; do
+    sleep 5
+    if (( $(stat -c %s "$file" 2>/dev/null || echo 0) >= bytes )); then
+      echo "--- $(date '+%F %T') reached the ${limit} GB limit" >>"$LOG"
+      echo "$limit" >"$RUN/limited"
+      "$0" stop
+      return 0
+    fi
+  done
 }
 
 start() {
@@ -84,7 +114,8 @@ print(re.sub(r"[^\w .-]+","",n).strip()[:40])')
   sound camera-shutter.oga
   label "Recording" 0.6   # waits until it's gone, so it isn't in the video
 
-  local args=(-w screen -f 60 -fm cfr -bm cbr -q "$kbps" -c mp4 -o "$file")
+  rm -f "$RUN/limited"
+  local args=(-w portal -restore-portal-session yes -f 60 -fm cfr -bm cbr -q "$kbps" -c mp4 -o "$file")
   [ "$size" != screen ] && (( target > 0 && target < height )) && args+=(-s "$(( target * width / height / 2 * 2 ))x$target")   # the screen's shape
   [ "$audio" = off ] || args+=(-a default_output -ac aac)
   local codec pid
@@ -93,9 +124,18 @@ print(re.sub(r"[^\w .-]+","",n).strip()[:40])')
     gpu-screen-recorder -k "$codec" "${args[@]}" >>"$LOG" 2>&1 9>&- &
     pid=$!
     echo "$pid" >"$RUN/pid"; echo "$file" >"$RUN/file"; date +%s >"$RUN/started"
-    sleep 1.5
-    running && return 0
+    # Started once the file has something in it; the first time, the portal's
+    # "share which screen?" waits for an answer (two minutes at most).
+    local waited=0
+    while running && [ ! -s "$file" ] && (( waited < 1200 )); do sleep 0.1; waited=$((waited + 1)); done
+    [ -s "$file" ] && running && { guard "$file" & return 0; }
+    kill "$pid" 2>/dev/null
     rm -f "$RUN/pid" "$file"
+    # Said no to the portal: nothing to try again.
+    if tail -n 5 "$LOG" | grep -q "canceled by the user"; then
+      label "Recording cancelled" 2 &
+      return 1
+    fi
   done
   sound dialog-error.oga
   label "Recording failed: see ~/.local/state/atmos/record.log" 3 &

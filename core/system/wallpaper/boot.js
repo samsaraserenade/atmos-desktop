@@ -83,6 +83,20 @@ registerBootHook('wallpaper', {
     // pasted until 0.22; it is "paste as plain text" in fields and pages.
     context.listen(window, 'atmos:wallpaper', async event => {
       if (event.detail?.action === 'choose') { chooseWallpaper(); return; }
+      if (event.detail?.action === 'adjust') {
+        // `wallpaper blur 30` / `blur +10` (command-list.js): kept within its range, as its slider is.
+        const adjustment = ADJUSTMENTS.find(item => item.input === event.detail.input);
+        const amount = Number(event.detail.amount);
+        if (!adjustment || !Number.isFinite(amount)) { event.detail.said = 'The wallpaper has no such adjustment.'; return; }
+        let value = Math.round(/^[+-]/.test(String(event.detail.amount)) ? Number(wallpaperState[adjustment.key]) + amount : amount);
+        // Hue is a wheel: past 180° it comes round from −180°. The rest stop at their ends.
+        if (adjustment.input === 'hue') value = ((((value + 180) % 360) + 360) % 360) - 180;
+        value = Math.min(adjustment.max, Math.max(adjustment.min, value));
+        setState({ [adjustment.key]: value });
+        // What it is now (said back by the bar's runTyped), so "+1000" reads as where it landed.
+        event.detail.now = `${adjustment.label} is now ${value}${adjustment.shown}${value === adjustment.max || value === adjustment.min ? ` (its ${value === adjustment.max ? 'most' : 'least'})` : ''}`;
+        return;
+      }
       if (event.detail?.action === 'next') { event.detail.said = nextWallpaper().catch(error => error.message); return; }
       try {
         const items = await navigator.clipboard.read();

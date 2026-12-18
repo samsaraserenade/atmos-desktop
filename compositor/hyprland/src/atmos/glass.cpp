@@ -350,11 +350,11 @@ SP<IFramebuffer> AtmosBars::Glass::blur(CRenderContext& ctx, const SP<IFramebuff
         const SCall call{.hyprland = hyprland, .ctx = ctx, .strength = strength, .context = context};
 
         // Kept to one box when all of the damage is in it, else Hyprland's own. A window's own glass (`lensFor`) with
-        // its border, Glass border on.
+        // its border, always since 17 Dec (its switch gone).
         const auto alone = [&](const CBox& box, const PHLWINDOW& lensFor) -> SP<IFramebuffer> {
             if (!inside(damage, {box}))
                 return own();
-            if (lensFor && g_bars && g_bars->look.liquid && !g_bars->look.solid && !g_bars->look.black) {
+            if (lensFor && g_bars && !g_bars->look.solid && !g_bars->look.black) {
                 if (const auto lens = lensed(call, *gl, box, lensFor, monitor, damage))
                     return lens;
             }

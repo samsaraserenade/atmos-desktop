@@ -8,12 +8,15 @@
  *
  *   size 1440      1440, 1080, or screen (the screen's own)
  *   audio on       on or off: what the computer plays
+ *   limit 10       5, 10 or 20 (GB), or off: a recording stops by itself at that size (7 Dec: one left running
+ *                  unnoticed reached 11 GB)
  */
 const fs = require('fs');
 const path = require('path');
 
 const SIZES = Object.freeze(['1440', '1080', 'screen']);
-const DEFAULTS = Object.freeze({ size: '1440', audio: true });
+const LIMITS = Object.freeze(['5', '10', '20', 'off']);
+const DEFAULTS = Object.freeze({ size: '1440', audio: true, limit: '10' });
 const PROGRAM = '/usr/bin/atmos-record';
 // What to do when it isn't there: an Atmos updated by itself (the AppImage) on session files from before 2.0.10.
 const NOT_INSTALLED = 'The recorder comes with Atmos’s session files: run the README’s sudo pacman -U line once';
@@ -25,12 +28,13 @@ function readRecordingConf(text) {
     const [key, value] = line.trim().split(/\s+/);
     if (key === 'size' && SIZES.includes(value)) out.size = value;
     if (key === 'audio' && (value === 'on' || value === 'off')) out.audio = value === 'on';
+    if (key === 'limit' && LIMITS.includes(value)) out.limit = value;
   }
   return out;
 }
 
-function recordingConfText({ size, audio }) {
-  return `size ${size}\naudio ${audio ? 'on' : 'off'}\n`;
+function recordingConfText({ size, audio, limit = DEFAULTS.limit }) {
+  return `size ${size}\naudio ${audio ? 'on' : 'off'}\nlimit ${limit}\n`;
 }
 
 /**
@@ -51,6 +55,10 @@ function createRecording({ file, run, program = PROGRAM, fsImpl = fs }) {
         next.size = String(change.size);
       }
       if (change.audio !== undefined) next.audio = change.audio === true;
+      if (change.limit !== undefined) {
+        if (!LIMITS.includes(String(change.limit))) throw new Error('Not a limit the recorder takes');
+        next.limit = String(change.limit);
+      }
       fsImpl.mkdirSync(path.dirname(file), { recursive: true });
       const temporary = `${file}.${process.pid}.tmp`;
       fsImpl.writeFileSync(temporary, recordingConfText(next));
@@ -72,4 +80,38 @@ function createRecording({ file, run, program = PROGRAM, fsImpl = fs }) {
   };
 }
 
-module.exports = { SIZES, DEFAULTS, NOT_INSTALLED, readRecordingConf, recordingConfText, createRecording };
+/**
+ * What's being recorded now, from atmos-record's run folder ($XDG_RUNTIME_DIR/atmos-record: pid, file, started):
+ * { recording: true, started (ms), file, bytes } while its recorder runs, else { recording: false }. 7 Dec, the user:
+ * "there needs to be an indicator of whether you're recording, i didnt know i was and it hit 11gb LOL" -- the
+ * taskbar shows this (taskbar-tray.js). `alive(pid)`: whether that process runs.
+ */
+function readRecordingState(dir, { fsImpl = fs, alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } } } = {}) {
+  const read = name => { try { return fsImpl.readFileSync(path.join(dir, name), 'utf8').trim(); } catch { return ''; } };
+  const pid = Number(read('pid'));
+  if (!(Number.isInteger(pid) && pid > 1) || !alive(pid)) return { recording: false };
+  const file = read('file'), started = Number(read('started'));
+  let bytes = null;
+  try { bytes = fsImpl.statSync(file).size; } catch { /* not written yet */ }
+  return { recording: true, started: Number.isFinite(started) && started > 0 ? started * 1000 : null, file: file || null, bytes };
+}
+
+/**
+ * Follows the run folder: `onChange(state)` when a recording starts or stops, and every `everyMs` while one runs (its
+ * size grows). Watches the folder (made if missing) and looks again each `everyMs` anyway: a watch can miss.
+ * -> { state(), stop() }
+ */
+function watchRecording(dir, onChange, { fsImpl = fs, everyMs = 2000, alive } = {}) {
+  let last = { recording: false }, timer = null, watcher = null;
+  const look = () => {
+    const now = readRecordingState(dir, { fsImpl, ...(alive ? { alive } : {}) });
+    if (now.recording || last.recording) { last = now; onChange(now); }
+  };
+  try { fsImpl.mkdirSync(dir, { recursive: true }); watcher = fsImpl.watch(dir, () => look()); } catch { /* the timer still looks */ }
+  timer = setInterval(look, everyMs);
+  timer.unref?.();
+  look();
+  return { state: () => last, stop() { clearInterval(timer); try { watcher?.close(); } catch { /* gone */ } } };
+}
+
+module.exports = { SIZES, LIMITS, DEFAULTS, NOT_INSTALLED, readRecordingConf, recordingConfText, createRecording, readRecordingState, watchRecording };

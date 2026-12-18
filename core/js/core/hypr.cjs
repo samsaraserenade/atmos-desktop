@@ -77,9 +77,29 @@ function scale(steps) {
  * by 1 + sensitivity, so 1/scale - 1 = 120/steps - 1. Set through eval,
  * Hyprland applies it to every mouse at once; nothing is reloaded.
  */
-function pointer(steps) {
+function pointer(steps, speed = 100) {
+  return `hl.config({ input = { sensitivity = ${sensitivity(steps, speed)} } })`;
+}
+/** Lua for libinput's speed for the pointer at `speed` % of one count a real pixel, at a scale of `steps`/120 (-1 to 1). */
+function sensitivity(steps, speed = 100) {
   if (!Number.isInteger(steps) || steps < 120 || steps > 360) throw new HyprArgumentError('Not a scale');
-  return `hl.config({ input = { sensitivity = 120/${steps} - 1 } })`;
+  if (!Number.isInteger(speed) || speed < 25 || speed > 200) throw new HyprArgumentError('Not a pointer speed');
+  // Unasked: as it always was, exactly (hyprland.lua pointerSensitivity).
+  return speed === 100 ? `120/${steps} - 1` : `math.max(-1, math.min(1, ${speed}*120/(100*${steps}) - 1))`;
+}
+
+/**
+ * The mouse (mouse-settings.cjs, 17 Dec): its speed (a % of one count a real pixel, at a scale of `steps`/120),
+ * acceleration or none, the wheel's speed (%) and direction, the buttons swapped; a touchpad's own direction and
+ * tapping. Only integers and booleans go in.
+ */
+function mouse({ speed = 100, accel = false, scroll = 100, natural = false, leftHanded = false, touchpadNatural = false, touchpadTap = true } = {}, steps = 120) {
+  if (!Number.isInteger(scroll) || scroll < 25 || scroll > 300) throw new HyprArgumentError('Not a scroll speed');
+  const flag = value => (value === true ? 'true' : 'false');
+  const factor = +(scroll / 100).toFixed(2);
+  return `hl.config({ input = { accel_profile = "${accel === true ? 'adaptive' : 'flat'}", sensitivity = ${sensitivity(steps, speed)}, `
+    + `scroll_factor = ${factor}, natural_scroll = ${flag(natural)}, left_handed = ${flag(leftHanded)}, `
+    + `touchpad = { natural_scroll = ${flag(touchpadNatural)}, tap_to_click = ${flag(touchpadTap)}, scroll_factor = ${factor} } } })`;
 }
 
 // ── The keyboard (keyboard-layout.cjs) ──────────────────────────────────────
@@ -202,12 +222,6 @@ function corners(px) {
   return `if atmosCorners and atmosCorners.set then atmosCorners.set(${integer(px, 0, 24, 'a corner radius')}) end`;
 }
 /**
- * The window whose inspector is open (Super and a right-click: hyprland.lua atmosInspect) marked with a border while
- * it is, and the mark taken off as it closes.
- */
-const inspectMark = addr => `if atmosInspect and atmosInspect.mark then atmosInspect.mark('${address(addr)}') end`;
-const inspectClear = () => 'if atmosInspect and atmosInspect.clear then atmosInspect.clear() end';
-/**
  * Atmos's look for the title bars its compositor puts on apps' windows
  * (compositor/hyprland/src/atmos, hl.atmos.style), from the appearance the
  * desktop window sends (shell-windows.cjs TO_SHELL.appearance): the ink and
@@ -236,7 +250,7 @@ function lightFields(look, colour) {
     `light_width = ${within(look.width, 0.5, 8, 'a width')}`, `light_outer = ${within(look.outer, 0, 64, 'an outer')}`,
     `light_tones = { ${tones.map(colour).join(', ')} }`];
 }
-function barStyle({ ink, surface, opacity, solid = false, black = false, liquid = false, light = false, lightLook = null, font = '' } = {}) {
+function barStyle({ ink, surface, opacity, solid = false, black = false, light = false, lightLook = null, font = '' } = {}) {
   const colour = value => {
     const parts = /^(\d{1,3}),(\d{1,3}),(\d{1,3})$/.exec(typeof value === 'string' ? value : '');
     if (!parts || parts.slice(1).some(part => Number(part) > 255)) throw new HyprArgumentError('Not a colour');
@@ -246,7 +260,7 @@ function barStyle({ ink, surface, opacity, solid = false, black = false, liquid 
   const families = String(typeof font === 'string' ? font : '').replace(/["']/g, '').split(',')
     .map(family => family.trim()).filter(family => FONT_FAMILY.test(family)).slice(0, 8).join(',');
   const fields = [`ink = ${colour(ink)}`, `surface = ${colour(surface)}`, `opacity = ${Math.round(opacity * 1000)}/1000`,
-    `solid = ${solid === true}`, `black = ${black === true}`, `liquid = ${liquid === true}`, `light = ${light === true}`,
+    `solid = ${solid === true}`, `black = ${black === true}`, `light = ${light === true}`,
     ...lightFields(lightLook, colour), ...(families ? [`font = "${families}"`] : [])];
   return `hl.atmos.style({ ${fields.join(', ')} })`;
 }
@@ -296,7 +310,7 @@ const pinWindow = addr => withWindow(addr, "hl.dispatch(hl.dsp.window.pin({ acti
  * from Atmos alone, by address (own-windows.cjs), never by a title or class,
  * which any app chooses.
  */
-const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip', 'effects', 'inspector']);
+const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip', 'effects']);
 /** One of Atmos's own windows, with its role: only while it's there (Lua forgets it as it closes). */
 // …and its Backdrop Shadow as Settings has it for that role (hyprland.lua atmosShadow), as it becomes one.
 // The other roles cast none, even where "every window" gave them one as they opened, before Atmos could say whose
@@ -429,5 +443,5 @@ function launchApp(id) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, effectsReport, windowArt, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, inspectMark, inspectClear, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, effectsReport, windowArt, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
 };

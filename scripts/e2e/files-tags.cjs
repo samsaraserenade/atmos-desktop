@@ -120,9 +120,11 @@ function plantHome(home) {
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
 
     current = 'the index';
-    await page.evaluate(() => window.atmosCore.files.setIndex({ on: true }));
     await page.evaluate(async () => (await import('atmos-core/core/files-panel.js')).showFiles());
     const files = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
+    // The index's switch is Files' own (its ⋯ menu).
+    await files.waitForFunction(() => !!window.atmosCore?.files?.setIndex, null, { timeout: 30000 });
+    await files.evaluate(() => window.atmosCore.files.setIndex({ on: true }));
     if (!files) throw new Error('no Files window');
     await files.setViewportSize({ width: 1400, height: 900 }).catch(() => {});
     const ready = await waitFor(() => files.evaluate(() => window.atmosCore.files.indexStatus()), status => status?.state === 'ready' && !!status.stats, 200, 100);
@@ -318,45 +320,73 @@ function plantHome(home) {
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /notes\.md/.test(el.textContent))), Boolean, 40, 100);
     const pick = async name => { await files.locator('.files-item').filter({ hasText: name }).first().click(); };
     const lookState = () => files.evaluate(() => {
-      const look = document.querySelector('.files-text');
+      const look = document.querySelector('.files-preview .files-text');
       return look ? { value: look.querySelector('textarea').value, state: look.querySelector('.files-text-state').textContent, focused: document.activeElement?.classList.contains('files-text-area') } : null;
     });
+    // The preview panel (preview.js, 10 Dec 2026): a text file shows in it, beside the list, to read and change.
     await pick('notes.md');
     await files.keyboard.press(' ');
     const shown = await waitFor(lookState, value => value?.value != null, 40, 100);
-    check('Space on a text file: its content in the window, the cursor in it', shown?.value === '# Notes\nfirst line\n' && shown.focused, shown);
+    const panel = await files.evaluate(() => ({ open: !document.querySelector('.files-preview')?.hidden, listFocused: document.activeElement?.classList.contains('files-scroller') }));
+    check('Space on a text file: its content in the preview panel beside the list, the list keeping the keys', shown?.value === '# Notes\nfirst line\n' && panel.open && !shown.focused, { shown, panel });
+    await files.locator('.files-preview textarea').click();
     await files.keyboard.press('Control+End');
     await files.keyboard.type('added');
     const edited = await lookState();
     if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'text-look.png') });
-    check('…typing changes it ("Edited")', edited?.state === 'Edited', edited);
+    check('…typing in it changes it ("Edited")', edited?.state === 'Edited', edited);
     await files.keyboard.press('Control+s');
     const onDisk = await waitFor(async () => fs.readFileSync(notes, 'utf8'), text => text.endsWith('added'), 40, 100);
     const savedState = await lookState();
     check('…Ctrl+S saves it in place, its CRLF line endings kept', onDisk === '# Notes\r\nfirst line\r\nadded' && savedState?.state === 'Saved', { onDisk, savedState });
     await files.keyboard.type('!');
-    await files.keyboard.press('Escape');
+    await pick('blob.dat');
     const asked = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null), Boolean, 30, 100);
     await files.locator('.files-dialog button').filter({ hasText: 'Don’t save' }).click();
     const gone = await waitFor(lookState, value => value === null, 30, 100);
-    check('…Esc with changes asks; Don’t save closes, the file as it was', /Save the changes/.test(asked || '') && gone === null && fs.readFileSync(notes, 'utf8').endsWith('added'), { asked, gone });
+    check('…choosing another file with changes asks; Don’t save moves on, the file as it was', /Save the changes/.test(asked || '') && gone === null && fs.readFileSync(notes, 'utf8').endsWith('added'), { asked, gone });
     await pick('notes.md');
-    await files.keyboard.press(' ');
     await waitFor(lookState, value => value?.value != null, 40, 100);
-    fs.writeFileSync(notes, 'someone else wrote this');
+    await files.locator('.files-preview textarea').click();
     await files.keyboard.type('mine');
+    fs.writeFileSync(notes, 'someone else wrote this');
     await files.keyboard.press('Control+s');
     const conflict = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null), Boolean, 30, 100);
     await files.locator('.files-dialog button').filter({ hasText: 'Read it again' }).click();
     const reread = await waitFor(lookState, value => value?.value === 'someone else wrote this', 30, 100);
     check('…changed on the disk meanwhile: asked before saving over it; Read it again shows what\'s there', /changed on the disk/.test(conflict || '') && reread?.value === 'someone else wrote this' && fs.readFileSync(notes, 'utf8') === 'someone else wrote this', { conflict, reread });
     await files.keyboard.press('Escape');
-    await waitFor(lookState, value => value === null, 30, 100);
     await pick('blob.dat');
+    const blobPanel = await waitFor(() => files.evaluate(() => ({ text: !!document.querySelector('.files-preview .files-text'), name: document.querySelector('.files-preview-name')?.textContent || null })), value => value?.name === 'blob.dat', 30, 100);
+    check('the panel follows what\'s chosen: a file that isn\'t text shows its details there', blobPanel?.name === 'blob.dat' && !blobPanel.text, blobPanel);
     await files.keyboard.press(' ');
-    const blob = await waitFor(() => files.evaluate(() => ({ look: !!document.querySelector('.files-text'), dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => value?.dialog, 30, 100);
-    check('Space on a file that isn\'t text: its properties, as before (no text look)', blob?.dialog === 'blob.dat' && !blob.look, blob);
+    const blob = await waitFor(() => files.evaluate(() => ({ dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => value?.dialog, 30, 100);
+    check('Space on a file that isn\'t text: its properties, as before', blob?.dialog === 'blob.dat', blob);
     await files.keyboard.press('Escape');
+    await files.keyboard.press('Alt+p');
+    const hidden = await waitFor(() => files.evaluate(() => !!document.querySelector('.files-preview')?.hidden), Boolean, 20, 100);
+    check('Alt+P hides the panel', hidden, hidden);
+
+    current = 'Menus';
+    // The item menu (10 Dec 2026): the everyday edits as icons across its top, Convert one row, no sort rows anywhere.
+    await files.locator('.files-item').filter({ hasText: 'notes.md' }).first().click({ button: 'right' });
+    const itemMenu = await waitFor(() => files.evaluate(() => {
+      const menu = document.querySelector('.files-menu');
+      return menu ? { quick: [...menu.querySelectorAll('[data-context-menu-item="files-quick"] button')].map(b => b.getAttribute('aria-label')), rows: [...menu.querySelectorAll('.ctx-lbl2')].map(el => el.textContent) } : null;
+    }), Boolean, 30, 100);
+    await files.screenshot({ path: path.join(out, '11-item-menu.png') });
+    check('the item menu: Cut, Copy, Duplicate, Rename, Move to Trash as icons on top, not rows', JSON.stringify(itemMenu?.quick) === JSON.stringify(['Cut', 'Copy', 'Duplicate', 'Rename', 'Move to Trash']) && !itemMenu.rows.includes('Cut'), itemMenu);
+    await files.keyboard.press('Escape');
+    await files.locator('.files-tool[data-act="more"]').click();
+    const more = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-menu .ctx-lbl2, .files-menu .ctx-lbl')].map(el => el.textContent)), list => list?.length, 30, 100);
+    await files.screenshot({ path: path.join(out, '12-more-menu.png') });
+    check('the ⋯ menu: New text file, no New tab or sort rows (the tab bar and column headers have them)', more.includes('New text file') && !more.includes('New tab') && !more.includes('Sort by'), more);
+    await files.locator('.files-menu .ctx-item').filter({ hasText: 'New text file' }).first().click();
+    const renaming = await waitFor(() => files.evaluate(() => document.querySelector('.files-rename')?.value ?? null), value => value != null, 40, 100);
+    await files.keyboard.type('todo');
+    await files.keyboard.press('Enter');
+    const madeFile = await waitFor(async () => fs.existsSync(path.join(docs, 'todo.txt')), Boolean, 40, 100);
+    check('New text file: an empty file, its name typed over (the .txt kept)', renaming === 'New text file.txt' && madeFile && fs.readFileSync(path.join(docs, 'todo.txt'), 'utf8') === '', { renaming, madeFile });
 
     current = 'Places';
     const placeNames = () => files.evaluate(() => [...document.querySelectorAll('.files-place-group:first-child .files-place span')].map(el => el.textContent));

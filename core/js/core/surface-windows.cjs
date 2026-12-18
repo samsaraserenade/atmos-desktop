@@ -13,11 +13,8 @@
  *             while an effect runs; it never takes a click or
  *             a key (focusable: false, the mouse ignored, and Hyprland's
  *             no_focus: linux/hyprland.lua), and gets no blur
- *   inspector what Super and a right-click opens (look-inspector.js): a small
- *             window beside the thing clicked, its look's settings; the
- *             shell's, kept below the screen while it isn't shown
  */
-const SURFACE_TITLES = Object.freeze({ settings: 'Settings', effects: 'Atmos Effects', inspector: 'Atmos Inspector' });
+const SURFACE_TITLES = Object.freeze({ settings: 'Settings', effects: 'Atmos Effects' });
 const SURFACE_SIZES = Object.freeze({
   // 1100 × 720 and at least 760 wide: its page list is 294 wide (the
   // wordmark at its top, since 0.25), and each page keeps the room it had
@@ -25,8 +22,6 @@ const SURFACE_SIZES = Object.freeze({
   settings: Object.freeze({ width: 1100, height: 720, minWidth: 760, minHeight: 440 }),
   // Placed over the whole screen by the shell (shell-windows.cjs effectsPlace) as it maps.
   effects: Object.freeze({ width: 1280, height: 720 }),
-  // Sized to what it draws as it's shown (shell-host.cjs showInspector).
-  inspector: Object.freeze({ width: 320, height: 240 }),
 });
 
 /** The BrowserWindow options a child window of `kind` opens with. */

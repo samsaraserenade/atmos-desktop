@@ -137,7 +137,9 @@ const _FALLBACK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 
 
 const _HOTKEYS_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`;
-const _PACKAGE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>`;
+// Extensions (17 Dec: "Extentions icon could be improved"; a box until then): three apps' tiles and a plus where the
+// fourth goes -- something added to Atmos.
+const _PACKAGE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><path d="M17 13.5v7M13.5 17h7"/></svg>`;
 
 const _SEARCH_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
 
@@ -354,7 +356,7 @@ const _PAGES = {
   [_APPEARANCE_PAGE_ID]: { label: 'Appearance', icon: _APPEARANCE_NAV_ICON, tile: 'appearance' },
   [_DESKTOP_PAGE_ID]: { label: 'Desktop', icon: _DESKTOP_NAV_ICON, tile: 'desktop' },
   [_PANELS_PAGE_ID]: { label: 'Files', icon: _PANELS_NAV_ICON, tile: 'panels' },
-  [_HOTKEYS_PAGE_ID]: { label: 'Keyboard', icon: _HOTKEYS_NAV_ICON, tile: 'hotkeys' },
+  [_HOTKEYS_PAGE_ID]: { label: 'Keyboard & Mouse', icon: _HOTKEYS_NAV_ICON, tile: 'hotkeys' },
   [_EXTENSIONS_PAGE_ID]: { label: 'Extensions', icon: _PACKAGE_NAV_ICON, tile: 'extensions' },
 };
 // A page's name here: Files is Panels where Atmos is one window (its workspace's layout is there too).
@@ -381,7 +383,7 @@ function _renderNav() {
     element.title = label;
     element.innerHTML = `
       <span class="sm-nav-icon sm-tile" data-tile="${tile}">${icon}</span>
-      <span class="sm-nav-label">${label}</span>${extra}`;
+      <span class="sm-nav-label">${escapeHtml(label)}</span>${extra}`;
     element.addEventListener('click', () => _goTo(id));
     _navEl.appendChild(element);
   };
@@ -604,6 +606,7 @@ function _drawHotkeys(host) {
   host.classList.add('sm-hotkeys');
   host.innerHTML = sections;
   if (_inSession && window.atmosCore?.keyboard) void _renderKeyboardSection(host);
+  if (_inSession && window.atmosCore?.mouse) void _renderMouseSection(host);
 }
 
 // Settings → Hotkeys → Keyboard, in the Atmos session on Hyprland: the
@@ -653,6 +656,91 @@ async function _renderKeyboardSection(page) {
   variant.addEventListener('change', choose);
 }
 
+// Settings → Hotkeys → Mouse (17 Dec: "Maybe worth throwing mouse controls into settings too?"), in the Atmos session
+// on Hyprland, under Keyboard: every mouse's speed, acceleration, wheel and buttons (mouse-settings.cjs applies and
+// saves them); a touchpad's own rows only while one is there. Unchanged, the mouse is as it always was: raw, 1:1.
+async function _renderMouseSection(page) {
+  if (!page) return;
+  const section = document.createElement('section');
+  section.className = 'sa-section sm-mouse';
+  const keyboard = page.querySelector('.sm-keyboard');
+  page.insertBefore(section, keyboard ? keyboard.nextSibling : page.querySelector('.sa-section'));
+  const cursor = window.atmosCore?.cursor;
+  const [state, pointer] = await Promise.all([
+    window.atmosCore.mouse.get().catch(error => ({ ok: false, error: error.message })),
+    // The pointer's theme and size (cursor-theme.cjs: the XCursor themes in ~/.local/share/icons, ~/.icons and
+    // /usr/share/icons), here since 17 Dec ("Cursor settings could move there too"; Desktop → Screen's until then).
+    cursor ? cursor.get().catch(() => ({ ok: false })) : { ok: false },
+  ]);
+  if (!section.isConnected) return;
+  if (!state.ok) { section.remove(); return; }
+  const themes = pointer.ok ? (pointer.themes.includes(pointer.theme) ? pointer.themes : [pointer.theme, ...pointer.themes]) : [];
+  const sizes = pointer.ok ? [...new Set([...pointer.sizes, pointer.size])].sort((a, b) => a - b) : [];
+  const cursorRows = pointer.ok ? `<div class="sa-row"><span class="sa-label">Cursor</span>
+      <span class="sa-control"><select class="sa-select sm-cursor-theme" aria-label="Cursor theme">${themes.map(name => `<option value="${escapeHtml(name)}"${name === pointer.theme ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></span></div>
+    <div class="sa-row"><span class="sa-label">Cursor size</span>
+      <span class="sa-control"><select class="sa-select sm-cursor-size" aria-label="Cursor size">${sizes.map(size => `<option value="${size}"${size === pointer.size ? ' selected' : ''}>${size}</option>`).join('')}</select></span></div>` : '';
+  const slider = (key, label, { min, max }) => `<div class="sa-row"><span class="sa-label">${label}</span>
+      <span class="sa-control"><span class="sa-slider"><input type="range" class="crange" data-mouse="${key}" min="${min}" max="${max}" step="5" aria-label="${label}"><output></output></span></span></div>`;
+  const toggle = (key, label) => `<div class="sa-row"><span class="sa-label">${label}</span>
+      <span class="sa-control"><label class="sm-toggle"><input type="checkbox" data-mouse="${key}" aria-label="${label}"><span class="sm-toggle-track"><span class="sm-toggle-thumb"></span></span></label></span></div>`;
+  section.innerHTML = `
+    <div class="sa-heading">Mouse</div>
+    <div class="sa-card">
+    ${cursorRows}
+    ${slider('speed', 'Pointer speed', state.ranges.speed)}
+    ${toggle('accel', 'Acceleration')}
+    ${slider('scroll', 'Scroll speed', state.ranges.scroll)}
+    ${toggle('natural', 'Inverted Scroll')}
+    ${toggle('leftHanded', 'Swap buttons')}
+    ${state.touchpad ? `${toggle('touchpadTap', 'Tap to click')}${toggle('touchpadNatural', 'Touchpad Inverted Scroll')}` : ''}
+    </div>
+    <div class="sm-display-note sm-mouse-note" role="status" hidden></div>`;
+  const note = section.querySelector('.sm-mouse-note');
+  const controls = [...section.querySelectorAll('[data-mouse]')];
+  const show = () => {
+    for (const control of controls) {
+      const value = state[control.dataset.mouse];
+      if (control.type === 'checkbox') control.checked = value === true;
+      else { control.value = String(value); control.nextElementSibling.textContent = `${value}%`; }
+    }
+  };
+  show();
+  const change = async (key, value) => {
+    const result = await window.atmosCore.mouse.set({ [key]: value }).catch(error => ({ ok: false, error: error.message }));
+    if (result.ok) Object.assign(state, result);
+    // Said only when it isn't on now, as Keyboard's.
+    note.textContent = result.ok ? (result.applied?.hyprland ? '' : 'From your next login') : result.error;
+    note.classList.toggle('is-error', !result.ok);
+    note.hidden = !note.textContent;
+    show();
+  };
+  if (pointer.ok) {
+    const theme = section.querySelector('.sm-cursor-theme');
+    const size = section.querySelector('.sm-cursor-size');
+    const choose = async () => {
+      theme.disabled = size.disabled = true;
+      const result = await cursor.set({ theme: theme.value, size: Number(size.value) }).catch(error => ({ ok: false, error: error.message }));
+      note.textContent = result.ok ? (result.applied?.hyprland ? '' : 'Cursor: from your next login') : result.error;
+      note.classList.toggle('is-error', !result.ok);
+      note.hidden = !note.textContent;
+      if (!result.ok) { theme.value = pointer.theme; size.value = String(pointer.size); }
+      else { pointer.theme = result.theme; pointer.size = result.size; }
+      theme.disabled = size.disabled = false;
+    };
+    theme.addEventListener('change', choose);
+    size.addEventListener('change', choose);
+  }
+  for (const control of controls) {
+    if (control.type === 'checkbox') control.addEventListener('change', () => void change(control.dataset.mouse, control.checked));
+    else {
+      // Its value beside it as it moves; told on letting go, not at every step.
+      control.addEventListener('input', () => { control.nextElementSibling.textContent = `${control.value}%`; });
+      control.addEventListener('change', () => void change(control.dataset.mouse, Number(control.value)));
+    }
+  }
+}
+
 /**
  * Appearance's sections into `page` (one card a section, data-card naming it):
  * Core's (appearance.js: the Theme, Bars, Windows), then Atmos's own contributions (the wallpaper's).
@@ -692,6 +780,8 @@ function _toggleHtml(checked, label) {
 // Settings → Desktop → Recording, in the Atmos session (7 Dec): the screen recorder's size and sound
 // (recording.cjs, read by linux/atmos-record at each start). Super+Shift+R or `record` starts and stops it.
 const _RECORDING_SIZES = [['1440', '1440p'], ['1080', '1080p'], ['screen', 'The screen’s own']];
+// A recording stops by itself at this size (7 Dec: one left running unnoticed reached 11 GB).
+const _RECORDING_LIMITS = Object.freeze([['5', '5 GB'], ['10', '10 GB'], ['20', '20 GB'], ['off', 'No limit']]);
 async function _renderRecording(host) {
   const api = window.atmosCore?.recording;
   if (!api) return;
@@ -705,6 +795,8 @@ async function _renderRecording(host) {
           <span class="sa-control"><select class="sa-select sm-recording-size" aria-label="Recording size">${_RECORDING_SIZES.map(([value, label]) => `<option value="${value}"${value === state.size ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></span></div>
         <div class="sa-row sm-recording-audio"><span class="sa-label">Sound</span>
           <span class="sa-control">${_toggleHtml(state.audio === true, 'Record the sound')}</span></div>
+        <div class="sa-row"><span class="sa-label">Stop at</span>
+          <span class="sa-control"><select class="sa-select sm-recording-limit" aria-label="Stop a recording at this size">${_RECORDING_LIMITS.map(([value, label]) => `<option value="${value}"${value === state.limit ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></span></div>
         <div class="sa-row"><span class="sa-label">Start and stop</span>
           <span class="sa-control sm-keys">${_keysHtml('Super+Shift+R')}</span></div>
       </div>
@@ -712,6 +804,7 @@ async function _renderRecording(host) {
     </section>`;
   const size = host.querySelector('.sm-recording-size');
   const audio = host.querySelector('.sm-recording-audio input');
+  const limit = host.querySelector('.sm-recording-limit');
   const note = host.querySelector('.sm-recording-note');
   const save = async change => {
     const result = await api.set(change).catch(error => ({ ok: false, error: error.message }));
@@ -720,29 +813,27 @@ async function _renderRecording(host) {
       note.classList.toggle('is-error', !result.ok);
       note.textContent = result.ok ? '' : result.error;
     }
-    if (result.ok) { state.size = result.size; state.audio = result.audio; }
+    if (result.ok) { state.size = result.size; state.audio = result.audio; state.limit = result.limit; }
     size.value = state.size;
     audio.checked = state.audio;
+    limit.value = state.limit;
   };
+  limit.addEventListener('change', () => { void save({ limit: limit.value }); });
   size.addEventListener('change', () => { void save({ size: size.value }); });
   audio.addEventListener('change', () => { void save({ audio: audio.checked }); });
 }
 
 // Settings → Desktop → Screen, in the Atmos session on Hyprland (29 Oct; until then Appearance's Scale and Cursor):
 // the whole screen's scale (display-scale.cjs: at once through Hyprland, kept for the next login; Atmos's own zoom is
-// separate), one of the choices or your own, and the pointer's theme and size (cursor-theme.cjs: the XCursor themes in
-// ~/.local/share/icons, ~/.icons and /usr/share/icons). Only what a change couldn't do is said, under them.
+// separate), one of the choices or your own. The Cursor went to Hotkeys → Mouse (17 Dec). Only what a change
+// couldn't do is said, under it.
 async function _renderScreen(host) {
   const here = () => host.isConnected;
   const display = window.atmosCore?.display;
-  const cursor = window.atmosCore?.cursor;
-  const [scale, pointer] = await Promise.all([
-    display ? display.get().catch(() => ({ ok: false })) : { ok: false },
-    cursor ? cursor.get().catch(() => ({ ok: false })) : { ok: false },
-  ]);
+  const scale = display ? await display.get().catch(() => ({ ok: false })) : { ok: false };
   if (!here()) return;
-  // Not on Hyprland (or it didn't answer): neither.
-  if (!scale.ok && !pointer.ok) { host.replaceChildren(); return; }
+  // Not on Hyprland (or it didn't answer).
+  if (!scale.ok) { host.replaceChildren(); return; }
   const rows = [];
   if (scale.ok) {
     const { choices, current, monitor } = scale;
@@ -751,15 +842,7 @@ async function _renderScreen(host) {
       <input type="number" class="sa-input sm-display-custom-value" min="${scale.custom?.min ?? 100}" max="${scale.custom?.max ?? 300}" step="1" inputmode="numeric"
         value="${current ?? Math.round(monitor.scale * 100)}" aria-label="Scale of your own, in percent"></span></div>`);
   }
-  if (pointer.ok) {
-    const themes = pointer.themes.includes(pointer.theme) ? pointer.themes : [pointer.theme, ...pointer.themes];
-    const sizes = [...new Set([...pointer.sizes, pointer.size])].sort((a, b) => a - b);
-    rows.push(`<div class="sa-row"><span class="sa-label">Cursor</span>
-      <span class="sa-control"><select class="sa-select sm-cursor-theme" aria-label="Cursor theme">${themes.map(name => `<option value="${escapeHtml(name)}"${name === pointer.theme ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></span></div>
-    <div class="sa-row"><span class="sa-label">Cursor size</span>
-      <span class="sa-control"><select class="sa-select sm-cursor-size" aria-label="Cursor size">${sizes.map(size => `<option value="${size}"${size === pointer.size ? ' selected' : ''}>${size}</option>`).join('')}</select></span></div>`);
-  }
-  host.innerHTML = `<section class="sa-section" data-section="screen" data-keywords="display scale cursor pointer">
+  host.innerHTML = `<section class="sa-section" data-section="screen" data-keywords="display scale">
     <div class="sa-heading">Screen</div><div class="sa-card">${rows.join('')}</div>
     <div class="sm-display-note" role="status" hidden></div></section>`;
   const note = host.querySelector('.sm-display-note');
@@ -785,21 +868,6 @@ async function _renderScreen(host) {
     };
     own.addEventListener('change', useOwn);
     own.addEventListener('keydown', event => { if (event.key === 'Enter') useOwn(); });
-  }
-  if (pointer.ok) {
-    const theme = host.querySelector('.sm-cursor-theme');
-    const size = host.querySelector('.sm-cursor-size');
-    const choose = async () => {
-      theme.disabled = size.disabled = true;
-      const result = await cursor.set({ theme: theme.value, size: Number(size.value) }).catch(error => ({ ok: false, error: error.message }));
-      // From your next login is worth saying; what's on now shows.
-      say(result.ok ? (result.applied?.hyprland ? '' : 'Cursor: from your next login') : result.error, !result.ok);
-      if (!result.ok) { theme.value = pointer.theme; size.value = String(pointer.size); }
-      else { pointer.theme = result.theme; pointer.size = result.size; }
-      theme.disabled = size.disabled = false;
-    };
-    theme.addEventListener('change', choose);
-    size.addEventListener('change', choose);
   }
 }
 
@@ -828,13 +896,11 @@ async function _renderDesktopSession(host) {
     <section class="sa-section">
       <div class="sa-heading">Glass</div>
       <div class="sa-card">
-      <div class="sa-row sm-display-liquid" title="A wider border on windows: their glass clear at its edge, with a fine light along it. Drawn by Atmos&#39;s compositor: none on sway."><span class="sa-label">Glass border</span>
-        <span class="sa-control">${_toggleHtml(state.liquidGlass === true, 'Glass border')}</span></div>
       <div class="sa-row sm-display-edge-light" title="Windows&#39; edges catch light from the pointer, brightest where they face it. Drawn by Atmos&#39;s compositor: none on sway."><span class="sa-label">Edge light</span>
-        <span class="sa-control">${_toggleHtml(state.edgeLight === true, 'Edge light')}</span></div>
-      <div class="sa-row sm-display-edge-style"${state.edgeLight === true ? '' : ' hidden'}><span class="sa-label">Style</span>
-        <span class="sa-control"><select class="sa-select" aria-label="Edge light style">${(state.edgeLightStyles || []).map(style =>
-          `<option value="${escapeHtml(style.id)}" title="${escapeHtml(style.about || '')}"${style.id === state.edgeLightStyle ? ' selected' : ''}>${escapeHtml(style.label)}</option>`).join('')}</select></span></div>
+        <span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Edge light">${[{ id: '', label: 'Off', about: 'No light on windows\' edges' }, ...(state.edgeLightStyles || [])].map(style => {
+          const on = style.id === '' ? state.edgeLight !== true : state.edgeLight === true && style.id === state.edgeLightStyle;
+          return `<button type="button" role="radio" data-edge-light="${escapeHtml(style.id)}" title="${escapeHtml(style.about || '')}" aria-checked="${on}"${on ? ' class="active"' : ''}>${escapeHtml(style.label)}</button>`;
+        }).join('')}</span></span></div>
       </div>
     </section>
     <section class="sa-section sm-display-clipboard" hidden>
@@ -858,35 +924,32 @@ async function _renderDesktopSession(host) {
     else autohide.checked = !autohide.checked;
     autohide.disabled = false;
   });
-  // Glass border (Liquid glass, a lens, until 15 Nov: "remove the liquid glass effect but keep the larger border it
-  // adds on the windows"; the names in code and display.conf's liquid-glass stay, so what was on is on): Atmos's
-  // compositor clears windows' glass at its edges (src/atmos/liquid.cpp), told at once.
-  const liquid = host.querySelector('.sm-display-liquid input');
-  liquid?.addEventListener('change', async () => {
-    liquid.disabled = true;
-    const result = await display.setLiquidGlass?.(liquid.checked);
-    if (!result?.ok) liquid.checked = !liquid.checked;
-    liquid.disabled = false;
-  });
   // Edge light (11 Nov: "i love the pointer light effect on the edges of the window, but not the actual glow inside of
-  // it"): windows' edges lit by the pointer (the compositor's src/atmos/rim.cpp), told at once.
-  const light = host.querySelector('.sm-display-edge-light input');
-  // Its style (11 Nov: "add presets that u can create for me", "be creative yk, not just a straight line"): one of
-  // edge-light-presets.cjs's, shown while the light is on, told at once (so it's seen on the windows as it's chosen).
-  const styleRow = host.querySelector('.sm-display-edge-style');
-  const style = styleRow?.querySelector('select');
-  light?.addEventListener('change', async () => {
-    light.disabled = true;
-    const result = await display.setEdgeLight?.(light.checked);
-    if (!result?.ok) light.checked = !light.checked;
-    light.disabled = false;
-    if (styleRow) styleRow.hidden = !light.checked;
-  });
-  let styleWas = style?.value;
-  style?.addEventListener('change', async () => {
-    const result = await display.setEdgeLightStyle?.(style.value);
-    if (result?.ok) styleWas = style.value;
-    else style.value = styleWas;
+  // it"): windows' edges lit by the pointer (the compositor's src/atmos/rim.cpp), told at once. One row since 17 Dec
+  // ("consolidate the edge light and style sections", "OFf works better"): Off, or one of edge-light-presets.cjs's
+  // styles (Ambient, White), the switch and the style's list gone.
+  const lightButtons = [...host.querySelectorAll('[data-edge-light]')];
+  const pressLight = () => {
+    for (const button of lightButtons) {
+      const on = button.dataset.edgeLight === '' ? state.edgeLight !== true : state.edgeLight === true && button.dataset.edgeLight === state.edgeLightStyle;
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-checked', String(on));
+    }
+  };
+  for (const button of lightButtons) button.addEventListener('click', async () => {
+    const id = button.dataset.edgeLight;
+    lightButtons.forEach(item => { item.disabled = true; });
+    if (id && id !== state.edgeLightStyle) {
+      const styled = await display.setEdgeLightStyle?.(id);
+      if (styled?.ok) state.edgeLightStyle = id;
+    }
+    const wanted = id !== '';
+    if (wanted !== (state.edgeLight === true)) {
+      const result = await display.setEdgeLight?.(wanted);
+      if (result?.ok) state.edgeLight = wanted;
+    }
+    lightButtons.forEach(item => { item.disabled = false; });
+    pressLight();
   });
   // The taskbar a window of its own, always (29 Oct: its switch cut). Restarting turns it on where it was off, and tries
   // it again where it gave way this login (shell-guard.cjs).
@@ -993,21 +1056,6 @@ function _drawPanels(host) {
 }
 
 /**
- * What the file index is doing, said only when it isn't simply there (29 Oct: no line on what the switches already
- * say): indexing, starting, live updates paused, stopped. Files' own status line has its counts.
- */
-function describeIndex(state) {
-  if (!state) return '';
-  if (state.error === 'EINVAL') return 'Switch Atmos Files on first';
-  if (!state.on) return '';
-  if (state.state === 'error') return 'Stopped with an error: switch it off and on again';
-  if (state.state === 'stopped') return 'Not running: switch it off and on again';
-  if (state.state === 'scanning' && !state.stats) return `Indexing\u2026 ${Number(state.pass?.seen || 0).toLocaleString()}`;
-  if (!state.stats) return 'Starting\u2026';
-  return state.watch?.mode === 'timer' ? 'Live updates paused' : '';
-}
-
-/**
  * Settings → Panels: Atmos Files' switch (Linux). Off, Files isn't offered:
  * no rev/files, its window closes and its channels answer nothing
  * (files-prefs.cjs).
@@ -1031,21 +1079,8 @@ function _renderFilesSwitch(list) {
           <span class="sa-label">Pick and save files with Atmos Files<small class="sm-card-detail"></small></span>
           <span class="sa-control">${_toggleHtml(false, 'Pick and save files with Atmos Files')}</span>
         </div>
-        <div class="sa-row disabled" data-key="atmos-files-index">
-          <span class="sa-label">Index my files<small class="sm-card-detail" data-role="index-state"></small></span>
-          <span class="sa-control">${_toggleHtml(false, 'Index my files')}</span>
-        </div>
-        <div class="sa-row disabled" data-key="atmos-files-index-repos">
-          <span class="sa-label">Count files in code projects</span>
-          <span class="sa-control">${_toggleHtml(false, 'Count files in code projects')}</span>
-        </div>
-        <div class="sa-row disabled" data-key="atmos-files-index-hidden">
-          <span class="sa-label">Include hidden folders</span>
-          <span class="sa-control">${_toggleHtml(false, 'Include hidden folders')}</span>
-        </div>
-        <div class="sa-row disabled" data-key="atmos-files-index-fts">
-          <span class="sa-label">Fast name search</span>
-          <span class="sa-control">${_toggleHtml(false, 'Fast name search')}</span>
+        <div class="sa-row" data-key="atmos-files-more">
+          <span class="sa-label">File index and view<small class="sm-card-detail">In Atmos Files: its \u22ef menu</small></span>
         </div>
       </div></section>`);
     const card = list.querySelector('[data-key="atmos-files"]');
@@ -1087,42 +1122,12 @@ function _renderFilesSwitch(list) {
       chooserBox.disabled = true;
       showChooser(await window.atmosCore.files.setChooser(event.target.checked).catch(() => null));
     });
-    // "Index my files" and its options: what the index says now, and its progress while it builds.
-    const indexCards = ['atmos-files-index', 'atmos-files-index-repos', 'atmos-files-index-hidden', 'atmos-files-index-fts'].map(key => list.querySelector(`[data-key="${key}"]`));
-    const [indexBox, reposBox, hiddenBox, ftsBox] = indexCards.map(each => each.querySelector('input[type="checkbox"]'));
-    const indexState = indexCards[0].querySelector('[data-role="index-state"]');
-    let indexPoll = 0;
-    const showIndex = state => {
-      const filesOn = card.querySelector('input[type="checkbox"]').checked;
-      const on = !!state?.on;
-      indexBox.checked = on; reposBox.checked = !!state?.includeRepos; hiddenBox.checked = !!state?.hidden; ftsBox.checked = !!state?.fts;
-      indexBox.disabled = !filesOn || !state;
-      reposBox.disabled = hiddenBox.disabled = ftsBox.disabled = !filesOn || !on;
-      indexCards[0].classList.toggle('disabled', !filesOn || !on);
-      for (const each of indexCards.slice(1)) each.classList.toggle('disabled', !filesOn || !on);
-      indexState.textContent = describeIndex(state);
-      clearTimeout(indexPoll);
-      // Asked again while it builds, as long as this card's still drawn (18 Nov: the page body stays as the card is
-      // drawn again, a workspace layout chosen, so asking whether `list` was there kept the old card's asking too).
-      if (on && state?.state !== 'ready' && state?.state !== 'error' && indexState.isConnected) indexPoll = setTimeout(readIndex, 1000);
-    };
-    const readIndex = () => window.atmosCore.files.index?.().then(showIndex, () => showIndex(null));
-    void readIndex();
-    const setIndex = async change => {
-      for (const box of [indexBox, reposBox, hiddenBox, ftsBox]) box.disabled = true;
-      showIndex(await window.atmosCore.files.setIndex(change).catch(() => null));
-    };
-    indexBox.addEventListener('change', () => void setIndex({ on: indexBox.checked }));
-    reposBox.addEventListener('change', () => void setIndex({ includeRepos: reposBox.checked }));
-    hiddenBox.addEventListener('change', () => void setIndex({ hidden: hiddenBox.checked }));
-    ftsBox.addEventListener('change', () => void setIndex({ fts: ftsBox.checked }));
     card.querySelector('input[type="checkbox"]').addEventListener('change', async event => {
       const now = await setFilesEnabled(event.target.checked).catch(() => !event.target.checked);
       event.target.checked = now;
       card.classList.toggle('disabled', !now);
       void readHandler();
       void readChooser();
-      void readIndex();
     });
     handlerBox.addEventListener('change', async event => {
       handlerBox.disabled = true;
@@ -1757,12 +1762,6 @@ function _applySearch() {
       const shown = !term || whole || hits > 0;
       unit.classList.toggle('sm-search-miss', !shown);
       any ||= shown && !!term;
-      // A folded part holding what was found (the wallpaper's Adjustments): open while it's found, then as it was.
-      for (const details of unit.querySelectorAll('details')) {
-        const holds = !!term && !whole && [...details.querySelectorAll('.sa-row')].some(row => !row.classList.contains('sm-search-miss'));
-        if (holds && !details.open) { details.open = true; details.dataset.searchOpened = ''; }
-        else if (!holds && details.dataset.searchOpened !== undefined) { details.open = false; delete details.dataset.searchOpened; }
-      }
     }
     found ||= any;
     section.hidden = term ? !any : section.dataset.page !== _activeCategory;
@@ -2006,7 +2005,7 @@ function _fileResultsHtml() {
   if (!_fileResults?.length) return '';
   return `<div class="sm-manager-file-results">${_fileResults.map(result => (result.error
     ? `<div class="sm-trust-note sm-trust-alert">${escapeHtml(result.file)}: ${escapeHtml(result.error)}</div>`
-    : `<div class="sm-trust-note">${escapeHtml(result.file)}: ${escapeHtml((result.changes || []).map(change => `${change.displayName || change.id} ${change.version}`).join(', '))}, installed at the next restart</div>`)).join('')}</div>`;
+    : `<div class="sm-trust-note">${escapeHtml(result.file)}: ${escapeHtml((result.changes || []).map(change => `${change.displayName || change.id} ${change.version}`).join(', '))}, ${(result.changes || []).every(change => change.now) ? 'installed' : 'installed at the next restart'}</div>`)).join('')}</div>`;
 }
 
 function _optionalOffersHtml(key) {
@@ -2247,7 +2246,7 @@ function _renderSourcesList(status, sections) {
         <button type="button" class="sm-source-add" data-manager-action="develop-folder"${_managerBusy.has('folder') ? ' disabled' : ''}><span class="sm-icon">${_FOLDER_DEVELOP_ICON}</span>Develop from a folder…</button>
       </div>
       ${_managerErrorHtml('file')}${_managerErrorHtml('folder')}${_fileResultsHtml()}
-      <p class="sm-source-hint">A file installs on restart and doesn't update itself. A folder loads now, without approval, until Atmos restarts.</p>
+      <p class="sm-source-hint">A file installs now (an update, on restart) and doesn't update itself. Opening a .atmos file anywhere does the same. A folder loads now, without approval, until Atmos restarts.</p>
     </div>`);
   _listEl.innerHTML = sections.join('');
   _wireManagerActions();
@@ -2458,6 +2457,8 @@ const _ACCESS_SHORT = new Map([
   ['Make network requests from the main process', ['network', 'Network requests']],
   ['Connect to any website or server', ['network', 'Any website']],
   ['Encrypt data with your system’s secure storage', ['lock', 'Secure storage']],
+  ['Read files in folders you choose', ['folder', 'Folders you choose: read']],
+  ['Read and change files in folders you choose', ['folder', 'Folders you choose: read and change']],
 ]);
 /** What it can reach, one row each: an icon and a few words, the whole sentence on hover. */
 function _accessHtml(lines) {
@@ -2542,6 +2543,7 @@ function _storeDetailHtml(item, pendingByKey, controls) {
           <div class="sx-heading">Details</div>
           <dl class="sx-facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>
           ${asks.length ? `<div class="sx-heading">${ext ? 'Access' : 'It asks for'}</div>${_accessHtml(asks)}` : ''}
+          ${ext && asks.some(line => / in folders you choose$/.test(line)) ? `<div class="sx-heading">Folders it can reach</div><ul class="sx-given" data-store-folders="${escapeHtml(item.key)}"><li class="sx-given-none">…</li></ul>` : ''}
         </aside>
       </div>
     </div>`;
@@ -2576,6 +2578,28 @@ function _loadStoreMedia() {
     }, () => _storeMedia.set(ref, null));
   });
 }
+
+/** The folders an installed extension was given (atmos.folders), each with Take back. */
+function _loadGivenFolders() {
+  const api = window.atmosCore?.extensionManager;
+  const list = _listEl?.querySelector('[data-store-folders]');
+  if (!list || !api?.givenFolders) return;
+  const [kind, id] = list.dataset.storeFolders.split(':');
+  const draw = folders => {
+    if (!list.isConnected) return;
+    list.innerHTML = folders.length
+      ? folders.map(folder => `<li title="${escapeHtml(folder.path)}"><span class="sx-given-path">${escapeHtml(_homeShort(folder.path))}</span><button type="button" class="sx-given-forget" data-given-forget="${escapeHtml(folder.path)}">Take back</button></li>`).join('')
+      : '<li class="sx-given-none">None yet: it asks when it needs one.</li>';
+    list.querySelectorAll('[data-given-forget]').forEach(button => button.addEventListener('click', async () => {
+      button.disabled = true;
+      await api.forgetGivenFolder(kind, id, button.dataset.givenForget).catch(() => {});
+      draw(await api.givenFolders(kind, id).catch(() => []));
+    }));
+  };
+  Promise.resolve(api.givenFolders(kind, id)).then(folders => draw(Array.isArray(folders) ? folders : []), () => draw([]));
+}
+/** A path with a home folder (/home/you) as ~. */
+const _homeShort = where => String(where).replace(/^\/home\/[^/]+(?=\/|$)/, '~');
 
 function _openStoreDetail(key) {
   _storeDetail = key;
@@ -2619,6 +2643,7 @@ function _wireStore() {
     _renderList();
   });
   _loadStoreMedia();
+  _loadGivenFolders();
 }
 
 function _renderExtensionManagerPage() {

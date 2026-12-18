@@ -138,49 +138,67 @@ test('install stages a verified package and applies it at the next start, depend
   assert.deepEqual(s.manager.status().applied, []);
 });
 
+test('applyPending({ only }): the changes named apply now, every other one waits as it was', async t => {
+  const w = world(t);
+  w.publish('plugin', 'chimes', '1.0.0');
+  w.publish('plugin', 'clock', '1.0.0');
+  let s = w.start();
+  await s.manager.checkForUpdates();
+  await s.manager.install('plugin', 'chimes');
+  await s.manager.install('plugin', 'clock');
+  assert.ok(fs.existsSync(path.join(s.manager.stagedFolder('plugin', 'clock'), 'extension.json')), 'staged, where it can be looked at first');
+  assert.equal(s.manager.stagedFolder('plugin', 'nope'), null);
+  assert.deepEqual(s.manager.applyPending({ only: new Set(['plugin:clock']) }).map(c => `${c.action} ${c.id}`), ['install clock']);
+  assert.deepEqual(s.manager.status().pending.map(c => c.id), ['chimes'], 'chimes still waits');
+  assert.equal(s.manager.stagedFolder('plugin', 'clock'), null, 'applied: nothing staged');
+  s = w.start();
+  assert.deepEqual(s.applied.map(a => `${a.action} ${a.id}`), ['install chimes']);
+  assert.equal(s.find('plugin', 'clock').version, '1.0.0');
+});
+
 test('update keeps the previous version until the new one loads, and falls back to it if it can\'t', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  w.publish('plugin', 'sounds', '1.1.0');
+  w.publish('plugin', 'chimes', '1.1.0');
   let status = await s.manager.checkForUpdates();
   assert.equal(status.updates, 1);
   assert.equal(status.packages[0].installedVersion, '1.0.0');
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
 
   // Tamper with the staged copy before the restart: the update can't load,
   // and Atmos runs the kept 1.0.0 instead.
   const staged = path.join(w.userData, s.manager.status().pending[0].staged);
   fs.appendFileSync(path.join(staged, 'boot.js'), '// changed');
   s = w.start();
-  const sounds = s.find('plugin', 'sounds');
-  assert.equal(sounds.version, '1.0.0');
-  assert.equal(sounds.source, 'previous');
-  assert.equal(sounds.loadable, true);
+  const chimes = s.find('plugin', 'chimes');
+  assert.equal(chimes.version, '1.0.0');
+  assert.equal(chimes.source, 'previous');
+  assert.equal(chimes.loadable, true);
   assert.equal(s.manager.status().applied[0].failed, true);
 
   // Updating again with a good package: 1.1.0 loads and the kept copy goes.
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.1.0');
-  assert.equal(s.find('plugin', 'sounds').source, 'installed');
+  assert.equal(s.find('plugin', 'chimes').version, '1.1.0');
+  assert.equal(s.find('plugin', 'chimes').source, 'installed');
   s = w.start();
-  assert.equal(fs.existsSync(path.join(w.userData, 'extension-previous', 'plugins', 'sounds')), false);
+  assert.equal(fs.existsSync(path.join(w.userData, 'extension-previous', 'plugins', 'chimes')), false);
   assert.deepEqual(s.manager.status().applied, []);
 });
 
 test('an update that can\'t be moved into place keeps the version it was to replace, however often it fails (R3)', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  w.publish('plugin', 'sounds', '1.1.0');
+  w.publish('plugin', 'chimes', '1.1.0');
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   // Moving the staged 1.1.0 into place fails (a folder locked by another
   // program), at two starts in a row.
   const rename = fs.renameSync;
@@ -191,30 +209,30 @@ test('an update that can\'t be moved into place keeps the version it was to repl
   });
   for (let attempt = 1; attempt <= 2; attempt++) {
     s = w.start();
-    const sounds = s.find('plugin', 'sounds');
-    assert.equal(sounds?.version, '1.0.0', `attempt ${attempt}: the kept version runs`);
-    assert.equal(sounds.loadable, true);
+    const chimes = s.find('plugin', 'chimes');
+    assert.equal(chimes?.version, '1.0.0', `attempt ${attempt}: the kept version runs`);
+    assert.equal(chimes.loadable, true);
     assert.equal(s.manager.status().pending.length, 1, 'the update is tried again at the next start');
   }
   // Once it can be moved, the update goes in and the old version is kept until it loads.
   t.mock.restoreAll();
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.1.0');
+  assert.equal(s.find('plugin', 'chimes').version, '1.1.0');
   assert.deepEqual(s.manager.status().pending, []);
 });
 
 test('a folder that can\'t be moved is never half-moved: no copy left part-deleted (R3)', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  w.publish('plugin', 'sounds', '1.1.0');
+  w.publish('plugin', 'chimes', '1.1.0');
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   // Windows: a file in the installed folder held open, so the folder can't
   // be renamed, and deleting it stops part-way.
-  const installed = path.join(w.root('installed', 'plugins'), 'sounds');
+  const installed = path.join(w.root('installed', 'plugins'), 'chimes');
   const rename = fs.renameSync;
   const rm = fs.rmSync;
   t.mock.method(fs, 'renameSync', (from, to) => {
@@ -229,8 +247,8 @@ test('a folder that can\'t be moved is never half-moved: no copy left part-delet
     return rm(target, options);
   });
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds')?.version, '1.0.0', 'the installed version still runs');
-  assert.equal(s.find('plugin', 'sounds').loadable, true, 'whole');
+  assert.equal(s.find('plugin', 'chimes')?.version, '1.0.0', 'the installed version still runs');
+  assert.equal(s.find('plugin', 'chimes').loadable, true, 'whole');
   // Next start: the folder is free, but the update can't be moved in.
   t.mock.restoreAll();
   const staging = path.join(w.userData, 'extension-staging');
@@ -239,137 +257,137 @@ test('a folder that can\'t be moved is never half-moved: no copy left part-delet
     return rename(from, to);
   });
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds')?.version, '1.0.0', 'the installed version still runs, whole');
-  assert.equal(s.find('plugin', 'sounds').loadable, true);
+  assert.equal(s.find('plugin', 'chimes')?.version, '1.0.0', 'the installed version still runs, whole');
+  assert.equal(s.find('plugin', 'chimes').loadable, true);
   t.mock.restoreAll();
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.1.0', 'and the update goes in once it can');
+  assert.equal(s.find('plugin', 'chimes').version, '1.1.0', 'and the update goes in once it can');
 });
 
 test('an update is confirmed only once it has started: one whose frame or main.cjs fails falls back to the version it replaced (R4)', async t => {
   const w = world(t);
-  const previous = path.join(w.userData, 'extension-previous', 'plugins', 'sounds');
-  w.publish('plugin', 'sounds', '1.0.0');
+  const previous = path.join(w.userData, 'extension-previous', 'plugins', 'chimes');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  w.publish('plugin', 'sounds', '1.1.0');
+  w.publish('plugin', 'chimes', '1.1.0');
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   // Signed and verified, so it loads; its frames haven't run yet.
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.1.0');
+  assert.equal(s.find('plugin', 'chimes').version, '1.1.0');
   assert.ok(fs.existsSync(previous), 'the version it replaced is kept until the update has started');
   // Its background frame then fails to load.
-  assert.equal(s.manager.startFailed('plugin', 'sounds', 'its background frame failed to load: boom'), true);
+  assert.equal(s.manager.startFailed('plugin', 'chimes', 'its background frame failed to load: boom'), true);
   s = w.start();
-  let sounds = s.find('plugin', 'sounds');
-  assert.equal(sounds.version, '1.0.0', 'the next start runs the version before');
-  assert.equal(sounds.source, 'previous');
-  assert.equal(s.trust.get(sounds).fellBackFrom.version, '1.1.0');
-  assert.match(s.trust.get(sounds).fellBackFrom.reason, /background frame failed to load/);
+  let chimes = s.find('plugin', 'chimes');
+  assert.equal(chimes.version, '1.0.0', 'the next start runs the version before');
+  assert.equal(chimes.source, 'previous');
+  assert.equal(s.trust.get(chimes).fellBackFrom.version, '1.1.0');
+  assert.match(s.trust.get(chimes).fellBackFrom.reason, /background frame failed to load/);
   assert.equal(s.manager.status().applied[0].failed, true);
 
   // An update whose main.cjs throws: the same.
-  w.publish('plugin', 'sounds', '1.2.0');
+  w.publish('plugin', 'chimes', '1.2.0');
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
-  s = w.start({ failsToStart: ['sounds'] });
+  await s.manager.install('plugin', 'chimes');
+  s = w.start({ failsToStart: ['chimes'] });
   assert.ok(fs.existsSync(previous));
   assert.match(s.manager.status().applied[0].reason, /boom/);
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').source, 'previous');
+  assert.equal(s.find('plugin', 'chimes').source, 'previous');
 
   // One that starts and runs a whole session: the kept version goes at the next start.
-  w.publish('plugin', 'sounds', '1.3.0');
+  w.publish('plugin', 'chimes', '1.3.0');
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.3.0');
+  assert.equal(s.find('plugin', 'chimes').version, '1.3.0');
   assert.ok(fs.existsSync(previous), 'kept through its first session');
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.3.0');
+  assert.equal(s.find('plugin', 'chimes').version, '1.3.0');
   assert.equal(fs.existsSync(previous), false);
   assert.deepEqual(s.manager.status().applied, []);
-  assert.equal(s.manager.startFailed('plugin', 'sounds', 'late'), false, 'nothing to fail once confirmed');
+  assert.equal(s.manager.startFailed('plugin', 'chimes', 'late'), false, 'nothing to fail once confirmed');
 });
 
 test('after an update fell back, updating again keeps the working version; a first install that fails once isn\'t failed for good (R4)', async t => {
   const w = world(t);
-  const previous = path.join(w.userData, 'extension-previous', 'plugins', 'sounds');
-  w.publish('plugin', 'sounds', '1.0.0');
+  const previous = path.join(w.userData, 'extension-previous', 'plugins', 'chimes');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   // A first install whose main.cjs fails: nothing to fall back to, so it's
   // not kept as a failed update (Settings shows that start's failure).
-  s = w.start({ failsToStart: ['sounds'] });
+  s = w.start({ failsToStart: ['chimes'] });
   assert.deepEqual(s.manager.status().applied, []);
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.0.0');
+  assert.equal(s.find('plugin', 'chimes').version, '1.0.0');
 
-  w.publish('plugin', 'sounds', '1.1.0');
+  w.publish('plugin', 'chimes', '1.1.0');
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
-  s = w.start({ failsToStart: ['sounds'] });
+  await s.manager.install('plugin', 'chimes');
+  s = w.start({ failsToStart: ['chimes'] });
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.0.0', 'fell back');
+  assert.equal(s.find('plugin', 'chimes').version, '1.0.0', 'fell back');
   // Update pressed again (the same 1.1.0), and it fails again: 1.0.0 is still kept and runs.
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
-  s = w.start({ failsToStart: ['sounds'] });
+  await s.manager.install('plugin', 'chimes');
+  s = w.start({ failsToStart: ['chimes'] });
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.0.0', 'the working version, not the failed one, is the fallback');
-  assert.equal(s.find('plugin', 'sounds').source, 'previous');
+  assert.equal(s.find('plugin', 'chimes').version, '1.0.0', 'the working version, not the failed one, is the fallback');
+  assert.equal(s.find('plugin', 'chimes').source, 'previous');
 });
 
 test('an update while Atmos stops as it starts falls back; one switched off isn\'t confirmed before it has run (R4)', async t => {
   const w = world(t);
-  const previous = path.join(w.userData, 'extension-previous', 'plugins', 'sounds');
-  w.publish('plugin', 'sounds', '1.0.0');
+  const previous = path.join(w.userData, 'extension-previous', 'plugins', 'chimes');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  w.publish('plugin', 'sounds', '1.1.0');
+  w.publish('plugin', 'chimes', '1.1.0');
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   // Atmos stops (a crash, or a main.cjs that hangs) while 1.1.0 starts.
-  s = w.start({ stops: ['sounds'] });
+  s = w.start({ stops: ['chimes'] });
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.0.0', 'the next start runs the version before');
+  assert.equal(s.find('plugin', 'chimes').version, '1.0.0', 'the next start runs the version before');
   assert.match(s.manager.status().applied[0].reason, /stopped while it was starting/);
 
   // Switched off when an update is applied: it hasn't run, so it isn't confirmed.
-  w.publish('plugin', 'sounds', '1.2.0');
+  w.publish('plugin', 'chimes', '1.2.0');
   await s.manager.checkForUpdates();
-  await s.manager.install('plugin', 'sounds');
-  s = w.start({ off: ['sounds'] });
-  s = w.start({ off: ['sounds'] });
+  await s.manager.install('plugin', 'chimes');
+  s = w.start({ off: ['chimes'] });
+  s = w.start({ off: ['chimes'] });
   assert.ok(fs.existsSync(previous), 'still kept: it has never run');
   assert.equal(s.manager.status().applied.length, 1);
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.2.0');
+  assert.equal(s.find('plugin', 'chimes').version, '1.2.0');
   s = w.start();
   assert.equal(fs.existsSync(previous), false, 'confirmed after a session it ran');
 });
 
 test('an update of a bundled extension goes into the installed folder and wins by version', async t => {
   const w = world(t);
-  w.bundle('plugin', 'sounds', '1.0.0');
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.bundle('plugin', 'chimes', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
   let status = await s.manager.checkForUpdates();
   assert.equal(status.packages[0].action, 'none');
-  w.publish('plugin', 'sounds', '1.2.0');
+  w.publish('plugin', 'chimes', '1.2.0');
   status = await s.manager.checkForUpdates();
   assert.equal(status.packages[0].action, 'update');
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').version, '1.2.0');
+  assert.equal(s.find('plugin', 'chimes').version, '1.2.0');
   // Removing the update goes back to the bundled copy; the bundled one can't be removed.
-  s.manager.remove('plugin', 'sounds');
+  s.manager.remove('plugin', 'chimes');
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds').source, 'bundled');
-  assert.throws(() => s.manager.remove('plugin', 'sounds'), /comes with Atmos; switch it off instead/);
+  assert.equal(s.find('plugin', 'chimes').source, 'bundled');
+  assert.throws(() => s.manager.remove('plugin', 'chimes'), /comes with Atmos; switch it off instead/);
 });
 
 test('remove refuses while something needs it, and can delete the extension\'s data', async t => {
@@ -396,62 +414,62 @@ test('remove refuses while something needs it, and can delete the extension\'s d
 
 test('data to delete stays listed, start after start, until it has been deleted (R5)', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  s.manager.remove('plugin', 'sounds', { deleteData: true });
+  s.manager.remove('plugin', 'chimes', { deleteData: true });
   // What main.js does at each start: read the list, try to delete; here the
   // delete fails, so it says nothing more.
   const listed = manager => (manager.dataCleanup ? manager.dataCleanup() : manager.takeDataCleanup());
   s = w.start();
-  assert.deepEqual(listed(s.manager), [{ kind: 'plugin', id: 'sounds' }]);
+  assert.deepEqual(listed(s.manager), [{ kind: 'plugin', id: 'chimes' }]);
   s = w.start();
-  assert.deepEqual(listed(s.manager), [{ kind: 'plugin', id: 'sounds' }], 'still there to retry after a failed delete');
+  assert.deepEqual(listed(s.manager), [{ kind: 'plugin', id: 'chimes' }], 'still there to retry after a failed delete');
   // Removed with its data again before the retry worked: listed once.
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  s.manager.remove('plugin', 'sounds', { deleteData: true });
+  s.manager.remove('plugin', 'chimes', { deleteData: true });
   s = w.start();
-  assert.deepEqual(listed(s.manager), [{ kind: 'plugin', id: 'sounds' }]);
-  s.manager.finishDataCleanup('plugin', 'sounds');
+  assert.deepEqual(listed(s.manager), [{ kind: 'plugin', id: 'chimes' }]);
+  s.manager.finishDataCleanup('plugin', 'chimes');
   assert.deepEqual(listed(s.manager), []);
   // A delete that keeps failing is given up after three starts (each try
   // can take a minute before the window opens).
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  s.manager.remove('plugin', 'sounds', { deleteData: true });
+  s.manager.remove('plugin', 'chimes', { deleteData: true });
   s = w.start();
-  assert.equal(s.manager.dataCleanupFailed('plugin', 'sounds'), false);
-  assert.equal(s.manager.dataCleanupFailed('plugin', 'sounds'), false);
-  assert.equal(s.manager.dataCleanupFailed('plugin', 'sounds'), true, 'given up');
+  assert.equal(s.manager.dataCleanupFailed('plugin', 'chimes'), false);
+  assert.equal(s.manager.dataCleanupFailed('plugin', 'chimes'), false);
+  assert.equal(s.manager.dataCleanupFailed('plugin', 'chimes'), true, 'given up');
   assert.deepEqual(listed(s.manager), []);
 });
 
 test('keeping data leaves the folder; cancel undoes a pending change', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
-  await s.manager.install('plugin', 'sounds');
-  s.manager.cancel('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
+  s.manager.cancel('plugin', 'chimes');
   assert.deepEqual(s.manager.status().pending, []);
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds'), null);
+  assert.equal(s.find('plugin', 'chimes'), null);
   assert.deepEqual(fs.readdirSync(path.join(w.userData, 'extension-staging')), [], 'cancelled download cleaned up');
 
-  await s.manager.install('plugin', 'sounds');
+  await s.manager.install('plugin', 'chimes');
   s = w.start();
-  fs.mkdirSync(path.join(w.userData, 'sounds'));
-  s.manager.remove('plugin', 'sounds');
+  fs.mkdirSync(path.join(w.userData, 'chimes'));
+  s.manager.remove('plugin', 'chimes');
   s = w.start();
-  assert.equal(s.find('plugin', 'sounds'), null);
-  assert.equal(fs.existsSync(path.join(w.userData, 'sounds')), true);
+  assert.equal(s.find('plugin', 'chimes'), null);
+  assert.equal(fs.existsSync(path.join(w.userData, 'chimes')), true);
   assert.deepEqual(s.manager.dataCleanup(), []);
 });
 
 test('sources must be signed with one of Atmos\'s keys, and packages must match the index and their signature', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   const indexFile = path.join(w.source, 'index.json');
   const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
 
@@ -467,15 +485,15 @@ test('sources must be signed with one of Atmos\'s keys, and packages must match 
   // one is refused before more than the signed size is read, one of the
   // same size by its hash.
   fs.writeFileSync(indexFile, JSON.stringify(index));
-  const packageFile = path.join(w.source, 'sounds-1.0.0.atmos');
+  const packageFile = path.join(w.source, 'chimes-1.0.0.atmos');
   const original = fs.readFileSync(packageFile);
   fs.appendFileSync(packageFile, 'x');
   await s.manager.checkForUpdates();
-  await assert.rejects(s.manager.install('plugin', 'sounds'), /is too large/);
+  await assert.rejects(s.manager.install('plugin', 'chimes'), /is too large/);
   const swapped = Buffer.from(original);
   swapped[swapped.length - 1] ^= 0xff;
   fs.writeFileSync(packageFile, swapped);
-  await assert.rejects(s.manager.install('plugin', 'sounds'), /doesn't match the source's index/);
+  await assert.rejects(s.manager.install('plugin', 'chimes'), /doesn't match the source's index/);
   fs.writeFileSync(packageFile, original);
 
   // A package claiming to be Atmos's, signed with another key, is refused.
@@ -623,10 +641,10 @@ test('the packages that come with Atmos: first-run choice, upgrade install, neve
   const w = world(t);
   w.publish('service', 'charting', '1.2.0');
   w.publish('plugin', 'finance', '1.0.0', { dependencies: { charting: '^1.2.0' } });
-  w.publish('plugin', 'sounds', '0.9.0');
+  w.publish('plugin', 'chimes', '0.9.0');
   let s = w.start({ seed: true });
   assert.equal(s.manager.setupDone(), false);
-  assert.deepEqual((await s.manager.seedPackages()).map(p => p.id).sort(), ['charting', 'finance', 'sounds']);
+  assert.deepEqual((await s.manager.seedPackages()).map(p => p.id).sort(), ['charting', 'chimes', 'finance']);
   assert.equal(s.manager.sources()[0].name, 'Comes with Atmos');
 
   // The picker: Finance only; Charting comes with it.
@@ -636,20 +654,20 @@ test('the packages that come with Atmos: first-run choice, upgrade install, neve
   s = w.start({ seed: true });
   assert.equal(s.manager.setupDone(), true);
   assert.equal(s.find('plugin', 'finance').signature.known, true);
-  assert.equal(s.find('plugin', 'sounds'), null);
+  assert.equal(s.find('plugin', 'chimes'), null);
 
-  // Everything (the upgrade path), with a newer Sounds already installed: it stays.
+  // Everything (the upgrade path), with a newer Chimes already installed: it stays.
   const newer = world(t);
-  newer.publish('plugin', 'sounds', '0.9.1');
+  newer.publish('plugin', 'chimes', '0.9.1');
   let n = newer.start();
-  await n.manager.install('plugin', 'sounds');
+  await n.manager.install('plugin', 'chimes');
   n = newer.start();
   fs.rmSync(newer.source, { recursive: true, force: true });
   fs.mkdirSync(newer.source);
-  newer.publish('plugin', 'sounds', '0.9.0');
+  newer.publish('plugin', 'chimes', '0.9.0');
   n = newer.start({ seed: true });
   assert.deepEqual(await n.manager.installFromSeed(), []);
-  assert.equal(newer.start({ seed: true }).find('plugin', 'sounds').version, '0.9.1');
+  assert.equal(newer.start({ seed: true }).find('plugin', 'chimes').version, '0.9.1');
 });
 
 test('a check for updates while the setup installs keeps its result (the setup plans from its own packages)', async t => {
@@ -837,7 +855,7 @@ test('a first run stays a first run across restarts until the choice is made', t
 
 test('a source can\'t be rolled back to an index older than one already seen', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   w.resign('2026-10-01T12:00:00.000Z');
   const s = w.start();
   assert.equal((await s.manager.checkForUpdates()).sources[0].ok, true);
@@ -862,7 +880,7 @@ test('a source can\'t be rolled back to an index older than one already seen', a
 
 test('a signed index that doesn\'t say when it was made is refused (every packer says), however genuinely signed', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   const s = w.start();
   w.resign('2026-10-01T12:00:00.000Z');
   assert.equal((await s.manager.checkForUpdates()).sources[0].ok, true);
@@ -887,7 +905,7 @@ test('a signed index that doesn\'t say when it was made is refused (every packer
 
 test('a signed index naming a newer Atmos offers it; an older, equal or malformed one does not', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
 
   // No "core" entry (an index from before this was added): nothing offered.
   let status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
@@ -925,7 +943,7 @@ test('a signed index naming a newer Atmos offers it; an older, equal or malforme
 
 test('"core" is covered by the index signature', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   w.resignWith({ core: { version: '0.13.0' } });
   const indexFile = path.join(w.source, 'index.json');
   const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
@@ -939,7 +957,7 @@ test('"core" is covered by the index signature', async t => {
 
 test('the AppImage\'s hash is covered by the index signature', async t => {
   const w = world(t);
-  w.publish('plugin', 'sounds', '1.0.0');
+  w.publish('plugin', 'chimes', '1.0.0');
   w.resignWith({ core: { version: '0.13.0', installers: [{ file: 'Atmos-0.13.0.AppImage', size: 10, sha256: 'a'.repeat(64), platform: 'linux', arch: 'x64' }] } });
   const indexFile = path.join(w.source, 'index.json');
   const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));

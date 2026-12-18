@@ -80,6 +80,7 @@ html[data-title-bar] .panel-body { inset:0; }
 html[data-chrome] .panel-body { inset:0; }
 html[data-chrome] .panel-titlebar { z-index:20; transform:translateY(-100%); transition:transform .16s ease; border-radius:0; box-shadow:0 2px 14px rgba(0,0,0,.28); }
 html[data-chrome][data-title-bar] .panel-titlebar { background:rgba(var(--surface-rgb), var(--shell-opacity, .88)); border-bottom-left-radius:8px; }
+html[data-chrome][data-title-bar][data-app-theme="amoled"] .panel-titlebar { background:rgb(var(--surface-rgb, 0,0,0)); }
 html[data-chrome][data-chrome-peek] .panel-titlebar { transform:none; }
 .panel-reveal { display:none; position:fixed; inset:0 0 auto; height:3px; z-index:21; }
 html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
@@ -102,6 +103,9 @@ html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
 .terminal-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.72); }
 .terminal-tab.active { background:rgba(var(--ink-rgb),.09); color:rgb(var(--ink-rgb)); }
 .terminal-tab.active::after { content:''; position:absolute; left:8px; right:8px; bottom:0; height:1px; background:rgba(var(--ink-rgb),.5); }
+/* A tab held along the strip (terminal-panel.js): rides above the others, which slide aside for it. */
+.terminal-tabs.is-dragging .terminal-tab:not(.dragging) { transition:transform .16s cubic-bezier(.2, .7, .2, 1), background .1s, color .1s; }
+.terminal-tab.dragging { z-index:2; background:rgba(var(--ink-rgb),.12); color:rgb(var(--ink-rgb)); box-shadow:0 4px 14px rgba(0,0,0,.35); }
 .terminal-tab-icon { flex:none; display:grid; place-items:center; width:14px; height:14px; color:rgba(var(--ink-rgb),.48); }
 .terminal-tab-icon svg { width:13px; height:13px; }
 .terminal-tab-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0; border:0; background:none; color:inherit; font:400 11.5px/28px var(--app-font-family, sans-serif); letter-spacing:.01em; text-align:left; cursor:default; }
@@ -116,7 +120,9 @@ html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
    The drag area stops short of the buttons (a margin, the glass on the panel behind): drag regions go by order in the page, not by what's on top, and this comes after them, so over them it made every click on them a drag. A test's click doesn't go through that, only a real pointer's (3 Nov: "the terminal window buttons don't work"). */
 html[data-title-bar] .terminal-tabs { position:relative; margin-right:var(--panel-controls-w, 138px); padding-right:8px; box-shadow:none; user-select:none; -webkit-app-region:drag; }
 html[data-title-bar] .terminal-panel::before { content:''; position:absolute; inset:0 0 auto; height:36px; background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.08); }
-html[data-title-bar][data-app-theme="amoled"] .terminal-panel::before { background:rgb(var(--panel-tint-rgb, 0,0,0)); }
+/* 18 Dec ("why is each bar opacity different lol"): on AMOLED every window's title bar is the Bars' colour, solid --
+   Settings', the Terminal's, Atmos Browser's and an app's (the compositor's barColour) alike. */
+html[data-title-bar][data-app-theme="amoled"] .terminal-panel::before { background:rgb(var(--surface-rgb, 0,0,0)); }
 html[data-title-bar] :is(.terminal-tab, .terminal-tab-new) { -webkit-app-region:no-drag; }
 html:not([data-glass="off"]):not([data-app-theme="amoled"])[data-title-bar] .terminal-views { background:color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent); }
 :is(.terminal-tab-name, .terminal-tab-close, .terminal-tab-new):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }

@@ -9,12 +9,12 @@
  */
 
 /** Each shell window's title: Atmos sets it, hyprland.lua's rules match it (floating, no border); nothing more is given by title (own-windows.cjs). */
-const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snap: 'Atmos Snap', snip: 'Atmos Snip', effects: 'Atmos Effects', inspector: 'Atmos Inspector' });
+const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snap: 'Atmos Snap', snip: 'Atmos Snip', effects: 'Atmos Effects' });
 /**
  * The shell windows Atmos pins (on every workspace, over every other window): all but the snap preview, drawn under the window dragged.
  * The effects window (extensions' effects, SDK 1.12) is pinned too, but kept under the other pinned ones (hyprland.lua atmosEffects).
  */
-const PINNED_SURFACES = Object.freeze(['taskbar', 'bar', 'switcher', 'flyout', 'snip', 'effects', 'inspector']);
+const PINNED_SURFACES = Object.freeze(['taskbar', 'bar', 'switcher', 'flyout', 'snip', 'effects']);
 const SURFACES = Object.freeze(Object.keys(SHELL_TITLES));
 const DESKTOP_TITLE = 'ATMOS';
 const TASKBAR_HEIGHT = 54;
@@ -196,23 +196,6 @@ function snapLayoutsPlace(screen, { shown = false, anchor = { x: 0, y: 0 }, widt
 }
 
 /**
- * The inspector (Super and a right-click: look-inspector.js, the desktop page's own window) beside the point clicked,
- * `at`: to its right and below, else to its left or up as far as the screen needs, a margin from its edges and above
- * the taskbar (never over it: it may be what's inspected); its size what it draws. Below the screen while it isn't shown.
- */
-function inspectorPlace(screen, { shown = false, at = { x: 0, y: 0 }, width: drawnWidth = 320, height: drawnHeight = 240 } = {}) {
-  const bottom = Math.round(screen.height) - TASKBAR_HEIGHT - BAR_MARGIN;
-  const width = Math.min(fit(drawnWidth, 1, FLYOUT_MAX.width), Math.max(1, Math.round(screen.width) - 2 * BAR_MARGIN));
-  const height = Math.min(fit(drawnHeight, 1, FLYOUT_MAX.height), Math.max(1, bottom - BAR_MARGIN));
-  if (!shown) return { x: 0, y: Math.round(screen.height) + OFF_SCREEN, width, height };
-  const gap = 14;
-  const right = Math.round(at.x) + gap;
-  const x = right + width <= Math.round(screen.width) - BAR_MARGIN ? right : Math.max(BAR_MARGIN, Math.round(at.x) - gap - width);
-  const y = Math.max(BAR_MARGIN, Math.min(bottom - height, Math.round(at.y) + gap));
-  return { x, y, width, height };
-}
-
-/**
  * What a click on a native window's taskbar entry does, as on Windows:
  * focused → minimise; minimised → put back; otherwise → bring to the front.
  */
@@ -380,6 +363,6 @@ function checkMessage(table, topic, payload) {
 }
 
 module.exports = {
-  SHELL_TITLES, SURFACES, PINNED_SURFACES, snipPlace, effectsPlace, inspectorPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapPreviewPlace, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
+  SHELL_TITLES, SURFACES, PINNED_SURFACES, snipPlace, effectsPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapPreviewPlace, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
   checkFlyout, taskbarPlace, barPlace, switcherPlace, flyoutPlace, taskbarClick, TO_DESKTOP, TO_SHELL, RAISES_DESKTOP, checkMessage,
 };

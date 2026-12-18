@@ -30,7 +30,7 @@ export const CORE_COMMANDS = Object.freeze([
   // Enter on a name lists its choices (takesArgs): nothing changes without one.
   { name: 'theme', label: 'Theme', glyph: 'theme', args: 'theme|dark|light', about: 'Switch the theme', takesArgs: true, settings: true },
   { name: 'font', label: 'Font', glyph: 'font', args: 'font', about: 'Switch the font (type part of its name)', takesArgs: true, settings: true },
-  { name: 'wallpaper', label: 'Wallpaper', glyph: 'image', args: 'next|choose|paste', about: 'Choose a wallpaper, the next one in its folder, or paste one', optionalArgs: true, settings: true },
+  { name: 'wallpaper', label: 'Wallpaper', glyph: 'image', args: 'next|choose|paste|blur 20…', about: 'Choose a wallpaper, the next one in its folder, or paste one; or adjust it (blur, brightness…)', optionalArgs: true, settings: true },
   { name: 'reload', label: 'Reload Atmos', glyph: 'reload', about: 'Reload Atmos' },
 ].map(Object.freeze));
 
@@ -89,6 +89,13 @@ const WALLPAPER_ACTIONS = Object.freeze([
   { id: 'next', label: 'Next', about: 'The next image in the current wallpaper\u2019s folder' },
   { id: 'paste', label: 'Paste', about: 'Use the image you copied' },
 ].map(Object.freeze));
+
+/** `wallpaper blur 30`: its adjustments (core/system/wallpaper/adjustments.js says each, which the wallpaper keeps
+ * within), by the name Settings shows; a number, or +/- that much from where it is. */
+const WALLPAPER_ADJUSTMENTS = Object.freeze([
+  ['parallax', 'Parallax', '0–100%'], ['blur', 'Blur', '0–50px'], ['saturation', 'Saturation', '0–200%'],
+  ['vignette', 'Vignette', '0–100%'], ['brightness', 'Brightness', '10–100%'], ['contrast', 'Contrast', '50–150%'], ['hue', 'Hue', '−180–180°'],
+].map(([id, label, range]) => Object.freeze({ id, label, range })));
 
 /** rev/scale: the display scale, where Settings → Desktop sets it (the Atmos session on Hyprland; `suggest`'s `scale`). */
 const SCALE_COMMAND = Object.freeze({ name: 'scale', label: 'Display scale', glyph: 'monitor', args: '125|150…', about: 'Set the display scale (Settings → Desktop)', takesArgs: true, settings: true });
@@ -165,7 +172,7 @@ export const SETTINGS_PAGES = Object.freeze([
   { id: 'atmos', label: 'Atmos', about: 'Its version and updates, at the foot of Settings’ pages' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'desktop', label: 'Desktop', about: 'The taskbar, the clipboard, the screen' },
-  { id: 'keyboard', label: 'Keyboard', about: 'Its layout, and every shortcut' },
+  { id: 'keyboard', label: 'Keyboard & Mouse', about: 'Layout, shortcuts, mouse and cursor' },
   { id: 'files', label: 'Files', about: 'Atmos Files' },
   { id: 'extensions', label: 'Extensions' },
 ].map(Object.freeze));
@@ -666,7 +673,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const query = args.trim();
     if (!query) return result([{ note: 'Type part of a file\u2019s name (words in any order; "a phrase", -not, *.png, ext:, type:, size:>10mb, modified:<7d, in:, project:).' }]);
     const answer = found?.query === query ? found : null;
-    if (found?.error === 'ENOINDEX') return result([{ note: 'Turn on Index my files (Settings \u2192 Panels \u2192 Atmos Files) to find files by name here.' }]);
+    if (found?.error === 'ENOINDEX') return result([{ note: 'Turn on Index my files (Atmos Files \u2192 \u22ef menu) to find files by name here.' }]);
     if (!answer) return result(found?.rows?.length ? found.rows.map(row => ({ ...row, stale: true })) : [{ note: 'Searching\u2026' }]);
     if (answer.error) return result([{ note: 'That isn\u2019t a search Atmos can run.' }]);
     return result(findAnswer(query, answer));
@@ -694,11 +701,20 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     return result(found.length || elsewhere.length ? [...found, ...elsewhere] : [{ note: `Settings has no page called “${args}”.` }]);
   }
   if (command.name === 'wallpaper') {
+    const [word = '', amount = '', ...more] = args.toLowerCase().split(/\s+/).filter(Boolean);
+    const adjustment = !more.length && word ? WALLPAPER_ADJUSTMENTS.find(item => item.id === word || (word.length >= 3 && item.id.startsWith(word))) : null;
+    if (adjustment) {
+      const number = /^[+-]?\d{1,3}$/.test(amount.replace(/(%|px|°|deg)$/, '')) ? amount.replace(/(%|px|°|deg)$/, '') : null;
+      if (!number) return result([{ note: `${adjustment.label}: a number (${adjustment.range}), or +10 / -10 from where it is.` }]);
+      const said = /^[+-]/.test(number) ? `${adjustment.label} ${number}` : `${adjustment.label} to ${number}`;
+      return result([{ title: `Wallpaper: ${said}`, sub: `Its adjustments (${adjustment.range})`, glyph: 'image', action: 'Set',
+        enter: runs('wallpaper', `adjust:${adjustment.id}:${number}`), settings: true }]);
+    }
     const found = matchTargets(args, WALLPAPER_ACTIONS).map(action => ({
       title: `Wallpaper: ${action.label}`, sub: action.about, glyph: 'image', action: action.label,
       enter: runs('wallpaper', action.id), tab: completes(`wallpaper ${action.id}`), settings: true,
     }));
-    return result(found.length ? found : [{ note: 'Wallpaper takes next, choose or paste.' }]);
+    return result(found.length ? found : [{ note: 'Wallpaper takes next, choose or paste, or an adjustment and a number (blur 20, brightness 80).' }]);
   }
   if (command.name === 'theme') return result(themeRows(args, themes));
   if (command.name === 'font') return result(fontRows(args, fonts));

@@ -819,3 +819,52 @@ test('bindings (SDK 1.13): its inputs as Core has them; only its own declared ou
   assert.deepEqual((await bare.request('bindings.inputs')).result, { inputs: {}, vars: {} });
   assert.match((await bare.request('bindings.set', 'level', 1)).error.message, /unavailable here/);
 });
+
+// atmos.folders (SDK 1.20): only for "folders" declared; "read" never writes;
+// picking only from a frame you click in; every call goes to Core, which
+// checks the path (extension-folders.cjs).
+test('folders: declared or refused, read never writes, picked only from a frame you use', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const calls = [];
+  const folders = {
+    pick: async () => { calls.push(['pick']); return { path: '/home/you/Music', name: 'Music' }; },
+    call: async (op, ...args) => { calls.push([op, ...args]); return op === 'read' ? { bytes: new Uint8Array([1, 2]), size: 9 } : op === 'may-write' ? { ready: true } : op === 'walk' ? [] : true; },
+  };
+  const none = harness(createExtensionBridge, { extension: { access: 'sandboxed' }, deps: { folders } });
+  const undeclared = await none.request('folders.list');
+  assert.equal(undeclared.error.name, 'AtmosPermissionError');
+  assert.match(undeclared.error.message, /declare it in extension\.json "permissions" \("folders"/);
+
+  const reader = harness(createExtensionBridge, { extension: { access: 'sandboxed', permissions: { folders: 'read' } }, deps: { folders } });
+  assert.deepEqual((await reader.request('folders.pick')).result, { path: '/home/you/Music', name: 'Music' });
+  assert.deepEqual((await reader.request('folders.read', '/home/you/Music/a.mp3', { offset: -4 })).result, { bytes: new Uint8Array([1, 2]), size: 9 });
+  assert.deepEqual((await reader.request('folders.walk', '/home/you/Music', { extensions: ['mp3'] })).result, []);
+  assert.equal((await reader.request('folders.walk', '/home/you/Music', { extensions: ['../x'] })).error.name, 'TypeError');
+  assert.equal((await reader.request('folders.read', 'relative.mp3')).error.name, 'TypeError');
+  const written = await reader.request('folders.write', '/home/you/Music/a.mp3', new Blob(['x']));
+  assert.match(written.error.message, /may only read its folders/);
+  assert.ok(!calls.some(([op]) => op === 'write' || op === 'may-write'), 'a reader never reaches Core with a write');
+
+  const boot = harness(createExtensionBridge, { extension: { access: 'sandboxed', permissions: { folders: 'write' } }, surface: { type: 'boot' }, deps: { folders } });
+  assert.equal((await boot.request('folders.pick')).error.name, 'NotAllowedError', 'a background frame never picks');
+
+  // A writer: its size checked by Core before the Blob is read, then the bytes.
+  const writer = harness(createExtensionBridge, { extension: { access: 'sandboxed', permissions: { folders: 'write' } }, deps: { folders } });
+  calls.length = 0;
+  assert.equal((await writer.request('folders.write', '/home/you/Music/a.mp3', new Blob(['abc']))).result, true);
+  assert.deepEqual(calls.map(([op, , extra]) => [op, op === 'may-write' ? extra : extra instanceof Uint8Array]), [['may-write', 3], ['write', true]]);
+  // Core's refusal keeps its name.
+  const refusing = harness(createExtensionBridge, { extension: { access: 'sandboxed', permissions: { folders: 'read' } }, deps: { folders: { call: async () => ({ refused: 'that isn’t in a folder you were given' }) } } });
+  const outside = await refusing.request('folders.read', '/etc/passwd');
+  assert.deepEqual([outside.error.name, outside.error.message], ['NotAllowedError', 'that isn’t in a folder you were given']);
+});
+
+test('files.open: from a frame you use, types checked, Core’s answer passed on', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const openFile = async options => ({ name: 'cover.png', type: 'image/png', bytes: new Uint8Array([9]), asked: options });
+  const { request } = harness(createExtensionBridge, { extension: { access: 'sandboxed' }, deps: { openFile } });
+  assert.deepEqual((await request('files.open', { types: ['image/*'] })).result, { name: 'cover.png', type: 'image/png', bytes: new Uint8Array([9]) });
+  assert.equal((await request('files.open', { types: ['not a type'] })).error.name, 'TypeError');
+  const boot = harness(createExtensionBridge, { extension: { access: 'sandboxed' }, surface: { type: 'boot' }, deps: { openFile } });
+  assert.equal((await boot.request('files.open', {})).error.name, 'NotAllowedError');
+});

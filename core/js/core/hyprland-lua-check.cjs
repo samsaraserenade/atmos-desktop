@@ -16,8 +16,8 @@
  */
 const fs = require('fs');
 
-/** What each side expects of the other; bumped with hyprland.lua's atmosLua.contract (2: snapping, step 8; 3: the snip's pointer hidden in the bind, its overlay window; 4: Atmos's own windows told by address, never found by title: atmosWindows, Security V8; 5: extensions' effects' window, which only the new rules keep from taking every click: atmos-effects, atmosEffects; 6: atmosEffects.report says each window's address; 7: and its stable id, for effects' art on it; 8: and the shown workspace's id, and windows Hyprland maximises; 9: a docked drawer's window, "dock", sent away for a fullscreen window and one glass with the taskbar; 10: no docked drawer any more, "dock" gone; 11: every window's corners told, atmosCorners; 12: the inspector's window, "inspector", and the window it's on marked, atmosInspect). */
-const HYPRLAND_LUA_CONTRACT = 12;
+/** What each side expects of the other; bumped with hyprland.lua's atmosLua.contract (2: snapping, step 8; 3: the snip's pointer hidden in the bind, its overlay window; 4: Atmos's own windows told by address, never found by title: atmosWindows, Security V8; 5: extensions' effects' window, which only the new rules keep from taking every click: atmos-effects, atmosEffects; 6: atmosEffects.report says each window's address; 7: and its stable id, for effects' art on it; 8: and the shown workspace's id, and windows Hyprland maximises; 9: a docked drawer's window, "dock", sent away for a fullscreen window and one glass with the taskbar; 10: no docked drawer any more, "dock" gone; 11: every window's corners told, atmosCorners; 12: the inspector's window, "inspector", and the window it's on marked, atmosInspect; 13: the inspector gone, 17 Dec). */
+const HYPRLAND_LUA_CONTRACT = 13;
 
 /** 32-bit FNV-1a over bytes, as hyprland.lua sums its own text. */
 function fnv1a(bytes) {

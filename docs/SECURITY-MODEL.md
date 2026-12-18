@@ -8,6 +8,15 @@ how it limits what they can do.
   other extensions or your files, and can't run code outside its frames.
   Extensions with full access can also run main-process code, but only get the
   APIs they declare.
+- **Your files.** A sandboxed extension reaches only the files you give
+  it: one you pick in the system's open dialog, once, or the folders you
+  pick for it (it declares `"folders": "read"` or `"write"`). Atmos checks
+  every path in its main process: inside a folder you picked, never
+  anything hidden (a name starting with `.`, so not `~/.config` or
+  `~/.ssh` even if you gave it your home folder), never where a link leads
+  outside. The root, system folders and Atmos's own folder can't be given.
+  Writes replace a file whole or not at all. Removing the extension
+  forgets its folders.
 - **Declared permissions.** Each extension lists what it needs (network
   hosts, browser permissions, other extensions it talks to) and Atmos
   enforces that list. Settings shows it in plain language.

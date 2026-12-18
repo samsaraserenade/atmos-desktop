@@ -13,4 +13,4 @@ export const inShell = document.documentElement.dataset.shell !== undefined;
 // No Settings or Extensions button: they're in the launcher, and what they'd
 // say (a newer Atmos, an approval, a failure) is a dot on the Atmos button
 // (atmos-status.js).
-export const TRAY_ORDER = Object.freeze(['clock']);
+export const TRAY_ORDER = Object.freeze(['record', 'clock']);

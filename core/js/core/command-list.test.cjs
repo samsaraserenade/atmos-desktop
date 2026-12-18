@@ -116,7 +116,7 @@ test('words find a command: its label, what it says it does, and what it\'s also
   assert.deepEqual(titles(suggest('switch font')), ['Font'], 'no panel by that name: what it says it does');
   assert.deepEqual(titles(suggest('nope nope')), ['note: Nothing matches “nope nope”.']);
   assert.deepEqual(titles(suggest('browser panel', { panels: PANELS })), ['note: Nothing matches “browser panel”.'], 'every word has to match');
-  assert.deepEqual(titles(suggest('settings keyboard'))[0], 'Settings → Keyboard', 'a page, as before');
+  assert.deepEqual(titles(suggest('settings keyboard'))[0], 'Settings → Keyboard & Mouse', 'a page, as before');
   assert.equal(suggest('fin', { panels: PANELS, files: true }).rows[0].title, 'Finance', 'an app before a command that starts the same');
   assert.equal(suggest('fin', { panels: PANELS, files: true }).rows[1].title, 'Find files');
 });
@@ -195,7 +195,7 @@ test('rev/settings opens Settings, or a page of it', async () => {
   assert.match(titles(suggest('rev/settings wiring'))[0], /Super and right-click/);
   // Every keyboard shortcut, on a page of its own.
   const keyboard = suggest('rev/settings key');
-  assert.deepEqual(titles(keyboard), ['Settings → Keyboard']);
+  assert.deepEqual(titles(keyboard), ['Settings → Keyboard & Mouse']);
   assert.deepEqual(keyboard.rows[0].enter, { run: { command: 'settings', target: 'keyboard' } });
   // Atmos's version and updates: at the foot of Settings' pages, no page of their own any more, still found by name.
   const atmos = suggest('rev/settings atmos');
@@ -396,7 +396,7 @@ test('Atmos\'s own commands without a key: the wallpaper, reloading', async () =
   assert.deepEqual(wallpaper.rows[0].enter, { run: { command: 'wallpaper', target: 'choose' } }, 'on its own: the picker');
   assert.deepEqual(titles(suggest('rev/wallpaper n')), ['Wallpaper: Next']);
   assert.deepEqual(suggest('rev/wallpaper n').rows[0].enter, { run: { command: 'wallpaper', target: 'next' } });
-  assert.deepEqual(titles(suggest('rev/wallpaper x')), ['note: Wallpaper takes next, choose or paste.']);
+  assert.deepEqual(titles(suggest('rev/wallpaper x')), ['note: Wallpaper takes next, choose or paste, or an adjustment and a number (blur 20, brightness 80).']);
   assert.deepEqual(suggest('rev/wall').rows[0].enter, { run: { command: 'wallpaper', target: null } }, 'Enter on the name: the picker (command-bar.js)');
 });
 

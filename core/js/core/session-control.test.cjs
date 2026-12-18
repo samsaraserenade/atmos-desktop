@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { controlPath, readCommands, listenForControl, stampFile, fileReplaced, snapLayoutsOf, inspectOf } = require('./session-control.cjs');
+const { controlPath, readCommands, listenForControl, stampFile, fileReplaced, snapLayoutsOf, installFileOf } = require('./session-control.cjs');
 
 test('the pipe is in the runtime folder', () => {
   assert.equal(controlPath({ XDG_RUNTIME_DIR: '/run/user/1000' }), '/run/user/1000/atmos/control');
@@ -96,20 +96,31 @@ test('an app\'s window\'s maximise button (its title bar drawn by the compositor
   assert.match(look, /"snap-layouts-leave \{\}\\n"/);
 });
 
-test('Super and a right-click (hyprland.lua atmosInspect): the window\'s address and the point, integers only; atmos-control passes the word on', () => {
-  const lines = ['inspect-0x55aa10-1203-38', 'inspect-0x1-0-0'];
-  const bad = ['inspect-0x55aa10-1203', 'inspect-0X1-1-1', 'inspect-0x1--1-1', 'inspect-0x1-1.5-2', 'inspect-0x1-1-2-3', 'inspect-0x1-1-2;reboot',
-    'inspect-0x1-1234567-1', 'inspect-0x' + 'f'.repeat(17) + '-1-1', 'inspect-sidebar-1-1', ' inspect-0x1-1-1'];
-  assert.deepEqual(readCommands(`${[...lines, ...bad].join('\n')}\n`).commands, lines);
-  assert.deepEqual(inspectOf(lines[0]), { address: '0x55aa10', at: { x: 1203, y: 38 } });
-  assert.equal(inspectOf('next'), null);
-  assert.equal(inspectOf(bad[0]), null);
-  const script = path.join(__dirname, '..', '..', '..', 'linux', 'atmos-control');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-control-'));
-  try {
-    const run = word => { try { execFileSync('bash', [script, word], { env: { PATH: process.env.PATH, HOME: home, XDG_RUNTIME_DIR: home }, stdio: 'pipe', timeout: 5000 }); return 0; } catch (error) { return error.status; } };
-    assert.equal(run('inspect-0x55aa10-1203-38'), 1, 'taken: on to the pipe (none here: Atmos isn\'t running)');
-    assert.equal(run('inspect-0x1-1-2;reboot'), 2, 'refused');
-    assert.equal(run('inspect-0x1-1'), 2, 'refused');
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+test('install: one .atmos file, as a path or a file:// URI, one line', () => {
+  assert.deepEqual(readCommands('install /home/a/notes-0.1.0.atmos\ninstall file:///tmp/x%20y.atmos\n').commands,
+    ['install /home/a/notes-0.1.0.atmos', 'install file:///tmp/x%20y.atmos']);
+  assert.equal(installFileOf('install /home/a/notes-0.1.0.atmos'), '/home/a/notes-0.1.0.atmos');
+  assert.deepEqual(readCommands('install /etc/passwd\ninstall notes.atmos\ninstall /a/b.atmos\u0007\n').commands, [], 'nothing but an absolute .atmos');
+  assert.equal(installFileOf('open-folder /a.atmos'), null);
+  assert.equal(installFileOf('install /a.atmosx'), null);
+});
+
+test('the atmos command: "do" lines and wallpaper files, with an id; answers written for it alone', () => {
+  const { atmosCommandOf, replyPath, writeReply, readCommands: read } = require('./session-control.cjs');
+  assert.deepEqual(atmosCommandOf('do abc123def theme dark'), { id: 'abc123def', text: 'theme dark' });
+  assert.deepEqual(atmosCommandOf('wallpaper-file abc123def /home/me/a b.jpg'), { id: 'abc123def', file: '/home/me/a b.jpg' });
+  for (const bad of ['do ab theme', 'do ABC123DEF theme', 'do abc123def ', 'do abc123def \u0007x', 'wallpaper-file abc123def relative.jpg', 'do abc123def ' + 'x'.repeat(600)]) {
+    assert.equal(atmosCommandOf(bad), null, bad);
+  }
+  assert.deepEqual(read('do abc123def volume 40\nwallpaper-file abc123def /x.png\ndo nope\n').commands, ['do abc123def volume 40', 'wallpaper-file abc123def /x.png']);
+  const os = require('os');
+  const fs = require('fs');
+  const path = require('path');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-reply-'));
+  const pipe = path.join(home, 'control');
+  assert.equal(replyPath(pipe, '../etc'), null);
+  assert.equal(writeReply(pipe, 'abc123def', true, 'Theme · Atmos Dark\nmore'), true);
+  assert.equal(fs.readFileSync(path.join(home, 'replies', 'abc123def'), 'utf8'), 'ok Theme · Atmos Dark more\n');
+  assert.equal(fs.statSync(path.join(home, 'replies')).mode & 0o777, 0o700);
+  fs.rmSync(home, { recursive: true, force: true });
 });

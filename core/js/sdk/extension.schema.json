@@ -132,7 +132,10 @@
         "ipc": { "description": "Full access: main.cjs registers IPC handlers or sends events.", "type": "boolean" },
         "provides": { "description": "Ignored since SDK 1.0 (kept so older packages load).", "type": "array", "items": { "type": "string" } },
         "web": { "description": "Full access (Atmos 0.17, SDK 1.2): web pages in its panel through atmos.web, in the browser's own session (Atmos Browser).", "type": "boolean" },
-        "overlay": { "description": "SDK 1.12: its effect (contributes.effect) drawn over your windows, in Atmos's effects window: above the apps, under the taskbar, the sidebar and Atmos's popups, never taking a click or a key. Without it, the effect isn't shown.", "type": "boolean" }
+        "overlay": { "description": "SDK 1.12: its effect (contributes.effect) drawn over your windows, in Atmos's effects window: above the apps, under the taskbar, the sidebar and Atmos's popups, never taking a click or a key. Without it, the effect isn't shown.", "type": "boolean" },
+        "folders": { "description": "SDK 1.20: folders the user picks for it in the system's folder dialog (atmos.folders.pick): \"read\" lists and reads their files, \"write\" changes them too. Nothing else on the computer, and nothing hidden in them. It stays sandboxed.", "enum": ["read", "write"] },
+        "ai": { "description": "SDK 1.21: your local AI model, the one running on this computer (atmos.ai), reached through Atmos. Nothing it is sent leaves the computer. It stays sandboxed.", "type": "boolean" },
+        "control": { "description": "SDK 1.22: the harmless part of what the launcher does, run for you (atmos.control): the theme, font, volume, sound output, wallpaper, and opening apps, panels and folders. Never recording, screenshots, locking, power or Settings.", "type": "boolean" }
       },
       "additionalProperties": false
     },

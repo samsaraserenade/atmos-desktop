@@ -108,9 +108,9 @@ test('an extension’s files from its own origin, typed, never sniffed', async (
   assert.equal((await get(`${MX}/plugins/matrix/panel.js`)).body, 'export const matrix = 1;');
 });
 
-test('a developer folder is never cached; an installed extension may be', async () => {
+test('nothing is cached: a developer folder changes, an installed extension updates live', async () => {
   assert.equal((await get(`${W}/plugins/weather/panel.js`)).headers.get('cache-control'), 'no-store');
-  assert.equal((await get(`${FP}/plugins/finance/panel.js`)).headers.get('cache-control'), null);
+  assert.equal((await get(`${FP}/plugins/finance/panel.js`)).headers.get('cache-control'), 'no-store');
 });
 
 test('another extension’s files are not served from an origin that isn’t theirs', async () => {

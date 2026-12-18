@@ -210,7 +210,7 @@ const check = (name, ok, detail) => {
       commands: document.querySelectorAll('#settings-menu code').length,
     }));
     report.details.listed = listed.rows.slice(0, 8);
-    check('Settings → Keyboard lists Atmos\'s shortcuts, no app\'s (Atmos Browser\'s are its own to show), and no commands (they\'re the command bar\'s)', listed.title === 'Keyboard'
+    check('Settings → Keyboard lists Atmos\'s shortcuts, no app\'s (Atmos Browser\'s are its own to show), and no commands (they\'re the command bar\'s)', listed.title === 'Keyboard & Mouse'
       && listed.rows.some(([label, keys]) => /Switch panels/.test(label) && keys === 'Alt `')
       && listed.groups.includes('Atmos') && !listed.groups.includes('Atmos Browser')
       && !listed.rows.some(([label]) => label === 'New tab') && listed.commands === 0, listed);

@@ -98,15 +98,19 @@ function seccompFilter(denied = Object.values(DENIED)) {
 }
 
 const LIMITS = Object.freeze({ addressSpace: 1024 * 1024 * 1024, cpuSeconds: 15, files: 64 });
-const INPUT_FD = 3, SECCOMP_FD = 4;
+// Files' tools (files-tools.cjs: a video converted, an archive extracted): longer and larger, as they're asked for and watched.
+const TOOL_LIMITS = Object.freeze({ addressSpace: 8 * 1024 * 1024 * 1024, cpuSeconds: 24 * 60 * 60, files: 256 });
+const INPUT_FD = 3, SECCOMP_FD = 4, FIRST_BIND_FD = 5;
 const INPUT_PATH = '/in/input';
 
 /**
  * The command line (for spawn('prlimit', …)): prlimit, ionice, bwrap and
  * `command` inside, the input at /in/input from descriptor 3, the seccomp
- * program from descriptor 4.
+ * program from descriptor 4. `binds`: [{ dest, write }], descriptors 5, 6…
+ * in order (a tool's output: the one file, or the one new folder, it may
+ * write; nothing else of yours is there).
  */
-function sandboxArgs(command, { limits = LIMITS } = {}) {
+function sandboxArgs(command, { limits = LIMITS, binds = [] } = {}) {
   return [
     `--as=${limits.addressSpace}`, `--cpu=${limits.cpuSeconds}`, '--core=0', `--nofile=${limits.files}`, '--',
     'ionice', '-c', '3', '--',
@@ -116,6 +120,7 @@ function sandboxArgs(command, { limits = LIMITS } = {}) {
     '--ro-bind', '/etc/ld.so.cache', '/etc/ld.so.cache',
     '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
     '--ro-bind-fd', String(INPUT_FD), INPUT_PATH,
+    ...binds.flatMap((bind, index) => [bind.write ? '--bind-fd' : '--ro-bind-fd', String(FIRST_BIND_FD + index), bind.dest]),
     '--remount-ro', '/', '--chdir', '/tmp',
     '--seccomp', String(SECCOMP_FD),
     '--', ...command,
@@ -135,12 +140,16 @@ function createSandbox({ spawn, setPriority = os.setPriority, onStart = () => {}
   const filter = seccompFilter();
   return {
     supported: sandboxSupported(),
-    run(fd, command, { timeoutMs = 10000, maxOutput = 2 * 1024 * 1024 } = {}) {
+    /**
+     * `limits` (TOOL_LIMITS for a tool), `binds` [{ fd, dest, write }], `onStdout(chunk)` to read it as it
+     * comes (a tool's progress; then nothing is kept), `signal` to stop it (an AbortSignal: cancelled).
+     */
+    run(fd, command, { timeoutMs = 10000, maxOutput = 2 * 1024 * 1024, limits = LIMITS, binds = [], onStdout = null, signal = null } = {}) {
       return new Promise(resolve => {
         if (!sandboxSupported()) { resolve({ ok: false, error: 'EUNSUPPORTED' }); return; }
         let child;
         try {
-          child = spawn('prlimit', sandboxArgs(command), { stdio: ['ignore', 'pipe', 'pipe', fd, 'pipe'], env: { PATH: '/usr/bin:/bin' } });
+          child = spawn('prlimit', sandboxArgs(command, { limits, binds }), { stdio: ['ignore', 'pipe', 'pipe', fd, 'pipe', ...binds.map(bind => bind.fd)], env: { PATH: '/usr/bin:/bin' } });
         } catch {
           resolve({ ok: false, error: 'ESPAWN' });
           return;
@@ -152,8 +161,11 @@ function createSandbox({ spawn, setPriority = os.setPriority, onStart = () => {}
         child.stdio[SECCOMP_FD]?.on('error', () => {});
         child.stdio[SECCOMP_FD]?.end(filter);
         const out = [];
-        let size = 0, tooLarge = false, timedOut = false, done = false;
+        let size = 0, tooLarge = false, timedOut = false, cancelled = false, done = false;
+        const stop = () => { cancelled = true; child.kill('SIGKILL'); };
+        if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
         child.stdout.on('data', chunk => {
+          if (onStdout) { try { onStdout(chunk); } catch { /* the reader's own */ } return; }
           size += chunk.length;
           if (size > maxOutput) { tooLarge = true; child.kill('SIGKILL'); return; }
           out.push(chunk);
@@ -165,16 +177,17 @@ function createSandbox({ spawn, setPriority = os.setPriority, onStart = () => {}
           done = true;
           clearTimeout(timer);
           if (child.pid) onEnd(child.pid);
-          resolve(result);
+          signal?.removeEventListener('abort', stop);
+          resolve({ ...result, cancelled });
         };
         child.once('error', () => finish({ ok: false, error: 'ESPAWN' }));
         child.once('close', status => {
           const stdout = Buffer.concat(out);
-          finish({ ok: status === 0 && !timedOut && !tooLarge, status, stdout, timedOut, tooLarge });
+          finish({ ok: status === 0 && !timedOut && !tooLarge && !cancelled, status, stdout, timedOut, tooLarge });
         });
       });
     },
   };
 }
 
-module.exports = { DENIED, LIMITS, INPUT_PATH, seccompFilter, sandboxArgs, sandboxSupported, createSandbox };
+module.exports = { DENIED, LIMITS, TOOL_LIMITS, INPUT_PATH, seccompFilter, sandboxArgs, sandboxSupported, createSandbox };

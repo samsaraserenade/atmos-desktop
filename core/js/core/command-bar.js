@@ -595,8 +595,9 @@ function run({ command, target }, go = false) {
     // had it, so the keyboard isn't handed back first.
     const where = barRect();
     closeBar({ restoreFocus: target !== 'paste' });
-    const action = ['choose', 'next', 'paste'].includes(target) ? target : 'choose';
-    const detail = { action, said: null };
+    const adjust = /^adjust:([a-z]+):([+-]?\d{1,3})$/.exec(target || '');
+    const action = adjust ? 'adjust' : ['choose', 'next', 'paste'].includes(target) ? target : 'choose';
+    const detail = adjust ? { action, input: adjust[1], amount: adjust[2], said: null } : { action, said: null };
     window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail }));
     Promise.resolve(detail.said).then(said => { if (said) flash(said, where); }, () => {});
     return;
@@ -926,6 +927,59 @@ export function toggleCommandBar() {
 onShortcut('command-bar', () => toggleCommandBar());
 // Super tapped alone, in the Atmos session (hyprland.lua, atmos-control launcher): the same.
 window.atmosCore?.onLauncher?.(() => toggleCommandBar());
+
+/**
+ * A line from the `atmos` command (linux/atmos): what's typed, matched as the bar matches it (suggest), and the best
+ * row run as Enter runs it, without the bar. Atmos's own commands and installed apps; not extensions' commands (they
+ * answer in the bar), and a row that wants a choice first ("theme" alone) says what it offers instead.
+ * Answers { ok, text }: what ran, or why nothing did.
+ */
+async function runTyped(text, { allow = null } = {}) {
+  // What the bar reads as it opens, read now (the apps typed by name, the fonts, the scale, the sound).
+  readSettingsLists();
+  readAudio();
+  if (!appList) appList = await window.atmosCore?.apps?.list?.().then(list => (Array.isArray(list) ? list : null), () => null) ?? null;
+  if (!fontList) fontList = await listAppFonts().catch(() => null);
+  const result = suggest(String(text).replace(/^rev\//i, ''), {
+    panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources: [], fetched: null, prefer: null,
+    power: powerCommands, terminal: terminalAvailable(), files: filesAvailableNow(), screenshot: powerCommands && screenshotAvailable(),
+    restack: inShell,
+    themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
+    apps: appList ? { list: appList } : null,
+    found: null, audio,
+  });
+  const row = result.rows.find(item => item.enter);
+  if (!row) return { ok: false, text: `Nothing matches “${text}”` };
+  const step = row.enter;
+  if (step.run && !step.run.source) {
+    if (allow && !allow.includes(step.run.command)) return { ok: false, text: `${row.title}: that isn’t something it may do for you` };
+    if (row.danger) return { ok: false, text: `${row.title}: that one is only done from the launcher` };
+    // The wallpaper says whether it changed (core/system/wallpaper/boot.js: what went wrong, or nothing): waited for,
+    // so "done" means done.
+    if (step.run.command === 'wallpaper') {
+      const adjust = /^adjust:([a-z]+):([+-]?\d{1,3})$/.exec(step.run.target || '');
+      const action = adjust ? 'adjust' : ['choose', 'next', 'paste'].includes(step.run.target) ? step.run.target : 'choose';
+      const detail = adjust ? { action, input: adjust[1], amount: adjust[2], said: null } : { action, said: null };
+      window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail }));
+      const said = await Promise.resolve(detail.said).catch(error => error?.message || 'The wallpaper didn’t change');
+      return said ? { ok: false, text: String(said) } : { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : action === 'next' ? 'The next wallpaper' : row.title.replace(/^Wallpaper: /, 'Wallpaper ') };
+    }
+    run(step.run, undefined);
+    return { ok: true, text: [row.title, row.sub].filter(Boolean).join(' · ') };
+  }
+  if (step.run?.source) return { ok: false, text: `${row.title} is an extension’s command: run it from the launcher` };
+  // It wants a choice: what it offers, so the next try can name one.
+  const offers = result.rows.filter(item => item !== row && item.enter?.run).map(item => item.title).slice(0, 20);
+  const choices = offers.length ? offers : suggest(`${String(text).trim()} `, { themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices, audio, power: powerCommands, apps: null, panels: panels() })
+    .rows.filter(item => item.enter?.run).map(item => item.title).slice(0, 20);
+  return { ok: false, text: choices.length ? `${row.title} needs a choice: ${choices.join(', ')}` : `${row.title} needs more: ${row.sub || 'say what'}` };
+}
+// A line for the bar from the main process (main.js _runTyped): the `atmos` command's (allow: null, the bar's own
+// commands), or an extension's atmos.control.run (allow: only what "control" may do).
+window.atmosCore?.onCli?.((id, text, allow) => {
+  runTyped(text, { allow }).then(answer => window.atmosCore.cliReply(id, answer.ok, answer.text),
+    error => window.atmosCore.cliReply(id, false, error?.message || 'That didn’t work'));
+});
 // rev/ typed into an extension's field (atmos.commands.open, .field): the
 // bar takes over there, with the text (what it may then choose is limited:
 // choosableForUser).

@@ -101,7 +101,7 @@ test('display.conf: one setting changed, the other kept', () => {
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\ntaskbar-autohide 1\n');
   updateDisplayConf(file, { autohide: false });
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\n');
-  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, centre: false, shellWindows: true, liquidGlass: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null });
+  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, centre: false, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true });
   // The shell's windows are on unless turned off; the line written only when off.
   assert.equal(readDisplayConf('shell-windows 0\n').shellWindows, false);
   assert.equal(readDisplayConf('shell-windows 1\n').shellWindows, true);
@@ -165,7 +165,7 @@ test('the mouse: each scale sent with sensitivity 1/scale - 1, one count a real 
 
 test('display.conf: the cursor\'s theme and size, kept with the rest; a name with a path or quotes, or a size out of range, never', () => {
   const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
-  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, centre: false, shellWindows: true, liquidGlass: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null });
+  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, centre: false, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true });
   assert.equal(readDisplayConf('cursor-theme Bibata Modern Ice').cursorTheme, 'Bibata Modern Ice');
   for (const bad of ['../../etc', 'a/b', 'x"); os.exit(', '.hidden', '']) assert.equal(readDisplayConf(`cursor-theme ${bad}`).cursorTheme, null, bad);
   for (const bad of ['15', '0', '200']) assert.equal(readDisplayConf(`cursor-size ${bad}`).cursorSize, null, bad);
@@ -192,26 +192,29 @@ test('display.conf: the keyboard layout and variant, kept with the rest; only XK
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.5\ncursor-size 32\nkeyboard-layout fr\n');
 });
 
-test('Glass border and edge light: on unless "liquid-glass 0" / "edge-light 0", kept with the rest of display.conf', () => {
+test('edge light: on unless "edge-light 0", kept with the rest of display.conf; Glass border\'s line (gone 17 Dec, always on) ignored', () => {
   const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
-  // On by default since 2 Dec 2026: a file that says nothing has them on.
-  assert.equal(readDisplayConf('scale 1.25\n').liquidGlass, true);
-  assert.equal(readDisplayConf('liquid-glass 1\n').liquidGlass, true);
-  assert.equal(readDisplayConf('liquid-glass 0\n').liquidGlass, false);
-  const text = displayConfText({ scale: 1.25, autohide: true, centre: false, liquidGlass: false });
-  assert.match(text, /^liquid-glass 0$/m);
-  assert.equal(readDisplayConf(text).liquidGlass, false, 'read back');
-  assert.equal(readDisplayConf(text).autohide, true, 'the rest kept');
-  assert.doesNotMatch(displayConfText({ scale: 1.25, liquidGlass: true }), /liquid/);
+  assert.equal('liquidGlass' in readDisplayConf('liquid-glass 0\n'), false, 'no setting any more');
+  assert.equal(displayConfText(readDisplayConf('scale 1.25\nliquid-glass 0\ntaskbar-autohide 1\n')), 'scale 1.25\ntaskbar-autohide 1\n', 'dropped as the file is next written, the rest kept');
   assert.equal(readDisplayConf('scale 1.25\n').edgeLight, true, 'Edge light');
   assert.equal(readDisplayConf('edge-light 0\n').edgeLight, false);
-  assert.equal(displayConfText({ edgeLight: true, liquidGlass: true }), '');
-  assert.match(displayConfText({ edgeLight: false, liquidGlass: false }), /^liquid-glass 0\nedge-light 0\n$/);
+  assert.equal(displayConfText({ edgeLight: true }), '');
+  assert.match(displayConfText({ edgeLight: false }), /^edge-light 0\n$/);
   // Its style (edge-light-presets.cjs): saved by name unless it's the default (Ambient); anything else read as that.
-  assert.equal(readDisplayConf('edge-light-style halo\n').edgeLightStyle, 'halo', 'a style');
+  assert.equal(readDisplayConf('edge-light-style line\n').edgeLightStyle, 'line', 'a style');
   assert.equal(readDisplayConf('edge-light-style ../../etc\n').edgeLightStyle, 'ambient', 'not a style: the default');
-  assert.equal(displayConfText({ edgeLightStyle: 'prism' }), 'edge-light-style prism\n');
+  assert.equal(readDisplayConf('edge-light-style halo\n').edgeLightStyle, 'ambient', 'a style gone 17 Dec: Ambient');
   assert.equal(displayConfText({ edgeLightStyle: 'line' }), 'edge-light-style line\n', 'Line, no longer the default, is saved');
   assert.equal(displayConfText({ edgeLightStyle: 'ambient' }), '');
   assert.equal(displayConfText({ edgeLightStyle: 'nope' }), '');
+});
+
+test('display.conf: the mouse (17 Dec), only what differs from Atmos\'s unasked; out of range never', () => {
+  const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
+  const text = displayConfText({ mouseSpeed: 80, mouseAccel: true, mouseScroll: 150, mouseNatural: true, mouseLeftHanded: true, touchpadNatural: true, touchpadTap: false });
+  assert.equal(text, 'mouse-speed 80\nmouse-accel 1\nmouse-scroll 150\nmouse-natural 1\nmouse-left-handed 1\ntouchpad-natural 1\ntouchpad-tap 0\n');
+  assert.deepEqual(readDisplayConf(text), { ...readDisplayConf(''), mouseSpeed: 80, mouseAccel: true, mouseScroll: 150, mouseNatural: true, mouseLeftHanded: true, touchpadNatural: true, touchpadTap: false });
+  assert.equal(displayConfText({ mouseSpeed: 100, mouseScroll: 100, touchpadTap: true }), '', 'as unasked: nothing written');
+  for (const bad of ['24', '201', '1.5', '-50']) assert.equal(readDisplayConf(`mouse-speed ${bad}`).mouseSpeed, 100, bad);
+  assert.equal(displayConfText({ mouseSpeed: 999 }), '', 'never written');
 });

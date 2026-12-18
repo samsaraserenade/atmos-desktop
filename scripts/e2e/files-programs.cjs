@@ -91,9 +91,11 @@ function plantHome(home) {
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
 
     current = 'the index';
-    await page.evaluate(() => window.atmosCore.files.setIndex({ on: true }));
     await page.evaluate(async () => (await import('atmos-core/core/files-panel.js')).showFiles());
     const files = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
+    // The index's switch is Files' own (its ⋯ menu).
+    await files.waitForFunction(() => !!window.atmosCore?.files?.setIndex, null, { timeout: 30000 });
+    await files.evaluate(() => window.atmosCore.files.setIndex({ on: true }));
     if (!files) throw new Error('no Files window');
     await files.setViewportSize({ width: 1400, height: 900 }).catch(() => {});
     const ready = await waitFor(() => files.evaluate(() => window.atmosCore.files.indexStatus()), status => status?.state === 'ready' && !!status.stats, 200, 100);

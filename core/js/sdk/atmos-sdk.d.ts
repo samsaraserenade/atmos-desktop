@@ -490,7 +490,92 @@ export interface FilesApi {
    */
   save(options?: { name?: string; type?: string }): Promise<SaveTarget | null>;
   save(options: { name?: string; type?: string; data: FileData }): Promise<{ readonly name: string } | null>;
+  /**
+   * SDK 1.20: a file the user picks in the system's open dialog, which opens
+   * only right after a click or a key in this frame (as save). Null if they
+   * cancel. 100 MB at most; where it was isn't told. `types`: MIME types,
+   * "image/*" for any picture.
+   */
+  open(options?: { types?: string[] }): Promise<{ readonly name: string; readonly type: string; readonly bytes: Uint8Array } | null>;
 }
+/** A folder the user gave this extension (SDK 1.20). */
+export interface GivenFolder { readonly path: string; readonly name: string }
+/** A file in one (SDK 1.20). */
+export interface FolderFile { readonly path: string; readonly size: number; readonly modified: number }
+/**
+ * SDK 1.20: folders the user chooses for this extension, which declares
+ * "folders": "read" or "write" in extension.json "permissions". Nothing else
+ * on the computer, and nothing hidden in them (names starting with "."), is
+ * reachable; links leading outside aren't followed.
+ */
+export interface FoldersApi {
+  /** The system's folder dialog, right after a click or key in this frame. Kept until forget(). Null if cancelled. */
+  pick(): Promise<GivenFolder | null>;
+  list(): Promise<GivenFolder[]>;
+  forget(path: string): Promise<boolean>;
+  /** Every file under a folder it was given (or a folder inside one), sorted; `extensions` like ["mp3", "flac"]. */
+  walk(path: string, options?: { extensions?: string[] }): Promise<FolderFile[]>;
+  /** A file's bytes, or `length` of them from `offset` (negative: from its end). */
+  read(path: string, options?: { offset?: number; length?: number }): Promise<Uint8Array>;
+  /** As read, with the whole file's size. */
+  readWithSize(path: string, options?: { offset?: number; length?: number }): Promise<{ readonly bytes: Uint8Array; readonly size: number }>;
+  stat(path: string): Promise<{ readonly size: number; readonly modified: number }>;
+  /** "write" only: a file written whole (new, or replacing one), 1 GB at most. */
+  write(path: string, data: FileData): Promise<{ readonly size: number }>;
+  /** The file shown in Atmos Files. */
+  reveal(path: string): Promise<boolean>;
+}
+/** SDK 1.20 */
+export declare const folders: FoldersApi;
+/** A piece of a message to the local model (SDK 1.21): text, or a picture. */
+export type AiPart = { type: 'text'; text: string } | { type: 'image'; data: Uint8Array; mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' };
+/** A message to the local model (SDK 1.21). */
+export interface AiMessage { role: 'system' | 'user' | 'assistant'; content: string | AiPart[] }
+/** How an answer went: tokens written, how fast, and how long reading took. */
+export interface AiStats { readonly tokens: number; readonly perSecond: number; readonly promptMs: number; readonly promptTokens: number }
+/**
+ * SDK 1.21: your local AI model, on this computer, for an extension
+ * declaring "ai": true in extension.json "permissions". Nothing sent leaves
+ * the computer but web searches, through a helper that refuses anything
+ * private in them.
+ */
+export interface AiApi {
+  status(): Promise<{ readonly ready: boolean; readonly starting?: boolean; readonly web?: boolean; readonly voice?: boolean }>;
+  /** The answer, whole; onToken gets each piece as it's written, onThinking its reasoning (think: true). */
+  chat(messages: AiMessage[], options?: {
+    onToken?: (text: string) => void; onThinking?: (text: string) => void; think?: boolean;
+    temperature?: number; maxTokens?: number; signal?: AbortSignal;
+  }): Promise<{ readonly text: string; readonly stats: AiStats | null; readonly stopped: boolean }>;
+  /** The web's results for a query, as text (titles, addresses, snippets). */
+  search(query: string, count?: number): Promise<string>;
+  /** A web page's text. */
+  read(url: string): Promise<string>;
+  /** The voices speak() can use. */
+  voices(): Promise<string[]>;
+  /** The text spoken, as audio (a WAV). */
+  speak(text: string, voice?: string): Promise<{ readonly type: string; readonly bytes: Uint8Array }>;
+}
+/** SDK 1.21 */
+export declare const ai: AiApi;
+/** SDK 1.22: what an action did, or why it didn't. */
+export interface ControlAnswer { readonly ok: boolean; readonly text: string }
+/** SDK 1.22 ("control": true): the harmless part of the launcher, run for you. */
+export interface ControlApi {
+  /** What you'd type in the launcher: "theme dark", "volume 40", "firefox", "files ~/Music", "wallpaper next". */
+  run(text: string): Promise<ControlAnswer>;
+  /** An image or video file (an absolute path) as the wallpaper. */
+  wallpaper(path: string): Promise<ControlAnswer>; // absolute, or ~/ for home
+  /** Files in their home by name (ext:jpg, in:Pictures…): paths, one a line; never hidden or secret-looking ones. */
+  find(query: string): Promise<ControlAnswer>;
+  /** A text file's content, read-only, with the same limits. */
+  read(path: string): Promise<ControlAnswer>;
+  /** A picture or video (or a page's shared picture) into ~/Pictures/Wallpapers, after they say yes in Atmos's prompt. */
+  download(url: string, name?: string): Promise<ControlAnswer>;
+  /** A picture of theirs to show: text is a data:image/jpeg URL, 1024 px at most (same limits as read). */
+  picture(path: string): Promise<ControlAnswer>;
+}
+/** SDK 1.22 */
+export declare const control: ControlApi;
 /** What files.save writes: text, bytes or a Blob. */
 export type FileData = Blob | ArrayBuffer | ArrayBufferView | string;
 /** A file chosen in the save dialog (SDK 1.10), to write once. */
@@ -744,6 +829,11 @@ export interface Atmos {
   readonly shortcuts: ShortcutsApi;
   /** SDK 1.9 (save: 1.10) */
   readonly files: FilesApi;
+  readonly folders: FoldersApi;
+  /** SDK 1.21 */
+  readonly ai: AiApi;
+  /** SDK 1.22 */
+  readonly control: ControlApi;
   /** SDK 1.10 */
   readonly midi: MidiApi;
   /** SDK 1.13 */

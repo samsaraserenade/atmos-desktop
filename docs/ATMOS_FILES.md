@@ -100,6 +100,23 @@ It fits Atmos's space theme (Liftoff, the Eagle, Exosphere).
 - Deleting goes to the Trash. Only in the Trash can something be deleted
   for good (Delete permanently, Empty Trash), and only after a confirmation
   (29 Nov 2026; before then Files never deleted at all).
+- Tools (10 Dec 2026; files-tools.cjs): right-click a picture, video or
+  song → Convert to (a row of formats; Make a smaller / half-size copy;
+  a video's sound as MP3), by ffmpeg in Files' sandbox, which reads the
+  one file and writes the one new file; Extract here for archives and
+  Compress to ZIP, by bsdtar (extracting in the sandbox, into a new
+  folder only); Duplicate, Move to… and Copy to… (Files' own picker).
+  Every result goes beside its original under a free name, never over
+  anything, its progress and Cancel in the status line, Ctrl+Z sends it
+  to the Trash. A Windows program's dialog offers Run with Wine when
+  Wine is installed (never by opening it). The toolbar has New folder,
+  Cut, Copy, Paste, Rename and Delete beside the path.
+- Applications (10 Dec 2026), a place in the sidebar above the Trash:
+  every installed app from its desktop entry (the same list as the command
+  bar, desktop-entries.cjs), with its own icon and its kind of app as the
+  type; a double-click or Enter starts it as the command bar does. Read
+  only: nothing is dropped there, renamed or deleted. Not in the file
+  chooser.
 - Provenance (download URLs) is personal data: kept in the index only,
   never in tags written to files unless the user chooses.
 
@@ -492,7 +509,7 @@ panel windows; `ipc-gate.test.cjs` checks every channel is gated):
 - `files:prefs`, `files:set-prefs`, `files:take-pending`, `files:copy-text`, `files:fullscreen`: settings, folders asked for from outside, the clipboard (text, ≤ 1 MB), the window's fullscreen.
 - `files:wallpaper`: Set as Wallpaper (`files-host.cjs` `wallpaper`): a regular file it may read, opened `O_NOFOLLOW`, its real path UTF-8, its real name one the wallpaper takes (not a dot file) and its first bytes that kind's (`wallpaper-source.cjs` `wallpaperKind`: PNG, JPEG, GIF, WebP, AVIF, BMP; MP4, WebM); an image read whole from that fd (≤ 128 MB) and handed to the desktop window as bytes, a video remembered and played from its place (`atmos-wallpaper:`); the path kept for `rev/wallpaper next` (`wallpaper-source.json`). Nothing written beside the file.
 - `files:enabled`, `files:set-enabled`, `files:handler`, `files:set-handler`: the desktop window only (Settings).
-- `files:index-status` (Files' window) and the event `files:index-progress`: the file index's state (Phase 1), numbers only, never a name. `files:index`, `files:set-index`: the desktop window only (Settings' "Index my files" and its two options).
+- `files:index-status` (Files' window) and the event `files:index-progress`: the file index's state (Phase 1), numbers only, never a name. `files:index`, `files:set-index`: Files' window too (its ⋯ menu's "Index my files" and its options; Settings' until 10 Dec 2026).
 - `files:index-search` (fast search): Files' window, and the desktop window (its command bar's `rev/find`) whether panel windows are open or not (`_filesHandle(…, { desktop: true })`, with `files:index-open`; no other channel gives the desktop window that); the query checked (`files-search-query.cjs` `parseQuery`: ≤ 200 characters, no control characters, ≤ 16 terms) before it's asked; one question at a time a window (an older one waiting answered `{ stale }`, never asked); every result (a file, a folder or a link, as the index says) checked by `indexRows` (also: no hidden name on the way unless Settings' "Include hidden folders" is on, the main process's own setting, never asked of the window; Atmos's own folders refused either way) before anyone sees it; the ranges marking its words checked as numbers within its name. `files:index-open` from the command bar: the row checked again (`indexRow`), then opened as Files opens anything (a program never run), or (`{ show: true }`, Shift+Enter) its folder in Files with it chosen, through `itemToShow` as any "Show in folder".
 - `files:index-rings`, `files:index-planet`, `files:index-files`, `files:index-open` (Phase 1, stage 2): the index's questions (`files-query.cjs`, in its own process); the facet checked before it's asked; the answers checked after (`cleanRings`, `cleanPlanet`); every file row checked as a typed path and more (`indexRows`, `indexRow`: plain path, inside home, not Atmos's own, no link on the way, the same device and inode now) before the window sees it or anything is opened.
 
@@ -538,7 +555,7 @@ content facts and your own tags. Layers, each testable alone:
 
 ### Stage 1: the index (11 October 2026)
 
-Settings → Files → **Index my files**, off by default ("Atmos
+Atmos Files → ⋯ menu → **Index my files** (Settings → Files until 10 Dec 2026), off by default ("Atmos
 keeps a list of the names, sizes and dates of the files in your home
 folder (never what's in them), on this computer only, so Atmos Files can
 show them by kind, date and folder. Hidden folders, other drives and build
@@ -1076,6 +1093,30 @@ row across the top (over the sidebar), always shown, the window's buttons
 at its right end, its empty part a drag region stopping short of them, a
 double-click maximising (`.files-titled`). The file chooser's window keeps
 Core's title row. The quick look opens under the tab row.
+
+## Types and the menus (10 December 2026)
+
+The sidebar's **Types** group lists everything of a kind wherever it is,
+not a folder: Applications for now (Music left to an extension). The item
+menu opens with Cut, Copy, Duplicate, Rename and Move to Trash as a row of
+icons; Convert is one row opening its formats in a menu of their own. Sorting
+is the column headers' only (no sort rows in any menu), a new tab the tab
+bar's, a new folder the toolbar's (and the background menu's). **New text
+file** (the ⋯ menu, the background menu) makes an empty "New text file.txt"
+(`files:mkfile`, never over anything; Undo sends it to the Trash), its name
+ready to type over.
+
+## The preview panel (10 December 2026)
+
+Alt+P, or the toolbar's panel button, shows a panel on the right of the list
+(`core/js/files/preview.js`) that follows what's chosen: a text file to read
+and change (the text look below, embedded: Ctrl+S saves, choosing something
+else with changes asks first), a picture fitted, a video with its controls
+(muted until played), a song's tags, a folder's count and size, anything
+else its details, several chosen their count and size. Its left edge drags
+its width; on/off and width are kept in files-prefs.json (`preview`). Space
+on a text file and Look inside open it there; the full-window look is gone.
+Hidden in a window under 760 px wide, and in the file chooser.
 
 ## The text look (3 December 2026)
 

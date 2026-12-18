@@ -13,7 +13,7 @@ import { inShell } from './taskbar.js';
 import { activatePanelPlugin, isPanelPluginRegistered } from './panel-registry.js';
 import { closePanel } from './taskbar-panels.js';
 import { toggleCommandBar } from './command-bar.js';
-import { onAppearanceChange, getShadowTargets, panelGlasses, surfaceGlass, getSessionBlur, getWindowCorners } from './appearance.js';
+import { onAppearanceChange, shownShadowTargets, panelGlasses, surfaceGlass, getSessionBlur, getWindowCorners } from './appearance.js';
 import { getSemanticColors, onSemanticColorChange } from './semantic-colors.js';
 import { runShortcut } from './shortcuts.js';
 
@@ -78,8 +78,8 @@ function sendAppearance() {
     surfaces: { taskbar: { opacity: surfaceGlass('taskbar').opacity, rgb: surfaceGlass('taskbar').rgb.replace(/\s+/g, ''), blur: surfaceGlass('taskbar').blur } },
     // Backdrop Shadow (bindings.js): the shell's windows that cast it, by role, and the apps, by window class, for
     // Hyprland to draw (main.js _tellShadow).
-    shadow: getShadowTargets().filter(id => id === 'taskbar' || id === 'windows'),
-    shadowApps: getShadowTargets().filter(id => id.startsWith('app:')).map(id => id.slice(4)),
+    shadow: shownShadowTargets().filter(id => id === 'taskbar' || id === 'windows'),
+    shadowApps: shownShadowTargets().filter(id => id.startsWith('app:')).map(id => id.slice(4)),
     // Atmos's semantic colours (Settings → Appearance: positive, negative, neutral): an app in its own
     // window draws with them too (Finance's candles), as the desktop's widgets do.
     semantic: getSemanticColors(),

@@ -19,7 +19,7 @@
  * hypr.cjs's Lua, by address.
  */
 const { lua } = require('./hypr.cjs');
-const { SHELL_TITLES, PINNED_SURFACES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapPreviewPlace, snapLayoutsPlace, snipPlace, effectsPlace, inspectorPlace, taskbarClick } = require('./shell-windows.cjs');
+const { SHELL_TITLES, PINNED_SURFACES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapPreviewPlace, snapLayoutsPlace, snipPlace, effectsPlace, taskbarClick } = require('./shell-windows.cjs');
 
 const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
 /** The layouts flyout stays this long once the pointer has left both it and the maximise button (on its way from one to the other). */
@@ -44,15 +44,12 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   // taskbar flyout): while one is open the keyboard doesn't follow the mouse
   // (hyprland.lua atmosShell.barOpen), or the pointer still over the taskbar
   // took it back from a flyout as it opened and the flyout closed (October
-  // 2026, the volume); put back only once none is open, whichever closes first. The inspector too: the pointer
-  // leaving it for the thing it's changing mustn't put it away.
-  const holdsKeyboard = () => (bar.shown && bar.keyboard === true) || (flyout.shown && flyout.kind === 'taskbar') || inspector.shown;
+  // 2026, the volume); put back only once none is open, whichever closes first.
+  const holdsKeyboard = () => (bar.shown && bar.keyboard === true) || (flyout.shown && flyout.kind === 'taskbar');
   const keyboardHeldLua = () => lua.barOpen(holdsKeyboard());
   let lingering = null;
   const snap = { zone: null, last: null }; // the snap preview: the zone shown (or null), where it last was
   const snip = { shown: false, previous: null }; // the snipping tool's overlay; the window that had the keyboard before it
-  // The inspector's window (the desktop page's own): shown beside the point clicked; the window that had the keyboard.
-  const inspector = { shown: false, at: { x: 0, y: 0 }, width: 320, height: 240, previous: null };
   let screen = null;
   let quitting = false;
 
@@ -174,7 +171,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (surface === 'snap') return snapPreviewPlace(screen, { zone: snap.zone, area: currentArea(), last: snap.last });
     // Extensions' effects (the desktop page's own window, open while one runs): away under a fullscreen window.
     if (surface === 'effects') return effectsPlace(screen, { shown: true, fullscreen: state.fullscreen, area: currentArea() });
-    if (surface === 'inspector') return inspectorPlace(screen, inspector);
     return null;
   }
 
@@ -579,33 +575,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       if (flyout.shown && window && screen) placeNow(window, targetFor('flyout'));
       return true;
     },
-    /**
-     * The inspector shown beside `at` (where Super and a right-click was), its size what it draws, with the keyboard;
-     * the window that had it remembered, to give it back. Again while shown: moved there, resized.
-     */
-    showInspector({ at, width, height } = {}) {
-      const window = surfaceWindow('inspector');
-      if (!window || !screen) return false;
-      if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) inspector.at = { x: Math.round(at.x), y: Math.round(at.y) };
-      if (Number.isFinite(width) && width > 0) inspector.width = Math.round(width);
-      if (Number.isFinite(height) && height > 0) inspector.height = Math.round(height);
-      const active = model.active();
-      if (!inspector.shown && active && active !== window.address) inspector.previous = active;
-      inspector.shown = true;
-      placeNow(window, targetFor('inspector'), `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}`);
-      return true;
-    },
-    /** The inspector away: the keyboard back to the window that had it ('back'), or left where it went ('none'). */
-    hideInspector(focus = 'back') {
-      const window = surfaceWindow('inspector');
-      const was = inspector.shown;
-      inspector.shown = false;
-      const previous = inspector.previous && model.list().find(item => item.address === inspector.previous && item.address !== window?.address);
-      inspector.previous = null;
-      const keyboard = [was ? keyboardHeldLua() : '', !was || focus === 'none' ? '' : previous ? lua.focusWindow(previous.address) : ''].filter(Boolean).join('; ');
-      if (window && screen) placeNow(window, targetFor('inspector'), keyboard);
-      return was;
-    },
     /** The flyout away: the keyboard back to the window that had it ('back'), or left where it went ('none'). */
     hideFlyout(focus = 'back') {
       const window = surfaceWindow('flyout');
@@ -705,7 +674,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     snipContents: () => { const win = windows.get('snip'); return win && !win.isDestroyed() ? win.webContents : null; },
     /** Alt+Tab's and Task View's page (main.js toSwitcher): only it takes 'switcher' messages (js/shell/switcher.js). */
     switcherContents: () => { const win = windows.get('switcher'); return win && !win.isDestroyed() ? win.webContents : null; },
-    state: () => ({ ...state, screen, bar: { ...bar }, switcherShown, switcherSize: { ...switcherSize }, flyout: { ...flyout }, snap: { ...snap }, inspector: { ...inspector } }),
+    state: () => ({ ...state, screen, bar: { ...bar }, switcherShown, switcherSize: { ...switcherSize }, flyout: { ...flyout }, snap: { ...snap } }),
   };
 }
 

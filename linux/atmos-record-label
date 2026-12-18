@@ -17,18 +17,18 @@ text = sys.argv[1] if len(sys.argv) > 1 else "Recording"
 seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
 dot = text == "Recording"
 
+# As the taskbar: its glass (22,22,24 at .88), a hairline, square, the interface's font at the clock's size; the
+# dot as the taskbar's while recording, red (7 Dec, the user: "make the recorder style the same as the atmos
+# taskbar/bars").
 CSS = b"""
 window { background: transparent; }
 .pill {
-  background: rgba(8, 8, 8, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 9px 16px;
+  background: rgba(22, 22, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 8px 14px;
 }
-.pill label { color: #fff; font-family: "JetBrains Mono", monospace; font-size: 15px; }
-.dot {
-  min-width: 9px; min-height: 9px; border-radius: 99px;
-  background: #fff; box-shadow: 0 0 10px 2px rgba(255, 255, 255, 0.55);
-}
+.pill label { color: rgba(255, 255, 255, 0.92); font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 500; }
+.dot { min-width: 8px; min-height: 8px; border-radius: 99px; background: #f87171; }
 """
 
 
@@ -46,7 +46,7 @@ def activate(app):
     css.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-    box = Gtk.Box(spacing=11)
+    box = Gtk.Box(spacing=8)
     box.add_css_class("pill")
     if dot:
         d = Gtk.Box(valign=Gtk.Align.CENTER)

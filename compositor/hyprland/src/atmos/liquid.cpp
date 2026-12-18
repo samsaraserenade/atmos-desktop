@@ -53,8 +53,9 @@ void main() {
                             edge(p + vec2(0.0, 0.5), half_, r) - edge(p - vec2(0.0, 0.5), half_, r)) + 1e-6);
     float t = 1.0 + d / band;               // 1 at the edge, 0 where the border ends
     float k = t * t * (3.0 - 2.0 * t);
-    // Clear at the edge, the blur further in: what's behind where it is, nothing bent.
-    vec3  c = mix(at(blurred, px).rgb, at(sharp, px).rgb, k * 0.9);
+    // The blur all the way to the edge (17 Dec: "remove the glass border like clear at the edge effect, keep the
+    // thicker border"): no clearing toward it any more, the band's light alone making the border.
+    vec3  c = at(blurred, px).rgb;
     // Light catching the edge: a fine line, brighter where it faces up and to the left, and a little under it.
     float line   = smoothstep(1.6, 0.0, -d);
     float facing = 0.55 + 0.45 * dot(n, normalize(vec2(-0.45, -0.9)));

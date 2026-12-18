@@ -31,7 +31,7 @@ const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-effects'));
 // Weather has a repository of its own.
-const weatherRepo = path.join(process.env.ATMOS_EXTENSIONS_DIR || path.join(require('os').homedir(), 'atmos-extensions'), 'atmos-weather');
+const weatherRepo = path.join(process.env.ATMOS_EXTENSIONS_DIR || path.join(require('os').homedir(), 'Atmos', 'atmos-extensions'), 'atmos-weather');
 if (!fs.existsSync(path.join(weatherRepo, 'extension.json'))) { console.error(`shell-effects.cjs: needs Weather, in ${weatherRepo}`); process.exit(2); }
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });

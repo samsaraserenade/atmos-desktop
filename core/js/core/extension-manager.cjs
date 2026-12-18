@@ -438,6 +438,14 @@ function createExtensionManager({
 
   // ── What is installed, pending and available ──────────────────────────
 
+  /** The folder a pending install of `kind` `id` is staged in, or null (an update applied while Atmos runs looks first). */
+  function stagedFolder(kind, id) {
+    const change = pendingChanges().find(item => item.action === 'install' && item.kind === kind && item.id === id);
+    if (!change?.staged) return null;
+    const folder = path.join(userData, change.staged);
+    return path.resolve(folder).startsWith(path.resolve(dirs.staging) + path.sep) && fs.existsSync(folder) ? folder : null;
+  }
+
   function pendingChanges() {
     const list = readJson(files.pending, null)?.changes;
     return Array.isArray(list) ? list : [];
@@ -1221,7 +1229,11 @@ function createExtensionManager({
    * Apply pending changes. Call once at startup, before the catalog lists
    * anything. Returns what was done.
    */
-  function applyPending() {
+  /**
+   * `only`: refs ("plugin:notes") to apply now, while Atmos runs (a new
+   * extension opened from its file); every other change waits, as it was.
+   */
+  function applyPending({ only = null } = {}) {
     const changes = pendingChanges();
     if (!changes.length) return [];
     const done = [];
@@ -1255,6 +1267,7 @@ function createExtensionManager({
     for (const [index, change] of changes.entries()) {
       const { kind, id } = change;
       if (!KIND_FOLDER[kind] || !VALID_ID.test(id || '')) continue;
+      if (only && !only.has(ref(kind, id))) { remaining.push(change); continue; }
       const target = path.join(installedRoot(KIND_FOLDER[kind]), id);
       const key = ref(kind, id);
       try {
@@ -1585,7 +1598,7 @@ function createExtensionManager({
   return {
     media,
     sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, installFromFiles, remove, cancel, repoOrigin, installBuiltInRecommendations,
-    applyPending, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
+    applyPending, stagedFolder, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
     setupDone, setupPending, beginSetup, finishSetup, seedPackages, installFromSeed,
     previousRoot: kind => path.join(dirs.previous, kind),
   };

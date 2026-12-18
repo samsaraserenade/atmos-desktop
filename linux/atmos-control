@@ -38,14 +38,15 @@
 #                                     own maximising and snapping: hypr.cjs squareSignal)
 #        atmos-lock: the screen locked, and unlocked again (a video
 #        wallpaper is paused meanwhile)
-#   atmos-control inspect-<window address>-<x>-<y>
-#        Super and a right-click (hyprland.lua atmosInspect, when the
-#        compositor couldn't say it): the inspector for the window there
 #   atmos-control open-folder <file:// URI or absolute path>...
 #        a folder another app opens with Atmos Files (its desktop entry,
 #        atmos-files.desktop, Exec=atmos-control open-folder %U; written when
 #        Settings → Panels → Atmos Files → "Open folders from other apps" is
 #        on): one line each, checked again by Atmos before Files goes there
+#   atmos-control install <file.atmos>
+#        an extension's package another app opens with Atmos (its desktop
+#        entry, atmos-extension-install.desktop, Exec=atmos-control install
+#        %f): Atmos asks, then installs it and starts it at once
 #   atmos-control reload
 #        rev/reload: Atmos starts again if a newer AppImage has been put in
 #        place since it started (dev-install.sh), else reloads its page
@@ -258,14 +259,27 @@ if [ "${1:-}" = open-folder ]; then
   exit 0
 fi
 
-# One word with the window and the place in it (hyprland.lua atmosInspect): its shape checked, as Atmos checks it again.
-if [[ ${1:-} =~ ^inspect-0x[0-9a-f]{1,16}-[0-9]{1,6}-[0-9]{1,6}$ ]] && [ $# -eq 1 ]; then :
-else
+if [ "${1:-}" = install ]; then
+  # A .atmos file another app opens with Atmos (atmos-extension-install.desktop): Atmos asks before it installs it.
+  shift
+  if (( $# != 1 )); then echo "usage: atmos-control install <file.atmos>" >&2; exit 2; fi
+  where=$1
+  [[ $where == file://* || $where == /* ]] || where="$PWD/$where"
+  if [[ $where != *.atmos || ${#where} -gt 8192 || $where =~ [[:cntrl:]] ]]; then
+    echo "atmos-control install: not a .atmos file" >&2; exit 2
+  fi
+  pipe="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/atmos/control"
+  if [ ! -p "$pipe" ]; then echo "atmos-control: Atmos isn't running in this session" >&2; exit 1; fi
+  if ! timeout 1 bash -c 'printf "install %s\n" "$2" > "$1"' _ "$pipe" "$where"; then
+    echo "atmos-control: Atmos didn't answer" >&2; exit 1
+  fi
+  exit 0
+fi
+
 case "${1:-}" in
   play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|workspaces-next|workspaces-previous|workspaces-commit|measure-glass|screen-locked|screen-unlocked|square|clipboard|snap-preview-none|snap-preview-left|snap-preview-right|snap-preview-top|snap-preview-top-half|snap-preview-bottom-half|snap-preview-top-left|snap-preview-top-right|snap-preview-bottom-left|snap-preview-bottom-right) ;;
-  *) echo "usage: atmos-control play-pause|next|previous|reload|weather|portfolio [hide|show]|open-folder <uri>|snip|snip-window|snip-screen|launcher|clipboard|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|workspaces-next|workspaces-previous|workspaces-commit|measure-glass|screen-locked|screen-unlocked|square|snap-preview-<zone>|snap-preview-none" >&2; exit 2 ;;
+  *) echo "usage: atmos-control play-pause|next|previous|reload|weather|portfolio [hide|show]|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|workspaces-next|workspaces-previous|workspaces-commit|measure-glass|screen-locked|screen-unlocked|square|snap-preview-<zone>|snap-preview-none" >&2; exit 2 ;;
 esac
-fi
 
 # The snipping tool's key, timed (Atmos's timeline of the snip that follows, in the same log).
 case "$1" in snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready)

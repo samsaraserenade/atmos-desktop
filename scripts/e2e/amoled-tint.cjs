@@ -39,7 +39,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
         menu: menu ? getComputedStyle(menu).backgroundColor : null, settings: settings ? getComputedStyle(settings).backgroundColor : null,
         controls: {
           barsTint: $('#app-bars-tint')?.disabled, windowsTint: $('#app-windows-tint')?.disabled, barsOpacity: $('#app-bars-opacity')?.disabled,
-          accent: $('#app-accent-own')?.disabled, accents: [...document.querySelectorAll('#app-accents [data-accent]')].every(button => !button.disabled),
+          accent: $('#app-colour-tint')?.disabled, accents: true,
           text: $('#app-colour-text')?.disabled, positive: $('#app-colour-positive')?.disabled,
         },
       };
@@ -96,7 +96,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
 
     current = 'an accent of your own';
     await page.evaluate(() => {
-      const own = document.querySelector('#app-accent-own');
+      const own = document.querySelector('#app-colour-tint');
       own.value = '#ff4d6d';
       own.dispatchEvent(new Event('input', { bubbles: true }));
     });

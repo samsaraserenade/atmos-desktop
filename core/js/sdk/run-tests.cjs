@@ -6,7 +6,8 @@
  *
  *   node .atmos-sdk/run-tests.cjs [folder ...]     default: this folder
  *
- * Every *.test.cjs and *.test.mjs under each folder. A folder whose own
+ * Every *.test.cjs, *.test.mjs and *.test.js under each folder, with the fake Atmos
+ * (.atmos-sdk/testing/register.mjs) loaded when the folder has one. A folder whose own
  * package.json has a "test" script (it has dependencies of its own) runs that
  * instead, after `npm ci` there.
  */
@@ -21,7 +22,7 @@ function testFiles(dir, out = []) {
     if (SKIPPED.has(entry.name) || entry.name.startsWith('.')) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) testFiles(full, out);
-    else if (/\.test\.(cjs|mjs)$/.test(entry.name)) out.push(path.relative(process.cwd(), full));
+    else if (/\.test\.(cjs|mjs|js)$/.test(entry.name)) out.push(path.relative(process.cwd(), full));
   }
   return out.sort();
 }
@@ -33,7 +34,12 @@ for (const folder of folders.length ? folders : ['.']) {
   const script = folder !== '.' && fs.existsSync(own) ? JSON.parse(fs.readFileSync(own, 'utf8')).scripts?.test : null;
   const result = script
     ? spawnSync('npm', ['test', '--silent'], { cwd: folder, stdio: 'inherit' })
-    : spawnSync(process.execPath, ['--experimental-vm-modules', '--test', ...testFiles(folder)], { stdio: 'inherit' });
+    : spawnSync(process.execPath, [
+      '--experimental-vm-modules',
+      // The fake Atmos ('atmos-sdk' imports), as `npm test` loads it in a template-made extension.
+      ...(fs.existsSync(path.join(folder, '.atmos-sdk', 'testing', 'register.mjs'))
+        ? ['--import', './' + path.join(path.relative(process.cwd(), folder) || '.', '.atmos-sdk', 'testing', 'register.mjs')] : []),
+      '--test', ...testFiles(folder)], { stdio: 'inherit' });
   if (result.status !== 0) failed = true;
 }
 process.exit(failed ? 1 : 0);

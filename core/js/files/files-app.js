@@ -14,6 +14,8 @@
  *              Delete to the Trash (Shift+Delete too); in the Trash, Delete
  *              asks, then deletes for good (Empty Trash in its menus), Ctrl+C/X/V, Ctrl+Shift+C the path, Ctrl+Z undoes, Ctrl+Shift+N a new
  *              folder, Alt+Enter its properties, Ctrl+D adds a folder to Places
+ *   Preview    Alt+P (or its toolbar button): a panel on the right showing what's
+ *              chosen (preview.js); a text file opened shows there, to read and change
  *   Seeing     one list with columns (name, modified, size, type; sorted
  *              by a click on one); Ctrl+H hidden files; Ctrl+F
  *              filters this folder; Ctrl+Shift+F searches its subfolders by
@@ -28,9 +30,9 @@
  * a program or a script gets a dialog saying what it is (files-open.cjs).
  */
 import * as M from './model.js';
-import { UI, placeIcon } from './icons.js';
+import { UI, placeIcon, kindIcon } from './icons.js';
 import { createView } from './view.js';
-import { openText } from './text.js';
+import { createPreview } from './preview.js';
 import { openMenuAt, openMenu, closeOpenMenu } from '../core/context-menu.js';
 
 const TYPE_AHEAD_MS = 900;
@@ -57,12 +59,21 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
           <div class="files-crumbs" role="navigation" aria-label="Path"></div>
           <input class="files-path-input" type="text" spellcheck="false" aria-label="Path" hidden>
         </div>
+        <div class="files-actions" role="toolbar" aria-label="Actions"${pick ? ' hidden' : ''}>
+          <button type="button" class="files-tool" data-act="new-folder" title="New folder (Ctrl+Shift+N)" aria-label="New folder">${UI.newFolder}</button>
+          <button type="button" class="files-tool" data-act="cut" title="Cut (Ctrl+X)" aria-label="Cut">${UI.cut}</button>
+          <button type="button" class="files-tool" data-act="copy" title="Copy (Ctrl+C)" aria-label="Copy">${UI.copy}</button>
+          <button type="button" class="files-tool" data-act="paste" title="Paste (Ctrl+V)" aria-label="Paste">${UI.paste}</button>
+          <button type="button" class="files-tool" data-act="rename" title="Rename (F2)" aria-label="Rename">${UI.rename}</button>
+          <button type="button" class="files-tool" data-act="delete" title="Move to Trash (Delete)" aria-label="Move to Trash">${UI.trash}</button>
+        </div>
         <label class="files-search">${UI.search}<input type="search" placeholder="Filter this folder" spellcheck="false" aria-label="Filter this folder"></label>
         <button type="button" class="files-tool files-subfolders" data-act="subfolders" title="Search subfolders (Ctrl+Shift+F)" aria-label="Search subfolders" aria-pressed="false">${UI.subfolders}</button>
         <div class="files-search-filters" hidden>
           <select class="files-search-type" aria-label="Kind of file">${M.SEARCH_TYPES.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
           <select class="files-search-within" aria-label="Modified">${M.SEARCH_WITHIN.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
         </div>
+        ${pick ? '' : `<button type="button" class="files-tool" data-act="preview" title="Preview (Alt+P)" aria-label="Preview" aria-pressed="false">${UI.preview}</button>`}
         <button type="button" class="files-tool" data-act="more" title="More" aria-label="More">${UI.more}</button>
       </div>
       <div class="files-body"></div>
@@ -119,7 +130,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   let typed = '', typedAt = 0;
   let renaming = null;        // the rename box's close()
   let viewer = null;          // the viewer, while it's open (viewer.js)
-  let textLook = null;        // the text look, while it's open (text.js)
   let indexOn = false;        // the file index on and built: the search box is fast search
   let tagList = [];           // your tags (the index's): [{ tag, count }], by name; none while the index is off
   // The file chooser (`pick`: Files' picker window, files-pick.cjs): what it's asked, and the filter shown.
@@ -175,6 +185,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         ...places.bookmarks.map((mark, index, all) => ({ id: placeIdOf(mark.path), label: mark.label, bookmark: mark, first: index === 0, last: index === all.length - 1, location: { kind: 'folder', path: mark.path } })),
         { id: 'trash', label: 'Trash', location: { kind: 'trash' } },
       ]],
+      // Types (10 Dec 2026): everything of a kind, wherever it is, not a folder. Every installed app (their
+      // desktop entries), opened by a double-click; not in the file chooser.
+      ['Types', pick ? [] : [{ id: 'apps', label: 'Applications', location: { kind: 'apps' } }]],
       // Your tags: each a search for it (#tag), files dropped on one tagged with it.
       ['Tags', indexOn ? tagList.map(item => ({ id: 'tag', label: item.tag, icon: UI.tag, tag: item.tag, count: item.count, location: tagLocation(item.tag) })) : []],
     ];
@@ -193,7 +206,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         button.className = 'files-place';
         button.innerHTML = `${row.icon || placeIcon(row.id)}<span></span>`;
         button.querySelector('span').textContent = row.label;
-        button.title = row.tag ? `#${row.tag} \u00b7 ${row.count.toLocaleString()}` : row.location.kind === 'trash' ? 'Trash' : M.displayOf(row.location.path);
+        button.title = row.tag ? `#${row.tag} \u00b7 ${row.count.toLocaleString()}` : pathless(row.location) ? locationLabel(row.location) : M.displayOf(row.location.path);
         button._place = row;
         // A tag's search goes back (Esc, an empty box) to the folder it was opened from.
         const where = () => (row.tag ? { ...row.location, back: backOf(active) } : row.location);
@@ -202,7 +215,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         button.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
         button.addEventListener('contextmenu', event => { event.preventDefault(); placeMenu(row, event); });
         if (row.tag) dropZone(button, () => ({ kind: 'tag', tag: row.tag, label: row.label, key: `tag:${row.tag}` }));
-        else dropZone(button, () => folderTarget(row.location, row.label, row.location.kind === 'trash' ? null : () => go(active, row.location)));
+        else if (row.location.kind !== 'apps') dropZone(button, () => folderTarget(row.location, row.label, row.location.kind === 'trash' ? null : () => go(active, row.location)));
         group.append(button);
       }
       sidebar.append(group);
@@ -379,6 +392,50 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     drawSidebar();
   }
 
+  // ── The preview panel (preview.js): what's chosen, on the right ──
+  const preview = createPreview({
+    api, host: $('.files-body'), ask: (...args) => dialog(...args),
+    onHide: () => setPreview(false),
+    onResize: width => { prefs.preview = { ...(prefs.preview || {}), width }; api.setPrefs({ preview: { width } }).catch(() => {}); },
+    onEscape: () => view.focus(),
+  });
+  function setPreview(on) {
+    if (pick) return;
+    if (!on && preview.dirty) { void preview.settle().then(done => { if (done) setPreview(false); }); return; }
+    preview.setOpen(on);
+    const button = root.querySelector('[data-act="preview"]');
+    button?.classList.toggle('active', on);
+    button?.setAttribute('aria-pressed', String(on));
+    if (!!prefs.preview?.on !== on) { prefs.preview = { ...(prefs.preview || {}), on }; api.setPrefs({ preview: { on } }).catch(() => {}); }
+    if (on) schedulePreview(0);
+  }
+  /** What the panel shows for what's chosen in `tab` (preview.js show). */
+  function subjectOf(tab) {
+    const items = tab ? selectedEntries(tab) : [];
+    if (!items.length || !itemsHere(tab)) return { key: `none:${tab?.id}`, kind: 'none', title: tab ? locationLabel(tab.location) : '', sub: '', icon: tab ? tabIcon(tab.location) : '' };
+    if (items.length > 1) {
+      const bytes = items.reduce((sum, item) => sum + (M.isFolder(item) ? 0 : item.size || 0), 0);
+      return { key: `many:${items.map(M.itemKey).join('\0')}`, kind: 'many', title: `${M.countLabel(items.length)}`, sub: '', icon: UI.copy, count: items.length, bytes };
+    }
+    const item = items[0];
+    const kind = M.isFolder(item) ? 'folder' : M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' ? (M.kindOf(item) === 'video' ? 'video' : 'image')
+      : M.openRoute(item) === 'audio' ? 'audio' : lookable(item) && !item.exec ? 'text' : 'info';
+    const thumb = tab.thumbs.get(M.itemKey(item));
+    return {
+      key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
+      sub: [M.typeLabel(item), M.isFolder(item) ? null : M.formatSize(item.size), M.formatDate(item.mtime)].filter(Boolean).join(' \u00b7 '),
+      icon: kindIcon(M.kindOf(item)), thumb: thumb || null,
+      rows: kind === 'text' || kind === 'image' || kind === 'video' ? [] : propertyRows(tab, item).filter(([label]) => label !== 'Name'),
+    };
+  }
+  // Asked as the choice changes, a moment after (arrowing down a list shows the one you stop on).
+  let previewTimer = 0;
+  function schedulePreview(ms = 90) {
+    if (!preview.open) return;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => { if (active && preview.open) void preview.show(subjectOf(active)); }, ms);
+  }
+
   // ── Where you were: the folder Files opens in next time (files-prefs.cjs `last`) ──
   // The folder you're in (the tab you're on) once it's shown; a search's or the Trash's not. The file
   // chooser's too: choose a wallpaper from a folder and the next time you choose one, it's there.
@@ -399,8 +456,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
 
   // ── Tabs and where they are ───────────────────────────────────────────────
-  const sameLocation = (a, b) => a.kind === b.kind && (a.kind === 'trash' || (a.kind === 'search' ? M.sameSearch(a, b) : M.samePath(a.path, b.path)));
+  // Places with no folder of their own: the Trash, and Applications (every installed app).
+  const pathless = location => location.kind === 'trash' || location.kind === 'apps';
+  const sameLocation = (a, b) => a.kind === b.kind && (pathless(a) || (a.kind === 'search' ? M.sameSearch(a, b) : M.samePath(a.path, b.path)));
   const locationLabel = location => (location.kind === 'trash' ? 'Trash'
+    : location.kind === 'apps' ? 'Applications'
     : location.kind === 'search' ? `“${location.query}” in ${locationLabel({ kind: 'folder', path: location.path })}`
     : M.samePath(location.path, homePath()) ? 'Home'
       : location.path === '/' ? 'File system' : M.displayOf(M.baseOf(location.path)));
@@ -457,19 +517,21 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       element.innerHTML = `${titleBar ? `<span class="files-tab-icon">${tabIcon(tab.location)}</span>` : ''}<button type="button" class="files-tab-name"></button><button type="button" class="files-tab-close" aria-label="Close tab" title="Close tab (Ctrl+W)">${UI.close}</button>`;
       const name = element.querySelector('.files-tab-name');
       name.textContent = locationLabel(tab.location);
-      name.title = tab.location.kind === 'trash' ? 'Trash' : M.displayOf(tab.location.path);
+      name.title = pathless(tab.location) ? locationLabel(tab.location) : M.displayOf(tab.location.path);
       name.addEventListener('click', () => activate(tab));
       element.addEventListener('auxclick', event => { if (event.button === 1) closeTab(tab); });
       element.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
       element.querySelector('.files-tab-close').addEventListener('click', () => closeTab(tab));
       // A drag held over a tab brings it to the front; dropped on it, into its folder.
-      dropZone(element, () => ({ ...folderTarget(tab.location, locationLabel(tab.location), () => activate(tab)), key: `tab:${tab.id}`, readOnly: tab.location.kind === 'folder' && !tab.writable && !tab.loading }));
+      // (Applications takes nothing dropped.)
+      dropZone(element, () => (tab.location.kind === 'apps' ? null : { ...folderTarget(tab.location, locationLabel(tab.location), () => activate(tab)), key: `tab:${tab.id}`, readOnly: tab.location.kind === 'folder' && !tab.writable && !tab.loading }));
       return element;
     }), Object.assign(document.createElement('button'), { type: 'button', className: 'files-tab-new', title: 'New tab (Ctrl+T)', innerHTML: UI.plus, onclick: () => openTab(active.location) }));
   }
 
   /** A tab's small icon in the title bar: where it is (home, a folder, the Trash, a search, a tag's). */
   const tabIcon = location => (location.kind === 'trash' ? UI.trash
+    : location.kind === 'apps' ? UI.apps
     : location.kind === 'search' ? (location.tagged ? UI.tag : UI.search)
       : M.samePath(location.path, homePath()) ? UI.home : UI.folder);
 
@@ -518,7 +580,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     title: item.damaged ? M.displayOf(item.name) : M.displayOf(item.original),
   });
 
-  /** A tab's folder (or the Trash) listed; `keep`: what's shown stays until the new list is in (a refresh). */
+  // An installed app as a row: keyed by its desktop file's id (two apps can share a name), its kind of app as its type.
+  const appEntry = app => ({
+    name: app.name, path: app.id, app: app.id, kind: 'app', target: null, hidden: false,
+    icon: typeof app.icon === 'string' && app.icon.startsWith('data:image/') ? app.icon : null,
+    typeLabel: app.generic || 'Application', title: app.generic ? `${app.name} \u00b7 ${app.generic}` : app.name,
+  });
+
+  /** A tab's folder (or the Trash, or Applications) listed; `keep`: what's shown stays until the new list is in (a refresh). */
   async function load(tab, { keep = false } = {}) {
     if (tab.request) api.cancelList(tab.request).catch(() => {});
     stopSearch(tab);
@@ -557,6 +626,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         if (ended?.error) throw Object.assign(new Error('search'), { code: ended.error });
         tab.lastSearch = ended;
         tab.entries = tab.incoming;
+      } else if (tab.location.kind === 'apps') {
+        const listed = await api.apps();
+        if (tab.request !== request) return;
+        tab.entries = listed.map(appEntry);
+        tab.writable = false;
+        // Their own icons, shown as a thumbnail is (by key; never asked of the sandbox: wantThumbs is for files).
+        tab.thumbs = new Map(tab.entries.filter(entry => entry.icon).map(entry => [M.itemKey(entry), entry.icon]));
       } else if (tab.location.kind === 'trash') {
         const listed = await api.trashList();
         if (tab.request !== request) return;
@@ -781,6 +857,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         else { byKey.delete(key); tab.selected.delete(key); }
       });
       tab.entries = [...byKey.values()];
+      if (tab === active && !preview.dirty) preview.forget();
       update(tab);
     }, () => { void load(tab, { keep: true }); });
   });
@@ -850,7 +927,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     view.setThumbs(tab.thumbs, tab.programs);
     let message = null;
     if (tab.error) message = tab.error === 'EACCES' && tab.location.kind === 'folder' ? 'Atmos Files doesn’t open that, or you don’t have permission' : M.errorText(tab.error);
-    else if (!tab.visible.length && !tab.loading) message = searching ? 'Nothing found' : tab.filter ? 'Nothing here matches' : tab.location.kind === 'trash' ? 'The Trash is empty' : 'This folder is empty';
+    else if (!tab.visible.length && !tab.loading) message = searching ? 'Nothing found' : tab.filter ? 'Nothing here matches' : tab.location.kind === 'trash' ? 'The Trash is empty' : tab.location.kind === 'apps' ? 'No apps found' : 'This folder is empty';
     else if (!tab.visible.length) message = searching ? 'Searching…' : 'Loading…';
     view.setMessage(message);
     root.dataset.place = tab.location.kind;
@@ -870,8 +947,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
   function drawPath() {
     const tab = active;
-    if (tab.location.kind === 'trash') {
-      crumbs.replaceChildren(crumb({ label: 'Trash', icon: UI.trash }, () => {}));
+    if (pathless(tab.location)) {
+      crumbs.replaceChildren(crumb({ label: locationLabel(tab.location), icon: tabIcon(tab.location) }, () => {}));
       return;
     }
     const pieces = M.segments(tab.location.path, homePath());
@@ -905,8 +982,29 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     button.addEventListener('click', run);
     return button;
   }
+  /** The toolbar's actions, on or off for where you are and what's chosen (as their keys and menus are). */
+  function drawActions() {
+    const tab = active;
+    if (!tab || pick) return;
+    const chosen = selectedEntries(tab).length;
+    const onDisk = itemsHere(tab);
+    const changes = tab.writable || tab.location.kind === 'search';
+    const set = (act, on, title = null) => {
+      const button = root.querySelector(`.files-actions [data-act="${act}"]`);
+      button.disabled = !on;
+      if (title) { button.title = title; button.setAttribute('aria-label', title.replace(/ \(.*\)$/, '')); }
+    };
+    set('new-folder', writableFolder(tab));
+    set('cut', onDisk && chosen > 0 && changes);
+    set('copy', onDisk && chosen > 0);
+    set('paste', !!clip && writableFolder(tab));
+    set('rename', chosen === 1 && onDisk && changes);
+    set('delete', chosen > 0 && (tab.location.kind === 'trash' || (onDisk && changes)), tab.location.kind === 'trash' ? 'Delete permanently (Delete)' : 'Move to Trash (Delete)');
+  }
   function drawCount() {
     drawPick();
+    drawActions();
+    schedulePreview();
     const tab = active;
     const chosen = selectedEntries(tab);
     let text = M.countLabel(tab.visible.length);
@@ -1337,8 +1435,15 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
 
   // ── Opening ───────────────────────────────────────────────────────────────
+  /** An installed app started (Hyprland starts it: it outlives Atmos); why not, said. */
+  async function launchApp(item) {
+    let result;
+    try { result = await api.launchApp(item.app); } catch (error) { notice(M.errorText(error.code)); return; }
+    notice(result?.ok ? `Opening ${item.name}` : result?.error || `${item.name} didn\u2019t start`);
+  }
   async function openEntries(tab, items, { newTabs = false } = {}) {
     if (tab.location.kind === 'trash') { if (items[0]) void properties(tab, items[0]); return; }
+    if (tab.location.kind === 'apps') { for (const item of items.slice(0, MAX_OPEN_AT_ONCE)) void launchApp(item); return; }
     // Choosing: a folder is gone into; a file opened is the one chosen (to save: its name taken).
     if (pickRequest && itemsHere(tab)) {
       const folder = items.length === 1 && M.isFolder(items[0]) ? items[0] : null;
@@ -1399,12 +1504,20 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
 
   async function programDialog(tab, item, result) {
+    // A Windows program, with Wine installed: it may run, but only from this button (never by opening it).
+    const windows = /\.(exe|msi|bat|com)$/i.test(M.displayOf(item.name));
+    const wine = windows && await api.wine?.().catch(() => false);
     const choice = await dialog({
-      title: `\u201c${M.displayOf(item.name)}\u201d is ${result.why === 'program' ? 'a program' : 'a script'}`,
-      text: 'Atmos Files doesn\u2019t run programs or scripts, so nothing was started. If you trust it, run it from the Terminal.',
+      title: `\u201c${M.displayOf(item.name)}\u201d is ${result.why === 'program' ? (windows ? 'a Windows program' : 'a program') : 'a script'}`,
+      text: wine ? 'Atmos Files never runs a program by opening it. If you trust it, run it with Wine.'
+        : windows ? 'Atmos Files doesn\u2019t run programs, so nothing was started. Install Wine to run Windows programs from here.'
+          : 'Atmos Files doesn\u2019t run programs or scripts, so nothing was started. If you trust it, run it from the Terminal.',
       rows: propertyRows(tab, item, result.type),
-      buttons: [...(result.why === 'script' ? [{ id: 'look', label: 'Look inside' }] : []), { id: 'path', label: 'Copy its path' }, { id: 'close', label: 'Close', primary: true }],
+      buttons: [...(result.why === 'script' ? [{ id: 'look', label: 'Look inside' }] : []), { id: 'path', label: 'Copy its path' }, ...(wine ? [{ id: 'close', label: 'Close' }, { id: 'wine', label: 'Run with Wine', primary: true }] : [{ id: 'close', label: 'Close', primary: true }])],
     });
+    if (choice === 'wine') {
+      try { await api.runWithWine(pathOf(tab, item)); notice(`Starting ${madeName(item.name)} with Wine\u2026`); } catch (error) { notice(M.errorText(error.code)); }
+    }
     if (choice === 'path') copyPaths([pathOf(tab, item)]);
     if (choice === 'look') await lookInside(tab, item);
   }
@@ -1412,9 +1525,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // ── The text look (text.js): a text file's content in the window, to read and change ──
   const lookable = item => !M.isFolder(item) && (item.kind === 'file' || (item.kind === 'link' && item.target === 'file'))
     && !['viewer', 'audio'].includes(M.openRoute(item));
-  /** `item` shown as text: resolves whether something was shown or said (`quiet`: not text says nothing, false). */
-  async function lookInside(tab, item, { quiet = false } = {}) {
-    if (textLook || viewer) return true;
+  /**
+   * `item` shown as text, in the preview panel (opened for it): resolves whether something was shown or said
+   * (`quiet`: not text says nothing, false). `focus`: its text takes the keys (Look inside), else the list keeps them.
+   */
+  async function lookInside(tab, item, { quiet = false, focus = true } = {}) {
+    if (viewer) return true;
     const where = pathOf(tab, item);
     let read;
     try { read = await api.readText(where); } catch (error) {
@@ -1423,12 +1539,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       notice(error.code === 'ENOTTEXT' ? `\u201c${name}\u201d isn\u2019t text` : error.code === 'ETOOBIG' ? `\u201c${name}\u201d is too big to show here (2 MB at most)` : M.errorText(error.code));
       return true;
     }
-    if (textLook || viewer) return true;
-    root.classList.add('files-text-open');
-    textLook = openText({
-      api, host: root, path: where, name: item.name, read, ask: dialog,
-      onClose: () => { textLook = null; root.classList.remove('files-text-open'); view.focus(); },
-    });
+    const key = M.itemKey(item);
+    if (tab === active && !(tab.selected.size === 1 && tab.selected.has(key))) select(tab, new Set([key]), key);
+    setPreview(true);
+    await preview.show(subjectOf(tab));
+    if (focus) preview.focus();
     return true;
   }
 
@@ -1453,14 +1568,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
    */
   let looking = false;
   async function quickLook(tab, item) {
-    if (viewer || textLook || looking || !itemsHere(tab)) return;
+    if (viewer || looking || !itemsHere(tab)) return;
     looking = true;
     try { await quickLookAt(tab, item); } finally { looking = false; }
   }
   async function quickLookAt(tab, item) {
     if (M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' && await openInViewer(tab, item, { quick: true })) return;
     // A file that's text: its content, to read and change (text.js). Anything else: its properties, as before.
-    if (lookable(item) && await lookInside(tab, item, { quiet: true })) return;
+    if (lookable(item) && await lookInside(tab, item, { quiet: true, focus: false })) return;
     const rows = propertyRows(tab, item);
     let title = M.displayOf(item.name);
     if (M.isFolder(item)) {
@@ -1600,6 +1715,19 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
   }
 
+  /** An empty text file here, its name chosen to be typed over (as New folder's). */
+  async function newTextFile(tab) {
+    if (!writableFolder(tab)) { notice('Atmos Files can\u2019t make a file here'); return; }
+    const name = M.newFileName(tab.entries.map(entry => entry.name));
+    try {
+      const made = await api.mkfile(tab.location.path, name);
+      tab.then = { select: M.keyOf(M.baseOf(made)), rename: true };
+      void load(tab, { keep: true });
+    } catch (error) {
+      notice(M.errorText(error.code));
+    }
+  }
+
   async function toTrash(tab) {
     const items = selectedEntries(tab);
     if (!items.length || !itemsHere(tab)) return;
@@ -1672,7 +1800,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
   /** Ctrl+Shift+C: the path of what's chosen, or with nothing chosen, of the folder (as the menus' Copy path). */
   function copyChosenPaths(tab) {
-    if (tab.location.kind === 'trash') return;
+    if (pathless(tab.location)) return;
     const items = selectedEntries(tab);
     if (items.length) copyPaths(items.map(item => pathOf(tab, item)));
     else if (tab.location.kind === 'folder') copyPaths([tab.location.path]);
@@ -1756,12 +1884,114 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     drawTransfer();
   });
   function drawTransfer() {
-    transferEl.hidden = !transfer;
+    transferEl.hidden = !transfer && !tool;
+    if (!transfer && tool) {
+      const step = tool.count > 1 ? ` ${tool.index + 1} of ${tool.count}` : '';
+      transferEl.querySelector('.files-transfer-label').textContent = `${tool.label}${step}${tool.fraction !== null ? ` \u00b7 ${Math.round(tool.fraction * 100)}%` : '\u2026'}`;
+      transferEl.querySelector('i').style.width = `${tool.fraction !== null ? Math.round(100 * ((tool.index + tool.fraction) / Math.max(1, tool.count))) : 0}%`;
+      return;
+    }
     if (!transfer) return;
     transferEl.querySelector('.files-transfer-label').textContent = transfer.total ? `${transfer.label} · ${M.formatSize(transfer.done)} of ${M.formatSize(transfer.total)}` : transfer.label;
     transferEl.querySelector('i').style.width = `${transfer.total ? Math.round((100 * transfer.done) / transfer.total) : 0}%`;
   }
-  transferEl.querySelector('.files-transfer-cancel').addEventListener('click', () => { api.cancel().catch(() => {}); });
+  transferEl.querySelector('.files-transfer-cancel').addEventListener('click', () => { (transfer || !tool ? api.cancel() : api.cancelTool()).catch(() => {}); });
+
+  // ── Tools (files-tools.cjs): convert, zip, extract; one at a time, its progress in the status line ──
+  let tool = null; // { label, index, count, fraction }
+  api.onToolProgress?.(progress => {
+    if (!tool) return;
+    tool.index = Number.isInteger(progress.index) ? progress.index : 0;
+    tool.fraction = Number.isFinite(progress.fraction) ? progress.fraction : null;
+    drawTransfer();
+  });
+  /** `fn()` as the tool running now, said in the status line with Cancel: its answer, or null (said why). */
+  async function runTool(label, count, fn) {
+    if (tool || transfer) { notice('Wait for the one going now (or cancel it)'); return null; }
+    tool = { label, index: 0, count, fraction: null };
+    drawTransfer();
+    try { return await fn(); } catch (error) { notice(M.errorText(error.code)); return null; } finally { tool = null; drawTransfer(); }
+  }
+  /** What a tool made, shown: its tab's folder listed again with it chosen. */
+  function showMade(tab, made) {
+    if (!made.length || tab.location.kind !== 'folder') return;
+    const first = made[0];
+    if (M.samePath(M.parentOf(first), tab.location.path)) tab.then = { select: M.keyOf(M.baseOf(first)) };
+    void load(tab, { keep: true });
+  }
+  const madeName = where => `\u201c${M.displayOf(M.baseOf(where))}\u201d`;
+  // What each kind of file can become (files-tools.cjs PRESETS, by id): the Convert to row, then the rest.
+  const CONVERT = {
+    video: [['mp4', 'MP4'], ['webm', 'WebM'], ['gif', 'GIF'], ['audio', 'MP3']],
+    audio: [['mp3', 'MP3'], ['opus', 'Opus'], ['flac', 'FLAC'], ['wav', 'WAV']],
+    image: [['png', 'PNG'], ['jpg', 'JPEG'], ['webp', 'WebP']],
+  };
+  const SAME_EXT = { mp4: ['mp4', 'm4v'], webm: ['webm'], gif: ['gif'], mp3: ['mp3'], opus: ['opus'], flac: ['flac'], wav: ['wav'], png: ['png'], jpg: ['jpg', 'jpeg'], webp: ['webp'] };
+  /** The kind every one of `items` is (image, video, audio: what ffmpeg converts), or null. */
+  function mediaKind(items) {
+    const kinds = new Set(items.map(item => (M.isFolder(item) ? null : M.kindOf(item))));
+    const [kind] = kinds;
+    return kinds.size === 1 && CONVERT[kind] ? kind : null;
+  }
+  /** The Convert rows for `items` (one kind): a row of formats (not the one they all are), and the copies made smaller. */
+  function convertRows(tab, items, at) {
+    const kind = mediaKind(items);
+    if (!kind || !itemsHere(tab)) return [];
+    const exts = new Set(items.map(item => M.extensionOf(item.name)));
+    const formats = CONVERT[kind].filter(([id]) => !(exts.size === 1 && SAME_EXT[id === 'audio' ? 'mp3' : id]?.includes([...exts][0])));
+    // One row; its formats in a menu of their own (as Open with's apps), so the item menu stays short.
+    return [row('Convert\u2026', UI.convert, () => setTimeout(() => openMenuAt(at, [
+      ...formats.map(([id, label]) => row(id === 'audio' ? 'MP3 (its sound)' : label, UI.convert, () => convertItems(tab, items, id, label))),
+      ...(kind === 'video' ? [separator, row('Make a smaller copy', UI.down, () => convertItems(tab, items, 'smaller', 'a smaller copy'))] : []),
+      ...(kind === 'image' ? [separator, row('Make a half-size copy', UI.down, () => convertItems(tab, items, 'half', 'half size'))] : []),
+    ], { className: 'files-menu', title: 'Convert' }), 0))];
+  }
+  async function convertItems(tab, items, id, label) {
+    const results = await runTool(`Converting to ${label}`, items.length, () => api.convert(items.map(item => pathOf(tab, item)), id));
+    if (!results) return;
+    const made = results.filter(result => result.ok).map(result => result.to);
+    const failed = results.filter(result => !result.ok && result.code !== 'ECANCELED');
+    const parts = [];
+    if (made.length) parts.push(made.length === 1 ? `Made ${madeName(made[0])}` : `Made ${M.countLabel(made.length)}`);
+    if (failed.length) parts.push(`${failed.length === results.length ? '' : `${M.countLabel(failed.length)} not: `}${M.errorText(failed[0].code)}`);
+    notice(parts.join(' \u00b7 ') || 'Cancelled');
+    showMade(tab, made);
+  }
+  async function zipItems(tab, items) {
+    const done = await runTool('Zipping', 1, () => api.compress(items.map(item => pathOf(tab, item))));
+    if (!done) return;
+    notice(`Made ${madeName(done.to)}`);
+    showMade(tab, [done.to]);
+  }
+  async function extractItem(tab, item) {
+    const done = await runTool(`Extracting ${madeName(item.name)}`, 1, () => api.extract(pathOf(tab, item)));
+    if (!done) return;
+    notice(`Extracted to ${madeName(done.to)}`);
+    showMade(tab, [done.to]);
+  }
+  // Archives bsdtar reads (files-tools.cjs ARCHIVE_ENDS): Extract here.
+  const ARCHIVE = /\.(zip|7z|rar|tar|tgz|txz|tbz2?|tzst|cpio|iso|xar|cab|lha|lzh|tar\.(gz|xz|bz2|zst|lz|lzma))$/i;
+  const isArchive = item => !M.isFolder(item) && ARCHIVE.test(M.displayOf(item.name));
+
+  /** Duplicate: each beside itself, as "name (2)" (a copy into its own folder). */
+  async function duplicate(tab) {
+    const items = selectedEntries(tab);
+    if (!items.length || !writableFolder(tab)) return;
+    const where = tab.location.path;
+    await transferInto(where, 'copy', () => api.plan(items.map(item => pathOf(tab, item)), where, 'copy'));
+  }
+  /** Move to… / Copy to…: a folder chosen in Files' picker, then the same move or copy as a paste. */
+  async function sendTo(tab, how) {
+    const items = selectedEntries(tab);
+    if (!items.length || !itemsHere(tab)) return;
+    const from = tab.location.kind === 'folder' ? tab.location.path : null;
+    let where;
+    try {
+      where = await api.chooseFolder({ title: `${how === 'move' ? 'Move' : 'Copy'} ${items.length === 1 ? madeName(items[0].name) : M.countLabel(items.length)} to\u2026`, acceptLabel: how === 'move' ? 'Move here' : 'Copy here', from: typeof from === 'string' ? from : null });
+    } catch (error) { notice(M.errorText(error.code)); return; }
+    if (!where) return;
+    await transferInto(where, how, () => api.plan(items.map(item => pathOf(tab, item)), where, how));
+  }
 
   async function undo() {
     let result;
@@ -1993,7 +2223,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     element.addEventListener('dragleave', event => { if (!element.contains(event.relatedTarget)) { if (marked === element) markDrop(null); spring(null); showDrop(null); } });
     element.addEventListener('drop', event => { event.stopPropagation(); void dropOn(targetOf(), event); });
   }
-  const folderTarget = (location, label, springTo) => (location.kind === 'trash'
+  const folderTarget = (location, label, springTo) => (location.kind === 'apps' ? null
+    : location.kind === 'trash'
     ? { kind: 'trash', key: 'trash', spring: springTo }
     : { kind: 'folder', path: location.path, label, key: `place:${M.keyOf(location.path)}`, spring: springTo });
   // A drop anywhere else in the window does nothing (never the page opening a file).
@@ -2018,7 +2249,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const items = selectedEntries(tab);
     const one = items.length === 1 ? items[0] : null;
     let rows;
-    if (tab.location.kind === 'trash') {
+    if (tab.location.kind === 'apps') {
+      rows = [row(items.length === 1 ? 'Open' : `Open ${M.countLabel(items.length)}`, UI.open, () => openEntries(tab, items))];
+    } else if (tab.location.kind === 'trash') {
       rows = [
         row(items.length === 1 ? 'Restore' : `Restore ${M.countLabel(items.length)}`, UI.restore, () => restore(tab)),
         row('Delete permanently\u2026', UI.trash, () => eraseItems(tab, items), { tone: 'danger' }),
@@ -2026,17 +2259,29 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       ];
     } else {
       const folder = one && M.isFolder(one);
+      const changeable = tab.writable || tab.location.kind === 'search';
+      // The everyday edits as one row of icons at the top (as Windows 11's), then what to do with it.
+      const quick = [
+        { id: 'cut', label: 'Cut', icon: UI.cut, run: () => setClip(tab, 'cut') },
+        { id: 'copy', label: 'Copy', icon: UI.copy, run: () => setClip(tab, 'copy') },
+        ...(writableFolder(tab) ? [{ id: 'duplicate', label: 'Duplicate', icon: UI.duplicate, run: () => duplicate(tab) }] : []),
+        ...(one && changeable ? [{ id: 'rename', label: 'Rename', icon: UI.rename, run: () => startRename(tab, M.itemKey(one)) }] : []),
+        ...(changeable ? [{ id: 'trash', label: 'Move to Trash', icon: UI.trash, run: () => toTrash(tab) }] : []),
+      ];
       rows = [
+        { type: 'buttons', id: 'files-quick', buttons: quick },
+        separator,
         row('Open', UI.open, () => openEntries(tab, items)),
         ...(one && tab.location.kind === 'search' ? [row('Show in folder', UI.showFolder, () => showInFolder(tab, one))] : []),
         ...(folder ? [row('Open in new tab', UI.tab, () => openEntries(tab, items, { newTabs: true }))] : []),
         ...(one && !folder && M.openRoute(one) !== 'none' ? [row('Open with\u2026', UI.open, () => chooseApp(tab, one, null, event))] : []),
         ...(one && M.canBeWallpaper(one) ? [row('Set as Wallpaper', UI.pictures, () => setWallpaper(tab, one))] : []),
         separator,
-        row('Cut', UI.cut, () => setClip(tab, 'cut')),
-        row('Copy', UI.copy, () => setClip(tab, 'copy')),
-        ...(one && (tab.writable || tab.location.kind === 'search') ? [row('Rename', UI.rename, () => startRename(tab, M.itemKey(one)))] : []),
-        ...(tab.writable || tab.location.kind === 'search' ? [row('Move to Trash', UI.trash, () => toTrash(tab))] : []),
+        ...convertRows(tab, items, event),
+        ...(one && isArchive(one) && writableFolder(tab) ? [row('Extract here', UI.archive, () => extractItem(tab, one))] : []),
+        ...(tab.location.kind === 'folder' && writableFolder(tab) && !(one && isArchive(one)) ? [row('Compress to ZIP', UI.archive, () => zipItems(tab, items))] : []),
+        ...(changeable ? [row('Move to\u2026', UI.showFolder, () => sendTo(tab, 'move'))] : []),
+        row('Copy to\u2026', UI.showFolder, () => sendTo(tab, 'copy')),
         separator,
         ...(folder ? [row('Add to Places', UI.bookmark, () => bookmark(pathOf(tab, one)))] : []),
         ...(folder ? [row('Tag everything inside\u2026', UI.tag, () => tagInside(tab, one))] : []),
@@ -2064,6 +2309,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       ], { className: 'files-menu' });
       return;
     }
+    if (tab.location.kind === 'apps') {
+      openMenuAt(event, [row('Refresh', UI.refresh, () => load(tab, { keep: true }))], { className: 'files-menu' });
+      return;
+    }
     if (tab.location.kind === 'trash') {
       openMenuAt(event, [
         ...(tab.entries.length ? [row('Empty Trash\u2026', UI.trash, () => emptyTrash(), { tone: 'danger' }), separator] : []),
@@ -2072,34 +2321,50 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       return;
     }
     openMenuAt(event, [
-      ...(tab.writable ? [row('New folder', UI.newFolder, () => newFolder(tab))] : []),
+      ...(tab.writable ? [row('New folder', UI.newFolder, () => newFolder(tab)), row('New text file', UI.newFile, () => newTextFile(tab))] : []),
       ...(clip && tab.writable ? [row(`Paste ${M.countLabel(clip.paths.length)}`, UI.paste, () => paste(tab))] : []),
       ...(tab.writable || clip ? [separator] : []),
-      ...viewRows(),
-      separator,
       { type: 'toggle', label: 'Show hidden files', checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
       row('Add to Places', UI.bookmark, () => bookmark(tab.location.path)),
       row('Copy path', UI.copy, () => copyPaths([tab.location.path])),
       row('Refresh', UI.refresh, () => load(tab, { keep: true })),
     ], { className: 'files-menu' });
   }
-  const mark = on => (on ? UI.check : '<svg viewBox="0 0 24 24" aria-hidden="true"></svg>'); // sized as a row's icon by row()
-  const viewRows = () => [
-    { type: 'heading', label: 'View' },
-    { type: 'heading', label: 'Sort by' },
-    ...[['name', 'Name'], ['modified', 'Modified'], ['size', 'Size'], ['type', 'Type']].map(([key, label]) => row(label, mark(prefs.sort.key === key), () => setSort({ key, descending: prefs.sort.key === key ? prefs.sort.descending : false }))),
-    { type: 'toggle', label: 'Descending', checked: prefs.sort.descending, run: on => setSort({ ...prefs.sort, descending: on }), closeOnChange: true },
-  ];
   function moreMenu(event) {
     openMenuAt(event, [
-      ...(writableFolder(active) ? [row('New folder', UI.newFolder, () => newFolder(active))] : []),
-      row('New tab', UI.tab, () => openTab(active.location)),
+      ...(writableFolder(active) ? [row('New text file', UI.newFile, () => newTextFile(active))] : []),
       row('Undo', UI.undo, () => undo()),
       separator,
-      ...viewRows(),
-      separator,
       { type: 'toggle', label: 'Show hidden files', checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
+      ...indexRows(),
     ], { className: 'files-menu' });
+  }
+  /**
+   * "Index my files" and its options (10 Dec 2026: out of Settings, here where its search and its status line are):
+   * the options only while it's on. Not in the file chooser.
+   */
+  function indexRows() {
+    if (pickRequest || !api.setIndex || !indexState) return [];
+    const on = !!indexState.on;
+    return [
+      separator,
+      { type: 'heading', label: 'File index' },
+      { type: 'toggle', label: 'Index my files', checked: on, run: value => changeIndex({ on: value }), closeOnChange: true },
+      ...(on ? [
+        { type: 'toggle', label: 'Fast name search', checked: !!indexState.fts, run: value => changeIndex({ fts: value }), closeOnChange: true },
+        { type: 'toggle', label: 'Include hidden folders', checked: !!indexState.hidden, run: value => changeIndex({ hidden: value }), closeOnChange: true },
+        { type: 'toggle', label: 'Include code projects', checked: !!indexState.includeRepos, run: value => changeIndex({ includeRepos: value }), closeOnChange: true },
+      ] : []),
+    ];
+  }
+  async function changeIndex(change) {
+    let status;
+    try { status = await api.setIndex(change); } catch (error) { notice(M.errorText(error.code)); return; }
+    if (!status) return;
+    if (status.error) notice(status.error === 'EINVAL' ? 'Switch Atmos Files on first (Settings \u2192 Files)' : 'The file index didn\u2019t change: try again');
+    else if (change.on === true) notice('Indexing your files\u2026');
+    else if (change.on === false) notice('File index off and deleted');
+    gotIndex(status);
   }
   function placeMenu(place, event) {
     if (place.id === 'offer') { openMenuAt(event, [row('Mount', UI.drive, () => mountDrive(place))], { className: 'files-menu' }); return; }
@@ -2131,7 +2396,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const tab = active;
     pathInput.hidden = false;
     crumbs.hidden = true;
-    pathInput.value = tab.location.kind === 'trash' ? '' : M.displayOf(tab.location.path);
+    pathInput.value = pathless(tab.location) ? '' : M.displayOf(tab.location.path);
     pathInput.focus();
     pathInput.select();
   }
@@ -2208,6 +2473,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     else if (button.dataset.act === 'forward') forward(active);
     else if (button.dataset.act === 'up') up(active);
     else if (button.dataset.act === 'more') moreMenu(event);
+    else if (button.dataset.act === 'preview') setPreview(!preview.open);
+    else if (button.dataset.act === 'new-folder') void newFolder(active);
+    else if (button.dataset.act === 'cut') setClip(active, 'cut');
+    else if (button.dataset.act === 'copy') setClip(active, 'copy');
+    else if (button.dataset.act === 'paste') void paste(active);
+    else if (button.dataset.act === 'rename') { const one = selectedEntries(active); if (one.length === 1) startRename(active, M.itemKey(one[0])); }
+    else if (button.dataset.act === 'delete') void (active.location.kind === 'trash' ? eraseItems(active, selectedEntries(active)) : toTrash(active));
     else if (button.dataset.act === 'subfolders') setSubfolders(!(active.subfolders || active.location.kind === 'search'));
   });
   // The mouse's own back and forward buttons.
@@ -2229,8 +2501,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (key === 'ArrowRight') return run(() => forward(tab));
       if (key === 'ArrowUp') return run(() => up(tab));
       if (key === 'Home') return run(() => go(tab, { kind: 'folder', path: homePath() }));
-      if (key === 'Enter') { const one = selectedEntries(tab)[0]; if (one) run(() => properties(tab, one)); return; }
+      if (key === 'Enter') { const one = selectedEntries(tab)[0]; if (one && tab.location.kind !== 'apps') run(() => properties(tab, one)); return; }
       if (key === 'd' || key === 'D') return run(editPath);
+      if (key === 'p' || key === 'P') return run(() => setPreview(!preview.open));
       if ((key === 't' || key === 'T') && itemsHere(tab)) { const items = selectedEntries(tab); if (items.length) run(() => editTags(tab, items)); return; }
       return;
     }
@@ -2315,8 +2588,16 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     indexOn = on;
     drawSearchBar(); void loadTags(); drawSidebar();
   };
-  api.onIndexProgress?.(status => { showIndex(status); setIndexOn(status); });
-  void api.indexStatus?.().then(status => { showIndex(status); setIndexOn(status); }, () => {});
+  // What it says last (its switch and options for the ⋯ menu: indexRows).
+  let indexState = null;
+  function gotIndex(status) {
+    if (!status || typeof status !== 'object') return;
+    indexState = status;
+    showIndex(status);
+    setIndexOn(status);
+  }
+  api.onIndexProgress?.(gotIndex);
+  void api.indexStatus?.().then(gotIndex, () => {});
 
   // ── Choosing, as the file chooser (`pick`) ─────────────────────────────────
   const pickbar = $('.files-pickbar');
@@ -2434,6 +2715,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   async function start() {
     try { prefs = { ...prefs, ...await api.prefs() }; } catch { /* the defaults */ }
     if (pick && !await startPick()) return;
+    if (!pick && prefs.preview) {
+      $('.files-body').style.setProperty('--files-preview-width', `${prefs.preview.width || 380}px`);
+      if (prefs.preview.on) setPreview(true);
+    }
     await loadPlaces();
     // Where you last were (home the first time, or if it's gone). The file chooser where the app asks,
     // unless that's just your home (where apps start when they've nothing better: Atmos's own wallpaper

@@ -29,6 +29,13 @@
  *                               while dragging)
  *   folderCover(dir)            the album cover in a folder of songs (COVER_NAME),
  *                               checked as an image, pinned by device and inode
+ *   convert / compress / extract / cancelTool
+ *                               the tools (files-tools.cjs): a file into another
+ *                               format, items into a .zip, an archive into a
+ *                               folder; one at a time per window, each result
+ *                               beside what it came from, undoable
+ *   wine / runWithWine          a Windows program run with Wine, when it's
+ *                               installed and only when you ask (its dialog's button)
  *   undo(owner)                 the window's last action taken back
  *   watch / unwatch             a tab's folder (files-watch.cjs)
  *   bookmark / unbookmark / renameBookmark
@@ -50,7 +57,10 @@ const { createWatch } = require('./files-watch.cjs');
 const { createOpener } = require('./files-open.cjs');
 const { gateFs } = require('./files-gate.cjs');
 const { createMediaTokens, serveMedia, sniff, SNIFF_BYTES } = require('./files-media.cjs');
-const { createSandbox } = require('./files-sandbox.cjs');
+const { createSandbox, TOOL_LIMITS } = require('./files-sandbox.cjs');
+const TOOLS = require('./files-tools.cjs');
+const { numbered } = require('./files-transfer.cjs');
+const { systemBin, findSystemBin } = require('./system-bin.cjs');
 const T = require('./files-thumbs.cjs');
 const { wallpaperKind, MAX_BYTES: MAX_WALLPAPER_BYTES } = require('./wallpaper-source.cjs');
 const { createIndexResults } = require('./files-index-results.cjs');
@@ -76,6 +86,9 @@ const MAX_THUMBS = 400;        // thumbnails asked for at once (what a tab shows
 const FOLDER_ENTRIES = 20000;  // a folder's size: entries walked at most…
 const FOLDER_MS = 2000;        // …and for at most this long
 const REFRESH_MS = 5000;
+const MAX_TOOL_ITEMS = 500;      // files converted, or items zipped, at once
+const TOOL_MS = 6 * 60 * 60 * 1000; // a tool's run at most (a long video)
+const ZIP_COUNT = 200000;      // files counted for a zip's progress at most
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
 /**
@@ -289,6 +302,103 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     },
     mayChange: where => policy.mayChange(where),
   };
+
+  // ── Tools: one at a time per window, stopped as the window goes ──
+  const toolRuns = new Map(); // owner key -> AbortController
+  async function withTool(owner, fn) {
+    if (toolRuns.has(owner.key)) throw fail('EBUSY', 'Another is still going');
+    const run = new AbortController();
+    toolRuns.set(owner.key, run);
+    try { return await fn(run.signal); } finally { if (toolRuns.get(owner.key) === run) toolRuns.delete(owner.key); }
+  }
+  /** A hidden part file in `dir` for a result called `name`, made new (never over anything): { handle, part }. */
+  async function partFile(dir, name) {
+    const FS = fs.constants;
+    const part = posix.join(dir, TOOLS.fitName(`.${name}`, `.${require('crypto').randomBytes(4).toString('hex')}.part`));
+    const handle = await fsp.open(P.fsPath(part), FS.O_RDWR | FS.O_CREAT | FS.O_EXCL | FS.O_NOFOLLOW, 0o644);
+    return { handle, part };
+  }
+  /** A part file Files made, gone again (it was never whole: nothing of yours). */
+  const dropPart = part => fsp.unlink(P.fsPath(part)).catch(() => {});
+  /** `from` renamed into `dir` as `name`, else "name (2)"…: never over anything. Its new path. */
+  async function intoPlace(from, dir, name, folder = false) {
+    for (let n = 1; n < 1000; n++) {
+      const to = posix.join(dir, n === 1 ? name : numbered(name, n, folder));
+      try { await P.renameNoReplace(fsp, from, to, { folder }); return to; } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    }
+    throw fail('EEXIST', 'No free name');
+  }
+  /** A new empty folder in `dir` called `name` (or "name (2)"…): { path, id }. */
+  async function freshFolder(dir, name) {
+    for (let n = 1; n < 1000; n++) {
+      const where = posix.join(dir, n === 1 ? name : numbered(name, n, true));
+      try { await fsp.mkdir(P.fsPath(where)); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
+      return { path: where, id: P.identity(await fsp.lstat(P.fsPath(where))) };
+    }
+    throw fail('EEXIST', 'No free name');
+  }
+  /** Files under a folder, links not followed, at most `max`. */
+  async function countFiles(root, max) {
+    let files = 0;
+    const stack = [root];
+    while (stack.length && files < max) {
+      const dir = stack.pop();
+      let entries;
+      try { entries = await fsp.readdir(P.fsPath(dir), { withFileTypes: true, encoding: 'buffer' }); } catch { continue; }
+      for (const entry of entries) {
+        files++;
+        if (entry.isDirectory()) stack.push(posix.join(dir, P.fromBuffer(entry.name)));
+      }
+    }
+    return files;
+  }
+  /** One file converted with preset `id` beside itself: its path. */
+  async function convertOne(value, id, signal, progress) {
+    const { real } = await P.resolveRead(fsp, live, value);
+    let checked;
+    try { checked = await T.inputCheck(fsp, real); } catch (error) {
+      if (error.code !== 'ENOTMEDIA') throw error;
+      checked = await T.inputCheck(fsp, real, { audio: true });
+    }
+    let part = null;
+    try {
+      const preset = TOOLS.presetFor(checked.kind, id);
+      const name = posix.basename(real);
+      const command = preset && TOOLS.convertCommand(checked.demuxer, preset, TOOLS.extOf(name));
+      if (!command) throw fail('ENOTSUP', 'Not for this kind of file');
+      const dir = await P.resolveInto(fsp, live, P.toIpc(posix.dirname(real)));
+      // Its length (ffprobe, in the sandbox too): the bar's end.
+      let duration = null;
+      if (checked.kind !== 'image') {
+        const probe = await made.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
+        if (probe.ok) duration = T.parseTags(probe.stdout).duration;
+      }
+      const outName = TOOLS.convertedName(name, preset);
+      const out = await partFile(dir, outName);
+      part = out.part;
+      let said = '', result;
+      try {
+        result = await made.run(checked.handle.fd, command, {
+          limits: TOOL_LIMITS, timeoutMs: TOOL_MS, signal, binds: [{ fd: out.handle.fd, dest: '/out/output', write: true }],
+          onStdout: chunk => {
+            said = (said + chunk).slice(-2048);
+            const { seconds } = TOOLS.parseProgress(said);
+            progress(duration && seconds !== null ? Math.min(1, seconds / duration) : null);
+          },
+        });
+      } finally {
+        await out.handle.close().catch(() => {});
+      }
+      if (!result.ok) throw fail(result.cancelled ? 'ECANCELED' : result.error === 'EUNSUPPORTED' || result.error === 'ESPAWN' ? 'ENOSANDBOX' : result.timedOut ? 'ETIMEDOUT' : 'ECONVERT', 'Not converted');
+      if (!(await fsp.lstat(P.fsPath(part))).size) throw fail('ECONVERT', 'Nothing came out');
+      const to = await intoPlace(part, dir, outName);
+      part = null;
+      return to;
+    } finally {
+      if (part) await dropPart(part);
+      await checked.handle.close().catch(() => {});
+    }
+  }
 
   const self = {
     refresh,
@@ -717,6 +827,17 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return P.toIpc(to);
     },
 
+    /** An empty file named `name` in `parentValue` (never over anything): its path. Undo sends it to the Trash. */
+    async mkfile(owner, parentValue, nameValue) {
+      await current();
+      const parent = await P.resolveInto(fsp, live, parentValue);
+      const to = posix.join(parent, P.newName(nameValue));
+      const handle = await fsp.open(P.fsPath(to), fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o644);
+      await handle.close();
+      journal.record(owner, { items: [{ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) }] });
+      return P.toIpc(to);
+    },
+
     /** `value` renamed `name`, in its folder: its new path. Never over anything (a case-only rename aside). */
     async rename(owner, value, nameValue) {
       await current();
@@ -945,6 +1066,161 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     },
     cancel: owner => transfers.cancel(owner),
 
+    // ── Tools (files-tools.cjs) ──
+    /**
+     * Each of `values` (pictures, videos, songs) converted with preset `id`: [{ path, ok, to?, code? }],
+     * one undo entry for what was made. `onProgress({ index, count, fraction })` (fraction null when
+     * its length isn't known). ENOTSUP for a file the preset isn't for.
+     */
+    async convert(owner, values, id, onProgress = () => {}) {
+      if (!Array.isArray(values) || !values.length || values.length > MAX_TOOL_ITEMS || typeof id !== 'string') throw fail('EINVAL', 'Nothing to convert');
+      await current();
+      return withTool(owner, async signal => {
+        const results = [], madeItems = [];
+        for (const [index, value] of values.entries()) {
+          if (signal.aborted) { results.push({ path: value, ok: false, code: 'ECANCELED' }); continue; }
+          try {
+            const to = await convertOne(value, id, signal, fraction => onProgress({ index, count: values.length, fraction }));
+            madeItems.push({ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) });
+            results.push({ path: value, ok: true, to: P.toIpc(to) });
+          } catch (error) {
+            results.push({ path: value, ok: false, code: error.code || 'EFAIL' });
+          }
+        }
+        journal.record(owner, { items: madeItems });
+        return results;
+      });
+    },
+    /** `values` (all in one folder) into a .zip beside them: { to }. `onProgress({ fraction })`. */
+    async compress(owner, values, onProgress = () => {}) {
+      if (!Array.isArray(values) || !values.length || values.length > MAX_TOOL_ITEMS) throw fail('EINVAL', 'Nothing to zip');
+      await current();
+      return withTool(owner, async signal => {
+        const items = [];
+        for (const value of values) {
+          const { real } = await P.resolveRead(fsp, live, value);
+          if (!live.mayGive(real)) throw fail('ENOGIVE', 'What Atmos keeps stays where it is');
+          const stat = await fsp.lstat(P.fsPath(real));
+          items.push({ real, stat, name: posix.basename(real) });
+        }
+        const parent = posix.dirname(items[0].real);
+        if (items.some(item => posix.dirname(item.real) !== parent)) throw fail('EINVAL', 'Zip things from one folder');
+        const names = items.map(item => P.textOf(item.name));
+        if (names.some(name => name === null) || P.textOf(parent) === null) throw fail('ENOUTF8', 'A name that isn\u2019t UTF-8');
+        const dir = await P.resolveInto(fsp, live, P.toIpc(parent));
+        let total = 0;
+        for (const item of items) total += item.stat.isDirectory() ? await countFiles(item.real, ZIP_COUNT - total) : 1;
+        const name = TOOLS.zipName(names, items.length === 1 && items[0].stat.isDirectory());
+        const { handle, part } = await partFile(dir, name);
+        let status;
+        try {
+          status = await new Promise(resolve => {
+            let child;
+            try {
+              child = spawn(systemBin('bsdtar'), ['--format', 'zip', '-cvf', '-', '-C', P.textOf(parent), '--', ...names], { stdio: ['ignore', handle.fd, 'pipe'], env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' } });
+            } catch { resolve('ESPAWN'); return; }
+            let done = 0;
+            child.stderr.on('data', chunk => { done += TOOLS.countLines(chunk); onProgress({ fraction: total ? Math.min(1, done / total) : null }); });
+            const stop = () => child.kill('SIGKILL');
+            signal.addEventListener('abort', stop, { once: true });
+            child.once('error', () => resolve('ESPAWN'));
+            child.once('close', code => { signal.removeEventListener('abort', stop); resolve(signal.aborted ? 'ECANCELED' : code === 0 ? null : 'EZIP'); });
+          });
+        } finally {
+          await handle.close().catch(() => {});
+        }
+        if (status) { await dropPart(part); throw fail(status, 'Not zipped'); }
+        const to = await intoPlace(part, dir, name);
+        journal.record(owner, { items: [{ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) }] });
+        return { to: P.toIpc(to) };
+      });
+    },
+    /**
+     * An archive extracted into a new folder beside it (one thing inside, and that thing alone takes
+     * its place): { to }. `onProgress({ fraction })`. EARCHIVE for what bsdtar can't read.
+     */
+    async extract(owner, value, onProgress = () => {}) {
+      await current();
+      return withTool(owner, async signal => {
+        const { real } = await P.resolveRead(fsp, live, value);
+        const name = posix.basename(real);
+        if (!TOOLS.archiveEnd(name)) throw fail('ENOTSUP', 'Not an archive');
+        const dir = await P.resolveInto(fsp, live, P.toIpc(posix.dirname(real)));
+        const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+        let folder = null;
+        try {
+          if (!(await handle.stat()).isFile()) throw fail('ENOTFILE', 'Not a file');
+          // Its entries counted first (the bar's end), read in the sandbox as the extraction is.
+          const listed = await made.run(handle.fd, ['bsdtar', '-tf', '/in/input'], { limits: TOOL_LIMITS, timeoutMs: 10 * 60 * 1000, maxOutput: 64 * 1024 * 1024, signal });
+          if (listed.cancelled) throw fail('ECANCELED', 'Stopped');
+          if (!listed.ok) throw fail(listed.error === 'EUNSUPPORTED' || listed.error === 'ESPAWN' ? 'ENOSANDBOX' : 'EARCHIVE', 'Not an archive it reads');
+          const total = TOOLS.countLines(listed.stdout);
+          // A hidden working folder, named for good once it's whole (no half-made folder in the list meanwhile).
+          folder = await freshFolder(dir, TOOLS.fitName(`.${TOOLS.extractedName(name)}`, `.${require('crypto').randomBytes(4).toString('hex')}.part`));
+          const out = await fsp.open(P.fsPath(folder.path), fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+          let result;
+          try {
+            if (P.identity(await out.stat()) !== folder.id) throw fail('ECHANGED', 'Not the folder made');
+            let done = 0;
+            result = await made.run(handle.fd, ['sh', '-c', 'exec bsdtar -xvf /in/input -C /out/dir --no-same-owner --no-acls --no-xattrs --no-fflags 2>&1'], {
+              limits: TOOL_LIMITS, timeoutMs: TOOL_MS, signal, binds: [{ fd: out.fd, dest: '/out/dir', write: true }],
+              onStdout: chunk => { done += TOOLS.countLines(chunk); onProgress({ fraction: total ? Math.min(1, done / total) : null }); },
+            });
+          } finally {
+            await out.close().catch(() => {});
+          }
+          if (!result.ok) throw fail(result.cancelled ? 'ECANCELED' : 'EARCHIVE', 'Not extracted');
+        } catch (error) {
+          // What was made of it, half there: to the Trash (never deleted).
+          if (folder) { const stat = await lstatOrNull(folder.path); if (stat && P.identity(stat) === folder.id) await trash.trash(folder.path, stat).catch(() => {}); }
+          throw error;
+        } finally {
+          await handle.close().catch(() => {});
+        }
+        // One thing inside: it takes the folder's place (no "photos/photos/"); else the folder, named for the archive.
+        let to = null;
+        const inside = await fsp.readdir(P.fsPath(folder.path), { encoding: 'buffer' }).catch(() => []);
+        if (inside.length === 1) {
+          const only = P.fromBuffer(inside[0]);
+          const from = posix.join(folder.path, only);
+          const stat = await fsp.lstat(P.fsPath(from));
+          try {
+            to = await intoPlace(from, dir, only, stat.isDirectory());
+            await fsp.rmdir(P.fsPath(folder.path)).catch(() => {});
+          } catch { to = null; }
+        }
+        to ??= await intoPlace(folder.path, dir, TOOLS.extractedName(name), true);
+        journal.record(owner, { items: [{ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) }] });
+        return { to: P.toIpc(to) };
+      });
+    },
+    /** The window's tool running now stopped (what it made of the file, to the Trash or gone). */
+    cancelTool(owner) { toolRuns.get(owner.key)?.abort(); return true; },
+
+    /** Whether Wine is installed (a Windows program's dialog offers Run with Wine). */
+    wine: () => !!findSystemBin('wine'),
+    /**
+     * A Windows program (.exe, .msi) run with Wine, as you asked (its dialog's button): started detached,
+     * in its own folder, with the environment an app gets. { ok }.
+     */
+    async runWithWine(value) {
+      await current();
+      const wine = findSystemBin('wine');
+      if (!wine) throw fail('ENOWINE', 'Wine isn\u2019t installed');
+      const { real } = await P.resolveRead(fsp, live, value);
+      const ext = TOOLS.extOf(posix.basename(real));
+      if (!['exe', 'msi', 'bat', 'com'].includes(ext)) throw fail('ENOTSUP', 'Not a Windows program');
+      const stat = await fsp.stat(P.fsPath(real));
+      if (!stat.isFile()) throw fail('ENOTFILE', 'Not a file');
+      const where = P.textOf(real), folder = P.textOf(posix.dirname(real));
+      if (where === null || folder === null) throw fail('ENOUTF8', 'A name that isn\u2019t UTF-8');
+      const args = ext === 'msi' ? ['msiexec', '/i', where] : ext === 'bat' || ext === 'com' ? ['start', '/unix', where] : [where];
+      const child = spawn(wine, args, { cwd: folder, env: appEnv || { PATH: '/usr/bin:/bin' }, detached: true, stdio: 'ignore' });
+      child.on('error', () => {});
+      child.unref();
+      return { ok: true };
+    },
+
     /** Takes back the window's last action: { undone, failed, nothing }. */
     async undo(owner) {
       const entry = journal.take(owner);
@@ -1112,6 +1388,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       for (const key of [...thumbWaiters.keys()]) if (key.startsWith(`${owner.key}\0`)) thumbWaiters.delete(key);
       for (const key of [...thumbAsks.keys()]) if (key.startsWith(`${owner.key}\0`)) thumbAsks.delete(key);
       transfers.forget(owner);
+      toolRuns.get(owner.key)?.abort();
       transfers.cancel(owner);
       searches.cancelOwner(owner);
     },

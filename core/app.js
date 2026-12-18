@@ -11,7 +11,6 @@ import { registerTerminalPanel } from './js/core/terminal-panel.js';
 import { registerFilesPanel } from './js/core/files-panel.js';
 import './js/core/command-bar.js';
 import './js/core/shell-link.js';
-import './js/core/look-inspector.js';
 import './js/core/frame-relay.js';
 import './js/core/appearance.js';
 import { loadSystemState,

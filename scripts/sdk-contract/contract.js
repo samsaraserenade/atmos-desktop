@@ -52,7 +52,7 @@ export async function runContract(atmos, { declared }) {
   // What the SDK has.
   report.sdkVersion = atmos.SDK_VERSION;
   report.api = members(atmos).filter(name => name !== 'fake');
-  report.members = Object.fromEntries(['wallpaper', 'location', 'state', 'events', 'lifecycle', 'notifications', 'appearance', 'contextMenu', 'clipboard', 'panel', 'commands', 'shortcuts', 'files', 'midi']
+  report.members = Object.fromEntries(['wallpaper', 'location', 'state', 'events', 'lifecycle', 'notifications', 'appearance', 'contextMenu', 'clipboard', 'panel', 'commands', 'shortcuts', 'files', 'folders', 'midi']
     .map(name => [name, members(atmos[name])]));
   report.extension = members(atmos.extension);
   report.surface = members(atmos.surface).filter(name => typeof atmos.surface[name] !== 'function');
@@ -104,6 +104,9 @@ export async function runContract(atmos, { declared }) {
   // SDK 1.10: a save dialog only just after a click or key in the frame (none here), whatever is declared.
   report.filesSaveNoClick = await outcome(() => atmos.files.save({ name: 'contract.txt', type: 'text/plain', data: 'contract' }));
   report.filesSaveBad = await outcome(() => atmos.files.save({ name: 42 }));
+  // SDK 1.20: an open dialog only just after a click or key, as a save; folders only for an extension declaring "folders" (neither does here).
+  report.filesOpenNoClick = await outcome(() => atmos.files.open({ types: ['image/*'] }));
+  report.foldersUndeclared = await outcome(() => atmos.folders.list());
   // SDK 1.11: the clipboard only just after a click or key in the frame, or a choice in its menu (none here).
   report.clipboardNoClick = await outcome(() => atmos.clipboard.writeText('contract'));
   // SDK 1.10: MIDI devices, for an extension declaring "midi" (none plugged in here); a frame has no Web MIDI of its own.

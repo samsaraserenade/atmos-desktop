@@ -14,6 +14,7 @@
  *   handler      "Open folders from other apps" (files-handler.cjs): { on,
  *                previous }, `previous` the default app for folders before
  *                (a desktop file's name), given back when it's switched off
+ *   preview      the preview panel (preview.js): { on, width } (240–1200 px)
  *   index        Settings' "Index my files" (files-index.cjs; off by
  *                default): { on, includeRepos (files in git projects
  *                counted with the rest), fts (the name index), hidden
@@ -29,11 +30,13 @@ const DEFAULTS = Object.freeze({ enabled: true, hidden: false, sort: { key: 'nam
 const DESKTOP_ID = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.desktop$/;
 const cleanHandler = raw => ({ on: raw?.on === true, previous: typeof raw?.previous === 'string' && DESKTOP_ID.test(raw.previous) ? raw.previous : null });
 const cleanIndex = raw => ({ on: raw?.on === true, includeRepos: raw?.includeRepos === true, fts: raw?.fts === true, hidden: raw?.hidden === true });
+const cleanPreview = raw => ({ on: raw?.on === true, width: Number.isInteger(raw?.width) && raw.width >= 240 && raw.width <= 1200 ? raw.width : 380 });
 const cleanLast = raw => (typeof raw === 'string' && raw.startsWith('/') && raw.length <= MAX_KEY && !/[\u0000-\u001f]/.test(raw) ? raw : null);
 
 function clean(raw) {
-  const out = { enabled: DEFAULTS.enabled, hidden: DEFAULTS.hidden, sort: { ...DEFAULTS.sort }, handler: cleanHandler(null), index: cleanIndex(null), last: null };
+  const out = { enabled: DEFAULTS.enabled, hidden: DEFAULTS.hidden, sort: { ...DEFAULTS.sort }, handler: cleanHandler(null), index: cleanIndex(null), preview: cleanPreview(null), last: null };
   if (!raw || typeof raw !== 'object') return out;
+  out.preview = cleanPreview(raw.preview);
   out.last = cleanLast(raw.last);
   out.handler = cleanHandler(raw.handler);
   out.index = cleanIndex(raw.index);
@@ -57,6 +60,7 @@ function createFilesPrefs(file) {
       if (change.handler && typeof change.handler === 'object') next.handler = cleanHandler(change.handler);
       if (change.index && typeof change.index === 'object') next.index = cleanIndex(change.index);
       if (typeof change.hidden === 'boolean') next.hidden = change.hidden;
+      if (change.preview && typeof change.preview === 'object') next.preview = cleanPreview({ ...next.preview, ...change.preview });
       if (change.last === null || cleanLast(change.last)) next.last = cleanLast(change.last);
       if (change.sort && SORT_KEYS.includes(change.sort.key)) next.sort = { key: change.sort.key, descending: change.sort.descending === true };
       prefs = next;
