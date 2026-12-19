@@ -11,8 +11,7 @@
 Atmos is a desktop environment for Arch Linux. Free and open source under
 the GPL-3.0.
 
-The shell is an Electron app running on its own Wayland compositor, a fork
-of Hyprland 0.57.2.
+The shell runs on its own Wayland compositor, a fork of Hyprland 0.57.2.
 
 ## Install
 
