@@ -119,8 +119,7 @@ Follow Atmos development on [X](https://x.com/atmosdesktop).
 
 ### $REV
 
-Rev, the mascot of Atmos, has a community token. Its contract address is here
-so you can tell it from impersonators:
+Rev, the mascot of Atmos, has a community token.
 
 - Contract address: `5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump`
 - [$REV on pump.fun](https://pump.fun/coin/5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump)
