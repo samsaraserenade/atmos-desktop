@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/samsaraserenade/atmos-desktop/deskt
 bash install.sh
 ```
 
-Then restart, and it's done!
+Then reboot, and it's done!
 
 Run it again to update or repair. `--dry-run` stops after showing the plan;
 `--help` lists the other options.
