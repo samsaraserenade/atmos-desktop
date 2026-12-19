@@ -445,6 +445,6 @@ test('an installed app (the Applications place) is an app, its type its kind of 
 
 test('a new text file\'s name: not one taken (case aside)', async () => {
   const M = await load();
-  assert.equal(M.newFileName([]), 'New text file.txt');
-  assert.equal(M.newFileName(['new text file.TXT', 'New text file (2).txt']), 'New text file (3).txt');
+  assert.equal(M.newFileName([]), 'New file.txt');
+  assert.equal(M.newFileName(['new file.TXT', 'New file (2).txt']), 'New file (3).txt');
 });

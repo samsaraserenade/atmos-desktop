@@ -8,7 +8,7 @@
 //   - Properties says a file's tags;
 //   - the one view (3 Dec): a folder of pictures, videos and a text file, every item a row with its
 //     columns, the pictures' small thumbnails (128 px, a smaller picture never enlarged); ↓ the next row;
-//   - a song opened: its app's (Files has no player since 7 Dec), nothing played or queued in Files;
+//   - a song opened with no app: played in the preview panel (18 Dec), no player bar, nothing queued;
 //   - every check's picture in the output folder.
 //   - Files' tabs are its window's title bar (one tab there too, over the sidebar, Core's title row gone,
 //     the window's buttons at its right end, the row's empty part a drag region);
@@ -301,13 +301,14 @@ function plantHome(home) {
     await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent)), list => list?.includes('a.mp3'), 40, 100);
-    // A song opened: its app's, as any file (Files has no player, 7 Dec); none here, so the dialog says so.
+    // A song opened with no app for it (18 Dec): it plays in the preview panel; no player bar, nothing marked playing.
     await files.locator('.files-item[title="a.mp3"]').first().dblclick();
-    const songOpen = await waitFor(() => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null), Boolean, 60, 100);
+    const songHere = await waitFor(() => files.evaluate(() => (document.querySelector('.files-preview-audio')?.currentSrc || '').startsWith('atmos-files://')), Boolean, 60, 100);
     await files.screenshot({ path: path.join(out, '10-song-opened.png') });
+    const songDialog = await files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null);
     const noPlayer = await files.evaluate(() => !document.querySelector('.files-player') && !document.querySelector('.files-item.playing'));
-    check('a song opened: its app (none here: said), no player bar, nothing marked playing', /No app opens/.test(songOpen || '') && noPlayer, { songOpen, noPlayer });
-    await files.keyboard.press('Escape');
+    check('a song opened with no app: plays in the preview, no dialog, no player bar, nothing marked playing', !!songHere && !songDialog && noPlayer, { songHere, songDialog, noPlayer });
+    await files.evaluate(() => document.querySelector('.files-preview-audio')?.pause());
 
     current = 'Text';
     const docs = path.join(home, 'Documents');
@@ -380,13 +381,13 @@ function plantHome(home) {
     await files.locator('.files-tool[data-act="more"]').click();
     const more = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-menu .ctx-lbl2, .files-menu .ctx-lbl')].map(el => el.textContent)), list => list?.length, 30, 100);
     await files.screenshot({ path: path.join(out, '12-more-menu.png') });
-    check('the ⋯ menu: New text file, no New tab or sort rows (the tab bar and column headers have them)', more.includes('New text file') && !more.includes('New tab') && !more.includes('Sort by'), more);
-    await files.locator('.files-menu .ctx-item').filter({ hasText: 'New text file' }).first().click();
+    check('the ⋯ menu: New file, no New tab or sort rows (the tab bar and column headers have them)', more.includes('New file') && !more.includes('New tab') && !more.includes('Sort by'), more);
+    await files.locator('.files-menu .ctx-item').filter({ hasText: 'New file' }).first().click();
     const renaming = await waitFor(() => files.evaluate(() => document.querySelector('.files-rename')?.value ?? null), value => value != null, 40, 100);
     await files.keyboard.type('todo');
     await files.keyboard.press('Enter');
     const madeFile = await waitFor(async () => fs.existsSync(path.join(docs, 'todo.txt')), Boolean, 40, 100);
-    check('New text file: an empty file, its name typed over (the .txt kept)', renaming === 'New text file.txt' && madeFile && fs.readFileSync(path.join(docs, 'todo.txt'), 'utf8') === '', { renaming, madeFile });
+    check('New file: an empty file, its name typed over (the .txt kept)', renaming === 'New file.txt' && madeFile && fs.readFileSync(path.join(docs, 'todo.txt'), 'utf8') === '', { renaming, madeFile });
 
     current = 'Places';
     const placeNames = () => files.evaluate(() => [...document.querySelectorAll('.files-place-group:first-child .files-place span')].map(el => el.textContent));

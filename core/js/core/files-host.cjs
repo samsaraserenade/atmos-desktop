@@ -56,7 +56,7 @@ const { createSearches, searchTestEnv } = require('./files-search.cjs');
 const { createWatch } = require('./files-watch.cjs');
 const { createOpener } = require('./files-open.cjs');
 const { gateFs } = require('./files-gate.cjs');
-const { createMediaTokens, serveMedia, sniff, SNIFF_BYTES } = require('./files-media.cjs');
+const { createMediaTokens, serveMedia, sniff, sniffAudio, SNIFF_BYTES } = require('./files-media.cjs');
 const { createSandbox, TOOL_LIMITS } = require('./files-sandbox.cjs');
 const TOOLS = require('./files-tools.cjs');
 const { numbered } = require('./files-transfer.cjs');
@@ -557,9 +557,10 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     },
 
     /**
-     * A token to show `value` in Files' viewer: { url, kind, type }, only
-     * for a file it may read whose content (gio's type) is an image or a
-     * video. ENOTMEDIA otherwise (the window falls back to Open).
+     * A token to show `value` in Files: { url, kind, type }, only for a
+     * file it may read whose first bytes are an image, a video or a song
+     * (one Chromium plays: the preview's player). ENOTMEDIA otherwise (the
+     * window falls back to Open).
      */
     async media(owner, value) {
       await current();
@@ -571,7 +572,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         if (!(await handle.stat()).isFile()) throw fail('ENOTMEDIA', 'Not a file');
         const head = Buffer.alloc(SNIFF_BYTES);
         const { bytesRead } = await handle.read(head, 0, SNIFF_BYTES, 0);
-        found = sniff(head.subarray(0, bytesRead));
+        found = sniff(head.subarray(0, bytesRead)) || sniffAudio(head.subarray(0, bytesRead));
       } finally {
         await handle.close().catch(() => {});
       }

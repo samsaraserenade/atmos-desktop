@@ -422,11 +422,11 @@ export function newFolderName(taken) {
   for (let n = 2; ; n++) if (!names.has(`new folder (${n})`)) return `New folder (${n})`;
 }
 
-/** "New text file.txt", or "New text file (2).txt" … : a name not taken in `taken`. */
+/** "New file.txt", or "New file (2).txt" … : a name not taken in `taken` (New file: always a text file, 18 Dec). */
 export function newFileName(taken) {
   const names = new Set([...taken].map(name => displayOf(name).toLocaleLowerCase()));
-  if (!names.has('new text file.txt')) return 'New text file.txt';
-  for (let n = 2; ; n++) if (!names.has(`new text file (${n}).txt`)) return `New text file (${n}).txt`;
+  if (!names.has('new file.txt')) return 'New file.txt';
+  for (let n = 2; ; n++) if (!names.has(`new file (${n}).txt`)) return `New file (${n}).txt`;
 }
 
 /** The part of a name a rename selects first: before its extension (all of it for a folder or a dotfile). */

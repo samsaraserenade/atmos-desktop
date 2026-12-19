@@ -22,12 +22,17 @@
  *   setSort(sort), setMessage(text | null), reveal(index), columns(),
  *   pageRows(), itemElement(index), scrollState(),
  *   setDropTarget(index | null) (the item a drag is over, marked),
- *   setFolders(on) (search results: a Folder column, where each one is)
+ *   setFolders(on) (search results: a Folder column, where each one is),
+ *   setRowSize(px) (each row's height; icons and thumbnails grow with it),
+ *   setColumnWidths({ folder, modified, size, type }) (px each, or left out: the default)
+ *   handlers.onZoom(step) Ctrl+wheel over the list (+1 bigger, -1 smaller);
+ *   handlers.onColumnResize(key, px | null) a column's left edge dragged (null: double-clicked, back to its default)
  */
 import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox, programTitle } from './model.js';
 import { kindIcon, UI } from './icons.js';
 
-const ROW = 30;          // a list row's height
+export const ROW_SIZES = Object.freeze({ min: 24, normal: 30, max: 96 }); // a list row's height (Ctrl+wheel)
+const COLUMN_LIMITS = Object.freeze({ min: 60, max: 600 }); // a column dragged wider or narrower
 const OVERSCAN = 4; // list rows drawn past each edge
 const COLUMNS = [
   { key: 'name', label: 'Name' },
@@ -68,6 +73,7 @@ export function createView(host, handlers) {
   let dropTarget = null;  // the index a drag is over
   let range = '';
   let now = Date.now();
+  let row = ROW_SIZES.normal; // a row's height now (setRowSize)
 
   for (const column of COLUMNS) {
     const cell = document.createElement('button');
@@ -76,7 +82,39 @@ export function createView(host, handlers) {
     cell.dataset.sort = column.key;
     cell.innerHTML = `<span></span><i aria-hidden="true"></i>`;
     cell.querySelector('span').textContent = column.label;
-    cell.addEventListener('click', () => handlers.onSort?.(column.key));
+    cell.addEventListener('click', event => { if (!event.target.closest('.files-col-edge')) handlers.onSort?.(column.key); });
+    // Every column but Name has an edge on its left to drag: wider to the left, narrower to the right (Name takes what's left).
+    if (column.key !== 'name') {
+      const edge = document.createElement('span');
+      edge.className = 'files-col-edge';
+      edge.title = 'Drag to resize (double-click: back to normal)';
+      edge.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        edge.setPointerCapture(event.pointerId);
+        const startX = event.clientX, startWidth = cell.getBoundingClientRect().width;
+        let width = Math.round(startWidth);
+        const move = moveEvent => {
+          width = Math.round(Math.max(COLUMN_LIMITS.min, Math.min(COLUMN_LIMITS.max, startWidth + (startX - moveEvent.clientX))));
+          root.style.setProperty(`--files-col-${column.key}`, `${width}px`);
+        };
+        const up = () => {
+          edge.removeEventListener('pointermove', move); edge.removeEventListener('pointerup', up); edge.removeEventListener('pointercancel', up);
+          handlers.onColumnResize?.(column.key, width);
+        };
+        edge.addEventListener('pointermove', move);
+        edge.addEventListener('pointerup', up);
+        edge.addEventListener('pointercancel', up);
+      });
+      edge.addEventListener('click', event => event.stopPropagation());
+      edge.addEventListener('dblclick', event => {
+        event.stopPropagation();
+        root.style.removeProperty(`--files-col-${column.key}`);
+        handlers.onColumnResize?.(column.key, null);
+      });
+      cell.append(edge);
+    }
     header.append(cell);
   }
   const drawHeader = () => {
@@ -88,12 +126,12 @@ export function createView(host, handlers) {
     }
   };
 
-  const pageRows = () => Math.max(1, Math.floor(scroller.clientHeight / ROW) - 1);
+  const pageRows = () => Math.max(1, Math.floor(scroller.clientHeight / row) - 1);
 
   function place(element, index) {
-    element.style.transform = `translate(6px, ${4 + index * ROW}px)`;
+    element.style.transform = `translate(6px, ${4 + index * row}px)`;
     element.style.width = 'calc(100% - 12px)';
-    element.style.height = `${ROW}px`;
+    element.style.height = `${row}px`;
   }
 
   function fill(element, item, index) {
@@ -154,7 +192,7 @@ export function createView(host, handlers) {
   // The canvas as tall as all the items now. Set at once whenever they or the layout change, not only in the
   // next frame: a scroll set before then (reveal, a folder's place given back) would be held to the old height.
   function fitCanvas() {
-    canvas.style.height = `${items.length * ROW + 8}px`;
+    canvas.style.height = `${items.length * row + 8}px`;
   }
 
   function draw() {
@@ -162,10 +200,10 @@ export function createView(host, handlers) {
     now = Date.now();
     const total = items.length;
     fitCanvas();
-    const from = Math.max(0, Math.floor((scroller.scrollTop - 4) / ROW) - OVERSCAN);
-    const to = Math.min(total - 1, Math.ceil((scroller.scrollTop + scroller.clientHeight - 4) / ROW) + OVERSCAN);
-    const firstShown = Math.max(0, Math.floor((scroller.scrollTop - 4) / ROW));
-    const lastShown = Math.min(total - 1, Math.ceil((scroller.scrollTop + scroller.clientHeight - 4) / ROW)); // (one row past the edge: ceil)
+    const from = Math.max(0, Math.floor((scroller.scrollTop - 4) / row) - OVERSCAN);
+    const to = Math.min(total - 1, Math.ceil((scroller.scrollTop + scroller.clientHeight - 4) / row) + OVERSCAN);
+    const firstShown = Math.max(0, Math.floor((scroller.scrollTop - 4) / row));
+    const lastShown = Math.min(total - 1, Math.ceil((scroller.scrollTop + scroller.clientHeight - 4) / row)); // (one row past the edge: ceil)
     for (const [index, element] of drawn) {
       if (index < from || index > to) { element.remove(); drawn.delete(index); }
     }
@@ -188,6 +226,12 @@ export function createView(host, handlers) {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
 
   scroller.addEventListener('scroll', schedule, { passive: true });
+  // Ctrl+wheel: the rows bigger or smaller (Files keeps the size). Not passive: the page mustn't zoom.
+  scroller.addEventListener('wheel', event => {
+    if (!event.ctrlKey || !event.deltaY) return;
+    event.preventDefault();
+    handlers.onZoom?.(event.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
   new ResizeObserver(schedule).observe(scroller);
 
   const indexOf = event => {
@@ -249,7 +293,7 @@ export function createView(host, handlers) {
       // Held inside the list (a box past its foot would make it longer): as wide as it, as tall as its rows or its window.
       return {
         x: Math.max(0, Math.min(scroller.clientWidth, x - rect.left)),
-        y: Math.max(0, Math.min(Math.max(items.length * ROW + 8, scroller.clientHeight), y - rect.top + scroller.scrollTop)),
+        y: Math.max(0, Math.min(Math.max(items.length * row + 8, scroller.clientHeight), y - rect.top + scroller.scrollTop)),
       };
     };
     function update() {
@@ -257,7 +301,7 @@ export function createView(host, handlers) {
       const to = at(press.x, press.y);
       const left = Math.min(press.from.x, to.x), top = Math.min(press.from.y, to.y);
       Object.assign(shape.style, { transform: `translate(${left}px, ${top}px)`, width: `${Math.abs(to.x - press.from.x)}px`, height: `${Math.abs(to.y - press.from.y)}px` });
-      const rows = rowsInBox(press.from.y, to.y, { row: ROW, offset: 4, count: items.length });
+      const rows = rowsInBox(press.from.y, to.y, { row: row, offset: 4, count: items.length });
       const said = rows ? rows.join(':') : '';
       if (said === press.rows) return;
       press.rows = said;
@@ -363,12 +407,34 @@ export function createView(host, handlers) {
     reveal(index) {
       if (index < 0 || index >= items.length) return;
       fitCanvas(); // (Show in folder: a long folder after a short list, revealed before any frame was drawn)
-      const top = 4 + index * ROW, height = ROW;
+      const top = 4 + index * row, height = row;
       if (top < scroller.scrollTop) scroller.scrollTop = Math.max(0, top - 4);
       else if (top + height > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top + height - scroller.clientHeight + 4;
       schedule();
     },
     columns: () => 1,
+    /** Each row `px` high (ROW_SIZES' range); what was at the top stays at the top. */
+    setRowSize(px) {
+      const next = Math.round(Math.max(ROW_SIZES.min, Math.min(ROW_SIZES.max, Number(px) || ROW_SIZES.normal)));
+      if (next === row) return;
+      const at = (scroller.scrollTop - 4) / row;
+      row = next;
+      root.style.setProperty('--files-row', `${row}px`);
+      root.style.setProperty('--files-icon', `${Math.max(16, Math.min(80, row - 10))}px`);
+      for (const [index, element] of drawn) place(element, index);
+      fitCanvas();
+      scroller.scrollTop = Math.max(0, at * row + 4);
+      schedule();
+    },
+    get rowSize() { return row; },
+    /** Columns at the widths given ({ folder, modified, size, type }: px), the rest at their own. */
+    setColumnWidths(widths) {
+      for (const key of ['folder', 'modified', 'size', 'type']) {
+        const width = widths?.[key];
+        if (Number.isInteger(width)) root.style.setProperty(`--files-col-${key}`, `${width}px`);
+        else root.style.removeProperty(`--files-col-${key}`);
+      }
+    },
     pageRows,
     /** The element showing item `index`, once drawn (the rename box goes over its name). */
     itemElement(index) { draw(); return drawn.get(index) || null; },

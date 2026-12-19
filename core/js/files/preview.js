@@ -7,7 +7,8 @@
  *             choosing something else with changes asks first
  *   picture   the picture itself, fitted (the viewer's tokens: files-media.cjs)
  *   video     the video, with its controls (muted until you play it)
- *   song      its title, artist, album and length (ffprobe in the sandbox)
+ *   song      its title, artist, album and length (ffprobe in the sandbox),
+ *             and a player (paused until asked; Open plays it when no app does)
  *   folder    what's in it, and its size
  *   anything  its details (what Properties says)
  *   several   how many, and their size together
@@ -189,6 +190,9 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
         body.replaceChildren();
         if (tags?.title) nameEl.textContent = tags.title;
         const length = Number.isFinite(tags?.duration) ? `${Math.floor(tags.duration / 60)}:${String(Math.round(tags.duration % 60)).padStart(2, '0')}` : null;
+        const player = await song(subject.path, still);
+        if (!still()) return;
+        if (player) body.append(player);
         body.append(facts([['Artist', tags?.artist], ['Album', tags?.album], ['Year', tags?.year], ['Track', tags?.track], ['Length', length], ...(subject.rows || [])]));
         return;
       }
@@ -210,6 +214,30 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     }
   }
 
+  /** A song's player (an <audio> with its controls, by Files' token), or null when it can't be played. */
+  async function song(path, still) {
+    let media;
+    try { media = await api.media(path); } catch { return null; }
+    if (!still() || media.kind !== 'audio') return null;
+    const element = document.createElement('audio');
+    element.className = 'files-preview-audio';
+    element.controls = true;
+    element.preload = 'metadata';
+    element.src = media.url;
+    // Its token kept while it's shown (an audiobook's chapter can play for an hour).
+    const token = media.url.split('/').pop();
+    keep = setInterval(() => { api.mediaKeep([token]).catch(() => {}); }, KEEP_MS);
+    element.addEventListener('error', () => { if (still()) element.replaceWith(note('It couldn\u2019t be played')); }, { once: true });
+    return element;
+  }
+
+  /** Plays the song shown: resolves whether it plays. */
+  async function play() {
+    const element = body.querySelector('audio');
+    if (!element) return false;
+    try { await element.play(); return true; } catch { return false; }
+  }
+
   /** Whether what's shown may go (a text with changes asks Save / Don't save / Cancel first). */
   async function settle() {
     if (!text) return true;
@@ -228,6 +256,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
 
   return {
     show,
+    play,
     setOpen,
     settle,
     get open() { return open; },

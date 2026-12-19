@@ -54,6 +54,9 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-tab { display:flex; align-items:center; min-width:0; max-width:220px; border-radius:7px; color:rgba(var(--ink-rgb),.55); }
 .files-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.8); }
 .files-tab.active { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
+/* A tab dragged along the strip (files-app.js holdTab): the others slide aside. */
+.files-tabs.is-dragging .files-tab:not(.dragging) { transition:transform .16s cubic-bezier(.2, .7, .2, 1), background .1s, color .1s; }
+.files-tab.dragging { z-index:2; background:rgba(var(--ink-rgb),.12); color:rgb(var(--ink-rgb)); box-shadow:0 4px 14px rgba(0,0,0,.35); }
 .files-tab-name { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:6px 4px 6px 11px; border:0; background:none; font-weight:500; font-size:.72rem; cursor:default; }
 .files-tab-close, .files-tab-new { width:22px; height:22px; display:flex; align-items:center; justify-content:center; border:0; border-radius:6px; background:none; cursor:default; }
 .files-tab-close svg, .files-tab-new svg { width:13px; height:13px; }
@@ -117,21 +120,25 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-view { position:absolute; inset:0; display:flex; flex-direction:column; }
 .files-columns { flex:0 0 28px; display:none; align-items:stretch; padding:0 6px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
 .files-view[data-mode="list"] .files-columns { display:flex; }
-.files-column { display:flex; align-items:center; gap:4px; padding:0 10px; border:0; background:none; color:rgba(var(--ink-rgb),.5); font-size:.7rem; font-weight:500; cursor:default; }
+.files-column { position:relative; display:flex; align-items:center; gap:4px; padding:0 10px; border:0; background:none; color:rgba(var(--ink-rgb),.5); font-size:.7rem; font-weight:500; cursor:default; }
 .files-column:hover { color:rgba(var(--ink-rgb),.85); background:rgba(var(--ink-rgb),.04); }
 .files-column.active { color:rgba(var(--ink-rgb),.85); }
 .files-column i { display:flex; }
 .files-column i svg { width:12px; height:12px; }
 .files-col-name { flex:1 1 auto; min-width:150px; }
-.files-col-folder { flex:0 1 240px; min-width:90px; color:rgba(var(--ink-rgb),.62); }
+.files-col-folder { flex:0 1 var(--files-col-folder, 240px); min-width:90px; color:rgba(var(--ink-rgb),.62); }
 .files-view:not([data-folders]) .files-col-folder { display:none !important; }
-.files-col-modified { flex:0 0 150px; }
-.files-col-size { flex:0 0 86px; justify-content:flex-end; text-align:right; }
-.files-col-type { flex:0 0 170px; }
+.files-col-modified { flex:0 0 var(--files-col-modified, 150px); }
+.files-col-size { flex:0 0 var(--files-col-size, 86px); justify-content:flex-end; text-align:right; }
+.files-col-type { flex:0 0 var(--files-col-type, 170px); }
+/* A column's left edge, to drag it wider or narrower (view.js); a quiet line on hover. */
+.files-col-edge { position:absolute; left:-4px; top:4px; bottom:4px; width:8px; cursor:col-resize; z-index:1; }
+.files-col-edge::after { content:''; position:absolute; left:3.5px; top:3px; bottom:3px; width:1px; background:rgba(var(--ink-rgb),.14); opacity:0; transition:opacity .12s; }
+.files-columns:hover .files-col-edge::after, .files-col-edge:active::after { opacity:1; }
 /* Applications: no dates or sizes to show, so Type (what each app is, often a sentence) takes their room, ending in "…" (the row's tooltip has all of it). */
 .files-app[data-place="apps"] .files-col-modified, .files-app[data-place="apps"] .files-col-size { display:none !important; }
-.files-app[data-place="apps"] .files-col-type { flex:0 1 420px; min-width:120px; }
-.files-app[data-place="apps"] .files-item .files-col-type { display:block; line-height:30px; text-overflow:ellipsis; }
+.files-app[data-place="apps"] .files-col-type { flex:0 1 var(--files-col-type, 420px); min-width:120px; }
+.files-app[data-place="apps"] .files-item .files-col-type { display:block; line-height:var(--files-row, 30px); text-overflow:ellipsis; }
 .files-scroller { position:relative; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; outline:none; }
 .files-canvas { position:relative; }
 /* Box selection's rectangle: white ink, faint (no colour), over the rows. */
@@ -161,7 +168,7 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 /* A program's file name and version after its own name (6 Dec). */
 .files-item .files-sub { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:rgba(var(--ink-rgb),.4); font-size:.7rem; }
 .files-item .files-sub:empty { display:none; }
-.files-item .files-icon svg { width:20px; height:20px; }
+.files-item .files-icon svg { width:var(--files-icon, 20px); height:var(--files-icon, 20px); }
 
 
 /* The icons: a page with the kind's mark in its tint, or a folder in two blues. */
@@ -297,7 +304,7 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 /* Thumbnails (files-thumbs.cjs: made in the sandbox, served by token): in the icon's place, the picture whole. */
 .files-icon.files-has-thumb { overflow:hidden; }
 .files-thumb { display:block; object-fit:contain; border-radius:3px; image-rendering:auto; }
-.files-item .files-thumb { width:20px; height:20px; }
+.files-item .files-thumb { width:var(--files-icon, 20px); height:var(--files-icon, 20px); }
 
 /* A quick look (Space): the viewer in the window, under its title bar (the window's own buttons stay), its rounded corners below; Space or Esc closes it. */
 .files-viewer.files-viewer-quick { border-radius:0 0 10px 10px; background:rgba(0,0,0,.92); }
@@ -374,6 +381,7 @@ html[data-square] .files-text-save, html[data-square] .files-text-close { border
 .files-preview-media { gap:4px; padding:12px 12px 0; }
 .files-preview-picture { display:block; max-width:100%; max-height:min(70vh, 640px); margin:0 auto; object-fit:contain; border-radius:6px; }
 video.files-preview-picture { width:100%; background:#000; }
+.files-preview-audio { display:block; width:calc(100% - 24px); margin:12px 12px 0; }
 .files-preview-note { padding:28px 18px; color:rgba(var(--ink-rgb),.45); text-align:center; }
 .files-preview-big { padding-bottom:6px; color:rgb(var(--ink-rgb)); font-size:.9rem; }
 .files-preview-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 14px; margin:0; padding:12px 16px 18px; font-size:.72rem; }

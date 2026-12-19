@@ -31,7 +31,7 @@
  */
 import * as M from './model.js';
 import { UI, placeIcon, kindIcon } from './icons.js';
-import { createView } from './view.js';
+import { createView, ROW_SIZES } from './view.js';
 import { createPreview } from './preview.js';
 import { openMenuAt, openMenu, closeOpenMenu } from '../core/context-menu.js';
 
@@ -119,6 +119,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
 
   let places = null;
   let prefs = { hidden: false, sort: { key: 'name', descending: false }, views: {} };
+  let zoomSave = 0; // Ctrl+wheel's size, saved once the wheel rests
   const tabs = [];
   let active = null;
   let tabCount = 0;
@@ -139,8 +140,24 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   let boxing = null;          // a box selection, while one's drawn: { tab, base (the keys chosen when it began), mode }
 
   const view = createView($('.files-body'), {
+    // Ctrl+wheel: rows 4 px bigger or smaller a notch; dragged column edges. Both kept (files-prefs.cjs list).
+    onZoom: step => {
+      const next = Math.max(ROW_SIZES.min, Math.min(ROW_SIZES.max, view.rowSize + step * 4));
+      if (next === view.rowSize) return;
+      view.setRowSize(next);
+      prefs.list = { ...(prefs.list || {}), row: next };
+      clearTimeout(zoomSave);
+      zoomSave = setTimeout(() => { api.setPrefs({ list: { row: next } }).catch(() => {}); }, 400);
+    },
+    onColumnResize: (key, width) => {
+      const columns = { ...(prefs.list?.columns || {}) };
+      if (width === null) delete columns[key]; else columns[key] = width;
+      prefs.list = { ...(prefs.list || {}), columns };
+      // Saved whole (files-prefs.cjs merges list's keys, not each column): a column taken back is dropped.
+      api.setPrefs({ list: { columns } }).catch(() => {});
+    },
     onItemClick: (index, event) => clickItem(index, event),
-    onItemOpen: index => { const item = active.visible[index]; if (item) void openEntries(active, [item]); },
+    onItemOpen: index => { cancelSlowRename(); const item = active.visible[index]; if (item) void openEntries(active, [item]); },
     onItemMiddle: index => { const item = active.visible[index]; if (item && M.isFolder(item) && itemsHere(active)) openTab({ kind: 'folder', path: pathOf(active, item) }, { focus: false }); },
     onContextMenu: (index, event) => itemMenu(index, event),
     onBackground: event => { if (!event.ctrlKey && !event.shiftKey) select(active, new Set(), null); },
@@ -187,7 +204,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       ]],
       // Types (10 Dec 2026): everything of a kind, wherever it is, not a folder. Every installed app (their
       // desktop entries), opened by a double-click; not in the file chooser.
-      ['Types', pick ? [] : [{ id: 'apps', label: 'Applications', location: { kind: 'apps' } }]],
+      // Music (18 Dec): every song the index knows of, as a search for type:audio (needs Index my files).
+      ['Types', pick ? [] : [
+        { id: 'apps', label: 'Applications', location: { kind: 'apps' } },
+        ...(indexOn ? [{ id: 'music', label: 'Music', icon: UI.music, location: musicLocation() }] : []),
+      ]],
       // Your tags: each a search for it (#tag), files dropped on one tagged with it.
       ['Tags', indexOn ? tagList.map(item => ({ id: 'tag', label: item.tag, icon: UI.tag, tag: item.tag, count: item.count, location: tagLocation(item.tag) })) : []],
     ];
@@ -350,6 +371,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
   }
   /** A search for `tag` (#tag; #"two words"), everywhere in your home, as fast search shows it. */
+  /** Every song (Types' Music): the index's search for type:audio, from home. */
+  const musicLocation = () => ({ kind: 'search', path: homePath(), query: 'type:audio', type: null, within: null, fast: true, music: true, back: null });
   const tagLocation = tag => ({ kind: 'search', path: homePath(), query: `#${/\s/.test(tag) ? `"${tag}"` : tag}`, type: null, within: null, fast: true, tagged: true, back: null });
   /** Where a fast search opened from `tab` goes back to. */
   const backOf = tab => (tab.location.fast ? tab.location.back : tab.location.kind === 'folder' ? tab.location.path : homePath());
@@ -461,6 +484,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const sameLocation = (a, b) => a.kind === b.kind && (pathless(a) || (a.kind === 'search' ? M.sameSearch(a, b) : M.samePath(a.path, b.path)));
   const locationLabel = location => (location.kind === 'trash' ? 'Trash'
     : location.kind === 'apps' ? 'Applications'
+    : location.kind === 'search' && location.music ? 'Music'
     : location.kind === 'search' ? `“${location.query}” in ${locationLabel({ kind: 'folder', path: location.path })}`
     : M.samePath(location.path, homePath()) ? 'Home'
       : location.path === '/' ? 'File system' : M.displayOf(M.baseOf(location.path)));
@@ -507,7 +531,73 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     view.restoreScroll(tab.scroll);
     view.focus();
   }
+  // ── Dragging a tab along the strip (18 Dec: "moveable like the browser and terminal"), as Terminal's ──
+  // The tab held follows the pointer, the others slide aside; let go, every tab glides to its place.
+  let heldTab = null, tabDragEnded = false;
+  function holdTab(tab, el, event) {
+    if (event.button !== 0 || event.target.closest('.files-tab-close')) return;
+    heldTab = { tab, el, x: event.clientX, pointer: event.pointerId, moved: false };
+    el.setPointerCapture(event.pointerId);
+    el.addEventListener('pointermove', moveTabHold);
+    el.addEventListener('pointerup', endTabHold);
+    el.addEventListener('pointercancel', endTabHold);
+  }
+  function moveTabHold(event) {
+    const held = heldTab;
+    if (!held || held.pointer !== event.pointerId) return;
+    const dx = event.clientX - held.x;
+    if (!held.moved) {
+      if (Math.abs(dx) < 6 || tabs.length < 2) return;
+      held.moved = true;
+      held.els = [...tabsBar.querySelectorAll('.files-tab')];
+      held.from = held.els.indexOf(held.el);
+      held.to = held.from;
+      held.rects = held.els.map(el => el.getBoundingClientRect());
+      held.step = held.rects[held.from].width + (parseFloat(getComputedStyle(tabsBar).columnGap) || 2);
+      tabsBar.classList.add('is-dragging');
+      held.el.classList.add('dragging');
+    }
+    const first = held.rects[0], last = held.rects.at(-1), own = held.rects[held.from];
+    const shift = Math.max(first.left - own.left, Math.min(last.left - own.left, dx));
+    held.el.style.transform = `translateX(${shift}px)`;
+    const middle = own.left + shift + own.width / 2;
+    const to = held.rects.filter((rect, index) => index !== held.from && middle > rect.left + rect.width / 2).length;
+    held.to = to;
+    held.els.forEach((el, index) => {
+      if (el === held.el) return;
+      const moves = held.from < to ? (index > held.from && index <= to ? -held.step : 0) : (index >= to && index < held.from ? held.step : 0);
+      el.style.transform = moves ? `translateX(${moves}px)` : '';
+    });
+  }
+  function endTabHold(event) {
+    const done = heldTab;
+    if (!done || done.pointer !== event.pointerId) return;
+    heldTab = null;
+    for (const type of ['pointermove', 'pointerup', 'pointercancel']) done.el.removeEventListener(type, type === 'pointermove' ? moveTabHold : endTabHold);
+    if (!done.moved) return;
+    tabDragEnded = true;
+    setTimeout(() => { tabDragEnded = false; }, 0);
+    const before = new Map(tabs.map((tab, index) => [tab, done.els[index]?.getBoundingClientRect().left]));
+    tabsBar.classList.remove('is-dragging');
+    const to = event.type === 'pointerup' ? done.to : done.from;
+    if (to !== done.from && tabs.includes(done.tab)) { tabs.splice(tabs.indexOf(done.tab), 1); tabs.splice(Math.min(to, tabs.length), 0, done.tab); }
+    drawTabs();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    [...tabsBar.querySelectorAll('.files-tab')].forEach((el, index) => {
+      const was = before.get(tabs[index]);
+      const delta = was === undefined ? 0 : was - el.getBoundingClientRect().left;
+      if (Math.abs(delta) < 1) return;
+      el.style.transition = 'none';
+      el.style.transform = `translateX(${delta}px)`;
+      void el.offsetWidth;
+      el.style.transition = 'transform .16s cubic-bezier(.2, .7, .2, 1)';
+      el.style.transform = '';
+      el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once: true });
+    });
+  }
+
   function drawTabs() {
+    if (heldTab?.moved) return; // a tab held: drawn again once it's let go
     tabsBar.hidden = !titleBar && tabs.length < 2;
     tabsBar.replaceChildren(...tabs.map(tab => {
       const element = document.createElement('div');
@@ -518,10 +608,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const name = element.querySelector('.files-tab-name');
       name.textContent = locationLabel(tab.location);
       name.title = pathless(tab.location) ? locationLabel(tab.location) : M.displayOf(tab.location.path);
-      name.addEventListener('click', () => activate(tab));
+      name.addEventListener('click', () => { if (!tabDragEnded) activate(tab); });
       element.addEventListener('auxclick', event => { if (event.button === 1) closeTab(tab); });
       element.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
       element.querySelector('.files-tab-close').addEventListener('click', () => closeTab(tab));
+      element.addEventListener('pointerdown', event => holdTab(tab, element, event));
       // A drag held over a tab brings it to the front; dropped on it, into its folder.
       // (Applications takes nothing dropped.)
       dropZone(element, () => (tab.location.kind === 'apps' ? null : { ...folderTarget(tab.location, locationLabel(tab.location), () => activate(tab)), key: `tab:${tab.id}`, readOnly: tab.location.kind === 'folder' && !tab.writable && !tab.loading }));
@@ -532,7 +623,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   /** A tab's small icon in the title bar: where it is (home, a folder, the Trash, a search, a tag's). */
   const tabIcon = location => (location.kind === 'trash' ? UI.trash
     : location.kind === 'apps' ? UI.apps
-    : location.kind === 'search' ? (location.tagged ? UI.tag : UI.search)
+    : location.kind === 'search' ? (location.music ? UI.music : location.tagged ? UI.tag : UI.search)
       : M.samePath(location.path, homePath()) ? UI.home : UI.folder);
 
   /** `tab` to `location`: its history kept (Back), unless `push` is false. */
@@ -1074,10 +1165,23 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (tab === active) { view.setState({ selected: keys, focus }); drawCount(); }
   }
   function revealKey(tab, key) { if (tab === active) view.reveal(indexOfKey(tab, key)); }
+  // A slow second click (18 Dec, as Windows): a click on the name of the one item already chosen, not
+  // followed by another click within a double-click's time, renames it. A double-click still opens.
+  let slowRename = 0;
+  const cancelSlowRename = () => { clearTimeout(slowRename); slowRename = 0; };
   function clickItem(index, event) {
     const tab = active;
     const key = M.itemKey(tab.visible[index]);
+    const wasOnly = tab.selected.size === 1 && tab.selected.has(key) && tab.focus === key;
+    cancelSlowRename();
     view.focus();
+    if (wasOnly && !event.shiftKey && !event.ctrlKey && !event.altKey && event.detail === 1 && event.target?.closest?.('.files-name') && !pathless(tab.location)) {
+      slowRename = setTimeout(() => {
+        slowRename = 0;
+        if (active === tab && tab.selected.size === 1 && tab.selected.has(key)) startRename(tab, key);
+      }, 550);
+      return;
+    }
     if (event.shiftKey) {
       const from = Math.max(0, indexOfKey(tab, tab.anchor ?? key));
       const keys = M.range(orderOf(tab).keys, from, index);
@@ -1239,7 +1343,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       rows.push(['In', M.displayOf(item.path !== undefined ? M.parentOf(item.path) : tab.location.path)], ['Modified', item.mtime ? new Date(item.mtime).toLocaleString() : 'Unknown']);
     }
     if (item.kind === 'link') rows.push(['Link', item.target === 'broken' ? 'To something that isn’t there' : `To a ${item.target === 'folder' ? 'folder' : 'file'}`]);
-    if (item.exec) rows.push(['Executable', 'Yes (Atmos Files never runs it)']);
     return rows;
   }
   async function properties(tab, item) {
@@ -1494,7 +1597,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (result.why === 'program' || result.why === 'script') await programDialog(tab, item, result);
     else if (result.why === 'not-a-file') notice(`\u201c${M.displayOf(item.name)}\u201d isn\u2019t a file an app can open`);
     else if (result.code === 'ENOAPP' || result.why === 'unknown') {
-      // No app opens it: Files shows it itself if it's text (a .txt, a .md, a config), else says so.
+      // No app opens it: Files plays it if it's a song, shows it if it's text (a .txt, a .md, a config), else says so.
+      if (M.openRoute(item) === 'audio' && await playInside(tab, item)) return true;
       if (lookable(item) && await lookInside(tab, item, { quiet: true })) return true;
       if (!quietNoApp) await noAppDialog(tab, item, result.type);
       return false;
@@ -1545,6 +1649,16 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     await preview.show(subjectOf(tab));
     if (focus) preview.focus();
     return true;
+  }
+
+  /** `item`, a song, played in the preview panel (opened for it): resolves whether it plays. */
+  async function playInside(tab, item) {
+    if (viewer) return false;
+    const key = M.itemKey(item);
+    if (tab === active && !(tab.selected.size === 1 && tab.selected.has(key))) select(tab, new Set([key]), key);
+    setPreview(true);
+    await preview.show(subjectOf(tab));
+    return preview.play();
   }
 
   /** Nothing opens this type: said in a dialog, never silently (with Open with when gio knows other apps for it). */
@@ -1606,6 +1720,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       notice(M.errorText(error.code));
       return true;
     }
+    if (first.kind === 'audio') { api.mediaRelease().catch(() => {}); return false; } // a song named as a picture: its app
     const found = tabs.includes(tab) && sameLocation(tab.location, at) ? M.viewerSet(tab.visible, key) : null;
     if (!found) {
       // Renamed, removed, hidden or left meanwhile: said, never another file shown in its place. Its token let go.
@@ -2241,7 +2356,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const menuIcon = svg => (svg ? svg.replace('<svg ', '<svg class="ctx-ico" ') : '');
   const row = (label, icon, run, extra = {}) => ({ label, icon: menuIcon(icon), run, ...extra });
   const separator = { type: 'separator' };
-  function itemMenu(index, event) {
+  async function itemMenu(index, event) {
     const tab = active;
     if (index < 0) { backgroundMenu(event); return; }
     const key = M.itemKey(tab.visible[index]);
@@ -2250,7 +2365,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const one = items.length === 1 ? items[0] : null;
     let rows;
     if (tab.location.kind === 'apps') {
-      rows = [row(items.length === 1 ? 'Open' : `Open ${M.countLabel(items.length)}`, UI.open, () => openEntries(tab, items))];
+      // One app: Open, Pin to taskbar (or Unpin), Show launcher file, Properties. Several: Open them.
+      const info = one ? await api.appInfo(one.app).catch(() => null) : null;
+      rows = [
+        row(items.length === 1 ? 'Open' : `Open ${M.countLabel(items.length)}`, UI.open, () => openEntries(tab, items)),
+        ...(info?.pinnable ? [row(info.pinned ? 'Unpin from taskbar' : 'Pin to taskbar', UI.pin, () => pinApp(one, !info.pinned))] : []),
+        ...(info?.file ? [separator, row('Show launcher file', UI.showFolder, () => go(tab, { kind: 'folder', path: M.parentOf(info.file) }, { then: { select: M.keyOf(info.file.slice(info.file.lastIndexOf('/') + 1)) } }))] : []),
+        ...(info ? [row('Properties', UI.info, () => appProperties(info))] : []),
+      ];
     } else if (tab.location.kind === 'trash') {
       rows = [
         row(items.length === 1 ? 'Restore' : `Restore ${M.countLabel(items.length)}`, UI.restore, () => restore(tab)),
@@ -2292,6 +2414,18 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     openMenuAt(event, rows, { className: 'files-menu' });
   }
+  /** An app pinned to the taskbar, or unpinned. */
+  async function pinApp(item, on) {
+    try { await api.appPin(item.app, on); notice(on ? `${item.name} is pinned to the taskbar` : `${item.name} is unpinned`); } catch (error) { notice(M.errorText(error.code)); }
+  }
+  /** An app's Properties: what it is, what it runs, where its launcher is. */
+  function appProperties(info) {
+    return dialog({
+      title: info.name,
+      rows: [['Kind', info.generic || 'Application'], ['Runs', info.exec], ['Steam game', info.steam ? `App ${info.steam}` : null], ['Launcher', info.file], ['Taskbar', info.pinned ? 'Pinned' : null]].filter(([, value]) => value),
+      buttons: [{ id: 'close', label: 'Close', primary: true }],
+    });
+  }
   /** The image or video as Atmos's wallpaper (the main process checks it, and Atmos's page shows it). */
   async function setWallpaper(tab, item) {
     try { await api.wallpaper(pathOf(tab, item)); notice('Set as the wallpaper'); } catch (error) { notice(M.errorText(error.code)); }
@@ -2321,7 +2455,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       return;
     }
     openMenuAt(event, [
-      ...(tab.writable ? [row('New folder', UI.newFolder, () => newFolder(tab)), row('New text file', UI.newFile, () => newTextFile(tab))] : []),
+      ...(tab.writable ? [row('New folder', UI.newFolder, () => newFolder(tab)), row('New file', UI.newFile, () => newTextFile(tab))] : []),
       ...(clip && tab.writable ? [row(`Paste ${M.countLabel(clip.paths.length)}`, UI.paste, () => paste(tab))] : []),
       ...(tab.writable || clip ? [separator] : []),
       { type: 'toggle', label: 'Show hidden files', checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
@@ -2332,7 +2466,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
   function moreMenu(event) {
     openMenuAt(event, [
-      ...(writableFolder(active) ? [row('New text file', UI.newFile, () => newTextFile(active))] : []),
+      ...(writableFolder(active) ? [row('New file', UI.newFile, () => newTextFile(active))] : []),
       row('Undo', UI.undo, () => undo()),
       separator,
       { type: 'toggle', label: 'Show hidden files', checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
@@ -2714,6 +2848,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // ── Start ─────────────────────────────────────────────────────────────────
   async function start() {
     try { prefs = { ...prefs, ...await api.prefs() }; } catch { /* the defaults */ }
+    if (prefs.list) { view.setRowSize(prefs.list.row); view.setColumnWidths(prefs.list.columns); }
     if (pick && !await startPick()) return;
     if (!pick && prefs.preview) {
       $('.files-body').style.setProperty('--files-preview-width', `${prefs.preview.width || 380}px`);

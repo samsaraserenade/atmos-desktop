@@ -172,6 +172,7 @@ export const SETTINGS_PAGES = Object.freeze([
   { id: 'atmos', label: 'Atmos', about: 'Its version and updates, at the foot of Settings’ pages' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'desktop', label: 'Desktop', about: 'The taskbar, the clipboard, the screen' },
+  { id: 'system', label: 'System', about: 'Wi-Fi, Bluetooth, sound, power, default apps, storage and this PC' },
   { id: 'keyboard', label: 'Keyboard & Mouse', about: 'Layout, shortcuts, mouse and cursor' },
   { id: 'files', label: 'Files', about: 'Atmos Files' },
   { id: 'extensions', label: 'Extensions' },

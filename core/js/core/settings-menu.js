@@ -58,6 +58,7 @@ import {
 import { mountLookControls, LOOK_GROUPS } from './appearance.js';
 import { onBindingsChange, onValuesChange } from './bindings.js';
 import { decoratePorts } from './settings-graph.js';
+import { renderSystemPage } from './settings-system.js';
 import {
   listSettingsPanels, mountSettingsPanel, unmountSettingsPanel,
 } from './settings-registry.js';
@@ -83,6 +84,8 @@ window.atmosCore?.powerAvailable?.().then(on => { _inSession = on === true; if (
 
 // Theme, fonts, glass, the wallpaper.
 const _APPEARANCE_PAGE_ID = '__appearance__';
+// Wi-Fi, Bluetooth, speakers, the microphone, power (settings-system.js, 18 Dec), in the Atmos session.
+const _SYSTEM_PAGE_ID = '__system__';
 // The keyboard's shortcuts (keymap.mjs): Desktop (in the session) and Atmos's.
 const _HOTKEYS_PAGE_ID = '__hotkeys__';
 // The extension manager: install, update and remove packages from sources
@@ -152,6 +155,7 @@ const _PANELS_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 const _ONBOARDING_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>`;
 
 // Nav icon for the Appearance page -- a paint brush.
+const _SYSTEM_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10a11 11 0 0 1 15 0"/><path d="M7.5 13.2a6.6 6.6 0 0 1 9 0"/><path d="M10.5 16.4a2.2 2.2 0 0 1 3 0"/><path d="M12 19.5h.01" stroke-width="2.4"/></svg>`;
 const _APPEARANCE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.37 2.63 14 7l-1.5 4L9 13.5l-3.5 3.5 3.5 3.5L12.5 17l4-1.5 4.37-4.37a2.12 2.12 0 0 0-3-3z"/><path d="M9 13.5 3 21"/></svg>`;
 
 // ── Atmos, at the top of the page list ───────────────────────────────────
@@ -355,6 +359,7 @@ const _PAGES = {
   [_ONBOARDING_PAGE_ID]: { label: 'Get Started', icon: _ONBOARDING_NAV_ICON, tile: 'onboarding' },
   [_APPEARANCE_PAGE_ID]: { label: 'Appearance', icon: _APPEARANCE_NAV_ICON, tile: 'appearance' },
   [_DESKTOP_PAGE_ID]: { label: 'Desktop', icon: _DESKTOP_NAV_ICON, tile: 'desktop' },
+  [_SYSTEM_PAGE_ID]: { label: 'System', icon: _SYSTEM_NAV_ICON, tile: 'system' },
   [_PANELS_PAGE_ID]: { label: 'Files', icon: _PANELS_NAV_ICON, tile: 'panels' },
   [_HOTKEYS_PAGE_ID]: { label: 'Keyboard & Mouse', icon: _HOTKEYS_NAV_ICON, tile: 'hotkeys' },
   [_EXTENSIONS_PAGE_ID]: { label: 'Extensions', icon: _PACKAGE_NAV_ICON, tile: 'extensions' },
@@ -369,6 +374,7 @@ function _renderNav() {
 
   // Appearance if a stale session value no longer names a page.
   const validPages = new Set([_APPEARANCE_PAGE_ID, _DESKTOP_PAGE_ID, _PANELS_PAGE_ID, _HOTKEYS_PAGE_ID, _EXTENSIONS_PAGE_ID]);
+  if (_inSession) validPages.add(_SYSTEM_PAGE_ID);
   if (_onboardingVisible) validPages.add(_ONBOARDING_PAGE_ID);
   if (!_activeCategory || !validPages.has(_activeCategory)) {
     _activeCategory = _APPEARANCE_PAGE_ID;
@@ -397,6 +403,7 @@ function _renderNav() {
   if (_onboardingVisible) { item(_ONBOARDING_PAGE_ID); divider(); }
   item(_APPEARANCE_PAGE_ID);
   item(_DESKTOP_PAGE_ID);
+  if (_inSession) item(_SYSTEM_PAGE_ID);
   item(_HOTKEYS_PAGE_ID);
   item(_PANELS_PAGE_ID);
   divider();
@@ -777,10 +784,12 @@ function _toggleHtml(checked, label) {
   </label>`;
 }
 
-// Settings → Desktop → Recording, in the Atmos session (7 Dec): the screen recorder's size and sound
+// Settings → Desktop → Recording, in the Atmos session (7 Dec): the screen recorder's size, bitrate and limit
 // (recording.cjs, read by linux/atmos-record at each start). Super+Shift+R or `record` starts and stops it.
 const _RECORDING_SIZES = [['1440', '1440p'], ['1080', '1080p'], ['screen', 'The screen’s own']];
 // A recording stops by itself at this size (7 Dec: one left running unnoticed reached 11 GB).
+// Mbit/s, each with what a minute of it takes (19 Dec: "bitrate option"); Auto is by size as before (8/12/30).
+const _RECORDING_BITRATES = Object.freeze([['auto', 'Auto'], ['8', '8 Mbit/s · 60 MB a minute'], ['12', '12 Mbit/s · 90 MB a minute'], ['20', '20 Mbit/s · 150 MB a minute'], ['30', '30 Mbit/s · 225 MB a minute'], ['50', '50 Mbit/s · 375 MB a minute']]);
 const _RECORDING_LIMITS = Object.freeze([['5', '5 GB'], ['10', '10 GB'], ['20', '20 GB'], ['off', 'No limit']]);
 async function _renderRecording(host) {
   const api = window.atmosCore?.recording;
@@ -793,8 +802,8 @@ async function _renderRecording(host) {
       <div class="sa-card">
         <div class="sa-row"><span class="sa-label">Size</span>
           <span class="sa-control"><select class="sa-select sm-recording-size" aria-label="Recording size">${_RECORDING_SIZES.map(([value, label]) => `<option value="${value}"${value === state.size ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></span></div>
-        <div class="sa-row sm-recording-audio"><span class="sa-label">Sound</span>
-          <span class="sa-control">${_toggleHtml(state.audio === true, 'Record the sound')}</span></div>
+        <div class="sa-row"><span class="sa-label">Bitrate</span>
+          <span class="sa-control"><select class="sa-select sm-recording-bitrate" aria-label="Recording bitrate">${_RECORDING_BITRATES.map(([value, label]) => `<option value="${value}"${value === state.bitrate ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></span></div>
         <div class="sa-row"><span class="sa-label">Stop at</span>
           <span class="sa-control"><select class="sa-select sm-recording-limit" aria-label="Stop a recording at this size">${_RECORDING_LIMITS.map(([value, label]) => `<option value="${value}"${value === state.limit ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></span></div>
         <div class="sa-row"><span class="sa-label">Start and stop</span>
@@ -803,7 +812,7 @@ async function _renderRecording(host) {
       <div class="sm-display-note sm-recording-note" role="status"${state.installed === false ? '' : ' hidden'}>${state.installed === false ? 'Needs Atmos’s session files from 2.0.10: run the README’s <code>sudo pacman -U</code> line once' : ''}</div>
     </section>`;
   const size = host.querySelector('.sm-recording-size');
-  const audio = host.querySelector('.sm-recording-audio input');
+  const bitrate = host.querySelector('.sm-recording-bitrate');
   const limit = host.querySelector('.sm-recording-limit');
   const note = host.querySelector('.sm-recording-note');
   const save = async change => {
@@ -813,14 +822,14 @@ async function _renderRecording(host) {
       note.classList.toggle('is-error', !result.ok);
       note.textContent = result.ok ? '' : result.error;
     }
-    if (result.ok) { state.size = result.size; state.audio = result.audio; state.limit = result.limit; }
+    if (result.ok) { state.size = result.size; state.bitrate = result.bitrate; state.limit = result.limit; }
     size.value = state.size;
-    audio.checked = state.audio;
+    bitrate.value = state.bitrate;
     limit.value = state.limit;
   };
   limit.addEventListener('change', () => { void save({ limit: limit.value }); });
   size.addEventListener('change', () => { void save({ size: size.value }); });
-  audio.addEventListener('change', () => { void save({ audio: audio.checked }); });
+  bitrate.addEventListener('change', () => { void save({ bitrate: bitrate.value }); });
 }
 
 // Settings → Desktop → Screen, in the Atmos session on Hyprland (29 Oct; until then Appearance's Scale and Cursor):
@@ -1710,6 +1719,7 @@ function _renderPages() {
       void _renderRecording(recording);
     });
   }
+  if (_inSession) void renderSystemPage(page(_SYSTEM_PAGE_ID), _pagesContext);
   _drawHotkeys(page(_HOTKEYS_PAGE_ID));
   _drawPanels(page(_PANELS_PAGE_ID));
 
@@ -2962,7 +2972,9 @@ export function openExtensionManager() {
 const _PAGES_BY_NAME = Object.freeze({
   appearance: _APPEARANCE_PAGE_ID, desktop: _DESKTOP_PAGE_ID, keyboard: _HOTKEYS_PAGE_ID,
   files: _PANELS_PAGE_ID, extensions: _EXTENSIONS_PAGE_ID, display: _DESKTOP_PAGE_ID, scale: _DESKTOP_PAGE_ID, screen: _DESKTOP_PAGE_ID, cursor: _DESKTOP_PAGE_ID,
-  taskbar: _DESKTOP_PAGE_ID, panels: _PANELS_PAGE_ID, hotkeys: _HOTKEYS_PAGE_ID, system: _EXTENSIONS_PAGE_ID,
+  taskbar: _DESKTOP_PAGE_ID, panels: _PANELS_PAGE_ID, hotkeys: _HOTKEYS_PAGE_ID,
+  system: _SYSTEM_PAGE_ID, wifi: _SYSTEM_PAGE_ID, network: _SYSTEM_PAGE_ID, bluetooth: _SYSTEM_PAGE_ID, battery: _SYSTEM_PAGE_ID,
+  power: _SYSTEM_PAGE_ID, brightness: _SYSTEM_PAGE_ID, microphone: _SYSTEM_PAGE_ID, mic: _SYSTEM_PAGE_ID, speakers: _SYSTEM_PAGE_ID, headphones: _SYSTEM_PAGE_ID, about: _SYSTEM_PAGE_ID, storage: _SYSTEM_PAGE_ID, disk: _SYSTEM_PAGE_ID, defaults: _SYSTEM_PAGE_ID,
 });
 
 /** Settings, opened on a page by name (rev/settings appearance); an unknown name opens where it was. */

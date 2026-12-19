@@ -856,6 +856,27 @@ select[data-picker] { display: none !important; }
 .sa-btn:disabled { opacity: .4; cursor: default; }
 .sa-btn-icon { width: 32px; padding: 6px 0; text-align: center; }
 .sa-btn[hidden] { display: none; }
+/* Settings → System (settings-system.js): networks and devices as rows, white ink only. */
+.ss-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.ss-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-bars { flex: none; width: 15px; height: 11px; fill: currentColor; opacity: .8; }
+.ss-lock { flex: none; display: inline-grid; width: 11px; height: 11px; opacity: .45; }
+.ss-lock svg { width: 11px; height: 11px; }
+.ss-network.is-current .sa-label { color: rgb(var(--ink-rgb)); }
+.ss-doing { font-size: .7rem; color: rgba(var(--ink-rgb),.55); }
+.ss-password .sa-control { gap: 6px; }
+.ss-password-input { width: clamp(140px, 18vw, 240px); }
+.ss-battery { position: relative; width: 34px; height: 14px; border: 1px solid rgba(var(--ink-rgb),.45); border-radius: 3px; padding: 1.5px; }
+.ss-battery::after { content: ''; position: absolute; right: -4px; top: 4px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: rgba(var(--ink-rgb),.45); }
+.ss-battery > span { display: block; height: 100%; border-radius: 1.5px; background: rgb(var(--ink-rgb)); }
+.ss-usage { position: relative; width: clamp(90px, 12vw, 160px); height: 6px; border-radius: 3px; background: rgba(var(--ink-rgb),.12); overflow: hidden; }
+.ss-usage > span { display: block; height: 100%; border-radius: 3px; background: rgba(var(--ink-rgb),.85); }
+.ss-usage.is-full > span { background: rgb(var(--ink-rgb)); box-shadow: 0 0 6px rgba(var(--ink-rgb),.5); }
+.ss-drive .sa-control { gap: 12px; }
+.sa-row.ss-info { grid-template-columns: max-content minmax(0, 1fr); gap: 24px; }
+.sa-control.ss-value { display: block; min-width: 0; user-select: text; cursor: text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(var(--ink-rgb),.72); font-size: .82rem; text-align: right; }
+.ss-section .sm-display-note code { font-size: .92em; padding: 1px 4px; border-radius: 4px; background: rgba(var(--ink-rgb),.07); user-select: text; }
+.ss-section .sa-label small code { font-size: .92em; padding: 1px 4px; border-radius: 4px; background: rgba(var(--ink-rgb),.07); user-select: text; }
 /* One strip of choices, square, a hairline between them (29 Oct). */
 .sa-segmented {
   display: inline-flex; border-radius: 3px; overflow: hidden;

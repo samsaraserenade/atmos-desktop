@@ -366,6 +366,52 @@ contextBridge.exposeInMainWorld('atmosCore', {
     get: ()     => ipcRenderer.invoke('keyboard:get'),
     set: choice => ipcRenderer.invoke('keyboard:set', { layout: String(choice?.layout ?? ''), variant: String(choice?.variant ?? '') }),
   },
+  // Settings → System (system-settings.cjs), in the Atmos session: Wi-Fi, Bluetooth, power, brightness, microphones.
+  system: {
+    wifi: {
+      get: () => ipcRenderer.invoke('system:wifi:get'),
+      setOn: on => ipcRenderer.invoke('system:wifi:set-on', on === true),
+      scan: () => ipcRenderer.invoke('system:wifi:scan'),
+      connect: (ssid, password) => ipcRenderer.invoke('system:wifi:connect', { ssid: String(ssid ?? ''), password: String(password ?? '') }),
+      disconnect: () => ipcRenderer.invoke('system:wifi:disconnect'),
+      forget: ssid => ipcRenderer.invoke('system:wifi:forget', { ssid: String(ssid ?? '') }),
+    },
+    bluetooth: {
+      get: () => ipcRenderer.invoke('system:bluetooth:get'),
+      setOn: on => ipcRenderer.invoke('system:bluetooth:set-on', on === true),
+      scan: () => ipcRenderer.invoke('system:bluetooth:scan'),
+      act: (address, action) => ipcRenderer.invoke('system:bluetooth:act', { address: String(address ?? ''), action: String(action ?? '') }),
+    },
+    power: {
+      get: () => ipcRenderer.invoke('system:power:get'),
+      setProfile: name => ipcRenderer.invoke('system:power:set-profile', String(name ?? '')),
+    },
+    brightness: {
+      get: () => ipcRenderer.invoke('system:brightness:get'),
+      set: percent => ipcRenderer.invoke('system:brightness:set', Number(percent)),
+    },
+    about: { get: () => ipcRenderer.invoke('system:about:get') },
+    storage: {
+      get: () => ipcRenderer.invoke('system:storage:get'),
+      open: target => ipcRenderer.invoke('system:storage:open', String(target ?? '')),
+    },
+    defaults: {
+      get: () => ipcRenderer.invoke('system:defaults:get'),
+      set: (group, app) => ipcRenderer.invoke('system:defaults:set', { group: String(group ?? ''), app: String(app ?? '') }),
+    },
+    speakers: {
+      get: () => ipcRenderer.invoke('system:speakers:get'),
+      choose: sink => ipcRenderer.invoke('system:speakers:choose', String(sink ?? '')),
+      setVolume: percent => ipcRenderer.invoke('system:speakers:set-volume', Number(percent)),
+      toggleMute: () => ipcRenderer.invoke('system:speakers:toggle-mute'),
+    },
+    mic: {
+      get: () => ipcRenderer.invoke('system:mic:get'),
+      choose: source => ipcRenderer.invoke('system:mic:choose', String(source ?? '')),
+      setVolume: percent => ipcRenderer.invoke('system:mic:set-volume', Number(percent)),
+      toggleMute: () => ipcRenderer.invoke('system:mic:toggle-mute'),
+    },
+  },
   // Settings → Hotkeys → Mouse (mouse-settings.cjs), in the Atmos session on Hyprland: as it is, and a change.
   mouse: {
     get: ()      => ipcRenderer.invoke('mouse:get'),
@@ -380,7 +426,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // The screen recorder (Settings → Desktop → Recording, `record` in the launcher), in the Atmos session.
   recording: {
     get:    ()     => ipcRenderer.invoke('recording:get'),
-    set:    change => ipcRenderer.invoke('recording:set', { size: change?.size === undefined ? undefined : String(change.size), audio: change?.audio === undefined ? undefined : change.audio === true, limit: change?.limit === undefined ? undefined : String(change.limit) }),
+    set:    change => ipcRenderer.invoke('recording:set', { size: change?.size === undefined ? undefined : String(change.size), bitrate: change?.bitrate === undefined ? undefined : String(change.bitrate), limit: change?.limit === undefined ? undefined : String(change.limit) }),
     toggle: ()     => ipcRenderer.invoke('recording:toggle'),
     // { recording, started (ms), bytes }: now, and as it changes (every 2 s while one runs).
     state:  ()     => ipcRenderer.invoke('recording:state'),
@@ -452,6 +498,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
       // The Applications place: the installed apps [{ id, name, generic, icon }], and one started ({ ok } or { ok: false, error }).
       apps: () => call('files:apps'),
       launchApp: id => call('files:launch-app', String(id)),
+      // An app's details ({ id, name, generic, file, exec, steam, pinned, pinnable }) and its taskbar pin.
+      appInfo: id => call('files:app-info', String(id)),
+      appPin: (id, on) => call('files:app-pin', String(id), on === true),
       // The tools (files-tools.cjs): convert with a preset, zip, extract; their progress; stopping the one running.
       convert: (paths, id) => call('files:convert', Array.isArray(paths) ? paths : [], String(id)),
       compress: paths => call('files:compress', Array.isArray(paths) ? paths : []),

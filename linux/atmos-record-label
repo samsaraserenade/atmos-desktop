@@ -61,7 +61,7 @@ def activate(app):
     if surface:
         surface.set_input_region(__import__("cairo").Region())
 
-    steps, fade_ms = 8, 120
+    steps, fade_ms = 6, 70
     def fade(target, done=None):
         start = win.get_opacity()
         state = {"i": 0}

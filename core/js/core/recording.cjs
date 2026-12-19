@@ -3,11 +3,12 @@
  * The screen recorder's settings and its start/stop, in the Atmos session on
  * Linux. The recording is linux/atmos-record's (gpu-screen-recorder under it):
  * Super+Shift+R runs it from the compositor, `record` in the launcher from
- * here. Settings → Desktop → Recording keeps its size and sound in Atmos's
- * folder as recording.conf, which atmos-record reads at each start:
+ * here. Settings → Desktop → Recording keeps its size and bitrate in Atmos's
+ * folder as recording.conf, which atmos-record reads at each start (the
+ * computer's sound is always recorded: its toggle went 19 Dec):
  *
  *   size 1440      1440, 1080, or screen (the screen's own)
- *   audio on       on or off: what the computer plays
+ *   bitrate auto   auto (by size: 8, 12 or 30 Mbit/s), or 8, 12, 20, 30 or 50 (Mbit/s)
  *   limit 10       5, 10 or 20 (GB), or off: a recording stops by itself at that size (7 Dec: one left running
  *                  unnoticed reached 11 GB)
  */
@@ -16,25 +17,26 @@ const path = require('path');
 
 const SIZES = Object.freeze(['1440', '1080', 'screen']);
 const LIMITS = Object.freeze(['5', '10', '20', 'off']);
-const DEFAULTS = Object.freeze({ size: '1440', audio: true, limit: '10' });
+const BITRATES = Object.freeze(['auto', '8', '12', '20', '30', '50']);
+const DEFAULTS = Object.freeze({ size: '1440', bitrate: 'auto', limit: '10' });
 const PROGRAM = '/usr/bin/atmos-record';
 // What to do when it isn't there: an Atmos updated by itself (the AppImage) on session files from before 2.0.10.
 const NOT_INSTALLED = 'The recorder comes with Atmos’s session files: run the README’s sudo pacman -U line once';
 
-/** recording.conf's text as { size, audio }; anything else in it, or missing, is the default. */
+/** recording.conf's text as { size, bitrate, limit }; anything else in it, or missing, is the default. */
 function readRecordingConf(text) {
   const out = { ...DEFAULTS };
   for (const line of String(text ?? '').split('\n').slice(0, 100)) {
     const [key, value] = line.trim().split(/\s+/);
     if (key === 'size' && SIZES.includes(value)) out.size = value;
-    if (key === 'audio' && (value === 'on' || value === 'off')) out.audio = value === 'on';
+    if (key === 'bitrate' && BITRATES.includes(value)) out.bitrate = value;
     if (key === 'limit' && LIMITS.includes(value)) out.limit = value;
   }
   return out;
 }
 
-function recordingConfText({ size, audio, limit = DEFAULTS.limit }) {
-  return `size ${size}\naudio ${audio ? 'on' : 'off'}\nlimit ${limit}\n`;
+function recordingConfText({ size, bitrate = DEFAULTS.bitrate, limit = DEFAULTS.limit }) {
+  return `size ${size}\nbitrate ${bitrate}\nlimit ${limit}\n`;
 }
 
 /**
@@ -45,16 +47,19 @@ function createRecording({ file, run, program = PROGRAM, fsImpl = fs }) {
   const read = () => { try { return readRecordingConf(fsImpl.readFileSync(file, 'utf8')); } catch { return { ...DEFAULTS }; } };
   const installed = () => { try { fsImpl.accessSync(program, fs.constants.X_OK); return true; } catch { return false; } };
   return {
-    /** { size, audio, installed } */
+    /** { size, bitrate, limit, installed } */
     get: () => ({ ...read(), installed: installed() }),
-    /** A change of size or sound: saved for the next recording (one running keeps its own). */
+    /** A change of size, bitrate or limit: saved for the next recording (one running keeps its own). */
     set(change = {}) {
       const next = read();
       if (change.size !== undefined) {
         if (!SIZES.includes(String(change.size))) throw new Error('Not a size the recorder takes');
         next.size = String(change.size);
       }
-      if (change.audio !== undefined) next.audio = change.audio === true;
+      if (change.bitrate !== undefined) {
+        if (!BITRATES.includes(String(change.bitrate))) throw new Error('Not a bitrate the recorder takes');
+        next.bitrate = String(change.bitrate);
+      }
       if (change.limit !== undefined) {
         if (!LIMITS.includes(String(change.limit))) throw new Error('Not a limit the recorder takes');
         next.limit = String(change.limit);
@@ -114,4 +119,4 @@ function watchRecording(dir, onChange, { fsImpl = fs, everyMs = 2000, alive } = 
   return { state: () => last, stop() { clearInterval(timer); try { watcher?.close(); } catch { /* gone */ } } };
 }
 
-module.exports = { SIZES, LIMITS, DEFAULTS, NOT_INSTALLED, readRecordingConf, recordingConfText, createRecording, readRecordingState, watchRecording };
+module.exports = { SIZES, LIMITS, BITRATES, DEFAULTS, NOT_INSTALLED, readRecordingConf, recordingConfText, createRecording, readRecordingState, watchRecording };

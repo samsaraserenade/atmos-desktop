@@ -39,6 +39,9 @@ const { createCursorTheme } = require('./js/core/cursor-theme.cjs');
 const { createAppLook } = require('./js/core/app-look.cjs');
 const { createKeyboardLayout } = require('./js/core/keyboard-layout.cjs');
 const { createMouseSettings } = require('./js/core/mouse-settings.cjs');
+const { createSystemSettings } = require('./js/core/system-settings.cjs');
+const { createSystemAbout } = require('./js/core/system-about.cjs');
+const { handlerRuns } = require('./js/core/files-open.cjs');
 const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
 const { createEffectsWatch } = require('./js/core/effects-scene.cjs');
 const { createWindowArt } = require('./js/core/window-art.cjs');
@@ -2721,6 +2724,31 @@ _filesHandle('files:apps-for', (_owner, where) => _files().appsFor(where));
 // Files' Applications place: every installed app (the command bar's list, desktop-entries.cjs), and one started.
 _filesHandle('files:apps', () => _appCatalog().list().map(({ id, name, generic, icon }) => ({ id, name, generic, icon })));
 _filesHandle('files:launch-app', (_owner, id) => _launchApp(String(id)));
+// An installed app's menu in Files (18 Dec): its details, and Pin to taskbar / Unpin (the taskbar's own pins, taskbar-apps.cjs).
+// Its taskbar key is its windows' class: StartupWMClass, a Steam game's steam_app_<id>, else its desktop file's name.
+function _filesAppOf(id) {
+  const found = typeof id === 'string' ? _appCatalog().list().find(item => item.id === id) : null;
+  if (!found) throw Object.assign(new Error('not an app'), { code: 'ENOENT' });
+  const cls = (found.wmClass || (found.steamApp ? `steam_app_${found.steamApp}` : found.id.replace(/\.desktop$/, ''))).toLowerCase();
+  const key = isEntryKey(`class:${cls}`) ? `class:${cls}` : null;
+  return { found, key };
+}
+_filesHandle('files:app-info', (_owner, id) => {
+  const { found, key } = _filesAppOf(id);
+  const entry = _appCatalog().entryFor(found.id);
+  return {
+    id: found.id, name: found.name, generic: found.generic || null,
+    file: entry?.file || null, exec: _appCatalog().execFor(found.id),
+    steam: found.steamApp || null, pinned: !!(key && _taskbarApps().pinnedOf(key)), pinnable: !!key,
+  };
+});
+_filesHandle('files:app-pin', (_owner, id, on) => {
+  const { found, key } = _filesAppOf(id);
+  if (!key) throw Object.assign(new Error('no taskbar key'), { code: 'EINVAL' });
+  const done = on ? _taskbarApps().pin(key, found.id) : _taskbarApps().unpin(key);
+  _tellTaskbarApps();
+  return done;
+});
 // Set as Wallpaper: the file checked as Files reads it (files-host.cjs
 // wallpaper), then the wallpaper, remembered for rev/wallpaper next. A video
 // is remembered first: it plays from its place, served from what's remembered.
@@ -2964,7 +2992,7 @@ _filesHandle('files:rename-bookmark', (_owner, where, label) => _files().renameB
 _filesHandle('files:move-bookmark', (_owner, where, step) => _files().moveBookmark(where, step === -1 ? -1 : 1));
 _filesHandle('files:prefs', () => _filesPrefs().get());
 // The window's own choices (hidden files, sort, a folder's view); never the switch, which is Settings'.
-_filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, view: change?.view, last: change?.last, preview: change?.preview }));
+_filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, view: change?.view, last: change?.last, preview: change?.preview, list: change?.list }));
 _filesHandle('files:copy-text', (_owner, text) => {
   if (typeof text !== 'string' || text.length > 1024 * 1024) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
   clipboard.writeText(text);
@@ -3120,7 +3148,8 @@ _filesHandle('files:index-search', async (owner, query, options) => {
   if (typeof query !== 'string') throw _indexFail('EINVAL');
   const spec = _parseSearch(query); // throws EINVAL for what isn't a search (too long, control characters, too many words)
   // With #tags, more at once (a tag's pictures): 1,000; 200 otherwise (as asked, or the most).
-  const most = spec.tags.include.length || spec.tags.exclude.length ? 1000 : 200;
+  // Files' Music (type:audio alone): every song, up to 5,000.
+  const most = /^\s*type:audio\s*$/.test(query) ? 5000 : spec.tags.include.length || spec.tags.exclude.length ? 1000 : 200;
   const limit = Number.isSafeInteger(options?.limit) && options.limit > 0 && options.limit <= most ? options.limit : most;
   // Sorted by the index over every match (Size, Modified, Name), not the best names re-sorted after.
   const order = ['size', 'modified', 'name'].includes(options?.order?.key) ? { key: options.order.key, descending: options.order.descending === true } : null;
@@ -4776,7 +4805,7 @@ async function _takeScreenshot(win, mode, { cursorHidden = false } = {}) {
 }
 
 // The screen recorder (recording.cjs; linux/atmos-record does the recording): Settings → Desktop → Recording's
-// size and sound (recording.conf in Atmos's folder), and `record` in the launcher. Super+Shift+R is the compositor's.
+// size, bitrate and limit (recording.conf in Atmos's folder), and `record` in the launcher. Super+Shift+R is the compositor's.
 let _recording = null;
 function _recorder() {
   _recording ??= createRecording({ file: path.join(app.getPath('userData'), 'recording.conf'), run: _runProgram });
@@ -4788,7 +4817,7 @@ _page.handle('recording:get', [ROLE.desktop], async () => {
 });
 _page.handle('recording:set', [ROLE.desktop], (_event, change) => {
   if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
-  try { return { ok: true, ..._recorder().set({ size: change?.size, audio: change?.audio, limit: change?.limit }) }; }
+  try { return { ok: true, ..._recorder().set({ size: change?.size, bitrate: change?.bitrate, limit: change?.limit }) }; }
   catch (error) { return { ok: false, error: error.message }; }
 });
 _page.handle('recording:toggle', [ROLE.desktop, ROLE.shell], () => {
@@ -4879,6 +4908,76 @@ _page.handle('mouse:get', [ROLE.desktop], async () => {
 _page.handle('mouse:set', [ROLE.desktop], async (_event, changes) => {
   try { return { ok: true, ...(await _mouse().set(changes && typeof changes === 'object' ? changes : {})) }; } catch (error) { return { ok: false, error: error.message }; }
 });
+// Settings → System (system-settings.cjs, 18 Dec): Wi-Fi, Bluetooth, power and battery, brightness, microphones,
+// through the system's own services. In the Atmos session only; every answer { ok, ... } or { ok: false, error }.
+let _systemSettings = null;
+function _system() {
+  if (!powerAvailable()) throw new Error('Only in the Atmos session on Linux');
+  _systemSettings ??= createSystemSettings({
+    run: _runProgram,
+    exists: file => fs.existsSync(file),
+    list: dir => { try { return fs.readdirSync(dir); } catch { return []; } },
+    readFile: file => { try { return fs.readFileSync(file, 'utf8').slice(0, 4096); } catch { return null; } },
+  });
+  return _systemSettings;
+}
+// Each answer { ok, ... }, or { ok: false, error } (what couldn't be done, said under its section).
+async function _systemAnswer(call) {
+  try {
+    const result = await call(_system());
+    return { ok: !result?.error, ...result };
+  } catch (error) { return { ok: false, error: error.message }; }
+}
+_page.handle('system:wifi:get', [ROLE.desktop], () => _systemAnswer(system => system.wifi.get()));
+_page.handle('system:wifi:set-on', [ROLE.desktop], (_event, on) => _systemAnswer(system => system.wifi.setOn(on === true)));
+_page.handle('system:wifi:scan', [ROLE.desktop], () => _systemAnswer(system => system.wifi.scan()));
+_page.handle('system:wifi:connect', [ROLE.desktop], (_event, ask) => _systemAnswer(system => system.wifi.connect({ ssid: typeof ask?.ssid === 'string' ? ask.ssid : '', password: typeof ask?.password === 'string' ? ask.password : '' })));
+_page.handle('system:wifi:disconnect', [ROLE.desktop], () => _systemAnswer(system => system.wifi.disconnect()));
+_page.handle('system:wifi:forget', [ROLE.desktop], (_event, ask) => _systemAnswer(system => system.wifi.forget({ ssid: typeof ask?.ssid === 'string' ? ask.ssid : '' })));
+_page.handle('system:bluetooth:get', [ROLE.desktop], () => _systemAnswer(system => system.bluetooth.get()));
+_page.handle('system:bluetooth:set-on', [ROLE.desktop], (_event, on) => _systemAnswer(system => system.bluetooth.setOn(on === true)));
+_page.handle('system:bluetooth:scan', [ROLE.desktop], () => _systemAnswer(system => system.bluetooth.scan()));
+_page.handle('system:bluetooth:act', [ROLE.desktop], (_event, ask) => _systemAnswer(system => system.bluetooth.act({ address: typeof ask?.address === 'string' ? ask.address : '', action: typeof ask?.action === 'string' ? ask.action : '' })));
+_page.handle('system:power:get', [ROLE.desktop], () => _systemAnswer(system => system.power.get()));
+_page.handle('system:power:set-profile', [ROLE.desktop], (_event, name) => _systemAnswer(system => system.power.setProfile(typeof name === 'string' ? name : '')));
+_page.handle('system:brightness:get', [ROLE.desktop], () => _systemAnswer(system => system.brightness.get()));
+_page.handle('system:brightness:set', [ROLE.desktop], (_event, percent) => _systemAnswer(system => system.brightness.set(Number(percent))));
+_page.handle('system:mic:get', [ROLE.desktop], () => _systemAnswer(system => system.inputs.get()));
+_page.handle('system:mic:choose', [ROLE.desktop], (_event, source) => _systemAnswer(system => system.inputs.choose(typeof source === 'string' ? source : '')));
+_page.handle('system:mic:set-volume', [ROLE.desktop], (_event, percent) => _systemAnswer(system => system.inputs.setVolume(Number(percent))));
+_page.handle('system:mic:toggle-mute', [ROLE.desktop], () => _systemAnswer(system => system.inputs.toggleMute()));
+_page.handle('system:speakers:get', [ROLE.desktop], () => _systemAnswer(system => system.outputs.get()));
+_page.handle('system:speakers:choose', [ROLE.desktop], (_event, sink) => _systemAnswer(system => system.outputs.choose(typeof sink === 'string' ? sink : '')));
+_page.handle('system:speakers:set-volume', [ROLE.desktop], (_event, percent) => _systemAnswer(system => system.outputs.setVolume(Number(percent))));
+_page.handle('system:speakers:toggle-mute', [ROLE.desktop], () => _systemAnswer(system => system.outputs.toggleMute()));
+// About this PC, its drives, and the default apps (system-about.cjs, 19 Dec).
+let _systemAboutMade = null;
+function _systemAbout() {
+  if (!powerAvailable()) throw new Error('Only in the Atmos session on Linux');
+  _systemAboutMade ??= createSystemAbout({
+    run: _runProgram,
+    exists: file => fs.existsSync(file),
+    readFile: file => { try { return fs.readFileSync(file, 'utf8').slice(0, 65536); } catch { return null; } },
+    os: require('os'),
+    version: app.getVersion(),
+    entryFor: id => _appCatalog().entryFor(id),
+    listed: id => _appCatalog().list().some(item => item.id === id),
+    runsIt: id => { try { const exec = _appCatalog().execFor(id); return typeof exec === 'string' && handlerRuns(exec); } catch { return true; } },
+  });
+  return _systemAboutMade;
+}
+const _aboutAnswer = call => _systemAnswer(() => call(_systemAbout()));
+_page.handle('system:about:get', [ROLE.desktop], () => _aboutAnswer(about => about.about()));
+_page.handle('system:storage:get', [ROLE.desktop], () => _aboutAnswer(about => about.storage()));
+// Shown in Files: only a drive the list has now (never a path the page names freely).
+_page.handle('system:storage:open', [ROLE.desktop], (_event, target) => _aboutAnswer(async about => {
+  const { drives = [] } = await about.storage();
+  if (typeof target !== 'string' || !drives.some(drive => drive.target === target)) return { error: 'That drive isn’t here any more' };
+  await _openFolderFromApp(target);
+  return { done: true };
+}));
+_page.handle('system:defaults:get', [ROLE.desktop], () => _aboutAnswer(about => about.defaults.get()));
+_page.handle('system:defaults:set', [ROLE.desktop], (_event, ask) => _aboutAnswer(about => about.defaults.set(typeof ask?.group === 'string' ? ask.group : '', typeof ask?.app === 'string' ? ask.app : '')));
 // The taskbar's own settings ({ autohide, centre }): read from display.conf
 // in the session, under sway too (only applying a scale needs Hyprland).
 _page.handle('display:taskbar', [ROLE.desktop, ROLE.shell], async () => {

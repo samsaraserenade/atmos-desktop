@@ -13,11 +13,12 @@
 # screen share: no privileged helper (its own KMS capture runs gsr-kms-server
 # with cap_sys_admin). The portal asks which screen the first time; that
 # choice is kept (-restore-portal-session), so it doesn't ask again. 60 fps, HEVC
-# (H.264 when the card can't), at a steady bitrate for the size, with what
-# the computer plays; into ~/Videos/Recordings, named after the window in
-# front. Settings → Desktop → Recording keeps the size and the sound in
+# (H.264 when the card can't), at a steady bitrate, with what the computer
+# plays; into ~/Videos/Recordings, named after the window in front.
+# Settings → Desktop → Recording keeps the size and the bitrate in
 # ~/.config/atmos/recording.conf ("size 1440", "size 1080" or "size screen";
-# "audio on" or "audio off"; "limit 10", in GB, or "limit off"): read at each
+# "bitrate auto" (by size) or 8/12/20/30/50 Mbit/s; "limit 10", in GB, or
+# "limit off"): read at each
 # start. A recording stops by itself at its limit, 10 GB unless set (7 Dec:
 # one left running unnoticed reached 11 GB).
 #
@@ -38,7 +39,20 @@ mkdir -p "$RUN" "$(dirname "$LOG")"
 
 # Every child closes fd 9, the lock: one that kept it (the recorder) would keep the next press from stopping it.
 label() { [ -x "$LABEL" ] && "$LABEL" "$@" 9>&- 2>>"$LOG"; }
-sound() { command -v pw-play >/dev/null && { pw-play "$SOUNDS/$1" >/dev/null 2>&1 9>&- & }; }
+# Starting and stopping make no sound (the labels say it; 19 Dec, after many tries: "just remove it"). Errors
+# play the freedesktop sound with its harsh highs cut (just the mids), made once with ffmpeg into the cache.
+MIDS="${XDG_CACHE_HOME:-$HOME/.cache}/atmos/sounds"
+sound() {
+  command -v pw-play >/dev/null || return 0
+  local src="$SOUNDS/$1" mids="$MIDS/${1%.oga}-mids1.oga"
+  if [ ! -s "$mids" ] && command -v ffmpeg >/dev/null; then
+    mkdir -p "$MIDS" && ffmpeg -loglevel error -y -i "$src" \
+      -af "highpass=f=150,lowpass=f=2500,lowpass=f=2500,volume=9dB,alimiter=limit=0.9" -c:a libvorbis "$mids" 9>&- 2>>"$LOG" \
+      || rm -f "$mids"
+  fi
+  [ -s "$mids" ] && src=$mids
+  { pw-play "$src" >/dev/null 2>&1 9>&- & }
+}
 running() { [ -f "$RUN/pid" ] && kill -0 "$(cat "$RUN/pid")" 2>/dev/null; }
 setting() { [ -f "$CONF" ] && awk -v k="$1" '$1 == k { print $2; exit }' "$CONF"; }
 
@@ -51,12 +65,11 @@ stop() {
   rm -f "$RUN/pid"
   secs=$(( $(date +%s) - started ))
   size=$(du -m "$file" 2>/dev/null | cut -f1)
-  sound camera-shutter.oga   # the shutter again: complete.oga's ding was loud (7 Dec)
   local why=""
   [ -f "$RUN/limited" ] && why=" · stopped at the $(cat "$RUN/limited") GB limit" && rm -f "$RUN/limited"
   size=${size:-0}
   if (( size >= 1000 )); then size="$((size / 1000)).$(( (size % 1000) / 100 )) GB"; else size="$size MB"; fi
-  label "Saved · $((secs / 60)):$(printf %02d $((secs % 60))) · $size$why" "${why:+4}${why:-2.2}" &
+  label "Saved · $((secs / 60)):$(printf %02d $((secs % 60))) · $size$why" "${why:+4}${why:-2.2}" 9>&- &
 }
 
 # Stops the recording once its file reaches the limit (none with "limit off"). Run beside it; its own lock-free
@@ -83,12 +96,12 @@ start() {
   running && return 0
   command -v gpu-screen-recorder >/dev/null || {
     sound dialog-error.oga
-    label "Recording needs gpu-screen-recorder: sudo pacman -S gpu-screen-recorder" 4 &
+    label "Recording needs gpu-screen-recorder: sudo pacman -S gpu-screen-recorder" 4 9>&- &
     return 1
   }
-  local size audio width height target kbps dir name file
+  local size bitrate width height target kbps dir name file
   size=$(setting size); size=${size:-1440}
-  audio=$(setting audio); audio=${audio:-on}
+  bitrate=$(setting bitrate); bitrate=${bitrate:-auto}
   read -r width height < <(hyprctl monitors -j 2>/dev/null | python3 -c 'import json,sys
 try: m=next((m for m in json.load(sys.stdin) if m.get("focused")), {}); print(m.get("width", 0), m.get("height", 0))
 except Exception: print(0, 0)')
@@ -103,6 +116,8 @@ except Exception: print(0, 0)')
   if (( target > 0 && target <= 1080 )); then kbps=8000      # ~60 MB a minute
   elif (( target > 0 && target <= 1440 )); then kbps=12000   # ~90 MB
   else kbps=30000; fi                                         # 4K: ~225 MB
+  # Settings' Bitrate, when not Auto: that many Mbit/s whatever the size.
+  case "$bitrate" in 8|12|20|30|50) kbps=$(( bitrate * 1000 )) ;; esac
   dir=$(xdg-user-dir VIDEOS 2>/dev/null); [ -n "$dir" ] && [ "$dir" != "$HOME" ] || dir="$HOME/Videos"
   dir="$dir/Recordings"; mkdir -p "$dir"
   name=$(hyprctl activewindow -j 2>/dev/null | python3 -c 'import json,sys,re
@@ -111,13 +126,14 @@ except Exception: n=""
 print(re.sub(r"[^\w .-]+","",n).strip()[:40])')
   file="$dir/${name:-Recording} $(date '+%Y-%m-%d %H-%M-%S').mp4"
 
-  sound camera-shutter.oga
-  label "Recording" 0.6   # waits until it's gone, so it isn't in the video
+  # A press right after stopping starts at once: the "Saved" label from before goes, so it isn't in the video.
+  pkill -f "^[^ ]+ $LABEL( |\$)" 2>/dev/null   # the label program itself (interpreter + its path), nothing else
+  label "Recording" 0.35   # waits until it's gone, so it isn't in the video
 
   rm -f "$RUN/limited"
   local args=(-w portal -restore-portal-session yes -f 60 -fm cfr -bm cbr -q "$kbps" -c mp4 -o "$file")
   [ "$size" != screen ] && (( target > 0 && target < height )) && args+=(-s "$(( target * width / height / 2 * 2 ))x$target")   # the screen's shape
-  [ "$audio" = off ] || args+=(-a default_output -ac aac)
+  args+=(-a default_output -ac aac)   # the computer's sound, always (its toggle went 19 Dec)
   local codec pid
   for codec in hevc h264; do
     echo "--- $(date '+%F %T') $codec ${args[*]}" >>"$LOG"
@@ -133,12 +149,12 @@ print(re.sub(r"[^\w .-]+","",n).strip()[:40])')
     rm -f "$RUN/pid" "$file"
     # Said no to the portal: nothing to try again.
     if tail -n 5 "$LOG" | grep -q "canceled by the user"; then
-      label "Recording cancelled" 2 &
+      label "Recording cancelled" 2 9>&- &
       return 1
     fi
   done
   sound dialog-error.oga
-  label "Recording failed: see ~/.local/state/atmos/record.log" 3 &
+  label "Recording failed: see ~/.local/state/atmos/record.log" 3 9>&- &
   return 1
 }
 
