@@ -9,7 +9,7 @@
 ![Atmos 2.0: the launcher, the desktop menu and Super+Tab workspaces](docs/images/atmos-2.0.webp)
 
 Atmos is a desktop environment for Arch Linux. Free and open source under
-the GPL-3.0.
+the GPL-3.0. Atmos is a solo project that I fund with my own time and money.
 
 The shell runs on its own Wayland compositor, a fork of Hyprland 0.57.2.
 
@@ -127,8 +127,6 @@ Rev, the mascot of Atmos, has a community token.
 $REV trading on pump.fun is currently the only official way to support the
 project. I chose it over a donation link because I think it's much more
 exciting lmao.
-
-Atmos is a solo project that I fund with my own time and money.
 
 You don't need the token to download, use or contribute to Atmos. It will always be free and open source.
 
