@@ -415,11 +415,13 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       windowArtSet = art.length > 0;
       return Promise.resolve(deps.setWindowArt?.(art)).then(drawn => drawn === true, () => false);
     },
-    // Full access (unreleased): a panel that is its window's title bar
-    // (surface.windowControls; Atmos Browser's tabs) says where its top row
-    // is empty: [{ x, y, width, height }] in its own pixels. [] clears it.
+    // A panel that is its window's title bar (surface.windowControls; Atmos
+    // Browser's tabs, Music's title row) says where its top row is empty:
+    // [{ x, y, width, height }] in its own pixels. [] clears it. Sandboxed
+    // ones too (19 Dec: Music sandboxed lost its drag): it only moves its own
+    // window, and the host keeps the regions to the row Core's buttons stand in.
     'surface.setDragRegions': regions => {
-      if (surface.type !== 'panel' || extension.access === 'sandboxed') throw new BridgeError('only a full-access panel that is its window\'s title bar has drag regions', 'Error');
+      if (surface.type !== 'panel') throw new BridgeError('only a panel that is its window\'s title bar has drag regions', 'Error');
       if (!Array.isArray(regions)) throw new BridgeError('setDragRegions(regions)', 'TypeError');
       const clean = regions.slice(0, 8).map(region => ({
         x: Math.round(finiteOr(region?.x, 0)),
