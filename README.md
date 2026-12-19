@@ -125,17 +125,13 @@ so you can tell it from impersonators:
 - Contract address: `5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump`
 - [$REV on pump.fun](https://pump.fun/coin/5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump)
 
-Atmos will always be free and open source. You don't need the token to
-download, use or contribute to Atmos.
-
 $REV trading on pump.fun is currently the only official way to support the
 project. I chose it over a donation link because I think it's much more
 exciting lmao.
 
-It's a mascot coin, so I recommend only putting in what you'll survive
-losing.
-
-Atmos is a solo project that I fund with my own time and money.
+Atmos is a solo project that I fund with my own time and money. Atmos will
+always be free and open source. You don't need the token to download, use
+or contribute to Atmos.
 
 <img width="1200" height="630" alt="rev-moon-og" src="https://github.com/user-attachments/assets/e643b74c-6c2b-4df2-b5a3-27341c40e9fa" />
 
