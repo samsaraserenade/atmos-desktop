@@ -19,10 +19,10 @@ const fs = require('fs');
 const path = require('path');
 const { normalizePermissions, normalizeExports } = require('../core/js/core/extension-permissions.cjs');
 
-// Folders Atmos never executes (dev tooling, companion apps, fixtures).
+// Folders Atmos never executes (dev tooling, companion apps, fixtures, end-to-end scripts).
 const NOT_EXECUTED = new Set([
   'node_modules', 'tests', 'tools', 'backend', 'mobile-android', 'android-client',
-  'browser-extension', 'benchmarks', 'build', 'docs', 'data', 'backups', '_to_delete',
+  'browser-extension', 'benchmarks', 'build', 'docs', 'data', 'backups', '_to_delete', 'e2e',
 ]);
 // Hosts that appear in code without being contacted (XML namespaces, placeholders).
 const IGNORED_HOSTS = [/^www\.w3\.org$/, /\.invalid$/, /^localhost$/, /^127\.0\.0\.1$/, /^example\.(com|org)$/];

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Locks the Atmos session: hyprlock under Hyprland (with Atmos's
-# /usr/share/atmos/hyprlock.conf, in your theme and wallpaper), swaylock
-# under sway. Super+L runs it, and so does Atmos's rev/lock
+# /usr/share/atmos/hyprlock.conf, in your theme and wallpaper). Super+L runs it, and so does Atmos's rev/lock
 # (core/js/core/power.cjs).
 #
 #   atmos-lock           lock
@@ -38,7 +37,7 @@ done
 # Whether the locker at `$1` is running for this session: a process of
 # yours by its name that really is that binary (its /proc exe, also after an
 # upgrade replaced the file) and was started in this session (its `$2`,
-# HYPRLAND_INSTANCE_SIGNATURE or SWAYSOCK, the same as ours). A name alone
+# HYPRLAND_INSTANCE_SIGNATURE, the same as ours). A name alone
 # is not enough: any program of yours can call itself hyprlock, and a stale
 # one from another session locks nothing here.
 locked() {
@@ -137,13 +136,6 @@ source = $TEMPLATE
   (umask 077; printf '%s' "$text" > "$dir/hyprlock.conf.new") 2>/dev/null && "$bin_mv" -f "$dir/hyprlock.conf.new" "$dir/hyprlock.conf" || return 1
   printf '%s\n' "$dir/hyprlock.conf"
 }
-# swaylock's: the workspace colour, and the wallpaper as it is.
-swaylock_args() {
-  read_look
-  swaylock_look=(--color "$look_workspace")
-  [ -n "$look_wallpaper" ] && swaylock_look+=(--image "$look_wallpaper" --scaling fill)
-}
-
 lock() {
   local locker config
   if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
@@ -155,14 +147,6 @@ lock() {
     # Locked before going on (to sleep): up to 3 s for it to take the screen,
     # and still there half a second later (one that couldn't lock has gone).
     for _ in {1..30}; do locked "$locker" HYPRLAND_INSTANCE_SIGNATURE && "$bin_sleep" 0.5 && locked "$locker" HYPRLAND_INSTANCE_SIGNATURE && return 0; "$bin_sleep" 0.1; done
-    return 1
-  elif [ -n "${SWAYSOCK:-}" ]; then
-    locker=$(find_bin swaylock) || { echo "atmos-lock: swaylock isn't installed" >&2; return 1; }
-    locked "$locker" SWAYSOCK && return 0
-    swaylock_args
-    watched "$locker" "${swaylock_look[@]}"
-    # Locked before going on (to sleep): up to 3 s for it to take the screen.
-    for _ in {1..30}; do locked "$locker" SWAYSOCK && return 0; "$bin_sleep" 0.1; done
     return 1
   else
     echo "atmos-lock: not in the Atmos session" >&2
@@ -183,11 +167,6 @@ wait_unlocked() {
     locked "$locker" HYPRLAND_INSTANCE_SIGNATURE && { echo "atmos-lock: another lock screen is up" >&2; return 1; }
     config=$(hyprlock_config) || config=$TEMPLATE
     PATH=$path "$locker" --config "$config"
-  elif [ -n "${SWAYSOCK:-}" ]; then
-    locker=$(find_bin swaylock) || { echo "atmos-lock: swaylock isn't installed" >&2; return 1; }
-    locked "$locker" SWAYSOCK && { echo "atmos-lock: another lock screen is up" >&2; return 1; }
-    swaylock_args
-    PATH=$path "$locker" "${swaylock_look[@]}"
   else
     echo "atmos-lock: not in the Atmos session" >&2
     return 1

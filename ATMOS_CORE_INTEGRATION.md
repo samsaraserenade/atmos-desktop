@@ -924,6 +924,26 @@ modules and stylesheets (`new URL('./x.css', import.meta.url)`): the
 document itself is `/__atmos/frame.html`, so `<link href="./x.css">` from
 a script doesn't find your file.
 
+### Tabs dragged along a strip: `tab-drag.js` (Atmos 2.0.14)
+
+```js
+import { tabDrag } from '/__atmos/tab-drag.js';
+const drag = tabDrag(strip, {
+  items: '.my-tab', ignore: '.my-tab-close',
+  key: el => el.dataset.id,                 // the same tab across a redraw
+  onDrop(el, from, to) { /* take the order, draw the strip again */ },
+});
+// in your render(): if (drag.dragging) return;
+```
+
+As Atmos's own tabs (Files, Terminal) and the taskbar's apps: past 6 px a
+press is a drag, the tab follows the pointer, the others slide aside (your
+CSS: a `transform` transition on the tabs while the strip has
+`is-dragging`; the held one has `dragging`), and on the drop every tab
+glides to its place and the drop's click is swallowed. Also `onPress`,
+`onStart`, `onRelease`, `capture: 'move'`, `glide: false`, and the two
+class names (`strip`, `held`). Atmos 2.0.14 and later.
+
 ### Keeping work alive: the background frame and views
 
 Panels and settings pages come and go, and each is a separate page. Anything that

@@ -31,6 +31,7 @@ write('sdk/frame.js', '// frame');
 write('sdk/frame.css', '/* frame */');
 write('sdk/ui.css', '/* ui */');
 write('sdk/no-webrtc.js', '// no webrtc');
+write('sdk/tab-drag.js', '// tab drag');
 write('move.js', '// move');
 let symlinked = true;
 try { fs.symlinkSync(path.join(root, 'outside.txt'), path.join(root, 'plugins/weather/escape.js')); } catch { symlinked = false; }

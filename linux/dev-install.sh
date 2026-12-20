@@ -22,8 +22,7 @@
 #      compositor/build/prefix, when anything it's made from
 #      (compositor/hyprland, compositor/deps, compositor/build.sh) changed
 #      since it was built: a few minutes the first time. Without cmake and
-#      ninja, the last one built is carried (or none, the first time: the
-#      session is then sway).
+#      ninja, the last one built is carried (none, the first time: it stops).
 #   3. Runs install.sh with it: the atmos-desktop package built from this
 #      checkout and installed (the session files: atmos-session,
 #      hyprland.lua, atmos-lock…; the compositor in /usr/lib/atmos/compositor,
@@ -31,8 +30,8 @@
 #      ~/.local/share/atmos/Atmos.AppImage if it changed, and atmos-setup
 #      (which skips what's done). sudo asks for your password once.
 #   4. What changed decides what's next:
-#      - the session's own files (hyprland.lua, atmos-session, atmos-run,
-#        sway.conf) or Atmos's compositor: log out (Ctrl+Alt+Delete) and
+#      - the session's own files (hyprland.lua, atmos-session, atmos-run)
+#        or Atmos's compositor: log out (Ctrl+Alt+Delete) and
 #        back in, which is when they start (nothing is reloaded while
 #        you're logged in);
 #      - only Atmos (the AppImage): the running Atmos is told to reload
@@ -136,13 +135,13 @@ say "2. Atmos's compositor (compositor/)"
 ATMOS_COMPOSITOR_PREFIX=none
 built=0
 if [ ! -x "$ROOT/compositor/build.sh" ]; then
-  note "not in this checkout: none is carried, and the session is sway"
+  die "Atmos's compositor isn't in this checkout (compositor/build.sh)"
 elif ! command -v cmake >/dev/null || ! command -v ninja >/dev/null; then
   if [ -x "$COMPOSITOR_PREFIX/bin/Hyprland" ]; then
     ATMOS_COMPOSITOR_PREFIX=$COMPOSITOR_PREFIX
     note "not built again: that needs cmake and ninja (sudo pacman -S --needed cmake ninja); the last one built is carried"
   else
-    note "skipped: building it needs cmake and ninja (sudo pacman -S --needed cmake ninja); none is carried, and the session is sway"
+    die "Atmos's compositor needs cmake and ninja to build (sudo pacman -S --needed cmake ninja)"
   fi
 else
   sum=$(compositor_sum)
@@ -172,7 +171,7 @@ differs() { ! cmp -s "$1" "$2" 2>/dev/null; }
 appimage_changed=0
 differs "$ROOT/$APPIMAGE" "$HOME/.local/share/atmos/Atmos.AppImage" && appimage_changed=1
 session_changed=()
-for pair in hyprland.lua:/usr/share/atmos/hyprland.lua sway.conf:/usr/share/atmos/sway.conf \
+for pair in hyprland.lua:/usr/share/atmos/hyprland.lua \
             atmos-session:/usr/bin/atmos-session atmos-run:/usr/bin/atmos-run; do
   differs "$ROOT/linux/${pair%%:*}" "${pair#*:}" && session_changed+=("${pair%%:*}")
 done
@@ -187,7 +186,7 @@ ATMOS_DEV_INSTALL=1 "$ROOT/linux/install.sh" "$ROOT/$APPIMAGE"
 # ── 4. What's next ───────────────────────────────────────────────────────
 if [ "${#session_changed[@]}" -gt 0 ]; then
   say "Installed. Log out (Ctrl+Alt+Delete) and sign in again: the session changed (${session_changed[*]})."
-  note "If the session doesn't start: F3 at the login screen picks \"Atmos (sway)\"; Ctrl+Alt+F2 is a text console."
+  note "If the session doesn't start: Ctrl+Alt+F2 is a text console."
 elif [ "$appimage_changed" = 1 ]; then
   if "$ROOT/linux/atmos-control" reload; then
     say "Installed. Atmos is starting again from the new AppImage."

@@ -334,16 +334,6 @@ function _reveal() {
   _select(_selectedIndex);
 }
 
-function openTaskView() {
-  if (!_overlay || _isOpen() || _plugins().length === 0) return;
-  _returnFocus = document.activeElement;
-  _render();
-  _overlay.classList.add('open');
-  _overlay.setAttribute('aria-hidden', 'false');
-  document.body.classList.add('task-view-open');
-  requestAnimationFrame(() => _select(_selectedIndex));
-}
-
 function closeTaskView({ restoreFocus = true } = {}) {
   if (!_overlay || !_isOpen()) return;
   _held = false;
@@ -392,7 +382,6 @@ export function initTaskView() {
   document.addEventListener('pointerdown', altGone, true);
   // Atmos's window left (Windows' own Alt+Tab): nothing switches.
   window.addEventListener('blur', () => { if (_held) closeTaskView(); });
-  window.addEventListener('atmos:open-task-view', openTaskView);
   _noteShown(getActivePanelPluginId());
   window.addEventListener('atmos:active-panel-changed', () => {
     _noteShown(getActivePanelPluginId());

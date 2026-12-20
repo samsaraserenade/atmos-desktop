@@ -24,7 +24,7 @@ test('its version is Atmos\'s (package.json): raised together', () => {
 });
 
 test('the session\'s files point at the package\'s places, never /usr/local', () => {
-  const files = ['hyprland.lua', 'sway.conf', 'hyprlock.conf', 'atmos-lock.pam', 'plymouth/atmos.plymouth', 'atmos.desktop', 'atmos-sway.desktop', 'org.freedesktop.impl.portal.desktop.atmos.service',
+  const files = ['hyprland.lua', 'hyprlock.conf', 'atmos-lock.pam', 'plymouth/atmos.plymouth', 'atmos.desktop', 'org.freedesktop.impl.portal.desktop.atmos.service',
     'atmos-session', 'atmos-run', 'atmos-lock', 'atmos-control', 'atmos-setup', 'atmos-record', 'atmos-record-label', 'atmos-desktop.install']
     .map(name => path.join(HERE, name))
     .concat(['hypr.cjs', 'power.cjs'].map(name => path.join(ROOT, 'core', 'js', 'core', name)));
@@ -34,7 +34,7 @@ test('the session\'s files point at the package\'s places, never /usr/local', ()
     assert.doesNotMatch(text, /\/usr\/local\//, path.relative(ROOT, file));
   }
   assert.match(fs.readFileSync(path.join(HERE, 'atmos.desktop'), 'utf8'), /^Exec=\/usr\/bin\/atmos-session$/m, '"Atmos": the session, on Atmos\'s compositor');
-  assert.match(fs.readFileSync(path.join(HERE, 'atmos-sway.desktop'), 'utf8'), /^Exec=env ATMOS_COMPOSITOR=sway \/usr\/bin\/atmos-session$/m, '"Atmos (sway)": the emergency session');
+  assert.ok(!fs.existsSync(path.join(HERE, 'atmos-sway.desktop')), 'no "Atmos (sway)" session');
   // The compositor where the package puts it, by the session and by Atmos (its hyprctl).
   assert.match(fs.readFileSync(path.join(HERE, 'atmos-session'), 'utf8'), /^OWN=\$\{ATMOS_OWN_COMPOSITOR:-\/usr\/lib\/atmos\/compositor\}$/m);
   assert.equal(require('../core/js/core/hypr.cjs').OWN_HYPRCTL, '/usr/lib/atmos/compositor/bin/hyprctl');
@@ -45,7 +45,7 @@ test('no Hyprland from Arch, no plugin: what the compositor links to and runs, a
   const depends = /^depends=\(([\s\S]*?)^\)/m.exec(PKGBUILD)[1].replace(/#.*$/gm, '').split(/\s+/).filter(Boolean);
   assert.ok(!depends.includes('hyprland'), 'Arch\'s Hyprland: none');
   for (const dep of ['gcc', 'pkgconf']) assert.ok(!depends.includes(dep), `${dep}: nothing is built as it installs`);
-  for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'libinput', 'lua', 'seatd', 're2', 'sway', 'gpu-screen-recorder', 'gtk4-layer-shell']) assert.ok(depends.includes(dep), dep);
+  for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'libinput', 'lua', 'seatd', 're2', 'gpu-screen-recorder', 'gtk4-layer-shell']) assert.ok(depends.includes(dep), dep);
   assert.doesNotMatch(PKGBUILD, /atmos-bars|atmos-own|libalpm/, 'no plugin, its hook or the old login entry');
   const install = fs.readFileSync(path.join(HERE, 'atmos-desktop.install'), 'utf8');
   assert.doesNotMatch(install, /build\.sh/, 'nothing built as it installs');
@@ -70,8 +70,8 @@ test('built from this checkout as install.sh builds it: every file in its place,
       assert.equal(modes[`usr/bin/${name}`], '-rwxr-xr-x', name);
     }
     assert.equal(modes['usr/lib/atmos/atmos-record-label'], '-rwxr-xr-x', 'the recorder\'s label');
-    for (const file of ['usr/share/atmos/hyprland.lua', 'usr/share/atmos/hyprlock.conf', 'usr/share/atmos/sway.conf', 'usr/share/atmos/README',
-      'usr/share/wayland-sessions/atmos.desktop', 'usr/share/wayland-sessions/atmos-sway.desktop',
+    for (const file of ['usr/share/atmos/hyprland.lua', 'usr/share/atmos/hyprlock.conf', 'usr/share/atmos/README',
+      'usr/share/wayland-sessions/atmos.desktop',
       'usr/share/xdg-desktop-portal/portals/atmos.portal', 'usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.atmos.service',
       'usr/share/licenses/atmos-desktop/LICENSE', '.INSTALL',
       // The lock screen's PAM service and the boot splash (Plymouth's atmos theme, every picture render.sh makes).
@@ -84,7 +84,7 @@ test('built from this checkout as install.sh builds it: every file in its place,
     assert.ok(!Object.keys(modes).some(name => /AppImage|^usr\/local|atmos-bars|libalpm/.test(name)), 'no Atmos, nothing in /usr/local, no plugin or its hook');
     assert.ok(!Object.keys(modes).some(name => /^usr\/lib\/atmos\/compositor|atmos-own\.desktop/.test(name)), 'no compositor carried (none), and no login entry of its own');
     const info = spawnSync('bsdtar', ['-xOf', path.join(dir, pkg), '.PKGINFO'], { encoding: 'utf8' }).stdout;
-    for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'greetd', 'gnome-keyring', 'python-gobject', 'plymouth', 'sway']) assert.match(info, new RegExp(`^depend = ${dep}$`, 'm'), dep);
+    for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'greetd', 'gnome-keyring', 'python-gobject', 'plymouth']) assert.match(info, new RegExp(`^depend = ${dep}$`, 'm'), dep);
     assert.doesNotMatch(info, /^depend = hyprland$/m, 'no Hyprland from Arch');
     for (const dep of ['cmake', 'ninja', 'wayland-protocols', 'hwdata']) assert.match(info, new RegExp(`^makedepend = ${dep}$`, 'm'), `${dep}: the compositor built in the package`);
     assert.match(info, /^backup = etc\/pam\.d\/atmos-lock$/m, 'the lock screen\'s PAM service kept as you change it');

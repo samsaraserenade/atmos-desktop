@@ -78,8 +78,7 @@ just now.)
 ## If something goes wrong
 
 What the session does, its keys, and what to do if something goes wrong
-(Ctrl+Alt+F2 is always a text console; "Atmos (sway)" at the login screen
-is a fallback): [linux/README.md](../linux/README.md). From a clone of this
+(Ctrl+Alt+F2 is always a text console): [linux/README.md](../linux/README.md). From a clone of this
 repository, `linux/install.sh` does the same as the package.
 
 ## Updates

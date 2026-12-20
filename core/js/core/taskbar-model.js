@@ -58,17 +58,6 @@ export function arrangeEntries(entries, order = []) {
   return [...known, ...list.filter(entry => !at.has(entry.key))];
 }
 
-/**
- * Where a dragged entry goes (as on Windows: past the middle of the next
- * one): `centres` the entries' middles as drawn, `from` the dragged one's
- * place, `centre` its middle now. Returns its new place.
- */
-export function dropIndex(centres, from, centre) {
-  let to = 0;
-  centres.forEach((other, index) => { if (index !== from && other < centre) to += 1; });
-  return to;
-}
-
 /** `keys` with `key` moved to `to` (its place once it's out). */
 export function moveKey(keys, key, to) {
   const rest = keys.filter(item => item !== key);

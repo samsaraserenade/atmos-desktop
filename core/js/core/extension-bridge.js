@@ -407,7 +407,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // settled snow): [{ id, scale, width, height, palette, pixels }], drawn by
     // Atmos with each window (window-art.cjs, its compositor's src/atmos/artwork.cpp).
     // Replaces the previous set; [] clears it. Resolves whether Atmos draws it
-    // (false: not the Atmos session, or on sway; the effect draws it itself).
+    // (false: not the Atmos session; the effect draws it itself).
     'surface.setWindowArt': art => {
       if (surface.type !== 'effect') throw new BridgeError('only an effect puts art on windows', 'Error');
       const problem = windowArtProblem(art);

@@ -16,10 +16,10 @@
 #      gnome-keyring, the screen lockers, the desktop portals, fonts, and
 #      what the AppImage needs. The package puts the session in place
 #      (atmos-session, atmos-run, atmos-lock, atmos-control, atmos-portal and
-#      atmos-setup in /usr/bin; hyprland.lua, sway.conf and hyprlock.conf in
+#      atmos-setup in /usr/bin; hyprland.lua and hyprlock.conf in
 #      /usr/share/atmos; Atmos's compositor in /usr/lib/atmos/compositor,
 #      built from ../compositor unless ATMOS_COMPOSITOR_PREFIX names one
-#      built already; "Atmos" and "Atmos (sway)" at the login screen; the
+#      built already; "Atmos" at the login screen; the
 #      lock screen's PAM service; the boot splash's theme).
 #   2. Puts Atmos at ~/.local/share/atmos/Atmos.AppImage, yours to write,
 #      so Atmos can update itself.
@@ -47,7 +47,7 @@ run()  { if [ "$DRY" = 1 ]; then note "would run: $*"; else "$@"; fi; }
 [ -n "$APPIMAGE_SRC" ] || die "Give the Atmos AppImage: ./install.sh ~/Downloads/Atmos-1.0.0.AppImage"
 [ -f "$APPIMAGE_SRC" ] || die "No file at $APPIMAGE_SRC"
 case "$APPIMAGE_SRC" in *.AppImage) ;; *) die "$APPIMAGE_SRC isn't an AppImage" ;; esac
-for f in PKGBUILD atmos-desktop.install atmos-session atmos-run atmos-lock atmos-lock.pam atmos-control atmos-portal atmos-setup atmos-record atmos-record-label atmos.portal org.freedesktop.impl.portal.desktop.atmos.service hyprland.lua hyprlock.conf sway.conf atmos.desktop atmos-sway.desktop atmos-extension.xml atmos-extension-install.desktop README.md plymouth/atmos.plymouth plymouth/atmos.script plymouth/mark-144.png; do
+for f in PKGBUILD atmos-desktop.install atmos-session atmos-run atmos-lock atmos-lock.pam atmos-control atmos-portal atmos-setup atmos-record atmos-record-label atmos.portal org.freedesktop.impl.portal.desktop.atmos.service hyprland.lua hyprlock.conf atmos.desktop atmos-extension.xml atmos-extension-install.desktop README.md plymouth/atmos.plymouth plymouth/atmos.script plymouth/mark-144.png; do
   [ -f "$HERE/$f" ] || die "$HERE/$f is missing: run this from Atmos's linux/ folder"
 done
 [ "$DRY" = 1 ] && say "Dry run: nothing will change"
@@ -102,5 +102,5 @@ fi
 say "Done."
 note "Restart the computer: it starts on Atmos's lock screen; your password opens Atmos (atmos-setup --login-screen: the login screen instead)."
 note "Your keyboard layout is the system's (localectl); Settings → Hotkeys → Keyboard changes it."
-note "Escape hatches: Ctrl+Alt+F2 is a text console; F3 at the login screen picks Atmos on sway."
+note "Escape hatch: Ctrl+Alt+F2 is a text console."
 note "To undo: sudo pacman -R atmos-desktop, sudo systemctl disable greetd, and each <file>.atmos-backup put back."

@@ -73,7 +73,7 @@ LOGIN_CHOSEN='# atmos-setup: the login screen when the computer starts (chosen w
 greetd_config() {
   cat <<'TOML'
 # greetd, set up by atmos-setup: tuigreet asks who you are and remembers the
-# session (Atmos); F3 picks another (Atmos on sway).
+# session (Atmos).
 [terminal]
 vt = 1
 
@@ -250,5 +250,5 @@ say "Done."
 if [ "$BOOT" = lock ]; then note "Restart the computer: it starts on Atmos's lock screen; your password opens Atmos."
 else note "Restart the computer. At the login screen, sign in: the session is Atmos."; fi
 note "Your keyboard layout is the system's (localectl); Settings → Hotkeys → Keyboard changes it."
-note "Escape hatches: Ctrl+Alt+F2 is a text console; F3 at the login screen picks Atmos on sway."
+note "Escape hatch: Ctrl+Alt+F2 is a text console."
 note "To undo: sudo systemctl disable greetd, delete /etc/mkinitcpio.conf.d/atmos-splash.conf and run sudo mkinitcpio -P, and put back each <file>.atmos-backup."

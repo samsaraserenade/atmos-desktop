@@ -27,6 +27,7 @@
 import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from './panel-registry.js';
 import { getAppTheme, onAppearanceChange } from './appearance.js';
 import { escapeHtml } from './escape-html.js';
+import { tabDrag } from '../sdk/tab-drag.js';
 import { TERMINAL_ICON } from './terminal-icon.mjs';
 import { terminalTheme, tabKeyAction, tabLabel, zoomedSize, pasteText, linksIn, linkTarget, linkPress } from './terminal-model.js';
 
@@ -103,10 +104,8 @@ function ensureRoot() {
     // No tab (the panel in the desktop's page, its last closed): Enter or Ctrl+Shift+T opens one.
     if (!tabs.length && (event.key === 'Enter' || tabKeyAction(event) === 'new')) { event.preventDefault(); void newTab(); }
   });
-  tabsEl.addEventListener('pointerdown', startHold);
+  dragTabs();
   tabsEl.addEventListener('click', event => {
-    // The click that ends a drag along the strip isn't a click on the tab.
-    if (dragEnded) { dragEnded = false; return; }
     const close = event.target.closest('[data-close]');
     const button = event.target.closest('.terminal-tab')?.querySelector('[data-tab]');
     if (close) closeTab(Number(close.dataset.close));
@@ -116,78 +115,22 @@ function ensureRoot() {
   return root;
 }
 
-// ── Dragging a tab along the strip (18 Dec 2026: "Smooth reordering would work with the terminal too") ──
-// As Atmos Browser's: the tab held follows the pointer, the others slide aside for it; let go, every tab glides from
-// where it's drawn to its place.
-const SLIDE = 'transform .16s cubic-bezier(.2, .7, .2, 1)';
-let held = null;          // { tab, el, x, pointer, moved, els, from, to, rects, step }
-let dragEnded = false;
-function startHold(event) {
-  const el = event.target.closest('.terminal-tab');
-  if (event.button !== 0 || !el || event.target.closest('.terminal-tab-close')) return;
-  const tab = tabs.find(item => item.id === Number(el.querySelector('[data-tab]')?.dataset.tab));
-  if (!tab) return;
-  held = { tab, el, x: event.clientX, pointer: event.pointerId, moved: false };
-  el.setPointerCapture(event.pointerId);
-  el.addEventListener('pointermove', moveHold);
-  el.addEventListener('pointerup', endHold);
-  el.addEventListener('pointercancel', endHold);
-}
-function moveHold(event) {
-  if (!held || held.pointer !== event.pointerId) return;
-  const dx = event.clientX - held.x;
-  if (!held.moved) {
-    if (Math.abs(dx) < 6) return;
-    held.moved = true;
-    held.els = [...tabsEl.querySelectorAll('.terminal-tab')];
-    held.from = held.els.indexOf(held.el);
-    held.to = held.from;
-    held.rects = held.els.map(el => el.getBoundingClientRect());
-    held.step = held.rects[held.from].width + (parseFloat(getComputedStyle(tabsEl).columnGap) || 2);
-    tabsEl.classList.add('is-dragging');
-    held.el.classList.add('dragging');
-  }
-  const first = held.rects[0], last = held.rects.at(-1), own = held.rects[held.from];
-  const shift = Math.max(first.left - own.left, Math.min(last.left - own.left, dx));
-  held.el.style.transform = `translateX(${shift}px)`;
-  const middle = own.left + shift + own.width / 2;
-  const to = held.rects.filter((rect, index) => index !== held.from && middle > rect.left + rect.width / 2).length;
-  held.to = to;
-  held.els.forEach((el, index) => {
-    if (el === held.el) return;
-    const moves = held.from < to ? (index > held.from && index <= to ? -held.step : 0) : (index >= to && index < held.from ? held.step : 0);
-    el.style.transform = moves ? `translateX(${moves}px)` : '';
+// ── Dragging a tab along the strip (18 Dec 2026: "Smooth reordering would work with the terminal too"): tab-drag.js ──
+let tabDragging = null;
+function dragTabs() {
+  tabDragging = tabDrag(tabsEl, {
+    items: '.terminal-tab', ignore: '.terminal-tab-close',
+    key: el => el.querySelector('[data-tab]')?.dataset.tab,
+    onDrop(el, from, to) {
+      const tab = tabs.find(item => item.id === Number(el.querySelector('[data-tab]')?.dataset.tab));
+      if (tab && to !== from) { tabs.splice(tabs.indexOf(tab), 1); tabs.splice(Math.min(to, tabs.length), 0, tab); }
+      renderTabs();
+    },
   });
-}
-function endHold(event) {
-  if (!held || held.pointer !== event.pointerId) return;
-  const done = held;
-  held = null;
-  for (const type of ['pointermove', 'pointerup', 'pointercancel']) done.el.removeEventListener(type, type === 'pointermove' ? moveHold : endHold);
-  if (!done.moved) return;
-  dragEnded = true;
-  setTimeout(() => { dragEnded = false; }, 0);
-  const before = new Map(done.els.map(el => [el.querySelector('[data-tab]')?.dataset.tab, el.getBoundingClientRect().left]));
-  tabsEl.classList.remove('is-dragging');
-  const to = event.type === 'pointerup' ? done.to : done.from;
-  if (to !== done.from && tabs.includes(done.tab)) { tabs.splice(tabs.indexOf(done.tab), 1); tabs.splice(Math.min(to, tabs.length), 0, done.tab); }
-  renderTabs();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  for (const el of tabsEl.querySelectorAll('.terminal-tab')) {
-    const was = before.get(el.querySelector('[data-tab]')?.dataset.tab);
-    const delta = was === undefined ? 0 : was - el.getBoundingClientRect().left;
-    if (Math.abs(delta) < 1) continue;
-    el.style.transition = 'none';
-    el.style.transform = `translateX(${delta}px)`;
-    void el.offsetWidth;
-    el.style.transition = SLIDE;
-    el.style.transform = '';
-    el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once: true });
-  }
 }
 
 function renderTabs() {
-  if (held?.moved) return; // a tab held: drawn again once it's let go
+  if (tabDragging?.dragging) return; // a tab held: drawn again once it's let go
   const buttons = tabs.map(tab => `
     <div class="terminal-tab${tab === active ? ' active' : ''}" role="tab" aria-selected="${tab === active}">
       <span class="terminal-tab-icon">${ICON}</span>

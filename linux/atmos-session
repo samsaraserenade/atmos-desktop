@@ -3,9 +3,8 @@
 # compositor (compositor/: Hyprland forked at 0.57.2, installed with its
 # libraries in /usr/lib/atmos/compositor) with Atmos's config
 # (/usr/share/atmos/hyprland.lua), which starts atmos-run, which keeps Atmos
-# running fullscreen. ATMOS_COMPOSITOR=sway ("Atmos (sway)" at the login
-# screen) runs sway with /usr/share/atmos/sway.conf instead: the emergency
-# session, and the one this starts if the compositor isn't installed.
+# running fullscreen. If the compositor doesn't start, the login screen
+# comes back; Ctrl+Alt+F2 is a text console to fix it from.
 # Installed as /usr/bin/atmos-session by the atmos-desktop package (linux/PKGBUILD).
 #
 #   atmos-session            the session, as you sign in at the login screen
@@ -39,7 +38,7 @@ fi
 # with ATMOS_X11=1 (see /usr/share/atmos/README).
 export ELECTRON_OZONE_PLATFORM_HINT=wayland
 
-# The keyboard layout, for Hyprland (hyprland.lua reads these three), sway
+# The keyboard layout, for Hyprland (hyprland.lua reads these three)
 # and every app (XKB_DEFAULT_* are xkbcommon's own defaults): the one
 # Settings → Hotkeys → Keyboard chose (display.conf: "keyboard-layout de",
 # "keyboard-variant nodeadkeys"), else the system's, as the Arch installer or
@@ -150,14 +149,14 @@ if [ -x "$GSETTINGS" ] && [ "$("$GSETTINGS" get org.gnome.desktop.wm.preferences
   "$GSETTINGS" set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close' 2>/dev/null || true
 fi
 
-# Atmos's compositor, unless sway is asked for. Its folder's bin first on
+# Atmos's compositor. Its folder's bin first on
 # PATH: start-hyprland runs "Hyprland" by name (and asks it --version-json),
 # so it's told the path too; and whatever runs `hyprctl` by name (the
 # portal's notices, your terminal) gets its own (Atmos runs it by its path:
 # hypr.cjs HYPRCTL). start-hyprland watches Hyprland and recovers it;
 # Hyprland itself where it isn't there.
 OWN=${ATMOS_OWN_COMPOSITOR:-/usr/lib/atmos/compositor}
-if [ "${ATMOS_COMPOSITOR:-atmos}" != sway ] && [ -x "$OWN/bin/Hyprland" ]; then
+if [ -x "$OWN/bin/Hyprland" ]; then
   export XDG_CURRENT_DESKTOP=Hyprland
   CONFIG=${ATMOS_HYPRLAND_CONFIG:-/usr/share/atmos/hyprland.lua}
   export PATH="$OWN/bin:$PATH"
@@ -167,6 +166,7 @@ if [ "${ATMOS_COMPOSITOR:-atmos}" != sway ] && [ -x "$OWN/bin/Hyprland" ]; then
   exec "$OWN/bin/Hyprland" --config "$CONFIG"
 fi
 
-# sway: asked for, or the compositor isn't installed (never no session).
-export XDG_CURRENT_DESKTOP=sway
-exec sway --config "${ATMOS_SWAY_CONFIG:-/usr/share/atmos/sway.conf}"
+# Not installed: said in the journal (this output goes nowhere, above), and
+# the login screen comes back.
+[ -x /usr/bin/logger ] && /usr/bin/logger -t atmos-session "Atmos's compositor isn't installed ($OWN/bin/Hyprland): reinstall atmos-desktop"
+exit 1

@@ -68,7 +68,8 @@ test('Q22: a community extension\'s panel window\'s entry is marked, from the wi
 });
 
 test('your order: the apps you placed as you placed them, one opened since at the end; a drag past the middle of the next', async () => {
-  const { arrangeEntries, dropIndex, moveKey } = await load();
+  const { arrangeEntries, moveKey } = await load();
+  const { dropIndex } = await import('../sdk/tab-drag.js');
   const entries = ['class:foot', 'class:steam', 'panel:browser', 'class:firefox'].map(key => ({ key }));
   assert.deepEqual(arrangeEntries(entries, ['panel:browser', 'class:gone', 'class:foot']).map(entry => entry.key), ['panel:browser', 'class:foot', 'class:steam', 'class:firefox'],
     'the ones in your order by it (one not there passed over), the rest after as they came');
@@ -92,7 +93,7 @@ test('the taskbar draws pinned apps that aren\'t running in their place, and a d
   assert.match(taskbar, /if \(entry\.dataset\.kind === 'pinned'\) \{ closePopover\(\); void core\?\.taskbar\?\.launch\(entry\.dataset\.key\); return; \}/);
   assert.match(taskbar, /const arranged = arrangeEntries\(entries, yours\);/);
   assert.match(taskbar, /void core\?\.taskbar\?\.arrange\(yours\.filter\(key => !key\.startsWith\('window:'\)\)\)/, 'a window by itself is no app to keep a place for');
-  assert.match(taskbar, /if \(drag\?\.moved\) return;/, 'not drawn again under the pointer');
+  assert.match(taskbar, /if \(drag\?\.dragging\) return;/, 'not drawn again under the pointer');
   assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'css', 'shell.css'), 'utf8'), /\.taskbar-entry\.is-closed::after \{ display:none; \}/, 'no running mark');
   const flyout = read('shell/flyout.js');
   assert.match(flyout, /data\.pinned \? item\('data-pin="false"', 'Unpin from taskbar'\) : data\.pinnable \? item\('data-pin="true"', 'Pin to taskbar'\) : ''/);

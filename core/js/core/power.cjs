@@ -4,7 +4,7 @@
  * (linux/atmos-run sets ATMOS_SESSION=1). Elsewhere Atmos is an app among
  * others and the system has its own.
  *
- *   lock      linux/atmos-lock: hyprlock (swaylock under sway)
+ *   lock      linux/atmos-lock: hyprlock
  *   sleep     atmos-lock suspend: locked first, so waking asks your password
  *   logout    Atmos quits with 0, which ends the session (atmos-run)
  *   reboot    systemctl reboot     ┐ logind lets the seat's active session

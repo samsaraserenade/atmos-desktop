@@ -4,7 +4,7 @@
  * each with the key that does the same, in groups:
  *
  *   Show all windows   Super+A         every window of the canvas in view (zoomed out as far as that takes)
- *   Task View          Super+Tab
+ *   Workspaces         Super+Tab
  *   Show desktop       Super+D         the windows put away; again, back
  *   ─
  *   Set Wallpaper…, Next wallpaper     (the wallpaper's own: system/wallpaper/boot.js)

@@ -34,6 +34,7 @@ import { UI, placeIcon, kindIcon } from './icons.js';
 import { createView, ROW_SIZES } from './view.js';
 import { createPreview } from './preview.js';
 import { openMenuAt, openMenu, closeOpenMenu } from '../core/context-menu.js';
+import { tabDrag } from '../sdk/tab-drag.js';
 
 const TYPE_AHEAD_MS = 900;
 const MAX_OPEN_AT_ONCE = 20;
@@ -531,88 +532,34 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     view.restoreScroll(tab.scroll);
     view.focus();
   }
-  // ── Dragging a tab along the strip (18 Dec: "moveable like the browser and terminal"), as Terminal's ──
-  // The tab held follows the pointer, the others slide aside; let go, every tab glides to its place.
-  let heldTab = null, tabDragEnded = false;
-  function holdTab(tab, el, event) {
-    if (event.button !== 0 || event.target.closest('.files-tab-close')) return;
-    heldTab = { tab, el, x: event.clientX, pointer: event.pointerId, moved: false };
-    el.setPointerCapture(event.pointerId);
-    el.addEventListener('pointermove', moveTabHold);
-    el.addEventListener('pointerup', endTabHold);
-    el.addEventListener('pointercancel', endTabHold);
-  }
-  function moveTabHold(event) {
-    const held = heldTab;
-    if (!held || held.pointer !== event.pointerId) return;
-    const dx = event.clientX - held.x;
-    if (!held.moved) {
-      if (Math.abs(dx) < 6 || tabs.length < 2) return;
-      held.moved = true;
-      held.els = [...tabsBar.querySelectorAll('.files-tab')];
-      held.from = held.els.indexOf(held.el);
-      held.to = held.from;
-      held.rects = held.els.map(el => el.getBoundingClientRect());
-      held.step = held.rects[held.from].width + (parseFloat(getComputedStyle(tabsBar).columnGap) || 2);
-      tabsBar.classList.add('is-dragging');
-      held.el.classList.add('dragging');
-    }
-    const first = held.rects[0], last = held.rects.at(-1), own = held.rects[held.from];
-    const shift = Math.max(first.left - own.left, Math.min(last.left - own.left, dx));
-    held.el.style.transform = `translateX(${shift}px)`;
-    const middle = own.left + shift + own.width / 2;
-    const to = held.rects.filter((rect, index) => index !== held.from && middle > rect.left + rect.width / 2).length;
-    held.to = to;
-    held.els.forEach((el, index) => {
-      if (el === held.el) return;
-      const moves = held.from < to ? (index > held.from && index <= to ? -held.step : 0) : (index >= to && index < held.from ? held.step : 0);
-      el.style.transform = moves ? `translateX(${moves}px)` : '';
-    });
-  }
-  function endTabHold(event) {
-    const done = heldTab;
-    if (!done || done.pointer !== event.pointerId) return;
-    heldTab = null;
-    for (const type of ['pointermove', 'pointerup', 'pointercancel']) done.el.removeEventListener(type, type === 'pointermove' ? moveTabHold : endTabHold);
-    if (!done.moved) return;
-    tabDragEnded = true;
-    setTimeout(() => { tabDragEnded = false; }, 0);
-    const before = new Map(tabs.map((tab, index) => [tab, done.els[index]?.getBoundingClientRect().left]));
-    tabsBar.classList.remove('is-dragging');
-    const to = event.type === 'pointerup' ? done.to : done.from;
-    if (to !== done.from && tabs.includes(done.tab)) { tabs.splice(tabs.indexOf(done.tab), 1); tabs.splice(Math.min(to, tabs.length), 0, done.tab); }
-    drawTabs();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    [...tabsBar.querySelectorAll('.files-tab')].forEach((el, index) => {
-      const was = before.get(tabs[index]);
-      const delta = was === undefined ? 0 : was - el.getBoundingClientRect().left;
-      if (Math.abs(delta) < 1) return;
-      el.style.transition = 'none';
-      el.style.transform = `translateX(${delta}px)`;
-      void el.offsetWidth;
-      el.style.transition = 'transform .16s cubic-bezier(.2, .7, .2, 1)';
-      el.style.transform = '';
-      el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once: true });
-    });
-  }
+  // ── Dragging a tab along the strip (18 Dec: "moveable like the browser and terminal"): tab-drag.js ──
+  const tabDragging = tabDrag(tabsBar, {
+    items: '.files-tab', ignore: '.files-tab-close',
+    key: el => el.dataset.tabId,
+    onDrop(el, from, to) {
+      const tab = tabs.find(item => String(item.id) === el.dataset.tabId);
+      if (tab && to !== from) { tabs.splice(tabs.indexOf(tab), 1); tabs.splice(Math.min(to, tabs.length), 0, tab); }
+      drawTabs();
+    },
+  });
 
   function drawTabs() {
-    if (heldTab?.moved) return; // a tab held: drawn again once it's let go
+    if (tabDragging.dragging) return; // a tab held: drawn again once it's let go
     tabsBar.hidden = !titleBar && tabs.length < 2;
     tabsBar.replaceChildren(...tabs.map(tab => {
       const element = document.createElement('div');
       element.className = `files-tab${tab === active ? ' active' : ''}`;
       element.setAttribute('role', 'tab');
+      element.dataset.tabId = tab.id;
       element.setAttribute('aria-selected', String(tab === active));
       element.innerHTML = `${titleBar ? `<span class="files-tab-icon">${tabIcon(tab.location)}</span>` : ''}<button type="button" class="files-tab-name"></button><button type="button" class="files-tab-close" aria-label="Close tab" title="Close tab (Ctrl+W)">${UI.close}</button>`;
       const name = element.querySelector('.files-tab-name');
       name.textContent = locationLabel(tab.location);
       name.title = pathless(tab.location) ? locationLabel(tab.location) : M.displayOf(tab.location.path);
-      name.addEventListener('click', () => { if (!tabDragEnded) activate(tab); });
+      name.addEventListener('click', () => activate(tab));
       element.addEventListener('auxclick', event => { if (event.button === 1) closeTab(tab); });
       element.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
       element.querySelector('.files-tab-close').addEventListener('click', () => closeTab(tab));
-      element.addEventListener('pointerdown', event => holdTab(tab, element, event));
       // A drag held over a tab brings it to the front; dropped on it, into its folder.
       // (Applications takes nothing dropped.)
       dropZone(element, () => (tab.location.kind === 'apps' ? null : { ...folderTarget(tab.location, locationLabel(tab.location), () => activate(tab)), key: `tab:${tab.id}`, readOnly: tab.location.kind === 'folder' && !tab.writable && !tab.loading }));

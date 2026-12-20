@@ -6,7 +6,7 @@
  *
  * Until you choose one, the layout is the system's: linux/atmos-session reads
  * it at login (what the Arch installer or `localectl` set; else us) and hands
- * it to Hyprland, sway and every app as XKB_DEFAULT_LAYOUT / _VARIANT /
+ * it to Hyprland and every app as XKB_DEFAULT_LAYOUT / _VARIANT /
  * _OPTIONS. A choice here is applied at once (`hyprctl eval`, hypr.cjs
  * `keyboard`: Hyprland makes the keymap again), given to the apps Atmos
  * starts from now on, and saved in display.conf ("keyboard-layout de",

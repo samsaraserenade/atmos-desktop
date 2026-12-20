@@ -124,7 +124,7 @@ if (listPanelPlugins().length > 0) {
 
 // The desktop as a canvas: a press on the bare desktop, held, moves the apps' windows with the pointer (in the session).
 startCanvasPan();
-// Its right-click menu's own controls (Show all windows, Task View, Show desktop, Screenshot, Lock), in the session.
+// Its right-click menu's own controls (Show all windows, Workspaces, Show desktop, Screenshot, Lock), in the session.
 void startDesktopMenu();
 
 // First start of an installed Atmos: choose from the extensions its sources
@@ -145,6 +145,5 @@ if (_setup?.needed && _setup.packages?.some(item => item.kind === 'plugin')) {
 // Run extension startup hooks in deterministic order.
 await runBootHooks();
 
-// Startup finished: lets the boot splash in index.html fade out.
+// Startup finished (the e2e scripts wait for it).
 window.__atmosBootComplete = true;
-window.dispatchEvent(new Event('atmos:boot-complete'));

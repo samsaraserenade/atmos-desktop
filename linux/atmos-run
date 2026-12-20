@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Atmos, kept running in the Atmos session (the compositor's config starts
-# this: hyprland.lua at "hyprland.start", exec in sway.conf). Installed as
+# this: hyprland.lua at "hyprland.start"). Installed as
 # /usr/bin/atmos-run by the atmos-desktop package (linux/PKGBUILD).
 #
 #   exit 0    you quit Atmos: the session ends (back to the login screen)
@@ -102,7 +102,7 @@ if [ "${ATMOS_RUN_DRY:-0}" = 1 ]; then
 fi
 
 # The compositor's own programs, never through PATH (a folder of yours put
-# in front could stand in for one). Sway's each found once in the system's
+# in front could stand in for one). Others each found once in the system's
 # folders: the first of these that has it as an executable file
 # (core/js/core/system-bin.cjs does the same). Not found: not run.
 SYSTEM_BIN=(/usr/bin /bin /usr/local/bin /run/current-system/sw/bin /usr/sbin)
@@ -116,17 +116,13 @@ find_bin() {
 # Hyprctl is Atmos's compositor's own, beside it (atmos-session runs it from there).
 hyprctl=/usr/lib/atmos/compositor/bin/hyprctl
 [ -x "$hyprctl" ] || hyprctl=
-swaymsg=$(find_bin swaymsg)
-swaynag=$(find_bin swaynag)
 
 end_session() {
   if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -n "$hyprctl" ]; then exec "$hyprctl" dispatch "hl.dsp.exit()"; fi
-  if [ -n "${SWAYSOCK:-}" ] && [ -n "$swaymsg" ]; then exec "$swaymsg" exit; fi
   exit 0
 }
 say() {
   if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -n "$hyprctl" ]; then "$hyprctl" notify 3 600000 "rgb(ff5555)" "$1" >/dev/null 2>&1
-  elif [ -n "${SWAYSOCK:-}" ] && [ -n "$swaynag" ]; then "$swaynag" -m "$1" >/dev/null 2>&1 &
   fi
   echo "atmos-run: $1" >&2
 }

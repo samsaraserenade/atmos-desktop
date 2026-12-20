@@ -109,11 +109,10 @@ test('the text console blank when the session ends, nothing under the compositor
     fs.mkdirSync(bin);
     fs.mkdirSync(path.join(own, 'bin'), { recursive: true });
     const said = path.join(root, 'said');
-    // Stand-ins for every compositor it could start (Atmos's in its own folder, sway first on PATH): what each was
+    // Stand-ins for the compositor it starts (Atmos's, in its own folder): what each was
     // given, and where its output goes.
     const standIn = (dir, name) => fs.writeFileSync(path.join(dir, name), `#!/usr/bin/env bash\necho "${name} $* -> $(readlink /proc/$$/fd/1) $(readlink /proc/$$/fd/2)" >> "${said}"\necho 'water drop art'\necho 'more' >&2\n`, { mode: 0o755 });
     for (const name of ['start-hyprland', 'Hyprland']) standIn(path.join(own, 'bin'), name);
-    standIn(bin, 'sway');
     const start = env => {
       fs.rmSync(said, { force: true });
       const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', timeout: 20000, env: { PATH: `${bin}:${process.env.PATH}`, HOME: root, ATMOS_ETC: path.join(root, 'etc'), ATMOS_KBD_MODEL_MAP: path.join(root, 'none'), ATMOS_OWN_COMPOSITOR: own, ...env } });
@@ -124,8 +123,6 @@ test('the text console blank when the session ends, nothing under the compositor
     assert.equal(onConsole.out, '\x1b]P0050506\x1b[0m\x1b[2J\x1b[3J\x1b[H\x1b[?25l', 'the splash\'s colour, cleared, no cursor, and nothing of the compositor\'s');
     assert.equal(onConsole.err, '');
     assert.match(onConsole.said, /^start-hyprland --path \S+ -- --config \S+ -> \/dev\/null \/dev\/null\n$/);
-    const sway = start({ ATMOS_CONSOLE: '/dev/tty1', ATMOS_COMPOSITOR: 'sway' });
-    assert.match(sway.said, /^sway --config \S+ -> \/dev\/null \/dev\/null\n$/);
     assert.equal(start({}).out, '', 'not on a console (started from a terminal, say): nothing sent to it');
     assert.equal(start({ ATMOS_CONSOLE: '/dev/pts/3' }).out, '');
   } finally {
@@ -133,7 +130,7 @@ test('the text console blank when the session ends, nothing under the compositor
   }
 });
 
-test('the session is Atmos\'s compositor ("Atmos", and greetd\'s --locked login): its folder first on PATH, start-hyprland told which Hyprland; ATMOS_COMPOSITOR=sway ("Atmos (sway)"), or the compositor not installed: sway, never no session', () => {
+test('the session is Atmos\'s compositor ("Atmos", and greetd\'s --locked login): its folder first on PATH, start-hyprland told which Hyprland; the compositor not installed: it fails (said in the journal)', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-session-own-'));
   try {
     const bin = path.join(root, 'bin'), own = path.join(root, 'own'), said = path.join(root, 'said');
@@ -143,6 +140,8 @@ test('the session is Atmos\'s compositor ("Atmos", and greetd\'s --locked login)
       `#!/usr/bin/env bash\necho "${label} $* | PATH=$PATH | XDG=$XDG_CURRENT_DESKTOP" >> "${said}"\n`, { mode: 0o755 });
     // Anything else first on PATH as the session finds it: a stock Hyprland's never run.
     for (const name of ['start-hyprland', 'Hyprland', 'sway']) standIn(bin, name, `path-${name}`);
+    const fails = () => spawnSync('bash', [SCRIPT], { encoding: 'utf8', timeout: 20000,
+      env: { PATH: `${bin}:${process.env.PATH}`, HOME: root, ATMOS_ETC: path.join(root, 'etc'), ATMOS_KBD_MODEL_MAP: path.join(root, 'none'), ATMOS_OWN_COMPOSITOR: own } });
     for (const name of ['start-hyprland', 'Hyprland']) standIn(path.join(own, 'bin'), name, `own-${name}`);
     const start = (env, args = []) => {
       fs.rmSync(said, { force: true });
@@ -159,18 +158,16 @@ test('the session is Atmos\'s compositor ("Atmos", and greetd\'s --locked login)
     assert.match(start({}, ['--locked']), /^own-start-hyprland --path /, 'greetd\'s first login at boot: the same');
     assert.match(start({ ATMOS_COMPOSITOR: 'atmos' }), /^own-start-hyprland --path /, 'asked for by name: the same');
     assert.match(start({ ATMOS_HYPRLAND_CONFIG: '/x/y.lua' }), /^own-start-hyprland --path \S+ -- --config \/x\/y\.lua /);
-    const sway = start({ ATMOS_COMPOSITOR: 'sway' });
-    assert.match(sway, /^path-sway --config \/usr\/share\/atmos\/sway\.conf \| /, '"Atmos (sway)": sway');
-    assert.match(sway, /\| XDG=sway\n$/);
-    assert.ok(!sway.includes(ownBin), 'nothing of the compositor on PATH');
+    assert.match(start({ ATMOS_COMPOSITOR: 'sway' }), /^own-start-hyprland --path /, 'no sway session any more: the same');
     fs.rmSync(path.join(own, 'bin', 'start-hyprland'));
     assert.match(start({}), /^own-Hyprland --config \/usr\/share\/atmos\/hyprland\.lua /, 'no start-hyprland of its own: its Hyprland itself');
-    fs.chmodSync(path.join(own, 'bin', 'Hyprland'), 0o644);
-    assert.match(start({}), /^path-sway --config /, 'its Hyprland not a program: sway');
-    fs.rmSync(own, { recursive: true });
-    const fellBack = start({});
-    assert.match(fellBack, /^path-sway --config /, 'not installed: sway, the emergency session');
-    assert.ok(!fellBack.includes(ownBin), 'nothing of it on PATH');
+    for (const broken of [() => fs.chmodSync(path.join(own, 'bin', 'Hyprland'), 0o644), () => fs.rmSync(own, { recursive: true })]) {
+      broken();
+      fs.rmSync(said, { force: true });
+      const result = fails();
+      assert.equal(result.status, 1, 'its Hyprland not a program, or not installed: the session fails (back to the login screen)');
+      assert.ok(!fs.existsSync(said), 'nothing else started (a stock Hyprland or sway on PATH)');
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

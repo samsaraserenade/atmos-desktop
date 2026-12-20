@@ -31,7 +31,7 @@
  * (atmosSnip) and says "snip-ready" once it's off the screen, so there's no
  * wait here (`cursorHidden`); asked any other way (rev/screenshot), the
  * pointer is hidden here and the capture waits ~0.6 s (Hyprland's cursor
- * ticker). Elsewhere (sway), slurp and hyprpicker as before.
+ * ticker). Elsewhere (no overlay), slurp and hyprpicker as before.
  */
 'use strict';
 

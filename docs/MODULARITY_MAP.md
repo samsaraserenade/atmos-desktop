@@ -157,8 +157,6 @@ None of these is fixed here:
   shell page can try. (Map: `preload.js` has no role branching.)
 - **`provides` is a no-op**, and `contract` blocks are never read.
 - ~~**`hub:audio` is a declared hub with no operations**~~ (removed 29 Nov 2026, with Music).
-- **No listener for `atmos:boot-complete`**, which the removed splash
-  used to listen for (`app.js:151-153`).
 - **Display channels build a fresh object on every call.** `main.js`
   creates a new `createDisplayScale` per call for three `display:*`
   channels (`3107`, `3112`, `3123`).

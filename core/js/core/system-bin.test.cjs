@@ -64,8 +64,8 @@ test('a program\'s name only: no paths, nothing odd', () => {
 });
 
 // linux/atmos-lock and atmos-run do the same in bash (find_bin). Not in an
-// export without linux/. atmos-lock itself isn't run here: with hyprlock or
-// swaylock installed, it would lock the screen.
+// export without linux/. atmos-lock itself isn't run here: with hyprlock
+// installed, it would lock the screen.
 const LINUX = path.join(__dirname, '..', '..', '..', 'linux');
 const SCRIPTS = ['atmos-lock', 'atmos-run'];
 const noLinux = !fs.existsSync(path.join(LINUX, 'atmos-lock')) && 'linux/ isn\'t here';
@@ -105,7 +105,7 @@ test('atmos-lock runs nothing by name: each program through find_bin', { skip: n
   }
   assert.match(code, /for tool in pgrep id readlink tr grep sleep setsid systemctl mkdir mv; do/);
   assert.match(code, /locker=\$\(find_bin hyprlock\)/);
-  assert.match(code, /locker=\$\(find_bin swaylock\)/);
+  assert.doesNotMatch(code, /swaylock/);
 });
 
 test('atmos-run ends the session with the system\'s hyprctl, never one on PATH', { skip: noLinux }, t => {

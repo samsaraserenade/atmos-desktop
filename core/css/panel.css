@@ -96,40 +96,6 @@ html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
 .panel-body > .panel-section { position:absolute; inset:0; }
 .panel-section > .atmos-extension-frame, .panel-section > .atmos-frame-glass-host { position:absolute; inset:0; }
 
-/* The Terminal (terminal-panel.js). */
-.terminal-panel { position:absolute; inset:0; display:flex; flex-direction:column; background:rgb(var(--workspace-rgb)); color:rgb(var(--ink-rgb)); }
-.terminal-tabs { flex:0 0 36px; display:flex; align-items:flex-end; gap:2px; padding:8px 8px 0; overflow-x:auto; scrollbar-width:none; box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.08); }
-.terminal-tab { position:relative; display:flex; align-items:center; gap:7px; flex:0 1 190px; min-width:38px; max-width:220px; height:28px; padding:0 5px 0 9px; border-radius:6px 6px 0 0; color:rgba(var(--ink-rgb),.48); transition:background .1s, color .1s; }
-.terminal-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.72); }
-.terminal-tab.active { background:rgba(var(--ink-rgb),.09); color:rgb(var(--ink-rgb)); }
-.terminal-tab.active::after { content:''; position:absolute; left:8px; right:8px; bottom:0; height:1px; background:rgba(var(--ink-rgb),.5); }
-/* A tab held along the strip (terminal-panel.js): rides above the others, which slide aside for it. */
-.terminal-tabs.is-dragging .terminal-tab:not(.dragging) { transition:transform .16s cubic-bezier(.2, .7, .2, 1), background .1s, color .1s; }
-.terminal-tab.dragging { z-index:2; background:rgba(var(--ink-rgb),.12); color:rgb(var(--ink-rgb)); box-shadow:0 4px 14px rgba(0,0,0,.35); }
-.terminal-tab-icon { flex:none; display:grid; place-items:center; width:14px; height:14px; color:rgba(var(--ink-rgb),.48); }
-.terminal-tab-icon svg { width:13px; height:13px; }
-.terminal-tab-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0; border:0; background:none; color:inherit; font:400 11.5px/28px var(--app-font-family, sans-serif); letter-spacing:.01em; text-align:left; cursor:default; }
-.terminal-tab-close, .terminal-tab-new { flex:none; display:grid; place-items:center; padding:0; border:0; background:none; color:rgba(var(--ink-rgb),.48); cursor:default; }
-.terminal-tab-close { width:18px; height:18px; border-radius:4px; opacity:0; }
-.terminal-tab:hover .terminal-tab-close, .terminal-tab.active .terminal-tab-close { opacity:1; }
-.terminal-tab-close svg { width:12px; height:12px; }
-.terminal-tab-close:hover, .terminal-tab-new:hover { background:rgba(var(--ink-rgb),.14); color:rgb(var(--ink-rgb)); }
-.terminal-tab-new { width:26px; height:26px; margin:0 0 1px 2px; border-radius:6px; }
-.terminal-tab-new svg { width:14px; height:14px; }
-/* Its tabs are its window's title bar (panel-window.js), as Atmos Browser's: the title bar's glass, the window's buttons at the row's right end, its empty part dragging the window. So the shell under it has the panel's glass itself.
-   The drag area stops short of the buttons (a margin, the glass on the panel behind): drag regions go by order in the page, not by what's on top, and this comes after them, so over them it made every click on them a drag. A test's click doesn't go through that, only a real pointer's (3 Nov: "the terminal window buttons don't work"). */
-html[data-title-bar] .terminal-tabs { position:relative; margin-right:var(--panel-controls-w, 138px); padding-right:8px; box-shadow:none; user-select:none; -webkit-app-region:drag; }
-html[data-title-bar] .terminal-panel::before { content:''; position:absolute; inset:0 0 auto; height:36px; background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.08); }
-/* 18 Dec ("why is each bar opacity different lol"): on AMOLED every window's title bar is the Bars' colour, solid --
-   Settings', the Terminal's, Atmos Browser's and an app's (the compositor's barColour) alike. */
-html[data-title-bar][data-app-theme="amoled"] .terminal-panel::before { background:rgb(var(--surface-rgb, 0,0,0)); }
-html[data-title-bar] :is(.terminal-tab, .terminal-tab-new) { -webkit-app-region:no-drag; }
-html:not([data-glass="off"]):not([data-app-theme="amoled"])[data-title-bar] .terminal-views { background:color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent); }
-:is(.terminal-tab-name, .terminal-tab-close, .terminal-tab-new):focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
-.terminal-views { position:relative; flex:1; min-height:0; }
-.terminal-view { position:absolute; inset:8px 6px 6px 12px; }
-.terminal-view[hidden] { display:none; }
-
 /* Frames (extension-frame-host.js). */
 .atmos-extension-stopped { position:absolute; inset:0; margin:auto; width:fit-content; height:fit-content; max-width:min(420px, 80%); padding:14px 18px; border-radius:10px; background:rgba(var(--surface-rgb),.82); backdrop-filter:blur(14px); border:1px solid rgba(var(--ink-rgb),.08); text-align:center; font-size:.78rem; line-height:1.6; color:rgba(var(--ink-rgb),.6); }
 .atmos-extension-stopped strong { color:rgba(var(--ink-rgb),.85); font-weight:600; margin-right:.25em; }

@@ -34,7 +34,8 @@
  * moves it: taskbar:place).
  */
 import { startTray, openPopover, closePopover, openPopoverInfo } from '../core/taskbar-tray.js';
-import { groupWindows, arrangeEntries, dropIndex, moveKey } from '../core/taskbar-model.js';
+import { groupWindows, arrangeEntries, moveKey } from '../core/taskbar-model.js';
+import { tabDrag } from '../sdk/tab-drag.js';
 import { TRAY_ORDER } from '../core/session-flags.js';
 import { taskbarIcon } from '../core/taskbar-icons.js';
 import { escapeHtml } from '../core/escape-html.js';
@@ -92,6 +93,7 @@ bar.querySelector('.taskbar-show-desktop').addEventListener('click', () => { voi
 // ── The entries ──────────────────────────────────────────────────────────────
 let groups = [];
 let drawn = null; // the entries' markup as last drawn
+let drag = null;  // dragging an app along the bar (tab-drag.js, below)
 
 // A panel's window (an Atmos app's) has Atmos's own monochrome icon: drawn in the text colour; a native app's, as it is.
 const windowIcon = window => imageIcon(window?.icon, { mono: window?.kind === 'panel', fallback: taskbarIcon('window') });
@@ -100,7 +102,7 @@ const named = label => `title="${escapeHtml(label)}" aria-label="${escapeHtml(la
 
 function render() {
   // A drag along the bar: drawn again once it's dropped.
-  if (drag?.moved) return;
+  if (drag?.dragging) return;
   const desktopActive = windows.some(window => window.kind === 'atmos' && window.title === 'ATMOS' && window.active);
   ({ order, groups } = groupWindows(windows, order, MINIMISED));
   const panelHtml = panels.map(panel => `
@@ -220,71 +222,23 @@ document.addEventListener('contextmenu', event => {
 // pointer along the apps, the others slide aside, and where it's let go is
 // its place, kept (taskbar-apps.cjs). Windows changing meanwhile are drawn
 // once it's dropped.
-const DRAG_FROM = 6;
-let drag = null;          // { entry, key, x, pointer, moved, entries, from, to, step }
-let swallowClick = false; // the click a drop makes isn't one
-
-entriesHost.addEventListener('pointerdown', event => {
-  swallowClick = false;
-  if (event.button !== 0 || drag) return;
-  const entry = event.target.closest('.taskbar-entry[data-key]');
-  if (entry) drag = { entry, key: entry.dataset.key, x: event.clientX, pointer: event.pointerId, moved: false };
+// tab-drag.js, as Files' and Terminal's tabs (no glide: the bar is drawn again).
+drag = tabDrag(entriesHost, {
+  items: '.taskbar-entry[data-key]', capture: 'move', glide: false,
+  strip: 'is-arranging', held: 'is-dragging',
+  onStart: () => closePopover(),
+  onDrop(entry, from, to) {
+    if (to !== from) {
+      const drawnKeys = [...entriesHost.querySelectorAll('.taskbar-entry[data-key]')].map(item => item.dataset.key);
+      const moved = moveKey(drawnKeys, entry.dataset.key, to);
+      // Anything kept but not drawn (an app the desktop hasn't said yet) after.
+      yours = [...moved, ...yours.filter(key => !moved.includes(key))];
+      void core?.taskbar?.arrange(yours.filter(key => !key.startsWith('window:')));
+    }
+    drawn = null;
+    render();
+  },
 });
-entriesHost.addEventListener('pointermove', event => {
-  if (!drag || event.pointerId !== drag.pointer) return;
-  const dx = event.clientX - drag.x;
-  if (!drag.moved) {
-    if (Math.abs(dx) < DRAG_FROM) return;
-    drag.moved = true;
-    drag.entries = [...entriesHost.querySelectorAll('.taskbar-entry[data-key]')];
-    drag.from = drag.entries.indexOf(drag.entry);
-    drag.rects = drag.entries.map(entry => entry.getBoundingClientRect());
-    drag.step = drag.rects.length > 1 ? drag.rects[1].left - drag.rects[0].left : drag.rects[0].width;
-    drag.to = drag.from;
-    try { drag.entry.setPointerCapture(event.pointerId); } catch { /* let go already */ }
-    closePopover();
-    entriesHost.classList.add('is-arranging');
-    drag.entry.classList.add('is-dragging');
-  }
-  // Along the apps only, from the first one's place to the last one's.
-  const own = drag.rects[drag.from];
-  const moved = Math.max(drag.rects[0].left - own.left, Math.min(drag.rects.at(-1).left - own.left, dx));
-  drag.entry.style.transform = `translateX(${moved}px)`;
-  drag.to = dropIndex(drag.rects.map(rect => rect.left + rect.width / 2), drag.from, own.left + own.width / 2 + moved);
-  drag.entries.forEach((entry, index) => {
-    if (index === drag.from) return;
-    const shift = drag.from < drag.to && index > drag.from && index <= drag.to ? -drag.step
-      : drag.from > drag.to && index >= drag.to && index < drag.from ? drag.step : 0;
-    entry.style.transform = shift ? `translateX(${shift}px)` : '';
-  });
-});
-function endDrag(drop) {
-  const done = drag;
-  drag = null;
-  if (!done?.moved) return;
-  // The click the drop makes comes straight after (none if it was let go off the bar).
-  swallowClick = true;
-  setTimeout(() => { swallowClick = false; }, 0);
-  entriesHost.classList.remove('is-arranging');
-  for (const entry of done.entries) { entry.style.transform = ''; entry.classList.remove('is-dragging'); }
-  if (drop && done.to !== done.from) {
-    const drawnKeys = done.entries.map(entry => entry.dataset.key);
-    const moved = moveKey(drawnKeys, done.key, done.to);
-    // Anything kept but not drawn (an app the desktop hasn't said yet) after.
-    yours = [...moved, ...yours.filter(key => !moved.includes(key))];
-    void core?.taskbar?.arrange(yours.filter(key => !key.startsWith('window:')));
-  }
-  drawn = null;
-  render();
-}
-entriesHost.addEventListener('pointerup', event => { if (drag && event.pointerId === drag.pointer) endDrag(true); });
-entriesHost.addEventListener('pointercancel', event => { if (drag && event.pointerId === drag.pointer) endDrag(false); });
-entriesHost.addEventListener('click', event => {
-  if (!swallowClick) return;
-  swallowClick = false;
-  event.stopImmediatePropagation();
-  event.preventDefault();
-}, true);
 
 // ── The launcher standing on the bar (shell-host.cjs tellJoin) ──────────────
 // The bar stays whole under its typing; its top line opens under what stands on

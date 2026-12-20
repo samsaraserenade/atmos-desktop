@@ -364,7 +364,7 @@ function createWindow() {
     fullscreen: windowState.isFullScreen,
     frame: false,
     // The page's own title, from the start: what a compositor's rules see
-    // as the window maps (linux/hyprland.lua, sway.conf).
+    // as the window maps (linux/hyprland.lua).
     title: 'ATMOS',
     backgroundColor: WINDOW_BACKGROUND,
     resizable: true,
@@ -1887,7 +1887,7 @@ function _setScreenLocked(locked) {
   _lockWatch = null;
   if (_screenLocked) {
     _lockWatch = setInterval(() => {
-      void _runProgram('/usr/bin/pgrep', ['-xu', String(process.getuid?.() ?? ''), 'hyprlock|swaylock']).then(result => {
+      void _runProgram('/usr/bin/pgrep', ['-xu', String(process.getuid?.() ?? ''), 'hyprlock']).then(result => {
         if (result.code === 1 && _screenLocked) _setScreenLocked(false);
       }).catch(() => {});
     }, 5000);

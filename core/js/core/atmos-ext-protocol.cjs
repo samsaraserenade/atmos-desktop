@@ -22,11 +22,12 @@ const { resolveContainedPath } = require('./path-security.cjs');
 const { MIME_BY_EXT, mimeFor, readServableFile } = require('./protocol-files.cjs');
 
 // ui.css: Atmos's Settings rows and controls, for frames that opt in (SDK 1.1).
+// tab-drag.js: tabs dragged along a strip as Atmos's own are (Atmos 2.0.14).
 // no-webrtc.js: the guard at the top of the documents of an extension that
 // doesn't declare "webrtc" (extension-frames.cjs, guardDocument).
 const SDK_FILES = Object.freeze({
   '/__atmos/sdk.js': 'atmos-sdk.js', '/__atmos/frame.js': 'frame.js', '/__atmos/frame.css': 'frame.css', '/__atmos/ui.css': 'ui.css',
-  '/__atmos/no-webrtc.js': 'no-webrtc.js',
+  '/__atmos/no-webrtc.js': 'no-webrtc.js', '/__atmos/tab-drag.js': 'tab-drag.js',
 });
 
 /**

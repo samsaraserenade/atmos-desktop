@@ -484,7 +484,7 @@ else
   # What the steps left behind, looked at rather than assumed.
   printf '\n'
   if [ -x /usr/lib/atmos/compositor/bin/Hyprland ]; then row ok "Compositor" "Atmos's own"
-  else row warn "Compositor" "not in the package: the session is sway"; hint "Atmos on sway works, without its window title bars, glass or canvas. Say so at $REPO/issues."; fi
+  else row warn "Compositor" "not in the package: the session can't start"; hint "Reinstall atmos-desktop, and say so at $REPO/issues."; fi
   if systemctl is-enabled greetd.service >/dev/null 2>&1; then row ok "Login screen" "greetd, with the Atmos session"
   else row warn "Login screen" "greetd isn't on: sudo systemctl enable greetd"; fi
   if grep -qw splash /proc/cmdline; then row ok "Boot splash" "shows from the next start"
@@ -512,7 +512,6 @@ keys "Super+V"          "what you copied before"
 keys "Super+L"          "lock"
 printf '\n  %sIf something is wrong%s\n' "$C_DIM" "$C_RESET"
 keys "Ctrl+Alt+F2"      "a text console, always there (Ctrl+Alt+F1 comes back)"
-keys "F3 at login"      "another session: Atmos on sway"
 keys "atmos-setup"      "the setup again, any time; --login-screen changes the start"
 keys "To remove"        "sudo pacman -R atmos-desktop; sudo systemctl disable greetd"
 printf '\n'
