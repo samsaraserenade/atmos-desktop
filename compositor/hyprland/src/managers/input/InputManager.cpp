@@ -103,7 +103,7 @@ CInputManager::CInputManager() {
     m_listeners.overrideChanged = Pointer::Cursor::overrideController->m_events.overrideChanged.listen([this](const std::string& shape) {
         if (shape.empty()) {
             m_cursorImageOverridden = false;
-            restoreCursorIconToApp();
+            restoreCursorIcon();
             return;
         }
 
@@ -283,6 +283,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
     SP<CWLSurfaceResource> foundSurface;
     Vector2D               surfaceCoords;
     Vector2D               surfacePos = Vector2D(-1337, -1337);
+    std::optional<CBox>    heldSurfaceBox;
     PHLWINDOW              pFoundWindow;
     PHLLS                  pFoundLayerSurface;
     const auto             FOCUS_REASON = refocus ? Desktop::FOCUS_REASON_CLICK : Desktop::FOCUS_REASON_FFM;
@@ -411,6 +412,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
                     const auto PWINDOW = Desktop::View::CWindow::fromView(HLSurface->view());
                     const auto LS      = Desktop::View::CLayerSurface::fromView(HLSurface->view());
                     surfacePos         = BOX->pos();
+                    heldSurfaceBox     = BOX;
 
                     if (PWINDOW && PWINDOW->acceptsInput())
                         pFoundWindow = PWINDOW;
@@ -565,7 +567,9 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
             return; // setGrab will refocus
         } else {
             // we need to grab the last surface.
-            foundSurface = g_pSeatManager->m_state.pointerFocus.lock();
+            foundSurface       = g_pSeatManager->m_state.pointerFocus.lock();
+            pFoundWindow       = nullptr;
+            pFoundLayerSurface = nullptr;
 
             auto HLSurface = Desktop::View::CWLSurface::fromResource(foundSurface);
 
@@ -596,8 +600,14 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
 
     Vector2D surfaceLocal = surfacePos == Vector2D(-1337, -1337) ? surfaceCoords : mouseCoords - surfacePos;
 
-    if (pFoundWindow && pFoundWindow->backend().isX11()) // for x11 force scale zero
-        surfaceLocal = pFoundWindow->backend().surfaceLocalToBuffer(surfaceLocal);
+    if (pFoundWindow && pFoundWindow->backend().isX11()) {
+        // a held button keeps the focus on this surface while the cursor may already be on another monitor (e.g. dragging),
+        // and X11 lays monitors out differently, so map the cursor where it really is instead of extrapolating from the surface
+        if (heldSurfaceBox && !heldSurfaceBox->containsPoint(mouseCoords))
+            surfaceLocal = pFoundWindow->backend().globalToBuffer(mouseCoords, surfacePos);
+        else // for x11 force scale zero
+            surfaceLocal = pFoundWindow->backend().surfaceLocalToBuffer(surfaceLocal);
+    }
 
     if (pointerOnly) {
         g_pSeatManager->setPointerFocus(foundSurface, surfaceLocal);
@@ -625,13 +635,8 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
         return;
     }
 
-    if (pFoundWindow && foundSurface == pFoundWindow->wlSurface()->resource() && !m_cursorImageOverridden) {
-        const auto BOX = pFoundWindow->getWindowMainSurfaceBox();
-        if (VECNOTINRECT(mouseCoords, BOX.x, BOX.y, BOX.x + BOX.width, BOX.y + BOX.height))
-            g_pHyprRenderer->setCursorFromName("left_ptr");
-        else
-            restoreCursorIconToApp();
-    }
+    if (pFoundWindow && foundSurface == pFoundWindow->wlSurface()->resource() && !m_cursorImageOverridden)
+        restoreCursorIconFor(pFoundWindow, mouseCoords);
 
     if (pFoundWindow) {
         // change cursor icon if hovering over border
@@ -795,6 +800,30 @@ void CInputManager::processMouseRequest(const CSeatManager::SSetCursorEvent& eve
         return;
 
     g_pHyprRenderer->setCursorSurface(m_cursorSurfaceInfo.wlSurface, event.hotspot.x, event.hotspot.y);
+}
+
+void CInputManager::restoreCursorIcon() {
+    const auto SURFACE   = g_pSeatManager->m_state.pointerFocus.lock();
+    const auto HLSURFACE = Desktop::View::CWLSurface::fromResource(SURFACE);
+    const auto WINDOW    = HLSURFACE ? Desktop::View::CWindow::fromView(HLSURFACE->view()) : nullptr;
+
+    // popups and subsurfaces may extend past the window, and a constrained pointer always belongs to the app
+    if (!WINDOW || WINDOW->wlSurface()->resource() != SURFACE || isConstrained()) {
+        restoreCursorIconToApp();
+        return;
+    }
+
+    restoreCursorIconFor(WINDOW, getMouseCoordsInternal());
+}
+
+void CInputManager::restoreCursorIconFor(PHLWINDOW window, const Vector2D& coords) {
+    const auto BOX = window->getWindowMainSurfaceBox();
+
+    // the app doesn't own the cursor over decorations
+    if (VECNOTINRECT(coords, BOX.x, BOX.y, BOX.x + BOX.width, BOX.y + BOX.height))
+        g_pHyprRenderer->setCursorFromName("left_ptr");
+    else
+        restoreCursorIconToApp();
 }
 
 void CInputManager::restoreCursorIconToApp() {
