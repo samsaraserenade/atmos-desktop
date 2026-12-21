@@ -15,24 +15,30 @@ The shell runs on its own Wayland compositor, a fork of Hyprland 0.57.2.
 
 ## Install
 
-The recommended settings for archinstall:
+Installing Atmos takes 3 steps:
+
+**Step 1:** Download the latest Arch ISO from https://archlinux.org/download/
+
+**Step 2:** Boot it up, run archinstall and set:
 
 - Profile: Minimal
 - Audio: PipeWire
 - Network: NetworkManager
 - User account: yourself, as a superuser (sudo)
-- Locales and timezone: your keyboard layout, language and time zone
+- Locales: your keyboard layout, language and time zone
 - NVIDIA's open driver, if you have an NVIDIA card
 
-After Arch has been installed: sign into your account and run the following
-commands to download and install Atmos:
+Then choose Install.
+
+**Step 3:** Sign into your account and run the following commands to download
+and install Atmos:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/samsaraserenade/atmos-desktop/desktop/install.sh -o install.sh
 bash install.sh
 ```
 
-Then reboot, and it's done!
+Then press Enter to reboot, and it's done!
 
 Run it again to update or repair. `--dry-run` stops after showing the plan;
 `--help` lists the other options.
