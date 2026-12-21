@@ -117,8 +117,8 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 
 /* The view. */
 .files-body { position:relative; flex:1; min-height:0; }
-.files-view { position:absolute; inset:0; display:flex; flex-direction:column; }
-.files-columns { flex:0 0 28px; display:none; align-items:stretch; padding:0 6px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
+.files-view { position:absolute; inset:0; display:flex; flex-direction:column; container:files-list / inline-size; }
+.files-columns { flex:0 0 28px; display:none; align-items:stretch; padding:0 6px; overflow-x:clip; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
 .files-view[data-mode="list"] .files-columns { display:flex; }
 .files-column { position:relative; display:flex; align-items:center; gap:4px; padding:0 10px; border:0; background:none; color:rgba(var(--ink-rgb),.5); font-size:.7rem; font-weight:500; cursor:default; }
 .files-column:hover { color:rgba(var(--ink-rgb),.85); background:rgba(var(--ink-rgb),.04); }
@@ -266,12 +266,19 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 /* Menus: Atmos's (context-menu.css), a little wider for file names. */
 .files-menu { min-width:220px; }
 
-/* A narrow window: the sidebar goes, then the type and size columns. */
-@container (max-width: 760px) { .files-col-type { display:none !important; } }
+/* A narrow list (a small window, or the preview beside it): the type column goes, then size, then modified,
+   so the name keeps its room. A search's folder column needs more. */
+@container files-list (max-width: 570px) { .files-app:not([data-place="apps"]) .files-col-type { display:none !important; } }
+@container files-list (max-width: 400px) { .files-col-size { display:none !important; } }
+@container files-list (max-width: 310px) { .files-col-modified { display:none !important; } }
+@container files-list (max-width: 660px) { .files-view[data-folders] .files-col-type { display:none !important; } }
+@container files-list (max-width: 490px) { .files-view[data-folders] .files-col-size { display:none !important; } }
+@container files-list (max-width: 405px) { .files-view[data-folders] .files-col-modified { display:none !important; } }
+
+/* A narrow window: the sidebar goes. */
 @container (max-width: 620px) {
   .files-app { grid-template-columns:minmax(0,1fr); }
   .files-sidebar { display:none; }
-  .files-col-size { display:none !important; }
   .files-search { flex-basis:150px; }
 }
 
