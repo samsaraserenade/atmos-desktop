@@ -39,7 +39,6 @@ const path = require('path');
 const { HYPRCTL } = require('./hypr.cjs');
 
 const MODES = Object.freeze(['region', 'window', 'screen']);
-const EFFECTS_TITLE = 'Atmos Effects'; // shell-windows.cjs SHELL_TITLES.effects
 const BIN = Object.freeze({
   slurp: '/usr/bin/slurp', grim: '/usr/bin/grim', wlCopy: '/usr/bin/wl-copy',
   hyprctl: HYPRCTL, hyprpicker: '/usr/bin/hyprpicker',
@@ -72,23 +71,20 @@ function uniquePath(dir, name, exists) {
 /**
  * The windows you can see, from `hyprctl clients -j` and the workspaces
  * showing (`hyprctl monitors -j`), the one focused last first (the top of
- * the stack): [{ x, y, width, height, title }] in the screen's points. Not
- * Atmos's effects' window (`selfPid`'s "Atmos Effects", SDK 1.12): the
- * whole screen, never focused, so it would be found first everywhere.
+ * the stack): [{ x, y, width, height, title }] in the screen's points.
  */
-function windowRects(clients, monitors, { selfPid = null } = {}) {
+function windowRects(clients, monitors) {
   if (!Array.isArray(clients) || !Array.isArray(monitors)) return [];
   const showing = new Set(monitors.flatMap(monitor => [monitor?.activeWorkspace?.id, monitor?.specialWorkspace?.id]).filter(id => Number.isInteger(id) && id !== 0));
   const box = client => Array.isArray(client.at) && Array.isArray(client.size) && client.size[0] > 0 && client.size[1] > 0;
   return clients
     .filter(client => client && client.mapped && !client.hidden && showing.has(client.workspace?.id) && box(client))
-    .filter(client => !(selfPid !== null && client.pid === selfPid && client.title === EFFECTS_TITLE))
     .sort((a, b) => (a.focusHistoryID ?? 1e9) - (b.focusHistoryID ?? 1e9))
     .map(client => ({ x: Math.round(client.at[0]), y: Math.round(client.at[1]), width: Math.round(client.size[0]), height: Math.round(client.size[1]), title: String(client.title || client.class || '').replace(/[\r\n]+/g, ' ').slice(0, 80) }));
 }
 /** slurp's boxes: the same windows as "x,y wxh title" lines. */
-function windowBoxes(clients, monitors, options) {
-  return windowRects(clients, monitors, options).map(rect => `${rect.x},${rect.y} ${rect.width}x${rect.height} ${rect.title}`).join('\n');
+function windowBoxes(clients, monitors) {
+  return windowRects(clients, monitors).map(rect => `${rect.x},${rect.y} ${rect.width}x${rect.height} ${rect.title}`).join('\n');
 }
 
 /** A choice in the screen's points ({ x, y, width, height }) as the frame's own pixels, inside it; null if nothing's left. */
@@ -130,7 +126,7 @@ function parseGeometry(text) {
  * Esc was pressed, or rejects with a message to show.
  */
 function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Date(), home, hyprland = true, cursor = async () => {}, mark = () => {},
-  grab = null, overlay = null, encodeCrop = null, write = null, selfPid = null }) {
+  grab = null, overlay = null, encodeCrop = null, write = null }) {
   let busy = false;
   let hidden = false;
 
@@ -144,7 +140,7 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
       const [clients, monitors] = await Promise.all([
         run(BIN.hyprctl, ['clients', '-j']), run(BIN.hyprctl, ['monitors', '-j']),
       ]);
-      return windowBoxes(JSON.parse(clients.stdout), JSON.parse(monitors.stdout), { selfPid });
+      return windowBoxes(JSON.parse(clients.stdout), JSON.parse(monitors.stdout));
     } catch {
       return ''; // a region still works without them
     }
@@ -156,7 +152,7 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
       const [clients, monitors] = await Promise.all([run(BIN.hyprctl, ['clients', '-j']), run(BIN.hyprctl, ['monitors', '-j'])]);
       const monitorList = JSON.parse(monitors.stdout);
       const scale = Number(monitorList.find(monitor => monitor.focused)?.scale ?? monitorList[0]?.scale) || 1;
-      return { rects: windowRects(JSON.parse(clients.stdout), monitorList, { selfPid }), scale };
+      return { rects: windowRects(JSON.parse(clients.stdout), monitorList), scale };
     } catch {
       return { rects: [], scale: 1 };
     }

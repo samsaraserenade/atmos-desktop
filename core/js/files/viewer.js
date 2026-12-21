@@ -1,8 +1,6 @@
 /**
  * Atmos Files' viewer: an image or a video opened from Files, full screen,
- * in Atmos's own Fullscreen Viewer (services/fullscreen-viewer, vendored as
- * it is in core/vendor/fullscreen-viewer: the Atmos page loads only Core's
- * own files; files-viewer-vendor.test.cjs keeps the copy the same).
+ * in Atmos's own Fullscreen Viewer (fullscreen-viewer.js).
  *
  *   the set     the other images and videos of the folder, in its order now
  *               (the view's sort, hidden files and filter as shown)
@@ -23,7 +21,7 @@
  * Space in Files opens it as a quick look (`quick`): in the window, not full
  * screen; Space or Esc closes it, Enter goes on to the full viewer.
  */
-import { createFullscreenViewer, findMedia } from '../../vendor/fullscreen-viewer/index.js';
+import { createFullscreenViewer, findMedia } from './fullscreen-viewer.js';
 import { UI } from './icons.js';
 import { displayOf, countLabel } from './model.js';
 import { createMediaCache } from './media-cache.js';

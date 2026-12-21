@@ -9,7 +9,7 @@
  *   library — a library service (always full access): its modules run inside the
  *             frames that import them (atmos.library()); it has no frames.
  *   frame   — every other extension: each surface (panel,
- *             settings, boot, effect) runs in its own sandboxed <iframe> and talks
+ *             settings, boot) runs in its own sandboxed <iframe> and talks
  *             to Core only through the Atmos SDK bridge. "runtime": "frame"
  *             in a manifest is what every extension gets now, and ignored.
  *
@@ -35,13 +35,13 @@
 const crypto = require('crypto');
 const path = require('path');
 const { normalizePermissions } = require('./extension-permissions.cjs');
+const { windowWishes } = require('./extension-windows.cjs');
 const { IGNORED_NAMES } = require('./extension-integrity.cjs');
 
 const SCHEME = 'atmos-ext';
 const FIRST_PARTY_HOST = 'first-party';
-// "effect" (SDK 1.12): drawn over your windows in Atmos's effects window, with "overlay" (extension-permissions.cjs).
-const SURFACES = ['panel', 'settings', 'boot', 'effect'];
-const CONVENTIONAL_ENTRY = { panel: 'panel.js', settings: 'settings.js', boot: 'boot.js', effect: 'effect.js' };
+const SURFACES = ['panel', 'settings', 'boot'];
+const CONVENTIONAL_ENTRY = { panel: 'panel.js', settings: 'settings.js', boot: 'boot.js' };
 // Folders that are never served to a frame, whatever the extension.
 const UNSERVED_DIRS = new Set(['data', 'tests', 'backups', '_to_delete', '.git']);
 // Names the integrity list passes over (extension-integrity.cjs): never
@@ -276,6 +276,7 @@ function describeContributions(entry, files) {
   const manifest = entry.manifest && !entry.manifest.invalid ? entry.manifest : {};
   const declared = manifest.contributes && typeof manifest.contributes === 'object' ? manifest.contributes : null;
   const has = file => files.includes(file);
+  const wishes = windowWishes(entry);
   const baseLabel = plainLabel(manifest.displayName, titleCase(entry.id));
   const out = [];
   const add = (surface, def, index) => {
@@ -297,6 +298,9 @@ function describeContributions(entry, files) {
       // Core draws the panel's frosted glass under the frame where the frame
       // says (atmos.surface.setGlass), following the panel's blur and opacity.
       glass: surface === 'panel' && def?.glass === true,
+      // Its panel is its window's title bar; where its boot frame runs (extension-windows.cjs).
+      titleBar: surface === 'panel' && wishes.titleBar,
+      runsIn: surface === 'boot' ? wishes.runsIn : null,
       // Keys a boot frame hears wherever they are pressed in Atmos (outside
       // text fields): KeyboardEvent.code values such as "Space". Full access.
       keys: surface === 'boot' && entry.access !== 'sandboxed' && Array.isArray(def?.keys)
@@ -309,13 +313,9 @@ function describeContributions(entry, files) {
       category: surface !== 'settings' ? '' : 'Appearance',
     });
   };
-  // An effect is drawn over your windows only with "overlay", which the person approves.
-  let overlay = false;
-  try { overlay = normalizePermissions(manifest.permissions).overlay; } catch { overlay = false; }
   for (const surface of SURFACES) {
     const value = declared ? declared[surface] : (has(CONVENTIONAL_ENTRY[surface]) ? {} : undefined);
     if (value === undefined || value === false) continue;
-    if (surface === 'effect' && !overlay) continue;
     add(surface, value === true ? {} : value);
   }
   return out;

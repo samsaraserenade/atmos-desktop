@@ -149,7 +149,7 @@ local files).
 ## Phase 0 (10 October 2026, branch windows-shell)
 
 A normal file browser first, built so the index, the orbit and the views
-can plug in later. In Core, like the Terminal: `core/js/core/files-*.cjs`
+can plug in later. In Core, like the Terminal: `core/js/files/host/files-*.cjs`
 (the main process: paths and their rules, places, listing, the Trash,
 copy/move, undo, watching, Open, the viewer's media, Atmos's player)
 and `core/js/files` (the window). Steps: 0a the file service, 0b the
@@ -1122,7 +1122,7 @@ Hidden in a window under 760 px wide, and in the file chooser.
 
 A text file's content in Files' own window, to check what's in it or change a line: not an editor (writing at
 length is an app's job), but no other app needed to look inside a file. js/files/text.js (the page),
-js/core/files-text.cjs and files-host.cjs `readText` / `writeText` (the main process).
+js/files/host/files-text.cjs and files-host.cjs `readText` / `writeText` (the main process).
 
 - **Opens** with Space on any file that isn't a picture, a video or a song (not text: its properties, as
   before); on opening a file no app opens (a .txt or .md with nothing set for it), instead of "No app opens";

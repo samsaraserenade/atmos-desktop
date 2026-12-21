@@ -1,11 +1,8 @@
 // Atmos's keyboard shortcuts end to end (keymap.mjs, shortcuts.js, the SDK,
-// task-view.js), with a developer-folder extension that tries to keep every
+// window-keys.js), with a developer-folder extension that tries to keep every
 // key for itself:
-//   - Alt+` the switcher, as Windows' Alt+Tab: it shows at once; a quick
-//     tap flips between the last two panels; held, it shows the
-//     panels, ` moves on, letting go of Alt switches, Esc lets go without;
 //   - from inside the extension's text field (which calls preventDefault on
-//     every key): Alt+` and Alt+\ (the command bar) are still Atmos's, and
+//     every key): Alt+\ (the command bar) is still Atmos's, and
 //     the extension never sees them; Tab, Ctrl+Tab and Ctrl+Shift+V are left alone;
 //   - Escape closes what's on top only (a menu over Settings);
 //   - Ctrl+R in an extension's frame reloads that frame, not Atmos;
@@ -106,9 +103,6 @@ const check = (name, ok, detail) => {
   const active = () => page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).getActivePanelPluginId());
   const probeFrame = () => page.frames().find(frame => frame.url().includes('ext=plugin%3Akey-probe') && frame.url().includes('surface=panel'));
   const ui = () => page.evaluate(() => ({
-    switcher: document.getElementById('task-view')?.classList.contains('open') === true,
-    selected: document.querySelector('.task-view-card.selected')?.dataset.pluginId ?? null,
-    cards: [...document.querySelectorAll('.task-view-card')].map(card => card.dataset.pluginId),
     settings: document.getElementById('settings-menu')?.classList.contains('open') === true,
     bar: !!document.getElementById('command-bar-input')?.isConnected || document.getElementById('sidebar-footer')?.classList.contains('is-commanding') === true,
     menu: !!document.querySelector('body > .ctx-menu-surface:not(#ctx-menu), #ctx-menu.visible'),
@@ -134,51 +128,6 @@ const check = (name, ok, detail) => {
     await show('portfolio-tracker');
     await wait(500);
     report.details.panels = panels;
-
-    // ── The switcher ──
-    // Seen open during a quick tap? (It should be: it shows at once.)
-    await page.evaluate(() => {
-      window.__shownDuringTap = false;
-      new MutationObserver(() => { if (document.getElementById('task-view').classList.contains('open')) window.__shownDuringTap = true; })
-        .observe(document.getElementById('task-view'), { attributes: true });
-    });
-    await focusWindow(); await x.click(640, 400);
-    await x.down('alt');
-    await x.key('grave');
-    await x.up('alt');
-    await wait(400);
-    const afterTap = await active();
-    const shownDuringTap = await page.evaluate(() => window.__shownDuringTap);
-    check('a quick Alt+` goes back to the panel before (Finance → Key Probe), the switcher shown at once and gone', afterTap === 'key-probe' && shownDuringTap && !(await ui()).switcher, { afterTap, shownDuringTap });
-    await x.down('alt');
-    await x.key('grave');
-    await x.up('alt');
-    await wait(400);
-    check('again, and it flips back (the last two)', (await active()) === 'portfolio-tracker', await active());
-
-    await x.down('alt');
-    await x.key('grave');
-    await wait(450);
-    const held = await ui();
-    check('held, the switcher shows the panels, most recent first, on the one before', held.switcher && held.cards[0] === 'portfolio-tracker' && held.cards[1] === 'key-probe' && held.selected === 'key-probe', held);
-    await page.screenshot({ path: path.join(out, '01-switcher.png') });
-    await x.key('grave');
-    await wait(150);
-    const moved = await ui();
-    check('` again moves on', moved.selected === held.cards[2], moved);
-    await x.up('alt');
-    await wait(400);
-    const switched = await ui();
-    check('letting go of Alt switches to it, and the switcher goes', !switched.switcher && (await active()) === held.cards[2], { switched, active: await active() });
-
-    await x.down('alt');
-    await x.key('grave');
-    await wait(450);
-    const before = held.cards[2];
-    await x.key('Escape');
-    await x.up('alt');
-    await wait(400);
-    check('Esc with Alt held lets go without switching', !(await ui()).switcher && (await active()) === before, { active: await active(), before });
 
     // ── From inside a frame that keeps every key ──
     await show('key-probe');
@@ -227,13 +176,6 @@ const check = (name, ok, detail) => {
     await x.key('Escape');
     await wait(300);
 
-    await intoField();
-    await x.down('alt');
-    await x.key('grave');
-    await x.up('alt');
-    await wait(500);
-    check('Alt+` from its field switches panels (to the one before)', (await active()) !== 'key-probe' && (await probeKeys()).length === 0, await active());
-
     // Keys that aren't Atmos's stay the extension's.
     await show('key-probe');
     await wait(500);
@@ -245,12 +187,7 @@ const check = (name, ok, detail) => {
     await wait(300);
     const kept = await probeKeys();
     const noise = await ui();
-    check('Tab, Ctrl+Tab and Ctrl+Shift+V are the extension\'s (no Task View)', kept.includes('Tab') && kept.includes('Ctrl+Tab') && kept.includes('Ctrl+Shift+V') && !noise.switcher, { kept, noise });
-    await focusWindow(); await x.click(1000, 700);
-    await x.key('ctrl+Tab');
-    await wait(400);
-    check('Ctrl+Tab on Atmos\'s page opens nothing', !(await ui()).switcher);
-
+    check('Tab, Ctrl+Tab and Ctrl+Shift+V are the extension\'s ', kept.includes('Tab') && kept.includes('Ctrl+Tab') && kept.includes('Ctrl+Shift+V'), { kept, noise });
     // ── Ctrl+R reloads what has the keyboard ──
     await page.evaluate(() => { window.__notReloaded = true; });
     const loadedAt = await probeFrame().evaluate(() => window.__probe.loadedAt);

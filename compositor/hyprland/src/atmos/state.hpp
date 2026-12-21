@@ -1,6 +1,6 @@
 #pragma once
 // What the bars keep: Atmos's look, the bars, the icons, the rule they add,
-// effects' art on windows, and what waits for the next turn of Hyprland's loop.
+// and what waits for the next turn of Hyprland's loop.
 // Made before the config is first read (AtmosBars::init), started later (start).
 #include "../defines.hpp"
 #include "../helpers/signal/Signal.hpp"
@@ -16,11 +16,9 @@
 #include <vector>
 
 #include "apps.hpp"
-#include "art.hpp"
 #include "look.hpp"
 
 class CAtmosBar;
-class CAtmosArt;
 class CXWaylandSurface;
 
 namespace Hyprgraphics {
@@ -44,12 +42,6 @@ struct SBarsState {
     std::vector<std::string>                                                lua;
     uint64_t                                                                flushSeq = 0;
     std::vector<CHyprSignalListener>                                        listeners;
-    // Effects' pixel art (art.hpp) by window's stable id, as main.js last wrote it, and the decorations drawing it.
-    std::unordered_map<uint64_t, std::vector<AtmosBars::SArt>>             art;
-    std::vector<WP<CAtmosArt>>                                              artworks;
-    // When art() last read it, and what takes it away once Atmos stops saying it again (gone, or crashed).
-    std::chrono::steady_clock::time_point                                   artRead;
-    SP<CEventLoopTimer>                                                     artTimer;
     // The bars' own connection to XWayland (x11Connection), and _MOTIF_WM_HINTS's atom on it.
     struct {
         struct xcb_connection_t*                             conn      = nullptr;

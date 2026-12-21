@@ -1,6 +1,6 @@
 /**
  * Windows of this page's own, in the Atmos session with the shell's windows:
- * Settings', and the effects'. Each is a child
+ * Settings'. Each is a child
  * window this page opens (window.open, the same origin and renderer): this
  * page's code keeps running here, with its one copy of Atmos's state, and
  * draws into the child's document, where its elements are moved. So nothing
@@ -58,14 +58,9 @@ const SURFACE_CSS = {
     .atmos-surface-titlebar-buttons button:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
     .atmos-surface-titlebar-buttons button[data-action="close"]:hover { background:#c42b1c; color:#fff; }
     .atmos-surface-titlebar-buttons svg { width:10px; height:10px; }`,
-  // Extensions' effects (SDK 1.12; effects-layer.js): each a frame over the whole window, one over the other, taking nothing.
-  effects: `
-    html.atmos-surface-effects, html.atmos-surface-effects body { pointer-events:none !important; user-select:none !important; }
-    html.atmos-surface-effects .atmos-effect { position:absolute; inset:0; pointer-events:none; }
-    html.atmos-surface-effects .atmos-effect > .atmos-extension-frame { position:absolute; inset:0; pointer-events:none; }`,
 };
 
-// The child windows maximised or snapped now (main.js _tellSquare), by kind, and how to draw each again.
+// The child windows maximised or snapped now (window-look.cjs tellSquare), by kind, and how to draw each again.
 const squareKinds = new Set();
 const maximisedKinds = new Set(); // filling the work area: no edge drawn (panel.css's way)
 const redraws = new Map();
@@ -105,7 +100,7 @@ export function drawTitleBar(doc, kind, { label, iconSvg = '' }) {
 export const surfaceWindowsHere = () => document.documentElement.dataset.shell !== undefined && !!window.atmosCore?.surfaceWindow;
 
 /**
- * Open the child window for `kind` ('settings' | 'effects'), its look this
+ * Open the child window for `kind` ('settings'), its look this
  * page's. Resolves { win, doc, onGone(fn) } once it's ready (its one script
  * of its own loaded: js/surface-relay.js), or null where there's none.
  */

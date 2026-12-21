@@ -63,7 +63,22 @@ opens no web pages. To share it, `npm run pack` in its folder makes the
 two files to attach to a GitHub release of your repository, which anyone
 can then add in Settings → Extensions → Sources. The guide is
 [ATMOS_CORE_INTEGRATION.md](../ATMOS_CORE_INTEGRATION.md): § 1 to get going,
-§ 4 the Atmos SDK, § 5 the shared libraries, § 7 security.
+§ 4 the Atmos SDK, § 7 security and publishing.
+
+## Signing Atmos's own packages
+
+`core/trusted-keys.json` holds Atmos's keys. They sign the index that says a
+new Atmos is available, and only they may say `"publisher": "atmos"`.
+
+```bash
+npm run keys:create -- <file outside the repo>   # a new key, encrypted; added to core/trusted-keys.json
+npm run keys:show -- <file>                      # its id, and whether Atmos trusts it
+npm run pack:extensions -- --key <file>          # the released extensions and a signed index.json → dist/packages
+```
+
+It stops if an extension has uncommitted changes, or changed without a higher
+version. To replace a key, add the new one, mark the old one `"revoked"` and
+ship an Atmos update. Keep a backup of the key file.
 
 ## Repository layout
 

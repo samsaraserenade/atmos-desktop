@@ -61,10 +61,10 @@ driver changes.
   `CCompositor::initManagers` (`AtmosBars::start`: listeners, timers, decorations) and let go in
   `CCompositor::cleanup` (`AtmosBars::stop`). Read once, as upstream: no second pass for them.
 - **`hl.atmos`** is their Lua API, ordinary bindings from the first config pass on
-  (`src/config/lua/bindings/LuaBindingsAtmos.cpp`): `style`, `state`, `height`, `art`, `glass`, `tell`, `follow`,
+  (`src/config/lua/bindings/LuaBindingsAtmos.cpp`): `style`, `state`, `height`, `glass`, `tell`, `follow`,
   `launcher`, `keep_under`, `zoom`, `fit`, `home`, as `hl.plugin.atmos_bars.*` took and answered them.
-  Asked before the bars start, what they can use later is kept (the look, the launcher's size,
-  the effects' art); the rest answers false. A table, so `if hl.atmos` still tells `hyprland.lua` it's on Atmos's
+  Asked before the bars start, what they can use later is kept (the look, the launcher's size);
+  the rest answers false. A table, so `if hl.atmos` still tells `hyprland.lua` it's on Atmos's
   own compositor.
 - What the bars read of Hyprland's private state goes through accessors added for them, each marked `Atmos:`:
   `CXDGToplevelResource::resource`, `CXDGDecorationProtocol::mostRecentlyRequested`,

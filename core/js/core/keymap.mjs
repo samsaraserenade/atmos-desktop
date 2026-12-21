@@ -1,6 +1,6 @@
 /**
  * Every keyboard shortcut Atmos and Atmos Browser answer, in one table: what
- * Atmos's page listens for (task-view.js, command-bar.js),
+ * Atmos's page listens for (window-keys.js, command-bar.js),
  * what a frame hands over before its extension's own code sees it (the SDK,
  * from `atmosKeys` in its init) and which of a frame's keys the page takes
  * at all (takenFromFrames), what Core takes before a web page sees it

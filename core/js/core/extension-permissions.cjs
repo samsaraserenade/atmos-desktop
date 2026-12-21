@@ -10,9 +10,7 @@
  *     "electron":  ["dialog", "shell", "app", "BrowserWindow", "clipboard", "nativeImage", "net"],
  *     "ipc":       true,                              // main.cjs registers IPC handlers
  *     "web":       true,                              // web pages in its panel (atmos.web; full access)
- *     "overlay":   true,                              // its effect drawn over your windows (contributes.effect)
  *     "folders":   "read" | "write"                   // folders you choose, nothing else (atmos.folders)
- *     "ai":        true                               // your local AI model, on this computer (atmos.ai)
  *     "control":   true                               // change Atmos for you: theme, font, volume, wallpaper, open apps (atmos.control)
  *   }
  *
@@ -26,13 +24,10 @@
  * made before SDK 1.0 load, but means nothing: nothing could use them.
  */
 
-const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'overlay', 'folders', 'ai', 'control'];
+const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'folders', 'control'];
 // "control" (SDK 1.22): the harmless part of what the launcher does, run for you (atmos.control): the theme, the font,
 // the volume and sound output, the wallpaper, opening apps, panels and folders. Never recording, screenshots, locking,
 // power, Settings or extensions' commands: what an assistant may do when asked, and a page it reads can't make worse.
-// "ai" (SDK 1.21): your local AI model (atmos.ai), the one running on this
-// computer, reached through Atmos (extensions can't reach anything local
-// themselves). What it's sent never leaves the computer.
 // "folders" (SDK 1.20): "read" lists and reads the files in folders you pick
 // for it in the system's folder dialog (atmos.folders), "write" changes them
 // too; nothing else on your computer, nothing hidden in them
@@ -40,15 +35,13 @@ const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provi
 // your files without full access.
 const FOLDER_LEVELS = ['read', 'write'];
 // Keys Atmos once read and no longer does (SDK 1.19 deleted resource
-// providers and receiving opened files): a package made before still
+// providers and receiving opened files; 1.23 the local AI model, which an
+// extension now reaches from its own process; 1.24 effects drawn over
+// your windows): a package made before still
 // installs, and the key means nothing. It never grants anything: it's left
 // out of the normalised permissions, so nothing reads it, no prompt shows
 // it and no check compares it.
-const LEGACY_KEYS = ['resources', 'opens'];
-// "overlay" (SDK 1.12): its effect (contributes.effect) drawn over your
-// windows, in Atmos's effects window: above the apps, under the taskbar,
-// Atmos's popups, never taking a click or a key. Without
-// it, an effect isn't shown (extension-frames.cjs describeContributions).
+const LEGACY_KEYS = ['resources', 'opens', 'ai', 'overlay'];
 // "wasm" is not a Chromium permission: it lets the extension's frames
 // compile WebAssembly (their CSP gets 'wasm-unsafe-eval'). "midi" is
 // atmos.midi: what MIDI keyboards and controllers play, channel messages
@@ -65,7 +58,7 @@ const CONTEXT_ELECTRON = ['app', 'BrowserWindow', 'dialog', 'shell'];
 const BASELINE_BROWSER = ['clipboard-sanitized-write', 'fullscreen', 'pointerLock'];
 
 const EMPTY = Object.freeze({
-  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], web: false, overlay: false, folders: null, ai: false, control: false,
+  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], web: false, folders: null, control: false,
 });
 // A network entry is a host name (a label or more, dots between, no
 // scheme, port, path or spaces), optionally "*." for its subdomains, or "*"
@@ -121,7 +114,6 @@ function normalizePermissions(permissions) {
   if (permissions.web !== undefined && typeof permissions.web !== 'boolean') throw new TypeError('permissions.web must be true or false');
   if (permissions.overlay !== undefined && typeof permissions.overlay !== 'boolean') throw new TypeError('permissions.overlay must be true or false');
   if (permissions.folders != null && !FOLDER_LEVELS.includes(permissions.folders)) throw new TypeError('permissions.folders must be "read" or "write"');
-  if (permissions.ai !== undefined && typeof permissions.ai !== 'boolean') throw new TypeError('permissions.ai must be true or false');
   if (permissions.control !== undefined && typeof permissions.control !== 'boolean') throw new TypeError('permissions.control must be true or false');
   const normalized = {
     network: [...new Set(list(permissions.network, 'network').map(host => host.toLowerCase()))].sort(),
@@ -132,9 +124,7 @@ function normalizePermissions(permissions) {
     ipc: permissions.ipc === true,
     provides: list(permissions.provides, 'provides'),
     web: permissions.web === true,
-    overlay: permissions.overlay === true,
     folders: permissions.folders ?? null,
-    ai: permissions.ai === true,
     control: permissions.control === true,
   };
   const badHosts = normalized.network.filter(entry => !isValidHost(entry));
@@ -197,9 +187,7 @@ function describePermissions(permissions, { hasMain = false, everyHost = false }
   if (p.web) lines.push('Show web pages from any site, in a browser session of its own');
   if (p.folders === 'write') lines.push('Read and change files in folders you choose');
   else if (p.folders === 'read') lines.push('Read files in folders you choose');
-  if (p.ai) lines.push('Use your local AI model (on this computer: nothing is sent anywhere, but web searches it makes)');
   if (p.control) lines.push('Change Atmos for you (theme, font, volume, wallpaper, open apps and folders), and find and read your files (never hidden ones or ones that may hold a secret)');
-  if (p.overlay) lines.push('Draw effects over your windows (it sees only where they are, never what’s in them, and never takes a click or a key)');
   if (p.network.includes('*')) lines.push('Connect to any website or server');
   else if (p.network.length) {
     const shown = (everyHost ? p.network : p.network.slice(0, 4)).join(', ');
@@ -243,7 +231,6 @@ function permissionsAdded(current, approved) {
   if (now.ipc && !before.ipc) added.ipc = true;
   if (now.web && !before.web) added.web = true;
   if (now.overlay && !before.overlay) added.overlay = true;
-  if (now.ai && !before.ai) added.ai = true;
   if (now.control && !before.control) added.control = true;
   // Reading where nothing was, or writing where it only read.
   if (now.folders && now.folders !== before.folders && !(before.folders === 'write')) added.folders = now.folders;

@@ -69,10 +69,6 @@ function toResponse(answer) {
  *                                          atmos.folders reaches those inside folders picked (fake.click({ folder })) or
  *                                          given at the start (options.givenFolders, a list of paths)
  * @param {string[]} [options.givenFolders]
- * @param {Function} [options.ai]            SDK 1.21: the fake local model, (messages, { think }) => its answer (text, or
- *                                          a list of pieces, streamed to onToken in turn); none: atmos.ai.chat refuses
- * @param {Function} [options.aiSearch]      SDK 1.21: query => the web's results as text (atmos.ai.search)
- * @param {Function} [options.aiRead]        SDK 1.21: url => a page's text (atmos.ai.read)
  */
 export function createFakeAtmos(options = {}) {
   // standIn: as Atmos says it (false unless a developer folder stands in for the plugin, 21 Oct).
@@ -303,7 +299,6 @@ export function createFakeAtmos(options = {}) {
       throw Object.assign(new Error(`the clipboard is written only after you click or type in ${extension.id}`), { name: 'NotAllowedError' });
     }
   };
-  let windowsNow = null; // what an effect was last told of the windows (setWindows)
   const fake = {
     /** What its outputs were last given (atmos.bindings.set, SDK 1.13): { id: value }. */
     get outputs() { return clone(outputsNow); },
@@ -414,11 +409,6 @@ export function createFakeAtmos(options = {}) {
     setState(next) { saved = clone(next); deliver('state', saved); },
     /** A key a background frame declared ("keys": ["Space"]), pressed in Atmos: surface.onKey hears { code }. */
     pressKey(code) { deliver('key', { code }); },
-    /** An effect (SDK 1.12): where the windows are now, as Atmos tells it: surface.onWindows hears { shown, floor, workspace, windows }. */
-    setWindows(next) {
-      windowsNow = { shown: next?.shown !== false, floor: Number.isFinite(next?.floor) ? next.floor : null, workspace: Number.isFinite(next?.workspace) ? next.workspace : null, windows: clone(next?.windows || []) };
-      deliver('windows', clone(windowsNow));
-    },
     /** Deliver an event, as another frame (or extension) emitting it would. */
     emit(name, payload) { deliver(`event:${name}`, payload); },
     /** Change the location as the user would in Settings. */
@@ -470,7 +460,7 @@ export function createFakeAtmos(options = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.22.0',
+    SDK_VERSION: '1.24.0',
     ready: Promise.resolve({ extension }),
     extension,
     surface: {
@@ -478,18 +468,6 @@ export function createFakeAtmos(options = {}) {
       setGlass: async regions => { fake.glass = regions; },
       trackGlass: () => () => {},
       onKey: fn => on('key', fn),
-      onWindows: fn => {
-        if (typeof fn !== 'function') throw new TypeError('atmos: listener must be a function');
-        const off = on('windows', fn);
-        if (windowsNow) queueMicrotask(() => fn(clone(windowsNow)));
-        return off;
-      },
-      // What the effect last put on the windows (fake.windowArt); drawn unless options.windowArt is false.
-      setWindowArt: async art => {
-        if (!Array.isArray(art)) throw new TypeError('setWindowArt: a list of art');
-        fake.windowArt = art.map(one => ({ ...one, palette: [...one.palette], pixels: Uint8Array.from(one.pixels) }));
-        return options.windowArt !== false;
-      },
     },
     state: {
       get: async () => clone(saved),
@@ -704,37 +682,6 @@ export function createFakeAtmos(options = {}) {
         if (permissions.control !== true) throw new AtmosPermissionError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
         return options.control?.wallpaper ? options.control.wallpaper(String(file)) : { ok: true, text: 'Wallpaper set' };
       },
-    },
-    // SDK 1.21: the local AI model, as options.ai answers.
-    ai: {
-      async status() {
-        if (permissions.ai !== true) throw new AtmosPermissionError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
-        return { ready: typeof options.ai === 'function' };
-      },
-      async chat(messages, chatOptions = {}) {
-        if (permissions.ai !== true) throw new AtmosPermissionError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
-        if (!Array.isArray(messages) || !messages.every(m => ['system', 'user', 'assistant'].includes(m?.role) && typeof m?.content === 'string')) {
-          throw new TypeError('ai.chat(messages): each { role: "system" | "user" | "assistant", content: text }');
-        }
-        if (typeof options.ai !== 'function') throw new Error('The local model: no local AI model is running');
-        const answer = await options.ai(clone(messages), { think: chatOptions.think === true });
-        const pieces = Array.isArray(answer) ? answer.map(String) : [String(answer ?? '')];
-        for (const piece of pieces) {
-          if (chatOptions.signal?.aborted) break;
-          chatOptions.onToken?.(piece);
-        }
-        return { text: pieces.join(''), stats: null, stopped: !!chatOptions.signal?.aborted };
-      },
-      async search(query) {
-        if (permissions.ai !== true) throw new AtmosPermissionError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
-        return typeof options.aiSearch === 'function' ? String(await options.aiSearch(query)) : '';
-      },
-      async read(url) {
-        if (permissions.ai !== true) throw new AtmosPermissionError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
-        return typeof options.aiRead === 'function' ? String(await options.aiRead(url)) : '';
-      },
-      async voices() { return []; },
-      async speak() { throw new Error('the voice: no voice is running'); },
     },
     shortcuts: {
       list(group) {

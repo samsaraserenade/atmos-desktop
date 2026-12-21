@@ -54,18 +54,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('windows:changed', listener);
     },
   },
-  // Extensions' effects (SDK 1.12; effects-layer.js): where the apps' windows are, as rectangles with
-  // ids of the effects' own, and whether they're shown ({ shown, floor, windows }); an effect's pixel
-  // art on the windows' tops (window-art.cjs), resolving whether Atmos draws it.
-  effects: {
-    scene: () => ipcRenderer.invoke('effects:scene'),
-    setArt: (owner, art) => ipcRenderer.invoke('effects:art', String(owner), art),
-    onScene: callback => {
-      const listener = (_event, scene) => callback(scene);
-      ipcRenderer.on('effects:scene', listener);
-      return () => ipcRenderer.removeListener('effects:scene', listener);
-    },
-  },
   // The user's own wallpaper's source (wallpaper-source.cjs): the file chosen
   // (its path, read here: the page can't), the next image or video in its
   // folder, a video played from its place, and whether anyone can see it.
@@ -325,7 +313,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     ipcRenderer.on('maximized-changed', listener);
     return () => ipcRenderer.removeListener('maximized-changed', listener);
   },
-  capturePanelPreview: rect               => ipcRenderer.invoke('task-view:capture-preview', rect),
   reloadAtmos:         ()                 => ipcRenderer.send('atmos:reload'),
   // The power commands, in the Atmos session on Linux only (power.cjs).
   powerAvailable:      ()                 => ipcRenderer.invoke('power:available'),
@@ -391,6 +378,11 @@ contextBridge.exposeInMainWorld('atmosCore', {
       set: percent => ipcRenderer.invoke('system:brightness:set', Number(percent)),
     },
     about: { get: () => ipcRenderer.invoke('system:about:get') },
+    updates: {
+      get: () => ipcRenderer.invoke('system:updates:get'),
+      check: () => ipcRenderer.invoke('system:updates:check'),
+      run: () => ipcRenderer.invoke('system:updates:run'),
+    },
     storage: {
       get: () => ipcRenderer.invoke('system:storage:get'),
       open: target => ipcRenderer.invoke('system:storage:open', String(target ?? '')),
@@ -486,6 +478,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
       folderInfo: where => call('files:folder-info', where),
       audioInfo: where => call('files:audio-info', where),
       readText: where => call('files:read-text', where),
+      history: where => call('files:history', where),
+      historyAt: (where, id) => call('files:history-at', where, String(id)),
       writeText: (where, text, options = {}) => call('files:write-text', where, String(text), options),
       appsFor: where => call('files:apps-for', where),
       openWith: (where, id) => call('files:open-with', where, String(id)),
@@ -667,13 +661,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
   writeExtensionFile: (kind, id, token, bytes) => ipcRenderer.invoke('extensions:write-file', kind, id, token, bytes),
   openExtensionFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:open-file', kind, id, options, info),
   extensionFolders: (kind, id, op, args, info) => ipcRenderer.invoke('extensions:folders', kind, id, op, args, info),
-  // atmos.ai (SDK 1.21): the local AI model; an answer's pieces as they're written: (kind, id, stream, text).
-  extensionAi: (kind, id, op, args) => ipcRenderer.invoke('extensions:ai', kind, id, op, args),
-  onExtensionAiToken: callback => {
-    const listener = (_event, kind, id, stream, text, what) => callback(kind, id, stream, text, what === 'think' ? 'think' : 'text');
-    ipcRenderer.on('extensions:ai-token', listener);
-    return () => ipcRenderer.removeListener('extensions:ai-token', listener);
-  },
   // { x, y, ago }: the Atmos window's last mouse-button press (Location's Detect).
   lastClick: () => ipcRenderer.invoke('atmos:last-click'),
   // A framed extension's atmos.fetch(), made by the main process on its

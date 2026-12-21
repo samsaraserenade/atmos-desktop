@@ -31,7 +31,7 @@ const { createWebSettings } = require('./web-settings.cjs');
 const { framePopup } = require('./web-popup-frame.cjs');
 const { imageTypeOf } = require('./wallpaper-source.cjs');
 // A wallpaper's pixels at most: Atmos Files' (its thumbnails' decoding limit), 20,000 a side, 100 million in all.
-const { imageDimensions, MAX_SIDE: WALLPAPER_MAX_SIDE, MAX_PIXELS: WALLPAPER_MAX_PIXELS } = require('./files-thumbs.cjs');
+const { imageDimensions, MAX_SIDE: WALLPAPER_MAX_SIDE, MAX_PIXELS: WALLPAPER_MAX_PIXELS } = require('../files/host/files-thumbs.cjs');
 const { webmVideo, isWebm } = require('./webm.cjs');
 
 // Every tab and pop-up gets this preload, and no other: it gives
@@ -2352,12 +2352,6 @@ function createWebHost({ app, session, net, BrowserWindow, WebContentsView, nati
         count: entry?.count || 0,
         hosts: [...(entry?.hosts || new Map())].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([host, count]) => ({ host, count })),
       };
-    },
-    capture: async contents => {
-      const image = await contents.capturePage();
-      const size = image.getSize();
-      const scaled = size.width > 960 ? image.resize({ width: 960, quality: 'good' }) : image;
-      return `data:image/jpeg;base64,${scaled.toJPEG(76).toString('base64')}`;
     },
     // After the page attached it: settle its zoom, and tell the layer where
     // it stands, and, without the sandbox, what to show instead of pages.

@@ -19,7 +19,7 @@
  * hypr.cjs's Lua, by address.
  */
 const { lua } = require('./hypr.cjs');
-const { SHELL_TITLES, PINNED_SURFACES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapPreviewPlace, snapLayoutsPlace, snipPlace, effectsPlace, taskbarClick } = require('./shell-windows.cjs');
+const { SHELL_TITLES, PINNED_SURFACES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapPreviewPlace, snapLayoutsPlace, snipPlace, taskbarClick } = require('./shell-windows.cjs');
 
 const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
 /** The layouts flyout stays this long once the pointer has left both it and the maximise button (on its way from one to the other). */
@@ -169,8 +169,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (surface === 'flyout') return flyout.kind === 'snap' ? snapLayoutsPlace(screen, { ...flyout, anchor: flyout.at }) : flyoutPlace(screen, { ...flyout, taskbarShown });
     if (surface === 'snip') return snipPlace(screen, snip);
     if (surface === 'snap') return snapPreviewPlace(screen, { zone: snap.zone, area: currentArea(), last: snap.last });
-    // Extensions' effects (the desktop page's own window, open while one runs): away under a fullscreen window.
-    if (surface === 'effects') return effectsPlace(screen, { shown: true, fullscreen: state.fullscreen, area: currentArea() });
     return null;
   }
 
@@ -325,8 +323,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
      * ones -- all the shell's -- stay on that screen, gone: on no monitor
      * (hyprctl's -1), drawn but taking no clicks, the command bar never
      * shown. Each such window closed and made again on the monitor that's
-     * back (make's own: a window gone, another in a second; the desktop
-     * page's effects likewise, surface-window.js), the others
+     * back (make's own: a window gone, another in a second), the others
      * left be; then everything placed again on the screen as it is now.
      * Resolves to how many were made again.
      */
@@ -358,20 +355,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       try { this.hideFlyout('none'); } catch { /* not there */ }
       void hyprEval(`${lua.switcherKeys(false)}; ${lua.barOpen(false)}`).catch(() => {});
       await relayout();
-      return true;
-    },
-    /**
-     * A shell window the desktop page made itself (the effects', SDK 1.12):
-     * placed and kept as the others, fixed at its size; the page makes
-     * another if it goes.
-     */
-    adopt(surface, win) {
-      if (!Object.hasOwn(SHELL_TITLES, surface) || !win || win.isDestroyed()) return false;
-      windows.set(surface, win);
-      win.on('closed', () => { if (windows.get(surface) === win) windows.delete(surface); });
-      const target = targetFor(surface);
-      fixSize(surface, target || { width: 290, height: 800 });
-      arrange();
       return true;
     },
     /**

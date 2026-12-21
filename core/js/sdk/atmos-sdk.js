@@ -21,7 +21,6 @@
  *                 expose, library, wallpaper, fetch, location,
  *                 lifecycle, commands (1.3),
  *                 shortcuts (1.8), files (save, 1.10), midi (1.10),
- *                 effects (1.12: the "effect" surface, surface.onWindows, surface.setWindowArt),
  *                 bindings (1.13: inputs and outputs on Settings' board),
  *                 ready, SDK_VERSION
  *   experimental  notifications
@@ -34,7 +33,7 @@
  * The SDK itself is MIT-licensed (LICENSE beside this file).
  */
 
-export const SDK_VERSION = '1.22.0';
+export const SDK_VERSION = '1.24.0';
 
 let port = null;
 let nextId = 1;
@@ -68,15 +67,6 @@ function ask(method, ...args) {
 /** A message Atmos doesn't answer. */
 function notify(method, ...args) {
   send({ method, args });
-}
-
-// What an effect was last told of the windows (surface.onWindows), for a listener added later.
-let lastWindows = null;
-/** Atmos's word on the windows, as plain numbers. */
-function plainWindows(payload) {
-  const number = value => (Number.isFinite(value) ? value : 0);
-  const windows = Array.isArray(payload?.windows) ? payload.windows.slice(0, 64).map(window => Object.freeze({ id: number(window?.id), x: number(window?.x), y: number(window?.y), width: number(window?.width), height: number(window?.height) })) : [];
-  return Object.freeze({ shown: payload?.shown !== false, floor: Number.isFinite(payload?.floor) ? payload.floor : null, windows: Object.freeze(windows) });
 }
 
 function subscribe(topic, fn) {
@@ -143,7 +133,6 @@ function onMessage(event) {
     if (message.topic === 'inputs') { applyInputs(message.payload); publish('inputs', inputsNow); return; }
     if (message.topic === 'measure') { measureSize?.(); return; }
     if (message.topic === 'keyboardBack') { keyboardBack(); return; }
-    if (message.topic === 'windows') { lastWindows = plainWindows(message.payload); publish('windows', lastWindows); return; }
     if (message.topic === 'menu') {
       // A plain row once; a control (toggle, range…) on every change while
       // the menu stays open. The actions are dropped when the menu closes.
@@ -462,7 +451,7 @@ export function __connect() {
 export const extension = {};
 
 /**
- * This frame's surface: { type: 'panel'|'settings'|'boot'|'effect', id,
+ * This frame's surface: { type: 'panel'|'settings'|'boot', id,
  * presentation: 'full'|'tile'|'window'|null ('window' also in a panel's
  * own window, the Atmos session), glass, titlebar }. A
  * layout change recreates the frame, so `presentation` is fixed for its
@@ -588,39 +577,6 @@ export const surface = {
    * ("keys": ["Space"]) was pressed: fn({ code }).
    */
   onKey: fn => subscribe('key', fn),
-  /**
-   * SDK 1.12. An effect (the "effect" surface, over your windows): where the
-   * apps' windows are, now and as they change: fn({ shown, floor, workspace, windows }).
-   * `windows` is [{ id, x, y, width, height }], bottom to top, in this
-   * frame's pixels (CSS), title bars included: where they are, never whose.
-   * `id` is the effects' own number for a window, the same while it lives
-   * (so you can follow it as it moves). `floor` is the top of Atmos's bar
-   * along the bottom while it's there (else null). `workspace` is the shown
-   * workspace's number (a window gone while it stays the same was closed or
-   * minimised, not left on another). `shown` is false while
-   * the effect can't be seen (a fullscreen window, the screen locked): stop
-   * drawing until it's true again. Returns a function that stops listening.
-   */
-  onWindows(fn) {
-    const off = subscribe('windows', fn);
-    if (lastWindows) queueMicrotask(() => { try { fn(lastWindows); } catch (error) { console.error('[atmos-sdk] windows listener failed:', error); } });
-    return off;
-  },
-  /**
-   * SDK 1.12. An effect: pixel art on the apps' windows' tops (snow settled
-   * on them, say), drawn by Atmos with each window, so it moves with it
-   * exactly and whatever is over the window is over it too. `art` is
-   * [{ id, scale, width, height, palette, pixels }]: `id` a window's from
-   * onWindows; `width` × `height` pixels (at most 1024 × 32), each `scale`
-   * points square (1–8, at most 96 points high in all), sitting on the
-   * window's top (its title bar's) from its left edge, cut at its right;
-   * `palette` up to 16 colours, '#rrggbb' or '#rrggbbaa' ('#00000000' for
-   * none); `pixels` a Uint8Array, a palette index per pixel, rows top to
-   * bottom. Replaces what this effect set before; [] clears it (as the
-   * effect stopping does). Resolves true when Atmos draws it, false when it
-   * can't here (draw it yourself then, at the windows' places).
-   */
-  setWindowArt: art => ask('surface.setWindowArt', art),
 };
 
 /**
@@ -1459,31 +1415,6 @@ const foldersApi = Object.freeze({
 export { foldersApi as folders };
 
 /**
- * atmos.ai (1.21): your local AI model, the one running on this computer,
- * for an extension declaring "ai": true in extension.json "permissions".
- * Atmos reaches it for the frame (extensions can't reach anything local);
- * nothing sent leaves the computer, but web searches, through a helper that
- * refuses anything private in them.
- *   status()               { ready, starting?, web?, voice? }
- *   chat(messages, { onToken?, onThinking?, think?, temperature?, maxTokens?, tools?, signal? })
- *                          messages [{ role: "system" | "user" | "assistant" | "tool",
- *                          content: text, or [{ type: "text", text } |
- *                          { type: "image", data: bytes, mediaType }] }]:
- *                          { text, stats?, toolCalls? } once it's done.
- *                          tools [{ name, description, parameters }]: the
- *                          model may answer with toolCalls [{ id, name,
- *                          arguments (JSON text) }] instead; run them, then
- *                          chat again with its turn ({ role: "assistant",
- *                          content, toolCalls }) and each result ({ role:
- *                          "tool", toolCallId, content }). onToken(piece)
- *                          as the answer is written, onThinking(piece) as it
- *                          reasons (think: true); signal stops it
- *   search(query, count?)  the web's results, as text
- *   read(url)              a page's text
- *   voices()               the voices it can speak in
- *   speak(text, voice?)    { type, bytes }: the text spoken (a WAV)
- */
-/**
  * atmos.control ("control": true in its permissions, SDK 1.22): the harmless part of what the launcher does, for you.
  *   run(text)          what you'd type in the launcher ("theme dark", "volume 40", "firefox", "files ~/Music",
  *                      "wallpaper next"): { ok, text } what ran, or why not. Only the theme, font, volume, sound
@@ -1502,43 +1433,6 @@ const controlApi = Object.freeze({
   picture: file => ask('control.picture', file),
   read: file => ask('control.read', file),
 });
-let aiStreams = 0;
-const aiApi = Object.freeze({
-  status: () => ask('ai.status'),
-  async chat(messages, options = {}) {
-    const stream = `${Math.random().toString(36).slice(2, 10)}${(++aiStreams).toString(36)}`;
-    const off = subscribe(`ai:${stream}`, payload => {
-      const piece = typeof payload === 'string' ? { text: payload, kind: 'text' } : payload || {};
-      if (piece.kind === 'think') options?.onThinking?.(String(piece.text));
-      else options?.onToken?.(String(piece.text));
-    });
-    const signal = options?.signal;
-    const stop = () => { ask('ai.cancel', stream).catch(() => {}); };
-    if (signal?.aborted) { off(); throw new DOMException('Stopped', 'AbortError'); }
-    signal?.addEventListener?.('abort', stop, { once: true });
-    try {
-      const done = await ask('ai.chat', stream, messages, {
-        think: options?.think === true, maxTokens: options?.maxTokens ?? null, temperature: options?.temperature ?? null,
-        ...(Array.isArray(options?.tools) ? { tools: options.tools } : {}),
-      });
-      const toolCalls = Array.isArray(done?.toolCalls) ? done.toolCalls.map(call => Object.freeze({ id: String(call.id), name: String(call.name), arguments: String(call.arguments) })) : [];
-      return Object.freeze({ text: String(done?.text ?? ''), stats: done?.stats ?? null, stopped: done?.stopped === true, toolCalls: Object.freeze(toolCalls) });
-    } finally {
-      off();
-      signal?.removeEventListener?.('abort', stop);
-    }
-  },
-  search: (query, count) => ask('ai.search', query, count ?? null).then(result => String(result?.text ?? '')),
-  read: url => ask('ai.read', url).then(result => String(result?.text ?? '')),
-  voices: () => ask('ai.voices'),
-  async speak(text, voice) {
-    const spoken = await ask('ai.speak', text, voice ?? null);
-    return Object.freeze({ type: String(spoken?.type || 'audio/wav'), bytes: toBytes(spoken?.bytes) });
-  },
-});
-
-export { aiApi as ai };
-
 export { filesApi as files };
 
 /**
@@ -1574,7 +1468,7 @@ export { midiApi as midi };
 const atmos = Object.freeze({
   SDK_VERSION, ready, extension, surface, state, events, appearance, contextMenu, clipboard, panel,
   invoke, listen, call, expose, library, wallpaper, fetch: atmosFetch, location: locationApi, lifecycle,
-  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, ai: aiApi, control: controlApi, midi: midiApi,
+  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, control: controlApi, midi: midiApi,
   bindings, notifications,
   legacy, background, web,
 });

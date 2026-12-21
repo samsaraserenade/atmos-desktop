@@ -5,7 +5,7 @@
  * chooses, Esc lets go. Hyprland's binds say each (hyprland.lua →
  * atmos-control → main.js), wherever the keyboard is. The keyboard never
  * moves: it stays with the window you're in until you choose. Alt+` in
- * Atmos's window holds the same one (task-view.js).
+ * Atmos's window holds the same one (window-keys.js).
  *
  * What it lists: every window, on every workspace (another's marked: games
  * have a workspace of their own, and Alt+Tab from one must reach the rest),

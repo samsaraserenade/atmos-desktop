@@ -119,7 +119,7 @@ test('a "document" whose content is a program or a script isn\'t opened, and say
 });
 
 test('with Files\' own opener: gio says what the file is, and a program named .pdf is never handed to gio open', async t => {
-  const { createOpener } = require('./files-open.cjs');
+  const { createOpener } = require('../files/host/files-open.cjs');
   const runs = [];
   const opener = createOpener({
     env: {},

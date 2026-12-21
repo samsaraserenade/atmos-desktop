@@ -202,13 +202,11 @@ function forget(owner, tabId, tab) {
 function show(owner, tabId) {
   const state = ownerState(owner);
   if (tabId !== null && !_tabs.has(tabKey(owner, tabId))) throw new Error(`no tab ${tabId}`);
-  const changed = state.shown !== tabId;
   state.shown = tabId;
   for (const tab of _tabs.values()) {
     if (tab.owner === owner) tab.element.style.visibility = tab.tabId === tabId ? 'visible' : 'hidden';
   }
   place(owner);
-  if (changed) window.dispatchEvent(new Event('atmos:panel-content-changed'));
   return true;
 }
 
@@ -337,27 +335,6 @@ function place(owner) {
   if (!state.passThrough.includes(iframe)) passThrough(state, iframe, section);
 }
 
-/**
- * For Task View: the page showing in `bounds` (page pixels), as a capture
- * and where it sits, so the preview can include it (Core's own capture of
- * its window doesn't).
- */
-export async function previewParts(bounds) {
-  const parts = [];
-  for (const [owner, state] of _owners) {
-    if (!state.surface || state.shown === null) continue;
-    const tab = _tabs.get(tabKey(owner, state.shown));
-    if (!tab?.guestId || state.layer?.style.display === 'none') continue;
-    // Core's notice over a blank tab (no sandbox) is the window's own: its capture has it.
-    if (state.layer?.querySelector(':scope > .atmos-web-refused')) continue;
-    const web = webRectOf(state);
-    if (web.x >= bounds.x + bounds.width || web.y >= bounds.y + bounds.height || web.x + web.width <= bounds.x || web.y + web.height <= bounds.y) continue;
-    const image = await api.command(tab.guestId, 'capture').catch(() => null);
-    if (image) parts.push({ image, rect: { x: web.x, y: web.y, width: web.width, height: web.height } });
-  }
-  return parts;
-}
-
 /** "example.com" for a page's address (punycode as the address has it), or ''. */
 function siteOf(url) {
   try { return new URL(url).host; } catch { return ''; }
@@ -480,12 +457,7 @@ api?.onEvent((guestId, type, payload) => {
     };
   }
   if (type === 'state') {
-    const wasLoading = tab.state.loading;
     Object.assign(tab.state, payload);
-    // A page finished loading where it shows: Task View's preview is stale.
-    // Only as loading ends: a page's other state (its title, the blocked
-    // count, audio) comes with loading: false too.
-    if (payload.loading === false && wasLoading !== false && ownerState(owner).shown === tabId) window.dispatchEvent(new Event('atmos:panel-content-changed'));
   }
   if (type === 'fullscreen') {
     const state = ownerState(owner);

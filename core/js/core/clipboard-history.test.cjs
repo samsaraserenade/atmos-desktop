@@ -9,7 +9,7 @@ const {
   parseTypes, chooseType, looksSecret, createHistory, viewOf, readSaved, savedOf, sealPin, openPin, MAX_HISTORY_BYTES, MAX_PINNED_BYTES, createClipboardHistory, pasteKeys, decodable,
   thumbBitmap, createPictureDecoder, THUMB_WIDTH, THUMB_HEIGHT,
 } = require('./clipboard-history.cjs');
-const { tinyPng } = require('./files-thumbs.cjs');
+const { tinyPng } = require('../files/host/files-thumbs.cjs');
 
 const text = value => ({ kind: 'text', type: 'text/plain;charset=utf-8', bytes: Buffer.from(value) });
 /** A stand-in for Electron's safeStorage: what it seals reads back only with the same key, and never as it was. */

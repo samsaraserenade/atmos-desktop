@@ -12,14 +12,21 @@
  *             stay. Changed on the disk since it was read: asked before it's
  *             written over (or read again)
  *
+ * Code (code.js knows its language) has its colours, line numbers and an
+ * outline (code-view.js), and its git history over it (history.js); any other
+ * text is plain, and wraps.
+ *
  * Every key is the look's while it's open (Files under it gets none).
  *
  * Embedded (10 Dec 2026: the preview panel, preview.js): in the panel, not
  * over the window; no close button of its own (the panel's), Esc gives the
  * keys back to the list (onEscape), and it doesn't take the focus as it opens.
+ * What its bar says goes in the panel's header (`head`): one row, not two.
  */
 import { UI } from './icons.js';
 import { displayOf, errorText } from './model.js';
+import { openCode } from './code-view.js';
+import { openHistory } from './history.js';
 
 /** The textarea's value as the file's text: its own line endings (CRLF) put back. */
 export const fileText = (value, crlf) => (crlf ? value.replace(/\r?\n/g, '\r\n') : value);
@@ -37,7 +44,7 @@ export function stateLabel({ writable, dirty, saved }) {
  * (resolves a button's id or null); `onClose()` once it's gone.
  * Returns { close (asks first if there are changes), get dirty, get closed }.
  */
-export function openText({ api, host, path, name, read, ask, onClose = () => {}, embedded = false, focus = true, onEscape = () => {} }) {
+export function openText({ api, host, path, name, read, ask, onClose = () => {}, embedded = false, head = null, focus = true, onEscape = () => {} }) {
   const look = document.createElement('div');
   look.className = embedded ? 'files-text files-text-embedded' : 'files-text';
   look.setAttribute('role', 'dialog');
@@ -72,6 +79,12 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
     look.classList.toggle('files-text-dirty', dirty());
   }
   area.addEventListener('input', () => { saved = false; draw(); });
+  const bar = look.querySelector('.files-text-bar');
+  const code = openCode({ look, area, bar, name });
+  if (head) head.append(bar);
+  const history = code && openHistory({ api, path, name, look, bar, area, code });
+  // Back to the text without moving it (code's textarea is as tall as the file: a plain focus could scroll it).
+  const focusText = () => area.focus({ preventScroll: true });
 
   // Read again from the disk: what's there now replaces what's shown (changes here dropped).
   async function reload() {
@@ -82,6 +95,8 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
     writable = !!fresh.writable;
     area.readOnly = !writable;
     area.value = original;
+    code?.refresh();
+    history?.refresh();
     saved = false;
     draw();
     return true;
@@ -109,7 +124,7 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
           text: 'Something else changed it since it was opened here. Save over that, or read it again (your changes here go)?',
           buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'reload', label: 'Read it again' }, { id: 'over', label: 'Save over it', primary: true }],
         });
-        area.focus();
+        focusText();
         if (choice === 'over') return save({ force: true });
         if (choice === 'reload') await reload();
         return false;
@@ -126,19 +141,20 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
         title: `Save the changes to “${displayOf(name)}”?`,
         buttons: [{ id: 'discard', label: 'Don’t save', danger: true }, { id: 'stay', label: 'Cancel' }, { id: 'save', label: 'Save', primary: true }],
       });
-      if (choice === 'save') { if (!await save()) { area.focus(); return; } }
-      else if (choice !== 'discard') { area.focus(); return; }
+      if (choice === 'save') { if (!await save()) { focusText(); return; } }
+      else if (choice !== 'discard') { focusText(); return; }
     }
     if (closed) return;
     closed = true;
     clearTimeout(savedTimer);
     look.remove();
+    bar.remove();
     onClose();
   }
 
-  look.querySelector('.files-text-close').addEventListener('click', () => void close());
-  saveButton.addEventListener('click', () => { void save().then(() => area.focus()); });
-  look.addEventListener('keydown', event => {
+  bar.querySelector('.files-text-close').addEventListener('click', () => void close());
+  saveButton.addEventListener('click', () => { void save().then(focusText); });
+  const onKey = event => {
     event.stopPropagation();
     const ctrl = event.ctrlKey || event.metaKey;
     if (event.key === 'Escape') { event.preventDefault(); if (embedded) onEscape(); else void close(); return; }
@@ -149,10 +165,12 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
       event.preventDefault();
       document.execCommand('insertText', false, '\t');
     }
-  });
+  };
+  look.addEventListener('keydown', onKey);
+  if (head) bar.addEventListener('keydown', onKey);
 
-  if (embedded) look.querySelector('.files-text-close').hidden = true;
+  if (embedded) bar.querySelector('.files-text-close').hidden = true;
   draw();
-  if (focus) area.focus();
+  if (focus) focusText();
   return { close, get dirty() { return dirty(); }, get closed() { return closed; } };
 }

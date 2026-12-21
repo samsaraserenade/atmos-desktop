@@ -1,5 +1,5 @@
 /**
- * Types for the Atmos SDK 1.15 (`import atmos from 'atmos-sdk'`).
+ * Types for the Atmos SDK (`import atmos from 'atmos-sdk'`).
  *
  * The SDK is what a framed extension uses to talk to Atmos; Atmos serves it
  * to every frame. These typings let an editor check and complete calls; point
@@ -45,46 +45,7 @@ export declare const extension: ExtensionInfo;
 
 // ── Surfaces ────────────────────────────────────────────────────────────────
 
-/** "effect" (SDK 1.12): the size of the screen, over your windows (contributes.effect, with "overlay"). */
-export type SurfaceType = 'panel' | 'settings' | 'boot' | 'effect';
-
-/** SDK 1.12: an app's window, as an effect hears of it: where it is, never whose. In the frame's pixels. */
-export interface EffectWindow {
-  /** The effects' own number for it, the same while it lives (follow it as it moves); never its address or name. */
-  readonly id: number;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** SDK 1.12: what an effect hears of the screen (surface.onWindows). */
-export interface EffectScene {
-  /** False while the effect can't be seen (a fullscreen window, the screen locked): stop drawing until it's true. */
-  readonly shown: boolean;
-  /** The taskbar's top while it's on the screen, else null. */
-  readonly floor: number | null;
-  /** The shown workspace's number (null from an older Atmos): a window gone while it stayed the same was closed or minimised. */
-  readonly workspace: number | null;
-  /** The apps' windows on the shown workspace, bottom to top, title bars included. */
-  readonly windows: readonly EffectWindow[];
-}
-
-/** SDK 1.12: pixel art an effect puts on a window's top (surface.setWindowArt). */
-export interface WindowArt {
-  /** The window's id, from surface.onWindows. */
-  id: number;
-  /** Points a pixel is square, 1–8. */
-  scale: number;
-  /** In pixels, at most 1024; cut at the window's right edge. */
-  width: number;
-  /** In pixels, at most 32; height × scale at most 96 points. */
-  height: number;
-  /** Up to 16 colours, '#rrggbb' or '#rrggbbaa'. */
-  palette: string[];
-  /** width × height palette indices, rows top to bottom. */
-  pixels: Uint8Array | number[];
-}
+export type SurfaceType = 'panel' | 'settings' | 'boot';
 
 export interface GlassRegion {
   x: number;
@@ -118,13 +79,6 @@ export interface Surface {
   trackGlass(): () => void;
   /** @firstParty Boot frames: a key declared on the boot contribution ("keys") was pressed. */
   onKey(fn: (event: { code: string }) => void): Unsubscribe;
-  /** SDK 1.12. Effects: where the apps' windows are, now and as they change. */
-  onWindows(fn: (scene: EffectScene) => void): Unsubscribe;
-  /**
-   * SDK 1.12. Effects: pixel art on the windows' tops, drawn by Atmos with each window (it moves with it exactly).
-   * Replaces the last; [] clears it. Resolves whether Atmos draws it (false: draw it yourself).
-   */
-  setWindowArt(art: WindowArt[]): Promise<boolean>;
 }
 
 /** This frame's surface. */
@@ -527,36 +481,6 @@ export interface FoldersApi {
 }
 /** SDK 1.20 */
 export declare const folders: FoldersApi;
-/** A piece of a message to the local model (SDK 1.21): text, or a picture. */
-export type AiPart = { type: 'text'; text: string } | { type: 'image'; data: Uint8Array; mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' };
-/** A message to the local model (SDK 1.21). */
-export interface AiMessage { role: 'system' | 'user' | 'assistant'; content: string | AiPart[] }
-/** How an answer went: tokens written, how fast, and how long reading took. */
-export interface AiStats { readonly tokens: number; readonly perSecond: number; readonly promptMs: number; readonly promptTokens: number }
-/**
- * SDK 1.21: your local AI model, on this computer, for an extension
- * declaring "ai": true in extension.json "permissions". Nothing sent leaves
- * the computer but web searches, through a helper that refuses anything
- * private in them.
- */
-export interface AiApi {
-  status(): Promise<{ readonly ready: boolean; readonly starting?: boolean; readonly web?: boolean; readonly voice?: boolean }>;
-  /** The answer, whole; onToken gets each piece as it's written, onThinking its reasoning (think: true). */
-  chat(messages: AiMessage[], options?: {
-    onToken?: (text: string) => void; onThinking?: (text: string) => void; think?: boolean;
-    temperature?: number; maxTokens?: number; signal?: AbortSignal;
-  }): Promise<{ readonly text: string; readonly stats: AiStats | null; readonly stopped: boolean }>;
-  /** The web's results for a query, as text (titles, addresses, snippets). */
-  search(query: string, count?: number): Promise<string>;
-  /** A web page's text. */
-  read(url: string): Promise<string>;
-  /** The voices speak() can use. */
-  voices(): Promise<string[]>;
-  /** The text spoken, as audio (a WAV). */
-  speak(text: string, voice?: string): Promise<{ readonly type: string; readonly bytes: Uint8Array }>;
-}
-/** SDK 1.21 */
-export declare const ai: AiApi;
 /** SDK 1.22: what an action did, or why it didn't. */
 export interface ControlAnswer { readonly ok: boolean; readonly text: string }
 /** SDK 1.22 ("control": true): the harmless part of the launcher, run for you. */
@@ -830,8 +754,6 @@ export interface Atmos {
   /** SDK 1.9 (save: 1.10) */
   readonly files: FilesApi;
   readonly folders: FoldersApi;
-  /** SDK 1.21 */
-  readonly ai: AiApi;
   /** SDK 1.22 */
   readonly control: ControlApi;
   /** SDK 1.10 */

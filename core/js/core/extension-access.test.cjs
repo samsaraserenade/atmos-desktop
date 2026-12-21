@@ -19,7 +19,7 @@ test('the rule: the catalog\'s levels; anything else is held to its sandbox', ()
 test('full access is what an extension declares, never who made it', () => {
   const full = options => rule.declaresFullAccess({ kind: 'plugin', id: 'x', ...options });
   assert.equal(full({ manifest: {} }), false, 'the default is the sandbox');
-  assert.equal(full({ manifest: { permissions: { network: ['a.example'], browser: ['midi'], invokes: ['service:x'], overlay: true } } }), false, 'what its frames can be held to');
+  assert.equal(full({ manifest: { permissions: { network: ['a.example'], browser: ['midi'], invokes: ['service:x'] } } }), false, 'what its frames can be held to');
   assert.equal(full({ manifest: {}, hasMain: true }), true, 'main-process code');
   assert.equal(full({ manifest: { library: true } }), true, 'a library runs inside whatever imports it');
   for (const permissions of [{ node: ['fs'] }, { electron: ['app'] }, { ipc: true }, { provides: ['x'] }, { web: true }]) {

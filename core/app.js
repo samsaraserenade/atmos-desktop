@@ -7,8 +7,8 @@ import './js/core/taskbar.js';
 import './js/core/taskbar-panels.js';
 import './js/core/taskbar-tray.js';
 import './js/core/screenshot.js';
-import { registerTerminalPanel } from './js/core/terminal-panel.js';
-import { registerFilesPanel } from './js/core/files-panel.js';
+import { registerTerminalPanel } from './js/terminal/terminal-panel.js';
+import { registerFilesPanel } from './js/files/files-panel.js';
 import './js/core/command-bar.js';
 import './js/core/shell-link.js';
 import './js/core/frame-relay.js';
@@ -27,7 +27,7 @@ import { ensureDefaultPanelPlugin,
          listPanelPlugins,
          restorePanelWorkspace }            from './js/core/panel-registry.js';
 import { openOnboardingSettings }           from './js/core/settings-menu.js';
-import { initTaskView }                     from './js/core/task-view.js';
+import { holdSwitcherHere }                 from './js/core/window-keys.js';
 import { startCanvasPan }                   from './js/core/canvas-pan.js';
 import { startDesktopMenu }                 from './js/core/desktop-menu.js';
 import { runBootHooks }                    from './js/core/boot-registry.js';
@@ -119,8 +119,8 @@ if (listPanelPlugins().length > 0) {
     activatePanelPlugin(_savedPanelId);
   }
   restorePanelWorkspace();
-  initTaskView();
 }
+holdSwitcherHere();
 
 // The desktop as a canvas: a press on the bare desktop, held, moves the apps' windows with the pointer (in the session).
 startCanvasPan();

@@ -93,7 +93,6 @@ An extension can have:
 - Background work that lasts the session
 - Commands in the launcher
 - A settings window, and Atmos's menus and clipboard
-- Effects drawn over your windows, if you allow it (Weather's rain and snow)
 - Services and libraries for other extensions
 
 Atmos handles themes, accent colour, fonts, blur and window opacity, so

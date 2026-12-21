@@ -9,12 +9,11 @@
  */
 
 /** Each shell window's title: Atmos sets it, hyprland.lua's rules match it (floating, no border); nothing more is given by title (own-windows.cjs). */
-const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snap: 'Atmos Snap', snip: 'Atmos Snip', effects: 'Atmos Effects' });
+const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snap: 'Atmos Snap', snip: 'Atmos Snip' });
 /**
  * The shell windows Atmos pins (on every workspace, over every other window): all but the snap preview, drawn under the window dragged.
- * The effects window (extensions' effects, SDK 1.12) is pinned too, but kept under the other pinned ones (hyprland.lua atmosEffects).
  */
-const PINNED_SURFACES = Object.freeze(['taskbar', 'bar', 'switcher', 'flyout', 'snip', 'effects']);
+const PINNED_SURFACES = Object.freeze(['taskbar', 'bar', 'switcher', 'flyout', 'snip']);
 const SURFACES = Object.freeze(Object.keys(SHELL_TITLES));
 const DESKTOP_TITLE = 'ATMOS';
 const TASKBAR_HEIGHT = 54;
@@ -110,22 +109,6 @@ function flyoutPlace(screen, { shown = false, anchor = 0, align = 'right', width
 function snipPlace(screen, { shown = false } = {}) {
   const width = Math.max(1, Math.round(screen.width)), height = Math.max(1, Math.round(screen.height));
   return { x: 0, y: shown ? 0 : height + OFF_SCREEN, width, height };
-}
-
-/**
- * The effects window (extensions' effects, SDK 1.12; js/core/effects-layer.js):
- * the work area (`area`: above the taskbar; else the
- * screen), over the apps and under the taskbar, never taking
- * a click or a key. Never behind their glass: drawn there, it would have
- * Hyprland blur it again every frame. Below the screen while a fullscreen
- * window has the keyboard (as the taskbar goes), at the same size.
- */
-function effectsPlace(screen, { shown = false, fullscreen = false, area = null } = {}) {
-  const whole = { x: 0, y: 0, width: Math.max(1, Math.round(screen.width)), height: Math.max(1, Math.round(screen.height)) };
-  const box = area && area.width > 0 && area.height > 0
-    ? { x: Math.round(area.x), y: Math.round(area.y), width: Math.round(area.width), height: Math.round(area.height) }
-    : whole;
-  return shown && !fullscreen ? box : { ...box, y: whole.height + OFF_SCREEN };
 }
 
 /**
@@ -363,6 +346,6 @@ function checkMessage(table, topic, payload) {
 }
 
 module.exports = {
-  SHELL_TITLES, SURFACES, PINNED_SURFACES, snipPlace, effectsPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapPreviewPlace, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
+  SHELL_TITLES, SURFACES, PINNED_SURFACES, snipPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapPreviewPlace, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
   checkFlyout, taskbarPlace, barPlace, switcherPlace, flyoutPlace, taskbarClick, TO_DESKTOP, TO_SHELL, RAISES_DESKTOP, checkMessage,
 };

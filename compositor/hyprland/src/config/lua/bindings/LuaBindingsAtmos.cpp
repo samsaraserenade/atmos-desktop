@@ -126,11 +126,6 @@ static int hlAtmosHeight(lua_State* L) {
     return 1;
 }
 
-// art(): true once the effects' art is read.
-static int hlAtmosArt(lua_State* L) {
-    return pushBool(L, AtmosBars::art());
-}
-
 // glass(address, …): at most 8, each a window now, or false and nothing taken.
 static int hlAtmosGlass(lua_State* L) {
     const int count = lua_gettop(L);
@@ -196,7 +191,6 @@ void Internal::registerAtmosBindings(lua_State* L) {
     Internal::setFn(L, "style", hlAtmosStyle);
     Internal::setFn(L, "state", hlAtmosState);
     Internal::setFn(L, "height", hlAtmosHeight);
-    Internal::setFn(L, "art", hlAtmosArt);
     Internal::setFn(L, "glass", hlAtmosGlass);
     Internal::setFn(L, "tell", hlAtmosTell);
     Internal::setFn(L, "follow", hlAtmosFollow);

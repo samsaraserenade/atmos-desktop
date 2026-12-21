@@ -1,4 +1,4 @@
-// Alt+Tab and Task View as a window of the shell's (switcher.cjs,
+// Alt+Tab as a window of the shell's (switcher.cjs,
 // js/shell/switcher.js), in the Atmos session,
 // on a Wayland display (headless sway will do), against a stand-in Hyprland
 // in this run's own runtime folder, driven as hyprland.lua drives them: lines
@@ -9,15 +9,10 @@
 //     windows (another's marked) and the minimised ones, most recent first, Atmos as its
 //     panels; the one before lit; Tab on, Shift+Tab back; Alt up chooses
 //     (a window, a panel, a minimised one put back); Alt+Esc lets go;
-//   - Task View (Super+Tab, the mouse button): every window, other
-//     workspaces' marked, with the keyboard; a tile clicked comes to the
-//     front; Esc, or the key again, lets go and gives the keyboard back;
-//     Alt+Tab while it's open takes over;
 //   - by the keyboard alone, through linux/hyprland.lua itself (run by Lua
 //     with a stand-in for Hyprland's keys, hypr-keys.lua; its release binds
 //     never run, as on Hyprland on 8 October): Alt+Tab, Tab, Alt up switches;
-//     the arrows move and Enter switches; Esc lets go; Task View's arrows,
-//     Enter and Esc; those keys the apps' again once it's gone; Alt+` in
+//     the arrows move and Enter switches; Esc lets go; those keys the apps' again once it's gone; Alt+` in
 //     Atmos's own window is the same Alt+Tab.
 // Usage: node scripts/e2e/shell-switcher.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
@@ -230,67 +225,6 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     await waitDrawn(value => value.mode === null);
     await sleep(300);
 
-    current = 'Task View';
-    send('activewindowv2>>b2');
-    await sleep(300);
-    mark = hypr.evals.length;
-    say('taskview');
-    state = await waitDrawn(value => value.mode === 'view');
-    check('Task View: shown with the keyboard', await placed('0xa4', isCentred, lua.focusWindow('0xa4'), mark), hypr.evals.slice(mark));
-    check('…and Esc, Enter and the arrows are Task View\'s wherever the keyboard is (hyprland.lua\'s binds, on while it\'s open)', await told(lua.switcherKeys(true), mark), hypr.evals.slice(mark));
-    check('…every window, another workspace\'s marked', state.labels.includes('Viewer') && state.where[state.labels.indexOf('Viewer')] === 'Workspace 2' && state.labels.includes('Steam'), state);
-    await view.screenshot({ path: path.join(out, 'task-view.png') }).catch(() => {});
-    mark = hypr.evals.length;
-    await view.keyboard.press('Escape');
-    check('…Esc lets go, the keyboard back to the window that had it', await placed('0xa4', isHidden, lua.focusWindow('0xb2'), mark), hypr.evals.slice(mark));
-    await sleep(300);
-
-    say('taskview');
-    state = await waitDrawn(value => value.mode === 'view');
-    mark = hypr.evals.length;
-    await view.evaluate(index => document.querySelectorAll('.switcher-entry')[index].click(), state.labels.indexOf('Viewer'));
-    const chose = await told(`${lua.focusWindow('0xd4')}; ${lua.raiseWindow('0xd4')}`, mark);
-    await sleep(300);
-    check('…a tile clicked: that window to the front, Task View gone, the keyboard not given back', chose && placesOf('0xa4', hypr.evals.slice(mark)).some(place => isHidden(place) && !place.text.includes(lua.focusWindow('0xb2'))), hypr.evals.slice(mark));
-
-    send('activewindowv2>>b2');
-    await sleep(300);
-    say('taskview');
-    await waitDrawn(value => value.mode === 'view');
-    await sleep(500); // pressed again, not the same press said twice
-    mark = hypr.evals.length;
-    say('taskview');
-    check('…the key again lets go, the keyboard back', await placed('0xa4', isHidden, lua.focusWindow('0xb2'), mark), hypr.evals.slice(mark));
-    await sleep(300);
-
-    current = 'Task View: Esc wherever the keyboard is, said twice at once';
-    send('activewindowv2>>b2');
-    await sleep(300);
-    say('taskview');
-    await waitDrawn(value => value.mode === 'view');
-    mark = hypr.evals.length;
-    say('taskview-close');
-    check('Esc wherever the keyboard is (taskview-close): Task View goes, the keyboard back, Esc yours again',
-      await placed('0xa4', isHidden, lua.focusWindow('0xb2'), mark) && await told(lua.switcherKeys(false), mark), hypr.evals.slice(mark));
-    await sleep(300);
-    say('taskview');
-    say('taskview'); // a mouse button's press and release, at once
-    await sleep(600);
-    const once = await drawn();
-    check('said twice at once (a button\'s press and release): opened, not opened and closed', once.mode === 'view', once);
-    mark = hypr.evals.length;
-    say('taskview');
-    check('…and the key again later closes it', await placed('0xa4', isHidden, '', mark), hypr.evals.slice(mark));
-    await sleep(300);
-
-    say('taskview');
-    await waitDrawn(value => value.mode === 'view');
-    say('switcher-next');
-    state = await waitDrawn(value => value.mode === 'hold');
-    check('Alt+Tab while Task View is open takes over', state.mode === 'hold', state);
-    say('switcher-cancel');
-    await sleep(500);
-
     current = 'by the keyboard alone: Alt+Tab, Tab, Alt up';
     keysStart();
     const lit = async () => { const now = await drawn(); return now.labels[now.lit]; };
@@ -338,32 +272,6 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     const escaped = hypr.evals.slice(mark);
     check('…Esc lets go: away, nothing chosen, Alt up after it neither', placesOf('0xa4', escaped).some(isHidden) && !escaped.some(text => /hl\.dsp\.focus/.test(text)), escaped);
 
-    current = 'by the keyboard alone: Task View';
-    send('activewindowv2>>b2');
-    await sleep(300);
-    await keyDown('Super_L');
-    await tap('Tab');
-    await keyUp('Super_L');
-    state = await waitDrawn(value => value.mode === 'view');
-    const viewOn = await keysOn('view');
-    for (let i = 0; i < 12 && (await lit()) !== 'Viewer'; i++) await tap('Right');
-    const onViewer = (await lit()) === 'Viewer';
-    mark = hypr.evals.length;
-    await tap('Return');
-    check('Task View by the keyboard alone: Super+Tab, the arrows to a tile, Enter: that window to the front',
-      viewOn && onViewer && await told(`${lua.focusWindow('0xd4')}; ${lua.raiseWindow('0xd4')}`, mark) && await placed('0xa4', isHidden, '', mark), { viewOn, onViewer, said: keys.said, evals: hypr.evals.slice(mark) });
-    await sleep(500);
-    send('activewindowv2>>b2');
-    await sleep(300);
-    await keyDown('Super_L'); await tap('Tab'); await keyUp('Super_L');
-    await waitDrawn(value => value.mode === 'view');
-    await keysOn('view');
-    await sleep(500);
-    mark = hypr.evals.length;
-    await tap('Escape');
-    check('…and Esc lets go, the keyboard back', await placed('0xa4', isHidden, lua.focusWindow('0xb2'), mark), hypr.evals.slice(mark));
-    await sleep(500);
-
     current = 'by the keyboard alone: the keys the apps\' again';
     const before = keys.said.length;
     for (const name of ['Return', 'Escape', 'Right', 'Left']) await tap(name);
@@ -385,8 +293,6 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     const expected = target === 'Terminal' ? lua.focusWindow('0xc3') : target === 'Notes' ? lua.focusWindow('0xe5') : target === 'Steam' ? lua.focusWindow('0xb2') : lua.focusWindow('0xa1');
     check('Alt+` in Atmos\'s own window is the shell\'s Alt+Tab (with its panels): held, ` moves on, Alt up there switches',
       state.mode === 'hold' && heldFromPage && await told(expected, mark) && await placed('0xa4', isHidden, '', mark), { firstLit, state, target, evals: hypr.evals.slice(mark) });
-    const oldOpen = await page.evaluate(() => document.querySelector('#task-view')?.classList.contains('open') === true);
-    check('…and Atmos\'s old in-window switcher stays shut', !oldOpen);
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

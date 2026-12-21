@@ -565,7 +565,6 @@ def generate_stub(root: Path) -> str:
         "hl.atmos.style": "fun(look: table): boolean",
         "hl.atmos.state": 'fun(address: string, state: "window"|"snapped"|"maximised"): boolean',
         "hl.atmos.height": "fun(address: string): integer",
-        "hl.atmos.art": "fun(): boolean",
         "hl.atmos.glass": "fun(...: string): boolean",
         "hl.atmos.tell": "fun(word: string): boolean",
         "hl.atmos.follow": "fun(...: string): boolean",

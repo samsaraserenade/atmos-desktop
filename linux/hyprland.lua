@@ -291,9 +291,8 @@ local ATMOS_TITLE = "^(Atmos|ATMOS)$"
 -- The shell's own windows (shell-windows.cjs SHELL_TITLES).
 -- (The sidebar's, step 7a: its own window, on every workspace, beside the taskbar.)
 -- (The snipping tool's overlay, "Atmos Snip": the frozen screen to choose from, Atmos's own.)
--- (Extensions' effects, "Atmos Effects", SDK 1.12: the whole screen, over the apps, under the rest.)
 -- (Notifications' pop-ups, "Atmos Notices": the bottom right corner, never taking the keyboard as they show.)
-local SHELL_TITLE = "^(Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Sidebar|Atmos Snip|Atmos Effects|Atmos Inspector|Atmos Notices)$"
+local SHELL_TITLE = "^(Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Sidebar|Atmos Snip|Atmos Inspector|Atmos Notices)$"
 
 hl.window_rule({
     name       = "atmos-splash-fullscreen",
@@ -349,19 +348,6 @@ hl.window_rule({
     match    = { class = ATMOS_CLASS, title = "^(Atmos Snip)$" },
     no_blur  = true,
     rounding = 0,
-})
--- Extensions' effects (SDK 1.12: rain, snow…): the whole screen, over every
--- app, never taking a click, a scroll or a key. Hyprland finds the window
--- under the pointer by its box, never its input region (Electron's empty one
--- went unheeded: docs/DECISIONS.md), and passes over a window with no_focus
--- (ViewHitTester.cpp), so clicks reach the window under it. No blur: Hyprland
--- would blur the whole screen behind it. An app titled so gets only what
--- would make it unusable to itself.
-hl.window_rule({
-    name     = "atmos-effects",
-    match    = { class = ATMOS_CLASS, title = "^(Atmos Effects)$" },
-    no_focus = true,
-    no_blur  = true,
 })
 -- The snap preview (step 8): where a dragged window would go, drawn just
 -- under it, so not pinned (Hyprland draws pinned windows over every other:
@@ -572,8 +558,6 @@ function atmosShell.edgeGuard(pos)
             if within(pos, window, EDGE_REACH) then nearShell = true break end
         elseif shown and role == "desktop" then
             desktop = window
-        elseif role == "effects" then
-            -- Extensions' effects: the whole screen, taking nothing (no_focus): neither the shell's edge nor an app's.
         elseif shown and within(pos, window, GRAB) then
             overApp = true -- an app's window (with its grab area) is where the pointer is: its own edges are its own
         end
@@ -1275,57 +1259,6 @@ function atmosShell.barOpen(open)
     end
 end
 
--- Extensions' effects (SDK 1.12) over the apps but under the rest of the
--- shell: Hyprland draws pinned windows after the others, in their stacking
--- order (Renderer.cpp), and a window maps on top, so the effects' window,
--- opened after the taskbar and the sidebar, covered them. Lowered under
--- every other pinned window whenever one is under it (bottom of the stack;
--- pinned, it stays over the apps). Only then: each change moves the pointer
--- (alter_zorder simulates a move).
-atmosEffects = {}
-function atmosEffects.keepUnder()
-    local effects, pinnedBelow = nil, false
-    for _, window in ipairs(windowsNow()) do
-        local role = roleOf(window)
-        if role == "effects" then effects = window
-        elseif effects == nil and window.pinned then pinnedBelow = true end
-    end
-    if effects ~= nil and pinnedBelow then hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = effects })) end
-end
--- What the effects are told (hypr.cjs effectsReport, read by main.js
--- several times a second while one runs): where the apps' windows on the
--- shown workspace are, bottom to top, their title bars included (and each
--- one's address and stable id, which main.js turns into an id of the
--- effects' own, so they see the same window move: never whose), the
--- taskbar's top while it's on the screen, whether a fullscreen window is
--- shown, and the workspace's id (a window gone while it stayed the same was
--- closed or minimised, not left on another). Raised as an error, so
--- `hyprctl eval` hands it back (as hypr.cjs luaReport). Never Atmos's own
--- shell windows, the desktop window, a pinned or fullscreen one; one
--- Hyprland maximises (fullscreen 1) is there, covering the work area.
-function atmosEffects.report()
-    local workspace = hl.get_active_workspace()
-    local id = workspace and workspace.id
-    local full = workspace ~= nil and workspace.has_fullscreen == true and (workspace.fullscreen_mode or 0) >= 2
-    local rects, floor, screen = {}, -1, screenRect()
-    for _, window in ipairs(hl.get_windows()) do
-        local role = roleOf(window)
-        if role == "taskbar" then
-            local y = at(window.at, 2)
-            if y and y >= 0 and (screen == nil or y < screen.height) then floor = math.floor(y) end
-        elseif role == nil and not window.pinned and window.hidden ~= true and window.workspace and window.workspace.id == id and (window.fullscreen or 0) < 2 then
-            local r = outerRect(window)
-            if r and r.width > 0 and r.height > 0 and #rects < 64 then
-                -- Its address and stable id only so Atmos can tell it's the same window as it moves (main.js gives the effect an id of
-                -- its own for it), and put an effect's art on it (hl.atmos.art(), by the stable id: never another window's).
-                rects[#rects + 1] = string.format("%s:%d,%d,%d,%d,%d", tostring(window.address), math.floor(tonumber(window.stable_id) or 0),
-                    math.floor(r.x), math.floor(r.y), math.floor(r.width), math.floor(r.height))
-            end
-        end
-    end
-    error(string.format("atmos-effects %d %d w%d %s", full and 1 or 0, floor, math.floor(tonumber(id) or 0), table.concat(rects, ";")), 0)
-end
-
 -- Atmos's own windows on whole pixels (29 October: "sometimes when moving
 -- the window, the window edge border kinda gets cut off and doesn't show").
 -- At a scale like 1.25 a point is 1.25 pixels, so only every 4th point
@@ -1399,7 +1332,6 @@ function atmosShell.tick()
         atmosShell.check()
         atmosMax.tick()
         atmosGrid.tick()
-        atmosEffects.keepUnder()
     end)
     tickWindows = nil
     if not ok then error(failed, 0) end
@@ -1592,8 +1524,8 @@ function atmosTaskbar.place(onlyNew)
                 -- Kept there, as Atmos would have it (atmosShell, below), not put back: the place only (its size is Atmos's).
                 if atmosShell then atmosShell.keep(window, 0, height - tall) end
             end
-        elseif fullscreen and (role == "sidebar" or role == "effects") then
-            -- The sidebar's window (step 7a) goes too, at once, keeping its side; and the effects' (SDK 1.12).
+        elseif fullscreen and role == "sidebar" then
+            -- The sidebar's window (step 7a) goes too, at once, keeping its side.
             local height = screenHeight(window)
             if height ~= nil then sendAway(window, pair(window.at, 1, 0), height + TASKBAR_OFF_SCREEN) end
         elseif onlyNew and role == nil and window.class == "atmos" and (window.title == TASKBAR_TITLE or window.title == SIDEBAR_TITLE) then
@@ -1707,7 +1639,7 @@ hl.window_rule({
     name     = "atmos-popups",
     -- Not the shell's own windows: later than their rule, its rounding won
     -- (8 October: the taskbar had round corners, and the resize cursor in them).
-    match    = { class = ATMOS_CLASS, title = "negative:^(Atmos|ATMOS|Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Sidebar|Atmos Snap|Atmos Snip|Atmos Effects|Atmos Inspector|Atmos Notices)$" },
+    match    = { class = ATMOS_CLASS, title = "negative:^(Atmos|ATMOS|Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Sidebar|Atmos Snap|Atmos Snip|Atmos Inspector|Atmos Notices)$" },
     -- Panels' own windows (panel.css): their corners as they draw them, so no blur shows past them.
     -- Until Atmos says every window's (atmosCorners), as they open.
     rounding = 10,

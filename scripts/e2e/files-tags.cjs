@@ -120,7 +120,7 @@ function plantHome(home) {
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
 
     current = 'the index';
-    await page.evaluate(async () => (await import('atmos-core/core/files-panel.js')).showFiles());
+    await page.evaluate(async () => (await import('atmos-core/files/files-panel.js')).showFiles());
     const files = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
     // The index's switch is Files' own (its ⋯ menu).
     await files.waitForFunction(() => !!window.atmosCore?.files?.setIndex, null, { timeout: 30000 });
@@ -322,7 +322,7 @@ function plantHome(home) {
     const pick = async name => { await files.locator('.files-item').filter({ hasText: name }).first().click(); };
     const lookState = () => files.evaluate(() => {
       const look = document.querySelector('.files-preview .files-text');
-      return look ? { value: look.querySelector('textarea').value, state: look.querySelector('.files-text-state').textContent, focused: document.activeElement?.classList.contains('files-text-area') } : null;
+      return look ? { value: look.querySelector('textarea').value, state: document.querySelector('.files-preview .files-text-state').textContent, focused: document.activeElement?.classList.contains('files-text-area') } : null;
     });
     // The preview panel (preview.js, 10 Dec 2026): a text file shows in it, beside the list, to read and change.
     await pick('notes.md');
@@ -364,6 +364,34 @@ function plantHome(home) {
     const blob = await waitFor(() => files.evaluate(() => ({ dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => value?.dialog, 30, 100);
     check('Space on a file that isn\'t text: its properties, as before', blob?.dialog === 'blob.dat', blob);
     await files.keyboard.press('Escape');
+    // A code file's git history (history.js, 21 Dec 2026): a bar a commit, the last what's changed since.
+    const code = path.join(docs, 'tool.js');
+    const git = (...args) => execFileSync('/usr/bin/git', ['-c', 'user.name=T', '-c', 'user.email=t@t', ...args], { cwd: docs, env: { PATH: '/usr/bin:/bin', HOME: home }, stdio: 'ignore' });
+    git('init', '-q');
+    fs.writeFileSync(code, 'function one() {\n  return 1;\n}\n');
+    git('add', 'tool.js'); git('commit', '-qm', 'First');
+    fs.writeFileSync(code, 'function one() {\n  return 2;\n}\n');
+    git('commit', '-qam', 'Two, not one');
+    fs.writeFileSync(code, 'function one() {\n  return 2;\n}\none();\n');
+    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /tool\.js/.test(el.textContent))), Boolean, 40, 100);
+    await pick('tool.js');
+    const timeline = () => files.evaluate(() => {
+      const view = [...document.querySelectorAll('.files-preview .files-code-main')].find(el => !el.hidden);
+      return { bars: document.querySelectorAll('.files-history i').length, words: document.querySelector('.files-history-caption span')?.textContent, value: view?.querySelector('textarea').value, readOnly: view?.querySelector('textarea').readOnly, lit: [...(view?.querySelectorAll('.is-new, .is-old') || [])].map(el => (el.matches('.is-old') ? '-' : '+') + el.textContent) };
+    });
+    const bars = await waitFor(timeline, value => value?.bars === 3, 40, 100);
+    check('a code file in a git repository: a block for each commit and one for what\'s changed since', bars?.bars === 3 && bars.lit.length === 0 && bars.readOnly === false, bars);
+    await files.locator('.files-history i').nth(1).click();
+    const then = await waitFor(timeline, value => value?.readOnly, 30, 100);
+    if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'history.png') });
+    check('…a block clicked: the file as it was then, read only, the old line in red over the new one', then?.value === 'function one() {\n  return 1;\n  return 2;\n}\n' && then.words === 'Two, not one' && JSON.stringify(then.lit) === '["-  return 1;","+  return 2;"]', then);
+    await files.locator('.files-history i').nth(2).click();
+    const since = await waitFor(timeline, value => value?.lit?.length === 1, 30, 100);
+    check('…the last block: what\'s changed since the last commit', since?.lit?.[0] === '+one();' && since.readOnly && since.words === 'Since the last commit', since);
+    await files.keyboard.press('Escape');
+    const after = await waitFor(timeline, value => value?.lit?.length === 0, 30, 100);
+    check('…Esc: as before, nothing on the disk touched', after?.lit?.length === 0 && after.value === fs.readFileSync(code, 'utf8') && after.value.endsWith('one();\n'), after);
+    await files.keyboard.press('Escape'); // the keys back to the list
     await files.keyboard.press('Alt+p');
     const hidden = await waitFor(() => files.evaluate(() => !!document.querySelector('.files-preview')?.hidden), Boolean, 20, 100);
     check('Alt+P hides the panel', hidden, hidden);

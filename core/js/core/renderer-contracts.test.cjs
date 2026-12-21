@@ -211,7 +211,7 @@ test('plugin-specific player chrome does not become a Core panel convention', ()
 
   assert.doesNotMatch(html, /--seekbar-opacity|backdrop-filter:blur\(60px\)|click again to close/);
   assert.match(registry, /mount\(surfaceEl, context\)/);
-  assert.match(guide, /(Atmos|Core) draws no header, toolbar or visual identity/);
+  assert.match(guide, /What's inside the frame is yours\. Give your app its own\s+look/);
 });
 
 test('28 Oct fixes: a stopped extension gives its keys back; AMOLED Settings is black, its backdrop unblurred; a wire\'s chip drawn only as it changes; the blocked count saved on quit', () => {

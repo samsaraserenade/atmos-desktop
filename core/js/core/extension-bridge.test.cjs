@@ -340,31 +340,6 @@ test('notifications: need the declared permission and a title; options are trimm
   assert.deepEqual(shown, [{ title: 'x'.repeat(120), body: 'Hello', tag: 'room-1', silent: true }]);
 });
 
-test('window art (SDK 1.12): effects only; checked, handed to Atmos, whether it draws it; cleared as the effect goes', async t => {
-  const { createExtensionBridge } = await loadBridge(t);
-  const set = [];
-  let drawn = true;
-  const deps = { setWindowArt: art => { set.push(art); return Promise.resolve(drawn); } };
-  const panel = harness(createExtensionBridge, { surface: { type: 'panel' }, deps });
-  assert.match((await panel.request('surface.setWindowArt', [])).error.message, /only an effect/);
-  const { bridge, request } = harness(createExtensionBridge, { surface: { type: 'effect' }, deps });
-  const art = { id: 3, scale: 4, width: 2, height: 1, palette: ['#00000000', '#ffffff'], pixels: new Uint8Array([0, 1]) };
-  assert.equal((await request('surface.setWindowArt', [art])).result, true);
-  assert.equal(set.length, 1);
-  drawn = false;
-  assert.equal((await request('surface.setWindowArt', [art])).result, false, 'no plugin: the effect draws it');
-  for (const [bad, name] of [
-    ['x', 'TypeError'], [Array.from({ length: 65 }, () => art), 'RangeError'], [[{ ...art, id: 0 }], 'TypeError'],
-    [[{ ...art, scale: 9 }], 'TypeError'], [[{ ...art, height: 13, scale: 8, pixels: new Uint8Array(26) }], 'RangeError'],
-    [[{ ...art, palette: ['white', '#fff'] }], 'TypeError'], [[{ ...art, pixels: new Uint8Array([0, 2]) }], 'TypeError'],
-    [[{ ...art, pixels: new Uint8Array(3) }], 'TypeError'],
-  ]) assert.equal((await request('surface.setWindowArt', bad)).error?.name, name, JSON.stringify(bad).slice(0, 80));
-  assert.equal(set.length, 2, 'nothing refused reaches Atmos');
-  bridge.dispose();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(set.at(-1), [], 'gone: its art cleared');
-});
-
 test('glass: panels declaring it only; regions cleaned and bounded', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   let painted = null;

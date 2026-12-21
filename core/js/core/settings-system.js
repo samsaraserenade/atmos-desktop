@@ -3,7 +3,7 @@
  * settings into atmos settings, and anything else that would fit well in
  * there"), in the Atmos session: Wi-Fi, Bluetooth, speakers, the microphone, power
  * (the battery, the screen's brightness, the power mode), and (19 Dec) default apps,
- * storage and About this PC. Each section only
+ * storage and About this PC, and (20 Dec) Arch's updates. Each section only
  * where there's something to set: no Wi-Fi card, no Wi-Fi section; no
  * battery, no battery row. What's done goes through the main process
  * (system-settings.cjs: the system's own services); what it couldn't do is
@@ -251,6 +251,52 @@ async function storageSection(host, api) {
   });
 }
 
+// ── Updates: Arch's, through pacman (system-updates.cjs) ────────────────────
+const sizeText = bytes => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
+const agoText = at => { const minutes = Math.round((Date.now() - at) / 60000); return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `at ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
+async function updatesSection(host, api) {
+  let state = await api.get().catch(() => ({ available: false }));
+  if (!state.available) return;
+  const { element, card, say } = section(host, { title: 'Updates', keywords: 'updates update upgrade pacman arch packages system software' });
+  let checking = false;
+  const draw = () => {
+    let summary;
+    if (checking) summary = 'Checking…';
+    else if (!state.checked) summary = 'Not checked yet';
+    else if (state.error) summary = `Couldn’t check ${agoText(state.checked)}`;
+    else if (state.stale) summary = 'Updating in the Terminal: check again when it’s done';
+    else if (!state.count) summary = `Up to date · checked ${agoText(state.checked)}`;
+    else summary = `${state.count} update${state.count === 1 ? '' : 's'}${state.download ? ` · ${sizeText(state.download)} to download` : ''}`;
+    const may = !checking && !state.stale && state.count > 0 && !state.blocked?.length && !state.refused && !state.error;
+    const names = state.count ? state.packages.map(item => item.name).join(', ') : '';
+    card.innerHTML = `<div class="sa-row"><span class="sa-label">Arch Linux<small${names ? ` title="${escapeHtml(names)}"` : ''}>${escapeHtml(summary)}</small></span>
+      <span class="sa-control">${button(checking ? 'Checking…' : 'Check', 'data-updates="check"', { disabled: checking })}${may ? button('Update', 'data-updates="run"') : ''}</span></div>`;
+    if (state.error) say(state.error);
+    else if (state.blocked?.length) {
+      const which = state.blocked.map(item => `${item.package} ${item.version.replace(/-\d+$/, '')}`).join(', ');
+      say(`Updating now would break Atmos: ${which} takes away what Atmos’s compositor was built against (${state.blocked.map(item => item.needs).join(', ')}), so pacman will refuse it. Wait for the Atmos release built for it.`);
+    } else if (state.refused) say(`pacman would refuse this update: ${state.refused}`);
+    else if (may) say('Update runs sudo pacman -Syu in the Terminal: you see what it does, and type your password there.', false);
+    else say('');
+  };
+  const check = async () => {
+    checking = true; draw();
+    state = await api.check().catch(error => ({ ...state, error: error.message, checked: Date.now() }));
+    checking = false; draw();
+  };
+  element.addEventListener('click', async event => {
+    const target = event.target.closest('[data-updates]');
+    if (!target || target.disabled) return;
+    if (target.dataset.updates === 'check') { await check(); return; }
+    const result = await api.run().catch(error => ({ ok: false, error: error.message }));
+    if (result.ok === false) { say(result.error); return; }
+    state = result; draw();
+  });
+  draw();
+  // Checked on its own when the page opens and the last check is over an hour old (or never was).
+  if (!state.checked || Date.now() - state.checked > 3600000) void check();
+}
+
 // ── About this PC ───────────────────────────────────────────────────────────
 // What's fitted, not what's left after the system's share: 30.5 GiB reported is 32 GB.
 const MEMORY_SIZES = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
@@ -355,6 +401,7 @@ export async function renderSystemPage(host, context) {
   await powerSection(host, system.power, system.brightness, keep);
   await defaultsSection(host, system.defaults);
   await storageSection(host, system.storage);
+  if (system.updates) await updatesSection(host, system.updates);
   await aboutSection(host, system.about);
   if (!host.querySelector('.ss-section')) host.innerHTML = '<div class="sm-display-note">Nothing to set here on this computer</div>';
 }

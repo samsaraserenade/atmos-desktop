@@ -100,16 +100,6 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
 
     // ── Atmos's own keys stay Atmos's ──
     await page.locator('.terminal-view:not([hidden]) .xterm').click();
-    await page.keyboard.down('Alt');
-    await page.keyboard.press('Backquote');
-    await sleep(300);
-    check('Alt+` shows the switcher from the terminal', await page.evaluate(() => !!document.querySelector('.task-view-card')));
-    await page.keyboard.up('Alt');
-    await sleep(400);
-    // Alt up chose the panel beside it (Files): back to the Terminal.
-    await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('terminal'));
-    await sleep(400);
-    await page.locator('.terminal-view:not([hidden]) .xterm').click();
     await page.keyboard.press('Control+Backquote');
     await sleep(500);
     check('Ctrl+` doesn\'t open Settings from the terminal: it has no key', !(await page.evaluate(() => document.querySelector('#settings-menu')?.classList.contains('open') ?? false)));

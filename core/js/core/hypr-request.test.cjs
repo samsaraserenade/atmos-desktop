@@ -22,10 +22,10 @@ async function server(t, answer) {
 }
 
 test('one request a connection, as hyprctl sends it; the whole answer, until Hyprland closes it', async t => {
-  const { socketPath, asked } = await server(t, (socket, text) => { socket.write('error: atmos-'); socket.end(`effects 0 1674 ${text.length}`); });
+  const { socketPath, asked } = await server(t, (socket, text) => { socket.write('error: atmos-'); socket.end(`lua 13 ${text.length}`); });
   const request = createHyprRequest({ socketPath });
-  assert.equal(await request('/eval atmosEffects.report()'), 'error: atmos-effects 0 1674 27');
-  assert.deepEqual(asked, ['/eval atmosEffects.report()']);
+  assert.equal(await request('/eval atmosLua.report()'), 'error: atmos-lua 13 23');
+  assert.deepEqual(asked, ['/eval atmosLua.report()']);
 });
 
 test('no Hyprland, no answer in time, or an answer past 1 MB: refused', async t => {

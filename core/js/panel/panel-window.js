@@ -127,7 +127,7 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   void api?.control('window');
 });
-// Maximised or snapped: square corners, as Hyprland draws them then (main.js _tellSquare).
+// Maximised or snapped: square corners, as Hyprland draws them then (window-look.cjs tellSquare).
 api?.onSquare?.((square, maximised) => { document.documentElement.toggleAttribute('data-square', square); document.documentElement.toggleAttribute('data-maximised', maximised); });
 // The pointer resting on maximise: the snap layouts below it (step 8).
 snapLayoutsOnHover(document.querySelector('.panel-titlebar-buttons [data-action="maximise"]'), box => { void api?.snapLayouts?.(box)?.catch?.(() => false); });
@@ -157,7 +157,7 @@ if (info?.settings) {
   // the window drags (panel.css; a double-click maximises).
   document.documentElement.dataset.titleBar = '';
   document.documentElement.style.setProperty('--panel-controls-w', `${Math.round(document.querySelector('.panel-titlebar-buttons').getBoundingClientRect().width) || 138}px`);
-  const terminal = await import('../core/terminal-panel.js');
+  const terminal = await import('../terminal/terminal-panel.js');
   terminal.mountTerminal(body);
   body.querySelector('.terminal-tabs')?.addEventListener('dblclick', event => {
     if (event.target === event.currentTarget) void api?.control('maximise');
@@ -173,7 +173,7 @@ if (info?.settings) {
     document.documentElement.dataset.titleBarGlass = '';
     document.documentElement.style.setProperty('--panel-controls-w', `${Math.round(document.querySelector('.panel-titlebar-buttons').getBoundingClientRect().width) || 138}px`);
   }
-  const files = await import('../core/files-panel.js');
+  const files = await import('../files/files-panel.js');
   files.mountFiles(body, { pick: info.id === 'files-pick', titleBar });
 } else if (info) {
   const [{ mountPanelWindow }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
@@ -191,9 +191,9 @@ if (info?.settings) {
   let windowControls = null, onDragRegions = null;
   if (info.titleBar) {
     document.documentElement.dataset.titleBar = '';
-    // Sable's (19 Nov): its title in the row, but the panel's glass under it as any panel's -- Atmos Browser's
-    // chrome and pages paint their own.
-    if (info.ref !== 'plugin:browser') document.documentElement.dataset.titleBarGlass = '';
+    // The panel's glass under the row, as under any panel (19 Nov) -- but a window of web pages (Atmos Browser's)
+    // paints its own.
+    if (!info.web) document.documentElement.dataset.titleBarGlass = '';
     const buttons = document.querySelector('.panel-titlebar-buttons').getBoundingClientRect();
     windowControls = { width: Math.round(buttons.width) || 138, height: Math.round(buttons.height) || 36 };
     const layer = document.createElement('div');

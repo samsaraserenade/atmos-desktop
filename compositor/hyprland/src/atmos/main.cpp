@@ -13,8 +13,6 @@
 //   style{ ink, surface, opacity, solid, black, light, font }   Atmos's look (hypr.cjs barStyle)
 //   state(address, "window" | "snapped" | "maximised")  a window's (hyprland.lua atmosMax.squareCorners)
 //   height(address)                                      the bar's height, 0 for none (placing windows)
-//   art()                                                effects' pixel art on windows' tops (artwork.cpp), from
-//                                                        the file main.js wrote (window-art.cjs)
 //   glass(address, …)                                    the windows whose glass is blurred as one (glass.cpp:
 //                                                        the taskbar's and the sidebar's; hyprland.lua atmosBars.glass)
 #define WLR_USE_UNSTABLE
@@ -46,7 +44,6 @@
 #include <xcb/xfixes.h>
 #include <xcb/xcbext.h> // xcb_poll_for_reply
 
-#include "artwork.hpp"
 #include "bar.hpp"
 #include "capture.hpp"
 #include "sizes.hpp"
@@ -280,7 +277,7 @@ static void onWindowRules(PHLWINDOW window) {
 // ── hl.atmos (config/lua/bindings/LuaBindingsAtmos.cpp) ──
 // Asked before start too: in the config's first pass (and hyprctl --verify-config, where nothing else of the
 // compositor is made), and after stop, as it ends. No window is looked for then (none is there to find): what start
-// can use is kept for it (the look, the launcher's size, the effects' art), the rest says false.
+// can use is kept for it (the look, the launcher's size), the rest says false.
 
 // A mapped window by its address as Lua has it, or none (always none while it isn't started).
 static PHLWINDOW windowAt(const std::string& address) {
@@ -359,126 +356,6 @@ int AtmosBars::height(const std::string& address) {
 // held). False and hyprland.lua runs atmos-control instead.
 bool AtmosBars::tell(const std::string& word) {
     return controlWord(word) && tellAtmos(word + "\n");
-}
-
-// ── Effects' art on windows (art.hpp, artwork.cpp) ──
-
-static CAtmosArt* artworkOf(uint64_t stable) {
-    for (auto& artwork : g_bars->artworks) {
-        if (artwork && artwork->stableId() == stable)
-            return artwork.get();
-    }
-    return nullptr;
-}
-
-/** $XDG_RUNTIME_DIR/atmos/window-art as main.js wrote it: a file of yours, not too big, read whole. */
-static std::optional<std::vector<uint8_t>> readArtFile() {
-    const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-    if (!runtime || !*runtime)
-        return std::nullopt;
-    const auto path = std::string{runtime} + "/atmos/window-art";
-    const int  fd   = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0)
-        return std::nullopt;
-    std::optional<std::vector<uint8_t>> out;
-    struct stat                         info {};
-    if (fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_uid == getuid() && info.st_size >= 0 && (size_t)info.st_size <= ART_MAX_FILE) {
-        std::vector<uint8_t> bytes((size_t)info.st_size);
-        size_t               got = 0;
-        while (got < bytes.size()) {
-            const auto n = read(fd, bytes.data() + got, bytes.size() - got);
-            if (n <= 0)
-                break;
-            got += (size_t)n;
-        }
-        if (got == bytes.size())
-            out = std::move(bytes);
-    }
-    close(fd);
-    return out;
-}
-
-/** Art, all of it, taken off the windows. */
-static void clearArt() {
-    if (!g_bars || g_bars->art.empty())
-        return;
-    g_bars->art.clear();
-    for (auto& artwork : g_bars->artworks) {
-        if (artwork)
-            artwork->artChanged();
-    }
-}
-
-// Atmos says it again every few seconds while there's any (main.js): art
-// not said again for ART_STALE (Atmos gone, crashed) is taken away, never
-// left on the windows until the next login.
-constexpr auto ART_CHECK = std::chrono::seconds(5);
-constexpr auto ART_STALE = std::chrono::seconds(20);
-
-static void startArtTimer() {
-    if (g_bars->artTimer)
-        return;
-    g_bars->artTimer = makeShared<CEventLoopTimer>(ART_CHECK, [](SP<CEventLoopTimer> self, void*) {
-        if (!g_bars)
-            return;
-        if (!g_bars->art.empty() && std::chrono::steady_clock::now() - g_bars->artRead > ART_STALE)
-            clearArt();
-        self->updateTimeout(ART_CHECK);
-    }, nullptr);
-    g_pEventLoopManager->addTimer(g_bars->artTimer);
-}
-
-// The effects' art as main.js last wrote it, put on the windows it names (by their stable ids; none of it on a window
-// that isn't there). True once it's read; false when there's none to read or it's wrong (then what was drawn stays).
-// Read before start, it's kept: drawn once Atmos says it again, taken away (start's timer) if it doesn't.
-bool AtmosBars::art() {
-    const auto bytes = g_bars ? readArtFile() : std::nullopt;
-    auto       read  = bytes ? readArt(*bytes) : std::nullopt;
-    if (!read)
-        return false;
-    g_bars->artRead = std::chrono::steady_clock::now();
-    std::unordered_map<uint64_t, std::vector<SArt>> next;
-    for (auto& art : *read)
-        next[art.window].push_back(std::move(art));
-    const auto sums = [](const std::vector<SArt>& list) {
-        std::vector<uint64_t> out;
-        for (const auto& art : list)
-            out.push_back(art.sum);
-        return out;
-    };
-    std::vector<uint64_t> changed;
-    for (const auto& [id, list] : g_bars->art) {
-        const auto it = next.find(id);
-        if (it == next.end() || sums(it->second) != sums(list))
-            changed.push_back(id);
-    }
-    for (const auto& [id, list] : next) {
-        if (!g_bars->art.contains(id))
-            changed.push_back(id);
-    }
-    g_bars->art = std::move(next);
-    if (!g_bars->started)
-        return true;
-    startArtTimer();
-    for (const auto id : changed) {
-        if (auto* artwork = artworkOf(id))
-            artwork->artChanged();
-    }
-    // A window with art and nothing drawing it yet (or again: shown again after it was hidden away) is given what does.
-    for (const auto& [id, list] : g_bars->art) {
-        if (artworkOf(id))
-            continue;
-        for (auto& window : Desktop::windowState()->windows()) {
-            if (!window || window->metadata().stableID() != id || !validMapped(window))
-                continue;
-            auto artwork    = makeShared<CAtmosArt>(window);
-            artwork->m_self = artwork;
-            g_bars->artworks.push_back(artwork->m_self);
-            window->presentation().addDecoration(std::move(artwork));
-            break;
-        }
-    }
-    return true;
 }
 
 // ── The taskbar's and the sidebar's glass as one (glass.cpp) ──
@@ -588,10 +465,6 @@ void AtmosBars::start() {
         Zoom::start();
     if (!Canvas::holdingBack("sizes"))
         Sizes::start();
-    // Art read before start (art): taken away again unless Atmos keeps saying it.
-    if (!g_bars->art.empty())
-        startArtTimer();
-
     for (auto& window : Desktop::windowState()->windows()) {
         if (window->mapped() && !window->isHidden())
             onWindowOpen(window);
@@ -607,11 +480,6 @@ void AtmosBars::stop() {
     g_bars->flushSeq = 0;
     g_bars->rechecks.clear();
     g_bars->lua.clear();
-    if (g_bars->artTimer) {
-        g_bars->artTimer->cancel();
-        g_pEventLoopManager->removeTimer(g_bars->artTimer);
-        g_bars->artTimer = nullptr;
-    }
     if (g_bars->cursorOwner) {
         Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_UNKNOWN);
         g_bars->cursorOwner = nullptr;
@@ -624,9 +492,8 @@ void AtmosBars::stop() {
     Glass::stop();
     for (auto& monitor : State::monitorState()->monitors())
         monitor->m_scheduledRecalc = true;
-    for (const auto* type : {"CAtmosBarPassElement", "CAtmosEdgePassElement", "CAtmosArtPassElement"})
+    for (const auto* type : {"CAtmosBarPassElement", "CAtmosEdgePassElement"})
         g_pHyprRenderer->context().m_pass.removeAllOfType(type);
-    g_bars->art.clear();
     if (g_bars->x11.conn) {
         xcb_disconnect(g_bars->x11.conn);
         g_bars->x11.conn = nullptr;

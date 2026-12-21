@@ -105,7 +105,7 @@ test('main.js registers every channel through the gate, and the window controls 
   // The file index (Phase 1): its status and its switch (Files' ⋯ menu since 10 Dec 2026) Files' window's alone (the gate above).
   for (const channel of ['files:index', 'files:set-index', 'files:index-status', 'files:index-rings', 'files:index-planet', 'files:index-files', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
   for (const channel of [
-    'toggle-fullscreen', 'app:version', 'is-fullscreen', 'is-maximized', 'task-view:capture-preview', 'appearance:color-scheme',
+    'toggle-fullscreen', 'app:version', 'is-fullscreen', 'is-maximized', 'appearance:color-scheme',
     'win-minimize', 'win-maximize', 'win-close',
     'plugins:list', 'services:list', 'extension-state:load-all', 'extension-state:save', 'extension-state:save-sync', 'extensions:set-enabled',
     'extensions:approve', 'extensions:revoke', 'extensions:restart', 'extensions:notify', 'extensions:open-link', 'extensions:fetch', 'extensions:fetch-abort',

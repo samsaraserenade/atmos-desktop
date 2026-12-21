@@ -1,9 +1,9 @@
 # Unit tests for the parts of Atmos's window bars (hyprland/src/atmos) that need no compositor running:
-# the look (look.hpp), app icons (apps.cpp) and window art (art.hpp). They were the atmos-bars plugin's tests.
+# the look (look.hpp) and app icons (apps.cpp). They were the atmos-bars plugin's tests.
 #   make -C compositor/atmos-tests test
 CXX ?= g++
 SRC := ../hyprland/src/atmos
-TESTS := look apps art
+TESTS := look apps
 BUILD := build
 
 $(BUILD)/%: %.test.cpp check.hpp $(SRC)/*.hpp $(SRC)/apps.cpp

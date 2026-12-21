@@ -44,8 +44,8 @@
  */
 
 import { escapeHtml } from './escape-html.js';
-import { filesAvailable, setFilesEnabled } from './files-panel.js';
-import { FILES_ICON } from './files-icon.mjs';
+import { filesAvailable, setFilesEnabled } from '../files/files-panel.js';
+import { FILES_ICON } from '../files/files-icon.mjs';
 import { onEscape } from './shortcuts.js';
 import { surfaceWindowsHere, openSurfaceWindow, drawTitleBar } from './surface-window.js';
 import { displayKeys, settingsShortcutSections } from './keymap.mjs';

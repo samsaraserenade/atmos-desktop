@@ -67,7 +67,7 @@ function sendAppearance() {
     shellOpacity: opacity('--shell-opacity', 0.88),
     // Hyprland's one blur (the strongest glass wired to anything).
     shellBlur: getSessionBlur(),
-    // Every window's corners (px; the theme's, or what's wired into them): Hyprland's (main.js _tellCorners) and
+    // Every window's corners (px; the theme's, or what's wired into them): Hyprland's (window-look.cjs tellCorners) and
     // what Atmos's own windows draw (look.js --window-radius).
     corners: getWindowCorners(),
     // What panels and apps show in their windows (their content, under the title bar): each panel's own look
@@ -77,7 +77,7 @@ function sendAppearance() {
     // The taskbar's own glass (its window draws it, look.js): what's wired to it, solid with none.
     surfaces: { taskbar: { opacity: surfaceGlass('taskbar').opacity, rgb: surfaceGlass('taskbar').rgb.replace(/\s+/g, ''), blur: surfaceGlass('taskbar').blur } },
     // Backdrop Shadow (bindings.js): the shell's windows that cast it, by role, and the apps, by window class, for
-    // Hyprland to draw (main.js _tellShadow).
+    // Hyprland to draw (window-look.cjs tellShadow).
     shadow: shownShadowTargets().filter(id => id === 'taskbar' || id === 'windows'),
     shadowApps: shownShadowTargets().filter(id => id.startsWith('app:')).map(id => id.slice(4)),
     // Atmos's semantic colours (Settings → Appearance: positive, negative, neutral): an app in its own

@@ -321,7 +321,7 @@ test('V42: a community panel called atmos-settings (or terminal) gets a window o
   // Its page shows its panel, and its title bar says so (title and icon as before).
   assert.equal(sly.url, 'atmos-app://local/panel.html?panel=atmos-settings');
   assert.equal(sly.options.title, 'Sly Settings');
-  assert.deepEqual(panelHost.infoFor({ sender: sly.webContents }), { id: 'atmos-settings', window: 'community:atmos-settings', label: 'Sly Settings', ref: 'plugin:atmos-settings', icon: undefined, app: false, titleBar: false, settings: false });
+  assert.deepEqual(panelHost.infoFor({ sender: sly.webContents }), { id: 'atmos-settings', window: 'community:atmos-settings', label: 'Sly Settings', ref: 'plugin:atmos-settings', icon: undefined, app: false, titleBar: false, web: false, settings: false });
   // Settings opens, and is kept as Settings: placed, on the taskbar, its buttons its own.
   const settings = fakeWindow();
   settings.webContents = { id: 999, isDestroyed: () => false };
@@ -356,6 +356,6 @@ test('an extension\'s settings with no panel (28 Oct): a window of its own names
   assert.equal(roles.of({ sender: win.webContents }).panel, 'settings:service-location');
   assert.equal(roles.actsFor({ sender: win.webContents }, 'service:location'), true, 'its extension\'s, and no other\'s');
   assert.equal(roles.actsFor({ sender: win.webContents }, 'plugin:finance'), false);
-  assert.deepEqual(panelHost.infoFor({ sender: win.webContents }), { id: 'settings:service-location', window: 'settings:service-location', label: 'Location settings', ref: 'service:location', icon: undefined, app: false, titleBar: false, settings: true });
+  assert.deepEqual(panelHost.infoFor({ sender: win.webContents }), { id: 'settings:service-location', window: 'settings:service-location', label: 'Location settings', ref: 'service:location', icon: undefined, app: false, titleBar: false, web: false, settings: true });
   assert.equal(panelHost.open('settings:service-weather'), false, 'none for an extension it wasn\'t made for');
 });

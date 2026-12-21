@@ -149,18 +149,6 @@ test('boot keys are first-party; panel keys and drawers are ignored', () => {
   assert.deepEqual(thirdBoot.keys, []);
 });
 
-test('an effect (SDK 1.12) is shown only with "overlay", community extensions\' too, and only one', () => {
-  const files = ['effect.js', 'fx/rain.js'];
-  const surfaces = (manifest, access = 'sandboxed') => frames.describeContributions(entry(access, { manifest }), files).map(item => `${item.surface}:${item.entry}`);
-  assert.deepEqual(surfaces({ contributes: { effect: { label: 'Rain' } }, permissions: { overlay: true } }), ['effect:effect.js']);
-  assert.deepEqual(surfaces({ contributes: { effect: { entry: 'fx/rain.js' } }, permissions: { overlay: true } }), ['effect:fx/rain.js']);
-  assert.deepEqual(surfaces({ contributes: { effect: {} } }), [], 'not declared: not shown');
-  assert.deepEqual(surfaces({ contributes: { effect: {} }, permissions: { overlay: 'yes' } }), [], 'a permissions block that isn\'t valid: not shown');
-  assert.deepEqual(surfaces({ permissions: { overlay: true } }), ['effect:effect.js'], 'by convention, effect.js');
-  assert.deepEqual(surfaces({}), [], 'effect.js without "overlay": not shown');
-  assert.deepEqual(surfaces({ contributes: { effect: [{}, {}] }, permissions: { overlay: true } }), ['effect:effect.js'], 'one effect, not a list');
-});
-
 test('panels ask for Core-drawn glass; an old manifest\'s sidebar widgets are ignored', () => {
   const files = ['panel.js', 'sidebar.js'];
   const manifest = { contributes: { panel: { glass: true }, sidebar: { label: 'Old' } } };
@@ -424,4 +412,10 @@ test('inputs and outputs (SDK 1.13): each checked for its type and kind of value
   assert.equal(many.outputs.length, 8);
   assert.deepEqual(of({}, { kind: 'service', manifest: { library: true, contributes: { inputs: [{ id: 'a', type: 'toggle' }] } } }).inputs, [], 'a library has no frames to tell');
   assert.deepEqual(of(undefined), { label: 'Clock b', inputs: [], outputs: [] });
+});
+
+test('an effect (gone in SDK 1.24) is passed over; the rest of its extension is shown', () => {
+  const shown = manifest => frames.describeContributions(entry('sandboxed', { manifest }), ['effect.js', 'panel.js']).map(item => item.surface);
+  assert.deepEqual(shown({ contributes: { effect: { label: 'Rain' }, panel: {} }, permissions: { overlay: true } }), ['panel']);
+  assert.deepEqual(shown({ permissions: { overlay: true } }), ['panel'], 'by convention too');
 });

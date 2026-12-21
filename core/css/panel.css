@@ -9,7 +9,7 @@ html { height:100%; width:100%; overflow:hidden; background:transparent; font-fa
    (the panel's own, if it has one: look.js), as the desktop's panels are. Glass Windows off: solid. */
 /* Hyprland's rounding is the window's corner (hyprland.lua atmosCorners: --window-radius, the theme's Corners, look.js;
    0 while maximised or snapped, by its own state).
-   The page's follows it as Hyprland says it changes (main.js _tellSquare, from hypr.cjs squareSignal; from Atmos's
+   The page's follows it as Hyprland says it changes (window-look.cjs tellSquare, from hypr.cjs squareSignal; from Atmos's
    own guess at that state the two disagreed, 12 Oct). */
 body { height:100%; overflow:hidden; background:transparent; }
 /* Its edge, as the taskbar's (css/shell.css): a device pixel of the bare glass all round (a border,
@@ -22,7 +22,7 @@ body::after { content:''; position:absolute; inset:0; z-index:40; border-radius:
 html[data-chrome] body { border-width:0; border-radius:0; }
 html[data-chrome] body::after { display:none; }
 html[data-square] body, html[data-square] body::after { border-radius:0; }
-/* Maximised (filling the work area, main.js _tellSquare): no edge either, beside the taskbar. */
+/* Maximised (filling the work area, window-look.cjs tellSquare): no edge either, beside the taskbar. */
 html[data-maximised] body { border-width:0; border-radius:0; }
 html[data-maximised] body::after { display:none; }
 html:not([data-glass="off"]):not([data-title-bar]:not([data-title-bar-glass])) .panel-body { background:color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent); }

@@ -14,9 +14,9 @@ test('the taskbar is Atmos\'s own: no extension, frame or web page reaches it', 
   for (const file of ['js/core/extension-bridge.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /taskbar|atmosCore\??\.tray|tray:(network|volume|set-volume|toggle-mute|outputs|set-output)/, file);
   }
-  const users = fs.readdirSync(path.join(core, 'js', 'core')).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
-    .filter(file => /atmosCore\??\.tray\b/.test(read(`js/core/${file}`)));
-  assert.deepEqual(users, ['command-bar.js'], 'the launcher\'s rev/volume and rev/output');
+  const users = ['core', 'files', 'terminal'].flatMap(dir => fs.readdirSync(path.join(core, 'js', dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
+    .filter(file => /atmosCore\??\.tray\b/.test(read(`js/${file}`)));
+  assert.deepEqual(users, ['core/command-bar.js'], 'the launcher\'s rev/volume and rev/output');
   const main = read('main.js');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(tray:[^']+)'/g)].map(match => [match[1], match[0].split('(')[0]]);
   assert.deepEqual(channels.map(([name]) => name), ['tray:volume', 'tray:set-volume', 'tray:toggle-mute', 'tray:outputs', 'tray:set-output']);

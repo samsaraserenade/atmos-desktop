@@ -62,7 +62,7 @@ test('what a frame is given matches as the table does', async () => {
 // A frame's SDK hands Atmos the keys its extension didn't use (any with Ctrl
 // or Alt, F-keys, Esc, a background frame's declared key), and a frame's
 // script can make them up: Atmos's page takes only those a handler of its
-// own takes (shortcuts.js, window-keys.js, task-view.js, panel-window.js).
+// own takes (shortcuts.js, window-keys.js, panel-window.js).
 test('the keys Atmos\'s page takes from a frame: every one a handler takes, no other', async () => {
   const keymap = await load();
   const taken = (init, codes) => keymap.takenFromFrames({ key: '', code: '', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...init }, codes);

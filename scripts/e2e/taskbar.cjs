@@ -191,14 +191,6 @@ async function header(page) {
       await sleep(800);
       const after = await entries();
       check('switching (clicks): the order stays (click by position)', JSON.stringify(after.map(e => e.replace('*', ''))) === JSON.stringify([firstId, secondId, thirdId]) && after[1].endsWith('*'), after);
-      await page.keyboard.down('Alt');
-      await page.keyboard.press('Backquote');
-      await sleep(400);
-      const switcher = await page.evaluate(() => [...document.querySelectorAll('.task-view-card')].map(card => card.dataset.pluginId));
-      await page.keyboard.press('Escape'); // with Alt held: closes without switching
-      await page.keyboard.up('Alt');
-      await sleep(600);
-      check('Alt+` lists the open ones, most recent first', JSON.stringify(switcher) === JSON.stringify([secondId, firstId, thirdId]), switcher);
       await page.click(`#sidebar-footer .taskbar-entry[data-id="${thirdId}"]`, { button: 'right' });
       await sleep(500);
       const closedBehind = await entries();
@@ -208,14 +200,6 @@ async function header(page) {
       await sleep(900);
       const closedShowing = await entries();
       check('middle-click closes the one showing; the previous comes back', JSON.stringify(closedShowing) === JSON.stringify([`${firstId}*`]), closedShowing);
-      await page.keyboard.down('Alt');
-      await page.keyboard.press('Backquote');
-      await sleep(400);
-      const switcherAfter = await page.evaluate(() => [...document.querySelectorAll('.task-view-card')].map(card => card.dataset.pluginId));
-      await page.keyboard.press('Escape');
-      await page.keyboard.up('Alt');
-      await sleep(400);
-      check('…and the switcher drops them too', JSON.stringify(switcherAfter) === JSON.stringify([firstId]), switcherAfter);
       await page.click(`#sidebar-footer .taskbar-entry[data-id="${firstId}"]`, { button: 'right' });
       await sleep(400);
       check('the last one open can\'t be closed', JSON.stringify(await entries()) === JSON.stringify([`${firstId}*`]));

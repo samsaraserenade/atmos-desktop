@@ -110,9 +110,9 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
   for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /snip[:.]|atmosCore\??\.snip|grim|slurp/, file);
   }
-  const users = fs.readdirSync(path.join(core, 'js', 'core')).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
-    .filter(file => /atmosCore\??\.snip/.test(read(`js/core/${file}`)));
-  assert.deepEqual(users, ['screenshot.js']);
+  const users = ['core', 'files', 'terminal'].flatMap(dir => fs.readdirSync(path.join(core, 'js', dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
+    .filter(file => /atmosCore\??\.snip/.test(read(`js/${file}`)));
+  assert.deepEqual(users, ['core/screenshot.js']);
   const main = read('main.js');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(snip:[^']+)', (\[[^\]]*\])/g)].map(match => ({ how: match[0].split('(')[0], name: match[1], roles: match[2] }));
   assert.ok(channels.length === 4 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');
@@ -157,15 +157,6 @@ test('grim\'s raw frame (PPM) read; a choice in points as the frame\'s pixels, i
   assert.deepEqual(toPixels({ x: 3000, y: 1700, width: 500, height: 500 }, big, 1.25), { x: 3750, y: 2125, width: 90, height: 35 }, 'kept inside the frame');
   for (const bad of [null, { x: 0, y: 0, width: 0, height: 10 }, { x: 'a', y: 0, width: 5, height: 5 }, { x: 5000, y: 0, width: 5, height: 5 }]) assert.equal(toPixels(bad, big, 1.25), null, JSON.stringify(bad));
   assert.deepEqual(windowRects([{ mapped: true, workspace: { id: 1 }, at: [1.4, 2], size: [10, 20], title: 'A\nB', focusHistoryID: 0 }], [{ activeWorkspace: { id: 1 } }]), [{ x: 1, y: 2, width: 10, height: 20, title: 'A B' }]);
-});
-
-test('Atmos\'s effects\' window (SDK 1.12) is never a window to pick: the whole screen, never focused; an app titled so still is', () => {
-  const effects = { mapped: true, workspace: { id: 1 }, at: [0, 0], size: [3072, 1728], title: 'Atmos Effects', pid: 42, focusHistoryID: -1 };
-  const app = { mapped: true, workspace: { id: 1 }, at: [100, 100], size: [800, 600], title: 'foot', pid: 7, focusHistoryID: 0 };
-  const posing = { ...effects, pid: 9 };
-  const monitors = [{ activeWorkspace: { id: 1 } }];
-  assert.deepEqual(windowRects([effects, app], monitors, { selfPid: 42 }).map(rect => rect.title), ['foot']);
-  assert.deepEqual(windowRects([posing, app], monitors, { selfPid: 42 }).map(rect => rect.title), ['Atmos Effects', 'foot'], 'another program\'s');
 });
 
 function overlayHarness({ choice = { x: 10, y: 20, width: 300, height: 200 }, cursorHidden = false, available = true } = {}) {

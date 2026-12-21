@@ -38,32 +38,6 @@ function checkSize(value) {
 
 const finiteOr = (value, fallback) => (Number.isFinite(value) ? value : fallback);
 /**
- * What's wrong with an effect's window art (surface.setWindowArt), or null.
- * main.js checks it again (window-art.cjs cleanArt) before any of it is drawn.
- */
-function windowArtProblem(art) {
-  if (!Array.isArray(art)) return 'a list of art';
-  if (art.length > 64) return 'at most 64 windows\' art';
-  for (const one of art) {
-    if (!one || typeof one !== 'object') return 'each art an object';
-    const { id, scale, width, height, palette, pixels } = one;
-    if (!Number.isInteger(id) || id < 1) return 'id: a window\'s id from surface.onWindows';
-    if (!Number.isInteger(scale) || scale < 1 || scale > 8) return 'scale: 1 to 8 points a pixel';
-    if (!Number.isInteger(width) || width < 1 || width > 1024) return 'width: 1 to 1024 pixels';
-    if (!Number.isInteger(height) || height < 1 || height > 32) return 'height: 1 to 32 pixels';
-    if (height * scale > 96) return 'at most 96 points high (height × scale)';
-    if (!Array.isArray(palette) || palette.length < 1 || palette.length > 16) return 'palette: 1 to 16 colours';
-    if (!palette.every(colour => typeof colour === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(colour))) return 'palette: colours as #rrggbb or #rrggbbaa';
-    const bytes = pixels instanceof Uint8Array || pixels instanceof Uint8ClampedArray || Array.isArray(pixels);
-    if (!bytes || pixels.length !== width * height) return 'pixels: a Uint8Array of width × height';
-    for (let i = 0; i < pixels.length; i++) {
-      if (!Number.isInteger(pixels[i]) || pixels[i] < 0 || pixels[i] >= palette.length) return 'pixels: each an index into the palette';
-    }
-  }
-  return null;
-}
-
-/**
  * Menu items a frame may put in an Atmos menu: plain data, known types only.
  * Core draws every control; an icon is an SVG string Core sanitises before
  * drawing (see extension-frame-host.js).
@@ -195,8 +169,6 @@ export const SERVICE_CALL_MS = 120_000;
  */
 export function clipboardRefusal({ surface, name, menuChosenAt = null, userActive = false, now = Date.now() }) {
   if (surface?.type === 'boot') return 'a background frame can’t write the clipboard: copy from a panel, widget or settings page';
-  // An effect (SDK 1.12) is never clicked or typed in either.
-  if (surface?.type === 'effect') return 'an effect can’t write the clipboard: copy from a panel, widget or settings page';
   const chosenJustNow = Number.isFinite(menuChosenAt) && now - menuChosenAt >= 0 && now - menuChosenAt < MENU_COPY_MS;
   return userActive === true && chosenJustNow ? null : `the clipboard is written only after you click or type in ${name}`;
 }
@@ -242,7 +214,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   let calledMain = false;          // told the main process of this frame (invoke)
   let nextCall = 1;
   let disposed = false;
-  let windowArtSet = false;
   const waitingCalls = new Set(); // calls waiting for their service to start: cancelled if the frame goes
   let wallpaperWatch = null;
   let locationWatch = null;
@@ -285,19 +256,9 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     if (!deps.folders) throw new BridgeError('folders aren\u2019t available here', 'Error');
     return deps.folders;
   };
-  // The local AI model (atmos.ai, SDK 1.21): "ai": true declared. The main process checks it again.
   // "control": the harmless part of the launcher, run for the extension (command-bar.js runTyped, with these alone).
   const requireControl = () => {
     if (extension.permissions?.control !== true) throw new BridgeError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
-  };
-  const requireAi = () => {
-    if (extension.permissions?.ai !== true) throw new BridgeError(`${self} may not use the local AI model; declare it in extension.json "permissions" ("ai": true)`);
-    if (!deps.ai) throw new BridgeError('the local AI model isn\u2019t available here', 'Error');
-    return deps.ai;
-  };
-  const aiStream = value => {
-    if (typeof value !== 'string' || !/^[a-z0-9]{1,32}$/.test(value)) throw new BridgeError('ai: a stream from atmos.ai', 'TypeError');
-    return value;
   };
   const folderPath = (value, what) => {
     if (typeof value !== 'string' || !value.startsWith('/') || value.length > 4096 || value.includes('\0')) throw new BridgeError(`${what}: a path from atmos.folders`, 'TypeError');
@@ -402,18 +363,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
         radius: Math.max(0, Math.min(40, Math.round(finiteOr(region?.radius, 0)))),
       })).filter(region => region.width > 0 && region.height > 0);
       deps.setGlass(clean);
-    },
-    // SDK 1.12. An effect's pixel art on the apps' windows' tops (Weather's
-    // settled snow): [{ id, scale, width, height, palette, pixels }], drawn by
-    // Atmos with each window (window-art.cjs, its compositor's src/atmos/artwork.cpp).
-    // Replaces the previous set; [] clears it. Resolves whether Atmos draws it
-    // (false: not the Atmos session; the effect draws it itself).
-    'surface.setWindowArt': art => {
-      if (surface.type !== 'effect') throw new BridgeError('only an effect puts art on windows', 'Error');
-      const problem = windowArtProblem(art);
-      if (problem) throw new BridgeError(`setWindowArt: ${problem}`, problem.startsWith('at most') ? 'RangeError' : 'TypeError');
-      windowArtSet = art.length > 0;
-      return Promise.resolve(deps.setWindowArt?.(art)).then(drawn => drawn === true, () => false);
     },
     // A panel that is its window's title bar (surface.windowControls; Atmos
     // Browser's tabs, Music's title row) says where its top row is empty:
@@ -657,7 +606,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // background frame, which nobody clicks in (it would take a permission).
     'files.save': async options => {
       if (surface.type === 'boot') throw new BridgeError('a background frame can’t open a save dialog: save from a panel, widget or settings page', 'NotAllowedError');
-      if (surface.type === 'effect') throw new BridgeError('an effect can’t open a save dialog: save from a panel, widget or settings page', 'NotAllowedError');
       const { name, type } = options == null ? {} : plainObject(options, 'files.save options');
       if (name != null && (typeof name !== 'string' || name.length > 255)) throw new BridgeError('files.save({ name }): name must be text', 'TypeError');
       if (type != null && (typeof type !== 'string' || type.length > 100)) throw new BridgeError('files.save({ type }): type must be a MIME type', 'TypeError');
@@ -686,7 +634,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // dialog, right after a click or key in this frame, like a save; its
     // bytes come back, the frame never learns where it was. Any extension.
     'files.open': async options => {
-      if (surface.type === 'boot' || surface.type === 'effect') throw new BridgeError('only a panel, widget or settings page can open a file dialog', 'NotAllowedError');
+      if (surface.type === 'boot') throw new BridgeError('only a panel, widget or settings page can open a file dialog', 'NotAllowedError');
       const { types } = options == null ? {} : plainObject(options, 'files.open options');
       const kinds = types == null ? [] : Array.isArray(types) ? types : null;
       if (!kinds || kinds.length > 20 || !kinds.every(type => typeof type === 'string' && /^[a-z]+\/[a-z0-9.+*-]+$/i.test(type))) throw new BridgeError('files.open({ types }): MIME types like "image/png" or "image/*"', 'TypeError');
@@ -696,7 +644,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
 
     'folders.pick': async () => {
-      if (surface.type === 'boot' || surface.type === 'effect') throw new BridgeError('only a panel, widget or settings page can ask for a folder', 'NotAllowedError');
+      if (surface.type === 'boot') throw new BridgeError('only a panel, widget or settings page can ask for a folder', 'NotAllowedError');
       return answered(await requireFolders().pick()) ?? null;
     },
     'folders.list': async () => answered(await requireFolders().call('list')),
@@ -725,7 +673,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
     'folders.reveal': async file => answered(await requireFolders().call('reveal', folderPath(file, 'folders.reveal(path)'))),
 
-    // atmos.ai (SDK 1.21): the answer streams to this frame as "ai:<stream>" while it's written.
     // Through the main process, which checks "control" again and has the desktop's launcher run it (any window).
     'control.run': async text => {
       requireControl();
@@ -763,79 +710,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (typeof file !== 'string' || !/^(\/|~\/)/.test(file) || file.length > 4096 || /[\u0000-\u001f\u007f]/.test(file)) throw new BridgeError('control.wallpaper(path): a path (absolute, or ~/ for home) to an image or video', 'TypeError');
       const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'wallpaper', file);
       return { ok: answer?.ok === true, text: String(answer?.text || '') };
-    },
-    'ai.status': async () => answered(await requireAi().call('status')),
-    'ai.cancel': async stream => answered(await requireAi().call('cancel', aiStream(stream))),
-    'ai.search': async (query, count) => {
-      if (typeof query !== 'string' || !query.trim() || query.length > 400) throw new BridgeError('ai.search(query): text, 400 characters at most', 'TypeError');
-      return answered(await requireAi().call('search', query, Number.isSafeInteger(count) ? count : null));
-    },
-    'ai.read': async url => {
-      if (typeof url !== 'string' || !/^https?:\/\//.test(url) || url.length > 4096) throw new BridgeError('ai.read(url): an http(s) address', 'TypeError');
-      return answered(await requireAi().call('read', url));
-    },
-    'ai.voices': async () => answered(await requireAi().call('voices')),
-    'ai.speak': async (text, voice) => {
-      if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new BridgeError('ai.speak(text): text, 2000 characters at most', 'TypeError');
-      return answered(await requireAi().call('speak', text, typeof voice === 'string' ? voice : null));
-    },
-    'ai.chat': async (stream, messages, options) => {
-      const ai = requireAi();
-      const id = aiStream(stream);
-      if (!Array.isArray(messages) || !messages.length || messages.length > 400) throw new BridgeError('ai.chat(messages): a list of { role, content }', 'TypeError');
-      let size = 0;
-      let pictures = 0;
-      const shape = 'ai.chat(messages): each { role: "system" | "user" | "assistant" | "tool", content: text, or [{ type: "text", text } | { type: "image", data: bytes, mediaType }] }, an assistant one may carry toolCalls [{ id, name, arguments }], a tool one its toolCallId';
-      const clean = messages.map(message => {
-        const { role, content, toolCalls, toolCallId } = plainObject(message, 'ai.chat message');
-        if (!['system', 'user', 'assistant', 'tool'].includes(role)) throw new BridgeError(shape, 'TypeError');
-        // A tool's answer, and the assistant's turn that asked for tools: plain text and short ids only.
-        if (role === 'tool') {
-          if (typeof content !== 'string' || typeof toolCallId !== 'string' || toolCallId.length > 80) throw new BridgeError(shape, 'TypeError');
-          size += content.length;
-          return { role, content, toolCallId };
-        }
-        if (role === 'assistant' && toolCalls != null) {
-          if (!Array.isArray(toolCalls) || toolCalls.length > 8 || typeof content !== 'string') throw new BridgeError(shape, 'TypeError');
-          const calls = toolCalls.map(call => {
-            const { id: callId, name, arguments: args } = plainObject(call, 'ai.chat tool call');
-            if (typeof callId !== 'string' || callId.length > 80 || typeof name !== 'string' || !/^[a-z_][a-z0-9_]{0,63}$/i.test(name) || typeof args !== 'string' || args.length > 20000) throw new BridgeError(shape, 'TypeError');
-            return { id: callId, name, arguments: args };
-          });
-          size += content.length;
-          return { role, content, toolCalls: calls };
-        }
-        if (typeof content === 'string') { size += content.length; return { role, content }; }
-        if (!Array.isArray(content) || !content.length || content.length > 20) throw new BridgeError(shape, 'TypeError');
-        return { role, content: content.map(part => {
-          const item = plainObject(part, 'ai.chat content part');
-          if (item.type === 'text' && typeof item.text === 'string') { size += item.text.length; return { type: 'text', text: item.text }; }
-          if (item.type === 'image' && item.data instanceof Uint8Array && /^image\/(png|jpeg|webp|gif)$/.test(String(item.mediaType))) {
-            if (++pictures > 6) throw new BridgeError('ai.chat(messages): six pictures at most', 'RangeError');
-            if (item.data.byteLength > 12 * 1024 * 1024) throw new BridgeError('ai.chat(messages): a picture is 12 MB at most', 'RangeError');
-            return { type: 'image', data: item.data, mediaType: item.mediaType };
-          }
-          throw new BridgeError(shape, 'TypeError');
-        }) };
-      });
-      if (size > 2_000_000) throw new BridgeError('ai.chat(messages): too much text (2 million characters at most)', 'RangeError');
-      const { think, maxTokens, temperature, tools } = options == null ? {} : plainObject(options, 'ai.chat options');
-      // Tools the model may ask for (the extension runs them): { name, description, parameters (a JSON schema) }.
-      let offered = null;
-      if (tools != null) {
-        if (!Array.isArray(tools) || tools.length > 16) throw new BridgeError('ai.chat({ tools }): up to 16 { name, description, parameters }', 'TypeError');
-        offered = tools.map(tool => {
-          const { name, description, parameters } = plainObject(tool, 'ai.chat tool');
-          if (typeof name !== 'string' || !/^[a-z_][a-z0-9_]{0,63}$/i.test(name) || typeof description !== 'string' || description.length > 2000) throw new BridgeError('ai.chat({ tools }): each { name, description, parameters }', 'TypeError');
-          const schema = parameters == null ? { type: 'object', properties: {} } : JSON.parse(JSON.stringify(plainObject(parameters, 'ai.chat tool parameters')));
-          if (JSON.stringify(schema).length > 8000) throw new BridgeError('ai.chat({ tools }): parameters too large', 'RangeError');
-          return { name, description, parameters: schema };
-        });
-      }
-      if (maxTokens != null && !(Number.isSafeInteger(maxTokens) && maxTokens > 0 && maxTokens <= 32768)) throw new BridgeError('ai.chat({ maxTokens }): a whole number up to 32768', 'TypeError');
-      if (temperature != null && !(typeof temperature === 'number' && temperature >= 0 && temperature <= 2)) throw new BridgeError('ai.chat({ temperature }): a number from 0 to 2', 'TypeError');
-      return answered(await ai.chat(id, clean, { think: think === true, maxTokens: maxTokens ?? null, temperature: temperature ?? null, tools: offered },
-        (text, kind) => post({ topic: `ai:${id}`, payload: { text: String(text), kind: kind === 'think' ? 'think' : 'text' } })));
     },
 
     // System notifications. Chromium refuses the Notification API inside
@@ -1104,8 +978,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     locationWatch = null;
     webWatch?.();
     webWatch = null;
-    // An effect that goes takes its art off the windows.
-    if (windowArtSet) { windowArtSet = false; Promise.resolve(deps.setWindowArt?.([])).catch(() => {}); }
     // A panel that goes takes its page with it (the tab stays open).
     if (surface.type === 'panel' && deps.web) { try { deps.web.clearSurface(); } catch { /* not a web panel */ } }
     for (const requestId of fetches) deps.fetchAbort?.(self, requestId);

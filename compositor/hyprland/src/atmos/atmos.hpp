@@ -21,7 +21,7 @@ namespace AtmosBars {
 
     // ── hl.atmos, each as its Lua function says it (main.cpp) ──
     // Before start (the config's first pass, hyprctl --verify-config) and after stop there are no windows to find:
-    // what start can use is kept (the look, the launcher's size, the effects' art), the rest is
+    // what start can use is kept (the look, the launcher's size), the rest is
     // false (or 0).
 
     /** Atmos's look as it is now (style{} changes only what it's given); none before init. */
@@ -32,8 +32,6 @@ namespace AtmosBars {
     bool                 state(const std::string& address, const std::string& word);
     /** height(address): the bar's height in points while it's there, else 0 (placing windows). */
     int                  height(const std::string& address);
-    /** art(): effects' pixel art on windows' tops (artwork.cpp), from the file main.js wrote (window-art.cjs). */
-    bool                 art();
     /** glass(address, …): the windows whose glass is blurred as one (glass.cpp: the taskbar's and the sidebar's). */
     bool                 glass(const std::vector<std::string>& addresses);
     /** tell(word): hyprland.lua's word to Atmos, through its control pipe. */

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Copies xterm.js (the terminal panel's, core/js/core/terminal-panel.js)
+ * Copies xterm.js (the terminal panel's, core/js/terminal/terminal-panel.js)
  * from node_modules into core/vendor/xterm, which the Atmos page loads from
  * (atmos-app:// serves core/ only). Run after updating @xterm/xterm or
  * @xterm/addon-fit: `npm run vendor:xterm`. terminal-vendor.test.cjs fails

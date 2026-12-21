@@ -18,7 +18,7 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-app button { font:inherit; color:inherit; }
 
 /* The sidebar. */
-.files-sidebar { display:flex; flex-direction:column; overflow-y:auto; padding:8px 8px 14px; background:rgba(var(--ink-rgb),.025); border-right:1px solid rgba(var(--ink-rgb),.07); scrollbar-width:thin; }
+.files-sidebar { display:flex; flex-direction:column; overflow-y:auto; padding:8px 8px 14px; background:rgba(var(--ink-rgb),.025); border-right:1px solid rgba(var(--ink-rgb),.07); }
 /* Drives at the foot of the sidebar (files-app.js drawDrives): each with a thin bar of how full it is and
    what's free under its name; a removable one's eject button on hover. */
 .files-drives { margin-top:auto; padding-top:10px; }
@@ -351,18 +351,103 @@ html[data-square] .files-viewer.files-viewer-quick { border-radius:0; }
 .files-text-close svg { width:15px; height:15px; }
 .files-text-close:hover { background:rgba(var(--ink-rgb),.08); }
 .files-text-area { flex:1; min-height:0; width:100%; padding:14px 18px 24px; border:0; outline:none; resize:none; background:none; color:rgb(var(--ink-rgb));
-  font:400 .8rem/1.5 'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace; tab-size:4; white-space:pre-wrap; overflow-wrap:anywhere; scrollbar-width:thin; }
+  font:400 .8rem/1.5 'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace; tab-size:4; white-space:pre-wrap; overflow-wrap:anywhere; }
 .files-text-area::selection { background:color-mix(in srgb, var(--files-accent) 40%, transparent); }
 .files-text-area[readonly] { color:rgba(var(--ink-rgb),.85); }
 html[data-square] .files-text-save, html[data-square] .files-text-close { border-radius:0; }
+
+/* Code in the text look (code-view.js): the textarea's letters clear over the same lines drawn in colour. White ink at
+   different strengths, the accent for the language's own words. Both take their font and line height from here. */
+.files-text-code { container-type:inline-size; }
+.files-code-main { flex:1; min-height:0; display:flex; flex-direction:column; }
+.files-code { flex:1; min-width:0; min-height:0; overflow:auto; --atmos-scrollbar-size:6px; }
+.files-code::-webkit-scrollbar-thumb { min-height:32px; min-width:32px; }
+.files-code-sheet { position:relative; width:max-content; min-width:100%; min-height:100%; display:grid;
+  font:400 .78rem/round(1.6em, 1px) 'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace; font-variant-ligatures:none; }
+.files-text-code .files-text-area { position:relative; field-sizing:content; overflow:hidden; padding:10px 24px 40px 62px; font:inherit; font-variant-ligatures:none; letter-spacing:0;
+  white-space:pre; overflow-wrap:normal; color:transparent; caret-color:rgb(var(--ink-rgb)); }
+.files-code-lines { position:absolute; left:0; right:0; padding-left:62px; tab-size:4; white-space:pre; color:rgba(var(--ink-rgb),.86); pointer-events:none; }
+.files-code-line { position:relative; height:round(1.6em, 1px); }
+.files-code-line::before { content:attr(data-line); position:absolute; left:-62px; width:46px; text-align:right; color:rgba(var(--ink-rgb),.22); }
+.files-code-comment { color:rgba(var(--ink-rgb),.4); }
+.files-code-string { color:rgba(var(--ink-rgb),.62); }
+.files-code-keyword, .files-code-heading { color:color-mix(in srgb, var(--files-accent) 72%, rgb(var(--ink-rgb))); }
+.files-code-number { color:color-mix(in srgb, var(--files-accent) 34%, rgb(var(--ink-rgb))); }
+.files-code-call { color:rgb(var(--ink-rgb)); }
+.files-text-bar .files-code-toggle { height:24px; margin-right:6px; padding:0 10px; border:0; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.5); font-size:.7rem; cursor:default; }
+.files-text-bar .files-code-toggle:hover { background:rgba(var(--ink-rgb),.08); }
+.files-text-bar .files-code-toggle[aria-pressed="true"] { color:rgb(var(--ink-rgb)); }
+.files-text-bar .files-code-toggle[hidden] { display:none; }
+.files-text-bar .files-code-toggle.is-under, .files-code-main[hidden] { display:none; }
+/* The history (history.js): a block a commit, green for what it added over red for what it took out. The page scrolls it. */
+.files-history { flex:0 1 auto; min-width:0; display:flex; align-items:center; height:36px; overflow-x:auto; overflow-y:hidden; border-radius:6px; outline:none; touch-action:none; scrollbar-width:none; }
+.files-history::-webkit-scrollbar { display:none; }
+.files-history[hidden], .files-history-caption[hidden] { display:none; }
+.files-history i { flex:none; display:grid; place-items:center; width:11px; height:36px; opacity:var(--strength); transition:opacity .12s; }
+.files-history i::before { content:''; width:8px; height:18px; border-radius:2.5px; background:linear-gradient(var(--files-accent) var(--share), var(--color-negative, #f87171) var(--share)); }
+.files-history i.is-now { margin-left:5px; }
+.files-history.is-looking i { opacity:calc(var(--strength) * .5); }
+.files-history i:is(.is-chosen, .is-hovered) { opacity:1; }
+.files-history i.is-chosen::before { height:26px; outline:1px solid rgba(var(--ink-rgb),.75); outline-offset:1px; }
+.files-history:focus-visible { box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.2); }
+html[data-square] .files-history, html[data-square] .files-history i::before { border-radius:0; }
+.files-history-caption { flex:1; min-width:0; display:flex; align-items:baseline; gap:10px; font-size:.7rem; }
+.files-history-caption > span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; unicode-bidi:isolate; }
+.files-history-caption small { flex:none; display:flex; gap:8px; font-size:inherit; color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; }
+.files-history-caption small span:empty { display:none; }
+.files-history-caption .is-plus { color:var(--files-accent); }
+.files-history-caption .is-minus { color:var(--color-negative, #f87171); }
+.files-preview-titles .files-history-caption { margin-top:2px; }
+.files-preview-titles.is-telling .files-preview-sub { display:none; }
+/* What a commit changed: its old lines in red, over the new ones in green. */
+.files-code-line:is(.is-new, .is-old) { --tint:var(--files-accent); margin-left:-62px; padding-left:62px; background:color-mix(in srgb, var(--tint) 13%, transparent); }
+.files-code-line.is-old { --tint:var(--color-negative, #f87171); }
+.files-code-line.is-old > span { opacity:.75; }
+.files-code-line:is(.is-new, .is-old)::before { left:0; color:color-mix(in srgb, var(--tint) 65%, rgb(var(--ink-rgb))); }
+.files-code-line:is(.is-new, .is-old)::after { content:'+'; position:absolute; left:50px; color:var(--tint); }
+.files-code-line.is-old::after { content:'−'; }
+/* The outline: over the code; beside it once the panel is wide enough. */
+.files-code-outline { position:relative; flex:none; max-height:34%; overflow-y:auto; padding:6px; border-bottom:1px solid rgba(var(--ink-rgb),.07); }
+.files-code-outline[hidden] { display:none; }
+.files-code-outline .files-code-entry { position:relative; display:flex; align-items:center; gap:10px; width:100%; height:25px; padding:0 8px 0 calc(8px + var(--depth, 0) * 11px); border:0; border-radius:5px; background:none; color:rgba(var(--ink-rgb),.62); font-size:.7rem; text-align:left; cursor:default; }
+.files-code-outline .files-code-entry span { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.files-code-outline .files-code-entry small { flex:none; font-size:.62rem; color:rgba(var(--ink-rgb),.32); font-variant-numeric:tabular-nums; }
+.files-code-outline .files-code-entry[data-kind="section"] { margin-top:4px; color:rgb(var(--ink-rgb)); font-weight:500; }
+.files-code-outline .files-code-entry[data-kind="class"] { color:rgba(var(--ink-rgb),.88); }
+/* How long it is, against the longest of its kind. */
+.files-code-outline .files-code-entry::after { content:''; position:absolute; left:calc(8px + var(--depth, 0) * 11px); right:8px; bottom:1px; height:1px; background:rgba(var(--ink-rgb),.3); transform:scaleX(var(--size, 0)); transform-origin:left; }
+.files-code-outline .files-code-entry[data-kind="section"]::after { height:2px; background:color-mix(in srgb, var(--files-accent) 75%, transparent); }
+.files-code-outline .files-code-entry span, .files-code-outline .files-code-entry small, .files-code-outline .files-code-entry::after { transition:opacity .16s; }
+/* A big file's outline: its sections, each opened by a click. */
+.files-code-outline.is-folded .files-code-entry.is-shut:not([data-kind="section"]) { display:none; }
+.files-code-outline.is-folded .files-code-entry[data-kind="section"] span::before { content:'›'; display:inline-block; width:12px; color:rgba(var(--ink-rgb),.45); transition:transform .12s; transform-origin:3px 55%; }
+.files-code-outline.is-folded .files-code-entry[aria-expanded="true"] span::before { transform:rotate(90deg); }
+/* One's connections: it, what uses it and what it uses stay lit, each saying which in place of its length. */
+.files-code-outline.is-lit .files-code-entry:not(.is-picked, .is-linked)::after { opacity:.25; }
+.files-code-outline.is-lit .files-code-entry:not(.is-picked, .is-linked) :is(span, small) { opacity:.35; }
+.files-code-outline.is-lit .files-code-entry:is(.is-picked, .is-linked) { color:rgb(var(--ink-rgb)); }
+.files-code-outline.is-lit .files-code-entry.is-picked { background:color-mix(in srgb, var(--files-accent) 16%, transparent); }
+.files-code-outline .files-code-entry small[data-says] { font-size:0; }
+.files-code-outline .files-code-entry small[data-says]::after { content:attr(data-says); font-size:.62rem; color:rgba(var(--ink-rgb),.5); }
+.files-code-outline .files-code-entry.is-user small[data-says]::after { color:color-mix(in srgb, var(--files-accent) 72%, rgb(var(--ink-rgb))); }
+.files-code-outline.is-gathered .files-code-entry:not(.is-picked, .is-linked, .has-lit) { display:none; }
+.files-code-mark { border-radius:3px; background:color-mix(in srgb, var(--files-accent) 24%, transparent); box-shadow:0 0 0 2px color-mix(in srgb, var(--files-accent) 24%, transparent); color:rgb(var(--ink-rgb)); }
+.files-code-outline .files-code-entry:hover { background:rgba(var(--ink-rgb),.06); }
+.files-code-outline .files-code-entry[aria-current="true"] { background:rgba(var(--ink-rgb),.09); color:rgb(var(--ink-rgb)); }
+@container (min-width: 640px) {
+  .files-code-main { flex-direction:row; }
+  .files-code-outline { width:clamp(190px, 30%, 270px); max-height:none; border-bottom:0; border-right:1px solid rgba(var(--ink-rgb),.07); }
+}
+html[data-square] .files-code-toggle, html[data-square] .files-code-entry { border-radius:0; }
 
 /* The song playing, in its folder's list (the folder is the queue): its name and icon in the accent. */
 
 /* The preview panel (preview.js): on the right of the list, under the toolbar; its left edge drags its width.
    Gone in a narrow window (the list needs the room): Alt+P shows it again once there's space. */
-.files-preview { position:absolute; top:0; right:0; bottom:0; width:var(--files-preview-width, 380px); display:flex; flex-direction:column; min-width:0; border-left:1px solid rgba(var(--ink-rgb),.07); background:rgba(var(--ink-rgb),.015); }
+.files-preview { position:absolute; top:0; right:0; bottom:0; width:min(var(--files-preview-width, 380px), 100% - 320px); display:flex; flex-direction:column; min-width:0; border-left:1px solid rgba(var(--ink-rgb),.07); background:rgba(var(--ink-rgb),.015); }
+.files-preview { container:files-preview / inline-size; }
 .files-preview[hidden] { display:none; }
-.files-body.files-previewing .files-view { right:var(--files-preview-width, 380px); }
+.files-body.files-previewing .files-view { right:min(var(--files-preview-width, 380px), 100% - 320px); }
 @container (max-width: 760px) { .files-preview { display:none !important; } .files-body.files-previewing .files-view { right:0; } }
 .files-preview-edge { position:absolute; left:-3px; top:0; bottom:0; width:6px; z-index:2; cursor:col-resize; }
 .files-preview-edge:hover, .files-preview-edge:active { background:color-mix(in srgb, var(--files-accent) 45%, transparent); }
@@ -390,7 +475,21 @@ video.files-preview-picture { width:100%; background:#000; }
 /* A text file in the panel: the text look embedded (text.js), its bar's name left to the panel's head. */
 .files-text.files-text-embedded { position:relative; inset:auto; z-index:auto; flex:1; min-height:0; }
 .files-text-embedded .files-text-name { display:none; }
-.files-text-embedded .files-text-bar { height:34px; padding-left:14px; }
+/* A text file's own controls in the panel's header, one row with its name; the history under it in a narrow panel. */
+.files-preview-tools, .files-preview-tools .files-text-bar { display:contents; }
+.files-preview-tools :is(.files-text-name, .files-text-close) { display:none; }
+.files-preview-tools .files-text-state { flex:none; }
+.files-preview-tools .files-text-state:empty { display:none; }
+.files-preview-titles { flex:2 1 0; }
+.files-preview-tools .files-history { flex:0 1 auto; max-width:42%; }
+@container files-preview (max-width: 620px) {
+  .files-preview-head:has(.files-history:not([hidden])) { flex-wrap:wrap; row-gap:2px; padding-bottom:4px; }
+  .files-preview-tools .files-history { order:9; flex:1 0 100%; max-width:none; height:26px; }
+  .files-preview-tools .files-history i { height:26px; }
+  .files-preview-tools .files-history i::before { height:14px; }
+  .files-preview-tools .files-history i.is-chosen::before { height:18px; }
+}
+
 .files-text-embedded .files-text-close[hidden] { display:none; }
 html[data-square] .files-preview-close, html[data-square] .files-preview-picture, html[data-square] .files-preview-icon img { border-radius:0; }
 

@@ -92,6 +92,7 @@ makedepends=(cmake ninja pkgconf wayland-protocols hwdata)
 optdepends=(
   'egl-wayland: NVIDIA cards'
   'libva-nvidia-driver: video decoded by an NVIDIA card'
+  'git: a code file'"'"'s history in Atmos Files'
   'wine: Run with Wine for Windows programs in Atmos Files'
   'foot: a terminal (Super+Q) in the compositor'"'"'s emergency keys, if hyprland.lua stops before binding any'
 )

@@ -148,18 +148,6 @@ const cursorVisible = visible => (visible === true
  * (hyprland-lua-check.cjs). Fixed text: nothing goes in.
  */
 const luaReport = () => 'local a = atmosLua; error(string.format("atmos-lua %d %s %s", a.contract, a.sum and string.format("%d", a.sum) or "-", a.path or "-"), 0)';
-/**
- * What extensions' effects are told (SDK 1.12; hyprland.lua atmosEffects.report): the apps' windows on the
- * shown workspace, the taskbar's top, a fullscreen window shown; raised so `hyprctl eval` hands it back
- * (effects-scene.cjs reads it). Fixed text: nothing goes in.
- */
-const effectsReport = () => 'if atmosEffects and atmosEffects.report then atmosEffects.report() end';
-/**
- * Effects' art on the windows (window-art.cjs): the compositor (hl.atmos.art) reads the file main.js wrote; whether
- * it did, raised so `hyprctl eval` hands it back. Fixed text: nothing of the art goes in; not read, "atmos-art 0".
- */
-const windowArt = () => 'local ok, read = pcall(function() return hl.atmos.art() end) error((ok and read == true) and "atmos-art 1" or "atmos-art 0", 0)';
-
 // ── Windows (the window model, the shell) ───────────────────────────────────
 
 const focusWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.focus({ window = w }))');
@@ -310,7 +298,7 @@ const pinWindow = addr => withWindow(addr, "hl.dispatch(hl.dsp.window.pin({ acti
  * from Atmos alone, by address (own-windows.cjs), never by a title or class,
  * which any app chooses.
  */
-const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip', 'effects']);
+const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip']);
 /** One of Atmos's own windows, with its role: only while it's there (Lua forgets it as it closes). */
 // …and its Backdrop Shadow as Settings has it for that role (hyprland.lua atmosShadow), as it becomes one.
 // The other roles cast none, even where "every window" gave them one as they opened, before Atmos could say whose
@@ -443,5 +431,5 @@ function launchApp(id) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, effectsReport, windowArt, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
 };

@@ -37,6 +37,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     <div class="files-preview-head">
       <span class="files-preview-icon"></span>
       <div class="files-preview-titles"><div class="files-preview-name"></div><div class="files-preview-sub"></div></div>
+      <div class="files-preview-tools"></div>
       <button type="button" class="files-preview-close" title="Hide the preview (Alt+P)" aria-label="Hide the preview">${UI.close}</button>
     </div>
     <div class="files-preview-body"></div>`;
@@ -45,6 +46,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
   const subEl = panel.querySelector('.files-preview-sub');
   const iconEl = panel.querySelector('.files-preview-icon');
   const body = panel.querySelector('.files-preview-body');
+  const tools = panel.querySelector('.files-preview-tools'); // a text file's own: its history, Outline, Save
   panel.querySelector('.files-preview-close').addEventListener('click', () => onHide());
 
   let open = false;
@@ -66,7 +68,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     const right = host.getBoundingClientRect().right;
     let now = panel.getBoundingClientRect().width;
     const move = moveEvent => {
-      now = Math.max(240, Math.min(right - moveEvent.clientX, host.clientWidth - 320, 1200));
+      now = Math.max(240, Math.min(right - moveEvent.clientX, host.clientWidth - 320));
       setWidth(now);
     };
     const up = () => { edge.removeEventListener('pointermove', move); edge.removeEventListener('pointerup', up); edge.removeEventListener('pointercancel', up); onResize(Math.round(now)); };
@@ -81,6 +83,9 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     for (const element of body.querySelectorAll('video, audio')) { element.pause(); element.removeAttribute('src'); element.load(); }
     text = null;
     body.replaceChildren();
+    tools.replaceChildren();
+    panel.querySelector('.files-history-caption')?.remove();
+    panel.querySelector('.files-preview-titles').classList.remove('is-telling');
     body.className = 'files-preview-body';
   }
   const note = (words, extra = '') => {
@@ -125,7 +130,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     if (subject.key === shownKey && subject.key !== null) return;
     // The same text file, changed on the disk (or just saved here): kept while it's being changed or has the
     // cursor (its own save asks before writing over another's change); read again otherwise.
-    if (text && subject.base && subject.base === shownBase && (text.dirty || body.contains(document.activeElement))) { shownKey = subject.key; return; }
+    if (text && subject.base && subject.base === shownBase && (text.dirty || panel.contains(document.activeElement))) { shownKey = subject.key; return; }
     if (!await settle()) return;
     const mine = ++turn;
     shownKey = subject.key;
@@ -150,7 +155,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
         }
         if (!still()) return;
         body.classList.add('files-preview-text');
-        text = openText({ api, host: body, path: subject.path, name: subject.name, read, ask, embedded: true, focus: false, onEscape });
+        text = openText({ api, host: body, path: subject.path, name: subject.name, read, ask, embedded: true, head: tools, focus: false, onEscape });
         return;
       }
       case 'image':
@@ -263,7 +268,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     get dirty() { return !!text?.dirty; },
     /** Shown again from the disk (it changed): the same subject asked again. */
     forget() { shownKey = null; },
-    focus() { (body.querySelector('textarea') || panel.querySelector('.files-preview-close')).focus(); },
+    focus() { (body.querySelector('textarea') || panel.querySelector('.files-preview-close')).focus({ preventScroll: true }); },
     get showsText() { return !!text; },
   };
 }

@@ -446,13 +446,13 @@ function createPanelWindowHost({
     /** The window model's window for one the desktop page made (`adopt`: Settings'), or null. */
     windowOfId: id => (open.get(id)?.adopted ? windowOf(id) : null),
     /**
-     * What its own page shows in its title bar: { id, label, ref, icon, app (its engine here too) }.
+     * What its own page shows in its title bar: { id, label, ref, icon, app (its engine here too), titleBar (its panel is it), web (its web pages here), settings }.
      */
     infoFor(event) {
       const found = entryOf(event?.sender);
       if (!found || found[1].adopted) return null;
       const spec = specs().get(found[0]);
-      return spec ? { id: spec.panel || found[0], window: found[0], label: spec.label, ref: spec.ref, icon: spec.icon, app: spec.resident === true, titleBar: spec.titleBar === true, settings: spec.settingsOnly === true } : null;
+      return spec ? { id: spec.panel || found[0], window: found[0], label: spec.label, ref: spec.ref, icon: spec.icon, app: spec.resident === true, titleBar: spec.titleBar === true, web: spec.web === true, settings: spec.settingsOnly === true } : null;
     },
     /** Which panel's window an Atmos window of this title is (the window model's `panelOf`). */
     panelOf(title) {

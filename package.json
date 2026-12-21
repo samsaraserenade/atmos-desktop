@@ -8,7 +8,7 @@
   "desktopName": "atmos.desktop",
   "scripts": {
     "start": "node scripts/start.cjs",
-    "test:core": "node --test core/js/core/*.test.cjs",
+    "test:core": "node --test core/js/core/*.test.cjs core/js/files/*.test.cjs core/js/files/host/*.test.cjs core/js/terminal/*.test.cjs",
     "test:permissions": "node --test scripts/extension-permissions.test.cjs",
     "test:build": "node --test scripts/terminal-pty.test.cjs scripts/after-pack.test.cjs scripts/pack-extensions.test.cjs scripts/electron-current.test.cjs scripts/publish-release.test.cjs scripts/release-guard.test.cjs scripts/test-tls.test.cjs",
     "test:sdk": "node --test scripts/new-extension.test.cjs scripts/sdk-contract.test.mjs core/js/sdk/store.test.cjs",

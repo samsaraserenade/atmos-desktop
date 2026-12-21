@@ -87,16 +87,6 @@ test('"webrtc" is declared and shown at approval; an update that adds it asks ag
   assert.throws(() => normalizePermissions({ browser: ['rtc'] }), /unknown browser permission rtc/);
 });
 
-test('"overlay" (SDK 1.12): an effect over your windows, said at approval; an update that adds it asks again', () => {
-  assert.equal(normalizePermissions({ overlay: true }).overlay, true);
-  assert.equal(normalizePermissions({}).overlay, false);
-  assert.throws(() => normalizePermissions({ overlay: 'yes' }), /permissions.overlay must be true or false/);
-  assert.deepEqual(describePermissions({ overlay: true }), ['Draw effects over your windows (it sees only where they are, never what’s in them, and never takes a click or a key)']);
-  assert.deepEqual(permissionsAdded({ overlay: true }, {}), { overlay: true });
-  assert.equal(permissionsAdded({ overlay: true }, { overlay: true }), null);
-  assert.equal(permissionsAdded({}, { overlay: true }), null, 'dropping it asks nothing');
-});
-
 test('"folders" (SDK 1.20): read or write, said at approval, sandboxed; reading to writing asks again', async () => {
   const { fullAccessReasons } = await import('../sdk/extension-access.mjs');
   assert.equal(normalizePermissions({ folders: 'read' }).folders, 'read');
@@ -112,25 +102,16 @@ test('"folders" (SDK 1.20): read or write, said at approval, sandboxed; reading 
   assert.deepEqual(fullAccessReasons({ kind: 'plugin', id: 'music', manifest: { permissions: { folders: 'write' } } }), [], 'it stays sandboxed');
 });
 
-test('"resources" and "opens" (deleted in SDK 1.19) are accepted from older packages and grant nothing', () => {
-  const old = { resources: ['old-art'], opens: ['audio/*'], network: ['api.example.com'] };
+test('"resources" and "opens" (deleted in SDK 1.19) and "ai" (1.23) are accepted from older packages and grant nothing', () => {
+  const old = { resources: ['old-art'], opens: ['audio/*'], ai: true, network: ['api.example.com'] };
   const normalized = normalizePermissions(old);
   assert.deepEqual(normalized, normalizePermissions({ network: ['api.example.com'] }));
   assert.equal('resources' in normalized, false);
   assert.equal('opens' in normalized, false);
+  assert.equal('ai' in normalized, false);
   assert.deepEqual(describePermissions(old), ['Connect to api.example.com']);
   assert.equal(permissionsAdded(old, { network: ['api.example.com'] }), null);
   assert.throws(() => normalizePermissions({ drawers: true }), /unknown permission "drawers"/);
-});
-
-test('"ai": the local model, a yes or no; said as staying on the computer, and asked for again when an update adds it', () => {
-  const { normalizePermissions, describePermissions, permissionsAdded } = require('./extension-permissions.cjs');
-  assert.equal(normalizePermissions({ ai: true }).ai, true);
-  assert.equal(normalizePermissions({}).ai, false);
-  assert.throws(() => normalizePermissions({ ai: 'yes' }), /permissions\.ai must be true or false/);
-  assert.ok(describePermissions({ ai: true }).some(line => /local AI model.*nothing is sent anywhere, but web searches/.test(line)));
-  assert.deepEqual(permissionsAdded({ ai: true, folders: 'write' }, { folders: 'write' }), { ai: true });
-  assert.equal(permissionsAdded({ ai: true }, { ai: true }), null);
 });
 
 test('"control": a yes or no, said plainly, and asked for again when added', () => {
@@ -138,5 +119,11 @@ test('"control": a yes or no, said plainly, and asked for again when added', () 
   assert.equal(normalizePermissions({}).control, false);
   assert.throws(() => normalizePermissions({ control: 'yes' }), /permissions\.control must be true or false/);
   assert.ok(describePermissions({ control: true }).some(line => /Change Atmos for you \(theme.*find and read your files/.test(line)));
-  assert.deepEqual(permissionsAdded({ ai: true, control: true }, { ai: true }), { control: true });
+  assert.deepEqual(permissionsAdded({ web: true, control: true }, { web: true }), { control: true });
+});
+
+test('"overlay" (effects, gone in SDK 1.24): a package that has it still installs; it means nothing and nobody is asked', () => {
+  assert.deepEqual(normalizePermissions({ overlay: true }), normalizePermissions({}));
+  assert.deepEqual(describePermissions({ overlay: true }), describePermissions({}));
+  assert.equal(permissionsAdded({ overlay: true }, {}), null);
 });

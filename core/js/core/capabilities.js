@@ -16,12 +16,11 @@ const _capabilities = new Map(Object.entries({
   'extensions.frames': 3, // the SDK level before SDK 1.0 (2: listen, shortcut; 3: menus, notifications, wallpaper, audio, drawers, boot keys…)
   'files.save': 1, // a file the user names in Atmos's save dialog, after a click (atmos.files.save, SDK 1.10)
   'midi.input': 1, // what MIDI devices play, channel messages only ("midi" in permissions.browser; atmos.midi, SDK 1.10)
-  'overlay.effect': 1, // an effect drawn over your windows ("overlay", contributes.effect; atmos.surface.onWindows, SDK 1.12)
   'settings.bindings': 1, // inputs and outputs on Settings' board ("contributes.inputs", "contributes.outputs"; atmos.bindings, SDK 1.13)
 }));
-// Deleted without a new API version (SDK 1.19; keep in step with
+// Deleted without a new API version (SDK 1.19, 1.24; keep in step with
 // extension-host.cjs): an extension that asks for one still loads, without it.
-const _legacyCapabilities = new Set(['files.open']);
+const _legacyCapabilities = new Set(['files.open', 'overlay.effect']);
 
 export function hasCapability(name, minimumVersion = 1) {
   return (_capabilities.get(name) ?? 0) >= minimumVersion;

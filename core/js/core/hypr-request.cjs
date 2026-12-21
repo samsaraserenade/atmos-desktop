@@ -3,8 +3,8 @@
  * Asking Hyprland directly, on its request socket
  * ($XDG_RUNTIME_DIR/hypr/<signature>/.socket.sock), as hyprctl does: one
  * request a connection ("/eval <lua>", "j/clients"), its answer read until
- * Hyprland closes it. For what's asked many times a second (extensions'
- * effects: where the windows are, their art): a process started for each
+ * Hyprland closes it. For what's asked many times a second (windows
+ * placed, looks told): a process started for each
  * (`hyprctl`) cost a fork and an exec every time; this costs a connection.
  *
  *   requestSocketPath(env) → path | null    outside Hyprland, null

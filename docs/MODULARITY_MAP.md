@@ -106,7 +106,7 @@ which call.
 | **Taskbar and tray** | `taskbar.js`, `taskbar-panels.js`, `taskbar-tray.js` (297), `taskbar-model.js`, `taskbar-icons.js`, `open-panels.js`, `js/shell/taskbar.js` (228), `look.js`, `icons.js`; M: `session-tray.cjs` | 11 files with flyouts, 1,324 [258] | window model, panel registry, `tray.*`, `display.taskbar`, `shellLink` | command bar, Settings, shell link | **no** (`taskbar.js:15`: "nothing of an extension's can add to it"). Panels appear only as a side effect of being panels. The tray's Notifications slot is a placeholder (`taskbar-tray.js:220-225`) |
 | **Flyouts** | `js/shell/flyout.js` (170): volume, calendar, windows, app, snap; kinds whitelisted in M (`shell-windows.cjs:294`) | (in the taskbar's count) | `tray.*`, `appWindows`, `windows.click` | taskbar | no |
 | **Command bar** | `command-bar.js` (954), `command-list.js` (748), `command-bar-view.js`, `js/shell/bar.js`, `keyboard-grace.js`; M: `desktop-entries.cjs` (266) | 6 files, 2,226 [704] | 14 Core modules (files, terminal, settings, sidebar, panels, screenshot…), `apps.*`, `power`, `display` | app.js, shell link, the bridge (`commands.*`) | **commands only**: `contributes.commands` (≤ 30), `atmos.commands.handle/bar/field/open/refresh`. Built-ins can't be replaced (`ownCommand`); the bar itself can't be |
-| **Alt+Tab and Task View** | `task-view.js` (416), `task-view.css`, `switcher.cjs`, `js/shell/switcher.js`; keys in `hyprland.lua:1353-1400` → `atmos-control switcher-*` | 4 files, 811 [91] | window model, panel registry, `web-layer` previews, `capturePanelPreview` | app.js, frame host | no |
+| **Alt+Tab and Task View** | `switcher.cjs`, `js/shell/switcher.js`; keys in `hyprland.lua:1353-1400` → `atmos-control switcher-*` | 4 files, 811 [91] | window model, panel registry, `window-previews.cjs` | app.js, frame host | no |
 | **Snap** | `hyprland.lua` `atmosSnap` (`:560-925`), `js/shell/snap.js`, `snap-layouts-hover.js`; M `hypr.snapWindow` | 2 files, 57, plus about 365 lines of Lua | Hyprland | panel and surface windows' maximise button | no |
 | **Snipping tool** | `snip.cjs` (239: slurp, grim, wl-copy, hyprpicker), `snip-timeline.cjs`, `js/shell/snip.js`, `screenshot.js`; `main.js:2927-3071` | 4 files, 471 [241] | grim etc., toast | command bar, keys | **no**, by design (`snip.cjs:4`: no extension, frame or page can start a capture) |
 | **Panels, layouts and panel windows** | `panel-registry.js` (475), `panel-layouts.js`, `panel-windows.js`, `panel-state.js`, `panel-default.js`; M `panel-window-host.cjs` (380), `panel-geometry.cjs`; `js/panel/panel-window.js`, `panel.html` | 10 files, 1,851 [408] | appearance, persist, the frame host | about 10 modules | **panels only**: `contributes.panel` (drawer: official). The seven layouts and the window host: no |
@@ -192,7 +192,7 @@ A component that mixes the kinds is split into its parts.
 | Shell host, window model, `hypr.cjs`, `hyprland.lua` | TRUST ROOT | The only code that drives the compositor (`hyprctl eval`); window titles and focus of every app pass through it. |
 | Key routing (keymap, `window-keys`, Hyprland binds) | TRUST ROOT | Whoever routes keys could read every key; extensions should get named hotkeys, never the stream. |
 | Control pipe and its parser | TRUST ROOT | An input channel any same-user process can write; its parsing has to be Core's. |
-| Screen capture (grim, `capturePanelPreview`) | TRUST ROOT | Screen contents are the most sensitive thing on the machine; capture is mediated, never delegated. |
+| Screen capture (grim) | TRUST ROOT | Screen contents are the most sensitive thing on the machine; capture is mediated, never delegated. |
 | Pty host (`terminal-host.cjs`) | TRUST ROOT | Spawning a login shell is all of your power; no permission could make it narrower. |
 | Atmos Files service (paths, Trash, transfer, journal, media tokens, thumbnail sandbox) | TRUST ROOT | It enforces the home-wide write rules; a replacement would need the same power (see the earlier answer on Files as an extension). |
 | Power and session actions | TRUST ROOT | Small, and lock must be reliable; reboot or poweroff from an extension would be a prompt anyway. |
@@ -296,7 +296,7 @@ These need enablers E6 and E7 (§4).
   Core still owns the Alt hold and the binds; it calls the provider.
 - **Permission:** `shell.windows` and `shell.previews` ("sees a picture of
   every window": as sensitive as a screenshot).
-- **Default:** `js/shell/switcher.js` and `task-view.js`.
+- **Default:** `js/shell/switcher.js`.
 
 **`shell.snip@1` (snipping overlay)**
 - **Consumes:**

@@ -7,8 +7,6 @@
  *   panel     registerPanelPlugin → a frame filling the panel surface
  *   settings  registerSettingsPanel → a frame in the settings body
  *   boot      registerBootHook    → a hidden frame that lives all session
- *   effect    addEffect           → a frame the size of the screen, over your
- *                                   windows (SDK 1.12; effects-layer.js)
  *
  * Each frame gets a private MessagePort on connect; its requests go through
  * extension-bridge.js. Frames of one extension share one origin (storage and
@@ -25,7 +23,6 @@
  */
 
 import { readSavedNamespace, forgetStateNamespaces } from '../persist.js';
-import { addEffect } from './effects-layer.js';
 import { emit, on } from './events.js';
 import { openMenu, closeOpenMenu, openMenuOwner } from './context-menu.js';
 import {
@@ -72,7 +69,7 @@ const THEME_VARS = Object.freeze([
 const _appearanceVars = () => [...new Set([...THEME_VARS, ...Object.keys(cssOfTargets({ frames: true }))])];
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/js/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.22.0';
+export const SDK_VERSION = '1.24.0';
 
 const _states = new Map();   // "kind:id" -> { extension, value }: each extension's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
@@ -86,7 +83,6 @@ const _globalKeyCodes = new Set();
 const _withBootFrame = new Set();  // "kind:id" of framed extensions that have a boot.js
 const _stopped = new Set();        // "kind:id" stopped this session: its approval was removed, or you removed it (stopExtensions)
 const _removedStops = new Set();   // of those, the ones you removed (main.js _stopRemovedNow)
-const _effectRemovers = new Map(); // "kind:id" -> takes its effect off the screen (effects-layer.js addEffect)
 const _keyRemovers = new Map();    // "kind:id" -> takes its boot frame's keys off the document (_takeBootKeys)
 // Methods exposed by boot frames. Callers that arrive before a boot frame
 // has started wait for it (awaitService) instead of failing.
@@ -1134,7 +1130,6 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     altUp() { window.dispatchEvent(new Event('atmos:alt-up')); },
     openMenu(x, y, items, onChange) {
       if (surface.type === 'boot') return Promise.reject(new Error('background frames cannot open menus'));
-      if (surface.type === 'effect') return Promise.reject(new Error('effects cannot open menus: nothing clicks them'));
       const rect = iframe.getBoundingClientRect();
       return new Promise(resolve => {
         // The menu closes before a row's run() is called, so a dismissal is
@@ -1225,20 +1220,6 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
       if (!window.atmosCore?.openExtensionFile) return Promise.resolve({ refused: 'opening files isn\u2019t available here' });
       return window.atmosCore.openExtensionFile(extension.kind, extension.id, options, _askingFrom(iframe));
     },
-    // atmos.ai (SDK 1.21): the local AI model, through the main process; its pieces come back as they're written.
-    ai: {
-      chat(stream, messages, options, onToken) {
-        if (!window.atmosCore?.extensionAi) return Promise.resolve({ refused: 'the local AI model isn\u2019t available here' });
-        const off = window.atmosCore.onExtensionAiToken?.((kind, id, from, text, what) => {
-          if (kind === extension.kind && id === extension.id && from === stream) onToken(text, what);
-        });
-        return window.atmosCore.extensionAi(extension.kind, extension.id, 'chat', [stream, messages, options]).finally(() => off?.());
-      },
-      call(op, ...args) {
-        if (!window.atmosCore?.extensionAi) return Promise.resolve({ refused: 'the local AI model isn\u2019t available here' });
-        return window.atmosCore.extensionAi(extension.kind, extension.id, op, args);
-      },
-    },
     // atmos.folders (SDK 1.20): picking one needs a click or key in this frame; the rest, a path in a folder it was given.
     folders: {
       pick() {
@@ -1259,12 +1240,6 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     setGlass(regions) {
       if (!glassLayer) throw new Error('only panels declaring "glass" have Core-drawn glass');
       _paintGlass(glassLayer, regions);
-    },
-    // An effect's pixel art on the windows' tops (SDK 1.12): drawn by Atmos
-    // with each window (main.js, window-art.cjs); whether it is.
-    setWindowArt(art) {
-      if (surface.type !== 'effect' || !window.atmosCore?.effects?.setArt) return Promise.resolve(false);
-      return window.atmosCore.effects.setArt(key(extension), art);
     },
     // A panel that is its window's title bar: where its top row is empty,
     // the window is dragged by (and maximised on a double-click). In the
@@ -1421,7 +1396,7 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
   return {
     element: iframe,
     ready,
-    /** Tell the frame something (an effect: where the windows are, effects-layer.js). */
+    /** Tell the frame something. */
     post: message => record.bridge?.post(message),
     dispose,
   };
@@ -1505,14 +1480,6 @@ function _registerContribution(extension, surface) {
         context?.onCleanup?.(frame.dispose);
       },
     });
-  } else if (surface.surface === 'effect') {
-    // Over your windows, in the effects' window (the desktop page's own); in the desktop window only.
-    if (_awayFromDesktop) return;
-    _effectRemovers.get(key(extension))?.();
-    _effectRemovers.set(key(extension), addEffect(key(extension), container => {
-      if (_stopped.has(key(extension))) return null;
-      return _createFrame(extension, { ...surface, type: 'effect' }, container);
-    }));
   } else if (surface.surface === 'boot') {
     _withBootFrame.add(key(extension));
     for (const code of surface.keys || []) _globalKeyCodes.add(code);
@@ -1674,7 +1641,6 @@ export async function loadApprovedExtensions(list = []) {
     document.getElementById('media-fullscreen')?.classList.remove('panel-host-empty');
     ensureDefaultPanelPlugin();
     restorePanelWorkspace();
-    (await import('./task-view.js')).initTaskView();
   }
   await runBootHooks(); // only the new ones: the rest have run
   return count;
@@ -1734,9 +1700,6 @@ export function stopExtensions(refs = [], { reason = 'approval' } = {}) {
     count += 1;
     for (const record of [...(_frames.get(ref) || [])]) record.stop?.();
     _exposed.delete(ref);
-    // Its effect leaves the screen (and the effects' window closes with the last one).
-    _effectRemovers.get(ref)?.();
-    _effectRemovers.delete(ref);
     // The keys its boot frame declared are yours again.
     _keyRemovers.get(ref)?.();
     _keyRemovers.delete(ref);

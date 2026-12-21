@@ -196,14 +196,3 @@ test('the snap layouts: today\'s split layouts, each filling its little screen w
   assert.equal(snapLayoutsPlace(SCREEN, { shown: true, anchor: { x: 1000, y: 1700 }, width: 480, height: 80 }).y, SCREEN.height - 8 - 80, 'no room below: above the screen\'s bottom');
   assert.equal(snapLayoutsPlace(SCREEN, { shown: false, anchor: { x: 1000, y: 120 } }).y, SCREEN.height + 4000);
 });
-
-test('the effects\' window (SDK 1.12): the work area, never behind the taskbar\'s or the sidebar\'s glass; pinned; away below the screen, at its size, under a fullscreen window', () => {
-  const { effectsPlace, OFF_SCREEN } = require('./shell-windows.cjs');
-  const area = { x: 290, y: 0, width: 2782, height: 1674 };
-  assert.deepEqual(effectsPlace(SCREEN, { shown: true, area }), area, 'beside a sidebar on the left, above the taskbar');
-  assert.deepEqual(effectsPlace(SCREEN, { shown: true }), { x: 0, y: 0, width: 3072, height: 1728 }, 'no work area known: the screen');
-  assert.deepEqual(effectsPlace(SCREEN, { shown: true, fullscreen: true, area }), { ...area, y: 1728 + OFF_SCREEN });
-  assert.deepEqual(effectsPlace(SCREEN, { area }), { ...area, y: 1728 + OFF_SCREEN });
-  assert.equal(SHELL_TITLES.effects, 'Atmos Effects');
-  assert.ok(PINNED_SURFACES.includes('effects'), 'pinned over the apps (hyprland.lua keeps it under the other pinned ones)');
-});
