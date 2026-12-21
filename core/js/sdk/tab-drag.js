@@ -16,8 +16,9 @@
  *
  * Other options: `onPress(item, event)` (a press on an item, before any
  * drag), `onStart(item)` (the press became a drag), `onRelease(item)` (let
- * go without dragging), `capture` ('press', default, or 'move': when the
- * pointer is captured to the item), `glide` (false: no glide on the drop),
+ * go without dragging: a click. With `capture` 'press' the item gets the
+ * click, never a button inside it, so choose a tab here), `capture` ('press',
+ * default, or 'move': when the pointer is captured to the item), `glide` (false: no glide on the drop),
  * `strip`/`held` (the classes while dragging: 'is-dragging', 'dragging').
  * CSS gives the others' slide (a transform transition while the strip has
  * its class). Returns { pressed, dragging, dispose() }.

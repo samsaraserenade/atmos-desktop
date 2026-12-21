@@ -172,11 +172,11 @@ function createMediaTokens({ now = Date.now, randomBytes = crypto.randomBytes, i
       }
       return kept;
     },
-    /** Every token of `owner`'s gone (its viewer closed, or its window), or those of one `group` (a tab's thumbnails). */
-    release(owner, group) {
+    /** Every token of `owner`'s gone (its viewer closed, or its window), or those of one `group` (a tab's thumbnails); `except`: those kept (the song playing). */
+    release(owner, group, except = []) {
       const mine = byOwner.get(owner.key);
       if (!mine) return;
-      for (const [token, record] of [...mine]) if (group === undefined || record.group === group) drop(token);
+      for (const [token, record] of [...mine]) if ((group === undefined || record.group === group) && !except.includes(token)) drop(token);
     },
     size: () => tokens.size,
   };

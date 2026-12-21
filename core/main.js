@@ -2655,7 +2655,7 @@ _filesHandle('files:write-text', (_owner, where, text, options) => {
 // The viewer: a token for an image or a video, kept alive while it shows, all let go when it closes.
 _filesHandle('files:media', (owner, where) => _files().media(owner, where));
 _filesHandle('files:media-keep', (owner, tokens) => _files().mediaKeep(owner, tokens));
-_filesHandle('files:media-release', owner => { _files().mediaRelease(owner); return true; });
+_filesHandle('files:media-release', (owner, except) => { _files().mediaRelease(owner, except); return true; });
 // The viewer fills the screen while it's open: its own window only (Hyprland's fullscreen in the session).
 _filesHandle('files:fullscreen', (owner, on) => _filesFullscreen(owner, on === true));
 // Thumbnails for what a tab shows (made in the sandbox: files-sandbox.cjs), said as each is done; let go as the tab leaves.

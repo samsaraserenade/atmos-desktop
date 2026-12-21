@@ -8,7 +8,7 @@
 //   - Properties says a file's tags;
 //   - the one view (3 Dec): a folder of pictures, videos and a text file, every item a row with its
 //     columns, the pictures' small thumbnails (128 px, a smaller picture never enlarged); ↓ the next row;
-//   - a song opened with no app: played in the preview panel (18 Dec), no player bar, nothing queued;
+//   - a song opened plays in its row (21 Dec): scrubbed, paused, through the viewer, another tab and folder, its end;
 //   - every check's picture in the output folder.
 //   - Files' tabs are its window's title bar (one tab there too, over the sidebar, Core's title row gone,
 //     the window's buttons at its right end, the row's empty part a drag region);
@@ -72,6 +72,7 @@ function plantHome(home) {
   song(kidA, 'a.mp3', { title: 'Kid A', track: 2, album: 'Kid A', artist: 'Radiohead' });
   song(kidA, 'b.mp3', { title: 'Everything In Its Right Place', track: 1, album: 'Kid A', artist: 'Radiohead' });
   ff('-f', 'lavfi', '-i', 'testsrc2=s=400x400', '-frames:v', '1', path.join(kidA, 'cover.jpg'));
+  ff('-f', 'lavfi', '-i', 'sine=frequency=330:duration=60', '-c:a', 'libmp3lame', path.join(kidA, 'long.mp3'));
   song(ok, '01.mp3', { title: 'Airbag', track: 1, album: 'OK Computer', artist: 'Radiohead', cover: true });
   song(ok, '02.mp3', { title: 'Paranoid Android', track: 2, album: 'OK Computer', artist: 'Radiohead', cover: true });
   // A double LP in disc folders: one album, its discs apart in the panel.
@@ -146,6 +147,34 @@ function plantHome(home) {
     await files.screenshot({ path: path.join(out, '00-title-bar.png') });
     check('Files\' tabs are its title bar: one tab there, across the top over the sidebar, Core\'s title row gone, stopping at the window\'s buttons, a drag region',
       bar && bar.top <= 1 && bar.left <= 1 && bar.tabs === 1 && bar.coreTitle === 'none' && bar.sidebarTop >= 36 && bar.buttonsLeft !== null && bar.right <= bar.buttonsLeft + 1 && bar.drag === 'drag', bar);
+
+    // A real mouse (21 Dec: dragging had swallowed a plain click, and only dragging was tried).
+    current = 'the tabs, clicked and dragged';
+    const tabNames = () => files.evaluate(() => [...document.querySelectorAll('.files-tab')].map(tab => `${tab.textContent.trim()}${tab.classList.contains('active') ? '*' : ''}`).join(' '));
+    const centre = (index, part = '.files-tab-name') => files.evaluate(([index, part]) => {
+      const box = document.querySelectorAll('.files-tab')[index].querySelector(part).getBoundingClientRect();
+      return [box.left + box.width / 2, box.top + box.height / 2];
+    }, [index, part]);
+    await files.keyboard.press('Control+t');
+    await waitFor(tabNames, names => names === 'Pictures Pictures*', 40, 100);
+    await place('Documents').click();
+    await waitFor(tabNames, names => names === 'Pictures Documents*', 40, 100);
+    await files.mouse.click(...await centre(0));
+    const byName = await waitFor(tabNames, names => names === 'Pictures* Documents', 20, 100);
+    await files.mouse.click(...await centre(1, '.files-tab-icon'));
+    const byIcon = await waitFor(tabNames, names => names === 'Pictures Documents*', 20, 100);
+    check('A tab clicked, on its name or its icon, is the one shown', byName === 'Pictures* Documents' && byIcon === 'Pictures Documents*', { byName, byIcon });
+    const [fromX, fromY] = await centre(1), [toX] = await centre(0);
+    await files.mouse.move(fromX, fromY);
+    await files.mouse.down();
+    await files.mouse.move(toX - 30, fromY, { steps: 10 });
+    await files.mouse.up();
+    const dragged = await waitFor(tabNames, names => names === 'Documents* Pictures', 20, 100);
+    check('…and dragged past the other, takes its place', dragged === 'Documents* Pictures', dragged);
+    await sleep(300); // it glides to its place
+    await files.mouse.click(...await centre(0, '.files-tab-close'));
+    const closed = await waitFor(tabNames, names => names === 'Pictures*', 20, 100);
+    check('…its ✕ closes it', closed === 'Pictures*', closed);
 
     current = 'drives';
     const drives = await files.evaluate(() => {
@@ -301,14 +330,59 @@ function plantHome(home) {
     await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent)), list => list?.includes('a.mp3'), 40, 100);
-    // A song opened with no app for it (18 Dec): it plays in the preview panel; no player bar, nothing marked playing.
-    await files.locator('.files-item[title="a.mp3"]').first().dblclick();
-    const songHere = await waitFor(() => files.evaluate(() => (document.querySelector('.files-preview-audio')?.currentSrc || '').startsWith('atmos-files://')), Boolean, 60, 100);
+    // The song's row is its player (21 Dec): opened, it plays there, in place of its date, size and type.
+    const row = name => files.locator(`.files-item[title="${name}"]`).first();
+    const playing = () => files.evaluate(() => {
+      const row = document.querySelector('.files-item.files-playing'), away = document.querySelector('.files-away');
+      const [at, bar, length] = ['.files-song-at', '.files-song-bar', '.files-song-length'].map(part => row?.querySelector(part));
+      return { row: row?.title || null, paused: !!row?.classList.contains('files-paused'), at: at?.textContent, length: length?.textContent,
+        filled: bar ? bar.firstElementChild.getBoundingClientRect().width / bar.getBoundingClientRect().width : null,
+        columns: row ? [...row.querySelectorAll('.files-col-modified, .files-col-size, .files-col-type')].filter(cell => cell.offsetWidth).length : null,
+        rows: document.querySelectorAll('.files-playing').length, away: away.hidden ? null : away.textContent.trim(), dialog: document.querySelector('.files-dialog h2')?.textContent || null };
+    });
+    await row('long.mp3').dblclick();
+    const opened = await waitFor(playing, now => now?.row === 'long.mp3' && now.length === '1:00' && now.filled > 0, 60, 100);
     await files.screenshot({ path: path.join(out, '10-song-opened.png') });
-    const songDialog = await files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null);
-    const noPlayer = await files.evaluate(() => !document.querySelector('.files-player') && !document.querySelector('.files-item.playing'));
-    check('a song opened with no app: plays in the preview, no dialog, no player bar, nothing marked playing', !!songHere && !songDialog && noPlayer, { songHere, songDialog, noPlayer });
-    await files.evaluate(() => document.querySelector('.files-preview-audio')?.pause());
+    check('a song opened plays in its row, its scrubber where the columns were, no dialog', opened?.row === 'long.mp3' && opened.length === '1:00' && opened.columns === 0 && !opened.paused && !opened.dialog, opened);
+    const barBox = await files.locator('.files-song-bar').boundingBox();
+    await files.mouse.move(barBox.x + 10, barBox.y + barBox.height / 2);
+    await files.mouse.down();
+    await files.mouse.move(barBox.x + barBox.width / 2, barBox.y + barBox.height / 2, { steps: 5 });
+    await files.mouse.up();
+    const scrubbed = await waitFor(playing, now => now?.filled > 0.48 && now.filled < 0.56, 30, 100);
+    check('…its scrubber dragged to the middle: it plays from there, nothing else done by it', scrubbed?.filled > 0.48 && scrubbed.filled < 0.56 && /^0:3\d$/.test(scrubbed.at) && !scrubbed.paused, scrubbed);
+    await row('long.mp3').locator('.files-song-play').click();
+    const pausedNow = await waitFor(playing, now => now?.paused, 20, 100);
+    await row('long.mp3').locator('.files-song-play').click();
+    const onAgain = await waitFor(playing, now => now && !now.paused, 20, 100);
+    check('…its button pauses it and plays it on from there', pausedNow?.paused && !onAgain?.paused && onAgain?.filled > 0.48, { pausedNow, onAgain });
+    // Another file looked at, then a picture full screen and back: it plays on.
+    await row('cover.jpg').dblclick();
+    await waitFor(() => files.evaluate(() => !!document.querySelector('.files-viewer, .fv-overlay, [class*="viewer"]')), Boolean, 30, 100);
+    await files.keyboard.press('Escape');
+    await sleep(400);
+    await files.locator('.files-song-bar').click({ position: { x: 20, y: 8 } });
+    await sleep(700);
+    const afterViewer = await playing();
+    check('…a picture opened and closed: it plays on, and still seeks', afterViewer.row === 'long.mp3' && !afterViewer.paused && afterViewer.filled < 0.2, afterViewer);
+    // A new tab, elsewhere: the status line has it.
+    await files.keyboard.press('Control+t');
+    await place('Documents').click();
+    const elsewhere = await waitFor(playing, now => /long\.mp3/.test(now?.away || '') && now.row === null, 30, 100);
+    await sleep(1200);
+    const later = await playing();
+    await files.screenshot({ path: path.join(out, '10b-song-elsewhere.png') });
+    check('…in another tab and folder it plays on, in the status line', /long\.mp3/.test(elsewhere?.away || '') && elsewhere.row === null && later.away !== elsewhere.away, { elsewhere, later });
+    await files.locator('.files-away-name').click();
+    const backAt = await waitFor(playing, now => now?.row === 'long.mp3' && now.away === null, 40, 100);
+    check('…its name there goes back to its row', backAt?.row === 'long.mp3' && backAt.away === null, backAt);
+    // Another pressed on its icon: that one instead; at its end, nothing plays.
+    await row('a.mp3').hover();
+    await row('a.mp3').locator('.files-song-play').click();
+    const other = await waitFor(playing, now => now?.row === 'a.mp3', 30, 100);
+    const ended = await waitFor(playing, now => now?.rows === 0, 60, 100);
+    check('…another\'s icon pressed plays that one instead, and at its end its row is a row again', other?.row === 'a.mp3' && other.rows === 1 && ended?.rows === 0 && ended.away === null, { other, ended });
+    await files.keyboard.press('Control+w');
 
     current = 'Text';
     const docs = path.join(home, 'Documents');

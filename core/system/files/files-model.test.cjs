@@ -10,6 +10,11 @@ const load = () => import(pathToFileURL(path.join(__dirname, 'model.js')).href);
 const odd = { bytes: Buffer.from('/home/me/f\xff', 'latin1').toString('base64'), text: '/home/me/f�' };
 const entry = (name, more = {}) => ({ name, kind: 'file', size: 0, mtime: 0, hidden: name.startsWith?.('.') ?? false, ...more });
 
+test('a song\'s time: minutes and seconds, hours when it has them', async () => {
+  const M = await load();
+  assert.deepEqual([0, 7.9, 65, 599, 3723, NaN, -3].map(M.clockOf), ['0:00', '0:07', '1:05', '9:59', '1:02:03', '0:00', '0:00']);
+});
+
 test('paths: joined, split and compared as bytes, a name that isn\'t UTF-8 too', async () => {
   const M = await load();
   assert.equal(M.joinPath('/home/me', 'a b'), '/home/me/a b');

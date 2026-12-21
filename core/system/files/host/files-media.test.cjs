@@ -43,8 +43,13 @@ test('tokens: made only for media, each its window\'s, alive while read or kept,
   assert.equal(tokens.use(token), null, 'b kept nothing of a\'s');
   const kept = tokens.mint(a, { real: '/v.mp4', type: 'video/mp4' });
   tokens.mint(b, { real: '/b.png', type: 'image/png' });
-  tokens.release(a);
+  // The viewer's let go, the song playing kept; then the window's: all of them.
+  const song = tokens.mint(a, { real: '/s.mp3', type: 'audio/mpeg' });
+  tokens.release(a, undefined, [song.token]);
   assert.equal(tokens.use(kept.token), null);
+  assert.equal(tokens.use(song.token).real, '/s.mp3');
+  tokens.release(a);
+  assert.equal(tokens.use(song.token), null);
   assert.equal(tokens.size(), 1, 'b\'s stays');
 });
 

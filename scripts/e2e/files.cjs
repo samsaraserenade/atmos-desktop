@@ -500,15 +500,13 @@ function removeTree(root) {
     await waitFor(names, list => list.includes('a-song.flac'));
     await selectByName('a-song.flac');
     await files.keyboard.press('Enter');
-    // A song with no app (18 Dec): played in the preview panel (an <audio> from atmos-files://), no dialog, no player bar.
-    const playedHere = await waitFor(() => files.evaluate(() => {
-      const el = document.querySelector('.files-preview-audio');
-      return el && (el.currentSrc || el.src || '').startsWith('atmos-files://') ? { playing: !el.paused, src: true } : null;
-    }), Boolean, 60);
+    // A song plays in its row (21 Dec: song.js), no dialog; opened again, it pauses.
+    const rowNow = () => files.evaluate(() => { const row = document.querySelector('.files-item.files-playing'); return row ? { name: row.querySelector('.files-name').textContent, paused: row.classList.contains('files-paused') } : null; });
+    const playedHere = await waitFor(rowNow, now => now && !now.paused, 60);
     const songDialog = await files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null);
-    const playerBar = await files.evaluate(() => !!document.querySelector('.files-player'));
-    check('Open on an audio file with no app: plays in the preview (no dialog, no player bar)', !!playedHere && !songDialog && !playerBar, { playedHere, songDialog, playerBar });
-    await files.evaluate(() => document.querySelector('.files-preview-audio')?.pause());
+    await files.keyboard.press('Enter');
+    const pausedHere = await waitFor(rowNow, now => now?.paused, 20);
+    check('Open on an audio file: plays in its row, no dialog; opened again, paused', playedHere?.name === 'a-song.flac' && !songDialog && pausedHere?.paused, { playedHere, songDialog, pausedHere });
 
     current = 'Open with';
     await files.keyboard.press('Control+l');

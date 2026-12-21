@@ -34,6 +34,7 @@ import { UI, placeIcon, kindIcon } from './icons.js';
 import { createView, ROW_SIZES } from './view.js';
 import { createPreview } from './preview.js';
 import { openMenuAt, openMenu, closeOpenMenu } from '../../js/core/context-menu.js';
+import { createSong } from './song.js';
 import { tabDrag } from '../../js/sdk/tab-drag.js';
 
 const TYPE_AHEAD_MS = 900;
@@ -81,6 +82,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       <footer class="files-status">
         <span class="files-count"></span>
         <span class="files-index" hidden></span>
+        <span class="files-away" hidden><button type="button" class="files-away-play" aria-label="Play or pause"></button><button type="button" class="files-away-name" title="Show in its folder"></button><span class="files-away-time"></span><button type="button" class="files-away-stop" title="Stop" aria-label="Stop">${UI.close}</button></span>
         <span class="files-notice" role="status" aria-live="polite"></span>
         <span class="files-transfer" hidden><span class="files-transfer-label"></span><span class="files-transfer-bar"><i></i></span><button type="button" class="files-transfer-cancel">Cancel</button></span>
       </footer>
@@ -114,6 +116,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const searchType = $('.files-search-type');
   const searchWithin = $('.files-search-within');
   const countEl = $('.files-count');
+  const songEl = $('.files-away'), songTimeEl = $('.files-away-time');
   const noticeEl = $('.files-notice');
   const transferEl = $('.files-transfer');
   const layer = $('.files-layer');
@@ -175,6 +178,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       setSort(key === prefs.sort.key ? { key, descending: !prefs.sort.descending } : { key, descending: false });
     },
     onRange: (first, last) => wantThumbs(first, last),
+    ...(pick ? {} : { onSongPlay: index => { const item = active.visible[index]; if (item && itemsHere(active)) void playSong(active, item); } }),
+    onSongSeek: seconds => song.seek(seconds),
     onDragStart: (index, event) => dragStart(index, event),
     onDragOver: (index, event) => viewDragOver(index, event),
     onDrop: (index, event) => viewDrop(index, event),
@@ -543,10 +548,15 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (tab && to !== from) { tabs.splice(tabs.indexOf(tab), 1); tabs.splice(Math.min(to, tabs.length), 0, tab); }
       drawTabs();
     },
+    // A click: here, not on the name (the press is the whole tab's, so the name never hears it).
+    onRelease(el) {
+      const tab = tabs.find(item => String(item.id) === el.dataset.tabId);
+      if (tab && tab !== active) activate(tab); else drawTabs();
+    },
   });
 
   function drawTabs() {
-    if (tabDragging.dragging) return; // a tab held: drawn again once it's let go
+    if (tabDragging.pressed) return; // a tab held: drawn again once it's let go
     tabsBar.hidden = !titleBar && tabs.length < 2;
     tabsBar.replaceChildren(...tabs.map(tab => {
       const element = document.createElement('div');
@@ -558,7 +568,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const name = element.querySelector('.files-tab-name');
       name.textContent = locationLabel(tab.location);
       name.title = pathless(tab.location) ? locationLabel(tab.location) : M.displayOf(tab.location.path);
-      name.addEventListener('click', () => activate(tab));
+      name.addEventListener('click', () => { if (tab !== active) activate(tab); }); // from the keyboard; a mouse's is onRelease
       element.addEventListener('auxclick', event => { if (event.button === 1) closeTab(tab); });
       element.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
       element.querySelector('.files-tab-close').addEventListener('click', () => closeTab(tab));
@@ -975,6 +985,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     drawTabs();
     markPlace();
     drawCount();
+    drawSong();
     $('[data-act="back"]').disabled = !tab.back.length;
     $('[data-act="forward"]').disabled = !tab.forward.length;
     $('[data-act="up"]').disabled = !(searching || (tab.location.kind === 'folder' && tab.location.path !== '/'));
@@ -1513,20 +1524,23 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (index === 0 && !newTabs && !files.length && folders.length === 1) go(tab, location);
       else openTab(location, { focus: index === 0 && !newTabs });
     });
-    let viewed = false;
+    let viewed = false, sung = false;
     for (const item of files) {
       const route = M.openRoute(item);
       // One viewer for a batch: the first image or video, with the folder's others to step through.
       if (route === 'viewer' && (viewed || viewer)) continue;
       if (route === 'viewer') viewed = true;
+      // One song at a time: the first.
+      if (route === 'audio' && sung) continue;
+      if (route === 'audio') sung = true;
       await openFile(tab, item, route);
     }
   }
 
   /**
    * Open, by where the file goes (model.js openRoute): Atmos's viewer for an
-   * image or a video, else its app (gio open), a song included (7 Dec: Files
-   * has no player; a music app plays them). Nothing is ever run.
+   * image or a video, a song in its row (playSong), else its app (gio open).
+   * Nothing is ever run.
    */
   async function openFile(tab, item, route = M.openRoute(item)) {
     if (route === 'none') {
@@ -1534,6 +1548,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       return;
     }
     if (route === 'viewer' && await openInViewer(tab, item)) return;
+    if (route === 'audio') { await playSong(tab, item); return; }
     await openWithApp(tab, item);
   }
 
@@ -1546,8 +1561,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (result.why === 'program' || result.why === 'script') await programDialog(tab, item, result);
     else if (result.why === 'not-a-file') notice(`\u201c${M.displayOf(item.name)}\u201d isn\u2019t a file an app can open`);
     else if (result.code === 'ENOAPP' || result.why === 'unknown') {
-      // No app opens it: Files plays it if it's a song, shows it if it's text (a .txt, a .md, a config), else says so.
-      if (M.openRoute(item) === 'audio' && await playInside(tab, item)) return true;
+      // No app opens it: Files shows it if it's text (a .txt, a .md, a config), else says so.
       if (lookable(item) && await lookInside(tab, item, { quiet: true })) return true;
       if (!quietNoApp) await noAppDialog(tab, item, result.type);
       return false;
@@ -1600,15 +1614,39 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     return true;
   }
 
-  /** `item`, a song, played in the preview panel (opened for it): resolves whether it plays. */
-  async function playInside(tab, item) {
-    if (viewer) return false;
-    const key = M.itemKey(item);
-    if (tab === active && !(tab.selected.size === 1 && tab.selected.has(key))) select(tab, new Set([key]), key);
-    setPreview(true);
-    await preview.show(subjectOf(tab));
-    return preview.play();
+  // ── The song playing (song.js): its row is its player; away from it, the status line has it ──
+  const song = createSong({ api, onChange: full => { if (full) drawSong(); else tickSong(); } });
+  let songKey = null; // its item's key in the tab shown, or null
+  /** `item`'s song played (or paused, if it's the one playing); one Files can't play goes to its app. */
+  async function playSong(tab, item) {
+    const name = M.displayOf(item.name);
+    if (!await song.open(pathOf(tab, item), name)) await openWithApp(tab, item);
   }
+  function tickSong() {
+    const now = song.now;
+    view.setSong(now && songKey ? { key: songKey, playing: now.playing, at: now.at, length: now.length } : null);
+    if (now && !songKey) songTimeEl.textContent = now.length ? `${M.clockOf(now.at)} / ${M.clockOf(now.length)}` : M.clockOf(now.at);
+  }
+  function drawSong() {
+    const now = song.now, tab = active;
+    const key = !now || !tab ? null : tab.location.kind === 'search' ? M.keyOf(now.path)
+      : tab.location.kind === 'folder' && M.samePath(M.parentOf(now.path), tab.location.path) ? M.keyOf(M.baseOf(now.path)) : null;
+    songKey = key && tab.visible.some(item => M.itemKey(item) === key) ? key : null;
+    songEl.hidden = !now || !!songKey;
+    if (now) {
+      songEl.querySelector('.files-away-play').innerHTML = now.playing ? UI.pause : UI.play;
+      songEl.querySelector('.files-away-name').textContent = now.name;
+    }
+    tickSong();
+  }
+  songEl.querySelector('.files-away-play').addEventListener('click', () => { void song.toggle(); });
+  songEl.querySelector('.files-away-stop').addEventListener('click', () => song.stop());
+  songEl.querySelector('.files-away-name').addEventListener('click', () => {
+    const now = song.now;
+    if (now && active) go(active, { kind: 'folder', path: M.parentOf(now.path) }, { then: { select: M.keyOf(M.baseOf(now.path)) } });
+  });
+  /** What the viewer had open let go, the song playing kept. */
+  const releaseMedia = () => api.mediaRelease(song.token ? [song.token] : []);
 
   /** Nothing opens this type: said in a dialog, never silently (with Open with when gio knows other apps for it). */
   async function noAppDialog(tab, item, type) {
@@ -1669,18 +1707,18 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       notice(M.errorText(error.code));
       return true;
     }
-    if (first.kind === 'audio') { api.mediaRelease().catch(() => {}); return false; } // a song named as a picture: its app
+    if (first.kind === 'audio') { releaseMedia().catch(() => {}); return false; } // a song named as a picture: its app
     const found = tabs.includes(tab) && sameLocation(tab.location, at) ? M.viewerSet(tab.visible, key) : null;
     if (!found) {
       // Renamed, removed, hidden or left meanwhile: said, never another file shown in its place. Its token let go.
-      if (!viewer) api.mediaRelease().catch(() => {});
+      if (!viewer) releaseMedia().catch(() => {});
       notice(`\u201c${M.displayOf(item.name)}\u201d isn\u2019t shown here any more`);
       return true;
     }
     const { set, start } = found;
     const { openViewer } = await import('./viewer.js');
     viewer = openViewer({
-      api,
+      api: { ...api, mediaRelease: releaseMedia },
       items: set.map(entry => ({ key: M.itemKey(entry), path: pathOf(tab, entry), name: entry.name })),
       start,
       first,

@@ -24,6 +24,8 @@ export const UI = Object.freeze({
   zoomLarge: ui('<rect x="4" y="4" width="16" height="16" rx="2.5"/>'),
   // Immersive: pictures of their own widths, edge to edge, in rows.
   more: ui('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
+  play: ui('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
+  pause: ui('<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>'),
   plus: ui('<path d="M12 5v14M5 12h14"/>'),
   close: ui('<path d="M6 6l12 12M18 6 6 18"/>'),
   check: ui('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),

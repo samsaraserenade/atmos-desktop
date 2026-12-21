@@ -469,7 +469,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       open: where => call('files:open', where),
       media: where => call('files:media', where),
       mediaKeep: tokens => call('files:media-keep', Array.isArray(tokens) ? tokens.map(String) : []),
-      mediaRelease: () => call('files:media-release'),
+      mediaRelease: except => call('files:media-release', Array.isArray(except) ? except.map(String) : []),
       fullscreen: on => call('files:fullscreen', on === true),
       thumbs: (tab, where, names, size) => call('files:thumbs', String(tab), where, Array.isArray(names) ? names : [], size === 'xlarge' ? 'xlarge' : 'normal'),
       releaseThumbs: tab => call('files:thumbs-release', String(tab)),

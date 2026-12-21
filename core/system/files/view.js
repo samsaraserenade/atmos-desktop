@@ -25,10 +25,13 @@
  *   setFolders(on) (search results: a Folder column, where each one is),
  *   setRowSize(px) (each row's height; icons and thumbnails grow with it),
  *   setColumnWidths({ folder, modified, size, type }) (px each, or left out: the default)
+ *   setSong({ key, playing, at, length } | null) the song playing: its row is its player, the scrubber where its
+ *     date, size and type were; handlers.onSongPlay(index) (the button on a song's icon; none without it),
+ *     handlers.onSongSeek(seconds)
  *   handlers.onZoom(step) Ctrl+wheel over the list (+1 bigger, -1 smaller);
  *   handlers.onColumnResize(key, px | null) a column's left edge dragged (null: double-clicked, back to its default)
  */
-import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox, programTitle } from './model.js';
+import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox, programTitle, clockOf } from './model.js';
 import { kindIcon, UI } from './icons.js';
 
 export const ROW_SIZES = Object.freeze({ min: 24, normal: 30, max: 96 }); // a list row's height (Ctrl+wheel)
@@ -117,6 +120,40 @@ export function createView(host, handlers) {
     }
     header.append(cell);
   }
+  // The song playing (setSong) and its scrubber, one element, in whichever row is the song's.
+  let song = null;
+  let scrub = null; // the time under the pointer while its bar is dragged
+  const songEl = document.createElement('span');
+  songEl.className = 'files-song';
+  songEl.innerHTML = '<span class="files-song-at"></span><span class="files-song-bar"><i></i></span><span class="files-song-length"></span>';
+  const songBar = songEl.querySelector('.files-song-bar');
+  function drawSong() {
+    const at = scrub ?? song?.at ?? 0, length = song?.length || 0;
+    songEl.querySelector('.files-song-at').textContent = clockOf(at);
+    songEl.querySelector('.files-song-length').textContent = length ? clockOf(length) : '';
+    songBar.querySelector('i').style.width = `${length ? Math.min(100, (at / length) * 100) : 0}%`;
+  }
+  songBar.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !song?.length) return;
+    event.preventDefault();
+    event.stopPropagation(); // not a box
+    songBar.setPointerCapture(event.pointerId);
+    const move = moveEvent => {
+      const rect = songBar.getBoundingClientRect();
+      scrub = Math.max(0, Math.min(1, (moveEvent.clientX - rect.left) / rect.width)) * (song?.length || 0);
+      drawSong();
+    };
+    const end = endEvent => {
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) songBar.removeEventListener(type, end);
+      songBar.removeEventListener('pointermove', move);
+      const to = scrub;
+      scrub = null;
+      if (endEvent.type === 'pointerup' && to !== null) handlers.onSongSeek?.(to);
+    };
+    songBar.addEventListener('pointermove', move);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) songBar.addEventListener(type, end);
+    move(event);
+  });
   const drawHeader = () => {
     for (const cell of header.children) {
       const active = cell.dataset.sort === sort.key;
@@ -143,6 +180,8 @@ export function createView(host, handlers) {
     element.classList.toggle('hidden-file', !!item.hidden);
     element.classList.toggle('files-drop-target', index === dropTarget);
     element.setAttribute('aria-selected', String(state.selected.has(key)));
+    element.classList.toggle('files-playing', song?.key === key);
+    element.classList.toggle('files-paused', song?.key === key && !song.playing);
     const thumb = thumbs.get(key) || null;
     const program = programs.get(key) || null;
     if (element._item === item && element._thumb === thumb && element._program === program) return;
@@ -153,7 +192,7 @@ export function createView(host, handlers) {
     element.dataset.kind = kind;
     element.title = item.title || displayOf(item.name);
     // A thumbnail (made in the sandbox, served by token) where there is one, else the kind's icon.
-    const icon = `<span class="files-icon${thumb ? ' files-has-thumb' : ''}">${thumb ? '<img class="files-thumb" alt="" draggable="false">' : kindIcon(kind)}</span>`;
+    const icon = `<span class="files-icon${thumb ? ' files-has-thumb' : ''}">${thumb ? '<img class="files-thumb" alt="" draggable="false">' : kindIcon(kind)}${kind === 'audio' && handlers.onSongPlay ? `<button type="button" class="files-song-play" tabindex="-1" aria-label="Play or pause">${UI.play}${UI.pause}</button>` : ''}</span>`;
     element.innerHTML = `<span class="files-cell files-col-name"><span class="files-grab" draggable="true">${icon}<span class="files-name"></span><span class="files-sub"></span></span></span><span class="files-cell files-col-folder"></span><span class="files-cell files-col-modified"></span><span class="files-cell files-col-size"></span><span class="files-cell files-col-type"></span>`;
     // Where a search result is, from where the search began ("·": there itself).
     if (item.rel !== undefined) element.querySelector('.files-col-folder').textContent = displayOf(item.rel) || '·';
@@ -218,6 +257,7 @@ export function createView(host, handlers) {
       }
       fill(element, items[index], index);
       place(element, index);
+      if (song && itemKey(items[index]) === song.key && songEl.parentElement !== element) element.append(songEl);
     }
     // Which items are on screen (without the rows drawn past each edge): the thumbnails to make.
     const shownRange = `${firstShown}:${lastShown}:${total}`;
@@ -238,12 +278,17 @@ export function createView(host, handlers) {
     const element = event.target.closest?.('.files-item');
     return element && canvas.contains(element) ? Number(element.dataset.index) : -1;
   };
+  // A song's button and its scrubber are their own: a click there neither chooses the row nor opens it.
+  const onSong = event => !!event.target.closest?.('.files-song-play, .files-song');
+  scroller.addEventListener('mousedown', event => { if (onSong(event)) { event.preventDefault(); scroller.focus({ preventScroll: true }); } });
   scroller.addEventListener('click', event => {
     const index = indexOf(event);
+    if (onSong(event)) { if (index >= 0 && event.target.closest('.files-song-play')) handlers.onSongPlay?.(index); return; }
     if (index >= 0) handlers.onItemClick?.(index, event);
     else handlers.onBackground?.(event);
   });
   scroller.addEventListener('dblclick', event => {
+    if (onSong(event)) return;
     const index = indexOf(event);
     if (index >= 0) handlers.onItemOpen?.(index, event);
   });
@@ -350,7 +395,7 @@ export function createView(host, handlers) {
       handlers.onBoxEnd?.();
     }
     scroller.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || press || event.target.closest?.('.files-grab, input, textarea, button')) return;
+      if (event.button !== 0 || press || event.target.closest?.('.files-grab, .files-song, input, textarea, button')) return;
       if (event.clientX >= scroller.getBoundingClientRect().left + scroller.clientWidth) return; // the scroll bar
       press = { pointer: event.pointerId, from: at(event.clientX, event.clientY), downX: event.clientX, downY: event.clientY, x: event.clientX, y: event.clientY, ctrl: event.ctrlKey, shift: event.shiftKey, on: false, rows: null };
       win.addEventListener('pointermove', move, true);
@@ -396,6 +441,15 @@ export function createView(host, handlers) {
     setFolders(on) { if ((root.dataset.folders === '1') !== !!on) { if (on) root.dataset.folders = '1'; else delete root.dataset.folders; for (const element of drawn.values()) element._item = null; schedule(); } },
     /** Thumbnails by item key (model.js itemKey): drawn in place of the icons. */
     setThumbs(next, nextPrograms = programs) { thumbs = next; programs = nextPrograms; schedule(); },
+    /** The song playing, by its item's key here (or null): its row its player. */
+    setSong(next) {
+      const same = song && next && song.key === next.key && song.playing === next.playing;
+      song = next;
+      drawSong();
+      if (same) return; // only its time
+      if (!song) { scrub = null; songEl.remove(); }
+      schedule();
+    },
     /** The range on screen said again (a new folder's thumbnails). */
     resendRange() { range = ''; schedule(); },
     setSort(next) { sort = next; drawHeader(); },

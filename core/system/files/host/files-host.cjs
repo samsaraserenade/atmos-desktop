@@ -626,7 +626,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       }
     },
     mediaKeep: (owner, tokens) => media.keep(owner, tokens),
-    mediaRelease: owner => media.release(owner),
+    mediaRelease: (owner, except) => media.release(owner, undefined, Array.isArray(except) ? except : []),
     /** The atmos-files:// protocol's answer for a request (files-media.cjs serveMedia). */
     serve(request) {
       return serveMedia(request, { media, thumb: thumbTokens }, async real => {

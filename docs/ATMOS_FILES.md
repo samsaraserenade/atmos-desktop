@@ -1150,8 +1150,14 @@ size slider and Ctrl+= / Ctrl+- / Ctrl and the wheel, Ctrl+1 and the
 Details button, the album covers, their panel and Enter playing one, and
 the index's album listing (`albumsUnder`, `files:index-albums`,
 `files:album-tracks`). `files-prefs.cjs` drops `view` and `zoom` as it
-reads them. A song still opens in Atmos's player, and the queue keeps its
-panel at the right.
+reads them.
+
+**Songs (21 December 2026).** A song opened (or its icon's button pressed)
+plays in its row, the scrubber where its date, size and type were
+(`song.js`, `view.js` setSong). It's the window's, not a tab's or the
+preview's, so it plays on whatever you look at; away from its row the status
+line has it, and its name there goes back. One at a time, no queue. One
+Files can't play goes to its app.
 
 ## Drives (24 November 2026)
 

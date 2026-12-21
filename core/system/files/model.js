@@ -34,6 +34,12 @@ function fromBytes(bytes) {
 /** A key for a path or name (equal bytes, equal keys). */
 export const keyOf = value => (typeof value === 'string' ? `s:${value}` : `b:${value?.bytes || ''}`);
 export const samePath = (a, b) => keyOf(a) === keyOf(b);
+/** Seconds as a song's time: 0:07, 12:30, 1:02:03. */
+export function clockOf(seconds) {
+  const whole = Math.max(0, Math.floor(Number(seconds) || 0));
+  const minutes = Math.floor(whole / 60), rest = String(whole % 60).padStart(2, '0');
+  return minutes < 60 ? `${minutes}:${rest}` : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${rest}`;
+}
 /** An item's key: its whole path when it has one (search results, from many folders), else its name (a folder's). */
 export const itemKey = item => (item?.path !== undefined ? keyOf(item.path) : keyOf(item?.name));
 
