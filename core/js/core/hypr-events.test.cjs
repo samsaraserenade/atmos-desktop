@@ -15,7 +15,7 @@ test('the events the window model uses, as Hyprland writes them', () => {
   assert.deepEqual(parseEvent('activewindowv2>>55aa01'), { type: 'active', address: '0x55aa01' });
   assert.deepEqual(parseEvent('activewindowv2>>'), { type: 'active', address: null }, 'nothing focused');
   assert.deepEqual(parseEvent('windowtitlev2>>55aa01,New, title'), { type: 'title', address: '0x55aa01', title: 'New, title' });
-  assert.deepEqual(parseEvent('movewindowv2>>55aa01,-98,special:atmos-minimised'), { type: 'move', address: '0x55aa01', workspaceId: -98, workspaceName: 'special:atmos-minimised' });
+  assert.deepEqual(parseEvent('movewindowv2>>55aa01,special:atmos-minimised,special:atmos-minimised'), { type: 'move', address: '0x55aa01', workspaceId: null, workspaceName: 'special:atmos-minimised' });
   assert.deepEqual(parseEvent('changefloatingmode>>55aa01,1'), { type: 'floating', address: '0x55aa01', floating: true });
   assert.deepEqual(parseEvent('pin>>55aa01,0'), { type: 'pin', address: '0x55aa01', pinned: false });
   assert.deepEqual(parseEvent('fullscreen>>1'), { type: 'fullscreen', on: true });

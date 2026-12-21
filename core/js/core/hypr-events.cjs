@@ -72,8 +72,9 @@ function parseEvent(line) {
     case 'movewindowv2': {
       const f = fields(data, 3);
       const address = f && addr(f[0]);
+      // A special workspace (the minimised one) has no number since Hyprland 0.57: its name stands there.
       const id = f && int(f[1]);
-      return address && id !== null ? { type: 'move', address, workspaceId: id, workspaceName: cleanText(f[2]) } : null;
+      return address && (id !== null || f[1].startsWith('special:')) ? { type: 'move', address, workspaceId: id, workspaceName: cleanText(f[2]) } : null;
     }
     case 'changefloatingmode': {
       const f = fields(data, 2);
