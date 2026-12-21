@@ -25,13 +25,13 @@
  *   setFolders(on) (search results: a Folder column, where each one is),
  *   setRowSize(px) (each row's height; icons and thumbnails grow with it),
  *   setColumnWidths({ folder, modified, size, type }) (px each, or left out: the default)
- *   setSong({ key, playing, at, length } | null) the song playing: its row is its player, the scrubber where its
- *     date, size and type were; handlers.onSongPlay(index) (the button on a song's icon; none without it),
+ *   setSong({ key, playing, at, length, bar } | null) the song playing: its row is its player, the scrubber where its
+ *     date, size and type were (bar false: they stay, the preview's waveform is the scrubber); handlers.onSongPlay(index) (the button on a song's icon; none without it),
  *     handlers.onSongSeek(seconds)
  *   handlers.onZoom(step) Ctrl+wheel over the list (+1 bigger, -1 smaller);
  *   handlers.onColumnResize(key, px | null) a column's left edge dragged (null: double-clicked, back to its default)
  */
-import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox, programTitle, clockOf } from './model.js';
+import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox, programTitle, clockOf, albumOf } from './model.js';
 import { kindIcon, UI } from './icons.js';
 
 export const ROW_SIZES = Object.freeze({ min: 24, normal: 30, max: 96 }); // a list row's height (Ctrl+wheel)
@@ -121,6 +121,7 @@ export function createView(host, handlers) {
     header.append(cell);
   }
   // The song playing (setSong) and its scrubber, one element, in whichever row is the song's.
+  let albums = null; // Files' Music: 'grouped', 'flat', or null (setAlbums)
   let song = null;
   let scrub = null; // the time under the pointer while its bar is dragged
   const songEl = document.createElement('span');
@@ -181,6 +182,7 @@ export function createView(host, handlers) {
     element.classList.toggle('files-drop-target', index === dropTarget);
     element.setAttribute('aria-selected', String(state.selected.has(key)));
     element.classList.toggle('files-playing', song?.key === key);
+    element.classList.toggle('files-no-bar', song?.key === key && song.bar === false);
     element.classList.toggle('files-paused', song?.key === key && !song.playing);
     const thumb = thumbs.get(key) || null;
     const program = programs.get(key) || null;
@@ -195,7 +197,11 @@ export function createView(host, handlers) {
     const icon = `<span class="files-icon${thumb ? ' files-has-thumb' : ''}">${thumb ? '<img class="files-thumb" alt="" draggable="false">' : kindIcon(kind)}${kind === 'audio' && handlers.onSongPlay ? `<button type="button" class="files-song-play" tabindex="-1" aria-label="Play or pause">${UI.play}${UI.pause}</button>` : ''}</span>`;
     element.innerHTML = `<span class="files-cell files-col-name"><span class="files-grab" draggable="true">${icon}<span class="files-name"></span><span class="files-sub"></span></span></span><span class="files-cell files-col-folder"></span><span class="files-cell files-col-modified"></span><span class="files-cell files-col-size"></span><span class="files-cell files-col-type"></span>`;
     // Where a search result is, from where the search began ("·": there itself).
-    if (item.rel !== undefined) element.querySelector('.files-col-folder').textContent = displayOf(item.rel) || '·';
+    if (item.rel !== undefined) {
+      const folder = element.querySelector('.files-col-folder');
+      folder.textContent = albums ? albumOf(item).name : displayOf(item.rel) || '·';
+      if (albums) folder.title = displayOf(item.rel);
+    }
     element.querySelector('.files-col-modified').textContent = formatDate(item.mtime, now);
     element.querySelector('.files-col-size').textContent = isFolder(item) ? (item.total != null ? formatSize(item.total) : '') : formatSize(item.size);
     element.querySelector('.files-col-type').textContent = item.typeLabel || typeLabel(item);
@@ -243,6 +249,8 @@ export function createView(host, handlers) {
     const to = Math.min(total - 1, Math.ceil((scroller.scrollTop + scroller.clientHeight - 4) / row) + OVERSCAN);
     const firstShown = Math.max(0, Math.floor((scroller.scrollTop - 4) / row));
     const lastShown = Math.min(total - 1, Math.ceil((scroller.scrollTop + scroller.clientHeight - 4) / row)); // (one row past the edge: ceil)
+    // (The first row wholly in view.)
+    const topRow = Math.max(0, Math.ceil((scroller.scrollTop - 4) / row));
     for (const [index, element] of drawn) {
       if (index < from || index > to) { element.remove(); drawn.delete(index); }
     }
@@ -257,6 +265,11 @@ export function createView(host, handlers) {
       }
       fill(element, items[index], index);
       place(element, index);
+      // By album: a line where each begins; its name there, and on the top row when the list is scrolled into it.
+      const starts = albums === 'grouped' && (index === 0 || albumOf(items[index - 1]).key !== albumOf(items[index]).key);
+      element.classList.toggle('files-album-start', starts && index > 0);
+      element.classList.toggle('files-album-row', albums === 'grouped');
+      element.classList.toggle('files-album-same', albums === 'grouped' && !starts && index !== topRow);
       if (song && itemKey(items[index]) === song.key && songEl.parentElement !== element) element.append(songEl);
     }
     // Which items are on screen (without the rows drawn past each edge): the thumbnails to make.
@@ -439,11 +452,20 @@ export function createView(host, handlers) {
     },
     /** Search results: the Folder column shown (each one's folder, from where the search began). */
     setFolders(on) { if ((root.dataset.folders === '1') !== !!on) { if (on) root.dataset.folders = '1'; else delete root.dataset.folders; for (const element of drawn.values()) element._item = null; schedule(); } },
+    /** Files' Music: the Folder column is Album, by album ('grouped'), or each row's ('flat'); null elsewhere. */
+    setAlbums(next) {
+      if (albums === next) return;
+      albums = next;
+      const cell = header.querySelector('[data-sort="folder"]');
+      cell.firstChild.textContent = albums ? 'Album' : 'Folder';
+      for (const element of drawn.values()) element._item = null;
+      schedule();
+    },
     /** Thumbnails by item key (model.js itemKey): drawn in place of the icons. */
     setThumbs(next, nextPrograms = programs) { thumbs = next; programs = nextPrograms; schedule(); },
     /** The song playing, by its item's key here (or null): its row its player. */
     setSong(next) {
-      const same = song && next && song.key === next.key && song.playing === next.playing;
+      const same = song && next && song.key === next.key && song.playing === next.playing && song.bar === next.bar;
       song = next;
       drawSong();
       if (same) return; // only its time

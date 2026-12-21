@@ -169,6 +169,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       // Search results keep a sort of their own (relevance first), the folders' left as they are.
       if (active?.location.kind === 'search') {
         const now = active.searchSort;
+        // Music's Album: grouped by it again, as it opened.
+        if (active.location.music && key === 'folder') { active.searchSort = { key: 'relevance', descending: false }; update(active, { resetScroll: true }); return; }
         // Size starts biggest first (what you sort by size for); the rest A to Z, oldest first.
         active.searchSort = key === now.key ? { key, descending: !now.descending } : { key, descending: key === 'size' };
         if (active.location.fast && key !== 'folder' && key !== 'type') void load(active, { keep: true }); else update(active);
@@ -427,6 +429,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     onHide: () => setPreview(false),
     onResize: width => { prefs.preview = { ...(prefs.preview || {}), width }; api.setPrefs({ preview: { width } }).catch(() => {}); },
     onEscape: () => view.focus(),
+    // The song shown there, played by the one player its row has (song.js).
+    song: {
+      get now() { return song.now; },
+      play: subject => playSong(active, subject),
+      playFrom: async (subject, seconds) => { if (song.now && M.samePath(song.now.path, subject.path)) { song.seek(seconds); if (!song.now.playing) await song.toggle(); } else await playSong(active, subject, seconds); },
+      // Its waveform came or went: the row's scrubber goes or comes back (one of them at a time).
+      onShown: () => drawSong(),
+    },
     openPath: path => { if (active) go(active, { kind: 'folder', path: M.parentOf(path) }, { then: { select: M.keyOf(path.split('/').pop()) } }); },
   });
   function setPreview(on) {
@@ -594,6 +604,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (tab.back.length > 100) tab.back.shift();
       tab.forward = [];
     }
+    // Music opens by album, whatever the last search here was sorted by.
+    if (location.music && !tab.location.music) tab.searchSort = { key: 'relevance', descending: false };
     tab.location = location;
     tab.fromLast = false; // went elsewhere: its own errors are its own
     tab.filter = '';
@@ -912,9 +924,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }, () => { void load(tab, { keep: true }); });
   });
 
+  /** Music's Album column: 'grouped' (as it opens: by album), 'flat' (sorted by another column), or null elsewhere. */
+  const albumsShown = tab => (!tab.location.music ? null : tab.searchSort.key === 'relevance' ? 'grouped' : 'flat');
   function update(tab, { resetScroll = false } = {}) {
     const searching = tab.location.kind === 'search';
     tab.visible = M.visibleEntries(tab.entries, { hidden: prefs.hidden, filter: searching ? '' : tab.filter, sort: searching ? { ...tab.searchSort, mixed: true } : prefs.sort });
+    if (albumsShown(tab) === 'grouped') tab.visible = M.byAlbum(tab.visible);
     // Choosing: folders always (to go into), files only as the filter shows them, none when a folder is asked for.
     if (pickRequest) tab.visible = tab.visible.filter(item => M.isFolder(item) || (!pickRequest.directory && pickShowsName(item.name)));
     if (tab === active) render({ resetScroll });
@@ -972,6 +987,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const searching = tab.location.kind === 'search';
     view.setSort(searching ? tab.searchSort : prefs.sort);
     view.setFolders(searching);
+    view.setAlbums(albumsShown(tab));
     view.setItems(tab.visible, { keepScroll: !resetScroll });
     view.setState({ selected: tab.selected, focus: tab.focus, cut: cutKeys(tab) });
     view.setThumbs(tab.thumbs, tab.programs);
@@ -1061,14 +1077,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     let text = M.countLabel(tab.visible.length);
     if (tab.location.kind === 'search' && tab.location.fast) {
       const done = tab.loading ? null : tab.lastFast;
-      const parts = [tab.loading ? 'Searching\u2026' : M.countLabel(tab.visible.length, 'result', 'results')];
-      if (done && done.matched > tab.visible.length + (done.dropped || 0)) parts.push(`the best ${tab.visible.length.toLocaleString()} of ${done.matched.toLocaleString()}${done.capped ? '+' : ''}`);
+      const count = M.countLabel(tab.visible.length, 'result', 'results');
+      const parts = [tab.loading ? 'Searching\u2026' : chosen.length ? `${chosen.length.toLocaleString()} of ${count} selected` : count];
+      if (done && done.matched > done.items.length + (done.dropped || 0)) parts.push(`the best ${tab.visible.length.toLocaleString()} of ${done.matched.toLocaleString()}${done.capped ? '+' : ''}`);
       const note = done && M.indexListNote({ shown: done.items.length, dropped: done.dropped });
       if (note) parts.push(note);
       if (done?.problems?.length) parts.push(`not understood: ${done.problems.join(' ')}`);
       if (Number.isFinite(done?.ms)) parts.push(`${done.ms} ms`);
       text = parts.join(' \u00b7 ');
-      if (chosen.length) text = `${chosen.length.toLocaleString()} of ${text} selected`;
       countEl.textContent = text;
       return;
     }
@@ -1618,13 +1634,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const song = createSong({ api, onChange: full => { if (full) drawSong(); else tickSong(); } });
   let songKey = null; // its item's key in the tab shown, or null
   /** `item`'s song played (or paused, if it's the one playing); one Files can't play goes to its app. */
-  async function playSong(tab, item) {
+  async function playSong(tab, item, from = 0) {
     const name = M.displayOf(item.name);
-    if (!await song.open(pathOf(tab, item), name)) await openWithApp(tab, item);
+    if (!await song.open(pathOf(tab, item), name, { from })) await openWithApp(tab, item);
   }
   function tickSong() {
     const now = song.now;
-    view.setSong(now && songKey ? { key: songKey, playing: now.playing, at: now.at, length: now.length } : null);
+    preview.tick();
+    view.setSong(now && songKey ? { key: songKey, playing: now.playing, at: now.at, length: now.length, bar: !preview.showsSong(now.path) } : null);
     if (now && !songKey) songTimeEl.textContent = now.length ? `${M.clockOf(now.at)} / ${M.clockOf(now.length)}` : M.clockOf(now.at);
   }
   function drawSong() {

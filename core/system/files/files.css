@@ -125,9 +125,13 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-column.active { color:rgba(var(--ink-rgb),.85); }
 .files-column i { display:flex; }
 .files-column i svg { width:12px; height:12px; }
-.files-col-name { flex:1 1 auto; min-width:150px; }
+.files-col-name { flex:1 1 0; min-width:150px; }
 .files-col-folder { flex:0 1 var(--files-col-folder, 240px); min-width:90px; color:rgba(var(--ink-rgb),.62); }
 .files-view:not([data-folders]) .files-col-folder { display:none !important; }
+/* Music, by album: a thin line where one begins, its name said once. */
+.files-album-start::before { content:''; position:absolute; left:10px; right:10px; top:0; height:1px; background:rgba(var(--ink-rgb),.1); }
+.files-album-row .files-col-folder { color:rgba(var(--ink-rgb),.88); }
+.files-album-same .files-col-folder { visibility:hidden; }
 .files-col-modified { flex:0 0 var(--files-col-modified, 150px); }
 .files-col-size { flex:0 0 var(--files-col-size, 86px); justify-content:flex-end; text-align:right; }
 .files-col-type { flex:0 0 var(--files-col-type, 170px); }
@@ -207,8 +211,9 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-item:not(.files-playing) .files-song-play svg + svg, .files-item.files-paused .files-song-play svg + svg, .files-item.files-playing:not(.files-paused) .files-song-play svg:first-child { display:none; }
 .files-app[data-place="trash"] .files-song-play { display:none !important; }
 .files-app[data-place="trash"] .files-item .files-icon > * { visibility:visible !important; }
-.files-item.files-playing > :is(.files-col-modified, .files-col-size, .files-col-type) { display:none !important; }
-.files-song { flex:0 1 calc(var(--files-col-modified, 150px) + var(--files-col-size, 86px) + var(--files-col-type, 170px)); min-width:130px; box-sizing:border-box; align-self:stretch; display:flex; align-items:center; gap:10px; padding:0 12px 0 10px; color:rgba(var(--ink-rgb),.6); font-size:.7rem; font-variant-numeric:tabular-nums; }
+.files-item.files-playing:not(.files-no-bar) > :is(.files-col-modified, .files-col-size, .files-col-type) { display:none !important; }
+.files-item.files-no-bar .files-song { display:none; } /* the preview's waveform is its scrubber */
+.files-song { flex:0 1 calc(var(--files-col-modified, 150px) + var(--files-col-size, 86px) + var(--files-song-type, var(--files-col-type, 170px))); min-width:130px; box-sizing:border-box; align-self:stretch; display:flex; align-items:center; gap:10px; padding:0 12px 0 10px; color:rgba(var(--ink-rgb),.6); font-size:.7rem; font-variant-numeric:tabular-nums; }
 .files-song-bar { flex:1; min-width:40px; align-self:stretch; display:flex; align-items:center; touch-action:none; background:linear-gradient(rgba(var(--ink-rgb),.16) 0 0) center / 100% 3px no-repeat; }
 .files-song-bar i { position:relative; display:block; height:3px; border-radius:2px; background:rgba(var(--ink-rgb),.85); }
 .files-song-bar i::after { content:''; position:absolute; right:-5px; top:-3.5px; width:10px; height:10px; border-radius:50%; background:rgb(var(--ink-rgb)); opacity:0; transition:opacity .12s; }
@@ -293,6 +298,9 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 /* A narrow list (a small window, or the preview beside it): the type column goes, then size, then modified,
    so the name keeps its room. A search's folder column needs more. */
 @container files-list (max-width: 570px) { .files-app:not([data-place="apps"]) .files-col-type { display:none !important; } }
+/* A playing song's scrubber takes only the columns still there: its name keeps its room. */
+@container files-list (max-width: 570px) { .files-song { --files-song-type:0px; } }
+@container files-list (max-width: 660px) { .files-view[data-folders] .files-song { --files-song-type:0px; } }
 @container files-list (max-width: 400px) { .files-col-size { display:none !important; } }
 @container files-list (max-width: 310px) { .files-col-modified { display:none !important; } }
 @container files-list (max-width: 660px) { .files-view[data-folders] .files-col-type { display:none !important; } }
@@ -544,6 +552,28 @@ html[data-square] :is(.files-code-toggle, .files-code-entry, .files-md pre, .fil
 video.files-preview-picture { width:100%; background:#000; }
 .files-preview-note { padding:28px 18px; color:rgba(var(--ink-rgb),.45); text-align:center; }
 .files-preview-big { padding-bottom:6px; color:rgb(var(--ink-rgb)); font-size:.9rem; }
+/* A song in the panel: its cover, and what it is, under it or (with room) beside it. */
+.files-song-look { box-sizing:border-box; width:100%; padding:18px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; text-align:center; }
+.files-song-side { min-width:0; }
+@container files-preview (min-width: 600px) {
+  .files-song-look { grid-template-columns:min(46%, 440px) minmax(0,1fr); gap:26px; text-align:left; }
+  .files-song-side .files-song-title { font-size:1.35rem; }
+  .files-song-look > .files-song-seek { grid-column:1 / -1; }
+}
+.files-song-cover { position:relative; justify-self:center; width:100%; max-width:440px; aspect-ratio:1; padding:0; border:0; border-radius:8px; overflow:hidden; background:rgba(var(--ink-rgb),.04); color:rgb(var(--ink-rgb)); cursor:default; }
+.files-song-cover img { display:block; width:100%; height:100%; object-fit:cover; }
+.files-song-blank { position:absolute; inset:0; display:grid; place-items:center; }
+.files-song-blank svg { width:72px; height:72px; opacity:.5; }
+.files-song-press { position:absolute; inset:0; display:grid; place-items:center; background:rgba(0,0,0,.35); color:#fff; opacity:0; transition:opacity .15s; }
+.files-song-cover:hover .files-song-press, .files-song-cover:focus-visible .files-song-press { opacity:1; }
+.files-song-press svg { grid-area:1/1; width:44px; height:44px; }
+.files-song-look.is-playing .files-song-press svg:first-child, .files-song-look:not(.is-playing) .files-song-press svg + svg { display:none; }
+.files-song-title { font-size:1.05rem; font-weight:500; overflow-wrap:anywhere; unicode-bidi:isolate; }
+.files-wave { height:34px; touch-action:none; }
+.files-wave canvas { display:block; width:100%; height:100%; }
+.files-song-time { min-height:1.2em; margin-top:4px; text-align:left; color:rgba(var(--ink-rgb),.5); font-size:.7rem; font-variant-numeric:tabular-nums; }
+.files-song-artist { margin-top:4px; color:rgba(var(--ink-rgb),.75); font-size:.8rem; overflow-wrap:anywhere; unicode-bidi:isolate; }
+.files-song-album { margin-top:3px; color:rgba(var(--ink-rgb),.48); font-size:.72rem; overflow-wrap:anywhere; unicode-bidi:isolate; }
 .files-preview-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 14px; margin:0; padding:12px 16px 18px; font-size:.72rem; }
 .files-preview-facts dt { color:rgba(var(--ink-rgb),.48); white-space:nowrap; }
 .files-preview-facts dd { margin:0; overflow-wrap:anywhere; unicode-bidi:isolate; }
@@ -566,7 +596,7 @@ video.files-preview-picture { width:100%; background:#000; }
 }
 
 .files-text-embedded .files-text-close[hidden] { display:none; }
-html[data-square] .files-preview-close, html[data-square] .files-preview-picture, html[data-square] .files-preview-icon img { border-radius:0; }
+html[data-square] .files-song-cover, html[data-square] .files-preview-close, html[data-square] .files-preview-picture, html[data-square] .files-preview-icon img { border-radius:0; }
 
 /* The item menu's top row (10 Dec 2026): Cut, Copy, Duplicate, Rename, Move to Trash as icons across it. */
 .files-menu .ctx-buttons[data-context-menu-item="files-quick"] { flex-wrap:nowrap; justify-content:space-between; gap:4px; padding:4px 8px; }

@@ -72,7 +72,11 @@ function plantHome(home) {
   song(kidA, 'a.mp3', { title: 'Kid A', track: 2, album: 'Kid A', artist: 'Radiohead' });
   song(kidA, 'b.mp3', { title: 'Everything In Its Right Place', track: 1, album: 'Kid A', artist: 'Radiohead' });
   ff('-f', 'lavfi', '-i', 'testsrc2=s=400x400', '-frames:v', '1', path.join(kidA, 'cover.jpg'));
-  ff('-f', 'lavfi', '-i', 'sine=frequency=330:duration=60', '-c:a', 'libmp3lame', path.join(kidA, 'long.mp3'));
+  ff('-f', 'lavfi', '-i', "aevalsrc='(0.1+0.7*gte(t,30))*sin(2*PI*330*t)':d=60", '-metadata', 'title=The Long One', '-metadata', 'artist=Someone', '-metadata', 'album=Kid A', '-metadata', 'date=2000', '-c:a', 'libmp3lame', path.join(kidA, 'long.mp3'));
+  // More songs than a search shows (200): Music lists every one.
+  const many = path.join(home, 'Music', 'Many');
+  fs.mkdirSync(many, { recursive: true });
+  for (let n = 0; n < 230; n++) fs.copyFileSync(path.join(kidA, 'a.mp3'), path.join(many, `many ${n}.mp3`));
   song(ok, '01.mp3', { title: 'Airbag', track: 1, album: 'OK Computer', artist: 'Radiohead', cover: true });
   song(ok, '02.mp3', { title: 'Paranoid Android', track: 2, album: 'OK Computer', artist: 'Radiohead', cover: true });
   // A double LP in disc folders: one album, its discs apart in the panel.
@@ -330,6 +334,30 @@ function plantHome(home) {
     await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent)), list => list?.includes('a.mp3'), 40, 100);
+    // Music (Types): every song, by album (21 Dec), its name said once.
+    const musicRows = () => files.evaluate(() => ({
+      count: document.querySelector('.files-count')?.textContent || '', column: document.querySelector('.files-column[data-sort="folder"]')?.textContent.trim(),
+      rows: [...document.querySelectorAll('.files-item')].sort((a, b) => a.dataset.index - b.dataset.index).map(el => ({ name: el.querySelector('.files-name').textContent, album: getComputedStyle(el.querySelector('.files-col-folder')).visibility === 'visible' ? el.querySelector('.files-col-folder').textContent : null, starts: el.classList.contains('files-album-start') })),
+    }));
+    if (await files.locator('.files-place', { hasText: /^Music$/ }).count()) {
+      await files.locator('.files-place', { hasText: /^Music$/ }).last().click();
+      const all = await waitFor(musicRows, now => /^2\d\d results/.test(now?.count) && now.column === 'Album' && now.rows.length > 5, 100, 100);
+      await files.screenshot({ path: path.join(out, '09b-music.png') });
+      check('Music lists every song, past 200, under Album, named once', /^2[3-9]\d results/.test(all?.count) && all.rows.every((item, at) => !at || item.starts === !!item.album) && all.rows.some(item => !item.album), { count: all?.count, rows: all?.rows.slice(0, 4) });
+      await files.evaluate(() => { const list = document.querySelector('.files-scroller'); list.scrollTop = list.scrollHeight; });
+      const foot = await waitFor(musicRows, now => now?.rows.some(item => item.starts), 40, 100);
+      await files.screenshot({ path: path.join(out, '09c-music-end.png') });
+      check('…a line where each album begins, its name there', foot?.rows.filter(item => item.starts).every(item => item.album) && foot.rows.some(item => item.starts), foot?.rows.slice(-8));
+      await files.locator('.files-column[data-sort="name"]').click();
+      const flat = await waitFor(musicRows, now => now?.rows.length > 5 && now.rows.every(item => item.album && !item.starts), 60, 100);
+      await files.locator('.files-column[data-sort="folder"]').click();
+      const again = await waitFor(musicRows, now => now?.rows.some(item => item.starts) && now.rows.some(item => !item.album), 60, 100);
+      check('…another column sorts them flat; Album groups them again', !!flat && again?.rows.some(item => item.starts) && again.rows.some(item => !item.album), { flat: flat?.rows.slice(0, 3), again: again?.rows.slice(0, 3) });
+    } else check('Music is in Types', false, await files.evaluate(() => [...document.querySelectorAll('.files-place')].map(el => el.textContent)));
+    await files.keyboard.press('Control+l');
+    await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
+    await files.keyboard.press('Enter');
+    await waitFor(() => files.evaluate(() => document.querySelectorAll('.files-item').length), n => n > 0 && n < 8, 60, 100);
     // The song's row is its player (21 Dec): opened, it plays there, in place of its date, size and type.
     const row = name => files.locator(`.files-item[title="${name}"]`).first();
     const playing = () => files.evaluate(() => {
@@ -356,6 +384,62 @@ function plantHome(home) {
     await row('long.mp3').locator('.files-song-play').click();
     const onAgain = await waitFor(playing, now => now && !now.paused, 20, 100);
     check('…its button pauses it and plays it on from there', pausedNow?.paused && !onAgain?.paused && onAgain?.filled > 0.48, { pausedNow, onAgain });
+    // The panel has its cover (the folder's) and what it is; the cover pressed is the same player.
+    const look = () => files.evaluate(() => {
+      const look = document.querySelector('.files-song-look');
+      if (!look) return null;
+      const cover = look.querySelector('.files-song-cover').getBoundingClientRect(), side = look.querySelector('.files-song-side').getBoundingClientRect();
+      return { title: look.querySelector('.files-song-title').textContent, artist: look.querySelector('.files-song-artist').textContent, album: look.querySelector('.files-song-album').textContent,
+        cover: look.querySelector('.files-song-cover img')?.naturalWidth || 0, playing: look.classList.contains('is-playing'), beside: side.left >= cover.right, under: side.top >= cover.bottom };
+    });
+    const wasOpen = await files.evaluate(() => !document.querySelector('.files-preview').hidden);
+    if (!wasOpen) await files.keyboard.press('Alt+p');
+    const looked = await waitFor(look, now => now?.cover, 60, 100);
+    check('…the panel shows its cover, title, artist and album', looked?.cover === 400 && looked.title === 'The Long One' && looked.artist === 'Someone' && looked.album === 'Kid A · 2000' && looked.playing && looked.under, looked || await look());
+    // One scrubber at a time: the waveform here, the row its columns.
+    const scrubbers = () => files.evaluate(() => {
+      const row = document.querySelector('.files-item.files-playing'), canvas = document.querySelector('.files-wave canvas');
+      const seen = el => !!el && el.getClientRects().length > 0;
+      let bars = null;
+      if (canvas?.width) {
+        const at = y => { const { data } = canvas.getContext('2d').getImageData(0, y, canvas.width, 1), runs = []; let from = -1; for (let x = 0; x <= canvas.width; x++) { const on = x < canvas.width && data[x * 4 + 3] > 20; if (on && from < 0) from = x; else if (!on && from >= 0) { runs.push([from, x - from]); from = -1; } } return runs; };
+        const runs = at(Math.round(canvas.height / 2)), loud = at(Math.round(canvas.height * 0.2)), size = [...runs].sort((a, b) => a[1] - b[1])[Math.floor(runs.length / 2)]?.[1];
+        bars = { count: runs.length, size, odd: runs.filter(run => run[1] !== size).length, spare: runs.length ? Math.max(runs[0][0], canvas.width - runs.at(-1)[0] - runs.at(-1)[1]) : null, loudFrom: loud.filter(run => run[1] <= 3)[0]?.[0] / canvas.width };
+      }
+      return { row: seen(row?.querySelector('.files-song')), date: seen(row?.querySelector('.files-col-modified')), wave: seen(canvas), bars };
+    });
+    const withWave = await waitFor(scrubbers, now => now?.wave && !now.row && now.bars?.count > 20, 40, 100);
+    check('…its waveform is the scrubber, quiet then loud, side to side; the row has its date back', withWave && withWave.date && withWave.bars.loudFrom > 0.45 && withWave.bars.loudFrom < 0.55 && withWave.bars.odd <= 2 && withWave.bars.spare <= 4, withWave || await scrubbers());
+    const waveBox = await files.locator('.files-wave').boundingBox();
+    await files.mouse.click(waveBox.x + waveBox.width * 0.75, waveBox.y + waveBox.height / 2);
+    const waved = await waitFor(() => files.evaluate(() => document.querySelector('.files-song-time')?.textContent), now => /^0:4[4-7]$/.test(now || ''), 30, 100);
+    check('…pressed at three quarters, it plays from there', !!waved, waved);
+    await files.locator('.files-song-cover').click();
+    const coverPaused = await waitFor(async () => ({ ...await playing(), look: await look() }), now => now.paused && !now.look.playing, 20, 100);
+    await files.locator('.files-song-cover').click();
+    const coverOn = await waitFor(async () => ({ ...await playing(), look: await look() }), now => !now.paused && now.look.playing, 20, 100);
+    check('…its cover pressed: paused, and on again', !!coverPaused && !!coverOn, { coverPaused, coverOn });
+    const edge = await files.locator('.files-preview-edge').boundingBox();
+    const dragEdge = async (from, to) => { await files.mouse.move(from, edge.y + 300); await files.mouse.down(); await files.mouse.move(to, edge.y + 300, { steps: 6 }); await files.mouse.up(); };
+    await dragEdge(edge.x + 3, edge.x - 330);
+    const wide = await waitFor(look, now => now?.beside, 30, 100);
+    await files.screenshot({ path: path.join(out, '10d-song-wide.png') });
+    check('…wider: what it is beside its cover', !!wide, wide || await look());
+    const wideBars = await scrubbers();
+    check('…and more bars, each the same size', wideBars.bars.count > withWave?.bars.count * 1.5 && wideBars.bars.size === withWave.bars.size && wideBars.bars.odd <= 2 && wideBars.bars.spare <= 4, { withWave, wideBars });
+    await dragEdge((await files.locator('.files-preview-edge').boundingBox()).x + 3, edge.x + 3);
+    // Another song looked at while it plays: it plays on.
+    await row('b.mp3').click();
+    const another = await waitFor(look, now => now?.title === 'Everything In Its Right Place', 40, 100);
+    const stillOn = await playing();
+    const rowAgain = await waitFor(scrubbers, now => now?.row && !now.date, 20, 100);
+    check('…another looked at: this one plays on, its scrubber back in its row', another?.playing === false && stillOn.row === 'long.mp3' && !stillOn.paused && !!rowAgain, { another, stillOn, rowAgain });
+    await row('long.mp3').click();
+    const waveAgain = await waitFor(scrubbers, now => now?.wave && !now.row, 40, 100);
+    await files.keyboard.press('Alt+p');
+    const closedAgain = await waitFor(scrubbers, now => now?.row && !now.wave, 20, 100);
+    check('…the panel closed: the scrubber\'s in the row', !!waveAgain && !!closedAgain, { waveAgain, closedAgain });
+    if (wasOpen) await files.keyboard.press('Alt+p');
     // Another file looked at, then a picture full screen and back: it plays on.
     await row('cover.jpg').dblclick();
     await waitFor(() => files.evaluate(() => !!document.querySelector('.files-viewer, .fv-overlay, [class*="viewer"]')), Boolean, 30, 100);

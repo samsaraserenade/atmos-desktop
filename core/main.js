@@ -2678,6 +2678,8 @@ _filesHandle('files:search-start', (owner, tab, ask) => {
 });
 _filesHandle('files:search-cancel', (owner, search) => _files().searchCancel(owner, String(search)));
 _filesHandle('files:audio-info', (_owner, where) => _files().audioInfo(where));
+_filesHandle('files:audio-cover', (owner, where) => _files().audioCover(owner, where));
+_filesHandle('files:audio-shape', (owner, where) => _files().audioShape(owner, where));
 _filesHandle('files:apps-for', (_owner, where) => _files().appsFor(where));
 // Files' Applications place: every installed app (the command bar's list, desktop-entries.cjs), and one started.
 _filesHandle('files:apps', () => _appCatalog().list().map(({ id, name, generic, icon }) => ({ id, name, generic, icon })));

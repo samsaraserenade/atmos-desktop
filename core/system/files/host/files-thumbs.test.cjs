@@ -473,3 +473,16 @@ test('never enlarged: a picture smaller than the size asked is made at its own s
     'normal:small.png': [128, 96], 'normal:tiny.png': [90, 60], 'normal:big.png': [128, 64],
   });
 });
+
+test('a song\'s shape: averaged as it comes, whatever the chunks; silence and nothing: none', () => {
+  const samples = Buffer.alloc(2 * 100000);
+  for (let i = 0; i < 100000; i++) samples.writeInt16LE((i % 2 ? -1 : 1) * (i < 50000 ? 1000 : 4000), i * 2);
+  const read = step => { const reader = T.shapeReader(); for (let at = 0; at < samples.length; at += step) reader.add(samples.subarray(at, at + step)); return reader.done(); };
+  const whole = read(samples.length);
+  assert.deepEqual([whole.length, whole[10], whole[980]], [T.SHAPE_SLICES, 64, 255]);
+  assert.deepEqual(read(777), whole, 'cut mid-sample');
+  assert.equal(T.shapeReader().done(), null);
+  const silent = T.shapeReader();
+  silent.add(Buffer.alloc(4000));
+  assert.equal(silent.done(), null);
+});

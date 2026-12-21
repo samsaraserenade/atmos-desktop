@@ -475,6 +475,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
       releaseThumbs: tab => call('files:thumbs-release', String(tab)),
       folderInfo: where => call('files:folder-info', where),
       audioInfo: where => call('files:audio-info', where),
+      audioCover: where => call('files:audio-cover', where),
+      audioShape: where => call('files:audio-shape', where),
       readText: where => call('files:read-text', where),
       history: where => call('files:history', where),
       historyAt: (where, id) => call('files:history-at', where, String(id)),
@@ -566,7 +568,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       } : null),
       indexOpen: (id, how) => call('files:index-open', Number(id), { show: how?.show === true }),
       // Fast search (Files' search box, the command bar's rev/find): { items, dropped, matched, capped, problems, ms } or { stale }.
-      indexSearch: (query, options) => call('files:index-search', String(query), { limit: Number(options?.limit) || 200, order: options?.order ? { key: String(options.order.key), descending: options.order.descending === true } : null }),
+      indexSearch: (query, options) => call('files:index-search', String(query), { limit: Number(options?.limit) || null, order: options?.order ? { key: String(options.order.key), descending: options.order.descending === true } : null }),
       indexFolderTotals: where => call('files:index-folder-totals', where),
       // Your tags (files-tags.cjs): every tag with its count (the index's), a selection's tags, and tags added and taken away.
       tags: () => call('files:tags'),

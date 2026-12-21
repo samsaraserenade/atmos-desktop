@@ -553,6 +553,7 @@ test('the index running: a first pass, then a watch\'s change seen; switching th
   const statuses = [];
   const index = run({ root: bytes(tree.dir), file: path.join(data.dir, 'index.sqlite'), exclude: [] }, message => statuses.push(message.status));
   t.after(() => index.stop());
+  assert.equal(index.status.stats, null, 'the first ever: none yet (Files says "Indexing…")');
   assert.ok(await until(() => index.status.state === 'ready' && index.status.watch.mode === 'live'));
   assert.equal(index.status.stats.files, 1);
   assert.equal(index.status.stats.counts, undefined, 'the status is numbers only: no folder or project names');
@@ -595,6 +596,7 @@ test('the index running: hidden names let in and out between passes (a whole pas
   store.close();
   const again = run({ root: bytes(tree.dir), file, exclude: [], hidden: true, pruneAbove: 0 }, () => {});
   open = again;
+  assert.deepEqual([again.status.state, again.status.stats?.files], ['scanning', 1], 'the list kept is there while it\'s checked');
   assert.ok(await until(() => again.status.state === 'ready' && again.status.stats?.files === 2));
   assert.equal(again.status.lastPass.kind, 'full', 'from the root, not resumed');
 });

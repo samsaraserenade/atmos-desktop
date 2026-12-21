@@ -8,6 +8,7 @@
  *   const song = createSong({ api, onChange(full) { … } });
  *   await song.open(path, name)   plays it (the one playing: paused, or on
  *                                 again); resolves false if it can't be
+ *                                 (`from` seconds in, if it's told)
  *   toggle(), seek(seconds), stop()
  *   now       { path, name, playing, at, length } or null
  *   token     its media token (files-media.cjs), to keep when others are let go
@@ -43,7 +44,7 @@ export function createSong({ api, onChange }) {
     if (!audio.paused) { audio.pause(); return true; }
     try { await audio.play(); return true; } catch { return false; }
   }
-  async function open(path, name) {
+  async function open(path, name, { from = 0 } = {}) {
     if (song && samePath(song.path, path)) return toggle();
     const mine = ++turn;
     let media;
@@ -55,6 +56,7 @@ export function createSong({ api, onChange }) {
     song = { path, name, token };
     keep = setInterval(() => { api.mediaKeep([token]).catch(() => {}); }, KEEP_MS);
     audio.src = media.url;
+    if (from) audio.currentTime = from;
     onChange(true);
     try { await audio.play(); return true; } catch {
       if (mine !== turn) return true;

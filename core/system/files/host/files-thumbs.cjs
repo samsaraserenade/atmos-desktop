@@ -274,6 +274,44 @@ function tagsCommand(demuxer) {
     '-show_entries', 'format=duration:format_tags=title,artist,album,album_artist,track,date', '-of', 'json', 'file:/in/input'];
 }
 
+/** ffmpeg's arguments for a song's sound, one quiet channel of 16-bit samples on stdout (shapeReader's). */
+function shapeCommand(demuxer) {
+  return ['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1', '-filter_threads', '1', '-protocol_whitelist', 'file',
+    '-f', demuxer, '-i', 'file:/in/input', '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1', '-ar', '11025', '-c:a', 'pcm_s16le', '-f', 's16le', '-'];
+}
+const SHAPE_SLICES = 1000, SHAPE_BLOCK = 256; // more than a wide panel has bars; samples averaged as they come
+/**
+ * A song's shape from its samples as they come (never held): add(chunk),
+ * then done() is SHAPE_SLICES bytes, each slice's average loudness against
+ * the loudest's; null for silence or nothing.
+ */
+function shapeReader() {
+  const blocks = [];
+  let sum = 0, count = 0, odd = null;
+  return {
+    add(chunk) {
+      const bytes = odd ? Buffer.concat([odd, chunk]) : chunk;
+      odd = bytes.length % 2 ? bytes.subarray(-1) : null;
+      for (let i = 0; i + 1 < bytes.length; i += 2) {
+        sum += Math.abs(bytes.readInt16LE(i));
+        if (++count === SHAPE_BLOCK) { blocks.push(sum / count); sum = 0; count = 0; }
+      }
+    },
+    done() {
+      if (count) blocks.push(sum / count);
+      if (!blocks.length) return null;
+      const slices = Array.from({ length: SHAPE_SLICES }, (_, i) => {
+        const start = Math.floor((i * blocks.length) / SHAPE_SLICES), end = Math.max(start + 1, Math.floor(((i + 1) * blocks.length) / SHAPE_SLICES));
+        let total = 0;
+        for (let j = start; j < end; j++) total += blocks[j];
+        return total / (end - start);
+      });
+      const most = Math.max(...slices);
+      return most > 0 ? Uint8Array.from(slices, value => Math.round((value / most) * 255)) : null;
+    },
+  };
+}
+
 // Tags are untrusted: text, cut short, without control characters or direction overrides.
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩؜]/g;
 const tagText = value => (typeof value === 'string' ? value.replace(UNSAFE, '').trim().slice(0, 200) : null) || null;
@@ -542,6 +580,6 @@ function createThumbnailer({ cache, sandbox, fsp, concurrency = 2, onDone = () =
 
 module.exports = {
   SOFTWARE, PRUNE_RULE, SIZES, MAX_SIDE, MAX_PIXELS, MAX_IMAGE_BYTES, MAX_THUMB_BYTES,
-  pngInfo, withText, tinyPng, imageDimensions, inputCheck, thumbnailCommand, tagsCommand, parseTags, programOf,
+  pngInfo, withText, tinyPng, imageDimensions, inputCheck, thumbnailCommand, tagsCommand, parseTags, shapeCommand, shapeReader, SHAPE_SLICES, programOf,
   thumbMeta, ours, createThumbCache, createThumbnailer,
 };

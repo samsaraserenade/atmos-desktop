@@ -1159,6 +1159,14 @@ preview's, so it plays on whatever you look at; away from its row the status
 line has it, and its name there goes back. One at a time, no queue. One
 Files can't play goes to its app.
 
+The preview shows a song's cover (its own, else its folder's: `folderCover`),
+title, artist and album, and its waveform
+(`waveform.js`, after Atmos Music's, its bars one size at any width; its shape
+read by ffmpeg in the sandbox, `audioShape`). One scrubber at a time: with the
+playing song in the preview the waveform is it, and the row keeps its columns. Types' Music lists every song (5,000 at most)
+by album, going by folder (`byAlbum`): the album with the newest song first,
+then disc and name. Another column sorts them flat; Album groups them again.
+
 ## Drives (24 November 2026)
 
 At the foot of the sidebar: the file system, then every drive Files lists

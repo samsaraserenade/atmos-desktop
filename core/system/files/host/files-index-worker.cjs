@@ -69,6 +69,7 @@ const WATCH_LIMIT = '/proc/sys/fs/inotify/max_user_watches';
 const TAG_BATCH = 400;            // files whose tags are read at once between passes…
 const TAG_GAP_MS = 30;            // …and the pause between two batches
 const MAX_TAGGED_RESULTS = 1000;  // a search with #tags: this many at most (200 otherwise)
+const MAX_SONGS = 5000;           // Files' Music (type:audio alone): every song
 
 /**
  * An error's code for the status: ECORRUPT when SQLite says the index file
@@ -132,7 +133,9 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   const RINGS_FRESH_MS = 60_000;
 
   const status = {
-    fts: store.hasFts(), state: 'starting', pass: null, lastPass: null, stats: null, rss: 0,
+    fts: store.hasFts(), state: 'starting', pass: null, lastPass: null, rss: 0,
+    // The list kept from last time, usable at once: the pass at start only checks it (Files says "Indexing…" with no totals yet).
+    stats: store.meta('lastPassAt') ? store.stats({ includeRepos, counts: false }) : null,
     watch: { mode: 'starting', watches: 0, budget: options.watchBudget, reason: null },
   };
   let statusAt = 0, statusTimer = null, statsAt = 0;
@@ -361,7 +364,7 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     const order = args.order && ['size', 'modified', 'name'].includes(args.order.key) ? { key: args.order.key, descending: args.order.descending === true } : null;
     // Nothing asked: nothing, unless sorted (everything indexed by size, newest, by name: "*" or an empty box).
     if (!order && !spec.terms.length && !spec.excludes.length && !Object.keys(spec.filters).length && !include.length && !exclude.length) return none;
-    const most = include.length || exclude.length ? MAX_TAGGED_RESULTS : 200;
+    const most = /^\s*type:audio\s*$/.test(args.query) ? MAX_SONGS : include.length || exclude.length ? MAX_TAGGED_RESULTS : 200;
     const limit = Number.isSafeInteger(args.limit) && args.limit > 0 && args.limit <= most ? args.limit : most;
     // #tags: only what has every one asked (smallest first), none of those after '-#'.
     let allow = null, deny = null;

@@ -326,6 +326,28 @@ export function visibleEntries(entries, { hidden = false, filter = '', sort } = 
   return kept.sort(factsComparator(sort)).map(facts => facts.entry);
 }
 
+// ── Albums (Files' Music, 21 Dec) ───────────────────────────────────────────
+const DISC = /^(?:cd|dis[ck])[ _.-]*(\d+)$/i;
+const discOf = entry => Number(DISC.exec(displayOf(entry.rel ?? '').split('/').at(-1))?.[1] ?? 0);
+/** The album a song found is in, going by its folder ("CD 1" and the like: the folder above): { key, name }. */
+export function albumOf(entry) {
+  const parts = displayOf(entry.rel ?? '').split('/');
+  if (parts.length > 1 && DISC.test(parts.at(-1))) parts.pop();
+  return { key: parts.join('/'), name: parts.at(-1) || 'Home' };
+}
+/** Songs by album, the one with the newest song first; in an album by disc, then name (so by track, as files are numbered). */
+export function byAlbum(entries) {
+  const albums = new Map();
+  for (const entry of entries) {
+    const { key } = albumOf(entry);
+    const album = albums.get(key) || albums.set(key, { newest: 0, songs: [] }).get(key);
+    album.newest = Math.max(album.newest, entry.mtime || 0);
+    album.songs.push({ entry, disc: discOf(entry), name: displayOf(entry.name) });
+  }
+  return [...albums].sort(([a, one], [b, two]) => two.newest - one.newest || collator.compare(a, b))
+    .flatMap(([, album]) => album.songs.sort((a, b) => a.disc - b.disc || collator.compare(a.name, b.name)).map(song => song.entry));
+}
+
 // ── Words ───────────────────────────────────────────────────────────────────
 /** 1 KB is 1024 bytes, as Windows says it. */
 export function formatSize(bytes) {

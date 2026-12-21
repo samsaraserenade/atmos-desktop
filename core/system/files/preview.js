@@ -7,8 +7,9 @@
  *             choosing something else with changes asks first
  *   picture   the picture itself, fitted (the viewer's tokens: files-media.cjs)
  *   video     the video, with its controls (muted until you play it)
- *   song      its title, artist, album and length (ffprobe in the sandbox),
- *             (it plays in its row of the list: song.js)
+ *   song      its cover (pressed: played or paused, by its row's player,
+ *             song.js), title, artist and album, and its waveform
+ *             (waveform.js), its scrubber while it's shown here
  *   folder    what's in it, and its size
  *   anything  its details (what Properties says)
  *   several   how many, and their size together
@@ -19,6 +20,7 @@
 import { UI } from './icons.js';
 import * as M from './model.js';
 import { openText } from './text.js';
+import { createWaveform } from './waveform.js';
 
 const KEEP_MS = 20000; // a video's token renewed this often while it's shown
 
@@ -27,7 +29,7 @@ const KEEP_MS = 20000; // a video's token renewed this often while it's shown
  * `ask` Files' dialog, `onHide()` its close button, `onResize(width)` a drag of its edge, ended, `openPath(path)` a link in it to another file.
  * Returns { show(subject), setOpen(on), get open, get dirty, settle() (resolves whether it may move on), focus() }.
  */
-export function createPreview({ api, host, ask, onHide = () => {}, onResize = () => {}, onEscape = () => {}, openPath = null, width = 380 }) {
+export function createPreview({ api, host, ask, onHide = () => {}, onResize = () => {}, onEscape = () => {}, openPath = null, song = null, width = 380 }) {
   const panel = document.createElement('aside');
   panel.className = 'files-preview';
   panel.setAttribute('aria-label', 'Preview');
@@ -55,6 +57,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
   let turn = 0;          // the newest show(): an older one's answer is dropped
   let text = null;       // the embedded text look while a text file is shown
   let keep = 0;          // a video's token kept alive
+  let sung = null;       // the song shown: songLook's
 
   const setWidth = px => { host.style.setProperty('--files-preview-width', `${Math.round(px)}px`); };
   setWidth(width);
@@ -80,6 +83,9 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
   function clear() {
     clearInterval(keep);
     keep = 0;
+    const had = sung;
+    sung = null;
+    if (had) { had.close(); song?.onShown(); }
     for (const element of body.querySelectorAll('video')) { element.pause(); element.removeAttribute('src'); element.load(); }
     text = null;
     body.replaceChildren();
@@ -135,7 +141,8 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     const mine = ++turn;
     shownKey = subject.key;
     shownBase = subject.base || null;
-    clear();
+    // From one song to another: the one shown stays until the next is ready.
+    if (!(subject.kind === 'audio' && sung)) clear();
     head(subject);
     const still = () => mine === turn && open;
     switch (subject.kind) {
@@ -190,13 +197,15 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
         return;
       }
       case 'audio': {
-        body.append(note('Reading its tags…'));
+        const cover = api.audioCover(subject.path).catch(() => null);
+        const shape = api.audioShape(subject.path).catch(() => null);
         const tags = await api.audioInfo(subject.path).catch(() => null);
+        if (sung) await Promise.race([Promise.all([cover, shape]), new Promise(done => { setTimeout(done, 600); })]);
         if (!still()) return;
-        body.replaceChildren();
-        if (tags?.title) nameEl.textContent = tags.title;
-        const length = Number.isFinite(tags?.duration) ? `${Math.floor(tags.duration / 60)}:${String(Math.round(tags.duration % 60)).padStart(2, '0')}` : null;
-        body.append(facts([['Artist', tags?.artist], ['Album', tags?.album], ['Year', tags?.year], ['Track', tags?.track], ['Length', length], ...(subject.rows || [])]));
+        clear();
+        sung = songLook(subject, tags, cover, shape);
+        body.append(sung.element);
+        song?.onShown();
         return;
       }
       case 'folder': {
@@ -215,6 +224,45 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
       default:
         body.append(facts(subject.rows || []));
     }
+  }
+
+  /** A song: its cover (pressed: played or paused), what it is, and its waveform (pressed: played from there). */
+  function songLook(subject, tags, cover, shape) {
+    const look = document.createElement('div');
+    look.className = 'files-song-look';
+    look.innerHTML = `
+      <button type="button" class="files-song-cover" aria-label="Play or pause"><span class="files-song-blank">${subject.icon || ''}</span><span class="files-song-press">${UI.play}${UI.pause}</span></button>
+      <div class="files-song-side"><div class="files-song-title"></div><div class="files-song-artist"></div><div class="files-song-album"></div></div>
+      <div class="files-song-seek"><div class="files-song-time"></div></div>`;
+    const [title, artist, album] = ['title', 'artist', 'album'].map(part => look.querySelector(`.files-song-${part}`));
+    title.textContent = tags?.title || M.displayOf(subject.name).replace(/\.[^.]+$/, '');
+    artist.textContent = tags?.artist || '';
+    album.textContent = [tags?.album, tags?.year].filter(Boolean).join(' \u00b7 ');
+    look.querySelector('.files-song-cover').addEventListener('click', () => song?.play(subject));
+    let url = null, closed = false;
+    cover.then(bytes => {
+      if (!bytes || closed) return;
+      url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+      const image = document.createElement('img');
+      image.alt = '';
+      image.draggable = false;
+      image.src = url;
+      look.querySelector('.files-song-blank').replaceWith(image);
+    });
+    const timeEl = look.querySelector('.files-song-time');
+    const mine = () => { const now = song?.now; return now && M.samePath(now.path, subject.path) ? now : null; };
+    const lengthOf = () => mine()?.length || tags?.duration || 0;
+    const wave = createWaveform({ onSeek: share => song?.playFrom(subject, share * lengthOf()) });
+    timeEl.before(wave.element);
+    shape.then(bytes => { if (!closed) wave.setShape(bytes); });
+    const tick = () => {
+      const now = mine(), length = lengthOf();
+      look.classList.toggle('is-playing', !!now?.playing);
+      wave.setAt(now && length ? now.at / length : null);
+      timeEl.textContent = now ? M.clockOf(now.at) : '';
+    };
+    tick();
+    return { element: look, path: subject.path, tick, close() { closed = true; wave.close(); if (url) URL.revokeObjectURL(url); } };
   }
 
   /** Whether what's shown may go (a text with changes asks Save / Don't save / Cancel first). */
@@ -239,6 +287,10 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     settle,
     get open() { return open; },
     get dirty() { return !!text?.dirty; },
+    /** The song playing moved on, started or stopped (files-app.js): the one shown says so. */
+    tick() { sung?.tick(); },
+    /** Whether the song at `path` is the one shown, its waveform with it. */
+    showsSong: path => !!sung && M.samePath(sung.path, path),
     /** Shown again from the disk (it changed): the same subject asked again. */
     forget() { shownKey = null; },
     focus() { (body.querySelector('.files-md:not([hidden])') || body.querySelector('textarea') || panel.querySelector('.files-preview-close')).focus({ preventScroll: true }); },

@@ -496,6 +496,25 @@ test('Space on a song, the real ffprobe in the real sandbox', { skip: !realSandb
   assert.ok(Math.abs(info.duration - 2) < 0.1);
 });
 
+test('A song\'s cover and shape, the real ffmpeg in the real sandbox: its own picture, else its folder\'s', { skip: !realSandbox && 'bwrap, prlimit or ffmpeg missing (or not x86_64)' }, async () => {
+  const { home, host } = setup();
+  const dir = path.join(home, 'Documents'), song = path.join(dir, 'tone.mp3'), owner = { key: 'one' };
+  const run = (...args) => assert.equal(require('node:child_process').spawnSync('ffmpeg', ['-v', 'error', ...args]).status, 0);
+  run('-f', 'lavfi', '-i', "aevalsrc='(0.1+0.7*gte(t,2))*sin(2*PI*330*t)':d=4", song);
+  assert.equal(await host.audioCover(owner, song), null, 'no picture anywhere');
+  run('-f', 'lavfi', '-i', 'color=red:s=100x100', '-frames:v', '1', path.join(dir, 'Cover.png'));
+  assert.equal(T.pngInfo(await host.audioCover(owner, song)).width, 100, 'the folder\'s');
+  const own = path.join(dir, 'own.mp3');
+  run('-i', song, '-f', 'lavfi', '-i', 'color=blue:s=1000x1000', '-map', '0:a', '-map', '1:v', '-frames:v', '1', '-c:v', 'mjpeg', '-disposition:v', 'attached_pic', own);
+  assert.equal(T.pngInfo(await host.audioCover(owner, own)).width, 640, 'its own, no larger than it\'s shown');
+  const shape = await host.audioShape(owner, song);
+  assert.equal(shape.length, T.SHAPE_SLICES);
+  assert.ok(shape[800] > 230 && shape[200] > 15 && shape[200] < 60, `${shape[200]} then ${shape[800]}`);
+  assert.equal(await host.audioShape(owner, song), shape, 'kept');
+  fs.writeFileSync(path.join(dir, 'fake.mp3'), 'not audio');
+  await assert.rejects(host.audioShape(owner, path.join(dir, 'fake.mp3')), { code: 'ENOTAUDIO' });
+});
+
 test('"Show in folder" from elsewhere in Atmos: the folder it\'s in and its name there; gone, outside what Files reads, or nothing: refused', async () => {
   const { home, host } = setup();
   const file = path.join(home, 'Documents', 'report.pdf');

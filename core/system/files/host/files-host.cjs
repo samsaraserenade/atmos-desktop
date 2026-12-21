@@ -65,6 +65,8 @@ const T = require('./files-thumbs.cjs');
 const { wallpaperKind, MAX_BYTES: MAX_WALLPAPER_BYTES } = require('../../../js/core/wallpaper-source.cjs');
 const { createIndexResults } = require('./files-index-results.cjs');
 const TAGS = require('./files-tags.cjs');
+const SHAPES_KEPT = 64;
+const COVER_PX = 640; // a song's cover, as large as the preview shows it
 const TEXT = require('./files-text.cjs');
 const { createHistory } = require('./files-history.cjs');
 
@@ -229,6 +231,15 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return result;
     },
   };
+  // A song looked at (preview.js): one cover and one shape read at a time a window, the one before stopped.
+  const songReads = new Map(); // `${what}\0${owner key}` -> AbortController
+  async function songRead(what, owner, work) {
+    const key = `${what}\0${owner.key}`, mine = new AbortController();
+    songReads.get(key)?.abort();
+    songReads.set(key, mine);
+    try { return await work(mine.signal); } finally { if (songReads.get(key) === mine) songReads.delete(key); }
+  }
+  const shapes = new Map(); // real, date and size -> its shape: the last SHAPES_KEPT
   const thumbWaiters = new Map(); // `${owner key}\0${tab}` -> { owner, onThumb, dir }
   const thumbAsks = new Map(); // `${owner key}\0${tab}` -> the turn of its latest thumbs() (releaseThumbs forgets it)
   let thumbTurn = 0;
@@ -817,6 +828,49 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       } finally {
         await checked.handle.close().catch(() => {});
       }
+    },
+
+    /** A song's cover as a PNG's bytes: the picture in it, else its folder's (cover.jpg and the like); null without one. */
+    async audioCover(owner, value) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      return songRead('cover', owner, async signal => {
+        const pictureOf = async (file, audio) => {
+          const checked = await T.inputCheck(fsp, file, { audio }).catch(() => null);
+          if (!checked) return null;
+          try {
+            if (!audio && checked.kind !== 'image') return null;
+            const result = await contained.run(checked.handle.fd, T.thumbnailCommand(checked.kind, checked.demuxer, COVER_PX), { timeoutMs: 10000, maxOutput: 4 * 1024 * 1024, signal });
+            const info = result.ok ? T.pngInfo(result.stdout) : null;
+            return info && info.width <= COVER_PX && info.height <= COVER_PX ? result.stdout : null;
+          } finally { await checked.handle.close().catch(() => {}); }
+        };
+        const own = await pictureOf(real, true);
+        if (own || signal.aborted) return own;
+        const beside = await this.folderCover(posix.dirname(real)).catch(() => null);
+        return beside && !signal.aborted ? await pictureOf(beside.path, false) : null;
+      });
+    },
+
+    /** A song's shape, for its waveform: SHAPE_SLICES bytes (files-thumbs.cjs shapeReader), or null if it couldn't be read. */
+    async audioShape(owner, value) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      return songRead('shape', owner, async signal => {
+        const checked = await T.inputCheck(fsp, real, { audio: true });
+        try {
+          const key = `${real}\0${checked.stat.mtimeMs}\0${checked.stat.size}`;
+          if (shapes.has(key)) return shapes.get(key);
+          const reader = T.shapeReader();
+          const result = await contained.run(checked.handle.fd, T.shapeCommand(checked.demuxer), { timeoutMs: 20000, signal, onStdout: chunk => reader.add(chunk) });
+          const shape = result.ok ? reader.done() : null;
+          if (shape) {
+            shapes.set(key, shape);
+            if (shapes.size > SHAPES_KEPT) shapes.delete(shapes.keys().next().value);
+          }
+          return shape;
+        } finally { await checked.handle.close().catch(() => {}); }
+      });
     },
 
     /** Entries of `dir` named `names` (gone ones as null): what a watch said changed. */
