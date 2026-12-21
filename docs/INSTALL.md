@@ -4,13 +4,6 @@ The short version is in the [README](../README.md#install). This page has the de
 
 ## What the installer does
 
-   curl -fsSL https://raw.githubusercontent.com/samsaraserenade/atmos-desktop/desktop/install.sh -o install.sh
-   bash install.sh
-   ```
-
-3. **Restart.** The computer starts on Atmos's lock screen, and your
-   password opens Atmos.
-
 The installer goes through five stages, and changes nothing before the
 fourth:
 
@@ -55,7 +48,7 @@ own installer. About fifteen minutes:
    | Locales, Timezone | Your keyboard layout, language and time zone: Atmos takes them from here |
 
 4. Install, restart without the stick, and sign in at the text console.
-   That is where Atmos's installer runs (step 2 in the [README](../README.md#install)). On Wi-Fi, `nmtui`
+   That is where Atmos's installer runs (step 3 in the [README](../README.md#install)). On Wi-Fi, `nmtui`
    connects first.
 
 ## By hand
@@ -68,17 +61,19 @@ sudo pacman -U https://github.com/samsaraserenade/atmos-desktop/releases/downloa
 atmos-setup          # atmos-setup --dry-run says what it will do first
 ```
 
-For the boot splash, add `splash` to the kernel's command line (with GRUB,
-`GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then `grub-mkconfig`);
-the installer and `atmos-setup` say so when it isn't there.
+For the boot splash, add `splash` to the kernel's command line; the installer
+and `atmos-setup` say so when it isn't there. With GRUB, add it to
+`GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then run
+`sudo grub-mkconfig -o /boot/grub/grub.cfg` (or wherever your `grub.cfg` is).
+`GRUB_TIMEOUT_STYLE=hidden` and `GRUB_TIMEOUT=1` hide GRUB's menu too.
 
 (The AUR's `atmos-desktop` is coming: the AUR isn't taking new accounts
 just now.)
 
 ## If something goes wrong
 
-What the session does, its keys, and what to do if something goes wrong
-(Ctrl+Alt+F2 is always a text console): [linux/README.md](../linux/README.md). From a clone of this
+See [linux/README.md](../linux/README.md#when-something-goes-wrong).
+Ctrl+Alt+F2 is always a text console. From a clone of this
 repository, `linux/install.sh` does the same as the package.
 
 ## Updates

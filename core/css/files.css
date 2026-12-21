@@ -386,6 +386,39 @@ html[data-square] .files-text-save, html[data-square] .files-text-close { border
 .files-text-bar .files-code-toggle[aria-pressed="true"] { color:rgb(var(--ink-rgb)); }
 .files-text-bar .files-code-toggle[hidden] { display:none; }
 .files-text-bar .files-code-toggle.is-under, .files-code-main[hidden] { display:none; }
+/* Markdown formatted (markdown-view.js), where its text would be: the app's font, ink at different strengths, no colours of its own but the code's. */
+.files-md { flex:1; min-width:0; min-height:0; overflow:auto; outline:none; user-select:text; cursor:auto; --atmos-scrollbar-size:6px; --files-md-line:1px solid rgba(var(--ink-rgb),.09); }
+.files-md[hidden], .files-code[hidden] { display:none; }
+.files-md-sheet { position:relative; max-width:56rem; padding:18px 26px 48px; font-size:.8rem; line-height:1.65; color:rgba(var(--ink-rgb),.84); overflow-wrap:break-word; }
+.files-md :is(p, ul, ol, pre, blockquote, .files-md-table) { margin:0 0 .95em; }
+.files-md :is(h1, h2, h3, h4, h5, h6) { margin:1.7em 0 .6em; color:rgb(var(--ink-rgb)); font-weight:600; line-height:1.3; }
+.files-md-sheet > :first-child { margin-top:0; }
+.files-md h1 { font-size:1.5rem; }
+.files-md h2 { font-size:1.15rem; padding-bottom:.4em; border-bottom:var(--files-md-line); }
+.files-md h3 { font-size:.95rem; }
+.files-md :is(h4, h5, h6) { font-size:.82rem; }
+.files-md :is(ul, ol) { padding-left:1.7em; }
+.files-md li { margin:.2em 0; }
+.files-md li > :is(ul, ol) { margin:.2em 0; }
+.files-md li > :is(p, pre, blockquote, .files-md-table) { margin:.6em 0; }
+.files-md li::marker { color:rgba(var(--ink-rgb),.4); }
+.files-md-task { position:relative; list-style:none; }
+.files-md-task > i { position:absolute; left:-1.6em; top:.38em; width:.9em; height:.9em; border:1px solid rgba(var(--ink-rgb),.35); border-radius:3px; }
+.files-md-task > i.is-done { border-color:var(--files-accent); background:var(--files-accent); }
+.files-md :is(strong, th) { color:rgb(var(--ink-rgb)); font-weight:600; }
+.files-md a { color:color-mix(in srgb, var(--files-accent) 72%, rgb(var(--ink-rgb))); text-decoration:none; cursor:pointer; }
+.files-md a:hover { text-decoration:underline; text-underline-offset:3px; }
+.files-md code { padding:.12em .38em; border-radius:4px; background:rgba(var(--ink-rgb),.08); font:400 .92em 'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace; font-variant-ligatures:none; }
+.files-md pre { padding:11px 14px; border-radius:7px; background:rgba(var(--ink-rgb),.045); overflow-x:auto; line-height:1.55; tab-size:4; }
+.files-md pre code { padding:0; background:none; }
+.files-md blockquote { padding-left:14px; border-left:2px solid rgba(var(--ink-rgb),.18); color:rgba(var(--ink-rgb),.6); }
+.files-md hr { margin:1.8em 0; border:0; border-top:var(--files-md-line); }
+.files-md-table { overflow-x:auto; }
+.files-md table { border-collapse:collapse; }
+.files-md :is(th, td) { padding:.45em 1.3em .45em 0; border-bottom:var(--files-md-line); text-align:left; vertical-align:top; overflow-wrap:normal; }
+.files-md th { white-space:nowrap; }
+.files-md img { max-width:100%; vertical-align:middle; border-radius:6px; }
+.files-md-missing { color:rgba(var(--ink-rgb),.45); }
 /* The history (history.js): a block a commit, green for what it added over red for what it took out. The page scrolls it. */
 .files-history { flex:0 1 auto; min-width:0; display:flex; align-items:center; height:36px; overflow-x:auto; overflow-y:hidden; border-radius:6px; outline:none; touch-action:none; scrollbar-width:none; }
 .files-history::-webkit-scrollbar { display:none; }
@@ -445,7 +478,7 @@ html[data-square] .files-history, html[data-square] .files-history i::before { b
   .files-code-main { flex-direction:row; }
   .files-code-outline { width:clamp(190px, 30%, 270px); max-height:none; border-bottom:0; border-right:1px solid rgba(var(--ink-rgb),.07); }
 }
-html[data-square] .files-code-toggle, html[data-square] .files-code-entry { border-radius:0; }
+html[data-square] :is(.files-code-toggle, .files-code-entry, .files-md pre, .files-md code, .files-md img, .files-md-task > i) { border-radius:0; }
 
 /* The song playing, in its folder's list (the folder is the queue): its name and icon in the accent. */
 

@@ -24,10 +24,10 @@ const KEEP_MS = 20000; // a video's token renewed this often while it's shown
 
 /**
  * createPreview({ api, host, ask, onHide, onResize, width }): `host` the list's body (the panel goes in it),
- * `ask` Files' dialog, `onHide()` its close button, `onResize(width)` a drag of its edge, ended.
+ * `ask` Files' dialog, `onHide()` its close button, `onResize(width)` a drag of its edge, ended, `openPath(path)` a link in it to another file.
  * Returns { show(subject), setOpen(on), get open, get dirty, settle() (resolves whether it may move on), focus() }.
  */
-export function createPreview({ api, host, ask, onHide = () => {}, onResize = () => {}, onEscape = () => {}, width = 380 }) {
+export function createPreview({ api, host, ask, onHide = () => {}, onResize = () => {}, onEscape = () => {}, openPath = null, width = 380 }) {
   const panel = document.createElement('aside');
   panel.className = 'files-preview';
   panel.setAttribute('aria-label', 'Preview');
@@ -155,7 +155,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
         }
         if (!still()) return;
         body.classList.add('files-preview-text');
-        text = openText({ api, host: body, path: subject.path, name: subject.name, read, ask, embedded: true, head: tools, focus: false, onEscape });
+        text = openText({ api, host: body, path: subject.path, name: subject.name, read, ask, embedded: true, head: tools, focus: false, onEscape, openPath });
         return;
       }
       case 'image':
@@ -268,7 +268,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     get dirty() { return !!text?.dirty; },
     /** Shown again from the disk (it changed): the same subject asked again. */
     forget() { shownKey = null; },
-    focus() { (body.querySelector('textarea') || panel.querySelector('.files-preview-close')).focus({ preventScroll: true }); },
+    focus() { (body.querySelector('.files-md:not([hidden])') || body.querySelector('textarea') || panel.querySelector('.files-preview-close')).focus({ preventScroll: true }); },
     get showsText() { return !!text; },
   };
 }

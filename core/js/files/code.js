@@ -8,6 +8,7 @@
  * left open (a comment, a template string) handed on, so a long file is only
  * read as far down as it's looked at. What it can't tell stays plain ink.
  */
+import { inlineOf, wordsOf } from './markdown.js';
 const words = text => new Set(text.split(' '));
 const C_LIKE = { line: ['//'], block: ['/*', '*/'], quotes: '"\'' };
 const JS = {
@@ -370,7 +371,7 @@ export function outlineOf(language, lines, opens) {
   if (language.markdown) {
     lines.forEach((line, i) => {
       const heading = inCode(i) && /^(#{1,6})\s+(.*?)\s*#*$/.exec(line);
-      if (heading && found.length < MOST) found.push({ name: heading[2], kind: heading[1].length === 1 ? 'section' : 'class', line: i, end: lines.length - 1, depth: Math.max(0, heading[1].length - 2), level: heading[1].length });
+      if (heading && found.length < MOST) found.push({ name: wordsOf(inlineOf(heading[2])).trim() || heading[2], kind: heading[1].length === 1 ? 'section' : 'class', line: i, end: lines.length - 1, depth: Math.max(0, heading[1].length - 2), level: heading[1].length });
     });
     found.forEach((entry, i) => { const next = found.slice(i + 1).find(other => other.level <= entry.level); if (next) entry.end = next.line - 1; });
     return found.map(({ level, ...entry }) => entry);

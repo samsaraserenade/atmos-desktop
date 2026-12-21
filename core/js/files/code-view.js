@@ -17,25 +17,31 @@
  * which, and the uses marked in the code; the rest dims. In an outline too
  * long to see at once the rest folds away instead. The same again, or a click
  * elsewhere in the code, puts it back.
+ *
+ * Markdown opens formatted (markdown-view.js), in place of its text and beside
+ * the same outline; Formatted, in the bar, is its text again, to change.
  */
 import { languageOf, lexLine, outlineOf } from './code.js';
 import { connectionsOf, linksOf } from './code-links.js';
+import { createMarkdownView } from './markdown-view.js';
 
 const SPARE = 24;          // lines drawn past the edges of what's in view
 const FOLDS_FROM = 60;     // an outline longer than this shows its sections, closed (if it has a few)
 const OUTLINE_MS = 250;    // the outline read again this long after the last change
 let outlineShown = true;   // as you last left it, while Files is open
+let formatted = true;      // and Markdown, formatted or its text
+const FORMATS_TO = 400_000; // characters: a longer file is its text alone
 
 /**
  * The code view round `area` (a textarea already in `look`), or null when
  * `name` isn't code. Returns { refresh() (its text was changed for it), main,
- * toggle, and for its history (history.js): redraw() }. With `diff` (two
+ * toggles (the bar's buttons), focus(), and for its history (history.js): redraw() }. With `diff` (two
  * versions as one text, line-diff.js: the area's value) it's what changed
  * between them: old lines and new ones marked, the outline the new one's;
  * then also show(diff) and reveal() (its first change in view, unless one
- * is), and place(view) (scrolled as that one is).
+ * is), and place(to) (scrolled there).
  */
-export function openCode({ look, area, bar, name, like = area.value, diff = null }) {
+export function openCode({ look, area, bar, name, like = area.value, diff = null, api = null, path = '', openPath = null }) {
   const language = languageOf(name, like);
   if (!language) return null;
 
@@ -58,6 +64,35 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
   toggle.textContent = 'Outline';
   toggle.title = 'Show or hide the outline';
   bar.insertBefore(toggle, bar.querySelector('.files-text-save'));
+
+  // ── Markdown, formatted ──
+  let reading = false;
+  const reader = language.markdown && !diff && api ? createMarkdownView({ api, path, openPath, onScroll: () => later() }) : null;
+  const format = reader && document.createElement('button');
+  if (reader) {
+    reader.element.hidden = true;
+    box.after(reader.element);
+    format.type = 'button';
+    format.className = 'files-code-toggle';
+    format.textContent = 'Formatted';
+    format.title = 'Formatted, or its text to change';
+    toggle.before(format);
+    format.addEventListener('click', () => { formatted = !reading; read(formatted); focus(); });
+  }
+  const focus = () => (reading ? reader.element : area).focus({ preventScroll: true });
+  /** Formatted or not, at the same place in the file. */
+  function read(on) {
+    format.hidden = area.value.length > FORMATS_TO;
+    on = on && !format.hidden;
+    format.setAttribute('aria-pressed', String(on));
+    if (on === reading) { if (on) reader.show(area.value); return; }
+    if (!height) measure();
+    const line = reading ? reader.line : Math.max(0, Math.round((kept - top) / height));
+    reading = on;
+    box.hidden = on;
+    reader.element.hidden = !on;
+    if (on) { reader.show(area.value); reader.go(line); draw(); } else { box.scrollTop = line ? top + line * height : 0; draw(true); }
+  }
 
   let lines = area.value.split('\n');
   let opens = [[]];   // what's open as each line begins, read as far down as needed
@@ -123,6 +158,7 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
   function draw(force = false) {
     if (!area.isConnected || main.hidden) return;
     if (!height || force) measure();
+    if (reading) { mark(reader.line); return; }
     const first = Math.max(0, Math.floor((box.scrollTop - top) / height));
     const shown = Math.ceil(box.clientHeight / height) + 1;
     // Drawn in steps, so scrolling a line or two needs nothing new.
@@ -251,6 +287,7 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
 
   const startOf = line => { let at = 0; for (let i = 0; i < line; i++) at += lines[i].length + 1; return at; };
   function go(line) {
+    if (reading) { reader.go(line); return; }
     const at = startOf(line);
     area.setSelectionRange(at, at);
     area.focus({ preventScroll: true });
@@ -286,6 +323,7 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
     let same = 0;
     while (same < now.length && same < lines.length && now[same] === lines[same]) same++;
     lines = now;
+    if (reading) read(true);
     opens.length = Math.max(1, Math.min(opens.length, same + 1));
     draw(true);
     clearTimeout(timer);
@@ -337,8 +375,9 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
   });
 
   drawOutline();
+  if (reader) read(formatted);
   return {
-    refresh, main, toggle,
+    refresh, main, focus, toggles: [toggle, format].filter(Boolean),
     show(next) {
       diff = next;
       area.value = next.text;
@@ -356,8 +395,8 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
       box.scrollTo({ left: 0, top: Math.max(0, y(first) - box.clientHeight / 4) });
       draw();
     },
-    place(view) { box.scrollTop = view.scrollTop; box.scrollLeft = 0; draw(true); },
-    redraw() { box.scrollTop = kept; draw(true); showOutline(); },
-    get scrollTop() { return kept; },
+    place(to) { box.scrollTop = to; box.scrollLeft = 0; draw(true); },
+    redraw() { if (reading) reader.keep(); else box.scrollTop = kept; draw(true); showOutline(); },
+    get scrollTop() { return reading ? reader.line * height : kept; },
   };
 }

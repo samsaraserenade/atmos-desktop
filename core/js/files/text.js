@@ -13,8 +13,8 @@
  *             written over (or read again)
  *
  * Code (code.js knows its language) has its colours, line numbers and an
- * outline (code-view.js), and its git history over it (history.js); any other
- * text is plain, and wraps.
+ * outline (code-view.js), and its git history over it (history.js); Markdown
+ * opens formatted (markdown-view.js); any other text is plain, and wraps.
  *
  * Every key is the look's while it's open (Files under it gets none).
  *
@@ -44,7 +44,7 @@ export function stateLabel({ writable, dirty, saved }) {
  * (resolves a button's id or null); `onClose()` once it's gone.
  * Returns { close (asks first if there are changes), get dirty, get closed }.
  */
-export function openText({ api, host, path, name, read, ask, onClose = () => {}, embedded = false, head = null, focus = true, onEscape = () => {} }) {
+export function openText({ api, host, path, name, read, ask, onClose = () => {}, embedded = false, head = null, focus = true, onEscape = () => {}, openPath = null }) {
   const look = document.createElement('div');
   look.className = embedded ? 'files-text files-text-embedded' : 'files-text';
   look.setAttribute('role', 'dialog');
@@ -80,11 +80,11 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
   }
   area.addEventListener('input', () => { saved = false; draw(); });
   const bar = look.querySelector('.files-text-bar');
-  const code = openCode({ look, area, bar, name });
+  const code = openCode({ look, area, bar, name, api, path, openPath });
   if (head) head.append(bar);
   const history = code && openHistory({ api, path, name, look, bar, area, code });
   // Back to the text without moving it (code's textarea is as tall as the file: a plain focus could scroll it).
-  const focusText = () => area.focus({ preventScroll: true });
+  const focusText = () => { if (code) code.focus(); else area.focus({ preventScroll: true }); };
 
   // Read again from the disk: what's there now replaces what's shown (changes here dropped).
   async function reload() {

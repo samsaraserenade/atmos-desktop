@@ -422,6 +422,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     onHide: () => setPreview(false),
     onResize: width => { prefs.preview = { ...(prefs.preview || {}), width }; api.setPrefs({ preview: { width } }).catch(() => {}); },
     onEscape: () => view.focus(),
+    openPath: path => { if (active) go(active, { kind: 'folder', path: M.parentOf(path) }, { then: { select: M.keyOf(path.split('/').pop()) } }); },
   });
   function setPreview(on) {
     if (pick) return;

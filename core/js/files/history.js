@@ -131,10 +131,10 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
 
   function showPast(on) {
     code.main.hidden = on;
-    code.toggle.classList.toggle('is-under', on);
+    for (const button of code.toggles) button.classList.toggle('is-under', on);
     if (!past) return;
     past.main.hidden = !on;
-    past.toggle.classList.toggle('is-under', !on);
+    for (const button of past.toggles) button.classList.toggle('is-under', !on);
   }
   function leave() {
     turn++;
@@ -163,13 +163,14 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
       look.append(old);
       past = openCode({ look, area: old, bar, name, like: area.value, diff: found });
       if (!past) { old.remove(); leave(); return; }
+      const place = code.scrollTop; // read while it's still shown
       showPast(true);
-      past.place(code);
+      past.place(place);
     } else {
-      const from = code.main.hidden ? null : code;
+      const from = code.main.hidden ? null : code.scrollTop;
       showPast(true);
       past.show(found);
-      if (from) past.place(from);
+      if (from !== null) past.place(from);
     }
     past.reveal();
   }
@@ -210,7 +211,7 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
     else if (to >= stops.length) leave();
   });
   // Before the look's own Esc, which would close it.
-  const onEscape = event => { if (event.key === 'Escape' && chosen !== null) { event.preventDefault(); event.stopPropagation(); leave(); area.focus({ preventScroll: true }); } };
+  const onEscape = event => { if (event.key === 'Escape' && chosen !== null) { event.preventDefault(); event.stopPropagation(); leave(); code.focus(); } };
   look.addEventListener('keydown', onEscape, true);
   if (!look.contains(bar)) bar.addEventListener('keydown', onEscape, true);
 
