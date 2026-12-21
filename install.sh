@@ -109,6 +109,10 @@ repeat() { local out= i; for ((i = 0; i < $2; i++)); do out+=$1; done; printf '%
 # $1 padded with spaces to $2 characters (never by printf's width: it counts bytes).
 pad() { local n=$(( $2 - ${#1} )); [ "$n" -lt 0 ] && n=0; printf '%s%*s' "$1" "$n" ''; }
 clock() { printf '%d:%02d' $(( $1 / 60 )) $(( $1 % 60 )); }
+# nap <seconds>: bash's own wait, on a pipe nothing is written to. Not sleep: while pacman replaces glibc, no program
+# starts, and the spinner filled the screen with its errors.
+exec {NAP}<> <(:)
+nap() { read -r -t "$1" -u "$NAP" _ || true; }
 pause() { [ "$PLAIN" = 1 ] || [ "$YES" = 1 ] || sleep "$1"; }
 # Text wrapped to the window, each line behind $1.
 wrap() {
@@ -316,7 +320,7 @@ step() {
   else
     while kill -0 "$pid" 2>/dev/null; do
       printf '\r\033[2K  %s%s%s  %s  %s%s%s' "$C_ACCENT" "${SPIN[$((i % ${#SPIN[@]}))]}" "$C_RESET" "$(pad "$doing" $(( COLS - 16 )))" "$C_DIM" "$(clock $((SECONDS - began)))" "$C_RESET"
-      i=$((i + 1)); sleep 0.09
+      i=$((i + 1)); nap 0.09
     done
   fi
   wait "$pid"; rc=$?
@@ -352,7 +356,7 @@ download() {
     filled=$(( total > 0 ? got * width / total : 0 ))
     [ "$PLAIN" = 1 ] || printf '\r\033[2K  %s%s%s  Downloading Atmos  %s%s%s%s%s  %s%d of %d MB%s' "$C_ACCENT" "${SPIN[$((tick % ${#SPIN[@]}))]}" "$C_RESET" \
       "$C_ACCENT" "$(repeat "$G_FULL" "$filled")" "$C_DIM" "$(repeat "$G_EMPTY" $((width - filled)))" "$C_RESET" "$C_DIM" $((got / 1048576)) $((total / 1048576)) "$C_RESET"
-    tick=$((tick + 1)); sleep 0.09
+    tick=$((tick + 1)); nap 0.09
   done
   wait "$pid"; rc=$?
   [ "$PLAIN" = 1 ] || printf '\r\033[2K'
@@ -443,7 +447,7 @@ else
   sudo -v </dev/tty || { printf '\n  sudo refused. Nothing was changed.\n\n'; exit 1; }
   cursor l
   [ "$PLAIN" = 1 ] || printf '\033[1A\033[2K'
-  ( while sleep 50; do sudo -n -v 2>/dev/null || exit; done ) & KEEPALIVE=$!
+  ( while nap 50; do sudo -n -v 2>/dev/null || { nap 5; sudo -n -v 2>/dev/null; } || exit; done ) & KEEPALIVE=$!
   STOPPED_NOTE=" Part of the install was done; running it again carries on from there. The log: $LOG"
 
   step "Bringing Arch up to date" "Arch is up to date" sudo pacman -Syu --noconfirm \
