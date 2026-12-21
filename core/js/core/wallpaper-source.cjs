@@ -32,7 +32,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { sniff } = require('../files/host/files-media.cjs');
+const { sniff } = require('../../system/files/host/files-media.cjs');
 
 const MAX_BYTES = 128 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 4 * 1024 * 1024 * 1024;

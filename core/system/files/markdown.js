@@ -294,3 +294,10 @@ export function whereTo(href, from) {
   for (const part of path.split('/')) { if (part === '..') parts.pop(); else if (part && part !== '.') parts.push(part); }
   return { path: `/${parts.filter(Boolean).join('/')}` };
 }
+
+/** Whether a file is writing (a poem, a story, an essay), not notes or docs: words, pictures and quotes, no code, lists or tables. */
+export function isWriting(blocks) {
+  const plain = inline => inline.every(piece => typeof piece === 'string' || (piece.type !== 'code' && (!piece.inline || plain(piece.inline))));
+  const words = block => (block.type === 'quote' ? block.blocks.every(words) : block.type === 'rule' || (!!block.inline && plain(block.inline)));
+  return blocks.some(block => block.type === 'paragraph' || block.type === 'quote') && blocks.every(words);
+}

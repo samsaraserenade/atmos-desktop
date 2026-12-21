@@ -1,5 +1,5 @@
 'use strict';
-// xterm.js as the Atmos page loads it (core/vendor/xterm) is the version
+// xterm.js as the Atmos page loads it (core/system/terminal/xterm) is the version
 // installed (@xterm/xterm, @xterm/addon-fit), copied whole: after updating
 // either, `npm run vendor:xterm`.
 const test = require('node:test');

@@ -1,5 +1,5 @@
 'use strict';
-// The audio Atmos Files plays (Atmos's player): one list (core/js/files/
+// The audio Atmos Files plays (Atmos's player): one list (core/system/files/
 // audio-types.mjs), the same in Files' window and in Open in main.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,8 +7,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const repo = path.join(__dirname, '..', '..', '..');
-const core = path.join(repo, 'core', 'js', 'files', 'audio-types.mjs');
-const model = () => import(pathToFileURL(path.join(repo, 'core', 'js', 'files', 'model.js')).href);
+const core = path.join(repo, 'core', 'system', 'files', 'audio-types.mjs');
+const model = () => import(pathToFileURL(path.join(repo, 'core', 'system', 'files', 'model.js')).href);
 
 test('Files plays exactly the list, each shown as audio; Open in main routes the same', async () => {
   const M = await model();

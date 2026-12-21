@@ -1,6 +1,6 @@
 'use strict';
 // Atmos Files' viewer keeps an item's media address only while its token is
-// good in the main process (core/js/files/media-cache.js against
+// good in the main process (core/system/files/media-cache.js against
 // files-media.cjs's real token store, on one clock): one gone idle, pushed
 // out by the owner's cap, or failing to load is asked for again, never
 // shown broken (the review of 10 Oct 2026: the viewer kept every address

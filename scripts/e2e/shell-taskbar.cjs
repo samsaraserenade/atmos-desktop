@@ -28,14 +28,10 @@
 //   - the theme follows the desktop's;
 //   - the shell's window may not do what only the desktop may, nor speak as it;
 //   - Settings' switch saves "shell-windows 0" (for the next start);
-//   - your order and pinned apps (taskbar-apps.cjs), as on Windows: an
-//     app's icon dragged past another's middle goes there (the other
-//     sliding aside), no click made, the order kept in taskbar.json; Pin to
-//     taskbar from its menu (a program by its desktop file, found by Atmos:
-//     the taskbar names none, and one with no desktop file isn't pinned);
-//     closed, its entry stays in its place without the running mark, and a
-//     click starts it by its desktop file; after a restart, pinned and in
-//     its place; Unpin from taskbar, and gone.
+//   - your order (taskbar-apps.cjs), as on Windows: an app's icon dragged
+//     past another's middle goes there (the other sliding aside), no click
+//     made, the order kept in taskbar.json, and after a restart too; another
+//     program's menu closes its window.
 // Usage: node scripts/e2e/shell-taskbar.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
@@ -427,7 +423,7 @@ const told = async (text, from = 0, timeout = 4000) => {
 
     current = 'your order';
     // The viewer and foot are on it, in the order they opened.
-    const appKeys = target => target.evaluate(() => [...document.querySelectorAll('.taskbar-entry[data-key]')].map(entry => `${entry.dataset.key}${entry.dataset.kind === 'pinned' ? ' (pinned, closed)' : ''}`));
+    const appKeys = target => target.evaluate(() => [...document.querySelectorAll('.taskbar-entry[data-key]')].map(entry => entry.dataset.key));
     const middle = (target, key) => target.evaluate(id => { const box = document.querySelector(`.taskbar-entry[data-key="${id}"]`).getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; }, key);
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
     const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, 'taskbar.json'), 'utf8')); } catch { return null; } };
@@ -463,74 +459,28 @@ const told = async (text, from = 0, timeout = 4000) => {
     // (The viewer has the keyboard: a click minimises it, as on Windows.)
     check('…a press that moves a few pixels is still a click', await until(() => hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xb2')) || text.includes(lua.toWorkspace('0xb2', 'minimised')))), hypr.evals.slice(mark));
 
-    current = 'pinned';
-    const menuOf = async key => {
-      await shell.evaluate(id => document.querySelector(`.taskbar-entry[data-key="${id}"]`).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), key);
-      await flyout.waitForSelector('.taskbar-app-menu [data-pin]', { timeout: 4000 }).catch(() => {});
-      return flyout.evaluate(() => ({
-        title: document.querySelector('.taskbar-app-menu .taskbar-popover-name')?.textContent || null,
-        items: [...document.querySelectorAll('.taskbar-app-menu .taskbar-menu-item')].map(item => item.textContent.trim()),
-      }));
-    };
-    const viewerMenu = await menuOf('class:e2eviewer');
-    await flyout.click('.taskbar-app-menu [data-pin="true"]').catch(() => {});
-    const pinnedSaved = await until(() => (saved()?.pinned || []).some(pin => pin.key === 'class:e2eviewer'));
-    check('Pin to taskbar, in its menu (its name from its desktop file): kept with the desktop file Atmos found for it',
-      viewerMenu.title === 'E2E Viewer' && JSON.stringify(viewerMenu.items) === JSON.stringify(['Pin to taskbar', 'Close window']) && pinnedSaved
-        && JSON.stringify(saved()?.pinned) === JSON.stringify([{ key: 'class:e2eviewer', desktop: 'org.e2e.Viewer.desktop' }]), { viewerMenu, saved: saved() });
-    // A program with no desktop file can't be pinned (nothing would start it), nor a window by itself, nor anything not open.
+    current = 'an app\'s menu';
     hypr.clients = [...hypr.clients, client('0xb9', { title: 'Mystery', class: 'e2e-unknown', pid: 790, focusHistoryID: 9 })];
     send('openwindow>>b9,1,e2e-unknown,Mystery');
     await until(async () => (await appKeys(shell)).includes('class:e2e-unknown'));
-    const refusedPins = await shell.evaluate(async () => Promise.all(['class:e2e-unknown', 'window:0xb9', 'class:nothing-open', 'class:Foot', 'panel:no-such-app'].map(key => window.atmosCore.taskbar.pin(key, true))));
-    await flyout.waitForSelector('.taskbar-app-menu', { state: 'detached', timeout: 2000 }).catch(() => {});
     await shell.evaluate(() => document.querySelector('.taskbar-entry[data-key="class:e2e-unknown"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
     await flyout.waitForSelector('.taskbar-app-menu [data-close-windows]', { timeout: 4000 }).catch(() => {});
     const unknownMenu = await flyout.evaluate(() => [...document.querySelectorAll('.taskbar-app-menu .taskbar-menu-item')].map(item => item.textContent.trim()));
-    check('…one with no desktop file isn\'t pinned (its menu only closes its window: 6 Dec), nor a window by itself, nor an app not open, nor a key not one',
-      refusedPins.every(value => value === false) && JSON.stringify(unknownMenu) === JSON.stringify(['Close window']) && JSON.stringify(saved()?.pinned) === JSON.stringify([{ key: 'class:e2eviewer', desktop: 'org.e2e.Viewer.desktop' }]),
-      { refusedPins, unknownMenu, saved: saved() });
+    check('another program\'s menu: Close window alone', JSON.stringify(unknownMenu) === JSON.stringify(['Close window']), unknownMenu);
     const closeMark = hypr.evals.length;
     await flyout.click('.taskbar-app-menu [data-close-windows]').catch(() => {});
     check('Close window in another program\'s menu: its window asked to close, as its own close button would',
       await until(() => hypr.evals.slice(closeMark).some(text => text.includes(lua.closeWindow('0xb9')))), hypr.evals.slice(closeMark));
     hypr.clients = hypr.clients.filter(item => item.address !== '0xb9');
     send('closewindow>>b9');
-    // Closed: its entry stays where it was, with no running mark.
-    hypr.clients = hypr.clients.filter(item => item.address !== '0xb2');
-    send('closewindow>>b2');
-    await until(async () => (await appKeys(shell)).includes('class:e2eviewer (pinned, closed)'));
-    const closedKeys = await appKeys(shell);
-    const closedLook = await shell.evaluate(() => {
-      const entry = document.querySelector('.taskbar-entry[data-key="class:e2eviewer"]');
-      return { title: entry?.title, mark: entry ? getComputedStyle(entry, '::after').display : null, icon: entry?.querySelector('img')?.getAttribute('src')?.slice(0, 22) || null };
-    });
-    await shell.screenshot({ path: path.join(out, 'taskbar-pinned-closed.png') }).catch(() => {});
-    check('…closed, its entry stays in its place, its icon and name, without the running mark',
-      closedKeys.join() === 'class:foot,class:e2eviewer (pinned, closed)' && closedLook.title === 'E2E Viewer' && closedLook.mark === 'none' && closedLook.icon === 'data:image/png;base64,', { closedKeys, closedLook });
-    mark = hypr.evals.length;
-    await click('class:e2eviewer');
-    check('…a click starts it by its desktop file (Hyprland runs gtk-launch, as the command bar\'s apps)', await told(lua.launchApp('org.e2e.Viewer.desktop'), mark), hypr.evals.slice(mark));
-    hypr.clients = [...hypr.clients, client('0xb7', { title: 'Viewer', class: 'e2eviewer', pid: 791, focusHistoryID: 1 })];
-    send('openwindow>>b7,1,e2eviewer,Viewer');
-    await until(async () => (await appKeys(shell)).join() === 'class:foot,class:e2eviewer');
-    const runningAgain = await shell.evaluate(() => {
-      const entry = document.querySelector('.taskbar-entry[data-key="class:e2eviewer"]');
-      return { kind: entry?.dataset.kind, pinned: entry?.classList.contains('is-pinned'), mark: entry ? getComputedStyle(entry, '::after').display : null };
-    });
-    check('…and once its window opens, that entry is its window\'s, in the same place, the running mark back',
-      (await appKeys(shell)).join() === 'class:foot,class:e2eviewer' && runningAgain.kind === 'app' && runningAgain.pinned && runningAgain.mark !== 'none', runningAgain);
-
     current = 'the switch';
     const switched = await page.evaluate(() => window.atmosCore.display.setShellWindows(false));
     check('Settings\' switch saves "shell-windows 0" for the next start, the windows staying till then', switched?.ok && switched.running === true && switched.shellWindows === false
       && /shell-windows 0/.test(fs.readFileSync(path.join(installRoot, 'display.conf'), 'utf8')) && !shell.isClosed(), switched);
 
     current = 'after a restart';
-    // The shell's windows again for the next start; the viewer closed; Atmos started again with the same data.
+    // The shell's windows again for the next start; Atmos started again with the same data.
     await page.evaluate(() => window.atmosCore.display.setShellWindows(true));
-    hypr.clients = hypr.clients.filter(item => item.address !== '0xb7');
-    send('closewindow>>b7');
     const exited = new Promise(resolve => app.process().once('exit', resolve));
     app.evaluate(({ app: electronApp }) => electronApp.quit()).catch(() => {});
     if (!(await Promise.race([exited.then(() => true), sleep(15000).then(() => false)]))) { try { app.process().kill('SIGKILL'); } catch { /* gone */ } }
@@ -556,18 +506,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     for (let i = 0; i < 100 && !shellAgain; i++) { shellAgain = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar')); if (!shellAgain) await sleep(100); }
     await shellAgain?.waitForSelector('.taskbar-entry[data-key="class:e2eviewer"]', { timeout: 15000 }).catch(() => {});
     const keysAgain = await appKeys(shellAgain);
-    check('after a restart: the viewer pinned, in its place (after foot, as dragged), not running', keysAgain.join() === 'class:foot,class:e2eviewer (pinned, closed)', { keysAgain, saved: saved() });
-    hypr.clients = [...hypr.clients, client('0xe5', { title: 'Atmos Flyout', class: 'atmos', pid: againPid, at: [8, 1728 + 4000], size: [240, 120], pinned: true, focusHistoryID: 8 })];
-    send('openwindow>>e5,1,atmos,Atmos Flyout');
-    let flyoutAgain = null;
-    for (let i = 0; i < 100 && !flyoutAgain; i++) { flyoutAgain = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=flyout')); if (!flyoutAgain) await sleep(100); }
-    await shellAgain.evaluate(() => document.querySelector('.taskbar-entry[data-key="class:e2eviewer"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    await flyoutAgain?.waitForSelector('.taskbar-app-menu [data-pin="false"]', { timeout: 4000 }).catch(() => {});
-    const unpinMenu = await flyoutAgain?.evaluate(() => [...document.querySelectorAll('.taskbar-app-menu .taskbar-menu-item')].map(item => item.textContent.trim()));
-    await flyoutAgain?.click('.taskbar-app-menu [data-pin="false"]').catch(() => {});
-    const unpinned = await until(async () => !(await appKeys(shellAgain)).some(key => key.startsWith('class:e2eviewer')));
-    check('Unpin from taskbar (its menu): gone from the taskbar, and from taskbar.json', JSON.stringify(unpinMenu) === JSON.stringify(['Unpin from taskbar']) && unpinned
-      && await until(() => (saved()?.pinned || []).length === 0), { unpinMenu, keys: await appKeys(shellAgain), saved: saved() });
+    check('after a restart: the order as dragged', keysAgain.join() === 'class:foot,class:e2eviewer', { keysAgain, saved: saved() });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

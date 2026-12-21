@@ -149,10 +149,10 @@ local files).
 ## Phase 0 (10 October 2026, branch windows-shell)
 
 A normal file browser first, built so the index, the orbit and the views
-can plug in later. In Core, like the Terminal: `core/js/files/host/files-*.cjs`
+can plug in later. In Core, like the Terminal: `core/system/files/host/files-*.cjs`
 (the main process: paths and their rules, places, listing, the Trash,
 copy/move, undo, watching, Open, the viewer's media, Atmos's player)
-and `core/js/files` (the window). Steps: 0a the file service, 0b the
+and `core/system/files` (the window). Steps: 0a the file service, 0b the
 window and Open, then Open by type (Atmos's viewer for images and video,
 Atmos's player for audio since 29 November 2026; before, songs were handed
 to Music through SDK 1.9 `"opens"`), 0c thumbnails and Space preview (reusing the viewer and its
@@ -1109,7 +1109,7 @@ ready to type over.
 ## The preview panel (10 December 2026)
 
 Alt+P, or the toolbar's panel button, shows a panel on the right of the list
-(`core/js/files/preview.js`) that follows what's chosen: a text file to read
+(`core/system/files/preview.js`) that follows what's chosen: a text file to read
 and change (the text look below, embedded: Ctrl+S saves, choosing something
 else with changes asks first), a picture fitted, a video with its controls
 (muted until played), a song's tags, a folder's count and size, anything
@@ -1121,8 +1121,8 @@ Hidden in a window under 760 px wide, and in the file chooser.
 ## The text look (3 December 2026)
 
 A text file's content in Files' own window, to check what's in it or change a line: not an editor (writing at
-length is an app's job), but no other app needed to look inside a file. js/files/text.js (the page),
-js/files/host/files-text.cjs and files-host.cjs `readText` / `writeText` (the main process).
+length is an app's job), but no other app needed to look inside a file. system/files/text.js (the page),
+system/files/host/files-text.cjs and files-host.cjs `readText` / `writeText` (the main process).
 
 - **Opens** with Space on any file that isn't a picture, a video or a song (not text: its properties, as
   before); on opening a file no app opens (a .txt or .md with nothing set for it), instead of "No app opens";

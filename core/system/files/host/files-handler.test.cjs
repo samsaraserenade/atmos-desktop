@@ -11,7 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile, spawn, spawnSync } = require('node:child_process');
 const { desktopEntry, createFolderHandler, DESKTOP_ID, MARK } = require('./files-handler.cjs');
-const { readCommands, openFolderOf } = require('../../core/session-control.cjs');
+const { readCommands, openFolderOf } = require('../../../js/core/session-control.cjs');
 const { createFilesHost } = require('./files-host.cjs');
 const { cleanPrefs } = require('./files-prefs.cjs');
 

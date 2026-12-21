@@ -1,5 +1,5 @@
 'use strict';
-// Atmos Files' window, what it computes without the page (core/js/files/model.js).
+// Atmos Files' window, what it computes without the page (core/system/files/model.js).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

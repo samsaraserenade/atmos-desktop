@@ -25,7 +25,7 @@
  *
  * Every value is checked as it's set and as it's read back.
  */
-const { readJson, writeJson } = require('../../core/json-files.cjs');
+const { readJson, writeJson } = require('../../../js/core/json-files.cjs');
 
 const SORT_KEYS = Object.freeze(['name', 'modified', 'size', 'type']);
 const MAX_KEY = 4096;

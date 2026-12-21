@@ -88,7 +88,7 @@ test('HTML: tags, attributes, values, comments; the code in a script and a style
 
 test("Atmos's own files: read to the end with nothing left open, pieces in order, quickly", async () => {
   const core = path.join(__dirname, '..', '..');
-  for (const name of ['main.js', 'preload.js', 'js/files/files-app.js', 'js/files/code.js', 'js/core/settings-menu.js', 'css/files.css', 'js/sdk/atmos-sdk.js', 'index.html', 'background.html', 'panel.html']) {
+  for (const name of ['main.js', 'preload.js', 'system/files/files-app.js', 'system/files/code.js', 'js/core/settings-menu.js', 'system/files/files.css', 'js/sdk/atmos-sdk.js', 'index.html', 'background.html', 'panel.html']) {
     const text = fs.readFileSync(path.join(core, name), 'utf8');
     const { languageOf, lexLine } = await page();
     const language = languageOf(name, text);
@@ -109,6 +109,14 @@ test("Atmos's own files: read to the end with nothing left open, pieces in order
 });
 
 test("Files' scrollbars are Atmos's: scrollbar-width would bring back Chromium's grey ones (none hides them, which is fine)", () => {
-  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'css', 'files.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'files.css'), 'utf8');
   assert.doesNotMatch(css, /scrollbar-width:\s*(?!none)|scrollbar-color/);
+});
+
+test('settings files: [sections] to the next one, blocks to their brace, keys with more under them', async () => {
+  const shape = async (name, text) => (await read(name, text)).outline.map(({ name, line, end, depth }) => [name, line, end, depth]);
+  assert.deepEqual(await shape('a.ini', '; top\n[One]\na = 1\nb = [x]\n\n# about two\n[two.b] ; yes\nc = 1\n[empty]'), [['One', 1, 3, 0], ['two.b', 6, 7, 0], ['empty', 8, 8, 0]]);
+  assert.deepEqual(await shape('hyprlock.conf', 'general {\n    hide = true\n}\n\nlabel {\n    shadow {\n        x = 1\n    }\n    y = {}\n}\n# gone {\nz = 1'), [['general', 0, 2, 0], ['label', 4, 9, 0], ['shadow', 5, 7, 1]]);
+  assert.deepEqual(await shape('ci.yml', 'name: Tests\non: push\njobs:\n  core:\n    steps:\n      - run: x\n  sdk:\n    if: y'), [['jobs', 2, 7, 0], ['core', 3, 5, 1], ['sdk', 6, 7, 1]]);
+  assert.deepEqual(await shape('a.toml', 'x = [\n["a", "b"],\n]\n[[bin]]\nname = "a"'), [['bin', 3, 4, 0]]);
 });

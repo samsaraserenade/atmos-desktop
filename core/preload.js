@@ -261,15 +261,13 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // A shell window as it starts: what the desktop last said.
     state: () => ipcRenderer.invoke('shell:state'),
   },
-  // The shell's taskbar window: the pointer at its edge (auto-hide), a popover's height; your order and pinned
-  // apps (taskbar-apps.cjs: by their keys, 'panel:<id>' or 'class:<class>'), and a pinned one started.
+  // The shell's taskbar window: the pointer at its edge (auto-hide), a popover's height; your order of
+  // the apps (taskbar-apps.cjs: by their keys, 'panel:<id>' or 'class:<class>').
   taskbar: {
     place: patch => ipcRenderer.invoke('taskbar:place', patch && typeof patch === 'object' ? { ...patch } : {}),
     arrange: order => ipcRenderer.invoke('taskbar:arrange', Array.isArray(order) ? order.map(String) : []),
-    pin: (key, on) => ipcRenderer.invoke('taskbar:pin', String(key), on === true),
     // Another program's windows under a taskbar key asked to close (its menu's Close window / Close all windows).
     closeWindows: key => ipcRenderer.invoke('taskbar:close-windows', String(key)),
-    launch: key => ipcRenderer.invoke('taskbar:launch', String(key)),
     // The shutdown animation (js/shell/intro.js): its preview over, or its shutdown reached the splash; how it ran.
     introDone: stats => ipcRenderer.invoke('taskbar:intro-done', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),
     introAtSplash: stats => ipcRenderer.invoke('taskbar:intro-at-splash', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),
@@ -442,7 +440,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('snip:error', listener);
     },
   },
-  // Atmos Files (core/js/files; its file service: files-host.cjs), on Linux
+  // Atmos Files (core/system/files; its file service: files-host.cjs), on Linux
   // only; the main process answers only Files' own window. Each call
   // resolves its value or rejects with an Error carrying the main
   // process's code (EACCES, EEXIST…).
@@ -492,9 +490,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
       // The Applications place: the installed apps [{ id, name, generic, icon }], and one started ({ ok } or { ok: false, error }).
       apps: () => call('files:apps'),
       launchApp: id => call('files:launch-app', String(id)),
-      // An app's details ({ id, name, generic, file, exec, steam, pinned, pinnable }) and its taskbar pin.
+      // An app's details ({ id, name, generic, file, exec, steam }).
       appInfo: id => call('files:app-info', String(id)),
-      appPin: (id, on) => call('files:app-pin', String(id), on === true),
       // The tools (files-tools.cjs): convert with a preset, zip, extract; their progress; stopping the one running.
       convert: (paths, id) => call('files:convert', Array.isArray(paths) ? paths : [], String(id)),
       compress: paths => call('files:compress', Array.isArray(paths) ? paths : []),

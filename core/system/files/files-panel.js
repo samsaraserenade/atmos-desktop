@@ -2,14 +2,14 @@
  * Atmos Files' panel (docs/ATMOS_FILES.md, Phase 0): Core's own file
  * browser, on Linux, where the main process has its file service
  * (files-host.cjs, reached through window.atmosCore.files, which only
- * Files' own window may use). The window itself is core/js/files.
+ * Files' own window may use). The window itself is core/system/files.
  *
  * In the Atmos session with the shell's windows it's a window of its own
  * (panel.html: mountFiles); with Atmos's one window, a panel in it, as the
  * Terminal is. rev/files opens it (rev/files <path>: a tab there). Settings'
  * "Atmos Files" switch, off, takes it away (no panel, no rev/files).
  */
-import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../core/panel-registry.js';
+import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../../js/core/panel-registry.js';
 import { FILES_ICON } from './files-icon.mjs';
 
 export const FILES_PANEL_ID = 'files';
@@ -32,7 +32,7 @@ function ensureStyles(doc = document) {
   if (doc.querySelector('link[data-files-css]')) return;
   const link = doc.createElement('link');
   link.rel = 'stylesheet';
-  link.href = new URL('../../css/files.css', import.meta.url).href;
+  link.href = new URL('./files.css', import.meta.url).href;
   link.dataset.filesCss = '';
   doc.head.append(link);
 }

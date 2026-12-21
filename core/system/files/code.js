@@ -348,11 +348,16 @@ const OUTLINES = {
   shell: [['function', /^(\s*)(?:function\s+)?([\w:-]+)\s*\(\)/]],
   css: [['class', /^()(@(?:media|container|supports|keyframes|layer)[^{]*?)\s*\{/]],
   json: [['class', /^( {1,2}|\t)"([^"]+)"\s*:/]],
-  config: [['class', /^()\[+([^\]]+)\]+/]],
+  config: [
+    ['class', /^()\[+([^\]]+)\]+\s*(?:[#;].*)?$/],                                   // [section]
+    ['class', /^(\s*)([\w.:-]+(?:[ \t]+[^\s{}=#;]+)*)\s*=?\s*\{\s*(?:#.*)?$/],        // block {
+    ['class', /^( {0,2})([\w.-]+):\s*(?:#.*)?$/],                                    // key: with more under it
+  ],
 };
 // A page: its landmarks, its scripts and styles, and what has an id (named "tag #id").
 const LANDMARK = /^\s*<(head|body|header|nav|main|section|article|aside|footer|form|dialog|template|script|style)(?=[\s>])/i;
 const WITH_ID = /^\s*<([a-z][\w:-]*)\b[^>]*?\sid\s*=\s*["']?([^\s"'>]+)/i;
+OUTLINES.config[0][1].heads = true; // it holds what follows, to the next one
 OUTLINES.js[3][1].method = true; // go() { } in a class or an object: not a name of its own
 const MOST = 3000; // entries at most
 
@@ -393,7 +398,7 @@ export function outlineOf(language, lines, opens) {
     for (const [kind, pattern] of patterns) {
       const hit = pattern.exec(line);
       if (!hit || NOT_NAMES.has(hit[2])) continue;
-      found.push({ name: hit[2].trim(), kind, line: i, end: endOf(i), depth: 0, ...(pattern.method ? { method: true } : {}) });
+      found.push({ name: hit[2].trim(), kind, line: i, end: pattern.heads ? headEnd(i, pattern) : endOf(i), depth: 0, ...(pattern.method ? { method: true } : {}) });
       break;
     }
   }
@@ -417,6 +422,14 @@ export function outlineOf(language, lines, opens) {
       });
     }
     return closes.get(`${start} ${tag.toLowerCase()}`) ?? start;
+  }
+  function headEnd(start, pattern) {
+    let last = start;
+    for (let i = start + 1; i < lines.length; i++) {
+      if (inCode(i) && pattern.test(lines[i])) break;
+      if (lines[i].trim() && !/^\s*[#;]/.test(lines[i])) last = i; // a comment over the next one is the next one's
+    }
+    return last;
   }
   // A block ends where a line stands as far left as its first one again (its closing bracket's line included).
   function endOf(start) {

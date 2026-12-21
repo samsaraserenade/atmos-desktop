@@ -33,8 +33,8 @@ import * as M from './model.js';
 import { UI, placeIcon, kindIcon } from './icons.js';
 import { createView, ROW_SIZES } from './view.js';
 import { createPreview } from './preview.js';
-import { openMenuAt, openMenu, closeOpenMenu } from '../core/context-menu.js';
-import { tabDrag } from '../sdk/tab-drag.js';
+import { openMenuAt, openMenu, closeOpenMenu } from '../../js/core/context-menu.js';
+import { tabDrag } from '../../js/sdk/tab-drag.js';
 
 const TYPE_AHEAD_MS = 900;
 const MAX_OPEN_AT_ONCE = 20;
@@ -444,13 +444,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     const item = items[0];
     const kind = M.isFolder(item) ? 'folder' : M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' ? (M.kindOf(item) === 'video' ? 'video' : 'image')
-      : M.openRoute(item) === 'audio' ? 'audio' : lookable(item) && !item.exec ? 'text' : 'info';
+      : M.openRoute(item) === 'audio' ? 'audio' : lookable(item) ? 'text' : 'info';
     const thumb = tab.thumbs.get(M.itemKey(item));
     return {
       key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
       sub: [M.typeLabel(item), M.isFolder(item) ? null : M.formatSize(item.size), M.formatDate(item.mtime)].filter(Boolean).join(' \u00b7 '),
       icon: kindIcon(M.kindOf(item)), thumb: thumb || null,
-      rows: kind === 'text' || kind === 'image' || kind === 'video' ? [] : propertyRows(tab, item).filter(([label]) => label !== 'Name'),
+      program: !!item.exec, // a script is shown as text; one that isn't text, its details
+      rows: kind === 'image' || kind === 'video' ? [] : propertyRows(tab, item).filter(([label]) => label !== 'Name'),
     };
   }
   // Asked as the choice changes, a moment after (arrowing down a list shows the one you stop on).
@@ -2313,11 +2314,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const one = items.length === 1 ? items[0] : null;
     let rows;
     if (tab.location.kind === 'apps') {
-      // One app: Open, Pin to taskbar (or Unpin), Show launcher file, Properties. Several: Open them.
+      // One app: Open, Show launcher file, Properties. Several: Open them.
       const info = one ? await api.appInfo(one.app).catch(() => null) : null;
       rows = [
         row(items.length === 1 ? 'Open' : `Open ${M.countLabel(items.length)}`, UI.open, () => openEntries(tab, items)),
-        ...(info?.pinnable ? [row(info.pinned ? 'Unpin from taskbar' : 'Pin to taskbar', UI.pin, () => pinApp(one, !info.pinned))] : []),
         ...(info?.file ? [separator, row('Show launcher file', UI.showFolder, () => go(tab, { kind: 'folder', path: M.parentOf(info.file) }, { then: { select: M.keyOf(info.file.slice(info.file.lastIndexOf('/') + 1)) } }))] : []),
         ...(info ? [row('Properties', UI.info, () => appProperties(info))] : []),
       ];
@@ -2362,15 +2362,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     openMenuAt(event, rows, { className: 'files-menu' });
   }
-  /** An app pinned to the taskbar, or unpinned. */
-  async function pinApp(item, on) {
-    try { await api.appPin(item.app, on); notice(on ? `${item.name} is pinned to the taskbar` : `${item.name} is unpinned`); } catch (error) { notice(M.errorText(error.code)); }
-  }
   /** An app's Properties: what it is, what it runs, where its launcher is. */
   function appProperties(info) {
     return dialog({
       title: info.name,
-      rows: [['Kind', info.generic || 'Application'], ['Runs', info.exec], ['Steam game', info.steam ? `App ${info.steam}` : null], ['Launcher', info.file], ['Taskbar', info.pinned ? 'Pinned' : null]].filter(([, value]) => value),
+      rows: [['Kind', info.generic || 'Application'], ['Runs', info.exec], ['Steam game', info.steam ? `App ${info.steam}` : null], ['Launcher', info.file]].filter(([, value]) => value),
       buttons: [{ id: 'close', label: 'Close', primary: true }],
     });
   }

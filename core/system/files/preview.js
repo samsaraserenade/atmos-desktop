@@ -150,7 +150,8 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
         try { read = await api.readText(subject.path); } catch (error) {
           if (!still()) return;
           // Not text after all (or too big): its details, as any other file.
-          body.append(note(error.code === 'ETOOBIG' ? 'Too big to show here (2 MB at most)' : error.code === 'ENOTTEXT' ? 'No preview for this kind of file' : M.errorText(error.code)), facts(subject.rows || []));
+          if (!subject.program) body.append(note(error.code === 'ETOOBIG' ? 'Too big to show here (2 MB at most)' : error.code === 'ENOTTEXT' ? 'No preview for this kind of file' : M.errorText(error.code)));
+          body.append(facts(subject.rows || []));
           return;
         }
         if (!still()) return;

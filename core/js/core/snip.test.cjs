@@ -110,9 +110,9 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
   for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /snip[:.]|atmosCore\??\.snip|grim|slurp/, file);
   }
-  const users = ['core', 'files', 'terminal'].flatMap(dir => fs.readdirSync(path.join(core, 'js', dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
-    .filter(file => /atmosCore\??\.snip/.test(read(`js/${file}`)));
-  assert.deepEqual(users, ['core/screenshot.js']);
+  const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
+    .filter(file => /atmosCore\??\.snip/.test(read(file)));
+  assert.deepEqual(users, ['js/core/screenshot.js']);
   const main = read('main.js');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(snip:[^']+)', (\[[^\]]*\])/g)].map(match => ({ how: match[0].split('(')[0], name: match[1], roles: match[2] }));
   assert.ok(channels.length === 4 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');

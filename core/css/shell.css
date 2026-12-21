@@ -107,12 +107,10 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 /* An app closed but kept running (step 6): dimmer, its pill a ring, as a tray app's. */
 .taskbar-entry.is-background { opacity:.55; }
 .taskbar-entry.is-background::after { width:4px; margin-left:-2px; background:rgba(var(--ink-rgb),.6); }
-/* Pinned and not running (taskbar-apps.cjs): its place kept, no dash; a click starts it. */
-.taskbar-entry.is-closed::after { display:none; }
 /* Your order: an app's icon dragged along the bar, the others sliding aside (taskbar.js). */
 .taskbar-panels.is-arranging .taskbar-entry[data-key] { transition:transform .16s ease; }
 .taskbar-panels.is-arranging .taskbar-entry.is-dragging { transition:none; z-index:1; background:rgba(var(--ink-rgb),.08); }
-/* An app's menu (right-click on its entry): Pin to taskbar or Unpin; an Atmos app's, Quit and what closing its window does. */
+/* An app's menu (right-click on its entry): Close window; an Atmos app's, Quit and what closing its window does. */
 .taskbar-app-menu { padding:6px; min-width:260px; max-width:360px; }
 .taskbar-app-menu .taskbar-popover-title { margin:4px 8px 6px; }
 .taskbar-menu-label { margin:6px 10px 2px; font-size:.68rem; color:rgba(var(--ink-rgb),.5); }

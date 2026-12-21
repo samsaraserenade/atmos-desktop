@@ -120,7 +120,7 @@ function plantHome(home) {
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
 
     current = 'the index';
-    await page.evaluate(async () => (await import('atmos-core/files/files-panel.js')).showFiles());
+    await page.evaluate(async () => (await import('/system/files/files-panel.js')).showFiles());
     const files = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
     // The index's switch is Files' own (its ⋯ menu).
     await files.waitForFunction(() => !!window.atmosCore?.files?.setIndex, null, { timeout: 30000 });
@@ -312,20 +312,20 @@ function plantHome(home) {
 
     current = 'Text';
     const docs = path.join(home, 'Documents');
-    const notes = path.join(docs, 'notes.md');
+    const notes = path.join(docs, 'notes.txt');
     fs.writeFileSync(notes, '# Notes\r\nfirst line\r\n');
     fs.writeFileSync(path.join(docs, 'blob.dat'), Buffer.from([1, 0, 2, 0, 3]));
     await files.keyboard.press('Control+l');
     await files.locator('.files-path-input').fill(docs);
     await files.keyboard.press('Enter');
-    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /notes\.md/.test(el.textContent))), Boolean, 40, 100);
+    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /notes\.txt/.test(el.textContent))), Boolean, 40, 100);
     const pick = async name => { await files.locator('.files-item').filter({ hasText: name }).first().click(); };
     const lookState = () => files.evaluate(() => {
       const look = document.querySelector('.files-preview .files-text');
       return look ? { value: look.querySelector('textarea').value, state: document.querySelector('.files-preview .files-text-state').textContent, focused: document.activeElement?.classList.contains('files-text-area') } : null;
     });
     // The preview panel (preview.js, 10 Dec 2026): a text file shows in it, beside the list, to read and change.
-    await pick('notes.md');
+    await pick('notes.txt');
     await files.keyboard.press(' ');
     const shown = await waitFor(lookState, value => value?.value != null, 40, 100);
     const panel = await files.evaluate(() => ({ open: !document.querySelector('.files-preview')?.hidden, listFocused: document.activeElement?.classList.contains('files-scroller') }));
@@ -346,7 +346,7 @@ function plantHome(home) {
     await files.locator('.files-dialog button').filter({ hasText: 'Don’t save' }).click();
     const gone = await waitFor(lookState, value => value === null, 30, 100);
     check('…choosing another file with changes asks; Don’t save moves on, the file as it was', /Save the changes/.test(asked || '') && gone === null && fs.readFileSync(notes, 'utf8').endsWith('added'), { asked, gone });
-    await pick('notes.md');
+    await pick('notes.txt');
     await waitFor(lookState, value => value?.value != null, 40, 100);
     await files.locator('.files-preview textarea').click();
     await files.keyboard.type('mine');
@@ -398,7 +398,7 @@ function plantHome(home) {
 
     current = 'Menus';
     // The item menu (10 Dec 2026): the everyday edits as icons across its top, Convert one row, no sort rows anywhere.
-    await files.locator('.files-item').filter({ hasText: 'notes.md' }).first().click({ button: 'right' });
+    await files.locator('.files-item').filter({ hasText: 'notes.txt' }).first().click({ button: 'right' });
     const itemMenu = await waitFor(() => files.evaluate(() => {
       const menu = document.querySelector('.files-menu');
       return menu ? { quick: [...menu.querySelectorAll('[data-context-menu-item="files-quick"] button')].map(b => b.getAttribute('aria-label')), rows: [...menu.querySelectorAll('.ctx-lbl2')].map(el => el.textContent) } : null;

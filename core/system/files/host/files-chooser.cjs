@@ -19,7 +19,7 @@
  */
 const path = require('path');
 // systemctl from the system's own folders, never PATH (a folder of yours could stand in).
-const { systemBin } = require('../../core/system-bin.cjs');
+const { systemBin } = require('../../../js/core/system-bin.cjs');
 
 const MARK = '# X-Atmos-Chooser=1';
 const BACKEND = 'atmos';

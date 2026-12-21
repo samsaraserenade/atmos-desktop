@@ -111,7 +111,7 @@ test('a window\'s icon from its class: StartupWMClass, the desktop file\'s name,
   assert.match(catalog.iconFor('steam_app_669270'), /^data:image\/png/, 'a Proton game: Steam\'s icon for it');
   assert.equal(catalog.iconFor('steam_app_0'), null);
   assert.deepEqual(Object.keys(catalog.appFor('steam')), ['name', 'icon', 'id']);
-  assert.equal(catalog.appFor('steam').id, 'steam.desktop', 'its desktop file, to start it by (a pinned app)');
+  assert.equal(catalog.appFor('steam').id, 'steam.desktop', 'its desktop file, to start it by');
   assert.equal(typeof catalog.appFor('steam').name, 'string', 'the app\'s own name, for a group of its windows');
   assert.equal(catalog.appFor('steam_app_669270').name, null, 'a game: its window\'s title names it');
   assert.equal(catalog.appFor('steam_app_669270').id, null, 'and nothing to start it by');

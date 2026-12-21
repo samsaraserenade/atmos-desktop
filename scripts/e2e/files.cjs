@@ -254,7 +254,7 @@ function removeTree(root) {
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
 
     current = 'rev/files';
-    await page.evaluate(async () => (await import('atmos-core/files/files-panel.js')).showFiles());
+    await page.evaluate(async () => (await import('/system/files/files-panel.js')).showFiles());
     const files = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
     check('rev/files opens Files as a window of its own', !!files);
     if (!files) throw new Error('no Files window');
@@ -1150,7 +1150,7 @@ function removeTree(root) {
       const ionice = ready?.pid ? (() => { try { return execFileSync('ionice', ['-p', String(ready.pid)], { encoding: 'utf8' }).trim(); } catch (error) { return String(error.message); } })() : null;
       check('…in a process of its own at the lowest priority (nice 19, I/O idle)', ready?.pid && ready.pid !== pid && nice === 19 && /idle/.test(ionice), { pid: ready?.pid, nice, ionice });
       // What the rules say it should hold, counted here the same way.
-      const F = require('../../core/js/files/host/files-index-facts.cjs');
+      const F = require('../../core/system/files/host/files-index-facts.cjs');
       const homeDev = fs.lstatSync(home).dev;
       const expected = () => {
         const count = { outside: 0, inRepos: 0, projects: 0 };
@@ -1324,16 +1324,16 @@ function removeTree(root) {
     await sleep(800);
 
     current = 'the switch';
-    await page.evaluate(async () => (await import('atmos-core/files/files-panel.js')).setFilesEnabled(false));
+    await page.evaluate(async () => (await import('/system/files/files-panel.js')).setFilesEnabled(false));
     const closed = await waitFor(async () => files.isClosed(), Boolean, 60);
-    const listedAfter = await page.evaluate(async () => (await import('atmos-core/core/command-list.js')).commandList([], { files: (await import('atmos-core/files/files-panel.js')).filesAvailableNow() }).some(command => command.name === 'files'));
+    const listedAfter = await page.evaluate(async () => (await import('atmos-core/core/command-list.js')).commandList([], { files: (await import('/system/files/files-panel.js')).filesAvailableNow() }).some(command => command.name === 'files'));
     check('Settings\' switch off: Files\' window closes and rev/files goes', closed && !listedAfter, { closed, listedAfter });
-    await page.evaluate(async () => (await import('atmos-core/files/files-panel.js')).setFilesEnabled(true));
+    await page.evaluate(async () => (await import('/system/files/files-panel.js')).setFilesEnabled(true));
 
     current = 'opening again';
     // Opened again: in the folder it was last in, not home.
     const reopen = async () => {
-      await page.evaluate(async () => (await import('atmos-core/files/files-panel.js')).showFiles());
+      await page.evaluate(async () => (await import('/system/files/files-panel.js')).showFiles());
       const win = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
       const title = win && await waitFor(() => win.evaluate(() => document.querySelector('.panel-titlebar-label')?.textContent), text => !!text && !/^Files$/.test(text), 50, 100);
       return { win, title };
@@ -1342,9 +1342,9 @@ function removeTree(root) {
     check('opened again, it\'s in the folder it was last in', wasIn === 'Documents — Files' && again.title === wasIn, { wasIn, again: again.title });
     // That folder gone: home instead.
     await again.win.evaluate(() => window.atmosCore.files.setPrefs({ last: '/no-such-folder-atmos-e2e' }));
-    await page.evaluate(async () => (await import('atmos-core/files/files-panel.js')).setFilesEnabled(false));
+    await page.evaluate(async () => (await import('/system/files/files-panel.js')).setFilesEnabled(false));
     await waitFor(async () => again.win.isClosed(), Boolean, 60);
-    await page.evaluate(async () => (await import('atmos-core/files/files-panel.js')).setFilesEnabled(true));
+    await page.evaluate(async () => (await import('/system/files/files-panel.js')).setFilesEnabled(true));
     const fresh = await reopen();
     const homeAgain = fresh.win && await waitFor(() => fresh.win.evaluate(() => document.querySelector('.panel-titlebar-label')?.textContent), text => text === 'Home — Files', 50, 100);
     check('…and if that folder\'s gone, home', homeAgain === 'Home — Files', { title: homeAgain });

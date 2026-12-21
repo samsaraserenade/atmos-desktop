@@ -12,7 +12,7 @@
  *     currentFilter, currentName, currentFolder, files }
  * Anything else, or too big, is refused (EINVAL). Mime types are turned
  * into globs here (shared-mime-info's globs2, `mimeGlobs`), so the window
- * only ever matches names (core/js/files/model.js `globTest`).
+ * only ever matches names (core/system/files/model.js `globTest`).
  */
 const path = require('path');
 

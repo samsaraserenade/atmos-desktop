@@ -1,5 +1,5 @@
 'use strict';
-// Atmos Files' view (core/js/files/view.js) on a stand-in DOM whose scroller
+// Atmos Files' view (core/system/files/view.js) on a stand-in DOM whose scroller
 // does what a browser's does: scrollTop is held between 0 and the canvas's
 // height less the scroller's, and frames run only when the test says. Show
 // in folder (and Up) go from a short list to a long folder and reveal an

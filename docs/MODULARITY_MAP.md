@@ -140,7 +140,7 @@ which call.
 
 | Component | Where | Size | Depends on | Depended on by | Outside Core today |
 |---|---|---|---|---|---|
-| **Atmos Files** | M: 16 `files-*.cjs` (host 769, thumbs 441, trash 320, transfer 300…); window: `files-panel.js`, `core/js/files/` (files-app 1,679, model, view, viewer…); `main.js:1985-2265` (46 channels) | 27 files, 6,770 [2,905] | gio, bwrap/prlimit/ffmpeg, cp, xdg-mime, utility process, relay `open` | command bar, Settings, folder handler, Audio Player (`opens`) | **receives** files (`opens`, official). Replace or extend: no |
+| **Atmos Files** | M: 16 `files-*.cjs` (host 769, thumbs 441, trash 320, transfer 300…); window: `files-panel.js`, `core/system/files/` (files-app 1,679, model, view, viewer…); `main.js:1985-2265` (46 channels) | 27 files, 6,770 [2,905] | gio, bwrap/prlimit/ffmpeg, cp, xdg-mime, utility process, relay `open` | command bar, Settings, folder handler, Audio Player (`opens`) | **receives** files (`opens`, official). Replace or extend: no |
 | **Terminal** | `terminal-panel.js` (274), `terminal-model.js`; M `terminal-host.cjs` + `packages/terminal-pty` (node-pty) | 3 files, 466 [202] | node-pty, xterm (vendored) | command bar, panel windows | **no**, by design (`terminal-host.cjs:5`) |
 | **Browser** | Core: `web-host.cjs` (1,856), `web-policy.cjs` (791), `web-layer.js` (503), `web-page-preload.cjs` (445), adblock (615 + 157 + lists), `web-settings.cjs`, `web-popup-frame.cjs`. UI: `plugins/browser` (official, built in) | 9 files, 6,513 [1,741] | sessions, utility process (adblock parser) | the Browser plugin, task view | **UI yes**: the Browser is an extension through `atmos.web.*` (official, `"web": true`). Policy: no, by design |
 | **App launcher** | `desktop-entries.cjs`; `apps:list/launch` → Hyprland `launchApp` / `gtk-launch` | 1 file, 266 | `.desktop` files | command bar, taskbar | no |
@@ -382,7 +382,7 @@ These need enablers E1 and E2 only.
     Atmos's rules"), official only.
   - A community file manager would need the same, so in practice this
     stays official.
-- **Default:** `core/js/files/` as an official extension. Do this only
+- **Default:** `core/system/files/` as an official extension. Do this only
   after E5: today an official extension's `main.cjs` runs in-process,
   which gains nothing.
 

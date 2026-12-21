@@ -245,7 +245,7 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
      * The app a window of class `cls` belongs to: { name, icon, id } (any may
      * be null), by its StartupWMClass, else its desktop file's id; a Proton
      * game (steam_app_<id>) has Steam's icon for it, and no id. `id` is the
-     * desktop file's, to start it by (a pinned app on the taskbar). Null when
+     * desktop file's, to start it by. Null when
      * none is known.
      */
     appFor(cls, { pid } = {}) {

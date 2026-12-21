@@ -268,6 +268,7 @@ function createExtensionCatalog({
     for (const [source, root] of [['core', coreRoot(kind)], ['bundled', bundledRoot(kind)], ['installed', installedRoot(kind)], ['previous', previousRoot(kind)]]) {
       for (const id of listFolders(root)) {
         const extensionPath = path.join(root, id);
+        if (source === 'core' && !fs.existsSync(path.join(extensionPath, 'extension.json'))) continue; // Files, the Terminal: parts of Core, not services
         if (!VALID_ID.test(id)) {
           if (source !== 'previous') warn(`[extensions] ignoring ${KINDS[kind]} folder '${id}': ids use lowercase letters, numbers and hyphens`);
           continue;

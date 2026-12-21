@@ -157,14 +157,14 @@ if (info?.settings) {
   // the window drags (panel.css; a double-click maximises).
   document.documentElement.dataset.titleBar = '';
   document.documentElement.style.setProperty('--panel-controls-w', `${Math.round(document.querySelector('.panel-titlebar-buttons').getBoundingClientRect().width) || 138}px`);
-  const terminal = await import('../terminal/terminal-panel.js');
+  const terminal = await import('../../system/terminal/terminal-panel.js');
   terminal.mountTerminal(body);
   body.querySelector('.terminal-tabs')?.addEventListener('dblclick', event => {
     if (event.target === event.currentTarget) void api?.control('maximise');
   });
   api?.onNewTab?.(() => terminal.newTerminalTab());
 } else if (info?.id === 'files' || info?.id === 'files-pick') {
-  // Atmos Files (core/js/files): its folders asked for come through its own channel (files:pending).
+  // Atmos Files (core/system/files): its folders asked for come through its own channel (files:pending).
   // Its picker (the file chooser, files-pick): Files choosing, for whoever asked.
   // Files' own window (not the picker's): its tabs are the window's title bar, as the Terminal's (files.css .files-titled).
   const titleBar = info.id === 'files';
@@ -173,7 +173,7 @@ if (info?.settings) {
     document.documentElement.dataset.titleBarGlass = '';
     document.documentElement.style.setProperty('--panel-controls-w', `${Math.round(document.querySelector('.panel-titlebar-buttons').getBoundingClientRect().width) || 138}px`);
   }
-  const files = await import('../files/files-panel.js');
+  const files = await import('../../system/files/files-panel.js');
   files.mountFiles(body, { pick: info.id === 'files-pick', titleBar });
 } else if (info) {
   const [{ mountPanelWindow }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([

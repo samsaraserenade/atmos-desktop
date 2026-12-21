@@ -320,7 +320,7 @@ function checkFlyout(payload) {
     if (!copy || typeof copy !== 'object' || !FLYOUT_KINDS.includes(copy.kind)) return null;
     if (!Number.isFinite(copy.anchor) || copy.anchor < -10000 || copy.anchor > 100000) return null;
     if (!['left', 'right'].includes(copy.align ?? 'right')) return null;
-    // An app's menu (step 6; pinning, 22 Oct): which app, by its key (taskbar-apps.cjs); what it shows, the main process says.
+    // An app's menu (step 6): which app, by its key (taskbar-apps.cjs); what it shows, the main process says.
     if (copy.kind === 'app') return isEntryKey(copy.data?.key) ? { kind: 'app', anchor: copy.anchor, align: copy.align ?? 'right', data: { key: copy.data.key } } : null;
     const data = copy.data;
     const window = item => !!item && ADDRESS.test(item.address) && text(item.label, 200) && (item.icon === null || text(item.icon, 300 * 1024)) && bool(item.active) && bool(item.minimised) && bool(item.mono);

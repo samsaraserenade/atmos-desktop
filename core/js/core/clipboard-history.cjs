@@ -35,7 +35,7 @@
  */
 const crypto = require('crypto');
 const path = require('path');
-const { imageDimensions, MAX_SIDE, MAX_PIXELS } = require('../files/host/files-thumbs.cjs');
+const { imageDimensions, MAX_SIDE, MAX_PIXELS } = require('../../system/files/host/files-thumbs.cjs');
 
 const BIN = Object.freeze({ wlPaste: '/usr/bin/wl-paste', wlCopy: '/usr/bin/wl-copy', sh: '/bin/sh' });
 const MAX_ITEMS = 25;          // as Windows: the last 25 copies, pinned ones besides

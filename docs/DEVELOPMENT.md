@@ -85,8 +85,8 @@ ship an Atmos update. Keep a backup of the key file.
 ```text
 Atmos/
 ├── core/        # The runtime: the shell, windows, Settings, Files, the Terminal, the
-│                #   extension host and SDK, web pages for extensions, and the system
-│                #   service (core/system: wallpaper)
+│                #   extension host and SDK, web pages for extensions; built-in parts in
+│                #   core/system (Files, the Terminal, the wallpaper)
 ├── compositor/  # Atmos's compositor: Hyprland forked at 0.57.2, with its libraries
 ├── linux/       # The session on Arch: the package, atmos-setup, the compositor's config
 ├── packages/    # The Terminal's pty (node-pty)

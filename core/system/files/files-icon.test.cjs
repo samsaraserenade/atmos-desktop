@@ -18,9 +18,9 @@ test('one folder icon: the main process requires it, the pages import it, the sa
   assert.equal(required, imported);
   assert.match(required, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*(?:fill|stroke)="currentColor"[^>]*>.*<\/svg>$/, 'drawn in the text colour; a data URL needs the xmlns');
   // (Tested without assert.match, which would print the whole of main.js on a failure.)
-  assert.ok(read('main.js').includes("require('./js/files/files-icon.mjs')"), 'main.js requires it');
-  assert.ok(read('js/files/files-panel.js').includes("import { FILES_ICON } from './files-icon.mjs';"), 'files-panel.js imports it');
-  assert.ok(read('js/core/settings-menu.js').includes("import { FILES_ICON } from '../files/files-icon.mjs';"), 'settings-menu.js imports it');
+  assert.ok(read('main.js').includes("require('./system/files/files-icon.mjs')"), 'main.js requires it');
+  assert.ok(read('system/files/files-panel.js').includes("import { FILES_ICON } from './files-icon.mjs';"), 'files-panel.js imports it');
+  assert.ok(read('js/core/settings-menu.js').includes("import { FILES_ICON } from '../../system/files/files-icon.mjs';"), 'settings-menu.js imports it');
 });
 
 test('no copy of it anywhere else in Core', () => {
@@ -30,10 +30,17 @@ test('no copy of it anywhere else in Core', () => {
   const walk = dir => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { if (!['vendor', 'node_modules'].includes(entry.name)) walk(full); continue; }
+      if (entry.isDirectory()) { if (!['vendor', 'node_modules', 'xterm'].includes(entry.name)) walk(full); continue; }
       if (/\.(c?js|mjs|html|css)$/.test(entry.name) && !entry.name.endsWith('.test.cjs') && fs.readFileSync(full, 'utf8').includes(mark)) found.push(path.relative(coreDir, full));
     }
   };
   walk(coreDir);
-  assert.deepEqual(found, ['js/files/files-icon.mjs']);
+  assert.deepEqual(found, ['system/files/files-icon.mjs']);
+});
+
+test('every separate program main.js starts is there', () => {
+  const main = read('main.js');
+  const found = [...main.matchAll(/(?:utilityProcess\.fork|new Worker)\(path\.join\(__dirname, ((?:'[^']+'(?:, )?)+)\)/g)].map(match => [...match[1].matchAll(/'([^']+)'/g)].map(part => part[1]));
+  assert.ok(found.length >= 4, String(found.length));
+  for (const parts of found) assert.ok(fs.existsSync(path.join(coreDir, ...parts)), parts.join('/'));
 });

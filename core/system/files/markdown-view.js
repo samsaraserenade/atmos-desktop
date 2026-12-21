@@ -4,11 +4,13 @@
  * every piece is made here as an element with its words put in as text, so
  * nothing in the file runs or styles anything.
  *
+ * Writing (a poem, a story: no code, lists or tables) is set as a page: serif, larger, a narrow column.
+ *
  * Pictures beside the file are shown by Files' own tokens (api.media). One on
  * the web isn't fetched: looking at a file tells nobody. Its name links to it.
  */
 import { languageOf, lexLine } from './code.js';
-import { markdownOf, slugOf, whereTo, wordsOf } from './markdown.js';
+import { isWriting, markdownOf, slugOf, whereTo, wordsOf } from './markdown.js';
 
 const NAMES = { javascript: 'js', typescript: 'ts', python: 'py', shell: 'sh', console: 'sh', rust: 'rs', golang: 'go', 'c++': 'cpp' };
 const MARKS = { strong: 'strong', em: 'em', strike: 's' };
@@ -135,7 +137,9 @@ export function createMarkdownView({ api, path, openPath = null, onScroll = () =
       places = [];
       anchors = new Map();
       slugs = new Map();
-      sheet.replaceChildren(...markdownOf(text).map(draw));
+      const blocks = markdownOf(text);
+      element.classList.toggle('is-writing', isWriting(blocks));
+      sheet.replaceChildren(...blocks.map(draw));
     },
     go(line) {
       let found = null;

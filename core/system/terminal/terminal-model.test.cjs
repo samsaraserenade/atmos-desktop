@@ -111,9 +111,9 @@ test('the shells are Atmos\'s own: no extension, frame or web page reaches them'
   for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /terminal[:.](open|write|paste)|atmosCore\??\.terminal|node-pty/, file);
   }
-  const users = ['core', 'files', 'terminal'].flatMap(dir => fs.readdirSync(path.join(core, 'js', dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
-    .filter(file => /atmosCore\??\.terminal/.test(read(`js/${file}`)));
-  assert.deepEqual(users, ['terminal/terminal-panel.js']);
+  const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
+    .filter(file => /atmosCore\??\.terminal/.test(read(file)));
+  assert.deepEqual(users, ['system/terminal/terminal-panel.js']);
   // main.js: every terminal channel through the gate (Atmos's page only), node-pty only in main.
   const main = read('main.js');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(terminal:[^']+)'/g)].map(match => match[0]);

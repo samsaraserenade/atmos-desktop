@@ -18,20 +18,20 @@ const { createAtmosUpdater } = require('./js/core/atmos-update.cjs');
 const { createOriginMoves } = require('./js/core/origin-moves.cjs');
 const { powerAvailable, runPower } = require('./js/core/power.cjs');
 const { controlPath, listenForControl, stampFile, fileReplaced, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./js/core/session-control.cjs');
-const { terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./js/terminal/terminal-host.cjs');
+const { terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./system/terminal/terminal-host.cjs');
 const { createSnip, parsePpm } = require('./js/core/snip.cjs');
 const { cropRgb } = require('./js/core/png-encode.cjs');
-const { createFilesHost } = require('./js/files/host/files-host.cjs');
-const { createPickerServer } = require('./js/files/host/files-picker.cjs');
-const { createFileChooser } = require('./js/files/host/files-chooser.cjs');
-const { searchTestEnv } = require('./js/files/host/files-search.cjs');
-const { createFileIndex } = require('./js/files/host/files-index.cjs');
-const { parseQuery: _parseSearch } = require('./js/files/host/files-search-query.cjs');
-const _FILE_TAGS = require('./js/files/host/files-tags.cjs');
-const { createRemovable } = require('./js/files/host/files-removable.cjs');
-const { checkFacet: _checkFacet, checkFilters: _checkFilters, cleanRings: _cleanRings, cleanPlanet: _cleanPlanet } = require('./js/files/host/files-query.cjs');
-const { createFilesPrefs } = require('./js/files/host/files-prefs.cjs');
-const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('./js/files/host/files-open.cjs');
+const { createFilesHost } = require('./system/files/host/files-host.cjs');
+const { createPickerServer } = require('./system/files/host/files-picker.cjs');
+const { createFileChooser } = require('./system/files/host/files-chooser.cjs');
+const { searchTestEnv } = require('./system/files/host/files-search.cjs');
+const { createFileIndex } = require('./system/files/host/files-index.cjs');
+const { parseQuery: _parseSearch } = require('./system/files/host/files-search-query.cjs');
+const _FILE_TAGS = require('./system/files/host/files-tags.cjs');
+const { createRemovable } = require('./system/files/host/files-removable.cjs');
+const { checkFacet: _checkFacet, checkFilters: _checkFilters, cleanRings: _cleanRings, cleanPlanet: _cleanPlanet } = require('./system/files/host/files-query.cjs');
+const { createFilesPrefs } = require('./system/files/host/files-prefs.cjs');
+const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('./system/files/host/files-open.cjs');
 const { createDisplayScale, readDisplayConf, readMonitor } = require('./js/core/display-scale.cjs');
 const { createRecording, watchRecording } = require('./js/core/recording.cjs');
 const { createCursorTheme } = require('./js/core/cursor-theme.cjs');
@@ -41,7 +41,7 @@ const { createMouseSettings } = require('./js/core/mouse-settings.cjs');
 const { createSystemSettings } = require('./js/core/system-settings.cjs');
 const { createSystemAbout } = require('./js/core/system-about.cjs');
 const { createSystemUpdates, ensureDbWith } = require('./js/core/system-updates.cjs');
-const { handlerRuns } = require('./js/files/host/files-open.cjs');
+const { handlerRuns } = require('./system/files/host/files-open.cjs');
 const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
 const { requestSocketPath, createHyprRequest } = require('./js/core/hypr-request.cjs');
 const { createSessionTray, NMCLI } = require('./js/core/session-tray.cjs');
@@ -53,8 +53,8 @@ const { createShellState } = require('./js/core/shell-state.cjs');
 const { createWallpaperSource } = require('./js/core/wallpaper-source.cjs');
 const { createLockLook } = require('./js/core/lock-look.cjs');
 const { BASELINE_BROWSER, SYSTEM_INVOKES, exportDetails, describeExports, sharingRisk, normalizePermissions } = require('./js/core/extension-permissions.cjs');
-const { createFolderHandler } = require('./js/files/host/files-handler.cjs');
-const { pathOfUri } = require('./js/files/host/files-places.cjs');
+const { createFolderHandler } = require('./system/files/host/files-handler.cjs');
+const { pathOfUri } = require('./system/files/host/files-places.cjs');
 const { createLocationGate } = require('./js/core/location-gate.cjs');
 const { createExtensionFetch } = require('./js/core/extension-fetch.cjs');
 const frames = require('./js/core/extension-frames.cjs');
@@ -71,7 +71,7 @@ const { eventSocketPath, listenForEvents } = require('./js/core/hypr-events.cjs'
 const { createWindowModel } = require('./js/core/windows.cjs');
 const { createOwnWindows, roleOf: ownRoleOf } = require('./js/core/own-windows.cjs');
 const { createAppCatalog } = require('./js/core/desktop-entries.cjs');
-const { createTaskbarApps, isEntryKey } = require('./js/core/taskbar-apps.cjs');
+const { createTaskbarApps } = require('./js/core/taskbar-apps.cjs');
 const { createShellHost } = require('./js/core/shell-host.cjs');
 const { watchVideoDecode } = require('./js/core/video-decode.cjs');
 const { wallpaperHidden } = require('./js/core/wallpaper-visibility.cjs');
@@ -2510,14 +2510,14 @@ _page.on('terminal:show', [ROLE.desktop, ROLE.panel], async (event, where) => {
   else shell.showItemInFolder(full);
 });
 
-// ── Atmos Files (files-host.cjs; its window: core/js/files) ─────────────────
+// ── Atmos Files (files-host.cjs; its window: core/system/files) ─────────────────
 // Core's own file browser, on Linux (docs/ATMOS_FILES.md). Its window alone
 // reaches the file service: a panel window whose panel is 'files' (without
 // panel windows, Atmos's one window), through the gate, and only while
 // Settings' "Atmos Files" switch is on. No extension, frame or web page has a
 // way to it. Each answer is { ok, value } or { ok: false, code }; what's
 // logged is the action and the code, never a name.
-const { FILES_ICON: _FILES_ICON } = require('./js/files/files-icon.mjs'); // the one copy, the window's and Settings' too
+const { FILES_ICON: _FILES_ICON } = require('./system/files/files-icon.mjs'); // the one copy, the window's and Settings' too
 let _filesHost = null;
 let _filesPrefsStore = null;
 const _filesOwners = new Map(); // webContents id -> owner
@@ -2540,7 +2540,7 @@ function _files() {
       dataHome: _xdgDir('XDG_DATA_HOME', '.local', 'share'), configHome: _xdgDir('XDG_CONFIG_HOME', '.config'),
       // Search walks in a utility process of its own (files-search-worker.cjs): never the window, never this thread.
       forkSearch: () => {
-        const child = utilityProcess.fork(path.join(__dirname, 'js', 'files', 'host', 'files-search-worker.cjs'), [], { serviceName: 'Atmos Files search', stdio: 'ignore', env: { PATH: '/usr/bin:/bin', ...searchTestEnv(process.env) } });
+        const child = utilityProcess.fork(path.join(__dirname, 'system', 'files', 'host', 'files-search-worker.cjs'), [], { serviceName: 'Atmos Files search', stdio: 'ignore', env: { PATH: '/usr/bin:/bin', ...searchTestEnv(process.env) } });
         return {
           get pid() { return child.pid ?? null; },
           post: message => child.postMessage(message),
@@ -2682,30 +2682,14 @@ _filesHandle('files:apps-for', (_owner, where) => _files().appsFor(where));
 // Files' Applications place: every installed app (the command bar's list, desktop-entries.cjs), and one started.
 _filesHandle('files:apps', () => _appCatalog().list().map(({ id, name, generic, icon }) => ({ id, name, generic, icon })));
 _filesHandle('files:launch-app', (_owner, id) => _launchApp(String(id)));
-// An installed app's menu in Files (18 Dec): its details, and Pin to taskbar / Unpin (the taskbar's own pins, taskbar-apps.cjs).
-// Its taskbar key is its windows' class: StartupWMClass, a Steam game's steam_app_<id>, else its desktop file's name.
-function _filesAppOf(id) {
+// An installed app's details, for its menu in Files (18 Dec).
+_filesHandle('files:app-info', (_owner, id) => {
   const found = typeof id === 'string' ? _appCatalog().list().find(item => item.id === id) : null;
   if (!found) throw Object.assign(new Error('not an app'), { code: 'ENOENT' });
-  const cls = (found.wmClass || (found.steamApp ? `steam_app_${found.steamApp}` : found.id.replace(/\.desktop$/, ''))).toLowerCase();
-  const key = isEntryKey(`class:${cls}`) ? `class:${cls}` : null;
-  return { found, key };
-}
-_filesHandle('files:app-info', (_owner, id) => {
-  const { found, key } = _filesAppOf(id);
-  const entry = _appCatalog().entryFor(found.id);
   return {
     id: found.id, name: found.name, generic: found.generic || null,
-    file: entry?.file || null, exec: _appCatalog().execFor(found.id),
-    steam: found.steamApp || null, pinned: !!(key && _taskbarApps().pinnedOf(key)), pinnable: !!key,
+    file: _appCatalog().entryFor(found.id)?.file || null, exec: _appCatalog().execFor(found.id), steam: found.steamApp || null,
   };
-});
-_filesHandle('files:app-pin', (_owner, id, on) => {
-  const { found, key } = _filesAppOf(id);
-  if (!key) throw Object.assign(new Error('no taskbar key'), { code: 'EINVAL' });
-  const done = on ? _taskbarApps().pin(key, found.id) : _taskbarApps().unpin(key);
-  _tellTaskbarApps();
-  return done;
 });
 // Set as Wallpaper: the file checked as Files reads it (files-host.cjs
 // wallpaper), then the wallpaper, remembered for rev/wallpaper next. A video
@@ -2931,11 +2915,11 @@ _filesHandle('files:run-wine', (_owner, where) => _files().runWithWine(where));
 // the folder chosen, checked as any pick is (files-host.cjs pickChosen), or null when it's closed.
 _filesHandle('files:choose-folder', async (owner, ask) => {
   if (_isPickWindow(owner)) throw Object.assign(new Error('Not from the picker'), { code: 'EACCES' });
-  const { cleanRequest } = require('./js/files/host/files-pick.cjs');
+  const { cleanRequest } = require('./system/files/host/files-pick.cjs');
   const request = cleanRequest({ kind: 'open', directory: true, app: 'Atmos Files', title: ask?.title, acceptLabel: ask?.acceptLabel, currentFolder: typeof ask?.from === 'string' ? ask.from : null });
   const answer = await _askPicker(request, new AbortController().signal, require('crypto').randomBytes(16).toString('hex'));
   const chosen = answer?.paths?.[0];
-  return chosen ? require('./js/files/host/files-paths.cjs').toIpc(chosen) : null;
+  return chosen ? require('./system/files/host/files-paths.cjs').toIpc(chosen) : null;
 });
 _filesHandle('files:undo', owner => _files().undo(owner));
 _filesHandle('files:watch', (owner, tab, where) => {
@@ -3007,7 +2991,7 @@ function _fileIndex() {
       prefs: { get: () => _filesPrefs().get().index, set: change => _filesPrefs().set(change) },
       // Its own process: never the window, never this thread; PATH alone in its environment.
       fork: () => {
-        const child = utilityProcess.fork(path.join(__dirname, 'js', 'files', 'host', 'files-index-worker.cjs'), [], { serviceName: 'Atmos Files index', stdio: 'ignore', env: { PATH: '/usr/bin:/bin' } });
+        const child = utilityProcess.fork(path.join(__dirname, 'system', 'files', 'host', 'files-index-worker.cjs'), [], { serviceName: 'Atmos Files index', stdio: 'ignore', env: { PATH: '/usr/bin:/bin' } });
         // Its disk reads at the idle class (it sets nice 19 itself); best effort.
         child.once('spawn', () => { if (child.pid) require('child_process').execFile('/usr/bin/ionice', ['-c', '3', '-p', String(child.pid)], () => {}); });
         return {
@@ -3455,7 +3439,7 @@ function _withIcons(list) {
 let _shell = null;
 // The panels' own windows (panel-window-host.cjs; step 5), with the shell's.
 let _panelWindows = null;
-const { TERMINAL_ICON: _TERMINAL_ICON } = require('./js/terminal/terminal-icon.mjs'); // the one copy, its panel's and tabs' too
+const { TERMINAL_ICON: _TERMINAL_ICON } = require('./system/terminal/terminal-icon.mjs'); // the one copy, its panel's and tabs' too
 /** An SVG as a data: URL for the taskbar (its currentColor light, as Atmos's icons on the glass). */
 function _iconData(svg) {
   if (typeof svg !== 'string' || !svg.trim().startsWith('<svg') || svg.length > 64 * 1024) return null;
@@ -3498,7 +3482,7 @@ function _freshPanelIcons(entry) {
     changed = true;
   }
   if (!changed) return;
-  // The taskbar's apps (open and pinned), then the window list (Alt+Tab's).
+  // The taskbar's apps, then the window list (Alt+Tab's).
   _tellApps();
   if (_windows) _sendWindows(_windows.list());
 }
@@ -3605,8 +3589,6 @@ function _refreshPanelWindows() {
   for (const [id, spec] of previous) if (spec.community && !specs.has(id)) _panelWindows.quit(id);
   const ids = _panelWindowPanels();
   for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('panel-window:changed', ids);
-  // A pinned community app shows again, or not, with its extension.
-  _tellTaskbarApps();
 }
 
 // The desktop window knows a panel's window by its panel's id (a sandboxed one's window id isn't it).
@@ -3899,7 +3881,7 @@ function _startShell() {
   app.on('will-quit', () => _panelWindows?.stop());
   // The apps (Atmos Browser): running from the start, hidden until shown.
   _panelWindows.startResident();
-  // Your order and pinned apps, for the taskbar as it starts.
+  // Your order, for the taskbar as it starts.
   _tellTaskbarApps();
   // Files as the file chooser: its socket, while Files is on.
   void _startPicker();
@@ -3914,13 +3896,11 @@ function _tellApps() {
   const list = _panelWindows ? _panelWindows.apps() : [];
   _shellCache.set('apps', { list });
   _toShell('apps', { list });
-  _tellTaskbarApps();
 }
 
-// ── The taskbar's order and pinned apps (taskbar-apps.cjs) ───────────────────
-// Yours, as on Windows: an app's icon dragged along the taskbar, an app
-// pinned from its menu. The taskbar sends keys only; what a pinned app is
-// called, its icon and what starts it are the main process's own (its spec,
+// ── The taskbar's order (taskbar-apps.cjs) ───────────────────────────────────
+// Yours, as on Windows: an app's icon dragged along the taskbar. The taskbar
+// sends keys only; what an app is called is the main process's own (its spec,
 // or the desktop file found for its windows' class).
 let _taskbarAppsStore = null;
 const _taskbarApps = () => (_taskbarAppsStore ??= createTaskbarApps({ file: path.join(app.getPath('userData'), 'taskbar.json') }));
@@ -3930,32 +3910,20 @@ function _taskbarPanel(key) {
   const spec = id && id !== _PICK_WINDOW ? _panelWindowSpecs().get(id) : null;
   return spec && _panelWindowRuns(spec) ? { id, spec } : null;
 }
-/** A program a key names, from one of its windows now: { name, desktop (its desktop file, installed and listed, or null) }, or null. */
-function _taskbarProgram(key) {
+/** What a program a key names is called, from one of its windows now, or null. */
+function _taskbarProgramName(key) {
   if (typeof key !== 'string' || !key.startsWith('class:') || !_windows) return null;
   const window = _windows.list().find(item => item.kind === 'native' && typeof item.class === 'string' && item.class.toLowerCase() === key.slice(6));
   if (!window) return null;
-  const found = _appCatalog().appFor(window.class, { pid: window.pid });
-  return { name: found?.name || window.class, desktop: found?.id && _appCatalog().has(found.id) ? found.id : null };
+  return _appCatalog().appFor(window.class, { pid: window.pid })?.name || window.class;
 }
-const _taskbarDesktopOf = key => _taskbarProgram(key)?.desktop ?? null;
 /** Another program's windows under a taskbar key (`class:<class>`), as listed. */
 const _taskbarNativeWindows = key => (typeof key === 'string' && key.startsWith('class:') && _windows
   ? _windows.list().filter(item => item.kind === 'native' && typeof item.class === 'string' && item.class.toLowerCase() === key.slice(6))
   : []);
-/** A pinned app as the taskbar draws it while it isn't running: { key, label, icon, mono, community }, or null (gone: not drawn, still kept). */
-function _taskbarPinShown(pin) {
-  if (pin.desktop) {
-    const found = _appCatalog().list().find(item => item.id === pin.desktop);
-    return found ? { key: pin.key, label: found.name || pin.desktop, icon: found.icon || null, mono: false, community: false } : null;
-  }
-  const panel = _taskbarPanel(pin.key);
-  return panel ? { key: pin.key, label: panel.spec.label, icon: panel.spec.icon || null, mono: true, community: panel.spec.community === true } : null;
-}
 function _tellTaskbarApps() {
   if (!_shellMode) return;
-  const { order, pinned } = _taskbarApps().state();
-  const payload = { order, pinned: pinned.map(_taskbarPinShown).filter(Boolean) };
+  const payload = _taskbarApps().state();
   _shellCache.set('taskbar-apps', payload);
   _toShell('taskbar-apps', payload);
 }
@@ -4183,22 +4151,18 @@ _page.handle('flyout:open', [ROLE.shell], (_event, request) => {
   const flyout = checkFlyout(request);
   if (!flyout || !_shell) return null;
   // An app's menu: what it says is the main process's own. An Atmos app's
-  // window: what closing it does, Quit; any app that can be: Pin to taskbar,
-  // or Unpin. Nothing to say: no menu.
+  // window: what closing it does, Quit. Nothing to say: no menu.
   if (flyout.kind === 'app') {
     const key = flyout.data.key;
     const panel = _taskbarPanel(key);
     const found = panel ? _panelWindows?.apps().find(item => item.id === panel.id) : null;
-    const pinned = !!_taskbarApps().pinnedOf(key);
-    const pinnable = !pinned && (!!panel || !!_taskbarDesktopOf(key));
-    const shown = pinned ? _taskbarPinShown(_taskbarApps().pinnedOf(key)) : null;
-    const label = found?.label || panel?.spec.label || shown?.label || _taskbarProgram(key)?.name || key.slice(6);
+    const label = found?.label || panel?.spec.label || _taskbarProgramName(key) || key.slice(6);
     // Another program's windows (not an Atmos app's: those have Quit): Close window, or Close all windows (6 Dec, the user).
     const windows = found ? 0 : _taskbarNativeWindows(key).length;
-    if (!found && !pinned && !pinnable && !windows) return null;
+    if (!found && !windows) return null;
     flyout.data = {
       key, id: found?.id ?? null, label: String(label).slice(0, 120), hidden: found?.hidden === true, closes: found ? found.closes : null,
-      community: found ? found.community === true : panel?.spec.community === true, pinned, pinnable, windows,
+      community: found ? found.community === true : panel?.spec.community === true, windows,
     };
   }
   _clipboardShown = false;
@@ -4342,31 +4306,6 @@ _page.handle('taskbar:arrange', [ROLE.shell], (_event, order) => {
   if (!_shellMode || !_taskbarApps().arrange(order)) return false;
   _tellTaskbarApps();
   return true;
-});
-// Pin to taskbar, or Unpin (an app's menu): an Atmos app with a window of
-// its own, or a program whose windows' desktop file is installed (the
-// main process finds it, from a window of it now; the taskbar names none).
-_page.handle('taskbar:pin', [ROLE.shell], (_event, key, on) => {
-  if (!_shellMode || !isEntryKey(key)) return false;
-  let done;
-  if (on !== true) done = _taskbarApps().unpin(key);
-  else if (_taskbarPanel(key)) done = _taskbarApps().pin(key);
-  else {
-    const desktop = _taskbarDesktopOf(key);
-    done = desktop ? _taskbarApps().pin(key, desktop) : false;
-  }
-  if (done) _tellTaskbarApps();
-  return done;
-});
-// A pinned app that isn't running, clicked: started (an Atmos app's window
-// opened; a program by its desktop file, as the command bar starts one).
-_page.handle('taskbar:launch', [ROLE.shell], async (_event, key) => {
-  const pin = _shellMode && isEntryKey(key) ? _taskbarApps().pinnedOf(key) : null;
-  if (!pin) return false;
-  if (pin.desktop) return (await _launchApp(pin.desktop)).ok === true;
-  const panel = _taskbarPanel(key);
-  if (!panel || !_panelWindows) return false;
-  return panel.id === 'files' ? _openFiles(null) : _panelWindows.open(panel.id);
 });
 // A click on a native window's taskbar entry: focus, minimise, put back.
 _page.handle('windows:click', [ROLE.shell], (_event, address) => _shell?.taskbarClick(typeof address === 'string' ? address : '') ?? null);

@@ -1,6 +1,6 @@
 /**
  * The Terminal panel: a shell in Atmos, Atmos's own (not an extension's),
- * on Linux. xterm.js draws it in the Atmos page (core/vendor/xterm); the
+ * on Linux. xterm.js draws it in the Atmos page (core/system/terminal/xterm); the
  * shells run in the main process (terminal-host.cjs), reached through
  * window.atmosCore.terminal, which only this page has.
  *
@@ -24,10 +24,10 @@
  * (panel.html): mountTerminal() there, and
  * the shells are that window's (the main process gives them to it alone).
  */
-import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../core/panel-registry.js';
-import { getAppTheme, onAppearanceChange } from '../core/appearance.js';
-import { escapeHtml } from '../core/escape-html.js';
-import { tabDrag } from '../sdk/tab-drag.js';
+import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../../js/core/panel-registry.js';
+import { getAppTheme, onAppearanceChange } from '../../js/core/appearance.js';
+import { escapeHtml } from '../../js/core/escape-html.js';
+import { tabDrag } from '../../js/sdk/tab-drag.js';
 import { TERMINAL_ICON } from './terminal-icon.mjs';
 import { terminalTheme, tabKeyAction, tabLabel, zoomedSize, pasteText, linksIn, linkTarget, linkPress } from './terminal-model.js';
 
@@ -56,13 +56,13 @@ async function loadXterm() {
   if (!document.querySelector('link[data-xterm]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = new URL('../../vendor/xterm/xterm.css', import.meta.url).href;
+    link.href = new URL('./xterm/xterm.css', import.meta.url).href;
     link.dataset.xterm = '';
     document.head.append(link);
   }
   const [{ Terminal }, { FitAddon }] = await Promise.all([
-    import('../../vendor/xterm/xterm.mjs'),
-    import('../../vendor/xterm/addon-fit.mjs'),
+    import('./xterm/xterm.mjs'),
+    import('./xterm/addon-fit.mjs'),
   ]);
   xterm = { Terminal, FitAddon };
   return xterm;

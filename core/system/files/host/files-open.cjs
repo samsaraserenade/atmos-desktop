@@ -42,7 +42,7 @@ const os = require('os');
 const path = require('path');
 const { uriOf } = require('./files-places.cjs');
 // gio from the system's own folders, never PATH (a folder of yours could stand in).
-const { systemBin } = require('../../core/system-bin.cjs');
+const { systemBin } = require('../../../js/core/system-bin.cjs');
 
 const PROGRAM_TYPES = new Set([
   'application/x-desktop', 'application/x-executable', 'application/x-pie-executable', 'application/x-sharedlib',

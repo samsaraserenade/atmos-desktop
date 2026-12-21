@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const O = require('./files-open.cjs');
 // gio as Files runs it: from the system's own folders (system-bin.cjs), never PATH.
-const GIO = require('../../core/system-bin.cjs').systemBin('gio');
+const GIO = require('../../../js/core/system-bin.cjs').systemBin('gio');
 
 const file = (mode = 0o644) => ({ isFile: () => true, mode });
 const fifo = { isFile: () => false, mode: 0o644 };

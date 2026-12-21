@@ -19,6 +19,7 @@ test('system services come from Core; a tie goes to the bundled copy; access is 
     const installed = path.join(dir, 'installed', 'plugins');
     const bundledServices = path.join(dir, 'bundled', 'services');
     makeExtension(core, 'wallpaper', { tier: 'system' });
+    fs.mkdirSync(path.join(core, 'files')); // a part of Core beside it: no extension.json, not a service
     makeExtension(bundledServices, 'wallpaper', {});          // shadowed: part of Atmos
     makeExtension(bundledServices, 'claims', { tier: 'system' }); // a bundled manifest can't claim system
     makeExtension(bundled, 'notes', { permissions: { web: true } });
@@ -45,6 +46,7 @@ test('system services come from Core; a tie goes to the bundled copy; access is 
     assert.ok(warnings.some(message => message.includes("'Bad Name'")));
     assert.equal(catalog.find('plugins', 'clock').kind, 'plugin');
     const wallpaper = catalog.find('services', 'wallpaper');
+    assert.ok(!catalog.list('services').some(item => item.id === 'files'));
     assert.deepEqual([wallpaper.access, wallpaper.source, wallpaper.path], ['system', 'core', path.join(core, 'wallpaper')]);
     assert.ok(warnings.some(message => message.includes("bundled service 'wallpaper'") && message.includes('part of Atmos')));
     assert.equal(catalog.find('services', 'claims').access, 'sandboxed');

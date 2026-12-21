@@ -1,4 +1,4 @@
-/* Atmos Files (core/js/files; docs/ATMOS_FILES.md, Phase 0). Glass as Atmos's other windows: what's behind
+/* Atmos Files (core/system/files; docs/ATMOS_FILES.md, Phase 0). Glass as Atmos's other windows: what's behind
    the window shows through its tint (panel.css), the sidebar and the toolbar a shade of the ink over it.
    Colours are the theme's (--ink-rgb, --surface-rgb), so a light theme works as a dark one does; the accent
    (the selection, folders, what's lit) is Atmos's positive colour (Settings → Appearance), and each kind of
@@ -419,6 +419,18 @@ html[data-square] .files-text-save, html[data-square] .files-text-close { border
 .files-md th { white-space:nowrap; }
 .files-md img { max-width:100%; vertical-align:middle; border-radius:6px; }
 .files-md-missing { color:rgba(var(--ink-rgb),.45); }
+/* Writing (markdown.js isWriting): a page to read, not a document to look things up in. */
+.files-md.is-writing .files-md-sheet { max-width:42rem; margin:0 auto; padding:30px 34px 72px; font-family:'Source Serif 4', 'Source Serif Pro', 'Noto Serif', 'Liberation Serif', serif; font-size:1.06rem; line-height:1.62; color:rgba(var(--ink-rgb),.88); }
+.files-md.is-writing :is(p, blockquote) { margin-bottom:1.45em; }
+.files-md.is-writing :is(h1, h2, h3, h4, h5, h6) { font-weight:400; }
+.files-md.is-writing h1 { margin-bottom:.4em; font-size:2.1rem; line-height:1.2; }
+.files-md.is-writing h2 { margin-top:2.2em; padding:0; border:0; font-size:1.45rem; }
+.files-md.is-writing h3 { font-size:1.2rem; }
+.files-md.is-writing blockquote { margin-left:-18px; padding-left:16px; border-left-color:rgba(var(--ink-rgb),.8); color:inherit; }
+.files-md.is-writing blockquote > :last-child { margin-bottom:0; }
+.files-md.is-writing img { display:block; margin:1.6em auto; border-radius:0; }
+.files-md.is-writing hr { margin:2em 0; border:0; text-align:center; line-height:1; }
+.files-md.is-writing hr::before { content:'· · ·'; color:rgba(var(--ink-rgb),.7); letter-spacing:.35em; }
 /* The history (history.js): a block a commit, green for what it added over red for what it took out. The page scrolls it. */
 .files-history { flex:0 1 auto; min-width:0; display:flex; align-items:center; height:36px; overflow-x:auto; overflow-y:hidden; border-radius:6px; outline:none; touch-action:none; scrollbar-width:none; }
 .files-history::-webkit-scrollbar { display:none; }

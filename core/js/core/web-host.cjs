@@ -31,7 +31,7 @@ const { createWebSettings } = require('./web-settings.cjs');
 const { framePopup } = require('./web-popup-frame.cjs');
 const { imageTypeOf } = require('./wallpaper-source.cjs');
 // A wallpaper's pixels at most: Atmos Files' (its thumbnails' decoding limit), 20,000 a side, 100 million in all.
-const { imageDimensions, MAX_SIDE: WALLPAPER_MAX_SIDE, MAX_PIXELS: WALLPAPER_MAX_PIXELS } = require('../files/host/files-thumbs.cjs');
+const { imageDimensions, MAX_SIDE: WALLPAPER_MAX_SIDE, MAX_PIXELS: WALLPAPER_MAX_PIXELS } = require('../../system/files/host/files-thumbs.cjs');
 const { webmVideo, isWebm } = require('./webm.cjs');
 
 // Every tab and pop-up gets this preload, and no other: it gives

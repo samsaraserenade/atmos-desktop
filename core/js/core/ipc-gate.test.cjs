@@ -159,7 +159,7 @@ test('a developer stand-in is set only by the user: the page asks, main shows th
   const walk = dir => {
     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, item.name);
-      if (item.isDirectory()) { if (item.name !== 'vendor' && item.name !== 'node_modules') walk(full); continue; }
+      if (item.isDirectory()) { if (item.name !== 'xterm' && item.name !== 'node_modules') walk(full); continue; }
       if (!/\.(c|m)?js$/.test(item.name) || /\.test\.c?js$/.test(item.name)) continue;
       const text = fs.readFileSync(full, 'utf8');
       if (/setStandIn\(|developerStandIns/.test(text)) writers.push(path.relative(core, full).replace(/\\/g, '/'));

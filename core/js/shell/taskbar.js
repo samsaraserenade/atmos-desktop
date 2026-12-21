@@ -19,10 +19,8 @@
  *            but kept running, its entry stays, marked as running in the
  *            background, and a click shows it again.
  *            Yours, as on Windows (taskbar-apps.cjs): drag an app's icon
- *            along the bar and it stays there; pin one (its menu: Pin to
- *            taskbar) and it stays when it isn't running, without the
- *            running mark, a click starting it. An app that isn't pinned
- *            and opens again later goes at the end.
+ *            along the bar and it stays there. One that opens again later
+ *            goes at the end.
  *   right    the tray (taskbar-tray.js, the same as the desktop's was):
  *            the clock. Settings and the sound are in the launcher.
  *            Past it, at the far end, a thin Show desktop strip.
@@ -49,7 +47,6 @@ let panels = [];          // [{ id, label, icon, active }] (the desktop's)
 let windows = [];         // the window model's list
 let order = [];           // the native windows' addresses, in the order they opened
 let apps = [];            // the apps with windows of their own: [{ id, label, icon, hidden, closes, app }] (the main process's)
-let pinned = [];          // the pinned apps, as drawn while not running: [{ key, label, icon, mono }] (the main process's)
 let yours = [];           // your order of the apps' keys (taskbar-apps.cjs), as drawn
 let savedOrder = '';      // the order the main process last said, to take it again only when it changed there
 let known = false;        // the windows and what the desktop said are in: an app not there now isn't coming
@@ -111,11 +108,10 @@ function render() {
       aria-description="Middle-click or right-click to close">
       <span class="taskbar-entry-icon" aria-hidden="true">${safeIcon(panel.icon) || taskbarIcon('panel')}</span>
     </button>`).join('');
-  const pins = new Set(pinned.map(pin => pin.key));
   const entries = groups.map(group => {
     const many = group.windows.length > 1;
     return { key: group.key, html: `
-    <button type="button" class="taskbar-entry${group.active ? ' active' : ''}${group.minimised ? ' is-minimised' : ''}${many ? ' is-group' : ''}${pins.has(group.key) ? ' is-pinned' : ''}" role="tab" aria-selected="${group.active}"
+    <button type="button" class="taskbar-entry${group.active ? ' active' : ''}${group.minimised ? ' is-minimised' : ''}${many ? ' is-group' : ''}" role="tab" aria-selected="${group.active}"
       data-kind="app" data-id="${escapeHtml(group.key)}" data-key="${escapeHtml(group.key)}" data-popover-key="${escapeHtml(group.key)}" data-count="${group.windows.length}"
       ${named(group.label)}${many ? ' aria-haspopup="dialog"' : ''}>
       <span class="taskbar-entry-icon" aria-hidden="true">${windowIcon(group)}</span>
@@ -126,23 +122,14 @@ function render() {
     const key = `panel:${app.id}`;
     if (entries.some(entry => entry.key === key)) continue;
     entries.push({ key, html: `
-    <button type="button" class="taskbar-entry is-background${pins.has(key) ? ' is-pinned' : ''}" role="tab" aria-selected="false"
+    <button type="button" class="taskbar-entry is-background" role="tab" aria-selected="false"
       data-kind="background-app" data-id="${escapeHtml(app.id)}" data-key="${escapeHtml(key)}" title="${escapeHtml(`${app.label} · running in the background`)}" aria-label="${escapeHtml(app.label)}, running in the background"
       aria-description="Right-click to quit">
       <span class="taskbar-entry-icon" aria-hidden="true">${imageIcon(app.icon, { mono: true, fallback: taskbarIcon('window') })}</span>
     </button>` });
   }
-  // Pinned and not running: its place kept, no running mark; a click starts it.
-  for (const pin of pinned) {
-    if (entries.some(entry => entry.key === pin.key)) continue;
-    entries.push({ key: pin.key, html: `
-    <button type="button" class="taskbar-entry is-pinned is-closed" role="tab" aria-selected="false"
-      data-kind="pinned" data-id="${escapeHtml(pin.key)}" data-key="${escapeHtml(pin.key)}" ${named(pin.label)}>
-      <span class="taskbar-entry-icon" aria-hidden="true">${imageIcon(pin.icon, { mono: pin.mono === true, fallback: taskbarIcon('window') })}</span>
-    </button>` });
-  }
   const arranged = arrangeEntries(entries, yours);
-  // Your order is what's drawn, once all that's open is known: an app gone that isn't pinned leaves it (back at the end later).
+  // Your order is what's drawn, once all that's open is known: an app gone leaves it (back at the end later).
   if (known) yours = arranged.map(entry => entry.key);
   const others = arranged.map(entry => entry.html).join('');
   // Most window changes (a title ticking, focus moving inside an app)
@@ -173,7 +160,6 @@ entriesHost.addEventListener('click', event => {
   const entry = event.target.closest('.taskbar-entry');
   if (!entry) return;
   if (entry.dataset.kind === 'panel') { link?.send('panel-activate', { id: entry.dataset.id }); return; }
-  if (entry.dataset.kind === 'pinned') { closePopover(); void core?.taskbar?.launch(entry.dataset.key); return; }
   if (entry.dataset.kind === 'background-app') { closePopover(); void core?.appWindows?.show(entry.dataset.id); return; }
   const group = groups.find(item => item.key === entry.dataset.id);
   if (!group) return;
@@ -211,7 +197,7 @@ document.addEventListener('contextmenu', event => {
   event.preventDefault();
   const entry = event.target.closest?.('.taskbar-entry');
   if (entry?.dataset.kind === 'panel') { link?.send('panel-close', { id: entry.dataset.id }); return; }
-  // An app's menu: Pin to taskbar, or Unpin; an Atmos app's window, Quit and what closing it does too. The main
+  // An app's menu: Close window; an Atmos app's, Quit and what closing it does. The main
   // process says what's in it (nothing: no menu; a window with no class is no app it knows).
   const key = entry?.dataset.key;
   if (key && !key.startsWith('window:')) openPopover(entry, () => {}, { align: 'left', key: `menu:${key}`, flyout: { kind: 'app', data: { key } } });
@@ -256,12 +242,11 @@ function joinBar(join) {
 }
 
 // ── What the desktop window and the window model say ────────────────────────
-// Your order and pinned apps (the main process's: taskbar-apps.cjs). The
-// order is taken again only when it changed there (a drag, a pin): an app
+// Your order (the main process's: taskbar-apps.cjs). It's
+// taken again only when it changed there (a drag): an app
 // that left it since keeps its new place at the end.
 function takeTaskbarApps(payload) {
-  if (!Array.isArray(payload?.order) || !Array.isArray(payload?.pinned)) return;
-  pinned = payload.pinned.filter(pin => typeof pin?.key === 'string' && typeof pin.label === 'string');
+  if (!Array.isArray(payload?.order)) return;
   const said = JSON.stringify(payload.order);
   if (said !== savedOrder) { savedOrder = said; yours = payload.order.filter(key => typeof key === 'string'); }
   render();

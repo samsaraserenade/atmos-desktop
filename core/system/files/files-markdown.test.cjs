@@ -81,3 +81,10 @@ test('nothing awkward hangs it or loses the file', async () => {
   markdownOf(Array.from({ length: 400 }, (_, i) => `${' '.repeat(i)}- x`).join('\n'));
   assert.ok(Date.now() - started < 4000, `${Date.now() - started} ms`);
 });
+
+test('writing is set as a page; notes and docs aren\'t', async () => {
+  const { isWriting, markdownOf } = await page();
+  const writing = text => isWriting(markdownOf(text));
+  assert.equal(writing('# Small Gods\n\nA line.\n\n![x](a.jpg)\n\n---\n\n> *Rise,*  \n> *thou.*\n\n**Name**\u2014words'), true);
+  for (const not of ['', '# Only a title', 'words\n\n- a list', 'run `this`', '**run `this`**', 'words\n\n```\ncode\n```', '|a|b|\n|-|-|\n|1|2|', '> - quoted list']) assert.equal(writing(not), false, not);
+});

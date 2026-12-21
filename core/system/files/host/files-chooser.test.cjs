@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createFileChooser, configText, desktopOf, MARK } = require('./files-chooser.cjs');
-const { systemBin } = require('../../core/system-bin.cjs');
+const { systemBin } = require('../../../js/core/system-bin.cjs');
 
 // Every temporary folder made here, removed once the tests are done.
 const temps = [];

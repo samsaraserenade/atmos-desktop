@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Copies xterm.js (the terminal panel's, core/js/terminal/terminal-panel.js)
- * from node_modules into core/vendor/xterm, which the Atmos page loads from
+ * Copies xterm.js (the terminal panel's, core/system/terminal/terminal-panel.js)
+ * from node_modules into core/system/terminal/xterm, which the Atmos page loads from
  * (atmos-app:// serves core/ only). Run after updating @xterm/xterm or
  * @xterm/addon-fit: `npm run vendor:xterm`. terminal-vendor.test.cjs fails
  * while the copy and the installed version differ.
@@ -12,9 +12,9 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const OUT = path.join(ROOT, 'core', 'vendor', 'xterm');
+const OUT = path.join(ROOT, 'core', 'system', 'terminal', 'xterm');
 
-/** [from (in node_modules), to (in core/vendor/xterm)] */
+/** [from (in node_modules), to (in core/system/terminal/xterm)] */
 const FILES = Object.freeze([
   ['@xterm/xterm/lib/xterm.mjs', 'xterm.mjs'],
   ['@xterm/xterm/css/xterm.css', 'xterm.css'],

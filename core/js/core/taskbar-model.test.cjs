@@ -14,9 +14,9 @@ test('the taskbar is Atmos\'s own: no extension, frame or web page reaches it', 
   for (const file of ['js/core/extension-bridge.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /taskbar|atmosCore\??\.tray|tray:(network|volume|set-volume|toggle-mute|outputs|set-output)/, file);
   }
-  const users = ['core', 'files', 'terminal'].flatMap(dir => fs.readdirSync(path.join(core, 'js', dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
-    .filter(file => /atmosCore\??\.tray\b/.test(read(`js/${file}`)));
-  assert.deepEqual(users, ['core/command-bar.js'], 'the launcher\'s rev/volume and rev/output');
+  const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
+    .filter(file => /atmosCore\??\.tray\b/.test(read(file)));
+  assert.deepEqual(users, ['js/core/command-bar.js'], 'the launcher\'s rev/volume and rev/output');
   const main = read('main.js');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(tray:[^']+)'/g)].map(match => [match[1], match[0].split('(')[0]]);
   assert.deepEqual(channels.map(([name]) => name), ['tray:volume', 'tray:set-volume', 'tray:toggle-mute', 'tray:outputs', 'tray:set-output']);
@@ -86,15 +86,10 @@ test('your order: the apps you placed as you placed them, one opened since at th
   assert.deepEqual(moveKey(['a', 'b'], 'a', 9), ['b', 'a'], 'past the end: last');
 });
 
-test('the taskbar draws pinned apps that aren\'t running in their place, and a drag keeps your order', () => {
+test('a drag along the taskbar keeps your order', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const taskbar = read('shell/taskbar.js');
-  assert.match(taskbar, /data-kind="pinned" data-id="\$\{escapeHtml\(pin\.key\)\}" data-key="\$\{escapeHtml\(pin\.key\)\}"/);
-  assert.match(taskbar, /if \(entry\.dataset\.kind === 'pinned'\) \{ closePopover\(\); void core\?\.taskbar\?\.launch\(entry\.dataset\.key\); return; \}/);
   assert.match(taskbar, /const arranged = arrangeEntries\(entries, yours\);/);
   assert.match(taskbar, /void core\?\.taskbar\?\.arrange\(yours\.filter\(key => !key\.startsWith\('window:'\)\)\)/, 'a window by itself is no app to keep a place for');
   assert.match(taskbar, /if \(drag\?\.dragging\) return;/, 'not drawn again under the pointer');
-  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'css', 'shell.css'), 'utf8'), /\.taskbar-entry\.is-closed::after \{ display:none; \}/, 'no running mark');
-  const flyout = read('shell/flyout.js');
-  assert.match(flyout, /data\.pinned \? item\('data-pin="false"', 'Unpin from taskbar'\) : data\.pinnable \? item\('data-pin="true"', 'Pin to taskbar'\) : ''/);
 });

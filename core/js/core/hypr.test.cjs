@@ -113,7 +113,7 @@ test('no Lua is written anywhere else in Core', () => {
   const offenders = [];
   const walk = dir => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (['node_modules', 'vendor'].includes(entry.name)) continue;
+      if (['node_modules', 'xterm'].includes(entry.name)) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
       else if (/\.(c?js|mjs)$/.test(entry.name) && !/\.test\./.test(entry.name) && full !== path.join(__dirname, 'hypr.cjs')) {

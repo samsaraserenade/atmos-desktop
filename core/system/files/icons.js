@@ -25,7 +25,6 @@ export const UI = Object.freeze({
   // Immersive: pictures of their own widths, edge to edge, in rows.
   more: ui('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
   plus: ui('<path d="M12 5v14M5 12h14"/>'),
-  pin: ui('<path d="M9 4h6l-1 5 3 3v1H7v-1l3-3z"/><path d="M12 13v7"/>'),
   close: ui('<path d="M6 6l12 12M18 6 6 18"/>'),
   check: ui('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   newFolder: ui('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 11v6M9 14h6"/>'),
