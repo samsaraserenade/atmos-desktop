@@ -34,7 +34,7 @@ Then choose Install.
 and install Atmos:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/samsaraserenade/atmos-desktop/desktop/install.sh -o install.sh
+curl -fsSL atmos.you/install -o install.sh
 bash install.sh
 ```
 
