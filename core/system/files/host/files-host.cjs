@@ -48,10 +48,12 @@
 const path = require('path');
 const P = require('./files-paths.cjs');
 const places = require('./files-places.cjs');
-const { createTrash } = require('./files-trash.cjs');
+const { createTrash, removeTree } = require('./files-trash.cjs');
+const { createClean, driveOf } = require('./files-clean.cjs');
 const { createJournal, undoEntry } = require('./files-journal.cjs');
 const { createTransfers } = require('./files-transfer.cjs');
 const { createDrops } = require('./files-drop.cjs');
+const { PICTURES, MAX_PICTURE_BYTES } = require('./files-clip.cjs');
 const { createSearches, searchTestEnv } = require('./files-search.cjs');
 const { createWatch } = require('./files-watch.cjs');
 const { createOpener } = require('./files-open.cjs');
@@ -64,7 +66,6 @@ const { systemBin, findSystemBin } = require('../../../js/core/system-bin.cjs');
 const T = require('./files-thumbs.cjs');
 const { wallpaperKind, MAX_BYTES: MAX_WALLPAPER_BYTES } = require('../../../js/core/wallpaper-source.cjs');
 const { createIndexResults } = require('./files-index-results.cjs');
-const TAGS = require('./files-tags.cjs');
 const SHAPES_KEPT = 64;
 const COVER_PX = 640; // a song's cover, as large as the preview shows it
 const TEXT = require('./files-text.cjs');
@@ -83,8 +84,6 @@ const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_COVER_BYTES = 10 * 1024 * 1024;
 const MAX_COVER_SCAN = 10000; // names looked at in a song's folder for one
 const MAX_INFOS = 500;         // entries looked up at once (a watch's changes)
-const MAX_TAGGED = 1000;       // files tagged (or their tags read) at once
-const MAX_INSIDE = 20000;      // files "Tag everything inside" tags at most
 const MAX_THUMBS = 400;        // thumbnails asked for at once (what a tab shows)
 const FOLDER_ENTRIES = 20000;  // a folder's size: entries walked at most…
 const FOLDER_MS = 2000;        // …and for at most this long
@@ -176,42 +175,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     guarded: async () => { await current(); return [...policy.guarded(), ...P.HIDDEN_ROOTS]; },
   });
   const watcher = createWatch({ fs });
-  const tagIo = TAGS.createTagIo({ spawn: spawn || require('child_process').spawn });
-  /**
-   * `fn(fd, stat)` on the file or folder at `value`, as Files may change it (changeable: not in the Trash,
-   * not Atmos's own), opened without following a link and checked to be the one lstat'ed: tags go on
-   * that file, whatever happens to its name meanwhile. Links and anything else take no tags (ENOTSUP).
-   */
-  async function onTaggable(value, fn) {
-    const { target, stat } = await changeable(value);
-    if (!stat.isFile() && !stat.isDirectory()) throw fail('ENOTSUP', 'Only files and folders take tags');
-    const FS = fs.constants;
-    const handle = await fsp.open(P.fsPath(target), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK | (stat.isDirectory() ? FS.O_DIRECTORY : 0));
-    try {
-      const now = await handle.stat();
-      if (P.identity(now) !== P.identity(stat)) throw fail('ENOENT', 'Not the one asked about');
-      return await fn(handle.fd, now, target);
-    } finally {
-      await handle.close().catch(() => {});
-    }
-  }
-  const taggedList = values => {
-    if (!Array.isArray(values) || !values.length || values.length > MAX_TAGGED) throw fail('EINVAL', 'Nothing to tag');
-    return values;
-  };
-  /** `values` a few at a time (4), each's result or { path, ok: false, code }. */
-  async function eachTaggable(values, fn) {
-    const results = new Array(values.length);
-    let next = 0;
-    const worker = async () => {
-      for (let i = next++; i < values.length; i = next++) {
-        try { results[i] = await onTaggable(values[i], fn); }
-        catch (error) { results[i] = { path: values[i], ok: false, code: error.code || 'EFAIL' }; }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(4, values.length) }, worker));
-    return results;
-  }
   const history = execFile ? createHistory({ run: execFile, home }) : null;
   const opener = execFile ? createOpener({ execFile, spawn, env: appEnv || {}, entryFor, execFor }) : null;
   const media = createMediaTokens();
@@ -264,6 +227,19 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     { dir: posix.join(drive.path, '.Trash', String(uid)), top: drive.path },
     { dir: posix.join(drive.path, `.Trash-${uid}`), top: drive.path },
   ])];
+
+  // A drive's clean-up (files-clean.cjs).
+  const clean = createClean({
+    run: (file, args) => new Promise(done => { (execFile || require('child_process').execFile)(file, args, { timeout: 30000, maxBuffer: 1 << 20, env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' } }, (error, stdout) => done(String(stdout || '') || null)); }),
+    lstat: lstatOrNull, remove: (where, stat) => removeTree({ fsp, uid }, where, stat), textOf: P.textOf,
+    home: HOME, cacheHome: cacheHome ? bytes(cacheHome) : posix.join(HOME, '.cache'), uid,
+  });
+  /** `value` as a drive Files lists now ('/' or a mount): it, every mount, and the Trashes on it. */
+  function driveAt(value) {
+    const drive = P.pathFromIpc(value), mounts = drives.map(each => each.path);
+    if (drive !== '/' && !mounts.includes(drive)) throw fail('EINVAL', 'Not a drive');
+    return { drive, mounts, dirs: trashDirs().filter(({ dir }) => driveOf(dir, mounts) === drive) };
+  }
 
   async function entryOf(dir, name) {
     const full = posix.join(dir, name);
@@ -410,6 +386,27 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     } finally {
       if (part) await dropPart(part);
       await checked.handle.close().catch(() => {});
+    }
+  }
+
+  /** One picture's own bytes, for an app that pastes a picture and not a file: { type, bytes }, or null (not one, a link, too large). */
+  async function pictureAt(where) {
+    let handle;
+    try {
+      handle = await fsp.open(where, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > MAX_PICTURE_BYTES) return null;
+      const head = Buffer.alloc(SNIFF_BYTES);
+      const { bytesRead } = await handle.read(head, 0, SNIFF_BYTES, 0);
+      const type = sniff(head.subarray(0, bytesRead))?.type;
+      if (!PICTURES.includes(type)) return null;
+      const bytes = Buffer.alloc(stat.size);
+      const read = await handle.read(bytes, 0, stat.size, 0);
+      return read.bytesRead === stat.size ? { type, bytes } : null;
+    } catch {
+      return null;
+    } finally {
+      await handle?.close().catch(() => {});
     }
   }
 
@@ -1022,6 +1019,34 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return self.erase(owner, listed.slice(0, MAX_TRASH_AT_ONCE).map(entry => ({ trash: P.toIpc(entry.trash), name: P.toIpc(entry.name), id: P.identity(entry.stat) })));
     },
 
+    /**
+     * The drive at `where` ('/' or a drive's mount), for its clean-up (files-clean.cjs): { space, items, folders }.
+     * `ask` the index's folder totals: your home's biggest folders, on the drive it's on, only to open.
+     */
+    async cleanLook(where, ask) {
+      await refresh();
+      const { drive, mounts, dirs } = driveAt(where);
+      const count = (await trash.list(dirs)).length;
+      const own = count ? (await Promise.all(dirs.map(async ({ dir }) => { const files = posix.join(dir, 'files'); return (await lstatOrNull(files))?.isDirectory() ? files : null; }))).filter(Boolean) : [];
+      const [space, items, totals] = await Promise.all([
+        spaceOf(drive), clean.look(drive, mounts, { dirs: own, count }),
+        driveOf(HOME, mounts) === drive ? self.folderTotals(P.toIpc(HOME), ask).catch(() => []) : [],
+      ]);
+      const folders = totals.filter(item => P.textOf(P.bytesFromIpc(item.name))[0] !== '.' && item.total >= 1024 ** 3).sort((a, b) => b.total - a.total).slice(0, 4);
+      return { space, items, folders: folders.map(item => ({ name: item.name, total: item.total, path: P.toIpc(posix.join(HOME, P.bytesFromIpc(item.name))) })) };
+    },
+    /** That drive's Trash emptied for good, or its download caches: { failed }. (Packages: the main process, in the Terminal.) */
+    async clean(owner, where, id) {
+      await refresh();
+      const { drive, mounts, dirs } = driveAt(where);
+      if (id === 'downloads') return clean.clearDownloads(drive, mounts);
+      if (id !== 'trash') throw fail('EINVAL', 'Not something to clear');
+      const listed = await trash.list(dirs);
+      if (!listed.length) return { failed: 0 };
+      const results = await self.erase(owner, listed.slice(0, MAX_TRASH_AT_ONCE).map(entry => ({ trash: P.toIpc(entry.trash), name: P.toIpc(entry.name), id: P.identity(entry.stat) })));
+      return { failed: results.filter(result => !result.ok).length };
+    },
+
     /** Copy or move: the plan (files-transfer.cjs), for the window to ask about what's in the way. */
     async plan(owner, sources, destination, mode) {
       await current();
@@ -1043,6 +1068,11 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     async dragOut(what) {
       await current();
       return drops.outgoing(what);
+    },
+    /** Copy's or Cut's items for other apps: checked as a drag out's, and one picture's own bytes with them. */
+    async clipOut(items) {
+      const files = await self.dragOut({ items });
+      return { files, picture: files.length === 1 ? await pictureAt(files[0]) : null };
     },
     /** A checked drop onto the Trash: as Delete does. */
     async dropTrash(owner, id) {
@@ -1342,76 +1372,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     /** A bookmark one up (`step` -1) or down (+1) in the sidebar's Places. */
     async moveBookmark(value, step) {
       await writeBookmarks(places.moveBookmark(await readBytes(BOOKMARKS), P.pathFromIpc(value), step < 0 ? -1 : 1));
-    },
-
-    /** Each of `values`' tags (files-tags.cjs, read off the file): [{ path, ok, tags } | { path, ok: false, code }]. */
-    async tagsOf(values) {
-      await current();
-      return eachTaggable(taggedList(values), async (fd, stat, target) => ({ path: P.toIpc(target), ok: true, tags: await tagIo.read(fd) }));
-    },
-    /**
-     * Tags added to and taken from each of `values` (`change`: { add, remove }, each cleaned, 32 at most):
-     * [{ path, ok, tags, changed, dev, ino } | { path, ok: false, code }]. Written on the file only when
-     * they change. (dev and ino are for the index's mirror: the main process keeps them.)
-     */
-    async setTags(values, change) {
-      await current();
-      const add = TAGS.cleanTags(change?.add, 32), remove = TAGS.cleanTags(change?.remove, 32);
-      if (!add.length && !remove.length) throw fail('EINVAL', 'No tags');
-      return eachTaggable(taggedList(values), async (fd, stat, target) => {
-        const before = await tagIo.read(fd);
-        const tags = TAGS.changed(before, { add, remove });
-        const same = tags.length === before.length && tags.every((tag, i) => tag === before[i]);
-        if (!same) await tagIo.write(fd, tags);
-        return { path: P.toIpc(target), ok: true, tags, changed: !same, dev: stat.dev, ino: stat.ino };
-      });
-    },
-
-    /**
-     * "Tag everything inside": every file under the folder `value` given the tags `change.add` (8 at
-     * most). Walked without following a link; hidden names and what Files may not change left out; at
-     * most MAX_INSIDE files. Read and written in batches (files-tags.cjs readManyAsync, writeMany: one
-     * tool run for hundreds of files). { tagged, already, failed, capped, items: [{ dev, ino, tags }] }
-     * (items: those written, for the index's mirror; the main process keeps them).
-     */
-    async tagInside(value, change) {
-      await current();
-      const add = TAGS.cleanTags(change?.add, 8);
-      if (!add.length) throw fail('EINVAL', 'No tags');
-      const { target, stat } = await changeable(value);
-      if (!stat.isDirectory()) throw fail('ENOTDIR', 'Not a folder');
-      const files = [];
-      const queue = [target];
-      let capped = false;
-      while (queue.length && !capped) {
-        const dir = queue.shift();
-        let names;
-        try { names = await fsp.readdir(P.fsPath(dir), { encoding: 'buffer' }); } catch { continue; }
-        for (const raw of names) {
-          const name = P.fromBuffer(raw);
-          if (name.startsWith('.')) continue;
-          const where = posix.join(dir, name);
-          if (!policy.mayChange(where)) continue;
-          let found;
-          try { found = await fsp.lstat(P.fsPath(where)); } catch { continue; }
-          if (found.isDirectory()) queue.push(where);
-          else if (found.isFile()) { files.push({ where, stat: found }); if (files.length >= MAX_INSIDE) { capped = true; break; } }
-        }
-      }
-      const run = execFile || require('child_process').execFile;
-      const now = await TAGS.readManyAsync(files.map(file => file.where), { execFile: run });
-      const writes = [];
-      let already = 0;
-      for (const file of files) {
-        const before = now.get(file.where) || [];
-        let tags;
-        try { tags = TAGS.changed(before, { add }); } catch { continue; }
-        if (tags.length === before.length) { already++; continue; }
-        writes.push({ path: file.where, tags, stat: file.stat });
-      }
-      const written = new Set(await TAGS.writeMany(writes, { execFile: run }));
-      const items = writes.filter(write => written.has(write.path)).map(write => ({ dev: write.stat.dev, ino: write.stat.ino, tags: write.tags }));
-      return { tagged: items.length, already, failed: files.length - items.length - already, capped, items };
     },
 
     /** Its window closed or reloaded: its watches, undo and plans go, its transfers stop. */

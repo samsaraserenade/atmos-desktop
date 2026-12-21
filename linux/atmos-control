@@ -3,8 +3,8 @@
 # ($XDG_RUNTIME_DIR/atmos/control, core/js/core/session-control.cjs):
 #
 #   atmos-control play-pause | next | previous
-#        the media keys (hyprland.lua), for whatever player in
-#        Atmos takes them (preload.js onMediaKey)
+#        the media keys (hyprland.lua), for whatever is playing
+#        (media-keys.cjs)
 #   atmos-control snip | snip-window | snip-screen
 #        the snipping tool (Super+Shift+S, Print, Shift+Print): an area or a
 #        window, a window, the whole screen; with "-ready" (hyprland.lua's

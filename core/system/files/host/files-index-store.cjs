@@ -10,8 +10,7 @@
  *            device and inode (a rename or move keeps the row, and so its
  *            facts), and the project it's in (repo)
  *   facts    (file, key, value, source): vals holds each key:value once,
- *            facts links a file to it; planets are counts over these
- *   (views)  the counts the orbit draws (files-query.cjs, Stage 2)
+ *            facts links a file to it
  *
  * Optional: names_fts, a trigram full-text index of names (off unless
  * asked for; setFts). Nothing here reads a file's contents.
@@ -114,14 +113,9 @@ function openStore(file) {
     count: db.prepare('SELECT count(*) AS n FROM entries'),
     val: db.prepare('SELECT id FROM vals WHERE key = ? AND value = ?'),
     addVal: db.prepare('INSERT INTO vals(key, value) VALUES (?, ?)'),
-    dropDerived: db.prepare(`DELETE FROM facts WHERE entry = ? AND source <> ${SOURCE_ID.user}`),
+    dropFacts: db.prepare('DELETE FROM facts WHERE entry = ?'),
     addFact: db.prepare('INSERT OR REPLACE INTO facts(val, entry, source) VALUES (?, ?, ?)'),
     factsOf: db.prepare('SELECT v.key, v.value, f.source FROM facts f JOIN vals v ON v.id = f.val WHERE f.entry = ? ORDER BY v.key, v.value'),
-    dropTags: db.prepare(`DELETE FROM facts WHERE entry = ? AND source = ${SOURCE_ID.user} AND val IN (SELECT id FROM vals WHERE key = 'tag')`),
-    tagsOf: db.prepare(`SELECT v.value FROM facts f JOIN vals v ON v.id = f.val WHERE f.entry = ? AND f.source = ${SOURCE_ID.user} AND v.key = 'tag' ORDER BY v.value`),
-    tagged: db.prepare(`SELECT f.entry FROM facts f JOIN vals v ON v.id = f.val WHERE v.key = 'tag' AND v.value = ? AND f.source = ${SOURCE_ID.user}`),
-    tagCounts: db.prepare(`SELECT v.value AS tag, count(*) AS count FROM facts f JOIN vals v ON v.id = f.val JOIN entries e ON e.id = f.entry
-      WHERE v.key = 'tag' AND f.source = ${SOURCE_ID.user} AND e.kind IN (0, 1) GROUP BY f.val ORDER BY v.value`),
     repo: db.prepare('SELECT * FROM repos WHERE id = ?'),
     addRepo: db.prepare('INSERT INTO repos(id, rel, worktree) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET rel = excluded.rel, worktree = excluded.worktree'),
     dropRepo: db.prepare('DELETE FROM repos WHERE id = ?'),
@@ -157,6 +151,12 @@ function openStore(file) {
       return q.byId.get(id);
     },
     get: id => q.byId.get(id) ?? null,
+    /** One entry by its id, unchecked against the disk: { id, path, kind, size, mtime, dev, ino }, or null. */
+    resolve(id) {
+      if (!Number.isSafeInteger(id) || id < 1) throw Object.assign(new Error('Not an entry'), { code: 'EINVAL' });
+      const row = this.get(id);
+      return row ? { id: row.id, path: this.pathOf(row.id), kind: row.kind, size: row.size, mtime: row.mtime, dev: row.dev, ino: row.ino } : null;
+    },
     /** A folder's rows by name (byte strings). */
     children(parent) {
       const out = new Map();
@@ -189,36 +189,24 @@ function openStore(file) {
       return null;
     },
 
-    /** A file's derived facts replaced by `facts` ([[key, value, source]]); user facts kept. */
+    /** A file's facts replaced by `facts` ([[key, value, source]]). */
     setFacts(entry, facts) {
-      q.dropDerived.run(entry);
+      q.dropFacts.run(entry);
       for (const [key, value, source] of facts) q.addFact.run(valId(key, value), entry, SOURCE_ID[source]);
     },
-    /** One fact added (a test's user fact, later the "Tag…" menu). */
+    /** One fact added (the tests'). */
     addFact: (entry, key, value, source) => { q.addFact.run(valId(key, value), entry, SOURCE_ID[source]); },
-    dropDerived: entry => { q.dropDerived.run(entry); },
-
-    // ── Your tags (files-tags.cjs): user facts tag:<tag>, mirrored from the file's user.xdg.tags ──
-    /** A file's or folder's tags made `tags` (cleaned lists only: the caller's). */
-    setTags(entry, tags) {
-      q.dropTags.run(entry);
-      for (const tag of tags) q.addFact.run(valId('tag', tag), entry, SOURCE_ID.user);
-    },
-    tagsOf: entry => q.tagsOf.all(entry).map(row => row.value),
-    /** The entries tagged `tag`: a Set of ids. */
-    tagged: tag => new Set(q.tagged.all(tag).map(row => row.entry)),
-    /** Every tag with how many files and folders carry it: [{ tag, count }], by name. */
-    tagCounts: () => q.tagCounts.all().map(row => ({ tag: row.tag, count: row.count })),
+    dropFacts: entry => { q.dropFacts.run(entry); },
     factsOf: entry => q.factsOf.all(entry).map(row => [row.key, row.value, F.SOURCES[row.source]]),
 
     /** A folder holding .git: a project (its fact project:<rel>, source folder). */
     setProject(id, rel, worktree) {
       q.addRepo.run(id, rel, worktree ? 1 : 0);
       q.setRepo.run(id, id);
-      q.dropDerived.run(id);
+      q.dropFacts.run(id);
       q.addFact.run(valId('project', rel), id, SOURCE_ID.folder);
     },
-    clearProject(id) { q.dropRepo.run(id); q.dropDerived.run(id); },
+    clearProject(id) { q.dropRepo.run(id); q.dropFacts.run(id); },
     project: id => q.repo.get(id) ?? null,
 
     /**

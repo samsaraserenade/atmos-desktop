@@ -276,7 +276,7 @@ function removeTree(root) {
     check('…with Core\'s title bar: where it is, and its icon (drawn in the title bar\'s text colour)', bar.label === 'Home — Files' && bar.icon && bar.colour === bar.text, bar);
     const names = () => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent).sort());
     const places = await files.evaluate(() => [...document.querySelectorAll('.files-place span')].map(el => el.textContent));
-    check('the sidebar: Home, Downloads, the folders you added, the Trash, the file system (Desktop only if added)', ['Home', 'Downloads', 'Documents', 'Pictures', 'Videos', 'Music', 'Trash', 'File system'].every(name => places.includes(name)) && !places.includes('Desktop')
+    check('the sidebar: Home, Downloads, the folders you added, the Trash, the file system (Desktop only if added)', ['Home', 'Downloads', 'Documents', 'Pictures', 'Videos', 'Music', 'Trash', 'Local Disk (C:)'].every(name => places.includes(name)) && !places.includes('Desktop')
       && places.indexOf('Downloads') < places.indexOf('Documents') && places.indexOf('Music') < places.indexOf('Trash'), places);
     const listed = await names();
     check('your home listed (folders first), hidden files not shown', listed.includes('Documents') && listed.includes('Projects') && !listed.includes('.secret-config'), listed);
@@ -855,7 +855,7 @@ function removeTree(root) {
     await waitFor(names, list => list.includes('move-me.txt'));
     await files.keyboard.press('Control+l');
     await files.keyboard.press('Escape');
-    await dnd({ from: ['move-me.txt'], to: { place: 'File system' } });
+    await dnd({ from: ['move-me.txt'], to: { place: 'Local Disk (C:)' } });
     const readOnly = await waitFor(noticeText, text => /can’t change things there/.test(text), 40);
     check('onto a folder Atmos Files doesn\u2019t write in (/): said so, nothing moved', /can’t change things there/.test(readOnly) && fs.existsSync(path.join(dropDir, 'move-me.txt')), readOnly);
     // A drag held over a folder in the sidebar, for the picture: marked, the status line saying what it would do.
@@ -1176,22 +1176,8 @@ function removeTree(root) {
       check('…a new file seen through its folder\'s watch', seen?.stats?.filesOutside === hereBefore + 1 && seen.lastPass?.kind === 'changes', seen?.lastPass);
       const line = await files.evaluate(() => { const el = document.querySelector('.files-index'); return { hidden: el.hidden, text: el.textContent }; });
       check('…nothing said in Files\' status line once it\'s built and live', line.hidden, line);
-      // Stage 2: the index's questions, from Files' window; every file checked by the main process.
-      const ringsNow = await files.evaluate(() => window.atmosCore.files.indexRings());
-      const ringOf = key => ringsNow?.rings?.find(each => each.key === key);
-      const imagesRing = ringOf('type')?.values.find(each => each.value === 'image');
-      check('the rings: counts per facet, the sun\'s total as the index\'s; a ring of one value not shown (the one project)', ringsNow?.total?.files === seen?.stats?.filesOutside && imagesRing?.count >= 13 && ringOf('type').shown && ringOf('project')?.values.length === 1 && ringOf('project').values[0].value === 'Projects/atmos' && ringOf('project').shown === false, { total: ringsNow?.total, image: imagesRing, project: ringOf('project') });
-      const planetNow = await files.evaluate(() => window.atmosCore.files.indexPlanet({ key: 'type', value: 'image' }));
-      check('…a planet: its count, and its moons (Pictures among them)', planetNow?.count === imagesRing?.count && planetNow.moons.some(moon => moon.key === 'folder' && moon.value === 'Pictures') && planetNow.moons.every(moon => moon.key !== 'type'), planetNow);
-      const pageNow = await files.evaluate(() => window.atmosCore.files.indexFiles({ filters: [{ key: 'type', value: 'image' }, { key: 'folder', value: 'Pictures' }], limit: 500 }));
-      const photoNames = (pageNow?.items || []).map(item => item.name).filter(name => /^photo-\d+\.jpg$/.test(name));
-      check('…a planet\'s files: a page of entries checked by the main process (paths, identities), none dropped', photoNames.length === 12 && pageNow.dropped === 0 && pageNow.items.every(item => typeof item.path === 'string' && item.path.startsWith(home) && /^\d+:\d+$/.test(item.id) && Number.isSafeInteger(item.entry)), { total: pageNow?.total, dropped: pageNow?.dropped, photos: photoNames.length });
-      const oddPage = await files.evaluate(() => window.atmosCore.files.indexFiles({ filters: [{ key: 'folder', value: 'Documents' }, { key: 'type', value: 'image' }] }));
-      const oddItem = oddPage?.items?.find(item => item.name === ODD_NAME);
-      check('…a name with markup and a control character comes as its exact text', !!oddItem, oddPage?.items?.map(item => item.name));
       // Open by entry id: a .desktop launcher's entry opens as any path does (a dialog: it's a program; never run).
-      const launcherPage = await files.evaluate(() => window.atmosCore.files.indexFiles({ filters: [{ key: 'folder', value: 'Downloads' }, { key: 'type', value: 'other' }] }));
-      const launcherItem = launcherPage?.items?.find(item => item.name === 'launcher.desktop');
+      const launcherItem = (await files.evaluate(() => window.atmosCore.files.indexSearch('launcher.desktop')))?.items?.find(item => item.name === 'launcher.desktop');
       const openedById = launcherItem ? await files.evaluate(id => window.atmosCore.files.indexOpen(id).then(value => value, error => ({ error: error.message })), launcherItem.entry) : null;
       const missingById = await files.evaluate(() => window.atmosCore.files.indexOpen(2 ** 40).then(() => 'opened', error => error.message));
       check('…open by entry id: checked and opened as any path (a launcher is never run); an id the index hasn\'t is refused', !!launcherItem && openedById && !openedById.error && !fs.existsSync(path.join(home, 'RAN-DESKTOP')) && missingById === 'ENOENT', { openedById, missingById });
@@ -1250,14 +1236,11 @@ function removeTree(root) {
       desktop: await page.evaluate(() => window.atmosCore.files.indexStatus().then(() => 'answered', error => error.message)),
       terminal: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexStatus().then(() => 'answered', error => error.message)) : null,
       terminalSwitch: terminal ? await terminal.evaluate(() => window.atmosCore.files.setIndex({ on: true }).then(() => 'answered', error => String(error.message))) : null,
-      desktopRings: await page.evaluate(() => window.atmosCore.files.indexRings().then(() => 'answered', error => error.message)),
-      terminalFiles: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexFiles({ filters: [{ key: 'type', value: 'image' }] }).then(() => 'answered', error => error.message)) : null,
       terminalOpen: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexOpen(1).then(() => 'answered', error => error.message)) : null,
-      terminalPlanet: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexPlanet({ key: 'type', value: 'image' }).then(() => 'answered', error => error.message)) : null,
       terminalSearch: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexSearch('invoice').then(() => 'answered', error => error.message)) : null,
     };
     check('…the index\'s too: its status and its switch Files\' window\'s alone', indexRefused.desktop === 'EACCES' && indexRefused.terminal === 'EACCES' && /Not allowed|EACCES/.test(indexRefused.terminalSwitch)
-      && ['desktopRings', 'terminalFiles', 'terminalOpen', 'terminalPlanet', 'terminalSearch'].every(key => indexRefused[key] === 'EACCES'), indexRefused);
+      && ['terminalOpen', 'terminalSearch'].every(key => indexRefused[key] === 'EACCES'), indexRefused);
 
     current = 'links in the Terminal\'s own window';
     // As in the session: its window, not Atmos's one (terminal.cjs tests the rest of what a press does).

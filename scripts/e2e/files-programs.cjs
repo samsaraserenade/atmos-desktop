@@ -19,7 +19,6 @@ const waitFor = async (fn, test, tries = 80, every = 150) => { let value; for (l
 let current = 'starting';
 let cleanUp = () => {};
 setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [`finished (stalled at: ${current})`]: false } })); cleanUp(); process.exit(3); }, 300000).unref();
-const getAttr = file => { try { return execFileSync('/usr/bin/getfattr', ['-n', 'user.xdg.tags', '--only-values', '--', file], { stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch { return null; } };
 
 // Pictures of many shapes (wide, tall, square, a panorama), two videos, and things that aren't pictures.
 // A test AppImage (a runtime header, then a squashfs with a .desktop, .DirIcon and an AppRun that must never run)

@@ -1976,8 +1976,8 @@ local VOLUME = "/usr/bin/wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ "
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(VOLUME .. "5%+"), { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd(VOLUME .. "5%-"), { locked = true, repeating = true })
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd("/usr/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
--- The media keys, on the lock screen too: to Atmos (preload.js onMediaKey,
--- for whatever player takes them), through the compositor (atmosTell; atmos-control where it couldn't: 18 Nov, it was
+-- The media keys, on the lock screen too: to Atmos (media-keys.cjs,
+-- for whatever is playing), through the compositor (atmosTell; atmos-control where it couldn't: 18 Nov, it was
 -- always atmos-control, three processes a press). Taken here, so neither the
 -- page nor Chromium's own media controls see them: one press, one action.
 hl.bind("XF86AudioPlay",  function() atmosTell("play-pause") end, { locked = true })

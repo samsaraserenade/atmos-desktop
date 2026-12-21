@@ -17,10 +17,8 @@
  *                                changed, a whole pass at once (none pruned)
  *   { type: 'rescan' }           a pass now
  *   { type: 'request', id, op, args }   answered { type: 'reply', id, ok, value | code }:
- *                                op stats, rings, planet, files, resolve (files-query.cjs),
- *                                search (fast search; #tags too), tags (every tag and its
- *                                count), set-tags ({ items: [{ dev, ino, tags }] }: what
- *                                Files just wrote on those files, mirrored)
+ *                                op stats, resolve (an entry's row and path),
+ *                                search (fast search)
  * To it:
  *   { type: 'status', status }   progress and totals (numbers only, never a
  *                                name), at most every 250 ms
@@ -37,24 +35,13 @@
  * the system's limit if that's less: watchBudgetOf); past it, or when the
  * kernel says there are none left, every watch is let go and the timer's
  * passes come every DEGRADED_RESCAN_MS instead (the status says so).
- *
- * Your tags (files-tags.cjs) are the files' own (user.xdg.tags); the index
- * mirrors them. Files tells it what it writes (set-tags); and between passes
- * it reads them off the files it hasn't read yet, a few hundred at a time
- * (one getfattr each time), from the lowest entry id up: every entry once,
- * then each new one (a file copied or moved in, a new index after a move to
- * another disk). A tag added by another program to a file already read is
- * seen when that file is next new to the index.
  */
 const fs = require('fs');
 const os = require('os');
 const { openStore } = require('./files-index-store.cjs');
 const { createPass, CAPS } = require('./files-index-scan.cjs');
-const { createQuery } = require('./files-query.cjs');
 const { createNames } = require('./files-index-names.cjs');
 const Q = require('./files-search-query.cjs');
-const TAGS = require('./files-tags.cjs');
-const { execFileSync } = require('child_process');
 
 const STEP_MS = 50;
 const STATUS_MS = 250;
@@ -66,10 +53,7 @@ const STATS_MS = 60_000;          // the status's totals when only sizes changed
 // namesBatch: a step's changes past this many, the names list is made again when the pass ends instead.
 const DEFAULTS = Object.freeze({ pruneAbove: 500_000, rescanMs: 60 * 60 * 1000, watchBudget: 50_000, namesBatch: 20_000 });
 const WATCH_LIMIT = '/proc/sys/fs/inotify/max_user_watches';
-const TAG_BATCH = 400;            // files whose tags are read at once between passes…
-const TAG_GAP_MS = 30;            // …and the pause between two batches
-const MAX_TAGGED_RESULTS = 1000;  // a search with #tags: this many at most (200 otherwise)
-const MAX_SONGS = 5000;           // Files' Music (type:audio alone): every song
+const MAX_SONGS = 5000;           // type:audio alone: every song
 
 /**
  * An error's code for the status: ECORRUPT when SQLite says the index file
@@ -93,7 +77,7 @@ function watchBudgetOf(read = () => fs.readFileSync(WATCH_LIMIT, 'utf8')) {
 }
 
 /** The index, running: run(spec, post, { now, watch, watchLimit, makeNames }) → { message(m), stop() }. */
-function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer.from(path, 'latin1'), { persistent: false, encoding: 'buffer' }, fn), watchLimit, makeNames = createNames, readTags = paths => TAGS.readMany(paths, { execFileSync }) } = {}) {
+function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer.from(path, 'latin1'), { persistent: false, encoding: 'buffer' }, fn), watchLimit, makeNames = createNames } = {}) {
   // The watch budget: the spec's (tests), or this system's, read once as the index starts.
   const options = { ...DEFAULTS, ...spec, watchBudget: spec.watchBudget ?? watchBudgetOf(watchLimit), caps: { ...CAPS, ...(spec.caps || {}) } };
   const store = openStore(options.file);
@@ -104,7 +88,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   // The index made with hidden names in or out (kept in it): the other way now, the first pass walks everything.
   let walkAll = store.meta('hidden') !== String(hidden);
   store.setFts(options.fts === true);
-  const query = createQuery(store);
   // Fast search's names list (files-index-names.cjs): made now, kept current from each pass's changes.
   const names = makeNames(store);
   names.rebuild();
@@ -129,8 +112,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     changes.touched.clear(); changes.removed.clear(); changes.inserted.clear();
   }
   // The rings, kept until the index changes (or a minute passes: "recent" moves on).
-  let ringsCache = null; // { includeRepos, at, value }
-  const RINGS_FRESH_MS = 60_000;
 
   const status = {
     fts: store.hasFts(), state: 'starting', pass: null, lastPass: null, rss: 0,
@@ -215,15 +196,13 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
       store.setMeta('pending', pendingOf(finished));
     }
     const counted = pass.counts;
-    if (counted.added || counted.changed || counted.moved || counted.removed) ringsCache = null;
-    if (counted.added) tagsDone = false;
     if (finished.kind !== 'changes') {
       // Walked everything as `hidden` says (not cut short by the time cap): the index is that way now.
       if (finished.whole && !counted.timedOut) {
         store.setMeta('hidden', String(finished.hidden));
         if (finished.hidden === hidden) walkAll = false;
       }
-      if (store.refreshAges(now())) ringsCache = null;
+      store.refreshAges(now());
       store.pruneVals();
       store.setMeta('lastPassAt', now());
     }
@@ -246,61 +225,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     if (wantFts !== null) { store.setFts(wantFts); wantFts = null; status.fts = store.hasFts(); status.stats = store.stats({ includeRepos, counts: false }); report(true); }
     if (wantFull) { wantFull = false; startPass('full'); return; }
     if (dirty.size && !settleTimer) startPass('changes');
-    else if (!running && !tagTimer && !tagsDone) tagTimer = setTimeout(readTagsStep, TAG_GAP_MS);
-  }
-
-  // ── Your tags (files-tags.cjs) ───────────────────────────────────────────
-  let tagTimer = null;
-  let tagsDone = false; // every entry read up to the last one; a pass that adds some starts it again
-  /** What Files wrote ([{ dev, ino, tags }]), mirrored on the entries with that identity: how many were found. */
-  function setTags(items) {
-    if (!Array.isArray(items) || items.length > 1000) throw Object.assign(new Error('Not tags'), { code: 'EINVAL' });
-    let found = 0;
-    store.begin();
-    try {
-      for (const item of items) {
-        if (!Number.isSafeInteger(item?.dev) || !Number.isSafeInteger(item?.ino)) continue;
-        const tags = TAGS.cleanTags(item.tags);
-        for (const row of store.byInode(item.dev, item.ino)) { if (row.kind === 2) continue; store.setTags(row.id, tags); found++; }
-      }
-      store.commit();
-    } catch (error) { store.rollback(); throw error; }
-    return { found };
-  }
-  /** A batch of entries not read yet (files and folders, by id): their tags read off them, mirrored. */
-  function readTagsStep() {
-    tagTimer = null;
-    if (stopped || running) return;
-    // Where it got to, unless the index started over under it: a new root (the home on another disk: a
-    // move to a new drive makes every entry new, numbered from 1 again) or numbers below the mark (24 Nov:
-    // a move left the mark at 776,268 over entries numbered up to 383,317, so no tag was ever read).
-    const root = store.db.prepare('SELECT dev, ino FROM entries WHERE parent IS NULL').get();
-    const rootKey = root ? `${root.dev}:${root.ino}` : '';
-    let from = Number(store.meta('tagsReadTo') ?? 0) || 0;
-    const top = store.db.prepare('SELECT coalesce(max(id), 0) AS id FROM entries').get().id;
-    if (store.meta('tagsReadRoot') !== rootKey || from > top) { from = 0; store.setMeta('tagsReadRoot', rootKey); store.setMeta('tagsReadTo', 0); }
-    const rows = store.db.prepare('SELECT id FROM entries WHERE id > ? AND kind IN (0, 1) ORDER BY id LIMIT ?').all(from, TAG_BATCH);
-    if (!rows.length) { tagsDone = true; return; }
-    const paths = new Map();
-    for (const { id } of rows) { const where = store.pathOf(id); if (where) paths.set(id, where); }
-    let found;
-    try { found = readTags([...paths.values()]); } catch { found = new Map(); }
-    store.begin();
-    try {
-      for (const [id, where] of paths) {
-        const tags = found.get(where) || [];
-        if (tags.length || store.tagsOf(id).length) store.setTags(id, tags);
-      }
-      store.setMeta('tagsReadTo', rows.at(-1).id);
-      store.commit();
-    } catch (error) {
-      store.rollback();
-      status.error = codeOf(error);
-      tagsDone = true;
-      return;
-    }
-    tagTimer = setTimeout(readTagsStep, TAG_GAP_MS);
-    tagTimer.unref?.();
   }
 
   // ── Watches ──────────────────────────────────────────────────────────────
@@ -359,21 +283,13 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   function search(args) {
     const started = process.hrtime.bigint();
     const spec = Q.parseQuery(args.query, { now: now() });
-    const { include, exclude } = spec.tags;
     const none = { items: [], matched: 0, capped: false, problems: spec.problems, ms: 0 };
     const order = args.order && ['size', 'modified', 'name'].includes(args.order.key) ? { key: args.order.key, descending: args.order.descending === true } : null;
     // Nothing asked: nothing, unless sorted (everything indexed by size, newest, by name: "*" or an empty box).
-    if (!order && !spec.terms.length && !spec.excludes.length && !Object.keys(spec.filters).length && !include.length && !exclude.length) return none;
-    const most = /^\s*type:audio\s*$/.test(args.query) ? MAX_SONGS : include.length || exclude.length ? MAX_TAGGED_RESULTS : 200;
+    if (!order && !spec.terms.length && !spec.excludes.length && !Object.keys(spec.filters).length) return none;
+    const most = /^\s*type:audio\s*$/.test(args.query) ? MAX_SONGS : 200;
     const limit = Number.isSafeInteger(args.limit) && args.limit > 0 && args.limit <= most ? args.limit : most;
-    // #tags: only what has every one asked (smallest first), none of those after '-#'.
-    let allow = null, deny = null;
-    for (const set of include.map(tag => store.tagged(tag)).sort((a, b) => a.size - b.size)) {
-      allow = allow ? new Set([...allow].filter(id => set.has(id))) : set;
-      if (!allow.size) return none;
-    }
-    for (const tag of exclude) for (const id of store.tagged(tag)) (deny ??= new Set()).add(id);
-    const found = names.search(spec, { limit, includeRepos: args.includeRepos === true, allow, deny, order });
+    const found = names.search(spec, { limit, includeRepos: args.includeRepos === true, order });
     const items = [];
     for (const slot of found.slots) {
       const named = names.row(slot);
@@ -453,16 +369,9 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
           const args = message.args && typeof message.args === 'object' ? message.args : {};
           const repos = args.includeRepos === true;
           if (message.op === 'stats') reply = { ok: true, value: store.stats({ includeRepos: repos }) };
-          else if (message.op === 'rings') {
-            if (!ringsCache || ringsCache.includeRepos !== repos || now() - ringsCache.at > RINGS_FRESH_MS) ringsCache = { includeRepos: repos, at: now(), value: query.rings({ includeRepos: repos, now: now() }) };
-            reply = { ok: true, value: ringsCache.value };
-          } else if (message.op === 'planet') reply = { ok: true, value: query.planet(args.facet, { includeRepos: repos, now: now() }) };
-          else if (message.op === 'files') reply = { ok: true, value: query.files({ filters: args.filters, offset: args.offset, limit: args.limit, sort: args.sort, includeRepos: repos }) };
-          else if (message.op === 'resolve') reply = { ok: true, value: query.resolve(args.id) };
+          else if (message.op === 'resolve') reply = { ok: true, value: store.resolve(args.id) };
           else if (message.op === 'search') reply = { ok: true, value: search(args) };
           else if (message.op === 'folder-totals') reply = { ok: true, value: folderTotals(args.path) };
-          else if (message.op === 'tags') reply = { ok: true, value: store.tagCounts() };
-          else if (message.op === 'set-tags') reply = { ok: true, value: setTags(args.items) };
           else reply = { ok: false, code: 'EINVAL' };
         } catch (error) { reply = { ok: false, code: codeOf(error) }; }
         post({ type: 'reply', id: message.id, ...reply });
@@ -470,7 +379,7 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     },
     stop() {
       stopped = true;
-      clearInterval(timer); clearTimeout(settleTimer); clearTimeout(statusTimer); clearTimeout(tagTimer);
+      clearInterval(timer); clearTimeout(settleTimer); clearTimeout(statusTimer);
       for (const watcher of watchers.values()) { try { watcher.close(); } catch { /* gone */ } }
       watchers.clear();
       store.close();

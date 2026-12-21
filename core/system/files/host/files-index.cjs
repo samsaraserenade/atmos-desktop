@@ -170,7 +170,7 @@ function createFileIndex({ fs, fork, lowerIo = () => {}, dir, root, exclude = ()
       return status();
     },
     rescan() { child?.post({ type: 'rescan' }); },
-    /** A question for the index (files-query.cjs, Stage 2): { ok, value | code }. */
+    /** A question for the index: { ok, value | code }. */
     request(op, args = {}) {
       if (!child) return Promise.resolve({ ok: false, code: 'ENOINDEX' });
       const id = nextRequest++;

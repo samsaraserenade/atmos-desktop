@@ -508,6 +508,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
       restore: items => call('files:restore', items),
       erase: items => call('files:erase', Array.isArray(items) ? items : []),
       emptyTrash: () => call('files:empty-trash'),
+      // A drive's clean-up (files-clean.cjs): { space, items, folders }, and one of its items cleared: { failed } or { terminal }.
+      cleanLook: where => call('files:clean-look', where),
+      clean: (where, id) => call('files:clean', where, String(id)),
       plan: (sources, destination, mode) => call('files:plan', sources, destination, mode === 'move' ? 'move' : 'copy'),
       paste: (plan, answers) => call('files:paste', String(plan), answers),
       // Drag and drop: { items: [{ path, id }] } or { uris: [...] }, into a folder (or null: the Trash).
@@ -516,6 +519,11 @@ contextBridge.exposeInMainWorld('atmosCore', {
       dropTrash: id => call('files:drop-trash', String(id)),
       // A drag out to other apps as the system's file drag (Files' items { path, id }, checked): resolves when it ends.
       dragOut: items => call('files:drag-out', { items: Array.isArray(items) ? items : [] }),
+      // Copy and Cut on the system's clipboard (Files' items { path, id }, checked): whether other apps got them too.
+      clipOut: (items, mode) => call('files:clip-out', Array.isArray(items) ? items : [], mode === 'cut' ? 'cut' : 'copy'),
+      // The clipboard's files: { ours } (Files' own copy), { uris, mode } (another app's) or null; and emptied after its cut.
+      clipIn: () => call('files:clip-in'),
+      clipDone: () => call('files:clip-done'),
       // The paths of files dropped in from another app (a DataTransfer's File objects), where the drag carried no URIs.
       droppedPaths: list => [...(list || [])].map(file => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } }).filter(Boolean),
       device: where => call('files:device', where),
@@ -560,24 +568,10 @@ contextBridge.exposeInMainWorld('atmosCore', {
         ...(typeof change?.hidden === 'boolean' ? { hidden: change.hidden } : {}),
       }),
       indexStatus: () => call('files:index-status'),
-      indexRings: () => call('files:index-rings'),
-      indexPlanet: facet => call('files:index-planet', facet && typeof facet === 'object' ? { key: String(facet.key), value: String(facet.value) } : null),
-      indexFiles: ask => call('files:index-files', ask && typeof ask === 'object' ? {
-        filters: Array.isArray(ask.filters) ? ask.filters.slice(0, 8).map(facet => ({ key: String(facet?.key), value: String(facet?.value) })) : [],
-        offset: Number(ask.offset) || 0, limit: Number(ask.limit) || 100, sort: String(ask.sort || 'recent'),
-      } : null),
       indexOpen: (id, how) => call('files:index-open', Number(id), { show: how?.show === true }),
       // Fast search (Files' search box, the command bar's rev/find): { items, dropped, matched, capped, problems, ms } or { stale }.
       indexSearch: (query, options) => call('files:index-search', String(query), { limit: Number(options?.limit) || null, order: options?.order ? { key: String(options.order.key), descending: options.order.descending === true } : null }),
       indexFolderTotals: where => call('files:index-folder-totals', where),
-      // Your tags (files-tags.cjs): every tag with its count (the index's), a selection's tags, and tags added and taken away.
-      tags: () => call('files:tags'),
-      tagsOf: paths => call('files:tags-of', Array.isArray(paths) ? paths.slice(0, 1000) : []),
-      setTags: (paths, change) => call('files:set-tags', Array.isArray(paths) ? paths.slice(0, 1000) : [], {
-        add: Array.isArray(change?.add) ? change.add.slice(0, 32).map(String) : [],
-        remove: Array.isArray(change?.remove) ? change.remove.slice(0, 32).map(String) : [],
-      }),
-      tagInside: (where, change) => call('files:tag-inside', where, { add: Array.isArray(change?.add) ? change.add.slice(0, 8).map(String) : [] }),
       onIndexProgress: on('files:index-progress', status => [status && typeof status === 'object' ? status : {}]),
       onChunk: on('files:chunk', (request, entries) => [Number(request), Array.isArray(entries) ? entries : []]),
       // A listing's end, after its last chunk (files:list's reply may come before them).
@@ -630,12 +624,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     const listener = () => callback();
     ipcRenderer.on('atmos:launcher', listener);
     return () => ipcRenderer.removeListener('atmos:launcher', listener);
-  },
-  // A media key from the compositor ('play-pause' | 'next' | 'previous'), in the Atmos session on Linux (session-control.cjs).
-  onMediaKey: callback => {
-    const listener = (_event, key) => { if (['play-pause', 'next', 'previous'].includes(key)) callback(key); };
-    ipcRenderer.on('media:key', listener);
-    return () => ipcRenderer.removeListener('media:key', listener);
   },
   setColorScheme:      (scheme, workspace) => ipcRenderer.send('appearance:color-scheme', scheme === 'light' ? 'light' : 'dark', String(workspace ?? '')),
   // The lock screen's look (system/wallpaper/lock-look.js): { ink, surface, workspace, tint, negative, font,

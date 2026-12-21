@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Old downloads in pacman's cache, cleared: Files' clean-up of the system
+# drive runs this in the Terminal, with sudo (files-clean.cjs).
+#
+#   clean-packages [DIR]          clears them (root)
+#   clean-packages --size [DIR]   only says how much: "<bytes> <packages>"
+#
+# Of every package it keeps the version installed and the newest other one,
+# so a bad update can still be undone (pacman -U); all of what's no longer
+# installed goes.
+set -euo pipefail
+only_size=0
+if [ "${1:-}" = --size ]; then only_size=1; shift; fi
+dir=${1:-/var/cache/pacman/pkg}
+installed=$("${ATMOS_PACMAN:-/usr/bin/pacman}" -Q)
+[ -n "$installed" ] || { echo "pacman lists nothing installed: nothing cleared" >&2; exit 1; }
+
+# "<bytes> <file>" for each to go, its signature with it. Newest first (a package's date is when it was built).
+old=$({ printf '%s\n' "$installed"; echo ==; find "$dir" -maxdepth 1 -type f -name '*.pkg.tar.*' -printf '%T@ %s %f\n' | sort -rn; } | awk '
+  !files { if ($0 == "==") files = 1; else have[$1] = $2; next }
+  NF != 3 || $3 !~ /^[A-Za-z0-9@._+:~-]+$/ || $3 ~ /^-/ { next }
+  $3 ~ /\.sig$/ { sig[$3] = $2; next }
+  {
+    name = $3
+    if (!sub(/-[^-]+\.pkg\.tar\.[a-z0-9]+$/, "", name) || !match(name, /-[^-]+-[^-]+$/)) next
+    version = substr(name, RSTART + 1); name = substr(name, 1, RSTART - 1)
+    if (name in have) { if (have[name] == version) next; if (!(name in kept)) { kept[name] = 1; next } }
+    go[$3] = $2
+  }
+  END { for (file in go) { print go[file], file; if ((file ".sig") in sig) print sig[file ".sig"], file ".sig" } }')
+bytes=$(awk '{ sum += $1 } END { printf "%.0f", sum }' <<<"$old")
+count=$(awk 'NF && $2 !~ /\.sig$/ { n++ } END { print n + 0 }' <<<"$old")
+if [ "$only_size" = 1 ]; then echo "$bytes $count"; exit 0; fi
+
+[ "$count" -gt 0 ] || { echo "No old packages to clear."; exit 0; }
+[ ! -e /var/lib/pacman/db.lck ] || { echo "pacman is busy: try again when it's done." >&2; exit 1; }
+cd "$dir"
+awk 'NF { print $2 }' <<<"$old" | xargs -d '\n' rm -f --
+echo "Cleared $count old packages, $(numfmt --to=iec "$bytes")."

@@ -2,7 +2,7 @@
  * The Atmos session's control channel, on Linux: a named pipe,
  * $XDG_RUNTIME_DIR/atmos/control (yours only: the folder is 0700, the pipe
  * 0600), that linux/atmos-control writes one word to. Hyprland's media keys
- * (play-pause, next, previous: preload.js onMediaKey), the snipping tool's (snip, snip-window, snip-screen:
+ * (play-pause, next, previous: media-keys.cjs), the snipping tool's (snip, snip-window, snip-screen:
  * snip.cjs), Super tapped alone (launcher: the command bar) and
  * dev-install.sh's reload come this way; and a folder another app opens
  * with Atmos Files (its desktop entry runs `atmos-control open-folder

@@ -19,11 +19,6 @@ import { taskbarIcon } from './taskbar-icons.js';
 const open = createOpenPanels();
 let recent = []; // most recent first, to know which shows after a close
 
-/** Whether a panel is open in the session (the switcher shows only those there). */
-export function isPanelOpen(id) {
-  return !inSession || open.has(id);
-}
-
 /** The bar's entries, in its order. */
 function taskbarEntries() {
   const plugins = new Map(listPanelPlugins().map(plugin => [plugin.id, plugin]));

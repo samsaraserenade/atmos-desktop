@@ -69,7 +69,6 @@ you can drag around like a canvas.
 
 Files is a superapp for managing local files, including:
 
-- Tags for sorting
 - Converting media (video, audio and images, e.g. JPG → PNG)
 - Zipping and unzipping
 - Previews for pictures, videos, text and code

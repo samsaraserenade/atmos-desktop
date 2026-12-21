@@ -128,10 +128,6 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-col-name { flex:1 1 0; min-width:150px; }
 .files-col-folder { flex:0 1 var(--files-col-folder, 240px); min-width:90px; color:rgba(var(--ink-rgb),.62); }
 .files-view:not([data-folders]) .files-col-folder { display:none !important; }
-/* Music, by album: a thin line where one begins, its name said once. */
-.files-album-start::before { content:''; position:absolute; left:10px; right:10px; top:0; height:1px; background:rgba(var(--ink-rgb),.1); }
-.files-album-row .files-col-folder { color:rgba(var(--ink-rgb),.88); }
-.files-album-same .files-col-folder { visibility:hidden; }
 .files-col-modified { flex:0 0 var(--files-col-modified, 150px); }
 .files-col-size { flex:0 0 var(--files-col-size, 86px); justify-content:flex-end; text-align:right; }
 .files-col-type { flex:0 0 var(--files-col-type, 170px); }
@@ -139,10 +135,6 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-col-edge { position:absolute; left:-4px; top:4px; bottom:4px; width:8px; cursor:col-resize; z-index:1; }
 .files-col-edge::after { content:''; position:absolute; left:3.5px; top:3px; bottom:3px; width:1px; background:rgba(var(--ink-rgb),.14); opacity:0; transition:opacity .12s; }
 .files-columns:hover .files-col-edge::after, .files-col-edge:active::after { opacity:1; }
-/* Applications: no dates or sizes to show, so Type (what each app is, often a sentence) takes their room, ending in "…" (the row's tooltip has all of it). */
-.files-app[data-place="apps"] .files-col-modified, .files-app[data-place="apps"] .files-col-size { display:none !important; }
-.files-app[data-place="apps"] .files-col-type { flex:0 1 var(--files-col-type, 420px); min-width:120px; }
-.files-app[data-place="apps"] .files-item .files-col-type { display:block; line-height:var(--files-row, 30px); text-overflow:ellipsis; }
 .files-scroller { position:relative; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; outline:none; }
 .files-canvas { position:relative; }
 /* Box selection's rectangle: white ink, faint (no colour), over the rows. */
@@ -252,24 +244,6 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-dialog dd { overflow-wrap:anywhere; unicode-bidi:isolate; }
 .files-dialog input { width:100%; height:32px; margin-bottom:14px; padding:0 9px; border-radius:8px; border:1px solid color-mix(in srgb, var(--files-accent) 60%, transparent); background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); font:inherit; outline:none; }
 .files-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
-/* Tags (Alt+T): the chosen items' tags as plain rows, a × on hover; the field offers your tags as you type. */
-.files-tags .files-tags-about { margin-bottom:10px; }
-.files-tags-list { display:flex; flex-direction:column; gap:1px; max-height:228px; overflow:auto; margin:0 -4px 10px; }
-.files-tags-row { display:flex; align-items:center; gap:10px; min-height:28px; padding:0 3px 0 8px; border-radius:7px; font-size:.78rem; }
-.files-tags-row:hover { background:rgba(var(--ink-rgb),.05); }
-.files-tags-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; }
-.files-tags-part { color:rgba(var(--ink-rgb),.45); font-size:.7rem; font-variant-numeric:tabular-nums; }
-.files-tags-remove { display:grid; place-items:center; width:22px; height:22px; padding:0; border:0; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.5); opacity:0; cursor:default; }
-.files-tags-row:hover .files-tags-remove, .files-tags-remove:focus-visible { opacity:1; }
-.files-tags-remove:hover { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
-.files-tags-remove svg { width:12px; height:12px; }
-.files-tags-empty { padding:4px 8px; color:rgba(var(--ink-rgb),.45); font-size:.76rem; }
-.files-tags-field { position:relative; }
-.files-tags-suggest { position:absolute; left:0; right:0; top:36px; z-index:1; padding:4px; border-radius:9px; background:rgba(var(--surface-rgb),.99); border:1px solid rgba(var(--ink-rgb),.1); box-shadow:0 12px 32px rgba(0,0,0,.35); }
-.files-tags-option { display:flex; justify-content:space-between; gap:12px; padding:5px 8px; border-radius:6px; font-size:.76rem; }
-.files-tags-option.active, .files-tags-option:hover { background:color-mix(in srgb, var(--files-accent) 20%, transparent); }
-.files-tags-option span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; }
-.files-tags-option span:last-child { color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; }
 .files-dialog-actions button { padding:7px 14px; border-radius:8px; border:1px solid rgba(var(--ink-rgb),.14); background:rgba(var(--ink-rgb),.06); font-weight:500; cursor:default; }
 .files-dialog-actions button:hover { background:rgba(var(--ink-rgb),.12); }
 .files-dialog-actions button.primary { background:color-mix(in srgb, var(--files-accent) 85%, transparent); border-color:transparent; color:#fff; }
@@ -297,7 +271,7 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 
 /* A narrow list (a small window, or the preview beside it): the type column goes, then size, then modified,
    so the name keeps its room. A search's folder column needs more. */
-@container files-list (max-width: 570px) { .files-app:not([data-place="apps"]) .files-col-type { display:none !important; } }
+@container files-list (max-width: 570px) { .files-col-type { display:none !important; } }
 /* A playing song's scrubber takes only the columns still there: its name keeps its room. */
 @container files-list (max-width: 570px) { .files-song { --files-song-type:0px; } }
 @container files-list (max-width: 660px) { .files-view[data-folders] .files-song { --files-song-type:0px; } }
@@ -535,16 +509,13 @@ html[data-square] :is(.files-code-toggle, .files-code-entry, .files-md pre, .fil
 @container (max-width: 760px) { .files-preview { display:none !important; } .files-body.files-previewing .files-view { right:0; } }
 .files-preview-edge { position:absolute; left:-3px; top:0; bottom:0; width:6px; z-index:2; cursor:col-resize; }
 .files-preview-edge:hover, .files-preview-edge:active { background:color-mix(in srgb, var(--files-accent) 45%, transparent); }
-.files-preview-head { flex:none; display:flex; align-items:center; gap:10px; min-height:58px; padding:10px 6px 10px 14px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
+.files-preview-head { flex:none; display:flex; align-items:center; gap:10px; min-height:58px; padding:10px 14px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
 .files-preview-icon { flex:none; width:36px; height:36px; display:grid; place-items:center; }
 .files-preview-icon svg { width:34px; height:34px; }
 .files-preview-icon img { width:36px; height:36px; object-fit:cover; border-radius:5px; }
 .files-preview-titles { flex:1; min-width:0; }
 .files-preview-name { font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; unicode-bidi:isolate; }
 .files-preview-sub { margin-top:2px; color:rgba(var(--ink-rgb),.5); font-size:.7rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.files-preview-close { flex:none; display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:6px; background:none; cursor:default; }
-.files-preview-close svg { width:14px; height:14px; }
-.files-preview-close:hover { background:rgba(var(--ink-rgb),.08); }
 .files-preview-body { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
 .files-preview-text { overflow:hidden; }
 .files-preview-media { gap:4px; padding:12px 12px 0; }
@@ -552,6 +523,49 @@ html[data-square] :is(.files-code-toggle, .files-code-entry, .files-md pre, .fil
 video.files-preview-picture { width:100%; background:#000; }
 .files-preview-note { padding:28px 18px; color:rgba(var(--ink-rgb),.45); text-align:center; }
 .files-preview-big { padding-bottom:6px; color:rgb(var(--ink-rgb)); font-size:.9rem; }
+/* A drive in the panel (cleanup.js): what's free, the bar, a row held down for each thing to clear, your biggest folders. */
+.files-clean { padding:22px 18px; font-variant-numeric:tabular-nums; }
+.files-clean-figure { display:flex; align-items:baseline; gap:9px; }
+.files-clean-free { font-size:1.9rem; letter-spacing:-.03em; }
+.files-clean-of { color:rgba(var(--ink-rgb),.5); font-size:.74rem; }
+.files-clean-bar { display:flex; gap:2px; height:6px; margin:14px 0 20px; border-radius:3px; overflow:hidden; background:rgba(var(--ink-rgb),.08); }
+.files-clean-bar i { flex:none; height:100%; }
+.files-clean-used { background:rgba(var(--ink-rgb),.32); }
+.files-clean-part { min-width:3px; background:var(--files-accent); opacity:.6; transition:opacity .2s; }
+.files-clean-part.is-lit { opacity:1; }
+.files-clean-row { position:relative; display:flex; align-items:center; gap:12px; box-sizing:border-box; width:calc(100% + 20px); height:52px; margin:0 -10px; padding:0 10px; border:0; border-radius:8px; overflow:hidden; background:none; color:inherit; font:inherit; text-align:left; cursor:default; touch-action:none; user-select:none; transition:background .15s, transform .2s; }
+.files-clean-row:hover { background:rgba(var(--ink-rgb),.05); }
+.files-clean-row:focus-visible { outline:1px solid rgba(var(--ink-rgb),.35); outline-offset:-1px; }
+.files-clean-row.is-held { transform:scale(.985); }
+.files-clean-fill { position:absolute; inset:0; transform:scaleX(0); transform-origin:left; background:color-mix(in srgb, var(--files-accent) 28%, transparent); }
+.files-clean-row.is-busy .files-clean-fill { animation:files-clean-busy 1.1s ease-in-out infinite alternate; }
+@keyframes files-clean-busy { to { opacity:.45; } }
+.files-clean-text { position:relative; flex:1; min-width:0; }
+.files-clean-text b, .files-clean-text small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:400; }
+.files-clean-text small { margin-top:3px; color:rgba(var(--ink-rgb),.45); font-size:.68rem; }
+.files-clean-size { position:relative; flex:none; color:rgba(var(--ink-rgb),.7); font-size:.76rem; transition:opacity .15s; }
+.files-clean-hint, .files-clean-done { position:absolute; right:10px; font-size:.74rem; opacity:0; transition:opacity .15s; pointer-events:none; }
+.files-clean-row:is(:hover, :focus-visible):not(.is-busy) .files-clean-size { opacity:0; }
+.files-clean-row:is(:hover, :focus-visible):not(.is-busy) .files-clean-hint { opacity:.85; }
+.files-clean-done svg { display:block; width:18px; height:18px; stroke-dasharray:1; stroke-dashoffset:1; }
+.files-clean-row.is-done .files-clean-size { opacity:0; }
+.files-clean-row.is-done .files-clean-done { opacity:1; }
+.files-clean-row.is-done .files-clean-done svg { stroke-dashoffset:0; transition:stroke-dashoffset .32s cubic-bezier(.3,0,.2,1); }
+.files-clean-none { display:flex; align-items:center; gap:8px; padding:6px 0; color:rgba(var(--ink-rgb),.45); font-size:.76rem; }
+.files-clean-none svg { width:15px; height:15px; }
+.files-clean-folders:not(:empty) { margin-top:26px; }
+.files-clean-folders .files-place-heading { margin:0 0 5px; }
+.files-clean-folder { position:relative; display:flex; align-items:center; gap:12px; width:calc(100% + 20px); height:36px; margin:0 -10px; padding:0 10px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; font-size:.78rem; text-align:left; cursor:default; }
+.files-clean-folder:hover { background:rgba(var(--ink-rgb),.05); }
+.files-clean-folder i { position:absolute; left:10px; bottom:3px; height:2px; max-width:calc(100% - 20px); border-radius:1px; background:rgba(var(--ink-rgb),.16); }
+.files-clean-apps { margin-top:26px; }
+.files-clean-apps .files-place-heading { margin:0 0 5px; }
+.files-clean-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); column-gap:20px; }
+.files-clean-grid .files-clean-folder { min-width:0; }
+.files-clean-app img, .files-clean-app svg { flex:none; width:20px; height:20px; object-fit:contain; }
+.files-clean-app svg { opacity:.6; }
+.files-clean-name { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; unicode-bidi:isolate; }
+@media (prefers-reduced-motion: reduce) { .files-clean-row, .files-clean-row * { transition:none !important; animation:none !important; } }
 /* A song in the panel: its cover, and what it is, under it or (with room) beside it. */
 .files-song-look { box-sizing:border-box; width:100%; padding:18px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; text-align:center; }
 .files-song-side { min-width:0; }
@@ -596,7 +610,7 @@ video.files-preview-picture { width:100%; background:#000; }
 }
 
 .files-text-embedded .files-text-close[hidden] { display:none; }
-html[data-square] .files-song-cover, html[data-square] .files-preview-close, html[data-square] .files-preview-picture, html[data-square] .files-preview-icon img { border-radius:0; }
+html[data-square] :is(.files-clean-row, .files-clean-folder, .files-clean-bar), html[data-square] .files-song-cover, html[data-square] .files-preview-picture, html[data-square] .files-preview-icon img { border-radius:0; }
 
 /* The item menu's top row (10 Dec 2026): Cut, Copy, Duplicate, Rename, Move to Trash as icons across it. */
 .files-menu .ctx-buttons[data-context-menu-item="files-quick"] { flex-wrap:nowrap; justify-content:space-between; gap:4px; padding:4px 8px; }

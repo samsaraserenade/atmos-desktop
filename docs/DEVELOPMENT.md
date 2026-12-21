@@ -89,7 +89,6 @@ Atmos/
 │                #   core/system (Files, the Terminal, the wallpaper)
 ├── compositor/  # Atmos's compositor: Hyprland forked at 0.57.2, with its libraries
 ├── linux/       # The session on Arch: the package, atmos-setup, the compositor's config
-├── packages/    # The Terminal's pty (node-pty)
 ├── scripts/     # Tests, permission audit, build hook, end-to-end checks
 ├── templates/   # The extension template (npm run new:extension)
 ├── docs/        # Install details, architecture, security model, Files

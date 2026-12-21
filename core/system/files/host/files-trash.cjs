@@ -122,6 +122,25 @@ function parseSizes(text) {
 }
 const formatSizes = sizes => [...sizes].map(([name, { size, mtime }]) => `${size} ${mtime} ${encodePath(name).replace(/\//g, '%2F')}\n`).join('');
 
+/** `root` and everything in it deleted for good: never through a link (a link goes itself), never onto another file system. */
+async function removeTree({ fsp, uid }, root, rootStat) {
+  const remove = async (where, st) => {
+    if (st.dev !== rootStat.dev) throw fail('EBUSY', 'Another drive is mounted inside it');
+    if (st.isDirectory() && !st.isSymbolicLink()) {
+      if (st.uid === uid && (st.mode & 0o700) !== 0o700) await fsp.chmod(fsPath(where), (st.mode & 0o7777) | 0o700);
+      for (const raw of await fsp.readdir(fsPath(where), { encoding: 'buffer' })) {
+        const child = posix.join(where, fromBuffer(raw));
+        const childStat = await fsp.lstat(fsPath(child)).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+        if (childStat) await remove(child, childStat);
+      }
+      await fsp.rmdir(fsPath(where));
+    } else {
+      await fsp.unlink(fsPath(where)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    }
+  };
+  await remove(root, rootStat);
+}
+
 /**
  * createTrash({ fsp, uid, dataHome, mountOf, now }): `fsp` fs.promises;
  * `dataHome` $XDG_DATA_HOME (a byte string); `mountOf(real)` the mount
@@ -368,23 +387,7 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
       const stat = await lstatOrNull(from);
       if (stat) {
         if (expectId && identity(stat) !== expectId) throw fail('ECHANGED', 'It’s no longer the same in the Trash');
-        const device = stat.dev;
-        const remove = async (where, st) => {
-          if (st.dev !== device) throw fail('EBUSY', 'Another drive is mounted inside it');
-          if (st.isDirectory() && !st.isSymbolicLink()) {
-            if (st.uid === uid && (st.mode & 0o700) !== 0o700) await fsp.chmod(fsPath(where), (st.mode & 0o7777) | 0o700);
-            const names = await fsp.readdir(fsPath(where), { encoding: 'buffer' });
-            for (const raw of names) {
-              const child = posix.join(where, fromBuffer(raw));
-              const childStat = await lstatOrNull(child);
-              if (childStat) await remove(child, childStat);
-            }
-            await fsp.rmdir(fsPath(where));
-          } else {
-            await fsp.unlink(fsPath(where)).catch(error => { if (error.code !== 'ENOENT') throw error; });
-          }
-        };
-        await remove(from, stat);
+        await removeTree({ fsp, uid }, from, stat);
       }
       const infoDir = posix.join(dir, 'info');
       const info = posix.join(infoDir, name + INFO);
@@ -398,4 +401,4 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
   };
 }
 
-module.exports = { createTrash, infoText, parseInfo, originalOf, parseSizes, formatSizes, candidate };
+module.exports = { createTrash, removeTree, infoText, parseInfo, originalOf, parseSizes, formatSizes, candidate };

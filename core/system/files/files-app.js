@@ -130,13 +130,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   let requestCount = 0;
   const requests = new Map(); // listing request -> tab
   let clip = null;            // { mode: copy | cut, paths, from }
+  let otherClip = null;       // another app's files on the clipboard, newer than `clip`: { mode, uris }
+  let clipWritten = Promise.resolve(); // `clip` put on the system's clipboard
   let transfer = null;        // { plan, label, done, total }
   let noticeTimer = 0;
   let typed = '', typedAt = 0;
   let renaming = null;        // the rename box's close()
   let viewer = null;          // the viewer, while it's open (viewer.js)
   let indexOn = false;        // the file index on and built: the search box is fast search
-  let tagList = [];           // your tags (the index's): [{ tag, count }], by name; none while the index is off
   // The file chooser (`pick`: Files' picker window, files-pick.cjs): what it's asked, and the filter shown.
   let pickRequest = null;
   let pickFilterIndex = null;
@@ -169,8 +170,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       // Search results keep a sort of their own (relevance first), the folders' left as they are.
       if (active?.location.kind === 'search') {
         const now = active.searchSort;
-        // Music's Album: grouped by it again, as it opened.
-        if (active.location.music && key === 'folder') { active.searchSort = { key: 'relevance', descending: false }; update(active, { resetScroll: true }); return; }
         // Size starts biggest first (what you sort by size for); the rest A to Z, oldest first.
         active.searchSort = key === now.key ? { key, descending: !now.descending } : { key, descending: key === 'size' };
         if (active.location.fast && key !== 'folder' && key !== 'type') void load(active, { keep: true }); else update(active);
@@ -201,54 +200,33 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
 
   function drawSidebar() {
     if (!places) return;
-    const groups = [
-      // Places: Home and Downloads always, then the folders you added (GTK's bookmarks file, in its order:
-      // renamed, moved, removed from their menu), then the Trash. Documents, Pictures and the rest only if added.
-      ['Places', [
-        { id: 'home', label: 'Home', location: { kind: 'folder', path: places.home } },
-        ...places.folders.filter(folder => folder.id === 'downloads').map(folder => ({ id: folder.id, label: folder.label, location: { kind: 'folder', path: folder.path } })),
-        ...places.bookmarks.map((mark, index, all) => ({ id: placeIdOf(mark.path), label: mark.label, bookmark: mark, first: index === 0, last: index === all.length - 1, location: { kind: 'folder', path: mark.path } })),
-        { id: 'trash', label: 'Trash', location: { kind: 'trash' } },
-      ]],
-      // Types (10 Dec 2026): everything of a kind, wherever it is, not a folder. Every installed app (their
-      // desktop entries), opened by a double-click; not in the file chooser.
-      // Music (18 Dec): every song the index knows of, as a search for type:audio (needs Index my files).
-      ['Types', pick ? [] : [
-        { id: 'apps', label: 'Applications', location: { kind: 'apps' } },
-        ...(indexOn ? [{ id: 'music', label: 'Music', icon: UI.music, location: musicLocation() }] : []),
-      ]],
-      // Your tags: each a search for it (#tag), files dropped on one tagged with it.
-      ['Tags', indexOn ? tagList.map(item => ({ id: 'tag', label: item.tag, icon: UI.tag, tag: item.tag, count: item.count, location: tagLocation(item.tag) })) : []],
+    // Home and Downloads always, then the folders you added (GTK's bookmarks file, in its order: renamed,
+    // moved, removed from their menu), then the Trash. Documents, Pictures and the rest only if added.
+    const rows = [
+      { id: 'home', label: 'Home', location: { kind: 'folder', path: places.home } },
+      ...places.folders.filter(folder => folder.id === 'downloads').map(folder => ({ id: folder.id, label: folder.label, location: { kind: 'folder', path: folder.path } })),
+      ...places.bookmarks.map((mark, index, all) => ({ id: placeIdOf(mark.path), label: mark.label, bookmark: mark, first: index === 0, last: index === all.length - 1, location: { kind: 'folder', path: mark.path } })),
+      { id: 'trash', label: 'Trash', location: { kind: 'trash' } },
     ];
-    sidebar.replaceChildren();
-    for (const [title, rows] of groups) {
-      if (!rows.length) continue;
-      const group = document.createElement('div');
-      group.className = 'files-place-group';
-      const heading = document.createElement('div');
-      heading.className = 'files-place-heading';
-      heading.textContent = title;
-      group.append(heading);
-      for (const row of rows) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'files-place';
-        button.innerHTML = `${row.icon || placeIcon(row.id)}<span></span>`;
-        button.querySelector('span').textContent = row.label;
-        button.title = row.tag ? `#${row.tag} \u00b7 ${row.count.toLocaleString()}` : pathless(row.location) ? locationLabel(row.location) : M.displayOf(row.location.path);
-        button._place = row;
-        // A tag's search goes back (Esc, an empty box) to the folder it was opened from.
-        const where = () => (row.tag ? { ...row.location, back: backOf(active) } : row.location);
-        button.addEventListener('click', () => go(active, where()));
-        button.addEventListener('auxclick', event => { if (event.button === 1) openTab(where(), { focus: false }); });
-        button.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
-        button.addEventListener('contextmenu', event => { event.preventDefault(); placeMenu(row, event); });
-        if (row.tag) dropZone(button, () => ({ kind: 'tag', tag: row.tag, label: row.label, key: `tag:${row.tag}` }));
-        else if (row.location.kind !== 'apps') dropZone(button, () => folderTarget(row.location, row.label, row.location.kind === 'trash' ? null : () => go(active, row.location)));
-        group.append(button);
-      }
-      sidebar.append(group);
+    const group = document.createElement('div');
+    group.className = 'files-place-group';
+    group.append(Object.assign(document.createElement('div'), { className: 'files-place-heading', textContent: 'Places' }));
+    for (const row of rows) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'files-place';
+      button.innerHTML = `${row.icon || placeIcon(row.id)}<span></span>`;
+      button.querySelector('span').textContent = row.label;
+      button.title = pathless(row.location) ? locationLabel(row.location) : M.displayOf(row.location.path);
+      button._place = row;
+      button.addEventListener('click', () => go(active, row.location));
+      button.addEventListener('auxclick', event => { if (event.button === 1) openTab(row.location, { focus: false }); });
+      button.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
+      button.addEventListener('contextmenu', event => { event.preventDefault(); placeMenu(row, event); });
+      dropZone(button, () => folderTarget(row.location, row.label, row.location.kind === 'trash' ? null : () => go(active, row.location)));
+      group.append(button);
     }
+    sidebar.replaceChildren(group);
     sidebar.append(drawDrives());
     markPlace();
   }
@@ -266,7 +244,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     heading.textContent = 'Drives';
     group.append(heading);
     const rows = [
-      { id: 'root', label: 'File system', icon: UI.root, space: places.root?.space, location: { kind: 'folder', path: '/' } },
+      { id: 'root', label: ROOT_NAME, icon: UI.root, space: places.root?.space, location: { kind: 'folder', path: '/' } },
       ...places.drives.map(drive => ({ id: 'drive', label: drive.label, icon: drive.removable || /^(vfat|exfat)$/.test(drive.fsType) ? UI.usb : UI.drive, space: drive.space, removable: drive.removable, location: { kind: 'folder', path: drive.path } })),
       ...(places.offers || []).map(offer => ({ id: 'offer', label: offer.label || `${M.formatSize(offer.size)} drive`, icon: offer.removable || /^(vfat|exfat)$/.test(offer.fsType) ? UI.usb : UI.drive,
         device: offer.device, removable: offer.removable, size: offer.size, location: { kind: 'unmounted', path: offer.device } })),
@@ -307,7 +285,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       }
       button.title = M.displayOf(row.location.path);
       button._place = row;
-      button.addEventListener('click', () => go(active, row.location));
+      button.addEventListener('click', () => openDrive(row.location));
       button.addEventListener('auxclick', event => { if (event.button === 1) openTab(row.location, { focus: false }); });
       button.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); });
       button.addEventListener('contextmenu', event => { event.preventDefault(); placeMenu(row, event); });
@@ -378,42 +356,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (here) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
     }
   }
-  /** A search for `tag` (#tag; #"two words"), everywhere in your home, as fast search shows it. */
-  /** Every song (Types' Music): the index's search for type:audio, from home. */
-  const musicLocation = () => ({ kind: 'search', path: homePath(), query: 'type:audio', type: null, within: null, fast: true, music: true, back: null });
-  const tagLocation = tag => ({ kind: 'search', path: homePath(), query: `#${/\s/.test(tag) ? `"${tag}"` : tag}`, type: null, within: null, fast: true, tagged: true, back: null });
-  /** Where a fast search opened from `tab` goes back to. */
-  const backOf = tab => (tab.location.fast ? tab.location.back : tab.location.kind === 'folder' ? tab.location.path : homePath());
-  /** Your tags again (the index's list); the sidebar drawn again if they changed. */
-  async function loadTags() {
-    const before = tagList.map(item => item.tag).join('\n');
-    try { tagList = indexOn ? await api.tags() : []; } catch { tagList = []; }
-    if (tagList.map(item => item.tag).join('\n') !== before) drawSidebar();
-    else for (const button of sidebar.querySelectorAll('.files-place')) {
-      const place = button._place;
-      const now = place?.tag && tagList.find(item => item.tag === place.tag);
-      if (now) { place.count = now.count; button.title = `#${place.tag} \u00b7 ${now.count.toLocaleString()}`; }
-    }
-  }
-  /** Tags written: the sidebar's list again, and every #tag search shown again (what's tagged changed). */
-  async function tagsChanged() {
-    await loadTags();
-    for (const tab of tabs) if (tab.location.kind === 'search' && tab.location.tagged) void load(tab, { keep: true });
-  }
-  /** `change` ({ add, remove }) on the files at `paths`; what failed said. Their results, or null. */
-  async function tagPaths(paths, change) {
-    let results;
-    try { results = await api.setTags(paths, change); } catch (error) { notice(error.code === 'EINVAL' ? 'That can’t be a tag (no commas or quotes, 64 characters at most)' : M.errorText(error.code)); return null; }
-    const failed = results.filter(item => !item.ok);
-    if (failed.length) notice(failed.length === results.length ? M.errorText(failed[0].code) : `${M.countLabel(failed.length)} couldn’t be tagged: ${M.errorText(failed[0].code)}`);
-    return results;
-  }
 
   // A drive came, went or was ejected, or something was mounted or unmounted anywhere (files-removable.cjs):
   // the sidebar again. And each time the window comes to the front (what changed while it was behind).
   api.onPlacesChanged?.(() => { void loadPlaces(); });
   let placesFocusedAt = 0;
   window.addEventListener('focus', () => {
+    void readOtherClip();
     if (Date.now() - placesFocusedAt < 1500) return;
     placesFocusedAt = Date.now();
     void loadPlaces();
@@ -426,7 +375,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // ── The preview panel (preview.js): what's chosen, on the right ──
   const preview = createPreview({
     api, host: $('.files-body'), ask: (...args) => dialog(...args),
-    onHide: () => setPreview(false),
+    drive: {
+      onFolder: path => go(active, { kind: 'folder', path }),
+      onApp: app => launchApp(app),
+      onAppMenu: (app, event) => appMenu(app, event),
+      onCleared: () => { for (const each of tabs) if (each.location.kind === 'trash') void load(each, { keep: true }); void loadPlaces(); },
+      say: text => notice(text),
+    },
     onResize: width => { prefs.preview = { ...(prefs.preview || {}), width }; api.setPrefs({ preview: { width } }).catch(() => {}); },
     onEscape: () => view.focus(),
     // The song shown there, played by the one player its row has (song.js).
@@ -439,20 +394,37 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     },
     openPath: path => { if (active) go(active, { kind: 'folder', path: M.parentOf(path) }, { then: { select: M.keyOf(path.split('/').pop()) } }); },
   });
-  function setPreview(on) {
+  function setPreview(on, { keep = true } = {}) {
     if (pick) return;
+    previewLent = false;
     if (!on && preview.dirty) { void preview.settle().then(done => { if (done) setPreview(false); }); return; }
     preview.setOpen(on);
     const button = root.querySelector('[data-act="preview"]');
     button?.classList.toggle('active', on);
     button?.setAttribute('aria-pressed', String(on));
-    if (!!prefs.preview?.on !== on) { prefs.preview = { ...(prefs.preview || {}), on }; api.setPrefs({ preview: { on } }).catch(() => {}); }
+    if (keep && !!prefs.preview?.on !== on) { prefs.preview = { ...(prefs.preview || {}), on }; api.setPrefs({ preview: { on } }).catch(() => {}); }
     if (on) schedulePreview(0);
+  }
+  /** The drive `tab` is at the top of (the sidebar's row for it), or null: the panel shows its clean-up. */
+  const driveHere = tab => (tab?.location.kind === 'folder' && [...sidebar.querySelectorAll('.files-drive .files-place')].map(button => button._place)
+    .find(place => place.id !== 'offer' && M.samePath(place.location.path, tab.location.path))) || null;
+  /** A drive opened from the sidebar: the panel with it, open only while you're there if it was closed. */
+  let previewLent = false;
+  function openDrive(location) {
+    go(active, location);
+    if (pick || preview.open) return;
+    setPreview(true, { keep: false });
+    previewLent = true;
   }
   /** What the panel shows for what's chosen in `tab` (preview.js show). */
   function subjectOf(tab) {
     const items = tab ? selectedEntries(tab) : [];
-    if (!items.length || !itemsHere(tab)) return { key: `none:${tab?.id}`, kind: 'none', title: tab ? locationLabel(tab.location) : '', sub: '', icon: tab ? tabIcon(tab.location) : '' };
+    if (!items.length || !itemsHere(tab)) {
+      const drive = driveHere(tab);
+      if (drive) return { key: `drive:${M.keyOf(drive.location.path)}`, kind: 'drive', title: drive.label, path: drive.location.path, icon: drive.icon };
+      const title = tab ? locationLabel(tab.location) : '';
+      return { key: `none:${tab?.id}:${title}`, kind: 'none', title, icon: tab ? tabIcon(tab.location) : '' };
+    }
     if (items.length > 1) {
       const bytes = items.reduce((sum, item) => sum + (M.isFolder(item) ? 0 : item.size || 0), 0);
       return { key: `many:${items.map(M.itemKey).join('\0')}`, kind: 'many', title: `${M.countLabel(items.length)}`, sub: '', icon: UI.copy, count: items.length, bytes };
@@ -473,6 +445,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   let previewTimer = 0;
   function schedulePreview(ms = 90) {
     if (!preview.open) return;
+    if (previewLent && !driveHere(active)) { setPreview(false); return; }
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => { if (active && preview.open) void preview.show(subjectOf(active)); }, ms);
   }
@@ -497,15 +470,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
 
   // ── Tabs and where they are ───────────────────────────────────────────────
-  // Places with no folder of their own: the Trash, and Applications (every installed app).
-  const pathless = location => location.kind === 'trash' || location.kind === 'apps';
+  const ROOT_NAME = 'Local Disk (C:)'; // what / is called
+  // A place with no folder of its own: the Trash.
+  const pathless = location => location.kind === 'trash';
   const sameLocation = (a, b) => a.kind === b.kind && (pathless(a) || (a.kind === 'search' ? M.sameSearch(a, b) : M.samePath(a.path, b.path)));
   const locationLabel = location => (location.kind === 'trash' ? 'Trash'
-    : location.kind === 'apps' ? 'Applications'
-    : location.kind === 'search' && location.music ? 'Music'
     : location.kind === 'search' ? `“${location.query}” in ${locationLabel({ kind: 'folder', path: location.path })}`
     : M.samePath(location.path, homePath()) ? 'Home'
-      : location.path === '/' ? 'File system' : M.displayOf(M.baseOf(location.path)));
+      : location.path === '/' ? ROOT_NAME : M.displayOf(M.baseOf(location.path)));
   // An item's path: its own (a search result's), else in the tab's folder.
   const pathOf = (tab, item) => (item.path !== undefined ? item.path : M.joinPath(tab.location.path, item.name));
   // Where items are things on disk to act on: a folder's, or a search's results.
@@ -583,16 +555,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       element.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
       element.querySelector('.files-tab-close').addEventListener('click', () => closeTab(tab));
       // A drag held over a tab brings it to the front; dropped on it, into its folder.
-      // (Applications takes nothing dropped.)
-      dropZone(element, () => (tab.location.kind === 'apps' ? null : { ...folderTarget(tab.location, locationLabel(tab.location), () => activate(tab)), key: `tab:${tab.id}`, readOnly: tab.location.kind === 'folder' && !tab.writable && !tab.loading }));
+      dropZone(element, () => ({ ...folderTarget(tab.location, locationLabel(tab.location), () => activate(tab)), key: `tab:${tab.id}`, readOnly: tab.location.kind === 'folder' && !tab.writable && !tab.loading }));
       return element;
     }), Object.assign(document.createElement('button'), { type: 'button', className: 'files-tab-new', title: 'New tab (Ctrl+T)', innerHTML: UI.plus, onclick: () => openTab(active.location) }));
   }
 
-  /** A tab's small icon in the title bar: where it is (home, a folder, the Trash, a search, a tag's). */
+  /** A tab's small icon in the title bar: where it is (home, a folder, the Trash, a search). */
   const tabIcon = location => (location.kind === 'trash' ? UI.trash
-    : location.kind === 'apps' ? UI.apps
-    : location.kind === 'search' ? (location.music ? UI.music : location.tagged ? UI.tag : UI.search)
+    : location.kind === 'search' ? UI.search
       : M.samePath(location.path, homePath()) ? UI.home : UI.folder);
 
   /** `tab` to `location`: its history kept (Back), unless `push` is false. */
@@ -604,8 +574,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (tab.back.length > 100) tab.back.shift();
       tab.forward = [];
     }
-    // Music opens by album, whatever the last search here was sorted by.
-    if (location.music && !tab.location.music) tab.searchSort = { key: 'relevance', descending: false };
     tab.location = location;
     tab.fromLast = false; // went elsewhere: its own errors are its own
     tab.filter = '';
@@ -642,14 +610,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     title: item.damaged ? M.displayOf(item.name) : M.displayOf(item.original),
   });
 
-  // An installed app as a row: keyed by its desktop file's id (two apps can share a name), its kind of app as its type.
-  const appEntry = app => ({
-    name: app.name, path: app.id, app: app.id, kind: 'app', target: null, hidden: false,
-    icon: typeof app.icon === 'string' && app.icon.startsWith('data:image/') ? app.icon : null,
-    typeLabel: app.generic || 'Application', title: app.generic ? `${app.name} \u00b7 ${app.generic}` : app.name,
-  });
-
-  /** A tab's folder (or the Trash, or Applications) listed; `keep`: what's shown stays until the new list is in (a refresh). */
+  /** A tab's folder (or the Trash) listed; `keep`: what's shown stays until the new list is in (a refresh). */
   async function load(tab, { keep = false } = {}) {
     if (tab.request) api.cancelList(tab.request).catch(() => {});
     stopSearch(tab);
@@ -688,13 +649,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         if (ended?.error) throw Object.assign(new Error('search'), { code: ended.error });
         tab.lastSearch = ended;
         tab.entries = tab.incoming;
-      } else if (tab.location.kind === 'apps') {
-        const listed = await api.apps();
-        if (tab.request !== request) return;
-        tab.entries = listed.map(appEntry);
-        tab.writable = false;
-        // Their own icons, shown as a thumbnail is (by key; never asked of the sandbox: wantThumbs is for files).
-        tab.thumbs = new Map(tab.entries.filter(entry => entry.icon).map(entry => [M.itemKey(entry), entry.icon]));
       } else if (tab.location.kind === 'trash') {
         const listed = await api.trashList();
         if (tab.request !== request) return;
@@ -838,7 +792,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const text = query.trim();
     const back = tab.location.fast ? tab.location.back : tab.location.kind === 'folder' ? tab.location.path : homePath();
     if (!text) { if (tab.location.fast) go(tab, { kind: 'folder', path: back }, { push: false }); return; }
-    const location = { kind: 'search', path: homePath(), query: text, type: null, within: null, fast: true, back, tagged: /(^|\s)-?#\S/.test(text) };
+    const location = { kind: 'search', path: homePath(), query: text, type: null, within: null, fast: true, back };
     if (sameLocation(location, tab.location)) return;
     go(tab, location, { push: !tab.location.fast, keepSearch: true });
   }
@@ -924,12 +878,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }, () => { void load(tab, { keep: true }); });
   });
 
-  /** Music's Album column: 'grouped' (as it opens: by album), 'flat' (sorted by another column), or null elsewhere. */
-  const albumsShown = tab => (!tab.location.music ? null : tab.searchSort.key === 'relevance' ? 'grouped' : 'flat');
   function update(tab, { resetScroll = false } = {}) {
     const searching = tab.location.kind === 'search';
     tab.visible = M.visibleEntries(tab.entries, { hidden: prefs.hidden, filter: searching ? '' : tab.filter, sort: searching ? { ...tab.searchSort, mixed: true } : prefs.sort });
-    if (albumsShown(tab) === 'grouped') tab.visible = M.byAlbum(tab.visible);
     // Choosing: folders always (to go into), files only as the filter shows them, none when a folder is asked for.
     if (pickRequest) tab.visible = tab.visible.filter(item => M.isFolder(item) || (!pickRequest.directory && pickShowsName(item.name)));
     if (tab === active) render({ resetScroll });
@@ -987,13 +938,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const searching = tab.location.kind === 'search';
     view.setSort(searching ? tab.searchSort : prefs.sort);
     view.setFolders(searching);
-    view.setAlbums(albumsShown(tab));
     view.setItems(tab.visible, { keepScroll: !resetScroll });
     view.setState({ selected: tab.selected, focus: tab.focus, cut: cutKeys(tab) });
     view.setThumbs(tab.thumbs, tab.programs);
     let message = null;
     if (tab.error) message = tab.error === 'EACCES' && tab.location.kind === 'folder' ? 'Atmos Files doesn’t open that, or you don’t have permission' : M.errorText(tab.error);
-    else if (!tab.visible.length && !tab.loading) message = searching ? 'Nothing found' : tab.filter ? 'Nothing here matches' : tab.location.kind === 'trash' ? 'The Trash is empty' : tab.location.kind === 'apps' ? 'No apps found' : 'This folder is empty';
+    else if (!tab.visible.length && !tab.loading) message = searching ? 'Nothing found' : tab.filter ? 'Nothing here matches' : tab.location.kind === 'trash' ? 'The Trash is empty' : 'This folder is empty';
     else if (!tab.visible.length) message = searching ? 'Searching…' : 'Loading…';
     view.setMessage(message);
     root.dataset.place = tab.location.kind;
@@ -1064,7 +1014,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     set('new-folder', writableFolder(tab));
     set('cut', onDisk && chosen > 0 && changes);
     set('copy', onDisk && chosen > 0);
-    set('paste', !!clip && writableFolder(tab));
+    set('paste', !!(clip || otherClip) && writableFolder(tab));
     set('rename', chosen === 1 && onDisk && changes);
     set('delete', chosen > 0 && (tab.location.kind === 'trash' || (onDisk && changes)), tab.location.kind === 'trash' ? 'Delete permanently (Delete)' : 'Move to Trash (Delete)');
   }
@@ -1321,208 +1271,19 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (item.kind === 'link') rows.push(['Link', item.target === 'broken' ? 'To something that isn’t there' : `To a ${item.target === 'folder' ? 'folder' : 'file'}`]);
     return rows;
   }
-  async function properties(tab, item) {
-    const rows = propertyRows(tab, item);
-    if (tab.location.kind !== 'trash' && item.kind !== 'link') {
-      try { const [read] = await api.tagsOf([pathOf(tab, item)]); if (read?.ok) rows.push(['Tags', read.tags.length ? read.tags.join(', ') : 'None']); } catch { /* left out */ }
-    }
-    return dialog({ title: 'Properties', rows, buttons: [{ id: 'close', label: 'Close', primary: true }] });
-  }
-
-  // ── Tags (Alt+T, the menu's Tags…) ────────────────────────────────────────
-  /**
-   * The chosen items' tags, to add and take away. Each tag is a plain row
-   * (a × on hover takes it off); one only some of them have says "2 of 3".
-   * The field adds what's typed (Enter, or a comma), your tags offered as you
-   * type. Each change is written at once (on the files themselves); closing
-   * brings the sidebar's list and any #tag search up to date.
-   */
-  async function editTags(tab, items) {
-    closeOpenMenu();
-    const asked = items.slice(0, 1000);
-    let read;
-    try { read = await api.tagsOf(asked.map(item => pathOf(tab, item))); } catch (error) { notice(M.errorText(error.code)); return; }
-    const usable = read.filter(item => item.ok);
-    if (!usable.length) { notice(M.errorText(read[0]?.code)); return; }
-    const paths = usable.map(item => item.path);
-    const counts = new Map(); // tag -> how many of them have it
-    const recount = list => { counts.clear(); for (const item of list) if (item.ok) for (const tag of item.tags) counts.set(tag, (counts.get(tag) || 0) + 1); };
-    recount(usable);
-    let changed = false;
-    const make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
-
-    const back = make('div', 'files-dialog-back');
-    const box = make('div', 'files-dialog files-tags');
-    box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-modal', 'true');
-    box.setAttribute('aria-label', 'Tags');
-    const skipped = asked.length - usable.length;
-    const about = usable.length === 1 ? M.displayOf(asked.find(item => pathOf(tab, item) === usable[0].path)?.name ?? asked[0].name) : M.countLabel(usable.length);
-    const list = make('div', 'files-tags-list');
-    list.setAttribute('role', 'list');
-    const field = Object.assign(document.createElement('input'), { type: 'text', spellcheck: false, placeholder: 'Add a tag', maxLength: 64 });
-    field.setAttribute('aria-label', 'Add a tag');
-    const offers = make('div', 'files-tags-suggest');
-    offers.setAttribute('role', 'listbox');
-    offers.hidden = true;
-    const fieldWrap = make('div', 'files-tags-field');
-    fieldWrap.append(field, offers);
-    const done = make('button', 'primary', 'Done');
-    done.type = 'button';
-    const actions = make('div', 'files-dialog-actions');
-    actions.append(done);
-    box.append(make('h2', '', 'Tags'), make('p', 'files-tags-about', skipped ? `${about} · ${M.countLabel(skipped)} can’t take tags` : about), list, fieldWrap, actions);
-    back.append(box);
-
-    function drawList() {
-      const tags = [...counts.keys()].sort((a, b) => a.localeCompare(b));
-      if (!tags.length) { list.replaceChildren(make('div', 'files-tags-empty', 'No tags yet')); return; }
-      list.replaceChildren(...tags.map(tag => {
-        const line = make('div', 'files-tags-row');
-        line.setAttribute('role', 'listitem');
-        const some = counts.get(tag) < paths.length ? make('span', 'files-tags-part', `${counts.get(tag)} of ${paths.length}`) : '';
-        const remove = make('button', 'files-tags-remove');
-        remove.type = 'button';
-        remove.innerHTML = UI.close;
-        remove.title = `Take off “${tag}”`;
-        remove.setAttribute('aria-label', remove.title);
-        remove.addEventListener('click', () => { void apply({ remove: [tag] }); field.focus(); });
-        line.append(make('span', 'files-tags-name', tag), some, remove);
-        return line;
-      }));
-    }
-    async function apply(change) {
-      const results = await tagPaths(paths, change);
-      if (!results) return false;
-      changed = true;
-      recount(results);
-      drawList();
-      return true;
-    }
-
-    // Your tags as you type: those starting with it first, then the rest with it in them, most used first;
-    // then up to three of your folders' names (the index's: "Trip" for "tr"), offered as tags, never
-    // written until one is picked.
-    let offered = [], at = -1, folderNames = [], folderTurn = 0, folderTimer = 0;
-    const plain = text => text.replace(/\s+/g, ' ').trim().toLowerCase().replace(/^#+/, '');
-    function askFolders(typed) {
-      clearTimeout(folderTimer);
-      const turn = ++folderTurn;
-      if (!indexOn || typed.length < 2) { folderNames = []; return; }
-      folderTimer = setTimeout(async () => {
-        let answer;
-        try { answer = await api.indexSearch(`type:folder "${typed.replace(/"/g, '')}"`, { limit: 40 }); } catch { return; }
-        if (turn !== folderTurn || answer?.stale || !box.isConnected) return;
-        const names = new Set();
-        for (const item of answer.items || []) {
-          const tag = plain(M.displayOf(item.name));
-          if (tag && tag.length <= 64 && !/[,"]/.test(tag) && !tag.startsWith('-')) names.add(tag);
-          if (names.size >= 3) break;
-        }
-        folderNames = [...names];
-        drawOffers();
-      }, 140);
-    }
-    function drawOffers() {
-      const typed = plain(field.value);
-      const everyone = tag => counts.get(tag) === paths.length;
-      const tags = !typed ? [] : tagList.filter(item => item.tag.includes(typed) && item.tag !== typed && !everyone(item.tag))
-        .sort((a, b) => (b.tag.startsWith(typed) - a.tag.startsWith(typed)) || (b.count - a.count) || a.tag.localeCompare(b.tag)).slice(0, 5);
-      const folders = !typed ? [] : folderNames.filter(name => name.includes(typed) && !everyone(name) && !tags.some(item => item.tag === name))
-        .map(name => ({ tag: name, folder: true }));
-      offered = [...tags, ...folders].slice(0, 8);
-      at = Math.min(at, offered.length - 1);
-      offers.hidden = !offered.length;
-      offers.replaceChildren(...offered.map((item, index) => {
-        const option = make('div', `files-tags-option${index === at ? ' active' : ''}`);
-        option.setAttribute('role', 'option');
-        option.setAttribute('aria-selected', String(index === at));
-        option.append(make('span', '', item.tag), make('span', '', item.folder ? 'folder' : item.count.toLocaleString()));
-        option.addEventListener('pointerdown', event => { event.preventDefault(); void add(item.tag); });
-        return option;
-      }));
-    }
-    async function add(text) {
-      const tag = plain(text);
-      if (!tag) return;
-      if (await apply({ add: [tag] })) { field.value = ''; at = -1; folderNames = []; askFolders(''); drawOffers(); }
-    }
-    field.addEventListener('input', () => {
-      // A comma ends a tag, as in a list of them.
-      if (field.value.includes(',')) { const parts = field.value.split(','); field.value = parts.pop(); for (const part of parts) void add(part); }
-      at = -1;
-      drawOffers();
-      askFolders(plain(field.value));
-    });
-
-    const close = () => {
-      back.remove();
-      root.removeEventListener('keydown', onKey, true);
-      view.focus();
-      if (changed) void tagsChanged();
-    };
-    // Keys stay in here (Files' own shortcuts don't see them); typing still types.
-    const onKey = event => {
-      event.stopPropagation();
-      if (event.key === 'Escape') { event.preventDefault(); if (!offers.hidden) { offered = []; offers.hidden = true; } else close(); return; }
-      if (event.target !== field) { if (event.key === 'Enter' && event.target === done) { event.preventDefault(); close(); } return; }
-      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && offered.length) {
-        event.preventDefault();
-        // Down from the field to the first offer and on; past the last (or up from the first), the field again.
-        if (event.key === 'ArrowDown') at = at + 1 >= offered.length ? -1 : at + 1;
-        else at = at < 0 ? offered.length - 1 : at - 1;
-        drawOffers();
-        return;
-      }
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        if (at >= 0 && offered[at]) void add(offered[at].tag);
-        else if (plain(field.value)) void add(field.value);
-        else close();
-      }
-    };
-    done.addEventListener('click', close);
-    back.addEventListener('pointerdown', event => { if (event.target === back) close(); });
-    root.addEventListener('keydown', onKey, true);
-    drawList();
-    layer.append(back);
-    field.focus();
-  }
-
-  /** "Tag everything inside": one tag for every file under a folder (hidden ones aside), its own name offered. */
-  async function tagInside(tab, item) {
-    const shown = M.displayOf(item.name);
-    const offer = shown.toLowerCase().replace(/[,"]/g, ' ').replace(/\s+/g, ' ').trim();
-    const answer = await dialog({
-      title: 'Tag everything inside',
-      text: `Every file in \u201c${shown}\u201d and the folders in it gets this tag (hidden files aside). Nothing is moved.`,
-      input: { value: offer, label: 'Tag', select: offer.length },
-      buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Tag them', primary: true }],
-    });
-    const tag = answer?.id === 'ok' ? answer.value.replace(/\s+/g, ' ').trim().toLowerCase().replace(/^#+/, '') : '';
-    if (!tag) return;
-    notice('Tagging\u2026');
-    let done;
-    try { done = await api.tagInside(pathOf(tab, item), { add: [tag] }); }
-    catch (error) { notice(error.code === 'EINVAL' ? 'That can\u2019t be a tag (no commas or quotes, 64 characters at most)' : M.errorText(error.code)); return; }
-    const parts = [`${M.countLabel(done.tagged, 'file', 'files')} tagged \u201c${tag}\u201d`];
-    if (done.already) parts.push(`${done.already.toLocaleString()} had it already`);
-    if (done.failed) parts.push(`${done.failed.toLocaleString()} couldn\u2019t be`);
-    if (done.capped) parts.push('stopped at 20,000');
-    notice(parts.join(' \u00b7 '));
-    await tagsChanged();
+  function properties(tab, item) {
+    return dialog({ title: 'Properties', rows: propertyRows(tab, item), buttons: [{ id: 'close', label: 'Close', primary: true }] });
   }
 
   // ── Opening ───────────────────────────────────────────────────────────────
   /** An installed app started (Hyprland starts it: it outlives Atmos); why not, said. */
   async function launchApp(item) {
     let result;
-    try { result = await api.launchApp(item.app); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { result = await api.launchApp(item.id); } catch (error) { notice(M.errorText(error.code)); return; }
     notice(result?.ok ? `Opening ${item.name}` : result?.error || `${item.name} didn\u2019t start`);
   }
   async function openEntries(tab, items, { newTabs = false } = {}) {
     if (tab.location.kind === 'trash') { if (items[0]) void properties(tab, items[0]); return; }
-    if (tab.location.kind === 'apps') { for (const item of items.slice(0, MAX_OPEN_AT_ONCE)) void launchApp(item); return; }
     // Choosing: a folder is gone into; a file opened is the one chosen (to save: its name taken).
     if (pickRequest && itemsHere(tab)) {
       const folder = items.length === 1 && M.isFolder(items[0]) ? items[0] : null;
@@ -1927,19 +1688,44 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   function setClip(tab, mode) {
     const items = selectedEntries(tab);
     if (!items.length || !itemsHere(tab)) return;
-    clip = { mode, paths: items.map(item => pathOf(tab, item)) };
-    notice(`${M.countLabel(items.length)} to ${mode === 'cut' ? 'move' : 'copy'}: paste them where they go (Ctrl+V)`);
+    const mine = clip = { mode, paths: items.map(item => pathOf(tab, item)) };
+    otherClip = null;
+    const said = `${M.countLabel(items.length)} to ${mode === 'cut' ? 'move' : 'copy'}: paste them where they go (Ctrl+V)`;
+    notice(said);
+    // On the system's clipboard too, for other apps.
+    clipWritten = api.clipOut(items.map((item, index) => ({ path: mine.paths[index], id: item.id })), mode).catch(() => false)
+      .then(out => { if (!out && clip === mine) notice(`${said}, in Files only`); });
     render();
+  }
+  /** The files another app has put on the clipboard since Files' own copy: { uris, mode }, or null. */
+  async function readOtherClip() {
+    const written = clipWritten;
+    await written;
+    const held = await api.clipIn().catch(() => null);
+    if (written !== clipWritten) return null; // copied here meanwhile
+    const next = held?.uris ? held : null;
+    const changed = !!next !== !!otherClip;
+    otherClip = next;
+    if (next) clip = null; // older
+    if (changed) render();
+    return next;
   }
 
   async function paste(tab) {
-    if (!clip) return;
+    const other = await readOtherClip();
+    if (!clip && !other) return;
     if (tab.location.kind === 'search') { notice('Paste into a folder: search results aren’t one (Show in folder, or go to the folder first)'); return; }
     if (!writableFolder(tab)) { notice('Atmos Files can’t paste here'); return; }
-    const { mode, paths } = clip;
+    const { mode, paths } = other || clip;
     const how = mode === 'cut' ? 'move' : 'copy';
+    if (other) {
+      // Another app's: checked as its drop would be.
+      const results = await transferInto(tab.location.path, how, async () => api.dropPlan((await api.dropSources({ uris: other.uris }, tab.location.path)).id, how));
+      if (results && how === 'move' && results.every(result => result.ok)) { await api.clipDone().catch(() => {}); await readOtherClip(); }
+      return;
+    }
     const results = await transferInto(tab.location.path, how, () => api.plan(paths, tab.location.path, how));
-    if (results && mode === 'cut' && results.every(result => result.ok || result.code === 'SKIPPED')) clip = null;
+    if (results && mode === 'cut' && results.every(result => result.ok || result.code === 'SKIPPED')) { clip = null; await api.clipDone().catch(() => {}); render(); }
   }
 
   /**
@@ -2202,11 +1988,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const none = text => ({ effect: 'none', mode: null, text });
     if (!target) return none('');
     if (target.kind === 'results') return none('Drop onto a folder: search results aren’t one');
-    if (target.kind === 'tag') {
-      if (!drag) return none('Drag files from Atmos Files onto a tag');
-      if (drag.trash) return none('Restore them first');
-      return { effect: 'copy', mode: 'tag', text: `Tag ${M.countLabel(drag.items.length)} \u201c${target.tag}\u201d` };
-    }
     const external = !drag;
     if (external) {
       const types = [...(event.dataTransfer?.types || [])];
@@ -2281,11 +2062,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (internal) internal.dropped = true;
     endHover();
     if (!target || verdict.effect === 'none') { if (verdict.text) notice(verdict.text); return; }
-    if (target.kind === 'tag') {
-      const results = await tagPaths(internal.paths, { add: [target.tag] });
-      if (results?.some(item => item.ok)) { notice(`Tagged \u201c${target.tag}\u201d`); await tagsChanged(); }
-      return;
-    }
     if (internal?.trash) { await restoreItems(internal.tab, internal.items); return; }
     let what;
     if (internal) {
@@ -2342,8 +2118,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     element.addEventListener('dragleave', event => { if (!element.contains(event.relatedTarget)) { if (marked === element) markDrop(null); spring(null); showDrop(null); } });
     element.addEventListener('drop', event => { event.stopPropagation(); void dropOn(targetOf(), event); });
   }
-  const folderTarget = (location, label, springTo) => (location.kind === 'apps' ? null
-    : location.kind === 'trash'
+  const folderTarget = (location, label, springTo) => (location.kind === 'trash'
     ? { kind: 'trash', key: 'trash', spring: springTo }
     : { kind: 'folder', path: location.path, label, key: `place:${M.keyOf(location.path)}`, spring: springTo });
   // A drop anywhere else in the window does nothing (never the page opening a file).
@@ -2351,8 +2126,15 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   document.addEventListener('drop', event => event.preventDefault());
   window.addEventListener('keydown', event => { if (event.key === 'Escape' && hover) endHover(); }, true);
 
-  async function bookmark(where) {
-    try { await api.bookmark(where); await loadPlaces(); notice('Added to Places'); } catch (error) { notice(M.errorText(error.code)); }
+  async function bookmark(where, add = true) {
+    try { await (add ? api.bookmark(where) : api.unbookmark(where)); await loadPlaces(); notice(add ? 'Added to Places' : 'Removed from Places'); } catch (error) { notice(M.errorText(error.code)); }
+  }
+  /** A folder's star: filled when it's in Places; none for the ones always there. */
+  function starOf(where) {
+    const fixed = [places?.home, '/', places?.folders.find(folder => folder.id === 'downloads')?.path];
+    if (!places || fixed.some(path => path && M.samePath(path, where))) return null;
+    const on = places.bookmarks.some(mark => M.samePath(mark.path, where));
+    return { label: on ? 'Remove from Places' : 'Add to Places', icon: on ? UI.starred : UI.star, run: () => bookmark(where, !on) };
   }
 
   // ── Menus ─────────────────────────────────────────────────────────────────
@@ -2360,6 +2142,16 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const menuIcon = svg => (svg ? svg.replace('<svg ', '<svg class="ctx-ico" ') : '');
   const row = (label, icon, run, extra = {}) => ({ label, icon: menuIcon(icon), run, ...extra });
   const separator = { type: 'separator' };
+  /** An installed app in the drive's panel: Open, Show launcher file, Properties. */
+  async function appMenu(app, event) {
+    event.preventDefault();
+    const info = await api.appInfo(app.id).catch(() => null);
+    openMenuAt(event, [
+      row('Open', UI.open, () => launchApp(app)),
+      ...(info?.file ? [separator, row('Show launcher file', UI.showFolder, () => go(active, { kind: 'folder', path: M.parentOf(info.file) }, { then: { select: M.keyOf(info.file.slice(info.file.lastIndexOf('/') + 1)) } }))] : []),
+      ...(info ? [row('Properties', UI.info, () => appProperties(info))] : []),
+    ], { className: 'files-menu' });
+  }
   async function itemMenu(index, event) {
     const tab = active;
     if (index < 0) { backgroundMenu(event); return; }
@@ -2368,15 +2160,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const items = selectedEntries(tab);
     const one = items.length === 1 ? items[0] : null;
     let rows;
-    if (tab.location.kind === 'apps') {
-      // One app: Open, Show launcher file, Properties. Several: Open them.
-      const info = one ? await api.appInfo(one.app).catch(() => null) : null;
-      rows = [
-        row(items.length === 1 ? 'Open' : `Open ${M.countLabel(items.length)}`, UI.open, () => openEntries(tab, items)),
-        ...(info?.file ? [separator, row('Show launcher file', UI.showFolder, () => go(tab, { kind: 'folder', path: M.parentOf(info.file) }, { then: { select: M.keyOf(info.file.slice(info.file.lastIndexOf('/') + 1)) } }))] : []),
-        ...(info ? [row('Properties', UI.info, () => appProperties(info))] : []),
-      ];
-    } else if (tab.location.kind === 'trash') {
+    if (tab.location.kind === 'trash') {
       rows = [
         row(items.length === 1 ? 'Restore' : `Restore ${M.countLabel(items.length)}`, UI.restore, () => restore(tab)),
         row('Delete permanently\u2026', UI.trash, () => eraseItems(tab, items), { tone: 'danger' }),
@@ -2385,6 +2169,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     } else {
       const folder = one && M.isFolder(one);
       const changeable = tab.writable || tab.location.kind === 'search';
+      const star = folder ? starOf(pathOf(tab, one)) : null;
       // The everyday edits as one row of icons at the top (as Windows 11's), then what to do with it.
       const quick = [
         { id: 'cut', label: 'Cut', icon: UI.cut, run: () => setClip(tab, 'cut') },
@@ -2392,6 +2177,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         ...(writableFolder(tab) ? [{ id: 'duplicate', label: 'Duplicate', icon: UI.duplicate, run: () => duplicate(tab) }] : []),
         ...(one && changeable ? [{ id: 'rename', label: 'Rename', icon: UI.rename, run: () => startRename(tab, M.itemKey(one)) }] : []),
         ...(changeable ? [{ id: 'trash', label: 'Move to Trash', icon: UI.trash, run: () => toTrash(tab) }] : []),
+        ...(star ? [{ id: 'star', ...star }] : []),
       ];
       rows = [
         { type: 'buttons', id: 'files-quick', buttons: quick },
@@ -2408,9 +2194,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         ...(changeable ? [row('Move to\u2026', UI.showFolder, () => sendTo(tab, 'move'))] : []),
         row('Copy to\u2026', UI.showFolder, () => sendTo(tab, 'copy')),
         separator,
-        ...(folder ? [row('Add to Places', UI.bookmark, () => bookmark(pathOf(tab, one)))] : []),
-        ...(folder ? [row('Tag everything inside\u2026', UI.tag, () => tagInside(tab, one))] : []),
-        row('Tags\u2026', UI.tag, () => editTags(tab, items)),
         row(items.length === 1 ? 'Copy path' : 'Copy paths', UI.copy, () => copyPaths(items.map(item => pathOf(tab, item)))),
         ...(one ? [row('Properties', UI.info, () => properties(tab, one))] : []),
       ];
@@ -2442,10 +2225,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       ], { className: 'files-menu' });
       return;
     }
-    if (tab.location.kind === 'apps') {
-      openMenuAt(event, [row('Refresh', UI.refresh, () => load(tab, { keep: true }))], { className: 'files-menu' });
-      return;
-    }
     if (tab.location.kind === 'trash') {
       openMenuAt(event, [
         ...(tab.entries.length ? [row('Empty Trash\u2026', UI.trash, () => emptyTrash(), { tone: 'danger' }), separator] : []),
@@ -2453,12 +2232,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       ], { className: 'files-menu' });
       return;
     }
+    const star = starOf(tab.location.path);
     openMenuAt(event, [
       ...(tab.writable ? [row('New folder', UI.newFolder, () => newFolder(tab)), row('New file', UI.newFile, () => newTextFile(tab))] : []),
-      ...(clip && tab.writable ? [row(`Paste ${M.countLabel(clip.paths.length)}`, UI.paste, () => paste(tab))] : []),
-      ...(tab.writable || clip ? [separator] : []),
+      ...((clip || otherClip) && tab.writable ? [row(`Paste ${M.countLabel((otherClip?.uris || clip.paths).length)}`, UI.paste, () => paste(tab))] : []),
+      ...(tab.writable || clip || otherClip ? [separator] : []),
       { type: 'toggle', label: 'Show hidden files', checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
-      row('Add to Places', UI.bookmark, () => bookmark(tab.location.path)),
+      ...(star ? [row(star.label, star.icon, star.run)] : []),
       row('Copy path', UI.copy, () => copyPaths([tab.location.path])),
       row('Refresh', UI.refresh, () => load(tab, { keep: true })),
     ], { className: 'files-menu' });
@@ -2634,10 +2414,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (key === 'ArrowRight') return run(() => forward(tab));
       if (key === 'ArrowUp') return run(() => up(tab));
       if (key === 'Home') return run(() => go(tab, { kind: 'folder', path: homePath() }));
-      if (key === 'Enter') { const one = selectedEntries(tab)[0]; if (one && tab.location.kind !== 'apps') run(() => properties(tab, one)); return; }
+      if (key === 'Enter') { const one = selectedEntries(tab)[0]; if (one) run(() => properties(tab, one)); return; }
       if (key === 'd' || key === 'D') return run(editPath);
       if (key === 'p' || key === 'P') return run(() => setPreview(!preview.open));
-      if ((key === 't' || key === 'T') && itemsHere(tab)) { const items = selectedEntries(tab); if (items.length) run(() => editTags(tab, items)); return; }
       return;
     }
     if (ctrl) {
@@ -2719,7 +2498,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const on = !!status?.on && !!status?.stats;
     if (on === indexOn) return;
     indexOn = on;
-    drawSearchBar(); void loadTags(); drawSidebar();
+    drawSearchBar(); drawSidebar();
   };
   // What it says last (its switch and options for the ⋯ menu: indexRows).
   let indexState = null;

@@ -43,9 +43,8 @@ export const UI = Object.freeze({
   eject: ui('<path d="M12 5.5 5.5 13h13z"/><path d="M5.5 17.5h13"/>'),
   usb: ui('<path d="M9 3h6v6H9zM7 9h10v9a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z"/><path d="M11 5.5h.01M13 5.5h.01"/>'),
   root: ui('<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>'),
-  bookmark: ui('<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/>'),
-  // A tag (Atmos Files' tags): a label's outline and its hole.
-  tag: ui('<path d="M4 4.8V11a1.5 1.5 0 0 0 .44 1.06l7.6 7.6a1.5 1.5 0 0 0 2.12 0l5.5-5.5a1.5 1.5 0 0 0 0-2.12l-7.6-7.6A1.5 1.5 0 0 0 11 4H4.8a.8.8 0 0 0-.8.8z"/><circle cx="8.4" cy="8.4" r="1.3"/>'),
+  star: ui('<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>'),
+  starred: ui('<path fill="currentColor" d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>'),
   // An archive: a box with a zip down its middle (Compress to ZIP).
   archive: ui('<path d="M4 7.5 6 4h12l2 3.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 7.5h16M12 4v2M12 9v1.5M12 12.5V14"/><rect x="10.5" y="15" width="3" height="3" rx=".6"/>'),
   // A new text file: a page with a plus.
@@ -74,7 +73,7 @@ export const UI = Object.freeze({
 });
 
 /** The sidebar's icon for a place. */
-export const placeIcon = id => UI[{ home: 'home', desktop: 'desktop', documents: 'documents', downloads: 'downloads', pictures: 'pictures', videos: 'videos', music: 'music', trash: 'trash', apps: 'apps', root: 'root' }[id]] || UI.folder;
+export const placeIcon = id => UI[{ home: 'home', desktop: 'desktop', documents: 'documents', downloads: 'downloads', pictures: 'pictures', videos: 'videos', music: 'music', trash: 'trash', root: 'root' }[id]] || UI.folder;
 
 // What's in a folder: a page with a folded corner and the kind's mark, or a folder.
 const PAGE = '<path class="fi-page" d="M13 4.5h16.5l8.5 8.5v28.5a2 2 0 0 1-2 2H13a2 2 0 0 1-2-2v-35a2 2 0 0 1 2-2z"/><path class="fi-fold" d="M29.5 4.5v6.5a2 2 0 0 0 2 2H38"/>';

@@ -185,3 +185,20 @@ test('a drag out to another app (a browser\'s upload): Files\' items checked as 
   const oddStat = fs.lstatSync(Buffer.from(odd, 'latin1'));
   assert.equal(await codeOf(host.dragOut({ items: [{ path: { bytes: Buffer.from(odd, 'latin1').toString('base64') }, id: `${oddStat.dev}:${oddStat.ino}` }] })), 'ENOTTEXT', 'a name that isn\'t UTF-8 can\'t be dragged out by path');
 });
+
+test('a copy for other apps: checked as a drag out, one picture\'s own bytes with it', async () => {
+  const { home, host, idOf } = setup();
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+  const picture = path.join(home, 'Pictures', 'cat.png');
+  const notes = path.join(home, 'Documents', 'notes.txt');
+  const link = path.join(home, 'Pictures', 'link.png');
+  fs.writeFileSync(picture, png);
+  fs.symlinkSync(picture, link);
+  const item = where => ({ path: where, id: idOf(where) });
+  assert.deepEqual(await host.clipOut([item(picture)]), { files: [picture], picture: { type: 'image/png', bytes: png } });
+  assert.deepEqual(await host.clipOut([item(notes)]), { files: [notes], picture: null });
+  assert.deepEqual(await host.clipOut([item(picture), item(notes)]), { files: [picture, notes], picture: null });
+  assert.equal((await host.clipOut([item(link)])).picture, null, 'a link isn\'t followed');
+  const secret = path.join(home, '.config', 'atmos', 'secrets.json');
+  assert.notEqual(await codeOf(host.clipOut([item(secret)])), 'ok', 'never what Atmos keeps');
+});

@@ -10,14 +10,6 @@ const load = () => import(pathToFileURL(path.join(__dirname, 'model.js')).href);
 const odd = { bytes: Buffer.from('/home/me/f\xff', 'latin1').toString('base64'), text: '/home/me/f�' };
 const entry = (name, more = {}) => ({ name, kind: 'file', size: 0, mtime: 0, hidden: name.startsWith?.('.') ?? false, ...more });
 
-test('songs by album: the newest album first, in track order, its discs together', async () => {
-  const M = await load();
-  const song = (rel, name, mtime) => entry(name, { rel, mtime });
-  const songs = [song('Music/Old', '10 z.mp3', 1), song('Music/New/CD 2', '1 c.mp3', 5), song('Music/Old', '2 y.mp3', 2), song('Music/New/CD1', '1 a.mp3', 9), song('', 'loose.mp3', 3), song('Music/New/CD1', '2 b.mp3', 1)];
-  assert.deepEqual(M.byAlbum(songs).map(item => item.name), ['1 a.mp3', '2 b.mp3', '1 c.mp3', 'loose.mp3', '2 y.mp3', '10 z.mp3']);
-  assert.deepEqual([M.albumOf(songs[1]), M.albumOf(songs[4]).name, M.albumOf(song('CD 1', 'x.mp3')).name], [{ key: 'Music/New', name: 'New' }, 'Home', 'CD 1']);
-});
-
 test('a song\'s time: minutes and seconds, hours when it has them', async () => {
   const M = await load();
   assert.deepEqual([0, 7.9, 65, 599, 3723, NaN, -3].map(M.clockOf), ['0:00', '0:07', '1:05', '9:59', '1:02:03', '0:00', '0:00']);
@@ -443,17 +435,6 @@ test('box selection: a plain box replaces the selection, Ctrl turns over what it
   assert.deepEqual([...M.boxSelection(base, [], 'replace')], [], 'a box over nothing: nothing chosen');
   assert.deepEqual([...M.boxSelection(base, [], 'toggle')].sort(), ['a', 'b'], 'Ctrl, over nothing: as it was');
   assert.deepEqual([...base].sort(), ['a', 'b'], 'the selection held at the start is left as it was');
-});
-
-test('an installed app (the Applications place) is an app, its type its kind of app, never a file by its name', async () => {
-  const M = await load();
-  const app = { name: 'Visual Studio Code.exe', path: 'code.desktop', app: 'code.desktop', kind: 'app', hidden: false, typeLabel: 'Text Editor' };
-  assert.equal(M.kindOf(app), 'app');
-  assert.equal(M.typeLabel(app), 'Text Editor');
-  assert.equal(M.typeLabel({ ...app, typeLabel: '' }), 'Application');
-  assert.equal(M.isFolder(app), false);
-  // Two apps of one name are two rows (keyed by their desktop file's id).
-  assert.notEqual(M.itemKey(app), M.itemKey({ ...app, path: 'code-insiders.desktop' }));
 });
 
 test('a new text file\'s name: not one taken (case aside)', async () => {

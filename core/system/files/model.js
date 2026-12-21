@@ -207,7 +207,6 @@ export function openRoute(entry) {
 
 /** The icon an entry gets. */
 export function kindOf(entry) {
-  if (entry.kind === 'app') return 'app'; // an installed app (the Applications place)
   if (isFolder(entry)) return entry.kind === 'link' ? 'folder-link' : 'folder';
   if (entry.kind === 'link' && entry.target === 'broken') return 'broken';
   if (entry.kind === 'other' || entry.target === 'other') return 'special';
@@ -220,7 +219,6 @@ const TYPE_NAMES = { desktop: 'Launcher', appimage: 'AppImage program', exe: 'Wi
 const TYPE_WORDS = { image: 'image', video: 'video', audio: 'audio', pdf: 'PDF document', ebook: 'e-book', archive: 'archive', document: 'document', spreadsheet: 'spreadsheet', presentation: 'presentation', code: 'source code', text: 'text', font: 'font', program: 'program' };
 /** The Type column: "Folder", "PNG image", "Link (broken)", "File". */
 export function typeLabel(entry) {
-  if (entry.kind === 'app') return entry.typeLabel || 'Application';
   if (isFolder(entry)) return entry.kind === 'link' ? 'Link to folder' : 'Folder';
   if (entry.kind === 'link' && entry.target === 'broken') return 'Link (broken)';
   if (entry.kind === 'other' || entry.target === 'other') return 'Special file';
@@ -326,28 +324,6 @@ export function visibleEntries(entries, { hidden = false, filter = '', sort } = 
   return kept.sort(factsComparator(sort)).map(facts => facts.entry);
 }
 
-// ── Albums (Files' Music, 21 Dec) ───────────────────────────────────────────
-const DISC = /^(?:cd|dis[ck])[ _.-]*(\d+)$/i;
-const discOf = entry => Number(DISC.exec(displayOf(entry.rel ?? '').split('/').at(-1))?.[1] ?? 0);
-/** The album a song found is in, going by its folder ("CD 1" and the like: the folder above): { key, name }. */
-export function albumOf(entry) {
-  const parts = displayOf(entry.rel ?? '').split('/');
-  if (parts.length > 1 && DISC.test(parts.at(-1))) parts.pop();
-  return { key: parts.join('/'), name: parts.at(-1) || 'Home' };
-}
-/** Songs by album, the one with the newest song first; in an album by disc, then name (so by track, as files are numbered). */
-export function byAlbum(entries) {
-  const albums = new Map();
-  for (const entry of entries) {
-    const { key } = albumOf(entry);
-    const album = albums.get(key) || albums.set(key, { newest: 0, songs: [] }).get(key);
-    album.newest = Math.max(album.newest, entry.mtime || 0);
-    album.songs.push({ entry, disc: discOf(entry), name: displayOf(entry.name) });
-  }
-  return [...albums].sort(([a, one], [b, two]) => two.newest - one.newest || collator.compare(a, b))
-    .flatMap(([, album]) => album.songs.sort((a, b) => a.disc - b.disc || collator.compare(a.name, b.name)).map(song => song.entry));
-}
-
 // ── Words ───────────────────────────────────────────────────────────────────
 /** 1 KB is 1024 bytes, as Windows says it. */
 export function formatSize(bytes) {
@@ -373,8 +349,6 @@ export function formatDate(ms, now = Date.now()) {
 export const countLabel = (count, one = 'item', many = 'items') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
 const ERRORS = {
-  ENOTSUP: 'That can’t take tags (only files and folders, on a drive that keeps them)',
-  ETOOMANY: 'A file takes 64 tags at most',
   EACCES: 'Atmos Files can’t change things there',
   EPERM: 'You don’t have permission',
   ENOENT: 'It isn’t there any more',

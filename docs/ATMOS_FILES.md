@@ -1,95 +1,10 @@
-# Atmos Files: tags for the whole file system
+# Atmos Files
 
-8 October 2026. A design sketch. Phase 0 (a plain, fast file browser, the
-groundwork for the rest) under way since 10 October: see "Phase 0" at the end. Comes after the windows
-overhaul (windows-shell, steps 6 to 9). Written so a fresh session can pick
-it up.
-
-## The idea
-
-Folders force everything into one place. Forza Horizon is a racing game,
-open world and multiplayer; a folder makes you pick one. In Atmos Files
-every file can carry many tags, and you
-find things by asking for tags, not by remembering where you put them.
-
-The real files stay where they are, on ext4, in ordinary folders. Atmos
-Files is a lens over them, never a replacement, so Linux apps, Steam and
-the terminal keep working, and a bug in Atmos Files cannot damage a file.
-
-## The home page: an orbit
-
-(Built as Phase 1's stage 3 and removed the same day, 11 October 2026:
-the value is in search. See Phase 1.)
-
-The start screen is a small solar system built from your tags:
-
-- Each tag is a planet; its size is how many files carry it.
-- Tags that often appear together (co-occurrence) orbit close to each
-  other; unrelated ones drift apart. Namespaces (genre:, series:, type:)
-  get their own colour or orbit ring.
-- Click a planet to zoom in: its moons are the tags most often paired with
-  it, and the files themselves appear as the closest ring.
-- A search box sits in the middle, always. The orbit is for browsing and
-  delight; search is for finding. Typing narrows the orbit live.
-- Only the top N tags are drawn (by count or recent use) so it stays
-  readable and fast with thousands of tags.
-
-It fits Atmos's space theme (Liftoff, the Eagle, Exosphere).
-
-## The tag model
-
-- Namespaced tags: `genre:racing`, `mode:multiplayer`, `series:forza`,
-  `platform:native`, `type:audiobook`, `source:github.com`, `rating:5`.
-  Plain tags without a namespace are allowed.
-- Implications: `series:forza` implies `genre:racing`; `type:audiobook`
-  implies `type:audio`. Tag once, the broader tags follow.
-- Aliases: `car-game` means `genre:racing`; one tag, whatever is typed.
-- Counts and autocomplete everywhere, to stop near-duplicate tags.
-- Queries: AND by default, `-tag` for NOT, `~tag` for OR, wildcards
-  (`series:harry*`), and metadata fields (`width:>=3840`, `added:<7d`).
-
-## Where metadata comes from (no manual tagging marathons)
-
-1. Free, from Atmos itself (provenance): Atmos Browser knows the site and
-   page a download came from; the snipping tool knows when and what window;
-   Steam knows a game's genres and community tags; git knows the repo.
-2. Free, from the files: EXIF (date, camera, place), audio tags (artist,
-   album, narrator, series), PDF title and author, image size and
-   orientation, video length.
-3. Free, from use: which app opens a file, how often, when last; files that
-   arrived together minutes apart.
-4. Free, from the past: every existing folder name becomes a starting tag
-   (`Backgrounds/Best` gives `best`).
-5. Cheap, local AI on the GPU, no tokens: CLIP image embeddings (search
-   images by meaning, "space", "dark cityscape"), a small text embedding
-   model for documents. Runs once in the background; nothing leaves the
-   machine.
-6. Tag by example: tag three files, Atmos suggests similar ones from the
-   embeddings, one click accepts.
-7. Tag by doing: dragging a file onto a tag tags it; saving a search makes
-   a view.
-
-## Architecture
-
-- **Index:** a Core service (main process), SQLite with full-text search,
-  over the home folder (configurable roots; never system folders). Kept
-  current with inotify/fanotify plus a periodic rescan. Files are identified
-  by inode and a content hash, so renames and moves keep their tags.
-- **Tag storage:** on the files themselves as extended attributes
-  (`user.xdg.tags`, KDE's convention), mirrored in the index. Tags survive
-  moves and copies (cp -a, rsync -X) and other tools can read them.
-  Implications and aliases live in the index.
-- **Explorer:** an Atmos app window (after the windows overhaul): the orbit
-  home, a grid or list of results, a tag sidebar, file previews (Atmos's
-  viewer, the audio player, a PDF viewer later).
-- **Command bar:** searches the same index (`rev/files genre:racing`, or
-  just typing).
-- **Virtual folders (v2):** a FUSE file system mounting queries as real
-  paths, e.g. `~/Views/genre:racing platform:native/`, so every Linux app
-  and file picker can open a query. Read-mostly: entries point at the real
-  files; opening or editing a file edits the real one. Prior art: TMSU.
-- **File picker (later):** implement the desktop portal's FileChooser so
-  Discord, the Browser and GTK apps open Atmos Files to pick files.
+How Files is built, phase by phase, and what it promises. The real files
+stay where they are, in ordinary folders: Files is a view of them, never a
+replacement, so every other program keeps working. It had tags of its own
+from 24 November to 21 December 2026; they're gone (nobody used them), and
+what was tagged keeps its `user.xdg.tags` attribute.
 
 ## Security and privacy
 
@@ -111,44 +26,16 @@ It fits Atmos's space theme (Liftoff, the Eagle, Exosphere).
   to the Trash. A Windows program's dialog offers Run with Wine when
   Wine is installed (never by opening it). The toolbar has New folder,
   Cut, Copy, Paste, Rename and Delete beside the path.
-- Applications (10 Dec 2026), a place in the sidebar above the Trash:
-  every installed app from its desktop entry (the same list as the command
-  bar, desktop-entries.cjs), with its own icon and its kind of app as the
-  type; a double-click or Enter starts it as the command bar does. Read
-  only: nothing is dropped there, renamed or deleted. Not in the file
-  chooser.
-- Provenance (download URLs) is personal data: kept in the index only,
-  never in tags written to files unless the user chooses.
-
-## Prior art
-
-BeOS BFS (attributes and live queries), WinFS (cancelled: too big),
-macOS tags, Smart Folders and Spotlight, KDE Dolphin with Baloo, TMSU
-(tags as a FUSE file system), Hydrus Network (the closest to this for
-local files).
-
-## Suggested order
-
-1. Index and metadata extractors (provenance, EXIF, audio, PDF, folders as
-   tags) and Steam tags for games. Search in the command bar.
-2. The explorer window: results grid, tag sidebar, tag editing, implications
-   and aliases, saved views.
-3. The orbit home page.
-4. Local CLIP and text embeddings; search by meaning; tag by example.
-5. FUSE virtual folders.
-6. The desktop file-picker portal.
-
-## Open questions
-
-- Which roots to index by default (home only? the Steam library?).
-- Whether games are tagged as their install folders, their Steam app IDs,
-  or both.
-- How the orbit behaves with very few tags on a new install (seed it with
-  type: and source: tags so it is never empty).
+- Applications: every installed app from its desktop entry (the same list
+  as the command bar, desktop-entries.cjs) in the system drive's panel,
+  under your biggest folders; a click opens it, a right-click shows its
+  launcher file and details.
+- A folder's star, in its menu's row of icons: into Places, filled once
+  it's there, and out again.
 
 ## Phase 0 (10 October 2026, branch windows-shell)
 
-A normal file browser first, built so the index, the orbit and the views
+A normal file browser first, built so the index and the views
 can plug in later. In Core, like the Terminal: `core/system/files/host/files-*.cjs`
 (the main process: paths and their rules, places, listing, the Trash,
 copy/move, undo, watching, Open, the viewer's media, Atmos's player)
@@ -399,7 +286,7 @@ Not done, or not possible yet:
   sandbox; PDFs keep their icon), SVG thumbnails (an SVG keeps its icon).
 - `org.freedesktop.FileManager1` on the session bus (a browser's "Show in
   folder"): not built (see 0d).
-- Content search; tags (Phase 1: the index is Stage 1, below).
+- Content search.
 - A video's thumbnail is the most typical of its first ~30 frames: one
   that fades in from black for longer gets a dark thumbnail.
 - A folder's size (Space) stops at 20,000 entries or 2 seconds ("at
@@ -425,7 +312,7 @@ Not done, or not possible yet:
 | Alt+Enter | Properties |
 | F2 | Rename |
 | Delete | To the Trash; in the Trash, asks, then deletes for good |
-| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste, to and from other apps too |
 | Ctrl+Shift+C | Copy the path of what's chosen (nothing chosen: of the folder) |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+N | New folder |
@@ -451,36 +338,35 @@ Not done, or not possible yet:
   opens nowhere (atmos-control says so).
 - Thumbnails need bwrap, prlimit and ffmpeg, and x86_64; elsewhere, icons.
 
-## Seams for Phase 1 (tags)
+## Seams for Phase 1
 
-Where a tag and index system plugs into what Phase 0 built:
+Where the index plugs into what Phase 0 built:
 
 - **Identity.** Every entry carries `id` = `device:inode`
   (`files-paths.cjs` `identity`, set in `files-host.cjs` `entryOf`, the
   search worker, the Trash listing). Undo (`files-journal.cjs`) and drops
   (`files-drop.cjs`) already check it. An index keyed on it survives
   renames and moves on one drive; a copy, a move across drives, or a file
-  rewritten by an editor that replaces it gets a new one (a content hash or
-  `user.xdg.*` xattrs, which `cp -a` keeps, would carry tags across).
+  rewritten by an editor that replaces it gets a new one.
 - **Where a view's items come from.** A tab's `location` (`{ kind:
   'folder' | 'trash' | 'search', … }`) is turned into entries by
   `load(tab)` in `files-app.js` (a folder through `files:list` in chunks;
   the Trash through `files:trash-list`; a search through
-  `files:search-start` in batches). A new kind (`tag`, `orbit`) is one more
+  `files:search-start` in batches). A new kind is one more
   branch there and one more source in the main process; items with their
   own `path` (as search results have) already work anywhere: keys
   (`model.js` `itemKey`), `pathOf`, the Folder column, every action.
 - **Thumbnails and previews.** Asked for by the view's range
   (`view.js` `onRange` → `wantThumbs` → `files:thumbs`, by name in a folder
   or by whole path) and served by token (`atmos-files://thumb/`); Space and
-  Open through `files:media` (`atmos-files://media/`). A tag view gets both
+  Open through `files:media` (`atmos-files://media/`). A new view gets both
   by giving its items paths.
 - **The sidebar.** `drawSidebar()` in `files-app.js` from `files:places`
   (`files-host.cjs` `places`: your folders, drives, GTK bookmarks, the
-  Trash); a "Tags" group is one more list there, and a place's
+  Trash); a new group is one more list there, and a place's
   `location` can be any kind.
 - **Search.** `files-search-worker.cjs` `search` matches names
-  (`matcher`) and filters kinds and times; a tag query would be answered by
+  (`matcher`) and filters kinds and times; an index query is answered by
   the index instead, through the same `files:search-start` channel shape
   (batches of entries with `path`, `rel`, `rank`), so the results view, its
   sorts and its actions stay as they are.
@@ -504,6 +390,7 @@ panel windows; `ipc-gate.test.cjs` checks every channel is gated):
 - `files:mkdir`, `files:rename`, `files:trash`, `files:trash-list`, `files:restore`, `files:erase`, `files:empty-trash`: changes only where `mayWrite`/`mayChange` allow (home and your drives; never Atmos's data, caches or thumbnail cache, never your home itself).
 - `files:plan`, `files:paste`, `files:cancel`: copy and move (`cp` by execFile; nothing overwritten: Replace trashes first); a copy's source must be `mayGive` (never Atmos's own data or caches).
 - `files:drop-sources`, `files:drop-plan`, `files:drop-trash`, `files:device`: drops checked in main (`files-drop.cjs`); the window acts on an id.
+- `files:clip-out`, `files:clip-in`, `files:clip-done`: Copy and Cut on the system's clipboard (`files-clip.cjs`): the items checked as a drag out's, offered as files, as their paths and, for one picture (≤ 16 MB), as itself, undecoded; another app's files read back as URIs, then checked as its drop; emptied after a cut is moved.
 - `files:undo`: the window's own journal only.
 - `files:bookmark`, `files:unbookmark`, `files:rename-bookmark`, `files:move-bookmark`: GTK's bookmarks file (temp file, renamed): the sidebar's added Places.
 - `files:prefs`, `files:set-prefs`, `files:take-pending`, `files:copy-text`, `files:fullscreen`: settings, folders asked for from outside, the clipboard (text, ≤ 1 MB), the window's fullscreen.
@@ -511,7 +398,7 @@ panel windows; `ipc-gate.test.cjs` checks every channel is gated):
 - `files:enabled`, `files:set-enabled`, `files:handler`, `files:set-handler`: the desktop window only (Settings).
 - `files:index-status` (Files' window) and the event `files:index-progress`: the file index's state (Phase 1), numbers only, never a name. `files:index`, `files:set-index`: Files' window too (its ⋯ menu's "Index my files" and its options; Settings' until 10 Dec 2026).
 - `files:index-search` (fast search): Files' window, and the desktop window (its command bar's `rev/find`) whether panel windows are open or not (`_filesHandle(…, { desktop: true })`, with `files:index-open`; no other channel gives the desktop window that); the query checked (`files-search-query.cjs` `parseQuery`: ≤ 200 characters, no control characters, ≤ 16 terms) before it's asked; one question at a time a window (an older one waiting answered `{ stale }`, never asked); every result (a file, a folder or a link, as the index says) checked by `indexRows` (also: no hidden name on the way unless Settings' "Include hidden folders" is on, the main process's own setting, never asked of the window; Atmos's own folders refused either way) before anyone sees it; the ranges marking its words checked as numbers within its name. `files:index-open` from the command bar: the row checked again (`indexRow`), then opened as Files opens anything (a program never run), or (`{ show: true }`, Shift+Enter) its folder in Files with it chosen, through `itemToShow` as any "Show in folder".
-- `files:index-rings`, `files:index-planet`, `files:index-files`, `files:index-open` (Phase 1, stage 2): the index's questions (`files-query.cjs`, in its own process); the facet checked before it's asked; the answers checked after (`cleanRings`, `cleanPlanet`); every file row checked as a typed path and more (`indexRows`, `indexRow`: plain path, inside home, not Atmos's own, no link on the way, the same device and inode now) before the window sees it or anything is opened.
+- `files:index-open`: a row of the index checked as a typed path and more (`indexRow`: plain path, inside home, not Atmos's own, no link on the way, the same device and inode now) before it's opened.
 
 Tokens (`files-media.cjs`, `atmos-files://`, privileges standard/secure/stream, not fetch or CORS):
 
@@ -531,6 +418,7 @@ The file index (Phase 1; `files-index*.cjs`): its own utility process (`files-in
 
 Every delete Files makes (nothing of yours is deleted outside the Trash; trashing moves, never unlinks):
 
+- `files-clean.cjs` (a drive's clean-up in the preview panel; `files:clean`): that drive's Trash as Empty Trash does it, and the download caches in its fixed list (`DOWNLOADS`), each only if it is a real folder of yours, never through a link or onto another file system (`removeTree`). Its row is held down to clear it, instead of a dialog. Old packages are cleared by `/usr/lib/atmos/clean-packages` in the Terminal, with sudo: the installed version and the newest other of each stay.
 - `files-trash.cjs` erase (Delete permanently, Empty Trash; `files:erase`, `files:empty-trash`): only an entry the Trash lists now, by its Trash and its name in `files/` (no `/`, `.` or `..`), its device and inode the ones the window saw; walked with `lstat`, never through a link (a link is unlinked itself), never onto another file system mounted inside (EBUSY); your read-only folders in it made writable to be emptied; then its `info/<name>.trashinfo` and directorysizes line. The window asks every time, Cancel the default. Not undoable.
 - `files-trash.cjs` restore: unlinks the restored item's own `info/<name>.trashinfo`, only in that Trash's `info/`, only after the item is back, only if it is a regular file.
 - `files-thumbs.cjs` prune: unlinks thumbnails only if a regular file directly in `normal/`, `large/` or `fail/atmos-files-1/`, named `<32 hex>.png`, tagged `Software=Atmos Files` (checked again just before), older than 30 days or the oldest past 500 MB; at most once a day.
@@ -540,18 +428,14 @@ Every delete Files makes (nothing of yours is deleted outside the Trash; trashin
 
 ## Phase 1 (from 11 October 2026, branch files-orbit)
 
-The index and what's built on it: 1 the index (below), 2 the query
-layer and its channels, 3 the orbit home page (built and removed on 11
-October 2026: the value is in search, not in a picture of the counts; its
-code is commit 7f1fd0f on `files-orbit`), fast search (below), 4 (later)
-content facts and your own tags. Layers, each testable alone:
+The index and what's built on it: 1 the index (below), fast search (below), and content
+facts (later). Layers, each testable alone:
 
 1. **Names** (`files-index-store.cjs` `entries`): every file, folder and
    link under your home by its parent and its name's exact bytes, with
    kind, size, mtime, device and inode, and the project it's in.
 2. **Facts** (`vals`, `facts`): rows of (file, key, value, source); source
-   one of `names`, `content`, `folder`, `audio`, `image`, `user` (`user`
-   reserved for tags you make, not built yet). Counts are over facts.
+   one of `names`, `content`, `folder`, `audio`, `image`. Counts are over facts.
 
 ### Stage 1: the index (11 October 2026)
 
@@ -689,64 +573,13 @@ a full pass after it 54 ms; the index 2.1 MB (3.5 MB with the name index,
 built in 57 ms); the process ~117–125 MB resident (most of it Electron's
 own); 1,061 watches.
 
-#### Facts by name, tags by inode
+### The index's answers, checked
 
-Every fact in v1 is **derived**: worked out again from a file's name, its
-folder and its `lstat` whenever those change, so keeping them on the
-index's row for that name is fine (a file replaced at the same name keeps
-them, which is what's wanted for derived facts). **Your own tags, when
-they come (stage 4), are never keyed by name**: they belong to the file
-itself, by device and inode, and their source of truth is the file's
-extended attribute (`user.xdg.tags`, KDE's convention: `cp -a` and
-`rsync -X` keep it, other tools read it); the index only mirrors it, and
-reads it again when the inode changes.
+`files:index-open` and `files:index-search` are asked in the index's own
+process (`files-index-worker.cjs`); what it answers is checked in the main
+process before a window sees it:
 
-### Stage 2: the questions and their channels (11 October 2026)
-
-`files-query.cjs`: plain Node over the index's store (no Electron, no
-window, nothing opened), asked in the index's own process
-(`files-index-worker.cjs` ops `rings`, `planet`, `files`, `resolve`):
-
-- **rings**: for each facet (`type`, `folder`, `project`, `year`, `month`,
-  `age`, `size`, in that order) its values (planets) with their files,
-  bytes and `recent` (files changed in the last 7 days: the glow), the
-  biggest 24, the rest counted (`more`, `others`); the sun's total.
-  `project` is its own ring: each code project counted by its own files.
-  A ring with fewer than two values says nothing to compare: `shown`
-  false (on the home measured, `year` has one value). Nothing draws the
-  rings since the orbit was removed; they may serve facet filters. Kept in the index's process
-  until the index changes (or a minute passes).
-- **planet** (`{ key, value }`): its count, bytes and recent, and its
-  moons: the values most often found with it (never its own key; a
-  project too, when files in projects count), counted over its first
-  50,000 files (`sampled` says when it had more), the 24 most found;
-  asked when a planet is clicked, not before.
-- **files** (`{ filters, offset, limit, sort }`): the files matching every
-  filter (1–4 facets: how deep moons are followed), a page of at most 500
-  at a time, starting no further than 100,000 in; newest first, or by name
-  or size.
-- **resolve** (an entry's id): its row and path.
-
-Limits: a key is `[a-z][a-z0-9_-]{0,63}`; a value 1–1,024 characters of
-well-formed text with no control character; the same facet not twice.
-**"Count files in code projects" is one switch for every answer**
-(Settings' alone; the window never chooses it): off, files inside a
-project are left out of the sun, every ring but `project`, every planet,
-every moon and every list (a project's own list is its files either way);
-on, they're in all of them. Every ring of one key then adds up to the
-sun's total.
-
-Channels (Files' window alone, through `_filesHandle`; `ipc-gate.test.cjs`
-and the e2e check the others are refused): `files:index-rings`,
-`files:index-planet`, `files:index-files`, `files:index-open`. What the
-index's process answers is checked in the main process before the window
-sees it:
-
-- rings and planets (`cleanRings`, `cleanPlanet`): only the known rings,
-  counts as numbers, values as well-formed text with no control
-  character, at most 1,024 characters (a value with markup in it stays
-  text: the window shows it as text);
-- a planet's files (`files-host.cjs` `indexRows`,
+- files (`files-host.cjs` `indexRows`,
   `files-index-results.cjs`): each row's path must be a plain absolute
   one (no `.` or `..`, no empty name, no NUL, within PATH_MAX and
   NAME_MAX), inside your home's real path, never in Atmos's own folders
@@ -771,7 +604,7 @@ name, a name with a NUL, a forged inode, a file swapped for a link after
 it was indexed, a deleted file, a folder swapped for a link to one
 outside holding the very same file (same device and inode: only the
 link-on-the-way check catches it), and a real file named with a control
-character and markup. A planet's files keep only the two real files that
+character and markup. The checks keep only the two real files that
 should be there (the markup name as its exact text); open by id refuses
 every forged one and nothing reaches gio; the viewer, Set as Wallpaper,
 drag and drop and thumbnails, given those paths, do exactly what they do
@@ -916,33 +749,6 @@ how many more it found ("1,340 more: type more of the name to narrow it
 down"; "And more" when the search stopped counting). (`command-list.js`
 `findAnswer`.)
 
-#### A FUSE view later (not built)
-
-`~/Views/<key>:<value>/` (and `…/<key>:<value>+<key>:<value>/` for
-moons), read-only, could reuse `files-query.cjs` as it is: a folder's
-listing is `files({ filters })`, a page at a time; each entry a
-**symlink** to the real file, never a copy and never the file's data
-served through FUSE, so opening, editing or saving acts on the real file
-with the kernel's own permissions, and nothing in the view can be written
-to. Before it hands out a link's target (`readlink`), the mount would
-check it as `indexRows` does (a plain path inside the root, not Atmos's
-own, no link on the way, the same device and inode now), so a stale or
-tampered index points nowhere it shouldn't. Not built: FUSE needs
-`fusermount` (setuid) and a mount that outlives a crash cleanly; it's a
-stage of its own.
-
-#### Numbers (stage 2)
-
-On the home measured (11 October 2026; counts and times only): with
-build output in projects now left out, 3,219 files outside code projects
-and 5,069 inside 6 (5,840 before); rings 8.5 ms (13.6 ms with projects'
-files), a planet with its moons 1.4–5 ms, a page of 100 files 3.8 ms, of
-500 12.5 ms, and the main process's check of 500 rows 12.5 ms (all kept).
-A synthetic index of 1,000,000 files (238 MB in memory): rings 1.9 s
-(kept until the index changes), a planet with its moons 0.3–0.44 s, a
-page of 100 files 0.41–0.48 s (most of it counting the total); built in
-16 s.
-
 ## The file chooser (from 12 October 2026)
 
 You asked for everything that picks or saves files to open Atmos Files,
@@ -1025,68 +831,7 @@ session, no display), calling it as the portal does, against a stand-in
 for Atmos's socket; and its parts without D-Bus or GObject (a stand-in for
 gi): a request closed before Atmos is asked, the filter given back.
 
-## Tags (24 November 2026)
-
-Stage 4's own tags, built small and quiet: Files looks as it did until you
-use them.
-
-- **Where they live.** On the file: the extended attribute
-  `user.xdg.tags`, UTF-8, comma-separated (KDE's). `files-tags.cjs` reads
-  and writes it with the attr tools (getfattr, setfattr; coreutils needs
-  them), never through a shell, on a descriptor `files-host.cjs` opened
-  itself (`O_NOFOLLOW`; a folder `O_DIRECTORY`) after `changeable()` (not
-  the Trash, not Atmos's own) and checked against the lstat (device and
-  inode): the tool is handed it as fd 3 and works on `/proc/self/fd/3`.
-  Links and anything but files and folders: `ENOTSUP`. A value is written
-  as hex (`-v 0x…`), so nothing in it is read as an option or an encoding.
-- **What a tag is** (`cleanTag`): NFC, lower case, single spaces, at most
-  64 characters; no comma (the separator), no `"` (a search quotes a tag
-  with spaces), no control or direction characters; not starting with `-`
-  or `#` (a search's "not" and "tag": "#racing" typed is "racing"). 64 a
-  file. Another program's value is cleaned the same way when read.
-- **The index's mirror.** User facts `tag:<tag>` (`files-index-store.cjs`
-  `setTags`, `tagged`, `tagCounts`), keyed by the entry (device and inode:
-  a rename or a move keeps them). Two ways in: Files tells the index what
-  it wrote (`set-tags`, by device and inode, at once); and between passes
-  the index reads the attribute of every entry it hasn't read yet, 400 at
-  a time with one `getfattr` (`readMany`; names that aren't UTF-8 can't be
-  passed and are left out), from the lowest id up (`meta.tagsReadTo`), so
-  an index made after a move to another disk, or a file tagged by another
-  program and then copied or moved in, is found. A tag another program
-  adds to a file the index has already read is seen only when that file is
-  next new to it.
-- **Search.** `#tag`, `-#tag`, `#"two words"` in fast search's syntax
-  (`files-search-query.cjs`; a quoted `"#name"` is a name), with words and
-  filters too. The worker narrows the names list to the entries with every
-  tag asked (`files-index-names.cjs` `allow`, looked at one by one) and
-  leaves out those with a `-#` tag (`deny`). With tags, up to 1,000
-  results (200 otherwise).
-- **The window.** Alt+T or Tags… in the menu: the chosen items' tags as
-  plain rows (× on hover; "2 of 3" for one only some have) and a field
-  that offers your tags as you type (Enter or a comma adds; each change is
-  written at once). The sidebar's Tags group (only with the index on): a
-  tag is a search for it, its count in its tooltip; files dragged from
-  Files onto one are tagged. Properties: a Tags row. A tag search is shown
-  as a folder is.
-- **Channels** (Files' window alone): `files:tags` (every tag and its
-  count, each checked again), `files:tags-of`, `files:set-tags` (1,000
-  files and 32 tags at once at most).
-
-### Folders and tags
-
-The folder stays the root: where a file is, the one place every program
-sees. Tags are a layer over it, for what a file is, across folders. Folder
-names aren't copied into tags (thousands of tags, stale as soon as a file
-moves); the index knows each file's folder, so a search takes both
-(`in:Pictures #holiday`). Two ways across, both on request: a folder's
-**Tag everything inside…** (`files-host.cjs` `tagInside`: walked without
-following a link, hidden names left out, 20,000 files at most, read and
-written in batches by `readManyAsync` and `writeMany`, one `setfattr -h` a
-few hundred files with the same tags; the index told), and the editor
-offering up to three folder names as tags as you type (fast search's
-`type:folder`, marked "folder"; nothing written until one is picked).
-
-### The window's title bar
+## The window's title bar
 
 Files' own window has its tabs as the title bar, as the Terminal's: the tab
 row across the top (over the sidebar), always shown, the window's buttons
@@ -1094,10 +839,12 @@ at its right end, its empty part a drag region stopping short of them, a
 double-click maximising (`.files-titled`). The file chooser's window keeps
 Core's title row. The quick look opens under the tab row.
 
-## Types and the menus (10 December 2026)
+## The sidebar and the menus
 
-The sidebar's **Types** group lists everything of a kind wherever it is,
-not a folder: Applications for now (Music left to an extension). The item
+The sidebar is Places (Home, Downloads, the folders you add, the Trash) and
+Drives. It had a Types group (Applications, Music) from 10 to 21 December
+2026: music is a folder like any other, and its library is the Music
+extension's. The item
 menu opens with Cut, Copy, Duplicate, Rename and Move to Trash as a row of
 icons; Convert is one row opening its formats in a menu of their own. Sorting
 is the column headers' only (no sort rows in any menu), a new tab the tab
@@ -1163,9 +910,8 @@ The preview shows a song's cover (its own, else its folder's: `folderCover`),
 title, artist and album, and its waveform
 (`waveform.js`, after Atmos Music's, its bars one size at any width; its shape
 read by ffmpeg in the sandbox, `audioShape`). One scrubber at a time: with the
-playing song in the preview the waveform is it, and the row keeps its columns. Types' Music lists every song (5,000 at most)
-by album, going by folder (`byAlbum`): the album with the newest song first,
-then disc and name. Another column sorts them flat; Album groups them again.
+playing song in the preview the waveform is it, and the row keeps its columns.
+`type:audio` in the search finds every song (5,000 at most).
 
 ## Drives (24 November 2026)
 

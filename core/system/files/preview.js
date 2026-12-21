@@ -11,6 +11,7 @@
  *             song.js), title, artist and album, and its waveform
  *             (waveform.js), its scrubber while it's shown here
  *   folder    what's in it, and its size
+ *   drive     how full it is and what could be cleared (cleanup.js)
  *   anything  its details (what Properties says)
  *   several   how many, and their size together
  *
@@ -21,15 +22,16 @@ import { UI } from './icons.js';
 import * as M from './model.js';
 import { openText } from './text.js';
 import { createWaveform } from './waveform.js';
+import { createCleanup } from './cleanup.js';
 
 const KEEP_MS = 20000; // a video's token renewed this often while it's shown
 
 /**
- * createPreview({ api, host, ask, onHide, onResize, width }): `host` the list's body (the panel goes in it),
- * `ask` Files' dialog, `onHide()` its close button, `onResize(width)` a drag of its edge, ended, `openPath(path)` a link in it to another file.
+ * createPreview({ api, host, ask, onResize, width }): `host` the list's body (the panel goes in it),
+ * `ask` Files' dialog, `onResize(width)` a drag of its edge, ended, `openPath(path)` a link in it to another file.
  * Returns { show(subject), setOpen(on), get open, get dirty, settle() (resolves whether it may move on), focus() }.
  */
-export function createPreview({ api, host, ask, onHide = () => {}, onResize = () => {}, onEscape = () => {}, openPath = null, song = null, width = 380 }) {
+export function createPreview({ api, host, ask, onResize = () => {}, onEscape = () => {}, openPath = null, song = null, drive = {}, width = 380 }) {
   const panel = document.createElement('aside');
   panel.className = 'files-preview';
   panel.setAttribute('aria-label', 'Preview');
@@ -40,7 +42,6 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
       <span class="files-preview-icon"></span>
       <div class="files-preview-titles"><div class="files-preview-name"></div><div class="files-preview-sub"></div></div>
       <div class="files-preview-tools"></div>
-      <button type="button" class="files-preview-close" title="Hide the preview (Alt+P)" aria-label="Hide the preview">${UI.close}</button>
     </div>
     <div class="files-preview-body"></div>`;
   host.append(panel);
@@ -49,7 +50,6 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
   const iconEl = panel.querySelector('.files-preview-icon');
   const body = panel.querySelector('.files-preview-body');
   const tools = panel.querySelector('.files-preview-tools'); // a text file's own: its history, Outline, Save
-  panel.querySelector('.files-preview-close').addEventListener('click', () => onHide());
 
   let open = false;
   let shownKey = null;   // what's shown now (a subject's key)
@@ -58,6 +58,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
   let text = null;       // the embedded text look while a text file is shown
   let keep = 0;          // a video's token kept alive
   let sung = null;       // the song shown: songLook's
+  let cleanup = null;    // the drive shown: cleanup.js
 
   const setWidth = px => { host.style.setProperty('--files-preview-width', `${Math.round(px)}px`); };
   setWidth(width);
@@ -86,6 +87,8 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     const had = sung;
     sung = null;
     if (had) { had.close(); song?.onShown(); }
+    cleanup?.close();
+    cleanup = null;
     for (const element of body.querySelectorAll('video')) { element.pause(); element.removeAttribute('src'); element.load(); }
     text = null;
     body.replaceChildren();
@@ -128,7 +131,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
   }
 
   /**
-   * What to show: { key, kind: 'none' | 'many' | 'text' | 'image' | 'video' | 'audio' | 'folder' | 'info',
+   * What to show: { key, kind: 'none' | 'drive' | 'many' | 'text' | 'image' | 'video' | 'audio' | 'folder' | 'info',
    * name, path, sub, icon, rows (its details), count, bytes }. The same key again does nothing.
    */
   async function show(subject) {
@@ -148,6 +151,10 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     switch (subject.kind) {
       case 'none':
         body.append(note('Choose a file to see it here'));
+        return;
+      case 'drive':
+        cleanup = createCleanup({ api, path: subject.path, ...drive });
+        body.append(cleanup.element);
         return;
       case 'many':
         body.append(note(`${M.countLabel(subject.count)} chosen`, 'files-preview-big'), facts([['Size together', subject.bytes ? M.formatSize(subject.bytes) : null]]));
@@ -293,7 +300,7 @@ export function createPreview({ api, host, ask, onHide = () => {}, onResize = ()
     showsSong: path => !!sung && M.samePath(sung.path, path),
     /** Shown again from the disk (it changed): the same subject asked again. */
     forget() { shownKey = null; },
-    focus() { (body.querySelector('.files-md:not([hidden])') || body.querySelector('textarea') || panel.querySelector('.files-preview-close')).focus({ preventScroll: true }); },
+    focus() { (body.querySelector('.files-md:not([hidden])') || body.querySelector('textarea'))?.focus({ preventScroll: true }); },
     get showsText() { return !!text; },
   };
 }

@@ -1,7 +1,7 @@
 // Started without DISPLAY (linux/atmos-run: so Chromium's GPU process doesn't wake XWayland), given back here
 // for the apps, terminals and tools Atmos launches.
 if (process.env.ATMOS_DISPLAY) { process.env.DISPLAY = process.env.ATMOS_DISPLAY; delete process.env.ATMOS_DISPLAY; }
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, screen, protocol, session, Notification, net, webContents, WebContentsView, nativeImage, utilityProcess, powerMonitor, nativeTheme, safeStorage, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, screen, protocol, session, Notification, net, webContents, WebContentsView, nativeImage, utilityProcess, powerMonitor, nativeTheme, safeStorage, clipboard, ClipboardItem } = require('electron');
 const fs   = require('fs');
 const path = require('path');
 
@@ -27,10 +27,10 @@ const { createFileChooser } = require('./system/files/host/files-chooser.cjs');
 const { searchTestEnv } = require('./system/files/host/files-search.cjs');
 const { createFileIndex } = require('./system/files/host/files-index.cjs');
 const { parseQuery: _parseSearch } = require('./system/files/host/files-search-query.cjs');
-const _FILE_TAGS = require('./system/files/host/files-tags.cjs');
 const { createRemovable } = require('./system/files/host/files-removable.cjs');
-const { checkFacet: _checkFacet, checkFilters: _checkFilters, cleanRings: _cleanRings, cleanPlanet: _cleanPlanet } = require('./system/files/host/files-query.cjs');
 const { createFilesPrefs } = require('./system/files/host/files-prefs.cjs');
+const { CLEAN_PACKAGES } = require('./system/files/host/files-clean.cjs');
+const _mediaKeys = require('./js/core/media-keys.cjs').createMediaKeys();
 const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('./system/files/host/files-open.cjs');
 const { createDisplayScale, readDisplayConf, readMonitor } = require('./js/core/display-scale.cjs');
 const { createRecording, watchRecording } = require('./js/core/recording.cjs');
@@ -423,7 +423,7 @@ function createWindow() {
     _watchNetwork(win);
 
     // The session's control channel (linux/atmos-control): the media keys
-    // go to the page (onMediaKey), a reload as rev/reload.
+    // go to whatever's playing (media-keys.cjs), a reload as rev/reload.
     const file = controlPath();
     const control = file && listenForControl({
       file,
@@ -478,7 +478,7 @@ function createWindow() {
           if (!_shellMode && !win.isFocused()) win.focus();
           win.webContents.send('atmos:launcher');
         }
-        else win.webContents.send('media:key', command);
+        else void _mediaKeys.press(command);
       },
       warn: message => console.warn(`[control] ${message}`),
     });
@@ -2439,7 +2439,7 @@ const _terminalFocused = new Set(); // webContents ids whose terminal has the ke
 
 function _terminal() {
   if (!_terminalHost) {
-    const pty = require('atmos-terminal-pty');
+    const pty = require('node-pty');
     _terminalHost = createTerminalHost({
       spawn: pty.spawn,
       shell: loginShell(process.env, file => { try { return fs.statSync(file).isFile(); } catch { return false; } }),
@@ -2880,6 +2880,16 @@ _filesHandle('files:restore', (owner, items) => _files().restore(owner, items));
 // Deleted for good: only what's in the Trash, and only after the window asked (Delete permanently, Empty Trash).
 _filesHandle('files:erase', (owner, items) => _files().erase(owner, items));
 _filesHandle('files:empty-trash', owner => _files().emptyTrash(owner));
+// A drive's clean-up (files-clean.cjs): what could go, and one of them cleared. Old packages are root's: cleared
+// by the package's own script in a new Terminal tab, your password typed there (as Settings → Updates).
+_filesHandle('files:clean-look', (_owner, where) => _files().cleanLook(where, real => (_filesPrefs().get().index.on ? _indexAsk('folder-totals', { path: real }) : [])));
+_filesHandle('files:clean', async (owner, where, id) => {
+  if (id !== 'packages') return _files().clean(owner, where, id);
+  if (where !== '/' || !_panelWindows) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+  _terminalTyped = { line: `sudo ${CLEAN_PACKAGES}`, at: Date.now() };
+  if (!_panelWindows.open(_panelWindowFor('terminal'), { newTab: true })) { _terminalTyped = null; throw Object.assign(new Error('no Terminal'), { code: 'EFAIL' }); }
+  return { terminal: true };
+});
 _filesHandle('files:plan', (owner, sources, destination, mode) => _files().plan(owner, sources, destination, mode));
 // Drag and drop (files-drop.cjs): what was dropped checked here first (Files' own items by device and
 // inode; another app's by file:// URI only), then acted on by its id, through the same plan, paste and Trash.
@@ -2899,6 +2909,16 @@ _filesHandle('files:drag-out', async (owner, what) => {
   contents.startDrag({ file: files[0], files, icon });
   return true;
 });
+// Copy, Cut and Paste on the system's clipboard (files-clip.cjs), so files go between Files and other apps.
+let _filesClipboard = null;
+const _filesClip = () => (_filesClipboard ??= require('./system/files/host/files-clip.cjs').createFilesClip({ clipboard, ClipboardItem }));
+_filesHandle('files:clip-out', async (_owner, items, mode) => {
+  const out = await _files().clipOut(items).catch(() => ({ files: [], picture: null }));
+  await _filesClip().write({ ...out, mode });
+  return out.files.length > 0;
+});
+_filesHandle('files:clip-in', () => _filesClip().read());
+_filesHandle('files:clip-done', () => _filesClip().done().then(() => true));
 _filesHandle('files:drop-plan', (owner, id, mode) => _files().dropPlan(owner, String(id), mode === 'move' ? 'move' : 'copy'));
 _filesHandle('files:drop-trash', (owner, id) => _files().dropTrash(owner, String(id)));
 _filesHandle('files:device', (_owner, where) => _files().deviceOf(where));
@@ -3016,9 +3036,9 @@ async function _bootFileIndex() {
   try { (await _fileIndex())?.boot(); } catch (error) { console.warn(`[files] index: ${error.code || 'EFAIL'}`); }
 }
 _filesHandle('files:index-status', async () => (await _fileIndex())?.status() ?? null);
-// The index's questions (files-query.cjs, asked in its own process), Files' window alone. "Count files
+// The index's questions (asked in its own process), Files' window alone. "Count files
 // in code projects" is Settings' (one switch for every answer), never the window's to choose. What comes
-// back is checked here: rings and planets as numbers and well-formed text; every file by its path,
+// back is checked here: every file by its path,
 // exactly as a typed path is, and more (files-host.cjs indexRows) before the window sees it.
 const _indexFail = code => Object.assign(new Error('index'), { code: typeof code === 'string' && _FILES_CODE.test(code) ? code : 'EFAIL' });
 // How the index's rows are checked: hidden names on their way only while Settings indexes them.
@@ -3030,17 +3050,6 @@ async function _indexAsk(op, args) {
   if (!reply?.ok) throw _indexFail(reply?.code);
   return reply.value;
 }
-_filesHandle('files:index-rings', async () => _cleanRings(await _indexAsk('rings', {})));
-_filesHandle('files:index-planet', async (_owner, facet) => {
-  const asked = _checkFacet(facet);
-  return _cleanPlanet(await _indexAsk('planet', { facet: asked }), asked);
-});
-_filesHandle('files:index-files', async (_owner, ask) => {
-  const filters = _checkFilters(ask?.filters);
-  const page = await _indexAsk('files', { filters, offset: Number(ask?.offset) || 0, limit: Number(ask?.limit) || 100, sort: typeof ask?.sort === 'string' ? ask.sort : 'recent' });
-  const { items, dropped } = await _files().indexRows(Array.isArray(page?.rows) ? page.rows.slice(0, 500) : [], _indexChecks());
-  return { total: Number.isSafeInteger(page?.total) ? page.total : items.length, offset: Number.isSafeInteger(page?.offset) ? page.offset : 0, items, dropped };
-});
 // Open by the index's entry id: its path checked as above, then opened as any path Files opens (files:open);
 // or ({ show: true }, rev/find's Shift+Enter) its folder in Files with it chosen, as "Show in folder".
 _filesHandle('files:index-open', async (_owner, id, how) => {
@@ -3091,9 +3100,8 @@ async function _pumpSearch(queue) {
 _filesHandle('files:index-search', async (owner, query, options) => {
   if (typeof query !== 'string') throw _indexFail('EINVAL');
   const spec = _parseSearch(query); // throws EINVAL for what isn't a search (too long, control characters, too many words)
-  // With #tags, more at once (a tag's pictures): 1,000; 200 otherwise (as asked, or the most).
-  // Files' Music (type:audio alone): every song, up to 5,000.
-  const most = /^\s*type:audio\s*$/.test(query) ? 5000 : spec.tags.include.length || spec.tags.exclude.length ? 1000 : 200;
+  // type:audio alone: every song, up to 5,000; 200 otherwise.
+  const most = /^\s*type:audio\s*$/.test(query) ? 5000 : 200;
   const limit = Number.isSafeInteger(options?.limit) && options.limit > 0 && options.limit <= most ? options.limit : most;
   // Sorted by the index over every match (Size, Modified, Name), not the best names re-sorted after.
   const order = ['size', 'modified', 'name'].includes(options?.order?.key) ? { key: options.order.key, descending: options.order.descending === true } : null;
@@ -3107,34 +3115,6 @@ _filesHandle('files:index-search', async (owner, query, options) => {
 _filesHandle('files:index-folder-totals', async (_owner, where) => {
   if (!_filesPrefs().get().index.on) return [];
   return _files().folderTotals(where, real => _indexAsk('folder-totals', { path: real }));
-});
-// Your tags (files-tags.cjs; docs/ATMOS_FILES.md, "Tags"): on the files themselves (user.xdg.tags), read and
-// written by files-host.cjs on a descriptor it opened and checked; the index mirrors what's written, for
-// #tag searches and the sidebar's list. Files' window alone.
-// Every tag and how many carry it (the index's; none while it's off): [{ tag, count }], each tag checked again.
-_filesHandle('files:tags', async () => {
-  if (!_filesPrefs().get().index.on) return [];
-  const list = await _indexAsk('tags', {});
-  return (Array.isArray(list) ? list : []).slice(0, 5000)
-    .filter(item => typeof item?.tag === 'string' && _FILE_TAGS.cleanTag(item.tag) === item.tag)
-    .map(item => ({ tag: item.tag, count: Number.isSafeInteger(item.count) && item.count >= 0 ? item.count : 0 }));
-});
-_filesHandle('files:tags-of', async (_owner, values) => (await _files().tagsOf(values))
-  .map(item => (item.ok ? { path: item.path, ok: true, tags: item.tags } : { path: item.path, ok: false, code: item.code })));
-_filesHandle('files:set-tags', async (_owner, values, change) => {
-  const results = await _files().setTags(values, change);
-  const written = results.filter(item => item.ok && item.changed).map(item => ({ dev: item.dev, ino: item.ino, tags: item.tags }));
-  // Mirrored at once (a #tag search right after finds them); the index off: nothing to tell.
-  if (written.length && _filesPrefs().get().index.on) await _indexAsk('set-tags', { items: written }).catch(() => {});
-  return results.map(item => (item.ok ? { path: item.path, ok: true, tags: item.tags } : { path: item.path, ok: false, code: item.code }));
-});
-// "Tag everything inside" a folder: { tagged, already, failed, capped }, the index told in batches.
-_filesHandle('files:tag-inside', async (_owner, where, change) => {
-  const done = await _files().tagInside(where, change);
-  if (done.items.length && _filesPrefs().get().index.on) {
-    for (let at = 0; at < done.items.length; at += 1000) await _indexAsk('set-tags', { items: done.items.slice(at, at + 1000) }).catch(() => {});
-  }
-  return { tagged: done.tagged, already: done.already, failed: done.failed, capped: done.capped };
 });
 // The switch and its options: Files' own (its ⋯ menu; 10 Dec 2026, out of Settings), checked as Files' other channels.
 _filesHandle('files:index', async () => (await _fileIndex())?.status() ?? null);

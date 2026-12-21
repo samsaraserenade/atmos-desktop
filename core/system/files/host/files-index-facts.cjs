@@ -145,7 +145,7 @@ function ageOf(mtimeMs, now) {
   return 'older';
 }
 
-const SOURCES = Object.freeze(['names', 'content', 'folder', 'audio', 'image', 'user']);
+const SOURCES = Object.freeze(['names', 'content', 'folder', 'audio', 'image']);
 const KEYS = Object.freeze(['type', 'folder', 'year', 'month', 'age', 'size', 'project']);
 
 /**

@@ -221,8 +221,6 @@ test('a rename or move keeps the row and its facts (device and inode), a folder 
   const song = idOf(store, tree.dir, 'Music/album/song.mp3');
   const album = idOf(store, tree.dir, 'Music/album');
   const loose = idOf(store, tree.dir, 'Music/loose.mp3');
-  store.addFact(song, 'genre', 'racing', 'user');
-  store.addFact(loose, 'mood', 'calm', 'user');
   fs.renameSync(path.join(tree.dir, 'Music', 'loose.mp3'), path.join(tree.dir, 'Music', 'renamed.mp3'));
   fs.renameSync(path.join(tree.dir, 'Music', 'album'), path.join(tree.dir, 'Videos', 'moved-album'));
   const counts = scan(store, tree.dir);
@@ -231,8 +229,6 @@ test('a rename or move keeps the row and its facts (device and inode), a folder 
   assert.equal(idOf(store, tree.dir, 'Music/renamed.mp3'), loose);
   assert.equal(idOf(store, tree.dir, 'Videos/moved-album'), album);
   assert.equal(idOf(store, tree.dir, 'Videos/moved-album/song.mp3'), song, 'the subtree moved with its folder');
-  assert.ok(store.factsOf(song).some(fact => fact.join(':') === 'genre:racing:user'));
-  assert.ok(store.factsOf(loose).some(fact => fact.join(':') === 'mood:calm:user'));
   assert.equal(store.factsOf(song).find(([key]) => key === 'folder')[1], 'Videos', 'its top-level folder now');
 });
 
@@ -394,30 +390,26 @@ test('a move found in either order: the new place listed before or after the old
   t.after(() => store.close());
   scan(store, tree.dir);
   const x = idOf(store, tree.dir, 'a/x.txt');
-  store.addFact(x, 'tag', 'keep', 'user');
   fs.renameSync(path.join(tree.dir, 'a', 'x.txt'), path.join(tree.dir, 'z', 'x.txt'));
   scan(store, tree.dir);
   assert.equal(idOf(store, tree.dir, 'z/x.txt'), x);
   fs.renameSync(path.join(tree.dir, 'z', 'x.txt'), path.join(tree.dir, 'a', 'x.txt'));
   scan(store, tree.dir);
   assert.equal(idOf(store, tree.dir, 'a/x.txt'), x);
-  assert.ok(store.factsOf(x).some(fact => fact.join(':') === 'tag:keep:user'));
 });
 
-test('a file replaced at the same name (an editor saving through a new file) keeps its row and facts', t => {
+test('a file replaced at the same name (an editor saving through a new file) keeps its row', t => {
   const tree = tempTree(t);
   const file = tree.file('Documents/report.odt', 'one');
   const store = openStore(':memory:');
   t.after(() => store.close());
   scan(store, tree.dir);
   const id = idOf(store, tree.dir, 'Documents/report.odt');
-  store.addFact(id, 'project', 'thesis', 'user');
   fs.writeFileSync(`${file}.new`, 'two, longer');
   fs.renameSync(`${file}.new`, file);
   scan(store, tree.dir);
   assert.equal(idOf(store, tree.dir, 'Documents/report.odt'), id);
   assert.equal(store.get(id).ino, fs.lstatSync(file).ino);
-  assert.ok(store.factsOf(id).some(fact => fact.join(':') === 'project:thesis:user'));
 });
 
 test('pruning (big indexes only): an unchanged folder is not listed again; what that misses', t => {
@@ -672,13 +664,10 @@ test('as a process: its files 0600; the switch off stops it and deletes the inde
   assert.deepEqual(lowered, [children[0].pid]);
   const reply = await index.request('stats');
   assert.equal(reply.ok, true);
-  // The questions (files-query.cjs), answered by its process.
-  const rings = await index.request('rings', { includeRepos: false });
-  assert.deepEqual(rings.value.rings.find(ring => ring.key === 'type').values.map(value => [value.value, value.count]), [['document', 1]]);
-  const page = await index.request('files', { filters: [{ key: 'type', value: 'document' }] });
-  assert.equal(page.value.rows[0].path, bytes(path.join(tree.dir, 'Documents', 'a.txt')));
-  assert.equal((await index.request('resolve', { id: page.value.rows[0].id })).value.path, page.value.rows[0].path);
-  assert.equal((await index.request('files', { filters: [] })).code, 'EINVAL', 'a question out of bounds');
+  // An entry by its id, answered by its process.
+  const { value: [found] } = await index.request('search', { query: 'a.txt' }).then(answer => ({ value: answer.value.rows || answer.value.items || [] }));
+  assert.equal((await index.request('resolve', { id: found.id })).value.path, bytes(path.join(tree.dir, 'Documents', 'a.txt')));
+  assert.equal((await index.request('resolve', { id: 'x' })).code, 'EINVAL', 'a question out of bounds');
   assert.equal((await index.request('drop table')).code, 'EINVAL', 'only the questions it knows');
   // Something else in its folder is never touched.
   fs.writeFileSync(path.join(dir, 'not-the-index.txt'), 'mine');

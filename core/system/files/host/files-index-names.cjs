@@ -336,11 +336,8 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
      * first word ("\n" + it), then, only if those aren't `limit`, every name
      * with the longest word anywhere in it. The best `limit` are kept as they
      * come (a heap), never all of them sorted.
-     *
-     * `allow` (a Set of entry ids: those with every tag asked) limits it to
-     * those, looked at one by one; `deny` (the same) leaves those out.
      */
-    search(spec, { limit = 200, includeRepos = true, allow = null, deny = null, order = null } = {}) {
+    search(spec, { limit = 200, includeRepos = true, order = null } = {}) {
       if (depthsStale) computeDepths();
       // `order` ({ key: size | modified | name, descending }): the best `limit` by that over every match
       // (never cut short by the first word's pass), as a list sorted by it shows; folders by their total.
@@ -360,8 +357,6 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       if ((inside && !inside.size) || (projectIds && !projectIds.size)) return none;
       const fits = slot => {
         if (!alive[slot]) return false;
-        if (deny && deny.has(ids[slot])) return false;
-        if (allow && !allow.has(ids[slot])) return false;
         if (type !== null && types[slot] !== type) return false;
         if (extensions && !extensions.has(extCodes[slot])) return false;
         if (filters.size) for (const { op, bytes } of filters.size) {
@@ -430,16 +425,13 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       };
       // (Only for a short first word, where very many names have it: a longer one is rarer, and one pass less is faster.)
       const first = words[0] && !words[0].glob && words[0].text.length <= 3 ? words[0].text : '';
-      if (allow) {
-        // Tagged: only those (fewer than the names, by far).
-        for (const id of allow) { const slot = slotFor(id); if (slot >= 0) consider(slot); }
-      } else if (first) {
+      if (first) {
         // Names that start with the first word: tiers 0 and 1, better than any other.
         const key = `\n${first}`;
         chunks.forEach((chunk, c) => { for (let at = chunk.indexOf(key); at >= 0; at = chunk.indexOf(key, at + 1)) consider(slotAt(c, at + 1)); });
         if (heapSlots.length >= limit && !by) capped = true;
       }
-      if (!capped && !allow) {
+      if (!capped) {
         const anchor = Q.anchorOf(spec);
         if (anchor) {
           // Every name with the longest word in it (one hit a name), but those already looked at.

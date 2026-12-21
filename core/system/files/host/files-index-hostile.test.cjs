@@ -19,7 +19,6 @@ const { spawn } = require('node:child_process');
 const { createFilesHost } = require('./files-host.cjs');
 const { openStore } = require('./files-index-store.cjs');
 const { createPass } = require('./files-index-scan.cjs');
-const { createQuery, cleanRings, cleanPlanet } = require('./files-query.cjs');
 const { plainPath } = require('./files-index-results.cjs');
 
 const owner = { key: 9 };
@@ -61,11 +60,11 @@ function setup(t) {
   t.after(() => store.close());
   const pass = createPass({ fs, store, root: latin1(home), rootDev: fs.lstatSync(home).dev });
   store.begin(); while (!pass.step(1000)) { /* on */ } store.commit();
-  return { root, home, outside, host, store, query: createQuery(store), opened, markup };
+  return { root, home, outside, host, store, opened, markup };
 }
 
 const idOf = (store, full) => store.db.prepare('SELECT id FROM entries').all().map(row => row.id).find(id => store.pathOf(id) === latin1(full)) ?? null;
-/** A row put in by hand: under `parent`, named `name` (bytes), claiming `stat`'s device and inode; type:image, so a planet lists it. */
+/** A row put in by hand: under `parent`, named `name` (bytes), claiming `stat`'s device and inode; type:image, as a picture. */
 function forge(store, parent, name, stat, kind = 0) {
   const id = Number(store.db.prepare('INSERT INTO entries(parent, name, kind, size, mtime, dev, ino, repo) VALUES (?, ?, ?, 1, 0, ?, ?, NULL)').run(parent, name, kind, stat.dev, stat.ino).lastInsertRowid);
   if (kind === 0) store.addFact(id, 'type', 'image', 'names');
@@ -73,7 +72,7 @@ function forge(store, parent, name, stat, kind = 0) {
 }
 
 test('a hostile index: every row checked in the main process before Files sees it, exactly as a typed path and more', async t => {
-  const { home, outside, host, store, query, opened, markup } = setup(t);
+  const { home, outside, host, store, opened, markup } = setup(t);
   const rootId = store.db.prepare('SELECT id FROM entries WHERE parent IS NULL').get().id;
   const pictures = idOf(store, path.join(home, 'Pictures'));
   const legit = path.join(home, 'Pictures', 'a.png');
@@ -117,13 +116,13 @@ test('a hostile index: every row checked in the main process before Files sees i
   fs.symlinkSync(path.join(outside, 'Documents'), docs);
   assert.equal(fs.statSync(path.join(docs, 'b.txt')).ino, store.get(forged.viaLink).ino, 'the same file, through a link');
 
-  // ── A planet's files (files:index-files): the index's page, then indexRows ──
-  const page = query.files({ filters: [{ key: 'type', value: 'image' }], limit: 500 });
-  assert.ok(page.rows.length >= Object.keys(forged).length, 'the hostile rows are in what the index answers');
-  const { items, dropped } = await host.indexRows(page.rows);
+  // ── Rows as the index answers them, then indexRows ──
+  const rows = store.db.prepare("SELECT f.entry FROM facts f JOIN vals v ON v.id = f.val WHERE v.key = 'type' AND v.value = 'image'").all().map(row => store.resolve(row.entry));
+  assert.ok(rows.length >= Object.keys(forged).length, 'the hostile rows are in what the index answers');
+  const { items, dropped } = await host.indexRows(rows);
   const names = items.map(item => item.name).sort();
   assert.deepEqual(names, ['a.png', markup].sort(), 'only what is there, as indexed, where Files shows things');
-  assert.equal(dropped, page.rows.length - 2);
+  assert.equal(dropped, rows.length - 2);
   for (const item of items) {
     assert.ok(typeof item.path === 'string' && item.path.startsWith(path.join(home, 'Pictures') + '/'));
     assert.match(item.id, /^\d+:\d+$/);
@@ -133,13 +132,13 @@ test('a hostile index: every row checked in the main process before Files sees i
 
   // ── Open by entry id (files:index-open): resolve, check, then open as any path ──
   for (const [what, id] of Object.entries(forged)) {
-    const row = query.resolve(id);
+    const row = store.resolve(id);
     await assert.rejects(host.openIndexed(row), error => ['ENOENT', 'EACCES', 'EINVAL'].includes(error.code), `open by id: ${what}`);
   }
   assert.equal(opened.length, 0, 'nothing reached gio');
   await assert.rejects(host.openIndexed(null), { code: 'ENOENT' });
   await assert.rejects(host.openIndexed({ id: 1, path: 42, dev: 1, ino: 1 }), { code: 'ENOENT' });
-  await host.openIndexed(query.resolve(idOf(store, legit)));
+  await host.openIndexed(store.resolve(idOf(store, legit)));
   assert.equal(opened.length >= 1, true, 'the real one opens');
 
   // ── What the window could hand back from a row's path: each checked as a typed path ──
@@ -169,7 +168,7 @@ test('a hostile index: every row checked in the main process before Files sees i
 });
 
 test('hidden folders indexed (Settings\' switch, the main process\'s own): a real row in one passes; Atmos\'s own folders never do; switched off, none in one passes', async t => {
-  const { home, host, store, query, opened } = setup(t);
+  const { home, host, store, opened } = setup(t);
   const rootId = store.db.prepare('SELECT id FROM entries WHERE parent IS NULL').get().id;
   const save = path.join(home, '.local', 'share', 'Terraria', 'w.wld');
   fs.mkdirSync(path.dirname(save), { recursive: true });
@@ -183,7 +182,7 @@ test('hidden folders indexed (Settings\' switch, the main process\'s own): a rea
   const world = chain('.local/share/Terraria/w.wld', fs.lstatSync(save));
   const own = ['.config/atmos/extension-approvals.json', '.cache/thumbnails/normal/0123456789abcdef0123456789abcdef.png', '.cache/atmos/weather.json', '.local/share/atmos/files-index/index.sqlite']
     .map(rel => chain(rel, fs.lstatSync(path.join(home, rel))));
-  const rows = [world, ...own].map(id => query.resolve(id));
+  const rows = [world, ...own].map(id => store.resolve(id));
   // Off (the default): nothing with a hidden name on its way.
   assert.deepEqual((await host.indexRows(rows)).items, []);
   await assert.rejects(host.openIndexed(rows[0]), { code: 'ENOENT' });
@@ -197,31 +196,6 @@ test('hidden folders indexed (Settings\' switch, the main process\'s own): a rea
   assert.deepEqual(await host.showIndexed(rows[0], { hidden: true }), { folder: path.dirname(save), select: 'w.wld' });
   await assert.rejects(host.showIndexed(rows[0]), { code: 'ENOENT' });
   await assert.rejects(host.showIndexed(rows[1], { hidden: true }), { code: 'ENOENT' });
-});
-
-test('hostile values: rings and planets keep only well-formed text and numbers; a hostile question never reaches the index', () => {
-  const rings = cleanRings({
-    total: { files: -5, bytes: 'lots', recent: 3 },
-    rings: [
-      { key: 'type', values: [{ value: 'image', count: 3 }, { value: 'bad\u0000name', count: 1 }, { value: 'x'.repeat(5000), count: 1 }, { value: '<script>alert(1)</script>', count: 2 }, { value: 42, count: 1 }] },
-      { key: 'evil', values: [{ value: 'a', count: 1 }, { value: 'b', count: 1 }] },
-      { key: 'year', values: [{ value: '2026', count: 9 }] },
-    ],
-  });
-  assert.deepEqual(rings.total, { files: 0, bytes: 0, recent: 3 });
-  assert.deepEqual(rings.rings.map(ring => ring.key), ['type', 'folder', 'project', 'year', 'month', 'age', 'size'], 'only the known rings');
-  assert.deepEqual(rings.rings[0].values.map(value => value.value), ['image', '<script>alert(1)</script>'], 'markup kept as text (shown as text); NUL, huge and non-text dropped');
-  assert.equal(rings.rings.find(ring => ring.key === 'year').shown, false, 'one value: not a ring to show');
-  assert.equal(rings.rings[0].shown, true);
-  const planet = cleanPlanet({ count: 2, moons: [{ key: 'type', value: 'image', count: 1 }, { key: 'BAD KEY', value: 'x', count: 1 }, { key: 'folder', value: 'Pictures\n', count: 1 }, { key: 'folder', value: 'Pictures', count: 2 }] }, { key: 'type', value: 'image' });
-  assert.deepEqual(planet.moons, [{ key: 'folder', value: 'Pictures', count: 2 }]);
-  const { checkFacet, checkFilters } = require('./files-query.cjs');
-  for (const facet of [null, { key: 'type' }, { key: 'Type', value: 'x' }, { key: 'type', value: '' }, { key: 'type', value: 'a\u0000' }, { key: 'type', value: 'x'.repeat(2000) }, { key: 'type', value: '\ud800' }, { key: "type'; DROP TABLE entries; --", value: 'x' }]) {
-    assert.throws(() => checkFacet(facet), { code: 'EINVAL' }, JSON.stringify(facet));
-  }
-  assert.throws(() => checkFilters([]), { code: 'EINVAL' });
-  assert.throws(() => checkFilters(Array(5).fill(0).map((_, i) => ({ key: 'type', value: `v${i}` }))), { code: 'EINVAL' }, 'at most four facets deep');
-  assert.throws(() => checkFilters([{ key: 'type', value: 'a' }, { key: 'type', value: 'a' }]), { code: 'EINVAL' });
 });
 
 test('plain paths: what a row\'s path must look like', () => {

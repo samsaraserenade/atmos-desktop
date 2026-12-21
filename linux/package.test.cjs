@@ -70,6 +70,7 @@ test('built from this checkout as install.sh builds it: every file in its place,
       assert.equal(modes[`usr/bin/${name}`], '-rwxr-xr-x', name);
     }
     assert.equal(modes['usr/lib/atmos/atmos-record-label'], '-rwxr-xr-x', 'the recorder\'s label');
+    assert.equal(modes['usr/lib/atmos/clean-packages'], '-rwxr-xr-x', 'Files\' clean-up of old packages');
     for (const file of ['usr/share/atmos/hyprland.lua', 'usr/share/atmos/hyprlock.conf', 'usr/share/atmos/README',
       'usr/share/wayland-sessions/atmos.desktop',
       'usr/share/xdg-desktop-portal/portals/atmos.portal', 'usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.atmos.service',

@@ -1,30 +1,23 @@
-// Atmos Files' tags and its one view (docs/ATMOS_FILES.md, "Tags", "One view: Details"), in the Atmos
+// Atmos Files' one view (docs/ATMOS_FILES.md, "One view: Details"), in the Atmos
 // session with the shell's windows, on a Wayland display (headless sway will do), against a stand-in
 // Hyprland, in a home of its own with real pictures and videos of many shapes (made by ffmpeg):
-//   - with the index on, Alt+T on a picture: the tag editor, a tag typed and Enter, written on the file
-//     (user.xdg.tags) and the sidebar's Tags group showing it;
-//   - tags given to many at once (files:set-tags), the index mirroring them; a tag in the sidebar opens
-//     its search (#tag), every one tagged and nothing else; #a -#b in the search box;
-//   - Properties says a file's tags;
 //   - the one view (3 Dec): a folder of pictures, videos and a text file, every item a row with its
 //     columns, the pictures' small thumbnails (128 px, a smaller picture never enlarged); ↓ the next row;
 //   - a song opened plays in its row (21 Dec): scrubbed, paused, through the viewer, another tab and folder, its end;
 //   - every check's picture in the output folder.
 //   - Files' tabs are its window's title bar (one tab there too, over the sidebar, Core's title row gone,
 //     the window's buttons at its right end, the row's empty part a drag region);
-//   - folder names offered as tags in the editor ("tri" → trip, said "folder");
-//   - a folder's "Tag everything inside…": every file under it tagged, hidden ones left alone.
-// Usage: node scripts/e2e/files-tags.cjs [outDir]
+// Usage: node scripts/e2e/files-view.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { execFileSync } = require('child_process');
 const { isolatedEnv, atmosWindow, optionalExtensionsRoot } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'files-tags'));
+const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'files-view'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
-if (!process.env.WAYLAND_DISPLAY) { console.error('files-tags.cjs: needs a Wayland display'); process.exit(2); }
+if (!process.env.WAYLAND_DISPLAY) { console.error('files-view.cjs: needs a Wayland display'); process.exit(2); }
 const display = path.isAbsolute(process.env.WAYLAND_DISPLAY) ? process.env.WAYLAND_DISPLAY : path.join(process.env.XDG_RUNTIME_DIR, process.env.WAYLAND_DISPLAY);
 
 const checks = {}, details = {};
@@ -34,7 +27,6 @@ const waitFor = async (fn, test, tries = 80, every = 150) => { let value; for (l
 let current = 'starting';
 let cleanUp = () => {};
 setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [`finished (stalled at: ${current})`]: false } })); cleanUp(); process.exit(3); }, 300000).unref();
-const getAttr = file => { try { return execFileSync('/usr/bin/getfattr', ['-n', 'user.xdg.tags', '--only-values', '--', file], { stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch { return null; } };
 
 // Pictures of many shapes (wide, tall, square, a panorama), two videos, and things that aren't pictures.
 const SHAPES = [[1600, 1000], [900, 1600], [2000, 1000], [1000, 1000], [1200, 800], [800, 1200], [3000, 1000], [1280, 720], [1000, 1500], [1500, 1000], [1100, 1100], [1920, 1080], [700, 1050], [1600, 900], [1000, 1250], [1800, 1200], [240, 160]];
@@ -88,7 +80,7 @@ function plantHome(home) {
 }
 
 (async () => {
-  const { home, env } = isolatedEnv('atmos-files-tags-');
+  const { home, env } = isolatedEnv('atmos-files-view-');
   const { pictures, videos } = plantHome(home);
   const runtime = path.join(home, 'run');
   const hyprDir = path.join(runtime, 'hypr', 'E2E');
@@ -115,7 +107,7 @@ function plantHome(home) {
   cleanUp = () => {
     try { child.kill('SIGKILL'); } catch { /* gone */ }
     requests.close(); events.close();
-    if (process.env.ATMOS_E2E_KEEP_HOME === '1') { console.error(`files-tags.cjs: the run's home kept: ${home}`); return; }
+    if (process.env.ATMOS_E2E_KEEP_HOME === '1') { console.error(`files-view.cjs: the run's home kept: ${home}`); return; }
     try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* left */ }
   };
   try {
@@ -188,76 +180,7 @@ function plantHome(home) {
       return group ? { last: group === document.querySelector('.files-sidebar').lastElementChild, bottomGap: Math.round(sidebar.bottom - group.getBoundingClientRect().bottom),
         name: root.querySelector('.files-drive-name')?.textContent, free: root.querySelector('.files-drive-free')?.textContent, bar: parseFloat(root.querySelector('.files-drive-bar i')?.style.width) } : null;
     });
-    check('Drives at the foot of the sidebar: the file system with a bar of how full it is and what\'s free', drives?.last && drives.bottomGap <= 20 && drives.name === 'File system' && /free of/.test(drives.free) && drives.bar > 0 && drives.bar <= 100, drives);
-
-    current = 'Alt+T';
-    await files.locator('.files-item', { hasText: 'Trip' }).first().dblclick();
-    const first = path.basename(pictures[0].file);
-    await files.locator(`.files-item[title="${first}"]`).first().click();
-    await files.keyboard.press('Alt+t');
-    const editor = files.locator('.files-tags');
-    await editor.waitFor({ timeout: 5000 });
-    await files.keyboard.type('Holiday');
-    await files.keyboard.press('Enter');
-    await waitFor(() => editor.locator('.files-tags-name').allTextContents(), names => names.includes('holiday'), 40, 100);
-    await files.keyboard.type('sunset');
-    await files.keyboard.press('Enter');
-    await waitFor(() => editor.locator('.files-tags-name').allTextContents(), names => names.includes('sunset'), 40, 100);
-    // A folder's name offered as a tag ("tri": Trip, the folder these are in), said to be a folder.
-    await files.keyboard.type('tri');
-    const offer = await waitFor(() => editor.locator('.files-tags-option').allTextContents(), list => list.some(text => text === 'tripfolder'), 40, 150);
-    await files.screenshot({ path: path.join(out, '01-editor.png') });
-    check('…folder names offered as tags as you type ("tri": trip, a folder)', Array.isArray(offer) && offer.includes('tripfolder'), offer);
-    for (let n = 0; n < 3; n++) await files.keyboard.press('Backspace');
-    check('Alt+T: the editor, tags added as typed (lower case), written on the file', getAttr(pictures[0].file) === 'holiday,sunset', getAttr(pictures[0].file));
-    await editor.locator('.files-tags-row', { hasText: 'sunset' }).hover();
-    await editor.locator('.files-tags-row', { hasText: 'sunset' }).locator('.files-tags-remove').click();
-    await waitFor(async () => getAttr(pictures[0].file), value => value === 'holiday', 40, 100);
-    check('…× takes one off', getAttr(pictures[0].file) === 'holiday', getAttr(pictures[0].file));
-    await files.keyboard.press('Escape');
-    const tagRow = await waitFor(() => place('holiday').count(), n => n > 0, 60, 100);
-    check('…closed: the sidebar\'s Tags group shows it', tagRow > 0, tagRow);
-
-    current = 'many at once';
-    const all = [...pictures.map(p => p.file), ...videos];
-    const set = await files.evaluate(([paths]) => window.atmosCore.files.setTags(paths, { add: ['holiday'] }), [all]);
-    const beach = await files.evaluate(([paths]) => window.atmosCore.files.setTags(paths, { add: ['beach'] }), [all.slice(0, 5)]);
-    check('tags given to many at once, each written', set.every(item => item.ok) && beach.every(item => item.ok) && getAttr(all[3]) === 'holiday,beach', { set: set.filter(item => !item.ok), attr: getAttr(all[3]) });
-    const notPicture = await files.evaluate(([where]) => window.atmosCore.files.setTags([where], { add: ['holiday'] }), [path.join(home, 'Documents', 'itinerary.txt')]);
-    check('…a text file takes them too', notPicture[0]?.ok === true, notPicture);
-
-    current = 'a tag\'s search';
-    await place('holiday').click();
-    const count = all.length + 1;
-    const found = await waitFor(() => files.locator('.files-item').count(), n => n >= Math.min(count, 12), 80, 150);
-    const query = await files.locator('.files-search input').inputValue();
-    const status = await files.locator('.files-count').textContent();
-    await sleep(1500);
-    const thumbed = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-view .files-item img')].filter(img => img.complete && img.naturalWidth > 0).length), n => n >= 12, 80, 150);
-    check('…its pictures\' thumbnails in the grid (as many results as the folder before had items)', thumbed >= 12, thumbed);
-    await files.screenshot({ path: path.join(out, '02-tag-grid.png') });
-    check('the sidebar\'s tag: its search (#holiday), every one tagged', query === '#holiday' && new RegExp(`^${count} results`).test(status), { query, status, found });
-
-    await files.locator('.files-search input').fill('#holiday -#beach');
-    const narrowed = await waitFor(() => files.locator('.files-count').textContent(), text => /^\d+ results/.test(text) && !text.startsWith(`${count} `), 60, 150);
-    check('#holiday -#beach in the search box', new RegExp(`^${count - 5} results`).test(narrowed), narrowed);
-
-    current = 'Tag everything inside';
-    await place('Pictures').click();
-    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => el.title === 'Trip')), Boolean, 60, 100);
-    await files.evaluate(() => {
-      const element = [...document.querySelectorAll('.files-item')].find(el => el.title === 'Trip');
-      const box = element.getBoundingClientRect();
-      element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: box.left + 20, clientY: box.top + 10 }));
-    });
-    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.ctx-item')].some(el => el.textContent.trim() === 'Tag everything inside\u2026')), Boolean, 40);
-    await files.evaluate(() => [...document.querySelectorAll('.ctx-item')].find(el => el.textContent.trim() === 'Tag everything inside\u2026').dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    const offered = await waitFor(() => files.locator('.files-dialog input').inputValue(), value => value === 'trip', 40, 100);
-    await files.screenshot({ path: path.join(out, '02b-tag-inside.png') });
-    await files.keyboard.press('Enter');
-    const said = await waitFor(() => files.locator('.files-notice').textContent(), text => /tagged/.test(text || ''), 60, 150);
-    const insideTags = [...all, path.join(home, 'Pictures', 'Trip', 'notes.txt')].map(getAttr);
-    check('a folder\'s "Tag everything inside…": its name offered, every file under it tagged, said', offered === 'trip' && insideTags.every(tags => tags?.split(',').includes('trip')) && /tagged “trip”/.test(said), { offered, said, insideTags });
+    check('Drives at the foot of the sidebar: the file system with a bar of how full it is and what\'s free', drives?.last && drives.bottomGap <= 20 && drives.name === 'Local Disk (C:)' && /free of/.test(drives.free) && drives.bar > 0 && drives.bar <= 100, drives);
 
     current = 'one view';
     await place('Pictures').click();
@@ -288,14 +211,6 @@ function plantHome(home) {
     await files.locator('.files-path-input').fill(path.join(home, 'Pictures', 'Trip'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.locator('.files-item').count(), n => n > 10, 60, 100);
-
-    // Properties: its tags.
-    await files.locator(`.files-item[title="${path.basename(all[3])}"]`).first().click();
-    await files.keyboard.press('Alt+Enter');
-    const props = await waitFor(() => files.locator('.files-dialog dl').textContent(), text => /Tags/.test(text || ''), 40, 100);
-    await files.screenshot({ path: path.join(out, '04-properties.png') });
-    check('Properties says its tags', /Tagsholiday, beach/.test(props), props);
-    await files.keyboard.press('Escape');
 
     // F2 on a row.
     await files.locator('.files-item[title="notes.txt"]').first().click();
@@ -334,26 +249,10 @@ function plantHome(home) {
     await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent)), list => list?.includes('a.mp3'), 40, 100);
-    // Music (Types): every song, by album (21 Dec), its name said once.
-    const musicRows = () => files.evaluate(() => ({
-      count: document.querySelector('.files-count')?.textContent || '', column: document.querySelector('.files-column[data-sort="folder"]')?.textContent.trim(),
-      rows: [...document.querySelectorAll('.files-item')].sort((a, b) => a.dataset.index - b.dataset.index).map(el => ({ name: el.querySelector('.files-name').textContent, album: getComputedStyle(el.querySelector('.files-col-folder')).visibility === 'visible' ? el.querySelector('.files-col-folder').textContent : null, starts: el.classList.contains('files-album-start') })),
-    }));
-    if (await files.locator('.files-place', { hasText: /^Music$/ }).count()) {
-      await files.locator('.files-place', { hasText: /^Music$/ }).last().click();
-      const all = await waitFor(musicRows, now => /^2\d\d results/.test(now?.count) && now.column === 'Album' && now.rows.length > 5, 100, 100);
-      await files.screenshot({ path: path.join(out, '09b-music.png') });
-      check('Music lists every song, past 200, under Album, named once', /^2[3-9]\d results/.test(all?.count) && all.rows.every((item, at) => !at || item.starts === !!item.album) && all.rows.some(item => !item.album), { count: all?.count, rows: all?.rows.slice(0, 4) });
-      await files.evaluate(() => { const list = document.querySelector('.files-scroller'); list.scrollTop = list.scrollHeight; });
-      const foot = await waitFor(musicRows, now => now?.rows.some(item => item.starts), 40, 100);
-      await files.screenshot({ path: path.join(out, '09c-music-end.png') });
-      check('…a line where each album begins, its name there', foot?.rows.filter(item => item.starts).every(item => item.album) && foot.rows.some(item => item.starts), foot?.rows.slice(-8));
-      await files.locator('.files-column[data-sort="name"]').click();
-      const flat = await waitFor(musicRows, now => now?.rows.length > 5 && now.rows.every(item => item.album && !item.starts), 60, 100);
-      await files.locator('.files-column[data-sort="folder"]').click();
-      const again = await waitFor(musicRows, now => now?.rows.some(item => item.starts) && now.rows.some(item => !item.album), 60, 100);
-      check('…another column sorts them flat; Album groups them again', !!flat && again?.rows.some(item => item.starts) && again.rows.some(item => !item.album), { flat: flat?.rows.slice(0, 3), again: again?.rows.slice(0, 3) });
-    } else check('Music is in Types', false, await files.evaluate(() => [...document.querySelectorAll('.files-place')].map(el => el.textContent)));
+    await files.locator('.files-search input').fill('type:audio');
+    const songs = await waitFor(() => files.locator('.files-count').textContent(), text => /^2\d\d results/.test(text || ''), 100, 100);
+    check('type:audio finds every song, past 200', /^2[3-9]\d results/.test(songs), songs);
+    await files.locator('.files-place', { hasText: 'Home' }).click(); // out of the search field, which keeps its own keys
     await files.keyboard.press('Control+l');
     await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
     await files.keyboard.press('Enter');
@@ -554,6 +453,60 @@ function plantHome(home) {
     const hidden = await waitFor(() => files.evaluate(() => !!document.querySelector('.files-preview')?.hidden), Boolean, 20, 100);
     check('Alt+P hides the panel', hidden, hidden);
 
+    current = 'A drive';
+    // Its clean-up: 80 MB in the Trash and 60 MB of pip's downloads; a big folder (its size alone: a file with holes).
+    const junk = (file, megabytes) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.alloc(megabytes * 1024 * 1024, 7)); };
+    const trashed = path.join(xdg.XDG_DATA_HOME, 'Trash', 'files', 'old.bin'), pip = path.join(xdg.XDG_CACHE_HOME, 'pip', 'http', 'a');
+    junk(trashed, 80); junk(pip, 60); junk(path.join(xdg.XDG_CACHE_HOME, 'huggingface', 'model'), 60);
+    fs.mkdirSync(path.join(xdg.XDG_DATA_HOME, 'Trash', 'info'), { recursive: true });
+    fs.writeFileSync(path.join(xdg.XDG_DATA_HOME, 'Trash', 'info', 'old.bin.trashinfo'), `[Trash Info]\nPath=${home}/old.bin\nDeletionDate=2026-12-01T10:00:00\n`);
+    fs.writeFileSync(path.join(home, 'Videos', 'film.mkv'), ''); fs.truncateSync(path.join(home, 'Videos', 'film.mkv'), 3 * 1024 ** 3);
+    const videosBig = await waitFor(() => files.evaluate(where => window.atmosCore.files.indexFolderTotals(where), home), list => list?.some?.(item => item.name === 'Videos' && item.total > 1e9), 60, 100);
+    const drive = files.locator('.files-drive .files-place').first();
+    await drive.click();
+    const cleanRows = () => files.evaluate(() => [...document.querySelectorAll('.files-clean-row')].map(row => `${row.querySelector('b').textContent}: ${row.querySelector('.files-clean-size').textContent}`));
+    const offeredRows = (await waitFor(cleanRows, rows => rows?.some(row => /^Trash/.test(row)) && rows.some(row => /^Download/.test(row)), 60, 100)) || [];
+    const title = await files.evaluate(() => ({ name: document.querySelector('.files-preview-name').textContent, folders: [...document.querySelectorAll('.files-clean-folder .files-clean-name')].map(el => el.textContent), close: !!document.querySelector('.files-preview-close') }));
+    await files.screenshot({ path: path.join(out, '13-drive.png') });
+    check('A drive opened with the panel closed: the panel with its clean-up, and the biggest folders', offeredRows.includes('Trash: 80 MB') && offeredRows.includes('Download caches: 60 MB') && title.name === 'Local Disk (C:)' && title.folders.includes('Videos') && !title.close, { offeredRows, title, videosBig });
+    const middle = async name => { const box = await files.locator('.files-clean-row', { hasText: name }).boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+    await files.mouse.move(...await middle('Trash')); await files.mouse.down(); await sleep(500); await files.mouse.up(); await sleep(900);
+    check('…let go too soon: nothing cleared', fs.existsSync(trashed) && (await cleanRows()).includes('Trash: 80 MB'), await cleanRows());
+    await files.mouse.down(); await sleep(700);
+    await files.screenshot({ path: path.join(out, '14-held.png') });
+    await waitFor(async () => !fs.existsSync(trashed), Boolean, 30, 100); await files.mouse.up();
+    await sleep(500); await files.screenshot({ path: path.join(out, '15-draining.png') });
+    const afterTrash = await waitFor(cleanRows, rows => rows && !rows.some(row => /^Trash/.test(row)), 40, 100);
+    check('…held: the Trash emptied, its row gone, the rest there', !fs.existsSync(trashed) && fs.existsSync(pip) && !afterTrash.some(row => /^Trash/.test(row)) && afterTrash.includes('Download caches: 60 MB'), afterTrash);
+    await files.locator('.files-clean-row', { hasText: 'Download' }).focus();
+    await files.keyboard.down('Enter'); await waitFor(async () => !fs.existsSync(pip), Boolean, 30, 100); await files.keyboard.up('Enter');
+    const afterAll = await waitFor(cleanRows, rows => rows && !rows.some(row => /^Download/.test(row)), 40, 100);
+    await sleep(200); await files.screenshot({ path: path.join(out, '16-cleared.png') });
+    check('…and by the keyboard; AI models left alone', !fs.existsSync(pip) && !afterAll.some(row => /^Download/.test(row)) && fs.existsSync(path.join(xdg.XDG_CACHE_HOME, 'huggingface', 'model')), afterAll);
+    const headings = await files.evaluate(() => [...document.querySelectorAll('.files-sidebar .files-place-heading')].map(el => el.textContent));
+    const apps = await waitFor(() => files.evaluate(async () => ({ shown: [...document.querySelectorAll('.files-clean-app')].map(el => el.textContent), all: (await window.atmosCore.files.apps()).map(app => app.name) })), now => now?.shown.length > 0, 40, 100);
+    check('…every installed app under them; the sidebar only Places and Drives', apps?.shown.length > 0 && apps.shown.join() === apps.all.join() && headings.join() === 'Places,Drives', { apps, headings });
+    await files.locator('.files-clean-app').first().scrollIntoViewIfNeeded();
+    await files.screenshot({ path: path.join(out, '17-apps.png') });
+    await files.locator('.files-clean-app').first().click({ button: 'right' });
+    const appRows = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-menu .ctx-item')].map(el => el.textContent.trim())), list => list?.length > 0, 40, 100);
+    check('…an app\'s menu: Open, Show launcher file, Properties', ['Open', 'Show launcher file', 'Properties'].every(name => appRows?.includes(name)), appRows);
+    await files.keyboard.press('Escape');
+    // A folder's star: into Places and out again.
+    const inPlaces = () => files.evaluate(() => [...document.querySelectorAll('.files-place')].some(el => el.textContent === 'Music'));
+    const star = async label => { await files.locator('.files-item[title^="Music"]').first().click({ button: 'right' }); await files.locator(`.files-menu .ctx-button[aria-label="${label}"]`).waitFor({ timeout: 4000 }); await sleep(250); await files.screenshot({ path: path.join(out, `18-star-${label.split(' ')[0]}.png`) }); await files.locator(`.files-menu .ctx-button[aria-label="${label}"]`).click(); };
+    await files.locator('.files-place', { hasText: 'Home' }).click();
+    await star('Add to Places');
+    const starred = await waitFor(inPlaces, Boolean, 40, 100);
+    await star('Remove from Places');
+    const unstarred = !await waitFor(inPlaces, on => on === false, 40, 100);
+    check('A folder\'s star puts it in Places, and takes it out', starred && unstarred, { starred, unstarred });
+    await drive.click();
+    await files.locator('.files-clean-folder', { hasText: 'Videos' }).click();
+    const left = await waitFor(() => files.evaluate(() => ({ here: document.querySelector('.files-crumbs').textContent, hidden: !!document.querySelector('.files-preview').hidden })), now => /Videos/.test(now?.here) && now.hidden, 30, 100);
+    check('…a folder opened from it; the panel, closed before, closed again', /Videos/.test(left?.here) && left.hidden, left);
+    await place('Documents').click();
+    await waitFor(() => files.evaluate(() => document.querySelector('.files-crumbs').textContent), text => /Documents/.test(text || ''), 30, 100);
     current = 'Menus';
     // The item menu (10 Dec 2026): the everyday edits as icons across its top, Convert one row, no sort rows anywhere.
     await files.locator('.files-item').filter({ hasText: 'notes.txt' }).first().click({ button: 'right' });
