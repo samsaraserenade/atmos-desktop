@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Atmos, installed: the desktop on Arch Linux, from its newest release.
 #
-#   curl -fsSL https://raw.githubusercontent.com/samsaraserenade/atmos-desktop/desktop/install.sh -o install.sh
-#   bash install.sh
+#   curl -fsSL https://atmos.you/install | bash
+#
+# (atmos.you/install is this file on GitHub. Options after `bash -s --`:
+# curl -fsSL https://atmos.you/install | bash -s -- --dry-run. Or save it
+# first: curl -fsSL https://atmos.you/install -o install.sh, then the
+# commands below.)
 #
 # It checks the computer, asks two questions, shows everything it is about
 # to do, and does it only once you press Enter. It never touches disks,
