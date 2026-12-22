@@ -7,7 +7,7 @@
  */
 import { inSession, inShell } from './session-flags.js';
 import { onEscape } from './shortcuts.js';
-import { moveKey } from './taskbar-model.js';
+import { slotDrag as dragSlots } from './slot-drag.js';
 import { imageIcon } from '../shell/icons.js';
 import { tabDrag } from '../sdk/tab-drag.js';
 
@@ -84,12 +84,13 @@ export function openPopoverInfo() {
 // ── The slots: extensions' (taskbar-slots.cjs) ─────────────────────
 // Each drawn the same way from the same few words ({ text, sub, title, image }), so
 // they look like one taskbar. Which there are, and their order, the main
-// process says; dragged along the bar, a slot stays where it's let go. A
+// process says; dragged along the bar, to its left, centre or right, a slot stays where it's let go. A
 // click is its extension's own where it says so (Now Playing's pauses), else
 // opens its small panel above it, else its extension's panel, if it has either.
 const link = window.atmosCore?.shellLink;
 let slots = [];        // the main process's list
 let slotDrag = null;
+const MOVABLE = ':is(.taskbar-slot, .taskbar-record):not([hidden])';
 
 function drawSlot(element, { key, label, icon, opens, shows }) {
   element.hidden = !shows;
@@ -111,12 +112,17 @@ function drawSlot(element, { key, label, icon, opens, shows }) {
   if (opens) { element.setAttribute('role', 'button'); element.tabIndex = 0; element.setAttribute('aria-label', `${label}: ${[shows.text, shows.sub].filter(Boolean).join(', ')}`); }
 }
 
+// The trays by place: the shell's taskbar has three; the desktop page's own, in its backup window, the right one alone.
+const trays = () => [...document.querySelectorAll('#sidebar-footer .taskbar-tray')];
+
 function drawSlots() {
   if (slotDrag?.dragging) return;
-  const tray = document.querySelector('#sidebar-footer .taskbar-tray');
-  if (!tray) return;
-  const there = new Map([...tray.querySelectorAll('.taskbar-slot')].map(element => [element.dataset.tray, element]));
-  const elements = slots.map(item => {
+  const places = trays();
+  if (!places.length) return;
+  const there = new Map(places.flatMap(tray => [...tray.querySelectorAll('.taskbar-slot')]).map(element => [element.dataset.tray, element]));
+  const drawn = slots.map(item => {
+    // The recorder's mark draws itself (setupRecording): only its place is the list's.
+    if (item.key === 'record') return { element: slot('record'), tray: places.find(tray => tray.dataset.side === item.side) || places.at(-1) };
     let element = there.get(item.key);
     if (!element) {
       element = document.createElement('span');
@@ -125,11 +131,24 @@ function drawSlots() {
     }
     there.delete(item.key);
     drawSlot(element, item);
-    return element;
+    return { element, tray: places.find(tray => tray.dataset.side === item.side) || places.at(-1) };
   });
   for (const element of there.values()) element.remove();
-  // Moved only when the order changed: one that's in its place keeps the keyboard.
-  if ([...tray.querySelectorAll('.taskbar-slot')].some((element, index) => element !== elements[index]) || elements.some(element => !element.isConnected)) tray.append(...elements);
+  // Moved only when the order or its place changed: one that's in its place keeps the keyboard.
+  for (const tray of places) {
+    const elements = drawn.filter(item => item.tray === tray).map(item => item.element), now = [...tray.children].filter(element => slots.length && element.dataset.tray);
+    if (now.length !== elements.length || now.some((element, index) => element !== elements[index])) tray.append(...elements);
+  }
+}
+
+/** The slots as they stand on the bar after a drag, kept. */
+function keepSlots() {
+  const shown = trays().flatMap(tray => [...tray.querySelectorAll(MOVABLE)].map(element => ({ key: element.dataset.tray, side: tray.dataset.side })));
+  const drawn = shown.map(({ key, side }) => ({ ...slots.find(item => item.key === key), ...(side && { side }) }));
+  let at = 0;
+  slots = slots.map(item => (shown.some(each => each.key === item.key) ? drawn[at++] : item));
+  void window.atmosCore?.taskbar?.arrangeSlots?.(slots.map(item => item.key), Object.fromEntries(shown.filter(item => item.side).map(item => [item.key, item.side])));
+  drawSlots();
 }
 
 function openSlot(key) {
@@ -137,13 +156,13 @@ function openSlot(key) {
   if (!item?.opens) return;
   if (item.click) { void window.atmosCore?.taskbar?.clickSlot?.(key); return; }
   // Its small panel is a window's (the shell's flyout); without the shell's windows, its panel if it has one.
-  if (item.popup && asFlyouts) toggleFlyout(slot(key), { kind: 'slot', data: { key } }, { align: 'right', key });
+  if (item.popup && asFlyouts) toggleFlyout(slot(key), { kind: 'slot', data: { key } }, { align: item.side === 'left' ? 'left' : 'right', key });
   else if (asFlyouts) link?.send('slot-open', { key });
   else void import('./extension-frame-host.js').then(host => host.showExtensionPanel(key));
 }
 
 function setupSlots() {
-  const tray = document.querySelector('#sidebar-footer .taskbar-tray');
+  const bar = document.getElementById('sidebar-footer'), tray = trays().at(-1);
   const api = window.atmosCore?.taskbar;
   if (!tray) return;
   const take = list => { slots = Array.isArray(list) ? list : []; drawSlots(); };
@@ -151,22 +170,17 @@ function setupSlots() {
   link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } });
   void Promise.resolve(api?.slots?.()).then(list => { if (!told) take(list); }, () => {});
   const keyOf = event => event.target.closest?.('.taskbar-slot')?.dataset.tray;
-  tray.addEventListener('click', event => { const key = keyOf(event); if (key) openSlot(key); });
-  tray.addEventListener('keydown', event => {
+  bar.addEventListener('click', event => { const key = keyOf(event); if (key) openSlot(key); });
+  bar.addEventListener('keydown', event => {
     const key = keyOf(event);
     if (key && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openSlot(key); }
   });
+  if (tray.dataset.side) { slotDrag = dragSlots(bar, { onDrop: keepSlots, onCancel: drawSlots }); return; }
   slotDrag = tabDrag(tray, {
-    items: '.taskbar-slot:not([hidden])', capture: 'move', glide: false, strip: 'is-arranging', held: 'is-dragging',
+    items: MOVABLE, capture: 'move', glide: false, strip: 'is-arranging', held: 'is-dragging',
     onDrop(element, from, to) {
-      if (to !== from) {
-        const keys = moveKey([...tray.querySelectorAll('.taskbar-slot:not([hidden])')].map(item => item.dataset.tray), element.dataset.tray, to);
-        const drawn = keys.map(key => slots.find(item => item.key === key));
-        let at = 0;
-        slots = slots.map(item => (keys.includes(item.key) ? drawn[at++] : item));
-        void api?.arrangeSlots?.(slots.map(item => item.key));
-      }
-      drawSlots();
+      const items = [...tray.querySelectorAll(MOVABLE)];
+      if (to !== from) { items.splice(to, 0, ...items.splice(from, 1)); tray.append(...items); keepSlots(); } else drawSlots();
     },
   });
 }
@@ -187,15 +201,15 @@ function setupRecording() {
   element.classList.add('taskbar-record');
   element.setAttribute('role', 'button');
   element.tabIndex = 0;
-  element.innerHTML = '<span class="taskbar-record-dot" aria-hidden="true"></span><span class="taskbar-record-time"></span><span class="taskbar-record-size"></span>';
+  element.innerHTML = '<span class="taskbar-slot-lines"><span class="taskbar-slot-text"></span><span class="taskbar-slot-sub"></span></span><span class="taskbar-record-dot" aria-hidden="true"></span>';
   element.hidden = true;
   let state = { recording: false }, ticker = null;
   const draw = () => {
     element.hidden = !state.recording;
     if (!state.recording) return;
     const time = state.started ? clockText(Date.now() - state.started) : '';
-    element.querySelector('.taskbar-record-time').textContent = time;
-    element.querySelector('.taskbar-record-size').textContent = sizeText(state.bytes);
+    element.querySelector('.taskbar-slot-text').textContent = time;
+    element.querySelector('.taskbar-slot-sub').textContent = sizeText(state.bytes);
     element.title = `Recording the screen${time ? ` · ${time}` : ''}${state.bytes ? ` · ${sizeText(state.bytes)}` : ''} — click or Super+Shift+R to stop`;
     element.setAttribute('aria-label', element.title);
   };

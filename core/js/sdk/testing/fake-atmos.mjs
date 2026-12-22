@@ -52,6 +52,8 @@ function toResponse(answer) {
 
 /**
  * @param {object} [options]
+ * @param {object} [options.manifest]       your extension.json, parsed: its permissions, commands, taskbar slot and
+ *                                          version, so a test declares nothing twice. An option below wins over it
  * @param {{ id?: string, kind?: string, access?: string, version?: string }} [options.extension]
  * @param {{ type?: string, id?: string, presentation?: string|null }} [options.surface]
  * @param {object} [options.permissions]    as in extension.json: network, invokes, browser (and web: full access)
@@ -70,7 +72,14 @@ function toResponse(answer) {
  * @param {string[]} [options.givenFolders]
  * @param {object[]} [options.players]       SDK 1.27: what atmos.nowPlaying gives; fake.play(players) changes it
  */
-export function createFakeAtmos(options = {}) {
+export function createFakeAtmos({ manifest, ...own } = {}) {
+  const options = manifest ? {
+    permissions: manifest.permissions,
+    commands: manifest.contributes?.commands,
+    taskbar: manifest.contributes?.taskbar,
+    ...own,
+    extension: { ...(manifest.version && { version: manifest.version }), ...own.extension },
+  } : own;
   // standIn: as Atmos says it (false unless a developer folder stands in for the plugin, 21 Oct).
   const extension = Object.freeze({ id: 'example', kind: 'plugin', access: 'sandboxed', version: '0.0.0', standIn: false, ...options.extension });
   const self = `${extension.kind}:${extension.id}`;

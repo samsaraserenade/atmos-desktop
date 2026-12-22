@@ -10,7 +10,9 @@
 //     declares no slot is refused; Word Clock's opens its small panel, a page
 //     that speaks for it alone and goes with Esc or a second click;
 //   - dragged past the clock: the order kept in taskbar-slots.json, and
-//     after a restart too;
+//     after a restart too; to the left, after the apps, and to the centre, in the
+//     middle to the pixel, until many apps need the room; centred apps; let go
+//     of by the system: back where it was;
 //   - the clock off through a restart, then on: started without another;
 //   - Word Clock's approval removed: its slot gone.
 // Usage: node scripts/e2e/taskbar-slots.cjs [outDir]
@@ -55,7 +57,7 @@ const checks = {}, details = {};
 const check = (name, ok, detail) => { checks[name] = !!ok; if (!ok && detail !== undefined) details[name] = detail; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let current = 'starting';
-setTimeout(() => { console.log(JSON.stringify({ checks: { [`finished (stalled at: ${current})`]: false } })); process.exit(3); }, 200000).unref();
+setTimeout(() => { console.log(JSON.stringify({ checks: { [`finished (stalled at: ${current})`]: false } })); process.exit(3); }, 260000).unref();
 
 const hypr = { clients: [], events: new Set() };
 const MONITORS = JSON.stringify([{ name: 'DP-1', description: 'E2E', width: 3840, height: 2160, refreshRate: 60, scale: 1.25, focused: true }]);
@@ -184,13 +186,81 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     for (let i = 1; i <= 10; i++) { await bar.mouse.move(a.x + ((b.x + 100 - a.x) * i) / 10, a.y); await sleep(20); }
     await bar.mouse.up();
     const file = path.join(installRoot, 'taskbar-slots.json');
-    const saved = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).on.filter(key => key !== 'plugin:now-playing').join(); } catch { return null; } };
+    const saved = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).on.filter(key => key !== 'plugin:now-playing' && key !== 'record').join(); } catch { return null; } };
     check('dragged past the others: there, and kept', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky' && saved() === 'plugin:word-clock,plugin:clock,plugin:sky'), { keys: await keys(bar), saved: saved() });
 
     current = 'after a restart';
     await stop();
     ({ page, bar } = await start('again'));
     check('after a restart: the same, in that order', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky'), await slots(bar));
+
+    current = 'the places';
+    const at = key => bar.evaluate(name => { const element = document.querySelector(`[data-tray="${name}"]`), rect = element.getBoundingClientRect(); return { side: element.parentElement.dataset.side, left: rect.left, right: rect.right, middle: rect.left + rect.width / 2 }; }, key);
+    const edges = () => bar.evaluate(() => { const rect = name => document.querySelector(name).getBoundingClientRect(); return { width: innerWidth, brand: rect('.sidebar-footer-brand').right, start: rect('.sidebar-footer-name').left, apps: rect('.taskbar-panels').right, appsLeft: rect('.taskbar-panels').left }; });
+    const pull = async (key, x, { drop = true, shot = null } = {}) => {
+      const from = await box(key);
+      await bar.mouse.move(from.x, from.y); await bar.mouse.down();
+      for (let i = 1; i <= 14; i++) { await bar.mouse.move(from.x + ((x - from.x) * i) / 14, from.y); await sleep(16); }
+      await sleep(250);
+      if (shot) await bar.screenshot({ path: path.join(out, shot) });
+      const held = await at(key);
+      if (drop) { await bar.mouse.up(); await sleep(300); }
+      return held;
+    };
+    const apps = count => { hypr.clients = [...hypr.clients.slice(0, 3), ...Array.from({ length: count }, (_, i) => ({ ...client(`0xb${i}`, `App ${i}`, 90000 + i, [100, 100], [800, 600]), class: `app-${i}` }))]; for (const socket of hypr.events) socket.write(`openwindow>>b0,1,app,App\n`); };
+    apps(4);
+    await until(async () => await bar.evaluate(() => document.querySelectorAll('.taskbar-entry').length) >= 4);
+    const wide = (await edges()).width, startsAt = (await edges()).start;
+    const held = await pull('plugin:clock', wide / 2 + 60, { shot: 'held.png' });
+    check('held, it is under the pointer, in the centre already', held.side === 'centre' && Math.abs(held.middle - (wide / 2 + 60)) < 2, held);
+    let clockAt = await at('plugin:clock');
+    check('the clock let go near the middle: in the middle, to the pixel, nothing at the left moved', clockAt.side === 'centre' && Math.abs(clockAt.middle - wide / 2) <= 1 && Math.abs((await edges()).start - startsAt) <= 0.5, { clockAt, wide, startsAt, edges: await edges() });
+    await pull('plugin:sky', wide * 0.2);
+    const skyAt = await at('plugin:sky');
+    check('Sky let go at the left: straight after the apps', skyAt.side === 'left' && Math.abs(skyAt.left - (await edges()).apps - 14) <= 1, { skyAt, edges: await edges() });
+    const kept = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).sides; } catch { return null; } };
+    check('…both kept', await until(async () => { const now = kept(); return now?.['plugin:clock'] === 'centre' && now['plugin:sky'] === 'left' && !now['plugin:word-clock']; }), kept());
+    await bar.screenshot({ path: path.join(out, 'places.png') });
+    check('no drag opened anything', await bar.evaluate(() => !document.querySelector('.taskbar-slot[aria-expanded="true"]')));
+    await pull('plugin:word-clock', wide * 0.2, { drop: false });
+    await bar.evaluate(() => document.getElementById('sidebar-footer').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 })));
+    check('taken away in the middle of a drag: back where it was', (await at('plugin:word-clock')).side === 'right' && !(await bar.evaluate(() => !!document.querySelector('.is-dragging'))), await at('plugin:word-clock'));
+    await bar.mouse.up();
+    apps(Math.ceil(wide / 2 / 40) - 2);
+    await until(async () => (await edges()).apps > wide / 2 - 150);
+    await sleep(200);
+    clockAt = await at('plugin:clock');
+    const crowd = { clockAt, sky: await at('plugin:sky'), word: await at('plugin:word-clock'), edges: await edges() };
+    check('many apps: they keep their room, the clock moves right for them, nothing over anything', crowd.sky.left >= crowd.edges.apps && clockAt.left >= crowd.sky.right && clockAt.middle > wide / 2 + 5 && clockAt.right <= crowd.word.left && crowd.word.right <= wide, crowd);
+    await bar.screenshot({ path: path.join(out, 'crowd.png') });
+    apps(4);
+    check('…and is back in the middle when they go', await until(async () => Math.abs((await at('plugin:clock')).middle - wide / 2) <= 1), await at('plugin:clock'));
+    await bar.evaluate(() => { document.documentElement.dataset.taskbarCentre = ''; });
+    await sleep(100);
+    const centred = { edges: await edges(), sky: await at('plugin:sky'), clock: await at('plugin:clock') };
+    check('the apps centred: Sky by the Atmos button, the clock straight after them, the two in the middle', centred.sky.left >= centred.edges.brand && centred.sky.right < centred.edges.appsLeft && Math.abs(centred.clock.left - centred.edges.apps - 14) <= 1 && Math.abs((centred.edges.appsLeft + centred.clock.right) / 2 - wide / 2) <= 1, centred);
+    await bar.screenshot({ path: path.join(out, 'centred.png') });
+    await bar.evaluate(() => { delete document.documentElement.dataset.taskbarCentre; });
+    // The recorder's mark: Atmos's own, moved as the slots are. A drag never stops the recording; a click does.
+    await app.evaluate(({ ipcMain }, channel) => { globalThis.stops = 0; ipcMain.removeHandler(channel); ipcMain.handle(channel, () => { globalThis.stops += 1; }); }, 'recording:toggle');
+    const recording = state => app.evaluate(({ BrowserWindow }, shown) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('recording:changed', shown); }, state);
+    const stops = () => app.evaluate(() => globalThis.stops);
+    await recording({ recording: true, started: Date.now() - 4000, bytes: 1.2e6 });
+    await until(async () => await bar.evaluate(() => !document.querySelector('[data-tray="record"]').hidden));
+    check('the recorder\'s mark: at the right, before the slots there', (await at('record')).side === 'right' && (await at('record')).right <= (await at('plugin:word-clock')).left, await at('record'));
+    await pull('record', wide * 0.25);
+    await sleep(200);
+    check('dragged to the left: there, kept, and the recording not stopped', (await at('record')).side === 'left' && kept()?.record === 'left' && await stops() === 0, { at: await at('record'), kept: kept(), stops: await stops() });
+    await bar.screenshot({ path: path.join(out, 'recorder.png') });
+    await bar.click('[data-tray="record"]');
+    check('…a click on it there stops it', await until(async () => await stops() === 1), await stops());
+    await stop();
+    ({ page, bar } = await start('places'));
+    check('after a restart: each in its place', await until(async () => (await at('plugin:clock')).side === 'centre' && (await bar.evaluate(() => document.querySelector('[data-tray="plugin:sky"]')?.parentElement.dataset.side)) === 'left'), await keys(bar));
+    await until(async () => (await keys(bar)).split(',').length === 3); // Word Clock's own frame is up too
+    await pull('plugin:clock', wide - 60);
+    await pull('plugin:sky', wide - 30);
+    check('dragged back to the right: as they were', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky' && (await at('plugin:sky')).side === 'right'), { keys: await keys(bar), sky: await at('plugin:sky') });
 
     current = 'the clock off through a restart';
     const watched = id => page.evaluate(async name => (await window.atmosCore.listPlugins()).find(item => item.id === name)?.active, id);

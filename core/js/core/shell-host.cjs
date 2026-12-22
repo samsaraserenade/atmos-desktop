@@ -48,7 +48,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   const holdsKeyboard = () => (bar.shown && bar.keyboard === true) || (flyout.shown && flyout.kind === 'taskbar');
   const keyboardHeldLua = () => lua.barOpen(holdsKeyboard());
   let lingering = null;
-  const snip = { shown: false, previous: null }; // the snipping tool's overlay; the window that had the keyboard before it
+  // The windows that cover the whole screen: the snipping tool's overlay and the Ctrl+Alt+Delete screen; each with the
+  // window that had the keyboard before it.
+  const covers = { snip: { shown: false, previous: null }, leave: { shown: false, previous: null } };
   let screen = null;
   let quitting = false;
 
@@ -81,8 +83,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: true, skipTaskbar: true,
       webPreferences: {
         preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, defaultFontFamily: fontDefaults(),
-        // The snipping tool's overlay draws its frozen frame while still below the screen.
-        ...(surface === 'snip' ? { backgroundThrottling: false } : {}),
+        // One that covers the screen draws while still below it.
+        ...(covers[surface] ? { backgroundThrottling: false } : {}),
       },
     });
     win.on('page-title-updated', event => event.preventDefault());
@@ -165,7 +167,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (surface === 'bar') return barPlace(screen, { shown: bar.shown, height: bar.height });
     if (surface === 'switcher') return switcherPlace(screen, { shown: switcherShown, ...switcherSize });
     if (surface === 'flyout') return flyout.kind === 'snap' ? snapLayoutsPlace(screen, { ...flyout, anchor: flyout.at }) : flyoutPlace(screen, { ...flyout, taskbarShown });
-    if (surface === 'snip') return snipPlace(screen, snip);
+    if (covers[surface]) return snipPlace(screen, covers[surface]);
     return null;
   }
 
@@ -299,6 +301,48 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   }
 
   model.onChange(list => arrange(list));
+
+  /** A window that covers the whole screen (the snip's, or `leave`'s). `also(shown)`: more Lua, run with the move. */
+  function cover(surface, also = () => '') {
+    const state = covers[surface];
+    const contents = () => { const win = windows.get(surface); return win && !win.isDestroyed() ? win.webContents : null; };
+    const join = (...parts) => parts.filter(Boolean).join('; ');
+    return {
+      /** Made (below the screen) the first time it's wanted: most logins never need it. */
+      open() { if (!windows.has(surface)) create(surface); },
+      /** On the screen (drawn already), with the keyboard (Esc). */
+      show() {
+        const window = surfaceWindow(surface);
+        if (!window || !screen) return false;
+        const active = model.active();
+        if (!state.shown && active && active !== window.address) state.previous = active;
+        state.shown = true;
+        placeNow(window, targetFor(surface), join(lua.focusWindow(window.address), lua.raiseWindow(window.address), also(true)));
+        return true;
+      },
+      /** Going, still on the screen: the keyboard's back with the window that had it already, not once it's gone. */
+      letGo() {
+        const previous = state.shown && state.previous && model.list().find(item => item.address === state.previous);
+        const code = join(previous ? lua.focusWindow(previous.address) : '', also(false));
+        if (code) void hyprEval(code).catch(() => {});
+      },
+      /** Away again, the keyboard back to the window that had it. */
+      hide() {
+        const window = surfaceWindow(surface);
+        const was = state.shown;
+        state.shown = false;
+        const previous = state.previous && model.list().find(item => item.address === state.previous && item.address !== window?.address);
+        state.previous = null;
+        if (window && screen) placeNow(window, targetFor(surface), join(was && previous ? lua.focusWindow(previous.address) : '', also(false)));
+        return true;
+      },
+      shown: () => state.shown,
+      /** It's a window Hyprland lists now (made, mapped). */
+      ready: () => !!surfaceWindow(surface) && !!screen && windows.has(surface),
+      /** Its page (main.js). */
+      contents,
+    };
+  }
 
   return {
     /** Make the shell's windows (`surfaces`) and place them. */
@@ -607,32 +651,13 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       log(`[snap] layouts: ${zone} for ${address}`);
       return { address, zone };
     },
-    /** The snipping tool's overlay, made (below the screen) with the first snip: most logins never need it. */
-    openSnip() { if (!windows.has('snip')) create('snip'); },
-    /** The snipping tool's overlay on the screen (its frame drawn already), with the keyboard (Esc). */
-    showSnip() {
-      const window = surfaceWindow('snip');
-      if (!window || !screen) return false;
-      const active = model.active();
-      if (!snip.shown && active && active !== window.address) snip.previous = active;
-      snip.shown = true;
-      placeNow(window, targetFor('snip'), `${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}`);
-      return true;
-    },
-    /** Away again, the keyboard back to the window that had it. */
-    hideSnip() {
-      const window = surfaceWindow('snip');
-      const was = snip.shown;
-      snip.shown = false;
-      const previous = snip.previous && model.list().find(item => item.address === snip.previous && item.address !== window?.address);
-      snip.previous = null;
-      if (window && screen) placeNow(window, targetFor('snip'), was && previous ? lua.focusWindow(previous.address) : '');
-      return true;
-    },
-    /** The snipping tool's overlay is a window Hyprland lists now (made, mapped). */
-    snipReady: () => !!surfaceWindow('snip') && !!screen && windows.has('snip'),
-    /** The overlay's page, for the frame and the choice (main.js). */
-    snipContents: () => { const win = windows.get('snip'); return win && !win.isDestroyed() ? win.webContents : null; },
+    openSnip: () => cover('snip').open(),
+    showSnip: () => cover('snip').show(),
+    hideSnip: () => cover('snip').hide(),
+    snipReady: () => cover('snip').ready(),
+    snipContents: () => cover('snip').contents(),
+    /** The Ctrl+Alt+Delete screen (js/shell/leave.js): Hyprland told while it's open, so the key again logs out. */
+    leave: cover('leave', on => lua.leaveOpen(on)),
     /** Alt+Tab's and the workspaces' page (main.js toSwitcher): only it takes 'switcher' messages (js/shell/switcher.js). */
     switcherContents: () => { const win = windows.get('switcher'); return win && !win.isDestroyed() ? win.webContents : null; },
     /** A surface's BrowserWindow (the flyout's, for a slot's page over it), or null. */

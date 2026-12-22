@@ -5,25 +5,21 @@ from Atmos's template: a panel with a counter. Change anything.
 
 ## Run it
 
-Start Atmos with this folder as a developer extension (with Atmos already
-open, the same command hands it over: say Load when Atmos asks):
+In Atmos: Settings → Extensions → Sources → **Develop from a folder**, and pick
+this one. It loads straight from here, without asking for approval, and is in
+the launcher. Its frames reload whenever you save a file. Adding or removing a
+surface in `extension.json` needs a restart, and after a restart you pick the
+folder again.
+
+If an installed extension already has this folder's name as its id, Atmos
+loads that one instead and says so: remove it, or rename this folder.
+
+From a copy of Atmos's source (after `npm install` there), this does the same,
+and F12 opens the developer tools:
 
 ```sh
-# Atmos installed on Windows
-"%LOCALAPPDATA%\Programs\Atmos\Atmos.exe" --dev-extension="{{path}}"
-
-# Atmos from source
-npm start -- --dev-extension="{{path}}"
+npm start -- --dev-extension="{{path}}" --devtools
 ```
-
-The panel is in the launcher. It loads
-straight from here, without asking for approval, and its frames reload
-whenever you save a file. Adding or removing a surface in `extension.json`
-needs a restart. Add `--devtools` to open the developer tools (F12).
-
-Settings → Extensions shows it with a **Developer** badge. If an installed
-extension already has this folder's name as its id, Atmos loads that one
-instead and says so there: remove it, or rename this folder.
 
 ## Test it
 
@@ -31,7 +27,9 @@ instead and says so there: remove it, or rename this folder.
 npm test
 ```
 
-The tests run in Node against a fake Atmos (`.atmos-sdk/testing/`).
+The tests run in Node (22 or later) against a fake Atmos
+(`.atmos-sdk/testing/`), which takes your `extension.json` and refuses what it
+doesn't declare.
 
 ## What's here
 
@@ -65,32 +63,26 @@ the list before they approve the extension.
 Put this folder in a GitHub repository, then for each version:
 
 1. Raise `"version"` in `extension.json`.
-2. `npm run pack` writes `dist/{{id}}-<version>.atmos` and `dist/index.json`
-   (`npm run pack -- --key <file>` signs it; `--new-key <file>` makes a key
-   the first time: keep it outside the repository, and keep a copy).
-3. Make a GitHub release and attach both files. Atmos reads the latest one.
+2. `npm run pack -- --key ../my.pem` (the first time, `--new-key ../my.pem`
+   makes the key). Keep the key outside the repository, and keep a copy.
+3. Make a GitHub release and attach everything in `dist/`. Atmos reads the
+   latest one.
 
-People add your repository in Atmos (Settings → Extensions → sources →
-Add a source → `github.com/you/repo`), install it from Available, and after
-a restart approve what it asks for. Every new version asks them again. A
-signed extension shows as **Signed** with your key's id, and Atmos says so
-if a later version is signed with another key or none, so sign every
-version with the same key. Unsigned works too, shown as **Unsigned**.
+People add `github.com/you/repo` in Settings → Extensions → Sources, install
+it, and approve what it asks for. An update signed with the same key that asks
+for nothing new installs without asking again. Without a key it works too, but
+shows as **Unsigned** and asks every time.
 
-It installs sandboxed: in its sandboxed frames, with only the permissions people
-approved. Add a `main.cjs`, or a permission only the main process can honour, and
-it has full access to their computer instead, which its approval says plainly.
+It runs in the sandbox, with only the permissions people approved. A
+`main.cjs`, or a permission only the main process can honour, gives it full
+access to their computer instead, and the approval says so plainly.
 
-Or copy the folder (without `node_modules`, `tests` and `.atmos-sdk`, if
-you like) into `%APPDATA%\atmos\plugins\` and restart Atmos. The footer's
-Extensions button says it's waiting for approval; Review shows its
-permissions and what it shares, and it loads as soon as it's approved. Any
-change to its files asks for approval again.
+You can also send someone the `.atmos` file: they open it, and Atmos asks.
 
 ## More
 
-`ATMOS_CORE_INTEGRATION.md` in the Atmos repository is the full guide:
-section 1 to get going, 3 for the manifest, 4 for the SDK (and `ui.css`,
+[The full guide](https://github.com/samsaraserenade/atmos-desktop/blob/desktop/ATMOS_CORE_INTEGRATION.md)
+is in the Atmos repository: section 1 to get going, 3 for the manifest, 4 for the SDK (and `ui.css`,
 Atmos's own Settings rows, for a settings page), 5 for the shared libraries
 (charts, currencies, a media viewer), 7 for permissions and 8 for the
 typings and the test kit.

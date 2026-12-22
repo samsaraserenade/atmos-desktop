@@ -39,7 +39,8 @@ for (const folder of folders.length ? folders : ['.']) {
       // The fake Atmos ('atmos-sdk' imports), as `npm test` loads it in a template-made extension.
       ...(fs.existsSync(path.join(folder, '.atmos-sdk', 'testing', 'register.mjs'))
         ? ['--import', './' + path.join(path.relative(process.cwd(), folder) || '.', '.atmos-sdk', 'testing', 'register.mjs')] : []),
-      '--test', ...testFiles(folder)], { stdio: 'inherit' });
+      // A timer a failed test left running mustn't keep the run from ending.
+      '--test-force-exit', '--test', ...testFiles(folder)], { stdio: 'inherit' });
   if (result.status !== 0) failed = true;
 }
 process.exit(failed ? 1 : 0);

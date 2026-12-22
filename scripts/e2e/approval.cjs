@@ -95,8 +95,13 @@ const dot = page => page.evaluate(async () => {
   (await import('atmos-core/core/atmos-status.js')).onAtmosDot(value => { now = value; });
   return now;
 });
-const card = (page, name) => page.evaluate(label => [...document.querySelectorAll('.sm-extension-card')]
-  .find(item => item.querySelector('.sm-card-name')?.textContent.includes(label))?.innerText.replace(/\s+/g, ' ').trim() || null, name);
+// An extension's own page in the store (6 Dec): one card at a time.
+async function card(page, id) {
+  const key = `plugin:${id}`;
+  await page.evaluate(async name => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', name), id);
+  return until(() => page.evaluate(at => document.querySelector(`.sm-extension-card[data-key="${at}"]`)?.innerText.replace(/\s+/g, ' ').trim() || null, key));
+}
+const approve = async (page, id) => { await card(page, id); await page.click(`.sm-extension-card[data-key="plugin:${id}"] [data-trust-action="approve"]`); };
 const frameFor = (page, ext, surface) => page.frames().find(f => f.url().includes(`ext=${encodeURIComponent(ext)}`) && f.url().includes(`surface=${surface}`));
 
 (async () => {
@@ -119,22 +124,23 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
     const item = document.querySelector('.sm-extension-card[data-key="plugin:skyloom"]');
     return item ? { highlighted: item.classList.contains('sm-card-highlight'), page: document.querySelector('.sm-nav-item.active .sm-nav-label')?.textContent.trim() } : null;
   }));
-  r.skyloomPrompt = await card(s.page, 'Skyloom');
-  const warning = id => s.page.evaluate(key => document.querySelector(`.sm-extension-card[data-key="${key}"] .sm-trust-warning`)?.textContent.replace(/\s+/g, ' ').trim() || null, id);
+  r.skyloomPrompt = await card(s.page, 'skyloom');
+  const warning = async id => { await card(s.page, id.replace('plugin:', '')); return s.page.evaluate(key => document.querySelector(`.sm-extension-card[data-key="${key}"] .sm-trust-warning`)?.textContent.replace(/\s+/g, ' ').trim() || null, id); };
   r.webOnlyWarning = await warning('plugin:web-only');
   r.webSharedWarning = await warning('plugin:web-shared');
   r.webWarningsRight = /only to show web pages/.test(r.webOnlyWarning || '') && !/full access to your computer/.test(r.webOnlyWarning || '')
     && /full access to your computer/.test(r.webSharedWarning || '');
+  await card(s.page, 'skyloom');
   r.skyloomCaution = await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:skyloom"] .sm-trust-caution')?.textContent || null);
   await s.page.screenshot({ path: path.join(out, '20-review.png') });
 
   // Sky Reader first: it needs Skyloom, which isn't approved, so it waits for a restart.
-  await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:sky-reader"] [data-trust-action="approve"]')?.click());
-  r.readerAlone = await until(async () => { const text = await card(s.page, 'Sky Reader'); return /Restart Atmos to apply/.test(text || '') ? text : null; });
+  await approve(s.page, 'sky-reader');
+  r.readerAlone = await until(async () => { const text = await card(s.page, 'sky-reader'); return /Restart Atmos to apply/.test(text || '') ? text : null; });
   r.afterReaderAlone = await list(s.page);
 
   // Skyloom: loads now, and brings Sky Reader with it.
-  await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:skyloom"] [data-trust-action="approve"]')?.click());
+  await approve(s.page, 'skyloom');
   r.afterSkyloom = await until(async () => { const now = await list(s.page); return now.skyloom === 'approved/active' && now['sky-reader'] === 'approved/active' ? now : null; }) || await list(s.page);
   r.panels = await until(() => s.page.evaluate(async () => {
     const ids = (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().map(item => item.id);
@@ -142,13 +148,14 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   }));
   r.bootFrame = !!(await until(async () => frameFor(s.page, 'plugin:skyloom', 'boot'), { timeout: 5000 }));
   await wait(500);
-  r.skyloomCard = await card(s.page, 'Skyloom');
-  r.readerCard = await card(s.page, 'Sky Reader');
+  r.skyloomCard = await card(s.page, 'skyloom');
+  r.readerCard = await card(s.page, 'sky-reader');
   await s.page.evaluate(() => document.querySelectorAll('.sm-extension-card details').forEach(details => { details.open = true; }));
-  r.readerDetails = await card(s.page, 'Sky Reader');
-  r.skyloomDetails = await card(s.page, 'Skyloom');
-  r.icons = await s.page.evaluate(() => Object.fromEntries(['skyloom', 'sky-reader'].map(id => [id,
-    !!document.querySelector(`.sm-extension-card[data-key="plugin:${id}"] .sm-icon .atmos-extension-icon`)])));
+  r.readerDetails = await card(s.page, 'sky-reader');
+  r.skyloomDetails = await card(s.page, 'skyloom');
+  // Its own icon at the head of its page: Skyloom has one, Sky Reader doesn't.
+  await card(s.page, 'skyloom');
+  r.icon = await until(() => s.page.evaluate(() => !!document.querySelector('.sx-hero-icon .atmos-extension-icon, .sx-hero-icon img')), { timeout: 5000 });
   await s.page.screenshot({ path: path.join(out, '30-approved.png') });
   r.dotAfter = await dot(s.page);
 
@@ -166,5 +173,21 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   r.errors2 = s.errors;
   await s.app.close();
   console.log(JSON.stringify(r, null, 2));
-  if (!r.webWarningsRight) process.exit(1);
+  const both = state => state?.skyloom === 'approved/active' && state?.['sky-reader'] === 'approved/active';
+  const checks = {
+    'copied in by hand, both are off and wait for approval': r.before.skyloom === 'pending/off' && r.before['sky-reader'] === 'pending/off',
+    'the Atmos button and Settings say so': r.dotBefore?.state === 'attention' && /Skyloom/.test(r.managerWaiting || '') && /Sky Reader/.test(r.managerWaiting || ''),
+    'Review opens its page': r.reviewOpened?.highlighted === true && r.reviewOpened.page === 'Extensions',
+    'it says it can know the location, and shares with any extension': /Know your location/.test(r.skyloomPrompt || '') && /Any extension can call snapshot\(\)/.test(r.skyloomPrompt || '') && /could pass that on/.test(r.skyloomCaution || ''),
+    'web pages only is warned about as that, full access as full access': r.webWarningsRight,
+    'one approved before what it needs stays off': /Approved/.test(r.readerAlone || '') && /off$/.test(r.afterReaderAlone?.['sky-reader'] || ''),
+    'approving Skyloom starts it at once, and Sky Reader with it': both(r.afterSkyloom) && !!r.panels && r.bootFrame,
+    'their pages say they run, and what one gets from the other': /running now/.test(r.skyloomCard || '') && /Used by Sky Reader/.test(r.skyloomCard || '') && /Skyloom: snapshot/.test(r.readerCard || ''),
+    'its icon is on its page': r.icon === true,
+    'Sky Reader gets the shared snapshot, and never the location itself': r.readerPanel?.snapshot?.palette?.length === 2 && r.readerPanel.location === 'AtmosPermissionError',
+    'started again, both load': both(r.afterRestart),
+    'no errors in the page': !r.errors1.length && !r.errors2.length,
+  };
+  for (const [name, ok] of Object.entries(checks)) console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
+  if (Object.values(checks).some(ok => !ok)) process.exit(1);
 })().catch(error => { console.error(error); process.exit(1); });

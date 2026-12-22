@@ -12,9 +12,11 @@ function made({ file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-sl
   const told = [], queue = [];
   const world = { known, told, file };
   world.slots = createTaskbarSlots({
-    file, known: () => world.known, tell: list => told.push(list),
+    file, known: () => world.known, tell: list => told.push(list.filter(item => item.key !== 'record')),
     timers: { setTimeout: fn => { queue.push(fn); return queue.length; }, clearTimeout() {} },
   });
+  world.all = world.slots.drawn;
+  world.slots.drawn = () => world.all().filter(item => item.key !== 'record');
   world.pass = () => { for (const fn of queue.splice(0)) fn(); };
   world.keys = () => world.slots.drawn().map(item => item.key);
   return world;
@@ -48,7 +50,7 @@ test('one that\'s a slot and nothing else: there while it\'s switched on, new at
   w.known = [{ ...clock, on: false }, { ...words, on: false }];
   assert.deepEqual(w.keys(), [], 'none, if you turn everything off');
   assert.equal(w.slots.turn('plugin:clock', false), false, 'its switch is its extension\'s');
-  assert.deepEqual(Object.keys(made({ known: [clock] }).slots.drawn()[0]).sort(), ['icon', 'key', 'label', 'opens', 'shows']);
+  assert.deepEqual(Object.keys(made({ known: [clock] }).slots.drawn()[0]).sort(), ['icon', 'key', 'label', 'opens', 'shows', 'side']);
 });
 
 test('said often, the taskbar is told once a turn, with the last; the same again, not at all', () => {
@@ -76,6 +78,36 @@ test('the order: a drag\'s, of the ones drawn; one not running keeps its place; 
   assert.deepEqual(w.keys(), ['plugin:clock', 'plugin:weather', 'plugin:words']);
   for (const bad of [['plugin:clock', 'plugin:clock'], ['plugin:other'], ['nope'], null, 'plugin:clock']) assert.equal(w.slots.arrange(bad), false);
   assert.deepEqual(w.keys(), ['plugin:clock', 'plugin:weather', 'plugin:words']);
+});
+
+test('its place: at the right till it\'s dragged to the left or the centre; kept, through off and on too', () => {
+  const w = made(), sides = world => world.slots.drawn().map(item => `${item.key.slice(7)} ${item.side}`);
+  w.slots.turn('plugin:weather', true);
+  assert.deepEqual(sides(w), ['weather right', 'clock right']);
+  assert.equal(w.slots.arrange(['plugin:weather', 'plugin:clock'], { 'plugin:clock': 'centre', 'plugin:weather': 'left', 'plugin:other': 'left' }), true);
+  assert.deepEqual(w.told.at(-1).map(item => item.side), ['left', 'centre'], 'the taskbar told');
+  assert.deepEqual(sides(made({ file: w.file })), ['weather left', 'clock centre'], 'kept');
+  w.slots.arrange(['plugin:clock', 'plugin:weather'], { 'plugin:clock': 'top', 'plugin:weather': 'right' });
+  assert.deepEqual(sides(w), ['clock centre', 'weather right'], 'no such place: where it was');
+  w.slots.arrange(['plugin:weather', 'plugin:clock']);
+  assert.deepEqual(sides(w), ['weather right', 'clock centre'], 'the order alone (the backup window\'s taskbar): the places stay');
+  w.slots.turn('plugin:weather', false); w.slots.arrange(['plugin:clock'], null); w.slots.turn('plugin:weather', true);
+  assert.deepEqual(sides(w), ['weather right', 'clock centre']);
+  fs.writeFileSync(w.file, JSON.stringify({ format: 2, on: ['plugin:clock'], sides: { 'plugin:clock': 'nowhere' } }));
+  assert.deepEqual(sides(made({ file: w.file })), ['clock right']);
+});
+
+test('the recorder\'s mark: placed as the slots are, first until you move it, never turned off', () => {
+  const w = made(), all = world => world.all().map(item => `${item.key.replace('plugin:', '')} ${item.side}`);
+  assert.deepEqual(all(w), ['record right', 'clock right']);
+  w.slots.turn('plugin:weather', true);
+  assert.deepEqual(all(w), ['record right', 'weather right', 'clock right'], 'a new one goes after it');
+  assert.equal(w.slots.arrange(['plugin:weather', 'record', 'plugin:clock'], { record: 'centre' }), true);
+  assert.deepEqual(all(made({ file: w.file })), ['weather right', 'record centre', 'clock right'], 'kept');
+  assert.equal(w.slots.turn('record', false), false);
+  assert.equal(w.slots.say('record', { text: 'x' }), false);
+  fs.writeFileSync(w.file, JSON.stringify({ format: 2, on: ['plugin:clock'], sides: {} }));
+  assert.deepEqual(all(made({ file: w.file })), ['record right', 'clock right'], 'a file from before it could move');
 });
 
 test('only an extension with a slot says something, or is turned on', () => {

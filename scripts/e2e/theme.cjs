@@ -137,7 +137,7 @@ async function launch() {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }, [source, hex]);
     const ownAtFirst = await themeColours();
-    check('Settings → Appearance → Theme: Font colour, Positive and Negative, Atmos Dark\'s; no Colours card', ownAtFirst.rows.join() === 'text,positive,negative' && ownAtFirst.card === 0
+    check('Settings → Appearance → Theme: Tint, Font colour, Positive and Negative, Atmos Dark\'s; no Colours card', ownAtFirst.rows.join() === 'tint,text,positive,negative' && ownAtFirst.card === 0
       && ownAtFirst.picked === '#34d399' && ownAtFirst.hex === '#34D399' && ownAtFirst.surface === '22,22,24' && ownAtFirst.positive === '#34d399', ownAtFirst);
     await ownPick('positive', '#00ff88');
     await wait(200);
@@ -172,7 +172,7 @@ async function launch() {
     await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setSurfaceTint('menus', 0));
     check('Atmos Dark itself as it was; Atmos Dark (mine)\'s come back with it; its Tint on the menus at half: half of it there',
       ownAtmosDark.surface === '22,22,24' && ownAtmosDark.positive === '#34d399' && ownBack.surface === '22,22,24' && ownBack.positive === '#00ff88'
-      && ownTinted.surface === '81,73,135', { ownAtmosDark, ownBack, ownTinted });
+      && ownTinted.surface === '15,15,16', { ownAtmosDark, ownBack, ownTinted });
     await theme('atmos-dark');
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
     check('Settings → Appearance → Wallpaper: no See-through, no Transparent Window, no Opacity', settings && settings.image === 'None'

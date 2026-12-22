@@ -137,7 +137,7 @@ function main() {
 
 Next:
   cd "${folder}" && npm test             # its tests, in Node
-  npm start -- --dev-extension="${folder}"   # from this repo: Atmos with it loaded (Atmos open: it asks you to load it)
+  Then in Atmos: Settings → Extensions → Sources → Develop from a folder, and pick it.
 
 Its README says more.`);
   } catch (error) {

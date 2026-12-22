@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The taskbar's slots, by its right end (22 December 2026): each an
+ * The taskbar's slots, by its right end or where you drag them (22 December 2026): each an
  * extension's. It declares one ("contributes.taskbar", SDK 1.26) and its
  * frame says what it shows (atmos.taskbar.set); Atmos draws it
  * (taskbar-tray.js drawSlot). Two come with Atmos (plugins/clock and
@@ -10,7 +10,7 @@
  *
  * A slot is known by its extension's ref ('plugin:weather'). What's on, in
  * order, is kept in `file` (taskbar-slots.json in Atmos's data folder):
- * { format: 2, on: [key] }
+ * { format: 2, on: [key], sides: { key: 'left' | 'centre' } } (not in `sides`: at the right)
  *
  * What a slot says is data, never markup: `text`, a smaller `sub` under it,
  * `title` for its tooltip, `image` a small picture after them (a song's
@@ -20,8 +20,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const FROM_THE_START = Object.freeze(['plugin:now-playing', 'plugin:clock']); // their order
+const RECORDER = 'record'; // Atmos's own mark while the screen is recorded (taskbar-tray.js): placed as the slots are, never turned off
+const FROM_THE_START = Object.freeze([RECORDER, 'plugin:now-playing', 'plugin:clock']); // their order
 const SLOT_KEY = /^(plugin|service):[a-z0-9][a-z0-9-]{0,63}$/;
+const SIDES = Object.freeze(['left', 'centre', 'right']);
 const MAX_ON = 32;
 const TELL_MS = 250;
 const LIMITS = Object.freeze({ text: 32, sub: 32, title: 200 });
@@ -48,7 +50,7 @@ function cleanSlot(value) {
 
 function keysOf(list) {
   const out = [];
-  for (const key of Array.isArray(list) ? list : []) if (isSlotKey(key) && !out.includes(key) && out.length < MAX_ON) out.push(key);
+  for (const key of Array.isArray(list) ? list : []) if ((isSlotKey(key) || key === RECORDER) && !out.includes(key) && out.length < MAX_ON) out.push(key);
   return out;
 }
 
@@ -59,9 +61,15 @@ function keysOf(list) {
  */
 function createTaskbarSlots({ file, known, tell, fsImpl = fs, timers = { setTimeout, clearTimeout }, now = Date.now } = {}) {
   let on = [...FROM_THE_START];
+  const sides = new Map(); // key -> 'left' or 'centre'
+  const put = (key, side) => { if (side === 'right') sides.delete(key); else if (SIDES.includes(side)) sides.set(key, side); };
   try {
     const saved = JSON.parse(fsImpl.readFileSync(file, 'utf8'));
-    if (saved?.format === 2 && Array.isArray(saved.on)) on = keysOf(saved.on);
+    if (saved?.format === 2 && Array.isArray(saved.on)) {
+      on = keysOf(saved.on);
+      if (!on.includes(RECORDER)) on.unshift(RECORDER);
+      for (const key of on) if (saved.sides && Object.hasOwn(saved.sides, key)) put(key, saved.sides[key]);
+    }
   } catch { /* none kept: Atmos's own */ }
   const said = new Map(); // key -> what it shows
   let timer = null, last = null, toldAt = -Infinity;
@@ -69,25 +77,29 @@ function createTaskbarSlots({ file, known, tell, fsImpl = fs, timers = { setTime
   function save() {
     try {
       fsImpl.mkdirSync(path.dirname(file), { recursive: true });
-      fsImpl.writeFileSync(`${file}.tmp`, JSON.stringify({ format: 2, on }));
+      fsImpl.writeFileSync(`${file}.tmp`, JSON.stringify({ format: 2, on, sides: Object.fromEntries(sides) }));
       fsImpl.renameSync(`${file}.tmp`, file);
     } catch { /* kept for this run */ }
   }
 
+  /** New ones, at the left of the others (the recorder's mark, if it's first, stays so). */
+  const add = keys => { const at = on[0] === RECORDER ? 1 : 0; on = [...on.slice(0, at), ...keys, ...on.slice(at)]; };
+
   /** An extension that's a slot and nothing else is on the taskbar while it's switched on: new, at the left. */
   function adopt() {
     const fresh = known().filter(slot => slot.own && slot.on && !on.includes(slot.key)).map(slot => slot.key);
-    on = [...fresh, ...on].slice(0, MAX_ON);
+    if (fresh.length) add(fresh.slice(0, Math.max(0, MAX_ON - on.length)));
   }
 
   /**
-   * What the taskbar draws, in order: [{ key, label, icon, opens, popup, click, shows }]
-   * (`shows` null: nothing to show now). An extension that isn't running, or is off, is passed over, its place kept.
+   * What the taskbar draws, in order: [{ key, label, icon, opens, popup, click, side, shows }]
+   * (`shows` null: nothing to show now; the recorder's mark among them, its place alone). An extension that isn't running, or is off, is passed over, its place kept.
    */
   function drawn() {
     adopt();
     const slots = new Map(known().filter(slot => !slot.own || slot.on).map(({ own, on: _on, ...slot }) => [slot.key, slot]));
-    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), shows: said.get(key) ?? null }));
+    slots.set(RECORDER, { key: RECORDER });
+    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), side: sides.get(key) ?? 'right', shows: said.get(key) ?? null }));
   }
 
   /** The taskbar told now, if what it draws changed. */
@@ -121,18 +133,19 @@ function createTaskbarSlots({ file, known, tell, fsImpl = fs, timers = { setTime
       if (!isSlotKey(key) || !known().some(slot => slot.key === key && !slot.own)) return false;
       if (wanted === on.includes(key)) return true;
       if (wanted && on.length >= MAX_ON) return false;
-      on = wanted ? [key, ...on] : on.filter(item => item !== key);
+      if (wanted) add([key]); else on = on.filter(item => item !== key);
       save();
       refresh();
       return true;
     },
-    /** The order after a drag: `keys`, the ones drawn. One that's on but not drawn now keeps its place. */
-    arrange(keys) {
+    /** After a drag: `keys`, the ones drawn, in order, and `places` ({ key: side }) where said. One that's on but not drawn now keeps its place. */
+    arrange(keys, places = {}) {
       adopt();
       const next = keysOf(keys);
       if (next.length !== (Array.isArray(keys) ? keys.length : -1) || !next.every(key => on.includes(key))) return false;
       let at = 0;
       on = on.map(key => (next.includes(key) ? next[at++] : key));
+      for (const key of next) if (places && Object.hasOwn(places, key)) put(key, places[key]);
       save();
       refresh();
       return true;

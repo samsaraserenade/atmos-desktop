@@ -197,6 +197,14 @@ contextBridge.exposeInMainWorld('atmosCore', {
     pick: (token, rect) => ipcRenderer.invoke('snip:pick', Number(token), rect && typeof rect === 'object'
       ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
   },
+  // The Ctrl+Alt+Delete screen (js/shell/leave.js): its page listening, what was chosen ({ ok, error }), or none of it.
+  leave: {
+    ready: () => ipcRenderer.invoke('leave:ready'),
+    choose: action => ipcRenderer.invoke('leave:choose', String(action)),
+    // Closing: going, the keyboard given back; close: gone.
+    closing: () => ipcRenderer.invoke('leave:closing'),
+    close: () => ipcRenderer.invoke('leave:close'),
+  },
   // A taskbar flyout (js/shell/flyout.js): the taskbar asks for one; its page says its size, or closes it.
   flyout: {
     open: request => ipcRenderer.invoke('flyout:open', request),
@@ -283,11 +291,12 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // Another program's windows under a taskbar key asked to close (its menu's Close window / Close all windows).
     closeWindows: key => ipcRenderer.invoke('taskbar:close-windows', String(key)),
     // The slots by its right end (taskbar-slots.cjs): the ones drawn, in order (changes: shellLink's 'slots'); their
-    // order after a drag; all there are, and one turned on or off (Settings); what an extension's shows.
+    // order and places after a drag; all there are, and one turned on or off (Settings); what an extension's shows.
     slots: () => ipcRenderer.invoke('taskbar:slots'),
     clickSlot: key => ipcRenderer.invoke('taskbar:slot-click', String(key)),
     onSlotClick: fn => { ipcRenderer.on('taskbar:slot-clicked', (_event, key) => fn(key)); },
-    arrangeSlots: keys => ipcRenderer.invoke('taskbar:arrange-slots', Array.isArray(keys) ? keys.map(String) : []),
+    arrangeSlots: (keys, places) => ipcRenderer.invoke('taskbar:arrange-slots', Array.isArray(keys) ? keys.map(String) : [],
+      places && typeof places === 'object' ? Object.fromEntries(Object.entries(places).map(([key, side]) => [key, String(side)])) : {}),
     turnSlot: (key, on) => ipcRenderer.invoke('taskbar:slot-turn', String(key), on === true),
     saySlot: (kind, id, value) => ipcRenderer.invoke('taskbar:slot-say', String(kind), String(id),
       value && typeof value === 'object' ? { text: value.text, sub: value.sub, title: value.title, image: typeof value.image === 'string' ? value.image : null, dim: value.dim === true } : null),

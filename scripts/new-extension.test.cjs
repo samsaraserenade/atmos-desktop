@@ -55,6 +55,39 @@ test('a new extension\'s own tests pass, with the fake Atmos standing in', t => 
   assert.match(run.stdout, /# pass 2/);
 });
 
+test('the fake Atmos takes extension.json, and a failing test with a timer running still ends', t => {
+  const { folder } = scaffold(t);
+  const manifestFile = path.join(folder, 'extension.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  manifest.contributes.taskbar = { label: 'Hello' };
+  manifest.contributes.commands = [{ name: 'hi', about: 'Say hi' }];
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+  fs.writeFileSync(path.join(folder, 'tests', 'manifest.test.js'), `
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installFakeAtmos } from '../.atmos-sdk/testing/fake-atmos.mjs';
+import manifest from '../extension.json' with { type: 'json' };
+test('declared', async () => {
+  const atmos = installFakeAtmos({ manifest });
+  assert.equal(atmos.extension.version, manifest.version);
+  atmos.commands.handle('hi', () => 'hello');
+  assert.equal(await atmos.fake.runCommand('hi'), 'hello');
+  await atmos.taskbar.set({ text: 'Hi' });
+  assert.equal(atmos.fake.taskbarSlot.text, 'Hi');
+});
+test('fails, with a timer running', () => {
+  installFakeAtmos({ manifest }).lifecycle.setInterval(() => {}, 1000);
+  assert.fail('on purpose');
+});
+`);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync('npm', ['test', '--silent', '--', '--test-reporter=tap'], { cwd: folder, encoding: 'utf8', env, timeout: 20000 });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stdout, /# pass 3\n# fail 1/);
+  assert.doesNotMatch(run.stderr, /DeprecationWarning/);
+});
+
 test('the typings name exactly what the SDK exports', () => {
   const source = fs.readFileSync(path.join(repo, 'core', 'js', 'sdk', 'atmos-sdk.js'), 'utf8');
   const typings = fs.readFileSync(path.join(repo, 'core', 'js', 'sdk', 'atmos-sdk.d.ts'), 'utf8');

@@ -7,6 +7,12 @@
  *
  * MIT licence, like the SDK.
  */
-import { register } from 'node:module';
+import * as nodeModule from 'node:module';
 
-register(new URL('./resolve.mjs', import.meta.url));
+const sdk = new URL('./sdk.mjs', import.meta.url).href;
+// Node 22.15 and later; register() before that (deprecated since, with a warning on every run).
+if (nodeModule.registerHooks) {
+  nodeModule.registerHooks({
+    resolve: (specifier, context, nextResolve) => (specifier === 'atmos-sdk' ? { url: sdk, shortCircuit: true } : nextResolve(specifier, context)),
+  });
+} else nodeModule.register(new URL('./resolve.mjs', import.meta.url));

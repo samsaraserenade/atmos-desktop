@@ -203,7 +203,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await choose('sm-cursor-theme', 'E2E-Cursors');
     await page.waitForFunction(() => !document.querySelector('.sm-cursor-theme').disabled, null, { timeout: 5000 }).catch(() => {});
     const chosen = {
-      told: hypr.cursors.slice(), note: await page.textContent('[data-section="screen"] .sm-display-note'),
+      told: hypr.cursors.slice(), note: await page.textContent('.sm-mouse-note'),
       saved: fs.readFileSync(conf, 'utf8'), env: await app.evaluate(() => [process.env.XCURSOR_THEME, process.env.XCURSOR_SIZE]),
     };
     check('…one chosen with a size: Hyprland told (setcursor), nothing said (it\'s on now), the apps Atmos starts after get it, kept in display.conf with the rest', chosen.told.at(-1) === 'E2E-Cursors 32' && chosen.note === '' && /cursor-theme E2E-Cursors\ncursor-size 32\n/.test(chosen.saved) && !/taskbar-autohide/.test(chosen.saved) && chosen.env.join() === 'E2E-Cursors,32', chosen);

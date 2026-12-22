@@ -211,8 +211,10 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     current = 'the pointer leaving';
     send('movewindowv2>>b1,1,1');
     await sleep(600);
-    await finance.mouse.move(5, 5);
-    await finance.hover('.panel-titlebar-buttons [data-action="maximise"]');
+    // Off the button and on it again, by its own events (see below: the page isn't told of either by the mouse here).
+    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerleave');
+    await sleep(200);
+    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerenter');
     const shownAgain = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y < 1728, 40, 100);
     // The pointer off the button (not onto the flyout). Sway gives the flyout's window the keyboard as it
     // shows, and Playwright's mouse then moves without the page seeing it leave: the button's own event.

@@ -2,7 +2,7 @@
 // the Atmos session (ATMOS_SESSION=1) on a Wayland display (headless sway will
 // do), with a runtime folder of its own: once Atmos is up, lock/look.conf in
 // its folder (0600, the folder 0700) has Atmos Dark's colours, its font (one
-// fontconfig has: the stack's first installed family) and corners, and names wallpaper.jpg, a JPEG of the default wallpaper at the
+// fontconfig has: the stack's first installed family) and corners, and names wallpaper.jpg, a JPEG of the wallpaper at the
 // screen's own pixels; linux/atmos-lock (ATMOS_LOCK_DRY) makes hyprlock's
 // variables of them; Atmos Light reaches it; the wallpaper removed, the still
 // goes and look.conf no longer names it. Outside the session nothing is
@@ -86,10 +86,16 @@ function launch(session) {
       const { size, scaleFactor } = displays.getPrimaryDisplay();
       return { width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) };
     });
+    // Atmos comes with no wallpaper: one of its own, set as you would.
+    await page.evaluate(async () => {
+      const canvas = new OffscreenCanvas(1920, 1080), draw = canvas.getContext('2d');
+      draw.fillStyle = '#446688'; draw.fillRect(0, 0, 1920, 1080);
+      await (await import('./system/wallpaper/engine.js')).setWallpaper(new File([await canvas.convertToBlob()], 'blue.png', { type: 'image/png' }));
+    });
     const first = await until(() => /^wallpaper wallpaper\.jpg$/m.test(readLook()) && readLook(), 15000);
-    check('look.conf written once Atmos is up, naming the still', !!first, readLook());
+    check('look.conf written, naming the still', !!first, readLook());
     check('Atmos Dark\'s colours, a font, its corners', lookValue(first, 'ink') === '255,255,255' && lookValue(first, 'workspace') === '5,5,6'
-      && lookValue(first, 'surface') === '22,22,24' && lookValue(first, 'tint') === '#8b7cf6' && /^\S/.test(lookValue(first, 'font') || '') && lookValue(first, 'corners') === '10', first);
+      && lookValue(first, 'surface') === '22,22,24' && lookValue(first, 'tint') === '#080807' && /^\S/.test(lookValue(first, 'font') || '') && lookValue(first, 'corners') === '6', first);
     // The family drawn, as fontconfig names it: one it has, or a generic one (27 Oct: Default's first name,
     // "JetBrains Mono", isn't installed where its Nerd Font is, and the lock screen fell back to another font).
     const font = lookValue(first, 'font') || '';
@@ -97,7 +103,7 @@ function launch(session) {
     check('its font is one fontconfig has (or a generic family)', fontKnown, font);
     const still = path.join(lockDir, 'wallpaper.jpg');
     const size = fs.existsSync(still) ? jpegSize(still) : null;
-    check('the still: a JPEG of the default wallpaper at the screen\'s own pixels', size && size.width === screen.width && size.height === screen.height, { size, screen });
+    check('the still: a JPEG of the wallpaper at the screen\'s own pixels', size && size.width === screen.width && size.height === screen.height, { size, screen });
     if (fs.existsSync(still)) fs.copyFileSync(still, path.join(out, 'still.jpg'));
     check('yours alone: the folder 0700, its files 0600', (fs.statSync(lockDir).mode & 0o777) === 0o700
       && ['look.conf', 'wallpaper.jpg'].every(name => (fs.statSync(path.join(lockDir, name)).mode & 0o777) === 0o600));
@@ -106,7 +112,7 @@ function launch(session) {
     const dry = spawnSync('bash', [path.join(repo, 'linux', 'atmos-lock')], {
       encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, ATMOS_LOCK_DRY: '1', ATMOS_LOCK_LOOK: lockDir, ATMOS_LOCK_TEMPLATE: path.join(repo, 'linux', 'hyprlock.conf') },
     });
-    check('atmos-lock makes hyprlock\'s variables of it', dry.status === 0 && dry.stdout.includes(`$atmos_wallpaper = ${still}`) && dry.stdout.includes('$atmos_tint = rgba(8b7cf6ff)')
+    check('atmos-lock makes hyprlock\'s variables of it', dry.status === 0 && dry.stdout.includes(`$atmos_wallpaper = ${still}`) && dry.stdout.includes('$atmos_tint = rgba(080807ff)')
       && dry.stdout.includes(`$atmos_font = ${lookValue(first, 'font')}`), dry.stdout + dry.stderr);
 
     step('Atmos Light');

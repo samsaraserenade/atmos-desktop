@@ -129,7 +129,10 @@ const send = line => { for (const socket of hypr.eventSockets) socket.write(`${l
     current = 'nothing but reads';
     // Atmos's check of the rules Hyprland runs, as it starts (hypr.cjs luaReport), is a read too: it changes nothing.
     const report = `/eval ${require('../../core/js/core/hypr.cjs').lua.luaReport()}`;
-    check('Atmos sent Hyprland nothing but reads (no eval but its check of the rules)', hypr.requests.length > 0 && hypr.requests.every(request => request === 'j/clients' || request === report), [...new Set(hypr.requests)]);
+    // And what it says of its own as it starts: the shell's windows not paused, and its desktop window marked (no shadow).
+    const own = request => request === '/eval if atmosShell and atmosShell.pause then atmosShell.pause(false) end'
+      || (request.startsWith("/eval local w; for _, c in ipairs(hl.get_windows()) do if c.address == '0xa1' then w = c end end;") && request.includes("atmosWindows[w.address] = 'desktop'"));
+    check('Atmos sent Hyprland nothing but reads, and what it says of its own window (never another\'s)', hypr.requests.length > 0 && hypr.requests.every(request => request === 'j/clients' || request === report || own(request)), [...new Set(hypr.requests)]);
     check('nothing ran from the title', !fs.existsSync('/tmp/pwned'));
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));

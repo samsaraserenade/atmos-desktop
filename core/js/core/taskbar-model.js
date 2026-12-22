@@ -58,6 +58,28 @@ export function arrangeEntries(entries, order = []) {
   return [...known, ...list.filter(entry => !at.has(entry.key))];
 }
 
+/**
+ * Which of the taskbar's places a slot held with its middle at `x` is over,
+ * on a bar `width` wide: 'left' (after the apps, which end at `appsEnd`),
+ * 'centre' or 'right'. By thirds; with the apps past the first, the left's
+ * reaches halfway from them to the middle.
+ */
+export function sideAt(x, width, appsEnd = 0) {
+  if (x > (width * 2) / 3) return 'right';
+  return x < Math.max(width / 3, Math.min(width * 0.6, (appsEnd + width / 2) / 2)) ? 'left' : 'centre';
+}
+
+/**
+ * Whether `held` ({ left, width }) has passed `other`, its neighbour on the
+ * left (`way` -1) or right (1): once the edge that leads is as far past the
+ * other's middle as half the narrower (tab-drag.js dropIndex's rule: either
+ * of a wide one and a narrow one can pass the other, at the ends too).
+ */
+export function passes(held, other, way) {
+  const middle = other.left + other.width / 2, half = Math.min(held.width, other.width) / 2 - 0.5;
+  return way < 0 ? held.left <= middle - half : held.left + held.width >= middle + half;
+}
+
 /** `keys` with `key` moved to `to` (its place once it's out). */
 export function moveKey(keys, key, to) {
   const rest = keys.filter(item => item !== key);

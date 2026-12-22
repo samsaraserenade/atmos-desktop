@@ -56,9 +56,10 @@ const localCopy = () => page.evaluate(() => localStorage.getItem('samsara_v4'));
     current = 'web pages';
     const panel = () => page.frames().find(frame => /plugin%3Abrowser&surface=panel/.test(frame.url()));
     for (let i = 0; i < 50 && !(await panel()?.evaluate(() => !!document.querySelector('.br-address-input')).catch(() => false)); i++) await sleep(200);
-    await panel().focus('.br-address-input');
-    await page.keyboard.type(`${site}/`);
-    await page.keyboard.press('Enter');
+    // The browser's frame is a process of its own, and a private display's window never has the real keyboard: the
+    // frame lets a field go right after it takes it, so the address is filled, then Enter pressed in it.
+    await panel().fill('.br-address-input', `${site}/`);
+    await panel().press('.br-address-input', 'Enter');
     let guests = [];
     for (let i = 0; i < 50; i++) {
       guests = await app.evaluate(({ webContents }) => webContents.getAllWebContents()

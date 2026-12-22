@@ -2072,3 +2072,29 @@ test('the shell\'s windows and the desktop are those the compositor never resize
   assert.deepEqual(fixed.sort(), [DESKTOP_TITLE, ...Object.values(SHELL_TITLES)].sort());
   assert.match(source, new RegExp(`array<std::string_view, ${fixed.length}>`));
 });
+
+test('Ctrl+Alt+Delete asks Atmos for its screen; again, with it open or Atmos stuck, logs out here', options, () => {
+  const steps = `
+local told, exits = {}, 0
+atmosTell = function(word) table.insert(told, word) end
+hl.dispatch = function(what) if type(what) == 'table' and what.dispatcher == 'exit' then exits = exits + 1 end end
+local press
+for _, b in ipairs(recorded.binds) do if b.keys == 'CTRL + ALT + Delete' then press = b.action end end
+assert(type(press) == 'function' and press == atmosLeave.press)
+local function at(ms) superTap.lastAt = ms; press() end
+local function now(name) print(name .. ' ' .. #told .. ' ' .. exits) end
+at(1000); now('asked')
+at(1200); now('bounce')
+atmosLeave.set(true); at(60000); now('open')
+atmosLeave.set(false); at(61000); now('closed')
+at(65000); now('stuck')
+atmosLeave.set(false); at(70000); at(90000); now('much-later')
+assert(told[1] == 'leave')`;
+  const file = path.join(path.dirname(harness), 'leave.lua');
+  // The harness's own stand-in for hl (up to where it loads the config), the config, then these steps.
+  fs.writeFileSync(file, `${HARNESS.slice(0, HARNESS.indexOf('local summary = {}'))}\n${steps}`);
+  const result = spawnSync('lua', [file, CONFIG, ''], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n').filter(line => /^[a-z-]+ \d+ \d+$/.test(line)),
+    ['asked 1 0', 'bounce 1 0', 'open 1 1', 'closed 2 1', 'stuck 2 2', 'much-later 4 2']);
+});

@@ -13,6 +13,8 @@
 #        Super tapped alone (hyprland.lua): Atmos's command bar, opened or closed
 #   atmos-control clipboard
 #        Super+V (hyprland.lua): clipboard history, opened or closed
+#   atmos-control leave
+#        Ctrl+Alt+Delete (hyprland.lua): the screen to lock, sleep, restart, shut down or log out
 #   atmos-control switcher-next | switcher-previous | switcher-commit | switcher-cancel | switcher-open
 #        Alt+Tab, Alt+Shift+Tab, Alt let go or Enter, Esc (hyprland.lua):
 #        Atmos's switcher on, back, chosen, let go (Enter and Esc: the
@@ -269,8 +271,8 @@ if [ "${1:-}" = install ]; then
 fi
 
 case "${1:-}" in
-  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|workspaces-next|workspaces-previous|workspaces-commit|screen-locked|screen-unlocked|square|clipboard) ;;
-  *) echo "usage: atmos-control play-pause|next|previous|reload|weather|portfolio [hide|show]|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|workspaces-next|workspaces-previous|workspaces-commit|screen-locked|screen-unlocked|square" >&2; exit 2 ;;
+  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|workspaces-next|workspaces-previous|workspaces-commit|screen-locked|screen-unlocked|square|clipboard|leave) ;;
+  *) echo "usage: atmos-control play-pause|next|previous|reload|weather|portfolio [hide|show]|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|leave|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|workspaces|workspaces-close|workspaces-next|workspaces-previous|workspaces-commit|screen-locked|screen-unlocked|square" >&2; exit 2 ;;
 esac
 
 # The snipping tool's key, timed (Atmos's timeline of the snip that follows, in the same log).

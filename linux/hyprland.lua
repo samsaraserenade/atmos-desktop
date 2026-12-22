@@ -20,7 +20,7 @@
 -- now at that path; any difference, and it keeps to its one window and says
 -- "log out to finish updating".
 -- (atmosLua is a global so Atmos's `hyprctl eval` and linux/hyprland.test.cjs can read it.)
-atmosLua = { contract = 14 }
+atmosLua = { contract = 15 }
 do
     local info = debug and debug.getinfo and debug.getinfo(1, "S")
     local path = info and type(info.source) == "string" and info.source:match("^@(/.+%.lua)$")
@@ -293,7 +293,7 @@ local ATMOS_CLASS = "^(atmos)$"
 local ATMOS_TITLE = "^(Atmos|ATMOS)$"
 -- The shell's own windows (shell-windows.cjs SHELL_TITLES).
 -- (The snipping tool's overlay, "Atmos Snip": the frozen screen to choose from, Atmos's own.)
-local SHELL_TITLE = "^(Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip)$"
+local SHELL_TITLE = "^(Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave)$"
 
 hl.window_rule({
     name       = "atmos-splash-fullscreen",
@@ -336,17 +336,19 @@ hl.window_rule({
     rounding = 10,
 })
 -- The snipping tool's overlay: the whole screen, frozen, to choose from. It
--- draws the frame itself, so Hyprland blurs nothing behind it; square.
+-- draws the frame itself, so Hyprland blurs nothing behind it; square. The
+-- screen Ctrl+Alt+Delete opens ("Atmos Leave") covers it all too, with a
+-- wallpaper of its own: nothing behind it shows.
 hl.window_rule({
     name     = "atmos-snip",
-    match    = { class = ATMOS_CLASS, title = "^(Atmos Snip)$" },
+    match    = { class = ATMOS_CLASS, title = "^(Atmos Snip|Atmos Leave)$" },
     no_blur  = true,
     rounding = 0,
 })
 -- Which windows are Atmos's own, by address, and what each is: "desktop"
 -- (its own window, "ATMOS"), or one of the shell's: "taskbar", "bar" (the
 -- command bar), "switcher", "flyout"
--- or "snip". Atmos says so (hypr.cjs registerAtmos) once it knows a window
+-- "snip" or "leave". Atmos says so (hypr.cjs registerAtmos) once it knows a window
 -- is its own, by its process (windows.cjs), and again after a config reload
 -- (Hyprland starts Lua afresh). Never by class or title: any app chooses
 -- both, and one titled "Atmos Taskbar" with class atmos was pinned over
@@ -1253,7 +1255,7 @@ end
 -- moment as Atmos starts. So that's all a title gets: moved below the screen
 -- as windows open, never kept, pinned or spared by Super+Shift+Q (an app
 -- titled so only sends itself away).
-local OVERLAY_TITLES = { ["Atmos Command Bar"] = true, ["Atmos Switcher"] = true, ["Atmos Flyout"] = true, ["Atmos Snip"] = true }
+local OVERLAY_TITLES = { ["Atmos Command Bar"] = true, ["Atmos Switcher"] = true, ["Atmos Flyout"] = true, ["Atmos Snip"] = true, ["Atmos Leave"] = true }
 function atmosShell.opened()
     for _, window in ipairs(hl.get_windows()) do
         if window.class == "atmos" and OVERLAY_TITLES[window.title] and window.address and not atmosShell.kept[window.address] and not roleOf(window) then
@@ -1396,6 +1398,8 @@ hl.on("window.close", function(window)
         -- switcher or desktop window gone (Atmos ended, or crashed mid
         -- Alt+Tab), they go off with it.
         if (role == "switcher" or role == "desktop") and atmosSwitcher and atmosSwitcher.keys then atmosSwitcher.keys(false) end
+        -- The Ctrl+Alt+Delete screen gone the same way: the key asks for it again first.
+        if (role == "leave" or role == "desktop") and atmosLeave then atmosLeave.set(false) end
     end
 end)
 -- The desktop (Atmos's own window: the wallpaper, its panels) under every workspace, as on Windows (4 Dec: "i checked
@@ -1443,7 +1447,7 @@ hl.window_rule({
     name     = "atmos-popups",
     -- Not the shell's own windows: later than their rule, its rounding won
     -- (8 October: the taskbar had round corners, and the resize cursor in them).
-    match    = { class = ATMOS_CLASS, title = "negative:^(Atmos|ATMOS|Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip)$" },
+    match    = { class = ATMOS_CLASS, title = "negative:^(Atmos|ATMOS|Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave)$" },
     -- Panels' own windows (panel.css): their corners as they draw them, so no blur shows past them.
     -- Until Atmos says every window's (atmosCorners), as they open.
     rounding = 10,
@@ -1719,7 +1723,29 @@ hl.window_rule({ name = "atmos-bars-none-steam", match = { class = STEAM_CLASS }
 
 -- Hyprland keeps only these. Everything else (Alt+`, Alt+\, Ctrl+`,
 -- Ctrl+Shift+`, Ctrl+R, Esc…) reaches Atmos.
-hl.bind("CTRL + ALT + Delete", hl.dsp.exit())
+-- Ctrl+Alt+Delete: a screen to lock, sleep, restart, shut down or log out
+-- (Atmos's: js/shell/leave.js). Until 22 Dec it logged out at once, and
+-- anyone with Windows' habit lost what they hadn't saved. Still the way out of
+-- a stuck Atmos: pressed again, with the screen open or within 15 seconds of
+-- asking for it (Atmos frozen, or gone: nothing opened), it logs out here in
+-- the compositor, asking Atmos nothing. Twice within 0.4 s is one press.
+-- The time is the key's own (superTap.key hears every key before its bind).
+-- (atmosLeave is a global so Atmos and linux/hyprland.test.cjs can reach it.)
+atmosLeave = { open = false, asked = nil }
+function atmosLeave.press()
+    local now, asked = superTap.lastAt, atmosLeave.asked
+    local since = asked and now - asked or nil
+    if since and since >= 0 and since < 400 then return end
+    if atmosLeave.open or (since and since >= 0 and since < 15000) then hl.dispatch(hl.dsp.exit()) return end
+    atmosLeave.asked = now
+    atmosTell("leave")
+end
+-- Atmos says it's on the screen, or away again (hypr.cjs leaveOpen).
+function atmosLeave.set(open)
+    atmosLeave.open = open == true
+    if not atmosLeave.open then atmosLeave.asked = nil end
+end
+hl.bind("CTRL + ALT + Delete", atmosLeave.press)
 -- Super+L locks the screen (atmos-lock: hyprlock), as Atmos's rev/lock does.
 hl.bind("SUPER + L", hl.dsp.exec_cmd("/usr/bin/atmos-lock"))
 -- Super+1 Atmos's workspace, Super+2 a second (empty until you move a

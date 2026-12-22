@@ -282,9 +282,12 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
       };
     });
     check('the field is in the taskbar\'s row: its height, the window\'s last, no glass over the taskbar\'s, no mark, its words where the mark was', inRow.onTaskbar && inRow.fieldHeight === 54 && inRow.fieldLast === 0 && inRow.glass === 'rgba(0, 0, 0, 0)' && !inRow.mark && inRow.wordsAt === 15, inRow);
-    check('nothing typed: the bar bends, the apps alone up the screen\'s edge, as wide as the taskbar is tall, resting on the field', inRow.rail && inRow.rows.length > 0 && inRow.headings === 0 && inRow.rows.every(row => row.app && row.height === 54) && inRow.listWidth === 54 && inRow.listBottom === inRow.fieldTop, inRow);
+    check('nothing typed: the bar bends, what it starts with (Terminal, Files, Settings and the power, 2 Dec) alone up the screen\'s edge, as wide as the taskbar is tall, resting on the field', inRow.rail && inRow.rows.length > 0 && inRow.headings === 0 && inRow.rows.slice(0, 2).every(row => row.app) && inRow.rows.every(row => row.height === 54) && inRow.listWidth === 54 && inRow.listBottom === inRow.fieldTop, inRow);
     check('…the first next to the typing, chosen, the only one saying its name', inRow.rows[0].active && inRow.rows.every((row, index) => !index || row.top < inRow.rows[index - 1].top) && inRow.rows.every(row => row.says === row.active), inRow.rows);
-    check('…its own glass over the wallpaper: the taskbar\'s tint and opacity, no stronger', /, 0\.88\)$/.test(inRow.listGlass), inRow.listGlass);
+    const barOpacity = await app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar'))
+      .evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--taskbar-opacity')));
+    const listAlpha = Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(inRow.listGlass)?.[1] ?? 1);
+    check('…its own glass over the wallpaper: the taskbar\'s tint and opacity, no stronger', barOpacity > 0 && barOpacity < 1 && Math.abs(listAlpha - barOpacity) < 0.01, { listGlass: inRow.listGlass, barOpacity });
     check('…blurred, as the taskbar (the compositor keeps it to what it draws: glass.cpp drawnOnly)', hypr.evals.some(text => text.includes(lua.blurWindow('0xa3'))) && !hypr.evals.some(text => text.includes(lua.noBlurWindow('0xa3'))), hypr.evals.filter(text => text.includes('0xa3')).slice(-3));
     await bar.screenshot({ path: path.join(out, 'bar-apps.png') }).catch(() => {});
     const activeTitle = () => bar.evaluate(() => document.querySelector('.command-bar-item.active .command-bar-item-title')?.textContent.trim());

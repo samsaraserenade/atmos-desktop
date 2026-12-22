@@ -298,7 +298,7 @@ const pinWindow = addr => withWindow(addr, "hl.dispatch(hl.dsp.window.pin({ acti
  * from Atmos alone, by address (own-windows.cjs), never by a title or class,
  * which any app chooses.
  */
-const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snip']);
+const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snip', 'leave']);
 /** One of Atmos's own windows, with its role: only while it's there (Lua forgets it as it closes). */
 // …and its Backdrop Shadow as Settings has it for that role (hyprland.lua atmosShadow), as it becomes one.
 // The other roles cast none, even where "every window" gave them one as they opened, before Atmos could say whose
@@ -342,6 +342,9 @@ const barOpen = open => `if atmosShell and atmosShell.barOpen then atmosShell.ba
  * keyboard is; `holding`: Alt+Tab held, so Alt coming up chooses.
  */
 const switcherKeys = (on, { holding = false } = {}) => `if atmosSwitcher and atmosSwitcher.keys then atmosSwitcher.keys(${on === true ? 'true' : 'false'}, ${on === true && holding === true ? 'true' : 'false'}) end`;
+
+/** The Ctrl+Alt+Delete screen is on the screen, or away (hyprland.lua atmosLeave: the key again logs out while it is). */
+const leaveOpen = on => `if atmosLeave and atmosLeave.set then atmosLeave.set(${on === true ? 'true' : 'false'}) end`;
 
 /** Size, then place (Hyprland 0.56's resize keeps a window's centre). */
 function placeWindow(addr, { x, y, width, height }) {
@@ -431,5 +434,5 @@ function launchApp(id) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
 };

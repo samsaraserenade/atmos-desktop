@@ -9,7 +9,7 @@
  */
 
 /** Each shell window's title: Atmos sets it, hyprland.lua's rules match it (floating, no border); nothing more is given by title (own-windows.cjs). */
-const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snip: 'Atmos Snip' });
+const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snip: 'Atmos Snip', leave: 'Atmos Leave' });
 /** All of them, each pinned: on every workspace, over every other window. */
 const SURFACES = Object.freeze(Object.keys(SHELL_TITLES));
 const DESKTOP_TITLE = 'ATMOS';
@@ -100,7 +100,8 @@ function flyoutPlace(screen, { shown = false, anchor = 0, align = 'right', width
 }
 
 /**
- * The snipping tool's overlay (snip.cjs; js/shell/snip.js): the whole
+ * The snipping tool's overlay (snip.cjs; js/shell/snip.js), and the
+ * Ctrl+Alt+Delete screen (js/shell/leave.js): the whole
  * screen while you choose (the frozen frame it draws), well below it
  * otherwise, at the same size (never drawn again at another).
  */
@@ -305,7 +306,7 @@ function checkFlyout(payload) {
     // An app's menu (step 6): which app, by its key (taskbar-apps.cjs); what it shows, the main process says.
     if (copy.kind === 'app') return isEntryKey(copy.data?.key) ? { kind: 'app', anchor: copy.anchor, align: copy.align ?? 'right', data: { key: copy.data.key } } : null;
     // A slot's small panel (SDK 1.27): whose, by its key; its page is the extension's own (main.js _openSlotPopup).
-    if (copy.kind === 'slot') return isSlotKey(copy.data?.key) ? { kind: 'slot', anchor: copy.anchor, align: 'right', data: { key: copy.data.key } } : null;
+    if (copy.kind === 'slot') return isSlotKey(copy.data?.key) ? { kind: 'slot', anchor: copy.anchor, align: copy.align ?? 'right', data: { key: copy.data.key } } : null;
     const data = copy.data;
     const window = item => !!item && ADDRESS.test(item.address) && text(item.label, 200) && (item.icon === null || text(item.icon, 300 * 1024)) && bool(item.active) && bool(item.minimised) && bool(item.mono);
     if (!data || !text(data.title, 200) || !Array.isArray(data.windows) || !data.windows.length || data.windows.length > 64 || !data.windows.every(window)) return null;

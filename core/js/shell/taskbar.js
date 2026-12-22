@@ -23,6 +23,9 @@
  *            goes at the end.
  *   right    the tray (taskbar-tray.js, the same as the desktop's was):
  *            the slots, each an extension's (Clock's, Now Playing's). Settings and the sound are in the launcher.
+ *            Drag one to the left (after the apps) or the centre and it
+ *            stays there (slot-drag.js); the apps come first: with many
+ *            open, the centre's slots move right for them.
  *            Past it, at the far end, a thin Show desktop strip.
  *
  * The window is the bar and nothing else (Hyprland blurs a window's whole
@@ -58,11 +61,15 @@ bar.className = 'is-taskbar';
 bar.setAttribute('role', 'toolbar');
 bar.setAttribute('aria-label', 'Taskbar');
 bar.innerHTML = `
+  <div class="taskbar-start">
   <div class="sidebar-footer-brand"><span class="sidebar-footer-name" role="button" tabindex="0" title="Command bar (Super)" aria-label="Atmos: command bar">ATMOS</span></div>
   <div class="taskbar-panels" role="tablist" aria-label="Open windows"></div>
-  <div class="taskbar-tray"></div>
+  <div class="taskbar-tray" data-side="left"></div>
+  </div>
+  <div class="taskbar-tray" data-side="centre"></div>
+  <div class="taskbar-tray" data-side="right"></div>
   <button type="button" class="taskbar-show-desktop" title="Show desktop" aria-label="Show desktop"></button>`;
-const tray = bar.querySelector('.taskbar-tray');
+const tray = bar.querySelector('.taskbar-tray[data-side="right"]');
 for (const slot of TRAY_ORDER) {
   const element = document.createElement('span');
   element.className = 'taskbar-tray-item';

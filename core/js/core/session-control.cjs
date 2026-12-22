@@ -40,7 +40,9 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   // A window's corners went square or round in Hyprland (hypr.cjs squareSignal): the window list read again.
   'square',
   // Super+V (hyprland.lua): clipboard history (clipboard-history.cjs), opened or closed.
-  'clipboard']);
+  'clipboard',
+  // Ctrl+Alt+Delete (hyprland.lua atmosLeave): the screen to lock, sleep, restart, shut down or log out.
+  'leave']);
 
 /** Where the pipe is: $XDG_RUNTIME_DIR/atmos/control, or /run/user/<uid>/atmos/control. */
 function controlPath(env = process.env, uid = process.getuid?.()) {

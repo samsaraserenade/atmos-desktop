@@ -23,7 +23,7 @@ button { font:inherit; }
      and a bar 54 tall left the top row bare (12 Oct). */
   position:fixed; left:0; right:0; top:0; bottom:0; box-sizing:border-box;
   padding:0 8px 0 15px;
-  display:grid; grid-template-columns:auto minmax(0, 1fr) auto; column-gap:14px; align-items:center;
+  display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:14px; align-items:center;
   /* Its top edge: one device pixel of the glass itself, untinted (a border, so a whole pixel at any scale),
      then a faint line of the ink. Not under what the launcher stands on the bar (up to --join-to: its rail, or its
      list): there the two read as one piece, and the edge runs up the launcher's side instead. Each stretch a solid
@@ -44,7 +44,7 @@ html[data-intro] #sidebar-footer.is-taskbar { top:auto; height:var(--taskbar-hei
 /* The launcher standing on the bar (shell-host.cjs tellJoin; taskbar.js). */
 html[data-bar-join] #sidebar-footer.is-taskbar { --join-to:var(--bar-join-width, 0px); }
 /* Its field is in this row: what's under it makes way (blurred through the glass, it would only smudge). Centred, the apps aren't under it. */
-html[data-bar-join] .sidebar-footer-brand { visibility:hidden; }
+html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) { visibility:hidden; }
 html[data-bar-join]:not([data-taskbar-centre]) .taskbar-panels { visibility:hidden; }
 .sidebar-footer-brand { position:relative; justify-self:start; display:flex; align-items:center; }
 /* Atmos's mark (assets/atmos-mark.png, trimmed from atmos-logo.png), in the ink as the icons are: the
@@ -56,8 +56,16 @@ html[data-bar-join]:not([data-taskbar-centre]) .taskbar-panels { visibility:hidd
 }
 .sidebar-footer-name:hover { background:rgb(var(--ink-rgb)); }
 .sidebar-footer-name:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:3px; border-radius:3px; }
+.taskbar-start { min-width:0; display:flex; align-items:center; gap:14px; }
+.taskbar-start > :not(.taskbar-panels) { flex:none; }
 .taskbar-panels { min-width:0; display:flex; align-items:center; gap:var(--tb-gap); overflow:hidden; }
 .taskbar-tray { justify-self:end; display:flex; align-items:center; gap:var(--tb-gap); }
+/* The slots' other places (slot-drag.js): after the apps, and the middle of the bar. In the middle to the pixel while there's
+   room; once what's at the left needs more than its half, that column grows and the middle moves right: the apps come first. */
+.taskbar-tray[data-side]:not(:has(> :not([hidden], :empty))) { display:none; }
+#sidebar-footer.is-taskbar:has(> [data-side="centre"] > :not([hidden], :empty)) { grid-template-columns:minmax(max-content, 1fr) auto minmax(max-content, 1fr); padding-left:8px; }
+#sidebar-footer.is-taskbar:has(> [data-side="centre"] > :not([hidden], :empty)) .sidebar-footer-brand { margin-left:7px; }
+#sidebar-footer.is-taskbar:has(> [data-side="centre"] > :not([hidden], :empty)) .taskbar-panels { max-width:55vw; }
 /* Show desktop (taskbar.js), as Windows' to the right of the clock: a strip the bar's height at its far end, as good as
    unseen (no divider line: the user, 6 Dec); the pointer over it, a touch of the ink. Square, no colour. */
 #sidebar-footer.is-taskbar .taskbar-show-desktop {
@@ -69,6 +77,14 @@ html[data-bar-join]:not([data-taskbar-centre]) .taskbar-panels { visibility:hidd
 #sidebar-footer.is-taskbar .taskbar-show-desktop:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 html[data-taskbar-centre] #sidebar-footer.is-taskbar { grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); padding-left:8px; }
 html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { margin-left:7px; }
+/* The apps centred: the left's slots are by the Atmos button, the centre's after the apps. */
+html[data-taskbar-centre] .taskbar-start { display:contents; }
+html[data-taskbar-centre] #sidebar-footer.is-taskbar :is(.sidebar-footer-brand, [data-side="left"]) { grid-area:1 / 1; }
+html[data-taskbar-centre] #sidebar-footer.is-taskbar [data-side="left"] { justify-self:start; margin-left:42px; }
+html[data-taskbar-centre] #sidebar-footer.is-taskbar .taskbar-panels { grid-area:1 / 2; }
+html[data-taskbar-centre] #sidebar-footer.is-taskbar [data-side="right"] { grid-area:1 / -2; }
+html[data-taskbar-centre] #sidebar-footer.is-taskbar:has(> [data-side="centre"] > :not([hidden], :empty)) { grid-template-columns:minmax(0, 1fr) auto auto minmax(0, 1fr); }
+html[data-taskbar-centre] #sidebar-footer.is-taskbar [data-side="centre"] { grid-area:1 / 3; }
 #sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-item) {
   box-sizing:border-box; position:relative; flex:0 0 auto; width:var(--tb-hit); height:var(--tb-hit); margin:0; padding:0;
   display:grid; place-items:center; border:0; border-radius:0; background:none;
@@ -77,10 +93,8 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 .taskbar-tray-item:empty, #sidebar-footer .taskbar-tray [hidden] { display:none !important; }
 /* A recording running (taskbar-tray.js): a red dot, its time and size, as wide as it needs; a click stops it. The one
    colour in the tray, on purpose: a recording you didn't know about cost 11 GB (7 Dec). */
-#sidebar-footer.is-taskbar .taskbar-tray-item.taskbar-record { width:auto; display:flex; gap:7px; padding:0 9px; font-size:12px; font-variant-numeric:tabular-nums; color:rgb(var(--ink-rgb)); }
-.taskbar-record-dot { width:8px; height:8px; border-radius:50%; background:var(--color-negative, #f87171); animation:taskbar-record-pulse 1.6s ease-in-out infinite; }
-.taskbar-record-size { color:rgba(var(--ink-rgb),.55); }
-.taskbar-record-size:empty { display:none; }
+#sidebar-footer.is-taskbar .taskbar-tray-item.taskbar-record { width:auto; display:flex; align-items:center; gap:10px; padding:0 10px; } /* laid out as the slots beside it (.taskbar-slot-lines), its dot where a picture goes */
+.taskbar-record-dot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--color-negative, #f87171); animation:taskbar-record-pulse 1.6s ease-in-out infinite; }
 @keyframes taskbar-record-pulse { 50% { opacity:.35; } }
 @media (prefers-reduced-motion: reduce) { .taskbar-record-dot { animation:none; } }
 /* The shell is solid, its lines straight; windows are the rounded things (11 Nov: "the shell should feel solid and
@@ -148,8 +162,10 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 .taskbar-slot.is-dim > * { opacity:.5; }
 #sidebar-footer.is-taskbar .taskbar-slot .atmos-extension-icon { opacity:.8; }
 #sidebar-footer.is-taskbar .taskbar-slot:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
-.taskbar-tray.is-arranging .taskbar-slot { transition:transform .16s ease; }
-.taskbar-tray.is-arranging .taskbar-slot.is-dragging { transition:none; z-index:1; background:rgba(var(--ink-rgb),.08); }
+:is(.taskbar-slot, .taskbar-record).is-dragging { z-index:1; background:rgba(var(--ink-rgb),.08); }
+/* At the left it's turned round: its words, and its picture, start from the apps. */
+.taskbar-tray[data-side="left"] .taskbar-slot-lines { align-items:flex-start; }
+.taskbar-tray[data-side="left"] :is(.taskbar-slot-image, .taskbar-record-dot) { order:-1; }
 /* A flyout: the window grows to hold it. */
 .taskbar-popover {
   position:fixed; min-width:220px; padding:12px; border-radius:12px; box-sizing:border-box;
@@ -350,6 +366,49 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .snip-dim { position:fixed; inset:0; background:rgba(0,0,0,.35); pointer-events:none; }
 .snip-box { position:fixed; box-sizing:border-box; border:2px solid rgba(255,255,255,.85); box-shadow:0 0 0 100vmax rgba(0,0,0,.35); pointer-events:none; }
 .snip-box[hidden], .snip-dim[hidden] { display:none; }
+
+/* ── The Ctrl+Alt+Delete screen (js/shell/leave.js) ──────────────────────── */
+/* The desktop is dark at once, and the choices come out from the middle, the nearest first: one movement. */
+.leave {
+  /* Every size here is of this: 1.5 points, less where the row wouldn't fit. */
+  --u:min(1.5px, .13vw);
+  position:fixed; inset:0; display:grid; place-content:center; justify-items:center; cursor:default;
+}
+/* One of the two, never both (leave.js drawWallpaper). There and gone in one frame, never faded: a fade redraws the
+   whole screen and every window's blur under it each frame, which a graphics card at its idle speed can't keep up
+   with (leave.js). Only the choices move, a small part of the screen. */
+.leave-wallpaper, .leave-veil { position:absolute; inset:0; width:100%; height:100%; opacity:0; }
+.leave-wallpaper { object-fit:cover; }
+.leave-veil { background:rgb(var(--workspace-rgb)); }
+.leave:not(.has-wallpaper) .leave-wallpaper, .leave.has-wallpaper .leave-veil { display:none; }
+.leave.is-open :is(.leave-wallpaper, .leave-veil) { opacity:1; }
+.leave-row, .leave-said { opacity:0; }
+.leave.is-open :is(.leave-row, .leave-said) { opacity:1; }
+.leave-row { position:relative; display:flex; gap:calc(28 * var(--u)); }
+.leave-choice {
+  --off:max(var(--from), calc(-1 * var(--from)));
+  display:grid; justify-items:center; gap:calc(14 * var(--u)); width:calc(112 * var(--u)); padding:0; border:0; background:none; outline:none;
+  color:rgba(var(--ink-rgb),.6); font-size:calc(13 * var(--u)); cursor:pointer;
+  opacity:0; transform:translateX(calc(var(--from) * 70 * var(--u))) scale(.86);
+  transition:none;
+}
+.leave.is-open .leave-choice {
+  opacity:1; transform:none;
+  transition:color .14s ease, opacity .3s ease calc(var(--off) * 35ms), transform .52s cubic-bezier(.2,1.25,.35,1) calc(var(--off) * 35ms);
+}
+.leave-icon {
+  display:grid; place-items:center; box-sizing:border-box; width:calc(76 * var(--u)); height:calc(76 * var(--u)); border-radius:50%;
+  border:1px solid rgba(var(--ink-rgb),.18); transition:background-color .14s ease, border-color .14s ease, transform .14s ease;
+}
+.leave-icon svg { width:calc(30 * var(--u)); height:calc(30 * var(--u)); stroke-width:1.2; }
+.leave-choice:focus { color:rgb(var(--ink-rgb)); }
+.leave-choice:focus .leave-icon { background:rgba(var(--ink-rgb),.1); border-color:rgba(var(--ink-rgb),.6); }
+.leave-choice:active .leave-icon { transform:scale(.94); }
+/* One chosen: the rest go. */
+.leave.is-open[data-chosen] .leave-choice:not(.is-chosen) { opacity:0; transition:opacity .14s ease; }
+/* Out of the row's way, which is the middle of the screen with or without it. */
+.leave-said { position:absolute; top:calc(50% + 80 * var(--u)); left:0; right:0; margin:0; color:rgba(var(--ink-rgb),.7); font-size:calc(12 * var(--u)); text-align:center; }
+@media (prefers-reduced-motion:reduce) { .leave-choice { transform:none; } }
 
 /* The launcher's rows, when it lists them (what a command offers, every command): edge to edge, their icons where the taskbar's Atmos button is. */
 .bar-window .command-bar-rows { padding:0 0 4px; }

@@ -110,7 +110,7 @@ function plantHome(home) {
     await files.screenshot({ path: path.join(out, '10-applications.png') });
     const appRow = rows.find(row => row.name === 'Test App'), jar = rows.find(row => row.name === 'Jar Thing');
     check('an AppImage shows its own icon and name, its file and version after it', appRow?.thumb && appRow.sub === 'Test.AppImage · 1.2.3', rows);
-    check('a jar shows its own icon and its manifest\'s name and version', jar?.thumb && jar.sub === 'thing-9.9.jar · 9.9', rows);
+    check('a jar shows its own icon and its manifest\'s name, its version once (its file\'s name says it)', jar?.thumb && jar.sub === 'thing-9.9.jar', rows);
     check('a plain file keeps its name and icon', rows.some(row => row.name === 'readme.txt' && !row.thumb && !row.sub), rows);
     check('nothing inside a program ran', !fs.existsSync(path.join(home, 'RAN')));
     // Your own programs too, when the run is pointed at them (ATMOS_E2E_PROGRAMS): only looked at, in the picture.

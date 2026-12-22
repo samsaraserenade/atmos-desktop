@@ -88,3 +88,21 @@ test('a drag along the taskbar keeps your order', () => {
   assert.match(taskbar, /void core\?\.taskbar\?\.arrange\(yours\.filter\(key => !key\.startsWith\('window:'\)\)\)/, 'a window by itself is no app to keep a place for');
   assert.match(taskbar, /if \(drag\?\.dragging\) return;/, 'not drawn again under the pointer');
 });
+
+test('a slot dragged: which place it is over, by thirds, the left\'s reaching past the apps', async () => {
+  const { sideAt } = await load();
+  assert.deepEqual([100, 900, 1100, 1500, 2100, 2900].map(x => sideAt(x, 3000, 300)), ['left', 'left', 'centre', 'centre', 'right', 'right']);
+  assert.equal(sideAt(1300, 3000, 1300), 'left', 'just after many apps');
+  assert.equal(sideAt(1450, 3000, 1300), 'centre');
+  assert.equal(sideAt(1900, 3000, 2900), 'centre', 'the apps past the middle: the centre can still be reached');
+});
+
+test('a slot passes its neighbour, wide or narrow, and doesn\'t flicker back', async () => {
+  const { passes } = await load();
+  for (const [own, other] of [[60, 60], [60, 250], [250, 60]]) {
+    let left = 0;
+    while (!passes({ left, width: own }, { left: own, width: other }, 1)) left += 1;
+    assert.ok(left + own <= own + other, 'before its far edge');
+    assert.equal(passes({ left, width: own }, { left: 0, width: other }, -1), false, 'passed: the other one is where it was, and it stays passed');
+  }
+});

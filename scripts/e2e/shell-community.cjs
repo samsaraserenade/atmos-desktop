@@ -215,10 +215,10 @@ const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boole
 
       await choose(app, packed);
       const added = await page.evaluate(() => window.atmosCore.extensionManager.addFromFile().catch(error => ({ error: error.message })));
-      const pending = await page.evaluate(async () => (await window.atmosCore.extensionManager.status()).status.pending.map(change => [change.id, change.reason, change.community?.source]));
-      check('Settings\' Add from a file: checked and staged for the next start (Atmos asked which file)',
-        added?.changes?.[0]?.id === 'file-panel' && pending.some(([id, reason, source]) => id === 'file-panel' && reason === 'file' && source === 'file')
-          && (await asked(app)).some(item => item.type === 'open' && item.properties?.includes('openFile')), { added, pending });
+      const listed = await page.evaluate(async () => { const item = (await window.atmosCore.listPlugins()).find(entry => entry.id === 'file-panel'); return item ? { status: item.status, active: item.active } : null; });
+      check('Settings\' Add from a file: checked and installed now, off until it\'s approved (Atmos asked which file)',
+        added?.changes?.[0]?.id === 'file-panel' && added.changes[0].now === true && added.changes[0].reason === 'file' && listed?.status === 'pending' && !listed.active
+          && (await asked(app)).some(item => item.type === 'open' && item.properties?.includes('openFile')), { added, listed });
     });
 
     current = 'started again';

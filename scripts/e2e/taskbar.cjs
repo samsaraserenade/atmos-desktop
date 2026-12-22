@@ -92,7 +92,7 @@ async function header(page) {
           window: { width: innerWidth, height: innerHeight },
           bar: box(bar), isTaskbar: bar?.classList.contains('is-taskbar'),
           panels: box(document.getElementById('media-fullscreen')),
-          tray: [...(bar?.querySelectorAll('.taskbar-tray > [data-tray]') || [])].map(element => element.dataset.tray),
+          tray: [...(bar?.querySelectorAll('.taskbar-tray > [data-tray]') || [])].filter(element => !element.hidden && getComputedStyle(element).display !== 'none').map(element => element.dataset.tray),
           brand: bar?.querySelector('.sidebar-footer-name')?.textContent,
         };
       });
@@ -148,7 +148,7 @@ async function header(page) {
       const firstId = first[0].replace('*', '');
       // The first listed opens at start (the first registered, Atmos Browser, when no panel says "default"); two
       // more from the bar.
-      const second = firstId === 'browser' ? 'finance' : 'browser';
+      const second = firstId === 'browser' ? 'sable' : 'browser'; // Finance's panel is called Sable (its id: portfolio-tracker)
       if (firstId !== 'browser') await go('browser');
       // Atmos Browser's panel showing: what it leaves for a header.
       const shown = await header(page);

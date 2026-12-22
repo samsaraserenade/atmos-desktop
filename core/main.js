@@ -16,7 +16,7 @@ const { createExtensionManager } = require('./js/core/extension-manager.cjs');
 const { readStoreManifest, mediaType: storeMediaType, LIMITS: STORE_LIMITS } = require('./js/sdk/store.cjs');
 const { createAtmosUpdater } = require('./js/core/atmos-update.cjs');
 const { createStoragePage } = require('./js/core/storage-page.cjs');
-const { powerAvailable, runPower } = require('./js/core/power.cjs');
+const { POWER_ACTIONS, powerAvailable, runPower } = require('./js/core/power.cjs');
 const { controlPath, listenForControl, stampFile, fileReplaced, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./js/core/session-control.cjs');
 const { terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./system/terminal/terminal-host.cjs');
 const { createSnip, parsePpm } = require('./js/core/snip.cjs');
@@ -266,7 +266,7 @@ function _registerAtmosAppProtocol() {
       // The shell's windows (shell-host.cjs): Atmos's own scripts and styles,
       // images as data: (apps' icons) or from extensions' folders (panels'
       // icons); no frames, no web pages, nothing fetched.
-      else if (page === 'shell.html') headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atmos-ext:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+      else if (page === 'shell.html') headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: atmos-ext:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
       else if (/^(text\/html|application\/xhtml\+xml|image\/svg\+xml)\b/.test(headers['Content-Type'])) headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
       return new Response(buf, { status: 200, headers });
     } catch (e) {
@@ -455,6 +455,8 @@ function createWindow() {
         else if (command === 'square') void _windows?.resync();
         // Super+V: clipboard history, opened or closed (with the shell's windows only: it's drawn in one).
         else if (command === 'clipboard') _toggleClipboard();
+        // Ctrl+Alt+Delete: lock, sleep, restart, shut down or log out.
+        else if (command === 'leave') void _openLeave();
         else if (command === 'launcher') {
           // Super tapped alone: the command bar, over whatever has the
           // keyboard (a pop-up window gives it back to Atmos first). With the
@@ -2415,7 +2417,7 @@ _page.handle('extensions:restart', [ROLE.desktop], () => {
 // quitting with 0, which ends the session; the others start a program and
 // leave the rest to the system (reboot and shutdown stop Atmos as they go).
 _page.handle('power:available', [ROLE.desktop], () => powerAvailable());
-_page.handle('power:run', [ROLE.desktop], (_event, action) => runPower(action, {
+const _power = action => runPower(action, {
   available: powerAvailable(),
   before: () => _outBeforePower(),
   after: started => _outAfterPower(started),
@@ -2437,7 +2439,67 @@ _page.handle('power:run', [ROLE.desktop], (_event, action) => runPower(action, {
     child.on('close', code => finish({ code, stderr }));
   }),
   quit: () => { _sessionRestart = false; app.quit(); },
-}));
+});
+_page.handle('power:run', [ROLE.desktop], (_event, action) => _power(action));
+
+// The Ctrl+Alt+Delete screen (js/shell/leave.js; hyprland.lua atmosLeave), a window of the shell's over everything.
+// Made the first time it's asked for. Pressed again while it's open, or when nothing came of the first, the
+// compositor logs out by itself: nothing here has to work for that.
+const LEAVE_CLEAR_MS = 40; // leave.js: cleared, two frames
+const _leavePages = new WeakSet();
+// What it's drawn on: the wallpaper's still the lock screen keeps (lock-look.cjs), sent when it isn't the one its page
+// has. The windows go behind it, so nothing of theirs is read through the icons.
+const _LEAVE_STILL = path.join(app.getPath('userData'), 'lock', 'wallpaper.jpg');
+let _leaveStill = { page: null, stamp: null };
+async function _leaveWallpaper(contents) {
+  let stamp = 'none', still = null;
+  try {
+    const { mtimeMs, size } = await fs.promises.stat(_LEAVE_STILL);
+    stamp = `${mtimeMs} ${size}`;
+    if (_leaveStill.page !== contents || _leaveStill.stamp !== stamp) still = await fs.promises.readFile(_LEAVE_STILL);
+  } catch { stamp = 'none'; still = null; } // no wallpaper: the plain workspace colour
+  if (_leaveStill.page === contents && _leaveStill.stamp === stamp) return {};
+  _leaveStill = { page: contents, stamp };
+  return { still };
+}
+let _leaveOpening = false;
+const _toLeave = payload => { const contents = _shell?.leave.contents(); if (contents) contents.send('shell:message', 'leave', payload); };
+_page.handle('leave:ready', [ROLE.shell], event => { _leavePages.add(event.sender); return true; });
+async function _openLeave() {
+  // Without the shell's windows there's nowhere to draw it: what the key always did.
+  if (!_shell) { void _power('logout'); return; }
+  if (_leaveOpening || _shell.leave.shown()) return;
+  _leaveOpening = true;
+  try {
+    _shell.leave.open();
+    for (const until = Date.now() + 4000; Date.now() < until; await new Promise(resolve => setTimeout(resolve, 10))) {
+      const contents = _shell?.leave.contents();
+      if (!contents || !_leavePages.has(contents) || !_shell.leave.ready()) continue;
+      _workspaces?.cancel();
+      _switcher?.cancel();
+      const wallpaper = await _leaveWallpaper(contents);
+      if (_shell?.leave.show()) _toLeave({ type: 'show', ...wallpaper });
+      return;
+    }
+    console.warn('[leave] its window wasn\u2019t ready in 4 s: Ctrl+Alt+Delete again logs out');
+  } finally { _leaveOpening = false; }
+}
+_page.handle('leave:closing', [ROLE.shell], () => { _shell?.leave.letGo(); return true; });
+_page.handle('leave:close', [ROLE.shell], () => (_shell?.leave.shown() ? _shell.leave.hide() : false));
+_page.handle('leave:choose', [ROLE.shell], async (_event, action) => {
+  if (!_shell?.leave.shown() || !POWER_ACTIONS.includes(action)) return { ok: false, error: 'Not now' };
+  // Shut down: this clears (its page), and the animation takes the desktop from there.
+  if (action === 'shutdown') {
+    await new Promise(resolve => setTimeout(resolve, LEAVE_CLEAR_MS));
+    _shell?.leave.hide();
+    return _power(action);
+  }
+  // Locked, or asleep: away once the locker has the screen, so the desktop never shows between. Restarting and
+  // logging out, it stays until the session goes from under it. One that failed says why, here.
+  const answer = await _power(action);
+  if (answer.ok && (action === 'lock' || action === 'sleep')) { _toLeave({ type: 'hide' }); _shell?.leave.hide(); }
+  return answer;
+});
 
 // The terminal panel's shells (terminal-host.cjs; the panel is
 // terminal-panel.js), on Linux: Atmos's own page only, through the gate, so
@@ -3317,7 +3379,7 @@ function _slotsChanged() {
   if (!_framedEntries().some(_mayNowPlaying)) _nowPlayingStore?.setOn(false);
 }
 _page.handle('taskbar:slots', [ROLE.shell, ROLE.desktop], () => _taskbarSlots().drawn());
-_page.handle('taskbar:arrange-slots', [ROLE.shell, ROLE.desktop], (_event, keys) => _taskbarSlots().arrange(keys));
+_page.handle('taskbar:arrange-slots', [ROLE.shell, ROLE.desktop], (_event, keys, places) => _taskbarSlots().arrange(keys, places));
 // A click on one that takes it itself ("click" in contributes.taskbar): to its frames (extension-frame-host.js).
 _page.handle('taskbar:slot-click', [ROLE.shell, ROLE.desktop], (_event, key) => {
   if (!_taskbarSlots().drawn().some(slot => slot.key === key && slot.click && slot.shows)) return false;

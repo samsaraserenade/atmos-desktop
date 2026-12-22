@@ -75,7 +75,7 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     };
 
     current = 'Finance\'s window';
-    const financeId = await desktop(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Finance')?.id ?? null);
+    const financeId = await desktop(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.id === 'portfolio-tracker')?.id ?? null);
     await page.evaluate(id => import('atmos-core/core/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
     const finance = await panelPage(financeId);
     let frame = null;
@@ -148,7 +148,7 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     await intoFrame();
     // As the keyboard sends it (Electron's input, which main's own handling sees; a page's injected key it doesn't).
     await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows().find(item => item.getTitle() === 'Finance');
+      const win = BrowserWindow.getAllWindows().find(item => item.getTitle() === 'Sable');
       win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'R', modifiers: ['control'] });
       win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'R', modifiers: ['control'] });
     });

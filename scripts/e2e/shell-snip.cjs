@@ -90,6 +90,9 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     const hides = from => hypr.evals.filter(item => item.at >= from && item.text.includes('invisible = true')).length;
     const shows = from => hypr.evals.filter(item => item.at >= from && item.text.includes('invisible = false') && item.text.includes('atmosSnip.shown')).length;
 
+    // Atmos Light: Atmos comes with no wallpaper, and its dark is too near black to tell a drawn frame from an empty one.
+    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setAppTheme('atmos-light'));
+    await sleep(800);
     current = 'snip-ready: the overlay';
     check('no overlay window until a snip is taken', await snipWindow() === null);
     let from = Date.now();

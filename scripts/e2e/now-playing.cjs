@@ -100,6 +100,18 @@ const keys = async bar => (await slots(bar)).map(item => item.key).join();
     check('its cover right of it, small and square', JSON.stringify(await until(async () => { const at = await picture(); return at?.[2] ? at : null; })) === '[32,32,256]', await picture());
 
     check('…the words against it', await bar.evaluate(() => { const at = name => document.querySelector(`[data-tray="plugin:now-playing"] .taskbar-slot-${name}`).getBoundingClientRect(); return Math.abs(at('image').left - at('sub').right - 8) < 1 && Math.abs(at('text').right - at('sub').right) < 1; }));
+    // A recording's mark is laid out as the slots are: told of one, none is made.
+    const recording = state => app.evaluate(({ BrowserWindow }, shown) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('recording:changed', shown); }, state);
+    await recording({ recording: true, started: Date.now() - 4000, bytes: 1.2e6 });
+    await until(async () => await bar.evaluate(() => !document.querySelector('[data-tray="record"]').hidden));
+    const lined = await bar.evaluate(() => {
+      const at = (key, name) => document.querySelector(`[data-tray="${key}"] ${name}`).getBoundingClientRect(), near = (a, b) => Math.abs(a - b) < 0.6;
+      const text = at('record', '.taskbar-slot-text'), sub = at('record', '.taskbar-slot-sub'), dot = at('record', '.taskbar-record-dot'), song = at('plugin:now-playing', '.taskbar-slot-text'), band = at('plugin:now-playing', '.taskbar-slot-sub');
+      return { rows: near(text.top, song.top) && near(sub.top, band.top), ends: near(text.right, sub.right), dot: dot.left > text.right, words: document.querySelector('[data-tray="record"]').innerText.split(/\s*\n\s*/) };
+    });
+    check('a recording: how long over how big, on the song\'s two lines, its dot after them', lined.rows && lined.ends && lined.dot && /^0:0\d$/.test(lined.words[0]) && lined.words[1] === '1 MB', lined);
+    await bar.screenshot({ path: path.join(out, 'recording.png') });
+    await recording({ recording: false });
 
     current = 'a click';
     const dim = () => bar.evaluate(() => document.querySelector('[data-tray="plugin:now-playing"]').classList.contains('is-dim'));

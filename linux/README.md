@@ -15,7 +15,7 @@ Logging out brings you to the login screen (tuigreet).
 
 ## When something goes wrong
 
-- **Ctrl+Alt+Delete** logs you out.
+- **Ctrl+Alt+Delete** asks whether to lock, sleep, restart, shut down or log out. Pressed again, it logs you out at once, even if Atmos is stuck.
 - **Ctrl+Alt+F2** is a text console, whatever is on screen.
 - **A window is stuck:** type `restack` in the launcher.
 - **Atmos crashed:** it starts again by itself, and stops after five crashes

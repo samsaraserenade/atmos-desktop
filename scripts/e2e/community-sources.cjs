@@ -73,9 +73,11 @@ async function launch() {
 }
 async function openManager(page) {
   await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionManager());
-  await page.waitForSelector('[data-extensions-mode]', { timeout: 10000 });
+  await page.waitForSelector('[data-store-sources]', { timeout: 10000 });
   await page.waitForTimeout(300);
 }
+/** Its own page in the store. */
+const openWeather = page => page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', 'weather'));
 const text = page => page.evaluate(() => document.getElementById('settings-menu-list').innerText.replace(/\s+/g, ' ').trim());
 const card = (page, selector) => page.evaluate(sel => document.querySelector(sel)?.innerText.replace(/\s+/g, ' ').trim() ?? null, selector);
 const weather = page => page.evaluate(async () => {
@@ -90,7 +92,7 @@ const r = { home };
   // 1. Add the repository as a source.
   let s = await launch();
   await openManager(s.page);
-  await s.page.click('[data-extensions-mode="sources"]');
+  await s.page.click('[data-store-sources]');
   await s.page.click('[data-manager-action="show-add-source"]');
   await s.page.fill('.sm-manager-add-source input', 'github.com/someone/weather');
   await shot(s.page, '10-add-source.png');
@@ -99,14 +101,15 @@ const r = { home };
   await shot(s.page, '11-source.png');
   r['1-source'] = await card(s.page, '.sm-manager-source[data-location*="someone/weather"]');
 
-  // 2. Available, then Install.
-  await s.page.click('[data-extensions-mode="installed"]');
-  await waitFor(s.page, () => document.querySelector('.sm-manager-row[data-key="plugin:weather"] [data-manager-action="install"]'));
-  r['2-available'] = await card(s.page, '.sm-manager-row[data-key="plugin:weather"]');
+  // 2. Its page in the store, then Install.
+  await openWeather(s.page);
+  await waitFor(s.page, () => document.querySelector('.sx-detail [data-key="plugin:weather"] [data-manager-action="install"]'));
+  r['2-available'] = await card(s.page, '.sx-detail');
   await shot(s.page, '20-available.png');
-  await s.page.click('.sm-manager-row[data-key="plugin:weather"] [data-manager-action="install"]');
-  await waitFor(s.page, () => /Waiting for a restart/.test(document.getElementById('settings-menu-list').textContent));
-  r['2-pending'] = await card(s.page, '.sm-manager-row[data-key="plugin:weather"]');
+  await s.page.click('.sx-detail [data-key="plugin:weather"] [data-manager-action="install"]');
+  // From a source it's put in place at the next start.
+  await waitFor(s.page, () => document.querySelector('.sx-detail [data-manager-action="cancel"]'));
+  r['2-pending'] = await card(s.page, '.sx-detail .sx-action');
   await shot(s.page, '21-pending.png');
   r['1-errors'] = s.errors;
   await s.app.close();
@@ -116,7 +119,7 @@ const r = { home };
   r['3-before'] = await weather(s.page);
   await openManager(s.page);
   r['3-page'] = await text(s.page);
-  await s.page.click('.sm-manager-row[data-key="plugin:weather"] [data-manager-action="review"]').catch(() => {});
+  await openWeather(s.page);
   await waitFor(s.page, () => document.querySelector('.sm-extension-card[data-key="plugin:weather"] [data-trust-action="approve"]'));
   await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:weather"]')?.scrollIntoView({ block: 'center' }));
   await s.page.waitForTimeout(300);
@@ -136,16 +139,17 @@ const r = { home };
   s = await launch();
   await openManager(s.page);
   await s.page.click('[data-manager-action="check"]');
-  await waitFor(s.page, () => document.querySelector('.sm-manager-row[data-key="plugin:weather"] [data-manager-action="install"]'));
-  r['4-update'] = await card(s.page, '.sm-manager-row[data-key="plugin:weather"]');
+  await openWeather(s.page);
+  await waitFor(s.page, () => document.querySelector('.sx-detail [data-key="plugin:weather"] [data-manager-action="install"]'));
+  r['4-update'] = await card(s.page, '.sx-detail');
   await shot(s.page, '40-update.png');
-  await s.page.click('.sm-manager-row[data-key="plugin:weather"] [data-manager-action="install"]');
-  await waitFor(s.page, () => /Update to 1\.1\.0/.test(document.getElementById('settings-menu-list').textContent));
+  await s.page.click('.sx-detail [data-key="plugin:weather"] [data-manager-action="install"]');
+  await waitFor(s.page, () => document.querySelector('.sx-detail [data-manager-action="cancel"]'));
   await s.app.close();
   s = await launch();
   r['4-after'] = await weather(s.page);
   await openManager(s.page);
-  await s.page.click('.sm-manager-row[data-key="plugin:weather"] [data-manager-action="review"]').catch(() => {});
+  await openWeather(s.page);
   await waitFor(s.page, () => document.querySelector('.sm-extension-card[data-key="plugin:weather"] [data-trust-action="approve"]'));
   await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:weather"]')?.scrollIntoView({ block: 'center' }));
   await s.page.waitForTimeout(300);

@@ -194,14 +194,15 @@ const mapSettings = hypr => {
       await glassTo('windows', Number(was.windows));
       await glassTo('bars', Number(was.bars));
       const glassAgain = await waitFor(opacities, ([settings, bar]) => Number(settings) === Number(was.windows) / 100 && Number(bar) === Number(was.bars) / 100, 40, 150);
-      check('what it changes applies everywhere at once: Windows and Bars at 100 there make Settings and the taskbar solid, and back (70, 88), glass',
-        before.every(value => Number(value) < 1) && was.windows === '70' && was.bars === '88' && !!solid && !!glassAgain, { before, solid, glassAgain, was });
+      check('what it changes applies everywhere at once: Windows and Bars at 100 there make Settings and the taskbar solid, and back (90, 50: what Atmos comes with), glass',
+        before.every(value => Number(value) < 1) && was.windows === '90' && was.bars === '50' && !!solid && !!glassAgain, { before, solid, glassAgain, was });
 
       if (LOCATION) {
         current = 'an extension\'s settings page';
         // 28 Oct ("it's confusing as fuck to have individual plugin controls inside of Atmos settings"): an extension's
-        // settings are its own window's. Location has no panel: its card's Settings opens a window for them alone.
-        await settingsCall(page, 'openSettingsPage', 'extensions');
+        // settings are its own window's. Location has no panel: its card's Settings (on its page in the store,
+        // 6 Dec) opens a window for them alone.
+        await settingsCall(page, 'openExtensionCard', 'service', 'location');
         const settingsButton = await waitFor(() => own.evaluate(() => !!document.querySelector('.sm-extension-card[data-key="service:location"] [data-extension-settings]')), Boolean, 60, 200);
         await own.click('.sm-extension-card[data-key="service:location"] [data-extension-settings]');
         const locationWindow = () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=settings%3Aservice-location')) || null;

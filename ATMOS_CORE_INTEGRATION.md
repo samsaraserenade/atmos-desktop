@@ -32,14 +32,13 @@ Most extensions only need 1 to 4.
 **Step 1:** Make one from the template:
 
 ```sh
-git clone https://github.com/samsaraserenade/atmos-desktop
+git clone --depth 1 https://github.com/samsaraserenade/atmos-desktop
 cd atmos-desktop
-npm install
 npm run new:extension -- ../weather --name "Weather" --publisher you
 ```
 
 The folder's name is the extension's id: lowercase letters, numbers and
-hyphens. You get a panel with a counter, tests, and typings for your editor.
+hyphens. It needs git and Node 22 or later, and nothing else. You get a panel with a counter, tests, and typings for your editor.
 
 **Step 2:** Run it. In Settings → Extensions → Sources, choose **Develop from
 a folder** and pick yours.
@@ -47,7 +46,9 @@ a folder** and pick yours.
 It reloads every time you save. Adding or removing a surface (a new
 `boot.js`, say) needs a restart.
 
-From source, this does the same, and F12 opens the developer tools:
+Atmos forgets the folder when it restarts, so pick it again then.
+
+From Atmos's source (run `npm install` there first), this does the same, and F12 opens the developer tools:
 
 ```sh
 npm start -- --dev-extension="/path/to/weather" --devtools
@@ -69,7 +70,7 @@ npm test
 npm run pack
 ```
 
-Attach the two files in `dist/` to a GitHub release. Anyone can add
+Attach everything in `dist/` to a GitHub release. Anyone can add
 `github.com/you/repo` in Settings → Extensions → Sources and install it.
 [Publishing](#publishing) has the details.
 
@@ -82,6 +83,7 @@ Two files. `extension.json`:
   "apiVersion": 4,
   "engines": { "atmos": ">=2.0.0" },
   "version": "0.1.0",
+  "publisher": "you",
   "displayName": "Hello",
   "permissions": {}
 }
@@ -185,7 +187,7 @@ sees every other key first, and shortcuts you don't handle
 | `apiVersion` | Always `4` |
 | `engines` | The Atmos versions it runs on. Use the oldest one you've tested |
 | `version` | `MAJOR.MINOR.PATCH` |
-| `publisher` | Who made it |
+| `publisher` | Who made it. Needed to package it |
 | `displayName`, `description` | Its name, and one line about it |
 | `contributes` | Its surfaces and commands (below) |
 | `permissions` | Everything it uses ([section 7](#7-permissions-and-security)) |
@@ -675,8 +677,8 @@ npm run pack -- --new-key ../my.pem   # the first time you sign: makes your key
 npm run pack -- --key ../my.pem       # every time after
 ```
 
-This writes `<id>-<version>.atmos` and `index.json` to `dist/`. Attach both to a
-GitHub release of your repository. Atmos reads the latest one.
+This writes `<id>-<version>.atmos`, `index.json` and your store pictures to
+`dist/`. Attach all of it to a GitHub release of your repository. Atmos reads the latest one.
 
 - Keep your key outside the repository and back it up. If you lose it, your
   next version looks like it came from someone else.
@@ -713,10 +715,11 @@ The fake has the same calls as the real one, and refuses the same things:
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeAtmos } from '../.atmos-sdk/testing/fake-atmos.mjs';
+import manifest from '../extension.json' with { type: 'json' };
 
 test('shows the stars', async () => {
   const atmos = installFakeAtmos({
-    permissions: { network: ['api.github.com'] },
+    manifest,
     fetch: { 'https://api.github.com/repos/o/r': { json: { stargazers_count: 42 } } },
   });
   const { loadStars } = await import('../src/stars.js');
@@ -725,7 +728,8 @@ test('shows the stars', async () => {
 });
 ```
 
-You can start it with `permissions`, `state`, `fetch`, `location`,
+`manifest` is your `extension.json`: its permissions, commands and taskbar slot.
+Without it, the fake has none of them. You can also start it with `state`, `fetch`, `location`,
 `appearance`, `wallpaper`, `extension` and `surface`. Then `atmos.fake` lets a
 test act as the user or as Atmos:
 
@@ -733,12 +737,12 @@ test act as the user or as Atmos:
 |---|---|
 | `click()` | A click, so saving and copying are allowed. `click({ answer: null })` cancels the dialog |
 | `chooseFromMenu(id)` | What the next menu picks |
-| `runCommand()` | Runs one of your commands |
+| `runCommand(name, { args, value })` | Runs one of your commands |
 | `setState()`, `setLocation()`, `emit()`, `send()` | Changes from outside |
 | `handle()`, `exposeFor()` | Stands in for another extension |
 | `playMidi([0x90, 60, 100])` | Plays a note |
 | `unload()` | The frame goes |
-| `state`, `emitted`, `requests`, `menus`, `clipboard`, `saved` | What your code did |
+| `state`, `emitted`, `requests`, `menus`, `clipboard`, `saved`, `taskbarSlot` | What your code did |
 
 If the fake and the real Atmos disagree, that's a bug in Atmos.
 

@@ -153,7 +153,7 @@ export const SESSION_ROWS = Object.freeze([
   { id: 'canvas-home', label: 'Back to 100 %', display: 'Super+0, Esc' },
   { id: 'volume', label: 'Volume', display: 'Volume keys' },
   { id: 'media', label: 'Media', display: 'Media keys' },
-  { id: 'log-out', label: 'Log out', display: 'Ctrl+Alt+Delete' },
+  { id: 'log-out', label: 'Lock, sleep, restart, shut down or log out (twice: log out now)', display: 'Ctrl+Alt+Delete' },
 ].map(Object.freeze));
 
 /**

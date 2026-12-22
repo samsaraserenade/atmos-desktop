@@ -192,9 +192,12 @@ function plantHome(home) {
   ff('-f', 'lavfi', '-i', 'gradients=s=1600x900:n=2:seed=4', '-frames:v', '1', path.join(odd, 'real.png'));
   ff('-f', 'lavfi', '-i', 'sine=f=660:d=20', path.join(home, 'Music', 'b-song.mp3'));
   fs.writeFileSync(path.join(home, 'Music', 'c-fake.mp3'), 'text named as a song');
-  // No app for JPEG here (imv's association taken away in this home), so nothing is started on the display.
+  // No app for JPEG here (every installed one's association taken away in this home), so nothing is started on the
+  // display; imv-dir the default for PNG, whatever else this computer has.
+  const forJpeg = fs.readdirSync('/usr/share/applications').filter(name => name.endsWith('.desktop')
+    && /^MimeType=.*image\/jpeg/m.test(fs.readFileSync(path.join('/usr/share/applications', name), 'utf8')));
   fs.mkdirSync(path.join(home, '.config'), { recursive: true });
-  fs.writeFileSync(path.join(home, '.config', 'mimeapps.list'), '[Removed Associations]\nimage/jpeg=imv-dir.desktop;imv.desktop;\n');
+  fs.writeFileSync(path.join(home, '.config', 'mimeapps.list'), `[Default Applications]\nimage/png=imv-dir.desktop\n\n[Removed Associations]\nimage/jpeg=${forJpeg.join(';')};\n`);
 }
 
 /** A tree this run made, removed (its read-only folders made writable first). */
@@ -439,8 +442,8 @@ function removeTree(root) {
     check('a script is never run: a dialog says it\'s a script', /is a script/.test(script || '') && !fs.existsSync(path.join(home, 'RAN-SCRIPT')), script);
     await selectByName('readme.txt');
     await files.keyboard.press('Enter');
-    const noApp = await waitFor(() => files.evaluate(() => ({ title: document.querySelector('.files-dialog h2')?.textContent || null, rows: [...document.querySelectorAll('.files-dialog dd')].map(el => el.textContent) })), value => !!value.title, 60);
-    check('a text file with no app for its type: a dialog says so, with its type', /No app opens \u201creadme\.txt\u201d/.test(noApp.title || '') && noApp.rows.some(row => row.includes('text/plain')), noApp);
+    const noApp = await waitFor(() => files.evaluate(() => ({ shown: document.querySelector('.files-text-name')?.textContent || null, dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => !!(value.shown || value.dialog), 60);
+    check('a text file with no app for its type: Files shows it itself', /readme\.txt/.test(noApp.shown || '') && !noApp.dialog, noApp);
     await files.keyboard.press('Escape');
 
     current = 'the viewer';
@@ -529,9 +532,8 @@ function removeTree(root) {
     check('menu icons are their row\u2019s size (16)', iconSize === 16, iconSize);
     await files.keyboard.press('Escape');
     await files.evaluate(() => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
-    await menuFor('notes.txt', { menu: false });
-    const none = await waitFor(() => files.evaluate(() => document.querySelector('.files-notice').textContent), text => /No app is set up/.test(text), 40);
-    check('Open with on a text file with no app: said so', /No app is set up for text\/plain/.test(none), none);
+    const none = await menuFor('notes.txt');
+    check('Open with on a text file with no app: Files itself, as text', none.includes('Atmos Files (as text)'), none);
 
     current = 'thumbnails';
     const cache = path.join(xdg.XDG_CACHE_HOME, 'thumbnails');
