@@ -91,18 +91,6 @@ driver changes.
 - Its identity is what it's built from (`build.sh --source-sum` → the commit hash Hyprland reports, branch
   `atmos`, tag `v0.57.2-atmos`), never the Atmos checkout's git state (`CMakeLists.txt`).
 
-- **Brought over from Hyprland's main (21 Dec 2026, read up to `9c78b84e`, 20 Dec)**, not in a release yet:
-  - Drag and drop: the action is one both apps support, and the source is told it (`0767f634`; before, a drop that
-    landed was reported to the source as none); X11 drags between monitors (`1d173d17`).
-  - Session lock: a second lock while one is starting is refused, not ignored (`8c54d526`); a lock or input-method
-    surface that's gone lets go of the focus (`e1b63b3e`).
-  - XWayland: its abstract socket name is held, so no other program can take it (`f51bba8c`).
-  - A menu's grab keeps the focus from windows under the pointer (`f3e07684`); the cursor over a window's border
-    (`ed339718`).
-  - Crashes: a window with no workspace focused (`2789a9f6`), a fullscreen window with no surface (`6e787199`,
-    `2e2a5a45`), buttons released as the pointer leaves (`da02ba30`), animations ending (`250940bc`), exit with an
-    output commit pending (`6987327c`), a captured cursor's source gone (`f1e8867e`).
-
 - **Cut (17 Nov 2026), what Atmos never uses** — about 91,000 lines; see `linux/hyprland.lua` for what it does use:
   - **Tiling:** every window floats; the dwindle, master, monocle and scrolling layouts, Lua layouts, `layoutmsg`,
     pseudo-tiling and their options are gone. `general.layout`, the `float` rule and `hl.dsp.window.float` are
@@ -126,4 +114,15 @@ driver changes.
 
 ### Brought over since the fork
 
-(none yet)
+From Hyprland's main on 21 Dec 2026, read up to `9c78b84e` (20 Dec), not in a release of its own then:
+
+- Drag and drop: the action is one both apps support, and the source is told it (`0767f634`; before, a drop that
+  landed was reported to the source as none); X11 drags between monitors (`1d173d17`).
+- Session lock: a second lock while one is starting is refused, not ignored (`8c54d526`); a lock or input-method
+  surface that's gone lets go of the focus (`e1b63b3e`).
+- XWayland: its abstract socket name is held, so no other program can take it (`f51bba8c`).
+- A menu's grab keeps the focus from windows under the pointer (`f3e07684`); the cursor over a window's border
+  (`ed339718`).
+- Crashes: a window with no workspace focused (`2789a9f6`), a fullscreen window with no surface (`6e787199`,
+  `2e2a5a45`), buttons released as the pointer leaves (`da02ba30`), animations ending (`250940bc`), exit with an
+  output commit pending (`6987327c`), a captured cursor's source gone (`f1e8867e`).
