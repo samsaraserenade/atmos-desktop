@@ -6,7 +6,9 @@
  *
  *   hold   Alt+Tab: a row, the one Alt coming up (or Enter) will choose
  *          lit; this window never has the keyboard (the steps come from
- *          Hyprland's binds)
+ *          Hyprland's binds). Opened to stay (`stays`: a mouse button of
+ *          yours, nothing held) it has the keyboard, and lets go as the
+ *          workspaces do
  *   spaces Super+Tab: each workspace as a small picture of the screen (the
  *          desktop's picture, each window's where it is), with the
  *          keyboard: ←→↑↓ move, Enter or a click goes there, Esc (or a
@@ -43,6 +45,7 @@ const WIDEST = 2.2;      // × the height: a wide one's doesn't take the row
 const DEFAULT_ASPECT = 16 / 10;
 
 let mode = null;   // 'hold' | 'spaces' | null (away)
+let stays = false; // Alt+Tab's windows open with nothing held
 let count = 0;
 let lit = 0;       // the tile lit
 let opening = 0;   // the main process's number for this list: its pictures carry it
@@ -257,11 +260,11 @@ function drop(at, next) {
 core?.shellLink?.onMessage((topic, payload) => {
   if (topic !== 'switcher') return;
   if (payload?.type === 'show' && Array.isArray(payload.entries) && payload.mode === 'spaces') drawSpaces(payload.entries, payload.index, payload.max, payload.opening, payload.backdrop, payload.aspect);
-  else if (payload?.type === 'show' && Array.isArray(payload.entries)) draw(payload.entries, payload.index, 'hold', payload.max, payload.opening);
+  else if (payload?.type === 'show' && Array.isArray(payload.entries)) { if (payload.stays && !stays) shownAt = performance.now(); stays = payload.stays === true; draw(payload.entries, payload.index, 'hold', payload.max, payload.opening); }
   else if (payload?.type === 'preview' && payload.opening === opening && Number.isInteger(payload.index)) void (mode === 'spaces' ? paintShot(payload.index, payload.jpeg) : paint(payload.index, payload.jpeg));
   else if (payload?.type === 'remove' && Number.isInteger(payload.index)) drop(payload.index, payload.lit);
   else if (payload?.type === 'key' && typeof payload.key === 'string') press(payload.key);
-  else if (payload?.type === 'hide') { endWindowDrag(); mode = null; count = 0; opening = 0; entriesShown = []; painted.length = 0; root.innerHTML = ''; delete document.documentElement.dataset.switcher; }
+  else if (payload?.type === 'hide') { endWindowDrag(); mode = null; stays = false; count = 0; opening = 0; entriesShown = []; painted.length = 0; root.innerHTML = ''; delete document.documentElement.dataset.switcher; }
 });
 root.tabIndex = -1;
 root.addEventListener('mousedown', event => event.preventDefault());
@@ -303,6 +306,7 @@ function vertical(from, down) {
 // process (Hyprland's binds while open, wherever the keyboard is).
 // Returns whether the key was theirs.
 function press(key) {
+  if (stays && (key === 'Tab' || key === 'Shift+Tab')) { void core?.switcher?.step(key === 'Shift+Tab'); return true; }
   if (mode !== 'spaces') return false;
   if (key === 'ArrowRight') light(lit + 1);
   else if (key === 'ArrowLeft') light(lit - 1);
@@ -320,7 +324,7 @@ document.addEventListener('keydown', event => { if (press(event.key === 'Tab' &&
 // Not in its first moments: Hyprland settling where the keyboard goes as it
 // opens (the button that opened it coming up) isn't you leaving it.
 let shownAt = 0;
-window.addEventListener('blur', () => { if (mode === 'spaces' && performance.now() - shownAt > 400) void core?.switcher?.cancel(); });
+window.addEventListener('blur', () => { if ((mode === 'spaces' || stays) && performance.now() - shownAt > 400) void core?.switcher?.cancel(); });
 
 // ── A window dragged onto another workspace (6 Dec) ─────────────────────────
 // A window's box pressed and moved: a copy of it follows the pointer and the workspace under it is outlined; let go

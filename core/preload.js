@@ -176,6 +176,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   shellFellBack: () => ipcRenderer.invoke('shell:fell-back'),
   // An update waiting for a log-out: the rules Hyprland runs aren't this Atmos's (hyprland-lua-check.cjs). Why, or null.
   updatePending: () => ipcRenderer.invoke('session:update-pending'),
+  installPackage: () => ipcRenderer.invoke('session:install-package'),
   // The command bar's window (js/shell/bar.js): away once a flash has been shown.
   commandBarWindow: {
     hide: () => ipcRenderer.invoke('bar:hide'),
@@ -191,6 +192,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       ipcRenderer.on('snip:frame', listener);
       return () => ipcRenderer.removeListener('snip:frame', listener);
     },
+    ready: () => ipcRenderer.invoke('snip:ready'),
     drawn: token => ipcRenderer.invoke('snip:drawn', Number(token)),
     pick: (token, rect) => ipcRenderer.invoke('snip:pick', Number(token), rect && typeof rect === 'object'
       ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
@@ -205,6 +207,17 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // The snap layouts flyout (step 8): the pointer over it or not; a zone chosen for the window it's for.
     snapPointer: inside => ipcRenderer.invoke('flyout:snap-pointer', inside === true),
     snap: zone => ipcRenderer.invoke('flyout:snap', String(zone)),
+  },
+  // A slot's small panel (slot.html): how tall what it draws is.
+  slotPopup: { size: height => ipcRenderer.invoke('slot-popup:size', Number(height)) },
+  // atmos.nowPlaying (now-playing.cjs), for an extension with "nowPlaying": the main process checks it.
+  nowPlaying: {
+    ask: (kind, id, op, player, value) => ipcRenderer.invoke('extensions:now-playing', String(kind), String(id), String(op), player == null ? null : String(player), value == null ? null : Number(value)),
+    onChange: callback => {
+      const listener = (_event, players) => callback(players);
+      ipcRenderer.on('now-playing', listener);
+      return () => ipcRenderer.removeListener('now-playing', listener);
+    },
   },
   // Text an extension copies just after you ran one of its commands (extension-bridge.js commandCopyAllowed).
   commandCopy: text => ipcRenderer.invoke('clipboard:command-copy', String(text)),
@@ -240,6 +253,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   switcher: {
     pick: index => ipcRenderer.invoke('switcher:pick', Number(index)),
     cancel: () => ipcRenderer.invoke('switcher:cancel'),
+    step: back => ipcRenderer.invoke('switcher:step', back === true),
     // The workspaces: a window's box (by its number) dragged onto another workspace's tile (by its place).
     move: (ref, to) => ipcRenderer.invoke('switcher:move', Number(ref), Number(to)),
     // A tile middle-clicked: that window (or panel) closed, as the taskbar's middle click does.
@@ -268,6 +282,15 @@ contextBridge.exposeInMainWorld('atmosCore', {
     arrange: order => ipcRenderer.invoke('taskbar:arrange', Array.isArray(order) ? order.map(String) : []),
     // Another program's windows under a taskbar key asked to close (its menu's Close window / Close all windows).
     closeWindows: key => ipcRenderer.invoke('taskbar:close-windows', String(key)),
+    // The slots by its right end (taskbar-slots.cjs): the ones drawn, in order (changes: shellLink's 'slots'); their
+    // order after a drag; all there are, and one turned on or off (Settings); what an extension's shows.
+    slots: () => ipcRenderer.invoke('taskbar:slots'),
+    clickSlot: key => ipcRenderer.invoke('taskbar:slot-click', String(key)),
+    onSlotClick: fn => { ipcRenderer.on('taskbar:slot-clicked', (_event, key) => fn(key)); },
+    arrangeSlots: keys => ipcRenderer.invoke('taskbar:arrange-slots', Array.isArray(keys) ? keys.map(String) : []),
+    turnSlot: (key, on) => ipcRenderer.invoke('taskbar:slot-turn', String(key), on === true),
+    saySlot: (kind, id, value) => ipcRenderer.invoke('taskbar:slot-say', String(kind), String(id),
+      value && typeof value === 'object' ? { text: value.text, sub: value.sub, title: value.title, image: typeof value.image === 'string' ? value.image : null, dim: value.dim === true } : null),
     // The shutdown animation (js/shell/intro.js): its preview over, or its shutdown reached the splash; how it ran.
     introDone: stats => ipcRenderer.invoke('taskbar:intro-done', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),
     introAtSplash: stats => ipcRenderer.invoke('taskbar:intro-at-splash', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),
@@ -364,6 +387,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     bluetooth: {
       get: () => ipcRenderer.invoke('system:bluetooth:get'),
       setOn: on => ipcRenderer.invoke('system:bluetooth:set-on', on === true),
+      setUp: () => ipcRenderer.invoke('system:bluetooth:set-up'),
       scan: () => ipcRenderer.invoke('system:bluetooth:scan'),
       act: (address, action) => ipcRenderer.invoke('system:bluetooth:act', { address: String(address ?? ''), action: String(action ?? '') }),
     },
@@ -589,13 +613,16 @@ contextBridge.exposeInMainWorld('atmosCore', {
   })(),
   // The terminal panel (terminal-panel.js; its shells: terminal-host.cjs).
   terminal: {
-    open:   size                => ipcRenderer.invoke('terminal:open', { cols: Number(size?.cols) || 80, rows: Number(size?.rows) || 24 }),
+    open:   size                => ipcRenderer.invoke('terminal:open', { cols: Number(size?.cols) || 80, rows: Number(size?.rows) || 24, from: Number(size?.from) }),
     write:  (id, data)          => ipcRenderer.send('terminal:write', Number(id), String(data)),
     ack:    (id, count)         => ipcRenderer.send('terminal:ack', Number(id), Number(count)),
     resize: (id, cols, rows)    => ipcRenderer.send('terminal:resize', Number(id), Number(cols), Number(rows)),
     close:  id                  => ipcRenderer.send('terminal:close', Number(id)),
     focus:  focused             => ipcRenderer.send('terminal:focus', focused === true),
     copy:   text                => ipcRenderer.send('terminal:copy', String(text)),
+    asks:   asks                => ipcRenderer.send('terminal:asks', asks === true),
+    // Files dropped on it (a DataTransfer's File objects): their paths.
+    droppedPaths: list          => [...(list || [])].map(file => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } }).filter(Boolean),
     paste:  ()                  => ipcRenderer.invoke('terminal:paste'),
     locate: (id, printed)       => ipcRenderer.invoke('terminal:locate', Number(id), Array.isArray(printed) ? printed.map(String) : []),
     show:   where               => ipcRenderer.send('terminal:show', String(where)),
@@ -604,6 +631,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       ipcRenderer.on('terminal:data', listener);
       return () => ipcRenderer.removeListener('terminal:data', listener);
     },
+    onNewTab: callback => { ipcRenderer.on('terminal:new-tab', () => callback()); },
     onExit: callback => {
       const listener = (_event, id, code) => callback(id, code);
       ipcRenderer.on('terminal:exit', listener);

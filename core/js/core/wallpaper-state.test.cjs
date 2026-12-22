@@ -37,12 +37,12 @@ async function loadWallpaper(t, saved, legacy = {}) {
 const as023 = data => ({ extensionState: { wallpaper: { version: 2, data } } });
 
 test('0.23\'s Remove (See-through at 0%, removed) stays removed, without mode or opacity', async t => {
-  const { state, persist, stored } = await loadWallpaper(t, as023({ mode: 'transparent', opacity: 0, wallpaperRemoved: true, vignette: 40 }));
+  const { state, persist, stored } = await loadWallpaper(t, as023({ mode: 'transparent', opacity: 0, wallpaperRemoved: true, hue: 40 }));
   assert.equal(state.wallpaperRemoved, true);
-  assert.equal(state.vignette, 40, 'the rest is kept');
+  assert.equal(state.hue, 40, 'the rest is kept');
   assert.ok(!('mode' in state) && !('opacity' in state));
   persist.save();
-  assert.equal(stored().extensionState.wallpaper.version, 3);
+  assert.equal(stored().extensionState.wallpaper.version, 4);
   assert.deepEqual(Object.keys(stored().extensionState.wallpaper.data).filter(key => key === 'mode' || key === 'opacity'), []);
 });
 
@@ -57,16 +57,17 @@ test('See-through at 0% saved before the removed flag existed is removed; any ot
   assert.equal((await loadWallpaper(t, as023({ mode: 'wallpaper', opacity: 100 }))).state.wallpaperRemoved, false);
 });
 
-test('version 3 is taken as it is', async t => {
-  const { state } = await loadWallpaper(t, { extensionState: { wallpaper: { version: 3, data: { wallpaperRemoved: false, hue: 20 } } } });
+test('version 3 is taken as it is, less its parallax, vignette and contrast (gone 22 Dec 2026)', async t => {
+  const { state } = await loadWallpaper(t, { extensionState: { wallpaper: { version: 3, data: { wallpaperRemoved: false, hue: 20, parallaxStrength: 65, vignette: 10, contrast: 90 } } } });
   assert.equal(state.wallpaperRemoved, false);
   assert.equal(state.hue, 20);
+  assert.ok(!('parallaxStrength' in state) && !('vignette' in state) && !('contrast' in state));
 });
 
 test('the Background plugin\'s See-through at 0% comes over as removed', async t => {
-  const { state } = await loadWallpaper(t, { extensionState: { background: { version: 1, data: { mode: 'transparent', opacity: 0, vignette: 10 } } } });
+  const { state } = await loadWallpaper(t, { extensionState: { background: { version: 1, data: { mode: 'transparent', opacity: 0, hue: 10 } } } });
   assert.equal(state.wallpaperRemoved, true);
-  assert.equal(state.vignette, 10);
+  assert.equal(state.hue, 10);
   assert.ok(!('mode' in state));
 });
 

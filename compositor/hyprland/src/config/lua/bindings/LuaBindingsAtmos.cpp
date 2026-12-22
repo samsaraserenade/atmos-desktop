@@ -6,6 +6,7 @@
 
 #include "../../../atmos/atmos.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <string>
@@ -30,7 +31,7 @@ static int pushBool(lua_State* L, bool value) {
     return 1;
 }
 
-// style{ ink = 0xRRGGBB, surface = 0xRRGGBB, opacity = 0–1, solid, black, liquid, light = bool, font = "…",
+// style{ ink = 0xRRGGBB, surface = 0xRRGGBB, opacity = 0–1, solid, black, light, still = bool, font = "…",
 //        light_mode = 0–5, light_colour = 0xRRGGBB, light_strength, light_reach, light_width, light_outer = number,
 //        light_tones = { 24 × 0xRRGGBB } or {} }: Atmos's look (hypr.cjs barStyle). Each field taken only within its
 // bounds; one left out, or out of them, stays as it was.
@@ -71,6 +72,7 @@ static int hlAtmosStyle(lua_State* L) {
     flag("solid", look.solid);
     flag("black", look.black);
     flag("light", look.light);
+    flag("still", look.still);
     // Edge light's style (hypr.cjs barStyle keeps to the same bounds).
     double mode = look.lightMode;
     number("light_mode", 0, 5, mode);
@@ -126,18 +128,6 @@ static int hlAtmosHeight(lua_State* L) {
     return 1;
 }
 
-// glass(address, …): at most 8, each a window now, or false and nothing taken.
-static int hlAtmosGlass(lua_State* L) {
-    const int count = lua_gettop(L);
-    if (count > 8)
-        return pushBool(L, false);
-    for (int i = 1; i <= count; ++i) {
-        if (lua_type(L, i) != LUA_TSTRING)
-            return pushBool(L, false);
-    }
-    return pushBool(L, AtmosBars::glass(stringArgs(L, 1)));
-}
-
 // tell(word): true once written to Atmos; false and hyprland.lua runs atmos-control instead.
 static int hlAtmosTell(lua_State* L) {
     const char* word = lua_tostring(L, 1);
@@ -149,6 +139,19 @@ static int hlAtmosFollow(lua_State* L) {
     if (lua_gettop(L) > 64)
         return pushBool(L, false);
     return pushBool(L, AtmosBars::follow(stringArgs(L, 1)));
+}
+
+// preview(x, y, width, height, radius): in layout points, true while a window is being dragged; preview(): away.
+static int hlAtmosPreview(lua_State* L) {
+    if (lua_gettop(L) == 0)
+        return pushBool(L, AtmosBars::previewAway());
+    double is[5];
+    for (int i = 0; i < 5; ++i) {
+        is[i] = lua_isnumber(L, i + 1) ? lua_tonumber(L, i + 1) : NAN;
+        if (!std::isfinite(is[i]) || std::abs(is[i]) > 65535)
+            return pushBool(L, false);
+    }
+    return pushBool(L, AtmosBars::preview(is[0], is[1], is[2], is[3], std::clamp(is[4], 0.0, 100.0)));
 }
 
 // launcher(width, height): in points, 0, 0 while it is closed.
@@ -191,9 +194,9 @@ void Internal::registerAtmosBindings(lua_State* L) {
     Internal::setFn(L, "style", hlAtmosStyle);
     Internal::setFn(L, "state", hlAtmosState);
     Internal::setFn(L, "height", hlAtmosHeight);
-    Internal::setFn(L, "glass", hlAtmosGlass);
     Internal::setFn(L, "tell", hlAtmosTell);
     Internal::setFn(L, "follow", hlAtmosFollow);
+    Internal::setFn(L, "preview", hlAtmosPreview);
     Internal::setFn(L, "launcher", hlAtmosLauncher);
     Internal::setFn(L, "keep_under", hlAtmosKeepUnder);
     Internal::setFn(L, "zoom", hlAtmosZoom);

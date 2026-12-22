@@ -22,7 +22,7 @@
  *            along the bar and it stays there. One that opens again later
  *            goes at the end.
  *   right    the tray (taskbar-tray.js, the same as the desktop's was):
- *            the clock. Settings and the sound are in the launcher.
+ *            the slots, each an extension's (Clock's, Now Playing's). Settings and the sound are in the launcher.
  *            Past it, at the far end, a thin Show desktop strip.
  *
  * The window is the bar and nothing else (Hyprland blurs a window's whole
@@ -89,6 +89,7 @@ bar.querySelector('.taskbar-show-desktop').addEventListener('click', () => { voi
 
 // ── The entries ──────────────────────────────────────────────────────────────
 let groups = [];
+let asks = new Set(); // the entries whose app wants you (the Terminal's: terminal-panel.js)
 let drawn = null; // the entries' markup as last drawn
 let drag = null;  // dragging an app along the bar (tab-drag.js, below)
 
@@ -96,6 +97,8 @@ let drag = null;  // dragging an app along the bar (tab-drag.js, below)
 const windowIcon = window => imageIcon(window?.icon, { mono: window?.kind === 'panel', fallback: taskbarIcon('window') });
 const windowLabel = window => window.title || window.app || window.class || 'Window';
 const named = label => `title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"`;
+
+function takeAsks(payload) { asks = new Set(Array.isArray(payload?.keys) ? payload.keys : []); render(); }
 
 function render() {
   // A drag along the bar: drawn again once it's dropped.
@@ -111,7 +114,7 @@ function render() {
   const entries = groups.map(group => {
     const many = group.windows.length > 1;
     return { key: group.key, html: `
-    <button type="button" class="taskbar-entry${group.active ? ' active' : ''}${group.minimised ? ' is-minimised' : ''}${many ? ' is-group' : ''}" role="tab" aria-selected="${group.active}"
+    <button type="button" class="taskbar-entry${group.active ? ' active' : ''}${group.minimised ? ' is-minimised' : ''}${many ? ' is-group' : ''}${asks.has(group.key) && !group.active ? ' asks' : ''}" role="tab" aria-selected="${group.active}"
       data-kind="app" data-id="${escapeHtml(group.key)}" data-key="${escapeHtml(group.key)}" data-popover-key="${escapeHtml(group.key)}" data-count="${group.windows.length}"
       ${named(group.label)}${many ? ' aria-haspopup="dialog"' : ''}>
       <span class="taskbar-entry-icon" aria-hidden="true">${windowIcon(group)}</span>
@@ -276,6 +279,7 @@ link?.onMessage((topic, payload) => {
   if (topic === 'panels') { panels = payload.list; render(); }
   if (topic === 'apps') { apps = Array.isArray(payload?.list) ? payload.list : []; render(); }
   if (topic === 'taskbar-apps') takeTaskbarApps(payload);
+  if (topic === 'asks') takeAsks(payload);
   if (topic === 'taskbar-settings' && typeof payload?.centre === 'boolean') {
     if (payload.centre) document.documentElement.dataset.taskbarCentre = ''; else delete document.documentElement.dataset.taskbarCentre;
   }
@@ -287,6 +291,7 @@ void link?.state().then(state => {
   if (state?.intro) introSays(state.intro);
   if (state?.panels) { panels = state.panels.list; render(); }
   if (Array.isArray(state?.apps?.list)) { apps = state.apps.list; render(); }
+  if (state?.asks) takeAsks(state.asks);
   if (state?.['taskbar-apps']) takeTaskbarApps(state['taskbar-apps']);
   stateIn = true;
   knownNow();

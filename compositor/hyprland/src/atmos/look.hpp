@@ -129,6 +129,7 @@ namespace AtmosBars {
         std::array<uint32_t, LIGHT_TONES> lightTones{};
         int         lightToneCount = 0;
         std::string font    = DEFAULT_FONT;
+        bool        still   = false;          // less motion asked for: the snap preview just there (pane.cpp)
         bool        operator==(const SLook&) const = default;
     };
 

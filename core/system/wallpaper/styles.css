@@ -1,17 +1,14 @@
 .wallpaper-image {
   position: absolute;
-  inset: -10%;
-  width: 120%;
-  height: 120%;
+  inset: 0;
   /* No image (removed, or not loaded yet): the theme's workspace colour. */
   background-color: rgb(var(--workspace-rgb, 0,0,0));
   background-position: center;
   background-size: cover;
-  will-change: transform;
 }
 
 .wallpaper-video {
-  /* A video wallpaper: covering, placed as the image would be (its position), under the same transform and filter. */
+  /* A video wallpaper: covering, placed as the image would be (its position), under the same filter. */
   position: absolute;
   inset: 0;
   width: 100%;

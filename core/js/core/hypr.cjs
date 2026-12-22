@@ -238,7 +238,7 @@ function lightFields(look, colour) {
     `light_width = ${within(look.width, 0.5, 8, 'a width')}`, `light_outer = ${within(look.outer, 0, 64, 'an outer')}`,
     `light_tones = { ${tones.map(colour).join(', ')} }`];
 }
-function barStyle({ ink, surface, opacity, solid = false, black = false, light = false, lightLook = null, font = '' } = {}) {
+function barStyle({ ink, surface, opacity, solid = false, black = false, light = false, lightLook = null, font = '', still = false } = {}) {
   const colour = value => {
     const parts = /^(\d{1,3}),(\d{1,3}),(\d{1,3})$/.exec(typeof value === 'string' ? value : '');
     if (!parts || parts.slice(1).some(part => Number(part) > 255)) throw new HyprArgumentError('Not a colour');
@@ -248,7 +248,7 @@ function barStyle({ ink, surface, opacity, solid = false, black = false, light =
   const families = String(typeof font === 'string' ? font : '').replace(/["']/g, '').split(',')
     .map(family => family.trim()).filter(family => FONT_FAMILY.test(family)).slice(0, 8).join(',');
   const fields = [`ink = ${colour(ink)}`, `surface = ${colour(surface)}`, `opacity = ${Math.round(opacity * 1000)}/1000`,
-    `solid = ${solid === true}`, `black = ${black === true}`, `light = ${light === true}`,
+    `solid = ${solid === true}`, `black = ${black === true}`, `light = ${light === true}`, `still = ${still === true}`,
     ...lightFields(lightLook, colour), ...(families ? [`font = "${families}"`] : [])];
   return `hl.atmos.style({ ${fields.join(', ')} })`;
 }
@@ -298,7 +298,7 @@ const pinWindow = addr => withWindow(addr, "hl.dispatch(hl.dsp.window.pin({ acti
  * from Atmos alone, by address (own-windows.cjs), never by a title or class,
  * which any app chooses.
  */
-const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snap', 'snip']);
+const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snip']);
 /** One of Atmos's own windows, with its role: only while it's there (Lua forgets it as it closes). */
 // …and its Backdrop Shadow as Settings has it for that role (hyprland.lua atmosShadow), as it becomes one.
 // The other roles cast none, even where "every window" gave them one as they opened, before Atmos could say whose
@@ -307,9 +307,9 @@ const NOT_LIT = 'if atmosShadow and atmosShadow.lit then atmosShadow.lit[w.addre
 const registerAtmos = (addr, role) => withWindow(addr, `if atmosWindows then atmosWindows[w.address] = '${oneOf(role, ATMOS_ROLES, 'a role')}' end ${SHADOW_ROLES.includes(role) ? '' : NOT_LIT}if atmosShadow and atmosShadow.apply then atmosShadow.apply(w) end`);
 
 /**
- * Backdrop Shadow where Settings wired it (bindings.js): on the shell's windows by role
+ * Backdrop Shadow where Settings put it (surfaces.js): on the shell's windows by role
  * ('taskbar'), off on the rest; on every window that isn't one of the shell's (Atmos's panels' and Settings',
- * apps') with 'windows' among them; and on apps' windows by window class (plain characters only, as bindings.js
+ * apps') with 'windows' among them; and on apps' windows by window class (plain characters only, as surfaces.js
  * takes them: anything else is left out, never put in the text). hyprland.lua atmosShadow; nothing where the
  * running hyprland.lua is older (one from before 29 Oct leaves 'windows' out).
  */

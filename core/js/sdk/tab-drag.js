@@ -63,9 +63,9 @@ export function tabDrag(strip, {
     }
     // Along the strip only, from the first one's place to the last one's.
     const { rects, from } = press, own = rects[from];
-    const shift = Math.max(rects[0].left - own.left, Math.min(rects.at(-1).left - own.left, dx));
+    const shift = Math.max(rects[0].left - own.left, Math.min(rects.at(-1).right - own.right, dx));
     press.item.style.transform = `translateX(${shift}px)`;
-    const to = press.to = dropIndex(rects.map(rect => rect.left + rect.width / 2), from, own.left + shift + own.width / 2);
+    const to = press.to = dropIndex(rects, from, shift);
     press.els.forEach((el, index) => {
       if (index === from) return;
       const moves = from < to ? (index > from && index <= to ? -press.step : 0) : (index >= to && index < from ? press.step : 0);
@@ -127,13 +127,21 @@ export function tabDrag(strip, {
 }
 
 /**
- * Where a dragged item goes (as on Windows: past the middle of the next
- * one): `centres` the items' middles as drawn, `from` the dragged one's
- * place, `centre` its middle now. Returns its new place.
+ * Where a dragged item goes: `rects` the items as drawn ({ left, width }),
+ * `from` the dragged one's place, `shift` how far it's been moved. Two of a
+ * width change places once their middles meet (as on Windows). With a wide
+ * one and a narrow one (the taskbar's slots), once the edge that leads is
+ * as far past the other's middle as half the narrower: so either can pass
+ * the other, at the ends too. Returns its new place.
  */
-export function dropIndex(centres, from, centre) {
+export function dropIndex(rects, from, shift) {
+  const own = rects[from], left = own.left + shift, right = left + own.width;
   let to = 0;
-  centres.forEach((other, index) => { if (index !== from && other < centre) to += 1; });
+  rects.forEach((other, index) => {
+    if (index === from) return;
+    const middle = other.left + other.width / 2, half = Math.min(own.width, other.width) / 2 - 0.5;
+    if (index < from ? left > middle - half : right >= middle + half) to += 1;
+  });
   return to;
 }
 

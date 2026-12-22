@@ -22,7 +22,7 @@
     "displayName": { "description": "Its name in Settings, and the default label of its surfaces.", "type": "string", "maxLength": 60 },
     "description": { "description": "One line for Settings and the extension manager.", "type": "string" },
     "banner": { "description": "A picture at the top of its card and its page in Settings → Extensions, 3:1 (1200 × 400 looks sharp): PNG, JPEG, WebP or GIF inside the extension, 1 MB at most.", "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.(png|jpe?g|webp|gif)$" },
-    "icon": { "description": "Its icon on its page in Settings → Extensions (default: its panel's icon): PNG, JPEG, WebP, GIF or SVG inside the extension, 256 KB at most.", "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.(png|jpe?g|webp|gif|svg)$" },
+    "icon": { "description": "Its icon on its page in Settings → Extensions (default: its panel's icon): PNG, JPEG, WebP, GIF or SVG inside the extension, 256 KB at most. An SVG drawn in currentColor takes the text colour.", "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.(png|jpe?g|webp|gif|svg)$" },
     "screenshots": {
       "description": "Up to four pictures on its page in Settings → Extensions: PNG, JPEG, WebP or GIF inside the extension, 2 MB each at most.",
       "type": "array", "maxItems": 4, "items": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.(png|jpe?g|webp|gif)$" }
@@ -71,6 +71,23 @@
             }
           ]
         },
+        "taskbar": {
+          "description": "SDK 1.26: a slot on the taskbar, by the clock, once the user turns it on (at once if a slot is all the extension is). Its frames say what it shows (atmos.taskbar.set). A click on it is yours with \"click\" (SDK 1.27), else opens its popup, else your panel.",
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "properties": {
+                "label": { "description": "What Settings calls it (default: your displayName).", "type": "string", "maxLength": 60 },
+                "icon": { "description": "An SVG file in the extension, drawn before the text, in the text colour.", "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.svg$" },
+                "click": { "description": "SDK 1.27: a click on it does what your boot.js says (atmos.taskbar.onClick), and opens nothing.", "type": "boolean" },
+                "popup": { "description": "SDK 1.27: a script for the small panel a click opens above the slot, as tall as what it draws (660 px at most).", "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.js$" },
+                "popupWidth": { "description": "How wide that is, in px (default 320).", "type": "number", "minimum": 200, "maximum": 480 }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
         "commands": {
           "description": "SDK 1.3: rev/ commands it adds to Atmos's command bar (Alt+\\), run by its frames through atmos.commands.handle(). At most 30; Atmos's own names (sidebar, sidebar-side, settings, extensions, switch, widget, wallpaper, reload) can't be used.",
           "type": "array",
@@ -88,18 +105,6 @@
             },
             "additionalProperties": false
           }
-        },
-        "inputs": {
-          "description": "SDK 1.13: values it reads (atmos.bindings.inputs()), each its own until you wire something into it on Settings' board -- a variable, a glass, another extension's output. Each also sets --atmos-input-<id> on its frames. At most 16. Nothing else of Atmos's is read this way.",
-          "type": "array",
-          "maxItems": 16,
-          "items": { "$ref": "#/definitions/binding" }
-        },
-        "outputs": {
-          "description": "SDK 1.13: values it gives (atmos.bindings.set()), wired on Settings' board to whatever takes one. At most 8.",
-          "type": "array",
-          "maxItems": 8,
-          "items": { "$ref": "#/definitions/binding" }
         }
       },
       "additionalProperties": false
@@ -129,7 +134,8 @@
         "provides": { "description": "Ignored since SDK 1.0 (kept so older packages load).", "type": "array", "items": { "type": "string" } },
         "web": { "description": "Full access (Atmos 0.17, SDK 1.2): web pages in its panel through atmos.web, in the browser's own session (Atmos Browser).", "type": "boolean" },
         "folders": { "description": "SDK 1.20: folders the user picks for it in the system's folder dialog (atmos.folders.pick): \"read\" lists and reads their files, \"write\" changes them too. Nothing else on the computer, and nothing hidden in them. It stays sandboxed.", "enum": ["read", "write"] },
-        "control": { "description": "SDK 1.22: the harmless part of what the launcher does, run for you (atmos.control): the theme, font, volume, sound output, wallpaper, and opening apps, panels and folders. Never recording, screenshots, locking, power or Settings.", "type": "boolean" }
+        "control": { "description": "SDK 1.22: the harmless part of what the launcher does, run for you (atmos.control): the theme, font, volume, sound output, wallpaper, and opening apps, panels and folders. Never recording, screenshots, locking, power or Settings.", "type": "boolean" },
+        "nowPlaying": { "description": "SDK 1.27: what's playing on the computer, in any app, and its controls (atmos.nowPlaying): titles, covers, play/pause, next, previous, seek.", "type": "boolean" }
       },
       "additionalProperties": false
     },
@@ -155,27 +161,6 @@
     "supersedesServices": { "type": "array", "items": { "type": "string" } }
   },
   "definitions": {
-    "binding": {
-      "description": "An input or output: its id, its type and its kind of value. A glass input has no value of its own: unwired, the panels' glass.",
-      "type": "object",
-      "required": ["id", "type"],
-      "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
-        "type": { "enum": ["number", "colour", "color", "toggle", "choice", "glass"] },
-        "label": { "type": "string", "maxLength": 60 },
-        "min": { "type": "number" },
-        "max": { "type": "number" },
-        "step": { "type": "number", "exclusiveMinimum": 0 },
-        "unit": { "enum": ["", "px", "%", "deg", "s", "ms", "x"] },
-        "options": {
-          "description": "A choice's: two to 32, each a value (letters, digits and . _ : -) and a label.",
-          "type": "array", "minItems": 2, "maxItems": 32,
-          "items": { "type": "object", "required": ["value"], "properties": { "value": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$" }, "label": { "type": "string", "maxLength": 60 } }, "additionalProperties": false }
-        },
-        "value": { "description": "Where it starts: a number in its range, a colour #rrggbb, true or false, one of its options." }
-      },
-      "additionalProperties": false
-    },
     "surface": {
       "type": "object",
       "properties": {

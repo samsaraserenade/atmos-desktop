@@ -4,7 +4,7 @@
  * own origin (frames.frameHost), Core's SDK files to origins that have an
  * extension, a frame's document and each of its files with that extension's
  * Content-Security-Policy, a library service's modules to the frames that declared it, and
- * Core's storage pages only to the move or removal running now. Moved out
+ * Core's storage page only to the origin being cleared now. Moved out
  * of main.js so it can be unit-tested (atmos-ext-protocol.test.cjs); main.js
  * registers `handle` with protocol.handle and gives it what it reads:
  *
@@ -12,8 +12,8 @@
  *   trustOf(entry)                    its trust record ({ permissions }), or null
  *   libraryService, libraryOriginsFor,
  *   originMayUseLibrary               from createFrameAccess (below)
- *   moveInProgress()                  { host, removeHost } of the storage move running now, or null
- *   sdkDir, originMoveScript          where Core's SDK files and the move page's script are
+ *   storageClearing()                 the host whose storage is being deleted now, or null (storage-page.cjs)
+ *   sdkDir, storageClearScript        where Core's SDK files and that page's script are
  */
 const fs = require('fs');
 const path = require('path');
@@ -70,7 +70,7 @@ function createFrameAccess({ framedEntries, trustOf, findService, isActive }) {
 
 function createAtmosExtHandler({
   framedEntries, trustOf, libraryService, libraryOriginsFor, originMayUseLibrary,
-  moveInProgress = () => null, sdkDir, originMoveScript, error = console.error,
+  storageClearing = () => null, sdkDir, storageClearScript, error = console.error,
 }) {
   const noStore = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
   // Core's own scripts and styles: nothing loaded as a document from them.
@@ -107,31 +107,18 @@ function createAtmosExtHandler({
         headers: { ...noStore, 'Content-Type': MIME_BY_EXT['.html'], 'Content-Security-Policy': policyFor(entry) },
       });
     }
-    // Core's pages that copy an extension's storage into its own origin, or
-    // delete it, served only to the move or removal running now (main.js:
-    // _moveToOwnOrigins, _clearRemovedStorage).
-    const move = moveInProgress();
-    if (move && (rel === '/__atmos/move.html' || rel === '/__atmos/move.js')) {
-      // export: the shared origin, or the origin whose storage is being deleted (it reads and deletes).
-      const role = host === frames.FIRST_PARTY_HOST || (move.removeHost && host === move.removeHost) ? 'export'
-        : move.host && host === move.host ? 'import' : null;
-      if (role && rel === '/__atmos/move.html') {
-        return new Response(frames.moveDocument(role), {
-          headers: { ...noStore, 'Content-Type': MIME_BY_EXT['.html'], 'Content-Security-Policy': frames.moveCsp(role) },
+    // Core's page that deletes what a removed extension kept in its origin, only while that's done (storage-page.cjs).
+    if (host === storageClearing()) {
+      if (rel === '/__atmos/storage-clear.html') {
+        return new Response('<!doctype html><title></title><script src="/__atmos/storage-clear.js"></script>', {
+          headers: { ...noStore, 'Content-Type': MIME_BY_EXT['.html'], 'Content-Security-Policy': "default-src 'none'; script-src 'self'" },
         });
       }
-      if (role) {
-        return new Response(await fs.promises.readFile(originMoveScript), {
+      if (rel === '/__atmos/storage-clear.js') {
+        return new Response(await fs.promises.readFile(storageClearScript), {
           headers: { ...coreFile, 'Content-Type': MIME_BY_EXT['.js'] },
         });
       }
-    }
-    // An empty document in the shared first-party origin, for Core's own
-    // one-time storage cleanup (main.js: _cleanUpSharedOriginStorage).
-    if (rel === '/__atmos/blank.html' && host === frames.FIRST_PARTY_HOST) {
-      return new Response('<!doctype html><title></title>', {
-        headers: { ...noStore, 'Content-Type': MIME_BY_EXT['.html'], 'Content-Security-Policy': "default-src 'none'" },
-      });
     }
     if (SDK_FILES[rel]) {
       if (!owners.length) return new Response('Not found', { status: 404 });

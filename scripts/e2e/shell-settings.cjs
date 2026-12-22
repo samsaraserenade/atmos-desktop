@@ -267,14 +267,13 @@ const mapSettings = hypr => {
       check('Appearance → Windows → Shadow: every window\'s, Hyprland told; off again', everyOn && everyOff, hypr.evals.slice(shadowMark));
 
       current = 'Backdrop Shadow on an app';
-      // An app opens (another process's window): a target; the shadow on it, Hyprland told its class; off again.
+      // An app opens (another process's window): the shadow on it, Hyprland told its class; off again.
       hypr.clients = [...hypr.clients, hypr.client('0xd1', 'Notes', { class: 'org.example.Notes', pid: 4242, size: [800, 600] })];
       hypr.send('openwindow>>d1,1,org.example.Notes,Notes');
-      const appTarget = await waitFor(() => page.evaluate(async () => !!(await import('atmos-core/core/bindings.js')).getTarget('app:org.example.Notes')), Boolean, 50, 200);
       shadowMark = hypr.evals.length;
       await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets([...look.getShadowTargets(), 'app:org.example.Notes']); });
       const toApp = await told(hypr, "['org.example.Notes'] = true", shadowMark);
-      check('an app open: Backdrop Shadow on it, Hyprland told its class', appTarget && toApp, { appTarget, evals: hypr.evals.slice(shadowMark) });
+      check('an app open: Backdrop Shadow on it, Hyprland told its class', toApp, hypr.evals.slice(shadowMark));
       shadowMark = hypr.evals.length;
       await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets(look.getShadowTargets().filter(id => id !== 'app:org.example.Notes')); });
       const undone = await told(hypr, 'atmosShadow.set({ taskbar = false }, {})', shadowMark);

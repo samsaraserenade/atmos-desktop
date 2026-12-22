@@ -32,12 +32,13 @@ namespace AtmosBars {
     bool                 state(const std::string& address, const std::string& word);
     /** height(address): the bar's height in points while it's there, else 0 (placing windows). */
     int                  height(const std::string& address);
-    /** glass(address, …): the windows whose glass is blurred as one (glass.cpp: the taskbar's and the sidebar's). */
-    bool                 glass(const std::vector<std::string>& addresses);
     /** tell(word): hyprland.lua's word to Atmos, through its control pipe. */
     bool                 tell(const std::string& word);
     /** follow(address, …): these windows moved with the pointer until its button is let go (canvas.cpp). */
     bool                 follow(const std::vector<std::string>& addresses);
+    /** preview(x, y, width, height, radius), preview(): the snap preview under the window dragged, or away (pane.cpp). */
+    bool                 preview(double x, double y, double width, double height, double radius);
+    bool                 previewAway();
     /** launcher(width, height): what the launcher shows above the taskbar, in points (rim.cpp). */
     bool                 launcher(double width, double height);
     /** keep_under(address | ""): a window Hyprland never raises (canvas.cpp). */

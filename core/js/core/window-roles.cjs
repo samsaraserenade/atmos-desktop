@@ -31,8 +31,9 @@ const ROLE = Object.freeze({
  * A panel's id (panel-registry.js; an extension's panel is its surface id).
  * A sandboxed extension's panel window is "community:<its panel's id>", a
  * namespace of its own: never one of Core's windows ("terminal", "files"…).
+ * A taskbar slot's small panel is "slot:<its extension's id>".
  */
-const PANEL_ID = /^(community:|settings:)?[a-z0-9][a-z0-9-]{0,63}$/;
+const PANEL_ID = /^(community:|settings:|slot:)?[a-z0-9][a-z0-9-]{0,63}$/;
 const ROLES = new Set(Object.values(ROLE));
 
 /** "plugin:<id>" / "service:<id>", with the catalog's id rule (extension-catalog.cjs VALID_ID). */

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { taskbarPlace, taskbarClick, checkMessage, TO_DESKTOP, TO_SHELL, SHELL_TITLES, MINIMISED, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapPreviewPlace, snapLayoutsPlace, PINNED_SURFACES } = require('./shell-windows.cjs');
+const { taskbarPlace, taskbarClick, checkMessage, TO_DESKTOP, TO_SHELL, SHELL_TITLES, MINIMISED, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapLayoutsPlace } = require('./shell-windows.cjs');
 
 const SCREEN = { width: 3072, height: 1728 }; // 3840×2160 at 125%
 
@@ -167,15 +167,6 @@ test('snapping\'s zones: halves and quarters of the work area that meet exactly,
   assert.equal(bottom.y + bottom.height, area.y + area.height);
   assert.deepEqual(snapRect('bottom-right', area), { x: right.x, y: bottom.y, width: right.width, height: bottom.height });
   for (const bad of ['middle', '', null, 'toString', '__proto__']) assert.equal(snapRect(bad, area), null, String(bad));
-});
-
-test('the snap preview: a little inside its zone while shown, below the screen at its last size otherwise', () => {
-  const area = { x: 0, y: 0, width: 3072, height: 1674 };
-  assert.deepEqual(snapPreviewPlace(SCREEN, { zone: 'left', area }), { x: 8, y: 8, width: 1520, height: 1658 });
-  const last = snapPreviewPlace(SCREEN, { zone: 'top-right', area });
-  assert.deepEqual(snapPreviewPlace(SCREEN, { zone: null, area, last }), { x: last.x, y: SCREEN.height + 4000, width: last.width, height: last.height });
-  assert.equal(snapPreviewPlace(SCREEN, { zone: 'nowhere', area }).y, SCREEN.height + 4000);
-  assert.ok(!PINNED_SURFACES.includes('snap') && SHELL_TITLES.snap, 'its own window, the one shell window not pinned (drawn under the window dragged)');
 });
 
 test('the snap layouts: today\'s split layouts, each filling its little screen with zones snapping knows; the flyout below the button, on the screen', () => {

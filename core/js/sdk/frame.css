@@ -15,13 +15,13 @@ html, body {
 }
 /* Panels fill their surface; settings are sized to their content. */
 html[data-atmos-surface="panel"], html[data-atmos-surface="panel"] body { height: 100%; }
-/* An effect (SDK 1.12) is the whole screen, over your windows: see-through, nothing to scroll or select. */
-html[data-atmos-surface="effect"], html[data-atmos-surface="effect"] body { height: 100%; overflow: hidden; background: transparent !important; user-select: none; pointer-events: none; }
 html[data-atmos-surface="settings"] body { overflow: hidden; }
 /* The SDK measures <body> to size a settings frame, so a `height: 100%` (or
    100vh) reset there would make the frame as tall as itself: 0 px. Content
    decides its height. */
-html[data-atmos-surface="settings"], html[data-atmos-surface="settings"] body { height: auto !important; }
+html[data-atmos-surface="settings"], html[data-atmos-surface="settings"] body,
+html[data-atmos-surface="popup"], html[data-atmos-surface="popup"] body { height: auto !important; }
+html[data-atmos-surface="popup"] body { overflow: hidden; }
 
 /* Atmos's scrollbar: thin, no track, no arrows, a faint
    thumb in the theme's ink. Every frame has it unless it styles its own;

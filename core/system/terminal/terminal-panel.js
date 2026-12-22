@@ -6,7 +6,12 @@
  *
  *   Tabs        one shell each, your login shell in your home folder;
  *               Ctrl+Shift+T a new one, Ctrl+Shift+W closes it,
- *               Ctrl+PageUp / Ctrl+PageDown move between them
+ *               Ctrl+PageUp / Ctrl+PageDown move between them; a new one
+ *               starts in the folder of the one showing
+ *   For you     a program that rings or notifies (Claude Code done, or
+ *               asking) in a tab you're not looking at: a dot on the tab,
+ *               and on the taskbar while the window hasn't the keyboard
+ *   Files       dropped on it: their paths typed, quoted
  *   Clipboard   Ctrl+Shift+C copies the selection, Ctrl+Shift+V pastes
  *   Links       a click on a web address or a link a program made (OSC 8)
  *               opens it in the browser; on a path that's there, shows it in
@@ -29,7 +34,7 @@ import { getAppTheme, onAppearanceChange } from '../../js/core/appearance.js';
 import { escapeHtml } from '../../js/core/escape-html.js';
 import { tabDrag } from '../../js/sdk/tab-drag.js';
 import { TERMINAL_ICON } from './terminal-icon.mjs';
-import { terminalTheme, tabKeyAction, tabLabel, zoomedSize, pasteText, linksIn, linkTarget, linkPress } from './terminal-model.js';
+import { terminalTheme, tabKeyAction, tabLabel, zoomedSize, pasteText, linksIn, linkTarget, linkPress, asksForYou, droppedText, uriListPaths } from './terminal-model.js';
 
 export const TERMINAL_PANEL_ID = 'terminal';
 
@@ -132,8 +137,8 @@ function dragTabs() {
 function renderTabs() {
   if (tabDragging?.dragging) return; // a tab held: drawn again once it's let go
   const buttons = tabs.map(tab => `
-    <div class="terminal-tab${tab === active ? ' active' : ''}" role="tab" aria-selected="${tab === active}">
-      <span class="terminal-tab-icon">${ICON}</span>
+    <div class="terminal-tab${tab === active ? ' active' : ''}${tab.asks ? ' asks' : ''}" role="tab" aria-selected="${tab === active}">
+      <span class="terminal-tab-icon"${tab.asks ? ' role="img" aria-label="Wants you"' : ''}>${ICON}</span>
       <button type="button" class="terminal-tab-name" data-tab="${tab.id}" title="${escapeHtml(tab.title)}">${escapeHtml(tabLabel(tab))}</button>
       <button type="button" class="terminal-tab-close" data-close="${tab.id}" aria-label="Close" title="Close (Ctrl+Shift+W)">${CLOSE}</button>
     </div>`).join('');
@@ -146,9 +151,28 @@ function fitActive() {
   try { active.fit.fit(); } catch { /* not laid out yet */ }
 }
 
+/** A program in `tab` rang or notified: marked, unless you're looking at it. */
+function asked(tab) {
+  const looking = document.hasFocus();
+  if (tab === active && tab.el.isConnected && looking) return;
+  if (!looking) api.asks?.(true);
+  if (tab.asks) return;
+  tab.asks = true;
+  renderTabs();
+}
+/** You're looking at the tab showing: its mark goes, and the taskbar's with it (the other tabs keep theirs here). */
+function seen() {
+  api.asks?.(false);
+  if (!active?.asks) return;
+  active.asks = false;
+  renderTabs();
+}
+window.addEventListener('focus', seen);
+
 function show(tab) {
   if (!tab) return;
   active = tab;
+  if (document.hasFocus()) tab.asks = false;
   for (const other of tabs) other.el.hidden = other !== tab;
   renderTabs();
   fitActive();
@@ -267,6 +291,8 @@ function onKey(tab, event) {
   if (typeof action === 'object') show(tabs[action.tab - 1]);
   else if (action === 'copy') void copySelection(tab.term);
   else if (action === 'paste') void paste(tab.term);
+  // Ctrl+J's: Enter to a shell, a new line to a program that tells them apart.
+  else if (action === 'new-line') tab.term.input('\n');
   else if (action === 'select-all') tab.term.selectAll();
   else if (action === 'new') void newTab();
   else if (action === 'close') closeTab(tab.id);
@@ -287,6 +313,7 @@ function onKey(tab, event) {
 
 /** A new tab with a new shell, shown. */
 export async function newTab() {
+  const from = active?.id; // it starts in this one's folder
   const { Terminal, FitAddon } = await loadXterm();
   ensureRoot();
   const el = document.createElement('div');
@@ -314,19 +341,34 @@ export async function newTab() {
     const text = pasteText(event.clipboardData?.getData('text/plain'));
     if (text) term.paste(text);
   }, true);
+  // Files dropped here: their paths, typed.
+  el.addEventListener('dragover', event => {
+    if (![...event.dataTransfer.types].some(type => type === 'Files' || type === 'text/uri-list')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  });
+  el.addEventListener('drop', event => {
+    event.preventDefault();
+    const files = api.droppedPaths([...event.dataTransfer.files]);
+    const text = droppedText(files.length ? files : uriListPaths(event.dataTransfer.getData('text/uri-list')));
+    if (text) term.paste(text);
+    term.focus();
+  });
   try { fit.fit(); } catch { /* sized once shown */ }
   let id;
   try {
-    ({ id } = await api.open({ cols: term.cols, rows: term.rows }));
+    ({ id } = await api.open({ cols: term.cols, rows: term.rows, from }));
   } catch (error) {
     term.write(`\r\nThe terminal couldn't start: ${String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}\r\n`);
     return null;
   }
-  const tab = { id, term, fit, el, title: '', number: ++opened };
+  const tab = { id, term, fit, el, title: '', number: ++opened, asks: false };
   tabs.push(tab);
   term.registerLinkProvider(linkProvider(tab, pressLink));
   term.onData(data => api.write(id, data));
   term.onResize(({ cols, rows }) => api.resize(id, cols, rows));
+  term.onBell(() => asked(tab));
+  for (const code of [9, 99, 777]) term.parser.registerOscHandler(code, data => { if (asksForYou(code, data)) asked(tab); return true; });
   term.onTitleChange(title => { tab.title = title; renderTabs(); });
   term.attachCustomKeyEventHandler(event => onKey(tab, event));
   term.textarea?.addEventListener('focus', () => api.focus(true));
@@ -369,8 +411,9 @@ export async function showTerminal({ newTab: another = false } = {}) {
   if (!api) return;
   // A window of its own (step 5): opened or brought forward, with another tab if asked.
   if (isWindowedPanel(TERMINAL_PANEL_ID)) { await window.atmosCore?.panelWindow?.open(TERMINAL_PANEL_ID, { newTab: another }); return; }
+  const had = started; // shown for the first time, it opens a tab itself
   if (getActivePanelPluginId() !== TERMINAL_PANEL_ID) activatePanelPlugin(TERMINAL_PANEL_ID);
-  if (another && tabs.length) await newTab();
+  if (another && had) await newTab();
   else active?.term.focus();
 }
 
@@ -411,6 +454,7 @@ export function newTerminalTab() {
 export function registerTerminalPanel() {
   if (!api) return;
   follow();
+  api.onNewTab?.(() => { showTerminal({ newTab: true }).catch(error => console.warn('[terminal] new tab:', error.message)); });
   window.addEventListener('atmos:active-panel-changed', () => {
     if (getActivePanelPluginId() === TERMINAL_PANEL_ID) requestAnimationFrame(() => { fitActive(); active?.term.focus(); });
   });

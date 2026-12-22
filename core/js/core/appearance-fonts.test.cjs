@@ -15,7 +15,7 @@ function loadAppearance(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'core'));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
-  for (const file of ['appearance.js', 'font-list.js', 'escape-html.js', 'bindings.js']) fs.copyFileSync(path.join(__dirname, file), path.join(dir, 'core', file));
+  for (const file of ['appearance.js', 'font-list.js', 'escape-html.js', 'surfaces.js']) fs.copyFileSync(path.join(__dirname, file), path.join(dir, 'core', file));
   fs.writeFileSync(path.join(dir, 'persist.js'), [
     'export const registerCoreStateNamespace = (id, { defaults }) => structuredClone(defaults);',
     'export const scheduleSave = () => {};',
@@ -27,6 +27,7 @@ function loadAppearance(t) {
   ].join('\n'));
   fs.writeFileSync(path.join(dir, 'core', 'semantic-colors.js'), 'export const getSemanticColors = () => ({}); export const setSemanticColor = () => {}; export const onSemanticColorChange = () => () => {}; export const provideSemanticColors = () => {}; export const semanticColorsChanged = () => {};');
   fs.writeFileSync(path.join(dir, 'core', 'font-picker.js'), 'export const mountFontPicker = () => ({ render() {} });');
+  fs.writeFileSync(path.join(dir, 'core', 'colour-picker.js'), 'export const mountColourPicker = () => {};');
   const props = new Map();
   globalThis.window = {};
   globalThis.document = { documentElement: { style: { setProperty: (name, value) => props.set(name, value) }, dataset: {} }, fonts: { add() {} } };
@@ -84,7 +85,7 @@ async function loadWithAssets(t, { assets = new Map(), refuse = false } = {}) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'core'));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
-  for (const file of ['appearance.js', 'font-list.js', 'escape-html.js', 'bindings.js']) fs.copyFileSync(path.join(__dirname, file), path.join(dir, 'core', file));
+  for (const file of ['appearance.js', 'font-list.js', 'escape-html.js', 'surfaces.js']) fs.copyFileSync(path.join(__dirname, file), path.join(dir, 'core', file));
   fs.writeFileSync(path.join(dir, 'persist.js'), [
     'export const hooks = { saves: 0, loaded: [] };',
     'export const registerCoreStateNamespace = (id, options) => { hooks.options = options; return structuredClone(options.defaults); };',
@@ -97,6 +98,7 @@ async function loadWithAssets(t, { assets = new Map(), refuse = false } = {}) {
   ].join('\n'));
   fs.writeFileSync(path.join(dir, 'core', 'semantic-colors.js'), 'export const getSemanticColors = () => ({}); export const setSemanticColor = () => {}; export const onSemanticColorChange = () => () => {}; export const provideSemanticColors = () => {}; export const semanticColorsChanged = () => {};');
   fs.writeFileSync(path.join(dir, 'core', 'font-picker.js'), 'export const mountFontPicker = () => ({ render() {} });');
+  fs.writeFileSync(path.join(dir, 'core', 'colour-picker.js'), 'export const mountColourPicker = () => {};');
   const faces = [];
   globalThis.__assets = assets;
   globalThis.__refuse = refuse;

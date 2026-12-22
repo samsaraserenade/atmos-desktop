@@ -210,6 +210,33 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     check('Esc lets go: away, nothing chosen (Alt up after it neither); its keys off', placesOf('0xa4', letGo).some(isHidden) && !letGo.some(text => /hl\.dsp\.focus/.test(text))
       && letGo.some(text => text.includes(lua.switcherKeys(false))), letGo);
 
+    current = 'opened to stay';
+    mark = hypr.evals.length;
+    say('switcher-open');
+    state = await waitDrawn(value => value.mode === 'hold');
+    check('opened to stay (a mouse button): the same windows, the one before lit, with the keyboard; Alt coming up chooses nothing',
+      state.lit === 1 && await told(`${lua.focusWindow('0xa4')}; ${lua.raiseWindow('0xa4')}; ${lua.switcherKeys(true, { holding: false })}`, mark), { state, evals: hypr.evals.slice(mark) });
+    say('switcher-right');
+    state = await waitDrawn(value => value.lit === 2);
+    await view.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })));
+    state = await waitDrawn(value => value.lit === 3 % value.labels.length);
+    await sleep(600);
+    check('…an arrow and Tab move on, and it stays', state.mode === 'hold' && state.lit === 3 % state.labels.length && (await drawn()).mode === 'hold', state);
+    mark = hypr.evals.length;
+    say('switcher-open');
+    await waitDrawn(value => value.mode === null);
+    await sleep(300);
+    check('…the same button again: away, nothing chosen, the keyboard given back', placesOf('0xa4', hypr.evals.slice(mark)).some(isHidden)
+      && hypr.evals.slice(mark).some(text => /hl\.dsp\.focus/.test(text)) && !hypr.evals.slice(mark).some(text => text.includes(lua.raiseWindow('0xc3'))), hypr.evals.slice(mark));
+    await sleep(400);
+    mark = hypr.evals.length;
+    say('switcher-open');
+    state = await waitDrawn(value => value.mode === 'hold');
+    await view.evaluate(index => document.querySelectorAll('.switcher-entry')[index].click(), state.labels.indexOf('Viewer'));
+    check('…a click chooses', await told(`${lua.focusWindow('0xd4')}; ${lua.raiseWindow('0xd4')}`, mark), hypr.evals.slice(mark));
+    await waitDrawn(value => value.mode === null);
+    await sleep(300);
+
     current = 'a middle click';
     say('switcher-next');
     state = await waitDrawn(value => value.mode === 'hold' && value.labels.includes('Viewer'));

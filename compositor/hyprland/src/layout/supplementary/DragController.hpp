@@ -39,6 +39,7 @@ namespace Layout::Supplementary {
         SP<ITarget> target() const;
 
         struct {
+            CSignalT<> began; // Atmos: a drag taken up (src/atmos/drag.cpp)
             CSignalT<> motion;
             CSignalT<> ended;
         } m_events;

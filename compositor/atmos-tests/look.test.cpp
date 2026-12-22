@@ -141,7 +141,7 @@ TEST("what goes to Lua and to Atmos: an address and fixed words only") {
 }
 
 TEST("words Lua tells Atmos through the plugin: atmos-control's kind only") {
-    for (const char* word : {"switcher-next", "taskview", "taskview-close", "launcher", "snap-preview-top-left", "snap-preview-none"})
+    for (const char* word : {"switcher-next", "taskview", "taskview-close", "launcher", "screen-locked"})
         CHECK(controlWord(word));
     for (const char* word : {"", "Switcher", "-next", "open-folder /etc", "a\nb", "snap preview", "x;y", "\xc3\xa9",
                              "a-very-long-word-that-is-longer-than-forty-eight-chars"})

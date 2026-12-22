@@ -150,6 +150,7 @@
 /* The page's side (7 Dec): the switch in its box, then Details and Access as headed sections like About. */
 .sx-side .sx-heading { margin: 10px 0 -2px; }
 .sx-own .sm-card-main { padding: 12px 12px 12px 14px; }
+.sx-own .sm-card-slot { padding-top: 0; }
 .sx-access { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: .66rem; color: rgba(var(--ink-rgb),.78); }
 .sx-access li { display: flex; align-items: center; gap: 10px; cursor: default; }
 .sx-access svg { width: 15px; height: 15px; flex-shrink: 0; color: rgba(var(--ink-rgb),.45); }

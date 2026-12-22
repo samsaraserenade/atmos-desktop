@@ -4,7 +4,7 @@
  * (atmos-files://media/<token>; docs/ATMOS_FILES.md, Phase 0): an image or a
  * video the Files window asked to see, by a token, never by its path.
  *
- *   tokens     made only for Files' own window (files:media, main.js), for a
+ *   tokens     made only for Files' own window (files:media, files-main.cjs), for a
  *              file it may read whose first bytes are an image's or a
  *              video's (sniff: not its name, nor gio's type, which goes by
  *              the name when the name looks sure); 192 random bits each,

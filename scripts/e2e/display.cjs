@@ -3,7 +3,7 @@
 // looks for one ($XDG_RUNTIME_DIR/hypr/<signature>/.socket.sock, in a runtime
 // folder of this run's own), answering `monitors` and `eval` as Hyprland
 // 0.56 does. The real hyprctl talks to it; no compositor is started. No Display page; its old name opens
-// Desktop, whose Screen shows the five scales (175% marked ≈166.7% on
+// Desktop, whose Screen shows the five scales (175% said as 167% on
 // 3840×2160), the one in use chosen; choosing 150% sends Hyprland
 // `scale = 180/120` with the mouse's `sensitivity = 120/180 - 1` (one
 // count a real pixel) and saves "scale 1.5" in display.conf; 175% sends
@@ -106,7 +106,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     }));
     const shown = await scaleNow();
     check('no Display page in the list; "display" opens Desktop, its Screen', !navNames.includes('Display') && navNames.includes('Desktop') && shown.showing, { navNames, shown });
-    check('five scales, 175% marked ≈166.7% on this screen', JSON.stringify(shown.pills.map(pill => pill.text)) === JSON.stringify(['100%', '125%', '150%', '175% ≈166.7%', '200%']), shown.pills);
+    check('five scales, each as this screen really does it (175% is 167%)', JSON.stringify(shown.pills.map(pill => pill.text)) === JSON.stringify(['100%', '125%', '150%', '167%', '200%']), shown.pills);
     check('125%, the one in use, chosen; nothing said', shown.pills.filter(pill => pill.active).map(pill => pill.text).join() === '125%' && !shown.note, shown);
     await page.screenshot({ path: path.join(out, '1-display.png') });
 
@@ -124,7 +124,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     current = 'choosing 175%';
     await pick(175);
     check('175%: Hyprland told 200/120, the nearest it takes, and the mouse 120/200 - 1', hypr.evals.at(-1) === 'hl.monitor({ output = "", scale = 200/120 }); hl.config({ input = { sensitivity = 120/200 - 1 } })', hypr.evals);
-    check('…saved as "scale 1.666667", chosen as ≈166.7%', fs.readFileSync(conf, 'utf8') === 'scale 1.666667\nshell-windows 0\n' && (await scaleNow()).pills.find(pill => pill.active)?.text === '175% ≈166.7%');
+    check('…saved as "scale 1.666667", chosen as 167%', fs.readFileSync(conf, 'utf8') === 'scale 1.666667\nshell-windows 0\n' && (await scaleNow()).pills.find(pill => pill.active)?.text === '167%');
     await page.screenshot({ path: path.join(out, '2-chosen.png') });
 
     current = 'a refusal';

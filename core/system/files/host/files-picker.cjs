@@ -20,7 +20,7 @@
  * cancels it (its window closes). `ask(request, signal, nonce)` shows Atmos
  * Files' picker and resolves { paths, filter } (paths as byte strings;
  * filter, an index in the request's filters as cleaned) or null. `nonce` is
- * the request's own: the window's answer must carry it (main.js), so what a
+ * the request's own: the window's answer must carry it (files-main.cjs), so what a
  * window chose while it showed another request never answers this one.
  */
 const crypto = require('crypto');

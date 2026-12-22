@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- A taskbar slot's small panel (main.js _openSlotPopup): one extension's
+     page, over the shell's flyout window, which draws the glass under it. Its
+     import map is index.html's, character for character: the page CSP allows
+     that one script by its hash. -->
+<script type="importmap">
+{
+  "imports": {
+    "atmos-core/": "./js/"
+  }
+}
+</script>
+<script src="./js/boot/error-traps.js"></script>
+<link rel="stylesheet" href="./css/context-menu.css">
+<style>
+html, body { margin:0; height:100%; background:transparent; overflow:hidden; }
+iframe { display:block; width:100%; height:100%; border:0; background:transparent; }
+</style>
+<title>Atmos Slot</title>
+</head>
+<body>
+<script type="module" src="./js/panel/slot-window.js"></script>
+</body>
+</html>

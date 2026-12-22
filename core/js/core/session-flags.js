@@ -9,8 +9,8 @@ export const inSession = document.documentElement.dataset.session !== undefined;
 /** The shell's own windows have the taskbar (shell-host.cjs): this page doesn't draw one. */
 export const inShell = document.documentElement.dataset.shell !== undefined;
 
-/** The tray's slots, in order; each a span the tray's items fill. */
+/** The tray's own items, in order, before the slots (extensions': taskbar-slots.cjs); each a span they fill. */
 // No Settings or Extensions button: they're in the launcher, and what they'd
 // say (a newer Atmos, an approval, a failure) is a dot on the Atmos button
 // (atmos-status.js).
-export const TRAY_ORDER = Object.freeze(['record', 'clock']);
+export const TRAY_ORDER = Object.freeze(['record']);

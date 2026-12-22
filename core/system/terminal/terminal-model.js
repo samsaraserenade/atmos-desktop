@@ -55,7 +55,7 @@ export function terminalTheme({ light = false, ink, background } = {}) {
  * same on any layout. Returns 'copy', 'paste', 'select-all', 'new', 'close',
  * 'next', 'previous', 'move-right', 'move-left', { tab: n } (Alt+1–9),
  * 'zoom-in', 'zoom-out', 'zoom-reset', 'page-up', 'page-down', 'top',
- * 'bottom'.
+ * 'bottom', 'new-line' (Shift+Enter).
  */
 export function tabKeyAction(event) {
   if (!event || event.metaKey) return null;
@@ -67,7 +67,8 @@ export function tabKeyAction(event) {
   }
   if (alt) return null;
   // Shift alone: the scrollback (Shift+Insert pastes, as in xterm).
-  if (shift && !ctrl) return { PageUp: 'page-up', PageDown: 'page-down', Home: 'top', End: 'bottom', Insert: 'paste' }[key] || null;
+  // Shift+Enter too: a new line where the program has them (Claude Code, Codex), Enter in a shell.
+  if (shift && !ctrl) return { Enter: 'new-line', PageUp: 'page-up', PageDown: 'page-down', Home: 'top', End: 'bottom', Insert: 'paste' }[key] || null;
   if (!ctrl) return null;
   if (shift) {
     const action = { KeyC: 'copy', KeyV: 'paste', KeyA: 'select-all', KeyT: 'new', KeyW: 'close', Tab: 'previous', PageDown: 'move-right', PageUp: 'move-left' }[code];
@@ -194,6 +195,35 @@ export function linkPress({ button = 0, ctrl = false, otherModifier = false, cli
   if (ctrl) return 'now';
   if (mouseTaken || hadSelection || clicks > 1) return null;
   return 'soon';
+}
+
+/**
+ * Whether what a program sent asks for you: OSC 9 with a message (iTerm2's; 9;4 and the like are ConEmu's progress),
+ * 777 "notify" (urxvt's, Ghostty's) or 99 (kitty's, but its questions and closings). The bell does too.
+ */
+export function asksForYou(code, data) {
+  const text = String(data ?? '');
+  if (code === 9) return text !== '' && !/^\d+(;|$)/.test(text);
+  if (code === 777) return text.startsWith('notify;');
+  if (code === 99) return !/^[^;]*p=(\?|close|alive)/.test(text);
+  return false;
+}
+
+/**
+ * Files dropped on the terminal as typed: each path, quoted for the shell where it needs it, and a space after. One
+ * with a control character in its name (a line end would run what's before it) is left out.
+ */
+export function droppedText(paths) {
+  const typed = (Array.isArray(paths) ? paths : []).filter(path => typeof path === 'string' && path.startsWith('/') && !/[\x00-\x1f\x7f-\x9f]/.test(path))
+    .map(path => (/^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, "'\\''")}'`));
+  return typed.length ? `${typed.join(' ')} ` : '';
+}
+
+/** The local paths of a text/uri-list (a drag that carried addresses, not files). */
+export function uriListPaths(text) {
+  return String(text ?? '').split(/\r?\n/).filter(line => line.startsWith('file:///')).map(line => {
+    try { return decodeURIComponent(new URL(line).pathname); } catch { return null; }
+  }).filter(Boolean);
 }
 
 /**

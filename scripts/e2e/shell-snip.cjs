@@ -77,10 +77,8 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     hypr.clients = [client('0xa1', 'ATMOS', { focusHistoryID: 1 }), client('0xb1', 'Notes', { class: 'notes', pid: 4100, at: [300, 200], size: [800, 600], focusHistoryID: 0 })];
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
-    // The overlay's window, as Hyprland lists it once mapped (below the screen, as hyprland.lua sends it).
-    hypr.clients.push(client('0xc9', 'Atmos Snip', { at: [0, 1728 + 4000], pinned: true, focusHistoryID: 9 }));
-    send('openwindow>>c9,1,atmos,Atmos Snip'); send('activewindowv2>>b1');
-    const snipPage = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=snip')) || null, Boolean);
+    send('activewindowv2>>b1');
+    const snipWindow = async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=snip')) || null;
     await sleep(1500);
     // One snip at a time (a second while one is still copying is refused, as it should be): wait for each to end.
     const ended = () => (logText.match(/\[snip\] timeline/g) || []).length;
@@ -93,8 +91,13 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     const shows = from => hypr.evals.filter(item => item.at >= from && item.text.includes('invisible = false') && item.text.includes('atmosSnip.shown')).length;
 
     current = 'snip-ready: the overlay';
+    check('no overlay window until a snip is taken', await snipWindow() === null);
     let from = Date.now();
     say('snip-ready');
+    const snipPage = await waitFor(snipWindow, Boolean, 80, 25);
+    // Hyprland lists it once it's mapped (below the screen, as hyprland.lua sends it).
+    hypr.clients.push(client('0xc9', 'Atmos Snip', { at: [0, 1728 + 4000], pinned: true, focusHistoryID: 9 }));
+    send('openwindow>>c9,1,atmos,Atmos Snip');
     const shown = await waitFor(async () => placesOfSnip(from).find(place => place.y === 0) || null, Boolean, 80, 50);
     const drawn = await snipPage.evaluate(() => {
       const canvas = document.querySelector('.snip-frame');
@@ -164,8 +167,8 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     const timelines = logText.split('\n').filter(line => line.includes('[snip] timeline'));
     const toOverlay = timelines.filter(line => /overlay shown/.test(line)).map(line => Number(/overlay shown (\d+)/.exec(line)[1]));
     console.log('timelines:', timelines.map(line => line.slice(0, 400)).join('\n'));
-    check(`the session's log has each snip's timeline; the overlay shown ${toOverlay.slice(0, 3).join(', ')} ms after the key (snip-ready), ${toOverlay[3]} ms for plain "snip" (with the wait)`,
-      toOverlay.length >= 4 && toOverlay.slice(0, 3).every(ms => ms < 450) && toOverlay[3] >= 600, { toOverlay, timelines });
+    check(`the session's log has each snip's timeline; the overlay shown ${toOverlay.slice(0, 3).join(', ')} ms after the key (snip-ready, the first making its window), ${toOverlay[3]} ms for plain "snip" (with the wait)`,
+      toOverlay.length >= 4 && toOverlay[0] < 1500 && toOverlay.slice(1, 3).every(ms => ms < 450) && toOverlay[3] >= 600, { toOverlay, timelines });
     await snipPage.screenshot({ path: path.join(out, 'overlay.png') }).catch(() => {});
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));

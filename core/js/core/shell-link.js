@@ -13,7 +13,7 @@ import { inShell } from './taskbar.js';
 import { activatePanelPlugin, isPanelPluginRegistered } from './panel-registry.js';
 import { closePanel } from './taskbar-panels.js';
 import { toggleCommandBar } from './command-bar.js';
-import { onAppearanceChange, shownShadowTargets, panelGlasses, surfaceGlass, getSessionBlur, getWindowCorners } from './appearance.js';
+import { onAppearanceChange, shownShadowTargets, panelGlasses, surfaceGlass, getBlur, getWindowCorners } from './appearance.js';
 import { getSemanticColors, onSemanticColorChange } from './semantic-colors.js';
 import { runShortcut } from './shortcuts.js';
 
@@ -39,7 +39,7 @@ function sendAppearanceSoon() {
   timer = setTimeout(go, 100);
 }
 
-/** Each panel's own look where a glass or a tint is wired to it, 64 at most: { panelOpacities: { id: 0–1 }, panelTints: { id: 'r,g,b' } }. */
+/** Each panel's own look, 64 at most: { panelOpacities: { id: 0–1 }, panelTints: { id: 'r,g,b' } }. */
 function panelGlassPayload() {
   const own = Object.entries(panelGlasses()).filter(([id]) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(id)).slice(0, 64);
   return {
@@ -65,18 +65,17 @@ function sendAppearance() {
     // The accent (29 Oct: the bell's count, a choice on), #rrggbb, or none.
     ...(/^#[0-9a-f]{6}$/i.test(value('--accent')) ? { accent: value('--accent') } : {}),
     shellOpacity: opacity('--shell-opacity', 0.88),
-    // Hyprland's one blur (the strongest glass wired to anything).
-    shellBlur: getSessionBlur(),
-    // Every window's corners (px; the theme's, or what's wired into them): Hyprland's (window-look.cjs tellCorners) and
+    // Hyprland's one blur .
+    shellBlur: getBlur(),
+    // Every window's corners (px; the theme's): Hyprland's (window-look.cjs tellCorners) and
     // what Atmos's own windows draw (look.js --window-radius).
     corners: getWindowCorners(),
-    // What panels and apps show in their windows (their content, under the title bar): each panel's own look
-    // where a glass or a tint is wired to it (Settings' board), else solid (22 Oct: no "Panels" behind them).
+    // What panels and apps show in their windows (their content, under the title bar): each panel's own look.
     panelOpacity: 1,
     ...panelGlassPayload(),
-    // The taskbar's own glass (its window draws it, look.js): what's wired to it, solid with none.
+    // The taskbar's own glass (its window draws it, look.js).
     surfaces: { taskbar: { opacity: surfaceGlass('taskbar').opacity, rgb: surfaceGlass('taskbar').rgb.replace(/\s+/g, ''), blur: surfaceGlass('taskbar').blur } },
-    // Backdrop Shadow (bindings.js): the shell's windows that cast it, by role, and the apps, by window class, for
+    // Backdrop Shadow (surfaces.js): the shell's windows that cast it, by role, and the apps, by window class, for
     // Hyprland to draw (window-look.cjs tellShadow).
     shadow: shownShadowTargets().filter(id => id === 'taskbar' || id === 'windows'),
     shadowApps: shownShadowTargets().filter(id => id.startsWith('app:')).map(id => id.slice(4)),
@@ -89,16 +88,13 @@ function sendAppearance() {
 if (inShell && link) {
   link.onMessage((topic, payload) => {
     if (topic === 'panel-activate' && isPanelPluginRegistered(payload?.id)) activatePanelPlugin(payload.id);
+    else if (topic === 'slot-open') void import('./extension-frame-host.js').then(host => host.showExtensionPanel(payload.key));
     else if (topic === 'panel-close') closePanel(payload?.id);
     else if (topic === 'open-settings') {
       void import('./settings-menu.js').then(menu => (payload?.page ? menu.openSettingsPage(payload.page) : menu.openSettingsMenu()));
     } else if (topic === 'command-bar') toggleCommandBar();
     // Atmos's own keys pressed in a panel's window or the shell's (main.js shell:shortcut): as if pressed here.
     else if (topic === 'shortcut' && ['command-bar'].includes(payload?.id)) runShortcut(payload.id);
-    // What the main process has to say (atmos-control measure-glass's result).
-    else if (topic === 'toast' && typeof payload?.title === 'string') {
-      void import('./toast.js').then(({ showToast }) => showToast({ title: payload.title.slice(0, 120), detail: String(payload.detail || '').slice(0, 600), ms: 20000 }));
-    }
     // A boot frame's key, pressed there: here, where its listener is (it relays it on).
     else if (topic === 'boot-key' && typeof payload?.code === 'string' && /^[A-Za-z0-9]{1,30}$/.test(payload.code)) {
       document.dispatchEvent(new KeyboardEvent('keydown', { code: payload.code, key: payload.code === 'Space' ? ' ' : payload.code, bubbles: true, cancelable: true }));

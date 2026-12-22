@@ -11,7 +11,7 @@
  *                          you clicked, as on Windows. Chromium has it off
  *                          on Linux (checked in Electron 44: no scroll
  *                          without it). Links still open in a new tab with
- *                          the middle button, and text fields still paste.
+ *                          the middle button.
  */
 const BLINK_FEATURES = Object.freeze(['MiddleClickAutoscroll']);
 

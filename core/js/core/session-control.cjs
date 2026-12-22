@@ -22,7 +22,6 @@
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-const { SNAP_ZONES } = require('./hypr.cjs');
 
 const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reload', 'snip', 'snip-window', 'snip-screen', 'launcher',
   // The snipping tool's keys from hyprland.lua, the pointer already hidden there (atmosSnip).
@@ -30,20 +29,18 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   // Alt+Tab (hyprland.lua): on, back, chosen (Alt up, Enter), let go (Esc);
   // the arrows, while it or the workspaces are open.
   'switcher-next', 'switcher-previous', 'switcher-commit', 'switcher-cancel',
+  // Alt+Tab's switcher opened to stay, nothing held (a mouse button of yours), or let go.
+  'switcher-open',
   'switcher-left', 'switcher-right', 'switcher-up', 'switcher-down',
   // The workspaces (Super+Tab, or a mouse button of yours: hyprland.lua): open or let go; with Super held, Tab again a
   // step on or back, and Super coming up going to the one lit.
   'workspaces', 'workspaces-close', 'workspaces-next', 'workspaces-previous', 'workspaces-commit',
-  // Glass windows measured (main.js _measureGlass): only when you run it.
-  'measure-glass',
   // The screen locked and unlocked (atmos-lock): a video wallpaper waits meanwhile.
   'screen-locked', 'screen-unlocked',
   // A window's corners went square or round in Hyprland (hypr.cjs squareSignal): the window list read again.
   'square',
   // Super+V (hyprland.lua): clipboard history (clipboard-history.cjs), opened or closed.
-  'clipboard',
-  // A window dragged to the screen's edge (hyprland.lua atmosSnap): where the snap preview goes, or none.
-  ...['none', ...SNAP_ZONES].map(zone => `snap-preview-${zone}`)]);
+  'clipboard']);
 
 /** Where the pipe is: $XDG_RUNTIME_DIR/atmos/control, or /run/user/<uid>/atmos/control. */
 function controlPath(env = process.env, uid = process.getuid?.()) {

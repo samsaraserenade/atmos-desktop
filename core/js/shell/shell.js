@@ -9,11 +9,10 @@ import { forwardAtmosKeys } from '../core/window-keys.js';
 const surface = new URLSearchParams(location.search).get('surface');
 document.documentElement.dataset.surface = surface || '';
 followLook();
-// Atmos's own keys while this window has the keyboard (the command bar, a flyout, Task View): the desktop window's to act on.
+// Atmos's own keys while this window has the keyboard (the command bar, a flyout, the workspaces): the desktop window's to act on.
 forwardAtmosKeys();
 if (surface === 'taskbar') void import('./taskbar.js');
 else if (surface === 'bar') void import('./bar.js');
 else if (surface === 'switcher') void import('./switcher.js');
 else if (surface === 'flyout') void import('./flyout.js');
-else if (surface === 'snap') void import('./snap.js');
 else if (surface === 'snip') void import('./snip.js');

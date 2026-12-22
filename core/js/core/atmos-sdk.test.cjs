@@ -88,9 +88,9 @@ test('the SDK surface: stable, experimental and first-party calls, nothing else'
   const { atmos } = await connectedSdk(t);
   assert.ok(Object.isFrozen(atmos));
   assert.deepEqual(Object.keys(atmos).sort(), [
-    'SDK_VERSION', 'appearance', 'background', 'bindings', 'call', 'clipboard', 'commands', 'contextMenu', 'control', 'events', 'expose',
-    'extension', 'fetch', 'files', 'folders', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'panel',
-    'ready', 'shortcuts', 'state', 'surface', 'wallpaper', 'web',
+    'SDK_VERSION', 'appearance', 'background', 'call', 'clipboard', 'commands', 'contextMenu', 'control', 'events', 'expose',
+    'extension', 'fetch', 'files', 'folders', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'nowPlaying', 'panel',
+    'ready', 'shortcuts', 'state', 'surface', 'taskbar', 'wallpaper', 'web',
   ]);
   assert.equal(atmos.surface.onFileDrop, undefined, 'file drops went with SDK 1.0');
   assert.deepEqual({ ...atmos.extension }, { id: 'hello', kind: 'plugin', access: 'sandboxed', version: '1.0.0' });
@@ -537,35 +537,3 @@ test('keys: Atmos\'s are taken before the extension sees them, even typing; a de
   assert.equal((await next(message => message.method === 'ui.key')).args[0].key, 'r');
 });
 
-test('bindings (SDK 1.13): its inputs as Atmos tells them, their custom properties set and taken away; an output given a value', async t => {
-  const { atmos, core, next, env } = await connectedSdk(t, { keys: { inputs: { inputs: { accent: '#112233', speed: 2 }, vars: { '--atmos-input-accent': '#112233' } } } });
-  assert.deepEqual(await atmos.bindings.inputs(), { accent: '#112233', speed: 2 }, 'what it started with: not asked');
-  const props = new Map();
-  env.document.documentElement.style = { setProperty: (name, value) => props.set(name, value), removeProperty: name => props.delete(name), colorScheme: '' };
-  const seen = [];
-  const stop = atmos.bindings.onInputs((inputs, changed) => seen.push([inputs, changed]));
-  core.postMessage({ topic: 'inputs', payload: { inputs: { accent: '#445566', speed: 2 }, vars: { '--atmos-input-speed': '2x', '--not ours': 'x' } } });
-  await new Promise(resolve => setTimeout(resolve, 10));
-  assert.deepEqual(seen, [[{ accent: '#445566', speed: 2 }, ['accent']]]);
-  assert.equal(props.get('--atmos-input-speed'), '2x');
-  assert.equal(props.has('--not ours'), false, 'only its own kind of property');
-  core.postMessage({ topic: 'inputs', payload: { inputs: { accent: '#445566', speed: 3 }, vars: {} } });
-  await new Promise(resolve => setTimeout(resolve, 10));
-  assert.equal(props.has('--atmos-input-speed'), false, 'one no longer made: taken away');
-  assert.deepEqual(seen[1][1], ['speed']);
-  stop();
-  assert.deepEqual(await atmos.bindings.inputs(), { accent: '#445566', speed: 3 });
-  const setting = atmos.bindings.set('level', 40);
-  const asked = await next(message => message.method === 'bindings.set');
-  assert.deepEqual(asked.args, ['level', 40]);
-  core.postMessage({ reply: asked.id, result: null });
-  assert.equal(await setting, null);
-});
-
-test('bindings (SDK 1.13): a frame told nothing at its start asks for its inputs', async t => {
-  const { atmos, core, next } = await connectedSdk(t);
-  const reading = atmos.bindings.inputs();
-  const asked = await next(message => message.method === 'bindings.inputs');
-  core.postMessage({ reply: asked.id, result: { inputs: { on: true }, vars: { '--atmos-input-on': '1' } } });
-  assert.deepEqual(await reading, { on: true });
-});

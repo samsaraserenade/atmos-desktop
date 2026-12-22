@@ -260,6 +260,15 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   const requireControl = () => {
     if (extension.permissions?.control !== true) throw new BridgeError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
   };
+  // "nowPlaying": what's playing in any app, and its controls (now-playing.cjs), through the main process, which checks it again.
+  const askPlaying = async (...args) => {
+    if (extension.permissions?.nowPlaying !== true) throw new BridgeError(`${self} may not see what\u2019s playing; declare it in extension.json "permissions" ("nowPlaying": true)`);
+    return deps.nowPlaying ? deps.nowPlaying(...args) : null;
+  };
+  const playerId = id => {
+    if (typeof id !== 'string' || !/^p\d{1,12}$/.test(id)) throw new BridgeError('atmos.nowPlaying: a player\u2019s id', 'TypeError');
+    return id;
+  };
   const folderPath = (value, what) => {
     if (typeof value !== 'string' || !value.startsWith('/') || value.length > 4096 || value.includes('\0')) throw new BridgeError(`${what}: a path from atmos.folders`, 'TypeError');
     return value;
@@ -332,21 +341,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
 
     'appearance.get': () => deps.appearance(),
     'appearance.fontData': id => deps.appFontData?.(String(id)) ?? null,
-
-    // SDK 1.13. Its inputs and outputs on Settings' board (extension.json
-    // "contributes.inputs", "contributes.outputs"): what's wired into its
-    // inputs, else their own values; one of its outputs given a value, which
-    // goes along whatever you wired it to. Nothing else of Atmos's is read
-    // this way.
-    'bindings.inputs': () => deps.bindings?.inputs(extension) ?? { inputs: {}, vars: {} },
-    'bindings.set': (output, value) => {
-      const outputs = extension.frame?.bindings?.outputs || [];
-      if (typeof output !== 'string' || !outputs.some(item => item.id === output)) {
-        throw new BridgeError(`'${String(output).slice(0, 40)}' isn't one of ${self}'s outputs; declare it in extension.json "contributes.outputs"`, 'Error');
-      }
-      if (!deps.bindings) throw new BridgeError('inputs and outputs are unavailable here', 'Error');
-      return deps.bindings.set(extension, output, value);
-    },
 
     // Where Core should draw glass under a panel that declares "glass":
     // [{ x, y, width, height, material: 'panel'|'shell', radius }], in the
@@ -673,6 +667,14 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
     'folders.reveal': async file => answered(await requireFolders().call('reveal', folderPath(file, 'folders.reveal(path)'))),
 
+    'nowPlaying.players': async () => (await askPlaying('players')) || [],
+    'nowPlaying.control': async (id, action, value) => {
+      if (!['toggle', 'next', 'previous', 'seek'].includes(action)) throw new BridgeError('nowPlaying.control(id, action, value?): toggle, next, previous or seek', 'TypeError');
+      if (action === 'seek' && !Number.isFinite(value)) throw new BridgeError('nowPlaying.control(id, "seek", seconds)', 'TypeError');
+      return (await askPlaying(action, playerId(id), action === 'seek' ? value : null)) === true;
+    },
+    'nowPlaying.open': async id => (await askPlaying('open', playerId(id))) === true,
+
     // Through the main process, which checks "control" again and has the desktop's launcher run it (any window).
     'control.run': async text => {
       requireControl();
@@ -890,6 +892,13 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return deps.commands.open(text.slice(0, 200), cleanOptionValues(options), follow === true);
     },
     'commands.refresh': () => deps.commands?.refresh(),
+
+    // Its slot on the taskbar (SDK 1.26): data only, cleaned where it's kept (taskbar-slots.cjs).
+    'taskbar.set': async value => {
+      if (!extension.frame?.slot) throw new BridgeError(`${self} has no slot on the taskbar ("contributes.taskbar" in its extension.json)`, 'TypeError');
+      const said = value === null ? null : plainObject(value, 'what the slot shows');
+      await deps.saySlot?.(said && { text: said.text, sub: said.sub, title: said.title, image: said.image, dim: said.dim === true });
+    },
 
     // Notifications (no reply expected).
     'surface.resize': height => deps.resize?.(Math.max(0, Math.min(4000, Number(height) || 0))),

@@ -1,6 +1,6 @@
 'use strict';
 // The taskbar tray's pure parts (taskbar-model.js), and that the taskbar is
-// Atmos's own: no extension, frame or web page reaches it.
+// Atmos's own: an extension reaches its slot there and nothing else, a web page nothing.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -8,11 +8,14 @@ const path = require('path');
 
 const load = () => import('./taskbar-model.js');
 
-test('the taskbar is Atmos\'s own: no extension, frame or web page reaches it', () => {
+test('the taskbar is Atmos\'s own: an extension says a few words in its slot (22 Dec 2026), and nothing else of it is reached', () => {
   const core = path.join(__dirname, '..', '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
+  for (const file of ['js/core/web-host.cjs', 'js/core/web-layer.js']) assert.doesNotMatch(read(file), /taskbar/, file);
+  assert.deepEqual([...read('js/core/extension-bridge.js').matchAll(/'(taskbar\.[^']+)'/g)].map(match => match[1]), ['taskbar.set'], 'one request');
+  assert.deepEqual([...read('js/core/extension-frame-host.js').matchAll(/atmosCore\??\.taskbar\??\.(\w+)/g)].map(match => match[1]), ['saySlot', 'onSlotClick'], 'what it says, and a click on it heard');
   for (const file of ['js/core/extension-bridge.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
-    assert.doesNotMatch(read(file), /taskbar|atmosCore\??\.tray|tray:(network|volume|set-volume|toggle-mute|outputs|set-output)/, file);
+    assert.doesNotMatch(read(file), /atmosCore\??\.tray|tray:(network|volume|set-volume|toggle-mute|outputs|set-output)/, file);
   }
   const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
     .filter(file => /atmosCore\??\.tray\b/.test(read(file)));
@@ -67,23 +70,15 @@ test('Q22: a community extension\'s panel window\'s entry is marked, from the wi
   assert.equal(groups[0].label, 'Atmos Wallet?', 'its name as it is; the mark is drawn beside it, not put in it');
 });
 
-test('your order: the apps you placed as you placed them, one opened since at the end; a drag past the middle of the next', async () => {
-  const { arrangeEntries, moveKey } = await load();
+test('where a dragged item goes: past the middle of its neighbour; a wide and a narrow one pass each other, to the ends', async () => {
   const { dropIndex } = await import('../sdk/tab-drag.js');
-  const entries = ['class:foot', 'class:steam', 'panel:browser', 'class:firefox'].map(key => ({ key }));
-  assert.deepEqual(arrangeEntries(entries, ['panel:browser', 'class:gone', 'class:foot']).map(entry => entry.key), ['panel:browser', 'class:foot', 'class:steam', 'class:firefox'],
-    'the ones in your order by it (one not there passed over), the rest after as they came');
-  assert.deepEqual(arrangeEntries(entries).map(entry => entry.key), entries.map(entry => entry.key), 'no order: as they came');
-  assert.deepEqual(arrangeEntries(null, ['x']), []);
-  // Four icons 40 apart, their middles at 20, 60, 100, 140; the second (60) dragged.
-  const centres = [20, 60, 100, 140];
-  assert.equal(dropIndex(centres, 1, 70), 1, 'not past the next one\'s middle: where it was');
-  assert.equal(dropIndex(centres, 1, 101), 2, 'past it: after it');
-  assert.equal(dropIndex(centres, 1, 500), 3, 'the end');
-  assert.equal(dropIndex(centres, 1, 19), 0, 'before the first');
-  assert.deepEqual(moveKey(['a', 'b', 'c', 'd'], 'b', 2), ['a', 'c', 'b', 'd']);
-  assert.deepEqual(moveKey(['a', 'b', 'c', 'd'], 'd', 0), ['d', 'a', 'b', 'c']);
-  assert.deepEqual(moveKey(['a', 'b'], 'a', 9), ['b', 'a'], 'past the end: last');
+  const row = (...widths) => { let left = 0; return widths.map(width => { const rect = { left, width }; left += width; return rect; }); };
+  const even = row(40, 40, 40, 40);
+  assert.deepEqual([0, 30, 41, 80, -30, -40].map(shift => dropIndex(even, 1, shift)), [1, 1, 2, 3, 1, 0]);
+  const slots = row(50, 90, 180); // "4°", the clock, a clock in words
+  assert.deepEqual([0, 60, 75, 200, 270].map(shift => dropIndex(slots, 0, shift)), [0, 0, 1, 1, 2], 'the narrow one to the right');
+  assert.deepEqual([0, -60, -92, -120, -140].map(shift => dropIndex(slots, 2, shift)), [2, 2, 1, 1, 0], 'the wide one to the left');
+  assert.equal(dropIndex(row(180, 50), 0, 50), 1, 'the wide one past a narrow last, as far as it goes');
 });
 
 test('a drag along the taskbar keeps your order', () => {

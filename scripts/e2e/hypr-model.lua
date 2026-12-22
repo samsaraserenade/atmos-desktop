@@ -27,6 +27,7 @@
 --                                         moved with it (as Hyprland's drag), the timers once
 --   key <keys…>                           a bind's keys pressed ("SUPER + Left")
 --   window <addr>                         one window, as clients gives it
+--   preview                               the snap preview, as hyprland.lua last asked the compositor for it
 --   stack                                 what's drawn on the active workspace, bottom to top
 --   area                                  the work area Atmos last said (atmosMax.area)
 -- A window given the keyboard says so ("window.active", with Hyprland's reason: 3 from hl.dsp.focus, 5 a click).
@@ -37,7 +38,11 @@ local windows, z, events, timers = {}, {}, {}, {}
 local focused = nil
 local binds = {}
 local cursor = { x = 1, y = 1 }
+local snapPreview = nil
 local held = nil -- the window a press found with the keyboard, and where the drag began
+
+-- Those there are now, each once (a oneshot takes itself out as it runs).
+local function runTimers() for _, fn in ipairs({ table.unpack(timers) }) do fn() end end
 
 local function byAddress(address)
   for _, w in ipairs(windows) do if w.address == address then return w end end
@@ -223,13 +228,15 @@ hl = setmetatable({
   end,
   dsp = setmetatable({ window = setmetatable({}, { __index = function(_, k) return dispatcher('window.' .. k) end }) },
     { __index = function(_, k) return dispatcher(k) end }),
-  -- Atmos's compositor's own functions (hl.atmos: its bars, glass, canvas and zoom), answering as it does with
+  -- Atmos's compositor's own functions (hl.atmos: its bars, canvas and zoom), answering as it does with
   -- nothing to act on: no bar on any window, no Atmos to tell (atmos-control instead).
   atmos = (function()
     local atmos = { height = function() return 0 end }
-    for _, name in ipairs({ 'style', 'state', 'art', 'glass', 'tell', 'follow', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
+    for _, name in ipairs({ 'style', 'state', 'art', 'tell', 'follow', 'preview', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
       atmos[name] = function() return false end
     end
+    -- The snap preview, as last said (the verb below).
+    atmos.preview = function(...) snapPreview = select('#', ...) > 0 and { ... } or nil return true end
     return atmos
   end)(),
 }, { __index = function(_, k) error('hl.' .. k .. ' is not in the model') end })
@@ -306,7 +313,7 @@ for line in io.lines() do
   elseif verb == 'focused' then
     answer = focused and focused.address or 'none'
   elseif verb == 'tick' then
-    for _, fn in ipairs(timers) do fn() end
+    runTimers()
   elseif verb == 'pointer' then
     local x, y = rest:match('^(%-?%d+) (%-?%d+)$')
     cursor = { x = tonumber(x), y = tonumber(y) }
@@ -314,13 +321,20 @@ for line in io.lines() do
     held = focused and { window = focused, at = { focused.at[1], focused.at[2] }, from = { x = cursor.x, y = cursor.y } } or nil
     if binds['mouse:272'] then binds['mouse:272']() end
   elseif verb == 'release' then
-    held = nil
     if binds['mouse:272 (release)'] then binds['mouse:272 (release)']() end
+    if held and held.begun then atmosSnap.ended(cursor.x, cursor.y) end
+    held = nil
   elseif verb == 'drag' then
     local x, y = rest:match('^(%-?%d+) (%-?%d+)$')
     cursor = { x = tonumber(x), y = tonumber(y) }
-    if held then held.window.at = { held.at[1] + cursor.x - held.from.x, held.at[2] + cursor.y - held.from.y } end
-    for _, fn in ipairs(timers) do fn() end
+    if held then
+      -- As the compositor says a drag (src/atmos/drag.cpp): begun as it first moves, then where the pointer is.
+      local w = held.window
+      if not held.begun then held.begun = true atmosSnap.began(w.address, held.from.x, held.from.y, held.at[1], held.at[2], w.size[1], w.size[2]) end
+      w.at = { held.at[1] + cursor.x - held.from.x, held.at[2] + cursor.y - held.from.y }
+      atmosSnap.moved(cursor.x, cursor.y)
+    end
+    runTimers()
   elseif verb == 'key' then
     if binds[rest] then binds[rest]() else answer = 'no bind ' .. rest end
   elseif verb == 'window' then
@@ -329,6 +343,8 @@ for line in io.lines() do
   elseif verb == 'area' then
     local a = atmosMax and atmosMax.area
     answer = a and json({ x = a.x, y = a.y, width = a.width, height = a.height }) or 'none'
+  elseif verb == 'preview' then
+    answer = snapPreview and json({ x = snapPreview[1], y = snapPreview[2], width = snapPreview[3], height = snapPreview[4] }) or 'none'
   elseif verb == 'stack' then
     local out = {}
     for _, w in ipairs(drawn()) do table.insert(out, w.address) end

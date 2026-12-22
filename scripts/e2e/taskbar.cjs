@@ -101,7 +101,7 @@ async function header(page) {
       check('…with ATMOS on its left', layout.brand === 'ATMOS', layout.brand);
       check('panels stop above it', layout.panels.bottom === H - 54, layout.panels);
       check('the tray: the clock alone (Settings, Extensions and the sound are in the launcher)',
-        JSON.stringify(layout.tray) === JSON.stringify(['clock']), layout.tray);
+        JSON.stringify(layout.tray) === JSON.stringify(['plugin:clock']), layout.tray);
       await page.screenshot({ path: path.join(out, 'taskbar.png') });
 
       // ── The command bar in place: the wordmark, Alt+\, Super (launcher) ──
@@ -212,16 +212,16 @@ async function header(page) {
         const item = name => document.querySelector(`#sidebar-footer [data-tray="${name}"]`);
         const visible = element => !!element && !element.hidden && getComputedStyle(element).display !== 'none';
         return {
-          clock: { time: item('clock').querySelector('.taskbar-clock-time')?.textContent, date: item('clock').querySelector('.taskbar-clock-date')?.textContent },
+          clock: { time: item('plugin:clock').querySelector('.taskbar-slot-text')?.textContent, date: item('plugin:clock').querySelector('.taskbar-slot-sub')?.textContent },
           expected: { time: new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date()) },
           others: [...document.querySelectorAll('#sidebar-footer .taskbar-tray [data-tray]')].filter(visible).map(element => element.dataset.tray),
-          clockRight: Math.round(item('clock').getBoundingClientRect().right),
+          clockRight: Math.round(item('plugin:clock').getBoundingClientRect().right),
           barRight: Math.round(document.getElementById('sidebar-footer').getBoundingClientRect().right),
         };
       });
       check('the clock: the time now, and the date, in the far-right corner', tray.clock.time === tray.expected.time && !!tray.clock.date && tray.barRight - tray.clockRight <= 10, tray);
-      check('nothing else in the tray: no volume, no bell', JSON.stringify(tray.others) === JSON.stringify(['clock']), tray.others);
-      await page.click('#sidebar-footer .taskbar-clock');
+      check('nothing else in the tray: no volume, no bell', JSON.stringify(tray.others) === JSON.stringify(['plugin:clock']), tray.others);
+      await page.click('#sidebar-footer [data-tray="plugin:clock"]');
       await sleep(300);
       check('a click on the clock opens nothing', await page.evaluate(() => !document.querySelector('.taskbar-popover')));
       await page.screenshot({ path: path.join(out, 'taskbar-clock.png') });

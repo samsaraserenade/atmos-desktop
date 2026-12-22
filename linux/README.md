@@ -57,6 +57,10 @@ nothing else.
 atmosGames.add("my-game", "^(mygame)$")
 -- A mouse button for the workspaces (`wev` shows a button's number).
 hl.bind("mouse:277", atmosWorkspaces)
+-- Or for Alt+Tab's windows, open until you choose one.
+-- hl.bind("mouse:277", atmosSwitcher.open)
+-- The middle button pastes the selected text, as elsewhere on Linux.
+-- hl.config({ misc = { middle_click_paste = true } })
 ```
 
 What you choose in Settings is kept in `~/.config/atmos/display.conf`.

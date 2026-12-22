@@ -18,7 +18,7 @@ const { edgeLightLook } = require('./edge-light-presets.cjs');
 const near = (a, b) => Math.abs(a - b) <= 2;
 const within = (value, most) => Math.max(0, Math.min(most, Math.round(Number(value) || 0)));
 
-function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAutohide, edgeLight, tones, tellDesktopSquare }) {
+function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAutohide, edgeLight, tones, still = () => false, tellDesktopSquare }) {
   // Whether the taskbar hides itself, as saved in display.conf: read once, then kept as Settings changes it
   // (autohideSaved). 18 Nov: workArea read the file each time it was asked, up to 20 times a second in an effect.
   let hides = null;
@@ -63,7 +63,7 @@ function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAuto
     void hyprEval(hyprLua.corners(value)).catch(() => { cornersTold = null; });
   }
   /**
-   * Backdrop Shadow where Settings wired it (bindings.js): the shell's windows by role, every other window
+   * Backdrop Shadow where Settings put it (surfaces.js): the shell's windows by role, every other window
    * ('windows'), apps' by window class (hyprland.lua atmosShadow draws it).
    */
   function tellShadow(roles, apps = [], { again = false } = {}) {
@@ -85,7 +85,7 @@ function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAuto
       const { ink, surface } = appearance.tokens, light = edgeLight();
       lua = hyprLua.barStyle({
         ink, surface, opacity: appearance.shellOpacity, solid: appearance.shellOpacity >= 1, black: appearance.theme === 'amoled',
-        light: light.on, lightLook: edgeLightLook(light.style, { ink, accent: appearance.accent, tones: tones() }), font: appearance.font,
+        light: light.on, lightLook: edgeLightLook(light.style, { ink, accent: appearance.accent, tones: tones() }), font: appearance.font, still: still(),
       });
     } catch { return; }
     if (lua === barsTold) return;

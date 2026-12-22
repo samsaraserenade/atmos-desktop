@@ -1,0 +1,143 @@
+'use strict';
+/**
+ * The taskbar's slots, by its right end (22 December 2026): each an
+ * extension's. It declares one ("contributes.taskbar", SDK 1.26) and its
+ * frame says what it shows (atmos.taskbar.set); Atmos draws it
+ * (taskbar-tray.js drawSlot). Two come with Atmos (plugins/clock and
+ * plugins/now-playing). One that's a slot and nothing else (`own`) is there
+ * while its extension is switched on; an app's, once you turn on "Show on
+ * the taskbar" on its page in Settings → Extensions.
+ *
+ * A slot is known by its extension's ref ('plugin:weather'). What's on, in
+ * order, is kept in `file` (taskbar-slots.json in Atmos's data folder):
+ * { format: 2, on: [key] }
+ *
+ * What a slot says is data, never markup: `text`, a smaller `sub` under it,
+ * `title` for its tooltip, `image` a small picture after them (a song's
+ * cover), `dim` for what's there but resting. The taskbar is told at once, but
+ * at most every TELL_MS however often it's said.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const FROM_THE_START = Object.freeze(['plugin:now-playing', 'plugin:clock']); // their order
+const SLOT_KEY = /^(plugin|service):[a-z0-9][a-z0-9-]{0,63}$/;
+const MAX_ON = 32;
+const TELL_MS = 250;
+const LIMITS = Object.freeze({ text: 32, sub: 32, title: 200 });
+
+const IMAGE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MAX_IMAGE = 96 * 1024;
+const imageOf = value => (typeof value === 'string' && value.length <= MAX_IMAGE && IMAGE.test(value) ? value : null);
+
+const isSlotKey = key => typeof key === 'string' && SLOT_KEY.test(key);
+
+/** One line of plain text, cut with an ellipsis: no control characters, nor the ones that turn text around. */
+function line(value, max) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const plain = String(value).slice(0, max * 8).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  const letters = [...plain];
+  return letters.length > max ? `${letters.slice(0, max - 1).join('').trimEnd()}…` : plain;
+}
+
+/** What a slot shows, cleaned: { text, sub, title, image, dim }, or null for nothing (its slot is then not drawn). */
+function cleanSlot(value) {
+  if (!value || typeof value !== 'object') return null;
+  const text = line(value.text, LIMITS.text), sub = line(value.sub, LIMITS.sub);
+  return text || sub ? { text, sub, title: line(value.title, LIMITS.title), image: imageOf(value.image), dim: value.dim === true } : null;
+}
+
+function keysOf(list) {
+  const out = [];
+  for (const key of Array.isArray(list) ? list : []) if (isSlotKey(key) && !out.includes(key) && out.length < MAX_ON) out.push(key);
+  return out;
+}
+
+/**
+ * `known()`: the slots there are now, [{ key, label, icon, opens, popup, click, own, on }]
+ * (those of the extensions running; `on`, for an `own` one: switched on); `tell(list)`: the taskbar's
+ * new list.
+ */
+function createTaskbarSlots({ file, known, tell, fsImpl = fs, timers = { setTimeout, clearTimeout }, now = Date.now } = {}) {
+  let on = [...FROM_THE_START];
+  try {
+    const saved = JSON.parse(fsImpl.readFileSync(file, 'utf8'));
+    if (saved?.format === 2 && Array.isArray(saved.on)) on = keysOf(saved.on);
+  } catch { /* none kept: Atmos's own */ }
+  const said = new Map(); // key -> what it shows
+  let timer = null, last = null, toldAt = -Infinity;
+
+  function save() {
+    try {
+      fsImpl.mkdirSync(path.dirname(file), { recursive: true });
+      fsImpl.writeFileSync(`${file}.tmp`, JSON.stringify({ format: 2, on }));
+      fsImpl.renameSync(`${file}.tmp`, file);
+    } catch { /* kept for this run */ }
+  }
+
+  /** An extension that's a slot and nothing else is on the taskbar while it's switched on: new, at the left. */
+  function adopt() {
+    const fresh = known().filter(slot => slot.own && slot.on && !on.includes(slot.key)).map(slot => slot.key);
+    on = [...fresh, ...on].slice(0, MAX_ON);
+  }
+
+  /**
+   * What the taskbar draws, in order: [{ key, label, icon, opens, popup, click, shows }]
+   * (`shows` null: nothing to show now). An extension that isn't running, or is off, is passed over, its place kept.
+   */
+  function drawn() {
+    adopt();
+    const slots = new Map(known().filter(slot => !slot.own || slot.on).map(({ own, on: _on, ...slot }) => [slot.key, slot]));
+    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), shows: said.get(key) ?? null }));
+  }
+
+  /** The taskbar told now, if what it draws changed. */
+  function refresh() {
+    timers.clearTimeout(timer);
+    timer = null;
+    const running = new Set(known().map(slot => slot.key));
+    for (const key of [...said.keys()]) if (!running.has(key)) said.delete(key);
+    const list = drawn(), json = JSON.stringify(list);
+    if (json === last) return;
+    last = json;
+    toldAt = now();
+    tell(list);
+  }
+
+  return {
+    drawn,
+    refresh,
+    /** Whether an app's is on the taskbar (its own page in Settings). */
+    isOn: key => on.includes(key),
+    /** What an extension's slot shows from now on (null: nothing). False if it has no slot. */
+    say(key, value) {
+      if (!known().some(slot => slot.key === key)) return false;
+      const shows = cleanSlot(value);
+      if (shows) said.set(key, shows); else said.delete(key);
+      if (on.includes(key) && timer === null) timer = timers.setTimeout(refresh, Math.max(0, Math.min(TELL_MS, TELL_MS - (now() - toldAt))));
+      return true;
+    },
+    /** An app's: on (at the left of the others, so the clock stays at the end) or off. */
+    turn(key, wanted) {
+      if (!isSlotKey(key) || !known().some(slot => slot.key === key && !slot.own)) return false;
+      if (wanted === on.includes(key)) return true;
+      if (wanted && on.length >= MAX_ON) return false;
+      on = wanted ? [key, ...on] : on.filter(item => item !== key);
+      save();
+      refresh();
+      return true;
+    },
+    /** The order after a drag: `keys`, the ones drawn. One that's on but not drawn now keeps its place. */
+    arrange(keys) {
+      adopt();
+      const next = keysOf(keys);
+      if (next.length !== (Array.isArray(keys) ? keys.length : -1) || !next.every(key => on.includes(key))) return false;
+      let at = 0;
+      on = on.map(key => (next.includes(key) ? next[at++] : key));
+      save();
+      refresh();
+      return true;
+    },
+  };
+}
+
+module.exports = { createTaskbarSlots, cleanSlot, isSlotKey, TELL_MS };

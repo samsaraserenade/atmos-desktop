@@ -273,6 +273,47 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     await page.mouse.move(2, 2);
     await run('echo copyme7531', /^copyme7531/m); // what the tabs' checks below look for, as before these
 
+    // ── For Claude Code and the like: Shift+Enter, files dropped, a program asking for you, the folder of a new tab ──
+    await run("read -rsN 3 keys; printf 'keys=%q\\n' \"$keys\"; echo", /./);
+    await page.keyboard.type('a');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('b');
+    check('Shift+Enter gives a program a new line (Ctrl+J\'s), once', !!(await waitForText(page, /keys=\$'a\\nb'/)), await screen(page));
+    await page.keyboard.type('echo shell-$((40+2))');
+    await page.keyboard.press('Shift+Enter');
+    check('…and is Enter to a shell', !!(await waitForText(page, /^shell-42/m)), await screen(page));
+    await page.keyboard.type('echo got=');
+    await page.evaluate(() => {
+      const drag = new DataTransfer();
+      drag.setData('text/uri-list', 'file:///tmp/My%20shot.png\r\n');
+      const at = document.querySelector('.terminal-view:not([hidden]) .xterm-screen');
+      const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: drag });
+      at.dispatchEvent(over);
+      window.__dropTaken = over.defaultPrevented;
+      at.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: drag }));
+    });
+    await page.keyboard.press('Enter');
+    check('a file dropped on it: its path typed, quoted', !!(await waitForText(page, /^got=\/tmp\/My shot\.png/m)) && await page.evaluate(() => window.__dropTaken), await screen(page));
+    const asks = () => page.evaluate(() => [...document.querySelectorAll('.terminal-tab')].map(tab => tab.classList.contains('asks')));
+    await run("printf '\\a'; echo rung", /^rung/m);
+    check('a bell in the tab you\'re looking at marks nothing', (await asks()).join() === 'false', await asks());
+    fs.mkdirSync(path.join(home, 'proj'), { recursive: true });
+    await run('cd ~/proj; (sleep 2; printf "\\033]9;done\\007") & echo waits', /^waits/m);
+    await page.keyboard.press('Control+Shift+T');
+    await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 2, null, { timeout: 10000 }).catch(() => {});
+    await waitForText(page, /\$[\s\u00a0]*$/m);
+    await page.keyboard.type('echo here=$PWD\n');
+    check('a new tab starts in the folder of the one before it', !!(await waitForText(page, new RegExp(`^here=${home}/proj`, 'm'))), await screen(page));
+    await page.waitForFunction(() => !!document.querySelector('.terminal-tab.asks'), null, { timeout: 6000 }).catch(() => {});
+    const marked = await asks();
+    await page.screenshot({ path: path.join(out, 'asks.png') });
+    await page.keyboard.press('Alt+1');
+    check('a program that notifies in another tab: a dot on it, till you look', marked.join() === 'true,false' && (await asks()).join() === 'false,false', { marked, after: await asks() });
+    await page.keyboard.press('Alt+2');
+    await page.keyboard.type('exit\n');
+    await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 1, null, { timeout: 10000 }).catch(() => {});
+    await run('cd ~; echo copyme7531', /^copyme7531/m);
+
     // ── Tabs ──
     const before = shells(mainPid);
     await page.keyboard.press('Control+Shift+T');

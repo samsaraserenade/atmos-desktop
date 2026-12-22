@@ -87,90 +87,9 @@ function isIsolated(entry) {
   return entry.access === 'full' && entry.manifest?.isolation === 'origin';
 }
 
-/**
- * An isolated extension whose data couldn't be moved out of the shared
- * origin this start (entry.originFallback, set by main.js) runs from the
- * shared origin once more, where its data still is.
- */
 function frameHost(entry) {
   if (entry.access === 'sandboxed') return `${entry.kind}-${entry.id}`;
-  return isIsolated(entry) && !entry.originFallback ? `${FIRST_PARTY_HOST}-${entry.kind}-${entry.id}` : FIRST_PARTY_HOST;
-}
-
-const STORAGE_PATTERN = item => typeof item === 'string' && item.length > 0 && item.length <= 100
-  && (!item.includes('*') || (item.indexOf('*') === item.length - 1 && item.length > 4));
-
-/**
- * What an isolated extension kept in the shared origin and takes
- * with it to its own ("legacyStorage.sharedOrigin": { "indexedDB": [...],
- * "localStorage": [...] }, exact names or "prefix*" of at least four
- * characters): Core copies it across once, before the extension's frames
- * start there, and deletes the shared copies at a later start. Null when
- * there is nothing to move.
- */
-function sharedOriginMove(entry) {
-  if (!isIsolated(entry)) return null;
-  const declared = entry.manifest?.legacyStorage?.sharedOrigin;
-  if (!declared || typeof declared !== 'object') return null;
-  const list = value => (Array.isArray(value) ? [...new Set(value.filter(STORAGE_PATTERN))] : []);
-  const move = { indexedDB: list(declared.indexedDB), localStorage: list(declared.localStorage) };
-  return move.indexedDB.length || move.localStorage.length ? move : null;
-}
-
-/**
- * Run in Core's hidden storage page (atmos-app://local/__atmos/storage.html):
- * opens the shared origin's frame and, for a copy, the extension's own, and
- * has them copy `spec` across (or, with `remove`, delete those patterns from
- * the shared origin). Resolves what the export frame reports.
- */
-function storageHostScript({ from, to = null, spec = null, remove = null }) {
-  return `(async (from, to, spec, remove) => {
-    const load = src => new Promise((resolve, reject) => {
-      const frame = document.createElement('iframe');
-      const timer = setTimeout(() => reject(new Error('a storage frame did not load')), 20000);
-      frame.onload = () => { clearTimeout(timer); resolve(frame); };
-      frame.src = src;
-      document.body.append(frame);
-    });
-    const exporter = await load(from + '/__atmos/move.html?role=export');
-    const result = new Promise((resolve, reject) => window.addEventListener('message', event => {
-      if (event.source !== exporter.contentWindow || !event.data?.atmosMoveResult) return;
-      if (event.data.error) reject(new Error(event.data.error)); else resolve(event.data.result);
-    }));
-    if (remove) {
-      exporter.contentWindow.postMessage({ atmosMove: 'remove', ...remove }, from);
-      return result;
-    }
-    const importer = await load(to + '/__atmos/move.html?role=import');
-    const channel = new MessageChannel();
-    importer.contentWindow.postMessage({ atmosMove: 'port' }, to, [channel.port2]);
-    exporter.contentWindow.postMessage({ atmosMove: 'export', spec }, from, [channel.port1]);
-    return result;
-  })(${JSON.stringify(from)}, ${JSON.stringify(to)}, ${JSON.stringify(spec)}, ${JSON.stringify(remove)})`;
-}
-
-/** The Core pages that copy an extension's storage from one origin to another (extension-origin-move.js). */
-function moveDocument(role) {
-  return '<!doctype html>\n<html><head><meta charset="utf-8"><title></title>'
-    + `<script src="/__atmos/move.js" data-role="${role === 'import' ? 'import' : 'export'}"></script>`
-    + '</head><body></body></html>\n';
-}
-
-function moveCsp(role) {
-  return role === 'import'
-    ? "default-src 'none'; script-src 'self'"
-    : `default-src 'none'; script-src 'self'; frame-src ${SCHEME}:`;
-}
-
-/**
- * Database names (or "prefix*" of at least 4 characters) an isolated
- * extension left in the shared origin before it moved out,
- * from "legacyStorage.sharedOriginIndexedDB". Core deletes them once.
- */
-function sharedOriginCleanupPatterns(entry) {
-  if (!isIsolated(entry)) return [];
-  const declared = entry.manifest?.legacyStorage?.sharedOriginIndexedDB;
-  return Array.isArray(declared) ? declared.filter(STORAGE_PATTERN) : [];
+  return isIsolated(entry) ? `${FIRST_PARTY_HOST}-${entry.kind}-${entry.id}` : FIRST_PARTY_HOST;
 }
 
 function frameOrigin(entry) {
@@ -385,76 +304,34 @@ function describeCommands(entry) {
   }
 }
 
-// ── Inputs and outputs (SDK 1.13) ────────────────────────────────────────────
-// What an extension takes and gives on Settings' board (22 Oct: bindings.js):
-// "contributes.inputs", each a value it reads (atmos.bindings.inputs()) --
-// its own until you wire something into it -- and "contributes.outputs", each
-// a value it gives (atmos.bindings.set) that you wire to whatever takes one.
-// It never reads anything else of Atmos's this way: only what you wire in.
-const BINDING_ID = /^[a-z][a-z0-9-]{0,39}$/;
-const BINDING_TYPES = Object.freeze(['number', 'colour', 'toggle', 'choice', 'glass']);
-const BINDING_UNITS = Object.freeze(['', 'px', '%', 'deg', 's', 'ms', 'x']);
-const OPTION_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
-const MAX_INPUTS = 16;
-const MAX_OUTPUTS = 8;
-const finiteIn = (value, low, high) => typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high;
-
-/** One input or output as Settings and the bridge take it, or null. */
-function describeBinding(def, label) {
-  const id = typeof def?.id === 'string' ? def.id.trim() : '';
-  const type = def?.type === 'color' ? 'colour' : def?.type;
-  if (!BINDING_ID.test(id) || !BINDING_TYPES.includes(type)) return null;
-  const out = { id, type, label: plainLabel(def.label, label(id)) };
-  if (type === 'number') {
-    const min = finiteIn(def.min, -1e6, 1e6) ? def.min : 0;
-    const max = finiteIn(def.max, -1e6, 1e6) && def.max > min ? def.max : min + 100;
-    const step = finiteIn(def.step, 1e-6, max - min) ? def.step : Math.min(1, max - min);
-    Object.assign(out, { min, max, step, unit: BINDING_UNITS.includes(def.unit) ? def.unit : '' });
-    out.value = finiteIn(def.value, min, max) ? def.value : min;
-  } else if (type === 'colour') {
-    out.value = typeof def.value === 'string' && /^#[0-9a-f]{6}$/i.test(def.value) ? def.value.toLowerCase() : '#ffffff';
-  } else if (type === 'toggle') {
-    out.value = def.value === true;
-  } else if (type === 'choice') {
-    const seen = new Set();
-    out.options = (Array.isArray(def.options) ? def.options : []).filter(option => {
-      const value = typeof option?.value === 'string' ? option.value : '';
-      if (!OPTION_VALUE.test(value) || seen.has(value)) return false;
-      seen.add(value);
-      return true;
-    }).slice(0, 32).map(option => ({ value: option.value, label: plainLabel(option.label, option.value) }));
-    if (out.options.length < 2) return null;
-    out.value = out.options.some(option => option.value === def.value) ? def.value : out.options[0].value;
-  }
-  // A glass input has no value of its own: unwired, the panels' glass (bindings.js inherit).
-  return out;
+/**
+ * An extension's slot on the taskbar ("contributes.taskbar", SDK 1.26: true,
+ * or { label, icon, click, popup, popupWidth }), or null: { label, icon, click, popup }.
+ * What it shows, its frame says (atmos.taskbar.set); whether it's there, the
+ * user (taskbar-slots.cjs). `popup` (SDK 1.27): { entry, width }, the script
+ * of the small panel a click opens above it, or null; `click` (SDK 1.27): a
+ * click is its frame's own (atmos.taskbar.onClick), and opens nothing.
+ */
+function describeSlot(entry, files) {
+  if (isLibrary(entry)) return null;
+  const manifest = entry.manifest && !entry.manifest.invalid ? entry.manifest : {};
+  const def = manifest.contributes && typeof manifest.contributes === 'object' ? manifest.contributes.taskbar : null;
+  if (def !== true && (!def || typeof def !== 'object' || Array.isArray(def))) return null;
+  const icon = safeRelative(def.icon);
+  const popup = safeRelative(def.popup);
+  return {
+    label: plainLabel(def.label, plainLabel(manifest.displayName, titleCase(entry.id))),
+    icon: icon && icon.endsWith('.svg') && files.includes(icon) ? icon : null,
+    click: def.click === true,
+    popup: def.click !== true && popup && popup.endsWith('.js') && files.includes(popup)
+      ? { entry: popup, width: Number.isFinite(def.popupWidth) ? Math.max(200, Math.min(480, Math.round(def.popupWidth))) : 320 } : null,
+  };
 }
 
-/**
- * An extension's inputs and outputs: { label, inputs: [...], outputs: [...] }, each { id, type, label, and its
- * kind of value: min, max, step, unit (a number), options (a choice), value (where it starts) }. At most 16
- * inputs and 8 outputs; one of an id already taken, a type Atmos doesn't have, or a choice of fewer than two
- * is left out.
- */
-function describeBindings(entry) {
-  const none = { label: '', inputs: [], outputs: [] };
-  if (isLibrary(entry)) return none;
-  const manifest = entry.manifest && !entry.manifest.invalid ? entry.manifest : {};
-  const declared = manifest.contributes && typeof manifest.contributes === 'object' ? manifest.contributes : {};
-  const label = id => titleCase(id);
-  const list = (defs, max) => {
-    const seen = new Set();
-    const out = [];
-    for (const def of Array.isArray(defs) ? defs : []) {
-      if (out.length >= max) break;
-      const binding = describeBinding(def, label);
-      if (!binding || seen.has(binding.id)) continue;
-      seen.add(binding.id);
-      out.push(binding);
-    }
-    return out;
-  };
-  return { label: plainLabel(manifest.displayName, titleCase(entry.id)), inputs: list(declared.inputs, MAX_INPUTS), outputs: list(declared.outputs, MAX_OUTPUTS) };
+/** Whether a slot is all it is (a clock): sandboxed, with no panel, widget or command. Its switch in Settings is then its place on the taskbar. */
+function isSlotOnly(entry, files) {
+  return entry.kind === 'plugin' && entry.access === 'sandboxed' && !!describeSlot(entry, files) && !describeCommands(entry).length
+    && describeContributions(entry, files).every(item => item.surface === 'boot' || item.surface === 'settings');
 }
 
 const IMPORT_MAP = JSON.stringify({ imports: { 'atmos-sdk': '/__atmos/sdk.js' } });
@@ -508,7 +385,6 @@ function frameDocument({ webrtc = false } = {}) {
 module.exports = {
   SCHEME, FIRST_PARTY_HOST, IMPORT_MAP_HASH,
   isLibrary, resolveRuntime, frameHost, frameOrigin, extensionPath,
-  sharedOriginCleanupPatterns, sharedOriginMove, moveDocument, moveCsp, storageHostScript,
-  frameCsp, framePermissionsPolicy, describeContributions, describeCommands, describeBindings, CORE_COMMAND_NAMES, frameDocument,
+  frameCsp, framePermissionsPolicy, describeContributions, describeCommands, describeSlot, isSlotOnly, CORE_COMMAND_NAMES, frameDocument,
   keepsWebRTC, guardDocument, safeRelative, plainLabel, withoutInvisibles,
 };

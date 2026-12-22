@@ -105,6 +105,14 @@ test('Bluetooth: the adapter, devices, and what bluetoothctl says of one', () =>
   assert.deepEqual(S.readDeviceInfo('\tPaired: yes\n\tConnected: yes\n\tIcon: audio-headset\n\tBattery Percentage: 0x46 (70)\n'), { connected: true, paired: true, kind: 'audio', battery: 70 });
 });
 
+test('Bluetooth: set up by what is missing, with lines of Atmos\'s own; nothing where there is no radio or nothing missing', async () => {
+  const made = ({ installed, radio = true, show }) => S.createSystemSettings({ run: async () => show, exists: () => installed, list: () => (radio ? ['hci0'] : []), readFile: () => null }).bluetooth.setUpCommand();
+  assert.equal(await made({ installed: false }), 'sudo pacman -S --needed bluez bluez-utils && sudo systemctl enable --now bluetooth');
+  assert.equal(await made({ installed: false, radio: false }), null);
+  assert.equal(await made({ installed: true, show: { code: 124, stdout: 'Waiting to connect to bluetoothd...' } }), 'sudo systemctl enable --now bluetooth');
+  assert.equal(await made({ installed: true, show: { code: 0, stdout: 'Controller 00:1A:7D:DA:71:13\n\tPowered: no\n' } }), null);
+});
+
 test('Bluetooth: an address not listed now is never passed on', async () => {
   const calls = [];
   const run = async (file, args) => { calls.push(args); return { code: 0, stdout: args.includes('show') ? 'Controller 00:1A:7D:DA:71:13\n\tPowered: yes\n' : '' }; };

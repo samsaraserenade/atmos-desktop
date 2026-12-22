@@ -202,6 +202,8 @@ function extensionsRoot() {
     const name = path.basename(file);
     return file === source || !(skipped.has(name) || name.startsWith('.'));
   } });
+  // Clock and Now Playing, which come with Atmos: this repository's own.
+  copy(path.join(__dirname, '..', '..', 'plugins'), path.join(root, 'plugins'));
   for (const repo of repos) {
     if (fs.existsSync(path.join(repo, 'extension.json'))) {
       const own = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
@@ -223,7 +225,7 @@ function extensionsRoot() {
 function optionalExtensionsRoot() {
   const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'Atmos', 'atmos-extensions');
   if (fs.existsSync(from) && fs.readdirSync(from).length) return extensionsRoot();
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-no-extensions-'));
+  return path.join(__dirname, '..', '..'); // what comes with Atmos alone
 }
 
 module.exports = { extensionsRoot, optionalExtensionsRoot, requireScreenAt100, requireScreen, settingsPage, installCommunityPanel, showCommunityPanel, pageTaskbar, editSavedState, isolatedEnv, savedFrameState, forgetFrameState, atmosWindow };

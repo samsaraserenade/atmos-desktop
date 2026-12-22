@@ -3,15 +3,11 @@ import {
 } from 'atmos-core/persist.js';
 
 export const wallpaperState = registerStateNamespace('wallpaper', {
-  version: 3,
+  version: 4,
   defaults: {
-    // Off until chosen (Atmos 0.18): the wallpaper stays still.
-    parallaxStrength: 0,
     glassBlur: 0,
     glassSaturation: 100,
-    vignette: 0,
     brightness: 90,
-    contrast: 100,
     hue: 0,
     positionX: 50,
     positionY: 50,
@@ -27,7 +23,11 @@ export const wallpaperState = registerStateNamespace('wallpaper', {
     setByName: null,
     previous: null,
   },
-  migrate: (data, fromVersion) => (fromVersion < 3 ? withoutSeeThrough(data) : data),
+  migrate(data, fromVersion) {
+    // Version 4 (22 Dec 2026): parallax, the vignette and contrast are gone.
+    const { parallaxStrength, vignette, contrast, ...rest } = (fromVersion < 3 ? withoutSeeThrough(data) : data) || {};
+    return rest;
+  },
 });
 
 /**
@@ -70,18 +70,14 @@ registerPersist('background-legacy-migration', {
     const saved = blob?.extensionState?.wallpaper ?? blob?.extensionState?.background;
     if (saved) return;
     const mappings = {
-      parallaxStrength: 'parallaxStrength', glassBlur: 'glassBlur',
-      glassSaturation: 'glassSaturation', vignette: 'vignette',
-      bgBrightness: 'brightness', bgContrast: 'contrast', bgHue: 'hue',
+      glassBlur: 'glassBlur',
+      glassSaturation: 'glassSaturation',
+      bgBrightness: 'brightness', bgHue: 'hue',
       bgPositionX: 'positionX', bgPositionY: 'positionY',
     };
     for (const [legacy, current] of Object.entries(mappings)) {
       if (blob?.[legacy] == null) continue;
       wallpaperState[current] = blob[legacy];
-      importedLegacyState = true;
-    }
-    if (blob?.parallaxStrength == null && blob?.px != null) {
-      wallpaperState.parallaxStrength = blob.px === 'off' ? 0 : 50;
       importedLegacyState = true;
     }
   },

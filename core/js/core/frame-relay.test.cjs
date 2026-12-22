@@ -19,7 +19,7 @@ function setup({ timeoutMs = 1000 } = {}) {
   const relay = createFrameRelay({
     roles, timeoutMs,
     // 4c: every extension's state, and its panel, in the desktop window.
-    homeOf: (target, kind) => ((kind === 'state' || kind === 'bindings' || kind === 'panel') && /^(plugin|service):/.test(target) ? desktop : homes[target] || null),
+    homeOf: (target, kind) => ((kind === 'state' || kind === 'panel') && /^(plugin|service):/.test(target) ? desktop : homes[target] || null),
     send: (to, message) => to.sent.push(message),
     setTimer: (fn, ms) => { const timer = { fn, ms }; timers.push(timer); return timer; },
     clearTimer: timer => { if (timer) timer.cleared = true; },
@@ -420,36 +420,3 @@ test('V5: an extension\'s event comes only from a window that speaks for it', ()
   assert.deepEqual([desktop, background, browser, music, finance].map(item => item.sent.length), before);
 });
 
-test('SDK 1.13: an extension\'s inputs and outputs, its own only, are the desktop window\'s; its inputs told to the windows that speak for it', async () => {
-  const { relay, desktop, background } = setup();
-  const ask = (caller, target, payload) => relay.request(from(background), { kind: 'bindings', caller, target, payload });
-  void ask('service:location', 'service:location', { op: 'inputs' });
-  void ask('service:location', 'service:location', { op: 'set', output: 'level', value: 40 });
-  void ask('service:location', 'service:location', { op: 'set', output: 'glass', value: { opacity: 50, blur: 12 } });
-  void ask('service:location', 'service:location', { op: 'set', output: 'glass', value: { opacity: 50, tint: '#112233' } });
-  void ask('service:location', 'service:location', { op: 'set', output: 'mode', value: 'night' });
-  void ask('service:location', 'service:location', { op: 'set', output: 'off', value: null });
-  assert.deepEqual(desktop.sent.map(message => [message.kind, message.payload.op]), [['bindings', 'inputs'], ['bindings', 'set'], ['bindings', 'set'], ['bindings', 'set'], ['bindings', 'set'], ['bindings', 'set']], 'a glass as it is now, and as an older frame says it');
-  for (const [payload, why] of [
-    [{ op: 'set', output: 'Level', value: 1 }, 'an output\'s id'],
-    [{ op: 'set', output: 'level', value: { a: 1 } }, 'a value of a kind Atmos has'],
-    [{ op: 'set', output: 'level', value: [1] }, 'not a list'],
-    [{ op: 'set', output: 'level', value: 'x'.repeat(65) }, 'a short text'],
-    [{ op: 'inputs', extra: 1 }, 'nothing more'],
-    [{ op: 'read', name: 'theme' }, 'nothing else of Atmos\'s'],
-  ]) await assert.rejects(ask('service:location', 'service:location', payload), /payload refused/, why);
-  await assert.rejects(relay.request(from(desktop), { kind: 'bindings', caller: 'plugin:finance', target: 'service:location', payload: { op: 'inputs' } }), /payload refused/, 'another\'s inputs');
-
-  const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false });
-  const home = contents(1), away = contents(2);
-  const roles = createWindowRoles({ fromAtmosPage: () => true });
-  roles.assign(home, { role: ROLE.desktop });
-  roles.assign(away, { role: ROLE.background, extensions: ['service:location'] });
-  const pushes = createFrameRelay({ roles, homeOf: () => null, pushTargets: () => [home, away], send: (to, message, how) => to.sent.push([how, message]) });
-  const told = { ref: 'service:location', inputs: { accent: '#112233', glass: { opacity: 60, blur: 12.5 } }, vars: { '--atmos-input-accent': '#112233', '--atmos-input-glass-opacity': '0.60', '--atmos-input-glass-blur': '12.5px' } };
-  assert.equal(pushes.push({ sender: home }, { topic: 'inputs', payload: told }), 1);
-  assert.deepEqual(away.sent.at(-1)[1].payload, told);
-  assert.equal(pushes.push({ sender: home }, { topic: 'inputs', payload: { ...told, ref: 'plugin:finance' } }), 0, 'not to a window that doesn\'t speak for it');
-  assert.equal(pushes.push({ sender: away }, { topic: 'inputs', payload: told }), 0, 'the desktop\'s to tell');
-  assert.equal(pushes.push({ sender: home }, { topic: 'inputs', payload: { ...told, vars: { '--ink-rgb': '0,0,0' } } }), 0, 'only its own custom properties');
-});

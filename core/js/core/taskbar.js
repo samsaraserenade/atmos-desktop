@@ -6,25 +6,12 @@
  *
  *   left     the Atmos button: the wordmark (a click: the command bar, as Super)
  *   middle   the panels shown this session (taskbar-panels.js)
- *   right    the tray: the clock
+ *   right    the tray: the slots you have on (Clock and Now Playing, to start with)
  *            (taskbar-tray.js). Settings is in the launcher.
- *
- * Atmos's own: nothing of an extension's can add to it.
  */
-import { registerTarget } from './bindings.js';
-import { surfaceInputs } from './appearance.js';
 import { inSession, inShell, TRAY_ORDER } from './session-flags.js';
 
 export { inSession, inShell, TRAY_ORDER };
-// A target for Backdrop Shadow, a glass and a tint (bindings.js): its CSS in this page (index.html,
-// html[data-shadow~="taskbar"], --taskbar-opacity, --taskbar-blur, --taskbar-rgb), Hyprland's shadow and the shell's
-// look (look.js) for its window of its own (hyprland.lua atmosShadow). There's a taskbar in the session only.
-if (inSession) {
-  registerTarget('taskbar', { label: 'Taskbar', order: 1, inputs: {
-    shadow: { type: 'shadow', label: 'Backdrop Shadow' },
-    ...surfaceInputs({ css: { opacity: '--taskbar-opacity', blur: '--taskbar-blur', rgb: '--taskbar-rgb' } }),
-  } });
-}
 /** Whether this page draws the taskbar itself (the session without the shell's windows). */
 const ownTaskbar = inSession && !inShell;
 
@@ -137,10 +124,19 @@ if (inSession && inShell) {
 if (inSession && !inShell) {
   void Promise.all([window.atmosCore?.updatePending?.().catch(() => null), window.atmosCore?.shellFellBack?.()]).then(([pending, why]) => {
     // An update waiting for a log-out: Atmos keeps to this window until then (main.js _checkHyprlandLua).
+    if (pending?.package) {
+      void import('./toast.js').then(({ showToast }) => showToast({
+        title: 'Finish updating Atmos',
+        detail: 'Press Update, then log out. This version comes with a new window manager, which Update installs in the Terminal. Until then, the taskbar is in Atmos\'s window. By hand: curl -fsSL https://atmos.you/install | bash',
+        actions: [{ label: 'Update', run: () => void window.atmosCore?.installPackage?.() }],
+        error: true, ms: 10 * 60 * 1000,
+      }));
+      return;
+    }
     if (pending) {
       void import('./toast.js').then(({ showToast }) => showToast({
         title: 'Log out to finish updating',
-        detail: `Atmos was updated, but Hyprland still runs this login's rules (${pending}). The taskbar is in Atmos's window until you log out (Ctrl+Alt+Delete) and back in.`,
+        detail: `Atmos was updated, but Hyprland still runs this login's rules (${pending.why}). The taskbar is in Atmos's window until you log out (Ctrl+Alt+Delete) and back in.`,
         error: true, ms: 30000,
       }));
       return;

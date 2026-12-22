@@ -14,6 +14,7 @@
 #include "../../managers/fullscreen/FullscreenController.hpp"
 #include "../../workspace/HLWorkspace.hpp"
 #include "workspace/AbstractWorkspace.hpp"
+#include "../../atmos/drag.hpp"
 
 #include <cmath>
 #include <ranges>
@@ -46,6 +47,8 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
     static auto PMODALPARENTBLOCKING  = CConfigValue<Config::INTEGER>("general:modal_parent_blocking");
     static auto PFOLLOWMOUSESHRINK    = CConfigValue<Config::INTEGER>("input:follow_mouse_shrink");
     const auto  BORDER_GRAB_AREA      = *PRESIZEONBORDER ? *PBORDERSIZE + *PBORDERGRABEXTEND : 0;
+    // Atmos: the shell's windows and the desktop end where they end (src/atmos/drag.cpp).
+    const auto  grabArea              = [&](const PHLWINDOW& w) { return !w->backend().traits().overrideRedirect && !AtmosBars::Drag::fixed(w) ? BORDER_GRAB_AREA : 0; };
     const bool  ONLY_PRIORITY         = properties & FOCUS_PRIORITY;
     const bool  DO_FOLLOW_MOUSE_CHECK = properties & FOLLOW_MOUSE_CHECK;
     const auto  HITBOX_SHRINK         = DO_FOLLOW_MOUSE_CHECK ? *PFOLLOWMOUSESHRINK : 0;
@@ -63,7 +66,7 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
             if (w->mapped() && w->acceptsInput() && !w->shouldntFocus() && (w->m_state & WINDOW_STATE_PINNED) &&
                 !w->m_ruleApplicator->noFocus().valueOrDefault() && w != ignoreWindow && !isShadowedByModal(w)) {
                 const auto BB  = w->getWindowBoxUnified(properties);
-                CBox       box = BB.copy().expand(!w->backend().traits().overrideRedirect ? BORDER_GRAB_AREA : 0);
+                CBox       box = BB.copy().expand(grabArea(w));
                 if (HITBOX_SHRINK > 0 && w != LASTFOCUSED)
                     box = box.copy().expand(-HITBOX_SHRINK);
                 if (box.containsPoint(pos))
@@ -107,7 +110,7 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
                         continue;
 
                     const auto BB  = w->getWindowBoxUnified(properties);
-                    CBox       box = BB.copy().expand(!w->backend().traits().overrideRedirect ? BORDER_GRAB_AREA : 0);
+                    CBox       box = BB.copy().expand(grabArea(w));
                     if (HITBOX_SHRINK > 0 && w != LASTFOCUSED)
                         box = box.copy().expand(-HITBOX_SHRINK);
                     if (box.containsPoint(pos)) {

@@ -1,0 +1,14 @@
+{
+  "apiVersion": 4,
+  "version": "1.0.1",
+  "publisher": "atmos",
+  "exports": {},
+  "displayName": "Clock",
+  "description": "The time and the date, on your taskbar.",
+  "icon": "icon.svg",
+  "contributes": {
+    "taskbar": { "label": "Clock" },
+    "boot": true
+  },
+  "permissions": {}
+}

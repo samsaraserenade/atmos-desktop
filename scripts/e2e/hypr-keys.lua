@@ -32,11 +32,11 @@ hl = setmetatable({
   timer = function(fn) table.insert(timers, fn); return {} end,
   dispatch = noop,
   dsp = setmetatable({ window = setmetatable({}, { __index = dispatcher }) }, { __index = dispatcher }),
-  -- Atmos's compositor's own functions (hl.atmos: its bars, glass, canvas and zoom), answering as it does with
+  -- Atmos's compositor's own functions (hl.atmos: its bars, canvas and zoom), answering as it does with
   -- nothing to act on: no bar on any window, no Atmos to tell (atmos-control instead).
   atmos = (function()
     local atmos = { height = function() return 0 end }
-    for _, name in ipairs({ 'style', 'state', 'art', 'glass', 'tell', 'follow', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
+    for _, name in ipairs({ 'style', 'state', 'art', 'tell', 'follow', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
       atmos[name] = function() return false end
     end
     return atmos

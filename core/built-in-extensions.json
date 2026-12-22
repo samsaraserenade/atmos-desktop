@@ -1,5 +1,8 @@
 {
   "format": 1,
-  "plugins": [],
+  "plugins": [
+    "clock",
+    "now-playing"
+  ],
   "services": []
 }

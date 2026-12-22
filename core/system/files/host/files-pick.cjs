@@ -72,7 +72,7 @@ function indexGlobs2(globs2) {
   return { types, families };
 }
 
-// The last globs2 indexed, and its index: main.js reads the file once, so
+// The last globs2 indexed, and its index: files-main.cjs reads the file once, so
 // it's the same text at every request. Scanning the whole file for each type
 // stalled the shell (a request's 2,048 types: 1.3 s).
 let indexed = { text: null, index: null };

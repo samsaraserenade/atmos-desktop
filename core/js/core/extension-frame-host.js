@@ -32,11 +32,7 @@ import { channelMessage } from '../sdk/midi-filter.mjs';
 import { surfaceDocument } from './surface-document.js';
 import { registerSettingsPanel } from './settings-registry.js';
 import { registerBootHook, runBootHooks } from './boot-registry.js';
-import { onAppearanceChange, appearanceState, getAppFont, importedFontData, surfaceGlass, wiredLike } from './appearance.js';
-import {
-  registerTarget, registerSource, sourceChanged, valueOf, cssOfInput, cssOfTargets, getTarget, onValuesChange, isTargetId, normalizeValue,
-  keepValue, keptValue,
-} from './bindings.js';
+import { onAppearanceChange, appearanceState, getAppFont, importedFontData } from './appearance.js';
 import { onSemanticColorChange } from './semantic-colors.js';
 import { checkExtensionCompatibility } from './capabilities.js';
 import { getCapability, onCapabilityChange } from './renderer-capabilities.js';
@@ -58,18 +54,15 @@ const FULL_ACCESS_FRAME = 'allow-scripts allow-same-origin allow-forms allow-poi
 // and window.open reach Atmos through the SDK (links.open), which asks you
 // first unless you just clicked in that frame (main.js, extension-links.cjs).
 const SANDBOXED_FRAME = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock';
-// The theme's, as frames get them; and with them each custom property Atmos's own inputs make for frames too
-// (bindings.js, `frames`: the menus' glass, --surface-rgb and --shell-opacity; the panels', --panel-tint-rgb and
-// --default-panel-opacity), as they're registered (_appearanceVars).
+// The theme's, as frames get them, with the menus' glass and the panels' (appearance.js).
 const THEME_VARS = Object.freeze([
-  '--ink-rgb', '--app-font-family',
+  '--ink-rgb', '--app-font-family', '--window-radius',
   '--color-positive', '--color-negative', '--color-neutral',
-  '--shell-blur', '--default-panel-blur',
+  '--shell-blur', '--shell-opacity', '--surface-rgb', '--default-panel-blur', '--default-panel-opacity', '--panel-tint-rgb',
 ]);
-const _appearanceVars = () => [...new Set([...THEME_VARS, ...Object.keys(cssOfTargets({ frames: true }))])];
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/js/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.24.0';
+export const SDK_VERSION = '1.27.0';
 
 const _states = new Map();   // "kind:id" -> { extension, value }: each extension's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
@@ -156,7 +149,7 @@ const key = extension => `${extension.kind}:${extension.id}`;
 // the background window holds (`_elsewhere`), and reaches those through the
 // relay.
 const _inBackground = location.pathname === '/background.html';
-const _inPanelWindow = location.pathname === '/panel.html';
+const _inPanelWindow = location.pathname === '/panel.html' || location.pathname === '/slot.html';
 const _inShellDesktop = !_inBackground && !_inPanelWindow && document.documentElement.dataset.shell !== undefined && relayAvailable();
 // A window other than the desktop: its frames' state is the desktop window's, its services elsewhere.
 const _awayFromDesktop = _inBackground || _inPanelWindow;
@@ -269,7 +262,7 @@ function toCoreMenuItem(item, { choose, change, tickInLabel = false }) {
 function _appearance() {
   const style = getComputedStyle(document.documentElement);
   const vars = {};
-  for (const name of _appearanceVars()) {
+  for (const name of THEME_VARS) {
     const value = style.getPropertyValue(name).trim();
     if (value) vars[name] = value;
   }
@@ -380,7 +373,7 @@ window.atmosCore?.onDeveloperChange?.(({ kind, id, restart, extension: fresh }) 
   if (current && fresh?.frame) {
     current.manifest = fresh.manifest;
     current.permissions = fresh.permissions;
-    current.frame = { ...current.frame, allow: fresh.frame.allow, reach: fresh.frame.reach, commands: fresh.frame.commands || [] };
+    current.frame = { ...current.frame, allow: fresh.frame.allow, reach: fresh.frame.reach, commands: fresh.frame.commands || [], slot: fresh.frame.slot || null };
   }
   if (restart) console.warn(`[extensions] ${extensionKey}'s surfaces changed: restart Atmos to apply them`);
   _reloads += 1;
@@ -572,142 +565,6 @@ if (_awayFromDesktop) {
   });
 }
 
-// ── Inputs and outputs (atmos.bindings, SDK 1.13; bindings.js) ──
-// What an extension declares it takes ("contributes.inputs") and gives
-// ("contributes.outputs"), the main process's reading of it (extension-frames.cjs
-// describeBindings): registered in the desktop window, where Settings wires
-// them, as a target 'plugin:<id>' with those inputs and a source
-// 'plugin:<id>/<output>' each. Its frames are told its inputs' values as they
-// change (topic 'inputs': { inputs, vars }, vars the custom properties they
-// make, '--atmos-input-<name>'), in the other windows through the relay; a
-// value it gives an output is checked against the output's kind of value and
-// told on, a frame at most. It reads nothing else this way: only what you
-// wire into its inputs.
-const _outputValues = new Map();        // 'plugin:<id>/<output>' -> what it gives now
-const _bindingRegistrations = new Map(); // ref -> its unregistrations
-const _inputsTold = new Map();          // ref -> its frames' last { inputs, vars }, as JSON
-const _inputsElsewhere = new Map();     // ref -> { inputs, vars } (a window away from the desktop: what it was told)
-const _bindingsOf = extension => extension.frame?.bindings || { label: '', inputs: [], outputs: [] };
-const _glassOver = new Map();            // ref -> the surface its glass inputs are drawn over ('panel:<id>', 'settings')
-
-/** Its inputs and outputs, registered (the desktop window's, once). */
-function _registerBindings(extension) {
-  const ref = key(extension);
-  const { label, inputs, outputs } = _bindingsOf(extension);
-  if ((!inputs.length && !outputs.length) || !isTargetId(ref) || _bindingRegistrations.has(ref)) return;
-  // A glass input is wired the first time it's seen as its panel's glass is (where Core draws the panel's glass),
-  // else as a new panel would be; drawn over its panel's colour (else Settings', the panels' before they had their own).
-  const panel = (extension.frame?.contributions || []).find(item => item.surface === 'panel' && item.glass);
-  const surface = panel && isTargetId(`panel:${panel.id}`) ? `panel:${panel.id}` : 'settings';
-  _glassOver.set(ref, surface);
-  const name = label || extension.id;
-  const offs = [];
-  try {
-    offs.push(registerTarget(ref, { label: name, group: 'extensions', owner: ref,
-      inputs: Object.fromEntries(inputs.map(input => [input.id, { ...input, ...(input.type === 'glass' ? { from: wiredLike(surface) } : {}) }])) }));
-    for (const output of outputs) {
-      const id = `${ref}/${output.id}`;
-      // What it gave last (kept, bindings.js), until it gives another: what it's wired to doesn't jump back at a start.
-      offs.push(registerSource(id, { label: `${name} \u00b7 ${output.label}`, type: output.type, spec: output, group: 'extensions', owner: ref,
-        value: () => (_outputValues.has(id) ? _outputValues.get(id) : keptValue(id) ?? output.value ?? null) }));
-    }
-  } catch (error) {
-    console.warn(`[extension-frames] ${ref}'s inputs and outputs:`, error.message);
-  }
-  _bindingRegistrations.set(ref, offs);
-}
-
-/** Its inputs as they are now: { inputs: { name: value }, vars: { '--atmos-input-<name>': css } }, or null. */
-function _inputsNow(ref) {
-  const target = getTarget(ref);
-  if (!target) return null;
-  const inputs = {};
-  const vars = {};
-  for (const input of target.inputs) {
-    inputs[input.name] = valueOf(ref, input.name);
-    Object.assign(vars, cssOfInput(ref, input.name, `--atmos-input-${input.name}`));
-    // A glass, and the colour it's over (its panel's): '--atmos-input-<name>-rgb', as frames had it before 22 Oct.
-    if (input.type === 'glass') vars[`--atmos-input-${input.name}-rgb`] = surfaceGlass(_glassOver.get(ref) || 'settings').rgb;
-  }
-  return { inputs, vars };
-}
-/** What a frame of `extension` starts with: here, its inputs now; away from the desktop, what this window was told. */
-const _inputsForFrame = extension => (_awayFromDesktop ? _inputsElsewhere.get(key(extension)) ?? null : _inputsNow(key(extension)));
-
-// Told as they change, once a frame (or 100 ms in a window that draws none), only what changed for each.
-let _inputsQueued = false;
-function _tellInputsSoon() {
-  if (_inputsQueued || !_bindingRegistrations.size) return;
-  _inputsQueued = true;
-  const tell = () => {
-    if (!_inputsQueued) return;
-    _inputsQueued = false;
-    for (const ref of _bindingRegistrations.keys()) {
-      const now = _inputsNow(ref);
-      if (!now) continue;
-      const text = JSON.stringify(now);
-      if (_inputsTold.get(ref) === text) continue;
-      _inputsTold.set(ref, text);
-      _broadcast(ref, 'inputs', now);
-      if (_inShellDesktop) relayPush('inputs', { ref, ...now });
-    }
-  };
-  requestAnimationFrame(tell);
-  setTimeout(tell, 100);
-}
-if (!_awayFromDesktop) {
-  onValuesChange(_tellInputsSoon);
-  // A glass input's colour is the theme's while it's untinted.
-  onAppearanceChange(_tellInputsSoon);
-} else {
-  onPush('inputs', ({ ref, inputs, vars } = {}) => {
-    if (typeof ref !== 'string') return;
-    _inputsElsewhere.set(ref, { inputs, vars });
-    _broadcast(ref, 'inputs', { inputs, vars });
-  });
-}
-
-// An output's value as it's set: checked against its kind and kept (bindings.js keepValue, which saves it now and
-// then), told on once a frame.
-const _outputsChanged = new Set();
-function _setOutput(extension, output, value) {
-  const declared = _bindingsOf(extension).outputs.find(item => item.id === output);
-  if (!declared) throw new Error(`'${output}' isn't one of ${key(extension)}'s outputs ("contributes.outputs")`);
-  const clean = value === null ? null : normalizeValue(declared.type, value, declared);
-  if (clean === undefined) throw new TypeError(`${output} gives a ${declared.type === 'colour' ? 'colour (#rrggbb)' : declared.type === 'toggle' ? 'true or false' : declared.type}; not ${JSON.stringify(value)?.slice(0, 40)}`);
-  const id = `${key(extension)}/${output}`;
-  _outputValues.set(id, clean);
-  keepValue(id, clean);
-  if (_outputsChanged.size) { _outputsChanged.add(id); return; }
-  _outputsChanged.add(id);
-  const tell = () => {
-    if (!_outputsChanged.size) return;
-    _outputsChanged.clear();
-    sourceChanged();
-  };
-  requestAnimationFrame(tell);
-  setTimeout(tell, 100);
-}
-// A frame starting away from the desktop window, its inputs not told here yet (nothing changed since this window
-// began): asked for, so its custom properties are there from the start, not only from the next change.
-const _inputsAsked = new Set();
-function _askInputs(extension) {
-  const ref = key(extension);
-  if (!_awayFromDesktop || !_bindingsOf(extension).inputs.length || _inputsElsewhere.has(ref) || _inputsAsked.has(ref)) return;
-  _inputsAsked.add(ref);
-  relayRequest('bindings', ref, ref, { op: 'inputs' })
-    .then(told => {
-      if (_inputsElsewhere.has(ref) || !told || typeof told !== 'object') return;
-      _inputsElsewhere.set(ref, told);
-      _broadcast(ref, 'inputs', told);
-    }, error => console.warn(`[extension-frames] ${ref}'s inputs:`, error.message))
-    .finally(() => _inputsAsked.delete(ref));
-}
-const _relayedBindings = {
-  inputs: extension => relayRequest('bindings', key(extension), key(extension), { op: 'inputs' }),
-  set: (extension, output, value) => relayRequest('bindings', key(extension), key(extension), { op: 'set', output: String(output), value: _plainCopy(value) ?? null }),
-};
-
 // An extension's events (atmos.events) reach its frames in the other window
 // too: told there as plain data; one that isn't (a Blob) stays in its window.
 function _emitEvent(name, payload) {
@@ -737,10 +594,6 @@ const _deps = {
     },
   },
   events: { emit: _emitEvent, on },
-  bindings: _awayFromDesktop ? _relayedBindings : {
-    inputs: extension => _inputsNow(key(extension)) ?? { inputs: {}, vars: {} },
-    set: (extension, output, value) => _setOutput(extension, output, value),
-  },
   appearance: _appearance,
   appFontData: _appFontData,
   // `owner` is the calling extension ("plugin:<id>"): the image it sets is
@@ -1113,7 +966,8 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
       // main process's to do, on a click). An app's engine there (Atmos
       // Browser's, its window maybe hidden): the desktop window shows it, as
       // from the background window (it isn't while a command runs "here").
-      if (_inPanelWindow && !(surface.type === 'boot' && key(target) === key(extension))) return key(target) === key(extension);
+      // A slot's small panel isn't it: the desktop window shows it.
+      if (_inPanelWindow && surface.type !== 'popup' && !(surface.type === 'boot' && key(target) === key(extension))) return key(target) === key(extension);
       if (!_inBackground && !_inPanelWindow) return _showPanel(target, record);
       if (!target?.frame?.contributions?.some(item => item.surface === 'panel')) return false;
       void relayRequest('panel', key(target), key(target), { op: 'show' }).catch(error => console.warn(`[extension-frames] ${key(target)}'s panel:`, error.message));
@@ -1193,6 +1047,10 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
       },
       refresh() { window.dispatchEvent(new CustomEvent('atmos:command-bar-refresh', { detail: { extension: key(extension) } })); },
     },
+    // atmos.nowPlaying: the main process reads the players and checks "nowPlaying" again.
+    nowPlaying: (op, id, value) => window.atmosCore?.nowPlaying?.ask(extension.kind, extension.id, op, id, value),
+    // Its slot on the taskbar: the main process keeps and passes on what it shows.
+    saySlot: value => window.atmosCore?.taskbar?.saySlot?.(extension.kind, extension.id, value),
     notify(options) {
       if (!window.atmosCore?.showExtensionNotification) return Promise.resolve(false);
       return window.atmosCore.showExtensionNotification(extension.kind, extension.id, options);
@@ -1233,6 +1091,7 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     },
     resize(height) {
       if (surface.type === 'settings') iframe.style.height = `${height}px`;
+      if (surface.type === 'popup') surface.onSize?.(height);
     },
     // A panel declaring "glass": the frame says where its surfaces are and
     // Core draws the frosted material there, under the frame (a frame's own
@@ -1266,8 +1125,12 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     container.appendChild(glassLayer);
   }
 
+  let answered = null; // the document last given a port (atmos-sdk.js __connect)
   function onMessage(event) {
     if (event.source !== iframe.contentWindow || event.origin !== origin || event.data?.type !== 'atmos:frame-ready') return;
+    // The same document again, before it heard the answer: answered once.
+    if (event.data.id && event.data.id === answered) return;
+    answered = event.data.id ?? null;
     // A (re)loaded document gets a fresh port; the previous one is dropped,
     // with the commands it handled and the bar it declared.
     record.bridge?.dispose();
@@ -1307,8 +1170,6 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         },
         entry: `${base}${surface.entry}`,
         appearance: _appearance(),
-        // Its inputs as they are now (atmos.bindings, SDK 1.13), where this window knows them.
-        inputs: _inputsForFrame(extension),
         // Atmos's own keys (keymap.mjs), which the SDK takes before the
         // extension's code sees them, even while typing; and the keys an
         // extension's background frame declared ("keys": ["Space"]), which
@@ -1322,7 +1183,6 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         shortcuts: shortcutsForFrames(),
       },
     }, origin, [channel.port2]);
-    _askInputs(extension);
     resolveReady(true);
   }
   // Its messages come to this window, also from a frame in one of this page's
@@ -1595,6 +1455,30 @@ export function mountPanelWindow({ plugins = [], services = [], panel, container
   return null;
 }
 
+/** A taskbar slot's small panel (slot.html): `ref`'s popup in `container`; `onSize(height)` as what it draws changes. */
+export function mountSlotPopup({ plugins = [], services = [], ref, container, onSize }) {
+  _libraryBases = new Map();
+  for (const service of services) {
+    if (service.libraryBase && service.active !== false && service.enabled !== false) _libraryBases.set(service.id, service.libraryBase);
+  }
+  for (const extension of [...services.map(item => ({ ...item, kind: 'service' })), ...plugins.map(item => ({ ...item, kind: 'plugin' }))]) {
+    const popup = extension.frame?.slot?.popup;
+    if (key(extension) !== ref || !popup || extension.runtime !== 'frame' || extension.active === false || extension.enabled === false) continue;
+    if (!checkExtensionCompatibility(extension.manifest || {}, `${extension.kind} '${extension.id}'`).compatible) continue;
+    _framed.set(key(extension), extension);
+    _registered();
+    return _createFrame(extension, { type: 'popup', id: extension.id, entry: popup.entry, label: extension.frame.slot.label, onSize }, container);
+  }
+  return null;
+}
+
+// A click on a slot that takes it itself, to its extension's frames here.
+window.atmosCore?.taskbar?.onSlotClick?.(ref => { if (_framed.has(ref)) _broadcast(ref, 'taskbar.click', null); });
+// What's playing (now-playing.cjs), to the frames here that may know.
+window.atmosCore?.nowPlaying?.onChange?.(players => {
+  for (const [ref, extension] of _framed) if (extension.permissions?.nowPlaying === true) _broadcast(ref, 'nowPlaying', players);
+});
+
 // The extension a window for its settings alone is for (mountSettingsWindow).
 let _windowExtension = null;
 /** This window's extension's settings page, a frame in `container` (dispose() takes it away); null without one. */
@@ -1668,8 +1552,6 @@ function _registerFramed({ plugins = [], services = [] }) {
       continue;
     }
     _incompatible.delete(key(extension));
-    // What it takes and gives on Settings' board: the desktop window's (where Settings is).
-    if (!_awayFromDesktop) _registerBindings(extension);
     for (const surface of extension.frame.contributions) {
       // The background window holds boot frames, and nothing else.
       if (_inBackground && surface.surface !== 'boot') continue;
@@ -1703,11 +1585,6 @@ export function stopExtensions(refs = [], { reason = 'approval' } = {}) {
     // The keys its boot frame declared are yours again.
     _keyRemovers.get(ref)?.();
     _keyRemovers.delete(ref);
-    // Its inputs and outputs leave the board; what's wired to them is kept, for when it's back.
-    for (const off of _bindingRegistrations.get(ref) || []) off();
-    _bindingRegistrations.delete(ref);
-    _inputsTold.delete(ref);
-    for (const id of [..._outputValues.keys()]) if (id.startsWith(`${ref}/`)) _outputValues.delete(id);
   }
   return count;
 }
@@ -1980,15 +1857,6 @@ if (_inShellDesktop) {
       _replaceState(extension, _checkStateSize({ ..._stateFor(extension).value, ...payload.patch }), null, payload.tag ?? null);
       return null;
     }
-    throw new Error(`no ${payload.op} here`);
-  });
-  // Every extension's inputs and outputs, kept here (bindings.js), for its frames in the other windows.
-  onRelay('bindings', async ({ caller, payload }) => {
-    await _registeredNow;
-    const extension = _framed.get(caller);
-    if (!extension) throw new Error(`${caller} isn't running`);
-    if (payload.op === 'inputs') return _inputsNow(caller) ?? { inputs: {}, vars: {} };
-    if (payload.op === 'set') { _setOutput(extension, payload.output, payload.value); return null; }
     throw new Error(`no ${payload.op} here`);
   });
   // A boot frame there showing its panel (atmos.panel.show()); not while it runs a command "here".

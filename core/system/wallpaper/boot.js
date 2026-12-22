@@ -2,9 +2,7 @@ import { registerBootHook } from 'atmos-core/core/boot-registry.js';
 import { provideCapability } from 'atmos-core/core/renderer-capabilities.js';
 import { registerSurface } from 'atmos-core/core/surface-registry.js';
 import { registerContextMenuItem } from 'atmos-core/core/context-menu-registry.js';
-import { registerTarget, watchInput } from 'atmos-core/core/bindings.js';
-import { wallpaperApi, initialize, mount, nextWallpaper, setState, setWallpaper, useFromMain, repaint } from './engine.js';
-import { ADJUSTMENTS, wallpaperInputs } from './adjustments.js';
+import { wallpaperApi, initialize, mount, nextWallpaper, setState, setWallpaper, useFromMain } from './engine.js';
 import { wallpaperState } from './persist.js';
 import { mountWallpaperInteraction } from './interaction.js';
 import { watchLockLook } from './lock-look.js';
@@ -40,13 +38,6 @@ registerBootHook('wallpaper', {
       mount,
     }));
     context.onCleanup(provideCapability('visual.wallpaper', wallpaperApi, { owner: 'wallpaper' }));
-    // Its adjustments are inputs (22 Oct): a variable or an extension's output wired into one decides it; what you
-    // set is its own value. Drawn again as one changes.
-    context.onCleanup(registerTarget('wallpaper', { label: 'Wallpaper', order: 5, inputs: wallpaperInputs({
-      get: key => wallpaperState[key],
-      set: (key, value) => setState({ [key]: value }),
-    }) }));
-    for (const { input } of ADJUSTMENTS) context.onCleanup(watchInput('wallpaper', input, repaint));
     context.onCleanup(registerContextMenuItem('wallpaper.choose', {
       order: -100,
       label: 'Set Wallpaper…',

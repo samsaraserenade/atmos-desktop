@@ -56,18 +56,6 @@ test('a replaced AppImage is told from the one Atmos started from', () => {
   assert.equal(fileReplaced(null, { ...stat }), false, 'nothing stamped at start');
 });
 
-test('the snap preview\'s words, for each zone hyprland.lua says, and atmos-control passes them on', () => {
-  const { SNAP_ZONES } = require('./hypr.cjs');
-  const words = ['none', ...SNAP_ZONES].map(zone => `snap-preview-${zone}`);
-  assert.deepEqual(readCommands(`${words.join('\n')}\nsnap-preview-middle\nsnap-preview-\n`).commands, words);
-  const script = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'linux', 'atmos-control'), 'utf8');
-  const accepted = script.match(/case "\$\{1:-\}" in\n\s*([^)]+)\)/)[1].split('|');
-  for (const word of words) assert.ok(accepted.includes(word), word);
-  const lua = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'linux', 'hyprland.lua'), 'utf8');
-  assert.match(lua, /atmosTell\("snap-preview-" \.\. \(zone or "none"\)\)/, 'hyprland.lua says them so');
-  assert.match(lua, /hl\.exec_cmd\(CONTROL \.\. word\)/, 'through atmos-control without the plugin');
-});
-
 test('every word atmos-control sends Atmos is one Atmos takes, and the other way round', () => {
   const { CONTROL_COMMANDS } = require('./session-control.cjs');
   const script = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', '..', 'linux', 'atmos-control'), 'utf8');

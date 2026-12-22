@@ -61,11 +61,17 @@ driver changes.
   `CCompositor::initManagers` (`AtmosBars::start`: listeners, timers, decorations) and let go in
   `CCompositor::cleanup` (`AtmosBars::stop`). Read once, as upstream: no second pass for them.
 - **`hl.atmos`** is their Lua API, ordinary bindings from the first config pass on
-  (`src/config/lua/bindings/LuaBindingsAtmos.cpp`): `style`, `state`, `height`, `glass`, `tell`, `follow`,
+  (`src/config/lua/bindings/LuaBindingsAtmos.cpp`): `style`, `state`, `height`, `tell`, `follow`, `preview`,
   `launcher`, `keep_under`, `zoom`, `fit`, `home`, as `hl.plugin.atmos_bars.*` took and answered them.
   Asked before the bars start, what they can use later is kept (the look, the launcher's size);
   the rest answers false. A table, so `if hl.atmos` still tells `hyprland.lua` it's on Atmos's
   own compositor.
+- **The shell's windows and the desktop are never resized from their edges** (`AtmosBars::Drag::fixed`, asked by
+  `CInputManager` and `CViewHitTester`), and **`hyprland.lua` is told of a window's drag** (`src/atmos/drag.cpp`, from
+  the drag controller's `began`, `motion` and `ended`): as it begins, while the pointer is at the screen's edge, and as
+  it's let go. Both were a 20 ms timer in `hyprland.lua` until 22 Dec 2026.
+- **The snap preview** is drawn by the compositor just under the window dragged (`src/atmos/pane.cpp`, asked by
+  `renderWorkspaceWindows` before each window; `hl.atmos.preview`), a window of Atmos's own before.
 - What the bars read of Hyprland's private state goes through accessors added for them, each marked `Atmos:`:
   `CXDGToplevelResource::resource`, `CXDGDecorationProtocol::mostRecentlyRequested`,
   `CServerDecorationKDEProtocol::mostRecentlyRequested`, `CWaylandBackend::xdgSurface`,

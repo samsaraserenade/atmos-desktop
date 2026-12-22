@@ -1,19 +1,15 @@
-// Snapping (step 8; hyprland.lua atmosSnap, shell-host.cjs snapPreview and
-// showSnapLayouts), in the Atmos session with the shell's windows, on a
+// Snapping (step 8; hyprland.lua atmosSnap, shell-host.cjs showSnapLayouts), in the Atmos session with the shell's windows, on a
 // Wayland display (headless sway will do), against a model of Hyprland 0.56
 // (hypr-model.lua: linux/hyprland.lua itself, and the Lua Atmos sends, run
 // against windows kept there; what hyprland.lua runs through atmos-control
 // written to this run's control pipe), in this run's own runtime folder. No
 // compositor is started and no real Hyprland is reached.
-//   - the snap preview has a window of its own ("Atmos Snap"), below the
-//     screen until a drag needs it, never pinned (drawn under the window
-//     dragged);
 //   - Finance's window dragged by its title to the screen's left edge: the
-//     preview over the left half of the work area (a little inside it),
-//     drawn just under Finance and played in; let go, Finance fills the
-//     left half and the preview goes;
-//   - each step of that drag in the session's log (hyprland.lua's "[snap]"
-//     lines: here to the run's own file);
+//     compositor asked for the preview over the left half of the work area
+//     (a little inside it); let go, Finance fills the left half and the
+//     preview goes;
+//   - that snap in the session's log (hyprland.lua's "[snap]" lines: here
+//     to the run's own file);
 //   - dragged off again: its size back; to the top: maximised (Atmos's way);
 //   - Super+Right from the left half: back where it was; Super+Up: maximised;
 //     Super+Down: back;
@@ -30,7 +26,7 @@ const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { snapRect, snapPreviewPlace, SNAP_LAYOUTS } = require('../../core/js/core/shell-windows.cjs');
+const { snapRect, SNAP_LAYOUTS } = require('../../core/js/core/shell-windows.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
@@ -106,26 +102,14 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     send('activewindowv2>>a1');
     lastFocus = '0xa1';
 
-    current = 'the snap preview\'s window';
+    current = 'the flyout\'s window';
     const shellPage = surface => waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith(`atmos-app://local/shell.html?surface=${surface}`)) || null, Boolean);
-    const snapPage = await shellPage('snap');
     const flyoutPage = await shellPage('flyout');
     // Hyprland maps them (on the screen; hyprland.lua sends them below it at once), and Atmos hears of it.
-    await ask(`map 0xc5 ${pid} 0 0 640 400 1 1 atmos Atmos Snap`);
     await ask(`map 0xc4 ${pid} 0 0 240 120 1 1 atmos Atmos Flyout`);
-    send('openwindow>>c5,1,atmos,Atmos Snap');
     send('openwindow>>c4,1,atmos,Atmos Flyout');
     await afterwards();
     await sleep(1200);
-    const away = await windowIn('0xc5');
-    const drawn = await snapPage.evaluate(() => {
-      const pane = document.querySelector('.snap-preview');
-      return pane ? { radius: getComputedStyle(pane).borderTopLeftRadius, title: document.title } : null;
-    }).catch(error => ({ error: error.message }));
-    const pinAsked = evals.some(text => text.includes("'0xc5'") && text.includes('window.pin'));
-    check('the snap preview: a window of its own, below the screen until a drag needs it, never pinned (drawn under the window dragged), its pane drawn',
-      away?.at?.[1] >= 1728 && !pinAsked && drawn?.radius === '10px', { away, pinAsked, drawn });
-
     current = 'Finance\'s window';
     const financeId = await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Sable')?.id ?? null);
     await page.evaluate(id => import('atmos-core/core/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
@@ -150,23 +134,18 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     await ask('tick');
     await ask(`drag ${placed.x + 300} ${placed.y + 200}`);
     await ask('drag 0 700');
-    const wanted = snapPreviewPlace({ width: 3072, height: 1728 }, { zone: 'left', area });
-    const preview = await waitFor(async () => rectOf(await windowIn('0xc5')), rect => same(rect, wanted), 40, 100);
-    const stack = (await ask('stack')).split(',');
-    const played = await waitFor(() => snapPage.evaluate(() => document.querySelector('.snap-preview')?.classList.contains('is-showing') === true), Boolean, 20, 100);
-    check('dragged by its title to the screen\'s left edge: the preview over the left half of the work area, a little inside it, drawn just under Finance, played in',
-      same(preview, wanted) && stack.indexOf('0xc5') === stack.indexOf('0xb1') - 1 && played === true, { preview, wanted, stack, played });
+    const half = snapRect('left', area);
+    const previewNow = async () => { const said = await ask('preview'); return said === 'none' ? null : JSON.parse(said); };
+    const preview = await previewNow();
+    check('dragged by its title to the screen\'s left edge: the preview over the left half of the work area, a little inside it',
+      same(preview, { x: half.x + 8, y: half.y + 8, width: half.width - 16, height: half.height - 16 }), { preview, half });
     await ask('release');
     await sleep(200);
     const left = rectOf(await windowIn('0xb1'));
-    const gone = await waitFor(async () => rectOf(await windowIn('0xc5')), rect => rect?.y >= 1728, 40, 100);
-    check('let go: Finance fills the left half, the preview goes below the screen', same(left, snapRect('left', area)) && gone?.y >= 1728, { left, gone });
-    // Each step in the session's log (hyprland.lua's "[snap]" lines; here the run's own file).
+    const gone = await previewNow();
+    check('let go: Finance fills the left half, the preview goes', same(left, half) && gone === null, { left, gone });
     const snapLog = fs.existsSync(path.join(home, 'snap.log')) ? fs.readFileSync(path.join(home, 'snap.log'), 'utf8') : '';
-    const steps = [/watching drags: the left button's binds made pressed, made let go; a 20 ms timer running/, /button down at .*atmos \(0xb1\)/, /dragging: moved/, /zone left/, /preview said: left/,
-      /button up at 0,700 .*: dragging; zone left/, /snapped to left: true/, /preview said: none/];
-    check('…each step in the session\'s log: the binds and timer at start, the button down, the drag seen, the zone, the preview said, the button up, what was done',
-      steps.every(step => step.test(snapLog)), { missing: steps.filter(step => !step.test(snapLog)).map(String), snapLog: snapLog.slice(-3000) });
+    check('…said in the session\'s log', /\(0xb1\) snapped to left: true/.test(snapLog), { snapLog: snapLog.slice(-1000) });
 
     current = 'dragged off, then to the top';
     await ask(`pointer 300 18`);

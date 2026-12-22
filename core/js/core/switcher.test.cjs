@@ -69,6 +69,32 @@ test('a click chooses that one; a single window is shown and chosen; nothing to 
   assert.deepEqual(chosen, ['c']);
 });
 
+test('opened to stay (a mouse button): no idle end; the arrows keep it so; the same again or Esc gives the keyboard back; Alt+Tab over it holds it', () => {
+  const shown = [], hidden = [], chosen = []; let timers = 0;
+  const switcher = createSwitcher({
+    list: () => ['now', 'before', 'earlier'], show: state => shown.push([state.index, state.stays]), hide: how => hidden.push(how.giveBack), choose: entry => chosen.push(entry),
+    setTimer: () => { timers += 1; return null; }, clearTimer() {},
+  });
+  assert.equal(switcher.open(), 'before');
+  assert.equal(switcher.move(1), 'earlier');
+  assert.equal(switcher.move(-1), 'before');
+  assert.equal(timers, 0, 'it waits');
+  assert.equal(switcher.open(), null, 'the same again: let go');
+  assert.equal(switcher.state(), null);
+  switcher.open(); switcher.cancel();
+  switcher.open(); switcher.pick(2);
+  assert.deepEqual(chosen, ['earlier']);
+  assert.deepEqual(hidden, [true, true, false], 'chosen: its window takes the keyboard');
+  switcher.open();
+  assert.equal(switcher.next(), 'earlier', 'Alt+Tab moves on in it');
+  assert.equal(timers, 1, 'held from then on');
+  assert.deepEqual(shown.at(-1), [2, false]);
+  assert.equal(switcher.commit(), 'earlier');
+  assert.equal(switcher.move(1), null, 'closed: an arrow opens nothing');
+  switcher.next(); switcher.cancel();
+  assert.deepEqual(hidden, [true, true, false, false, false], 'never had the keyboard: none to give back');
+});
+
 test('Alt+Tab lists every window on every workspace, saying where', () => {
   const windows = [
     win('0xb2', { title: 'Steam', focusHistoryID: 0 }),

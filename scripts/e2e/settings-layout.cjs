@@ -1,0 +1,127 @@
+'use strict';
+// Settings → System and Desktop as they're laid out: what a section says under its rows, no line under the last one
+// showing, drop-downs with room for their text, and Bluetooth set up from a button. The system is a stand-in: no
+// real network, device or command.
+//   node scripts/e2e/settings-layout.cjs [out]
+const { _electron: electron } = require('playwright-core');
+const fs = require('fs'), net = require('net'), path = require('path');
+const { isolatedEnv, atmosWindow, pageTaskbar } = require('./isolate.cjs');
+
+const repo = path.resolve(__dirname, '../..');
+const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'settings-layout'));
+const ELECTRON = process.env.ELECTRON_PATH || require('electron');
+fs.mkdirSync(out, { recursive: true });
+if (!process.env.WAYLAND_DISPLAY) { console.error('settings-layout.cjs: needs a Wayland display'); process.exit(2); }
+const { home, env, installRoot } = isolatedEnv('atmos-layout-');
+pageTaskbar(installRoot); // the page's taskbar (scripts/e2e/shell-taskbar.cjs drives the shell's)
+const noBundled = path.join(home, 'no-bundled');
+fs.mkdirSync(noBundled);
+const runtime = path.join(home, 'run');
+fs.mkdirSync(path.join(runtime, 'hypr', 'E2E'), { recursive: true, mode: 0o700 });
+const display = path.isAbsolute(process.env.WAYLAND_DISPLAY) ? process.env.WAYLAND_DISPLAY : path.join(process.env.XDG_RUNTIME_DIR, process.env.WAYLAND_DISPLAY);
+const conf = path.join(home, '.config', 'atmos', 'display.conf');
+// A cursor theme of yours (XCursor's layout: a cursors/ folder).
+fs.mkdirSync(path.join(home, '.local', 'share', 'icons', 'E2E-Cursors', 'cursors'), { recursive: true });
+fs.writeFileSync(path.join(home, '.local', 'share', 'icons', 'E2E-Cursors', 'cursors', 'left_ptr'), '');
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+let failed = 0;
+const check = (name, ok, seen) => { if (!ok) failed += 1; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` ${JSON.stringify(seen)}`}`); };
+setTimeout(() => { console.log('FAIL stalled'); process.exit(3); }, 60000).unref();
+
+// The stand-in Hyprland: one screen, 3840×2160 at 1.25; evals recorded.
+const hypr = { scale: 1.25, evals: [], refuseNext: false, cursors: [] };
+const server = net.createServer(socket => socket.once('data', data => {
+  const request = String(data);
+  if (request === 'j/monitors') {
+    socket.end(JSON.stringify([{ name: 'HDMI-A-1', description: 'GIGA-BYTE TECHNOLOGY CO. LTD. M28U', focused: true, width: 3840, height: 2160, refreshRate: 144, scale: hypr.scale, physicalWidth: 630, physicalHeight: 360 }]));
+  } else if (request.startsWith('/eval ')) {
+    hypr.evals.push(request.slice(6));
+    const steps = /scale = (\d+)\/120 \}\)/.exec(request)?.[1];
+    if (hypr.refuseNext) { hypr.refuseNext = false; socket.end('error: a refusal for the test'); return; }
+    if (steps) hypr.scale = Number(steps) / 120;
+    socket.end('ok');
+  } else if (request.startsWith('/setcursor ')) {
+    hypr.cursors.push(request.slice(11));
+    socket.end('ok');
+  } else {
+    socket.end('unknown request');
+  }
+}));
+
+(async () => {
+  let app;
+  try {
+    await new Promise(resolve => server.listen(path.join(runtime, 'hypr', 'E2E', '.socket.sock'), resolve));
+    app = await electron.launch({
+      executablePath: ELECTRON,
+      args: [repo, `--extensions-root=${noBundled}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      cwd: repo,
+      // gsettings (the cursor) against memory and no session bus: your desktop's settings untouched.
+      env: { ...Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('XCURSOR_'))), ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E', GSETTINGS_BACKEND: 'memory', DBUS_SESSION_BUS_ADDRESS: `unix:path=${path.join(home, 'no-bus')}` },
+    });
+    const page = await atmosWindow(app);
+    await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
+
+    await page.setViewportSize({ width: 1500, height: 1500 }).catch(() => {});
+    await app.evaluate(({ ipcMain }) => {
+      const stand = { asked: 0, bluetooth: { ok: true, available: false, missing: 'bluez' } };
+      globalThis.__stand = stand;
+      const answer = (channel, fn) => { ipcMain.removeHandler(channel); ipcMain.handle(channel, fn); };
+      const audio = { ok: true, available: true, volume: { percent: 90, muted: false } };
+      answer('system:wifi:get', () => ({ ok: true, available: true, on: true, networks: [{ ssid: 'Example', signal: 80, secure: true, saved: true, inUse: true }] }));
+      answer('system:bluetooth:get', () => stand.bluetooth);
+      answer('system:bluetooth:set-up', () => { stand.asked += 1; return { ok: true }; });
+      answer('system:speakers:get', () => ({ ...audio, outputs: [{ sink: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
+      answer('system:mic:get', () => ({ ...audio, inputs: [{ source: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
+      answer('system:updates:get', () => ({ ok: true, available: true, checked: Date.now(), count: 1, download: 15e6, packages: [{ name: 'example' }] }));
+      answer('recording:get', () => ({ ok: true, installed: true, size: 'screen', bitrate: '30', limit: '10' }));
+    });
+    const layout = () => page.evaluate(() => {
+      const shown = element => element.getClientRects().length > 0;
+      const sections = [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section')].filter(shown);
+      return {
+        lined: sections.filter(section => { const rows = [...section.querySelectorAll('.sa-card > *')].filter(shown); return rows.length && getComputedStyle(rows.at(-1)).borderBottomWidth !== '0px'; }).map(section => section.querySelector('.sa-heading').textContent),
+        cut: [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-pick-button')].filter(button => shown(button) && button.scrollWidth > button.clientWidth).map(button => button.textContent),
+        notes: sections.flatMap(section => [...section.querySelectorAll(':scope > .sm-display-note')].filter(shown).map(note => ({ text: note.textContent.slice(0, 30), left: note.getBoundingClientRect().left - section.querySelector('.sa-card').getBoundingClientRect().left, gap: note.getBoundingClientRect().top - section.querySelector('.sa-card').getBoundingClientRect().bottom }))),
+        sections: sections.length,
+      };
+    });
+    const open = async name => { await page.evaluate(async to => (await import('atmos-core/core/settings-menu.js')).openSettingsPage(to), name); await pause(1800); };
+    await open('system');
+    let seen = await layout();
+    check('System: no line under a section\'s last row', seen.sections >= 5 && !seen.lined.length, seen);
+    check('System: Updates\' note under its row, not its title', seen.notes.length === 1 && Math.abs(seen.notes[0].left) < 1 && seen.notes[0].gap >= 0 && seen.notes[0].gap < 20, seen.notes);
+    check('System: every drop-down shows its text whole', !seen.cut.length, seen.cut);
+    await page.screenshot({ path: path.join(out, 'system.png') });
+    const lefts = () => page.evaluate(() => ['.sa-pick-button', '.sa-slider'].map(what => [...document.querySelectorAll(`#sm-pages .sm-page:not([hidden]) ${what}`)].filter(element => element.getClientRects().length).map(element => Math.round(element.getBoundingClientRect().left))));
+    const uneven = [];
+    for (const width of [1500, 1250, 900, 640]) {
+      await page.setViewportSize({ width, height: 1200 }); await pause(250);
+      const [picks, sliders] = await lefts();
+      if (!picks.length || !sliders.length || new Set([...picks, ...sliders]).size !== 1) uneven.push({ width, picks, sliders });
+    }
+    await page.screenshot({ path: path.join(out, 'narrow.png') });
+    await page.setViewportSize({ width: 1500, height: 1500 }); await pause(250);
+    check('System: drop-downs and sliders start on one line, at any width', !uneven.length, uneven);
+    const row = () => page.evaluate(() => [...document.querySelectorAll('.ss-section')].find(section => section.querySelector('.sa-heading').textContent === 'Bluetooth').querySelector('.sa-row').innerText.replace(/\s+/g, ' '));
+    const before = await row();
+    await page.click('[data-act="set-up"]'); await pause(300);
+    const during = await row();
+    check('Bluetooth: Set up asks for it once, and says where', /Not set up yet.*Set up/.test(before) && /in the Terminal/.test(during) && await app.evaluate(() => globalThis.__stand.asked) === 1, { before, during });
+    await app.evaluate(() => { globalThis.__stand.bluetooth = { ok: true, available: true, on: true, devices: [] }; });
+    await pause(6500);
+    const after = await row();
+    check('…and once it\'s there, Bluetooth is, by itself', /On.*Add a device/.test(after), after);
+    await open('desktop');
+    seen = await layout();
+    await page.evaluate(() => { document.querySelector('.sm-display-shell-restart').hidden = true; });
+    const lined = (await layout()).lined;
+    check('Desktop: nor under Centre apps, with the restart row after it hidden', !lined.length, lined);
+    check('Desktop: no line under a section\'s last row', seen.sections >= 3 && !seen.lined.length, seen);
+    check('Desktop: every drop-down shows its text whole', !seen.cut.length, seen.cut);
+    await page.screenshot({ path: path.join(out, 'desktop.png') });
+  } catch (error) { failed += 1; console.log('FAIL', error.stack); }
+  finally { await app?.close().catch(() => {}); server.close(); }
+  process.exit(failed ? 1 : 0);
+})();

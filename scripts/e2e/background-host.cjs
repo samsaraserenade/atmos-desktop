@@ -3,11 +3,12 @@
 // with the shell's windows, on a Wayland display (headless sway will do),
 // against a stand-in Hyprland in this run's own runtime folder. No
 // compositor is started and no real Hyprland is reached.
-//   - the background window: made, never shown, on background.html;
+//   - the background window: made once something is asked of it (or as Atmos
+//     starts, with an extension in it), never shown, on background.html;
 //   - a ping each way through the main process, answered by the other window;
 //   - the background window speaks for no extension yet, and calls none of
 //     the desktop's channels (settings, apps, the shell's messages);
-//   - gone (a crash): another in a moment, and the relay works again;
+//   - gone (a crash): another as it's next asked, and the relay works again;
 //   - with the shell's windows off: no background window.
 // Usage: node scripts/e2e/background-host.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
@@ -82,6 +83,10 @@ const ping = (from, target, payload) => from.evaluate(async ({ target, payload }
   try {
     current = 'the shell\'s windows on';
     await withAtmos({ shellWindows: true }, async (app, page) => {
+      await sleep(1500);
+      check('no background window while no extension lives there and nothing asked it anything', !app.windows().some(w => !w.isClosed() && w.url().endsWith('/background.html')));
+      const first = await ping(page, 'window:background', 'first');
+      check('asked something, it\'s made, and answers', first?.pong === 'first', first);
       const background = await backgroundPage(app);
       const windows = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(win => ({ title: win.getTitle(), url: win.webContents.getURL(), visible: win.isVisible() })));
       const host = windows.find(win => win.url === 'atmos-app://local/background.html');
@@ -120,12 +125,9 @@ const ping = (from, target, payload) => from.evaluate(async ({ target, payload }
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.getTitle() === 'Atmos Background')?.webContents.forcefullyCrashRenderer());
       await sleep(300);
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.getTitle() === 'Atmos Background')?.destroy());
-      let again = null;
-      for (let i = 0; i < 40 && !again; i++) { await sleep(150); again = app.windows().find(w => !w.isClosed() && w.url() === 'atmos-app://local/background.html' && w !== background); }
-      await again?.waitForFunction(() => !!window.atmosCore?.frameRelay, null, { timeout: 15000 }).catch(() => {});
-      await sleep(500);
       const afterCrash = await ping(page, 'window:background', 'again');
-      check('gone: another background window in a moment, and the relay works again', !!again && afterCrash?.pong === 'again', afterCrash);
+      const again = app.windows().find(w => !w.isClosed() && w.url() === 'atmos-app://local/background.html' && w !== background);
+      check('gone: another as it\'s next asked, and the relay works again', !!again && afterCrash?.pong === 'again', afterCrash);
     });
 
     current = 'the shell\'s windows off';

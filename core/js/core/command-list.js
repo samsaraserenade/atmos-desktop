@@ -93,8 +93,8 @@ const WALLPAPER_ACTIONS = Object.freeze([
 /** `wallpaper blur 30`: its adjustments (core/system/wallpaper/adjustments.js says each, which the wallpaper keeps
  * within), by the name Settings shows; a number, or +/- that much from where it is. */
 const WALLPAPER_ADJUSTMENTS = Object.freeze([
-  ['parallax', 'Parallax', '0–100%'], ['blur', 'Blur', '0–50px'], ['saturation', 'Saturation', '0–200%'],
-  ['vignette', 'Vignette', '0–100%'], ['brightness', 'Brightness', '10–100%'], ['contrast', 'Contrast', '50–150%'], ['hue', 'Hue', '−180–180°'],
+  ['blur', 'Blur', '0–50px'], ['saturation', 'Saturation', '0–200%'],
+  ['brightness', 'Brightness', '10–100%'], ['hue', 'Hue', '−180–180°'],
 ].map(([id, label, range]) => Object.freeze({ id, label, range })));
 
 /** rev/scale: the display scale, where Settings → Desktop sets it (the Atmos session on Hyprland; `suggest`'s `scale`). */

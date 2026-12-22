@@ -41,4 +41,4 @@ function createMediaKeys({ execFile = require('child_process').execFile } = {}) 
   };
 }
 
-module.exports = { createMediaKeys };
+module.exports = { createMediaKeys, PLAYER, OBJECT, INTERFACE, BUSCTL };

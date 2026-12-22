@@ -19,7 +19,7 @@
  * hypr.cjs's Lua, by address.
  */
 const { lua } = require('./hypr.cjs');
-const { SHELL_TITLES, PINNED_SURFACES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapPreviewPlace, snapLayoutsPlace, snipPlace, taskbarClick } = require('./shell-windows.cjs');
+const { SHELL_TITLES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapLayoutsPlace, snipPlace, taskbarClick } = require('./shell-windows.cjs');
 
 const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
 /** The layouts flyout stays this long once the pointer has left both it and the maximise button (on its way from one to the other). */
@@ -34,8 +34,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   const state = { autohide: false, revealed: false, fullscreen: false, grow: 0, fill: false };
   let taskbarUnblurred = false; // told Hyprland not to blur its window (the shutdown animation: all of it's clear)
   const bar = { shown: false, keyboard: false, previous: null, height: BAR_SIZE.height, standing: 0, tall: 0 }; // the command bar's window; whether it's open for typing; the window that had the keyboard before it; how tall its page draws
-  let switcherShown = false;                   // Alt+Tab's (and Task View's) window
-  let switcherPrevious = null;                 // the window that had the keyboard before Task View
+  let switcherShown = false;                   // Alt+Tab's (and the workspaces') window
+  let switcherPrevious = null;                 // the window that had the keyboard before the workspaces
   let switcherSize = { width: 160, height: 160 }; // what its page draws
   // A flyout's window: a taskbar flyout ('taskbar', above its button, `anchor` and `align`), or an Atmos window's snap
   // layouts ('snap', below its maximise button, `at`; `snapFor` the window, the pointer over the button or the flyout).
@@ -48,7 +48,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   const holdsKeyboard = () => (bar.shown && bar.keyboard === true) || (flyout.shown && flyout.kind === 'taskbar');
   const keyboardHeldLua = () => lua.barOpen(holdsKeyboard());
   let lingering = null;
-  const snap = { zone: null, last: null }; // the snap preview: the zone shown (or null), where it last was
   const snip = { shown: false, previous: null }; // the snipping tool's overlay; the window that had the keyboard before it
   let screen = null;
   let quitting = false;
@@ -82,9 +81,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: true, skipTaskbar: true,
       webPreferences: {
         preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, defaultFontFamily: fontDefaults(),
-        // The snap preview is drawn the moment it comes on the screen (a drag waits for nothing).
-        // The snipping tool's overlay too: it draws its frozen frame while still below the screen.
-        ...(surface === 'snap' || surface === 'snip' ? { backgroundThrottling: false } : {}),
+        // The snipping tool's overlay draws its frozen frame while still below the screen.
+        ...(surface === 'snip' ? { backgroundThrottling: false } : {}),
       },
     });
     win.on('page-title-updated', event => event.preventDefault());
@@ -168,7 +166,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (surface === 'switcher') return switcherPlace(screen, { shown: switcherShown, ...switcherSize });
     if (surface === 'flyout') return flyout.kind === 'snap' ? snapLayoutsPlace(screen, { ...flyout, anchor: flyout.at }) : flyoutPlace(screen, { ...flyout, taskbarShown });
     if (surface === 'snip') return snipPlace(screen, snip);
-    if (surface === 'snap') return snapPreviewPlace(screen, { zone: snap.zone, area: currentArea(), last: snap.last });
     return null;
   }
 
@@ -218,9 +215,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       }
       const surface = surfaceOf(window);
       if (!surface) continue;
-      // Pinned, all but the snap preview (drawn under the window dragged; hyprland.lua puts it on that workspace):
-      // by address here, as no rule pins them.
-      if (!window.pinned && PINNED_SURFACES.includes(surface)) ask(window.address, 'pin', lua.pinWindow(window.address));
+      // Pinned by address here, as no rule pins them.
+      if (!window.pinned) ask(window.address, 'pin', lua.pinWindow(window.address));
       // Covering the screen for the shutdown animation: Hyprland would blur all that's behind it.
       if (surface === 'taskbar' && taskbarUnblurred !== state.fill) {
         taskbarUnblurred = state.fill;
@@ -465,7 +461,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     },
     /**
      * Alt+Tab's window shown over everything: the keyboard left where it is
-     * (Alt+Tab), or given to it (`focus`: Task View), the window that had it
+     * (Alt+Tab), or given to it (`focus`: the workspaces), the window that had it
      * remembered.
      */
     showSwitcher({ focus = false } = {}) {
@@ -479,7 +475,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       placeNow(window, targetFor('switcher'), focus ? `${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}; ${keys}` : `${lua.raiseWindow(window.address)}; ${keys}`);
       return true;
     },
-    /** Away; with `giveBack` (Task View let go), the keyboard back to the window that had it. */
+    /** Away; with `giveBack` (the workspaces let go), the keyboard back to the window that had it. */
     hideSwitcher({ giveBack = false } = {}) {
       const window = surfaceWindow('switcher');
       switcherShown = false;
@@ -573,26 +569,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       return true;
     },
     /**
-     * The snap preview (step 8): over `zone`'s part of the work area while a
-     * window dragged is at the screen's edge (hyprland.lua says which:
-     * atmos-control snap-preview-<zone>), or away (null). Never the keyboard;
-     * hyprland.lua has put it on the dragged window's workspace, under it.
-     */
-    snapPreview(zone) {
-      const next = SNAP_ZONES.includes(zone) ? zone : null;
-      const window = surfaceWindow('snap');
-      snap.zone = next;
-      if (!window || !screen) { log(`[snap] preview ${next || 'away'} not shown: ${window ? 'no screen yet' : 'its window isn\'t in Hyprland\'s list'}`); return false; }
-      const target = targetFor('snap');
-      if (next) snap.last = target;
-      // In the session's log, beside hyprland.lua's own "[snap]" lines for the same drag.
-      log(next ? `[snap] preview over ${next} at ${target.x},${target.y} ${target.width}×${target.height} (${window.address})` : `[snap] preview away (${window.address})`);
-      placeNow(window, target);
-      // On the screen: drawn afresh, now and once it has settled (Chromium may have stopped painting it while away).
-      if (next) for (const delay of [0, 120]) setTimer(() => { const win = windows.get('snap'); if (win && !win.isDestroyed()) win.webContents.invalidate(); }, delay);
-      return true;
-    },
-    /**
      * An Atmos window's snap layouts (the pointer resting on its maximise
      * button): the flyout's window just below the button (`anchor`, the
      * middle of its bottom edge on the screen), not taking the keyboard,
@@ -631,6 +607,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       log(`[snap] layouts: ${zone} for ${address}`);
       return { address, zone };
     },
+    /** The snipping tool's overlay, made (below the screen) with the first snip: most logins never need it. */
+    openSnip() { if (!windows.has('snip')) create('snip'); },
     /** The snipping tool's overlay on the screen (its frame drawn already), with the keyboard (Esc). */
     showSnip() {
       const window = surfaceWindow('snip');
@@ -655,9 +633,11 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     snipReady: () => !!surfaceWindow('snip') && !!screen && windows.has('snip'),
     /** The overlay's page, for the frame and the choice (main.js). */
     snipContents: () => { const win = windows.get('snip'); return win && !win.isDestroyed() ? win.webContents : null; },
-    /** Alt+Tab's and Task View's page (main.js toSwitcher): only it takes 'switcher' messages (js/shell/switcher.js). */
+    /** Alt+Tab's and the workspaces' page (main.js toSwitcher): only it takes 'switcher' messages (js/shell/switcher.js). */
     switcherContents: () => { const win = windows.get('switcher'); return win && !win.isDestroyed() ? win.webContents : null; },
-    state: () => ({ ...state, screen, bar: { ...bar }, switcherShown, switcherSize: { ...switcherSize }, flyout: { ...flyout }, snap: { ...snap } }),
+    /** A surface's BrowserWindow (the flyout's, for a slot's page over it), or null. */
+    windowOf(surface) { const win = windows.get(surface); return win && !win.isDestroyed() ? win : null; },
+    state: () => ({ ...state, screen, bar: { ...bar }, switcherShown, switcherSize: { ...switcherSize }, flyout: { ...flyout } }),
   };
 }
 

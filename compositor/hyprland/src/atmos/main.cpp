@@ -13,8 +13,6 @@
 //   style{ ink, surface, opacity, solid, black, light, font }   Atmos's look (hypr.cjs barStyle)
 //   state(address, "window" | "snapped" | "maximised")  a window's (hyprland.lua atmosMax.squareCorners)
 //   height(address)                                      the bar's height, 0 for none (placing windows)
-//   glass(address, …)                                    the windows whose glass is blurred as one (glass.cpp:
-//                                                        the taskbar's and the sidebar's; hyprland.lua atmosBars.glass)
 #define WLR_USE_UNSTABLE
 
 #include "../Compositor.hpp"
@@ -50,6 +48,8 @@
 #include "glass.hpp"
 #include "rim.hpp"
 #include "canvas.hpp"
+#include "drag.hpp"
+#include "pane.hpp"
 #include "zoom.hpp"
 #include "state.hpp"
 
@@ -338,6 +338,17 @@ bool AtmosBars::style(const SLook& look) {
     return true;
 }
 
+bool AtmosBars::preview(double x, double y, double width, double height, double radius) {
+    return g_bars && g_bars->started && Pane::show(CBox{x, y, width, height}, radius);
+}
+
+bool AtmosBars::previewAway() {
+    if (!g_bars || !g_bars->started)
+        return false;
+    Pane::hide();
+    return true;
+}
+
 bool AtmosBars::state(const std::string& address, const std::string& word) {
     auto*      bar  = g_bars ? barAt(address) : nullptr;
     const auto next = stateOf(word);
@@ -351,26 +362,11 @@ int AtmosBars::height(const std::string& address) {
     return bar && bar->shown() ? static_cast<int>(BAR_HEIGHT) : 0;
 }
 
-// hyprland.lua's keys' word to Atmos (Alt+Tab, Task View, the Super tap, the snap preview) through the control pipe,
+// hyprland.lua's keys' word to Atmos (Alt+Tab, the workspaces, the Super tap, the snap preview) through the control pipe,
 // as atmos-control writes it, without starting it (bash, timeout, bash: three processes a key, ~90 a second with Tab
 // held). False and hyprland.lua runs atmos-control instead.
 bool AtmosBars::tell(const std::string& word) {
     return controlWord(word) && tellAtmos(word + "\n");
-}
-
-// ── The taskbar's and the sidebar's glass as one (glass.cpp) ──
-
-// The windows whose glass is one from now on (none: Hyprland's own blur for each). False when one of them isn't a
-// window now (said again later); nothing taken then.
-bool AtmosBars::glass(const std::vector<std::string>& addresses) {
-    if (!g_bars)
-        return false;
-    // Each address found a window, or none is taken (windowsAt leaves out the addresses it doesn't find).
-    const auto windows = windowsAt(addresses);
-    if (windows.size() != addresses.size())
-        return false;
-    Glass::join(windows);
-    return true;
 }
 
 // ── The launcher, the canvas and its zoom (rim.cpp, canvas.cpp, zoom.cpp) ──
@@ -460,6 +456,7 @@ void AtmosBars::start() {
     Glass::start();
     Rim::start();
     Canvas::start();
+    Drag::start();
     // Zoom (zoom.cpp): tried in a nested Hyprland first (11 Nov, after the login that crashed: see canvas.cpp).
     if (!Canvas::holdingBack("zoom"))
         Zoom::start();
@@ -488,6 +485,7 @@ void AtmosBars::stop() {
     Sizes::stop();
     Rim::stop();
     Zoom::stop();
+    Drag::stop();
     Canvas::stop();
     Glass::stop();
     for (auto& monitor : State::monitorState()->monitors())

@@ -377,7 +377,7 @@ Where the index plugs into what Phase 0 built:
 
 ## Security review checklist (Files)
 
-IPC (all `files:*` through `_filesHandle` in `main.js`: only a panel
+IPC (all `files:*` through `_filesHandle` in `system/files/host/files-main.cjs`: only a panel
 window whose panel is `files`, or the desktop window when there are no
 panel windows; `ipc-gate.test.cjs` checks every channel is gated):
 
@@ -698,7 +698,7 @@ come after the rest").
 - **What's still left out** with it on (`files-index-facts.cjs`):
   `SKIP.hidden`, version control's own workings (`.git`, `.hg`, `.svn`,
   `.bzr`, `.jj`: still looked for, so a project is still one), and any
-  `.Trash*`; `$XDG_CACHE_HOME` and `$XDG_DATA_HOME/Trash` (main.js passes
+  `.Trash*`; `$XDG_CACHE_HOME` and `$XDG_DATA_HOME/Trash` (files-main.cjs passes
   their real paths as excluded, when they're inside home); everything
   `SKIP.always` names (its dot names too); and `SKIP.inHidden`, only
   inside a hidden folder: the caches apps rewrite all the time and that
@@ -719,7 +719,7 @@ come after the rest").
   only the same way, else started again from the root.
 - **The main process's check** (`files-index-results.cjs`): a hidden name
   on a result's way passes only while the switch is on (`_indexChecks()`
-  in main.js, read from Files' prefs, never from the window); off, such
+  in files-main.cjs, read from Files' prefs, never from the window); off, such
   a row is still refused as forged. Atmos's own folders are refused
   either way (tested: `files-index-hostile.test.cjs`).
 - **Ranking**: in the same tier, what's hidden or in a hidden folder
@@ -759,7 +759,7 @@ backend: GTK's until now. Atmos becomes that backend.
 
 **1. "Show in folder" from Atmos** (Atmos Browser's downloads, Music's
 songs; an extension's `main.cjs` gets the same `shell`): Atmos Files at
-that folder, the item chosen (`main.js` `_showInFiles`, `files-host.cjs`
+that folder, the item chosen (`files-main.cjs` `_showInFiles`, `files-host.cjs`
 `itemToShow`), the system's file manager when Files is off or can't show
 it.
 

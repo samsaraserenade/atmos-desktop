@@ -34,8 +34,7 @@ namespace {
 
     // The desktop and the shell's own windows (Atmos's, by the titles it gives them) never: their edges are the
     // screen's. A title only decides what's drawn here, never what a window may do.
-    const std::set<std::string> NOT_LIT = {"ATMOS", "Atmos Switcher", "Atmos Flyout", "Atmos Sidebar", "Atmos Snap", "Atmos Snip",
-                                           "Atmos Inspector", "Atmos Notices"};
+    const std::set<std::string> NOT_LIT = {"ATMOS", "Atmos Switcher", "Atmos Flyout", "Atmos Snip"};
     // But the taskbar and the launcher (11 Nov: "the edge light effect should apply to the taskbar and launcher too"):
     // the two are one shape (shell.css: the taskbar's top line runs up the side and along the top of what the launcher
     // shows on it), lit along its outside alone: the taskbar's top edge but where the launcher stands on it, the

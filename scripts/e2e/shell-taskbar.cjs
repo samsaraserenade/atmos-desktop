@@ -126,7 +126,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     current = 'the taskbar window';
     let shell = null;
     for (let i = 0; i < 100 && !shell; i++) { shell = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar')); if (!shell) await sleep(100); }
-    await shell?.waitForSelector('#sidebar-footer.is-taskbar .taskbar-clock', { timeout: 15000 });
+    await shell?.waitForSelector('#sidebar-footer.is-taskbar [data-tray="plugin:clock"]', { timeout: 15000 });
     const titles = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(win => win.getTitle()));
     const desktop = await page.evaluate(() => ({ shell: document.documentElement.dataset.shell !== undefined, ownTaskbar: !!document.querySelector('#sidebar-footer.is-taskbar'), height: getComputedStyle(document.documentElement).getPropertyValue('--taskbar-height').trim() }));
     check('the taskbar opens as a window of its own, titled for hyprland.lua\'s rules', !!shell && titles.includes('Atmos Taskbar'), titles);
@@ -137,7 +137,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     const desktopFullscreen = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.getTitle() === 'ATMOS')?.isFullScreen());
     check('the desktop window doesn\'t make itself fullscreen', desktopFullscreen === false, desktopFullscreen);
     const tray = await shell?.evaluate(() => [...document.querySelectorAll('.taskbar-tray > [data-tray]')].map(element => element.dataset.tray));
-    check('…with ATMOS, and the tray in its order: the recorder\'s slot, the clock, no Settings of its own', JSON.stringify(tray) === JSON.stringify(['record', 'clock']), tray);
+    check('…with ATMOS, and the tray in its order: the recorder\'s, Now Playing\'s, the clock, no Settings of its own', JSON.stringify(tray) === JSON.stringify(['record', 'plugin:now-playing', 'plugin:clock']), tray);
     let dot = null;
     for (let i = 0; i < 80 && !dot; i++) {
       dot = await shell?.evaluate(() => (document.querySelector('.sidebar-footer-brand').classList.contains('has-attention') ? document.querySelector('.sidebar-footer-name').title : null));
@@ -301,7 +301,7 @@ const told = async (text, from = 0, timeout = 4000) => {
 
     current = 'the clock';
     mark = hypr.evals.length;
-    await shell.evaluate(() => document.querySelector('.taskbar-clock').click());
+    await shell.evaluate(() => document.querySelector('[data-tray="plugin:clock"]').click());
     await sleep(400);
     check('the clock is only the date and time: a click opens nothing', !flyoutPlaces(mark).some(flyoutShown), flyoutPlaces(mark).map(({ text, ...place }) => place));
     await page.screenshot({ path: path.join(out, 'desktop.png') }).catch(() => {});

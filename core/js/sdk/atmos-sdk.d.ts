@@ -136,41 +136,6 @@ export interface AppearanceApi {
 /** Theme. Frames are themed automatically; this is for drawing (canvas, charts). */
 export declare const appearance: AppearanceApi;
 
-// ── Inputs and outputs (SDK 1.13) ───────────────────────────────────────────
-
-/** A glass: how much of its colour shows (0–100), and its blur (0–60 px). */
-export interface GlassValue { opacity: number; blur: number; }
-/** A value along a wire: a number, a colour ('#rrggbb'), on or off, a choice's value, a glass; null for none. */
-export type BindingValue = number | string | boolean | GlassValue | null;
-
-/**
- * This extension's inputs and outputs on Settings' board, as extension.json declares them:
- *
- *   "contributes": {
- *     "inputs":  [{ "id": "accent", "type": "colour", "label": "Accent", "value": "#8edccd" },
- *                 { "id": "speed", "type": "number", "min": 0, "max": 10, "step": 0.5, "unit": "x", "value": 1 },
- *                 { "id": "background", "type": "glass" }],
- *     "outputs": [{ "id": "level", "type": "number", "label": "Level", "min": 0, "max": 100 }]
- *   }
- *
- * Types: "number" (min, max, step, unit: '', 'px', '%', 'deg', 's', 'ms', 'x'), "colour" (or "color"), "toggle",
- * "choice" (options: [{ value, label }], two to 32), "glass" (an input: unwired, the panels' glass). At most 16
- * inputs and 8 outputs. An input is its own value until you wire something into it; it also sets
- * --atmos-input-<id> on the frame's document (a colour's -rgb too; a glass's -opacity and -rgb). Requires
- * "settings.bindings" in "requires" to refuse older Atmos.
- */
-export interface BindingsApi {
-  /** Its inputs now: { id: value }. */
-  inputs(): Promise<Record<string, BindingValue>>;
-  /** All of its inputs, and the ids that changed, as any of them changes. */
-  onInputs(fn: (inputs: Record<string, BindingValue>, changed: string[]) => void): Unsubscribe;
-  /** One of its outputs given a value of its type (refused otherwise); whatever it's wired to follows. */
-  set(output: string, value: BindingValue): Promise<void>;
-}
-
-/** SDK 1.13: inputs and outputs on Settings' board. */
-export declare const bindings: BindingsApi;
-
 // ── Menus ───────────────────────────────────────────────────────────────────
 
 interface MenuItemBase {
@@ -232,6 +197,28 @@ export interface PanelApi {
   show(): Promise<void>;
 }
 export declare const panel: PanelApi;
+
+/** What a slot on the taskbar shows: plain text, one line each. */
+export interface TaskbarSlot {
+  /** At most 32 characters. */
+  text?: string | number;
+  /** A smaller line under it, at most 32. */
+  sub?: string | number;
+  /** Its tooltip, at most 200. */
+  title?: string;
+  /** SDK 1.27: a small picture right of the text, square: a png, jpeg or webp data: URL of at most 96 KB. */
+  image?: string | null;
+  /** SDK 1.27: drawn fainter: there, but resting (a paused song). */
+  dim?: boolean;
+}
+export interface TaskbarApi {
+  /** What your slot shows ("contributes.taskbar"), or null for nothing. The taskbar takes it at most four times a second. */
+  set(shows: TaskbarSlot | null): Promise<void>;
+  /** SDK 1.27: a click on it, with "click": true in "contributes.taskbar" (it then opens nothing). Listen in boot.js. */
+  onClick(fn: () => void): Unsubscribe;
+}
+/** SDK 1.26 */
+export declare const taskbar: TaskbarApi;
 
 // ── Other extensions ────────────────────────────────────────────────────────
 
@@ -510,6 +497,41 @@ export interface SaveTarget {
 /** SDK 1.10 */
 export declare const files: FilesApi;
 
+/** Something playing on the computer (SDK 1.27). */
+export interface NowPlayingPlayer {
+  /** For control() and open(); lasts while the player does. */
+  readonly id: string;
+  /** What's playing it: "Spotify", "Firefox", "Music". */
+  readonly app: string;
+  readonly title: string;
+  readonly artist: string;
+  readonly album: string;
+  /** A small picture as a data: URL, or null. */
+  readonly cover: string | null;
+  readonly playing: boolean;
+  /** Seconds, as it was `at`. */
+  readonly position: number;
+  /** Seconds; 0 when it has no length (a stream). */
+  readonly duration: number;
+  readonly rate: number;
+  /** Date.now() when `position` was read. */
+  readonly at: number;
+  /** What control() can do now. */
+  readonly can: ReadonlyArray<'toggle' | 'next' | 'previous' | 'seek'>;
+}
+/** SDK 1.27 ("nowPlaying": true): what's playing in any app that shares it, and its controls. */
+export interface NowPlayingApi {
+  /** The one playing first. */
+  players(): Promise<NowPlayingPlayer[]>;
+  /** fn(players) now, and as they change. */
+  onChange(fn: (players: NowPlayingPlayer[]) => void): Unsubscribe;
+  control(id: string, action: 'toggle' | 'next' | 'previous'): Promise<boolean>;
+  control(id: string, action: 'seek', seconds: number): Promise<boolean>;
+  /** Its app's window, brought forward. */
+  open(id: string): Promise<boolean>;
+}
+export declare const nowPlaying: NowPlayingApi;
+
 /** A MIDI keyboard or controller (SDK 1.10). */
 export interface MidiInput {
   id: string;
@@ -738,6 +760,8 @@ export interface Atmos {
   readonly contextMenu: ContextMenuApi;
   readonly clipboard: ClipboardApi;
   readonly panel: PanelApi;
+  /** SDK 1.26 */
+  readonly taskbar: TaskbarApi;
   readonly invoke: typeof invoke;
   readonly listen: typeof listen;
   readonly call: typeof call;
@@ -756,10 +780,11 @@ export interface Atmos {
   readonly folders: FoldersApi;
   /** SDK 1.22 */
   readonly control: ControlApi;
+  /** SDK 1.27 */
+  readonly nowPlaying: NowPlayingApi;
   /** SDK 1.10 */
   readonly midi: MidiApi;
   /** SDK 1.13 */
-  readonly bindings: BindingsApi;
   /** @experimental */
   readonly notifications: NotificationsApi;
   /** @firstParty */

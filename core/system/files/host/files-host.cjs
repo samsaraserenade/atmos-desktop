@@ -2,7 +2,7 @@
 /**
  * Atmos Files in the main process (docs/ATMOS_FILES.md, Phase 0): Core's
  * own, like the Terminal (terminal-host.cjs). Only the Files window reaches
- * it, through channels main.js keeps to that window; no extension, frame or
+ * it, through channels files-main.cjs keeps to that window; no extension, frame or
  * web page has a way to it.
  *
  *   places()                    the sidebar: your folders, drives, bookmarks

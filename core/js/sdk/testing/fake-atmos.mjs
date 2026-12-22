@@ -61,14 +61,14 @@ function toResponse(answer) {
  * @param {object|null} [options.wallpaper] { thumbnail } to start from (a data URL thumbnail, say); a `mode` or
  *                                          `opacity` given is taken and ignored, as Atmos does since SDK 1.7
  * @param {object} [options.appearance]
+ * @param {boolean | object} [options.taskbar]  as in extension.json "contributes.taskbar" (SDK 1.26)
  * @param {Array<{ name: string }>} [options.commands]  as in extension.json "contributes.commands" (SDK 1.3)
  * @param {Array<object>} [options.shortcuts]  what atmos.shortcuts.list() gives (SDK 1.8): [{ group, title, rows }]; none by default
- * @param {Array<object>} [options.inputs]    as in extension.json "contributes.inputs" (SDK 1.13): each starts at its value
- * @param {Array<object>} [options.outputs]   as in extension.json "contributes.outputs" (SDK 1.13)
  * @param {object} [options.files]           SDK 1.20: the files on the fake computer, by absolute path: text or bytes.
  *                                          atmos.folders reaches those inside folders picked (fake.click({ folder })) or
  *                                          given at the start (options.givenFolders, a list of paths)
  * @param {string[]} [options.givenFolders]
+ * @param {object[]} [options.players]       SDK 1.27: what atmos.nowPlaying gives; fake.play(players) changes it
  */
 export function createFakeAtmos(options = {}) {
   // standIn: as Atmos says it (false unless a developer folder stands in for the plugin, 21 Oct).
@@ -87,21 +87,6 @@ export function createFakeAtmos(options = {}) {
   const deliver = (topic, payload) => { for (const fn of [...(listeners.get(topic) || [])]) fn(clone(payload)); };
 
   let saved = clone(options.state) || {};
-  // Its inputs and outputs (SDK 1.13): each input at its own value until the test wires something in (fake.setInput).
-  const inputDefs = new Map((options.inputs || []).map(def => [String(def.id), { ...def, type: def.type === 'color' ? 'colour' : def.type }]));
-  const outputDefs = new Map((options.outputs || []).map(def => [String(def.id), { ...def, type: def.type === 'color' ? 'colour' : def.type }]));
-  const inputsNow = Object.fromEntries([...inputDefs].map(([id, def]) => [id, def.type === 'glass' ? null : clone(def.value ?? null)]));
-  const outputsNow = {};
-  /** A value as Atmos takes it for `def` (a number within its range, a colour in lower case), or undefined. */
-  const bindingValue = (def, value) => {
-    if (value === null) return null;
-    if (def.type === 'number') return typeof value === 'number' && Number.isFinite(value) ? Math.max(def.min ?? -Infinity, Math.min(def.max ?? Infinity, value)) : undefined;
-    if (def.type === 'colour') return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : undefined;
-    if (def.type === 'toggle') return typeof value === 'boolean' ? value : undefined;
-    if (def.type === 'choice') return (def.options || []).some(option => option.value === value) ? value : undefined;
-    if (def.type === 'glass') return value && Number.isFinite(value.opacity) ? { opacity: Math.max(0, Math.min(100, Math.round(value.opacity))), blur: Number.isFinite(value.blur) ? Math.max(0, Math.min(60, value.blur)) : 30 } : undefined;
-    return undefined;
-  };
   let location = options.location === undefined ? null : clone(options.location);
   // What a system service call needs declared, refused as Atmos refuses it.
   const needs = (target, what) => (declared(target) ? null
@@ -134,6 +119,9 @@ export function createFakeAtmos(options = {}) {
   const cleanups = new Set();
   const timers = new Set();
   const controller = new AbortController();
+  const playingListeners = new Set();
+  const slotClicks = new Set(); // atmos.taskbar.onClick
+  const mayPlay = () => { if (permissions.nowPlaying !== true) throw new AtmosPermissionError(`${self} may not see what\u2019s playing; declare it in extension.json "permissions" ("nowPlaying": true)`); };
 
   // Web pages (full access, SDK 1.2): refused as Atmos refuses them; for an
   // extension with full access declaring "web": true, recorded in fake.web.
@@ -300,17 +288,6 @@ export function createFakeAtmos(options = {}) {
     }
   };
   const fake = {
-    /** What its outputs were last given (atmos.bindings.set, SDK 1.13): { id: value }. */
-    get outputs() { return clone(outputsNow); },
-    /** Something wired into one of its inputs (or taken out: its own value again): its frames hear it. */
-    setInput(id, value) {
-      const def = inputDefs.get(id);
-      if (!def) throw new Error(`no input '${id}' ("contributes.inputs")`);
-      const clean = value === undefined ? (def.type === 'glass' ? null : clone(def.value ?? null)) : bindingValue(def, value);
-      if (clean === undefined) throw new TypeError(`'${id}' takes a ${def.type}`);
-      inputsNow[id] = clean;
-      deliver('inputs', { inputs: inputsNow, changed: [id] });
-    },
     /** The saved state now. */
     get state() { return clone(saved); },
     /** Web pages (full access): { pages, surface, shown, calls, options, adsAllowed }. */
@@ -376,6 +353,14 @@ export function createFakeAtmos(options = {}) {
     get givenFolders() { return [...given]; },
     /** Times atmos.panel.show() was called. */
     panelShown: 0,
+    /** SDK 1.26: what atmos.taskbar.set() last said (null: nothing). Needs options.taskbar, as in extension.json "contributes.taskbar". */
+    taskbarSlot: null,
+    /** SDK 1.27: a click on the slot, as atmos.taskbar.onClick hears it. */
+    clickSlot() { for (const fn of [...slotClicks]) fn(); },
+    /** SDK 1.27: what's playing from now on (atmos.nowPlaying.onChange hears it). */
+    play(players) { options.players = players; for (const fn of [...playingListeners]) fn(players); },
+    /** Each atmos.nowPlaying.control() and open(): [id, action, value]. */
+    played: [],
     /** rev/ commands (SDK 1.3): the element atmos.commands.bar() was given (null after stop()). */
     commandBar: null,
     /** Each atmos.commands.open(), and each rev/ typed into an atmos.commands.field(): { text, options }. */
@@ -460,7 +445,7 @@ export function createFakeAtmos(options = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.24.0',
+    SDK_VERSION: '1.27.0',
     ready: Promise.resolve({ extension }),
     extension,
     surface: {
@@ -505,6 +490,13 @@ export function createFakeAtmos(options = {}) {
       writeImage: async (png, text) => { mayWriteClipboard({ image: Date.now() - usedAt >= 5000 }); fake.clipboard.push({ image: png, text }); },
     },
     panel: { show: async () => { fake.panelShown += 1; } },
+    taskbar: {
+      set: async (shows = null) => {
+        if (!options.taskbar) throw new TypeError(`${self} has no slot on the taskbar ("contributes.taskbar" in its extension.json)`);
+        fake.taskbarSlot = shows && { ...shows };
+      },
+      onClick(fn) { slotClicks.add(fn); return () => slotClicks.delete(fn); },
+    },
     commands: {
       handle(name, run, { suggest } = {}) {
         if (typeof name !== 'string' || !name) throw new TypeError('atmos.commands.handle(name, run): name is a command declared in extension.json');
@@ -672,6 +664,17 @@ export function createFakeAtmos(options = {}) {
       },
       async reveal(file) { needFolders(); insideGiven(file); return true; },
     },
+    // SDK 1.27: what's playing, as options.players and fake.play() say.
+    nowPlaying: {
+      players: async () => { mayPlay(); return options.players || []; },
+      onChange(fn) {
+        playingListeners.add(fn);
+        void Promise.resolve().then(() => { mayPlay(); if (playingListeners.has(fn)) fn(options.players || []); }).catch(error => { playingListeners.delete(fn); console.error(error.message); });
+        return () => playingListeners.delete(fn);
+      },
+      control: async (id, action, value) => { mayPlay(); fake.played.push(value === undefined ? [id, action] : [id, action, value]); return true; },
+      open: async id => { mayPlay(); fake.played.push([id, 'open']); return true; },
+    },
     // SDK 1.22: the launcher's harmless commands, as options.control answers ({ ok: true, text } by default).
     control: {
       async run(text) {
@@ -752,17 +755,6 @@ export function createFakeAtmos(options = {}) {
         if (!(permissions.browser || []).includes('midi')) return () => {};
         midiListening = true;
         return on('midiInputs', fn);
-      },
-    },
-    bindings: {
-      inputs: async () => clone(inputsNow),
-      onInputs: fn => on('inputs', ({ inputs, changed }) => fn(inputs, changed)),
-      async set(output, value) {
-        const def = outputDefs.get(output);
-        if (!def) throw new Error(`'${output}' isn't one of ${self}'s outputs; declare it in extension.json "contributes.outputs"`);
-        const clean = bindingValue(def, value);
-        if (clean === undefined) throw new TypeError(`${output} gives a ${def.type}; not ${JSON.stringify(value)}`);
-        outputsNow[output] = clean;
       },
     },
     notifications: {

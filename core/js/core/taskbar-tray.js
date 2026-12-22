@@ -1,11 +1,15 @@
 /**
- * The taskbar's tray (taskbar.js): the clock, the time and date in the system's
- * time zone, and, while the screen is being recorded, a red dot with how long and
- * how big (a click stops it). Atmos's own: no extension adds to it. And what
- * opens above the taskbar: an app's windows and its menu.
+ * The taskbar's tray (taskbar.js): the slots, which are extensions'
+ * (taskbar-slots.cjs; the clock is one), and before them, while the screen
+ * is being recorded, a red dot with how long and how big (a click stops it):
+ * Atmos's own, which no extension can take away. And what opens above the
+ * taskbar: an app's windows and its menu.
  */
 import { inSession, inShell } from './session-flags.js';
 import { onEscape } from './shortcuts.js';
+import { moveKey } from './taskbar-model.js';
+import { imageIcon } from '../shell/icons.js';
+import { tabDrag } from '../sdk/tab-drag.js';
 
 const slot = name => document.querySelector(`#sidebar-footer .taskbar-tray [data-tray="${name}"]`);
 
@@ -77,29 +81,94 @@ export function openPopoverInfo() {
   return popover;
 }
 
-// ── The clock ─────────────────────────────────────────────────────
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-const longDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+// ── The slots: extensions' (taskbar-slots.cjs) ─────────────────────
+// Each drawn the same way from the same few words ({ text, sub, title, image }), so
+// they look like one taskbar. Which there are, and their order, the main
+// process says; dragged along the bar, a slot stays where it's let go. A
+// click is its extension's own where it says so (Now Playing's pauses), else
+// opens its small panel above it, else its extension's panel, if it has either.
+const link = window.atmosCore?.shellLink;
+let slots = [];        // the main process's list
+let slotDrag = null;
 
-function setupClock() {
-  const element = slot('clock');
-  element.classList.add('taskbar-clock');
-  element.innerHTML = '<span class="taskbar-clock-time"></span><span class="taskbar-clock-date"></span>';
-  let next = null;
-  const tick = () => {
-    clearTimeout(next);
-    const now = new Date();
-    element.querySelector('.taskbar-clock-time').textContent = timeFormat.format(now);
-    element.querySelector('.taskbar-clock-date').textContent = dateFormat.format(now);
-    element.title = longDate.format(now);
-    // The next minute, on the minute.
-    next = setTimeout(tick, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
-  };
-  tick();
-  // Woken from sleep (18 Nov): Chromium's timers stand still while the computer sleeps, so the next minute's tick
-  // came up to a minute late and the old time showed meanwhile. The main process says so (powerMonitor 'resume').
-  window.atmosCore?.shellLink?.onMessage(topic => { if (topic === 'clock') tick(); });
+function drawSlot(element, { key, label, icon, opens, shows }) {
+  element.hidden = !shows;
+  if (!shows) return;
+  const mark = imageIcon(icon, { mono: true });
+  if (element.dataset.icon !== (icon || '')) {
+    element.dataset.icon = icon || '';
+    element.innerHTML = `${mark}<span class="taskbar-slot-lines"><span class="taskbar-slot-text"></span><span class="taskbar-slot-sub"></span></span>`;
+  }
+  let image = element.querySelector('.taskbar-slot-image');
+  if (shows.image && !image) { image = Object.assign(document.createElement('img'), { className: 'taskbar-slot-image', alt: '', draggable: false, decoding: 'sync' }); element.append(image); }
+  if (!shows.image) image?.remove();
+  else if (image.src !== shows.image) image.src = shows.image;
+  element.querySelector('.taskbar-slot-text').textContent = shows.text;
+  element.querySelector('.taskbar-slot-sub').textContent = shows.sub;
+  element.title = shows.title || label;
+  element.classList.toggle('opens', opens);
+  element.classList.toggle('is-dim', shows.dim === true);
+  if (opens) { element.setAttribute('role', 'button'); element.tabIndex = 0; element.setAttribute('aria-label', `${label}: ${[shows.text, shows.sub].filter(Boolean).join(', ')}`); }
+}
+
+function drawSlots() {
+  if (slotDrag?.dragging) return;
+  const tray = document.querySelector('#sidebar-footer .taskbar-tray');
+  if (!tray) return;
+  const there = new Map([...tray.querySelectorAll('.taskbar-slot')].map(element => [element.dataset.tray, element]));
+  const elements = slots.map(item => {
+    let element = there.get(item.key);
+    if (!element) {
+      element = document.createElement('span');
+      element.className = 'taskbar-tray-item taskbar-slot';
+      element.dataset.tray = item.key;
+    }
+    there.delete(item.key);
+    drawSlot(element, item);
+    return element;
+  });
+  for (const element of there.values()) element.remove();
+  // Moved only when the order changed: one that's in its place keeps the keyboard.
+  if ([...tray.querySelectorAll('.taskbar-slot')].some((element, index) => element !== elements[index]) || elements.some(element => !element.isConnected)) tray.append(...elements);
+}
+
+function openSlot(key) {
+  const item = slots.find(each => each.key === key);
+  if (!item?.opens) return;
+  if (item.click) { void window.atmosCore?.taskbar?.clickSlot?.(key); return; }
+  // Its small panel is a window's (the shell's flyout); without the shell's windows, its panel if it has one.
+  if (item.popup && asFlyouts) toggleFlyout(slot(key), { kind: 'slot', data: { key } }, { align: 'right', key });
+  else if (asFlyouts) link?.send('slot-open', { key });
+  else void import('./extension-frame-host.js').then(host => host.showExtensionPanel(key));
+}
+
+function setupSlots() {
+  const tray = document.querySelector('#sidebar-footer .taskbar-tray');
+  const api = window.atmosCore?.taskbar;
+  if (!tray) return;
+  const take = list => { slots = Array.isArray(list) ? list : []; drawSlots(); };
+  let told = false;
+  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } });
+  void Promise.resolve(api?.slots?.()).then(list => { if (!told) take(list); }, () => {});
+  const keyOf = event => event.target.closest?.('.taskbar-slot')?.dataset.tray;
+  tray.addEventListener('click', event => { const key = keyOf(event); if (key) openSlot(key); });
+  tray.addEventListener('keydown', event => {
+    const key = keyOf(event);
+    if (key && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openSlot(key); }
+  });
+  slotDrag = tabDrag(tray, {
+    items: '.taskbar-slot:not([hidden])', capture: 'move', glide: false, strip: 'is-arranging', held: 'is-dragging',
+    onDrop(element, from, to) {
+      if (to !== from) {
+        const keys = moveKey([...tray.querySelectorAll('.taskbar-slot:not([hidden])')].map(item => item.dataset.tray), element.dataset.tray, to);
+        const drawn = keys.map(key => slots.find(item => item.key === key));
+        let at = 0;
+        slots = slots.map(item => (keys.includes(item.key) ? drawn[at++] : item));
+        void api?.arrangeSlots?.(slots.map(item => item.key));
+      }
+      drawSlots();
+    },
+  });
 }
 
 // ── A recording running ───────────────────────────────────────────
@@ -149,7 +218,7 @@ export function startTray() {
   if (started) return;
   started = true;
   setupRecording();
-  setupClock();
+  setupSlots();
   onEscape({ priority: 95, isOpen: () => !!popover, close: closePopover });
   document.addEventListener('pointerdown', event => {
     if (!popover || popover.element.contains(event.target) || popover.owner.contains(event.target)) return;

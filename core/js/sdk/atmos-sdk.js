@@ -21,7 +21,6 @@
  *                 expose, library, wallpaper, fetch, location,
  *                 lifecycle, commands (1.3),
  *                 shortcuts (1.8), files (save, 1.10), midi (1.10),
- *                 bindings (1.13: inputs and outputs on Settings' board),
  *                 ready, SDK_VERSION
  *   experimental  notifications
  *   full access   surface.onKey, background(), legacy.*, web,
@@ -33,7 +32,7 @@
  * The SDK itself is MIT-licensed (LICENSE beside this file).
  */
 
-export const SDK_VERSION = '1.24.0';
+export const SDK_VERSION = '1.27.0';
 
 let port = null;
 let nextId = 1;
@@ -130,7 +129,6 @@ function onMessage(event) {
     answerCommand(message);
   } else if (message.topic) {
     if (message.topic === 'appearance') applyAppearance(message.payload);
-    if (message.topic === 'inputs') { applyInputs(message.payload); publish('inputs', inputsNow); return; }
     if (message.topic === 'measure') { measureSize?.(); return; }
     if (message.topic === 'keyboardBack') { keyboardBack(); return; }
     if (message.topic === 'menu') {
@@ -187,24 +185,6 @@ function plainMenuItem(item, index, actions) {
     });
   }
   return plain;
-}
-
-// This extension's inputs as Atmos last told them (atmos.bindings, SDK 1.13), and the custom properties they make
-// on this document ('--atmos-input-<name>'): each set as it changes, one no longer made taken away.
-let inputsNow = null;
-let inputVars = new Set();
-function applyInputs(payload) {
-  if (!payload || typeof payload !== 'object') return;
-  inputsNow = Object.freeze({ ...(payload.inputs || {}) });
-  const root = document.documentElement;
-  const next = new Set();
-  for (const [name, value] of Object.entries(payload.vars || {})) {
-    if (!/^--atmos-input-[a-z0-9-]+$/.test(name)) continue;
-    root.style.setProperty(name, String(value));
-    next.add(name);
-  }
-  for (const name of inputVars) if (!next.has(name)) root.style.removeProperty(name);
-  inputVars = next;
 }
 
 function applyAppearance(appearance) {
@@ -264,7 +244,7 @@ function watchSize(type) {
       warnTimer = setTimeout(() => {
         if (warned || Math.ceil(document.body.getBoundingClientRect().height) !== 0 || !hasVisibleContent()) return;
         warned = true;
-        console.warn(`[atmos-sdk] This ${type === 'settings' ? 'settings page' : 'widget'} measures 0 px tall, so Atmos shows nothing of it. `
+        console.warn(`[atmos-sdk] This ${type === 'settings' ? 'settings page' : 'small panel'} measures 0 px tall, so Atmos shows nothing of it. `
           + 'Its height is the height of <body>\'s content; content that is position: absolute or fixed, or floated, doesn\'t count. '
           + 'See ATMOS_CORE_INTEGRATION.md § 2, "Files and surfaces".');
       }, 1000);
@@ -420,6 +400,7 @@ export function __connect() {
     window.addEventListener('message', function connect(event) {
       if (event.source !== window.parent || event.data?.type !== 'atmos:connect' || !event.ports?.[0]) return;
       window.removeEventListener('message', connect);
+      clearInterval(again);
       port = event.ports[0];
       port.onmessage = onMessage;
       init = event.data.init;
@@ -428,20 +409,24 @@ export function __connect() {
       Object.assign(surface, init.surface);
       document.documentElement.dataset.atmosSurface = surface.type;
       applyAppearance(init.appearance);
-      applyInputs(init.inputs);
       for (const message of queue.splice(0)) port.postMessage(message);
       if (surface.type === 'boot') {
         // Lets this extension's own views find this frame (see background()).
         Object.defineProperty(window, '__atmosBackground', { value: `${extension.kind}:${extension.id}` });
       }
-      if (surface.type === 'settings') watchSize(surface.type);
+      if (surface.type === 'settings' || surface.type === 'popup') watchSize(surface.type);
       forwardKeys();
       routeLinks();
       resolveReady(init);
       resolve(init);
     });
-    // Tell Core this frame is listening; it replies with a private port.
-    window.parent.postMessage({ type: 'atmos:frame-ready' }, '*');
+    // Tell Core this frame is listening; it replies with a private port. Said again till it does: one said as
+    // another of Atmos's windows opened could be lost (22 Dec), and the frame waited for ever. `id`: the
+    // same document asking, which Core answers once.
+    const id = Math.random().toString(36).slice(2);
+    const say = () => window.parent.postMessage({ type: 'atmos:frame-ready', id }, '*');
+    const again = setInterval(say, 500);
+    say();
   });
 }
 
@@ -612,34 +597,6 @@ export const events = Object.freeze({
   },
 });
 
-/**
- * SDK 1.13. This extension's inputs and outputs on Settings' board, as its extension.json declares them
- * ("contributes.inputs", "contributes.outputs"). An input is a value it reads: its own (where it starts, or what
- * you set on its card) until you wire something into it -- a variable of yours, a glass, another extension's
- * output -- and then that. Each also sets custom properties on this document: --atmos-input-<name> (a colour's
- * -rgb too; a glass's -opacity and -rgb). An output is a value it gives; you wire it to whatever takes one.
- * It reads nothing else of Atmos's this way.
- */
-export const bindings = Object.freeze({
-  /** Its inputs now: { name: value }. */
-  async inputs() {
-    if (inputsNow) return { ...inputsNow };
-    applyInputs(await ask('bindings.inputs'));
-    return { ...(inputsNow || {}) };
-  },
-  /** Called with all of its inputs, and which changed, as any of them changes. Returns its stop. */
-  onInputs(fn) {
-    let last = inputsNow ? { ...inputsNow } : null;
-    return subscribe('inputs', now => {
-      const changed = Object.keys(now || {}).filter(name => !last || JSON.stringify(last[name]) !== JSON.stringify(now[name]));
-      last = { ...now };
-      fn({ ...now }, changed);
-    });
-  },
-  /** One of its outputs given a value (a number, a colour '#rrggbb', true or false, a choice's value, a glass). */
-  set: (output, value) => ask('bindings.set', output, value),
-});
-
 /** Current theme: { theme, colorScheme, vars, font }. Frames are themed automatically. */
 export const appearance = Object.freeze({
   get: () => ask('appearance.get'),
@@ -707,6 +664,26 @@ export const clipboard = Object.freeze({
 /** This extension's panel. */
 export const panel = Object.freeze({
   show: () => ask('panel.show'),
+});
+
+/**
+ * This extension's slot on the taskbar (SDK 1.26), by the clock: declared in
+ * extension.json ("contributes": { "taskbar": { "label": "Weather" } }),
+ * and there once the user turns it on (Settings → Extensions). Say what it shows from boot.js, so
+ * it's there with your panel closed: set({ text: '4°', sub: 'Rain', title:
+ * 'Rain until six' }), or set(null) for nothing. Atmos draws it; `dim: true`
+ * for something resting (a paused song), `image` a small picture (a data: URL).
+ * With "click": true there, a click is yours: onClick(fn), in boot.js, says what
+ * it does (SDK 1.27). Else it opens your popup (SDK 1.27:
+ * "popup": "popup.js" there, a small panel above the slot, as tall as what it
+ * draws), else your panel.
+ */
+export const taskbar = Object.freeze({
+  set: shows => ask('taskbar.set', shows ?? null),
+  onClick(fn) {
+    if (typeof fn !== 'function') throw new TypeError('atmos.taskbar.onClick(fn): fn must be a function');
+    return subscribe('taskbar.click', () => fn());
+  },
 });
 
 /** Call another extension's main-process IPC handler: invoke('service:x', 'channel', ...args). */
@@ -1436,6 +1413,31 @@ const controlApi = Object.freeze({
 export { filesApi as files };
 
 /**
+ * atmos.nowPlaying (SDK 1.27; "nowPlaying": true in its permissions): what's
+ * playing on the computer, in any app that shares it, and its controls.
+ *   players()                  resolves [player], the one playing first
+ *   onChange(fn)               fn(players) now and as it changes; returns stop()
+ *   control(id, action, value) 'toggle', 'next', 'previous', or 'seek' to a
+ *                              second; resolves whether it was done
+ *   open(id)                   its app's window, brought forward
+ * A player: { id, app, title, artist, album, cover (a data: URL or null),
+ * playing, position, duration (seconds, 0 for none), rate, at, can }.
+ * `position` is as it was `at` (Date.now()); `can`, the actions that work now.
+ */
+const nowPlayingApi = Object.freeze({
+  players: () => ask('nowPlaying.players'),
+  onChange(fn) {
+    if (typeof fn !== 'function') throw new TypeError('atmos.nowPlaying.onChange(fn): fn must be a function');
+    const stop = subscribe('nowPlaying', fn);
+    ask('nowPlaying.players').then(fn, error => { stop(); console.error('[atmos-sdk] cannot see what\u2019s playing:', error.message); });
+    return stop;
+  },
+  control: (id, action, value) => ask('nowPlaying.control', id, action, value),
+  open: id => ask('nowPlaying.open', id),
+});
+export { nowPlayingApi as nowPlaying };
+
+/**
  * atmos.midi (1.10): what MIDI keyboards and controllers play, for an
  * extension declaring "midi" in extension.json "permissions.browser".
  * Channel messages only (notes, pressure, controls, program changes, pitch
@@ -1466,10 +1468,10 @@ const midiApi = Object.freeze({
 export { midiApi as midi };
 
 const atmos = Object.freeze({
-  SDK_VERSION, ready, extension, surface, state, events, appearance, contextMenu, clipboard, panel,
+  SDK_VERSION, ready, extension, surface, state, events, appearance, contextMenu, clipboard, panel, taskbar,
   invoke, listen, call, expose, library, wallpaper, fetch: atmosFetch, location: locationApi, lifecycle,
-  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, control: controlApi, midi: midiApi,
-  bindings, notifications,
+  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, control: controlApi, midi: midiApi, nowPlaying: nowPlayingApi,
+  notifications,
   legacy, background, web,
 });
 export default atmos;

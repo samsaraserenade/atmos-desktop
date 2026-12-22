@@ -24,7 +24,7 @@ const atmos = new Proxy({}, {
 });
 export default atmos;
 
-export const SDK_VERSION = '1.24.0';
+export const SDK_VERSION = '1.27.0';
 export const extension = namespace('extension');
 export const surface = namespace('surface');
 export const state = namespace('state');
@@ -33,6 +33,8 @@ export const appearance = namespace('appearance');
 export const contextMenu = namespace('contextMenu');
 export const clipboard = namespace('clipboard');
 export const panel = namespace('panel');
+export const taskbar = namespace('taskbar');
+export const nowPlaying = namespace('nowPlaying');
 export const wallpaper = namespace('wallpaper');
 export const location = namespace('location');
 export const lifecycle = namespace('lifecycle');

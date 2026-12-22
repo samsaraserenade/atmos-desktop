@@ -101,7 +101,7 @@ test('a paste carries no control characters but tab and the line ends', async ()
   const panel = fs.readFileSync(path.join(__dirname, 'terminal-panel.js'), 'utf8');
   assert.match(panel, /const text = pasteText\(await api\.paste\(\)\);\n {2}if \(text\) term\.paste\(text\);/);
   assert.match(panel, /el\.addEventListener\('paste', event => \{\n {4}event\.preventDefault\(\);\n {4}event\.stopPropagation\(\);\n {4}const text = pasteText\(event\.clipboardData\?\.getData\('text\/plain'\)\);\n {4}if \(text\) term\.paste\(text\);\n {2}\}, true\);/);
-  assert.equal([...panel.matchAll(/\.paste\(/g)].length, 3, 'api.paste() and the two term.paste() above, nothing else');
+  assert.equal([...panel.matchAll(/\.paste\(/g)].length, 4, 'api.paste(), the two term.paste() above and a drop\'s (droppedText: no control characters), nothing else');
 });
 
 test('the shells are Atmos\'s own: no extension, frame or web page reaches them', () => {
@@ -177,4 +177,25 @@ test('a press on a link: a click opens it, but not what a click means otherwise'
   for (const button of [1, 2]) assert.equal(linkPress({ button }), null, 'middle pastes; right is its own');
   assert.equal(linkPress({ otherModifier: true }), null, 'Shift extends a selection; Alt moves the cursor');
   assert.equal(linkPress({ otherModifier: true, ctrl: true }), null);
+});
+
+test('Shift+Enter is a new line; with Ctrl or alone, Enter is the program\'s', async () => {
+  const { tabKeyAction } = await load();
+  const enter = extra => ({ type: 'keydown', key: 'Enter', code: 'Enter', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...extra });
+  assert.equal(tabKeyAction(enter({ shiftKey: true })), 'new-line');
+  assert.equal(tabKeyAction(enter()), null);
+  assert.equal(tabKeyAction(enter({ altKey: true })), null);
+});
+
+test('what asks for you: a message (OSC 9, 777 notify, 99), not progress, nor a question of the terminal\'s own', async () => {
+  const { asksForYou } = await load();
+  assert.deepEqual([[9, 'Claude is waiting for you'], [777, 'notify;Claude Code;Done'], [99, 'i=1:d=0:p=title;Done']].map(([code, data]) => asksForYou(code, data)), [true, true, true]);
+  assert.deepEqual([[9, '4;1;50'], [9, '4;0;'], [9, ''], [777, 'precmd'], [99, 'i=1:p=?;'], [99, 'i=1:p=close;'], [0, 'title']].map(([code, data]) => asksForYou(code, data)), [false, false, false, false, false, false, false]);
+});
+
+test('files dropped are typed as paths, quoted where the shell needs it; one that could run something is left out', async () => {
+  const { droppedText, uriListPaths } = await load();
+  assert.equal(droppedText(['/home/a/x.png', "/home/a/My cat's $(rm).png"]), "/home/a/x.png '/home/a/My cat'\\''s $(rm).png' ");
+  assert.equal(droppedText(['/home/a/x\nrm -rf y', 'relative', null]), '');
+  assert.deepEqual(uriListPaths('# from Files\r\nfile:///home/a/My%20cat.png\r\nhttps://example.com/x\r\nfile:///bad%ZZ\r\n'), ['/home/a/My cat.png']);
 });

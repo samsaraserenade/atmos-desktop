@@ -65,10 +65,10 @@ test('a release build bundles only the built-in extensions; the rest are downloa
   assert.throws(() => dropOptionalExtensions(root, builtIn), /built in .* but not in the build/);
 });
 
-test('Core\'s list of built-in extensions is empty (28 Oct: the shell is released alone), and what it names release.json releases', () => {
+test('what comes with Atmos is its taskbar\'s two slots (22 Dec) and no app (28 Oct), and release.json releases it', () => {
   const { readBuiltIn } = require('./after-pack.cjs');
   const builtIn = readBuiltIn();
-  assert.deepEqual([...builtIn.plugins], []);
+  assert.deepEqual([...builtIn.plugins], ['clock', 'now-playing']);
   assert.deepEqual([...builtIn.services], []);
   const release = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'release.json'), 'utf8'));
   for (const id of builtIn.plugins) assert.ok(release.plugins.includes(id), `${id} is built in, so it must be released`);
@@ -109,14 +109,18 @@ test('the packed Electron\'s fuses: cookies encrypted; Node\'s ways in, and file
   });
 });
 
-test('a build with no extensions at all: no folder to start from, and it goes through as one with none, with its integrity list', async t => {
+test('a build without what comes with Atmos stops, saying so; with it, its integrity list names those files', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-after-pack-none-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'resources'));
   const log = console.log;
   console.log = () => {};
   t.after(() => { console.log = log; });
-  await require('./after-pack.cjs')({ electronPlatformName: 'linux', appOutDir: dir, packager: { appInfo: { productFilename: 'Atmos' } } });
-  assert.ok(fs.existsSync(path.join(dir, 'resources', 'extensions', 'integrity.json')));
+  const pack = () => require('./after-pack.cjs')({ electronPlatformName: 'linux', appOutDir: dir, packager: { appInfo: { productFilename: 'Atmos' } } });
+  await assert.rejects(pack(), /plugins\/clock/);
+  fs.cpSync(path.join(__dirname, '..', 'plugins'), path.join(dir, 'resources', 'extensions', 'plugins'), { recursive: true });
+  await pack();
+  const list = JSON.parse(fs.readFileSync(path.join(dir, 'resources', 'extensions', 'integrity.json'), 'utf8'));
+  assert.deepEqual(Object.keys(list.extensions).sort(), ['plugins/clock', 'plugins/now-playing']);
 });
 

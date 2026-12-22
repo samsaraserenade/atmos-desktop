@@ -69,6 +69,7 @@ api?.onFrame(async payload => {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   if (token === payload.token) void api?.drawn(payload.token);
 });
+void api?.ready();
 
 document.addEventListener('pointerdown', event => {
   if (token === null) return;

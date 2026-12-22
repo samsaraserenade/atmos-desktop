@@ -776,25 +776,6 @@ test('just after you ran one of its commands, Atmos copies its text, from any fr
   bridge.dispose();
 });
 
-test('bindings (SDK 1.13): its inputs as Core has them; only its own declared outputs given a value', async t => {
-  const { createExtensionBridge } = await loadBridge(t);
-  const set = [];
-  const { request } = harness(createExtensionBridge, {
-    extension: { access: 'sandboxed', frame: { bindings: { inputs: [{ id: 'accent', type: 'colour' }], outputs: [{ id: 'level', type: 'number', min: 0, max: 100 }] } } },
-    deps: { bindings: { inputs: extension => ({ inputs: { accent: '#112233' }, vars: { '--atmos-input-accent': '#112233' }, of: extension.id }), set: (extension, output, value) => { set.push([extension.id, output, value]); } } },
-  });
-  assert.deepEqual((await request('bindings.inputs')).result, { inputs: { accent: '#112233' }, vars: { '--atmos-input-accent': '#112233' }, of: 'probe' });
-  assert.equal((await request('bindings.set', 'level', 40)).error, undefined);
-  assert.match((await request('bindings.set', 'accent', '#ffffff')).error.message, /isn't one of plugin:probe's outputs/, 'an input isn\'t an output');
-  assert.match((await request('bindings.set', 'other', 1)).error.message, /"contributes\.outputs"/);
-  assert.match((await request('bindings.set', { id: 'level' }, 1)).error.message, /isn't one of/);
-  assert.deepEqual(set, [['probe', 'level', 40]]);
-  // A window without it: told, not thrown at.
-  const bare = harness(createExtensionBridge, { extension: { frame: { bindings: { outputs: [{ id: 'level', type: 'number' }] } } } });
-  assert.deepEqual((await bare.request('bindings.inputs')).result, { inputs: {}, vars: {} });
-  assert.match((await bare.request('bindings.set', 'level', 1)).error.message, /unavailable here/);
-});
-
 // atmos.folders (SDK 1.20): only for "folders" declared; "read" never writes;
 // picking only from a frame you click in; every call goes to Core, which
 // checks the path (extension-folders.cjs).
@@ -842,4 +823,34 @@ test('files.open: from a frame you use, types checked, Core’s answer passed on
   assert.equal((await request('files.open', { types: ['not a type'] })).error.name, 'TypeError');
   const boot = harness(createExtensionBridge, { extension: { access: 'sandboxed' }, surface: { type: 'boot' }, deps: { openFile } });
   assert.equal((await boot.request('files.open', {})).error.name, 'NotAllowedError');
+});
+
+test('the taskbar slot: only an extension that declares one, words only, null for nothing', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const said = [];
+  const deps = { saySlot: value => said.push(value) };
+  const { request } = harness(createExtensionBridge, { extension: { frame: { slot: { label: 'Sky', icon: null } } }, deps });
+  assert.equal((await request('taskbar.set', { text: '4°', html: '<b>' })).error, undefined);
+  assert.equal((await request('taskbar.set', null)).error, undefined);
+  assert.equal((await request('taskbar.set', 'x')).error.name, 'TypeError');
+  assert.deepEqual(said, [{ text: '4°', sub: undefined, title: undefined, image: undefined, dim: false }, null]);
+  const without = harness(createExtensionBridge, { extension: { frame: { slot: null } }, deps });
+  assert.match((await without.request('taskbar.set', { text: 'hi' })).error.message, /has no slot on the taskbar/);
+  assert.equal(said.length, 2);
+});
+
+test('what\'s playing: only with "nowPlaying", a player\'s id and the four controls', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const asked = [];
+  const deps = { nowPlaying: (...args) => { asked.push(args); return args[0] === 'players' ? [{ id: 'p1' }] : true; } };
+  const { request } = harness(createExtensionBridge, { extension: { permissions: { nowPlaying: true } }, deps });
+  assert.deepEqual((await request('nowPlaying.players')).result, [{ id: 'p1' }]);
+  assert.equal((await request('nowPlaying.control', 'p1', 'next', 5)).result, true);
+  assert.equal((await request('nowPlaying.control', 'p1', 'seek', 12.5)).result, true);
+  assert.equal((await request('nowPlaying.open', 'p1')).result, true);
+  assert.deepEqual(asked, [['players'], ['next', 'p1', null], ['seek', 'p1', 12.5], ['open', 'p1']]);
+  for (const bad of [['nowPlaying.control', 'p1', 'quit'], ['nowPlaying.control', 'org.mpris.x', 'next'], ['nowPlaying.control', 'p1', 'seek', 'x'], ['nowPlaying.open', null]]) assert.equal((await request(...bad)).error.name, 'TypeError');
+  const without = harness(createExtensionBridge, { extension: { permissions: {} }, deps });
+  assert.match((await without.request('nowPlaying.players')).error.message, /may not see what/);
+  assert.equal(asked.length, 4);
 });

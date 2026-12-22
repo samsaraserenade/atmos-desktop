@@ -12,6 +12,10 @@
 .terminal-tab.dragging { z-index:2; background:rgba(var(--ink-rgb),.12); color:rgb(var(--ink-rgb)); box-shadow:0 4px 14px rgba(0,0,0,.35); }
 .terminal-tab-icon { flex:none; display:grid; place-items:center; width:14px; height:14px; color:rgba(var(--ink-rgb),.48); }
 .terminal-tab-icon svg { width:13px; height:13px; }
+/* A program in it wants you (terminal-panel.js asked). */
+.terminal-tab.asks { color:rgba(var(--ink-rgb),.85); }
+.terminal-tab.asks .terminal-tab-icon svg { display:none; }
+.terminal-tab.asks .terminal-tab-icon::before { content:''; width:7px; height:7px; border-radius:50%; background:rgb(var(--ink-rgb)); }
 .terminal-tab-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0; border:0; background:none; color:inherit; font:400 11.5px/28px var(--app-font-family, sans-serif); letter-spacing:.01em; text-align:left; cursor:default; }
 .terminal-tab-close, .terminal-tab-new { flex:none; display:grid; place-items:center; padding:0; border:0; background:none; color:rgba(var(--ink-rgb),.48); cursor:default; }
 .terminal-tab-close { width:18px; height:18px; border-radius:4px; opacity:0; }

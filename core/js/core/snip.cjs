@@ -125,17 +125,16 @@ function parseGeometry(text) {
  * Resolves { file, name } once saved and copied, { cancelled: true } when
  * Esc was pressed, or rejects with a message to show.
  */
-function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Date(), home, hyprland = true, cursor = async () => {}, mark = () => {},
+function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Date(), home, cursor = async () => {}, mark = () => {},
   grab = null, overlay = null, encodeCrop = null, write = null }) {
   let busy = false;
   let hidden = false;
 
-  // The pointer out of the next capture (Hyprland only), and back.
-  const hide = async () => { if (!hyprland) return; hidden = true; await cursor(false); mark('cursor hidden (asked)'); await sleep(CURSOR_SETTLE_MS); mark('cursor wait over'); };
+  // The pointer out of the next capture, and back.
+  const hide = async () => { hidden = true; await cursor(false); mark('cursor hidden (asked)'); await sleep(CURSOR_SETTLE_MS); mark('cursor wait over'); };
   const show = async () => { if (!hidden) return; hidden = false; await cursor(true); mark('cursor shown'); };
 
   async function boxes() {
-    if (!hyprland) return '';
     try {
       const [clients, monitors] = await Promise.all([
         run(BIN.hyprctl, ['clients', '-j']), run(BIN.hyprctl, ['monitors', '-j']),
@@ -160,6 +159,7 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
 
   /** The screen taken once, chosen from on Atmos's overlay, the choice cut from the same frame. */
   async function withOverlay(mode, cursorHidden) {
+    overlay.open?.();
     if (!cursorHidden) await hide();
     else hidden = true; // hyprland.lua hid it: shown again here once the frame is taken
     const [frame, where] = await Promise.all([grab(), layout()]);
@@ -188,7 +188,7 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
       if (busy) return { cancelled: true };
       if (!exists(BIN.grim)) throw new Error('grim isn’t installed: sudo pacman -S grim');
       // The session's own overlay: no slurp or hyprpicker.
-      if (mode !== 'screen' && hyprland && overlay?.available?.() && grab && encodeCrop && write) {
+      if (mode !== 'screen' && overlay?.available?.() && grab && encodeCrop && write) {
         busy = true;
         try { return await withOverlay(mode, cursorHidden); }
         finally { await show().catch(() => {}); busy = false; }
@@ -202,7 +202,7 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
           const rects = await boxes();
           mark('windows listed');
           if (mode === 'window' && !rects) throw new Error('No window to pick');
-          if (hyprland && exists(BIN.hyprpicker)) {
+          if (exists(BIN.hyprpicker)) {
             await hide(); // the frozen frame is a capture too
             freeze = start(BIN.hyprpicker, ['-r', '-z', '-d', '-q']);
             mark('hyprpicker started (freeze)');

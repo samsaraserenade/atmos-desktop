@@ -226,6 +226,8 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
 
     if (isResizeMode(m_dragMode))
         setClientResizingState(DRAGGINGTARGET, true);
+
+    m_events.began.emit();
 }
 bool CDragStateController::dragEnd() {
     auto draggingTarget = m_target.lock();

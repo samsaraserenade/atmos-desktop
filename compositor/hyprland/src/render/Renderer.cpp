@@ -78,6 +78,7 @@
 #include <hyprutils/utils/ScopeGuard.hpp>
 using namespace Hyprutils::Utils;
 #include "../atmos/glass.hpp"
+#include "../atmos/pane.hpp"
 
 using namespace Hyprutils::OS;
 using enum NContentType::eContentType;
@@ -491,6 +492,8 @@ void IHyprRenderer::renderWorkspaceWindows(CRenderContext& ctx, PHLMONITOR pMoni
         if (SPECIAL && w->m_monitor != pWorkspace->m_monitor)
             continue; // special on another are rendered as a part of the base pass
 
+        // Atmos: the snap preview, just under the window dragged (src/atmos/pane.cpp).
+        AtmosBars::Pane::under(ctx, w, pMonitor);
         // render the bad boy
         renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(mode), time, true, RENDER_PASS_ALL);
     }

@@ -215,3 +215,21 @@ test('a line typed as a shell starts (Settings → Updates): one line only, neve
   host.open(atmos);
   assert.deepEqual(ptys[2].written, []);
 });
+
+test('a new tab starts in the folder of the one it\'s opened from, while it\'s there and yours; else home', async () => {
+  const started = [];
+  let there = true;
+  const host = createTerminalHost({
+    spawn: (_file, _args, options) => { started.push(options.cwd); return { pid: 7, onData() {}, onExit() {}, write() {}, kill() {} }; },
+    shell: '/bin/bash', cwd: '/home/r', env: {}, folderOf: async () => '/home/r/proj',
+    stat: async () => { if (!there) throw new Error('gone'); return { isDirectory: () => true }; },
+  });
+  const owner = { key: 1, send() {} };
+  const { id } = host.open(owner);
+  assert.equal(await host.folderOf(owner, id), '/home/r/proj');
+  assert.equal(await host.folderOf({ key: 2, send() {} }, id), null, 'another window\'s shell says nothing');
+  host.open(owner, { folder: await host.folderOf(owner, id) });
+  there = false;
+  host.open(owner, { folder: await host.folderOf(owner, id) });
+  assert.deepEqual(started, ['/home/r', '/home/r/proj', '/home/r']);
+});

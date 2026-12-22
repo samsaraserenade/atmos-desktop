@@ -92,15 +92,23 @@ function shownEntries(entries) {
 /**
  * One hold of Alt at a time. `list()` makes the entries as it opens;
  * `show({ entries, index })`, `hide()` and `choose(entry)` act. A hold left
- * open (Alt's release missed) lets go by itself after `idleMs`.
+ * open (Alt's release missed) lets go by itself after `idleMs`. Opened to stay (`open`: a mouse button of yours,
+ * nothing held), it waits for you: `show` says `stays`, and `hide({ giveBack })` whether the keyboard it took goes back.
  */
 function createSwitcher({ list, show, hide, choose, drop = () => {}, idleMs = 30000, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let entries = null; // open: the entries; closed: null
   let index = 0;
   let idle = null;
+  let stays = false;      // opened to stay
+  let hasKeyboard = false; // it was, at some point in this opening
 
-  const close = () => { entries = null; clearTimer(idle); idle = null; hide(); };
-  const keepOpen = () => { clearTimer(idle); idle = setTimer(close, idleMs); idle?.unref?.(); };
+  const close = ({ chosen = false } = {}) => {
+    const giveBack = hasKeyboard && !chosen;
+    entries = null; stays = false; hasKeyboard = false;
+    clearTimer(idle); idle = null;
+    hide({ giveBack });
+  };
+  const keepOpen = () => { clearTimer(idle); idle = stays ? null : setTimer(() => close(), idleMs); idle?.unref?.(); };
 
   function step(by) {
     if (!entries) {
@@ -112,18 +120,29 @@ function createSwitcher({ list, show, hide, choose, drop = () => {}, idleMs = 30
       index = (index + by + entries.length) % entries.length;
     }
     keepOpen();
-    show({ entries, index });
+    show({ entries, index, stays });
     return entries[index];
   }
 
   return {
-    next: () => step(1),
-    previous: () => step(-1),
+    // Alt+Tab, held from now on even if it was opened to stay: Alt coming up chooses.
+    next: () => { stays = false; return step(1); },
+    previous: () => { stays = false; return step(-1); },
+    /** An arrow while it's open: held or not, as it was. */
+    move: by => (entries ? step(by) : null),
+    /** Opened to stay, the window before the one you're in lit; open already: let go. */
+    open() {
+      if (entries) { close(); return null; }
+      stays = true; hasKeyboard = true;
+      const lit = step(1);
+      if (!entries) stays = hasKeyboard = false;
+      return lit;
+    },
     /** Alt came up: the one chosen, if open. */
     commit() {
       if (!entries) return null;
       const chosen = entries[index];
-      close();
+      close({ chosen: true });
       choose(chosen);
       return chosen;
     },

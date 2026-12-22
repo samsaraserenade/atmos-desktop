@@ -2069,7 +2069,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     } else {
       let uris = M.uriList(event.dataTransfer?.getData('text/uri-list'));
       // Another app's files as the system's file drag (no URIs to the page): their paths, from the files.
-      if (!uris.length && event.dataTransfer?.files?.length && api.droppedPaths) uris = api.droppedPaths(event.dataTransfer.files).map(M.fileUri);
+      if (!uris.length && event.dataTransfer?.files?.length && api.droppedPaths) uris = api.droppedPaths([...event.dataTransfer.files]).map(M.fileUri);
       if (!uris.length) { notice('Only files can be dropped here'); return; }
       what = { uris };
     }

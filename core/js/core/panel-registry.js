@@ -9,8 +9,7 @@ import { createLifecycleScope } from './lifecycle.js';
 import { PANEL_LAYOUTS, panelState, layoutDescriptor as _layoutDescriptor } from './panel-state.js';
 import { createFittedContent as _createFittedContent, mountSplitters } from './panel-layouts.js';
 import { mountFreeformWindows } from './panel-windows.js';
-import { getPanelAppearance, onAppearanceChange, surfaceInputs, panelWiredFrom } from './appearance.js';
-import { registerTarget, isTargetId } from './bindings.js';
+import { getPanelAppearance, onAppearanceChange, seePanel } from './appearance.js';
 import { nextDefault } from './panel-default.js';
 
 export { PANEL_LAYOUTS };
@@ -40,7 +39,7 @@ let _activeLifecycle = null;
 let _activeMountContentEl = null;
 const _sectionMounts = new Map();
 
-// A panel's own look (appearance.js getPanelAppearance: its glass at its wire's level, solid with none, and its
+// A panel's own look (appearance.js getPanelAppearance: its opacity, the blur, and its
 // tint's colour) on its element, for panel.css and its frame.
 function _applyPanelAppearance(element, pluginId) {
   if (!element || !pluginId) return;
@@ -112,14 +111,8 @@ export function registerPanelPlugin(id, config) {
     panelAppearance: config.panelAppearance === true,
   };
   _plugins.set(id, normalized);
-  // Every panel takes a glass and a tint of its own (bindings.js, 'panel:<id>': what its window, or its place in
-  // the workspace, is drawn with under it), changed on its inspector (look-inspector.js); the first time it's seen, as the others are
-  // (22 Oct: "each panel its own wire", no "Panels" behind it unseen).
-  if (isTargetId(`panel:${id}`)) {
-    const inputs = surfaceInputs({ base: 'panelTint', from: panelWiredFrom });
-    inputs.tint.from = ({ target }) => panelWiredFrom({ target, input: 'tint' });
-    registerTarget(`panel:${id}`, { label: config.label || id, group: 'panels', inputs });
-  }
+  // Its window's opacity and tint, its own (surfaces.js): as the others' the first time it's seen.
+  seePanel(id);
   for (const legacyId of config.legacyIds || []) {
     if (panelState.activePlugin === legacyId) panelState.activePlugin = id;
   }

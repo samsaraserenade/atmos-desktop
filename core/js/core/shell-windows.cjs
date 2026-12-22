@@ -9,11 +9,8 @@
  */
 
 /** Each shell window's title: Atmos sets it, hyprland.lua's rules match it (floating, no border); nothing more is given by title (own-windows.cjs). */
-const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snap: 'Atmos Snap', snip: 'Atmos Snip' });
-/**
- * The shell windows Atmos pins (on every workspace, over every other window): all but the snap preview, drawn under the window dragged.
- */
-const PINNED_SURFACES = Object.freeze(['taskbar', 'bar', 'switcher', 'flyout', 'snip']);
+const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snip: 'Atmos Snip' });
+/** All of them, each pinned: on every workspace, over every other window. */
 const SURFACES = Object.freeze(Object.keys(SHELL_TITLES));
 const DESKTOP_TITLE = 'ATMOS';
 const TASKBAR_HEIGHT = 54;
@@ -25,6 +22,7 @@ const MAX_GROW = 600;
 const MINIMISED = 'special:atmos-minimised';
 const { SNAP_ZONES } = require('./hypr.cjs');
 const { isEntryKey } = require('./taskbar-apps.cjs');
+const { isSlotKey } = require('./taskbar-slots.cjs');
 const { isToneGrid } = require('./edge-light-presets.cjs');
 
 /**
@@ -129,24 +127,6 @@ function snapRect(zone, area) {
   return { x: columns[column].x, y: rows[row].y, width: columns[column].width, height: rows[row].height };
 }
 
-/** How far inside its zone the snap preview is drawn, as Windows does. */
-const SNAP_INSET = 8;
-/**
- * The snap preview's window on `screen`: over its zone's part of `area`,
- * a little inside it, while a dragged window is at the screen's edge
- * (`zone`); otherwise below the screen at the size it last had (`last`),
- * so it isn't drawn again at another size as it goes.
- */
-function snapPreviewPlace(screen, { zone = null, area = null, last = null } = {}) {
-  const rect = zone ? snapRect(zone, area) : null;
-  if (rect) {
-    const inset = Math.min(SNAP_INSET, Math.floor(rect.width / 4), Math.floor(rect.height / 4));
-    return { x: rect.x + inset, y: rect.y + inset, width: Math.max(1, rect.width - 2 * inset), height: Math.max(1, rect.height - 2 * inset) };
-  }
-  const size = last && last.width >= 1 && last.height >= 1 ? last : { width: 640, height: 400 };
-  return { x: Math.round(last?.x ?? 0), y: Math.round(screen.height) + OFF_SCREEN, width: Math.round(size.width), height: Math.round(size.height) };
-}
-
 /**
  * The snap layouts flyout of an Atmos window's maximise button (step 8):
  * today's split layouts (panel-state.js PANEL_LAYOUTS, without Full and
@@ -241,6 +221,8 @@ const TO_DESKTOP = Object.freeze({
   'panel-close': payload => plainId(payload?.id),
   'open-settings': payload => payload === null || payload === undefined || plainId(payload?.page),
   'command-bar': () => true,
+  // A click on an extension's slot (taskbar-slots.cjs): its panel shown.
+  'slot-open': payload => isSlotKey(payload?.key),
   'bar-input': byType(BAR_INPUT),
 });
 /**
@@ -249,12 +231,12 @@ const TO_DESKTOP = Object.freeze({
  * step 7b) nor the command bar's (its own window has the keyboard).
  */
 const RAISES_DESKTOP = Object.freeze(['panel-activate']);
-// What Backdrop Shadow can go on (bindings.js targets, hyprland.lua atmosShadow): the shell's windows by role, and
+// What Backdrop Shadow can go on (surfaces.js targets, hyprland.lua atmosShadow): the shell's windows by role, and
 // every other window (Windows, 29 Oct).
 const SHADOW_ROLES = Object.freeze(['taskbar', 'windows']);
 // The shell's windows with a glass of their own (Settings' board; look.js).
 const GLASS_SURFACES = Object.freeze(['taskbar']);
-// An app's window class, as bindings.js takes it for a target ('app:<class>') and hypr.cjs puts it in Lua.
+// An app's window class, as surfaces.js takes it for a target ('app:<class>') and hypr.cjs puts it in Lua.
 const APP_CLASS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 const TO_SHELL = Object.freeze({
@@ -281,10 +263,10 @@ const TO_SHELL = Object.freeze({
       && (payload.accent === undefined || (typeof payload.accent === 'string' && /^#[0-9a-f]{6}$/i.test(payload.accent)))
       // Every window's corners: whole px, 0 (square) to 24 (appearance.js MAX_CORNERS).
       && (payload.corners === undefined || (Number.isInteger(payload.corners) && payload.corners >= 0 && payload.corners <= 24))
-      // Backdrop Shadow's surfaces: the shell's windows Hyprland can shadow by role, and 'windows' (bindings.js), each once.
+      // Backdrop Shadow's surfaces: the shell's windows Hyprland can shadow by role, and 'windows' (surfaces.js), each once.
       && (payload.shadow === undefined || (Array.isArray(payload.shadow) && payload.shadow.length <= SHADOW_ROLES.length
         && payload.shadow.every(role => SHADOW_ROLES.includes(role)) && new Set(payload.shadow).size === payload.shadow.length))
-      // …and the apps that cast it, by window class (bindings.js 'app:<class>': plain characters only, as Lua gets them).
+      // …and the apps that cast it, by window class (surfaces.js 'app:<class>': plain characters only, as Lua gets them).
       && (payload.shadowApps === undefined || (Array.isArray(payload.shadowApps) && payload.shadowApps.length <= 64
         && payload.shadowApps.every(name => typeof name === 'string' && APP_CLASS.test(name)) && new Set(payload.shadowApps).size === payload.shadowApps.length))
       // The semantic colours (positive, negative, neutral), each #rrggbb.
@@ -312,7 +294,7 @@ const MAX_CHARS = Object.freeze({ bar: 4 * 1024 * 1024 });
 // A taskbar flyout the taskbar's window asks for (flyout:open): which, where,
 // for an app's menu (Quit; what closing it does) which app, and for an app's windows, the windows (labels and icons are drawn as text
 // and data: URLs only; the main process checks the addresses before acting).
-const FLYOUT_KINDS = Object.freeze(['windows', 'app']);
+const FLYOUT_KINDS = Object.freeze(['windows', 'app', 'slot']);
 const ADDRESS = /^0x[0-9a-f]{1,16}$/;
 function checkFlyout(payload) {
   try {
@@ -322,6 +304,8 @@ function checkFlyout(payload) {
     if (!['left', 'right'].includes(copy.align ?? 'right')) return null;
     // An app's menu (step 6): which app, by its key (taskbar-apps.cjs); what it shows, the main process says.
     if (copy.kind === 'app') return isEntryKey(copy.data?.key) ? { kind: 'app', anchor: copy.anchor, align: copy.align ?? 'right', data: { key: copy.data.key } } : null;
+    // A slot's small panel (SDK 1.27): whose, by its key; its page is the extension's own (main.js _openSlotPopup).
+    if (copy.kind === 'slot') return isSlotKey(copy.data?.key) ? { kind: 'slot', anchor: copy.anchor, align: 'right', data: { key: copy.data.key } } : null;
     const data = copy.data;
     const window = item => !!item && ADDRESS.test(item.address) && text(item.label, 200) && (item.icon === null || text(item.icon, 300 * 1024)) && bool(item.active) && bool(item.minimised) && bool(item.mono);
     if (!data || !text(data.title, 200) || !Array.isArray(data.windows) || !data.windows.length || data.windows.length > 64 || !data.windows.every(window)) return null;
@@ -346,6 +330,6 @@ function checkMessage(table, topic, payload) {
 }
 
 module.exports = {
-  SHELL_TITLES, SURFACES, PINNED_SURFACES, snipPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapPreviewPlace, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
+  SHELL_TITLES, SURFACES, snipPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
   checkFlyout, taskbarPlace, barPlace, switcherPlace, flyoutPlace, taskbarClick, TO_DESKTOP, TO_SHELL, RAISES_DESKTOP, checkMessage,
 };

@@ -1,7 +1,7 @@
 # Wallpaper
 
 System service that paints what sits behind everything in Atmos: the
-wallpaper image and its effects (parallax, blur, colour), the controls on
+wallpaper image and its effects (blur, colour), the controls on
 Settings → Appearance, a copied image pasted with `rev/wallpaper paste` and
 temporary visual overrides. With no image (Remove), the theme's workspace
 colour shows instead. The Atmos window is always opaque: the see-through
@@ -39,7 +39,7 @@ Choose…, the menu's Set Wallpaper…, `rev/wallpaper next` through a folder).
 It's never copied here: the main process remembers where it is
 (`wallpaper-source.cjs`) and serves it at `atmos-wallpaper://current/<n>`;
 `videoWallpaper` in the saved state says one is the wallpaper. It's drawn as
-a muted, looping `<video>` inside `.wallpaper-image` (the same parallax,
+a muted, looping `<video>` inside `.wallpaper-image` (the same
 colour and blur), its thumbnail (`getThumbnail`) a frame of it, and it's
 paused while nobody can see it (the main process says why:
 `wallpaper:visibility`; Atmos's window hidden too). `videoName()` and
@@ -48,15 +48,13 @@ a video keeps it as `previous: 'video'`; extensions themselves still set
 images only. Moved or deleted, the video falls back to the image before it,
 or the default.
 
-Its adjustments (parallax, blur, saturation, vignette, brightness,
-contrast, hue; `adjustments.js` says each one's range once) are inputs of
-the `wallpaper` target on Settings' board (`bindings.js`, Wallpaper 1.4.0,
-22 October): what you set is each one's own value, kept in its state as
-before, and a variable or an extension's output wired into one decides it
-while it's there. What shows (`getState`, the SDK's `atmos.wallpaper.get`)
-is each input as it is, under any temporary effects.
+Its adjustments (blur, saturation, brightness,
+hue; `adjustments.js` says each one's range once) are what you
+set, kept in its state. What shows (`getState`, the SDK's
+`atmos.wallpaper.get`) is those, under any temporary effects.
 
-Its saved state is version 3: version 2 (Atmos 0.23 and older) is migrated
+Its saved state is version 4 (parallax, the vignette and contrast
+dropped, 22 Dec 2026): version 2 (Atmos 0.23 and older) is migrated
 by dropping `mode` and `opacity`. Removed stays what `wallpaperRemoved`
 says; only state saved before that flag existed takes See-through at 0%,
 the old Remove, as removed (`withoutSeeThrough` in `persist.js`).

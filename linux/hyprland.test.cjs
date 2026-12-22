@@ -25,9 +25,6 @@ const lua = spawnSync('lua', ['-v']).status === 0;
 // (own-windows.cjs): the Lua hypr.cjs makes for it, run where the window is listed.
 const { lua: hyprLua } = require('../core/js/core/hypr.cjs');
 const ownLua = (address, role) => `assert(load(${JSON.stringify(hyprLua.registerAtmos(address, role))}))()`;
-// hyprland.lua keeps its sidebar lines until the next contract bump (Atmos has none since 3 Nov 2026, and can't name one):
-// what they do is still checked, the window named by hand.
-const sidebarLua = address => `assert(load(${JSON.stringify(hyprLua.registerAtmos(address, 'desktop').replaceAll("'desktop'", "'sidebar'"))}))()`;
 
 // The stand-in: hl.* records what the config asks for; then `steps`
 // (press/release by xkb keycode, with the time) run through its handlers.
@@ -57,11 +54,11 @@ hl = setmetatable({
   exec_cmd = function(cmd) table.insert(recorded.execs, cmd) end,
   get_active_window = function() return nil end,
   dispatch = function() end,
-  -- Atmos's compositor's own functions (hl.atmos: its bars, glass, canvas and zoom), answering as it does with
+  -- Atmos's compositor's own functions (hl.atmos: its bars, canvas and zoom), answering as it does with
   -- nothing to act on: no bar on any window, no Atmos to tell (atmos-control instead). A test sets its own.
   atmos = (function()
     local atmos = { height = function() return 0 end }
-    for _, name in ipairs({ 'style', 'state', 'art', 'glass', 'tell', 'follow', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
+    for _, name in ipairs({ 'style', 'state', 'art', 'tell', 'follow', 'preview', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
       atmos[name] = function() return false end
     end
     return atmos
@@ -316,15 +313,8 @@ test('the shell\'s windows: never taking the keyboard as they appear; no rule pi
   for (const [name, rule] of Object.entries(rules)) assert.equal(rule.pin, false, `${name} pins nothing`);
   assert.match(hyprLua.pinWindow('0xa2'), /hl\.dsp\.window\.pin\(\{ action = 'enable', window = w \}\)/, 'shell-host.cjs pins each by address, never toggling one already pinned');
   assert.equal(shell.noInitialFocus, true);
-  const { SHELL_TITLES: shellTitles, PINNED_SURFACES } = require('../core/js/core/shell-windows.cjs');
-  for (const surface of PINNED_SURFACES) assert.ok(matches(shell.title, shellTitles[surface]), `${shellTitles[surface]} (shell-windows.cjs) matched`);
-  // The snap preview: drawn under the window dragged, so never pinned; never the keyboard, not even under the pointer.
-  assert.ok(!matches(shell.title, shellTitles.snap), 'the snap preview isn\'t pinned');
-  const preview = rules['atmos-snap-preview'];
-  assert.ok(preview && matches(preview.title, shellTitles.snap) && preview.noInitialFocus && !preview.pin, JSON.stringify(preview));
-  const config = fs.readFileSync(CONFIG, 'utf8');
-  const previewRule = config.slice(config.indexOf('"atmos-snap-preview"'), config.indexOf('})', config.indexOf('"atmos-snap-preview"')));
-  assert.match(previewRule, /no_focus\s*=\s*true/);
+  const { SHELL_TITLES: shellTitles } = require('../core/js/core/shell-windows.cjs');
+  for (const surface of Object.keys(shellTitles)) assert.ok(matches(shell.title, shellTitles[surface]), `${shellTitles[surface]} (shell-windows.cjs) matched`);
   for (const title of ['ATMOS', 'Atmos', 'Atmos Taskbar evil', 'Sign in']) assert.ok(!matches(shell.title, title), title);
   // Super+Shift+Q leaves them by what Atmos said of them, never by title: the test of an app posing as one, below.
 });
@@ -339,13 +329,7 @@ local monitor = { height = 2160, scale = 1.25 }
 local taskbar = { address = '0xa9', class = 'atmos', title = 'Atmos Taskbar', at = { x = 1536, y = 864 }, size = { x = 3072, y = 54 }, monitor = monitor }
 local placed = { address = '0xa2', class = 'atmos', title = 'Atmos Taskbar', at = { x = 0, y = 1674 }, size = { x = 3072, y = 54 }, monitor = monitor }
 local steam = { address = '0xb2', class = 'steam', title = 'Steam', at = { x = 0, y = 0 }, size = { x = 3072, y = 1674 }, monitor = monitor }
-local sidebar = { address = '0xa7', class = 'atmos', title = 'Atmos Sidebar', at = { x = 2782, y = 0 }, size = { x = 290, y = 1674 }, monitor = monitor }
-local opening = { address = '0xa8', class = 'atmos', title = 'Atmos Sidebar', at = { x = 2782, y = 0 }, size = { x = 290, y = 1674 }, monitor = monitor }
 local state = {
-  sidebaropened = { windows = { steam, placed, opening }, workspace = { has_fullscreen = true, fullscreen_mode = 2 } },
-  sidebaropenedcalm = { windows = { steam, placed, opening }, workspace = { has_fullscreen = false, fullscreen_mode = 0 } },
-  sidebarcalm = { windows = { steam, placed, sidebar }, workspace = { has_fullscreen = false, fullscreen_mode = 0 } },
-  sidebargame = { windows = { steam, placed, sidebar }, workspace = { has_fullscreen = true, fullscreen_mode = 2 } },
   opened = { windows = { steam, taskbar }, workspace = { has_fullscreen = false, fullscreen_mode = 0 } },
   openedgame = { windows = { steam, taskbar }, workspace = { has_fullscreen = true, fullscreen_mode = 2 } },
   settled = { windows = { steam, placed }, workspace = { has_fullscreen = false, fullscreen_mode = 0 } },
@@ -357,9 +341,8 @@ local moves = {}
 hl.get_windows = function() return s.windows end
 hl.get_active_workspace = function() return s.workspace end
 hl.get_active_monitor = function() return monitor end
--- Atmos has said which are its own: the taskbar it placed, the sidebar (only where they're listed).
+-- Atmos has said which are its own: the taskbar it placed (only where it's listed).
 ${ownLua('0xa2', 'taskbar')}
-${sidebarLua('0xa7')}
 hl.dispatch = function(d) if d.dispatcher == 'window.move' then table.insert(moves, d.arg.window.title .. '@' .. d.arg.x .. ',' .. d.arg.y) end end
 local event = scenario:match(':(.+)$')
 recorded.events[event]()
@@ -385,19 +368,6 @@ test('the taskbar: along the bottom as it opens, off the screen at once under a 
   // Before Atmos can say it's its own, a taskbar just opened is found by its title: moved as it opens, nothing more.
   assert.equal(taskbarMoves('openedgame:window.open'), `Atmos Taskbar@0,${1728 + OFF_SCREEN}`, 'just opened over a fullscreen game: away at once');
   assert.equal(taskbarMoves('openedgame:workspace.active'), '', 'by its title only as it opens: not sent away (to be brought back and kept) after');
-});
-
-test('the sidebar\'s window: off the screen at once under a fullscreen window, on its side; otherwise left to Atmos', options, () => {
-  const { OFF_SCREEN } = require('../core/js/core/shell-windows.cjs');
-  const away = `Atmos Taskbar@0,${1728 + OFF_SCREEN}|Atmos Sidebar@2782,${1728 + OFF_SCREEN}`;
-  assert.equal(taskbarMoves('sidebargame:workspace.active'), away, 'switched to a fullscreen game');
-  assert.equal(taskbarMoves('sidebargame:window.fullscreen'), away, 'a window going fullscreen');
-  assert.equal(taskbarMoves('sidebarcalm:workspace.active'), '', 'no fullscreen window: Atmos places it');
-  assert.equal(taskbarMoves('sidebarcalm:window.open'), '', 'nor as a window opens');
-  // Just opened under a fullscreen window (Atmos started again during a game), before Atmos can say it's its own: by its title.
-  assert.equal(taskbarMoves('sidebaropened:window.open'), `Atmos Taskbar@0,${1728 + OFF_SCREEN}|Atmos Sidebar@2782,${1728 + OFF_SCREEN}`, 'just opened under a fullscreen window: away at once, on its side');
-  assert.equal(taskbarMoves('sidebaropened:workspace.active'), `Atmos Taskbar@0,${1728 + OFF_SCREEN}`, 'by its title only as it opens: not sent away (to be brought back and kept) after');
-  assert.equal(taskbarMoves('sidebaropenedcalm:window.open'), '', 'no fullscreen window: Atmos places it');
 });
 
 test('the command bar\'s and Alt+Tab\'s windows map on the screen (never below it), under the taskbar\'s rule', options, () => {
@@ -571,6 +541,7 @@ test('your own config (~/.config/hypr/atmos-local.lua) runs last: a game of your
   assert.ok(broken.binds.includes('SUPER + Tab') && broken.binds.includes('CTRL + ALT + Delete'), 'Atmos\'s config whole');
   const log = fs.readFileSync(path.join(process.env.XDG_STATE_HOME, 'atmos', 'session.log'), 'utf8');
   assert.match(log, /\[hyprland\.lua\] .*atmos-local\.lua: .*oops/);
+  assert.ok(run('', { local: 'hl.bind("mouse:277", assert(atmosSwitcher.open))\n' }).binds.includes('mouse:277'), 'or Alt+Tab\'s windows, open to stay');
   assert.ok(!run('').binds.includes('mouse:277'), 'none: nothing of yours');
 });
 
@@ -587,7 +558,7 @@ recorded.events['config.reloaded']()
 print('first reading: ' .. #timers)
 monitor = { height = 2160, scale = 1.25 }
 recorded.events['config.reloaded']()
-print('read again: ' .. #timers .. (timers[1] and timers[1].fn == atmosShell.tick and ' keeper' or '') .. (timers[2] and timers[2].fn == atmosShell.fast and ' guard' or ''))
+print('read again: ' .. #timers .. (timers[1] and timers[1].fn == atmosShell.tick and ' keeper' or ''))
 recorded.events['config.reloaded']()
 recorded.events['hyprland.start']()
 print('and again: ' .. #timers)
@@ -598,8 +569,8 @@ print('and again: ' .. #timers)
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(': ')).map(line => [line.slice(0, line.indexOf(': ')), line.slice(line.indexOf(': ') + 2)]));
   assert.equal(lines['first reading'], '0', 'Hyprland not up yet: no timer');
-  assert.equal(lines['read again'], '2 keeper guard', 'read again while running: the keeper and the guard');
-  assert.equal(lines['and again'], '2', 'never twice');
+  assert.equal(lines['read again'], '1 keeper', 'read again while running: the keeper');
+  assert.equal(lines['and again'], '1', 'never twice');
 });
 
 // The shell windows' keeper (atmosShell): Atmos's places kept; a window moved
@@ -632,7 +603,7 @@ local function report(label) print(label .. ': ' .. table.concat(said, ' | ')); 
 print('timers before start: ' .. #timers)
 recorded.events['hyprland.start']()
 recorded.events['hyprland.start']()
-print('timers after start: ' .. #timers .. ' every ' .. timers[1].options.timeout .. ' ' .. timers[1].options.type .. (timers[2] and (', ' .. timers[2].options.timeout .. ' ' .. timers[2].options.type .. (timers[2].fn == atmosShell.fast and ' guard and drags' or '')) or ''))
+print('timers after start: ' .. #timers .. ' every ' .. timers[1].options.timeout .. ' ' .. timers[1].options.type)
 -- Atmos placed it (hypr.cjs keepWindow).
 atmosShell.keep(taskbar, 0, 1674, 3072, 54)
 timers[1].fn()
@@ -674,7 +645,7 @@ test('the shell\'s windows can\'t be moved or resized: the taskbar dragged at it
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').map(line => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2)]; }));
   assert.equal(lines['timers before start'], '0', 'no timer while the config is only being read (--verify-config)');
-  assert.equal(lines['timers after start'], '2 every 50 repeat, 20 repeat guard and drags', 'once Hyprland is up: the keeper every 50 ms, the edge guard (and a drag watched for snapping) every 20');
+  assert.equal(lines['timers after start'], '1 every 50 repeat', 'once Hyprland is up: the keeper every 50 ms, and no other (edges and drags are the compositor\'s)');
   assert.equal(lines['in place'], '', 'where Atmos put it: nothing done');
   assert.equal(lines.dragged, 'window.resize 0xa2 3072,54 | window.move 0xa2 0,1674', 'dragged bigger and aside: its size and place back');
   assert.equal(lines.now, '0,1674 3072x54');
@@ -686,13 +657,12 @@ test('the shell\'s windows can\'t be moved or resized: the taskbar dragged at it
   assert.equal(lines.kept, '0', 'a window gone is forgotten');
 });
 
-test('the sidebar\'s window gets exactly the taskbar\'s rules: the same blur behind it (the glass), no rounding, pinned, floating', options, () => {
+test('the taskbar\'s rules: blurred behind (its glass), no rounding; nothing of the windows that went (the sidebar, the inspector, the notices)', options, () => {
   const { rules } = run('');
-  const applying = title => Object.entries(rules).filter(([, rule]) => rule.class === String(rules['atmos-shell'].class) && rule.title && rule.title !== 'undefined' && matches(rule.title, title)).map(([name]) => name).sort();
-  assert.deepEqual(applying('Atmos Sidebar'), applying('Atmos Taskbar'));
-  assert.ok(applying('Atmos Sidebar').includes('atmos-shell'));
-  assert.equal(rules['atmos-shell'].noBlur, false, 'blurred behind, as the taskbar');
+  assert.ok(matches(rules['atmos-shell'].title, 'Atmos Taskbar'));
+  assert.equal(rules['atmos-shell'].noBlur, false);
   assert.equal(rules['atmos-shell'].rounding, 0);
+  assert.doesNotMatch(fs.readFileSync(CONFIG, 'utf8'), /Atmos (Sidebar|Inspector|Notices)/);
 });
 
 // What a fullscreen window sends away comes back by itself (atmosTaskbar.hidden, restore).
@@ -701,12 +671,10 @@ dofile(arg[1])
 local timers = {}
 rawset(hl, 'timer', function(fn, options) table.insert(timers, { fn = fn, options = options }); return { fn = fn } end)
 local monitor = { height = 2160, scale = 1.25 }
-local sidebar = { address = '0xa7', class = 'atmos', title = 'Atmos Sidebar', at = { x = 2782, y = 0 }, size = { x = 290, y = 1674 }, monitor = monitor }
 local taskbar = { address = '0xa2', class = 'atmos', title = 'Atmos Taskbar', at = { x = 0, y = 1674 }, size = { x = 3072, y = 54 }, monitor = monitor }
 local workspace = { has_fullscreen = false, fullscreen_mode = 0 }
-hl.get_windows = function() return { taskbar, sidebar } end
+hl.get_windows = function() return { taskbar } end
 ${ownLua('0xa2', 'taskbar')}
-${sidebarLua('0xa7')}
 hl.get_active_workspace = function() return workspace end
 hl.get_active_monitor = function() return monitor end
 hl.dispatch = function(d)
@@ -714,11 +682,11 @@ hl.dispatch = function(d)
   if d.dispatcher == 'window.move' then a.window.at = { x = a.x, y = a.y } end
   if d.dispatcher == 'window.resize' then a.window.size = { x = a.x, y = a.y } end
 end
-local function where(label) print(label .. ': ' .. sidebar.at.x .. ',' .. sidebar.at.y .. ' ' .. sidebar.size.x .. 'x' .. sidebar.size.y .. ' taskbar ' .. taskbar.at.y) end
+local function where(label) print(label .. ': ' .. taskbar.at.x .. ',' .. taskbar.at.y .. ' ' .. taskbar.size.x .. 'x' .. taskbar.size.y) end
 recorded.events['hyprland.start']()
 local tick = timers[1].fn
--- Atmos placed them (hypr.cjs keepWindow).
-atmosShell.keep(sidebar, 2782, 0, 290, 1674); atmosShell.keep(taskbar, 0, 1674, 3072, 54)
+-- Atmos placed it (hypr.cjs keepWindow).
+atmosShell.keep(taskbar, 0, 1674, 3072, 54)
 local function fullscreen(mode) workspace.has_fullscreen = mode > 0; workspace.fullscreen_mode = mode end
 -- A maximised window (Hyprland's mode 1): nothing moves.
 fullscreen(1); recorded.events['window.fullscreen'](); tick(); where('maximised')
@@ -730,14 +698,14 @@ fullscreen(2); recorded.events['workspace.active'](); where('game')
 fullscreen(0); tick(); where('back from the game')
 -- The fullscreen window closed (no event of ours): the keeper's tick brings it back.
 fullscreen(2); recorded.events['window.fullscreen'](); fullscreen(0); tick(); where('closed')
--- Atmos moves it while it's away (to the left, wider): it stays away, and comes back there.
+-- Atmos moves it while it's away (grown, a popover): it stays away, and comes back there.
 fullscreen(2); recorded.events['window.fullscreen']()
-sidebar.at = { x = 0, y = 0 }; atmosShell.keep(sidebar, 0, 0, 400, 1674); where('moved while away')
+taskbar.at = { x = 0, y = 1328 }; atmosShell.keep(taskbar, 0, 1328, 3072, 400); where('moved while away')
 tick(); where('still away')
 fullscreen(0); tick(); where('back where Atmos wants it now')
--- Atmos hid it while away (the sidebar closed): it stays hidden after.
-fullscreen(2); recorded.events['window.fullscreen'](); atmosShell.keep(sidebar, 0, 5728, 400, 1674)
-fullscreen(0); tick(); where('closed while away')
+-- Atmos hid it while away (auto-hide): it stays hidden after.
+fullscreen(2); recorded.events['window.fullscreen'](); atmosShell.keep(taskbar, 0, 1726, 3072, 54)
+fullscreen(0); tick(); where('hidden while away')
 `;
 const restoreHarness = path.join(path.dirname(harness), 'restore.lua');
 fs.writeFileSync(restoreHarness, RESTORE_HARNESS);
@@ -747,24 +715,22 @@ test('what a fullscreen window sends away comes back by itself (left fullscreen,
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').map(line => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2)]; }));
   const away = 1728 + 4000;
-  assert.equal(lines.maximised, '2782,0 290x1674 taskbar 1674');
-  assert.equal(lines.fullscreen, `2782,${away} 290x1674 taskbar ${away}`);
-  assert.equal(lines['left fullscreen'], '2782,0 290x1674 taskbar 1674', 'back at once, as Hyprland says it left');
-  assert.equal(lines.game, `2782,${away} 290x1674 taskbar ${away}`);
-  assert.equal(lines['back from the game'], '2782,0 290x1674 taskbar 1674', 'the keeper\'s next tick');
-  assert.equal(lines.closed, '2782,0 290x1674 taskbar 1674');
-  assert.equal(lines['moved while away'], `0,${away} 400x1674 taskbar ${away}`, 'Atmos\'s move undone at once while a fullscreen window shows');
-  assert.equal(lines['still away'], `0,${away} 400x1674 taskbar ${away}`);
-  assert.equal(lines['back where Atmos wants it now'], '0,0 400x1674 taskbar 1674');
-  assert.equal(lines['closed while away'], `0,${away} 400x1674 taskbar 1674`, 'hidden by Atmos meanwhile: stays hidden');
+  assert.equal(lines.maximised, '0,1674 3072x54');
+  assert.equal(lines.fullscreen, `0,${away} 3072x54`);
+  assert.equal(lines['left fullscreen'], '0,1674 3072x54', 'back at once, as Hyprland says it left');
+  assert.equal(lines.game, `0,${away} 3072x54`);
+  assert.equal(lines['back from the game'], '0,1674 3072x54', 'the keeper\'s next tick');
+  assert.equal(lines.closed, '0,1674 3072x54');
+  assert.equal(lines['moved while away'], `0,${away} 3072x400`, 'Atmos\'s move undone at once while a fullscreen window shows');
+  assert.equal(lines['still away'], `0,${away} 3072x400`);
+  assert.equal(lines['back where Atmos wants it now'], '0,1328 3072x400');
+  assert.equal(lines['hidden while away'], '0,1726 3072x54', 'hidden by Atmos meanwhile: stays hidden');
 });
 
 test('the shell\'s windows: the flyouts\' too, and none blurred where it draws nothing (each is the size of what it draws)', options, () => {
   const { SHELL_TITLES } = require('../core/js/core/shell-windows.cjs');
   const { rules } = run('');
-  const { PINNED_SURFACES } = require('../core/js/core/shell-windows.cjs');
-  for (const surface of PINNED_SURFACES) assert.ok(new RegExp(rules['atmos-shell'].title).test(SHELL_TITLES[surface]), `${SHELL_TITLES[surface]} pinned`);
-  assert.ok(new RegExp(rules['atmos-overlays'].title).test(SHELL_TITLES.snap), 'the snap preview: an overlay (its corners, kept below the screen until shown)');
+  for (const surface of Object.keys(SHELL_TITLES)) assert.ok(new RegExp(rules['atmos-shell'].title).test(SHELL_TITLES[surface]), `${SHELL_TITLES[surface]} pinned`);
   assert.ok(new RegExp(rules['atmos-overlays'].title).test(SHELL_TITLES.flyout));
   assert.equal(rules['atmos-overlays'].noBlur, false, 'blurred like the taskbar: nothing empty to blur');
 });
@@ -873,45 +839,6 @@ esc.action()
 print('esc says:' .. tostring(recorded.execs[#recorded.execs]))
 atmosSwitcher.keys(false)
 print('esc closed:' .. tostring(esc.enabled))
--- The edge guard: the desktop window over the screen, the taskbar along the bottom, Steam above it (not reaching the screen's left edge).
-local cursor = { x = 500, y = 800 }
-hl.get_cursor_pos = function() return cursor end
--- The workspace as Hyprland gives it: an object, not a table.
-hl.get_active_workspace = function() return object({ id = 1 }) end
-local moves = {}
-hl.dsp.cursor = { move = function(arg) return { dispatcher = 'cursor.move', arg = arg } end }
-hl.dispatch = function(d) if type(d) == 'table' and d.dispatcher == 'cursor.move' then table.insert(moves, d.arg.x .. ',' .. d.arg.y) end end
-local windows = {
-  { address = '0xa1', class = 'atmos', title = 'ATMOS', at = { x = 0, y = 0 }, size = { x = 3072, y = 1728 }, workspace = { id = 1 } },
-  { address = '0xb2', class = 'steam', title = 'Steam', at = { x = 200, y = 0 }, size = { x = 2872, y = 1674 }, workspace = { id = 1 } },
-  { address = '0xc3', class = 'foot', title = 'elsewhere', at = { x = 0, y = 0 }, size = { x = 400, y = 400 }, workspace = { id = 2 } },
-  { address = '0xa2', class = 'atmos', title = 'Atmos Taskbar', at = { x = 0, y = 1674 }, size = { x = 3072, y = 54 }, workspace = { id = 1 }, pinned = true },
-}
-hl.get_windows = function() return windows end
--- Atmos said which are its own (by address): the desktop window and the taskbar.
-${ownLua('0xa1', 'desktop')}
-${ownLua('0xa2', 'taskbar')}
-local seen = {}
-local function step(x, y)
-  cursor = { x = x, y = y }
-  local before = #recorded.configs
-  atmosShell.edgeGuard()
-  local said = '-'
-  for i = before + 1, #recorded.configs do said = tostring(recorded.configs[i].general.resize_on_border) end
-  table.insert(seen, said)
-end
-step(1500, 800)  -- over Steam, far from the taskbar: unchanged (on)
-step(1500, 1650) -- 24 above the taskbar (over Steam's bottom edge), within its reach: off, before the grab area
-step(1500, 1700) -- on it: still off (nothing said again)
-step(1500, 1620) -- 54 above: on again
-step(3100, 1700) -- beyond its right end, within reach: off
-step(1500, 900)  -- far: on
-step(20, 900)    -- the screen's left edge, the desktop (the sidebar's side) and no app there: off
-step(100, 900)   -- 100 in: on
-step(210, 300)   -- Steam's own left edge (an app's grab area): its own, on
-step(20, 300)    -- left of Steam, beside the screen's edge: the desktop's, off (the window on workspace 2 doesn't count)
-print('edges:' .. table.concat(seen, ','))
-print('moves:' .. table.concat(moves, ' '))
 `;
   const file = path.join(path.dirname(harness), 'edges.lua');
   fs.writeFileSync(file, script);
@@ -923,8 +850,6 @@ print('moves:' .. table.concat(moves, ' '))
   assert.equal(lines['esc open'], 'true');
   assert.equal(lines['esc says'], '/usr/bin/atmos-control switcher-cancel', 'the workspaces let go (main: the workspaces first)');
   assert.equal(lines['esc closed'], 'false');
-  assert.equal(lines.edges, '-,false,-,true,false,true,false,true,-,false', 'edge resizing off within a shell window\'s reach, or the desktop\'s edges where no app window is; on again away from them; said only on a change');
-  assert.equal(lines.moves, '1500,1650 1500,1620 3100,1700 1500,900 20,900 100,900 20,300', 'each change has Hyprland pick the cursor again, where the pointer is');
 });
 
 
@@ -1024,13 +949,13 @@ step('nothing over', function() desktop.allowed_over_fullscreen = false; activat
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
   assert.equal(lines.asked, 'window.fullscreen 0xb1 maximized,unset|window.resize 0xb1 2782,1674|window.move 0xb1 290,0|window.alter_zorder 0xb1 top,|window.set_prop 0xb1 rounding=0',
-    'an app\'s request: Hyprland\'s maximised state let go, the work area beside the sidebar, on top, its corners square');
+    'an app\'s request: Hyprland\'s maximised state let go, the work area, on top, its corners square');
   assert.equal(lines.desktop, '', 'Atmos\'s desktop window: Atmos places it');
   assert.equal(lines.tiled, '', 'a window you tiled: Hyprland\'s maximise, left be');
   assert.equal(lines.game, '', 'a fullscreen game: left as it is');
   assert.equal(lines.again, 'window.fullscreen 0xb1 maximized,unset|window.resize 0xb1 1100,700|window.move 0xb1 100,80|window.set_prop 0xb1 rounding=10', 'asked again: back where it was, the rule\'s rounding back (by its value: 24 Oct)');
   assert.equal(lines.button, 'window.resize 0xb1 2782,1674|window.move 0xb1 290,0|window.alter_zorder 0xb1 top,', 'Atmos\'s title bar\'s button');
-  assert.equal(lines.area, 'window.resize 0xb1 3072,1674|window.move 0xb1 0,0', 'the sidebar hidden: the maximised window follows');
+  assert.equal(lines.area, 'window.resize 0xb1 3072,1674|window.move 0xb1 0,0', 'the work area wider: the maximised window follows');
   assert.equal(lines['button again'], 'window.resize 0xb1 1100,700|window.move 0xb1 100,80');
   // Maximise held (borderless) sets the state, never toggles it (12 Oct: held over a window already
   // maximised, Music went back to a window); let go, back as it was before.
@@ -1087,13 +1012,12 @@ hl.dispatch = function(d)
   table.insert(said, d.dispatcher .. ' ' .. (w and w.address or '') .. ' ' .. (a.prop and (a.prop .. '=' .. tostring(a.value)) or (tostring(a.x or a.mode or '') .. ',' .. tostring(a.y or a.action or ''))))
 end
 assert(load(${JSON.stringify(built.workArea({ x: 0, y: 0, width: 2782, height: 1674 }))}))()
-atmosShell.edges = false
 atmosSwitcher.keys(true, true)
 assert(load(${JSON.stringify(built.rescue())}))()
 print('said:' .. table.concat(said, '|'))
 local esc
 for _, b in ipairs(recorded.binds) do if b.keys == 'Escape' then esc = b end end
-print('after:' .. tostring(atmosShell.edges) .. ' ' .. tostring(esc.enabled) .. ' ' .. tostring(atmosSwitcher.active) .. ' ' .. tostring(recorded.configs[#recorded.configs].general.resize_on_border))
+print('after:' .. tostring(esc.enabled) .. ' ' .. tostring(atmosSwitcher.active))
 `;
   const file = path.join(path.dirname(harness), 'rescue.lua');
   fs.writeFileSync(file, script);
@@ -1108,7 +1032,7 @@ print('after:' .. tostring(atmosShell.edges) .. ' ' .. tostring(esc.enabled) .. 
   ].join('|'), 'Finance Atmos\'s way (its corners square); the video set again (a window let over it); the game left as it is');
   assert.deepEqual(corners, ['window.set_prop 0xa1 rounding=10', 'window.set_prop 0xe1 rounding=0', 'window.set_prop 0xe2 rounding=10', 'window.set_prop 0xd1 rounding=0', 'window.set_prop 0xd2 rounding=10'],
     'every window\'s corners said once (27 Oct): round, fullscreen ones square (the desktop not said to be Atmos\'s here: an app\'s)');
-  assert.equal(lines.after, 'true false false true', 'edges back on, Alt+Tab\'s keys off and let go');
+  assert.equal(lines.after, 'false false', 'Alt+Tab\'s keys off and let go');
 });
 
 test('a shell popup open: the keyboard doesn\'t move with the mouse (a click still takes it), only what would move it changed, put back exactly once it closes, and by rev/restack', options, () => {
@@ -1260,29 +1184,30 @@ local function bind(keys, release)
   for _, b in ipairs(recorded.binds) do if b.keys == keys and (b.options.release == true) == (release == true) then return b end end
 end
 local function opts(b) return tostring(b.options.non_consuming) .. tostring(b.options.ignore_mods) .. tostring(b.options.dont_inhibit) end
+local previews = {}
+hl.atmos.preview = function(x, y, w, h, radius) table.insert(previews, x and (x .. ',' .. y .. ' ' .. w .. 'x' .. h .. ' ' .. radius) or 'away') return true end
 print('click binds:' .. opts(bind('mouse:272')) .. ' ' .. opts(bind('mouse:272', true)))
 local function step(name, fn)
   said = {}
-  local execs = #recorded.execs
+  previews = {}
   fn()
-  local words = {}
-  for i = execs + 1, #recorded.execs do table.insert(words, (recorded.execs[i]:gsub('/usr/bin/atmos%-control ', ''))) end
-  print(name .. ':' .. table.concat(said, '|') .. (#words > 0 and (' say ' .. table.concat(words, ',')) or ''))
+  print(name .. ':' .. table.concat(said, '|') .. (#previews > 0 and (' preview ' .. table.concat(previews, ',')) or ''))
 end
 local function key(k) bind('SUPER + ' .. k).action() end
 local run = function(text) assert(load(text))() end
--- A drag: pressed at the cursor, ticks as the pointer moves (the window with it, at its size, as Hyprland's drag does), let go.
+-- A drag, as the compositor says it (src/atmos/drag.cpp): begun at the cursor, the window with the pointer at its size, let go.
 local function drag(window, points)
   bind('mouse:272').action()
-  atmosShell.fast()
   local start = { x = cursor.x, y = cursor.y }
   local from = { x = window.at.x, y = window.at.y }
+  atmosSnap.began(window.address, start.x, start.y, from.x, from.y, window.size.x, window.size.y)
   for _, p in ipairs(points) do
     cursor = { x = p[1], y = p[2] }
     window.at = { x = from.x + p[1] - start.x, y = from.y + p[2] - start.y }
-    atmosShell.fast()
+    atmosSnap.moved(p[1], p[2])
   end
   bind('mouse:272', true).action()
+  atmosSnap.ended(cursor.x, cursor.y)
 end
 step('no area yet', function() key('Left') end)
 run(${luaString(built.workArea({ x: 0, y: 0, width: 3072, height: 1674 }))})
@@ -1298,8 +1223,8 @@ step('the desktop', function() active = desktop; key('Left') end)
 atmosSnap.snapped[foot.address] = nil; foot.size = { x = 1000, y = 600 }; foot.at = { x = 400, y = 300 }
 step('a game', function() active = game; key('Left') end)
 active = foot
-step('a click, no drag', function() bind('mouse:272').action(); atmosShell.fast(); atmosShell.fast(); bind('mouse:272', true).action() end)
-step('resized at its edge', function() bind('mouse:272').action(); atmosShell.fast(); foot.size = { x = 900, y = 600 }; foot.at = { x = 500, y = 300 }; cursor = { x = 500, y = 320 }; atmosShell.fast(); bind('mouse:272', true).action() end)
+step('a click, no drag', function() cursor = { x = 0, y = 320 }; drag(foot, {}) end)
+step('own window dragged', function() atmosSnap.began('0xa1', 5, 5, 0, 0, 3072, 1728); atmosSnap.moved(0, 5); atmosSnap.ended(0, 5) end)
 foot.size = { x = 1000, y = 600 }; foot.at = { x = 400, y = 300 }; cursor = { x = 900, y = 320 }
 step('dragged about', function() drag(foot, { { 950, 330 }, { 1200, 400 } }) end)
 step('dragged to the left edge', function() drag(foot, { { 600, 400 }, { 0, 700 }, { 1, 702 } }) end)
@@ -1310,24 +1235,26 @@ step('off the top', function() cursor = { x = 1500, y = 10 }; drag(foot, { { 150
 step('to a bottom corner', function() cursor = { x = 900, y = 900 }; drag(foot, { { 400, 1500 }, { 0, 1727 } }) end)
 step('there and back', function() cursor = { x = 300, y = 850 }; drag(foot, { { 0, 600 }, { 700, 600 } }) end)
 step('layouts flyout', function() run(${luaString(built.snapWindow('0xb2', 'bottom-right'))}) end)
-step('sidebar shown', function() run(${luaString(built.workArea({ x: 0, y: 0, width: 2782, height: 1674 }))}) end)
+step('area narrower', function() run(${luaString(built.workArea({ x: 0, y: 0, width: 2782, height: 1674 }))}) end)
 step('super d', function() active = music; key('D') end)
 step('super d again', function() active = desktop; key('D') end)
 -- The session's log for one drag to the left edge: each step, and nothing for a plain click.
 logged = {}
 foot.size = { x = 1000, y = 600 }; foot.at = { x = 400, y = 300 }; active = foot
-bind('mouse:272').action(); atmosShell.fast(); bind('mouse:272', true).action()
+drag(foot, {})
 print('log click:' .. #logged)
 cursor = { x = 900, y = 320 }
 drag(foot, { { 600, 400 }, { 0, 700 } })
 print('log drag:' .. table.concat(logged, ' / '))
--- Hyprland's drag with the button never seen down: said once.
+-- Let go at the edge with nothing said there: where it was let go is what counts.
 logged = {}
 foot.at = { x = 400, y = 300 }; foot.size = { x = 1000, y = 600 }; cursor = { x = 900, y = 320 }
-atmosShell.fast()
-foot.at = { x = 450, y = 300 }; cursor = { x = 950, y = 320 }; atmosShell.fast()
-foot.at = { x = 500, y = 300 }; cursor = { x = 1000, y = 320 }; atmosShell.fast()
-print('log unseen:' .. table.concat(logged, ' / '))
+step('let go at the edge', function()
+  atmosSnap.began('0xb1', 900, 320, 400, 300, 1000, 600)
+  foot.at = { x = -500, y = 680 }
+  atmosSnap.ended(0, 700)
+end)
+foot.at = { x = 500, y = 300 }; foot.size = { x = 1000, y = 600 }; atmosSnap.snapped['0xb1'] = nil
 step('super d, then a window chosen', function() active = foot; key('D'); active = music; music.workspace = { id = 1, name = '1' }; key('D') end)
 -- 6 Dec: asked from the taskbar's Show desktop strip, the taskbar (Atmos's own) with the keyboard: back to the app used last.
 atmosSnap.desktop = nil
@@ -1353,26 +1280,22 @@ step('strip again', function() active = taskbar; key('D') end)
   assert.equal(lines['down to minimised'], 'window.move 0xb1 special:atmos-minimised|focus 0xb2', 'as it was, down: minimised as the taskbar does it, the keyboard to the other app window there (never the desktop window)');
   assert.doesNotMatch(lines['the desktop'], /0xa1/, 'Atmos\'s own window is Atmos\'s to place (6 Dec: the keys go to the app used last instead)');
   assert.equal(lines['a game'], '', 'a game is never resized');
-  assert.equal(lines['a click, no drag'], '', 'a click says nothing');
-  assert.equal(lines['resized at its edge'], '', 'resized at its edge: not a drag, no preview');
+  assert.equal(lines['a click, no drag'], '', 'a click says nothing, not even at the screen\'s edge');
+  assert.equal(lines['own window dragged'], '', 'Atmos\'s own window is never snapped');
+  assert.equal(lines['let go at the edge'].split(' preview ')[0], snapped('0xb1', 0, 0, 1391, 1674), 'snapped by where it was let go');
   assert.equal(lines['dragged about'], '', 'dragged away from the edges: nothing said or done');
-  assert.equal(lines['dragged to the left edge'], `${snapped('0xb1', 0, 0, 1536, 1674)} say snap-preview-left,snap-preview-none`, 'the preview said once as the pointer meets the edge; let go, the left half');
+  assert.equal(lines['dragged to the left edge'], `${snapped('0xb1', 0, 0, 1536, 1674)} preview 8,8 1520x1658 10,away`, 'the preview said once as the pointer meets the edge; let go, the left half');
   assert.equal(lines['dragged off again'], 'window.resize 0xb1 1000,600|window.move 0xb1 1499,98', 'dragged off: its size from before, the pointer as far across it as before');
-  assert.equal(lines['to a top corner'], `${snapped('0xb1', 1536, 0, 1536, 837)} say snap-preview-top-right,snap-preview-none`);
-  assert.equal(lines['to the top'], `${snapped('0xb1', 0, 0, 3072, 1674)} say snap-preview-top,snap-preview-none`, 'the top edge: maximised');
+  assert.equal(lines['to a top corner'], `${snapped('0xb1', 1536, 0, 1536, 837)} preview 1544,8 1520x821 10,away`);
+  assert.equal(lines['to the top'], `${snapped('0xb1', 0, 0, 3072, 1674)} preview 8,8 3056x1658 10,away`, 'the top edge: maximised');
   assert.equal(lines['off the top'], 'window.resize 0xb1 1000,600|window.move 0xb1 1012,590', 'maximised and dragged down: its size back, under the pointer');
-  assert.equal(lines['to a bottom corner'], `${snapped('0xb1', 0, 837, 1536, 837)} say snap-preview-bottom-left,snap-preview-none`);
-  assert.equal(lines['there and back'], 'window.resize 0xb1 1000,600|window.move 0xb1 505,587 say snap-preview-left,snap-preview-none',
+  assert.equal(lines['to a bottom corner'], `${snapped('0xb1', 0, 837, 1536, 837)} preview 8,845 1520x821 10,away`);
+  assert.equal(lines['there and back'], 'window.resize 0xb1 1000,600|window.move 0xb1 505,587 preview 8,8 1520x1658 10,away',
     'from a quarter to the edge and away before letting go: the preview comes and goes, and it\'s dragged off (its size back), not snapped');
   assert.equal(lines['layouts flyout'], snapped('0xb2', 1536, 837, 1536, 837), 'a zone from the layouts flyout (an Atmos window\'s, Music\'s)');
-  assert.equal(lines['sidebar shown'], 'window.resize 0xb2 1391,837|window.move 0xb2 1391,837', 'the work area narrower: a snapped window follows to its part of it');
+  assert.equal(lines['area narrower'], 'window.resize 0xb2 1391,837|window.move 0xb2 1391,837', 'the work area narrower: a snapped window follows to its part of it');
   assert.equal(lines['log click'], '0', 'a plain click logs nothing');
-  for (const part of [/^button down at 900,320, pointer now 600,400; first seen at 900,320 with foot \(0xb1\) at 100,380 1000x600, from 400,300 1000x600; now 100,380 1000x600 \(same size true, moved with the pointer true\)/,
-    /dragging: moved -300,80 with the pointer/, /pointer at 0,700 on the screen 0,0 3072x1728 \(work area 0,0 2782x1674\): zone left/, /preview said: left/,
-    /button up at 0,700 \(down at 900,320, 3 ticks of 20 ms between\): dragging; zone left; foot \(0xb1\) at -500,680 1000x600 \//, /snapped to left: true \(0,0 1391x1674\)/, /preview said: none/]) {
-    assert.match(lines['log drag'], part);
-  }
-  assert.match(lines['log unseen'], /^foot \(0xb1\) at 450,300 1000x600 moving with the pointer \(at 950,320\), but the left button wasn't seen down$/, 'said once');
+  assert.equal(lines['log drag'], 'foot (0xb1) snapped to left: true (0,0 1391x1674)');
   assert.equal(lines['super d'], 'window.move 0xb1 special:atmos-minimised|window.move 0xb2 special:atmos-minimised|focus 0xa1', 'Super+D: the workspace\'s windows minimised (never the shell\'s), the desktop given the keyboard');
   assert.equal(lines['super d again'], 'window.move 0xb1 1|window.move 0xb1 505,587|window.move 0xb2 1|window.move 0xb2 1391,837|focus 0xb2',
     'again: back, each where it was (Hyprland would put one off the screen on it: the desktop as a canvas), the one that had the keyboard with it');
@@ -1417,10 +1340,14 @@ hl.get_cursor_pos = function() return cursor end
 hl.get_active_window = function()
   return object({ address = '0xe1', class = 'evil\\n12:00:00 [snap] snapped to left: true\\r', title = 'a\\tb', floating = true, fullscreen = 0, at = { x = 1, y = 2 }, size = { x = 3, y = 4 } })
 end
--- Pressed, and let go far from there with no drag seen: logged, with the window that has the keyboard.
-atmosSnap.press()
-cursor = { x = 100, y = 100 }
-atmosSnap.release()
+hl.get_windows = function() return { hl.get_active_window() } end
+atmosMax.area = { x = 0, y = 0, width = 100, height = 100 }
+atmosSnap.zoneAt = function() return 'left' end
+hl.get_active_monitor = function() return nil end
+hl.dispatch = function() end
+-- Dragged to the edge from far off: logged.
+atmosSnap.began('0xe1', 0, 0, 90, 90, 3, 4)
+atmosSnap.ended(1, 1)
 io.write(table.concat(logged, '\\0'))
 `;
   const file = path.join(path.dirname(harness), 'named.lua');
@@ -1428,10 +1355,10 @@ io.write(table.concat(logged, '\\0'))
   const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const lines = result.stdout.split('\0');
-  assert.equal(lines.length, 1);
-  assert.doesNotMatch(lines[0], /[\r\n\t]/);
-  assert.match(lines[0], /; evil 12:00:00 \[snap\] snapped to left: true  \(0xe1\) at 1,2 3x4$/);
-  assert.doesNotMatch(lines[0], /a b/, 'never its title');
+  const line = lines.at(-1);
+  assert.doesNotMatch(result.stdout, /[\r\n\t]/);
+  assert.match(line, /^evil 12:00:00 \[snap\] snapped to left: true  \(0xe1\) snapped to left: true/);
+  assert.doesNotMatch(result.stdout, /a b/, 'never its title');
 });
 
 // The snipping tool's keys (atmosSnip): the pointer hidden in the bind, applied as a key comes up, Atmos told then.
@@ -1686,16 +1613,6 @@ ${ownLua('0xa1', 'desktop')}
 ${ownLua('0xa2', 'taskbar')}
 atmosShell.keep(taskbar, 0, 1674, 3072, 54)
 run(${JSON.stringify(built.workArea({ x: 0, y: 0, width: 3072, height: 1674 }))})
--- The edge guard: the pointer just above the app's top edge, then near the taskbar's, then over the app.
-local function edges(x, y)
-  cursor = { x = x, y = y }
-  local before = #recorded.configs
-  atmosShell.edgeGuard()
-  local out = '-'
-  for i = before + 1, #recorded.configs do out = tostring(recorded.configs[i].general.resize_on_border) end
-  return out
-end
-print('edges:' .. edges(1000, 395) .. ',' .. edges(1000, 1650) .. ',' .. edges(1000, 900))
 step('opens', function() recorded.events['window.open']() end)
 print('kept:' .. tostring(atmosShell.kept['0xe1']))
 step('first tick', function() tick() end)
@@ -1723,7 +1640,6 @@ step('its address, another window', function() active = next; key('SUPER + SHIFT
   const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
-  assert.equal(lines.edges, '-,false,true', 'at the app\'s edge, resizing stays on (its edges are its own); off near the taskbar Atmos said, on again over the app');
   assert.equal(lines.opens, 'window.move 0xe1 0,1128', 'as it opens, by its title (Atmos can\'t have said yet): moved along the bottom, under the pinned taskbar…');
   assert.equal(lines.kept, 'nil', '…and nothing kept');
   assert.equal(lines['first tick'], 'window.set_prop 0xa1 rounding=0|window.set_prop 0xa2 rounding=0|window.set_prop 0xe1 rounding=10',
@@ -1745,14 +1661,13 @@ step('its address, another window', function() active = next; key('SUPER + SHIFT
 
 // Atmos's title bar on apps' windows (drawn by the compositor: compositor/hyprland/src/atmos), with a stand-in for
 // its Lua side: hl.atmos says which windows have a bar (38 points above them), and hears their state.
-test('Atmos\'s bars: maximised and snapped with the bar inside the work area; round as Atmos\'s own, square maximised or snapped, the compositor told; the buttons minimise, maximise, close; never Atmos\'s own; kept on the screen; none on Steam or games; the taskbar\'s and the sidebar\'s glass one', options, () => {
+test('Atmos\'s bars: maximised and snapped with the bar inside the work area; round as Atmos\'s own, square maximised or snapped, the compositor told; the buttons minimise, maximise, close; never Atmos\'s own; kept on the screen; none on Steam or games', options, () => {
   const { lua: built } = require('../core/js/core/hypr.cjs');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
-local heights, told, glassed, glassTakes = { ['0xf1'] = 38, ['0xf2'] = 38, ['0xb3'] = 38 }, {}, {}, true
+local heights, told = { ['0xf1'] = 38, ['0xf2'] = 38, ['0xb3'] = 38 }, {}
 hl.atmos.height = function(address) return heights[address] or 0 end
 hl.atmos.state = function(address, state) table.insert(told, address .. '=' .. state) end
-hl.atmos.glass = function(...) table.insert(glassed, '[' .. table.concat({ ... }, ' ') .. ']'); return glassTakes end
 dofile(arg[1])
 local said = {}
 local kate = { address = '0xf1', class = 'org.kde.kate', title = 'Kate', floating = true, fullscreen = 0, at = { x = 200, y = 300 }, size = { x = 800, y = 600 }, workspace = { id = 1, name = '1' } }
@@ -1793,18 +1708,6 @@ step('atmos own', function() atmosBars.act('0xa1', 'close'); atmosBars.act('0xb3
 step('gone', function() atmosBars.act('0xdead', 'close') end)
 step('shown above the top', function() atmosBars.shown('0xf2') end)
 step('shown on the screen', function() atmosBars.shown('0xf2') end)
--- The glass: which windows are the taskbar and the sidebar, by Atmos's word, told once a change.
-local function glassStep(name, fn) glassed = {}; fn(); print(name .. ':' .. table.concat(glassed, '|')) end
-glassStep('glass none', function() atmosShell.tick() end)
-glassTakes = false
-glassStep('glass not mapped yet', function()
-  atmosWindows['0xa1'] = 'desktop'; atmosWindows['0xa3'] = 'sidebar'; atmosWindows['0xa2'] = 'taskbar'; atmosWindows['0xa4'] = 'flyout'
-  atmosShell.tick()
-end)
-glassTakes = true
-glassStep('glass mapped', function() atmosShell.tick() end)
-glassStep('glass quiet', function() atmosShell.tick(); atmosShell.tick() end)
-glassStep('glass sidebar gone', function() atmosWindows['0xa3'] = nil; atmosShell.tick() end)
 `;
   const file = path.join(path.dirname(harness), 'bars.lua');
   fs.writeFileSync(file, script);
@@ -1828,68 +1731,54 @@ glassStep('glass sidebar gone', function() atmosWindows['0xa3'] = nil; atmosShel
   assert.equal(lines.gone, ' told:');
   assert.equal(lines['shown above the top'], 'window.move 0xf2 50,38 told:', 'a bar that would be above the screen: the window moved down under it');
   assert.equal(lines['shown on the screen'], ' told:');
-  assert.equal(lines['glass none'], '[]', 'none yet: the compositor told so, once');
-  assert.equal(lines['glass not mapped yet'], '[0xa2 0xa3]', 'the taskbar and the sidebar only, by Atmos\'s word');
-  assert.equal(lines['glass mapped'], '[0xa2 0xa3]', 'said again until the compositor has them both');
-  assert.equal(lines['glass quiet'], '', 'nothing changed: nothing said');
-  assert.equal(lines['glass sidebar gone'], '[0xa2]');
 });
 
-// The shell's timers on the compositor's thread (atmosShell.tick every 50 ms,
-// atmosShell.fast every 20 ms): one read of the windows a tick, the edge guard
-// rested with the pointer, nothing at all while the screen is locked.
-test('the shell\'s timers: one read of the windows a tick; the edge guard only as the pointer moves, a button is down, or every 12th time; nothing while locked', options, () => {
+// The shell's timer on the compositor's thread (atmosShell.tick every 50 ms): one read of the windows a tick, nothing at
+// all while the screen is locked; the keyboard moving handled once, just after.
+test('the shell\'s timers: one read of the windows a tick; nothing while locked; a window given the keyboard handled once, just after, or as it unlocks', options, () => {
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
-local reads, cursorReads = 0, 0
+local reads = 0
 local windows = {
   { address = '0xa1', class = 'atmos', title = 'ATMOS', at = { x = 0, y = 0 }, size = { x = 3072, y = 1728 }, workspace = { id = 1 } },
   { address = '0xb2', class = 'foot', title = 'foot', at = { x = 200, y = 200 }, size = { x = 800, y = 600 }, workspace = { id = 1 }, floating = true },
 }
 hl.get_windows = function() reads = reads + 1 return windows end
 local cursor = { x = 500, y = 500 }
-hl.get_cursor_pos = function() cursorReads = cursorReads + 1 return cursor end
 hl.get_active_workspace = function() return object({ id = 1 }) end
 hl.dsp.cursor = { move = function(arg) return { dispatcher = 'cursor.move', arg = arg } end }
 ${ownLua('0xa1', 'desktop')}
 reads = 0
 atmosShell.tick()
 print('reads a tick:' .. reads)
-reads = 0
-local guards = 0
-local guard = atmosShell.edgeGuard
-atmosShell.edgeGuard = function(pos) guards = guards + 1 return guard(pos) end
-for _ = 1, 24 do atmosShell.fast() end
-print('guards resting:' .. guards)
-guards = 0
-for i = 1, 5 do cursor = { x = 500 + i, y = 500 } atmosShell.fast() end
-print('guards moving:' .. guards)
-guards = 0
-atmosSnap.pressed = true
-for _ = 1, 3 do atmosShell.fast() end
-atmosSnap.pressed = false
-print('guards pressed:' .. guards)
+local shots, handled = {}, 0
+rawset(hl, 'timer', function(fn, options) table.insert(shots, { fn = fn, options = options }) return {} end)
+hl.get_active_window = function() handled = handled + 1 return windows[2] end
+recorded.events['window.active'](windows[2], 1)
+recorded.events['window.active'](windows[2], 1)
+local one
+for _, shot in ipairs(shots) do if shot.fn == atmosShell.activated then assert(not one, 'one timer') one = shot end end
+handled = 0
+one.fn()
+print('given the keyboard:' .. handled .. ' ' .. one.options.type .. ' ' .. tostring(atmosShell.activeChanged))
+recorded.events['window.active'](windows[2], 1)
 assert(load(${JSON.stringify(hyprLua.shellPaused(true))}))()
-reads, cursorReads, guards = 0, 0, 0
-for _ = 1, 30 do atmosShell.fast() end
+reads, handled = 0, 0
+atmosShell.activated()
 for _ = 1, 10 do atmosShell.tick() end
-print('locked:' .. reads .. ',' .. cursorReads .. ',' .. guards)
+print('locked:' .. reads .. ',' .. handled)
 assert(load(${JSON.stringify(hyprLua.shellPaused(false))}))()
-atmosShell.fast()
-atmosShell.tick()
-print('unlocked:' .. guards .. ',' .. reads)
+print('unlocked:' .. handled .. ' ' .. tostring(atmosShell.activeChanged))
 `;
   const file = path.join(path.dirname(harness), 'timers.lua');
   fs.writeFileSync(file, script);
   const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
-  assert.equal(lines['reads a tick'], '1', 'the keeper, maximising, square corners and the effects\' place: one hl.get_windows()');
-  assert.equal(lines['guards resting'], '2', 'the pointer resting: once at the start, then every 12th time');
-  assert.equal(lines['guards moving'], '5', 'every time the pointer moves');
-  assert.equal(lines['guards pressed'], '3', 'every time while a button is down (a drag)');
-  assert.equal(lines.locked, '0,0,0', 'nothing read or guarded while locked');
-  assert.equal(lines.unlocked, '1,2', 'going again as soon as it unlocks (the guard\'s read and the tick\'s)');
+  assert.equal(lines['reads a tick'], '1', 'the keeper, maximising and square corners: one hl.get_windows()');
+  assert.equal(lines['given the keyboard'], '1 oneshot false', 'two at once: handled once, outside Hyprland\'s own focus change');
+  assert.equal(lines.locked, '0,0', 'nothing read or handled while locked');
+  assert.equal(lines.unlocked, '1 false', 'and as it unlocks, what came meanwhile');
 });
 
 test('Alt+Tab, the workspaces, the Super tap and the snap preview tell Atmos through the compositor (hl.atmos.tell), else atmos-control', options, () => {
@@ -1901,7 +1790,7 @@ hl.atmos.tell = function(word) table.insert(told, word) return answer end
 local before = #recorded.execs
 atmosSwitcher.step('next')()
 atmosWorkspaces()
-atmosTell('snap-preview-left')
+atmosTell('launcher')
 print('compositor:' .. table.concat(told, ' ') .. '|' .. (#recorded.execs - before))
 -- Super+V and the media keys (18 Nov: atmos-control each press until then), the media keys on the lock screen too.
 local function bound(keys) for _, b in ipairs(recorded.binds) do if b.keys == keys then return b end end end
@@ -1927,7 +1816,7 @@ print('failed:' .. tostring(recorded.execs[#recorded.execs]))
   const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
-  assert.equal(lines.compositor, 'switcher-next workspaces snap-preview-left|0', 'through the compositor: no process started');
+  assert.equal(lines.compositor, 'switcher-next workspaces launcher|0', 'through the compositor: no process started');
   assert.equal(lines.keys, 'clipboard play-pause play-pause next previous|0|XF86AudioPlay XF86AudioPause XF86AudioNext XF86AudioPrev',
     'Super+V and the media keys through it too, the media keys still on the lock screen');
   assert.equal(lines['keys refused'], '/usr/bin/atmos-control clipboard', 'refused: atmos-control, as before');
@@ -2173,4 +2062,13 @@ step('screen-sized, right back', function() key('Right') end)
   assert.match(lines['screen-sized, right back'], /^window.resize 0xb1 2150,1171\|window.move 0xb1 461,251/, 'snapped and put back with the keys: centred, not the screen-sized place');
   assert.equal(lines['minimised has it, no app'], 'focus 0xa1', 'none: to Atmos\'s desktop, which hides the minimised workspace');
   assert.equal(lines['resized by hand, up'], 'window.resize 0xb1 3072,1674|window.move 0xb1 0,0|window.alter_zorder 0xb1 top', 'resized by hand well off the half: no longer snapped, Up maximises');
+});
+
+// The compositor's own list (compositor/hyprland/src/atmos/drag.cpp): Atmos's windows whose edges never resize them.
+test('the shell\'s windows and the desktop are those the compositor never resizes from their edges', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../compositor/hyprland/src/atmos/drag.cpp'), 'utf8');
+  const fixed = [.../FIXED = \{([^}]*)\}/.exec(source)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
+  const { SHELL_TITLES, DESKTOP_TITLE } = require('../core/js/core/shell-windows.cjs');
+  assert.deepEqual(fixed.sort(), [DESKTOP_TITLE, ...Object.values(SHELL_TITLES)].sort());
+  assert.match(source, new RegExp(`array<std::string_view, ${fixed.length}>`));
 });

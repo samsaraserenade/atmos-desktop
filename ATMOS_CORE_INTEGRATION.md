@@ -393,6 +393,74 @@ Commands can also be typed inside your own app:
 | `atmos.commands.open(text)` | Opens the bar with text in it |
 | `atmos.commands.refresh()` | Your suggestions changed: the bar asks again |
 
+### A slot on the taskbar
+
+A few words by the clock, SDK 1.26. Declare it in `extension.json`:
+
+```json
+"contributes": {
+  "boot": true,
+  "taskbar": { "label": "Weather", "icon": "icon.svg" }
+}
+```
+
+Then say what it shows, from `boot.js` so it's there with your panel closed:
+
+```js
+atmos.taskbar.set({ text: '4°', sub: 'Rain', title: 'Rain until six' });
+```
+
+- If a slot is all your extension is (no panel, no commands), it's on the taskbar
+  once it's approved, and its switch in Settings → Extensions takes it off and
+  brings it back at once. If it has a panel too, its page there has "Show on the
+  taskbar", off until the user turns it on. They drag slots into the order they like.
+- Atmos draws it: `text` (32 characters), a smaller `sub` under it (32), and
+  `title` for the tooltip. `dim: true` draws it fainter. `set(null)` shows nothing.
+- `image` (SDK 1.27) is a small square picture right of the text: a data: URL of a
+  png, jpeg or webp, 96 KB at most.
+- A click opens its popup, else your panel. With neither, it does nothing. To
+  take the click yourself (SDK 1.27), declare `"click": true` and say what it does
+  in boot.js: `atmos.taskbar.onClick(() => { … })`.
+- The clock is an extension like yours (`plugins/clock`), so one of your own can
+  replace it:
+
+```js
+const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
+const tick = () => atmos.taskbar.set({ text: time.format(new Date()) });
+tick();
+setInterval(tick, 1000);
+```
+
+The same words again cost nothing. A background frame's timers run about once
+a second, and the taskbar takes four changes a second at most.
+
+**A popup** (SDK 1.27) is a small panel above the slot: a script of yours, in a
+page made as it opens and gone as it closes.
+
+```json
+"taskbar": { "label": "Weather", "popup": "popup.js", "popupWidth": 340 }
+```
+
+Draw in `document.body`. It's as tall as what you draw (660 px at most), and
+Atmos draws the glass behind it. Esc or a click elsewhere closes it.
+
+### What's playing
+
+`"permissions": { "nowPlaying": true }` (SDK 1.27) lets you see what's playing in
+any app that shares it (Spotify, VLC, a page in a browser, Atmos's own), and
+control it. `plugins/now-playing` is made with this.
+
+```js
+atmos.nowPlaying.onChange(players => {
+  const song = players[0]; // the one playing first
+  atmos.taskbar.set(song ? { text: song.title, sub: song.artist } : null);
+});
+await atmos.nowPlaying.control(song.id, 'toggle'); // next, previous, or 'seek' with a second
+```
+
+`song.can` says which controls work now. `song.position` is as it was at
+`song.at`, so add the time since while it plays. `cover` is a small picture, or null.
+
 ### Files
 
 A frame can't see the user's files. The user gives them to you, always just
@@ -422,37 +490,6 @@ after a click or key:
 
 For sound, use an `<audio>` element. In `boot.js` it keeps playing whatever
 opens and closes.
-
-### Inputs and outputs
-
-An extension can offer values for Atmos to connect: an accent, a speed, how
-much glass. You declare them, Atmos fills them in.
-
-```json
-"contributes": {
-  "inputs": [
-    { "id": "accent", "type": "colour", "label": "Accent", "value": "#8edccd" },
-    { "id": "background", "type": "glass", "label": "Background" }
-  ],
-  "outputs": [
-    { "id": "level", "type": "number", "label": "Level", "min": 0, "max": 100 }
-  ]
-}
-```
-
-Types are `number`, `colour`, `toggle`, `choice` and `glass`. 16 inputs and 8
-outputs at most.
-
-| Call | What it does |
-|---|---|
-| `atmos.bindings.inputs()` / `onInputs(fn)` | Your inputs now, and as they change |
-| `atmos.bindings.set(output, value)` | Gives an output a value |
-
-Inputs also arrive as CSS variables, so often you need no code:
-
-```css
-main { background: rgba(var(--atmos-input-background-rgb), var(--atmos-input-background-opacity)); }
-```
 
 ### Other extensions
 

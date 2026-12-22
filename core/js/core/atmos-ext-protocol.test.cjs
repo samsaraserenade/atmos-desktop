@@ -32,7 +32,7 @@ write('sdk/frame.css', '/* frame */');
 write('sdk/ui.css', '/* ui */');
 write('sdk/no-webrtc.js', '// no webrtc');
 write('sdk/tab-drag.js', '// tab drag');
-write('move.js', '// move');
+write('clear.js', '// clear');
 let symlinked = true;
 try { fs.symlinkSync(path.join(root, 'outside.txt'), path.join(root, 'plugins/weather/escape.js')); } catch { symlinked = false; }
 try { fs.symlinkSync(path.join(root, 'plugins/finance'), path.join(root, 'plugins/weather/finance-dir')); } catch { /* no symlinks here */ }
@@ -62,7 +62,7 @@ function access({ entries = [weather, finance, matrix], inactive = [] } = {}) {
   });
 }
 
-function handler({ move = null, entries = [weather, finance, matrix, calls], inactive = [], errors = [] } = {}) {
+function handler({ clearing = null, entries = [weather, finance, matrix, calls], inactive = [], errors = [] } = {}) {
   const rules = access({ entries, inactive });
   return createAtmosExtHandler({
     framedEntries: () => { if (entries === 'boom') throw new Error('catalog unreadable'); return entries; },
@@ -70,9 +70,9 @@ function handler({ move = null, entries = [weather, finance, matrix, calls], ina
     libraryService: rules.libraryService,
     libraryOriginsFor: rules.libraryOriginsFor,
     originMayUseLibrary: rules.originMayUseLibrary,
-    moveInProgress: () => move,
+    storageClearing: () => clearing,
     sdkDir: path.join(root, 'sdk'),
-    originMoveScript: path.join(root, 'move.js'),
+    storageClearScript: path.join(root, 'clear.js'),
     error: (...args) => errors.push(args.join(' ')),
   });
 }
@@ -226,7 +226,7 @@ test('an extension whose trust can’t be read gets the guard', async () => {
   const response = await createAtmosExtHandler({
     framedEntries: () => [unknown], trustOf: () => null,
     libraryService: () => null, libraryOriginsFor: () => [], originMayUseLibrary: () => false,
-    sdkDir: path.join(root, 'sdk'), originMoveScript: path.join(root, 'move.js'),
+    sdkDir: path.join(root, 'sdk'), storageClearScript: path.join(root, 'clear.js'),
   }).handle({ url: `${W}/__atmos/frame.html?ext=plugin:weather`, headers: new Headers() });
   assert.ok((await response.text()).includes(GUARD));
 });
@@ -262,32 +262,17 @@ test('a library’s modules, cross-origin only to frames that declared it', asyn
   assert.equal((await get(`${FP}/services/missing/chart.js`, { origin: W })).status, 404);
 });
 
-test('the storage move’s pages exist only while that move runs, on its two origins', async () => {
-  assert.equal((await get(`${FP}/__atmos/move.html`)).status, 404);
-  assert.equal((await get(`${FP}/__atmos/move.js`)).status, 404);
-  const move = { host: 'first-party-plugin-matrix', removeHost: null };
-  const exporting = await get(`${FP}/__atmos/move.html`, { move });
-  assert.equal(exporting.status, 200);
-  assert.equal(exporting.body, frames.moveDocument('export'));
-  assert.equal(exporting.headers.get('content-security-policy'), frames.moveCsp('export'));
-  const importing = await get(`${MX}/__atmos/move.html`, { move });
-  assert.equal(importing.body, frames.moveDocument('import'));
-  assert.equal(importing.headers.get('content-security-policy'), frames.moveCsp('import'));
-  assert.equal((await get(`${MX}/__atmos/move.js`, { move })).body, '// move');
-  // Anyone else: nothing, even during the move.
-  assert.equal((await get(`${W}/__atmos/move.html`, { move })).status, 404);
-  assert.equal((await get(`${W}/__atmos/move.js`, { move })).status, 404);
-  // A removal: the origin whose storage is deleted exports.
-  const removal = { host: null, removeHost: 'plugin-weather' };
-  assert.equal((await get(`${W}/__atmos/move.html`, { move: removal })).body, frames.moveDocument('export'));
-  assert.equal((await get(`${MX}/__atmos/move.html`, { move: removal })).status, 404);
-});
-
-test('the blank page is the shared origin’s only, and runs nothing', async () => {
-  const blank = await get(`${FP}/__atmos/blank.html`);
-  assert.equal(blank.status, 200);
-  assert.equal(blank.headers.get('content-security-policy'), "default-src 'none'");
-  assert.equal((await get(`${W}/__atmos/blank.html`)).status, 404);
+test('the page that clears a removed extension’s storage exists only for the origin being cleared', async () => {
+  for (const file of ['storage-clear.html', 'storage-clear.js']) assert.equal((await get(`${W}/__atmos/${file}`)).status, 404, file);
+  const page = await get(`${W}/__atmos/storage-clear.html`, { clearing: 'plugin-weather' });
+  assert.equal(page.status, 200);
+  assert.match(page.body, /<script src="\/__atmos\/storage-clear\.js">/);
+  assert.equal(page.headers.get('content-security-policy'), "default-src 'none'; script-src 'self'");
+  assert.equal((await get(`${W}/__atmos/storage-clear.js`, { clearing: 'plugin-weather' })).body, '// clear');
+  // One already gone from the catalog: its origin has no extension left.
+  assert.equal((await get('atmos-ext://plugin-gone/__atmos/storage-clear.html', { clearing: 'plugin-gone' })).status, 200);
+  // Anyone else: nothing, even meanwhile.
+  for (const origin of [MX, FP]) assert.equal((await get(`${origin}/__atmos/storage-clear.html`, { clearing: 'plugin-weather' })).status, 404, origin);
 });
 
 test('a failure is a 500, logged without the request’s details', async () => {

@@ -30,13 +30,12 @@ test('slurp\'s answer, checked', () => {
   for (const other of ['', 'selection cancelled', '1,2 0x5', '1,2 5x5; rm -rf ~', '1,2 5x5 extra']) assert.equal(parseGeometry(other), null, other);
 });
 
-function harness({ slurp = { code: 0, stdout: '10,20 300x200\n' }, missing = [], hyprland = true } = {}) {
+function harness({ slurp = { code: 0, stdout: '10,20 300x200\n' }, missing = [] } = {}) {
   const calls = [];
   const stopped = [];
   const files = new Set();
   const snip = createSnip({
     home: '/home/r',
-    hyprland,
     now: () => new Date(2026, 9, 7, 19, 45, 12),
     exists: file => !missing.includes(file) && (Object.values(BIN).includes(file) || files.has(file)),
     mkdir: dir => calls.push(['mkdir', dir]),
@@ -93,9 +92,6 @@ test('without hyprpicker, no freeze; without slurp or grim, says what to install
   await assert.rejects(harness({ missing: [BIN.slurp] }).snip.capture(), /slurp isn’t installed/);
   await assert.rejects(harness({ missing: [BIN.grim] }).snip.capture('screen'), /grim isn’t installed/);
   await assert.rejects(harness().snip.capture('everything'), /Not a screenshot mode/);
-  const sway = harness({ hyprland: false });
-  await sway.snip.capture();
-  assert.equal(sway.calls.some(call => call[1] === BIN.hyprctl || call[0] === 'start'), false, 'sway: a region, no window boxes or freeze');
   const { snip } = harness();
   const [first, second] = await Promise.all([snip.capture(), snip.capture()]);
   assert.ok(first.file);
@@ -115,9 +111,9 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
   assert.deepEqual(users, ['js/core/screenshot.js']);
   const main = read('main.js');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(snip:[^']+)', (\[[^\]]*\])/g)].map(match => ({ how: match[0].split('(')[0], name: match[1], roles: match[2] }));
-  assert.ok(channels.length === 4 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');
-  // The overlay's two (the frozen frame drawn; the choice): the shell's window alone, never a page or a frame.
-  for (const name of ['snip:drawn', 'snip:pick']) assert.equal(channels.find(channel => channel.name === name)?.roles, '[ROLE.shell]', name);
+  assert.ok(channels.length === 5 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');
+  // The overlay's three (its page listening; the frozen frame drawn; the choice): the shell's window alone, never a page or a frame.
+  for (const name of ['snip:ready', 'snip:drawn', 'snip:pick']) assert.equal(channels.find(channel => channel.name === name)?.roles, '[ROLE.shell]', name);
 });
 
 test('the cursor is hidden for each capture only, and always shown again', async () => {
@@ -139,9 +135,6 @@ test('the cursor is hidden for each capture only, and always shown again', async
     run: async (file, args) => (file === BIN.grim ? { code: 1, stderr: 'boom' } : file === BIN.slurp ? { code: 0, stdout: '1,1 2x2' } : { code: 0, stdout: '[]' }) });
   await assert.rejects(broken.capture(), /grim: boom/);
   assert.deepEqual(failing.calls.at(-1), ['cursor', true], 'grim failing: shown again');
-  const sway = harness({ hyprland: false });
-  await sway.snip.capture();
-  assert.equal(sway.calls.some(call => call[0] === 'cursor'), false, 'sway: its cursor isn\'t in captures');
 });
 
 // The session's own overlay (9 October): one raw capture, chosen from on Atmos's window, cut from the same frame.
@@ -164,7 +157,7 @@ function overlayHarness({ choice = { x: 10, y: 20, width: 300, height: 200 }, cu
   const written = new Map();
   const frame = { width: 3840, height: 2160, rgb: Buffer.alloc(3840 * 2160 * 3) };
   const snip = createSnip({
-    home: '/home/r', hyprland: true, now: () => new Date(2026, 9, 9, 16, 0, 0),
+    home: '/home/r', now: () => new Date(2026, 9, 9, 16, 0, 0),
     exists: file => Object.values(BIN).includes(file) || written.has(file),
     mkdir: () => {}, sleep: async ms => calls.push(['sleep', ms]),
     start: file => { calls.push(['start', file]); return { stop: () => {} }; },

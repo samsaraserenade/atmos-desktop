@@ -15,9 +15,7 @@
  * by name) and System, each plain rows. The first
  * run's picker is a page too. Appearance is the look (29 Oct: the mode, the
  * accent, the font and Blur, then the three things Atmos draws -- Bars,
- * Windows -- each its opacity and tint); what one thing has
- * otherwise is made where you see it (look-inspector.js: Super and a
- * right-click), and kept there: no board, no wires (27 Oct).
+ * Windows -- each its opacity and tint): no board, no wires (27 Oct).
  * Settings is Atmos's alone (28 Oct: "it's confusing as fuck to have
  * individual plugin controls inside of Atmos settings"): an extension's
  * settings page is in its own window (panel-window.js: ⚙), or a window for
@@ -56,8 +54,6 @@ import {
   setPanelLayout, assignPanelPlugin,
 } from './panel-registry.js';
 import { mountLookControls, LOOK_GROUPS } from './appearance.js';
-import { onBindingsChange, onValuesChange } from './bindings.js';
-import { decoratePorts } from './settings-graph.js';
 import { renderSystemPage } from './settings-system.js';
 import {
   listSettingsPanels, mountSettingsPanel, unmountSettingsPanel,
@@ -845,11 +841,14 @@ async function _renderScreen(host) {
   if (!scale.ok) { host.replaceChildren(); return; }
   const rows = [];
   if (scale.ok) {
-    const { choices, current, monitor } = scale;
+    const { current, monitor } = scale;
+    // Each as what this screen really does (175% on 4K is 167%), once each.
+    const real = value => Math.round(value * 100);
+    const choices = scale.choices.filter((choice, index, all) => all.findIndex(other => other.steps === choice.steps) === index);
     rows.push(`<div class="sa-row sm-scale-row"><span class="sa-label">Scale</span><span class="sa-control">
-      <span class="sa-segmented sm-display-scales" role="radiogroup" aria-label="Scale">${choices.map(choice => `<button type="button" role="radio"${choice.percent === current ? ' class="active"' : ''} aria-checked="${choice.percent === current}" data-percent="${choice.percent}">${choice.percent}%${choice.exact ? '' : ` <span class="sm-display-approx">\u2248${Math.round(choice.scale * 1000) / 10}%</span>`}</button>`).join('')}</span>
+      <span class="sa-segmented sm-display-scales" role="radiogroup" aria-label="Scale">${choices.map(choice => `<button type="button" role="radio"${choice.percent === current ? ' class="active"' : ''} aria-checked="${choice.percent === current}" data-percent="${choice.percent}">${real(choice.scale)}%</button>`).join('')}</span>
       <input type="number" class="sa-input sm-display-custom-value" min="${scale.custom?.min ?? 100}" max="${scale.custom?.max ?? 300}" step="1" inputmode="numeric"
-        value="${current ?? Math.round(monitor.scale * 100)}" aria-label="Scale of your own, in percent"></span></div>`);
+        value="${real(monitor.scale)}" aria-label="Scale of your own, in percent"></span></div>`);
   }
   host.innerHTML = `<section class="sa-section" data-section="screen" data-keywords="display scale">
     <div class="sa-heading">Screen</div><div class="sa-card">${rows.join('')}</div>
@@ -859,7 +858,7 @@ async function _renderScreen(host) {
   if (scale.ok) {
     // One of the scales, or your own (any whole percent Hyprland takes at login: display-scale.cjs).
     const choose = async percent => {
-      if (percent === scale.current) return;
+      if (percent === scale.current || percent === Math.round(scale.monitor.scale * 100)) return;
       host.querySelectorAll('[data-percent], .sm-display-custom-value').forEach(control => { control.disabled = true; });
       const result = await display.set(percent);
       if (!here()) return;
@@ -972,8 +971,16 @@ async function _renderDesktopSession(host) {
   void Promise.all([window.atmosCore?.updatePending?.().catch(() => null), window.atmosCore?.shellFellBack?.()]).then(([pending, why]) => {
     const restart = host?.querySelector('.sm-display-shell-restart');
     if (pending && restart) {
-      restart.querySelector('.sa-label').textContent = `Log out to finish updating (${pending}).`;
-      restart.querySelector('.sa-control').hidden = true;
+      if (pending.package) {
+        // A button of its own: the one drawn restarts Atmos, which wouldn't help.
+        restart.querySelector('.sa-label').textContent = 'Install the new window manager to finish updating, then log out and back in.';
+        const button = Object.assign(document.createElement('button'), { type: 'button', className: 'sa-btn', textContent: 'Update' });
+        button.addEventListener('click', () => void window.atmosCore?.installPackage?.());
+        restart.querySelector('.sa-control').replaceChildren(button);
+      } else {
+        restart.querySelector('.sa-label').textContent = `Log out to finish updating (${pending.why}).`;
+        restart.querySelector('.sa-control').hidden = true;
+      }
       restart.hidden = false;
       return;
     }
@@ -1088,9 +1095,6 @@ function _renderFilesSwitch(list) {
           <span class="sa-label">Pick and save files with Atmos Files<small class="sm-card-detail"></small></span>
           <span class="sa-control">${_toggleHtml(false, 'Pick and save files with Atmos Files')}</span>
         </div>
-        <div class="sa-row" data-key="atmos-files-more">
-          <span class="sa-label">File index and view<small class="sm-card-detail">In Atmos Files: its \u22ef menu</small></span>
-        </div>
       </div></section>`);
     const card = list.querySelector('[data-key="atmos-files"]');
     const handlerCard = list.querySelector('[data-key="atmos-files-handler"]');
@@ -1172,7 +1176,11 @@ function _extensionLabel(extension) {
 const _UNTRUSTED = new Set(['pending', 'changed', 'blocked', 'tampered', 'incompatible']);
 
 /** Whether a restart would load or unload this extension. */
+/** A slot on the taskbar and nothing else (a clock): its switch is its place there, at once. */
+const _isSlotOnly = extension => extension.frame?.slot?.only === true;
+
 function _needsRestart(extension) {
+  if (_isSlotOnly(extension) && !extension.enabled) return false;
   // Its approval removed this session: it stopped then, so nothing waits
   // for a restart, unless it was approved again since.
   if (extension.stoppedNow) return !extension.approvalChanged;
@@ -1449,7 +1457,7 @@ function _cardDetail(extension, { stateOnly = false } = {}) {
   let state = '';
   if (extension.access !== 'system') {
     const blocked = _UNTRUSTED.has(extension.status) || (extension.dependencyProblems || []).length || extension.approvalChanged;
-    if (!extension.enabled) state = extension.active ? 'off after a restart' : 'off';
+    if (!extension.enabled) state = extension.active && !_isSlotOnly(extension) ? 'off after a restart' : 'off';
     else if (!blocked && _needsRestart(extension) && !_restartReason(extension)) state = 'on after a restart';
   }
   return (stateOnly ? [state] : [extension.version, _creatorOf(extension), state]).filter(Boolean).map(escapeHtml).join(' · ');
@@ -1472,7 +1480,7 @@ function _installedCardHtml(extension, { remove = '', below = '', removing = nul
   // On its own page (the store): the switch and buttons under a word on whether it's on; its name and badge are above.
   const head = inDetail
     ? `<div class="sm-card-text">
-          <div class="sm-card-name">${system ? 'Built in, always on' : extension.enabled ? 'On' : 'Off'}${_developerMarkHtml(extension)}</div>
+          <div class="sm-card-name">${system ? 'Built in, always on' : !extension.enabled ? 'Off' : _isSlotOnly(extension) && extension.active ? 'On the taskbar' : 'On'}${_developerMarkHtml(extension)}</div>
           ${_cardDetail(extension, { stateOnly: true }) ? `<div class="sm-card-detail">${_cardDetail(extension, { stateOnly: true })}</div>` : ''}
         </div>`
     : `<div class="sm-icon">${_extensionIconHtml(extension)}</div>
@@ -1481,12 +1489,17 @@ function _installedCardHtml(extension, { remove = '', below = '', removing = nul
           <div class="sm-card-detail">${_cardDetail(extension)}</div>
         </div>`;
   const trust = _extensionTrustHtml(extension, { inDetail });
+  // An app with a slot on the taskbar too: shown there once you say.
+  const slot = extension.frame?.slot;
+  const onTaskbar = slot && !slot.only && extension.enabled && extension.active
+    ? `<div class="sm-card-main sm-card-slot"><div class="sm-card-text"><div class="sm-card-name">Show on the taskbar</div></div>${_toggleHtml(slot.shown === true, `Show ${label} on the taskbar`)}</div>` : '';
   return `
     <div class="sm-card sm-extension-card sm-manager-row${extension.enabled ? '' : ' disabled'}${inDetail ? ' sx-own' : ''}" data-key="${escapeHtml(key)}">
       <div class="sm-card-main">
         ${head}
         <div class="sm-manager-actions">${restart}${settings}${remove}${system ? '' : _toggleHtml(extension.enabled, `Enable ${label}`)}</div>
       </div>
+      ${onTaskbar}
       <div class="sm-extension-trust">${trust}</div>
       ${settings ? '<div class="sm-extension-settings sa-card" data-extension-settings-body hidden></div>' : ''}
       ${below}
@@ -1620,14 +1633,23 @@ function _wireInstalledCards(host = _listEl) {
       });
     }
 
-    const toggle = card.querySelector('.sm-card-main input[type="checkbox"]');
+    const onTaskbar = card.querySelector('.sm-card-slot input');
+    onTaskbar?.addEventListener('change', async () => {
+      onTaskbar.disabled = true;
+      if (await window.atmosCore?.taskbar?.turnSlot?.(`${kind}:${id}`, onTaskbar.checked).catch(() => false)) extension.frame.slot.shown = onTaskbar.checked;
+      else onTaskbar.checked = !onTaskbar.checked;
+      onTaskbar.disabled = false;
+    });
+
+    const toggle = card.querySelector('.sm-card-main:not(.sm-card-slot) input[type="checkbox"]');
     toggle?.addEventListener('change', async () => {
       const nextEnabled = toggle.checked;
       toggle.disabled = true;
       try {
         await window.atmosCore?.setExtensionEnabled?.(kind, id, nextEnabled);
         extension.enabled = nextEnabled;
-        _redrawKeepingState();
+        if (_isSlotOnly(extension)) await _refreshExtensions(); // started or gone already
+        else _redrawKeepingState();
       } catch (error) {
         toggle.checked = !nextEnabled;
         toggle.disabled = false;
@@ -1664,8 +1686,7 @@ function _renderList() {
 /**
  * The pages that are plain rows, each a .sm-page in #sm-pages, drawn once (again only if the session comes or goes):
  * Appearance (the Theme and the wallpaper; Bars, Windows), Desktop (the taskbar,
- * the clipboard, the screen), Keyboard and Files. A setting something's wired into (an extension's output, a wire
- * made before 27 Oct) says what from and rests while it is (settings-graph.js decoratePorts).
+ * the clipboard, the screen), Keyboard and Files.
  */
 function _renderPages() {
   const shape = `${_inSession}`;
@@ -1722,10 +1743,6 @@ function _renderPages() {
   if (_inSession) void renderSystemPage(page(_SYSTEM_PAGE_ID), _pagesContext);
   _drawHotkeys(page(_HOTKEYS_PAGE_ID));
   _drawPanels(page(_PANELS_PAGE_ID));
-
-  // What's wired into a setting (an extension's output), said on it, followed as wires change.
-  const ports = decoratePorts(_pagesEl);
-  _pagesCleanups.push(ports.stop, onBindingsChange(ports.sync), onValuesChange(ports.sync));
 }
 
 function _unmountPages() {
@@ -2447,6 +2464,7 @@ const _ACCESS_ICONS = {
   dialog: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M14 15h3"/>',
   open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/>',
+  playing: '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   other: '<circle cx="12" cy="12" r="2"/>',
 };
@@ -2468,6 +2486,7 @@ const _ACCESS_SHORT = new Map([
   ['Connect to any website or server', ['network', 'Any website']],
   ['Encrypt data with your system’s secure storage', ['lock', 'Secure storage']],
   ['Read files in folders you choose', ['folder', 'Folders you choose: read']],
+  ['See what’s playing in any app, and control it', ['playing', 'Sees and controls what’s playing']],
   ['Read and change files in folders you choose', ['folder', 'Folders you choose: read and change']],
 ]);
 /** What it can reach, one row each: an icon and a few words, the whole sentence on hover. */
@@ -2528,7 +2547,7 @@ function _storeDetailHtml(item, pendingByKey, controls) {
   const facts = [
     ['Version', ext && pkg?.action === 'update' ? `${ext.version || ''} → ${pkg.version}` : item.version],
     ['Size', pkg?.size ? _formatSize(pkg.size) : ''],
-    ['Kind', item.kind === 'plugin' ? 'App' : 'Service'],
+    ['Kind', ext && _isSlotOnly(ext) ? 'Taskbar' : item.kind === 'plugin' ? 'App' : 'Service'],
     ['From', _whereFrom(item)],
     ['Needs', _needsNames(item)],
   ].filter(([, value]) => value);
@@ -2564,7 +2583,14 @@ function _loadStoreMedia() {
   const api = window.atmosCore?.extensionManager;
   if (!api?.media || !_listEl) return;
   const apply = (node, url) => {
-    if (node.tagName === 'IMG') {
+    // An icon drawn in currentColor (an SVG): in the text colour, as a panel's is.
+    const glyph = node.tagName === 'IMG' && node.closest('.sx-hero-icon') && url.startsWith('data:image/svg+xml;base64,') && atob(url.slice(26)).includes('currentColor');
+    if (glyph) {
+      const mark = document.createElement('span');
+      mark.className = 'atmos-extension-icon';
+      mark.style.setProperty('--atmos-extension-icon', `url("${url}")`);
+      node.closest('.sx-hero-icon').querySelector('.sx-icon-fallback').replaceChildren(mark);
+    } else if (node.tagName === 'IMG') {
       node.src = url;
       node.hidden = false;
       node.closest('.sx-hero-icon')?.classList.add('sx-has-media');

@@ -4,7 +4,6 @@ import { averageOf } from 'atmos-core/core/wallpaper-tone.js';
 import { wallpaperState, updateWallpaperState } from './persist.js';
 import { applyWallpaperPresentation } from './interaction.js';
 import { ADJUSTMENTS } from './adjustments.js';
-import { valueOf, inputChanged } from 'atmos-core/core/bindings.js';
 
 const events = createEventScope('wallpaper');
 const temporary = new Map();
@@ -22,7 +21,7 @@ let persistentObjectUrl = null;
 // A video wallpaper (MP4 or WebM): played from its own place on disk through
 // the main process (atmos-wallpaper://current/<n>), never copied here;
 // { url, name } while it's the wallpaper. Drawn as a muted, looping <video>
-// inside the image's element, so the same parallax, colour and blur apply.
+// inside the image's element, so the same colour and blur apply.
 let persistentVideo = null;
 let videoEl = null;
 // Why nobody can see the wallpaper now (the main process says: a fullscreen
@@ -35,44 +34,31 @@ const isVideoFile = file => file instanceof Blob && (String(file.type).startsWit
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
 /**
- * What shows: each adjustment as its input is (bindings.js: a wire's value, else yours, saved), then what an
- * extension shows for a while (setTemporaryEffects) over it; `forAWhile` false leaves that out (your own).
+ * What shows: yours, saved, then what an extension
+ * shows for a while (setTemporaryEffects) over it; `forAWhile` false leaves that out (your own).
  */
 function effective({ forAWhile = true } = {}) {
   const value = { ...wallpaperState, image: persistentVideo ? '' : persistentImage, video: persistentVideo ? persistentVideo.name : null };
-  for (const { key, input } of ADJUSTMENTS) value[key] = valueOf('wallpaper', input) ?? wallpaperState[key];
   if (forAWhile) for (const override of temporary.values()) Object.assign(value, override);
   return value;
 }
 
 // The colour adjustments as a CSS filter; a filter that changes nothing is none.
 function filterOf(value) {
-  const plain = value.brightness === 100 && value.contrast === 100 && value.hue === 0 && value.glassSaturation === 100;
-  return plain ? 'none' : `brightness(${value.brightness / 100}) contrast(${value.contrast / 100}) hue-rotate(${value.hue}deg) saturate(${value.glassSaturation / 100})`;
+  const plain = value.brightness === 100 && value.hue === 0 && value.glassSaturation === 100;
+  return plain ? 'none' : `brightness(${value.brightness / 100}) hue-rotate(${value.hue}deg) saturate(${value.glassSaturation / 100})`;
 }
 
-// The parallax showing (the pointer's moves read it), and how many times the wallpaper was drawn (setState draws
-// it once, whether a wire's watcher did or not).
-let parallaxNow = 0;
-let paints = 0;
-
 function paint() {
-  paints += 1;
   const value = effective();
-  // Parallax off now (yours, or a wire's): the image back in place.
-  if (value.parallaxStrength <= 0 && parallaxNow > 0 && imageEl) imageEl.style.transform = 'scale(1.1)';
-  parallaxNow = Number(value.parallaxStrength) || 0;
   applyWallpaperPresentation();
   if (!imageEl || !overlayEl) return;
   imageEl.style.backgroundImage = value.image ? `url("${String(value.image).replaceAll('"', '\\"')}")` : 'none';
   syncVideo(value);
   imageEl.style.backgroundPosition = `${value.positionX}% ${value.positionY}%`;
   // A filter that changes nothing is no filter: no extra pass over a
-  // full-screen texture. Nor a layer of its own while nothing moves it
-  // (parallax off, the default).
+  // full-screen texture.
   imageEl.style.filter = filterOf(value);
-  imageEl.style.willChange = value.parallaxStrength > 0 ? 'transform' : 'auto';
-  overlayEl.style.background = `radial-gradient(circle, rgba(0,0,0,0) 30%, rgba(0,0,0,${value.vignette / 100}) 100%)`;
   // Avoid a full-window backdrop-filter compositor pass at the default 0px.
   // Saturation is handled by the image filter above.
   overlayEl.style.backdropFilter = value.glassBlur > 0 ? `blur(${value.glassBlur}px)` : 'none';
@@ -172,17 +158,6 @@ export function mount(host, context) {
   if (offVisibility) context.onCleanup(offVisibility);
   context.listen(document, 'visibilitychange', playIfSeen);
 
-  let frame = null;
-  context.onCleanup(() => { if (frame) cancelAnimationFrame(frame); });
-  context.listen(document, 'mousemove', event => {
-    if (parallaxNow <= 0 || frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = null;
-      if (parallaxNow <= 0) return;
-      const divisor = 2000 / parallaxNow;
-      imageEl.style.transform = `translate3d(${(innerWidth / 2 - event.pageX) / divisor}px, ${(innerHeight / 2 - event.pageY) / divisor}px, 0) scale(1.1)`;
-    });
-  });
   context.listen(document, 'wheel', event => {
     if (!event.ctrlKey && !event.altKey) return;
     event.preventDefault();
@@ -226,10 +201,7 @@ export function setState(patch) {
   if (patch.positionX != null) next.positionX = clamp(patch.positionX, 0, 100);
   if (patch.positionY != null) next.positionY = clamp(patch.positionY, 0, 100);
   updateWallpaperState(next, { soon: true });
-  // Yours changed: what follows the wallpaper's inputs hears (bindings.js), and it's drawn (by their watchers, or here).
-  const before = paints;
-  inputChanged();
-  if (paints === before) paint();
+  paint();
 }
 
 function checkImage(file) {
@@ -471,13 +443,13 @@ function videoThumbnail(size) {
  */
 export function stillKey() {
   const value = effective({ forAWhile: false });
-  return JSON.stringify([value.image, value.video, value.positionX, value.positionY, filterOf(value), value.vignette]);
+  return JSON.stringify([value.image, value.video, value.positionX, value.positionY, filterOf(value)]);
 }
 
 /**
  * Your own wallpaper as it shows, for the lock screen (lock-look.js): drawn `width`×`height` as the page draws it
- * (covering, at its position, its colour adjustments and its vignette), a JPEG Blob. null with none (removed), or
- * when it can't be drawn (a video with no frame yet). Not its parallax, glass blur, or anything shown for a while.
+ * (covering, at its position, and its colour adjustments), a JPEG Blob. null with none (removed), or
+ * when it can't be drawn (a video with no frame yet). Not its glass blur, or anything shown for a while.
  */
 async function drawStill(width, height) {
   const value = effective({ forAWhile: false });
@@ -506,12 +478,6 @@ async function drawStill(width, height) {
   context.filter = filterOf(value);
   context.drawImage(source, (width - drawnWidth) * value.positionX / 100, (height - drawnHeight) * value.positionY / 100, drawnWidth, drawnHeight);
   context.filter = 'none';
-  // The vignette as the overlay's radial-gradient(circle, …): clear to 30 %, its strength at the farthest corner.
-  const gradient = context.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.hypot(width / 2, height / 2));
-  gradient.addColorStop(0.3, 'rgba(0,0,0,0)');
-  gradient.addColorStop(1, `rgba(0,0,0,${value.vignette / 100})`);
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, width, height);
   return canvas;
 }
 
@@ -552,5 +518,3 @@ export const wallpaperApi = Object.freeze({
   setTemporaryEffects, clearTemporaryEffects, subscribe, getThumbnail,
 });
 
-/** Drawn again: an input of the wallpaper changed (boot.js watches them). */
-export const repaint = () => paint();

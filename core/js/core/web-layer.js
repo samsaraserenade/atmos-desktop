@@ -4,7 +4,7 @@
  *
  * The main process (web-host.cjs) decides what a page may do; this file
  * decides only where it shows, and relays. Pages composite with the rest of
- * Atmos, so menus, Settings, Task View, glass and a transparent window's
+ * Atmos, so menus, Settings, glass and a transparent window's
  * rounded corners draw over and around them as over anything else.
  *
  * How a page sits in a panel:

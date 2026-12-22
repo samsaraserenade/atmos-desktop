@@ -29,7 +29,7 @@ function written(before, args = []) {
 const atBoot = config => (/^\[initial_session\]\ncommand = "\/usr\/bin\/atmos-session --locked"\nuser = "([^"]+)"$/m.exec(config)?.[1] ? 'lock' : 'login');
 
 const OLD = `# greetd, set up by atmos-setup: tuigreet asks who you are and remembers the
-# session (Atmos); F3 picks another (Atmos on sway, plain Hyprland).
+# session (Atmos).
 [terminal]
 vt = 1
 

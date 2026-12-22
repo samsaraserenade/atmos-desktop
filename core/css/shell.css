@@ -13,7 +13,7 @@ body { margin:0; height:100%; width:100%; overflow:hidden; background:transparen
 button { font:inherit; }
 
 /* ── The taskbar ── */
-/* Its own glass (Settings: the glass wired to the taskbar; look.js --taskbar-*). */
+/* Its own glass (look.js --taskbar-*). */
 #sidebar-footer.is-taskbar { --surface-rgb:var(--taskbar-rgb, 22,22,24); --shell-opacity:var(--taskbar-opacity, .88); --shell-blur:var(--taskbar-blur, 30px); }
 #sidebar-footer.is-taskbar {
   --tb-hit:36px; --tb-gap:4px; --tb-icon:18px; --tb-stroke:1.75;
@@ -90,7 +90,7 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
    lit above a grey column, tried and not liked (11 Nov: "underline", of four square ways). */
 #sidebar-footer.is-taskbar .taskbar-entry .taskbar-entry-icon { opacity:.6; transition:opacity .12s ease; }
 #sidebar-footer.is-taskbar .taskbar-entry:is(.active, :hover, :focus-visible, .is-dragging) .taskbar-entry-icon { opacity:1; }
-#sidebar-footer.is-taskbar .taskbar-tray-item:not(.taskbar-clock):hover { background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); }
+#sidebar-footer.is-taskbar .taskbar-tray-item:is(.taskbar-record, .opens):hover { background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); }
 #sidebar-footer.is-taskbar .taskbar-entry:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 #sidebar-footer.is-taskbar :is(.taskbar-icon, .taskbar-entry-icon svg, .taskbar-entry-icon .atmos-extension-icon, .taskbar-entry-icon img) {
   display:block; width:var(--tb-icon); height:var(--tb-icon); flex:0 0 auto; stroke-width:var(--tb-stroke);
@@ -102,6 +102,9 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 .taskbar-entry::after { content:''; position:absolute; left:50%; bottom:2px; width:4px; height:2px; margin-left:-2px; background:rgba(var(--ink-rgb),.45); }
 #sidebar-footer.is-taskbar .taskbar-entry.active { color:rgb(var(--ink-rgb)); }
 .taskbar-entry.active::after { width:16px; margin-left:-8px; background:rgb(var(--ink-rgb)); }
+/* Its app wants you: a dot over the icon's corner, till you look. */
+.taskbar-entry.asks::before { content:''; position:absolute; left:50%; top:7px; width:7px; height:7px; margin-left:7px; border-radius:50%; background:rgb(var(--ink-rgb)); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); }
+#sidebar-footer.is-taskbar .taskbar-entry.asks .taskbar-entry-icon { opacity:1; }
 .taskbar-entry.is-minimised { opacity:.75; }
 /* On a taskbar entry, where the word can't fit: a small ring on the icon's corner; the word is in its tooltip. */
 /* An app closed but kept running (step 6): dimmer, its pill a ring, as a tray app's. */
@@ -134,9 +137,19 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 #sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:-3px; right:-4px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:#f87171; }
-#sidebar-footer.is-taskbar .taskbar-clock { width:auto; padding:0 10px; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; font-variant-numeric:tabular-nums; }
-.taskbar-clock-time { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
-.taskbar-clock-date { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
+/* A slot (taskbar-slots.cjs): the clock, or an extension's. A line and a smaller one under it, after its icon if it has one. */
+#sidebar-footer.is-taskbar .taskbar-slot { width:auto; max-width:300px; padding:0 10px; display:flex; align-items:center; gap:8px; }
+.taskbar-slot-lines { min-width:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.taskbar-slot-lines > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.taskbar-slot-lines > :empty { display:none; }
+.taskbar-slot-image { flex:none; width:32px; height:32px; border-radius:4px; object-fit:cover; }
+.taskbar-slot-text { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
+.taskbar-slot-sub { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
+.taskbar-slot.is-dim > * { opacity:.5; }
+#sidebar-footer.is-taskbar .taskbar-slot .atmos-extension-icon { opacity:.8; }
+#sidebar-footer.is-taskbar .taskbar-slot:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
+.taskbar-tray.is-arranging .taskbar-slot { transition:transform .16s ease; }
+.taskbar-tray.is-arranging .taskbar-slot.is-dragging { transition:none; z-index:1; background:rgba(var(--ink-rgb),.08); }
 /* A flyout: the window grows to hold it. */
 .taskbar-popover {
   position:fixed; min-width:220px; padding:12px; border-radius:12px; box-sizing:border-box;
@@ -275,7 +288,8 @@ html[data-switcher="spaces"] .switcher-window { gap:10px; padding:18px; }
 
 /* ── A taskbar flyout (js/shell/flyout.js): exactly the popover ──────────── */
 .flyout-window { position:absolute; left:0; top:0; width:max-content; max-width:600px; max-height:700px; overflow:auto; box-shadow:none; border-radius:var(--window-radius, 10px); }
-.flyout-window:empty { display:none; }
+.flyout-window:empty:not(.slot-flyout) { display:none; }
+.slot-flyout { padding:0; overflow:hidden; box-sizing:border-box; }
 .flyout-window:focus { outline:none; }
 
 /* Clipboard history (Super+V; js/shell/flyout.js, kind clipboard): what was
@@ -326,20 +340,6 @@ html[data-switcher="spaces"] .switcher-window { gap:10px; padding:18px; }
   transition:background-color .12s ease;
 }
 .snap-zone:hover, .snap-zone:focus-visible { background:rgba(var(--ink-rgb),.62); outline:none; }
-
-/* The snap preview (js/shell/snap.js): the zone's pane, the shell's glass
-   (Hyprland's blur behind its window), filling its window, played in as it
-   comes on the screen. */
-html[data-surface="snap"], html[data-surface="snap"] body { height:100%; }
-.snap-preview {
-  position:absolute; inset:0; box-sizing:border-box; border-radius:var(--window-radius, 10px);
-  border:1px solid rgba(var(--ink-rgb),.28);
-  background:rgba(var(--surface-rgb),calc(var(--shell-opacity, .88) * .55));
-  box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.06);
-}
-.snap-preview.is-showing { animation:snap-preview-in .16s ease-out; }
-@keyframes snap-preview-in { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:none; } }
-@media (prefers-reduced-motion: reduce) { .snap-preview.is-showing { animation:none; } }
 
 /* ── The snipping tool's overlay (js/shell/snip.js) ──────────────────────── */
 /* The frozen screen, a still dim, and one bright box: the area dragged or

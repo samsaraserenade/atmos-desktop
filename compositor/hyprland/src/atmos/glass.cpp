@@ -1,6 +1,4 @@
-// Every window's glass blurred from what's behind it alone, and the taskbar's
-// and the sidebar's as one pane (hyprland.lua atmosBars.glass says which
-// windows those two are: Atmos's, by the roles it gave them).
+// Every window's glass blurred from what's behind it alone.
 //
 // Hyprland blurs a see-through window from what's been drawn under it so far,
 // sampling a blur's reach past its edges: whatever stood beside the window,
@@ -9,15 +7,6 @@
 // which everything past the window's edges is the window's own edge pixels,
 // stretched out (behind its glass, at its edge, is what's behind the edge):
 // nothing beside a window reaches into its glass.
-//
-// The taskbar and the sidebar are drawn one after the other, so the second
-// one's blur also took in the first one's glass along their seam, and the two
-// never looked like one pane. The first of them drawn in a frame has one blur
-// made over both (each one's part of the frame's damage), from what's behind
-// them both, and the other takes that same blur instead of making its own:
-// the glass runs on across the seam. Only when nothing that the later one's
-// blur should see is drawn between them (another pinned window, or a menu, in
-// its reach); else each its own, still from behind it alone.
 //
 // Anything not quite as expected (another framebuffer, a transformed frame, a
 // popup's own surface, a window with no box): Hyprland's own blur, as before.
@@ -36,7 +25,6 @@
 #include "../config/ConfigValue.hpp"
 #include "../debug/log/Logger.hpp"
 #include "../desktop/state/WindowState.hpp"
-#include "../desktop/view/Popup.hpp"
 #include "../desktop/view/window/Window.hpp"
 #include "../event/EventBus.hpp"
 #include "../output/Monitor.hpp"
@@ -46,7 +34,6 @@
 #include "../render/Renderer.hpp"
 #include "../render/blur/Provider.hpp"
 #include "../render/gl/GLFramebuffer.hpp"
-#include "../render/pass/Pass.hpp"
 #include "../render/pass/TexPassElement.hpp"
 #include "../desktop/view/WLSurface.hpp"
 #include "../render/Texture.hpp"
@@ -61,6 +48,9 @@ using namespace AtmosBars;
 using namespace Render;
 
 namespace {
+    // The taskbar's title (shell-windows.cjs SHELL_TITLES): it only decides how it's drawn.
+    const std::string TASKBAR = "Atmos Taskbar";
+
     // CHyprGLRenderer::blurFramebuffer(ctx, source, strength, damage, context) is what every live blur of the frame
     // goes through (IHyprRenderer::blurMainFramebuffer): it asks Glass::blur, which blurs with Hyprland's own
     // (handed in) what it keeps to a window. (A hook on that function while this was a plugin.)
@@ -73,47 +63,15 @@ namespace {
         const SBlurContext& context;
     };
 
-    // One blur made for all the joined windows, for the rest of this frame.
-    struct SShared {
-        PHLMONITORREF             monitor;
-        // The frame drawn into (each window blurs its own copy of it: compared by the frame, not the copy).
-        WP<IFramebuffer>          target;
-        float                     a = 1.F;
-        // Held: Hyprland lends a work buffer to no one else while it's held.
-        SP<IFramebuffer>          blurred;
-        // Where it's right: every joined window's part of the frame's damage.
-        CRegion                   covered;
-        PHLWINDOWREF              maker;
-        std::vector<PHLWINDOWREF> took;
-    };
-
     struct {
         bool                             started = false;
-        std::vector<PHLWINDOWREF>        joined;
-        std::optional<SShared>           shared;
         std::optional<CBox>              next; // Glass::SWithin: the box the next blur keeps to
         std::vector<CHyprSignalListener> listeners;
     } g_glass;
 
-    bool contains(const std::vector<PHLWINDOWREF>& refs, const PHLWINDOW& window) {
-        return std::ranges::any_of(refs, [&](const PHLWINDOWREF& ref) { return ref.lock() == window; });
-    }
-
-    bool joined(const PHLWINDOW& window) {
-        return contains(g_glass.joined, window);
-    }
-
-    /** A window's box (`box`, in layout points) as the renderer has it on `monitor`: its pixels, before the monitor's transform. */
-    CBox drawnBox(const CBox& box, const PHLWINDOW& window, const PHLMONITOR& monitor) {
-        return onMonitor(sliding(box, window), window, monitor);
-    }
-
+    /** A window's box as the renderer has it on `monitor`: its pixels, before the monitor's transform. */
     CBox windowBox(const PHLWINDOW& window, const PHLMONITOR& monitor) {
-        return drawnBox(window->getWindowMainSurfaceBox(), window, monitor);
-    }
-
-    bool drawnOn(const PHLWINDOW& window, const PHLMONITOR& monitor) {
-        return window->mapped() && !window->isHidden() && window->presentation().visibleOnMonitor(monitor);
+        return onMonitor(sliding(window->getWindowMainSurfaceBox(), window), window, monitor);
     }
 
     /**
@@ -126,58 +84,9 @@ namespace {
         return 2.0 * std::clamp(*PSIZE, (int64_t)1, (int64_t)40) * std::pow(2, std::clamp(*PPASSES, (int64_t)1, (int64_t)8));
     }
 
-    /** Whether any of a window's menus (its popups) is in `reach`. */
-    bool menusIn(const PHLWINDOW& window, const CBox& reach, const PHLMONITOR& monitor) {
-        const auto& head = window->popupHead();
-        if (!head || window->popupMappedTreeSize() == 0)
-            return false;
-        bool found = false;
-        head->breadthfirst(
-            [&](SP<Desktop::View::CPopup> popup, void*) {
-                if (found || !popup || !popup->mapped() || popup->inert())
-                    return;
-                CBox box = CBox{popup->coordsGlobal(), popup->size()}.translate(-monitor->m_position).scale(monitor->m_scale).round();
-                found    = !box.intersection(reach).empty();
-            },
-            nullptr);
-        return found;
-    }
-
-    /**
-     * Whether nothing is drawn between the window that made the shared blur and
-     * `window` that its blur should see: Hyprland draws pinned windows last, in
-     * their stacking order (Renderer.cpp, "pinned always above"), each with its
-     * menus; only theirs can be between. Never when either isn't pinned.
-     */
-    bool nothingBetween(const PHLWINDOW& maker, const PHLWINDOW& window, const PHLMONITOR& monitor) {
-        if (!pinned(maker) || !pinned(window))
-            return false;
-        const auto& stack = Desktop::windowState()->windows();
-        const auto  from  = std::ranges::find(stack, maker);
-        const auto  to    = std::ranges::find(stack, window);
-        if (from == stack.end() || to == stack.end() || from >= to)
-            return false;
-        const CBox reach = windowBox(window, monitor).expand(blurReach());
-        if (menusIn(maker, reach, monitor))
-            return false;
-        for (auto it = from + 1; it != to; ++it) {
-            const auto& other = *it;
-            if (!other || !pinned(other) || !drawnOn(other, monitor))
-                continue;
-            if (menusIn(other, reach, monitor))
-                return false;
-            if (!joined(other) && !drawnBox(other->getFullWindowBoundingBox(), other, monitor).intersection(reach).empty())
-                return false;
-        }
-        return true;
-    }
-
-    /** Whether all of `region` is in `boxes` (each a little over, for rounding). */
-    bool inside(const CRegion& region, const std::vector<CBox>& boxes) {
-        CRegion rest = region.copy();
-        for (auto box : boxes)
-            rest.subtract(CRegion{box.expand(2)});
-        return rest.empty();
+    /** Whether all of `region` is in `box` (a little over, for rounding). */
+    bool inside(const CRegion& region, const CBox& box) {
+        return region.copy().subtract(CRegion{box.copy().expand(2)}).empty();
     }
 
     // A box's edges and corners stretched out around it: each pixel outside the box is the box's pixel nearest to it.
@@ -223,13 +132,13 @@ void main() {
     }
 
     /**
-     * A copy of `source` with `boxes` as they are and, for a blur's reach and
-     * more around them, their edge pixels stretched out: what a blur of it
-     * samples past their edges is what's at their edges (EDGES, drawn), the
-     * boxes blitted, and only as far as a blur for `damage` reads: the scissor
+     * A copy of `source` with `box` as it is and, for a blur's reach and
+     * more around it, its edge pixels stretched out: what a blur of it
+     * samples past its edges is what's at its edges (EDGES, drawn), the
+     * box blitted, and only as far as a blur for `damage` reads: the scissor
      * kept to it, then off (as Hyprland's own blur sets it as it pleases).
      */
-    SP<IFramebuffer> keptTo(CRenderContext& ctx, GL::CGLFramebuffer& source, std::vector<CBox> boxes, const CRegion& damage, const PHLMONITOR& monitor) {
+    SP<IFramebuffer> keptTo(CRenderContext& ctx, GL::CGLFramebuffer& source, CBox box, const CRegion& damage, const PHLMONITOR& monitor) {
         const auto copy  = g_pHyprRenderer->getWorkBuffer(ctx);
         auto*      gl    = copy ? dynamic_cast<GL::CGLFramebuffer*>(copy.get()) : nullptr;
         const auto frame = source.getTexture();
@@ -237,10 +146,8 @@ void main() {
             return nullptr;
         const auto TRANSFORM = Math::wlTransformToHyprutils(Math::invertTransform(monitor->m_transform));
         const CBox SCREEN    = {{}, monitor->m_transformedSize};
-        for (auto& box : boxes)
-            box = box.transform(TRANSFORM, monitor->m_transformedSize.x, monitor->m_transformedSize.y).intersection(SCREEN).round();
-        std::erase_if(boxes, [](const CBox& box) { return box.w < 1 || box.h < 1; });
-        if (boxes.empty())
+        box = box.transform(TRANSFORM, monitor->m_transformedSize.x, monitor->m_transformedSize.y).intersection(SCREEN).round();
+        if (box.w < 1 || box.h < 1)
             return nullptr;
 
         const int out = (int)std::ceil(blurReach()) + 2;
@@ -271,21 +178,16 @@ void main() {
         glBindVertexArray(g_edges.vao);
         glBindTexture(GL_TEXTURE_2D, frame->m_texID);
         glUniform1i(g_edges.source, 0);
-        // Each box's edges and corners stretched out; then every box itself over them (one box's outside is another's inside).
-        for (const auto& box : boxes) {
-            const CBox around = read.intersection(CBox{box}.expand(out));
-            if (around.w < 1 || around.h < 1)
-                continue;
+        // The box's edges and corners stretched out; then the box itself.
+        if (const CBox around = read.intersection(CBox{box}.expand(out)); around.w >= 1 && around.h >= 1) {
             GL::g_pHyprOpenGL->scissor(ctx, around, false);
             glUniform4i(g_edges.box, (GLint)box.x, (GLint)box.y, (GLint)box.w, (GLint)box.h);
             glDrawArrays(GL_TRIANGLES, 0, 3);
         }
         GL::g_pHyprOpenGL->scissor(ctx, read, false);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, source.getFBID());
-        for (const auto& box : boxes) {
-            const int x = box.x, y = box.y, r = box.x + box.w, b = box.y + box.h;
-            glBlitFramebuffer(x, y, r, b, x, y, r, b, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        }
+        const int x = box.x, y = box.y, r = box.x + box.w, b = box.y + box.h;
+        glBlitFramebuffer(x, y, r, b, x, y, r, b, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         // A copy the driver refused (framebuffers of formats it won't blit between): Hyprland's own blur instead.
         const bool copied = glGetError() == GL_NO_ERROR;
         glBindTexture(GL_TEXTURE_2D, tex0);
@@ -300,9 +202,9 @@ void main() {
         return copied ? copy : nullptr;
     }
 
-    /** Hyprland's blur (`call`'s) of `source` for `damage`, kept to `boxes`; null when it can't be. The framebuffer it's in, held by whoever holds it. */
-    SP<IFramebuffer> blurKept(const SCall& call, GL::CGLFramebuffer& source, const std::vector<CBox>& boxes, const PHLMONITOR& monitor, const CRegion& damage) {
-        SP<IFramebuffer> kept = keptTo(call.ctx, source, boxes, damage, monitor);
+    /** Hyprland's blur (`call`'s) of `source` for `damage`, kept to `box`; null when it can't be. */
+    SP<IFramebuffer> blurKept(const SCall& call, GL::CGLFramebuffer& source, const CBox& box, const PHLMONITOR& monitor, const CRegion& damage) {
+        SP<IFramebuffer> kept = keptTo(call.ctx, source, box, damage, monitor);
         if (!kept || !dynamic_cast<GL::CGLFramebuffer*>(kept.get()))
             return nullptr;
         return call.hyprland(call.ctx, kept, call.strength, damage, call.context);
@@ -314,10 +216,10 @@ void main() {
      */
     SP<IFramebuffer> lensed(const SCall& call, GL::CGLFramebuffer& source, const CBox& box, const PHLWINDOW& window, const PHLMONITOR& monitor, const CRegion& damage) {
         const auto reach   = Liquid::reach(monitor->m_scale);
-        const auto blurred = blurKept(call, source, {box}, monitor, damage);
+        const auto blurred = blurKept(call, source, box, monitor, damage);
         if (!blurred)
             return nullptr;
-        // In the framebuffer's pixels, as keptTo's boxes.
+        // In the framebuffer's pixels, as keptTo's box.
         const auto   TRANSFORM = Math::wlTransformToHyprutils(Math::invertTransform(monitor->m_transform));
         const double W = monitor->m_transformedSize.x, H = monitor->m_transformedSize.y;
         CBox         inFb      = box;
@@ -352,13 +254,13 @@ SP<IFramebuffer> AtmosBars::Glass::blur(CRenderContext& ctx, const SP<IFramebuff
         // Kept to one box when all of the damage is in it, else Hyprland's own. A window's own glass (`lensFor`) with
         // its border, always since 17 Dec (its switch gone).
         const auto alone = [&](const CBox& box, const PHLWINDOW& lensFor) -> SP<IFramebuffer> {
-            if (!inside(damage, {box}))
+            if (!inside(damage, box))
                 return own();
             if (lensFor && g_bars && !g_bars->look.solid && !g_bars->look.black) {
                 if (const auto lens = lensed(call, *gl, box, lensFor, monitor, damage))
                     return lens;
             }
-            const auto blurred = blurKept(call, *gl, {box}, monitor, damage);
+            const auto blurred = blurKept(call, *gl, box, monitor, damage);
             return blurred ? blurred : own();
         };
 
@@ -371,41 +273,8 @@ SP<IFramebuffer> AtmosBars::Glass::blur(CRenderContext& ctx, const SP<IFramebuff
         if (!window || !window->wlSurface() || window->wlSurface()->resource() != data.surface.lock())
             return own();
 
-        if (!joined(window))
-            return alone(windowBox(window, monitor), window);
-
-        if (auto& shared = g_glass.shared; shared && shared->monitor.lock() == monitor && shared->target.lock() == data.currentFB && shared->a == strength) {
-            const auto maker = shared->maker.lock();
-            const bool took  = contains(shared->took, window);
-            // Drawn again with it already taken: another render of the frame (made afresh below).
-            if (maker && !took && damage.copy().subtract(shared->covered).empty() && nothingBetween(maker, window, monitor)) {
-                shared->took.emplace_back(window);
-                return shared->blurred;
-            }
-            if (!took)
-                return alone(windowBox(window, monitor), nullptr);
-        }
-
-        // Its own part, and every other joined window's part of the frame's damage (a little over, for rounding),
-        // kept to all of them: their outside is never sampled, their inside always.
-        std::vector<CBox> boxes = {windowBox(window, monitor)};
-        CRegion           all{damage};
-        const auto&       frameDamage = ctx.m_pass.damage();
-        for (const auto& ref : g_glass.joined) {
-            const auto other = ref.lock();
-            if (!other || other == window || !drawnOn(other, monitor))
-                continue;
-            boxes.push_back(windowBox(other, monitor));
-            all.add(frameDamage.copy().intersect(boxes.back().copy().expand(2)));
-        }
-        if (!inside(all, boxes))
-            return own();
-        // Held: it's no one else's until the other has taken it.
-        const auto blurred = blurKept(call, *gl, boxes, monitor, all);
-        if (!blurred)
-            return own();
-        g_glass.shared = SShared{.monitor = monitor, .target = data.currentFB, .a = strength, .blurred = blurred, .covered = all, .maker = window, .took = {window}};
-        return blurred;
+        // The taskbar's without the border, as it's always been (while its glass was made with the sidebar's).
+        return alone(windowBox(window, monitor), window->metadata().title() == TASKBAR ? nullptr : window);
     }
 }
 
@@ -413,10 +282,9 @@ bool AtmosBars::Glass::start() {
     if (g_glass.started)
         return true;
     g_glass.started = true;
-    // Let go between frames: a work buffer held no longer than a frame, nothing of one frame taken for the next.
+    // Let go between frames: nothing of one frame taken for the next.
     g_glass.listeners.push_back(Event::bus()->m_events.render.stage.listen([](const Event::SRenderStageEvent& event) {
         if (event.stage == RENDER_LAST_MOMENT || event.stage == RENDER_POST) {
-            g_glass.shared.reset();
             g_glass.next.reset();
         }
     }));
@@ -426,23 +294,8 @@ bool AtmosBars::Glass::start() {
 void AtmosBars::Glass::stop() {
     Liquid::stop();
     g_glass.listeners.clear();
-    g_glass.shared.reset();
     g_glass.next.reset();
-    g_glass.joined.clear();
     g_glass.started = false;
-}
-
-void AtmosBars::Glass::join(const std::vector<PHLWINDOW>& windows) {
-    g_glass.shared.reset();
-    for (const auto& ref : g_glass.joined) {
-        if (const auto window = ref.lock())
-            g_pHyprRenderer->damageWindow(window);
-    }
-    g_glass.joined.clear();
-    for (const auto& window : windows) {
-        g_glass.joined.emplace_back(window);
-        g_pHyprRenderer->damageWindow(window);
-    }
 }
 
 // 3 Dec: "the launcher should recieve the same blur as the other bars". Its window is the size of its biggest list, at
@@ -452,7 +305,7 @@ void AtmosBars::Glass::join(const std::vector<PHLWINDOW>& windows) {
 // layer's ignore_alpha), and only above the taskbar: in that row the field draws on the taskbar's glass (none of its
 // own), and its words would have blur under them, a second blur over the first.
 void AtmosBars::Glass::drawnOnly(const PHLWINDOW& window, uint8_t& discardMode, float& discardOpacity) {
-    static const std::string LAUNCHER = "Atmos Command Bar", TASKBAR = "Atmos Taskbar";
+    static const std::string LAUNCHER = "Atmos Command Bar";
     constexpr double         ROW      = 54; // points: the taskbar's height (rim.cpp ROW, hypr.cjs TASKBAR_HEIGHT)
     // Anything with alpha over this: its glass at any opacity Settings allows, the edges of its corners too.
     constexpr float DRAWN = 0.02F;
@@ -482,7 +335,6 @@ void AtmosBars::Glass::drawnOnly(const PHLWINDOW& window, uint8_t& discardMode, 
 }
 
 void AtmosBars::Glass::redraw() {
-    g_glass.shared.reset();
     for (const auto& window : Desktop::windowState()->windows()) {
         if (window && window->mapped())
             g_pHyprRenderer->damageWindow(window);

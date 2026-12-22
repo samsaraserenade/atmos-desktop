@@ -31,20 +31,6 @@ test('isolation: a first-party extension may ask for an origin of its own', () =
   assert.equal(frames.frameOrigin(entry('full', { manifest: { isolation: 'yes' } })), 'atmos-ext://first-party');
 });
 
-test('isolation: only declared, isolated extensions clean up the shared origin', () => {
-  const legacyStorage = { sharedOriginIndexedDB: ['matrix-js-sdk*', 'exact-name', 'ab*', '*', 'x*y'] };
-  assert.deepEqual(frames.sharedOriginCleanupPatterns(entry('full', { manifest: { isolation: 'origin', legacyStorage } })), ['matrix-js-sdk*', 'exact-name']);
-  assert.deepEqual(frames.sharedOriginCleanupPatterns(entry('full', { manifest: { legacyStorage } })), []);
-  assert.deepEqual(frames.sharedOriginCleanupPatterns(entry('sandboxed', { manifest: { isolation: 'origin', legacyStorage } })), []);
-});
-
-test('isolation: deleting shared copies runs as a remove request to the shared origin\'s frame', () => {
-  const script = frames.storageHostScript({ from: 'atmos-ext://first-party', remove: { indexedDB: ['matrix-js-sdk*'], localStorage: [] } });
-  assert.match(script, /"matrix-js-sdk\*"/);
-  assert.match(script, /atmosMove: 'remove'/);
-  assert.doesNotThrow(() => new Function(`return ${script}`));
-});
-
 test('CSP allows only declared hosts and never other Atmos schemes', () => {
   const csp = frames.frameCsp({ permissions: { network: ['api.example.net', '*.cdn.example'] }, inlineScriptHashes: ['abc'] });
   const directive = name => csp.split('; ').find(part => part.startsWith(`${name} `));
@@ -298,33 +284,6 @@ test('bridge: services expose methods from boot frames and callers need permissi
   assert.equal(serviceHarness.services.has('service:helper'), false);
 });
 
-test('storage moves: only isolated extensions that declare what they take, as names or long-enough prefixes', () => {
-  const isolated = legacyStorage => entry('full', { manifest: { isolation: 'origin', legacyStorage } });
-  assert.deepEqual(frames.sharedOriginMove(isolated({ sharedOrigin: { indexedDB: ['finance-assets', 'x*', '*'], localStorage: ['finance:state:*', 'finance:state:*'] } })),
-    { indexedDB: ['finance-assets'], localStorage: ['finance:state:*'] });
-  assert.equal(frames.sharedOriginMove(isolated({})), null, 'nothing declared: nothing to move');
-  assert.equal(frames.sharedOriginMove(isolated({ sharedOrigin: { indexedDB: [] } })), null);
-  assert.equal(frames.sharedOriginMove(entry('full', { manifest: { legacyStorage: { sharedOrigin: { indexedDB: ['a-db'] } } } })), null, 'not isolated: it stays');
-  assert.equal(frames.sharedOriginMove(entry('sandboxed', { manifest: { isolation: 'origin', legacyStorage: { sharedOrigin: { indexedDB: ['a-db'] } } } })), null);
-});
-
-test('storage moves: an extension whose move failed runs from the shared origin that session', () => {
-  const finance = entry('full', { manifest: { isolation: 'origin' } });
-  assert.equal(frames.frameOrigin(finance), 'atmos-ext://first-party-plugin-hello');
-  assert.equal(frames.frameOrigin({ ...finance, originFallback: true }), 'atmos-ext://first-party');
-  assert.equal(frames.frameOrigin(entry('sandboxed', { originFallback: true })), 'atmos-ext://plugin-hello', 'third-party origins never change');
-});
-
-test('storage moves: Core serves its move pages with a policy that allows only its own script', () => {
-  assert.match(frames.moveDocument('import'), /src="\/__atmos\/move\.js" data-role="import"/);
-  assert.match(frames.moveDocument('anything'), /data-role="export"/);
-  assert.equal(frames.moveCsp('import'), "default-src 'none'; script-src 'self'");
-  assert.match(frames.moveCsp('export'), /frame-src atmos-ext:/);
-  const script = frames.storageHostScript({ from: 'atmos-ext://first-party', to: 'atmos-ext://first-party-plugin-x', spec: { indexedDB: ['a'], localStorage: [] } });
-  assert.match(script, /"atmos-ext:\/\/first-party-plugin-x"/);
-  assert.doesNotThrow(() => new Function(`return ${script}`), 'the host script parses');
-});
-
 test('commands come from the manifest as plain text, never Atmos\'s own names, at most 30', () => {
   const declared = (commands, extra = {}) => frames.describeCommands(entry('sandboxed', { manifest: { contributes: { commands } }, ...extra }));
   assert.deepEqual(declared([
@@ -382,40 +341,38 @@ test('bridge: a frame\'s calls to a main.cjs say which frame; Core hears when it
   assert.equal(closed.length, 1, 'a frame that never called a main.cjs: nothing to tell');
 });
 
-test('inputs and outputs (SDK 1.13): each checked for its type and kind of value; at most 16 and 8; a library none', () => {
-  const of = (contributes, extra = {}) => frames.describeBindings({ id: 'clock-face', kind: 'plugin', access: 'sandboxed', manifest: { displayName: 'Clock <b>', contributes }, ...extra });
-  const described = of({
-    inputs: [
-      { id: 'speed', type: 'number', min: 0, max: 10, step: 0.5, unit: 'x', value: 3 },
-      { id: 'accent', type: 'color', value: '#ABCDEF', label: 'Accent "colour"' },
-      { id: 'mode', type: 'choice', options: [{ value: 'day' }, { value: 'night', label: 'Night' }, { value: 'day' }, { value: 'bad value' }], value: 'dusk' },
-      { id: 'background', type: 'glass', value: { opacity: 1 } },
-      { id: 'compact', type: 'toggle', value: 'yes' },
-      { id: 'shadow', type: 'shadow' }, { id: 'Bad', type: 'number' }, { id: 'speed', type: 'toggle' },
-      { id: 'lonely', type: 'choice', options: [{ value: 'one' }] },
-      { id: 'huge', type: 'number', min: 5, max: 1, value: 99 },
-    ],
-    outputs: [{ id: 'hour', type: 'number', min: 0, max: 23 }],
-  });
-  assert.equal(described.label, 'Clock b');
-  assert.deepEqual(described.inputs, [
-    { id: 'speed', type: 'number', label: 'Speed', min: 0, max: 10, step: 0.5, unit: 'x', value: 3 },
-    { id: 'accent', type: 'colour', label: 'Accent colour', value: '#abcdef' },
-    { id: 'mode', type: 'choice', label: 'Mode', options: [{ value: 'day', label: 'day' }, { value: 'night', label: 'Night' }], value: 'day' },
-    { id: 'background', type: 'glass', label: 'Background' },
-    { id: 'compact', type: 'toggle', label: 'Compact', value: false },
-    { id: 'huge', type: 'number', label: 'Huge', min: 5, max: 105, step: 1, unit: '', value: 99 },
-  ]);
-  assert.deepEqual(described.outputs, [{ id: 'hour', type: 'number', label: 'Hour', min: 0, max: 23, step: 1, unit: '', value: 0 }]);
-  const many = of({ inputs: Array.from({ length: 20 }, (_, i) => ({ id: `n${i}`, type: 'toggle' })), outputs: Array.from({ length: 10 }, (_, i) => ({ id: `o${i}`, type: 'toggle' })) });
-  assert.equal(many.inputs.length, 16);
-  assert.equal(many.outputs.length, 8);
-  assert.deepEqual(of({}, { kind: 'service', manifest: { library: true, contributes: { inputs: [{ id: 'a', type: 'toggle' }] } } }).inputs, [], 'a library has no frames to tell');
-  assert.deepEqual(of(undefined), { label: 'Clock b', inputs: [], outputs: [] });
-});
-
 test('an effect (gone in SDK 1.24) is passed over; the rest of its extension is shown', () => {
   const shown = manifest => frames.describeContributions(entry('sandboxed', { manifest }), ['effect.js', 'panel.js']).map(item => item.surface);
   assert.deepEqual(shown({ contributes: { effect: { label: 'Rain' }, panel: {} }, permissions: { overlay: true } }), ['panel']);
   assert.deepEqual(shown({ permissions: { overlay: true } }), ['panel'], 'by convention too');
+});
+
+test('inputs and outputs (gone in SDK 1.25) are passed over: an extension that declares and requires them loads', async () => {
+  const manifest = { apiVersion: 3, requires: { 'settings.bindings': 1 }, contributes: { panel: {}, inputs: [{ id: 'accent', type: 'colour' }], outputs: [{ id: 'level', type: 'number' }] } };
+  assert.deepEqual(frames.describeContributions(entry('sandboxed', { manifest }), ['panel.js']).map(item => item.surface), ['panel']);
+  const { checkExtensionCompatibility } = await import('./capabilities.js').catch(() => import(`data:text/javascript,${encodeURIComponent(require('node:fs').readFileSync(require('node:path').join(__dirname, 'capabilities.js'), 'utf8'))}`));
+  assert.equal(checkExtensionCompatibility(manifest, 'probe').compatible, true);
+});
+
+test('a slot on the taskbar: declared, its name plain text, its icon an SVG of its own', () => {
+  const of = (taskbar, extra = {}, files = ['icon.svg', 'icon.png', 'popup.js']) => frames.describeSlot(entry('sandboxed', { manifest: { displayName: 'Sky', contributes: { taskbar } }, ...extra }), files);
+  assert.deepEqual(of(true), { label: 'Sky', icon: null, click: false, popup: null });
+  assert.deepEqual(of({ label: 'Weather', icon: 'icon.svg' }), { label: 'Weather', icon: 'icon.svg', click: false, popup: null });
+  assert.deepEqual(of({ click: true, popup: 'popup.js' }), { label: 'Sky', icon: null, click: true, popup: null }, 'a click is one thing');
+  assert.deepEqual(of({ popup: 'popup.js' }).popup, { entry: 'popup.js', width: 320 });
+  assert.equal(of({ popup: 'popup.js', popupWidth: 9000 }).popup.width, 480);
+  for (const popup of ['gone.js', '../popup.js', 'icon.svg', true]) assert.equal(of({ popup }).popup, null);
+  for (const icon of ['icon.png', '../icon.svg', 'gone.svg', 7]) assert.equal(of({ icon }).icon, null);
+  for (const none of [undefined, false, null, 'yes', []]) assert.equal(of(none), null);
+  assert.equal(of(true, { kind: 'service', manifest: { library: true, contributes: { taskbar: true } } }), null, 'a library has no frame to say anything');
+});
+
+test('a slot and nothing else: sandboxed, with no panel or command; settings of its own are fine', () => {
+  const of = (contributes, files = ['boot.js'], extra = {}) => frames.isSlotOnly(entry('sandboxed', { kind: 'plugin', manifest: { displayName: 'Sky', contributes }, ...extra }), files);
+  assert.equal(of({ taskbar: true, boot: true }), true);
+  assert.equal(of({ taskbar: true, boot: true, settings: true }, ['boot.js', 'settings.js']), true);
+  assert.equal(of({ taskbar: true, boot: true, panel: true }, ['boot.js', 'panel.js']), false);
+  assert.equal(of({ taskbar: true, boot: true, commands: [{ name: 'sky', label: 'Sky' }] }), false);
+  assert.equal(of({ boot: true }), false);
+  assert.equal(of({ taskbar: true, boot: true }, ['boot.js'], { access: 'full' }), false);
 });

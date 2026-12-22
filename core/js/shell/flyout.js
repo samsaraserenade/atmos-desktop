@@ -8,6 +8,10 @@
  *              clicked as its own entry would be
  *   app        an app's menu (a window of its own: Atmos Browser's, a
  *              panel's; step 6): Quit, and what closing its window does
+ *   slot       a taskbar slot's small panel: the extension's own page, which
+ *              the main process puts over this one (main.js _openSlotPopup);
+ *              this draws the glass under it, its size, and leaves the
+ *              keyboard and closing to the main process
  *   snap       an Atmos window's snap layouts (step 8), below its maximise
  *              button while the pointer rests there: today's split layouts,
  *              each part a zone a click snaps that window to; it never takes
@@ -151,10 +155,17 @@ core?.shellLink?.onMessage((topic, payload) => {
   // Clipboard history changed while it's open: redrawn in place.
   if (payload?.type === 'clipboard') { if (kind === 'clipboard') clipboardList(payload.data); return; }
   root.className = 'taskbar-popover flyout-window';
+  root.removeAttribute('style');
   root.innerHTML = '';
   kind = null;
   if (payload?.type !== 'show') return;
   kind = payload.kind;
+  if (kind === 'slot') {
+    root.classList.add('slot-flyout');
+    root.style.width = `${payload.data.width}px`;
+    root.style.height = `${payload.data.height}px`;
+    return;
+  }
   if (kind !== 'snap') grace.opened(); // the snap layouts never take the keyboard
   if (kind === 'windows' && payload.data) windows(payload.data);
   else if (kind === 'app' && payload.data) appMenu(payload.data);
@@ -198,4 +209,4 @@ document.addEventListener('keydown', event => {
 // there. In its first moments, taken back once instead (keyboard-grace.js, as the command bar does): Hyprland
 // settling as it opens isn't you leaving it (October 2026: the volume opened and closed at once).
 const grace = keyboardGrace({ isOpen: () => !!kind, refocus: () => core?.flyout?.refocus?.(), leave: () => close('none') });
-window.addEventListener('blur', () => grace.blurred());
+window.addEventListener('blur', () => { if (kind !== 'slot') grace.blurred(); });

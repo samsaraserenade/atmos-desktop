@@ -28,17 +28,8 @@
         positive: own.positive, negative: own.negative, neutral: own.neutral, tint: own.tint,
         glass: own.glass && typeof own.glass === 'object' ? own.glass : {}, font: own.font, black: own.black === true, custom: true };
     });
-    var bindings = saved.coreState && saved.coreState.bindings && saved.coreState.bindings.data || {};
-    var links = Array.isArray(bindings.links) ? bindings.links : null;
-    var variables = Array.isArray(bindings.variables) ? bindings.variables : [];
-    var variable = function (id) { return variables.filter(function (item) { return item && item.id === id; })[0] || null; };
-    // What an extension's output gave last (bindings.js keepValue), as a variable's value.
-    var kept = bindings.kept && typeof bindings.kept === 'object' ? bindings.kept : {};
-    var given = function (id) { return Object.prototype.hasOwnProperty.call(kept, id) ? { id: id, type: 'given', value: kept[id] } : null; };
-    // A wire into the theme (bindings.js 'appearance#theme'): the variable's or the output's choice, when it's a theme.
-    var themeLink = links && links.filter(function (item) { return item && item.target === 'appearance' && item.input === 'theme'; })[0];
-    var wiredTheme = themeLink && (variable(themeLink.source) || given(themeLink.source));
-    if (wiredTheme && typeof wiredTheme.value === 'string' && themes[wiredTheme.value]) theme = wiredTheme.value;
+    // Each surface's opacity and tint, and the blur (surfaces.js). Nothing saved yet: Atmos's.
+    var surfaces = saved.coreState && saved.coreState.surfaces && saved.coreState.surfaces.data || {};
     // Linux: the theme's font (since 27 Oct; one for every theme before, `fontFamily`, until appearance.js moves it):
     // an installed family, fontconfig's sans-serif, or Default, JetBrains Mono when it's there (font-list.js's
     // LINUX_DEFAULT_STACK; appearance.js says the same once it loads).
@@ -52,10 +43,8 @@
             : "'JetBrains Mono', 'JetBrainsMono Nerd Font', sans-serif");
     }
     if (!themes[theme]) return;
-    // Each surface's look (appearance.js surfaceLook, worked out again there): the glass wired to it, its opacity
-    // and blur as the theme has them (else its own), at the wire's level -- that far from solid -- and its colour, the
-    // theme's, or a colour wired to its tint at its level. None wired: solid. (Until 22 Oct the glasses had no level
-    // and a tint of their own, and the panels one between them, 'panels': Settings' now.)
+    // Each surface's look (appearance.js surfaceLook, worked out again there): its opacity, the theme's blur (else
+    // yours for them all) where anything shows through, and the theme's colour with that much of its accent in it.
     var current = themes[theme];
     var semantic = { positive: '#34d399', negative: '#f87171', neutral: '#9ca3af' };
     var hexOk = function (hex) { return typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex); };
@@ -66,40 +55,27 @@
       var own = current.custom && hexOk(current[name]) ? current[name] : null;
       return own || semantic[name] || (current.scheme === 'light' ? '#6d5bd0' : '#080807');
     };
-    var sources = { background: 'surface', text: 'ink', tint: 'tint', positive: 'positive', negative: 'negative', neutral: 'neutral' };
-    var levelOf = function (link) { return typeof link.level === 'number' && isFinite(link.level) ? Math.max(0, Math.min(100, link.level)) / 100 : 1; };
-    var linkInto = function (target, input) {
-      return links && links.filter(function (item) { return item && (item.target === target || (target === 'settings' && item.target === 'panels')) && item.input === input; })[0];
+    var percentOf = function (kind, target, start) {
+      var own = surfaces[kind] && surfaces[kind][target];
+      return typeof own === 'number' && isFinite(own) ? Math.max(0, Math.min(100, own)) : start;
     };
-    var look = function (target, base) {
-      var glassLink = linkInto(target, 'glass');
-      var own = glassLink && variable(glassLink.source);
-      var out = { opacity: 1, blur: 0, colour: themeHex(base) };
-      if (own && own.type === 'glass') {
-        var theirs = current.custom && current.glass && current.glass[own.id] || {};
-        var opacity = typeof theirs.opacity === 'number' ? theirs.opacity : own.value && typeof own.value.opacity === 'number' ? own.value.opacity : 60;
-        var blur = typeof theirs.blur === 'number' ? theirs.blur : own.value && typeof own.value.blur === 'number' ? own.value.blur : 16;
-        var level = levelOf(glassLink);
-        out.opacity = (100 - (100 - Math.max(0, Math.min(100, opacity))) * level) / 100;
-        out.blur = blur * level;
-      }
-      var tintLink = linkInto(target, 'tint');
-      var colour = tintLink && (sources[tintLink.source] ? themeHex(sources[tintLink.source]) : (variable(tintLink.source) || {}).value);
-      if (hexOk(colour)) {
-        var t = levelOf(tintLink), from = rgbOf(out.colour), to = rgbOf(colour);
-        out.colour = hexOf(from.map(function (a, i) { return Math.round(a + (to[i] - a) * t); }).join(','));
-      }
-      out.rgb = rgbOf(out.colour).join(',');
+    var theirs = current.custom && current.glass && current.glass.glass || {};
+    var blur = typeof theirs.blur === 'number' ? theirs.blur : typeof surfaces.blur === 'number' ? surfaces.blur : 16;
+    var look = function (target, base, opacity) {
+      var out = { opacity: percentOf('opacity', target, opacity) / 100 };
+      out.blur = out.opacity < 1 ? blur : 0;
+      var t = percentOf('tint', target, 0) / 100, to = rgbOf(themeHex('tint'));
+      out.rgb = rgbOf(themeHex(base)).map(function (a, i) { return Math.round(a + (to[i] - a) * t); }).join(',');
       return out;
     };
     var root = document.documentElement.style;
-    var menus = look('menus', 'surface'), settings = look('settings', 'panelTint');
+    var menus = look('menus', 'surface', 50), settings = look('settings', 'panelTint', 90);
     root.setProperty('--ink-rgb', current.ink);
     root.setProperty('--surface-rgb', menus.rgb);
     root.setProperty('--shell-opacity', String(menus.opacity));
     root.setProperty('--shell-blur', menus.blur + 'px');
     ['taskbar'].forEach(function (surface) {
-      var own = look(surface, 'surface');
+      var own = look(surface, 'surface', 50);
       root.setProperty('--' + surface + '-rgb', own.rgb);
       root.setProperty('--' + surface + '-opacity', String(own.opacity));
       root.setProperty('--' + surface + '-blur', own.blur + 'px');

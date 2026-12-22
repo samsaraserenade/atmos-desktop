@@ -1,12 +1,11 @@
 {
   "all": {
     "declared": "all",
-    "sdkVersion": "1.24.0",
+    "sdkVersion": "1.27.0",
     "api": [
       "SDK_VERSION",
       "appearance",
       "background",
-      "bindings",
       "call",
       "clipboard",
       "commands",
@@ -26,11 +25,13 @@
       "location",
       "midi",
       "notifications",
+      "nowPlaying",
       "panel",
       "ready",
       "shortcuts",
       "state",
       "surface",
+      "taskbar",
       "wallpaper",
       "web"
     ],
@@ -114,6 +115,12 @@
         "inputs",
         "onInputsChange",
         "onMessage"
+      ],
+      "nowPlaying": [
+        "control",
+        "onChange",
+        "open",
+        "players"
       ]
     },
     "extension": [
@@ -225,12 +232,11 @@
   },
   "none": {
     "declared": "none",
-    "sdkVersion": "1.24.0",
+    "sdkVersion": "1.27.0",
     "api": [
       "SDK_VERSION",
       "appearance",
       "background",
-      "bindings",
       "call",
       "clipboard",
       "commands",
@@ -250,11 +256,13 @@
       "location",
       "midi",
       "notifications",
+      "nowPlaying",
       "panel",
       "ready",
       "shortcuts",
       "state",
       "surface",
+      "taskbar",
       "wallpaper",
       "web"
     ],
@@ -338,6 +346,12 @@
         "inputs",
         "onInputsChange",
         "onMessage"
+      ],
+      "nowPlaying": [
+        "control",
+        "onChange",
+        "open",
+        "players"
       ]
     },
     "extension": [

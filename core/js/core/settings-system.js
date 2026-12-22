@@ -41,8 +41,8 @@ function section(host, { title, keywords }) {
 }
 
 const MISSING = {
-  bluez: 'Bluetooth needs BlueZ, Linux’s Bluetooth service: <code>sudo pacman -S bluez bluez-utils</code>, then <code>sudo systemctl enable --now bluetooth</code>',
-  'bluetooth-service': 'Bluetooth’s service isn’t running: <code>sudo systemctl enable --now bluetooth</code>',
+  bluez: 'Not set up yet',
+  'bluetooth-service': 'Its service isn’t running',
   networkmanager: 'Wi-Fi is set through NetworkManager, which isn’t installed',
   'networkmanager-running': 'NetworkManager isn’t running: <code>sudo systemctl enable --now NetworkManager</code>',
 };
@@ -141,8 +141,14 @@ async function bluetoothSection(host, api, keep) {
   if (!state.available && (!MISSING[state.missing])) return; // no Bluetooth radio
   const { element, card, say } = section(host, { title: 'Bluetooth', keywords: 'bluetooth headphones earbuds mouse keyboard controller pair' });
   let busy = null;
+  let settingUp = false; // its command is in the Terminal: looked for until it's here
   const draw = () => {
-    if (!state.available) { card.innerHTML = `<div class="sa-row"><span class="sa-label">Bluetooth<small>${MISSING[state.missing]}</small></span></div>`; return; }
+    if (!state.available) {
+      card.innerHTML = `<div class="sa-row"><span class="sa-label">Bluetooth<small>${settingUp ? 'Setting up in the Terminal: type your password there' : MISSING[state.missing]}</small></span>
+        <span class="sa-control">${button(state.missing === 'bluez' ? 'Set up' : 'Turn on', 'data-act="set-up"')}</span></div>`;
+      return;
+    }
+    settingUp = false;
     const connected = state.devices.filter(device => device.connected);
     const rows = [`<div class="sa-row"><span class="sa-label">Bluetooth<small>${state.on ? (connected.length ? `Connected to ${escapeHtml(connected.map(device => device.name).join(', '))}` : 'On') : 'Off'}</small></span>
       <span class="sa-control">${state.on ? button(busy?.what === 'scan' ? 'Looking…' : 'Add a device', 'data-act="scan"', { disabled: !!busy }) : ''}${toggle(state.on, 'Bluetooth', 'data-act="power"')}</span></div>`];
@@ -171,6 +177,14 @@ async function bluetoothSection(host, api, keep) {
     const target = event.target.closest('button[data-act]');
     if (!target || target.disabled) return;
     const { act, address } = target.dataset;
+    if (act === 'set-up') {
+      void api.setUp().catch(error => ({ ok: false, error: error.message })).then(result => {
+        settingUp = result.ok !== false;
+        say(result.ok === false ? result.error : '');
+        draw();
+      });
+      return;
+    }
     if (act === 'scan') void run(null, 'scan', () => api.scan());
     else if (act === 'connect') void run(address, 'Connecting…', () => api.act(address, 'connect'));
     else if (act === 'disconnect') void run(address, 'Disconnecting…', () => api.act(address, 'disconnect'));
@@ -181,9 +195,9 @@ async function bluetoothSection(host, api, keep) {
   });
   draw();
   keep(6000, async () => {
-    if (busy || !state.available) return;
+    if (busy || (!state.available && !settingUp)) return;
     const fresh = await api.get().catch(() => null);
-    if (fresh && fresh.ok !== false && !busy) { state = fresh; draw(); }
+    if (fresh && fresh.ok !== false && !busy && (fresh.available || MISSING[fresh.missing])) { state = fresh; draw(); }
   });
 }
 

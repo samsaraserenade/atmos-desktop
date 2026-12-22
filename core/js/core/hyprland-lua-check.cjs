@@ -16,8 +16,15 @@
  */
 const fs = require('fs');
 
-/** What each side expects of the other; bumped with hyprland.lua's atmosLua.contract (2: snapping, step 8; 3: the snip's pointer hidden in the bind, its overlay window; 4: Atmos's own windows told by address, never found by title: atmosWindows, Security V8; 5: extensions' effects' window, which only the new rules keep from taking every click: atmos-effects, atmosEffects; 6: atmosEffects.report says each window's address; 7: and its stable id, for effects' art on it; 8: and the shown workspace's id, and windows Hyprland maximises; 9: a docked drawer's window, "dock", sent away for a fullscreen window and one glass with the taskbar; 10: no docked drawer any more, "dock" gone; 11: every window's corners told, atmosCorners; 12: the inspector's window, "inspector", and the window it's on marked, atmosInspect; 13: the inspector gone, 17 Dec). */
-const HYPRLAND_LUA_CONTRACT = 13;
+/** What each side expects of the other; bumped with hyprland.lua's atmosLua.contract (2: snapping, step 8; 3: the snip's pointer hidden in the bind, its overlay window; 4: Atmos's own windows told by address, never found by title: atmosWindows, Security V8; 5: extensions' effects' window, which only the new rules keep from taking every click: atmos-effects, atmosEffects; 6: atmosEffects.report says each window's address; 7: and its stable id, for effects' art on it; 8: and the shown workspace's id, and windows Hyprland maximises; 9: a docked drawer's window, "dock", sent away for a fullscreen window and one glass with the taskbar; 10: no docked drawer any more, "dock" gone; 11: every window's corners told, atmosCorners; 12: the inspector's window, "inspector", and the window it's on marked, atmosInspect; 13: the inspector gone, 17 Dec; 14: the snap preview the compositor's, its window "snap" gone). */
+const HYPRLAND_LUA_CONTRACT = 14;
+
+const INSTALLED_RULES = '/usr/share/atmos/hyprland.lua';
+/** The contract a hyprland.lua's text names, or null. */
+function contractIn(bytes) {
+  const said = /^atmosLua\s*=\s*\{\s*contract\s*=\s*(\d{1,6})/m.exec(bytes ? String(bytes) : '');
+  return said ? Number(said[1]) : null;
+}
 
 /** 32-bit FNV-1a over bytes, as hyprland.lua sums its own text. */
 function fnv1a(bytes) {
@@ -43,18 +50,24 @@ function readLuaReport(answer) {
 }
 
 /**
- * Whether they match: { ok: true } or { ok: false, why }. `read(path)` gives
- * the file's bytes now (null if it can't be read). Nothing to go on (null
+ * Whether they match: { ok: true } or { ok: false, why, package }. `package`:
+ * the rules installed are older too, so logging out changes nothing; the new
+ * package has to be installed (Atmos updates its AppImage itself, but the
+ * rules and the compositor come with the package). `read(path)` gives the
+ * file's bytes now (null if it can't be read). Nothing to go on (null
  * report): taken as a match, as before this check.
  */
 function checkLuaReport(report, { contract = HYPRLAND_LUA_CONTRACT, read = path => { try { return fs.readFileSync(path); } catch { return null; } } } = {}) {
   if (!report) return { ok: true };
   if (report.contract !== contract) {
-    return { ok: false, why: report.contract < contract ? 'Hyprland still runs the rules from before this update' : 'Hyprland runs rules newer than this Atmos' };
+    const installed = contractIn(read(report.path || INSTALLED_RULES));
+    return report.contract < contract
+      ? { ok: false, why: 'Hyprland still runs the rules from before this update', package: installed !== null && installed < contract }
+      : { ok: false, why: 'Hyprland runs rules newer than this Atmos', package: false };
   }
   if (report.path && report.sum !== null) {
     const now = read(report.path);
-    if (now && fnv1a(now) !== report.sum) return { ok: false, why: `${report.path} changed since you logged in` };
+    if (now && fnv1a(now) !== report.sum) return { ok: false, why: `${report.path} changed since you logged in`, package: false };
   }
   return { ok: true };
 }

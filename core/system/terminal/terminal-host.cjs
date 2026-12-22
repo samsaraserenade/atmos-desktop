@@ -134,13 +134,14 @@ function createTerminalHost({
   return {
     /**
      * A new shell for `owner`: { id, shell }. Throws past MAX_SESSIONS. `typed`: a line typed into it as it starts
-     * (Settings → Updates' `sudo pacman -Syu`), run as if you had typed it: seen, in your shell, your password yours.
+     * (Settings → Updates' `sudo pacman -Syu`), run as if you had typed it: seen, in your shell, your password yours. `folder`: where it
+     * starts (folderOf, below), else your home.
      */
-    open(owner, { cols, rows, typed = null } = {}) {
+    open(owner, { cols, rows, typed = null, folder = null } = {}) {
       if (sessions.size >= MAX_SESSIONS) throw new Error(`At most ${MAX_SESSIONS} terminals at once`);
       const id = next++;
       // A login shell (-l), as a console's: your profile, your PATH.
-      const pty = spawn(shell, ['-l'], { name: 'xterm-256color', cols: size(cols, MAX_COLS, 80), rows: size(rows, MAX_ROWS, 24), cwd, env });
+      const pty = spawn(shell, ['-l'], { name: 'xterm-256color', cols: size(cols, MAX_COLS, 80), rows: size(rows, MAX_ROWS, 24), cwd: folder || cwd, env });
       const session = { owner, pty, pending: '', timer: null, unacked: 0, paused: false };
       sessions.set(id, session);
       if (typeof typed === 'string' && typed && !/[\r\n]/.test(typed)) pty.write(`${typed}\r`);
@@ -155,6 +156,12 @@ function createTerminalHost({
         owner.send('terminal:exit', id, Number.isInteger(exitCode) ? exitCode : null);
       });
       return { id, shell };
+    },
+    /** The folder a shell of `owner`'s is in, if it's still there; else null. */
+    async folderOf(owner, id) {
+      const session = mine(owner, id);
+      const here = session ? await folderOf(session.pty.pid).catch(() => null) : null;
+      return here && await stat(here).then(found => found.isDirectory(), () => false) ? here : null;
     },
     write(owner, id, data) {
       const session = mine(owner, id);

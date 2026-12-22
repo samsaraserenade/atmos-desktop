@@ -18,7 +18,7 @@
  * Programs are run with execFile and an argument array, never a shell; the
  * only things in them are fixed words and a desktop file's name checked as
  * one (DESKTOP_ID). A folder opened from another app comes back through
- * atmos-control's open-folder (session-control.cjs), checked in main.js.
+ * atmos-control's open-folder (session-control.cjs), checked in files-main.cjs.
  */
 const path = require('path');
 

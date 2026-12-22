@@ -1,0 +1,216 @@
+// The taskbar's slots (taskbar-slots.cjs, taskbar-tray.js), in the Atmos
+// session with the shell's windows, against a stand-in for Hyprland (as
+// shell-taskbar.cjs's), with two sandboxed extensions made here: Word Clock,
+// a slot and nothing else, and Sky, a panel with a slot and an icon.
+//   - at first the clock alone; Word Clock, only a slot, there once approved,
+//     kept fresh from its background frame, markup in its words shown as text;
+//   - Settings → Extensions → Clock: its one switch takes it off the taskbar
+//     and back at once; Sky's page has a second, "Show on the taskbar", off;
+//   - Sky's: its icon and text, a click opens its panel; an extension that
+//     declares no slot is refused; Word Clock's opens its small panel, a page
+//     that speaks for it alone and goes with Esc or a second click;
+//   - dragged past the clock: the order kept in taskbar-slots.json, and
+//     after a restart too;
+//   - the clock off through a restart, then on: started without another;
+//   - Word Clock's approval removed: its slot gone.
+// Usage: node scripts/e2e/taskbar-slots.cjs [outDir]
+const { _electron: electron } = require('playwright-core');
+const fs = require('fs'), path = require('path'), net = require('net');
+const { isolatedEnv, atmosWindow, optionalExtensionsRoot } = require('./isolate.cjs');
+
+const repo = path.resolve(__dirname, '../..');
+const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'taskbar-slots'));
+const ELECTRON = process.env.ELECTRON_PATH || require('electron');
+fs.mkdirSync(out, { recursive: true });
+if (!process.env.WAYLAND_DISPLAY) { console.error('taskbar-slots.cjs: needs a Wayland display'); process.exit(2); }
+const { home, env, installRoot } = isolatedEnv('atmos-taskbar-slots-');
+function extension(id, manifest, files) {
+  const dir = path.join(installRoot, 'plugins', id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'extension.json'), JSON.stringify({ apiVersion: 4, version: '1.0.0', publisher: 'someone', ...manifest }));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+}
+extension('word-clock', { displayName: 'Word Clock', contributes: { taskbar: { popup: 'popup.js', popupWidth: 300 }, boot: true } }, {
+  'popup.js': "document.body.innerHTML = '<div id=\"words\" style=\"height:120px\">Half past three</div>';\n",
+  'boot.js': `import atmos from 'atmos-sdk';
+let beat = 0;
+const tick = () => atmos.taskbar.set({ text: 'half past <b>three</b>', sub: 'beat ' + (++beat), title: 'A clock in words' });
+tick();
+setInterval(tick, 100);
+`,
+});
+extension('sky', { displayName: 'Sky', contributes: { panel: { label: 'Sky' }, boot: true, taskbar: { label: 'Sky now', icon: 'icon.svg' } } }, {
+  'icon.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="5"/></svg>',
+  'boot.js': "import atmos from 'atmos-sdk';\natmos.taskbar.set({ text: '4°', sub: 'Rain' });\n",
+  'panel.js': "document.body.textContent = 'Sky';\n",
+});
+extension('no-slot', { displayName: 'No Slot', contributes: { boot: true } }, {
+  'boot.js': "import atmos from 'atmos-sdk';\natmos.taskbar.set({ text: 'hi' }).then(() => atmos.state.set({ said: 'taken' }), error => atmos.state.set({ said: error.message }));\n",
+});
+
+const runtime = path.join(home, 'run'), hyprDir = path.join(runtime, 'hypr', 'E2E');
+fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });
+const display = path.isAbsolute(process.env.WAYLAND_DISPLAY) ? process.env.WAYLAND_DISPLAY : path.join(process.env.XDG_RUNTIME_DIR, process.env.WAYLAND_DISPLAY);
+const checks = {}, details = {};
+const check = (name, ok, detail) => { checks[name] = !!ok; if (!ok && detail !== undefined) details[name] = detail; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let current = 'starting';
+setTimeout(() => { console.log(JSON.stringify({ checks: { [`finished (stalled at: ${current})`]: false } })); process.exit(3); }, 200000).unref();
+
+const hypr = { clients: [], events: new Set() };
+const MONITORS = JSON.stringify([{ name: 'DP-1', description: 'E2E', width: 3840, height: 2160, refreshRate: 60, scale: 1.25, focused: true }]);
+const requests = net.createServer(socket => socket.once('data', data => {
+  const request = String(data);
+  socket.end(request === 'j/clients' ? JSON.stringify(hypr.clients) : request === 'j/monitors' ? MONITORS : request.startsWith('/eval ') ? 'ok' : 'unknown request');
+}));
+const events = net.createServer(socket => { hypr.events.add(socket); socket.on('error', () => {}); socket.on('close', () => hypr.events.delete(socket)); });
+const client = (address, title, pid, at, size) => ({ address, mapped: true, hidden: false, at, size, workspace: { id: 1, name: '1' }, floating: true, class: 'atmos', title, pid, pinned: false, fullscreen: 0, focusHistoryID: 1 });
+
+let app;
+async function start(name) {
+  app = await electron.launch({
+    executablePath: ELECTRON, cwd: repo,
+    args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+    env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
+  });
+  const log = fs.createWriteStream(path.join(out, `${name}.log`));
+  app.process().stdout.on('data', data => log.write(data));
+  app.process().stderr.on('data', data => log.write(data));
+  const pid = await app.evaluate(() => process.pid);
+  hypr.clients = [client('0xa1', 'ATMOS', pid, [0, 0], [3072, 1728]), client('0xa2', 'Atmos Taskbar', pid, [0, 1674], [3072, 54]), client('0xa3', 'Atmos Flyout', pid, [0, 5000], [240, 160])];
+  const page = await atmosWindow(app);
+  await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
+  for (const socket of hypr.events) socket.write('openwindow>>a2,1,atmos,Atmos Taskbar\nopenwindow>>a3,1,atmos,Atmos Flyout\n');
+  let bar = null;
+  for (let i = 0; i < 100 && !bar; i++) { bar = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar')); if (!bar) await sleep(100); }
+  await bar.waitForSelector('.taskbar-slot:not([hidden])', { timeout: 15000 });
+  return { page, bar };
+}
+async function stop() {
+  const exited = new Promise(resolve => app.process().once('exit', resolve));
+  app.evaluate(({ app: electronApp }) => electronApp.quit()).catch(() => {});
+  if (!(await Promise.race([exited.then(() => true), sleep(15000).then(() => false)]))) { try { app.process().kill('SIGKILL'); } catch { /* gone */ } }
+}
+const slots = bar => bar.evaluate(() => [...document.querySelectorAll('.taskbar-slot:not([hidden])')].map(element => ({
+  key: element.dataset.tray, text: element.querySelector('.taskbar-slot-text').textContent, sub: element.querySelector('.taskbar-slot-sub').textContent,
+  icon: !!element.querySelector('.atmos-extension-icon'), markup: !!element.querySelector('b'), size: getComputedStyle(element.querySelector('.taskbar-slot-text')).fontSize,
+})));
+const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await sleep(100); } };
+const keys = async bar => (await slots(bar)).map(item => item.key).join();
+const approve = (page, id) => page.evaluate(async name => { const item = (await window.atmosCore.listPlugins()).find(entry => entry.id === name); return window.atmosCore.approveExtension('plugin', name, item.fingerprint); }, id);
+
+(async () => {
+  try {
+    await new Promise(resolve => requests.listen(path.join(hyprDir, '.socket.sock'), resolve));
+    await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
+    current = 'launching';
+    let { page, bar } = await start('first');
+    check('at first: the clock alone', await keys(bar) === 'plugin:clock', await slots(bar));
+    const clock = (await slots(bar))[0];
+    for (const id of ['word-clock', 'sky', 'no-slot']) await approve(page, id);
+    const turn = (key, on) => page.evaluate(([name, value]) => window.atmosCore.taskbar.turnSlot(name, value), [key, on]);
+    const enable = (id, on) => page.evaluate(([name, value]) => window.atmosCore.setExtensionEnabled('plugin', name, value), [id, on]);
+    await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock');
+    const word = (await slots(bar))[0];
+    check('approved: Word Clock, only a slot, is there, left of the clock, its markup only text; Sky, an app, isn\'t', await keys(bar) === 'plugin:word-clock,plugin:clock' && word.text === 'half past <b>three</b>' && !word.markup, await slots(bar));
+    const from = Number(word?.sub.split(' ')[1]);
+    let changes = 0, last = word?.sub;
+    for (const end = Date.now() + 3000; Date.now() < end; await sleep(40)) { const now = (await slots(bar))[0].sub; if (now !== last) { changes += 1; last = now; } }
+    check('said again and again from its background frame: kept fresh, at most four times a second', changes >= 2 && changes <= 13, { from, last, changes });
+
+    current = 'Settings';
+    // An extension's own page on Settings → Extensions, wherever Settings is drawn.
+    const card = async id => {
+      await page.evaluate(async name => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', name), id);
+      return until(async () => { for (const candidate of app.windows()) if (await candidate.evaluate(name => !!document.querySelector(`.sm-extension-card[data-key="plugin:${name}"] input`), id).catch(() => false)) return candidate; return null; });
+    };
+    const flip = (settings, id, which) => settings?.evaluate(([name, row]) => document.querySelector(`.sm-extension-card[data-key="plugin:${name}"] .sm-card-main${row} input`).click(), [id, which]);
+    const says = (settings, id) => settings?.evaluate(name => document.querySelector(`.sm-extension-card[data-key="plugin:${name}"]`).innerText.replace(/\s+/g, ' ').trim(), id);
+    let settings = await card('clock');
+    check('Clock\'s page: on the taskbar, one switch', /^On the taskbar/.test(await says(settings, 'clock')) && await settings.evaluate(() => document.querySelectorAll('.sm-extension-card input').length) === 1, await says(settings, 'clock'));
+    check('…with its icon, in the text colour', await until(() => settings.evaluate(() => { const mark = document.querySelector('.sx-hero-icon .atmos-extension-icon'); return !!mark && getComputedStyle(mark).maskImage.startsWith('url("data:image/svg+xml'); })));
+    await settings?.screenshot({ path: path.join(out, 'clock-page.png') }).catch(() => {});
+    await flip(settings, 'clock', ':not(.sm-card-slot)');
+    check('its switch off: gone at once, Word Clock in its place, drawn the same', await until(async () => await keys(bar) === 'plugin:word-clock') && (await slots(bar))[0].size === clock.size, await slots(bar));
+    check('…said plainly, no restart asked for', await until(async () => /^Off/.test(await says(settings, 'clock').catch(() => ''))) && !/restart/i.test(await settings.evaluate(() => document.body.innerText)), await says(settings, 'clock'));
+    await bar.screenshot({ path: path.join(out, 'word-clock.png') });
+    check('…its icon too, while it\'s off', await until(() => settings.evaluate(() => !!document.querySelector('.sx-hero-icon .atmos-extension-icon'))));
+    await flip(settings, 'clock', ':not(.sm-card-slot)');
+    check('on again: back in its place, with the time', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock') && /^\d/.test((await slots(bar))[1].text), await slots(bar));
+
+    settings = await card('now-playing');
+    await sleep(300);
+    await settings?.screenshot({ path: path.join(out, 'now-playing-page.png') }).catch(() => {});
+
+    current = 'Sky';
+    settings = await card('sky');
+    check('Sky\'s page: its own switch, and one for the taskbar, off', await settings.evaluate(() => [...document.querySelectorAll('.sm-extension-card input')].map(input => input.checked).join()) === 'true,false', await says(settings, 'sky'));
+    await flip(settings, 'sky', '.sm-card-slot');
+    await until(async () => await keys(bar) === 'plugin:sky,plugin:word-clock,plugin:clock');
+    await settings?.screenshot({ path: path.join(out, 'sky-page.png') }).catch(() => {});
+    const sky = (await slots(bar))[0];
+    check('Sky\'s: its icon and what it said before it was on', sky?.text === '4°' && sky.sub === 'Rain' && sky.icon, await slots(bar));
+    await bar.screenshot({ path: path.join(out, 'three.png') });
+    await bar.click('[data-tray="plugin:sky"]');
+    const opened = await until(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(win => win.getTitle() === 'Sky')));
+    check('a click on it opens its panel', opened);
+    current = 'a small panel';
+    const popupPage = () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/slot.html'));
+    const flyoutPage = () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=flyout'));
+    const pages = () => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter(item => item.getURL().startsWith('atmos-app://local/slot.html')).length);
+    await bar.click('[data-tray="plugin:word-clock"]');
+    const popup = await until(async () => popupPage()?.frames().find(frame => frame.url().startsWith('atmos-ext://')));
+    check('Word Clock\'s opens its small panel', await until(() => popup?.evaluate(() => document.querySelector('#words')?.textContent === 'Half past three').catch(() => false)));
+    const glass = () => flyoutPage()?.evaluate(() => { const box = document.querySelector('.slot-flyout')?.getBoundingClientRect(); return box && [box.width, box.height]; }).catch(() => null);
+    check('…the glass its size', await until(async () => JSON.stringify(await glass()) === '[302,122]'), await glass());
+    const other = await popupPage()?.evaluate(() => window.atmosCore.taskbar.saySlot('plugin', 'clock', { text: 'mine' }).then(value => value, error => error.message));
+    check('…its page speaks for it alone', other === false || /Not allowed/.test(other), other);
+    const radius = await popup?.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--window-radius').trim());
+    check('…and knows the windows\' corners', /^\d+px$/.test(radius), radius);
+    await app.evaluate(({ webContents }) => { webContents.getAllWebContents().find(item => item.getURL().startsWith('atmos-app://local/slot.html')).sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); });
+    check('Esc closes it, its page gone with it', await until(async () => await pages() === 0), await pages());
+    await sleep(500);
+    await bar.click('[data-tray="plugin:word-clock"]');
+    await until(async () => await pages() === 1);
+    await sleep(700);
+    await bar.click('[data-tray="plugin:word-clock"]');
+    check('a second click closes it too', await until(async () => await pages() === 0), await pages());
+    check('no slot declared: not among them, and refused', !(await turn('plugin:no-slot', true)) && await page.evaluate(() => window.atmosCore.taskbar.saySlot('plugin', 'no-slot', { text: 'hi' })) === false);
+
+    current = 'a drag';
+    const box = key => bar.evaluate(name => { const rect = document.querySelector(`[data-tray="${name}"]`).getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; }, key);
+    const a = await box('plugin:sky'), b = await box('plugin:clock');
+    await bar.mouse.move(a.x, a.y); await bar.mouse.down();
+    for (let i = 1; i <= 10; i++) { await bar.mouse.move(a.x + ((b.x + 100 - a.x) * i) / 10, a.y); await sleep(20); }
+    await bar.mouse.up();
+    const file = path.join(installRoot, 'taskbar-slots.json');
+    const saved = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).on.filter(key => key !== 'plugin:now-playing').join(); } catch { return null; } };
+    check('dragged past the others: there, and kept', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky' && saved() === 'plugin:word-clock,plugin:clock,plugin:sky'), { keys: await keys(bar), saved: saved() });
+
+    current = 'after a restart';
+    await stop();
+    ({ page, bar } = await start('again'));
+    check('after a restart: the same, in that order', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky'), await slots(bar));
+
+    current = 'the clock off through a restart';
+    const watched = id => page.evaluate(async name => (await window.atmosCore.listPlugins()).find(item => item.id === name)?.active, id);
+    await enable('clock', false);
+    await until(async () => await keys(bar) === 'plugin:word-clock,plugin:sky');
+    await stop();
+    ({ page, bar } = await start('off'));
+    check('off through a restart: not there, and not running', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:sky') && await watched('clock') === false, await slots(bar));
+    await page.evaluate(() => window.atmosCore.setExtensionEnabled('plugin', 'clock', true));
+    check('switched on: started now, in its old place', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky') && await watched('clock') === true, await slots(bar));
+    await page.evaluate(() => window.atmosCore.revokeExtensionApproval('plugin', 'word-clock'));
+    check('Word Clock\'s approval removed: its slot gone', await until(async () => await keys(bar) === 'plugin:clock,plugin:sky'), await slots(bar));
+  } catch (error) {
+    check(`finished (stalled at: ${current})`, false, error.stack || String(error));
+  } finally {
+    if (app) await stop();
+    requests.close(); events.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+  const total = Object.keys(checks).length, passed = Object.values(checks).filter(Boolean).length;
+  console.log(JSON.stringify({ passed, total, failed: Object.keys(checks).filter(name => !checks[name]), details }, null, 2));
+  process.exit(passed === total ? 0 : 1);
+})();

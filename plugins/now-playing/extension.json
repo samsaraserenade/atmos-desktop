@@ -1,0 +1,14 @@
+{
+  "apiVersion": 4,
+  "version": "1.1.1",
+  "publisher": "atmos",
+  "exports": {},
+  "displayName": "Now Playing",
+  "description": "The song that's playing, on your taskbar. Click it to pause. Works with YouTube, Spotify, your own music and most other players.",
+  "icon": "icon.svg",
+  "contributes": {
+    "taskbar": { "label": "Now Playing", "click": true },
+    "boot": true
+  },
+  "permissions": { "nowPlaying": true }
+}

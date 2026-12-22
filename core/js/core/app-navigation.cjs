@@ -24,7 +24,7 @@ function isAppUrl(url) {
 // handler gives each its policy by the file it resolves to; the page's own
 // navigations may reach only these, never another spelling of one (a
 // doubled or encoded slash) or any other file of the app.
-const APP_PAGES = new Set(['/', '/index.html', '/panel.html', '/background.html', '/shell.html']);
+const APP_PAGES = new Set(['/', '/index.html', '/panel.html', '/slot.html', '/background.html', '/shell.html']);
 
 /** Whether `url` is one of Atmos's own pages at its exact path (any query or fragment). */
 function isAppPageUrl(url) {

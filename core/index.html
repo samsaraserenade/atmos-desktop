@@ -114,9 +114,9 @@ body.panel-split-resizing-y, body.panel-split-resizing-y * { cursor:row-resize !
    reads as the same material; a plugin should never redefine these rules
    under its own class name. */
 
-/* ── The taskbar's glass (Settings: the glass wired to it; appearance.js --taskbar-*). */
+/* ── The taskbar's glass (appearance.js --taskbar-*). */
 #sidebar-footer.is-taskbar { --surface-rgb: var(--taskbar-rgb, 22,22,24); --shell-opacity: var(--taskbar-opacity, .88); --shell-blur: var(--taskbar-blur, 30px); }
-/* Backdrop Shadow's adapter in this page (bindings.js targets): the taskbar's, where it's wired. */
+/* Backdrop Shadow's adapter in this page (surfaces.js): the taskbar's. */
 html[data-shadow~="taskbar"] #sidebar-footer.is-taskbar { box-shadow: 0 -8px 32px rgba(0,0,0,.5); }
 /* The taskbar, when it's in this window (taskbar.js); nothing otherwise. */
 #sidebar-footer { display:none; }
@@ -243,11 +243,15 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 #sidebar-footer.is-taskbar .taskbar-entry.active { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
 .taskbar-entry.active::after { content:''; position:absolute; left:50%; bottom:2px; width:14px; height:3px; margin-left:-7px; border-radius:2px; background:rgba(var(--ink-rgb),.85); }
 /* The wider ones: as tall, their width their own. */
-#sidebar-footer.is-taskbar .taskbar-clock { width:auto; padding:0 10px; }
-/* The clock: the UI font, figures of one width so it never shifts. */
-#sidebar-footer.is-taskbar .taskbar-clock { display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; font-variant-numeric:tabular-nums; }
-.taskbar-clock-time { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
-.taskbar-clock-date { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
+/* A slot (js/core/taskbar-slots.cjs): the clock, or an extension's; as css/shell.css draws it. */
+#sidebar-footer.is-taskbar .taskbar-slot { width:auto; max-width:300px; padding:0 10px; display:flex; align-items:center; gap:8px; }
+.taskbar-slot-lines { min-width:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.taskbar-slot-lines > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.taskbar-slot-lines > :empty { display:none; }
+.taskbar-slot-image { flex:none; width:32px; height:32px; border-radius:4px; object-fit:cover; }
+.taskbar-slot-text { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
+.taskbar-slot-sub { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
+.taskbar-slot.is-dim > * { opacity:.5; }
 /* A popover above the taskbar. */
 .taskbar-popover {
   position:fixed; z-index:1140; min-width:220px; padding:12px; border-radius:12px;
@@ -329,7 +333,7 @@ html[data-taskbar-autohide] .taskbar-edge { display:block; position:fixed; left:
   transition: background .12s, color .12s;
 }
 .sm-nav-item:hover { background: rgba(var(--ink-rgb),.05); color: rgba(var(--ink-rgb),.9); }
-.sm-nav-item.active { background: rgba(var(--ink-rgb),.07); box-shadow: inset 2px 0 0 var(--accent, #8b7cf6); color: rgb(var(--ink-rgb)); }
+.sm-nav-item.active { background: rgba(var(--ink-rgb),.07); box-shadow: inset 2px 0 0 rgba(var(--ink-rgb),.5); color: rgb(var(--ink-rgb)); }
 /* Each page's icon, plain (28 Oct: no tile under it; the row's own highlight says which page). */
 .sm-nav-icon { width: 20px; height: 26px; border-radius: 0; }
 .sm-nav .sm-nav-icon.sm-tile { background: none; color: inherit; }
@@ -374,7 +378,7 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
   box-sizing: border-box;
   transition: background .12s, border-color .12s;
 }
-.sm-search:focus-within { background: rgba(var(--ink-rgb),.055); border-color: var(--accent, #8b7cf6); }
+.sm-search:focus-within { background: rgba(var(--ink-rgb),.055); border-color: rgba(var(--ink-rgb),.5); }
 .sm-search svg { width: 13px; height: 13px; color: rgba(var(--ink-rgb),.3); flex-shrink: 0; }
 .sm-search input {
   flex: 1; min-width: 0; width: 100%; padding: 0;
@@ -470,11 +474,11 @@ button.sm-mark:disabled { cursor:default; background:transparent; }
 .atmos-extension-stopped strong { color:rgba(var(--ink-rgb),.85); font-weight:600; margin-right:.25em; }
 .sm-restart-button {
   flex-shrink: 0; padding: 6px 10px;
-  border: 1px solid var(--accent, #8b7cf6); border-radius: 3px;
+  border: 1px solid rgba(var(--ink-rgb),.5); border-radius: 3px;
   background: transparent; color: rgb(var(--ink-rgb));
   font: inherit; font-size: .63rem; cursor: pointer;
 }
-.sm-restart-button:hover { background: color-mix(in srgb, var(--accent, #8b7cf6) 18%, transparent); }
+.sm-restart-button:hover { background: color-mix(in srgb, rgb(var(--ink-rgb)) 18%, transparent); }
 /* Framed extensions (extension-frame-host.js). The frame inherits the page's
    color-scheme, so its transparent background shows the shell through. */
 .atmos-extension-frame { display:block; width:100%; height:100%; border:0; background:transparent; }
@@ -579,25 +583,12 @@ p.sm-trust-caution { margin: 0 0 8px; }
 .sm-trust-secondary:hover { color: rgba(var(--ink-rgb),.85); background: rgba(var(--ink-rgb),.05); }
 .sm-trust-error { margin-top: 8px; color: rgb(248,113,113); }
 
-/* What's wired into a setting (settings-graph.js decoratePorts: an extension's output, a wire made before 27 Oct):
-   what it's from beside its name (× takes it out), its control resting while the wire's value is what it is. */
-[data-port] { position: relative; }
-.sa-wired {
-  display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; padding: 1px 0 1px 8px; border-radius: 99px;
-  background: rgba(var(--ink-rgb),.08); font-size: .58rem; color: rgba(var(--ink-rgb),.78); white-space: nowrap; vertical-align: 1px;
-}
-.sa-wired button {
-  border: 0; background: transparent; color: inherit; font: inherit; font-size: .74rem; line-height: 1; padding: 0 6px; cursor: pointer; opacity: .6;
-}
-.sa-wired button:hover { opacity: 1; }
-[data-port].is-wired > .sa-control { opacity: .45; }
-
 /* ── Settings' pages (27 Oct: plain pages again; the board gone, the look changed where you see it) ──
    The page list on the left under Atmos and the search; a page's sections in columns about 560 wide, as many as
    fit (12 Oct: rows never run across the screen), read down then across; a section never split. */
 .sm-main[hidden], .sm-page[hidden], .sm-search-none[hidden] { display: none; }
 .sm-nav-search { flex: 0 0 auto; margin: 0 0 10px; }
-.sm-nav-count.sm-nav-attention { color: var(--accent, #8b7cf6); font-size: .62rem; font-weight: 600; }
+.sm-nav-count.sm-nav-attention { color: rgb(var(--ink-rgb)); font-size: .62rem; font-weight: 600; }
 .sm-page-body { column-width: 400px; column-gap: 40px; }
 .sm-page-body .sa-section, .sm-page-body .sm-card-group { break-inside: avoid; }
 /* Spaced below, not above: the first in each column starts level with the others. */
@@ -636,11 +627,10 @@ p.sm-trust-caution { margin: 0 0 8px; }
   width: 170px; height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: 3px; font: inherit; font-size: .68rem;
   color: rgb(var(--ink-rgb)); background: rgba(var(--ink-rgb),.035); border: 1px solid rgba(var(--ink-rgb),.15); outline: none;
 }
-.sa-input:focus { border-color: var(--accent, #8b7cf6); }
+.sa-input:focus { border-color: rgba(var(--ink-rgb),.5); }
 /* Desktop → Screen → Scale: the choices in one strip, your own after it. */
 .sm-scale-row .sa-control { flex-wrap: wrap; }
 .sa-input.sm-display-custom-value { width: 64px; }
-.sm-display-approx { margin-left: 4px; opacity: .6; }
 
 /* ── Atmos in the page list (settings-menu.js): its name in full at the top; its version and updates at the foot,
    always shown (29 Oct; until then a fold under a small wordmark). ── */
@@ -653,8 +643,8 @@ p.sm-trust-caution { margin: 0 0 8px; }
 .sm-atmos-version { margin-right: auto; font-size: .6rem; color: rgba(var(--ink-rgb),.55); }
 .sm-atmos-number { font-variant-numeric: tabular-nums; color: rgba(var(--ink-rgb),.85); }
 /* What shouldn't wait: the version in the accent (a newer Atmos, no sandbox, no keyring). */
-.sm-atmos:is([data-attention="update"], [data-attention="sandbox"], [data-attention="keyring"]) .sm-atmos-number { color: var(--accent, #8b7cf6); }
-.sm-atmos.sm-atmos-highlight { background: color-mix(in srgb, var(--accent, #8b7cf6) 10%, transparent); }
+.sm-atmos:is([data-attention="update"], [data-attention="sandbox"], [data-attention="keyring"]) .sm-atmos-number { color: rgb(var(--ink-rgb)); }
+.sm-atmos.sm-atmos-highlight { background: color-mix(in srgb, rgb(var(--ink-rgb)) 10%, transparent); }
 .sm-atmos-status { display: flex; align-items: center; }
 .sm-atmos[data-attention="check"] .sm-atmos-status .sm-mark { color: rgb(248,113,113); }
 .sm-atmos-status .sm-mark:disabled svg { animation: sm-mark-spin 1s linear infinite; }
@@ -718,7 +708,7 @@ p.sm-trust-caution { margin: 0 0 8px; }
 }
 .sa-label small:empty { display: none; }
 .sa-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
-.sa-slider { display: flex; align-items: center; gap: 12px; width: clamp(140px, 20vw, 260px); }
+.sa-slider { display: flex; align-items: center; gap: 12px; width: var(--sm-wide, 260px); }
 .sa-slider input { flex: 1; min-width: 0; }
 .sa-slider input:disabled { opacity: .35; cursor: default; }
 .sa-slider output {
@@ -728,10 +718,10 @@ p.sm-trust-caution { margin: 0 0 8px; }
 /* A slider here: a hairline track, a small square handle (29 Oct). */
 .sa-slider input[type=range].crange { height: 2px; border-radius: 0; background: rgba(var(--ink-rgb),.16); }
 .sa-slider input[type=range].crange::-webkit-slider-thumb { width: 10px; height: 14px; border-radius: 2px; background: rgb(var(--ink-rgb)); box-shadow: none; }
-.sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: none; background: var(--accent, #8b7cf6); }
-.sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent, #8b7cf6); outline-offset: 1px; }
+.sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: none; background: rgba(var(--ink-rgb),.5); }
+.sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 2px solid rgba(var(--ink-rgb),.5); outline-offset: 1px; }
 .sa-select {
-  min-width: 0; max-width: 200px; padding: 7px 10px; border-radius: 3px;
+  min-width: 0; max-width: 260px; padding: 7px 10px; border-radius: 3px;
   border: 1px solid rgba(var(--ink-rgb),.15); background: rgba(var(--ink-rgb),.035);
   color: inherit; font: inherit; font-size: .68rem;
 }
@@ -743,7 +733,8 @@ p.sm-trust-caution { margin: 0 0 8px; }
 .sa-font-button:disabled { opacity: .45; cursor: default; }
 .sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: 100%; max-width: none; padding-top: 7px; padding-bottom: 7px; font-size: .7rem; }
 select[data-picker] { display: none !important; }
-.sa-font-button { width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; }
+/* As wide as a slider with its value, so the two line up, in any window. */
+.sa-font-button { width: var(--sm-wide, 260px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; }
 .sa-font-pop {
   inset: auto; margin: 0; padding: 6px; display: none; flex-direction: column; gap: 6px; box-sizing: border-box;
   border: 1px solid rgba(var(--ink-rgb),.12); border-radius: 8px; background: rgba(var(--surface-rgb),.98);
@@ -793,6 +784,8 @@ select[data-picker] { display: none !important; }
 .ss-drive .sa-control { gap: 12px; }
 .sa-row.ss-info { grid-template-columns: max-content minmax(0, 1fr); gap: 24px; }
 .sa-control.ss-value { display: block; min-width: 0; user-select: text; cursor: text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(var(--ink-rgb),.72); font-size: .82rem; text-align: right; }
+/* A command whole on its line where it fits. */
+.ss-section code { display: inline-block; }
 .ss-section .sm-display-note code { font-size: .92em; padding: 1px 4px; border-radius: 4px; background: rgba(var(--ink-rgb),.07); user-select: text; }
 .ss-section .sa-label small code { font-size: .92em; padding: 1px 4px; border-radius: 4px; background: rgba(var(--ink-rgb),.07); user-select: text; }
 /* One strip of choices, square, a hairline between them (29 Oct). */
@@ -864,9 +857,9 @@ select[data-picker] { display: none !important; }
   background: rgba(var(--ink-rgb),.8);
   transition: transform .15s cubic-bezier(.22,1,.36,1), background .15s;
 }
-.sm-toggle input:checked + .sm-toggle-track { background: var(--accent, #8b7cf6); }
-.sm-toggle input:checked + .sm-toggle-track .sm-toggle-thumb { transform: translateX(14px); background: #fff; }
-.sm-toggle input:focus-visible + .sm-toggle-track { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #8b7cf6) 50%, transparent); }
+.sm-toggle input:checked + .sm-toggle-track { background: rgba(var(--ink-rgb),.5); }
+.sm-toggle input:checked + .sm-toggle-track .sm-toggle-thumb { transform: translateX(14px); background: var(--sm-knob); }
+.sm-toggle input:focus-visible + .sm-toggle-track { box-shadow: 0 0 0 2px color-mix(in srgb, rgb(var(--ink-rgb)) 50%, transparent); }
 html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0 0 0 1px rgba(var(--ink-rgb),.12); }
 .sm-toggle input:disabled { cursor: default; }
 .sm-toggle input:disabled + .sm-toggle-track { opacity: .4; }
@@ -880,7 +873,7 @@ html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0
 /* The page list */
 .sm-sidebar { width: 236px; padding: 18px 12px 14px; }
 .sm-search { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--sm-radius); background: var(--sm-fill); }
-.sm-search:focus-within { background: var(--sm-fill); border-color: color-mix(in srgb, var(--accent, #8b7cf6) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #8b7cf6) 18%, transparent); }
+.sm-search:focus-within { background: var(--sm-fill); border-color: color-mix(in srgb, rgb(var(--ink-rgb)) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--ink-rgb)) 18%, transparent); }
 .sm-search svg { color: rgba(var(--ink-rgb),.38); }
 .sm-search input::placeholder { color: rgba(var(--ink-rgb),.35); }
 .sm-nav-search { margin: 0 0 14px; }
@@ -916,7 +909,7 @@ html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0
 .sa-btn { padding-left: 13px; padding-right: 13px; justify-content: center; }
 .sa-btn:hover, .sa-font-button:hover, .sm-trust-secondary:hover { background: var(--sm-fill-hover); border-color: rgba(var(--ink-rgb),.12); color: rgb(var(--ink-rgb)); }
 .sa-btn-icon { width: var(--sm-control); padding: 0; }
-.sa-input:focus { border-color: color-mix(in srgb, var(--accent, #8b7cf6) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #8b7cf6) 18%, transparent); }
+.sa-input:focus { border-color: color-mix(in srgb, rgb(var(--ink-rgb)) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--ink-rgb)) 18%, transparent); }
 .sa-font-button { display: block; line-height: calc(var(--sm-control) - 2px); padding-left: 11px; }
 .sa-font-pop { border-radius: 10px; border-color: rgba(var(--ink-rgb),.1); box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.2); }
 .sa-font-search { border-radius: var(--sm-radius); }
@@ -926,29 +919,65 @@ html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0
 .sa-segmented button { height: 100%; padding: 0 12px; border-radius: 4px; font-size: .66rem; color: rgba(var(--ink-rgb),.55); }
 .sa-segmented button + button { border-left: 0; }
 .sa-segmented button.active { background: rgba(var(--surface-rgb),.95); color: rgb(var(--ink-rgb)); box-shadow: 0 1px 2px rgba(0,0,0,.28), inset 0 0 0 1px rgba(var(--ink-rgb),.08); }
+/* A knob is the text's colour; white on a light theme, where the text is dark. */
+#settings-menu { --sm-knob: rgb(var(--ink-rgb)); }
+html[data-app-scheme="light"] #settings-menu { --sm-knob: #fff; }
 /* Switches: a pill, a round knob */
 .sm-toggle { width: 34px; height: 20px; }
 .sm-toggle-track { border-radius: 999px; background: rgba(var(--ink-rgb),.16); }
-.sm-toggle-thumb { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.sm-toggle-thumb { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--sm-knob); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .sm-toggle input:checked + .sm-toggle-track .sm-toggle-thumb { transform: translateX(14px); }
 .sm-toggle:hover .sm-toggle-track { background: rgba(var(--ink-rgb),.22); }
-.sm-toggle:hover input:checked + .sm-toggle-track { background: var(--accent, #8b7cf6); filter: brightness(1.08); }
+.sm-toggle:hover input:checked + .sm-toggle-track { background: rgba(var(--ink-rgb),.6); }
 html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 /* Sliders: a thin rounded track filled to the thumb, a round thumb */
 .sa-slider { gap: 14px; }
 .sa-slider input[type=range].crange {
   height: 4px; border-radius: 999px;
-  background: linear-gradient(to right, var(--accent, #8b7cf6) 0 var(--fill, 0%), rgba(var(--ink-rgb),.14) var(--fill, 0%) 100%);
+  background: linear-gradient(to right, rgba(var(--ink-rgb),.5) 0 var(--fill, 0%), rgba(var(--ink-rgb),.14) var(--fill, 0%) 100%);
 }
 .sa-slider input[type=range].crange::-webkit-slider-thumb {
-  width: 14px; height: 14px; border-radius: 50%; background: #fff;
+  width: 14px; height: 14px; border-radius: 50%; background: var(--sm-knob);
   box-shadow: 0 1px 3px rgba(0,0,0,.4), 0 0 0 1px rgba(0,0,0,.08); transition: transform .12s;
 }
-.sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: scale(1.15); background: #fff; }
-.sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 0; box-shadow: 0 1px 3px rgba(0,0,0,.4), 0 0 0 4px color-mix(in srgb, var(--accent, #8b7cf6) 35%, transparent); }
+.sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: scale(1.15); background: var(--sm-knob); }
+.sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 0; box-shadow: 0 1px 3px rgba(0,0,0,.4), 0 0 0 4px color-mix(in srgb, rgb(var(--ink-rgb)) 35%, transparent); }
 /* Swatches: round */
 .sa-colour { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.18); }
 .sa-colour:hover { box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.18), 0 0 0 3px rgba(var(--ink-rgb),.12); }
+/* The colour picker (colour-picker.js), in the drop-downs' popover */
+.sa-colour-pop { width: 224px; box-sizing: border-box; padding: 12px; gap: 12px; overflow: visible; }
+.sa-colour-area {
+  position: relative; height: 136px; border-radius: 6px; cursor: crosshair; touch-action: none; outline: none;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(var(--hue, 0) 100% 50%);
+}
+.sa-colour-dot {
+  position: absolute; left: var(--x, 0%); top: var(--y, 0%); width: 14px; height: 14px; margin: -7px 0 0 -7px; box-sizing: border-box;
+  border: 2px solid #fff; border-radius: 50%; background: var(--picked); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.4); pointer-events: none;
+}
+.sa-colour-area:focus-visible .sa-colour-dot { box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 0 4px rgba(255,255,255,.35); }
+.sa-colour-hue {
+  -webkit-appearance: none; display: block; width: 100%; height: 8px; margin: 0; border-radius: 999px; outline: none; cursor: pointer;
+  background: linear-gradient(to right, #f00, #ff0 16.67%, #0f0 33.33%, #0ff 50%, #00f 66.67%, #f0f 83.33%, #f00);
+}
+.sa-colour-hue::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; box-sizing: border-box;
+  background: hsl(var(--hue, 0) 100% 50%); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.4);
+}
+.sa-colour-hue:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 0 4px rgba(var(--ink-rgb),.35); }
+.sa-colour-row { display: flex; gap: 8px; }
+.sa-colour-text {
+  flex: 1; min-width: 0; height: var(--sm-control); box-sizing: border-box; padding: 0 10px; border: 1px solid transparent; border-radius: var(--sm-radius);
+  background: var(--sm-fill); color: rgb(var(--ink-rgb)); font: inherit; font-size: .68rem; letter-spacing: .02em; outline: none;
+}
+.sa-colour-text:focus { border-color: rgba(var(--ink-rgb),.35); }
+.sa-colour-dropper {
+  display: grid; place-items: center; width: var(--sm-control); height: var(--sm-control); padding: 0; border: 0; border-radius: var(--sm-radius);
+  background: var(--sm-fill); color: rgba(var(--ink-rgb),.7); cursor: pointer;
+}
+.sa-colour-dropper[hidden] { display: none; }
+.sa-colour-dropper:hover { color: rgb(var(--ink-rgb)); }
+.sa-colour-dropper svg { width: 14px; height: 14px; }
 /* The Extensions page's view switch: the same sunken strip */
 .sm-header-actions .sm-trust-secondary, .sm-header-actions .sm-restart-button { height: var(--sm-control); }
 /* Keys, drawn as keys */
@@ -967,7 +996,7 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 .sm-look { grid-template-columns: minmax(0, 1fr) !important; }
 .sm-page-body { columns: auto !important; }
 .sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section {
-  display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 40px;
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 8px 40px;
   margin: 0; padding: 28px 0; border-bottom: 1px solid rgba(var(--ink-rgb),.08);
 }
 .sa-section[hidden] { display: none !important; }
@@ -976,16 +1005,21 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 .sa-heading { text-transform: none; letter-spacing: -.005em; font-size: .86rem; font-weight: 600; color: rgb(var(--ink-rgb)); padding: 4px 0 0; }
 .sa-card > * { border-bottom: 1px solid rgba(var(--ink-rgb),.06); }
 .sa-card > *:first-child { border-top: 0; }
-.sa-card > *:last-child { border-bottom: 0; }
+/* The last row showing: a hidden one after it doesn't count (a line under Hue, under Centre apps, until 22 Dec). */
+.sa-card > *:not(:has(~ :not([hidden]))) { border-bottom: 0; }
+/* What a section says is under its rows, not its title. */
+.sa-section > .sm-display-note { grid-column: 2; margin: 0; }
 .sa-row { min-height: 52px; }
 .sa-label { font-size: .8rem; }
 .sa-label small { font-size: .64rem; }
 .sm-keys kbd { font-size: .66rem; }
 /* A panel's drop-down (Panels → Workspace) as tall and wide as the others, its text level. */
-.sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: 200px; padding-top: 0; padding-bottom: 0; font-size: .68rem; }
+.sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: var(--sm-wide, 260px); padding-top: 0; padding-bottom: 0; font-size: .68rem; }
 @container sm-page (max-width: 700px) {
   .sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .sa-section > .sm-display-note { grid-column: 1; }
 }
+@container sm-page (max-width: 460px) { .sa-row { --sm-wide: 170px; } }
 /* ── Panels page (plugin workspace switcher) ───────────────────────────── */
 .sm-display-note { margin:8px 6px 0; font-size:.62rem; color:rgba(var(--ink-rgb),.55); }
 .sm-display-note.is-error { color:var(--color-negative, #f87171); }

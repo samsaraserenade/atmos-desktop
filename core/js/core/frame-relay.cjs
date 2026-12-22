@@ -93,19 +93,6 @@ const STATE_OPS = Object.freeze({
   'forget-earlier': (payload, caller) => onlyKeys(payload, ['op']) && caller === 'service:location',
 });
 
-// An extension's inputs and outputs (atmos.bindings, SDK 1.13; bindings.js), which the desktop window keeps:
-// its inputs as they are now, or one of its outputs given a value (a number, a colour or a choice as text, on or
-// off, a glass's opacity and tint, or none). Its extension.json says which; the desktop window checks.
-const BINDING_NAME = /^[a-z][a-z0-9-]{0,39}$/;
-const bindingValue = value => value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
-  // A glass: its opacity and blur (22 Oct; a tint of its own until then, which an older frame may still say).
-  || shortString(value, 64) || (onlyKeys(value, ['opacity', 'blur', 'tint']) && Number.isFinite(value.opacity)
-    && (value.blur == null || Number.isFinite(value.blur)) && (value.tint == null || shortString(value.tint, 7)));
-const BINDING_OPS = Object.freeze({
-  inputs: payload => onlyKeys(payload, ['op']),
-  set: payload => onlyKeys(payload, ['op', 'output', 'value']) && typeof payload.output === 'string' && BINDING_NAME.test(payload.output) && bindingValue(payload.value),
-});
-
 /** Each kind and the payload it takes (with its target and caller). */
 const KINDS = Object.freeze({
   // A round trip and nothing else: the relay's own check, and the tests'.
@@ -126,9 +113,6 @@ const KINDS = Object.freeze({
   // The calling extension's own state, which the desktop window keeps.
   state: (payload, target, caller) => target === caller && plainObject(payload) && typeof payload.op === 'string'
     && Object.prototype.hasOwnProperty.call(STATE_OPS, payload.op) && STATE_OPS[payload.op](payload, caller),
-  // The calling extension's own inputs and outputs, which the desktop window keeps.
-  bindings: (payload, target, caller) => target === caller && plainObject(payload) && typeof payload.op === 'string'
-    && Object.prototype.hasOwnProperty.call(BINDING_OPS, payload.op) && BINDING_OPS[payload.op](payload),
   // One of an extension's rev/ commands, from Atmos's command bar (caller "core").
   command: (payload, target, caller) => caller === 'core' && EXTENSION_REF.test(target) && onlyKeys(payload, ['action', 'name', 'input'])
     && (payload.action === 'run' || payload.action === 'suggest') && typeof payload.name === 'string' && COMMAND_NAME.test(payload.name),
@@ -150,17 +134,6 @@ const PUSH_TOPICS = Object.freeze({
   'host:ready': { roles: ['background'], check: payload => payload === null },
   // The wallpaper changed (the Wallpaper service is the desktop window's): read it again.
   'hub:wallpaper': { roles: ['desktop'], check: payload => payload === null },
-  // An extension's inputs changed (the desktop window keeps them, bindings.js): { ref, inputs, vars }, to its
-  // frames in the other windows: each input's value, and the custom properties they make in its frames.
-  inputs: {
-    roles: ['desktop'],
-    check: payload => onlyKeys(payload, ['ref', 'inputs', 'vars']) && EXTENSION_REF.test(payload.ref)
-      && plainObject(payload.inputs) && Object.keys(payload.inputs).length <= 16
-      && Object.entries(payload.inputs).every(([name, value]) => BINDING_NAME.test(name) && bindingValue(value))
-      && plainObject(payload.vars) && Object.keys(payload.vars).length <= 48
-      && Object.entries(payload.vars).every(([name, value]) => /^--atmos-input-[a-z0-9-]{1,60}$/.test(name) && shortString(value, 120)),
-    refs: payload => [payload.ref],
-  },
   // An extension's state changed (the desktop window keeps it): { ref, value, tag }.
   state: {
     roles: ['desktop'],

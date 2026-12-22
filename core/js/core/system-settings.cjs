@@ -113,6 +113,10 @@ function nmError(result, ssid) {
 }
 
 // ── Bluetooth ───────────────────────────────────────────────────────────────
+// What the Terminal runs to set it up, by what's missing (bluetooth.get's `missing`): fixed lines, never a page's.
+const BLUETOOTH_ON = 'sudo systemctl enable --now bluetooth';
+const BLUETOOTH_SET_UP = Object.freeze({ bluez: `sudo pacman -S --needed bluez bluez-utils && ${BLUETOOTH_ON}`, 'bluetooth-service': BLUETOOTH_ON });
+
 
 /** `bluetoothctl show`: { present, powered, discovering }. */
 function readAdapter(text) {
@@ -291,6 +295,11 @@ function createSystemSettings({ run, exists, list, readFile }) {
   };
 
   const bluetooth = {
+    /** The line that sets Bluetooth up here, or null when nothing's missing (or there's no radio). */
+    async setUpCommand() {
+      const { missing } = await this.get();
+      return Object.hasOwn(BLUETOOTH_SET_UP, missing ?? '') ? BLUETOOTH_SET_UP[missing] : null;
+    },
     async get() {
       // No BlueZ: worth saying only where there's a Bluetooth radio to use (the kernel lists it either way).
       if (!exists(BLUETOOTHCTL)) return { available: false, missing: list('/sys/class/bluetooth').length ? 'bluez' : 'adapter' };

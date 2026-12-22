@@ -11,6 +11,7 @@
  *     "ipc":       true,                              // main.cjs registers IPC handlers
  *     "web":       true,                              // web pages in its panel (atmos.web; full access)
  *     "folders":   "read" | "write"                   // folders you choose, nothing else (atmos.folders)
+ *     "nowPlaying": true                              // what's playing in any app, and its controls (atmos.nowPlaying)
  *     "control":   true                               // change Atmos for you: theme, font, volume, wallpaper, open apps (atmos.control)
  *   }
  *
@@ -24,7 +25,9 @@
  * made before SDK 1.0 load, but means nothing: nothing could use them.
  */
 
-const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'folders', 'control'];
+const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'folders', 'control', 'nowPlaying'];
+// "nowPlaying" (SDK 1.27): what's playing on the computer, in any app, and its controls (atmos.nowPlaying,
+// now-playing.cjs). Titles and pictures, play/pause, next, previous, seek; nothing else about the apps.
 // "control" (SDK 1.22): the harmless part of what the launcher does, run for you (atmos.control): the theme, the font,
 // the volume and sound output, the wallpaper, opening apps, panels and folders. Never recording, screenshots, locking,
 // power, Settings or extensions' commands: what an assistant may do when asked, and a page it reads can't make worse.
@@ -58,7 +61,7 @@ const CONTEXT_ELECTRON = ['app', 'BrowserWindow', 'dialog', 'shell'];
 const BASELINE_BROWSER = ['clipboard-sanitized-write', 'fullscreen', 'pointerLock'];
 
 const EMPTY = Object.freeze({
-  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], web: false, folders: null, control: false,
+  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], web: false, folders: null, control: false, nowPlaying: false,
 });
 // A network entry is a host name (a label or more, dots between, no
 // scheme, port, path or spaces), optionally "*." for its subdomains, or "*"
@@ -115,6 +118,7 @@ function normalizePermissions(permissions) {
   if (permissions.overlay !== undefined && typeof permissions.overlay !== 'boolean') throw new TypeError('permissions.overlay must be true or false');
   if (permissions.folders != null && !FOLDER_LEVELS.includes(permissions.folders)) throw new TypeError('permissions.folders must be "read" or "write"');
   if (permissions.control !== undefined && typeof permissions.control !== 'boolean') throw new TypeError('permissions.control must be true or false');
+  if (permissions.nowPlaying !== undefined && typeof permissions.nowPlaying !== 'boolean') throw new TypeError('permissions.nowPlaying must be true or false');
   const normalized = {
     network: [...new Set(list(permissions.network, 'network').map(host => host.toLowerCase()))].sort(),
     browser: list(permissions.browser, 'browser'),
@@ -126,6 +130,7 @@ function normalizePermissions(permissions) {
     web: permissions.web === true,
     folders: permissions.folders ?? null,
     control: permissions.control === true,
+    nowPlaying: permissions.nowPlaying === true,
   };
   const badHosts = normalized.network.filter(entry => !isValidHost(entry));
   if (badHosts.length) {
@@ -187,6 +192,7 @@ function describePermissions(permissions, { hasMain = false, everyHost = false }
   if (p.web) lines.push('Show web pages from any site, in a browser session of its own');
   if (p.folders === 'write') lines.push('Read and change files in folders you choose');
   else if (p.folders === 'read') lines.push('Read files in folders you choose');
+  if (p.nowPlaying) lines.push('See what\u2019s playing in any app, and control it');
   if (p.control) lines.push('Change Atmos for you (theme, font, volume, wallpaper, open apps and folders), and find and read your files (never hidden ones or ones that may hold a secret)');
   if (p.network.includes('*')) lines.push('Connect to any website or server');
   else if (p.network.length) {
@@ -232,6 +238,7 @@ function permissionsAdded(current, approved) {
   if (now.web && !before.web) added.web = true;
   if (now.overlay && !before.overlay) added.overlay = true;
   if (now.control && !before.control) added.control = true;
+  if (now.nowPlaying && !before.nowPlaying) added.nowPlaying = true;
   // Reading where nothing was, or writing where it only read.
   if (now.folders && now.folders !== before.folders && !(before.folders === 'write')) added.folders = now.folders;
   return Object.keys(added).length ? added : null;

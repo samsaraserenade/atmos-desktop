@@ -23,13 +23,13 @@ const CORE_CAPABILITIES = new Map(Object.entries({
   'extensions.frames': 3, // the SDK level before SDK 1.0 (2: listen, shortcut; 3: menus, notifications, wallpaper, audio, drawers, boot keys…)
   'files.save': 1, // a file the user names in Atmos's save dialog, after a click (atmos.files.save, SDK 1.10)
   'midi.input': 1, // what MIDI devices play, channel messages only ("midi"; atmos.midi, SDK 1.10)
-  'settings.bindings': 1, // inputs and outputs on Settings' board ("contributes.inputs", "contributes.outputs"; atmos.bindings, SDK 1.13)
 }));
 // Capabilities Atmos had and deleted without a new API version (SDK 1.19:
-// 'files.open', receiving files opened in Atmos Files). A package that asks
+// 'files.open', receiving files opened in Atmos Files; 1.24 effects; 1.25 inputs
+// and outputs). A package that asks
 // for one still loads, without it: the calls went with it, and nothing is
 // granted in its place. Not listed as a capability Atmos has.
-const LEGACY_CAPABILITIES = new Set(['files.open', 'overlay.effect']);
+const LEGACY_CAPABILITIES = new Set(['files.open', 'overlay.effect', 'settings.bindings']);
 
 // How long a main.cjs activate() may take before Atmos gives up on it and
 // carries on starting without it (and without what needs it).

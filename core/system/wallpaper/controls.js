@@ -1,30 +1,25 @@
 // Wallpaper's section of Settings → Appearance. Uses the Appearance page's
 // shared row classes (.sa-row, .sa-slider…, styled in Core's index.html).
-// Each adjustment's row is an input of the wallpaper (bindings.js,
-// data-input): while a wire is in it (an extension's output), Settings says
-// what from and the slider shows the wire's value (adjustments.js).
-import { onValuesChange, valueOf } from 'atmos-core/core/bindings.js';
 import { wallpaperState } from './persist.js';
 import { ADJUSTMENTS } from './adjustments.js';
 import { imageKind, removeWallpaper, restorePrevious, setState, setWallpaper, subscribe, videoName } from './engine.js';
 
-const row = (label, control, hint = '', input = null) =>
-  `<div class="sa-row"${input ? ` data-input="wallpaper#${input}" data-port` : ''}><span class="sa-label">${label}${hint ? `<small>${hint}</small>` : ''}</span><span class="sa-control">${control}</span></div>`;
-/** An adjustment as it is: its input's (a wire's, else yours). */
-const shownValue = ({ key, input }) => valueOf('wallpaper', input) ?? wallpaperState[key];
+const row = (label, control, hint = '') =>
+  `<div class="sa-row"><span class="sa-label">${label}${hint ? `<small>${hint}</small>` : ''}</span><span class="sa-control">${control}</span></div>`;
 
 export function mountControls(body, context) {
+  // The file picker first: after the last row, that one kept its bottom line.
   body.innerHTML = `
+    <input class="wallpaper-file" type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" hidden>
     ${row('Image', `
       <button type="button" class="sa-btn wallpaper-restore" hidden>Restore previous</button>
       <button type="button" class="sa-btn wallpaper-choose">Choose…</button>
       <button type="button" class="sa-btn wallpaper-remove">Remove</button>`, '<span class="wallpaper-image-status"></span>')}
-    ${ADJUSTMENTS.map(({ key, input, label, min, max }) => row(label, `
+    ${ADJUSTMENTS.map(({ key, label, min, max }) => row(label, `
         <span class="sa-slider">
           <input type="range" class="crange" data-wallpaper-key="${key}" min="${min}" max="${max}" step="1" aria-label="Wallpaper ${label.toLowerCase()}">
           <output></output>
-        </span>`, '', input)).join('')}
-    <input class="wallpaper-file" type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" hidden>`;
+        </span>`)).join('')}`;
 
   const input = body.querySelector('.wallpaper-file');
   const removeButton = body.querySelector('.wallpaper-remove');
@@ -80,7 +75,7 @@ export function mountControls(body, context) {
     for (const slider of sliders) {
       if (slider === slider.ownerDocument.activeElement) continue;
       const adjustment = adjustmentOf(slider);
-      const value = shownValue(adjustment);
+      const value = wallpaperState[adjustment.key];
       slider.value = String(value);
       slider.nextElementSibling.textContent = `${value}${adjustment.shown}`;
     }
@@ -95,6 +90,4 @@ export function mountControls(body, context) {
   }
 
   subscribe(() => { renderImage(); renderSliders(); }, { signal: context.signal });
-  // A wire into an adjustment, or taken out: the slider shows what it is now.
-  context.onCleanup(onValuesChange(renderSliders));
 }

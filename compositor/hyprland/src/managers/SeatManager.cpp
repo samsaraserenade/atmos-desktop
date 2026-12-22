@@ -8,6 +8,7 @@
 #include "../protocols/LayerShell.hpp"
 #include "../protocols/InputCapture.hpp"
 #include "../Compositor.hpp"
+#include "../config/ConfigValue.hpp"
 #include "../desktop/state/FocusState.hpp"
 #include "../devices/IKeyboard.hpp"
 #include "../desktop/view/LayerSurface.hpp"
@@ -725,6 +726,17 @@ void CSeatManager::setCurrentSelection(SP<IDataSource> source) {
 }
 
 void CSeatManager::setCurrentPrimarySelection(SP<IDataSource> source) {
+    static auto PPRIMARYSEL = CConfigValue<Config::INTEGER>("misc:middle_click_paste");
+
+    // Off: refused here, whoever offers it (an app, an X11 one, a clipboard tool), and told so: an app that thinks
+    // it still has the selection pastes it into itself on a middle click (Chromium does).
+    if (source && !*PPRIMARYSEL) {
+        source->cancelled();
+        source = nullptr;
+        if (!m_selection.currentPrimarySelection)
+            return;
+    }
+
     if (source == m_selection.currentPrimarySelection) {
         LOG(Log::WARN, "[seat] duplicated setCurrentPrimarySelection?");
         return;

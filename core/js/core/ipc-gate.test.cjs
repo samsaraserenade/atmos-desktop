@@ -79,8 +79,13 @@ test('a channel must name the roles that may call it, from the known list', () =
   assert.throws(() => page.handle('x', () => {}), /names no window role/, 'the old two-argument form is refused');
 });
 
-test('main.js registers every channel through the gate, and the window controls among them', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
+test('main.js (and Files\' files-main.cjs) registers every channel through the gate, and the window controls among them', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
+  const filesMain = fs.readFileSync(path.join(__dirname, '..', '..', 'system', 'files', 'host', 'files-main.cjs'), 'utf8');
+  assert.doesNotMatch(filesMain, /ipcMain/, 'Files has only the gate it was given');
+  assert.match(main, /createFilesMain\(\{[^;]*\n  page: _page, roles: _roles, ROLE,/, 'Files is given the gate itself');
+  assert.doesNotMatch(main, /_filesHandle\(|'files:/, 'every Files channel is in files-main.cjs');
+  const source = `${main}\n${filesMain}`;
   const direct = [...source.matchAll(/ipcMain\s*\.\s*(handle|handleOnce|on|once|addListener|prependListener)\s*\(/g)];
   assert.deepEqual(direct.map(match => match[0]), [], 'no ipcMain registration outside ipc-gate.cjs');
   assert.match(source, /const _page = gated\(ipcMain, _roles\);/);
@@ -96,11 +101,11 @@ test('main.js registers every channel through the gate, and the window controls 
   // Atmos Files' channels: through _filesHandle, which asks _mayUseFiles first (its window alone).
   const filesChannels = [...source.matchAll(/_filesHandle\('([^']+)'/g)].map(match => match[1]);
   assert.ok(filesChannels.length >= 20 && filesChannels.every(channel => channel.startsWith('files:')));
-  assert.match(source, /function _filesHandle\(channel, run, \{ desktop = false \} = \{\}\) \{\n  _page\.handle\(channel, \[ROLE\.desktop, ROLE\.panel\], async \(event, \.\.\.args\) => \{\n    if \(!_mayUseFiles\(event, desktop\)\) return/);
+  assert.match(source, /function _filesHandle\(channel, run, \{ desktop = false \} = \{\}\) \{\n    _page\.handle\(channel, \[ROLE\.desktop, ROLE\.panel\], async \(event, \.\.\.args\) => \{\n      if \(!_mayUseFiles\(event, desktop\)\) return/);
   // The desktop window (its command bar) may also ask fast search and open its results; no other channel gives it that.
   const desktopToo = [...source.matchAll(/\}, \{ desktop: true \}\);/g)].map(match => /^_filesHandle\('([^']+)'/.exec(source.slice(source.lastIndexOf("_filesHandle('", match.index)))[1]);
   assert.deepEqual(desktopToo.sort(), ['files:index-open', 'files:index-search']);
-  assert.match(source, /return record\?\.role === ROLE\.desktop && \(desktop \|\| !_panelWindows\);/);
+  assert.match(source, /return record\?\.role === ROLE\.desktop && \(desktop \|\| !panelWindows\(\)\);/);
   for (const channel of filesChannels) channels.add(channel);
   // The file index (Phase 1): its status and its switch (Files' ⋯ menu since 10 Dec 2026) Files' window's alone (the gate above).
   for (const channel of ['files:index', 'files:set-index', 'files:index-status', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);

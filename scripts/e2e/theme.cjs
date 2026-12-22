@@ -166,18 +166,18 @@ async function launch() {
     await theme(ownPicked.theme);
     await wait(200);
     const ownBack = await themeColours();
-    await page.evaluate(async () => (await import('atmos-core/core/bindings.js')).bind('tint', 'menus#tint', { level: 50 }));
+    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setSurfaceTint('menus', 50));
     await wait(200);
     const ownTinted = await themeColours();
-    await page.evaluate(async () => (await import('atmos-core/core/bindings.js')).unbindInput('menus', 'tint'));
-    check('Atmos Dark itself as it was; Atmos Dark (mine)\'s come back with it; its Tint wired to the menus at half: half of it there',
+    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setSurfaceTint('menus', 0));
+    check('Atmos Dark itself as it was; Atmos Dark (mine)\'s come back with it; its Tint on the menus at half: half of it there',
       ownAtmosDark.surface === '22,22,24' && ownAtmosDark.positive === '#34d399' && ownBack.surface === '22,22,24' && ownBack.positive === '#00ff88'
       && ownTinted.surface === '81,73,135', { ownAtmosDark, ownBack, ownTinted });
     await theme('atmos-dark');
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
     check('Settings → Appearance → Wallpaper: no See-through, no Transparent Window, no Opacity', settings && settings.image === 'None'
       && !settings.seeThrough && settings.modeButtons === 0 && !settings.windowToggle
-      && !settings.sliders.includes('opacity') && settings.sliders.includes('vignette'), settings);
+      && !settings.sliders.includes('opacity') && settings.sliders.includes('hue'), settings);
     check('the page\'s bridge has no window-effects, click-through or resize calls', settings && settings.bridge.length === 0, settings?.bridge);
     const deprecated = await page.evaluate(async () => {
       const engine = await import('./system/wallpaper/engine.js');
@@ -207,23 +207,23 @@ async function launch() {
       return page.evaluate(async () => {
         const engine = await import('./system/wallpaper/engine.js');
         const state = engine.getPersistentState();
-        return { removed: state.wallpaperRemoved, kind: engine.imageKind(), vignette: state.vignette,
+        return { removed: state.wallpaperRemoved, kind: engine.imageKind(), hue: state.hue,
           image: document.querySelector('.wallpaper-image')?.style.backgroundImage, body: getComputedStyle(document.body).backgroundColor };
       });
     };
-    const removed = await after023({ mode: 'transparent', opacity: 0, wallpaperRemoved: true, vignette: 33 });
+    const removed = await after023({ mode: 'transparent', opacity: 0, wallpaperRemoved: true, hue: 33 });
     check('0.23\'s Remove (See-through at 0%, removed) stays removed: the workspace colour, its other settings kept',
-      removed.removed === true && removed.kind === 'none' && removed.image === 'none' && removed.body === 'rgb(5, 5, 6)' && removed.vignette === 33, removed);
+      removed.removed === true && removed.kind === 'none' && removed.image === 'none' && removed.body === 'rgb(5, 5, 6)' && removed.hue === 33, removed);
     const chosenAfter = await after023({ mode: 'transparent', opacity: 0, wallpaperRemoved: false });
     check('See-through at 0%, not removed, and no image of its own: not removed, and nothing to show',
       chosenAfter.removed === false && chosenAfter.kind === 'none' && chosenAfter.image === 'none', chosenAfter);
-    const beforeFlag = await after023({ mode: 'transparent', opacity: 0, vignette: 12 });
-    check('See-through at 0% saved before the removed flag existed is removed', beforeFlag.removed === true && beforeFlag.kind === 'none' && beforeFlag.vignette === 12, beforeFlag);
+    const beforeFlag = await after023({ mode: 'transparent', opacity: 0, hue: 12 });
+    check('See-through at 0% saved before the removed flag existed is removed', beforeFlag.removed === true && beforeFlag.kind === 'none' && beforeFlag.hue === 12, beforeFlag);
     const stored = await page.evaluate(async () => {
       (await import('atmos-core/persist.js')).save();
       return JSON.parse(window.atmosCore.shellState.load().raw).extensionState.wallpaper;
     });
-    check('saved again as version 3, with no mode or opacity', stored.version === 3 && !('mode' in stored.data) && !('opacity' in stored.data) && stored.data.wallpaperRemoved === true, stored);
+    check('saved again as version 4, with no mode or opacity', stored.version === 4 && !('mode' in stored.data) && !('opacity' in stored.data) && stored.data.wallpaperRemoved === true, stored);
     await page.screenshot({ path: path.join(out, '03-after-migration.png') });
   } catch (error) {
     report.error = error.stack || String(error);
