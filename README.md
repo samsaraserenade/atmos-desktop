@@ -51,12 +51,13 @@ Check: [docs/INSTALL.md](docs/INSTALL.md) for further details.
 
 The desktop design and functionality is heavily inspired by Windows:
 
-- Taskbar
+- Taskbar you can rearrange, with extensions like Now Playing
 - Launcher
-- Floating windows with snap layouts
+- Floating windows with snap layouts, and an optional grid they line up on
 - Alt+Tab for windows
 - Super+Tab for workspaces
-- Video, GiF and image wallpapers
+- Video, GIF and image wallpapers
+- Lock screen and Ctrl+Alt+Delete screen
 - Snipping Tool
 - Screen Recorder
 - Terminal
