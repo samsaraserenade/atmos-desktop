@@ -88,8 +88,6 @@ and seeing how it fits together:
 - Click a function to see what it uses, and what uses it
 - Git history as a timeline, with the diff of every commit
 
-![Files showing a commit's diff, with the file's outline and its git history as a timeline](docs/images/files-code.webp)
-
 ## Extensions
 
 The Atmos shell is entirely Electron and leverages the capabilities of this
