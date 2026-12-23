@@ -9,7 +9,7 @@
 ![Atmos 2.0: the launcher, the desktop menu and Super+Tab workspaces](docs/images/atmos-2.0.webp)
 
 Atmos is a desktop environment for Arch Linux. Free and open source under
-the GPL-3.0. Atmos is a solo project that I fund with my own time and money.
+the GPL-3.0. Atmos is a solo project.
 
 The shell runs on its own Wayland compositor, a fork of Hyprland 0.57.2.
 
