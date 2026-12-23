@@ -121,6 +121,14 @@
         "onChange",
         "open",
         "players"
+      ],
+      "control": [
+        "download",
+        "find",
+        "picture",
+        "read",
+        "run",
+        "wallpaper"
       ]
     },
     "extension": [
@@ -352,6 +360,14 @@
         "onChange",
         "open",
         "players"
+      ],
+      "control": [
+        "download",
+        "find",
+        "picture",
+        "read",
+        "run",
+        "wallpaper"
       ]
     },
     "extension": [

@@ -108,9 +108,9 @@ test('main.js (and Files\' files-main.cjs) registers every channel through the g
   assert.match(source, /return record\?\.role === ROLE\.desktop && \(desktop \|\| !panelWindows\(\)\);/);
   for (const channel of filesChannels) channels.add(channel);
   // The file index (Phase 1): its status and its switch (Files' ⋯ menu since 10 Dec 2026) Files' window's alone (the gate above).
-  for (const channel of ['files:index', 'files:set-index', 'files:index-status', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
+  for (const channel of ['files:set-index', 'files:index-status', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
   for (const channel of [
-    'toggle-fullscreen', 'app:version', 'is-fullscreen', 'is-maximized', 'appearance:color-scheme',
+    'toggle-fullscreen', 'app:version', 'is-fullscreen', 'appearance:color-scheme',
     'win-minimize', 'win-maximize', 'win-close',
     'plugins:list', 'services:list', 'extension-state:load-all', 'extension-state:save', 'extension-state:save-sync', 'extensions:set-enabled',
     'extensions:approve', 'extensions:revoke', 'extensions:restart', 'extensions:notify', 'extensions:open-link', 'extensions:fetch', 'extensions:fetch-abort',

@@ -45,7 +45,8 @@ export declare const extension: ExtensionInfo;
 
 // ── Surfaces ────────────────────────────────────────────────────────────────
 
-export type SurfaceType = 'panel' | 'settings' | 'boot';
+/** 'popup' (SDK 1.27): the page a taskbar slot opens. */
+export type SurfaceType = 'panel' | 'settings' | 'boot' | 'popup';
 
 export interface GlassRegion {
   x: number;
@@ -60,7 +61,7 @@ export interface GlassRegion {
 
 export interface Surface {
   readonly type: SurfaceType;
-  /** The panel or widget id. */
+  /** The panel's id. */
   readonly id: string;
   /** Where a panel is shown. A layout change recreates the frame, so this never changes. */
   readonly presentation: 'full' | 'tile' | 'window' | null;
@@ -77,6 +78,10 @@ export interface Surface {
    * function that stops.
    */
   trackGlass(): () => void;
+  /** @firstParty A panel with "titleBar": true, its window's title bar: the room Atmos's window buttons take at its top right. Null for any other. */
+  readonly windowControls?: { readonly width: number; readonly height: number } | null;
+  /** @firstParty The same panel: where its top row is empty, in frame pixels. Dragging there moves the window, a double-click maximises it. [] clears it. */
+  setDragRegions(regions: { x: number; y: number; width: number; height: number }[]): Promise<void>;
   /** @firstParty Boot frames: a key declared on the boot contribution ("keys") was pressed. */
   onKey(fn: (event: { code: string }) => void): Unsubscribe;
 }
@@ -364,7 +369,7 @@ export interface CommandOption {
   placeholder?: string;
 }
 /**
- * SDK 1.3: rev/ commands in Atmos's command bar (Ctrl+\). Declare each in
+ * SDK 1.3: rev/ commands in Atmos's command bar (Alt+\). Declare each in
  * extension.json "contributes.commands": [{ name, args?, about?, takesArgs?, suggests?, aliases? }].
  */
 export interface CommandsApi {

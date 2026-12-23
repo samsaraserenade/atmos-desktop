@@ -20,13 +20,11 @@ compositor's own code, and it changes only when Atmos changes it.
 | `deps/hyprlang` | config language | v0.6.8 |
 | `deps/hyprcursor` | cursor themes | v0.1.14 |
 | `deps/hyprgraphics` | image loading | v0.6.0 |
-| `deps/hyprwire` | `hyprctl`'s wire protocol | v0.3.1 |
 | `deps/hyprwayland-scanner` | build tool: protocol code | v0.4.6 |
 | `deps/hyprland-protocols` | Hyprland's protocol XML | v0.8.0 |
-| `deps/glaze` | JSON (headers only; tests and docs left out) | v7.2.0 |
 
 The versions are the ones Arch shipped with Hyprland 0.57.2, the combination the fork was taken from. Each
-keeps its own licence file (Hyprland and most libraries BSD-3-Clause, hyprlang LGPL-3.0, glaze MIT).
+keeps its own licence file (Hyprland and most libraries BSD-3-Clause, hyprlang LGPL-3.0).
 
 ## Building
 
@@ -37,7 +35,7 @@ compositor/build.sh                   # → compositor/build/prefix/{bin,lib,sha
 
 The programs find their libraries next to them (RPATH `$ORIGIN/../lib`), never the system's hypr* packages,
 which stay installed for hyprlock, hyprpicker and the portal. Installed, the prefix is
-`/usr/lib/atmos/compositor`; `linux/atmos-session` runs it (the "Atmos" session; sway is the fallback, "Atmos (sway)").
+`/usr/lib/atmos/compositor`; `linux/atmos-session` runs it (the "Atmos" session).
 The window bars' unit tests (the look, app icons, window art: no compositor needed) are in `atmos-tests/`:
 `make -C compositor/atmos-tests test`.
 
@@ -111,6 +109,12 @@ driver changes.
   `hyprland.desktop` session files, the example launch/shader/service files, and its gtest unit tests (never built
   here: `BUILD_TESTING=OFF`). Kept: `LICENSE` (BSD-3: its copyright notice must stay with the code),
   `example/hyprland.lua` (embedded as the emergency config, `DefaultConfig.hpp`), and start-hyprland's own tests.
+- **Cut (23 Dec 2026), what nothing here built or used** — about 123,000 lines:
+  - **glaze** (`deps/glaze`, about 100,000 lines of headers): it read JSON in one place, start-hyprland's check for Nix.
+    That check went, and glaze with it.
+  - **hyprwire** (`deps/hyprwire`) and hyprctl's hyprpaper commands, the one thing that spoke it.
+  - The libraries' own tests, docs, Nix files and formatter settings, hyprutils' BSD event loop, and four headers
+    nothing included. Every `LICENSE` stays.
 
 ### Brought over since the fork
 

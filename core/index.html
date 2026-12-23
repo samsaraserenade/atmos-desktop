@@ -252,14 +252,6 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { mar
 .taskbar-slot-text { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
 .taskbar-slot-sub { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
 .taskbar-slot.is-dim > * { opacity:.5; }
-/* A popover above the taskbar. */
-.taskbar-popover {
-  position:fixed; z-index:1140; min-width:220px; padding:12px; border-radius:12px;
-  border:1px solid rgba(var(--ink-rgb),.1); background:rgba(var(--surface-rgb),var(--shell-opacity, .9));
-  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
-  box-shadow:0 12px 40px rgba(0,0,0,.5); color:rgb(var(--ink-rgb)); font:500 .74rem var(--app-font-family, sans-serif);
-}
-.taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
 /* Auto-hide: the workspace takes the bar's space; the bottom edge brings it back. */
 html[data-taskbar-autohide] #media-fullscreen { bottom:0; }
 html[data-taskbar-autohide] .atmos-toast { bottom:18px; }
@@ -692,15 +684,6 @@ p.sm-trust-caution { margin: 0 0 8px; }
 /* A row said only sometimes ("Needs a restart"): its display: grid outweighed [hidden] until 29 Oct. */
 .sa-row[hidden] { display: none; }
 /* A row's own icon only where it tells rows apart (the widgets, from their extensions). */
-.sm-pages .sa-row > .sa-row-icon { display: none; }
-.sm-pages .sa-row:has(> .sa-row-icon) { grid-template-columns: minmax(0, 1fr) auto; }
-.sa-row:has(> .sa-row-icon) { grid-template-columns: 28px minmax(0, 1fr) auto; }
-.sa-row-icon {
-  width: 28px; height: 28px; border-radius: 3px; display: grid; place-items: center;
-  background: rgba(var(--ink-rgb),.06); color: rgb(var(--ink-rgb));
-  font-size: .74rem; font-weight: 500;
-}
-.sa-row-icon svg { width: 16px; height: 16px; }
 .sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.9); letter-spacing: .01em; min-width: 0; }
 .sa-label small {
   display: block; margin-top: 3px; font-size: .6rem; line-height: 1.45; letter-spacing: .01em;

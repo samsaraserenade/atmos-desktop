@@ -31,7 +31,6 @@ const SURFACE_CSS = {
     /* Maximised: no edge, as an app's window (panel.css). */
     html.atmos-surface-settings.atmos-surface-maximised body { border-width:0; border-radius:0; }
     html.atmos-surface-settings.atmos-surface-maximised body::after { display:none; }
-    html.atmos-surface-settings[data-glass="off"] body { background:rgb(var(--surface-rgb)) !important; }
     /* AMOLED: the window's own colour (black with its tint, as its pages), so its 1px edge isn't a black line round a
        tinted window (18 Dec: "a weird border around the settings menu"). */
     html.atmos-surface-settings[data-app-theme="amoled"] body { background:rgb(var(--panel-tint-rgb, 0,0,0)) !important; }
@@ -39,8 +38,8 @@ const SURFACE_CSS = {
       position:absolute !important; inset:38px 0 0 !important; display:block !important; z-index:auto !important;
       opacity:1 !important; pointer-events:all !important; transition:none !important;
     }
-    /* No backdrop; its own heading and close button are the title bar's now. */
-    html.atmos-surface-settings #settings-menu-backdrop, html.atmos-surface-settings .sm-sidebar-header { display:none !important; }
+    /* No backdrop. */
+    html.atmos-surface-settings #settings-menu-backdrop { display:none !important; }
     html.atmos-surface-settings #settings-menu-panel {
       zoom:1 !important; width:100% !important; height:100% !important; transform:none !important; transition:none !important;
       background:transparent !important; border:0 !important; border-radius:0 !important; box-shadow:none !important;

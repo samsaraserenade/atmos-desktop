@@ -8,7 +8,6 @@ project(
   VERSION ${HYPRLANG_VERSION}
   DESCRIPTION "A library to parse hypr config files")
 
-include(CTest)
 include(GNUInstallDirs)
 
 set(PREFIX ${CMAKE_INSTALL_PREFIX})
@@ -56,25 +55,6 @@ target_link_libraries(hyprlang PkgConfig::deps)
 
 add_library(hypr::hyprlang ALIAS hyprlang)
 install(TARGETS hyprlang)
-
-# tests
-add_custom_target(tests)
-
-add_executable(hyprlang_test "tests/parse/main.cpp")
-target_link_libraries(hyprlang_test PRIVATE hypr::hyprlang)
-add_test(
-  NAME "Parsing"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND hyprlang_test "parse")
-add_dependencies(tests hyprlang_test)
-
-add_executable(hyprlang_fuzz "tests/fuzz/main.cpp")
-target_link_libraries(hyprlang_fuzz PRIVATE hypr::hyprlang)
-add_test(
-  NAME "Fuzz"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND hyprlang_fuzz "fuzz")
-add_dependencies(tests hyprlang_fuzz)
 
 # Installation
 install(

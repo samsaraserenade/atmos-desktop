@@ -87,7 +87,7 @@ test('built from this checkout as install.sh builds it: every file in its place,
     const info = spawnSync('bsdtar', ['-xOf', path.join(dir, pkg), '.PKGINFO'], { encoding: 'utf8' }).stdout;
     for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'greetd', 'gnome-keyring', 'python-gobject', 'plymouth']) assert.match(info, new RegExp(`^depend = ${dep}$`, 'm'), dep);
     assert.doesNotMatch(info, /^depend = hyprland$/m, 'no Hyprland from Arch');
-    for (const dep of ['cmake', 'ninja', 'wayland-protocols', 'hwdata']) assert.match(info, new RegExp(`^makedepend = ${dep}$`, 'm'), `${dep}: the compositor built in the package`);
+    for (const dep of ['cmake', 'ninja', 'wayland-protocols', 'hwdata', 'pugixml']) assert.match(info, new RegExp(`^makedepend = ${dep}$`, 'm'), `${dep}: the compositor built in the package`);
     assert.match(info, /^backup = etc\/pam\.d\/atmos-lock$/m, 'the lock screen\'s PAM service kept as you change it');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -113,7 +113,7 @@ test('the package a release carries (ATMOS_APPIMAGE, scripts/build-package.sh): 
   }
 });
 
-test('Atmos\'s compositor (ATMOS_COMPOSITOR_PREFIX, built by dev-install.sh): carried whole to /usr/lib/atmos/compositor, its libraries\' links kept, with its licences; "Atmos" at the login screen runs it', { skip: !makepkg && 'makepkg, fakeroot or bsdtar missing (base-devel)' }, () => {
+test('Atmos\'s compositor (ATMOS_COMPOSITOR_PREFIX, built by dev-install.sh): what runs of it carried to /usr/lib/atmos/compositor, its libraries\' links kept, with its licences; "Atmos" at the login screen runs it', { skip: !makepkg && 'makepkg, fakeroot or bsdtar missing (base-devel)' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-package-'));
   try {
     for (const name of ['PKGBUILD', 'atmos-desktop.install']) fs.copyFileSync(path.join(HERE, name), path.join(dir, name));
@@ -125,6 +125,11 @@ test('Atmos\'s compositor (ATMOS_COMPOSITOR_PREFIX, built by dev-install.sh): ca
     fs.symlinkSync('libhyprutils.so.13', path.join(prefix, 'lib', 'libhyprutils.so'));
     fs.writeFileSync(path.join(prefix, 'share', 'hypr', 'lockdead.png'), 'png');
     fs.writeFileSync(path.join(prefix, '.atmos-source'), 'sum\n');
+    // What only building it takes, or an older build left: not carried.
+    for (const name of ['include/hyprlang.hpp', 'include/glaze/glaze.hpp', 'lib/pkgconfig/hyprlang.pc', 'lib/libhyprwire.so.3', 'share/hyprland-protocols/a.xml', 'bin/hyprwayland-scanner']) {
+      fs.mkdirSync(path.dirname(path.join(prefix, name)), { recursive: true });
+      fs.writeFileSync(path.join(prefix, name), '');
+    }
     const built = spawnSync('makepkg', ['--force', '--nodeps', '--noconfirm'], {
       cwd: dir, encoding: 'utf8',
       env: { PATH: process.env.PATH, HOME: dir, ATMOS_SOURCE_DIR: ROOT, ATMOS_COMPOSITOR_PREFIX: prefix, PKGDEST: dir, SRCDEST: dir, BUILDDIR: path.join(dir, 'build') },
@@ -137,6 +142,7 @@ test('Atmos\'s compositor (ATMOS_COMPOSITOR_PREFIX, built by dev-install.sh): ca
     assert.equal(modes['usr/lib/atmos/compositor/lib/libhyprutils.so.13'], '-rwxr-xr-x');
     assert.match(modes['usr/lib/atmos/compositor/lib/libhyprutils.so'] ?? '', /^l/, 'the library\'s link kept a link');
     assert.equal(modes['usr/lib/atmos/compositor/share/hypr/lockdead.png'], '-rw-r--r--');
+    assert.deepEqual(Object.keys(modes).filter(name => name.startsWith('usr/lib/atmos/') && /include|pkgconfig|protocols|scanner|hyprwire|glaze/.test(name)), [], 'nothing of the build');
     assert.ok(modes['usr/lib/atmos/compositor/.atmos-source'], 'what it was built from, for dev-install.sh to tell a new one');
     assert.equal(modes['usr/share/wayland-sessions/atmos.desktop'], '-rw-r--r--', '"Atmos" at the login screen (atmos-session runs the compositor)');
     assert.ok(!modes['usr/share/wayland-sessions/atmos-own.desktop'], 'no login entry of its own');

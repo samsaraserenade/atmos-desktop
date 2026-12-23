@@ -6,26 +6,14 @@
  * taskbar: an app's windows and its menu.
  */
 import { inSession, inShell } from './session-flags.js';
-import { onEscape } from './shortcuts.js';
 import { slotDrag as dragSlots } from './slot-drag.js';
 import { imageIcon } from '../shell/icons.js';
 import { tabDrag } from '../sdk/tab-drag.js';
 
 const slot = name => document.querySelector(`#sidebar-footer .taskbar-tray [data-tray="${name}"]`);
 
-// ── A popover above the taskbar ───────────
-let popover = null; // { element, owner }
-
-/** Close the popover open on the taskbar, if any. */
-export function closePopover() {
-  if (!popover) return;
-  popover.owner.setAttribute('aria-expanded', 'false');
-  popover.element.remove();
-  popover = null;
-}
-
-// With the shell's windows, a popover is a flyout: a window of its own above
-// the taskbar, the size of what it draws (js/shell/flyout.js), which takes
+// ── What opens above the taskbar ───────────
+// A flyout: a window of its own above the taskbar, the size of what it draws (js/shell/flyout.js), which takes
 // the keyboard while it's open. The taskbar's window only asks for it.
 // (The shell's taskbar window: shell.js marks it before this module loads.)
 const asFlyouts = document.documentElement.dataset.surface === 'taskbar';
@@ -40,7 +28,11 @@ if (asFlyouts) {
     flyoutOpen = null;
   });
 }
-function toggleFlyout(owner, { kind, data = null }, { align, key }) {
+/**
+ * The flyout `kind` with `data`, above `owner` (its left edge with `align: 'left'`, else its right); a second click on
+ * the same owner (or one with the same `key`: an owner drawn again) closes it.
+ */
+export function toggleFlyout(owner, { kind, data = null, align = 'right', key = null }) {
   if (sameAs(flyoutOpen, owner, key)) { void window.atmosCore?.flyout?.close('back'); return; }
   // Its button pressed as the flyout closed for it (the click took the keyboard): closed it stays.
   if (sameAs(flyoutClosed, owner, key) && performance.now() - flyoutClosed.at < 400) return;
@@ -48,37 +40,6 @@ function toggleFlyout(owner, { kind, data = null }, { align, key }) {
   flyoutOpen = { owner, key };
   owner.setAttribute('aria-expanded', 'true');
   void window.atmosCore?.flyout?.open({ kind, data, align, anchor: Math.round(align === 'left' ? rect.left : rect.right) });
-}
-
-/**
- * A popover above `owner`, `build` filling it; a second click on the same
- * owner (or one with the same `key`: an owner drawn again) closes it.
- * Aligned to the owner's right edge (the tray), or its left (`align:
- * 'left'`: the shell taskbar's list of an app's windows). With the shell's
- * windows, `flyout` ({ kind, data }) is asked for instead (null returned).
- */
-export function openPopover(owner, build, { align = 'right', key = null, flyout = null } = {}) {
-  if (asFlyouts && flyout) { toggleFlyout(owner, flyout, { align, key }); return null; }
-  if (popover && (popover.owner === owner || (key !== null && popover.key === key))) { closePopover(); return null; }
-  closePopover();
-  const element = document.createElement('div');
-  element.className = 'taskbar-popover';
-  element.setAttribute('role', 'dialog');
-  build(element);
-  document.body.append(element);
-  const anchor = owner.getBoundingClientRect();
-  const bar = document.getElementById('sidebar-footer').getBoundingClientRect();
-  element.style.bottom = `${innerHeight - bar.top + 8}px`;
-  if (align === 'left') element.style.left = `${Math.max(8, Math.min(anchor.left, innerWidth - element.offsetWidth - 8))}px`;
-  else element.style.right = `${Math.max(8, innerWidth - anchor.right)}px`;
-  owner.setAttribute('aria-expanded', 'true');
-  popover = { element, owner, key };
-  return element;
-}
-
-/** The popover open, if any: { element, owner, key }. */
-export function openPopoverInfo() {
-  return popover;
 }
 
 // ── The slots: extensions' (taskbar-slots.cjs) ─────────────────────
@@ -233,12 +194,6 @@ export function startTray() {
   started = true;
   setupRecording();
   setupSlots();
-  onEscape({ priority: 95, isOpen: () => !!popover, close: closePopover });
-  document.addEventListener('pointerdown', event => {
-    if (!popover || popover.element.contains(event.target) || popover.owner.contains(event.target)) return;
-    if (popover.key !== null && event.target.closest?.(`[data-popover-key="${CSS.escape(popover.key)}"]`)) return;
-    closePopover();
-  }, true);
 }
 if (inSession && !inShell) startTray();
 

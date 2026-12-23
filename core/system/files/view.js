@@ -19,7 +19,7 @@
  *     onBoxStart({ ctrlKey, shiftKey }), onBox([first, last] | null, { start, end } | null), onBoxEnd()
  *     (box selection: a rectangle drawn from a row's empty part or the space below the rows)
  *   setItems(items), setState({ selected, focus, cut }) (sets of keys),
- *   setSort(sort), setMessage(text | null), reveal(index), columns(),
+ *   setSort(sort), setMessage(text | null), reveal(index),
  *   pageRows(), itemElement(index), scrollState(),
  *   setDropTarget(index | null) (the item a drag is over, marked),
  *   setFolders(on) (search results: a Folder column, where each one is),
@@ -48,7 +48,6 @@ const COLUMNS = [
 export function createView(host, handlers) {
   const root = document.createElement('div');
   root.className = 'files-view';
-  root.dataset.mode = 'list';
   const header = document.createElement('div');
   header.className = 'files-columns';
   header.setAttribute('role', 'row');
@@ -467,7 +466,6 @@ export function createView(host, handlers) {
       else if (top + height > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top + height - scroller.clientHeight + 4;
       schedule();
     },
-    columns: () => 1,
     /** Each row `px` high (ROW_SIZES' range); what was at the top stays at the top. */
     setRowSize(px) {
       const next = Math.round(Math.max(ROW_SIZES.min, Math.min(ROW_SIZES.max, Number(px) || ROW_SIZES.normal)));

@@ -49,19 +49,12 @@ function _syncFullscreenButton(fullscreen) {
   const label = fullscreen ? 'Exit borderless fullscreen' : 'Enter borderless fullscreen';
   _fullscreenButton.title = label;
   _fullscreenButton.setAttribute('aria-label', label);
-  document.documentElement.classList.toggle('window-fullscreen', !!fullscreen);
 }
 _fullscreenButton?.addEventListener('click', async () => {
   _syncFullscreenButton(await window.atmosCore?.toggleFullscreen?.());
 });
 window.atmosCore?.onFullscreenChange?.(_syncFullscreenButton);
 window.atmosCore?.isFullscreen?.()?.then(_syncFullscreenButton);
-
-function _syncMaximizedState(maximized) {
-  document.documentElement.classList.toggle('window-maximized', !!maximized);
-}
-window.atmosCore?.onMaximizedChange?.(_syncMaximizedState);
-window.atmosCore?.isMaximized?.()?.then(_syncMaximizedState);
 
 // ── Double-click title bar → toggle fullscreen ────────────────────────────────
 document.getElementById('titlebar')?.addEventListener('dblclick', event => {

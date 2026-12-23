@@ -3,7 +3,7 @@
  * right of the list, as it's chosen. Its edge drags its width; its button
  * (the toolbar's, Alt+P) shows and hides it, and Files remembers which.
  *
- *   text      read and changed in place (text.js, embedded): Ctrl+S saves;
+ *   text      read and changed in place (text.js): Ctrl+S saves;
  *             choosing something else with changes asks first
  *   picture   the picture itself, fitted (the viewer's tokens: files-media.cjs)
  *   video     the video, with its controls (muted until you play it)
@@ -55,7 +55,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
   let shownKey = null;   // what's shown now (a subject's key)
   let shownBase = null;  // the item it's of (its key, whatever its date and size)
   let turn = 0;          // the newest show(): an older one's answer is dropped
-  let text = null;       // the embedded text look while a text file is shown
+  let text = null;       // the text look while a text file is shown
   let keep = 0;          // a video's token kept alive
   let sung = null;       // the song shown: songLook's
   let cleanup = null;    // the drive shown: cleanup.js
@@ -170,7 +170,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
         }
         if (!still()) return;
         body.classList.add('files-preview-text');
-        text = openText({ api, host: body, path: subject.path, name: subject.name, read, ask, embedded: true, head: tools, focus: false, onEscape, openPath });
+        text = openText({ api, host: body, path: subject.path, name: subject.name, read, ask, head: tools, onEscape, openPath });
         return;
       }
       case 'image':
@@ -301,6 +301,5 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     /** Shown again from the disk (it changed): the same subject asked again. */
     forget() { shownKey = null; },
     focus() { (body.querySelector('.files-md:not([hidden])') || body.querySelector('textarea'))?.focus({ preventScroll: true }); },
-    get showsText() { return !!text; },
   };
 }

@@ -117,6 +117,16 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
   const readBytes = async where => {
     try { return (await fsp.readFile(P.fsPath(where))).toString('latin1'); } catch { return null; }
   };
+  // A file's content replaced in place: written whole, then cut to its length, so it's never empty on the way.
+  const overwrite = async (handle, data) => {
+    for (let at = 0; at < data.length;) {
+      const { bytesWritten } = await handle.write(data, at, data.length - at, at);
+      if (!bytesWritten) throw fail('ENOSPC', 'Not all of it could be written');
+      at += bytesWritten;
+    }
+    await handle.truncate(data.length);
+    await handle.sync();
+  };
   const lstatOrNull = async where => {
     try { return await fsp.lstat(P.fsPath(where)); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   };
@@ -214,8 +224,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       // or, showing search results, still asking for that file.
       if (!waiter || (waiter.dir === null ? !waiter.paths.has(real) : posix.dirname(real) !== waiter.dir)) return;
       const url = made ? `atmos-files://thumb/${thumbTokens.mint(waiter.owner, { real: made.file, type: 'image/png', group: tab }).token}` : null;
-      // Its size too: the Immersive view lays pictures out by their shape (the thumbnail's is the picture's, turned as shown).
-      waiter.onThumb(P.toIpc(name), url, made ? { width: made.width, height: made.height, program: made.program || null } : null);
+      waiter.onThumb(P.toIpc(name), url, made?.program || null);
     },
   });
   let pruneAsked = false;
@@ -476,14 +485,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return { path: P.toIpc(asked), real: P.toIpc(real), writable: policy.mayWrite(real), count, truncated };
     },
 
-    /** One entry's details (the path not followed): { name, id, kind, target, size, mtime, exec, hidden }. */
-    async info(value) {
-      await current();
-      const asked = P.pathFromIpc(value);
-      const parent = (await P.resolveRead(fsp, live, posix.dirname(asked))).real;
-      return entryOf(parent, posix.basename(asked));
-    },
-
     /**
      * Opens what's at `value`: { folder: path } for a folder (or a link to
      * one: the window goes there), else the file with its default app:
@@ -556,9 +557,12 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         const stat = await handle.stat();
         if (!stat.isFile()) throw fail('ENOTTEXT', 'Not a file');
         if (!force && !TEXT.unchanged(stat, seen)) throw fail('ECHANGED', 'It changed since it was opened');
-        await handle.truncate(0);
-        await handle.write(data, 0, data.length, 0);
-        await handle.sync();
+        // Not all of it could be written (a full disk): what was there is put back, and it says so.
+        const before = stat.size <= TEXT.MAX_BYTES ? await handle.readFile() : null;
+        try { await overwrite(handle, data); } catch (error) {
+          if (before) await overwrite(handle, before).catch(() => {});
+          throw error;
+        }
         const after = await handle.stat();
         return { size: after.size, mtime: after.mtimeMs };
       } finally { await handle.close(); }
@@ -725,9 +729,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * as each is done. What the tab asked before and doesn't show now is
      * dropped. Only regular files (a link has none); a token per thumbnail.
      */
-    /** `size`: 'normal' (the views) or 'xlarge' (Immersive, files-thumbs.cjs SIZES). */
-    async thumbs(owner, tab, dirValue, names, onThumb, { size = 'normal' } = {}) {
-      if (!T.SIZES[size]) throw fail('EINVAL', 'Not a size');
+    async thumbs(owner, tab, dirValue, names, onThumb) {
       const key = `${owner.key}\0${tab}`;
       const turn = ++thumbTurn;
       thumbAsks.set(key, turn);
@@ -764,10 +766,10 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         try { stat = await fsp.lstat(P.fsPath(real)); } catch { continue; }
         if (!stat.isFile()) { answered.push({ name: P.toIpc(name), url: null, state: 'none' }); continue; }
         const meta = T.thumbMeta(real, stat);
-        const found = await thumbCache.lookup(meta, size).catch(() => ({ state: 'miss' }));
+        const found = await thumbCache.lookup(meta).catch(() => ({ state: 'miss' }));
         if (found.state === 'hit') answered.push({ name: P.toIpc(name), url: `atmos-files://thumb/${thumbTokens.mint(owner, { real: found.file, type: 'image/png', group: tab }).token}`, state: 'ready', width: found.width, height: found.height, program: found.program || null });
         else if (found.state === 'failed') answered.push({ name: P.toIpc(name), url: null, state: 'failed' });
-        else wanted.push({ name, real, stat, size });
+        else wanted.push({ name, real, stat });
       }
       if (!latest()) return answered;
       thumbnailer.want(owner.key, tab, wanted);
@@ -1016,7 +1018,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       await refresh();
       const listed = await trash.list(trashDirs());
       if (!listed.length) return [];
-      return self.erase(owner, listed.slice(0, MAX_TRASH_AT_ONCE).map(entry => ({ trash: P.toIpc(entry.trash), name: P.toIpc(entry.name), id: P.identity(entry.stat) })));
+      return eraseAll(owner, listed);
     },
 
     /**
@@ -1043,7 +1045,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       if (id !== 'trash') throw fail('EINVAL', 'Not something to clear');
       const listed = await trash.list(dirs);
       if (!listed.length) return { failed: 0 };
-      const results = await self.erase(owner, listed.slice(0, MAX_TRASH_AT_ONCE).map(entry => ({ trash: P.toIpc(entry.trash), name: P.toIpc(entry.name), id: P.identity(entry.stat) })));
+      const results = await eraseAll(owner, listed);
       return { failed: results.filter(result => !result.ok).length };
     },
 
@@ -1148,7 +1150,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return searches.start(owner, String(tab), ask && typeof ask === 'object' ? ask : {}, { onBatch, onDone });
     },
     searchCancel: (owner, id) => searches.cancel(owner, String(id)),
-    searchCancelTab: (owner, tab) => searches.cancelTab(owner, String(tab)),
     /** The searches running now (their processes' PIDs). */
     searchesRunning: () => searches.running(),
     /** The drive (device number) a folder Files reads is on. */
@@ -1216,7 +1217,9 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
           status = await new Promise(resolve => {
             let child;
             try {
-              child = spawn(systemBin('bsdtar'), ['--format', 'zip', '-cvf', '-', '-C', P.textOf(parent), '--', ...names], { stdio: ['ignore', handle.fd, 'pipe'], env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' } });
+              // A name that starts with @ or - means something to bsdtar: said as ./name, the ./ left out of the zip.
+              const odd = names.some(each => /^[-@]/.test(each));
+              child = spawn(systemBin('bsdtar'), ['--format', 'zip', '-cvf', '-', ...(odd ? ['-s', ',^\\./,,S'] : []), '-C', P.textOf(parent), '--', ...names.map(each => (odd ? `./${each}` : each))], { stdio: ['ignore', handle.fd, 'pipe'], env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' } });
             } catch { resolve('ESPAWN'); return; }
             let done = 0;
             child.stderr.on('data', chunk => { done += TOOLS.countLines(chunk); onProgress({ fraction: total ? Math.min(1, done / total) : null }); });
@@ -1361,17 +1364,17 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     async bookmark(value, label = '') {
       await current();
       const { path: where } = await P.resolveRead(fsp, live, value);
-      await writeBookmarks(places.addBookmark(await readBytes(BOOKMARKS), where, label));
+      await writeBookmarks(places.addBookmark(await bookmarksNow(), where, label));
     },
     async unbookmark(value) {
-      await writeBookmarks(places.removeBookmark(await readBytes(BOOKMARKS), P.pathFromIpc(value)));
+      await writeBookmarks(places.removeBookmark(await bookmarksNow(), P.pathFromIpc(value)));
     },
     async renameBookmark(value, label) {
-      await writeBookmarks(places.renameBookmark(await readBytes(BOOKMARKS), P.pathFromIpc(value), label));
+      await writeBookmarks(places.renameBookmark(await bookmarksNow(), P.pathFromIpc(value), label));
     },
     /** A bookmark one up (`step` -1) or down (+1) in the sidebar's Places. */
     async moveBookmark(value, step) {
-      await writeBookmarks(places.moveBookmark(await readBytes(BOOKMARKS), P.pathFromIpc(value), step < 0 ? -1 : 1));
+      await writeBookmarks(places.moveBookmark(await bookmarksNow(), P.pathFromIpc(value), step < 0 ? -1 : 1));
     },
 
     /** Its window closed or reloaded: its watches, undo and plans go, its transfers stop. */
@@ -1424,12 +1427,26 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
   };
   return self;
 
+  /** The Trash's `listed` entries deleted for good, however many. */
+  async function eraseAll(owner, listed) {
+    const results = [];
+    for (let at = 0; at < listed.length; at += MAX_TRASH_AT_ONCE) {
+      results.push(...await self.erase(owner, listed.slice(at, at + MAX_TRASH_AT_ONCE).map(entry => ({ trash: P.toIpc(entry.trash), name: P.toIpc(entry.name), id: P.identity(entry.stat) }))));
+    }
+    return results;
+  }
+
+  /** The bookmarks to change: none yet is null, but one that can't be read is never written over. */
+  async function bookmarksNow() {
+    try { return (await fsp.readFile(P.fsPath(BOOKMARKS))).toString('latin1'); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  }
   async function writeBookmarks(text) {
-    const dir = posix.dirname(BOOKMARKS);
+    const file = await realOrSelf(BOOKMARKS); // a link (kept with your dotfiles, say) stays one
+    const dir = posix.dirname(file);
     await fsp.mkdir(P.fsPath(dir), { recursive: true });
-    const temp = `${BOOKMARKS}.atmos-${process.pid}`;
+    const temp = `${file}.atmos-${process.pid}`;
     await fsp.writeFile(P.fsPath(temp), Buffer.from(text, 'latin1'), { mode: 0o644 });
-    await fsp.rename(P.fsPath(temp), P.fsPath(BOOKMARKS));
+    await fsp.rename(P.fsPath(temp), P.fsPath(file));
   }
 }
 

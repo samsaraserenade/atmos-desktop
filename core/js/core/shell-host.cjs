@@ -27,7 +27,7 @@ const SNAP_LAYOUTS_LINGER_MS = 400;
 /** A monitor back: this long for Hyprland to set its mode and hand its workspaces back before the shell's windows are looked at. */
 const MONITOR_SETTLE_MS = 1500;
 
-function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, workArea = null, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onBarJoin = () => {} }) {
+function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onBarJoin = () => {} }) {
   const windows = new Map();   // surface -> BrowserWindow
   const asked = new Map();     // `${address} ${kind}` -> { what, at }: the last of each kind asked of a window (place, float, pin…)
   const minimisedFrom = new Map(); // address -> workspace id it was minimised from
@@ -169,13 +169,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (surface === 'flyout') return flyout.kind === 'snap' ? snapLayoutsPlace(screen, { ...flyout, anchor: flyout.at }) : flyoutPlace(screen, { ...flyout, taskbarShown });
     if (covers[surface]) return snipPlace(screen, covers[surface]);
     return null;
-  }
-
-  /** The work area (main's), else the screen above the taskbar. */
-  function currentArea() {
-    const given = typeof workArea === 'function' ? workArea() : null;
-    if (given && given.width > 0 && given.height > 0) return given;
-    return screen ? { x: 0, y: 0, width: screen.width, height: Math.max(1, screen.height - (state.autohide ? 0 : TASKBAR_HEIGHT)) } : null;
   }
 
   // The launcher standing on the taskbar (auto-hide off): how wide, or null. The taskbar draws no edge under it, so

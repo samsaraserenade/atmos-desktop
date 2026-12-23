@@ -327,11 +327,6 @@ onEscape({
   close: () => { if (_openMenu) _openMenu.close(); else closeContextMenu(); },
 });
 
-document.querySelectorAll('.ctx-panel').forEach(panel => {
-  panel.addEventListener('click', event => event.stopPropagation());
-  panel.addEventListener('mousedown', event => event.stopPropagation());
-});
-
 document.addEventListener('click', event => {
   if (menu?.contains(event.target)) return;
   closeContextMenu();

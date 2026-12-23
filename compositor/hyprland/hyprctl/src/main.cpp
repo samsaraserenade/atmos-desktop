@@ -32,7 +32,6 @@ using namespace Hyprutils::String;
 using namespace Hyprutils::Memory;
 
 #include "Strings.hpp"
-#include "hyprpaper/Hyprpaper.hpp"
 
 #include <readline/readline.h>
 #include <readline/history.h>
@@ -314,7 +313,7 @@ int requestIPC(std::string_view filename, std::string_view arg) {
     }
 
     arg = arg.substr(arg.find_first_of('/') + 1); // strip flags
-    arg = arg.substr(arg.find_first_of(' ') + 1); // strip "hyprpaper"
+    arg = arg.substr(arg.find_first_of(' ') + 1); // strip "hyprsunset"
 
     if (!writeAll(SERVERSOCKET, arg)) {
         log("Couldn't write (4)");
@@ -446,9 +445,7 @@ int main(int argc, char** argv) {
             } else if (ARGS[i] == "--help") {
                 const std::string& cmd = ARGS[0];
 
-                if (cmd == "hyprpaper") {
-                    std::println("{}", HYPRPAPER_HELP);
-                } else if (cmd == "hyprsunset") {
+                if (cmd == "hyprsunset") {
                     std::println("{}", HYPRSUNSET_HELP);
                 } else if (cmd == "notify") {
                     std::println("{}", NOTIFY_HELP);
@@ -529,12 +526,7 @@ int main(int argc, char** argv) {
 
     if (fullRequest.contains("/--batch"))
         batchRequest(fullRequest, json);
-    else if (fullRequest.contains("/hyprpaper")) {
-        auto result = Hyprpaper::makeHyprpaperRequest(fullRequest);
-        if (!result)
-            log(std::format("error: {}", result.error()));
-        exitStatus = !result;
-    } else if (fullRequest.contains("/hyprsunset"))
+    else if (fullRequest.contains("/hyprsunset"))
         exitStatus = requestHyprsunset(fullRequest);
     else if (fullRequest.contains("/switchxkblayout"))
         exitStatus = request(fullRequest, 2);

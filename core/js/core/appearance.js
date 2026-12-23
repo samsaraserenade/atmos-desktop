@@ -15,7 +15,7 @@
  * exported registry + apply step here):
  *
  *   Appearance service
- *     ├── font   (APP_FONTS / getAllAppFonts / setAppFont / importAppFont)
+ *     ├── font   (getAllAppFonts / setAppFont / importAppFont)
  *     ├── theme  (APP_THEMES and your own / setAppTheme / setThemeColours):
  *     │           the whole look -- its colours (Background, Text, Tint, Positive, Negative,
  *     │           Neutral), its blur, its font and its windows' corners (setWindowCorners)
@@ -43,7 +43,7 @@
  * virtually every text/border/hover-overlay color in Core and plugins,
  * which are almost universally expressed as rgba(255,255,255,X))
  * and --surface-rgb (the triplet behind the handful of actual panel/menu
- * background colors: #settings-drawer, #ctx-menu, plugins' own dropdown
+ * background colors: #ctx-menu, plugins' own dropdown
  * surfaces). A theme is just a { ink, surface } pair of "R,G,B" strings --
  * adding Atmos Light was adding one entry to APP_THEMES, not touching any
  * of the ~800 individual color declarations those two variables now stand
@@ -64,25 +64,14 @@ import { mountColourPicker } from './colour-picker.js';
 import { mountFontPicker } from './font-picker.js';
 import { surfaces, isSurface, percent, shadowsOf, WINDOWS_OPACITY } from './surfaces.js';
 
-const APP_FONTS = Object.freeze([
-  { id: 'default',   label: 'System Default', stack: `'Segoe UI',Roboto,Helvetica,sans-serif` },
-  { id: 'arial',      label: 'Arial',          stack: `Arial,'Segoe UI',sans-serif` },
-  { id: 'verdana',    label: 'Verdana',        stack: `Verdana,'Segoe UI',sans-serif` },
-  { id: 'tahoma',     label: 'Tahoma',         stack: `Tahoma,'Segoe UI',sans-serif` },
-  { id: 'trebuchet',  label: 'Trebuchet MS',   stack: `'Trebuchet MS','Segoe UI',sans-serif` },
-  { id: 'georgia',    label: 'Georgia',        stack: `Georgia,'Segoe UI',serif` },
-  { id: 'consolas',   label: 'Consolas',       stack: `Consolas,'Courier New',monospace` },
-]);
 const DEFAULT_APP_FONT_ID = 'default';
 
-// Linux lists the fonts installed (fontconfig, through Core: font-list.js)
-// in place of APP_FONTS, which are Windows's; Default there is JetBrains
+// The fonts installed (fontconfig, through Core: font-list.js); Default is JetBrains
 // Mono when it's installed, else fontconfig's sans-serif. js/boot/theme.js
 // applies the same before paint.
-const IS_LINUX = typeof window !== 'undefined' && typeof window.atmosCore?.systemFonts === 'function';
 let _systemFonts = null;
 // Asked in Atmos's own page only (index.html): a panel's window loads this module too, and may not ask.
-const _systemFontsReady = IS_LINUX && /\/index\.html$/.test(location.pathname)
+const _systemFontsReady = typeof window !== 'undefined' && typeof window.atmosCore?.systemFonts === 'function' && /\/index\.html$/.test(location.pathname)
   ? Promise.resolve(window.atmosCore.systemFonts()).catch(() => null).then(list => { _systemFonts = list; })
   : Promise.resolve();
 
@@ -92,7 +81,7 @@ const _systemFontsReady = IS_LINUX && /\/index\.html$/.test(location.pathname)
 // stands in for the ~800 rgba(255,255,255,X) / #fff-family text, border,
 // and hover-overlay declarations across Core and plugins; surface stands in
 // for the much smaller set of actual opaque/translucent panel and menu
-// backgrounds (#settings-drawer, #ctx-menu, plugins' dropdown surfaces).
+// backgrounds (#ctx-menu, plugins' dropdown surfaces).
 // Each theme's colours too: Positive, Negative and Neutral (gains, losses, what's neither: --color-positive…
 // everywhere) and its Tint, the accent, each '#rrggbb'.
 const SEMANTIC = Object.freeze({ positive: '#34d399', negative: '#f87171', neutral: '#9ca3af' });
@@ -133,19 +122,12 @@ const _luminance = triplet => triplet.split(',').reduce((sum, part, index) => su
 // and a darker font on a dark theme is a dark theme still.)
 const _schemeOf = theme => (theme.id === 'atmos-light' || (theme.custom && _luminance(theme.surface) >= 0.5) ? 'light' : 'dark');
 const DEFAULT_SHELL_BLUR = 16;
-const DEFAULT_PANEL_BLUR = 0;
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
 function normalizeShellBlur(value) {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.round(Math.max(0, Math.min(60, value)))
     : DEFAULT_SHELL_BLUR;
-}
-
-function normalizePanelBlur(value) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.round(Math.max(0, Math.min(60, value)))
-    : DEFAULT_PANEL_BLUR;
 }
 
 /** Windows' corners: a whole number of px, 0 (square) to MAX_CORNERS; undefined for anything else. */
@@ -360,7 +342,6 @@ export const appearanceState = registerCoreStateNamespace('appearance', {
     customFonts: [], // { id, label, bytes } (and dataUrl until IndexedDB has the file, see fontAsset)
     theme: DEFAULT_APP_THEME_ID,
     customThemes: [],
-    defaultPanelBlur: DEFAULT_PANEL_BLUR,
   },
   // Version 2 (22 Oct): the semantic colours the same on every theme; now each theme's (_semanticIntoThemes).
   // Version 3 (until 27 Oct): one font for every theme; now each theme's (_fontIntoThemes).
@@ -381,7 +362,6 @@ export const appearanceState = registerCoreStateNamespace('appearance', {
     // bump/migrate() needed for what's just a new optional field.
     state.theme = typeof saved.theme === 'string' ? saved.theme : DEFAULT_APP_THEME_ID;
     state.customThemes = normalizeCustomThemes(saved.customThemes);
-    state.defaultPanelBlur = normalizePanelBlur(saved.defaultPanelBlur);
   },
 });
 
@@ -480,24 +460,24 @@ function _importedFamily(label) {
   return `'${text.replace(/[\x00-\x1f\x7f]/g, char => `\\${char.charCodeAt(0).toString(16)} `)}'`;
 }
 
-/** Built-ins (on Linux, the installed fonts) plus whatever's been
+/** The installed fonts plus whatever's been
  *  imported, in the shape both the picker and applyAppearance() expect. */
 function getAllAppFonts() {
   const custom = (appearanceState.customFonts ?? []).map(font => ({
     id: font.id,
     label: font.label,
-    stack: `${_importedFamily(font.label)},${IS_LINUX ? '' : `'Segoe UI',`}sans-serif`,
+    stack: `${_importedFamily(font.label)},sans-serif`,
   }));
-  return IS_LINUX ? linuxFontEntries(_systemFonts, custom) : [...APP_FONTS, ...custom];
+  return linuxFontEntries(_systemFonts, custom);
 }
 
-// The font an id names: one listed, or on Linux an installed family saved
+// The font an id names: one listed, or an installed family saved
 // earlier while the list is still coming.
 function _appFontFor(id) {
   const all = getAllAppFonts();
   const listed = all.find(font => font.id === id);
   if (listed) return listed;
-  if (!IS_LINUX || _systemFonts) return null;
+  if (_systemFonts) return null;
   if (id === SYSTEM_SANS_ID) return { id, label: 'System Sans-serif', stack: 'sans-serif' };
   const stack = systemFontStack(familyFromId(id));
   return stack ? { id, label: familyFromId(id), stack } : null;
@@ -902,7 +882,6 @@ onStateLoaded(() => {
 // (mono, serif), and draw the list for whoever is showing it.
 const _fontListListeners = new Set();
 _systemFontsReady.then(() => {
-  if (!IS_LINUX) return;
   // Before the saved state is in, the defaults would replace what boot/theme.js put there from it (the saved
   // font): applied once it's in (onStateLoaded) instead.
   if (_stateIn) applyAppearance();
@@ -1000,7 +979,7 @@ export function mountLookControls(body, context) {
       _row('Mode', _segmented('app-mode', 'Mode', [['dark', 'Dark'], ['light', 'Light'], ['amoled', 'AMOLED']])),
       _colourRow('tint', 'Accent'),
       _row('Font', `
-        ${IS_LINUX ? '<div id="app-font-picker"></div>' : '<select id="app-font-select" class="sa-select" aria-label="Font"></select>'}
+        <div id="app-font-picker"></div>
         <button type="button" id="app-font-remove" class="sa-btn sa-btn-icon" title="Remove font" aria-label="Remove font" hidden>&times;</button>
         <button type="button" id="app-font-import" class="sa-btn sa-btn-icon" title="Import font" aria-label="Import font">+</button>
         <input type="file" id="app-font-file" accept=".ttf,.otf,.woff,.woff2" hidden>`),
@@ -1093,7 +1072,7 @@ export function mountLookControls(body, context) {
 
 /** The Font row's picker, and importing a font of yours (or taking it off). */
 function _mountFont(body, context) {
-  const select = IS_LINUX ? _linuxFontSelect(body.querySelector('#app-font-picker'), context) : body.querySelector('#app-font-select');
+  const select = _linuxFontSelect(body.querySelector('#app-font-picker'), context);
   const removeBtn = body.querySelector('#app-font-remove');
   const importBtn = body.querySelector('#app-font-import');
   const fileInput = body.querySelector('#app-font-file');

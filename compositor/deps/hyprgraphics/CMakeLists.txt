@@ -11,7 +11,6 @@ project(
     "Small C++ library for graphics / resource utilities used across the Hypr* ecosystem"
 )
 
-include(CTest)
 include(GNUInstallDirs)
 
 set(PREFIX ${CMAKE_INSTALL_PREFIX})
@@ -121,24 +120,6 @@ endif()
 if(HEIF_FOUND)
   target_link_libraries(hyprgraphics PkgConfig::HEIF)
 endif()
-
-# tests
-add_custom_target(tests)
-
-add_executable(hyprgraphics_image "tests/image.cpp")
-target_link_libraries(hyprgraphics_image PRIVATE hyprgraphics PkgConfig::deps)
-add_test(
-  NAME "Image"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND hyprgraphics_image "image")
-add_dependencies(tests hyprgraphics_image)
-add_executable(hyprgraphics_arg "tests/arg.cpp")
-target_link_libraries(hyprgraphics_arg PRIVATE hyprgraphics PkgConfig::deps)
-add_test(
-  NAME "ARG"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND hyprgraphics_arg "image")
-add_dependencies(tests hyprgraphics_arg)
 
 # Installation
 install(TARGETS hyprgraphics)

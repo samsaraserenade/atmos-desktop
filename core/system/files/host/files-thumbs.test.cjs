@@ -187,13 +187,6 @@ test('store: the spec\'s keys and Software added, 0600 in 0700 folders, put in p
   await assert.rejects(cache.store(meta, Buffer.from('text')), { code: 'EBADPNG' });
   await assert.rejects(cache.store(meta, png(64, 64).subarray(0, -5)), { code: 'EBADPNG' }, 'cut short');
   assert.deepEqual(await cache.lookup(meta), { state: 'hit', file, width: 128, height: 77 });
-  // The Immersive view's size: x-large/, at most 512 a side; the views' own size doesn't stand in for it.
-  assert.deepEqual(await cache.lookup(meta, 'xlarge'), { state: 'miss' });
-  const large = await cache.store(meta, png(512, 307), 'xlarge');
-  assert.equal(large.file, path.join(root, 'x-large', `${meta.key}.png`));
-  assert.deepEqual(await cache.lookup(meta, 'xlarge'), { state: 'hit', file: large.file, width: 512, height: 307 });
-  await assert.rejects(cache.store(meta, png(513, 10), 'xlarge'), { code: 'EBADPNG' }, 'never bigger than x-large');
-  assert.deepEqual(await cache.lookup(meta), { state: 'hit', file, width: 128, height: 77 }, 'normal still its own');
 });
 
 test('lookup: valid only for the file as it is (MTime, Size); stale made again and replaced; failure markers until it changes', async () => {
@@ -455,7 +448,7 @@ test('the largest images allowed, through the real sandbox: a thumbnail or a cle
   assert.ok(fs.existsSync(path.join(root, 'normal')));
 });
 
-test('never enlarged: a picture smaller than the size asked is made at its own size (normal and x-large), a larger one shrunk to fit', { skip: !real && 'bwrap, prlimit or ffmpeg missing (or not x86_64)' }, async () => {
+test('never enlarged: a picture smaller than the size asked is made at its own size, a larger one shrunk to fit', { skip: !real && 'bwrap, prlimit or ffmpeg missing (or not x86_64)' }, async () => {
   const { cache } = cacheAt();
   const dir = temp();
   const make = (name, size) => { const file = path.join(dir, name); spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `testsrc2=s=${size}`, '-frames:v', '1', file]); return file; };
@@ -463,14 +456,12 @@ test('never enlarged: a picture smaller than the size asked is made at its own s
   const sandbox = X.createSandbox({ spawn });
   const results = new Map();
   const thumbnailer = T.createThumbnailer({ cache, sandbox, fsp, onDone: (o, t, name, made) => results.set(name, made) });
-  const items = size => [small, tiny, big].map(file => ({ name: `${size}:${path.basename(file)}`, real: file, stat: fs.statSync(file), size }));
-  thumbnailer.want(1, 'a', [...items('xlarge'), ...items('normal')]);
+  thumbnailer.want(1, 'a', [small, tiny, big].map(file => ({ name: path.basename(file), real: file, stat: fs.statSync(file) })));
   const t0 = Date.now();
-  while (results.size < 6) { assert.ok(Date.now() - t0 < 60000, 'never hangs'); await new Promise(resolve => setTimeout(resolve, 50)); }
+  while (results.size < 3) { assert.ok(Date.now() - t0 < 60000, 'never hangs'); await new Promise(resolve => setTimeout(resolve, 50)); }
   const sizes = Object.fromEntries([...results].map(([name, made]) => [name, made && [made.width, made.height]]));
   assert.deepEqual(sizes, {
-    'xlarge:small.png': [200, 150], 'xlarge:tiny.png': [90, 60], 'xlarge:big.png': [512, 256],
-    'normal:small.png': [128, 96], 'normal:tiny.png': [90, 60], 'normal:big.png': [128, 64],
+    'small.png': [128, 96], 'tiny.png': [90, 60], 'big.png': [128, 64],
   });
 });
 

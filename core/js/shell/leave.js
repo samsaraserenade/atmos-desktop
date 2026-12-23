@@ -6,7 +6,10 @@
  * _openLeave) and does what's chosen, as the launcher's power commands do.
  *
  * Lock is lit first, not Shut down: Enter pressed by habit should never cost
- * anyone their work. ← → and Tab move, Enter or a click chooses, Esc or a
+ * anyone their work. The one lit is always in the middle: ← → and Tab move
+ * the row, which goes round, so there are two on each side of it. The mouse
+ * never moves it (what you point at would run away). Enter or the mouse, held
+ * till its circle has filled, chooses; let go before, it drains. Esc or a
  * click beside them goes back. The key itself pressed again logs out in the
  * compositor (hyprland.lua atmosLeave), whatever happens here.
  */
@@ -21,6 +24,7 @@ const ACTIONS = [
 ];
 const MAX_WALLPAPER = 1920;
 const VEIL = .9; // how dark the wallpaper is
+const HOLD_MS = 500;
 
 const core = window.atmosCore;
 const root = document.createElement('div');
@@ -29,9 +33,9 @@ root.setAttribute('role', 'dialog');
 root.setAttribute('aria-label', 'Lock, sleep, restart, shut down or log out');
 root.innerHTML = `
   <canvas class="leave-wallpaper"></canvas><div class="leave-veil"></div>
-  <div class="leave-row">${ACTIONS.map(([action, label, icon], at) => `
-    <button type="button" class="leave-choice" data-action="${action}" style="--from:${(ACTIONS.length - 1) / 2 - at}">
-      <span class="leave-icon">${taskbarIcon(icon)}</span><span class="leave-label">${label}</span>
+  <div class="leave-row">${ACTIONS.map(([action, label, icon]) => `
+    <button type="button" class="leave-choice" data-action="${action}">
+      <span class="leave-icon">${taskbarIcon(icon)}<span class="leave-fill" aria-hidden="true">${taskbarIcon(icon)}</span></span><span class="leave-label">${label}</span>
     </button>`).join('')}
   </div>
   <p class="leave-said" role="status"></p>`;
@@ -43,8 +47,46 @@ const wallpaper = root.querySelector('.leave-wallpaper');
 let open = false;
 let busy = false;  // one chosen, being done
 
-const light = at => choices[(at + choices.length) % choices.length].focus({ preventScroll: true });
-const lit = () => Math.max(0, choices.indexOf(document.activeElement));
+let middle = 0;    // the one in the middle: lit, and what Enter chooses
+/**
+ * The row is one thing with one place: how far round it is (1: a choice along). Everyone's place comes from it, so
+ * pressed however fast they stay evenly spaced, and one goes from an end to the other where it can't be seen
+ * (shell.css --seen). A spring that never goes past: a press while it's moving only gives it further to go.
+ */
+const row = { at: 0, to: 0, speed: 0, last: 0, moving: false };
+const PULL = 27; // a second⁻¹: there in under a fifth of one
+const round = far => { const n = choices.length; return ((far + n / 2) % n + n) % n - n / 2; };
+function place() {
+  for (const [index, choice] of choices.entries()) choice.style.setProperty('--at', round(index - row.at).toFixed(4));
+}
+function move(now) {
+  if (!row.moving) return;
+  const t = Math.min(.05, Math.max(0, (now - row.last) / 1000)), off = row.at - row.to, c = row.speed + PULL * off, e = Math.exp(-PULL * t);
+  row.last = now;
+  row.at = row.to + (off + c * t) * e;
+  row.speed = (row.speed - PULL * c * t) * e;
+  if (Math.abs(row.at - row.to) < .001 && Math.abs(row.speed) < .01) settle();
+  else { place(); requestAnimationFrame(move); }
+}
+function settle() {
+  row.at = row.to = middle;
+  row.speed = 0;
+  row.moving = false;
+  place();
+  root.classList.remove('is-moving');
+}
+/** One of them to the middle, the shorter way, or `step` along. */
+function light(at, step = Math.round(round(at - row.to))) {
+  middle = (at + choices.length) % choices.length;
+  row.to += step;
+  choices[middle].focus({ preventScroll: true });
+  if (!root.classList.contains('is-open') || matchMedia('(prefers-reduced-motion:reduce)').matches) { settle(); return; }
+  if (row.moving || !step) return;
+  row.moving = true;
+  row.last = performance.now();
+  root.classList.add('is-moving');
+  requestAnimationFrame(move);
+}
 
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 /**
@@ -79,19 +121,51 @@ async function drawWallpaper() {
   } catch (error) { console.warn(`[leave] the wallpaper can’t be drawn: ${error.message}`); }
 }
 
+/** One held: its circle fills, and full, it's chosen. Let go: it drains from where it was, and holding it again goes on from there. */
+let held = null;
+const fillOf = choice => choice.querySelector('.leave-fill');
+const filling = choice => fillOf(choice).getAnimations().find(animation => animation.id === 'hold');
+function hold(choice) {
+  if (!open || busy || held) return;
+  held = choice;
+  said.textContent = '';
+  let animation = filling(choice);
+  if (animation) { animation.updatePlaybackRate(1); animation.play(); return; }
+  animation = fillOf(choice).animate({ clipPath: ['inset(100% 0 0 0)', 'inset(0 0 0 0)'] }, { id: 'hold', duration: HOLD_MS, easing: 'linear', fill: 'forwards' });
+  animation.onfinish = () => {
+    if (held !== choice) { animation.cancel(); return; } // drained
+    held = null;
+    void choose(choice);
+  };
+}
+function letGo() {
+  if (!held) return;
+  const choice = held, animation = filling(choice);
+  held = null;
+  if (animation) { animation.updatePlaybackRate(-2.5); animation.play(); }
+  if (open) said.textContent = `Hold to ${choice.querySelector('.leave-label').textContent.toLowerCase()}`;
+}
+function empty() {
+  held = null;
+  for (const choice of choices) filling(choice)?.cancel();
+}
+
 async function show(payload) {
   open = true;
   busy = false;
   said.textContent = '';
   delete root.dataset.chosen;
   for (const choice of choices) choice.classList.remove('is-chosen');
+  empty();
   light(0);
+  settle();
   if ('still' in payload) still = payload.still ? new Blob([payload.still], { type: 'image/jpeg' }) : null;
   await drawWallpaper();
   if (open) root.classList.add('is-open');
 }
 function clear() {
   open = false;
+  held = null;
   root.classList.remove('is-open');
 }
 async function close() {
@@ -107,6 +181,7 @@ async function choose(choice) {
   if (!open || busy) return;
   busy = true;
   said.textContent = '';
+  light(choices.indexOf(choice));
   root.dataset.chosen = '';
   choice.classList.add('is-chosen');
   const action = choice.dataset.action;
@@ -114,30 +189,36 @@ async function choose(choice) {
   const answer = await Promise.resolve(core?.leave?.choose(action)).catch(error => ({ ok: false, error: error.message }));
   if (answer?.ok) return;
   busy = false;
+  empty();
   delete root.dataset.chosen;
   choice.classList.remove('is-chosen');
   said.textContent = answer?.error || 'That didn\u2019t work';
 }
 
+// The keyboard stays with the one in the middle, whatever the mouse holds.
+let pressedBeside = false;
+root.addEventListener('mousedown', event => event.preventDefault());
+root.addEventListener('pointerdown', event => {
+  const choice = event.target.closest('.leave-choice');
+  pressedBeside = !choice;
+  if (choice && event.button === 0) hold(choice);
+});
+root.addEventListener('pointermove', event => { if (event.buttons && held && event.target.closest('.leave-choice') !== held) letGo(); });
+for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, letGo);
 root.addEventListener('click', event => {
-  const choice = event.target.closest('.leave-choice');
-  if (choice) void choose(choice); else void close();
+  if (!event.target.closest('.leave-choice') && pressedBeside) void close();
 });
-root.addEventListener('pointermove', event => {
-  const choice = event.target.closest('.leave-choice');
-  if (choice && !busy && document.activeElement !== choice) choice.focus({ preventScroll: true });
-});
-// Never nothing lit: Enter always has one to choose.
-root.addEventListener('focusout', event => { if (open && !event.relatedTarget && document.hasFocus()) light(choices.indexOf(event.target)); });
+root.addEventListener('focusout', event => { if (open && !event.relatedTarget && document.hasFocus()) choices[middle].focus({ preventScroll: true }); });
 document.addEventListener('contextmenu', event => event.preventDefault());
 document.addEventListener('keydown', event => {
   if (!open) return;
   const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, Tab: event.shiftKey ? -1 : 1 }[event.key];
   if (event.key === 'Escape') { event.preventDefault(); void close(); }
-  else if (step) { event.preventDefault(); if (!busy) light(lit() + step); }
+  else if (step) { event.preventDefault(); if (!busy) { letGo(); said.textContent = ''; light(middle + step, step); } }
   // A key held from before it opened never chooses.
-  else if ((event.key === 'Enter' || event.key === ' ') && event.repeat) event.preventDefault();
+  else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (!event.repeat) hold(choices[middle]); }
 });
+document.addEventListener('keyup', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); letGo(); } });
 
 core?.shellLink?.onMessage((topic, payload) => {
   if (topic !== 'leave') return;

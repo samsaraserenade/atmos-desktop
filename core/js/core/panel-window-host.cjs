@@ -196,6 +196,15 @@ function createPanelWindowHost({
     open.set(id, { win, contents, spec, placed: false, place, maximised: false, mode: 'window', seen: false, hidden: !show, shown: show, quitting: false });
     void win.loadURL(`atmos-app://local/panel.html?panel=${encodeURIComponent(spec.panel || id)}`);
     onWindow(win, spec);
+    // A page with something not saved asks before its window closes (Files' text: `beforeunload`), and closes it itself
+    // once that's settled. Brought forward to ask. Only a close waits: Atmos quitting, or the page read again, doesn't.
+    let closing = false;
+    contents.on('will-prevent-unload', event => {
+      if (stopping || !closing) { event.preventDefault(); return; }
+      closing = false;
+      const entry = open.get(id);
+      if (entry) controlEntry(id, entry, 'focus');
+    });
     let pagesClosed = false;
     win.on('close', event => {
       const entry = open.get(id);
@@ -206,6 +215,7 @@ function createPanelWindowHost({
         hide(id);
         return;
       }
+      closing = true;
       // Its web pages close first, as Chrome closes a tab (their last events:
       // sites save what they keep then); then the window.
       if (spec.web && closePages && !pagesClosed) {

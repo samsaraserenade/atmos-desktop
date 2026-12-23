@@ -96,6 +96,12 @@ test('the typings name exactly what the SDK exports', () => {
   const typed = typings.match(/export interface Atmos \{([\s\S]*?)\n\}/)[1]
     .split('\n').map(line => line.match(/^\s+readonly (\w+):/)?.[1]).filter(Boolean).sort();
   assert.deepEqual(typed, runtime);
+  // By name too: import { control } from 'atmos-sdk', in a frame, for the editor and in a test.
+  const named = text => new Set([...text.matchAll(/^export (?:declare )?(?:async )?(?:const|function|class) (\w+)/gm)].map(match => match[1])
+    .concat([...text.matchAll(/^export \{([^}]*)\}/gm)].flatMap(match => match[1].split(',').map(part => part.trim().split(/ as /).pop()))));
+  for (const [where, text] of [['the SDK', source], ['the typings', typings], ['the test SDK', fs.readFileSync(path.join(repo, 'core', 'js', 'sdk', 'testing', 'sdk.mjs'), 'utf8')]]) {
+    assert.deepEqual(runtime.filter(name => !named(text).has(name)), [], `${where} exports each by name`);
+  }
   const fake = fs.readFileSync(path.join(repo, 'core', 'js', 'sdk', 'testing', 'fake-atmos.mjs'), 'utf8');
   for (const name of runtime) assert.match(fake, new RegExp(`\\n    ${name}[:,( ]`), `the fake has ${name}`);
 });

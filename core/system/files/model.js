@@ -354,6 +354,7 @@ const ERRORS = {
   ENOENT: 'It isn’t there any more',
   EEXIST: 'Something of that name is already there',
   ENOTDIR: 'That isn’t a folder',
+  EINSIDE: 'It’s inside the folder it would replace',
   EINVAL: 'That name or place won’t do',
   ENAMETOOLONG: 'The name is too long',
   ENOSPC: 'The disk is full',
@@ -441,21 +442,19 @@ export function stemLength(text, folder) {
 // ── Moving through the items ────────────────────────────────────────────────
 /**
  * Where the keyboard goes from `index` (-1: none yet) on `key`, in a view of
- * `count` items laid in `columns` columns (1 for the list), `page` rows a screen.
+ * `count` items one under another, `page` a screen.
  */
-export function step(index, key, { count, columns = 1, page = 10 }) {
+export function step(index, key, { count, page = 10 }) {
   if (!count) return -1;
   const last = count - 1;
   if (index < 0) return key === 'End' ? last : 0;
   switch (key) {
-    case 'ArrowDown': return Math.min(last, index + columns);
-    case 'ArrowUp': return Math.max(0, index - columns);
-    case 'ArrowRight': return columns > 1 ? Math.min(last, index + 1) : index;
-    case 'ArrowLeft': return columns > 1 ? Math.max(0, index - 1) : index;
+    case 'ArrowDown': return Math.min(last, index + 1);
+    case 'ArrowUp': return Math.max(0, index - 1);
     case 'Home': return 0;
     case 'End': return last;
-    case 'PageDown': return Math.min(last, index + page * columns);
-    case 'PageUp': return Math.max(0, index - page * columns);
+    case 'PageDown': return Math.min(last, index + page);
+    case 'PageUp': return Math.max(0, index - page);
     default: return index;
   }
 }
@@ -516,7 +515,7 @@ export function findByPrefix(items, prefix, start = 0) {
 export function indexLine(status) {
   if (!status?.on) return null;
   const n = value => Number(value || 0).toLocaleString();
-  if (status.state === 'error') return { text: 'Index stopped', title: 'The file index stopped with an error. Switch it off and on in Settings to start again.' };
+  if (status.state === 'error') return { text: 'Index stopped', title: 'The file index stopped with an error. Switch it off and on in Files’ ⋯ menu to start again.' };
   if (status.state === 'scanning' && !status.stats) return { text: `Indexing\u2026 ${n(status.pass?.seen)}`, title: 'Atmos is making a list of the files in your home folder (names, sizes and dates).' };
   if (status.watch?.mode === 'timer') {
     const why = status.watch.reason === 'too-many-folders' ? 'there are more folders than Atmos may watch' : 'the system has no file watches left';

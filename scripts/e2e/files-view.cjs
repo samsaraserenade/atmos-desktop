@@ -188,14 +188,13 @@ function plantHome(home) {
     await files.locator('.files-scroller').click({ position: { x: 5, y: 5 } }).catch(() => {});
     const loaded = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item img')].filter(img => img.complete && img.naturalWidth > 0).length), n => n >= 12, 150, 200);
     const layout = await files.evaluate(() => ({
-      mode: document.querySelector('.files-view').dataset.mode,
       columns: !!document.querySelector('.files-columns') && getComputedStyle(document.querySelector('.files-columns')).display !== 'none',
       rows: [...document.querySelectorAll('.files-item')].map(el => ({ name: el.title, h: el.getBoundingClientRect().height, y: Math.round(el.getBoundingClientRect().top), size: el.querySelector('.files-col-size')?.textContent || '', nw: el.querySelector('img')?.naturalWidth || 0 })),
       gone: document.querySelectorAll('.files-section-label, .files-zoom, .files-details, .files-hero').length,
     }));
     await files.screenshot({ path: path.join(out, '03-one-view.png') });
     const names = layout.rows.map(row => row.name);
-    check('one view: every item a row with its columns, nothing of sections left', layout.mode === 'list' && layout.columns && layout.gone === 0 && names.length === pictures.length + videos.length + 1 && names.includes('notes.txt') && layout.rows.every(row => row.h === 30), { mode: layout.mode, columns: layout.columns, gone: layout.gone, count: names.length });
+    check('one view: every item a row with its columns, nothing of sections left', layout.columns && layout.gone === 0 && names.length === pictures.length + videos.length + 1 && names.includes('notes.txt') && layout.rows.every(row => row.h === 30), { columns: layout.columns, gone: layout.gone, count: names.length });
     check('…the pictures\' small thumbnails (at most 128 px), loaded', loaded >= 12 && layout.rows.every(row => row.nw <= 128), layout.rows.map(row => row.nw));
     await files.locator('.files-item').first().click();
     await waitFor(() => files.locator('.files-item.selected').count(), n => n === 1, 20, 100);
@@ -204,9 +203,9 @@ function plantHome(home) {
     const focused = await files.evaluate(() => Math.round(document.querySelector('.files-item.focused')?.getBoundingClientRect().top));
     check('…↓ goes to the next row', focused === layout.rows[1].y, { focused, second: layout.rows[1].y });
     await place('Documents').click();
-    const kept = await waitFor(() => files.evaluate(async () => ({ mode: document.querySelector('.files-view').dataset.mode, crumb: document.querySelector('.files-crumbs').textContent, prefs: await window.atmosCore.files.prefs(), names: [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent) })),
+    const kept = await waitFor(() => files.evaluate(async () => ({ crumb: document.querySelector('.files-crumbs').textContent, prefs: await window.atmosCore.files.prefs(), names: [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent) })),
       value => /Documents/.test(value?.crumb || '') && value.names.includes('itinerary.txt'), 40, 100);
-    check('…every folder the same list; no view or size saved', kept?.mode === 'list' && !('view' in kept.prefs) && !('zoom' in kept.prefs), kept && { mode: kept.mode, prefs: Object.keys(kept.prefs) });
+    check('…every folder the same list; no view or size saved', kept?.names.length > 0 && !('view' in kept.prefs) && !('zoom' in kept.prefs), kept && Object.keys(kept.prefs));
     await files.keyboard.press('Control+l');
     await files.locator('.files-path-input').fill(path.join(home, 'Pictures', 'Trip'));
     await files.keyboard.press('Enter');
@@ -543,6 +542,29 @@ function plantHome(home) {
     const file = fs.readFileSync(path.join(xdg.XDG_CONFIG_HOME, 'gtk-3.0', 'bookmarks'), 'utf8');
     check('Places: Home and Downloads fixed, then yours, then the Trash; Move up and Remove from Places, written to GTK\'s bookmarks', startPlaces[0] === 'Home' && startPlaces.at(-1) === 'Trash' && !startPlaces.includes('Music')
       && moved.indexOf('Pictures') < moved.indexOf('Documents') && !removed.includes('Videos') && file.indexOf('Pictures') < file.indexOf('Documents') && !file.includes('Videos'), { startPlaces, moved, removed, file });
+
+    current = 'Closing with text not saved';
+    await place('Documents').click();
+    await waitFor(() => files.locator('.files-item').filter({ hasText: 'todo.txt' }).count(), Boolean, 40, 100);
+    const typeIn = async text => {
+      if (!await lookState()) { await pick('todo.txt'); if (await files.evaluate(() => !!document.querySelector('.files-preview')?.hidden)) await files.keyboard.press('Alt+p'); await waitFor(lookState, value => value?.value != null, 40, 100); }
+      await files.locator('.files-preview textarea').click();
+      await files.keyboard.type(text);
+    };
+    const closeWindow = () => app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows().find(one => /panel\.html/.test(one.webContents.getURL()) && one.webContents.getURL().includes('files')); win?.close(); return !!win; });
+    const question = () => files.evaluate(() => document.querySelector('.files-dialog h2')?.textContent || null);
+    await typeIn('unsaved');
+    const asksToClose = await closeWindow();
+    const closing = await waitFor(question, Boolean, 40, 100);
+    await files.keyboard.press('Escape');
+    await sleep(300);
+    const stayed = !files.isClosed() && (await lookState())?.value === 'unsaved';
+    check('The window closed with text not saved: it asks; Esc keeps the window and the text', asksToClose && /Save the changes/.test(closing || '') && stayed, { asksToClose, closing, stayed });
+    await closeWindow();
+    await waitFor(question, Boolean, 40, 100);
+    await files.locator('.files-dialog button').filter({ hasText: /^Save$/ }).click().catch(() => {});
+    const shut = await waitFor(async () => files.isClosed(), Boolean, 40, 100);
+    check('…closed again and Save chosen: saved, and the window closes', shut && fs.readFileSync(path.join(docs, 'todo.txt'), 'utf8') === 'unsaved', { shut, text: fs.readFileSync(path.join(docs, 'todo.txt'), 'utf8') });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, String(error.stack || error));
   } finally {

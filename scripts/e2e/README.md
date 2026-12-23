@@ -10,7 +10,7 @@ an `e2e/` folder (`ATMOS_REPO` says which Atmos they drive). A few checks here
 need real extensions too (`libraries`, `official-packages`,
 `frames`, `security`, `boot-frames`, `shell-panels`, `command-bar`, `sdk`,
 `first-run`): `isolate.cjs` `extensionsRoot()` builds them a folder from the
-repositories in `ATMOS_EXTENSIONS_DIR` (default `~/atmos-extensions`), and they
+repositories in `ATMOS_EXTENSIONS_DIR` (default `~/Atmos/atmos-extensions`), and they
 exit 2 without any.
 
 | Script | Checks |

@@ -158,6 +158,8 @@ html[data-taskbar-centre] #sidebar-footer.is-taskbar [data-side="centre"] { grid
 .taskbar-slot-lines > :empty { display:none; }
 .taskbar-slot-image { flex:none; width:32px; height:32px; border-radius:4px; object-fit:cover; }
 .taskbar-slot-text { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
+/* A line on its own has the room of both. */
+.taskbar-slot-text:has(+ .taskbar-slot-sub:empty) { font-size:1.12rem; }
 .taskbar-slot-sub { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
 .taskbar-slot.is-dim > * { opacity:.5; }
 #sidebar-footer.is-taskbar .taskbar-slot .atmos-extension-icon { opacity:.8; }
@@ -384,31 +386,43 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .leave.is-open :is(.leave-wallpaper, .leave-veil) { opacity:1; }
 .leave-row, .leave-said { opacity:0; }
 .leave.is-open :is(.leave-row, .leave-said) { opacity:1; }
-.leave-row { position:relative; display:flex; gap:calc(28 * var(--u)); }
+.leave-row { position:relative; display:grid; }
+/* All in the one place, the middle, each moved out by how far it is from the one lit (--at, leave.js light): smaller and
+   dimmer the further out. */
 .leave-choice {
-  --off:max(var(--from), calc(-1 * var(--from)));
-  display:grid; justify-items:center; gap:calc(14 * var(--u)); width:calc(112 * var(--u)); padding:0; border:0; background:none; outline:none;
-  color:rgba(var(--ink-rgb),.6); font-size:calc(13 * var(--u)); cursor:pointer;
-  opacity:0; transform:translateX(calc(var(--from) * 70 * var(--u))) scale(.86);
-  transition:none;
+  --step:calc(134 * var(--u)); --out:calc(16 * var(--u)); /* room for the big one */
+  --off:max(var(--at), calc(-1 * var(--at))); --size:calc(1 - .24 * min(var(--off), 1) - .05 * var(--off)); transform-origin:50% calc(53 * var(--u)); /* its circle's middle: one line of them */
+  grid-area:1 / 1; display:grid; justify-items:center; gap:calc(14 * var(--u)); width:calc(112 * var(--u)); padding:0; border:0; background:none; outline:none;
+  color:rgba(var(--ink-rgb),.6); font-size:calc(16 * var(--u)); cursor:pointer;
+  /* Out of sight half a place past the ends, where it goes from one to the other. */
+  --seen:calc(min(1, 1.15 - .25 * var(--off)) * clamp(0, 5 - 2 * var(--off), 1));
+  transform:translateX(calc(var(--at) * var(--step) + clamp(-1, var(--at), 1) * var(--out))) scale(var(--size));
+  /* Opening is its own movement, on top of the row's: neither interrupts the other. */
+  scale:.7; transition:none;
 }
-.leave.is-open .leave-choice {
-  opacity:1; transform:none;
-  transition:color .14s ease, opacity .3s ease calc(var(--off) * 35ms), transform .52s cubic-bezier(.2,1.25,.35,1) calc(var(--off) * 35ms);
-}
+.leave.is-open .leave-choice { scale:1; transition:color .14s ease, scale .52s cubic-bezier(.2,1.25,.35,1) calc(var(--off) * 35ms); }
+/* Dimmed one by one, not their button: inside anything half see-through a blur has nothing behind it. */
+.leave-icon, .leave-label { opacity:0; }
+.leave.is-open :is(.leave-icon, .leave-label) { opacity:var(--seen); transition:opacity .3s ease calc(var(--off) * 35ms), background-color .14s ease, border-color .14s ease, transform .14s ease; }
+.leave.is-open.is-moving :is(.leave-icon, .leave-label) { transition:background-color .14s ease, border-color .14s ease, transform .14s ease; }
 .leave-icon {
-  display:grid; place-items:center; box-sizing:border-box; width:calc(76 * var(--u)); height:calc(76 * var(--u)); border-radius:50%;
-  border:1px solid rgba(var(--ink-rgb),.18); transition:background-color .14s ease, border-color .14s ease, transform .14s ease;
+  position:relative; display:grid; place-items:center; box-sizing:border-box; width:calc(106 * var(--u)); height:calc(106 * var(--u)); border-radius:50%;
+  border:1px solid rgba(var(--ink-rgb),.18); background:rgba(var(--ink-rgb),.04); backdrop-filter:blur(var(--taskbar-blur, 30px)); /* the taskbar's own */
 }
-.leave-icon svg { width:calc(30 * var(--u)); height:calc(30 * var(--u)); stroke-width:1.2; }
+.leave-icon svg { width:calc(42 * var(--u)); height:calc(42 * var(--u)); stroke-width:1.1; }
+.leave-choice:active .leave-icon { transform:scale(.94); }
+/* What fills as it's held (leave.js hold): the same picture the other way round, shown from the bottom up. */
+.leave-fill { position:absolute; inset:-1px; display:grid; place-items:center; border-radius:50%; background:rgb(var(--ink-rgb)); color:rgb(var(--workspace-rgb)); clip-path:inset(100% 0 0 0); }
 .leave-choice:focus { color:rgb(var(--ink-rgb)); }
 .leave-choice:focus .leave-icon { background:rgba(var(--ink-rgb),.1); border-color:rgba(var(--ink-rgb),.6); }
-.leave-choice:active .leave-icon { transform:scale(.94); }
+.leave.is-open:not(.is-moving) .leave-choice:hover { --seen:1; color:rgb(var(--ink-rgb)); }
+.leave-choice:not(:focus):hover .leave-icon { border-color:rgba(var(--ink-rgb),.4); }
 /* One chosen: the rest go. */
-.leave.is-open[data-chosen] .leave-choice:not(.is-chosen) { opacity:0; transition:opacity .14s ease; }
+.leave.is-open[data-chosen] .leave-choice:not(.is-chosen) { --seen:0; }
+.leave.is-open[data-chosen] .leave-choice:not(.is-chosen) :is(.leave-icon, .leave-label) { transition:opacity .14s ease; }
 /* Out of the row's way, which is the middle of the screen with or without it. */
-.leave-said { position:absolute; top:calc(50% + 80 * var(--u)); left:0; right:0; margin:0; color:rgba(var(--ink-rgb),.7); font-size:calc(12 * var(--u)); text-align:center; }
-@media (prefers-reduced-motion:reduce) { .leave-choice { transform:none; } }
+.leave-said { position:absolute; top:calc(50% + 96 * var(--u)); left:0; right:0; margin:0; color:rgba(var(--ink-rgb),.7); font-size:calc(12 * var(--u)); text-align:center; }
+@media (prefers-reduced-motion:reduce) { .leave.is-open .leave-choice, .leave.is-open :is(.leave-icon, .leave-label) { transition:none; } }
 
 /* The launcher's rows, when it lists them (what a command offers, every command): edge to edge, their icons where the taskbar's Atmos button is. */
 .bar-window .command-bar-rows { padding:0 0 4px; }

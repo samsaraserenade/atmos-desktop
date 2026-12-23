@@ -337,12 +337,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     ipcRenderer.on('fullscreen-changed', listener);
     return () => ipcRenderer.removeListener('fullscreen-changed', listener);
   },
-  isMaximized:      ()                   => ipcRenderer.invoke('is-maximized'),
-  onMaximizedChange: callback => {
-    const listener = (_event, maximized) => callback(maximized);
-    ipcRenderer.on('maximized-changed', listener);
-    return () => ipcRenderer.removeListener('maximized-changed', listener);
-  },
   reloadAtmos:         ()                 => ipcRenderer.send('atmos:reload'),
   // The power commands, in the Atmos session on Linux only (power.cjs).
   powerAvailable:      ()                 => ipcRenderer.invoke('power:available'),
@@ -504,7 +498,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       mediaKeep: tokens => call('files:media-keep', Array.isArray(tokens) ? tokens.map(String) : []),
       mediaRelease: except => call('files:media-release', Array.isArray(except) ? except.map(String) : []),
       fullscreen: on => call('files:fullscreen', on === true),
-      thumbs: (tab, where, names, size) => call('files:thumbs', String(tab), where, Array.isArray(names) ? names : [], size === 'xlarge' ? 'xlarge' : 'normal'),
+      thumbs: (tab, where, names) => call('files:thumbs', String(tab), where, Array.isArray(names) ? names : []),
       releaseThumbs: tab => call('files:thumbs-release', String(tab)),
       folderInfo: where => call('files:folder-info', where),
       audioInfo: where => call('files:audio-info', where),
@@ -593,7 +587,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       chooser: () => ipcRenderer.invoke('files:chooser'),
       setChooser: on => ipcRenderer.invoke('files:set-chooser', on === true),
       // "Index my files" (files-index.cjs): the switch and its options (Files' ⋯ menu), its status and its progress.
-      index: () => call('files:index'),
       setIndex: change => call('files:set-index', {
         ...(typeof change?.on === 'boolean' ? { on: change.on } : {}),
         ...(typeof change?.includeRepos === 'boolean' ? { includeRepos: change.includeRepos } : {}),
@@ -614,10 +607,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
       onPending: on('files:pending', () => []),
       onSearchBatch: on('files:search-batch', (tab, id, items, progress) => [String(tab), String(id), Array.isArray(items) ? items : [], progress || {}]),
       onSearchDone: on('files:search-done', (tab, id, summary) => [String(tab), String(id), summary || {}]),
-      onThumb: on('files:thumb', (tab, where, name, url, dims) => [String(tab), where, name, typeof url === 'string' ? url : null,
-        Number.isSafeInteger(dims?.width) && Number.isSafeInteger(dims?.height) && dims.width > 0 && dims.height > 0 ? { width: dims.width, height: dims.height } : null,
+      onThumb: on('files:thumb', (tab, where, name, url, program) => [String(tab), where, name, typeof url === 'string' ? url : null,
         // A program's own name and version (files-programs.cjs), as text.
-        dims?.program ? { name: typeof dims.program.name === 'string' ? dims.program.name.slice(0, 80) : null, version: typeof dims.program.version === 'string' ? dims.program.version.slice(0, 40) : null } : null]),
+        program ? { name: typeof program.name === 'string' ? program.name.slice(0, 80) : null, version: typeof program.version === 'string' ? program.version.slice(0, 40) : null } : null]),
     };
   })(),
   // The terminal panel (terminal-panel.js; its shells: terminal-host.cjs).

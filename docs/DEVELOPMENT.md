@@ -28,8 +28,8 @@ npm run build:linux
 ```
 
 It carries Core: the shell, Files, the Terminal and the Wallpaper service.
-No extension is built in (`core/built-in-extensions.json`); each is
-installed from Settings → Extensions like any other.
+Clock and Now Playing come with it (`core/built-in-extensions.json`); any
+other is installed from Settings → Extensions like any other.
 
 Build the compositor (into `compositor/build/prefix`; see
 `compositor/README.md`):
@@ -60,7 +60,7 @@ Develop from a folder, to run it from where you write it: it reloads as
 you save, with no approval prompts (with Atmos already open, it asks once
 to load it for that session). As root, add `--no-sandbox`; Atmos then
 opens no web pages. To share it, `npm run pack` in its folder makes the
-two files to attach to a GitHub release of your repository, which anyone
+files to attach to a GitHub release of your repository, which anyone
 can then add in Settings → Extensions → Sources. The guide is
 [ATMOS_CORE_INTEGRATION.md](../ATMOS_CORE_INTEGRATION.md): § 1 to get going,
 § 4 the Atmos SDK, § 7 security and publishing.

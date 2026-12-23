@@ -74,9 +74,9 @@ test('an imported font\'s name is one CSS string, whatever its file was called',
     setAppFont('custom-x');
     applyAppearance();
     const stack = props.get('--app-font-family');
-    assert.deepEqual(readCssString(stack), { value: label, rest: ",'Segoe UI',sans-serif" }, JSON.stringify(label));
+    assert.deepEqual(readCssString(stack), { value: label, rest: ",sans-serif" }, JSON.stringify(label));
   }
-  assert.equal(props.get('--app-font-family'), "'tab\\9 here\\7f ','Segoe UI',sans-serif");
+  assert.equal(props.get('--app-font-family'), "'tab\\9 here\\7f ',sans-serif");
 });
 
 /** appearance.js over a stand-in persist.js that keeps assets in a Map and lets the test hydrate and settle. */

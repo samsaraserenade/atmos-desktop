@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes the pictures of Atmos's mark that the boot splash (this folder: Plymouth's
 # atmos theme) shows, from atmos-mark.png:
-# Atmos's logo (core/assets/atmos-logo.png) cropped to the mark, in white, 670 px
+# Atmos's logo (docs/images/atmos-logo.png) cropped to the mark, in white, 670 px
 # wide. Each is made smaller from it (Lanczos), never larger. Run again after
 # changing the mark or a size here; what it makes is committed, so building the
 # package needs no ImageMagick. ImageMagick 7.

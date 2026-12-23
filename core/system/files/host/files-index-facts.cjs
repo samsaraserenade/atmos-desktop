@@ -146,7 +146,6 @@ function ageOf(mtimeMs, now) {
 }
 
 const SOURCES = Object.freeze(['names', 'content', 'folder', 'audio', 'image']);
-const KEYS = Object.freeze(['type', 'folder', 'year', 'month', 'age', 'size', 'project']);
 
 /**
  * The facts of a file: [[key, value, source], …]. `name` its name as text,
@@ -165,4 +164,4 @@ function factsOf({ name, top, mtime, size }, now) {
   ];
 }
 
-module.exports = { SKIP, HIDDEN, skipHidden, skipDir, isManifest, TYPES, TYPE_NAMES, typeOf, sizeOf, yearMonth, AGES, ageRanges, ageOf, SOURCES, KEYS, factsOf };
+module.exports = { SKIP, HIDDEN, skipHidden, skipDir, isManifest, TYPES, TYPE_NAMES, typeOf, sizeOf, yearMonth, AGES, ageRanges, ageOf, SOURCES, factsOf };

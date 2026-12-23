@@ -2,7 +2,7 @@
  * A taskbar flyout (shell-host.cjs showFlyout): a
  * window of its own above the taskbar's button, the size of what it draws
  * (Hyprland blurs a window's whole rectangle), with the keyboard while it's
- * open. The taskbar's window asks for one (taskbar-tray.js openPopover):
+ * open. The taskbar's window asks for one (taskbar-tray.js toggleFlyout):
  *
  *   windows    an app's windows (several under one taskbar entry), each
  *              clicked as its own entry would be

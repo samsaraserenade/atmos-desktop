@@ -464,19 +464,19 @@ test('the font and the corners are the theme\'s (27 Oct): a change on one of Atm
   assert.equal(properties.get('--window-radius'), '16px');
   appearance.setWindowCorners(99);
   assert.equal(appearance.getWindowCorners(), 24, 'at most 24');
-  appearance.setAppFont('georgia');
+  appearance.setAppFont('system:Georgia');
   assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'yours: changed in place');
-  assert.match(properties.get('--app-font-family'), /^Georgia/);
+  assert.match(properties.get('--app-font-family'), /^'?Georgia/);
   appearance.setAppTheme('atmos-dark');
   assert.equal(appearance.getAppFont(), 'default', 'Atmos Dark as Atmos has it');
   assert.equal(properties.get('--window-radius'), '6px');
   assert.doesNotMatch(properties.get('--app-font-family'), /Georgia/);
   appearance.setAppTheme('custom-theme-1');
-  assert.equal(appearance.getAppFont(), 'georgia');
+  assert.equal(appearance.getAppFont(), 'system:Georgia');
   assert.equal(properties.get('--window-radius'), '24px');
-  assert.match(properties.get('--app-font-family'), /^Georgia/, 'the theme\'s font with it');
+  assert.match(properties.get('--app-font-family'), /^'?Georgia/, 'the theme\'s font with it');
   appearance.setAppTheme('atmos-light');
-  appearance.setAppFont('verdana');
+  appearance.setAppFont('system:Verdana');
   assert.equal(appearance.getAppTheme(), 'custom-theme-2');
   assert.equal(appearance.getThemeColours().label, 'Atmos Light (mine)');
   assert.equal(appearance.getWindowCorners(), 6, 'Atmos Light\'s corners came with it');
@@ -501,15 +501,15 @@ test('AMOLED Black\'s copy (a new font or corners on it) stays black: drawn as A
 
 test('the font from before 27 Oct: each of your themes has it, and one of Atmos\'s chosen becomes yours with it', async () => {
   const { appearance, properties, savedNow } = await loadAppearance({
-    appearance: { version: 3, data: { theme: 'atmos-light', fontFamily: 'georgia',
+    appearance: { version: 3, data: { theme: 'atmos-light', fontFamily: 'system:Georgia',
       customThemes: [{ id: 'custom-theme-1', label: 'Mine', ink: '255,255,255', surface: '40,40,40', workspace: '10,10,10', panelTint: '0,0,0' }] } },
   });
   assert.equal(appearance.getAppTheme(), 'custom-theme-2');
   assert.equal(appearance.getThemeColours().label, 'Atmos Light (mine)');
-  assert.equal(appearance.getAppFont(), 'georgia');
-  assert.match(properties.get('--app-font-family'), /^Georgia/);
+  assert.equal(appearance.getAppFont(), 'system:Georgia');
+  assert.match(properties.get('--app-font-family'), /^'?Georgia/);
   appearance.setAppTheme('custom-theme-1');
-  assert.equal(appearance.getAppFont(), 'georgia', 'yours had it');
+  assert.equal(appearance.getAppFont(), 'system:Georgia', 'yours had it');
   appearance.setAppTheme('atmos-light');
   assert.equal(appearance.getAppFont(), 'default', 'Atmos Light itself, as Atmos has it');
   assert.equal(savedNow().appearance.data.fontFamily, undefined, 'no font apart from the themes');

@@ -177,11 +177,10 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
   // The viewer fills the screen while it's open: its own window only (Hyprland's fullscreen in the session).
   _filesHandle('files:fullscreen', (owner, on) => _filesFullscreen(owner, on === true));
   // Thumbnails for what a tab shows (made in the sandbox: files-sandbox.cjs), said as each is done; let go as the tab leaves.
-  _filesHandle('files:thumbs', (owner, tab, where, names, size) => {
+  _filesHandle('files:thumbs', (owner, tab, where, names) => {
     const id = _filesTab(tab);
     if (!id) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
-    // 'xlarge' for the Immersive view (512 px), 'normal' otherwise; each made one said with its size.
-    return _files().thumbs(owner, id, where, names, (name, url, dims) => owner.send('files:thumb', id, where, name, url, dims), { size: size === 'xlarge' ? 'xlarge' : 'normal' });
+    return _files().thumbs(owner, id, where, names, (name, url, program) => owner.send('files:thumb', id, where, name, url, program));
   });
   _filesHandle('files:thumbs-release', (owner, tab) => { const id = _filesTab(tab); if (id) _files().releaseThumbs(owner, id); return true; });
   // Space: a folder's size (walked, capped), a song's tags (ffprobe in the sandbox).
@@ -298,7 +297,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
   _filesHandle('files:move-bookmark', (_owner, where, step) => _files().moveBookmark(where, step === -1 ? -1 : 1));
   _filesHandle('files:prefs', () => _filesPrefs().get());
   // The window's own choices (hidden files, sort, a folder's view); never the switch, which is Settings'.
-  _filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, view: change?.view, last: change?.last, preview: change?.preview, list: change?.list }));
+  _filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, last: change?.last, preview: change?.preview, list: change?.list }));
   _filesHandle('files:copy-text', (_owner, text) => {
     if (typeof text !== 'string' || text.length > 1024 * 1024) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
     clipboard.writeText(text);
@@ -459,7 +458,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
     return _files().folderTotals(where, real => _indexAsk('folder-totals', { path: real }));
   });
   // The switch and its options: Files' own (its ⋯ menu; 10 Dec 2026, out of Settings), checked as Files' other channels.
-  _filesHandle('files:index', async () => (await _fileIndex())?.status() ?? null);
   _filesHandle('files:set-index', async (_owner, change) => {
     if (!change || typeof change !== 'object') return null;
     const index = await _fileIndex();

@@ -22,10 +22,12 @@ test('unchanged: the same size and time as read, else not', () => {
   assert.equal(TEXT.unchanged({ size: 3, mtimeMs: 5.5 }, null), false);
 });
 
-test('the look: a CRLF file saved with CRLF still; what its bar says', async () => {
-  const { fileText, stateLabel } = await page();
-  assert.equal(fileText('a\nb\n', true), 'a\r\nb\r\n');
-  assert.equal(fileText('a\nb\n', false), 'a\nb\n');
+test('the look: a file saved with its own line endings; what its bar says', async () => {
+  const { fileText, lineEnding, stateLabel } = await page();
+  assert.equal(fileText('a\nb\n', '\r\n'), 'a\r\nb\r\n');
+  assert.equal(fileText('a\nb\n', '\n'), 'a\nb\n');
+  assert.equal(fileText('a\nb\n', '\r'), 'a\rb\r');
+  for (const [text, ending] of [['', '\n'], ['a', '\n'], ['a\nb', '\n'], ['a\r\nb', '\r\n'], ['a\rb\r', '\r'], ['a\nb\nc\r\n', '\n'], ['a\r\nb\r\nc\n', '\r\n']]) assert.equal(lineEnding(text), ending, JSON.stringify(text));
   assert.equal(stateLabel({ writable: false, dirty: false, saved: false }), 'Read only');
   assert.equal(stateLabel({ writable: true, dirty: true, saved: false }), 'Edited');
   assert.equal(stateLabel({ writable: true, dirty: false, saved: true }), 'Saved');

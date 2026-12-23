@@ -96,9 +96,43 @@ fs.mkdirSync(out, { recursive: true });
     const middle = await leave.evaluate(() => { const row = document.querySelector('.leave-row').getBoundingClientRect(); return { x: row.x + row.width / 2 - innerWidth / 2, y: row.y + row.height / 2 - innerHeight / 2 }; });
     check('…in the middle of the screen', Math.abs(middle.x) <= 1 && Math.abs(middle.y) <= 1, middle);
     await leave.screenshot({ path: path.join(out, 'open.png'), omitBackground: true });
-    await leave.keyboard.press('ArrowRight');
+    check('…each on the taskbar\u2019s blur', await leave.evaluate(() => [...document.querySelectorAll('.leave-icon')].every(el => {
+      for (let up = el.parentElement; up; up = up.parentElement) if (getComputedStyle(up).opacity !== '1') return false;
+      return getComputedStyle(el).backdropFilter === `blur(${getComputedStyle(document.documentElement).getPropertyValue('--taskbar-blur').trim() || '30px'})`;
+    })));
+    // How far each is from the middle, in places, left to right.
+    const row = () => leave.evaluate(() => [...document.querySelectorAll('.leave-choice')].map(el => { const box = el.getBoundingClientRect(); return [el.dataset.action, Math.round((box.x + box.width / 2 - innerWidth / 2) / parseFloat(getComputedStyle(el).width) * 112 / 134 * 100) / 100]; }).sort((a, b) => a[1] - b[1]).map(([action, at]) => `${action}:${Math.round(at)}${Math.abs(at - Math.round(at)) > .13 ? '?' : ''}`).join(' '));
+    check('…Lock in the middle, two on each side', await row() === 'shutdown:-2 logout:-1 lock:0 sleep:1 reboot:2', await row());
+    await leave.mouse.move(800 + 210 * 1, 450); await sleep(400);
+    check('pointing at another moves nothing', await litNow() === 'lock' && /lock:0/.test(await row()), await row());
+    await leave.mouse.move(800, 100);
+    await leave.keyboard.press('ArrowRight'); await sleep(120);
+    await leave.screenshot({ path: path.join(out, 'moving.png'), omitBackground: true });
     await leave.keyboard.press('Tab');
     check('→ and Tab move', await litNow() === 'reboot', await litNow());
+    await sleep(500);
+    check('…the row, the one lit in the middle', await row() === 'lock:-2 sleep:-1 reboot:0 shutdown:1 logout:2', await row());
+    await leave.screenshot({ path: path.join(out, 'moved.png'), omitBackground: true });
+    // Pressed fast: one row all the while, evenly spaced, and whoever changes ends can't be seen as they do.
+    await leave.evaluate(() => {
+      const all = [...document.querySelectorAll('.leave-choice')], far = el => +el.style.getPropertyValue('--at');
+      let before = all.map(far);
+      window.__row = { frames: 0, uneven: 0, seenCrossing: 0, on: true };
+      const look = () => {
+        const now = all.map(far), sorted = [...now].sort((a, b) => a - b);
+        window.__row.frames++;
+        if (sorted.some((at, i) => i && Math.abs(at - sorted[i - 1] - 1) > .01)) window.__row.uneven++;
+        now.forEach((at, i) => { if (Math.abs(at - before[i]) > 2.5 && Math.min(Math.abs(at), Math.abs(before[i])) < 2) window.__row.seenCrossing++; });
+        before = now;
+        if (window.__row.on) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    for (let i = 0; i < 6; i++) { await leave.keyboard.press('ArrowRight'); await sleep(45); if (i === 3) await leave.screenshot({ path: path.join(out, 'fast.png'), omitBackground: true }); }
+    for (let i = 0; i < 6; i++) { await leave.keyboard.press('ArrowLeft'); await sleep(45); }
+    await sleep(500);
+    const fast = await leave.evaluate(() => { window.__row.on = false; return window.__row; });
+    check('pressed fast: one row, evenly spaced', fast.frames > 20 && !fast.uneven && !fast.seenCrossing && await litNow() === 'reboot' && await row() === 'lock:-2 sleep:-1 reboot:0 shutdown:1 logout:2', { fast, row: await row() });
     await leave.keyboard.press('ArrowLeft'); await leave.keyboard.press('ArrowLeft'); await leave.keyboard.press('ArrowLeft');
     check('← goes round', await litNow() === 'logout', await litNow());
 
@@ -115,7 +149,7 @@ fs.mkdirSync(out, { recursive: true });
     current = 'a click beside them';
     press(); await waitFor(isOpen); await sleep(400);
     mark = hypr.evals.length;
-    await leave.evaluate(() => document.querySelector('.leave').click());
+    await leave.mouse.click(800, 100);
     check('again, then a click beside them: away', await waitFor(away));
 
     current = 'Lock, with a stand-in';
@@ -132,15 +166,33 @@ fs.mkdirSync(out, { recursive: true });
     });
     if (!stoodIn) throw new Error('the stand-in isn\u2019t in place: nothing chosen');
     press(); await waitFor(isOpen); await sleep(400);
-    await leave.keyboard.press('Enter');
+    const ranNow = () => app.evaluate(() => globalThis.__ran.filter(line => /lock|systemctl/.test(line)).length);
+    const holdEnter = async () => { await leave.keyboard.down('Enter'); await sleep(750); await leave.keyboard.up('Enter'); };
+    await leave.keyboard.press('Enter'); await sleep(700);
+    check('Enter tapped: nothing, and it says to hold', await ranNow() === 0 && await isOpen() && await leave.evaluate(() => document.querySelector('.leave-said').textContent) === 'Hold to lock');
+    await leave.keyboard.down('Enter'); await sleep(280);
+    await leave.screenshot({ path: path.join(out, 'held.png'), omitBackground: true });
+    await leave.keyboard.press('ArrowRight'); await sleep(700); await leave.keyboard.up('Enter'); await leave.keyboard.press('ArrowLeft'); await sleep(400);
+    check('moved away while held: nothing', await ranNow() === 0 && await litNow() === 'lock');
+    await leave.evaluate(() => { document.querySelector('.leave-said').textContent = ''; });
+    await holdEnter();
     const said = await waitFor(() => leave.evaluate(() => document.querySelector('.leave-said').textContent));
     check('Lock that fails: said, and it stays open', /couldn.t be locked: no locker/.test(said) && await isOpen(), said);
     await app.evaluate(() => { globalThis.__code = 0; });
     mark = hypr.evals.length;
-    await leave.keyboard.press('Enter');
+    await holdEnter();
     check('Lock that works: away after it', await waitFor(away));
+    current = 'Lock clicked, not in the middle';
+    press(); await waitFor(isOpen); await sleep(400);
+    await leave.keyboard.press('ArrowRight'); await sleep(400);
+    mark = hypr.evals.length;
+    const at = await leave.evaluate(() => { const box = document.querySelector('[data-action="lock"] .leave-icon').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; });
+    await leave.mouse.click(at.x, at.y); await sleep(700);
+    check('one beside the middle clicked: nothing, and it stays open', await ranNow() === 2 && await isOpen());
+    await leave.mouse.move(at.x, at.y); await leave.mouse.down(); await sleep(750); await leave.mouse.up();
+    check('…held: that one, away after it', await waitFor(away));
     const ran = await app.evaluate(() => globalThis.__ran.filter(line => /lock|systemctl/.test(line)));
-    check('…only the locker was ever run', ran.length === 2 && ran.every(line => line === '/usr/bin/atmos-lock'), ran);
+    check('…only the locker was ever run', ran.length === 3 && ran.every(line => line === '/usr/bin/atmos-lock'), ran);
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

@@ -38,11 +38,10 @@ keeps its own licence; see those files and their packages. In particular:
                              above.
   compositor/deps/           The libraries it's built with, each with its
                              LICENSE: aquamarine, hyprutils, hyprcursor,
-                             hyprgraphics, hyprwire, hyprwayland-scanner and
+                             hyprgraphics, hyprwayland-scanner and
                              hyprland-protocols, BSD 3-Clause, Hypr
                              Development; hyprlang, GNU Lesser General Public
-                             License, version 3, Hypr Development; glaze,
-                             MIT, Stephen Berry.
+                             License, version 3, Hypr Development.
   core/js/core/web-adblock-resources.json
                              uBlock Origin's scriptlets and redirect
                              resources (as converted by Ghostery's

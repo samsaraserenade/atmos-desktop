@@ -293,8 +293,8 @@ function removeTree(root) {
     current = 'Pictures';
     await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Pictures').click());
     await waitFor(names, list => list.includes('photo-12.jpg'));
-    const pictures = await files.evaluate(() => ({ mode: document.querySelector('.files-view').dataset.mode, rows: document.querySelectorAll('.files-item').length, crumbs: [...document.querySelectorAll('.files-crumb')].map(el => el.textContent) }));
-    check('Pictures opens as the list (Files\' one view since 3 Dec); the path bar says Home › Pictures', pictures.mode === 'list' && pictures.rows > 0 && JSON.stringify(pictures.crumbs) === JSON.stringify(['Home', 'Pictures']), pictures);
+    const pictures = await files.evaluate(() => ({ rows: document.querySelectorAll('.files-item').length, crumbs: [...document.querySelectorAll('.files-crumb')].map(el => el.textContent) }));
+    check('Pictures opens as the list (Files\' one view since 3 Dec); the path bar says Home › Pictures', pictures.rows > 0 && JSON.stringify(pictures.crumbs) === JSON.stringify(['Home', 'Pictures']), pictures);
     await files.screenshot({ path: path.join(out, 'pictures-details.png') });
 
     current = 'the path typed';

@@ -461,6 +461,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       type: 'panel', id: extension.id, presentation: 'full', glass: false, titlebar: true, ...options.surface,
       setGlass: async regions => { fake.glass = regions; },
       trackGlass: () => () => {},
+      setDragRegions: async regions => { fake.dragRegions = regions; },
       onKey: fn => on('key', fn),
     },
     state: {
@@ -685,16 +686,17 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       open: async id => { mayPlay(); fake.played.push([id, 'open']); return true; },
     },
     // SDK 1.22: the launcher's harmless commands, as options.control answers ({ ok: true, text } by default).
-    control: {
-      async run(text) {
-        if (permissions.control !== true) throw new AtmosPermissionError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
-        return options.control?.run ? options.control.run(String(text)) : { ok: true, text: String(text) };
-      },
-      async wallpaper(file) {
-        if (permissions.control !== true) throw new AtmosPermissionError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
-        return options.control?.wallpaper ? options.control.wallpaper(String(file)) : { ok: true, text: 'Wallpaper set' };
-      },
-    },
+    control: Object.fromEntries(Object.entries({
+      run: text => ({ ok: true, text: String(text) }),
+      wallpaper: () => ({ ok: true, text: 'Wallpaper set' }),
+      find: () => ({ ok: true, text: '' }),
+      read: () => ({ ok: true, text: '' }),
+      picture: () => ({ ok: true, text: 'data:image/jpeg;base64,' }),
+      download: () => ({ ok: true, text: 'Saved' }),
+    }).map(([name, usual]) => [name, async (...args) => {
+      if (permissions.control !== true) throw new AtmosPermissionError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
+      return (options.control?.[name] || usual)(String(args[0]), ...args.slice(1));
+    }])),
     shortcuts: {
       list(group) {
         if (group !== undefined && typeof group !== 'string') throw new TypeError('atmos.shortcuts.list(group?)');

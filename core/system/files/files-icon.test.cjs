@@ -20,7 +20,6 @@ test('one folder icon: the main process requires it, the pages import it, the sa
   // (Tested without assert.match, which would print the whole of main.js on a failure.)
   assert.ok(read('main.js').includes("require('./system/files/files-icon.mjs')"), 'main.js requires it');
   assert.ok(read('system/files/files-panel.js').includes("import { FILES_ICON } from './files-icon.mjs';"), 'files-panel.js imports it');
-  assert.ok(read('js/core/settings-menu.js').includes("import { FILES_ICON } from '../../system/files/files-icon.mjs';"), 'settings-menu.js imports it');
 });
 
 test('no copy of it anywhere else in Core', () => {

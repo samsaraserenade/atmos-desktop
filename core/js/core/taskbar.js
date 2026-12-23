@@ -50,7 +50,7 @@ function build() {
 // ── Auto-hide (Settings → Desktop → Taskbar) ──────────────────────────────
 // The bar slides away and the workspace takes its space; the bottom edge
 // (a 3 px strip) brings it back, and it stays while the pointer is on it,
-// the command bar is open in it or a tray popover is open.
+// or the command bar is open in it.
 let edge = null;
 let hideTimer = null;
 
@@ -58,7 +58,7 @@ let hideTimer = null;
 const taskbarAutohide = () => document.documentElement.dataset.taskbarAutohide !== undefined;
 
 function keepShown(bar) {
-  return bar.matches(':hover') || bar.matches(':focus-within') || bar.classList.contains('is-commanding') || !!document.querySelector('.taskbar-popover');
+  return bar.matches(':hover') || bar.matches(':focus-within') || bar.classList.contains('is-commanding');
 }
 
 function maybeHide() {
@@ -104,11 +104,7 @@ if (ownTaskbar) {
   const bar = taskbarElement();
   bar?.addEventListener('pointerleave', maybeHide);
   bar?.addEventListener('focusout', maybeHide);
-  // The command bar closing, a popover going: hide again unless still in use.
-  new MutationObserver(() => {
-    if (!taskbarAutohide()) return;
-    if (bar.classList.contains('is-commanding') || document.querySelector('.taskbar-popover')) reveal(); else maybeHide();
-  }).observe(document.body, { childList: true });
+  // The command bar closing: hide again unless still in use.
   if (bar) new MutationObserver(() => { if (taskbarAutohide() && bar.classList.contains('is-commanding')) reveal(); else maybeHide(); }).observe(bar, { attributes: true, attributeFilter: ['class'] });
   window.atmosCore?.display?.taskbar?.().then(saved => {
     applyTaskbarAutohide(saved?.autohide === true);

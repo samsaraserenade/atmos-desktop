@@ -299,17 +299,13 @@ test('sizes and counts in words', async () => {
   assert.equal(M.errorText('WHAT'), 'That didn’t work');
 });
 
-test('the keyboard through a list and a grid', async () => {
+test('the keyboard through the list', async () => {
   const M = await load();
   assert.equal(M.step(-1, 'ArrowDown', { count: 5 }), 0);
   assert.equal(M.step(2, 'ArrowDown', { count: 5 }), 3);
   assert.equal(M.step(4, 'ArrowDown', { count: 5 }), 4);
   assert.equal(M.step(2, 'ArrowRight', { count: 5 }), 2, 'a list has no right');
-  assert.equal(M.step(1, 'ArrowDown', { count: 10, columns: 4 }), 5);
-  assert.equal(M.step(8, 'ArrowDown', { count: 10, columns: 4 }), 9);
-  assert.equal(M.step(5, 'ArrowUp', { count: 10, columns: 4 }), 1);
-  assert.equal(M.step(3, 'ArrowRight', { count: 10, columns: 4 }), 4);
-  assert.equal(M.step(0, 'PageDown', { count: 100, columns: 4, page: 3 }), 12);
+  assert.equal(M.step(0, 'PageDown', { count: 100, page: 3 }), 3);
   assert.equal(M.step(50, 'End', { count: 100 }), 99);
   assert.equal(M.step(0, 'ArrowDown', { count: 0 }), -1);
   assert.deepEqual(M.range(['a', 'b', 'c', 'd'], 3, 1), ['b', 'c', 'd']);

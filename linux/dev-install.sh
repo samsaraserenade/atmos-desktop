@@ -11,12 +11,12 @@
 #                                    here reach your PC: Settings → Extensions
 #                                    offers their newer versions ("Comes with
 #                                    Atmos"), applied at a restart. A release
-#                                    build carries Atmos Browser alone; the
-#                                    others come from the official source.
+#                                    build carries none; they come from the
+#                                    official source.
 #
 #   1. Builds the AppImage (npm run build:linux) when there's none for this
 #      version in dist/, or something it's made from (core/, plugins/,
-#      services/, package.json) changed since it was built.
+#      package.json) changed since it was built.
 #   2. Builds Atmos's compositor (compositor/: Hyprland forked at 0.57.2,
 #      with its libraries and Atmos's window bars) as you into
 #      compositor/build/prefix, when anything it's made from
@@ -73,7 +73,7 @@ fi
 # When the newest of the files the AppImage is made from changed (tracked,
 # or new and not ignored: not node_modules, data, logs).
 newest_source() {
-  git ls-files -z -co --exclude-standard -- core plugins services package.json package-lock.json \
+  git ls-files -z -co --exclude-standard -- core plugins package.json package-lock.json \
     | xargs -0 stat -c %Y 2>/dev/null | sort -n | tail -1
 }
 

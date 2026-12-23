@@ -102,9 +102,6 @@ export function registerPanelPlugin(id, config) {
   if (typeof config?.mount !== 'function') {
     throw new Error(`panel-registry: '${id}' must provide a mount(surfaceEl, context) function`);
   }
-  if (config.mount.length >= 3) {
-    console.warn(`[panel-registry] '${id}' uses the removed mount(barEl, contentEl, extrasEl) signature; panels now receive mount(surfaceEl, context).`);
-  }
   // Copy the descriptor so later changes by the caller cannot alter it.
   const normalized = {
     ...config,
@@ -113,9 +110,6 @@ export function registerPanelPlugin(id, config) {
   _plugins.set(id, normalized);
   // Its window's opacity and tint, its own (surfaces.js): as the others' the first time it's seen.
   seePanel(id);
-  for (const legacyId of config.legacyIds || []) {
-    if (panelState.activePlugin === legacyId) panelState.activePlugin = id;
-  }
   // One built in (core/built-in-extensions.json; none since 28 Oct) over a manifest's "default": true over the first registered.
   const next = nextDefault(_default, { id, builtIn: config.builtIn === true, declared: normalized.default === true });
   if (next.ignored) console.warn(`[panel-registry] '${next.ignored}' asks to be the default panel, but '${next.id}' already is`);

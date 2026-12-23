@@ -109,6 +109,15 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     let { page, bar } = await start('first');
     check('at first: the clock alone', await keys(bar) === 'plugin:clock', await slots(bar));
     const clock = (await slots(bar))[0];
+    const clockLines = () => bar.evaluate(() => { const slot = document.querySelector('.taskbar-slot[data-tray="plugin:clock"]'), text = slot.querySelector('.taskbar-slot-text'); return { sub: slot.querySelector('.taskbar-slot-sub').textContent, size: parseFloat(getComputedStyle(text).fontSize), tall: slot.getBoundingClientRect().height, bar: innerHeight }; });
+    const both = await clockLines();
+    await bar.screenshot({ path: path.join(out, 'clock-both.png') });
+    await bar.click('.taskbar-slot[data-tray="plugin:clock"]');
+    check('the clock clicked: just the time, larger', await until(async () => (await clockLines()).sub === '') && (await clockLines()).size > both.size * 1.3 && (await clockLines()).tall <= both.bar, [both, await clockLines()]);
+    await bar.screenshot({ path: path.join(out, 'clock-time.png') });
+    await sleep(400);
+    await bar.click('.taskbar-slot[data-tray="plugin:clock"]');
+    check('…clicked again: the date under it', await until(async () => (await clockLines()).sub === both.sub) && (await clockLines()).size === both.size, await clockLines());
     for (const id of ['word-clock', 'sky', 'no-slot']) await approve(page, id);
     const turn = (key, on) => page.evaluate(([name, value]) => window.atmosCore.taskbar.turnSlot(name, value), [key, on]);
     const enable = (id, on) => page.evaluate(([name, value]) => window.atmosCore.setExtensionEnabled('plugin', name, value), [id, on]);

@@ -13,14 +13,14 @@ const owner = { key: 7 };
 // (left behind, their 20 000 files apiece filled /tmp's inodes on 15 October).
 const roots = [];
 process.on('exit', () => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
-function setup({ sandbox = null } = {}) {
+function setup({ sandbox = null, files = fs } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-host-')));
   roots.push(root);
   const home = path.join(root, 'home');
   const configHome = path.join(home, '.config');
   for (const dir of ['Documents', 'Pictures', '.config/atmos', '.cache/thumbnails']) fs.mkdirSync(path.join(home, dir), { recursive: true });
   const host = createFilesHost({
-    fs, spawn, procIo: () => null, home, user: os.userInfo().username, uid: process.getuid(),
+    fs: files, spawn, procIo: () => null, home, user: os.userInfo().username, uid: process.getuid(),
     userData: path.join(configHome, 'atmos'), thumbnails: path.join(home, '.cache', 'thumbnails'),
     dataHome: path.join(home, '.local', 'share'), configHome, sandbox,
   });
@@ -180,6 +180,24 @@ test('bookmarks: added, renamed and removed in GTK\'s file, its other lines kept
   assert.equal(fs.readFileSync(file, 'utf8'), `sftp://server/ Server\nfile://${home}/Documents Docs\n`);
   await host.unbookmark(path.join(home, 'Documents'));
   assert.equal(fs.readFileSync(file, 'utf8'), 'sftp://server/ Server\n');
+});
+
+test('bookmarks: one that can\'t be read is never written over; a link stays a link', async () => {
+  const { home, configHome, host } = setup();
+  const file = path.join(configHome, 'gtk-3.0', 'bookmarks'), real = path.join(home, 'dotfiles-bookmarks');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(real, 'sftp://server/ Server\n');
+  fs.symlinkSync(real, file);
+  await host.bookmark(path.join(home, 'Documents'));
+  assert.ok(fs.lstatSync(file).isSymbolicLink());
+  assert.match(fs.readFileSync(real, 'utf8'), /^sftp.*\nfile:.*Documents/);
+  if (process.getuid() !== 0) {
+    const kept = fs.readFileSync(real, 'utf8');
+    fs.chmodSync(real, 0o200);
+    await assert.rejects(host.bookmark(path.join(home, 'Pictures')), { code: 'EACCES' });
+    fs.chmodSync(real, 0o600);
+    assert.equal(fs.readFileSync(real, 'utf8'), kept);
+  }
 });
 
 test('watching a folder: the names that changed, said once; closing the window stops it', async () => {
@@ -611,6 +629,29 @@ test('writeText: in place (the same file), BOM kept, refused when it changed mea
   const now = fs.statSync(file);
   await host.writeText(file, 'é', { seen: { size: now.size, mtime: now.mtimeMs }, bom: true });
   assert.deepEqual([...fs.readFileSync(file)], [0xef, 0xbb, 0xbf, 0xc3, 0xa9]);
+});
+
+test('writeText: a disk that fills up part way leaves the text as it was, and says so', async () => {
+  let room = Infinity;
+  const open = async (...args) => {
+    const handle = await fs.promises.open(...args);
+    const write = handle.write.bind(handle);
+    // At most 2 bytes at a time, as a write may, and none once there's no room.
+    handle.write = async (data, from, length, at) => {
+      if (room <= 0) { room = Infinity; throw Object.assign(new Error('full'), { code: 'ENOSPC' }); }
+      room -= 2;
+      return write(data, from, Math.min(2, length), at);
+    };
+    return handle;
+  };
+  const { home, host } = setup({ files: { ...fs, promises: { ...fs.promises, open } } });
+  const file = path.join(home, 'Documents', 'a.txt');
+  fs.writeFileSync(file, 'the old text');
+  await host.writeText(file, 'short', { force: true });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'short', 'written whole however little each write takes');
+  room = 6;
+  await assert.rejects(host.writeText(file, 'something much longer', { force: true }), { code: 'ENOSPC' });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'short');
 });
 
 test('writeText: never outside where Files changes things, nor a file you may not write', async () => {

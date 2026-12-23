@@ -7,10 +7,10 @@
  *   opening   Space on a file (any but a picture, video or song), or opening
  *             one no app opens; what isn't text (files-text.cjs) says so
  *   changing  type; Tab puts a tab in; Ctrl+S saves (in place, files-text.cjs);
- *             its line endings (CRLF or LF) and BOM kept as they were
- *   leaving   Esc or the close button; changes not saved: Save, Discard or
- *             stay. Changed on the disk since it was read: asked before it's
- *             written over (or read again)
+ *             its line endings (lineEnding) and BOM kept as they were
+ *   leaving   another file chosen, the panel or the window closed; changes
+ *             not saved: Save, Don't save or stay. Changed on the disk since
+ *             it was read: asked before it's written over (or read again)
  *
  * Code (code.js knows its language) has its colours, line numbers and an
  * outline (code-view.js), and its git history over it (history.js); Markdown
@@ -18,18 +18,22 @@
  *
  * Every key is the look's while it's open (Files under it gets none).
  *
- * Embedded (10 Dec 2026: the preview panel, preview.js): in the panel, not
- * over the window; no close button of its own (the panel's), Esc gives the
- * keys back to the list (onEscape), and it doesn't take the focus as it opens.
- * What its bar says goes in the panel's header (`head`): one row, not two.
+ * In the preview panel (preview.js), not over the window: Esc gives the keys
+ * back to the list (onEscape), it doesn't take the focus as it opens, and
+ * what its bar says goes in the panel's header (`head`): one row, not two.
  */
-import { UI } from './icons.js';
 import { displayOf, errorText } from './model.js';
 import { openCode } from './code-view.js';
 import { openHistory } from './history.js';
 
-/** The textarea's value as the file's text: its own line endings (CRLF) put back. */
-export const fileText = (value, crlf) => (crlf ? value.replace(/\r?\n/g, '\r\n') : value);
+/** A file's line ending: the one it uses most (a file may mix them). */
+export function lineEnding(text) {
+  const count = pattern => text.match(pattern)?.length ?? 0;
+  const crlf = count(/\r\n/g), cr = count(/\r(?!\n)/g), lf = count(/(?<!\r)\n/g);
+  return crlf > lf && crlf >= cr ? '\r\n' : cr > lf ? '\r' : '\n';
+}
+/** The textarea's value (always \n) as the file's text: its own line endings put back. */
+export const fileText = (value, ending) => (ending === '\n' ? value : value.replaceAll('\n', ending));
 
 /** What the bar says: read only, changed, saved a moment ago, or nothing. */
 export function stateLabel({ writable, dirty, saved }) {
@@ -41,12 +45,12 @@ export function stateLabel({ writable, dirty, saved }) {
 /**
  * Opens the look over `host` for `path` (named `name`), its content already
  * read (`read`: files:read-text's answer). `ask(options)` is Files' dialog
- * (resolves a button's id or null); `onClose()` once it's gone.
+ * (resolves a button's id or null).
  * Returns { close (asks first if there are changes), get dirty, get closed }.
  */
-export function openText({ api, host, path, name, read, ask, onClose = () => {}, embedded = false, head = null, focus = true, onEscape = () => {}, openPath = null }) {
+export function openText({ api, host, path, name, read, ask, head, onEscape = () => {}, openPath = null }) {
   const look = document.createElement('div');
-  look.className = embedded ? 'files-text files-text-embedded' : 'files-text';
+  look.className = 'files-text';
   look.setAttribute('role', 'dialog');
   look.setAttribute('aria-label', displayOf(name));
   look.innerHTML = `
@@ -54,7 +58,6 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
       <span class="files-text-name"></span>
       <span class="files-text-state"></span>
       <button type="button" class="files-text-save" title="Save (Ctrl+S)" hidden>Save</button>
-      <button type="button" class="files-text-close" title="Close (Esc)" aria-label="Close">${UI.close}</button>
     </div>
     <textarea class="files-text-area" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Text"></textarea>`;
   host.append(look);
@@ -63,12 +66,12 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
   const saveButton = look.querySelector('.files-text-save');
   look.querySelector('.files-text-name').textContent = displayOf(name);
 
-  const crlf = read.text.includes('\r\n');
-  let original = read.text.replace(/\r\n/g, '\n'); // as the textarea holds it
+  let ending, original; // the file's own; its text as the textarea holds it (every line ending \n)
+  const fill = text => { ending = lineEnding(text); area.value = text; original = area.value; };
+  fill(read.text);
   let seen = { size: read.size, mtime: read.mtime };
   let writable = !!read.writable;
   let saved = false, savedTimer = 0, closed = false, busy = false;
-  area.value = original;
   area.readOnly = !writable;
   area.setSelectionRange(0, 0);
 
@@ -81,7 +84,7 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
   area.addEventListener('input', () => { saved = false; draw(); });
   const bar = look.querySelector('.files-text-bar');
   const code = openCode({ look, area, bar, name, api, path, openPath });
-  if (head) head.append(bar);
+  head.append(bar);
   const history = code && openHistory({ api, path, name, look, bar, area, code });
   // Back to the text without moving it (code's textarea is as tall as the file: a plain focus could scroll it).
   const focusText = () => { if (code) code.focus(); else area.focus({ preventScroll: true }); };
@@ -90,11 +93,10 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
   async function reload() {
     let fresh;
     try { fresh = await api.readText(path); } catch (error) { stateEl.textContent = errorText(error.code); return false; }
-    original = fresh.text.replace(/\r\n/g, '\n');
     seen = { size: fresh.size, mtime: fresh.mtime };
     writable = !!fresh.writable;
     area.readOnly = !writable;
-    area.value = original;
+    fill(fresh.text);
     code?.refresh();
     history?.refresh();
     saved = false;
@@ -108,7 +110,7 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
     busy = true;
     const value = area.value;
     try {
-      const answer = await api.writeText(path, fileText(value, crlf), { seen, bom: !!read.bom, force });
+      const answer = await api.writeText(path, fileText(value, ending), { seen, bom: !!read.bom, force });
       seen = { size: answer.size, mtime: answer.mtime };
       original = value;
       saved = true;
@@ -134,7 +136,10 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
     } finally { busy = false; }
   }
 
-  async function close() {
+  // Asked once, however many want it gone (the window's close pressed twice).
+  let leaving = null;
+  const close = () => (leaving ??= leave().finally(() => { leaving = null; }));
+  async function leave() {
     if (closed) return;
     if (dirty()) {
       const choice = await ask({
@@ -149,17 +154,14 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
     clearTimeout(savedTimer);
     look.remove();
     bar.remove();
-    onClose();
   }
 
-  bar.querySelector('.files-text-close').addEventListener('click', () => void close());
   saveButton.addEventListener('click', () => { void save().then(focusText); });
   const onKey = event => {
     event.stopPropagation();
     const ctrl = event.ctrlKey || event.metaKey;
-    if (event.key === 'Escape') { event.preventDefault(); if (embedded) onEscape(); else void close(); return; }
+    if (event.key === 'Escape') { event.preventDefault(); onEscape(); return; }
     if (ctrl && !event.altKey && event.key.toLowerCase() === 's') { event.preventDefault(); void save(); return; }
-    if (ctrl && !event.altKey && event.key.toLowerCase() === 'w' && !embedded) { event.preventDefault(); void close(); return; }
     // Tab: a tab in the text (the browser's own insert, so Ctrl+Z takes it back), not the next button.
     if (event.key === 'Tab' && !ctrl && !event.altKey && !event.shiftKey && event.target === area && writable) {
       event.preventDefault();
@@ -167,10 +169,8 @@ export function openText({ api, host, path, name, read, ask, onClose = () => {},
     }
   };
   look.addEventListener('keydown', onKey);
-  if (head) bar.addEventListener('keydown', onKey);
+  bar.addEventListener('keydown', onKey);
 
-  if (embedded) bar.querySelector('.files-text-close').hidden = true;
   draw();
-  if (focus) focusText();
   return { close, get dirty() { return dirty(); }, get closed() { return closed; } };
 }

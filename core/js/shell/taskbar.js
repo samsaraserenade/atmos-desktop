@@ -34,7 +34,7 @@
  * edge stays on the screen until the pointer comes to it (the main process
  * moves it: taskbar:place).
  */
-import { startTray, openPopover, closePopover, openPopoverInfo } from '../core/taskbar-tray.js';
+import { startTray, toggleFlyout } from '../core/taskbar-tray.js';
 import { groupWindows, arrangeEntries, moveKey } from '../core/taskbar-model.js';
 import { tabDrag } from '../sdk/tab-drag.js';
 import { TRAY_ORDER } from '../core/session-flags.js';
@@ -122,7 +122,7 @@ function render() {
     const many = group.windows.length > 1;
     return { key: group.key, html: `
     <button type="button" class="taskbar-entry${group.active ? ' active' : ''}${group.minimised ? ' is-minimised' : ''}${many ? ' is-group' : ''}${asks.has(group.key) && !group.active ? ' asks' : ''}" role="tab" aria-selected="${group.active}"
-      data-kind="app" data-id="${escapeHtml(group.key)}" data-key="${escapeHtml(group.key)}" data-popover-key="${escapeHtml(group.key)}" data-count="${group.windows.length}"
+      data-kind="app" data-id="${escapeHtml(group.key)}" data-key="${escapeHtml(group.key)}" data-count="${group.windows.length}"
       ${named(group.label)}${many ? ' aria-haspopup="dialog"' : ''}>
       <span class="taskbar-entry-icon" aria-hidden="true">${windowIcon(group)}</span>
     </button>` };
@@ -146,34 +146,16 @@ function render() {
   // draw the same entries: then the ones there stay.
   const html = `${panelHtml}${panels.length && others.trim() ? '<span class="taskbar-entries-gap" aria-hidden="true"></span>' : ''}${others}`;
   if (html !== drawn) { entriesHost.innerHTML = html; drawn = html; }
-  // An app's list open: drawn again with its windows now, or closed if it has fewer than two.
-  const open = openPopoverInfo();
-  if (open?.key && !open.key.startsWith('menu:')) {
-    const group = groups.find(item => item.key === open.key);
-    const owner = entriesHost.querySelector(`[data-popover-key="${CSS.escape(open.key)}"]`);
-    if (!group || group.windows.length < 2 || !owner) closePopover();
-    else { open.owner = owner; owner.setAttribute('aria-expanded', 'true'); fillList(open.element, group); }
-  }
-}
-
-/** The list of an app's windows, above its entry: each as its own entry would be. */
-function fillList(element, group) {
-  element.classList.add('taskbar-window-list');
-  element.setAttribute('aria-label', group.label);
-  element.innerHTML = `<div class="taskbar-popover-title">${escapeHtml(group.windows[0].app || group.windows[0].class || 'Windows')}</div>${group.windows.map(window => `
-    <button type="button" class="taskbar-window-item${window.active ? ' active' : ''}${window.workspace?.name === MINIMISED ? ' is-minimised' : ''}" data-address="${escapeHtml(window.address)}" title="${escapeHtml(windowLabel(window))}">
-      <span class="taskbar-entry-icon" aria-hidden="true">${windowIcon(window)}</span><span class="taskbar-window-title">${escapeHtml(windowLabel(window))}</span>
-    </button>`).join('')}`;
 }
 
 entriesHost.addEventListener('click', event => {
   const entry = event.target.closest('.taskbar-entry');
   if (!entry) return;
   if (entry.dataset.kind === 'panel') { link?.send('panel-activate', { id: entry.dataset.id }); return; }
-  if (entry.dataset.kind === 'background-app') { closePopover(); void core?.appWindows?.show(entry.dataset.id); return; }
+  if (entry.dataset.kind === 'background-app') { void core?.appWindows?.show(entry.dataset.id); return; }
   const group = groups.find(item => item.key === entry.dataset.id);
   if (!group) return;
-  if (group.windows.length === 1) { closePopover(); void core?.windows?.click(group.windows[0].address); return; }
+  if (group.windows.length === 1) { void core?.windows?.click(group.windows[0].address); return; }
   const data = {
     title: String(group.windows[0].app || group.windows[0].class || 'Windows').slice(0, 200),
     windows: group.windows.map(window => ({
@@ -181,13 +163,7 @@ entriesHost.addEventListener('click', event => {
       minimised: window.workspace?.name === MINIMISED, icon: typeof window.icon === 'string' && ICON_DATA.test(window.icon) ? window.icon : null, mono: window.kind === 'panel',
     })),
   };
-  openPopover(entry, element => fillList(element, group), { align: 'left', key: group.key, flyout: { kind: 'windows', data } });
-});
-document.addEventListener('click', event => {
-  const item = event.target.closest?.('.taskbar-window-item');
-  if (!item) return;
-  closePopover();
-  void core?.windows?.click(item.dataset.address);
+  toggleFlyout(entry, { kind: 'windows', data, align: 'left', key: group.key });
 });
 // A middle click closes: a panel; an app's windows (each asked to close, as its own close button does: an app
 // may ask to save first; Atmos's own hide or quit as you chose); an app kept running in the background, quit.
@@ -196,10 +172,9 @@ entriesHost.addEventListener('auxclick', event => {
   if (event.button !== 1 || !entry) return;
   event.preventDefault();
   if (entry.dataset.kind === 'panel') { link?.send('panel-close', { id: entry.dataset.id }); return; }
-  if (entry.dataset.kind === 'background-app') { closePopover(); void core?.appWindows?.quit(entry.dataset.id); return; }
+  if (entry.dataset.kind === 'background-app') { void core?.appWindows?.quit(entry.dataset.id); return; }
   const group = groups.find(item => item.key === entry.dataset.id);
   if (!group) return;
-  closePopover();
   for (const window of group.windows) void core?.windows?.close(window.address);
 });
 entriesHost.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); });
@@ -210,7 +185,7 @@ document.addEventListener('contextmenu', event => {
   // An app's menu: Close window; an Atmos app's, Quit and what closing it does. The main
   // process says what's in it (nothing: no menu; a window with no class is no app it knows).
   const key = entry?.dataset.key;
-  if (key && !key.startsWith('window:')) openPopover(entry, () => {}, { align: 'left', key: `menu:${key}`, flyout: { kind: 'app', data: { key } } });
+  if (key && !key.startsWith('window:')) toggleFlyout(entry, { kind: 'app', data: { key }, align: 'left', key: `menu:${key}` });
 });
 
 // ── Your order: an app's icon dragged along the bar (as on Windows) ──────────
@@ -222,7 +197,6 @@ document.addEventListener('contextmenu', event => {
 drag = tabDrag(entriesHost, {
   items: '.taskbar-entry[data-key]', capture: 'move', glide: false,
   strip: 'is-arranging', held: 'is-dragging',
-  onStart: () => closePopover(),
   onDrop(entry, from, to) {
     if (to !== from) {
       const drawnKeys = [...entriesHost.querySelectorAll('.taskbar-entry[data-key]')].map(item => item.dataset.key);

@@ -22,7 +22,6 @@ commands:
     eval <code>         → Issue a Lua string to execute
     getoption <option>  → Gets the config option status (values)
     globalshortcuts     → Lists all global shortcuts
-    hyprpaper ...       → Issue a hyprpaper request
     hyprsunset ...      → Issue a hyprsunset request
     instances           → Lists all running instances of Hyprland with
                           their info
@@ -72,15 +71,6 @@ flags:
 --help:
     Can be used to print command's arguments that did not fit into this page
     (three dots))#";
-
-const std::string_view HYPRPAPER_HELP = R"#(usage: hyprctl [flags] hyprpaper <request>
-
-requests:
-    wallpaper       → Issue a wallpaper to call a config wallpaper dynamically.
-                      Arguments are [mon],[path],[fit_mode]. Fit mode is optional.
-
-flags:
-    See 'hyprctl --help')#";
 
 const std::string_view HYPRSUNSET_HELP = R"#(usage: hyprctl [flags] hyprsunset <request>
 

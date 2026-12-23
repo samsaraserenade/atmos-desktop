@@ -33,23 +33,17 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
 if(CMAKE_BUILD_TYPE MATCHES Debug OR CMAKE_BUILD_TYPE MATCHES DEBUG)
   message(STATUS "Configuring hyprutils in Debug")
   add_compile_definitions(HYPRLAND_DEBUG)
-  set(BUILD_TESTING ON)
 else()
   add_compile_options(-O3)
   message(STATUS "Configuring hyprutils in Release")
-  set(BUILD_TESTING OFF)
 endif()
 
 file(GLOB_RECURSE SRCFILES CONFIGURE_DEPENDS "src/*.cpp" "include/*.hpp")
 file(GLOB_RECURSE PUBLIC_HEADERS CONFIGURE_DEPENDS "include/*.hpp")
-list(FILTER SRCFILES EXCLUDE REGEX "eventLoop/backend/(Epoll|Kqueue)\\.cpp$")
+list(FILTER SRCFILES EXCLUDE REGEX "eventLoop/backend/Epoll\\.cpp$")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   list(APPEND SRCFILES "${CMAKE_CURRENT_SOURCE_DIR}/src/eventLoop/backend/Epoll.cpp")
-elseif(CMAKE_SYSTEM_NAME MATCHES "FreeBSD|OpenBSD|NetBSD|DragonFly")
-  find_package(Threads REQUIRED)
-  set(EVENT_LOOP_LIBRARIES Threads::Threads)
-  list(APPEND SRCFILES "${CMAKE_CURRENT_SOURCE_DIR}/src/eventLoop/backend/Kqueue.cpp")
 else()
   message(FATAL_ERROR "Unsupported event-loop platform: ${CMAKE_SYSTEM_NAME}")
 endif()
@@ -65,31 +59,6 @@ target_include_directories(
 set_target_properties(hyprutils PROPERTIES VERSION ${hyprutils_VERSION}
                                            SOVERSION 13)
 target_link_libraries(hyprutils PkgConfig::deps ${EVENT_LOOP_LIBRARIES})
-
-if(BUILD_TESTING)
-  # GTest
-  find_package(GTest CONFIG REQUIRED)
-  include(GoogleTest)
-  file(GLOB_RECURSE TESTFILES CONFIGURE_DEPENDS "tests/*.cpp")
-  add_executable(hyprutils_tests ${TESTFILES})
-
-  target_compile_options(hyprutils_tests PRIVATE --coverage -fsanitize=address)
-  target_link_options(hyprutils_tests PRIVATE --coverage)
-  
-  target_include_directories(
-    hyprutils_tests
-    PUBLIC "./include"
-    PRIVATE "./src" "./src/include" "./protocols" "${CMAKE_BINARY_DIR}")
-  target_link_libraries(hyprutils_tests PRIVATE asan hyprutils GTest::gtest_main
-                                                       PkgConfig::deps)
-  gtest_discover_tests(hyprutils_tests
-    PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
-  )
-
-  # Add coverage to hyprutils for test builds
-  target_compile_options(hyprutils PRIVATE --coverage)
-  target_link_options(hyprutils PRIVATE --coverage)
-endif()
 
 # Installation
 install(TARGETS hyprutils)

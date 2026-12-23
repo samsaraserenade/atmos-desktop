@@ -83,9 +83,11 @@ function windowsHost() {
   const input = { now: true }; // a real click or key in the window just now (main.js _windowActedAt)
   let listener = () => {};
   const list = [];
+  let win;
   class FakeWindow extends EventEmitter {
     constructor() {
       super();
+      win = this;
       this.webContents = Object.assign(new EventEmitter(), { id: 41, isDestroyed: () => false, send: (channel, payload) => said.sent.push([channel, payload]) });
     }
     isDestroyed() { return false; }
@@ -111,8 +113,20 @@ function windowsHost() {
   listener(list);
   const page = { sender: { id: 41 } };
   const modes = () => said.sent.filter(([channel]) => channel === 'panel-window:chrome').map(([, payload]) => payload.mode);
-  return { panelHost, said, page, modes, input };
+  return { panelHost, said, page, modes, input, win };
 }
+
+test('a page with something not saved keeps its window open and in front when it\'s closed; a reload or Atmos quitting never waits', () => {
+  const { panelHost, win } = windowsHost();
+  const unload = () => { const event = { goes: false, preventDefault() { this.goes = true; } }; win.webContents.emit('will-prevent-unload', event); return event.goes; };
+  const close = () => win.emit('close', { preventDefault() {} });
+  assert.equal(unload(), true, 'a reload goes on');
+  close();
+  assert.equal(unload(), false, 'closed: it asks first');
+  close();
+  panelHost.quitting();
+  assert.equal(unload(), true, 'Atmos quitting: never held up');
+});
 
 test('maximise held: borderless (maximised, no title bar), held again or Esc: back as it was; Ctrl: fullscreen; each said to the page', () => {
   const { panelHost, said, page, modes } = windowsHost();

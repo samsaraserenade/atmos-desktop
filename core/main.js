@@ -60,7 +60,7 @@ const { lua: hyprLua, HYPRCTL } = require('./js/core/hypr.cjs');
 const { DEFAULT_EDGE_LIGHT_PRESET } = require('./js/core/edge-light-presets.cjs');
 const { eventSocketPath, listenForEvents } = require('./js/core/hypr-events.cjs');
 const { createWindowModel } = require('./js/core/windows.cjs');
-const { createOwnWindows, roleOf: ownRoleOf } = require('./js/core/own-windows.cjs');
+const { createOwnWindows } = require('./js/core/own-windows.cjs');
 const { createAppCatalog } = require('./js/core/desktop-entries.cjs');
 const { createTaskbarApps } = require('./js/core/taskbar-apps.cjs');
 const { createTaskbarSlots } = require('./js/core/taskbar-slots.cjs');
@@ -137,17 +137,10 @@ protocol.registerSchemesAsPrivileged([
   },
   {
     // atmos-app:// serves the app shell itself (index.html + js/ + css/ +
-    // assets/) instead of loading it over file://. This exists purely to
-    // give the renderer a STABLE origin. When loaded via file://, Chromium
-    // partitions localStorage/IndexedDB by the full path of the loading
-    // file — fine for a normal install, but fatal for a portable exe: each
-    // launch self-extracts to a new random %TEMP%\<random>\resources\app
-    // folder, so the file:// origin (and therefore the storage partition)
-    // is different every single run, and everything persist.js writes
-    // becomes unreachable the moment that temp folder gets cleaned up.
-    // atmos-app://local/... is the same origin every launch regardless of
-    // where the exe unpacked itself, so localStorage/IndexedDB now live in
-    // one consistent place on disk. `standard: true` is required so
+    // assets/) instead of loading it over file://. This gives the
+    // renderer one origin for good: over file://, Chromium keeps localStorage and
+    // IndexedDB by the path of the file, which an AppImage has a new one of at
+    // each start. `standard: true` is required so
     // relative paths in index.html (script src="js/...", href="css/...")
     // resolve the normal way instead of erroring.
     // codeCache: Chromium keeps compiled scripts only for http(s) unless a
@@ -197,8 +190,8 @@ function _appPageCsp() {
   const importMap = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
   // The browser hashes the script's text after the HTML parser has turned
   // CR and CRLF into LF, so the file's own line endings must not reach the
-  // hash: a checkout with Windows endings would otherwise block the import
-  // map, and with it every system service (0.14.0's installer did).
+  // hash: a checkout with CRLF endings would otherwise block the import
+  // map, and with it every system service.
   const importMapText = importMap ? importMap[1].replace(/\r\n?/g, '\n') : '';
   const importMapHash = importMap ? `'sha256-${crypto.createHash('sha256').update(importMapText).digest('base64')}'` : '';
   const hosts = new Set();
@@ -476,16 +469,10 @@ function createWindow() {
       win.webContents.send('fullscreen-changed', win.isFullScreen());
     }
   };
-  const syncMaximizedState = () => {
-    scheduleWindowStateSave();
-    if (!win.webContents.isDestroyed()) {
-      win.webContents.send('maximized-changed', win.isMaximized());
-    }
-  };
   win.on('enter-full-screen', syncFullscreenState);
   win.on('leave-full-screen', syncFullscreenState);
-  win.on('maximize', syncMaximizedState);
-  win.on('unmaximize', syncMaximizedState);
+  win.on('maximize', scheduleWindowStateSave);
+  win.on('unmaximize', scheduleWindowStateSave);
   win.on('close', () => {
     clearTimeout(saveTimer);
     _saveWindowState(win);
@@ -577,10 +564,6 @@ _page.handle('is-fullscreen', [ROLE.desktop], (event) => {
   return BrowserWindow.fromWebContents(event.sender)?.isFullScreen() ?? false;
 });
 
-_page.handle('is-maximized', [ROLE.desktop], (event) => {
-  return BrowserWindow.fromWebContents(event.sender)?.isMaximized() ?? false;
-});
-
 _page.on('win-minimize', [ROLE.desktop], (event) => {
   if (_inSession) return;
   BrowserWindow.fromWebContents(event.sender)?.minimize();
@@ -605,8 +588,7 @@ _page.on('win-close', [ROLE.desktop], (event) => {
 // system services are not bundled extensions: they are part of Core
 // (core/system).
 //
-// Installed extensions live in ~/.config/atmos/{plugins,services}. One
-// (Atmos's own keys: core/trusted-keys.json). The highest version of an id wins;
+// Installed extensions live in ~/.config/atmos/{plugins,services}. The highest version of an id wins;
 // what's installed needs your approval. See
 // extension-catalog.cjs and extension-signing.cjs. The handlers below only
 // list what is present; frames load extensions' files over atmos-ext://.
@@ -714,7 +696,7 @@ function _seedSources() {
 const _BUILT_IN_SOURCES_FILE = path.join(__dirname, 'extension-sources.json');
 
 // The extensions Atmos itself ships with (core/built-in-extensions.json):
-// none since the Browser left (3 Nov). A build carries them (scripts/after-pack.cjs), so they
+// Clock and Now Playing. A build carries them (scripts/after-pack.cjs), so they
 // are there from the first start, never offered in the picker, switched off
 // rather than removed, and the built-in panel is the one Atmos opens on. Only
 // Atmos's own copy counts: a sandboxed extension can't take the id.
@@ -820,7 +802,7 @@ const _manager = createExtensionManager({
   installed: () => [..._catalog.list('plugins'), ..._catalog.list('services')].map(entry => ({
     ...(entry.standIn ? entry.standIn.base : entry), loadable: _trust?.get(entry)?.loadable !== false, active: _isActive(entry),
   })),
-  // Built in (core/built-in-extensions.json; none since 28 Oct): never offered in the picker or installed over.
+  // Built in (core/built-in-extensions.json): never offered in the picker or installed over.
   builtIn: (kind, id) => _BUILT_IN[kind]?.has(id) === true,
   appVersion: app.getVersion(),
 });
@@ -1015,7 +997,7 @@ function _atmosDownloadUrl() {
   }
 }
 
-// The system services (Wallpaper, Audio) are part of Atmos itself:
+// The system services (Wallpaper) are part of Atmos itself:
 // core/system/<id>, loaded by Core like the rest of its code.
 const _SYSTEM_ROOT = path.join(__dirname, 'system');
 
@@ -2040,7 +2022,6 @@ function _describeTrust(entry) {
   };
 }
 
-/** The repository a sandboxed extension came from: { repo, keyId, keyChanged }, or null (added by hand). */
 /** Who it says made it. Anyone can write a name; only Atmos's own files and keys get to be Atmos. */
 function _creatorOf(entry, trust) {
   const said = typeof entry.manifest?.publisher === 'string' ? entry.manifest.publisher.trim() : '';
@@ -2048,6 +2029,7 @@ function _creatorOf(entry, trust) {
   return entry.source === 'bundled' || entry.source === 'core' || trust?.authorSignature?.known === true ? said : null;
 }
 
+/** The repository a sandboxed extension came from: { repo, keyId, keyChanged }, or null (added by hand). */
 function _repoOrigin(entry) {
   const origin = _manager.repoOrigin(entry.kind, entry.id);
   // Only while what's installed is what came from it (not a copy put over it by hand).
@@ -2055,7 +2037,6 @@ function _repoOrigin(entry) {
   return { repo: origin.repo || null, keyId: origin.keyId || null, keyChanged: origin.keyChanged === true, file: origin.source === 'file' ? origin.file || '' : null };
 }
 
-/** Runtime and frame details for the renderer's frame host. */
 /** Its slot for the pages, with whether it's all it is (`only`) and, an app's, whether it's shown (`shown`). */
 function _describeSlot(entry) {
   const files = _filesOf(entry), slot = frames.describeSlot(entry, files);
@@ -3158,8 +3139,6 @@ function _startShell() {
       _relaunchAtmos();
       app.quit();
     },
-    // Snapped windows and the snap preview fill parts of it.
-    workArea: () => _windowLook.workArea(),
     // The snap layouts flyout gone by itself (the pointer left it): its page emptied.
     onFlyoutGone: () => { _clipboardShown = false; _toShell('flyout', { type: 'hide' }); },
     // The launcher standing on the taskbar (or not): the taskbar draws no edge under it.
@@ -3728,8 +3707,6 @@ _page.handle('switcher:move', [ROLE.shell], async (_event, ref, to) => {
   if (!window || window.workspace?.id === target.id) return null;
   try { await _hyprEval(hyprLua.toWorkspace(window.address, target.id)); return true; } catch { return null; }
 });
-// A tile middle-clicked, as on the taskbar: its window asked to close as its own close button would (an app may ask to
-// save first), or its panel in Atmos's window closed. The tile goes; the switcher stays open, and goes with the last.
 // The desktop as a canvas (11 Nov: "make my background essentially an infinite canvas"): the desktop page's press on
 // its bare background, still held. On Hyprland's request socket, not a hyprctl process: the sooner the compositor has it,
 // the less of the drag it misses. Fixed text; nothing of the page's goes in. _hyprEval, not _hyprEvalOften (18 Nov):
@@ -3755,6 +3732,8 @@ _page.handle('desktop:do', [ROLE.desktop, ROLE.shell], async (_event, word) => {
   if (!lua) return false;
   try { await _hyprEval(lua); return true; } catch { return false; }
 });
+// A tile middle-clicked, as on the taskbar: its window asked to close as its own close button would (an app may ask to
+// save first), or its panel in Atmos's window closed. The tile goes; the switcher stays open, and goes with the last.
 _page.handle('switcher:close', [ROLE.shell], (_event, index) => {
   const at = Number(index);
   const gone = _workspaces?.isOpen() ? null : _switcher?.remove(at);
@@ -5394,8 +5373,7 @@ function _reloadAtmos(win) {
 }
 
 // Atmos's theme is light or dark everywhere: web pages (prefers-color-scheme),
-// extension frames and the system's own dialogs follow it, not Windows'
-// setting (appearance.js sends it whenever the theme changes). With it, the
+// extension frames and the system's own dialogs follow it (appearance.js sends it whenever the theme changes). With it, the
 // theme's workspace colour ("r,g,b") becomes the window's own background,
 // what shows before the page paints and at its edges while it resizes.
 _page.on('appearance:color-scheme', [ROLE.desktop], (event, scheme, workspace) => {
@@ -5604,7 +5582,7 @@ if (!hasInstanceLock) {
 if (hasInstanceLock) app.whenReady().then(() => _filesMain.start());
 // ~/Applications' programs no longer get launcher entries made for them (7 Dec: apps register with their own desktop
 // entries, the Linux way). Removes the ones 2.0.9 made: only atmos-program-*.desktop carrying Atmos's mark, and their icons.
-if (hasInstanceLock && process.platform === 'linux') app.whenReady().then(() => setTimeout(async () => {
+if (hasInstanceLock) app.whenReady().then(() => setTimeout(async () => {
   const dataHome = process.env.XDG_DATA_HOME || path.join(require('os').homedir(), '.local', 'share');
   const folder = path.join(dataHome, 'applications');
   try {
@@ -5874,8 +5852,4 @@ app.on('will-quit', () => {
 // Atmos restarting itself in the Atmos session: the session starts it again.
 app.on('quit', () => {
   if (_sessionRestart) app.exit(SESSION_RESTART_CODE);
-});
-
-app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });

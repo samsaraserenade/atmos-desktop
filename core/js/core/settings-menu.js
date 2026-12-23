@@ -43,7 +43,6 @@
 
 import { escapeHtml } from './escape-html.js';
 import { filesAvailable, setFilesEnabled } from '../../system/files/files-panel.js';
-import { FILES_ICON } from '../../system/files/files-icon.mjs';
 import { onEscape } from './shortcuts.js';
 import { surfaceWindowsHere, openSurfaceWindow, drawTitleBar } from './surface-window.js';
 import { displayKeys, settingsShortcutSections } from './keymap.mjs';
@@ -1084,7 +1083,7 @@ function _renderFilesSwitch(list) {
       <div class="sa-heading">Atmos Files</div>
       <div class="sa-card sm-files-card">
         <div class="sa-row${on ? '' : ' disabled'}" data-key="atmos-files">
-          <span class="sa-row-icon" aria-hidden="true">${FILES_ICON}</span><span class="sa-label">Atmos Files</span>
+          <span class="sa-label">Atmos Files</span>
           <span class="sa-control">${_toggleHtml(on, 'Show Atmos Files')}</span>
         </div>
         <div class="sa-row${on ? '' : ' disabled'}" data-key="atmos-files-handler">
@@ -2246,7 +2245,6 @@ function _sourceCardHtml(source) {
 
 // What Settings → Extensions lists: what's installed, or the sources.
 let _extensionsMode = 'installed';
-const _MODE_INSTALLED_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>`;
 const _MODE_SOURCES_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>`;
 
 const _FILE_ADD_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15h6"/></svg>`;

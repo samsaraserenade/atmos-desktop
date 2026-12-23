@@ -69,7 +69,8 @@ stop() {
   [ -f "$RUN/limited" ] && why=" · stopped at the $(cat "$RUN/limited") GB limit" && rm -f "$RUN/limited"
   size=${size:-0}
   if (( size >= 1000 )); then size="$((size / 1000)).$(( (size % 1000) / 100 )) GB"; else size="$size MB"; fi
-  label "Saved · $((secs / 60)):$(printf %02d $((secs % 60))) · $size$why" "${why:+4}${why:-2.2}" 9>&- &
+  local for=2.2; [ -z "$why" ] || for=4
+  label "Saved · $((secs / 60)):$(printf %02d $((secs % 60))) · $size$why" "$for" 9>&- &
 }
 
 # Stops the recording once its file reaches the limit (none with "limit off"). Run beside it; its own lock-free

@@ -220,10 +220,11 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
     const report = (item, current = 0) => onProgress({ done: Math.min(total.bytes, finished + current), total: total.bytes, item: item.name });
     for (const item of record.items) {
       if (job.cancelled) { results.push({ from: item.from, to: item.to, ok: false, code: 'ECANCELED' }); continue; }
+      let to = item.to;
+      let replaced = null; // what was there, in the Trash
+      let madeId = null;   // the copy made
       try {
         const answer = answers.each?.[item.to] || answers.all || 'skip';
-        let to = item.to;
-        let replaced = null;
         const there = await lstatOrNull(to);
         if (item.same) {
           // A copy onto itself (a move onto itself was left out by the plan): beside it, as "name (2)".
@@ -231,6 +232,9 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
         } else if (there) {
           if (answer === 'keep-both') to = posix.join(record.into, await freeName(record.into, item.name, item.folder));
           else if (answer === 'replace') {
+            // The source checked first, and never inside what would go to the Trash (x/x moved out over x).
+            if (isInside(item.from, to)) throw fail('EINSIDE', 'It\u2019s inside the folder it would replace');
+            if (identity(await fsp.lstat(fsPath(item.from))) !== item.id) throw fail('ECHANGED', 'It changed since');
             if (!policy.mayChange(to)) throw fail('EACCES', 'Atmos Files doesn\u2019t change that');
             replaced = await trash.trash(to, there);
           } else {
@@ -258,7 +262,7 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
           results.push({ from: item.from, to, ok: false, code: copied.code, partial: !!partial && copied.code !== 'ECANCELED' });
           continue;
         }
-        const madeId = identity(await fsp.lstat(fsPath(to)));
+        madeId = identity(await fsp.lstat(fsPath(to)));
         if (record.mode === 'move') {
           const trashed = await trash.trash(item.from, fromStat);
           done.push({ kind: 'move-across', from: item.from, to, id: madeId, trashed, replaced });
@@ -267,6 +271,9 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
         }
         results.push({ from: item.from, to, ok: true });
       } catch (error) {
+        // What it did before it failed can still be undone.
+        if (madeId) done.push({ kind: 'copy', to, id: madeId, replaced });
+        else if (replaced) done.push({ kind: 'replaced', replaced });
         results.push({ from: item.from, to: item.to, ok: false, code: error.code || 'EFAIL' });
         credit(item);
       }

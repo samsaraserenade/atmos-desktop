@@ -168,51 +168,6 @@ function readPackage(buffer, limits = LIMITS, onEntry = null) {
 }
 
 /**
- * readPackage on a worker thread, so the thread asking (the main process's)
- * goes on meanwhile: the same checks and limits, and the same entries, or
- * the same error. The package is copied there; the files come back handed
- * over, not copied.
- */
-function readPackageInWorker(buffer, limits = LIMITS) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const settle = (fn, value) => { if (!settled) { settled = true; fn(value); } };
-    let worker;
-    try {
-      worker = new Worker(__filename, { workerData: { readPackage: { buffer, limits: { ...limits } } } });
-    } catch (error) {
-      reject(error);
-      return;
-    }
-    worker.once('message', message => {
-      if (typeof message?.error === 'string') settle(reject, new Error(message.error));
-      else settle(resolve, message.entries.map(({ name, bytes }) => ({ name, data: Buffer.from(bytes) })));
-    });
-    worker.once('error', error => settle(reject, error));
-    worker.once('exit', code => settle(reject, new Error(`the package couldn't be read (its reader stopped, ${code})`)));
-  });
-}
-
-// On readPackageInWorker's thread: read, and hand each file's bytes back.
-if (!isMainThread && workerData?.readPackage) {
-  const { buffer, limits } = workerData.readPackage;
-  try {
-    const entries = readPackage(Buffer.from(buffer.buffer, buffer.byteOffset, buffer.byteLength), limits);
-    const handed = new Set();
-    const out = entries.map(({ name, data }) => {
-      // Its own memory is handed over as it is; a part of memory shared with others is copied first.
-      const own = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength && !handed.has(data.buffer);
-      const bytes = own ? data.buffer : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-      handed.add(bytes);
-      return { name, bytes };
-    });
-    parentPort.postMessage({ entries: out }, [...handed]);
-  } catch (error) {
-    parentPort.postMessage({ error: error.message });
-  }
-}
-
-/**
  * A package file unpacked into `dir` (made; it mustn't exist) on a worker
  * thread: the file is read, checked against `size` and `sha256` (hex) when
  * given, and each file written as it's inflated, so neither the package nor
@@ -313,4 +268,4 @@ function unpackTo(buffer, dir) {
   return entries.map(entry => entry.name);
 }
 
-module.exports = { PACKAGE_EXTENSION, OBJECT_NAMES, LIMITS, writePackage, readPackage, readPackageInWorker, unpackPackageInWorker, packFolder, unpackTo, isSafeName };
+module.exports = { PACKAGE_EXTENSION, OBJECT_NAMES, LIMITS, writePackage, readPackage, unpackPackageInWorker, packFolder, unpackTo, isSafeName };

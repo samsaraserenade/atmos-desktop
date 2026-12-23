@@ -1,6 +1,6 @@
 /**
  * Atmos Files' window (docs/ATMOS_FILES.md, Phase 0): tabs, the sidebar's
- * places, the path bar, a folder in a list, grid or compact view, and what
+ * places, the path bar, a folder's list, and what
  * you do with what's in it. Everything that touches the disk is the main
  * process's (window.atmosCore.files: files-host.cjs), which checks it all
  * again; this page only asks.
@@ -122,7 +122,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const layer = $('.files-layer');
 
   let places = null;
-  let prefs = { hidden: false, sort: { key: 'name', descending: false }, views: {} };
+  let prefs = { hidden: false, sort: { key: 'name', descending: false } };
   let zoomSave = 0; // Ctrl+wheel's size, saved once the wheel rests
   const tabs = [];
   let active = null;
@@ -906,16 +906,16 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       // Every shown one not made yet (asked before too: what scrolled off was dropped from the queue).
       const files = tab.visible.slice(first, last + 1).filter(entry => thumbable(entry) && !['ready', 'none'].includes(tab.thumbState.get(M.itemKey(entry))));
       const asked = tab.location;
-      const ask = (names, where, size) => {
+      const ask = (names, where) => {
         if (!names.length) return;
-        api.thumbs(tab.id, where, names, size).then(answered => {
+        api.thumbs(tab.id, where, names).then(answered => {
           if (tab.location !== asked) return;
           for (const item of answered) gotThumb(tab, item.name, item.url, item.program || null);
         }, () => { for (const name of names) tab.thumbState.delete(M.keyOf(name)); });
       };
       const named = list => list.map(entry => (scattered ? entry.path : entry.name));
       for (const name of named(files)) tab.thumbState.set(M.keyOf(name), 'asked');
-      ask(named(files), scattered ? null : tab.location.path, 'normal');
+      ask(named(files), scattered ? null : tab.location.path);
     }, 90);
   }
   function gotThumb(tab, name, url, program = null) {
@@ -926,7 +926,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (program?.name || program?.version) tab.programs.set(key, program);
     if (tab === active) view.setThumbs(tab.thumbs, tab.programs);
   }
-  api.onThumb((id, where, name, url, _dims, program) => {
+  api.onThumb((id, where, name, url, program) => {
     const tab = tabs.find(item => item.id === id);
     if (tab && ((tab.location.kind === 'folder' && where !== null && M.samePath(tab.location.path, where)) || (tab.location.kind === 'search' && where === null))) gotThumb(tab, name, url, program);
   });
@@ -1132,7 +1132,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   function moveFocus(key, event) {
     const tab = active;
     const order = orderOf(tab).keys;
-    const index = M.step(indexOfKey(tab, tab.focus), key, { count: order.length, columns: view.columns(), page: view.pageRows() });
+    const index = M.step(indexOfKey(tab, tab.focus), key, { count: order.length, page: view.pageRows() });
     if (index < 0) return;
     const next = order[index];
     if (event.shiftKey) {
@@ -1248,7 +1248,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       back.addEventListener('pointerdown', event => { if (event.target === back) done(null); });
       const onKey = event => {
         if (event.key === 'Escape' || (quick && event.key === ' ')) { event.preventDefault(); event.stopPropagation(); done(null); }
-        else if (event.key === 'Enter' && (field ? event.target === field : true)) {
+        // Enter on a button is that button (Cancel, say), else the main one.
+        else if (event.key === 'Enter' && !actions.contains(event.target) && (field ? event.target === field : true)) {
           const primary = buttons.find(button => button.primary);
           if (primary) { event.preventDefault(); event.stopPropagation(); done(primary.id); }
         } else event.stopPropagation();
@@ -1466,7 +1467,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     } else if (M.openRoute(item) === 'audio') {
       const tags = await api.audioInfo(pathOf(tab, item)).catch(() => null);
       if (tags?.title) title = tags.title;
-      const extra = [['Artist', tags?.artist], ['Album', tags?.album], ['Length', Number.isFinite(tags?.duration) ? `${Math.floor(tags.duration / 60)}:${String(Math.round(tags.duration % 60)).padStart(2, '0')}` : null]].filter(([, value]) => value);
+      const extra = [['Artist', tags?.artist], ['Album', tags?.album], ['Length', Number.isFinite(tags?.duration) ? M.clockOf(tags.duration) : null]].filter(([, value]) => value);
       rows.splice(1, 0, ...extra);
     }
     await dialog({ title, rows, buttons: [{ id: 'close', label: 'Close', primary: true }], quick: true });
@@ -2396,6 +2397,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     else if (button.dataset.act === 'subfolders') setSubfolders(!(active.subfolders || active.location.kind === 'search'));
   });
   // The mouse's own back and forward buttons.
+  // The window closing with a text's changes not saved: asked first, then closed (panel-window-host.cjs lets it wait).
+  window.addEventListener('beforeunload', event => {
+    if (!preview.dirty) return;
+    event.preventDefault();
+    void preview.settle().then(gone => { if (gone) closeWindow(); });
+  });
   root.addEventListener('mouseup', event => {
     if (event.button === 3) { event.preventDefault(); back(active); }
     if (event.button === 4) { event.preventDefault(); forward(active); }
@@ -2654,7 +2661,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     /** A folder in a new tab (rev/files <path> in Atmos's one window). */
     open(where) { if (where) openTab({ kind: 'folder', path: where }); },
     focus: () => view.focus(),
-    refreshPlaces: loadPlaces,
   };
 }
 

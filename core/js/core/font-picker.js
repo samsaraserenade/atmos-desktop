@@ -4,7 +4,6 @@
  * set in its own face (Other scripts and Symbols in the UI's: their own
  * faces have no Latin letters to show). Arrows move, Enter picks, Esc
  * closes. It's a popover, so the Settings drawer's scrolling can't clip it.
- * Windows keeps appearance.js's <select>.
  */
 
 import { escapeHtml } from './escape-html.js';

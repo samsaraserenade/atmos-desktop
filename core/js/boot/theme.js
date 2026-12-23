@@ -17,14 +17,14 @@
       'amoled':      { ink: '255,255,255', surface: '0,0,0', workspace: '0,0,0', panelTint: '0,0,0', scheme: 'dark' },
       'atmos-light': { ink: '15,15,18', surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252', scheme: 'light' }
     };
-    // Your own themes (appearance.js checks them again): their colours, light or dark by the ink, and (since 22 Oct)
+    // Your own themes (appearance.js checks them again): their colours, light or dark by the background, and (since 22 Oct)
     // the look: each glass's opacity and blur on it.
     (Array.isArray(appearance.customThemes) ? appearance.customThemes : []).forEach(function (own) {
       var ok = own && /^custom-theme-\d{1,4}$/.test(own.id) && ['ink', 'surface', 'workspace', 'panelTint'].every(function (name) { return typeof own[name] === 'string' && /^\d{1,3},\d{1,3},\d{1,3}$/.test(own[name]); });
       if (!ok) return;
-      var ink = own.ink.split(',').map(Number);
+      var ground = own.surface.split(',').map(Number);
       themes[own.id] = { ink: own.ink, surface: own.surface, workspace: own.workspace, panelTint: own.panelTint,
-        scheme: (ink[0] * 0.2126 + ink[1] * 0.7152 + ink[2] * 0.0722) / 255 < 0.5 ? 'light' : 'dark',
+        scheme: (ground[0] * 0.2126 + ground[1] * 0.7152 + ground[2] * 0.0722) / 255 >= 0.5 ? 'light' : 'dark',
         positive: own.positive, negative: own.negative, neutral: own.neutral, tint: own.tint,
         glass: own.glass && typeof own.glass === 'object' ? own.glass : {}, font: own.font, black: own.black === true, custom: true };
     });

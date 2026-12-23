@@ -10,7 +10,6 @@ project(
   VERSION ${AQUAMARINE_VERSION}
   DESCRIPTION "A very light linux rendering backend library")
 
-include(CTest)
 include(CheckIncludeFile)
 include(GNUInstallDirs)
 
@@ -131,43 +130,6 @@ if(NOT HWDATA_PNP_RESULT MATCHES 0)
 endif()
 
 configure_file(data/hwdata.hpp.in hwdata.hpp @ONLY)
-
-# tests
-add_custom_target(tests)
-
-add_executable(simpleWindow "tests/SimpleWindow.cpp")
-target_link_libraries(simpleWindow PRIVATE PkgConfig::deps aquamarine)
-add_test(
-  NAME "simpleWindow"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND simpleWindow "simpleWindow")
-add_dependencies(tests simpleWindow)
-
-add_executable(attachments "tests/Attachments.cpp")
-target_link_libraries(attachments PRIVATE PkgConfig::deps aquamarine)
-add_test(
-  NAME "attachments"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND attachments "attachments")
-add_dependencies(tests attachments)
-
-add_executable(output "tests/Output.cpp")
-target_include_directories(output PRIVATE "./src/include")
-target_link_libraries(output PRIVATE PkgConfig::deps aquamarine)
-add_test(
-  NAME "output"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND output "output")
-add_dependencies(tests output)
-
-add_executable(commitThread "tests/CommitThread.cpp")
-target_include_directories(commitThread PRIVATE "./src/backend/drm")
-target_link_libraries(commitThread PRIVATE PkgConfig::deps aquamarine)
-add_test(
-  NAME "commitThread"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND commitThread "commitThread")
-add_dependencies(tests commitThread)
 
 # Installation
 install(TARGETS aquamarine)

@@ -6,9 +6,11 @@ const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric
 const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 let shown = '';
+// A click: just the time, larger, or the date under it again. Kept.
+let { justTime = false } = await atmos.state.get();
 // Looked at every second, said when it changes: right within a second of waking from sleep.
 function tick() {
-  const now = new Date(), slot = { text: time.format(now), sub: day.format(now), title: date.format(now) };
+  const now = new Date(), slot = { text: time.format(now), sub: justTime ? '' : day.format(now), title: date.format(now) };
   const said = JSON.stringify(slot);
   if (said === shown) return;
   shown = said;
@@ -16,3 +18,8 @@ function tick() {
 }
 tick();
 setInterval(tick, 1000);
+atmos.taskbar.onClick(() => {
+  justTime = !justTime;
+  tick();
+  void atmos.state.update({ justTime });
+});

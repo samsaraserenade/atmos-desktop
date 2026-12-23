@@ -95,6 +95,40 @@ test('what\'s in the way: skipped, kept both, or replaced (the old one to the Tr
   assert.equal((await trash.list([{ dir: replaced.trash, top: null }])).length, 1);
 });
 
+test('replacing a folder with something inside it: refused, the folder untouched; a source gone meanwhile trashes nothing', async () => {
+  const { src, dest, transfers, trash, home } = setup();
+  for (const mode of ['move', 'copy']) {
+    const outer = path.join(src, 'x');
+    fs.mkdirSync(path.join(outer, 'x'), { recursive: true });
+    fs.writeFileSync(path.join(outer, 'keep.txt'), 'k');
+    const plan = await transfers.plan(owner, [path.join(outer, 'x')], src, mode);
+    assert.equal(plan.items[0].conflict, true);
+    const { results, journal } = await transfers.run(owner, plan.id, { all: 'replace' });
+    assert.deepEqual([results[0].ok, results[0].code, journal], [false, 'EINSIDE', null], mode);
+    assert.equal(fs.readFileSync(path.join(outer, 'keep.txt'), 'utf8'), 'k');
+  }
+  fs.writeFileSync(path.join(src, 'a'), 'new');
+  fs.writeFileSync(path.join(dest, 'a'), 'old');
+  const plan = await transfers.plan(owner, [path.join(src, 'a')], dest, 'copy');
+  fs.unlinkSync(path.join(src, 'a'));
+  const { results } = await transfers.run(owner, plan.id, { all: 'replace' });
+  assert.equal(results[0].ok, false);
+  assert.equal(fs.readFileSync(path.join(dest, 'a'), 'utf8'), 'old');
+  assert.equal((await trash.list([{ dir: path.join(home, '.local', 'share', 'Trash'), top: null }])).length, 0);
+});
+
+test('a paste that fails after what was there went to the Trash can still be undone', async () => {
+  const fsp = { ...fs.promises, rename: async () => { throw Object.assign(new Error('no'), { code: 'EIO' }); }, link: async () => { throw Object.assign(new Error('no'), { code: 'EIO' }); } };
+  const { src, dest, transfers } = setup({ fsp });
+  fs.writeFileSync(path.join(src, 'a'), 'new');
+  fs.writeFileSync(path.join(dest, 'a'), 'old');
+  const plan = await transfers.plan(owner, [path.join(src, 'a')], dest, 'move');
+  const { results, journal } = await transfers.run(owner, plan.id, { all: 'replace' });
+  assert.equal(results[0].ok, false);
+  assert.equal(journal.items[0].kind, 'replaced');
+  assert.equal(journal.items[0].replaced.original, path.join(dest, 'a'));
+});
+
 test('progress ends full when items are skipped (keep the one there) or fail: their bytes count as done', async () => {
   const { src, dest, transfers } = setup();
   const sizes = { a: 1000, b: 300, c: 20, d: 7 };

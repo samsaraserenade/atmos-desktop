@@ -11,7 +11,6 @@
  * apps' windows (Atmos's compositor, compositor/hyprland/src/atmos, which
  * writes here itself) say the pointer resting on a window's maximise button and leaving
  * it ("snap-layouts 0x… x y", "snap-layouts-leave 0x…"): its snap layouts.
- * Super and a right-click on a window (hyprland.lua atmosInspect) says
  * Anything else written there is ignored.
  *
  * Opened read-write so it never waits for a writer and never ends when one

@@ -13,7 +13,7 @@
   position:absolute; inset:0; display:grid; grid-template-columns:212px minmax(0,1fr); container-type:inline-size;
   color:rgb(var(--ink-rgb)); font:400 .78rem/1.3 var(--app-font-family, sans-serif); outline:none;
 }
-html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
+html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-app svg { flex:0 0 auto; }
 .files-app button { font:inherit; color:inherit; }
 
@@ -118,8 +118,7 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 /* The view. */
 .files-body { position:relative; flex:1; min-height:0; }
 .files-view { position:absolute; inset:0; display:flex; flex-direction:column; container:files-list / inline-size; }
-.files-columns { flex:0 0 28px; display:none; align-items:stretch; padding:0 6px; overflow-x:clip; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
-.files-view[data-mode="list"] .files-columns { display:flex; }
+.files-columns { flex:0 0 28px; display:flex; align-items:stretch; padding:0 6px; overflow-x:clip; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
 .files-column { position:relative; display:flex; align-items:center; gap:4px; padding:0 10px; border:0; background:none; color:rgba(var(--ink-rgb),.5); font-size:.7rem; font-weight:500; cursor:default; }
 .files-column:hover { color:rgba(var(--ink-rgb),.85); background:rgba(var(--ink-rgb),.04); }
 .files-column.active { color:rgba(var(--ink-rgb),.85); }
@@ -141,7 +140,6 @@ html[data-glass="off"] .files-app, html:not([data-panel]) .files-app { backgroun
 .files-box { position:absolute; left:0; top:0; z-index:3; box-sizing:border-box; border:1px solid rgba(var(--ink-rgb),.38); background:rgba(var(--ink-rgb),.07); pointer-events:none; }
 .files-box[hidden] { display:none; }
 .files-message { position:absolute; inset:28px 0 0; display:flex; align-items:center; justify-content:center; padding:20px; color:rgba(var(--ink-rgb),.45); text-align:center; pointer-events:none; }
-.files-view:not([data-mode="list"]) .files-message { inset:0; }
 .files-message[hidden] { display:none; }
 
 .files-item { position:absolute; left:0; top:0; border-radius:7px; color:rgba(var(--ink-rgb),.88); cursor:default; contain:layout paint; }
@@ -351,23 +349,18 @@ html[data-square] .files-viewer.files-viewer-quick { border-radius:0; }
 
 
 
-/* The text look (text.js): a text file in place of the sidebar and the list, under the title bar (the tabs
-   stay in view, still while it's open); the theme's colours, the Terminal's font, a quiet bar with its name. */
-.files-text { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; }
-/* The folder under it hidden, not covered: the window's own background (its glass) shows, as it does behind the list. */
+/* The text look (text.js) in the preview panel; its bar's controls go in the panel's header. */
+.files-text { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
 .files-text-bar { flex:none; display:flex; align-items:center; gap:12px; height:40px; padding:0 6px 0 16px; border-bottom:1px solid rgba(var(--ink-rgb),.07); }
 .files-text-name { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:500; unicode-bidi:isolate; }
 .files-text-state { flex:1; color:rgba(var(--ink-rgb),.45); font-size:.7rem; white-space:nowrap; }
 .files-text-save { height:26px; padding:0 12px; border:0; border-radius:6px; background:var(--files-accent); color:#fff !important; font-weight:500; cursor:default; }
 .files-text-save[hidden] { display:none; }
-.files-text-close { display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:6px; background:none; cursor:default; }
-.files-text-close svg { width:15px; height:15px; }
-.files-text-close:hover { background:rgba(var(--ink-rgb),.08); }
 .files-text-area { flex:1; min-height:0; width:100%; padding:14px 18px 24px; border:0; outline:none; resize:none; background:none; color:rgb(var(--ink-rgb));
   font:400 .8rem/1.5 'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace; tab-size:4; white-space:pre-wrap; overflow-wrap:anywhere; }
 .files-text-area::selection { background:color-mix(in srgb, var(--files-accent) 40%, transparent); }
 .files-text-area[readonly] { color:rgba(var(--ink-rgb),.85); }
-html[data-square] .files-text-save, html[data-square] .files-text-close { border-radius:0; }
+html[data-square] .files-text-save { border-radius:0; }
 
 /* Code in the text look (code-view.js): the textarea's letters clear over the same lines drawn in colour. White ink at
    different strengths, the accent for the language's own words. Both take their font and line height from here. */
@@ -591,12 +584,9 @@ video.files-preview-picture { width:100%; background:#000; }
 .files-preview-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 14px; margin:0; padding:12px 16px 18px; font-size:.72rem; }
 .files-preview-facts dt { color:rgba(var(--ink-rgb),.48); white-space:nowrap; }
 .files-preview-facts dd { margin:0; overflow-wrap:anywhere; unicode-bidi:isolate; }
-/* A text file in the panel: the text look embedded (text.js), its bar's name left to the panel's head. */
-.files-text.files-text-embedded { position:relative; inset:auto; z-index:auto; flex:1; min-height:0; }
-.files-text-embedded .files-text-name { display:none; }
 /* A text file's own controls in the panel's header, one row with its name; the history under it in a narrow panel. */
 .files-preview-tools, .files-preview-tools .files-text-bar { display:contents; }
-.files-preview-tools :is(.files-text-name, .files-text-close) { display:none; }
+.files-preview-tools .files-text-name { display:none; }
 .files-preview-tools .files-text-state { flex:none; }
 .files-preview-tools .files-text-state:empty { display:none; }
 .files-preview-titles { flex:2 1 0; }
@@ -609,7 +599,6 @@ video.files-preview-picture { width:100%; background:#000; }
   .files-preview-tools .files-history i.is-chosen::before { height:18px; }
 }
 
-.files-text-embedded .files-text-close[hidden] { display:none; }
 html[data-square] :is(.files-clean-row, .files-clean-folder, .files-clean-bar), html[data-square] .files-song-cover, html[data-square] .files-preview-picture, html[data-square] .files-preview-icon img { border-radius:0; }
 
 /* The item menu's top row (10 Dec 2026): Cut, Copy, Duplicate, Rename, Move to Trash as icons across it. */

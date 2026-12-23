@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 const T = require('./files-tools.cjs');
 const { createFilesHost } = require('./files-host.cjs');
 const { sandboxSupported } = require('./files-sandbox.cjs');
@@ -96,6 +96,12 @@ test('zip, then extract: one item takes the folder’s place; a bad archive leav
     assert.deepEqual(fs.readdirSync(out.to).sort(), ['-dash.txt', 'a.txt']);
     const two = await host.compress(owner, [path.join(docs, 'photos', 'a.txt'), path.join(docs, 'photos', '-dash.txt')]);
     assert.equal(two.to, path.join(docs, 'photos', 'Archive.zip'));
+    // Names bsdtar would take for something else: zipped as they are, no ./ inside.
+    fs.mkdirSync(path.join(docs, '@types'));
+    fs.writeFileSync(path.join(docs, '@types', 'a.d.ts'), 'd');
+    fs.writeFileSync(path.join(docs, '-C'), 'c');
+    const odd = await host.compress(owner, [path.join(docs, '@types'), path.join(docs, '-C')]);
+    assert.deepEqual(spawnSync('bsdtar', ['-tf', odd.to]).stdout.toString().trim().split('\n').sort(), ['-C', '@types/', '@types/a.d.ts']);
     fs.writeFileSync(path.join(docs, 'broken.zip'), 'not a zip at all');
     await assert.rejects(host.extract(owner, path.join(docs, 'broken.zip')), { code: 'EARCHIVE' });
     assert.ok(!fs.existsSync(path.join(docs, 'broken')));

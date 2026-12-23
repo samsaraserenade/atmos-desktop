@@ -113,7 +113,7 @@ fi
 
 [ -f /etc/arch-release ] || die "This is for Arch Linux."
 [ "$(id -u)" != 0 ] || die "Run it as yourself, not root: it asks for your password where it needs it."
-[ -x /usr/bin/atmos-session ] || die "The atmos-desktop package isn't installed: sudo pacman -S atmos-desktop (or linux/install.sh from Atmos's source)."
+[ -x /usr/bin/atmos-session ] || die "The atmos-desktop package isn't installed: curl -fsSL https://atmos.you/install | bash (or linux/install.sh from Atmos's source)."
 [ "$DRY" = 1 ] && say "Dry run: nothing will change"
 
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -130,7 +130,7 @@ greetd_config "$BOOT" "$me" > "$tmp/config.toml"
 put "$tmp/config.toml" "$greetd"
 if [ "$BOOT" = lock ]; then note "when the computer starts: Atmos's lock screen, signed in as $me (atmos-setup --login-screen: tuigreet)"
 else note "when the computer starts: the login screen (atmos-setup --lock-screen: Atmos's lock screen)"; fi
-for dm in gdm sddm lightdm ly; do
+for dm in gdm sddm lightdm ly lxdm; do
   if systemctl is-enabled "$dm.service" >/dev/null 2>&1; then
     note "$dm is the login screen now: switching it off for greetd"
     run sudo systemctl disable "$dm.service"

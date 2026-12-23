@@ -18,11 +18,6 @@ export const UI = Object.freeze({
   search: ui('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>'),
   subfolders: ui('<path d="M4 4v12.5a1.5 1.5 0 0 0 1.5 1.5H10M4 9h6"/><rect x="11.5" y="6.5" width="8.5" height="5" rx="1.3"/><rect x="11.5" y="15.5" width="8.5" height="5" rx="1.3"/>'),
   showFolder: ui('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.5v6M9.5 14l2.5 2.5 2.5-2.5"/>'),
-  list: ui('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.4"/>'),
-  // The size slider's ends (sections' zoom): small things, a large one.
-  zoomSmall: ui('<rect x="5" y="5" width="5" height="5" rx="1"/><rect x="14" y="5" width="5" height="5" rx="1"/><rect x="5" y="14" width="5" height="5" rx="1"/><rect x="14" y="14" width="5" height="5" rx="1"/>'),
-  zoomLarge: ui('<rect x="4" y="4" width="16" height="16" rx="2.5"/>'),
-  // Immersive: pictures of their own widths, edge to edge, in rows.
   more: ui('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
   play: ui('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
   pause: ui('<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>'),
@@ -97,7 +92,6 @@ const KIND = Object.freeze({
   code: page('<path d="M20 24.5 16 29l4 4.5M28 24.5l4 4.5-4 4.5M25.6 22.5l-3.2 13"/>'),
   font: page('<path d="M16 35.5l4.5-13 4.5 13M17.6 31h5.8M29.5 28v7.5M29.5 30.5c0-1.6 1-2.6 2.5-2.6"/>'),
   // An installed app without an icon of its own: four tiles, not a page.
-  app: '<svg class="fi" viewBox="0 0 48 48" aria-hidden="true"><g class="fi-mark"><rect x="9" y="9" width="12.5" height="12.5" rx="3"/><rect x="26.5" y="9" width="12.5" height="12.5" rx="3"/><rect x="9" y="26.5" width="12.5" height="12.5" rx="3"/><rect x="26.5" y="26.5" width="12.5" height="12.5" rx="3"/></g></svg>',
   program: page('<rect x="15" y="22" width="18" height="13.5" rx="2"/><path d="M18.5 26.5l3 2.5-3 2.5M23.5 32h5"/>'),
   broken: page('<path d="M20.5 27.5l-2 2a3 3 0 0 0 4.2 4.2l2-2M27.5 30.5l2-2a3 3 0 0 0-4.2-4.2l-2 2M17 23l14 14"/>'),
   special: page('<path d="M24 22l6 7-6 7-6-7z"/>'),

@@ -48,6 +48,9 @@ It reloads every time you save. Adding or removing a surface (a new
 
 Atmos forgets the folder when it restarts, so pick it again then.
 
+It takes sandboxed extensions only. For one with [full access](#6-main-process-code)
+(a `main.cjs`, say), start Atmos from its source as below.
+
 From Atmos's source (run `npm install` there first), this does the same, and F12 opens the developer tools:
 
 ```sh
@@ -173,10 +176,8 @@ sees every other key first, and shortcuts you don't handle
     "panel": { "label": "Weather", "icon": "icon.svg" }
   },
   "permissions": {
-    "network": ["api.open-meteo.com"],
-    "invokes": ["service:location"]
-  },
-  "dependencies": { "location": "^1.0.0" }
+    "network": ["api.open-meteo.com"]
+  }
 }
 ```
 
@@ -185,7 +186,7 @@ sees every other key first, and shortcuts you don't handle
 | Key | Meaning |
 |---|---|
 | `apiVersion` | Always `4` |
-| `engines` | The Atmos versions it runs on. Use the oldest one you've tested |
+| `engines` | The Atmos versions it runs on. Use the oldest one you've tested, and no older than the calls you use ([section 10](#10-compatibility)) |
 | `version` | `MAJOR.MINOR.PATCH` |
 | `publisher` | Who made it. Needed to package it |
 | `displayName`, `description` | Its name, and one line about it |
@@ -217,8 +218,8 @@ text colour, so use a single-colour SVG.
 
 ```json
 "dependencies": {
-  "location": "^1.0.0",
-  "market-data": { "version": "^0.4.0", "optional": true }
+  "tides": "^1.0.0",
+  "charts": { "version": "^0.4.0", "optional": true }
 }
 ```
 
@@ -257,7 +258,7 @@ every option and limit, and your editor shows them as you type.
 | Call | What it gives |
 |---|---|
 | `atmos.extension` | `{ id, kind, access, version }` |
-| `atmos.surface` | `{ type, id, presentation }`. `type` is `'panel'`, `'settings'` or `'boot'` |
+| `atmos.surface` | `{ type, id, presentation }`. `type` is `'panel'`, `'settings'`, `'boot'` or `'popup'` |
 | `atmos.panel.show()` | Brings your panel to the front |
 
 ### State and events
@@ -417,7 +418,7 @@ atmos.taskbar.set({ text: '4°', sub: 'Rain', title: 'Rain until six' });
   brings it back at once. If it has a panel too, its page there has "Show on the
   taskbar", off until the user turns it on. They drag slots into the order they like.
 - Atmos draws it: `text` (32 characters), a smaller `sub` under it (32), and
-  `title` for the tooltip. `dim: true` draws it fainter. `set(null)` shows nothing.
+  `title` for the tooltip. Without `sub`, the text is larger. `dim: true` draws it fainter. `set(null)` shows nothing.
 - `image` (SDK 1.27) is a small square picture right of the text: a data: URL of a
   png, jpeg or webp, 96 KB at most.
 - A click opens its popup, else your panel. With neither, it does nothing. To
@@ -481,7 +482,7 @@ after a click or key:
 
 | Call | What it does | Needs |
 |---|---|---|
-| `atmos.location.get()` / `onChange(fn)` | The location set in Atmos, or `null` | `service:location` in `invokes` and `dependencies` |
+| `atmos.location.get()` / `onChange(fn)` | The location set in the Location extension, or `null`. It isn't in Atmos's own source yet, so don't require it | `service:location` in `invokes`, and in `dependencies` as optional |
 | `atmos.wallpaper.set(blob)` / `get()` / `onChange(fn)` | The wallpaper | `service:wallpaper` in `invokes` |
 | `atmos.wallpaper.restore()` | Puts back the one yours replaced | Same |
 | `atmos.clipboard.writeText(text)` / `writeImage(png)` | Copies, just after a click or key | Nothing |
@@ -546,6 +547,10 @@ minor version. They're marked `@firstParty` in the typings:
 - `atmos.web`: web pages in a panel. This is Atmos Browser.
 - `atmos.background()`: the `boot.js` window itself, for its live objects.
 - `atmos.surface.onKey(fn)`: keys declared in `"keys"` on `boot`.
+- `"runsIn"` on `boot`: `"window"` runs it in its panel's window, `"background"`
+  apart from it.
+- `atmos.surface.windowControls` and `setDragRegions()`: for a panel with
+  `"titleBar": true`, whose own top row is its window's title bar.
 - `atmos.legacy`: data from before extensions had frames.
 
 `"isolation": "origin"` gives one storage of its own, which sandboxed
@@ -573,6 +578,9 @@ A library is a service with `"library": true`. It has a few rules:
 - No `boot.js`, `panel.js` or `settings.js`, and no `contributes`.
 - No Atmos globals and no saved state. Whoever imports it passes in what it
   needs.
+
+Packaging either takes `--kind service`: `npm run pack -- --kind service`. While
+you work on one, `npm start -- --dev-service="/path/to/it"` from Atmos's source.
 
 Because its code runs inside other extensions, a library counts as full
 access when it's approved.
@@ -615,7 +623,7 @@ plain words before anything runs. `{}` means it needs nothing.
 "permissions": {
   "network": ["api.example.com", "*.example.org"],
   "browser": ["midi"],
-  "invokes": ["service:location"],
+  "invokes": ["service:tides"],
   "folders": "read"
 }
 ```
@@ -675,6 +683,7 @@ warns the user about this.
 npm run pack                          # unsigned
 npm run pack -- --new-key ../my.pem   # the first time you sign: makes your key
 npm run pack -- --key ../my.pem       # every time after
+npm run pack -- --kind service        # a service or a library, with either of those
 ```
 
 This writes `<id>-<version>.atmos`, `index.json` and your store pictures to
@@ -768,7 +777,14 @@ Before you share one:
 ## 10. Compatibility
 
 A new SDK 1.x normally only adds. `atmos.SDK_VERSION` says which one is running,
-and `engines.atmos` keeps your extension off an Atmos that's too old.
+and `engines.atmos` keeps your extension off an Atmos that's too old. If you
+use something new, ask for the Atmos that has it:
+
+| Atmos | SDK | New in it |
+|---|---|---|
+| 2.0.20 | 1.27 | Taskbar slots with popups, pictures and clicks; `atmos.nowPlaying` |
+| 2.0.15 | 1.24 | |
+| 2.0.13 | 1.22 | `atmos.control` |
 
 These have gone. An extension that still asks for one installs, and the rest
 of it runs:
@@ -776,9 +792,9 @@ of it runs:
 | Gone | In SDK |
 |---|---|
 | Effects over your windows: `effect.js`, `"overlay"`, `atmos.surface.onWindows`, `setWindowArt` | 1.24 |
+| `atmos.bindings` | 1.25 |
 | `atmos.ai` | 1.23 |
 | Drawer panels, `atmos.files.onOpen`, resource providers | 1.19 |
-| `atmos.nowPlaying` | 1.18 |
 | Sidebar widgets, `atmos.surface.setMenu` | 1.17 |
 | `atmos.audio` | 1.16 |
 | `atmos.surface.setBar` | 1.15 |

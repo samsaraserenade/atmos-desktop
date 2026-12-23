@@ -61,7 +61,7 @@ function writeSdk(dir, atmosVersion) {
     '- `testing/`: a fake Atmos for Node tests (`fake-atmos.mjs`), and',
     '  `register.mjs`, which makes `import atmos from \'atmos-sdk\'` give it.',
     '- `pack.cjs`: packages the extension for a GitHub release (`npm run pack`;',
-    '  `-- --key <file>` to sign it). Its comment says how.',
+    '  `-- --key <file>` to sign it, `-- --kind service` for a service). Its comment says how.',
     '',
     'Refresh from a newer Atmos: `npm run new:extension -- <this folder> --update-sdk`',
     'in the Atmos repository.',

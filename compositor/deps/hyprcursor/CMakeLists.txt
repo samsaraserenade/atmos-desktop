@@ -10,7 +10,6 @@ project(
   VERSION ${HYPRCURSOR_VERSION}
   DESCRIPTION "A library and toolkit for the Hyprland cursor format")
 
-include(CTest)
 include(GNUInstallDirs)
 
 set(PREFIX ${CMAKE_INSTALL_PREFIX})
@@ -89,42 +88,9 @@ target_include_directories(
   PRIVATE "./libhyprcursor" "./hyprcursor-util/src")
 target_link_libraries(hyprcursor-util PkgConfig::deps hyprcursor)
 
-# tests
-add_custom_target(tests)
-
-add_executable(hyprcursor_test1 "tests/full_rendering.cpp")
-target_link_libraries(hyprcursor_test1 PRIVATE hyprcursor)
-add_test(
-  NAME "Test libhyprcursor in C++ (full rendering)"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND hyprcursor_test1)
-add_dependencies(tests hyprcursor_test1)
-
-add_executable(hyprcursor_test2 "tests/only_metadata.cpp")
-target_link_libraries(hyprcursor_test2 PRIVATE hyprcursor)
-add_test(
-  NAME "Test libhyprcursor in C++ (only metadata)"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND hyprcursor_test2)
-add_dependencies(tests hyprcursor_test2)
-
-add_executable(hyprcursor_test_c "tests/c_test.c")
-target_link_libraries(hyprcursor_test_c PRIVATE hyprcursor)
-add_test(
-  NAME "Test libhyprcursor in C"
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
-  COMMAND hyprcursor_test_c)
-add_dependencies(tests hyprcursor_test_c)
-
 # Installation
 install(TARGETS hyprcursor)
 install(TARGETS hyprcursor-util)
 install(DIRECTORY "include/hyprcursor" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES ${CMAKE_BINARY_DIR}/hyprcursor.pc
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
-
-if(INSTALL_TESTS)
-  install(TARGETS hyprcursor_test1)
-  install(TARGETS hyprcursor_test2)
-  install(TARGETS hyprcursor_test_c)
-endif()

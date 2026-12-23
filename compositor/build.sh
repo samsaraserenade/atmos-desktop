@@ -48,7 +48,7 @@ done
 # Ours first, so the system's hypr* packages (still there for hyprlock and the portal) are never picked.
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 export CMAKE_PREFIX_PATH="$PREFIX"
-export PATH="$PREFIX/bin:$PATH" # hyprwayland-scanner and hyprwire-scanner, as soon as they're built
+export PATH="$PREFIX/bin:$PATH" # hyprwayland-scanner, as soon as it's built
 
 part() {
   local name=$1 source=$2
@@ -68,7 +68,7 @@ part() {
   # Never linked to the system's copy of a library bundled here (Arch's, there for hyprlock and the portal): once Arch
   # updated it, the compositor would load two versions of it.
   local system
-  system=$(grep -o -E '/usr/lib/lib(hyprutils|hyprlang|hyprcursor|hyprgraphics|aquamarine|hyprwire)[.]so[^ ]*' "$WORK/$name/build.ninja" | sort -u || true)
+  system=$(grep -o -E '/usr/lib/lib(hyprutils|hyprlang|hyprcursor|hyprgraphics|aquamarine)[.]so[^ ]*' "$WORK/$name/build.ninja" | sort -u || true)
   [ -z "$system" ] || { say "$name took the system's copy of a bundled library:"; printf '  %s\n' $system; exit 1; }
   cmake --install "$WORK/$name" >/dev/null
 }
@@ -80,11 +80,9 @@ part hyprwayland-scanner "$HERE/deps/hyprwayland-scanner"
 part hyprland-protocols "$HERE/deps/hyprland-protocols"
 part hyprutils "$HERE/deps/hyprutils"
 part hyprlang "$HERE/deps/hyprlang"
-part hyprwire "$HERE/deps/hyprwire"
 part hyprcursor "$HERE/deps/hyprcursor"
 part hyprgraphics "$HERE/deps/hyprgraphics"
 part aquamarine "$HERE/deps/aquamarine"
-part glaze "$HERE/deps/glaze" -Dglaze_DEVELOPER_MODE=OFF -Dglaze_ENABLE_FUZZING=OFF
 # No uwsm session files: Atmos starts it itself (linux/atmos-session). (No plugin manager either: the fork has no
 # plugin system since 17 Nov 2026.)
 SUM=$(source_sum)

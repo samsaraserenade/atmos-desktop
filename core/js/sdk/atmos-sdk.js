@@ -15,8 +15,8 @@
  *
  * What SDK 1.x promises (semver: a later 1.x only adds):
  *
- *   stable        extension, surface (type, id, presentation, setMenu,
- *                 setGlass, trackGlass), state, events, appearance,
+ *   stable        extension, surface (type, id, presentation, setGlass,
+ *                 trackGlass), state, events, appearance,
  *                 contextMenu, clipboard, panel, invoke, listen, call,
  *                 expose, library, wallpaper, fetch, location,
  *                 lifecycle, commands (1.3),
@@ -278,8 +278,7 @@ const sendKey = event => notify('ui.key', {
 });
 
 function forwardKeys() {
-  // Atmos's own keys (Alt+` the switcher, Alt+\ the command bar, Ctrl+`
-  // Settings) are taken first, before anything of
+  // Atmos's own keys (Alt+` the switcher, Alt+\ the command bar) are taken first, before anything of
   // the extension's sees them (this runs before its code loads, and the
   // window's capture phase comes first), even while typing: an extension
   // can't take them, and none of them types anything.
@@ -908,7 +907,7 @@ export const lifecycle = Object.freeze({
 
 // ── atmos.commands (SDK 1.3) ─────────────────────────────────────────────────
 /**
- * rev/ commands in Atmos's command bar (Ctrl+\, or rev/ typed into a field
+ * rev/ commands in Atmos's command bar (Alt+\, or rev/ typed into a field
  * that hands it over). Declare each in extension.json:
  *
  *   "contributes": { "commands": [
@@ -1410,6 +1409,7 @@ const controlApi = Object.freeze({
   picture: file => ask('control.picture', file),
   read: file => ask('control.read', file),
 });
+export { controlApi as control };
 export { filesApi as files };
 
 /**

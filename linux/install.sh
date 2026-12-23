@@ -3,8 +3,7 @@
 # minimal Arch install (archinstall: no desktop profile, PipeWire,
 # NetworkManager, NVIDIA's open driver if you have the card). Run it as
 # yourself, not root; it asks for your password (sudo) for the system parts.
-# (From a release, the same is `sudo pacman -S atmos-desktop` from the AUR,
-# then `atmos-setup`.)
+# (From a release: curl -fsSL https://atmos.you/install | bash.)
 #
 #   ./install.sh <path to Atmos-<version>.AppImage>     do it
 #   ./install.sh --dry-run <path>                        say what it would do, change nothing
@@ -47,9 +46,7 @@ run()  { if [ "$DRY" = 1 ]; then note "would run: $*"; else "$@"; fi; }
 [ -n "$APPIMAGE_SRC" ] || die "Give the Atmos AppImage: ./install.sh ~/Downloads/Atmos-1.0.0.AppImage"
 [ -f "$APPIMAGE_SRC" ] || die "No file at $APPIMAGE_SRC"
 case "$APPIMAGE_SRC" in *.AppImage) ;; *) die "$APPIMAGE_SRC isn't an AppImage" ;; esac
-for f in PKGBUILD atmos-desktop.install atmos-session atmos-run atmos-lock atmos-lock.pam atmos-control atmos-portal atmos-setup atmos-record atmos-record-label atmos.portal org.freedesktop.impl.portal.desktop.atmos.service hyprland.lua hyprlock.conf atmos.desktop atmos-extension.xml atmos-extension-install.desktop README.md plymouth/atmos.plymouth plymouth/atmos.script plymouth/mark-144.png; do
-  [ -f "$HERE/$f" ] || die "$HERE/$f is missing: run this from Atmos's linux/ folder"
-done
+[ -f "$HERE/PKGBUILD" ] || die "$HERE/PKGBUILD is missing: run this from Atmos's linux/ folder"
 [ "$DRY" = 1 ] && say "Dry run: nothing will change"
 
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT

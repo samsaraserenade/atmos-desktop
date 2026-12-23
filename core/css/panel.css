@@ -26,7 +26,6 @@ html[data-square] body, html[data-square] body::after { border-radius:0; }
 html[data-maximised] body { border-width:0; border-radius:0; }
 html[data-maximised] body::after { display:none; }
 html:not([data-glass="off"]):not([data-title-bar]:not([data-title-bar-glass])) .panel-body { background:color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent); }
-html[data-glass="off"] body { background:rgb(var(--surface-rgb)); }
 html[data-app-theme="amoled"] body { background:rgb(var(--panel-tint-rgb, 0,0,0)); }
 /* What a panel declares as glass, and the Terminal, draw nothing of their own here: the panel's glass under them shows.
    A title-bar panel that isn't Atmos Browser (Sable, 19 Nov: data-title-bar-glass) has the panel's glass as any panel.
@@ -45,7 +44,6 @@ html:not([data-glass="off"]) .terminal-panel { background:transparent; }
 /* xterm's own stylesheet paints its viewport black (#000): on glass, nothing behind the text but the window's glass
    (its tint and opacity the other glass windows', Appearance's); Glass Windows off or AMOLED, the theme's solid colour. */
 html:not([data-glass="off"]):not([data-app-theme="amoled"]) .terminal-panel .xterm .xterm-viewport { background-color:transparent !important; }
-html[data-glass="off"] .terminal-panel .xterm .xterm-viewport { background-color:rgb(var(--workspace-rgb)) !important; }
 html[data-app-theme="amoled"] .terminal-panel, html[data-app-theme="amoled"] .terminal-panel .xterm .xterm-viewport { background:rgb(var(--panel-tint-rgb, 0,0,0)) !important; }
 ::-webkit-scrollbar { width:var(--atmos-scrollbar-size, 3px); height:var(--atmos-scrollbar-size, 3px); }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
