@@ -53,9 +53,9 @@ Check: [docs/INSTALL.md](docs/INSTALL.md) for further details.
 
 The desktop design and functionality is heavily inspired by Windows:
 
-- Taskbar you can rearrange, with extensions like Now Playing
+- Taskbar
 - Launcher
-- Floating windows with snap layouts, and an optional grid they line up on
+- Floating windows with snap layouts
 - Alt+Tab for windows
 - Super+Tab for workspaces
 - Video, GIF and image wallpapers
@@ -65,8 +65,25 @@ The desktop design and functionality is heavily inspired by Windows:
 - Terminal
 - Files
 
-Unlike Windows, there are no desktop icons. Instead, the desktop is a space
-you can drag around like a canvas.
+### Taskbar
+
+Everything after the Atmos button is a box you can drag to the left, centre or right:
+
+- Your open apps
+- Clock
+- Now Playing: the song that's on, from your browser or most music players. Click it to pause
+
+Clock and Now Playing are extensions. Don't like the clock? Turn it off, or
+make your own.
+
+### Canvas
+
+Your windows sit on a canvas that carries on past the edges of the screen:
+
+- Drag the desktop to move around it, or hold Super and drag from anywhere
+- Super+scroll to zoom out, and click a window to go to it
+- Super+A to see every window at once
+- Snap to grid, if you want your windows lined up
 
 ### Files
 
