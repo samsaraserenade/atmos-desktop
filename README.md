@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-![Atmos 2.0: the launcher, the desktop menu and Super+Tab workspaces](docs/images/atmos-2.0.webp)
+![The Atmos desktop: a Terminal over the wallpaper, and the taskbar](docs/images/desktop.webp)
 
 Atmos is a desktop environment for Arch Linux. Free and open source under
 the GPL-3.0. Atmos is a solo project.
