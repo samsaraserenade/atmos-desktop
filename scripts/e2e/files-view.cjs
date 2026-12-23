@@ -565,6 +565,21 @@ function plantHome(home) {
     await files.locator('.files-dialog button').filter({ hasText: /^Save$/ }).click().catch(() => {});
     const shut = await waitFor(async () => files.isClosed(), Boolean, 40, 100);
     check('…closed again and Save chosen: saved, and the window closes', shut && fs.readFileSync(path.join(docs, 'todo.txt'), 'utf8') === 'unsaved', { shut, text: fs.readFileSync(path.join(docs, 'todo.txt'), 'utf8') });
+
+    // Opened again, and its own ✕: Don't save (23 Dec: the text given up still counted as not saved, and the window stayed).
+    current = 'Closing without saving';
+    await page.evaluate(async () => (await import('/system/files/files-panel.js')).showFiles());
+    const again = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
+    await again.setViewportSize({ width: 1400, height: 900 }).catch(() => {});
+    await again.locator('.files-place', { hasText: 'Documents' }).first().click();
+    await again.locator('.files-item').filter({ hasText: 'todo.txt' }).first().click();
+    if (await again.evaluate(() => !!document.querySelector('.files-preview')?.hidden)) await again.keyboard.press('Alt+p');
+    await again.locator('.files-preview textarea').click();
+    await again.keyboard.type('never kept');
+    await again.locator('.panel-titlebar-buttons button').last().click();
+    await again.locator('.files-dialog button').filter({ hasText: 'Don’t save' }).click();
+    const left2 = await waitFor(async () => again.isClosed(), Boolean, 40, 100);
+    check('…its ✕ and Don’t save: the window closes, the file as it was', left2 && fs.readFileSync(path.join(docs, 'todo.txt'), 'utf8') === 'unsaved', { left: left2 });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, String(error.stack || error));
   } finally {

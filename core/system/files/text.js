@@ -75,7 +75,7 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
   area.readOnly = !writable;
   area.setSelectionRange(0, 0);
 
-  const dirty = () => writable && area.value !== original;
+  const dirty = () => !closed && writable && area.value !== original;
   function draw() {
     stateEl.textContent = stateLabel({ writable, dirty: dirty(), saved });
     saveButton.hidden = !dirty();
