@@ -140,8 +140,9 @@ Rev, the mascot of Atmos, has a community token.
 - [$REV on pump.fun](https://pump.fun/coin/5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump)
 
 $REV trading on pump.fun is currently the only official way to support the
-project. I chose it over a donation link because I think it's much more
-exciting lmao.
+project.
+
+I chose it over a donation link because I think it's much more exciting lmao.
 
 I earn creator fees from it, and I hold 100 million $REV (about 10%). That's
 [locked](https://lock.jup.ag/escrow/J1VLxGkaRHvGbSF8c55wAV9BSwgu7wDKzPoAwmPntjXW)
