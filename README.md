@@ -78,7 +78,7 @@ Files is a superapp for managing local files, including:
 - Copy and move with progress, undo, trash and permanent delete
 - Every installed app in one place
 
-<img width="1701" height="1139" alt="image" src="https://github.com/user-attachments/assets/3977dbf5-5dd0-4a86-93d7-a27125511c17" />
+![Files with a document open beside the folder, formatted, with its outline](docs/images/files.webp)
 
 Files can also read code. It's not an IDE, it's for looking through a project
 and seeing how it fits together:
