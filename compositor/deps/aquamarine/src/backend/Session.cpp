@@ -349,7 +349,7 @@ SP<CSession> Aquamarine::CSession::attempt(Hyprutils::Memory::CSharedPointer<CBa
     }
 
     libinput_log_set_handler(session->libinputHandle, ::libinputLog);
-    libinput_log_set_priority(session->libinputHandle, LIBINPUT_LOG_PRIORITY_DEBUG);
+    libinput_log_set_priority(session->libinputHandle, LIBINPUT_LOG_PRIORITY_ERROR); // debug wrote every click
 
 #ifdef AQUAMARINE_HAS_LIBINPUT_PLUGINS
     if (envEnabled("AQ_LIBINPUT_NO_PLUGINS"))

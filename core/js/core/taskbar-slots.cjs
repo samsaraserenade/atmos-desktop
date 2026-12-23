@@ -21,6 +21,8 @@ const fs = require('fs');
 const path = require('path');
 
 const RECORDER = 'record'; // Atmos's own mark while the screen is recorded (taskbar-tray.js): placed as the slots are, never turned off
+const APPS = 'apps'; // the open apps' icons, together: a place as the slots have, never turned off
+const OWN = Object.freeze([APPS, RECORDER]);
 const FROM_THE_START = Object.freeze([RECORDER, 'plugin:now-playing', 'plugin:clock']); // their order
 const SLOT_KEY = /^(plugin|service):[a-z0-9][a-z0-9-]{0,63}$/;
 const SIDES = Object.freeze(['left', 'centre', 'right']);
@@ -50,16 +52,16 @@ function cleanSlot(value) {
 
 function keysOf(list) {
   const out = [];
-  for (const key of Array.isArray(list) ? list : []) if ((isSlotKey(key) || key === RECORDER) && !out.includes(key) && out.length < MAX_ON) out.push(key);
+  for (const key of Array.isArray(list) ? list : []) if ((isSlotKey(key) || OWN.includes(key)) && !out.includes(key) && out.length < MAX_ON) out.push(key);
   return out;
 }
 
 /**
  * `known()`: the slots there are now, [{ key, label, icon, opens, popup, click, own, on }]
  * (those of the extensions running; `on`, for an `own` one: switched on); `tell(list)`: the taskbar's
- * new list.
+ * new list; `centred()`: whether the apps were centred before their place was kept here (display.conf's, until 23 Dec 2026).
  */
-function createTaskbarSlots({ file, known, tell, fsImpl = fs, timers = { setTimeout, clearTimeout }, now = Date.now } = {}) {
+function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl = fs, timers = { setTimeout, clearTimeout }, now = Date.now } = {}) {
   let on = [...FROM_THE_START];
   const sides = new Map(); // key -> 'left' or 'centre'
   const put = (key, side) => { if (side === 'right') sides.delete(key); else if (SIDES.includes(side)) sides.set(key, side); };
@@ -82,8 +84,15 @@ function createTaskbarSlots({ file, known, tell, fsImpl = fs, timers = { setTime
     } catch { /* kept for this run */ }
   }
 
-  /** New ones, at the left of the others (the recorder's mark, if it's first, stays so). */
-  const add = keys => { const at = on[0] === RECORDER ? 1 : 0; on = [...on.slice(0, at), ...keys, ...on.slice(at)]; };
+  // No place kept for the apps yet: at the left, or centred as they were.
+  if (!on.includes(APPS)) {
+    on.unshift(APPS);
+    sides.set(APPS, centred() ? 'centre' : 'left');
+    if (sides.get(APPS) === 'centre') save();
+  }
+
+  /** New ones, at the left of the others (Atmos's own, where they're first, stay so). */
+  const add = keys => { let at = 0; while (OWN.includes(on[at])) at++; on = [...on.slice(0, at), ...keys, ...on.slice(at)]; };
 
   /** An extension that's a slot and nothing else is on the taskbar while it's switched on: new, at the left. */
   function adopt() {
@@ -93,12 +102,12 @@ function createTaskbarSlots({ file, known, tell, fsImpl = fs, timers = { setTime
 
   /**
    * What the taskbar draws, in order: [{ key, label, icon, opens, popup, click, side, shows }]
-   * (`shows` null: nothing to show now; the recorder's mark among them, its place alone). An extension that isn't running, or is off, is passed over, its place kept.
+   * (`shows` null: nothing to show now; Atmos's own two among them, their places alone). An extension that isn't running, or is off, is passed over, its place kept.
    */
   function drawn() {
     adopt();
     const slots = new Map(known().filter(slot => !slot.own || slot.on).map(({ own, on: _on, ...slot }) => [slot.key, slot]));
-    slots.set(RECORDER, { key: RECORDER });
+    for (const key of OWN) slots.set(key, { key });
     return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), side: sides.get(key) ?? 'right', shows: said.get(key) ?? null }));
   }
 

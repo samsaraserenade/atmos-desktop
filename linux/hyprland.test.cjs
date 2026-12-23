@@ -1911,6 +1911,110 @@ step('in the tick', function() finance.at = { x = 3, y = 3 }; atmosShell.tick();
   assert.equal(lines['in the tick'], 'window.move 0xb1 4,4', 'part of the 50 ms tick');
 });
 
+test('the window grid (23 Dec): what you drag or resize comes to a line as you let go; Alt, off and the rest left be; the lines go with the canvas', options, () => {
+  const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
+dofile(arg[1])
+local screen = { width = 3840, height = 2160, x = 0, y = 0, scale = 1.25 }
+local function window(w)
+  w.floating, w.fullscreen, w.mapped = true, 0, true
+  w.workspace, w.monitor = { id = 1, name = '1' }, screen
+  return w
+end
+local files = window({ address = '0xb1', class = 'atmos', title = 'Files', at = { x = 100, y = 100 }, size = { x = 800, y = 600 } })
+local foot = window({ address = '0xb2', class = 'foot', title = 'foot', at = { x = 1500, y = 300 }, size = { x = 803, y = 607 } })
+local all = { files, foot }
+hl.get_windows = function() return all end
+hl.get_active_monitor = function() return screen end
+hl.get_active_workspace = function() return { id = 1, name = '1' } end
+hl.atmos.height = function(address) return address == '0xb2' and 30 or 0 end
+local timers, path = {}, {}
+hl.timer = function(fn, o) if o.type == 'oneshot' then table.insert(timers, fn) end return {} end
+hl.dispatch = function(d)
+  local a = d.arg or {}
+  if d.dispatcher == 'window.resize' then a.window.size = { x = a.x, y = a.y }
+  elseif d.dispatcher == 'window.move' then a.window.at = { x = a.x, y = a.y }; path[#path + 1] = a.x end
+end
+local function ticks(n) for _ = 1, n do atmosGrid.tick(); while #timers > 0 do table.remove(timers, 1)() end end end
+local function drag(w, dx, dy)
+  ticks(1); atmosSnap.press()
+  local bar = w == foot and 30 or 0
+  atmosSnap.began(w.address, w.at.x + 50, w.at.y - bar + 10, w.at.x, w.at.y, w.size.x, w.size.y)
+  ticks(1); w.at = { x = w.at.x + dx, y = w.at.y + dy }; ticks(1)
+  path = {}
+  atmosSnap.release(); atmosSnap.ended(w.at.x + 50, w.at.y + 10); ticks(3)
+end
+local function resize(w, l, t, r, b)
+  ticks(1); atmosSnap.press(); ticks(1)
+  w.at = { x = w.at.x + l, y = w.at.y + t }; w.size = { x = w.size.x - l + r, y = w.size.y - t + b }
+  ticks(1); atmosSnap.release(); ticks(3)
+end
+local function pan(dx, dy)
+  ticks(1); atmosSnap.press(); ticks(1)
+  for _, w in ipairs(all) do w.at = { x = w.at.x + dx, y = w.at.y + dy } end
+  ticks(1); atmosSnap.release(); ticks(3)
+end
+local function say(name, w) print(string.format('%s:%g,%g %gx%g', name, w.at.x, w.at.y, w.size.x, w.size.y)) end
+atmosGrid.size = 0
+drag(foot, 5, 3); say('off', foot)
+atmosGrid.size = 16
+ticks(3); say('not touched', foot)
+drag(files, 21, 9); say('dragged', files)
+print('glides:' .. tostring(#path > 4 and path[#path] == files.at.x))
+drag(foot, 5, 5); say('an app', foot)
+resize(foot, 0, 0, 21, 0); say('right edge', foot)
+resize(files, -21, 0, 0, 30); say('two edges', files)
+local key = recorded.events['input.keyboard.key']
+key(64, 1, 1); drag(files, 5, 5); key(64, 2, 0); say('alt', files)
+drag(files, 1, 1); drag(files, 20, 0)
+pan(9, 5); local gapX, gapY = (foot.at.x - files.at.x) % 16, (foot.at.y - 30 - files.at.y) % 16
+print('panned:' .. gapX .. ',' .. gapY .. ' ' .. files.at.x % 4)
+drag(files, 37, 41); print('same lines:' .. (foot.at.x - files.at.x) % 16 .. ',' .. (foot.at.y - 30 - files.at.y) % 16)
+screen.scale = 1.333333; atmosGrid.placed = {}; drag(files, 40, 0); print('at 133:' .. files.at.x % 15)
+-- Near the screen's edges.
+screen.scale = 1.25; atmosGrid.placed = {}; atmosGrid.size = 64
+atmosMax.area = { x = 0, y = 0, width = 3072, height = 1674 }
+local function put(w, x, y, width, height) w.at, w.size = { x = x, y = y }, { x = width, y = height }; ticks(3) end
+put(files, 300, 300, 640, 640); put(foot, 1500, 300, 803, 607)
+drag(files, -290, -250); say('corner', files)
+drag(foot, 3072 - 803 - 50 - 1500, 1674 - 607 - 20 - 300); say('far corner', foot)
+put(files, 60, 60, 2960, 1580); drag(files, -10, -10); say('all sides', files)
+put(files, 300, 300, 640, 640); drag(files, 100, 100); print('between:' .. files.at.x % 64 .. ',' .. files.at.y % 64)
+atmosGrid.placed = {}; put(files, 300, 300, 1500, 640); put(foot, 1500, 1900, 800, 600)
+drag(files, -280, -280); say('left', files)
+local other = window({ address = '0xb3', class = 'atmos', title = 'Browser', at = { x = 1700, y = 200 }, size = { x = 1300, y = 1200 } })
+all[3] = other; drag(other, 30, -160); say('right', other)
+print('gap:' .. other.at.x - files.at.x - files.size.x)
+put(other, 1600, 100, 1440, 1200); drag(other, -20, -40); print('next to it:' .. other.at.x - files.at.x - files.size.x .. ',' .. 3072 - other.at.x - other.size.x)
+table.remove(all, 3); atmosGrid.placed = {}
+put(foot, 1500, 330, 800, 600); resize(foot, 0, 0, 750, 0); say('edge near', foot)
+`;
+  const file = path.join(path.dirname(harness), 'window-grid.lua');
+  fs.writeFileSync(file, script);
+  const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
+  assert.equal(lines.off, '1505,303 803x607', 'off: where it was let go');
+  assert.equal(lines['not touched'], '1505,303 803x607', 'only what you moved');
+  assert.equal(lines.dragged, '120,104 808x600', 'Atmos\'s own: a left and top on the lines (8, 24…), a right and bottom a gap before one');
+  assert.equal(lines.glides, 'true');
+  assert.equal(lines['an app'], '1512,310 803x607', 'its bar\'s top on the line (280), its size its own');
+  assert.equal(lines['right edge'], '1512,310 824x607', 'only the edge you moved');
+  assert.equal(lines['two edges'], '104,104 824x632');
+  assert.equal(lines.alt, '108,108 824x632', 'Alt: left there (on whole pixels, as ever)');
+  assert.equal(lines.panned, '0,0 0', 'the desktop dragged: still on the same lines as each other, on whole pixels');
+  assert.equal(lines['same lines'], '0,0', 'the lines went with it');
+  assert.equal(lines.corner, '32,32 672x672', 'half a step from both edges');
+  assert.equal(lines['far corner'], `${3040 - 803},${1644 - 607} 803x607`, 'an app from the right and the taskbar, its size its own');
+  assert.equal(lines['all sides'], '32,32 3008x1612', 'from gap to gap');
+  assert.equal(lines.between, '32,32', 'further in: lines that agree with the gaps');
+  assert.equal(lines.left, '32,32 1504x672');
+  assert.equal(lines.right, '1760,32 1280x1184', 'its right a gap from the screen, its left on a line');
+  assert.equal(lines.gap, String(3 * 64 + 32), 'between windows: the same gap, and whole steps');
+  assert.equal(lines['next to it'], '32,32', 'side by side: the same gap between them as at the edges');
+  assert.equal(lines['edge near'], '1500,330 1540x600', 'a resize: the edge you moved');
+  assert.equal(lines['at 133'], '9', 'a whole number of whole-pixel steps: 15 at 133%, its gap 9');
+});
+
 test('the desktop under every workspace (4 Dec): it moves to the one shown and under its apps; never to the games\' or a hidden one', options, () => {
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])

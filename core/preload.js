@@ -359,8 +359,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // The taskbar hiding itself (display.conf; Hyprland's kept space).
     setAutohide: on  => ipcRenderer.invoke('display:set-autohide', on === true),
     taskbar:     ()  => ipcRenderer.invoke('display:taskbar'),
-    setCentre:   on  => ipcRenderer.invoke('display:set-centre', on === true),
     // Edge light (Settings → Desktop → Glass): windows' edges catch the pointer's light (the same).
+    setWindowGrid: points => ipcRenderer.invoke('display:set-window-grid', Number(points)),
     setEdgeLight: on => ipcRenderer.invoke('display:set-edge-light', on === true),
     // Edge light's style: one of its presets, by id (edge-light-presets.cjs).
     setEdgeLightStyle: id => ipcRenderer.invoke('display:set-edge-light-style', String(id)),

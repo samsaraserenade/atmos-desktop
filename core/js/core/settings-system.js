@@ -395,9 +395,9 @@ async function powerSection(host, api, brightnessApi, keep) {
 
 /**
  * The page's sections into `host`. `context.onCleanup(fn)` for what to stop when Settings closes. Returns once
- * they're drawn; a section whose part isn't here isn't drawn at all, and with none the page says so.
+ * they're drawn, having said each (`onSection`); a section whose part isn't here isn't drawn at all, and with none the page says so.
  */
-export async function renderSystemPage(host, context) {
+export async function renderSystemPage(host, context, onSection = () => {}) {
   const system = window.atmosCore?.system;
   if (!system) return;
   // Kept current while the page shows: each its own interval, paused while the page or Settings is hidden.
@@ -408,14 +408,16 @@ export async function renderSystemPage(host, context) {
     }, every);
     context.onCleanup(() => clearInterval(timer));
   };
-  await wifiSection(host, system.wifi, keep);
-  await bluetoothSection(host, system.bluetooth, keep);
-  await audioSection(host, system.speakers, { title: 'Speakers', keywords: 'speakers headphones output sound audio volume', list: 'outputs', key: 'sink', cls: 'ss-out' });
-  await audioSection(host, system.mic, { title: 'Microphone', keywords: 'microphone mic input sound audio recording', list: 'inputs', key: 'source', cls: 'ss-mic' });
-  await powerSection(host, system.power, system.brightness, keep);
-  await defaultsSection(host, system.defaults);
-  await storageSection(host, system.storage);
-  if (system.updates) await updatesSection(host, system.updates);
-  await aboutSection(host, system.about);
+  for (const draw of [
+    () => wifiSection(host, system.wifi, keep),
+    () => bluetoothSection(host, system.bluetooth, keep),
+    () => audioSection(host, system.speakers, { title: 'Speakers', keywords: 'speakers headphones output sound audio volume', list: 'outputs', key: 'sink', cls: 'ss-out' }),
+    () => audioSection(host, system.mic, { title: 'Microphone', keywords: 'microphone mic input sound audio recording', list: 'inputs', key: 'source', cls: 'ss-mic' }),
+    () => powerSection(host, system.power, system.brightness, keep),
+    () => defaultsSection(host, system.defaults),
+    () => storageSection(host, system.storage),
+    () => system.updates && updatesSection(host, system.updates),
+    () => aboutSection(host, system.about),
+  ]) { await draw(); onSection(); }
   if (!host.querySelector('.ss-section')) host.innerHTML = '<div class="sm-display-note">Nothing to set here on this computer</div>';
 }

@@ -241,6 +241,12 @@ void main() {
             const double reach = g_bars->look.lightReach;
             if (!box || (distanceTo(at, *box) > reach * NEAR && distanceTo(from, *box) > reach * NEAR))
                 continue;
+            // The light falls on an edge from outside only: the pointer still inside the window, none of its edges is lit.
+            const auto   window = rim->window();
+            const double in     = g_bars->look.lightWidth + 2 + (window ? window->presentation().rounding() : 0);
+            const CBox   inner  = {box->x + in, box->y + in, box->w - 2 * in, box->h - 2 * in};
+            if (inner.w > 0 && inner.h > 0 && distanceTo(at, inner) == 0 && distanceTo(from, inner) == 0)
+                continue;
             // Its edge alone: four strips a little wider than the line, and as far out as it shines.
             const double b = 2 + g_bars->look.lightWidth + g_bars->look.lightOuter;
             g_pHyprRenderer->damageBox(CBox{box->x - b, box->y - b, box->w + 2 * b, 2 * b});

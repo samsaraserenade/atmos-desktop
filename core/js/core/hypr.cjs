@@ -431,8 +431,14 @@ function launchApp(id) {
   return `hl.dispatch(hl.dsp.exec_cmd("/usr/bin/gtk-launch '${id}'"))`;
 }
 
+/** The window grid's points (hyprland.lua atmosGrid): what you drag or resize comes to a line; 0, none. */
+function windowGrid(points) {
+  if (!Number.isInteger(points) || points < 0 || points > 128) throw new HyprArgumentError('Not a window grid');
+  return `atmosGrid.size = ${points}`;
+}
+
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
 };

@@ -222,10 +222,6 @@ html[data-session] .atmos-toast { bottom:calc(var(--taskbar-height) + 14px); }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:var(--color-negative, #f87171); }
 .taskbar-panels { min-width:0; display:flex; align-items:center; gap:var(--tb-gap); overflow:hidden; }
 .taskbar-tray { justify-self:end; display:flex; align-items:center; gap:var(--tb-gap); }
-/* Centred panels (Settings → Desktop → Taskbar), as Windows 11 has them. */
-html[data-taskbar-centre] #sidebar-footer.is-taskbar { grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); padding-left:8px; }
-/* Even padding (the centre is the bar's), ATMOS kept where it was. */
-html[data-taskbar-centre] #sidebar-footer.is-taskbar .sidebar-footer-brand { margin-left:7px; }
 /* Every button and status icon on the bar: the same box, the same icon. */
 #sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-item) {
   box-sizing:border-box; position:relative; flex:0 0 auto; width:var(--tb-hit); height:var(--tb-hit); margin:0; padding:0;
@@ -988,7 +984,7 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 .sa-heading { text-transform: none; letter-spacing: -.005em; font-size: .86rem; font-weight: 600; color: rgb(var(--ink-rgb)); padding: 4px 0 0; }
 .sa-card > * { border-bottom: 1px solid rgba(var(--ink-rgb),.06); }
 .sa-card > *:first-child { border-top: 0; }
-/* The last row showing: a hidden one after it doesn't count (a line under Hue, under Centre apps, until 22 Dec). */
+/* The last row showing: a hidden one after it doesn't count (a line under Hue, until 22 Dec). */
 .sa-card > *:not(:has(~ :not([hidden]))) { border-bottom: 0; }
 /* What a section says is under its rows, not its title. */
 .sa-section > .sm-display-note { grid-column: 2; margin: 0; }

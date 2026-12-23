@@ -442,6 +442,8 @@ test('caps: entries and depth; a pass stopped and resumed from where it was', t 
   const counts = scan(store, tree.dir, { caps: { maxEntries: 5, maxDepth: 64, maxPassMs: 1e9 } });
   assert.equal(counts.capped, true);
   assert.equal(store.count(), 5, 'the root and four more');
+  assert.equal(scan(store, tree.dir, { caps: { maxEntries: 5, maxDepth: 64, maxPassMs: 1e9 } }).capped, true, 'full from before: still full');
+  assert.equal(store.count(), 5);
   const store2 = openStore(':memory:');
   t.after(() => store2.close());
   const deep = scan(store2, tree.dir, { caps: { maxEntries: 1e6, maxDepth: 3, maxPassMs: 1e9 } });

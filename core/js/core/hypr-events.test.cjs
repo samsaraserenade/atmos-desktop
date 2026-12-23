@@ -83,13 +83,6 @@ test('listening: lines split across reads, a too-long line dropped whole, reconn
   assert.deepEqual(events.at(-1), { type: 'close', address: '0xee' });
 });
 
-test('layer surfaces mapped and gone (the snipping tool\'s overlays), by namespace, as data', () => {
-  assert.deepEqual(parseEvent('openlayer>>selection'), { type: 'openlayer', namespace: 'selection' });
-  assert.deepEqual(parseEvent('closelayer>>hyprpicker'), { type: 'closelayer', namespace: 'hyprpicker' });
-  assert.equal(parseEvent('openlayer>>'), null);
-  assert.equal(parseEvent(`openlayer>>${'x'.repeat(200)}`).namespace.length, 64);
-});
-
 test('a config reload (hyprctl reload) is said, so Atmos tells Lua its own windows again; nothing else on the line', () => {
   assert.deepEqual(parseEvent('configreloaded>>'), { type: 'reloaded' });
   for (const line of ['configreloaded>>1', 'configreloaded>>x', 'configreloaded', 'configreloadedx>>']) assert.equal(parseEvent(line), null, line);

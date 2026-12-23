@@ -37,8 +37,8 @@ test('no copy of it anywhere else in Core', () => {
   assert.deepEqual(found, ['system/files/files-icon.mjs']);
 });
 
-test('every separate program main.js and files-main.cjs start is there', () => {
-  const found = [['main.js', []], ['system/files/host/files-main.cjs', ['system', 'files', 'host']]].flatMap(([file, dir]) =>
+test('every separate program and worker Core starts is there', () => {
+  const found = [['main.js', []], ['system/files/host/files-main.cjs', ['system', 'files', 'host']], ['js/core/png-encode.cjs', ['js', 'core']]].flatMap(([file, dir]) =>
     [...read(file).matchAll(/(?:utilityProcess\.fork|new Worker)\(path\.join\(__dirname, ((?:'[^']+'(?:, )?)+)\)/g)].map(match => [...dir, ...[...match[1].matchAll(/'([^']+)'/g)].map(part => part[1])]));
   assert.ok(found.length >= 4, String(found.length));
   for (const parts of found) assert.ok(fs.existsSync(path.join(coreDir, ...parts)), parts.join('/'));

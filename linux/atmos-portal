@@ -40,6 +40,8 @@ REQUEST = 'org.freedesktop.impl.portal.Request'
 METHODS = {'OpenFile': 'open', 'SaveFile': 'save', 'SaveFiles': 'save-files'}
 MAX_LINE = 64 * 1024
 CONNECT_SECONDS = 2.0
+# Nothing asked for this long: gone, its memory with it. D-Bus starts it again for the next request.
+IDLE_SECONDS = int(os.environ.get('ATMOS_PORTAL_IDLE_SECONDS', '300'))
 
 _ARGS = ''.join(f'<arg type="{t}" name="{n}" direction="{d}"/>' for t, n, d in (
     ('o', 'handle', 'in'), ('s', 'app_id', 'in'), ('s', 'parent_window', 'in'), ('s', 'title', 'in'),
@@ -219,14 +221,36 @@ def ask_atmos(asked, request, path):
 
 
 class Portal:
-    def __init__(self, connection):
+    def __init__(self, connection, release, leave):
         self.connection = connection
+        self.release, self.leave = release, leave
+        self.released = False
+        self.resting = 0
         self.asked = {}
         self.portal_owner = None
         chooser = Gio.DBusNodeInfo.new_for_xml(CHOOSER_XML).interfaces[0]
         self.request_info = Gio.DBusNodeInfo.new_for_xml(REQUEST_XML).interfaces[0]
         connection.register_object(OBJECT_PATH, chooser, self.on_call, None, None)
         Gio.bus_watch_name_on_connection(connection, PORTAL_NAME, Gio.BusNameWatcherFlags.NONE, self.portal_appeared, self.portal_vanished)
+        self.rest()
+
+    def rest(self):
+        """Wait for the next request, or go. The name is let go a second before, for a request already on its way here."""
+        if self.resting:
+            GLib.source_remove(self.resting)
+        self.resting = GLib.timeout_add_seconds(1 if self.released else IDLE_SECONDS, self.rested)
+
+    def rested(self):
+        self.resting = 0
+        if self.asked:
+            return False  # a chooser is open: finish() rests again
+        if self.released:
+            self.leave()
+        else:
+            self.released = True
+            self.release()
+            self.rest()
+        return False
 
     def portal_appeared(self, connection, name, owner):
         self.portal_owner = owner
@@ -320,6 +344,7 @@ class Portal:
         if asked.registration:
             self.connection.unregister_object(asked.registration)
             asked.registration = None
+        self.rest()
 
 
 def main():
@@ -327,12 +352,12 @@ def main():
     portal = {}
 
     def acquired(connection, name):
-        portal['it'] = Portal(connection)
+        portal['it'] = Portal(connection, lambda: Gio.bus_unown_name(portal['name']), loop.quit)
 
     def lost(connection, name):
         loop.quit()
 
-    Gio.bus_own_name(Gio.BusType.SESSION, BUS_NAME, Gio.BusNameOwnerFlags.NONE, acquired, None, lost)
+    portal['name'] = Gio.bus_own_name(Gio.BusType.SESSION, BUS_NAME, Gio.BusNameOwnerFlags.NONE, acquired, None, lost)
     loop.run()
     return 0
 

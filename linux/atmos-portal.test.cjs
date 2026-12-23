@@ -219,3 +219,24 @@ test('only the desktop portal may ask: another program on the session bus is ref
     fs.rmSync(runtime, { recursive: true, force: true });
   }
 });
+
+test('nothing asked for a while: gone, D-Bus starting it again for the next; never while a chooser is open', options, async () => {
+  const runtime = tempDir(path.join(os.tmpdir(), 'atmos-portal-'));
+  const config = busConfig(runtime);
+  fs.writeFileSync(path.join(runtime, 'no-services', 'atmos.service'), `[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.atmos\nExec=${path.join(runtime, 'helper.sh')}\n`);
+  fs.writeFileSync(path.join(runtime, 'helper.sh'), `#!/bin/sh\necho start >>"${runtime}/starts"\npython3 -I "${HELPER}"\necho end >>"${runtime}/starts"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(runtime, 'client.py'), CLIENT.replace('range(50)', 'range(0)'));
+  fs.mkdirSync(path.join(runtime, 'atmos'), { recursive: true });
+  // The first chooser stays open 3 s, longer than the 1 s it rests here.
+  let slow = true;
+  const server = net.createServer(socket => socket.once('data', () => { setTimeout(() => socket.end('{"response":0,"uris":["file:///a"]}\n'), slow ? 3000 : 0); slow = false; }));
+  await new Promise(resolve => server.listen(path.join(runtime, 'atmos', 'picker.sock'), resolve));
+  const ask = n => `python3 -I "${runtime}/client.py" '${JSON.stringify(['OpenFile', `/org/freedesktop/portal/desktop/request/1_1/i${n}`, 'a', '', 'Open', {}, true])}'`;
+  const env = { ...process.env, XDG_RUNTIME_DIR: runtime, HOME: runtime, ATMOS_PORTAL_IDLE_SECONDS: '1' };
+  for (const name of ['DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS']) delete env[name];
+  try {
+    const said = await new Promise((resolve, reject) => execFile('dbus-run-session', [`--config-file=${config}`, '--', 'sh', '-c', `${ask(1)}; sleep 3; ${ask(2)}`], { env, timeout: 20000 }, (error, stdout, stderr) => (error ? reject(Object.assign(error, { stderr })) : resolve(stdout))));
+    assert.equal((said.match(/file:\/\/\/a/g) || []).length, 2, said);
+    assert.deepEqual(fs.readFileSync(path.join(runtime, 'starts'), 'utf8').trim().split('\n').slice(0, 3), ['start', 'end', 'start']);
+  } finally { server.close(); }
+});

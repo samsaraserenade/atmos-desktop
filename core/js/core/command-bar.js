@@ -669,7 +669,7 @@ function run({ command, target }, go = false) {
     return;
   }
   if (command === 'screenshot') {
-    // The bar goes first: slurp's selection is drawn over what's on screen.
+    // The bar goes first: it would be in the picture.
     closeBar({ restoreFocus: false, focus: 'back' });
     setTimeout(() => { void runScreenshot(target || 'region'); }, 150);
     return;

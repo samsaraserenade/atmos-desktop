@@ -6,7 +6,7 @@
  * taskbar: an app's windows and its menu.
  */
 import { inSession, inShell } from './session-flags.js';
-import { slotDrag as dragSlots } from './slot-drag.js';
+import { slotDrag as dragSlots, MOVABLE } from './slot-drag.js';
 import { imageIcon } from '../shell/icons.js';
 import { tabDrag } from '../sdk/tab-drag.js';
 
@@ -51,7 +51,6 @@ export function toggleFlyout(owner, { kind, data = null, align = 'right', key = 
 const link = window.atmosCore?.shellLink;
 let slots = [];        // the main process's list
 let slotDrag = null;
-const MOVABLE = ':is(.taskbar-slot, .taskbar-record):not([hidden])';
 
 function drawSlot(element, { key, label, icon, opens, shows }) {
   element.hidden = !shows;
@@ -82,8 +81,8 @@ function drawSlots() {
   if (!places.length) return;
   const there = new Map(places.flatMap(tray => [...tray.querySelectorAll('.taskbar-slot')]).map(element => [element.dataset.tray, element]));
   const drawn = slots.map(item => {
-    // The recorder's mark draws itself (setupRecording): only its place is the list's.
-    if (item.key === 'record') return { element: slot('record'), tray: places.find(tray => tray.dataset.side === item.side) || places.at(-1) };
+    // The recorder's mark (setupRecording) and the apps' icons draw themselves: only their place is the list's.
+    if (item.key === 'record' || item.key === 'apps') return { element: slot(item.key), tray: places.find(tray => tray.dataset.side === item.side) || places.at(-1) };
     let element = there.get(item.key);
     if (!element) {
       element = document.createElement('span');
@@ -93,7 +92,7 @@ function drawSlots() {
     there.delete(item.key);
     drawSlot(element, item);
     return { element, tray: places.find(tray => tray.dataset.side === item.side) || places.at(-1) };
-  });
+  }).filter(item => item.element); // the backup window's apps have no place in its tray
   for (const element of there.values()) element.remove();
   // Moved only when the order or its place changed: one that's in its place keeps the keyboard.
   for (const tray of places) {

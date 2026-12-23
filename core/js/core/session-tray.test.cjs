@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { terseFields, readNetwork, parseVolume, volumeArgs, readOutputs, createSessionTray, PACTL } = require('./session-tray.cjs');
+const { parseVolume, volumeArgs, readOutputs, createSessionTray, PACTL } = require('./session-tray.cjs');
 
 test('wpctl\'s answer', () => {
   assert.deepEqual(parseVolume('Volume: 0.40\n'), { percent: 40, muted: false });
@@ -10,20 +10,6 @@ test('wpctl\'s answer', () => {
   assert.deepEqual(parseVolume('Volume: 1.00'), { percent: 100, muted: false });
   assert.deepEqual(parseVolume('Volume: 0.055'), { percent: 6, muted: false });
   for (const other of ['', 'Translate ID error: no such object', null]) assert.equal(parseVolume(other), null);
-});
-
-test('nmcli\'s terse fields, escapes and all', () => {
-  assert.deepEqual(terseFields('wifi:connected:Home\\:5G'), ['wifi', 'connected', 'Home:5G']);
-  assert.deepEqual(terseFields('ethernet:unavailable:'), ['ethernet', 'unavailable', '']);
-});
-
-test('the network: wired first, Wi-Fi with its signal, connecting, none', () => {
-  const devices = 'wifi:connected:Home\nethernet:unavailable:\nloopback:connected (externally):lo\np2p-dev-wlan0:disconnected:\n';
-  assert.deepEqual(readNetwork(devices, ' :40\n*:72\n :18\n'), { state: 'connected', kind: 'wifi', name: 'Home', signal: 72 });
-  assert.deepEqual(readNetwork('wifi:connected:Home\nethernet:connected:Wired connection 1\n', '*:72'), { state: 'connected', kind: 'ethernet', name: 'Wired connection 1', signal: null });
-  assert.deepEqual(readNetwork('wifi:connecting (getting IP configuration):Home\n'), { state: 'connecting', kind: 'wifi', name: 'Home', signal: null });
-  assert.deepEqual(readNetwork('wifi:disconnected:\nloopback:connected (externally):lo\n'), { state: 'disconnected', kind: null, name: '', signal: null });
-  assert.deepEqual(readNetwork(''), { state: 'disconnected', kind: null, name: '', signal: null });
 });
 
 test('the volume: wpctl, never past 100%', () => {
@@ -39,17 +25,13 @@ test('the tray asks the system, and says what it is now', async () => {
     run: async (file, args) => {
       calls.push([file.split('/').pop(), ...args]);
       if (args[0] === 'get-volume') return { code: 0, stdout: 'Volume: 0.45 [MUTED]\n' };
-      if (args.includes('TYPE,STATE,CONNECTION')) return { code: 0, stdout: 'wifi:connected:Home\n' };
-      if (args.includes('IN-USE,SIGNAL')) return { code: 0, stdout: '*:61\n' };
       return { code: 0, stdout: '' };
     },
   });
-  assert.deepEqual(await tray.network(), { state: 'connected', kind: 'wifi', name: 'Home', signal: 61 });
   assert.deepEqual(await tray.setVolume(45), { percent: 45, muted: true });
   assert.deepEqual(calls.find(call => call[1] === 'set-volume'), ['wpctl', 'set-volume', '-l', '1', '@DEFAULT_AUDIO_SINK@', '0.45']);
   await tray.toggleMute();
   assert.ok(calls.some(call => call.join(' ') === 'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle'));
-  assert.ok(calls.some(call => call.includes('--rescan') && call.includes('no')), 'never a Wi-Fi scan just to show the icon');
 });
 
 // `pactl -f json list sinks` as PipeWire's PulseAudio server gives it (the fields used, made-up devices).

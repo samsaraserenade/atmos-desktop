@@ -5,9 +5,8 @@
 // YYYY-MM-DD HHMMSS.png at the screen's size and copied as PNG (wl-paste
 // gives it back); a toast with its thumbnail, Open showing it in Atmos's
 // viewer, Esc closing that; "snip-screen" written to the control pipe (as
-// Shift+Print does) taking another; and, without slurp, a region saying
-// what to install; and "launcher" (Super tapped alone) opening and
-// closing the command bar. Picking an area (slurp) needs a person: not here.
+// Shift+Print does) taking another; and "launcher" (Super tapped alone) opening and
+// closing the command bar. Picking an area: shell-snip.cjs.
 // Usage: node scripts/e2e/screenshot.cjs [outDir]   (on a Wayland display; see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -133,14 +132,6 @@ async function until(fn, timeout = 10000) {
     check('"launcher" (Super tapped alone) opens the command bar, in the taskbar', await until(barOpen, 5000));
     say('launcher');
     check('…and a second closes it', await until(async () => !(await barOpen()), 5000));
-
-    // ── A region without slurp says what to install ──
-    if (!fs.existsSync('/usr/bin/slurp')) {
-      await sleep(1100); // a new second, a new name either way
-      const region = await page.evaluate(() => window.atmosCore.snip.run('region'));
-      const error = await until(() => page.evaluate(() => document.querySelector('.atmos-toast.is-error.is-showing .atmos-toast-detail')?.textContent || null));
-      check('without slurp, a region says to install it, in an error toast', region?.ok === false && /slurp isn’t installed/.test(error || ''), { region, error });
-    }
   } catch (error) {
     details.error = error.stack || String(error);
   }

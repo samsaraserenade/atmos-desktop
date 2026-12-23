@@ -137,7 +137,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     const desktopFullscreen = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.getTitle() === 'ATMOS')?.isFullScreen());
     check('the desktop window doesn\'t make itself fullscreen', desktopFullscreen === false, desktopFullscreen);
     const tray = await shell?.evaluate(() => [...document.querySelectorAll('.taskbar-tray > [data-tray]')].map(element => element.dataset.tray));
-    check('…with ATMOS, and the tray in its order: the recorder\'s, Now Playing\'s, the clock, no Settings of its own', JSON.stringify(tray) === JSON.stringify(['record', 'plugin:now-playing', 'plugin:clock']), tray);
+    check('…with ATMOS, the apps, and the tray in its order: the recorder\'s, Now Playing\'s, the clock, no Settings of its own', JSON.stringify(tray) === JSON.stringify(['apps', 'record', 'plugin:now-playing', 'plugin:clock']), tray);
     let dot = null;
     for (let i = 0; i < 80 && !dot; i++) {
       dot = await shell?.evaluate(() => (document.querySelector('.sidebar-footer-brand').classList.contains('has-attention') ? document.querySelector('.sidebar-footer-name').title : null));

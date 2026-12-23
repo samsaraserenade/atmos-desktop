@@ -87,19 +87,18 @@ const scaleLua = steps => hyprLua.scale(steps);
 /** Hyprland's Lua for the mouse at a scale of `steps`/120: one count, one real pixel (hypr.cjs pointer). */
 const pointerLua = (steps, speed = 100) => hyprLua.pointer(steps, speed);
 
-/** display.conf's text for a scale. */
-const scaleFileText = steps => `scale ${+(steps / 120).toFixed(6)}\n`;
-
+/** The window grid's points Settings offers (0: off); hyprland.lua reads the same. */
+const WINDOW_GRIDS = Object.freeze([0, 16, 32, 64, 128]);
 /**
- * display.conf read: { scale (a number or null), autohide, centre, shellWindows }.
+ * display.conf read: { scale (a number or null), autohide, shellWindows }.
  * shellWindows: the taskbar, command bar and Alt+Tab as windows of their own;
  * on unless "shell-windows 0" turns them off. linux/hyprland.lua reads the
  * scale and auto-hide; the taskbar's centring is Atmos's alone (hyprland.lua
  * passes over lines it doesn't know).
  */
 function readDisplayConf(text) {
-  const saved = { scale: null, autohide: false, centre: false, shellWindows: true, edgeLight: true, edgeLightStyle: DEFAULT_EDGE_LIGHT_PRESET, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null,
-    mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true };
+  const saved = { scale: null, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: DEFAULT_EDGE_LIGHT_PRESET, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null,
+    mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 0 };
   for (const line of String(text || '').split('\n')) {
     // The pointer's look (Settings → Appearance → Cursor; cursor-theme.cjs), which hyprland.lua sets at login.
     const theme = /^\s*cursor-theme\s+(.+?)\s*$/.exec(line);
@@ -125,7 +124,8 @@ function readDisplayConf(text) {
     const scale = /^\s*scale\s+(\d+\.?\d*)\s*$/.exec(line);
     if (scale && Number(scale[1]) >= 1 && Number(scale[1]) <= 3) saved.scale = Number(scale[1]);
     if (/^\s*taskbar-autohide\s+1\s*$/.test(line)) saved.autohide = true;
-    if (/^\s*taskbar-centre\s+1\s*$/.test(line)) saved.centre = true;
+    const grid = /^\s*window-grid\s+(\d+)\s*$/.exec(line);
+    if (grid && WINDOW_GRIDS.includes(Number(grid[1]))) saved.windowGrid = Number(grid[1]);
     // Edge light (Settings → Desktop → Glass): the same (src/atmos/rim.cpp), and on the same way.
     const light = /^\s*edge-light\s+([01])\s*$/.exec(line);
     if (light) saved.edgeLight = light[1] === '1';
@@ -136,9 +136,9 @@ function readDisplayConf(text) {
   return saved;
 }
 
-/** display.conf's text for what's saved: "scale 1.25", "taskbar-autohide 1" and "taskbar-centre 1" when on. */
-function displayConfText({ scale, autohide, centre, shellWindows = true, edgeLight = true, edgeLightStyle = DEFAULT_EDGE_LIGHT_PRESET, cursorTheme = null, cursorSize = null, keyboardLayout = null, keyboardVariant = null,
-  mouseSpeed = 100, mouseAccel = false, mouseNatural = false, mouseScroll = 100, mouseLeftHanded = false, touchpadNatural = false, touchpadTap = true }) {
+/** display.conf's text for what's saved: "scale 1.25" and "taskbar-autohide 1" when on. */
+function displayConfText({ scale, autohide, shellWindows = true, edgeLight = true, edgeLightStyle = DEFAULT_EDGE_LIGHT_PRESET, cursorTheme = null, cursorSize = null, keyboardLayout = null, keyboardVariant = null,
+  mouseSpeed = 100, mouseAccel = false, mouseNatural = false, mouseScroll = 100, mouseLeftHanded = false, touchpadNatural = false, touchpadTap = true, windowGrid = 0 }) {
   const cursor = `${cursorTheme && CURSOR_THEME_NAME.test(cursorTheme) ? `cursor-theme ${cursorTheme}\n` : ''}${cursorSizeOk(cursorSize) ? `cursor-size ${cursorSize}\n` : ''}`;
   // A variant only with its layout: alone it would belong to the system's.
   const keyboard = keyboardLayout && KEYBOARD_LAYOUT_NAME.test(keyboardLayout)
@@ -153,7 +153,7 @@ function displayConfText({ scale, autohide, centre, shellWindows = true, edgeLig
     touchpadNatural === true ? 'touchpad-natural 1' : '',
     touchpadTap === false ? 'touchpad-tap 0' : '',
   ].filter(Boolean).map(line => `${line}\n`).join('');
-  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${centre ? 'taskbar-centre 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${cursor}${keyboard}${mouse}`;
+  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${windowGrid && WINDOW_GRIDS.includes(windowGrid) ? `window-grid ${windowGrid}\n` : ''}${cursor}${keyboard}${mouse}`;
 }
 
 /** Change what's saved in `file`, keeping the rest: written whole, then put in place. */
@@ -187,14 +187,14 @@ function createDisplayScale({ run, file, hyprctl = HYPRCTL }) {
       const screen = await monitor();
       const choices = scaleChoices(screen.width, screen.height);
       const current = choices.find(choice => Math.abs(choice.scale - screen.scale) < 0.001)?.percent ?? null;
-      return { monitor: screen, choices, current, custom: { min: SCALE_MIN, max: SCALE_MAX }, autohide: savedAutohide(), centre: saved().centre, shellWindows: saved().shellWindows, edgeLight: saved().edgeLight,
+      return { monitor: screen, choices, current, custom: { min: SCALE_MIN, max: SCALE_MAX }, autohide: savedAutohide(), shellWindows: saved().shellWindows, edgeLight: saved().edgeLight, windowGrid: saved().windowGrid,
         // Edge light's styles to choose from (their names and what each is), and the one chosen.
         edgeLightStyle: saved().edgeLightStyle, edgeLightStyles: EDGE_LIGHT_PRESETS.map(({ id, label, about }) => ({ id, label, about })) };
     },
     /** Whether the taskbar hides itself, as saved. */
     autohide: () => savedAutohide(),
-    /** The taskbar's own settings, as saved: { autohide, centre, shellWindows }. */
-    taskbar: () => ({ autohide: saved().autohide, centre: saved().centre, shellWindows: saved().shellWindows }),
+    /** The taskbar's own settings, as saved: { autohide, shellWindows }. */
+    taskbar: () => ({ autohide: saved().autohide, shellWindows: saved().shellWindows }),
     /** The shell's windows on or off (taken up when Atmos next starts). */
     setShellWindows(on) {
       updateDisplayConf(file, { shellWindows: on === true });
@@ -215,10 +215,15 @@ function createDisplayScale({ run, file, hyprctl = HYPRCTL }) {
       updateDisplayConf(file, { edgeLightStyle: id });
       return { edgeLightStyle: id };
     },
-    /** The panels centred on the taskbar (Atmos's alone: nothing to tell Hyprland). */
-    setCentre(on) {
-      updateDisplayConf(file, { centre: on === true });
-      return { centre: on === true };
+    /** The window grid (hyprland.lua atmosGrid): the compositor told, then saved. */
+    async setWindowGrid(points) {
+      if (!WINDOW_GRIDS.includes(points)) throw new Error('Not a window grid');
+      const applied = await run(hyprctl, ['eval', hyprLua.windowGrid(points)]);
+      if (applied.code !== 0 || !/^ok\b/.test(String(applied.stdout).trim())) {
+        throw new Error(`Hyprland refused it: ${String(applied.stdout || applied.stderr).trim().slice(0, 160)}`);
+      }
+      updateDisplayConf(file, { windowGrid: points });
+      return { windowGrid: points };
     },
     /** The taskbar hiding itself or not: Hyprland told (its kept space), then saved. */
     async setAutohide(on) {
@@ -247,4 +252,4 @@ function createDisplayScale({ run, file, hyprctl = HYPRCTL }) {
   };
 }
 
-module.exports = { TASKBAR_HEIGHT, reservedLua, SCALE_OPTIONS, MOUSE_SPEED_MIN, MOUSE_SPEED_MAX, MOUSE_SCROLL_MIN, MOUSE_SCROLL_MAX, CURSOR_THEME_NAME, CURSOR_SIZES, CURSOR_MIN, CURSOR_MAX, cursorSizeOk, KEYBOARD_LAYOUT_NAME, KEYBOARD_VARIANT_NAME, snapSteps, scaleChoices, readMonitor, scaleLua, pointerLua, scaleFileText, readDisplayConf, displayConfText, updateDisplayConf, createDisplayScale };
+module.exports = { TASKBAR_HEIGHT, reservedLua, SCALE_OPTIONS, MOUSE_SPEED_MIN, MOUSE_SPEED_MAX, MOUSE_SCROLL_MIN, MOUSE_SCROLL_MAX, CURSOR_THEME_NAME, CURSOR_SIZES, CURSOR_MIN, CURSOR_MAX, cursorSizeOk, KEYBOARD_LAYOUT_NAME, KEYBOARD_VARIANT_NAME, snapSteps, scaleChoices, readMonitor, scaleLua, pointerLua, readDisplayConf, displayConfText, updateDisplayConf, createDisplayScale };

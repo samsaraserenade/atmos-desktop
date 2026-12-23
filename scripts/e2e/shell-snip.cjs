@@ -7,16 +7,14 @@
 //     hyprland.lua): the screen taken once, raw; the pointer shown again
 //     (and hyprland.lua told: atmosSnip.shown); Atmos's own overlay ("Atmos
 //     Snip") over the whole screen with the keyboard, its frame the screen's
-//     own pixels; never hidden or waited for here; no slurp, no hyprpicker;
+//     own pixels; never hidden or waited for here;
 //   - a drag there: exactly that area saved (at the screen's pixels, 125%)
 //     and the overlay gone, the keyboard back;
 //   - a click on a window: that window's area;
 //   - Esc: nothing saved, the overlay gone;
 //   - "snip-screen-ready" (Super+Shift+F): the whole screen, no wait;
 //   - "snip" (rev/screenshot, or an older hyprland.lua): the pointer hidden
-//     here and waited for, then the same overlay;
-//   - the session's log has each snip's timeline: the overlay shown within
-//     a few hundred ms of the key (without the 0.6 s wait).
+//     here and waited for, then the same overlay.
 // Usage: node scripts/e2e/shell-snip.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
@@ -81,7 +79,7 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     const snipWindow = async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=snip')) || null;
     await sleep(1500);
     // One snip at a time (a second while one is still copying is refused, as it should be): wait for each to end.
-    const ended = () => (logText.match(/\[snip\] timeline/g) || []).length;
+    const ended = () => (logText.match(/\[snip\] [a-z]+ over in/g) || []).length;
     const untilEnded = async count => { await waitFor(async () => ended(), value => value >= count, 100, 100); };
     const placesOfSnip = from => hypr.evals.filter(item => item.at >= from && item.text.includes("'0xc9'") && item.text.includes('window.move')).map(item => {
       const size = /resize\(\{ x = (\d+), y = (\d+)/.exec(item.text), at = /move\(\{ x = (-?\d+), y = (-?\d+)/.exec(item.text);
@@ -164,15 +162,6 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     await waitFor(async () => placesOfSnip(from).at(-1), place => place?.y > 1728, 40, 50);
     check('snip (rev/screenshot, an older hyprland.lua): the pointer hidden here and waited for (~0.6 s), then the same overlay',
       !!hid && late && late.at - hid.at >= 550, { hidAt: hid?.at, shownAt: late?.at });
-
-    current = 'the timeline';
-    await sleep(1500);
-    const timelines = logText.split('\n').filter(line => line.includes('[snip] timeline'));
-    const toOverlay = timelines.filter(line => /overlay shown/.test(line)).map(line => Number(/overlay shown (\d+)/.exec(line)[1]));
-    console.log('timelines:', timelines.map(line => line.slice(0, 400)).join('\n'));
-    check(`the session's log has each snip's timeline; the overlay shown ${toOverlay.slice(0, 3).join(', ')} ms after the key (snip-ready, the first making its window), ${toOverlay[3]} ms for plain "snip" (with the wait)`,
-      toOverlay.length >= 4 && toOverlay[0] < 1500 && toOverlay.slice(1, 3).every(ms => ms < 450) && toOverlay[3] >= 600, { toOverlay, timelines });
-    await snipPage.screenshot({ path: path.join(out, 'overlay.png') }).catch(() => {});
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

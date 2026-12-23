@@ -195,7 +195,7 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     for (let i = 1; i <= 10; i++) { await bar.mouse.move(a.x + ((b.x + 100 - a.x) * i) / 10, a.y); await sleep(20); }
     await bar.mouse.up();
     const file = path.join(installRoot, 'taskbar-slots.json');
-    const saved = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).on.filter(key => key !== 'plugin:now-playing' && key !== 'record').join(); } catch { return null; } };
+    const saved = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).on.filter(key => key.startsWith('plugin:') && key !== 'plugin:now-playing').join(); } catch { return null; } };
     check('dragged past the others: there, and kept', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky' && saved() === 'plugin:word-clock,plugin:clock,plugin:sky'), { keys: await keys(bar), saved: saved() });
 
     current = 'after a restart';
@@ -226,7 +226,7 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     check('the clock let go near the middle: in the middle, to the pixel, nothing at the left moved', clockAt.side === 'centre' && Math.abs(clockAt.middle - wide / 2) <= 1 && Math.abs((await edges()).start - startsAt) <= 0.5, { clockAt, wide, startsAt, edges: await edges() });
     await pull('plugin:sky', wide * 0.2);
     const skyAt = await at('plugin:sky');
-    check('Sky let go at the left: straight after the apps', skyAt.side === 'left' && Math.abs(skyAt.left - (await edges()).apps - 14) <= 1, { skyAt, edges: await edges() });
+    check('Sky let go at the left: straight after the apps', skyAt.side === 'left' && Math.abs(skyAt.left - (await edges()).apps - 4) <= 1, { skyAt, edges: await edges() });
     const kept = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).sides; } catch { return null; } };
     check('…both kept', await until(async () => { const now = kept(); return now?.['plugin:clock'] === 'centre' && now['plugin:sky'] === 'left' && !now['plugin:word-clock']; }), kept());
     await bar.screenshot({ path: path.join(out, 'places.png') });
@@ -244,12 +244,41 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     await bar.screenshot({ path: path.join(out, 'crowd.png') });
     apps(4);
     check('…and is back in the middle when they go', await until(async () => Math.abs((await at('plugin:clock')).middle - wide / 2) <= 1), await at('plugin:clock'));
-    await bar.evaluate(() => { document.documentElement.dataset.taskbarCentre = ''; });
-    await sleep(100);
-    const centred = { edges: await edges(), sky: await at('plugin:sky'), clock: await at('plugin:clock') };
-    check('the apps centred: Sky by the Atmos button, the clock straight after them, the two in the middle', centred.sky.left >= centred.edges.brand && centred.sky.right < centred.edges.appsLeft && Math.abs(centred.clock.left - centred.edges.apps - 14) <= 1 && Math.abs((centred.edges.appsLeft + centred.clock.right) / 2 - wide / 2) <= 1, centred);
+    // The apps' icons are one box as well: an icon pulled past their end takes them all.
+    let carried = null;
+    const pullApps = async (x, { shot = null, holding = null } = {}) => {
+      const icon = await bar.evaluate(() => { const rect = document.querySelector('.taskbar-entry').getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; });
+      await bar.mouse.move(icon.x, icon.y); await bar.mouse.down();
+      for (let i = 1; i <= 20; i++) { await bar.mouse.move(icon.x + ((x - icon.x) * i) / 20, icon.y); await sleep(16); }
+      await sleep(250);
+      if (shot) await bar.screenshot({ path: path.join(out, shot) });
+      carried = await holding?.();
+      await bar.mouse.up(); await sleep(300);
+    };
+    const icons = () => bar.evaluate(() => [...document.querySelectorAll('.taskbar-entry')].map(entry => entry.dataset.id).join());
+    const before = await icons();
+    await pullApps((await at('apps')).right + 80, { shot: 'overshoot.png', holding: () => bar.evaluate(() => document.querySelector('.taskbar-panels').classList.contains('is-dragging')) });
+    check('an icon carried a little past the end: the others stay put', !carried, carried);
+    check('an icon dragged among them: they stay, their order changed', (await at('apps')).side === 'left' && await icons() !== before, { before, now: await icons() });
+    const order = await icons();
+    await pullApps(wide / 2 - 90, { shot: 'apps-held.png' });
+    const centred = { edges: await edges(), sky: await at('plugin:sky'), clock: await at('plugin:clock'), apps: await at('apps') };
+    check('pulled to the middle: all of them there with the clock, the two centred; Sky by the Atmos button; their order as it was', centred.apps.side === 'centre' && centred.sky.left >= centred.edges.brand && centred.sky.right < centred.edges.appsLeft && Math.abs((centred.clock.left - centred.apps.right) - 4) <= 1 && Math.abs((centred.apps.left + centred.clock.right) / 2 - wide / 2) <= 1 && await icons() === order, { centred, order, now: await icons() });
+    check('…kept, and nothing opened', kept()?.apps === 'centre' && await bar.evaluate(() => !document.querySelector('.is-dragging, .is-arranging, [aria-expanded="true"]')), kept());
     await bar.screenshot({ path: path.join(out, 'centred.png') });
-    await bar.evaluate(() => { delete document.documentElement.dataset.taskbarCentre; });
+    await pullApps(wide - 40);
+    const right = { apps: await at('apps'), word: await at('plugin:word-clock') };
+    check('…to the right: there, beside Word Clock, nothing over anything', right.apps.side === 'right' && kept() && !('apps' in kept()) && (right.apps.left >= right.word.right || right.apps.right <= right.word.left) && right.apps.right <= wide, right);
+    await bar.screenshot({ path: path.join(out, 'apps-right.png') });
+    await pull('plugin:clock', 60);
+    await pullApps(wide * 0.2);
+    const gaps = await bar.evaluate(() => { const rect = name => document.querySelector(name).getBoundingClientRect(), lines = key => rect(`[data-tray="${key}"] .taskbar-slot-lines`); return [lines('plugin:clock').left - rect('.sidebar-footer-name').right, rect('.taskbar-entry-icon :is(svg, img, .atmos-extension-icon)').left - lines('plugin:sky').right]; });
+    check('the clock, Sky, then the apps, at the left: as far from Sky as the clock is from the Atmos button', Math.abs(gaps[0] - gaps[1]) <= 1.5, gaps);
+    await bar.screenshot({ path: path.join(out, 'clock-apps.png') });
+    await pullApps(20);
+    check('past the boxes beside them: before those', (await at('apps')).right <= (await at('plugin:clock')).left, await at('apps'));
+    await pull('plugin:clock', wide / 2);
+    check('…and back to the left', (await at('apps')).side === 'left' && kept()?.apps === 'left', await at('apps'));
     // The recorder's mark: Atmos's own, moved as the slots are. A drag never stops the recording; a click does.
     await app.evaluate(({ ipcMain }, channel) => { globalThis.stops = 0; ipcMain.removeHandler(channel); ipcMain.handle(channel, () => { globalThis.stops += 1; }); }, 'recording:toggle');
     const recording = state => app.evaluate(({ BrowserWindow }, shown) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('recording:changed', shown); }, state);

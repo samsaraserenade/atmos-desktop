@@ -45,7 +45,7 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
   const counts = { folders: 0, listed: 0, named: 0, pruned: 0, seen: 0, added: 0, changed: 0, moved: 0, removed: 0, otherDrives: 0, unreadable: 0, tooDeep: 0, capped: false, timedOut: false };
   const pendingGone = new Map(); // id -> { parent, name } as it was when found gone
   const newFolders = [];         // folders added in this pass (a watch's changes: watched from now on)
-  let entryCount = 0;
+  let entryCount = null; // rows in the index, once one is to be added
   const lstat = path => fs.lstatSync(Buffer.from(path, 'latin1'), { bigint: false });
 
   // A folder to visit: { id, path, depth, top, repo, force }.
@@ -68,7 +68,6 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
     const row = store.root(root, stat);
     stack.push({ id: row.id, path: root, depth: 0, top: '~', repo: null, force: false });
   }
-  entryCount = store.count();
 
   const relText = path => textOf(path === root ? '' : path.slice(root === '/' ? 1 : root.length + 1));
   const factsFor = (name, top, stat) => F.factsOf({ name: textOf(name), top, mtime: stat.mtimeMs, size: stat.size }, now());
@@ -114,6 +113,7 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
       id = candidate.id;
       counts.moved++;
     } else {
+      entryCount ??= store.count(); // every row read: only once something's new
       if (entryCount >= caps.maxEntries) { counts.capped = true; return; }
       id = store.insert({ parent: ctx.id, name, kind, size: kind === KIND.folder ? 0 : stat.size, mtime: kind === KIND.folder ? -1 : Math.floor(stat.mtimeMs), dev: stat.dev, ino: stat.ino, repo });
       entryCount++;

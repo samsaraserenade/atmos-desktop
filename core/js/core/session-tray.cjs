@@ -1,6 +1,5 @@
 /**
- * The session's facts from the system, in the Atmos session on Linux: the
- * network, from NetworkManager (nmcli), and the volume (the launcher's
+ * The sound, in the Atmos session on Linux: the volume (the launcher's
  * rev/volume), read and set through PipeWire's wpctl, the same path as
  * the volume keys (hyprland.lua); the outputs to play through (speakers,
  * headphones, HDMI, a USB headset) from PipeWire's PulseAudio server
@@ -9,7 +8,6 @@
  */
 'use strict';
 
-const NMCLI = '/usr/bin/nmcli';
 const WPCTL = '/usr/bin/wpctl';
 const SINK = '@DEFAULT_AUDIO_SINK@';
 const PACTL = '/usr/bin/pactl';
@@ -58,41 +56,6 @@ function readOutputs(sinksJson, defaultSink) {
   return outputs;
 }
 
-/** nmcli's terse fields: "a:b\:c" → ['a', 'b:c']. */
-function terseFields(line) {
-  const fields = [];
-  let current = '';
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === '\\' && i + 1 < line.length) { current += line[++i]; continue; }
-    if (line[i] === ':') { fields.push(current); current = ''; continue; }
-    current += line[i];
-  }
-  fields.push(current);
-  return fields;
-}
-
-/**
- * The network from `nmcli -t -f TYPE,STATE,CONNECTION device` (and the
- * Wi-Fi signal from `nmcli -t -f IN-USE,SIGNAL device wifi`):
- * { state: 'connected'|'connecting'|'disconnected', kind: 'wifi'|'ethernet'|null, name, signal }.
- * Wired first when both are up, as NetworkManager prefers it.
- */
-function readNetwork(devices, wifi = '') {
-  const rows = String(devices || '').split('\n').filter(Boolean).map(terseFields)
-    .map(([type, state, connection]) => ({ type, state, connection }))
-    .filter(row => row.type === 'wifi' || row.type === 'ethernet');
-  const connected = rows.filter(row => row.state === 'connected');
-  const up = connected.find(row => row.type === 'ethernet') || connected.find(row => row.type === 'wifi');
-  if (up) {
-    const inUse = String(wifi || '').split('\n').map(terseFields).find(([use]) => use === '*');
-    const signal = up.type === 'wifi' && inUse ? Number(inUse[1]) : null;
-    return { state: 'connected', kind: up.type, name: up.connection || '', signal: Number.isFinite(signal) ? signal : null };
-  }
-  const connecting = rows.find(row => /^connecting/.test(row.state));
-  if (connecting) return { state: 'connecting', kind: connecting.type, name: connecting.connection || '', signal: null };
-  return { state: 'disconnected', kind: null, name: '', signal: null };
-}
-
 /** wpctl's arguments to set the volume to `percent` (0–100), never past 100%. */
 function volumeArgs(percent) {
   const value = Math.round(Number(percent));
@@ -110,12 +73,6 @@ function parseVolume(text) {
 /** run(file, args) → Promise<{ code, stdout }>. */
 function createSessionTray({ run }) {
   return {
-    async network() {
-      const devices = await run(NMCLI, ['-t', '-f', 'TYPE,STATE,CONNECTION', 'device']);
-      if (devices.code !== 0) return { state: 'unknown', kind: null, name: '', signal: null };
-      const wifi = await run(NMCLI, ['-t', '-f', 'IN-USE,SIGNAL', 'device', 'wifi', 'list', '--rescan', 'no']);
-      return readNetwork(devices.stdout, wifi.code === 0 ? wifi.stdout : '');
-    },
     async volume() {
       const result = await run(WPCTL, ['get-volume', SINK]);
       return (result.code === 0 && parseVolume(result.stdout)) || null;
@@ -153,4 +110,4 @@ function createSessionTray({ run }) {
   };
 }
 
-module.exports = { terseFields, readNetwork, parseVolume, volumeArgs, readOutputs, createSessionTray, NMCLI, PACTL };
+module.exports = { parseVolume, volumeArgs, readOutputs, createSessionTray, PACTL };

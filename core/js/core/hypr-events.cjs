@@ -110,12 +110,6 @@ function parseEvent(line) {
     // Hyprland read its config again (`hyprctl reload`): its Lua starts afresh, and what Atmos told it is gone.
     case 'configreloaded':
       return data === '' ? { type: 'reloaded' } : null;
-    // A layer surface mapped or gone (slurp's selection, hyprpicker's frozen frame): its namespace.
-    case 'openlayer':
-    case 'closelayer': {
-      const namespace = cleanText(data).slice(0, 64);
-      return namespace ? { type: name, namespace } : null;
-    }
     default:
       return null;
   }

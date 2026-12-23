@@ -8,15 +8,16 @@ const { createTaskbarSlots, cleanSlot, isSlotKey } = require('./taskbar-slots.cj
 
 const slot = (key, label = key) => ({ key, label, icon: null, opens: false, own: false, on: true });
 const own = (key, label) => ({ ...slot(key, label), own: true });
-function made({ file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-slots-')), 'taskbar-slots.json'), known = [own('plugin:clock', 'Clock'), slot('plugin:weather', 'Weather'), slot('plugin:words', 'Word Clock')] } = {}) {
+const OWN = ['apps', 'record'];
+function made({ centred, file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-slots-')), 'taskbar-slots.json'), known = [own('plugin:clock', 'Clock'), slot('plugin:weather', 'Weather'), slot('plugin:words', 'Word Clock')] } = {}) {
   const told = [], queue = [];
   const world = { known, told, file };
   world.slots = createTaskbarSlots({
-    file, known: () => world.known, tell: list => told.push(list.filter(item => item.key !== 'record')),
+    file, known: () => world.known, centred, tell: list => told.push(list.filter(item => !OWN.includes(item.key))),
     timers: { setTimeout: fn => { queue.push(fn); return queue.length; }, clearTimeout() {} },
   });
   world.all = world.slots.drawn;
-  world.slots.drawn = () => world.all().filter(item => item.key !== 'record');
+  world.slots.drawn = () => world.all().filter(item => !OWN.includes(item.key));
   world.pass = () => { for (const fn of queue.splice(0)) fn(); };
   world.keys = () => world.slots.drawn().map(item => item.key);
   return world;
@@ -98,7 +99,7 @@ test('its place: at the right till it\'s dragged to the left or the centre; kept
 });
 
 test('the recorder\'s mark: placed as the slots are, first until you move it, never turned off', () => {
-  const w = made(), all = world => world.all().map(item => `${item.key.replace('plugin:', '')} ${item.side}`);
+  const w = made(), all = world => world.all().filter(item => item.key !== 'apps').map(item => `${item.key.replace('plugin:', '')} ${item.side}`);
   assert.deepEqual(all(w), ['record right', 'clock right']);
   w.slots.turn('plugin:weather', true);
   assert.deepEqual(all(w), ['record right', 'weather right', 'clock right'], 'a new one goes after it');
@@ -108,6 +109,21 @@ test('the recorder\'s mark: placed as the slots are, first until you move it, ne
   assert.equal(w.slots.say('record', { text: 'x' }), false);
   fs.writeFileSync(w.file, JSON.stringify({ format: 2, on: ['plugin:clock'], sides: {} }));
   assert.deepEqual(all(made({ file: w.file })), ['record right', 'clock right'], 'a file from before it could move');
+});
+
+test('the apps\' icons: one of the places too, at the left until you move them, or centred as they were', () => {
+  const apps = world => { const all = world.all(), at = all.findIndex(item => item.key === 'apps'); return `${at} ${all[at].side}`; };
+  const w = made();
+  assert.equal(apps(w), '0 left');
+  w.slots.turn('plugin:weather', true);
+  assert.equal(apps(w), '0 left', 'a new one goes after them');
+  assert.equal(w.slots.arrange(['record', 'plugin:weather', 'plugin:clock', 'apps'], { apps: 'right' }), true);
+  assert.equal(apps(made({ file: w.file, centred: () => true })), '3 right', 'kept, whatever display.conf still says');
+  assert.equal(w.slots.turn('apps', false), false);
+  fs.writeFileSync(w.file, JSON.stringify({ format: 2, on: ['plugin:clock', 'record'], sides: { 'plugin:clock': 'left' } }));
+  assert.equal(apps(made({ file: w.file, centred: () => true })), '0 centre', 'centred before 23 Dec');
+  assert.equal(apps(made({ file: w.file })), '0 centre', '…and kept, display.conf\'s line gone');
+  assert.deepEqual(made({ file: w.file }).slots.drawn().map(item => item.side), ['left'], 'the clock where it was');
 });
 
 test('only an extension with a slot says something, or is turned on', () => {

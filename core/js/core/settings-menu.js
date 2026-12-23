@@ -47,7 +47,7 @@ import { onEscape } from './shortcuts.js';
 import { surfaceWindowsHere, openSurfaceWindow, drawTitleBar } from './surface-window.js';
 import { displayKeys, settingsShortcutSections } from './keymap.mjs';
 import { upgradeSelects } from './select-picker.js';
-import { applyTaskbarAutohide, applyTaskbarCentre } from './taskbar.js';
+import { applyTaskbarAutohide } from './taskbar.js';
 import {
   PANEL_LAYOUTS, listPanelPlugins, getPanelLayout, getPanelSections,
   setPanelLayout, assignPanelPlugin,
@@ -118,6 +118,7 @@ let _onboardingVisible = false;
 // controls listening until Settings' window goes. The extension manager and the first run's picker are drawn
 // again as they change, in #settings-menu-list (_renderList).
 let _pagesEl = null;
+let _systemBody = null;     // the System page's, until it's drawn
 let _pagesDrawn = null;     // with or without Display (_inSession), once drawn
 let _pagesCleanups = [];
 const _pagesContext = {
@@ -894,10 +895,18 @@ async function _renderDesktopSession(host) {
       <div class="sa-card">
       <div class="sa-row sm-display-autohide"><span class="sa-label">Hide automatically</span>
         <span class="sa-control">${_toggleHtml(state.autohide === true, 'Hide the taskbar automatically')}</span></div>
-      <div class="sa-row sm-display-centre"><span class="sa-label">Centre apps</span>
-        <span class="sa-control">${_toggleHtml(state.centre === true, 'Centre the apps')}</span></div>
       <div class="sa-row sm-display-shell-restart" hidden><span class="sa-label">Needs a restart</span>
         <span class="sa-control"><button type="button" class="sa-btn">Restart Atmos</button></span></div>
+      </div>
+    </section>
+    <section class="sa-section">
+      <div class="sa-heading">Windows</div>
+      <div class="sa-card">
+      <div class="sa-row sm-display-window-grid" title="A window you drag or resize lines up as you let go. Hold Alt to leave it where it is."><span class="sa-label">Snap to grid</span>
+        <span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Snap to grid">${[[0, 'Off'], [16, '16'], [32, '32'], [64, '64'], [128, '128']].map(([points, label]) => {
+          const on = points === (state.windowGrid || 0);
+          return `<button type="button" role="radio" data-window-grid="${points}" aria-checked="${on}"${on ? ' class="active"' : ''}>${label}</button>`;
+        }).join('')}</span></span></div>
       </div>
     </section>
     <section class="sa-section">
@@ -930,6 +939,17 @@ async function _renderDesktopSession(host) {
     if (result.ok) applyTaskbarAutohide(result.autohide);
     else autohide.checked = !autohide.checked;
     autohide.disabled = false;
+  });
+  const gridButtons = [...host.querySelectorAll('[data-window-grid]')];
+  for (const button of gridButtons) button.addEventListener('click', async () => {
+    gridButtons.forEach(item => { item.disabled = true; });
+    const result = await display.setWindowGrid?.(Number(button.dataset.windowGrid));
+    gridButtons.forEach(item => {
+      item.disabled = false;
+      if (!result?.ok) return;
+      item.classList.toggle('active', item === button);
+      item.setAttribute('aria-checked', String(item === button));
+    });
   });
   // Edge light (11 Nov: "i love the pointer light effect on the edges of the window, but not the actual glow inside of
   // it"): windows' edges lit by the pointer (the compositor's src/atmos/rim.cpp), told at once. One row since 17 Dec
@@ -1019,14 +1039,6 @@ async function _renderDesktopSession(host) {
       await clipboard.clear().catch(() => {});
     });
   }, () => {});
-  const centre = host.querySelector('.sm-display-centre input');
-  centre?.addEventListener('change', async () => {
-    centre.disabled = true;
-    const result = await display.setCentre(centre.checked);
-    if (result.ok) applyTaskbarCentre(result.centre);
-    else centre.checked = !centre.checked;
-    centre.disabled = false;
-  });
 }
 
 /** The workspace's panels (one window's layout and what's in each section) and Atmos Files: into `host` (its card). */
@@ -1739,7 +1751,8 @@ function _renderPages() {
       void _renderRecording(recording);
     });
   }
-  if (_inSession) void renderSystemPage(page(_SYSTEM_PAGE_ID), _pagesContext);
+  // Drawn once it's shown or searched (_drawSystem): it asks some 40 programs what's connected, and for updates.
+  if (_inSession) _systemBody = page(_SYSTEM_PAGE_ID);
   _drawHotkeys(page(_HOTKEYS_PAGE_ID));
   _drawPanels(page(_PANELS_PAGE_ID));
 }
@@ -1747,13 +1760,21 @@ function _renderPages() {
 function _unmountPages() {
   for (const cleanup of _pagesCleanups) { try { cleanup(); } catch (_error) { /* best effort */ } }
   _pagesCleanups = [];
-  _pagesDrawn = null;
+  _pagesDrawn = _systemBody = null;
   _pagesEl?.replaceChildren();
 }
 
 /** The page showing: one of the pages drawn once, or the list page (drawn now). */
+function _drawSystem() {
+  if (!_systemBody || !(_searchTerm || _activeCategory === _SYSTEM_PAGE_ID)) return;
+  const body = _systemBody;
+  _systemBody = null;
+  void renderSystemPage(body, _pagesContext, () => { if (_searchTerm && body.isConnected) _applySearch(); });
+}
+
 function _showPage() {
   if (!_overlay) return;
+  _drawSystem();
   // While there's a search, which pages show is the search's (_applySearch).
   if (!_searchTerm) for (const section of _pagesEl.querySelectorAll(':scope > .sm-page')) section.hidden = section.dataset.page !== _activeCategory;
   const list = _LIST_PAGES.has(_activeCategory) || !!_searchTerm;

@@ -23,9 +23,10 @@
  *            goes at the end.
  *   right    the tray (taskbar-tray.js, the same as the desktop's was):
  *            the slots, each an extension's (Clock's, Now Playing's). Settings and the sound are in the launcher.
- *            Drag one to the left (after the apps) or the centre and it
- *            stays there (slot-drag.js); the apps come first: with many
- *            open, the centre's slots move right for them.
+ *            Drag one to the left or the centre and it stays there
+ *            (slot-drag.js); the apps' icons too, all together, by one of
+ *            them pulled past their end. With many open at the left, the
+ *            centre moves right for them.
  *            Past it, at the far end, a thin Show desktop strip.
  *
  * The window is the bar and nothing else (Hyprland blurs a window's whole
@@ -63,8 +64,7 @@ bar.setAttribute('aria-label', 'Taskbar');
 bar.innerHTML = `
   <div class="taskbar-start">
   <div class="sidebar-footer-brand"><span class="sidebar-footer-name" role="button" tabindex="0" title="Command bar (Super)" aria-label="Atmos: command bar">ATMOS</span></div>
-  <div class="taskbar-panels" role="tablist" aria-label="Open windows"></div>
-  <div class="taskbar-tray" data-side="left"></div>
+  <div class="taskbar-tray" data-side="left"><div class="taskbar-panels" data-tray="apps" role="tablist" aria-label="Open windows"></div></div>
   </div>
   <div class="taskbar-tray" data-side="centre"></div>
   <div class="taskbar-tray" data-side="right"></div>
@@ -261,9 +261,6 @@ link?.onMessage((topic, payload) => {
   if (topic === 'apps') { apps = Array.isArray(payload?.list) ? payload.list : []; render(); }
   if (topic === 'taskbar-apps') takeTaskbarApps(payload);
   if (topic === 'asks') takeAsks(payload);
-  if (topic === 'taskbar-settings' && typeof payload?.centre === 'boolean') {
-    if (payload.centre) document.documentElement.dataset.taskbarCentre = ''; else delete document.documentElement.dataset.taskbarCentre;
-  }
   if (topic === 'settings-dot') showDot(payload);
 });
 void link?.state().then(state => {
@@ -305,7 +302,4 @@ bar.addEventListener('pointerleave', () => {
   if (!revealed) return;
   hideTimer = setTimeout(() => { if (!document.querySelector('[aria-expanded="true"]')) { revealed = false; void core?.taskbar?.place({ revealed: false }); } }, 700);
 });
-void core?.display?.taskbar?.().then(saved => {
-  if (saved?.centre) document.documentElement.dataset.taskbarCentre = '';
-}, () => {});
 render();

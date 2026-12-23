@@ -8,30 +8,21 @@
  *   window   click a window
  *   screen   the whole screen at once (Super+Shift+F, Shift+Print)
  *
- * slurp draws the selection over everything on screen (a layer above every
- * window, Atmos's included); hyprpicker, when installed, holds a frozen frame
- * behind it so what's chosen is what's saved; grim captures at the
- * screen's own pixels. The picture goes to the clipboard as PNG
+ * The screen is taken once, as raw pixels (`grab`: grim -t ppm), as the key
+ * is pressed. The overlay (the shell's "Atmos Snip" window, js/shell/snip.js)
+ * shows that frame, a still dim, and the selection; what's saved is cut from
+ * the same frame (`encodeCrop`), so there's no second capture. Without the
+ * shell's windows (they failed this login, or are off) there's no overlay:
+ * the whole screen is taken. The picture goes to the clipboard as PNG
  * (wl-copy) and to ~/Pictures/Screenshots/Screenshot YYYY-MM-DD HHMMSS.png.
- * Esc in slurp cancels, quietly.
+ * Esc cancels, quietly.
  *
  * The cursor is never in the picture: with software cursors (the session's
  * NVIDIA setting) Hyprland paints it into the screen itself, so no capture
- * leaves it out (grim's missing -c doesn't). It's hidden for the moment of
- * each capture, and shown again straight after.
- *
- * In the Atmos session on Hyprland (9 October: slow to appear, and the GPU
- * busy): one overlay, Atmos's own (`overlay`: the shell's "Atmos Snip"
- * window, js/shell/snip.js), instead of hyprpicker's frozen frame with
- * slurp's selection over it, two full-screen layers. The screen is taken
- * once, as raw pixels (`grab`: grim -t ppm), as the key is pressed; the
- * overlay shows that frame, a still dim, and the selection, and what's
- * saved is cut from the same frame (`encodeCrop`), so there's no second
- * capture. hyprland.lua hides the pointer in the key's own bind
- * (atmosSnip) and says "snip-ready" once it's off the screen, so there's no
- * wait here (`cursorHidden`); asked any other way (rev/screenshot), the
- * pointer is hidden here and the capture waits ~0.6 s (Hyprland's cursor
- * ticker). Elsewhere (no overlay), slurp and hyprpicker as before.
+ * leaves it out. hyprland.lua hides it in the key's own bind (atmosSnip) and
+ * says "snip-ready" once it's off the screen (`cursorHidden`: no wait here);
+ * asked any other way, it's hidden here and the capture waits ~0.6 s
+ * (Hyprland's cursor ticker). Shown again straight after.
  */
 'use strict';
 
@@ -39,17 +30,10 @@ const path = require('path');
 const { HYPRCTL } = require('./hypr.cjs');
 
 const MODES = Object.freeze(['region', 'window', 'screen']);
-const BIN = Object.freeze({
-  slurp: '/usr/bin/slurp', grim: '/usr/bin/grim', wlCopy: '/usr/bin/wl-copy',
-  hyprctl: HYPRCTL, hyprpicker: '/usr/bin/hyprpicker',
-});
-// slurp in Atmos's colours: the screen dimmed, a white border, windows outlined.
-const SLURP_STYLE = Object.freeze(['-b', '#00000059', '-c', '#ffffffd9', '-s', '#ffffff14', '-B', '#ffffff2e', '-w', '2']);
-const FREEZE_SETTLE_MS = 120; // hyprpicker's frozen frame on screen before slurp opens over it
+const GRIM = '/usr/bin/grim';
 // Hyprland applies cursor.invisible on a 500 ms ticker (Renderer.cpp,
 // cursorTicker), not when it's set: a capture waits past the next tick.
 const CURSOR_SETTLE_MS = 600;
-const UNMAP_MS = 60;          // slurp's overlay gone from the screen before grim captures
 
 const pad = number => String(number).padStart(2, '0');
 
@@ -82,11 +66,6 @@ function windowRects(clients, monitors) {
     .sort((a, b) => (a.focusHistoryID ?? 1e9) - (b.focusHistoryID ?? 1e9))
     .map(client => ({ x: Math.round(client.at[0]), y: Math.round(client.at[1]), width: Math.round(client.size[0]), height: Math.round(client.size[1]), title: String(client.title || client.class || '').replace(/[\r\n]+/g, ' ').slice(0, 80) }));
 }
-/** slurp's boxes: the same windows as "x,y wxh title" lines. */
-function windowBoxes(clients, monitors) {
-  return windowRects(clients, monitors).map(rect => `${rect.x},${rect.y} ${rect.width}x${rect.height} ${rect.title}`).join('\n');
-}
-
 /** A choice in the screen's points ({ x, y, width, height }) as the frame's own pixels, inside it; null if nothing's left. */
 function toPixels(rect, frame, scale) {
   const n = value => Number(value);
@@ -108,47 +87,25 @@ function parsePpm(bytes) {
   return { width, height, rgb: bytes.subarray(start, start + width * height * 3) };
 }
 
-/** slurp's answer, "x,y wxh", checked; null for anything else (cancelled: nothing). */
-function parseGeometry(text) {
-  const match = /^\s*(-?\d+),(-?\d+) (\d+)x(\d+)\s*$/.exec(String(text || '').split('\n')[0] || '');
-  if (!match || Number(match[3]) < 1 || Number(match[4]) < 1) return null;
-  return `${match[1]},${match[2]} ${match[3]}x${match[4]}`;
-}
-
 /**
  * The capture, with the programs given (for tests):
- *   run(file, args, { input }) → Promise<{ code, stdout, stderr }>
- *   start(file, args) → { stop() }   (a program left running: the freeze)
+ *   run(file, args) → Promise<{ stdout }>
+ *   grab() → Promise<{ width, height, rgb } | null>   (the screen, raw)
+ *   overlay { available(), open(), pick({ frame, rects, mode, scale }) → Promise<rect | null> }
+ *   encodeCrop(frame, pixels) → Promise<bytes>, write(file, bytes) → Promise
  *   copy(file) → Promise              (the picture to the clipboard)
  *   exists(file), mkdir(dir), sleep(ms), now() → Date
  *   cursor(visible) → Promise         (Hyprland: hide or show the pointer)
  * Resolves { file, name } once saved and copied, { cancelled: true } when
  * Esc was pressed, or rejects with a message to show.
  */
-function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Date(), home, cursor = async () => {}, mark = () => {},
-  grab = null, overlay = null, encodeCrop = null, write = null }) {
+function createSnip({ run, copy, exists, mkdir, sleep, now = () => new Date(), home, cursor = async () => {}, grab, overlay, encodeCrop, write }) {
   let busy = false;
-  let hidden = false;
-
-  // The pointer out of the next capture, and back.
-  const hide = async () => { hidden = true; await cursor(false); mark('cursor hidden (asked)'); await sleep(CURSOR_SETTLE_MS); mark('cursor wait over'); };
-  const show = async () => { if (!hidden) return; hidden = false; await cursor(true); mark('cursor shown'); };
-
-  async function boxes() {
-    try {
-      const [clients, monitors] = await Promise.all([
-        run(BIN.hyprctl, ['clients', '-j']), run(BIN.hyprctl, ['monitors', '-j']),
-      ]);
-      return windowBoxes(JSON.parse(clients.stdout), JSON.parse(monitors.stdout));
-    } catch {
-      return ''; // a region still works without them
-    }
-  }
 
   /** The windows to choose from, and the screen's scale (its pixels per point), for the overlay. */
   async function layout() {
     try {
-      const [clients, monitors] = await Promise.all([run(BIN.hyprctl, ['clients', '-j']), run(BIN.hyprctl, ['monitors', '-j'])]);
+      const [clients, monitors] = await Promise.all([run(HYPRCTL, ['clients', '-j']), run(HYPRCTL, ['monitors', '-j'])]);
       const monitorList = JSON.parse(monitors.stdout);
       const scale = Number(monitorList.find(monitor => monitor.focused)?.scale ?? monitorList[0]?.scale) || 1;
       return { rects: windowRects(JSON.parse(clients.stdout), monitorList), scale };
@@ -157,28 +114,26 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
     }
   }
 
-  /** The screen taken once, chosen from on Atmos's overlay, the choice cut from the same frame. */
-  async function withOverlay(mode, cursorHidden) {
-    overlay.open?.();
-    if (!cursorHidden) await hide();
-    else hidden = true; // hyprland.lua hid it: shown again here once the frame is taken
-    const [frame, where] = await Promise.all([grab(), layout()]);
-    mark(`screen taken (${frame?.width ?? '?'}×${frame?.height ?? '?'} raw)`);
-    await show();
+  async function take(mode, cursorHidden) {
+    const choose = mode !== 'screen' && overlay.available();
+    if (choose) overlay.open();
+    let frame, where;
+    try {
+      if (!cursorHidden) { await cursor(false); await sleep(CURSOR_SETTLE_MS); }
+      [frame, where] = await Promise.all([grab(), choose ? layout() : null]);
+    } finally { await cursor(true); }
     if (!frame) throw new Error('grim couldn’t take the screen');
-    if (mode === 'window' && !where.rects.length) throw new Error('No window to pick');
-    const rect = await overlay.pick({ frame, rects: where.rects, mode, scale: where.scale });
-    mark('selection made');
-    const pixels = rect && toPixels(rect, frame, where.scale);
-    if (!pixels) return { cancelled: true };
+    let pixels = { x: 0, y: 0, width: frame.width, height: frame.height };
+    if (choose) {
+      if (mode === 'window' && !where.rects.length) throw new Error('No window to pick');
+      pixels = toPixels(await overlay.pick({ frame, rects: where.rects, mode, scale: where.scale }), frame, where.scale);
+      if (!pixels) return { cancelled: true };
+    }
     const dir = path.join(home, 'Pictures', 'Screenshots');
     mkdir(dir);
     const file = uniquePath(dir, screenshotName(now()), exists);
-    // Encoded and written off the main thread (main.js: a worker, fs.promises): a 4K crop never holds the desktop.
     await write(file, await encodeCrop(frame, pixels));
-    mark(`saved (${pixels.width}×${pixels.height} PNG)`);
     try { await copy(file); } catch { /* saved still; the clipboard is extra */ }
-    mark('copied');
     return { file, name: path.basename(file) };
   }
 
@@ -186,55 +141,12 @@ function createSnip({ run, start, copy, exists, mkdir, sleep, now = () => new Da
     async capture(mode = 'region', { cursorHidden = false } = {}) {
       if (!MODES.includes(mode)) throw new Error(`Not a screenshot mode: ${String(mode).slice(0, 20)}`);
       if (busy) return { cancelled: true };
-      if (!exists(BIN.grim)) throw new Error('grim isn’t installed: sudo pacman -S grim');
-      // The session's own overlay: no slurp or hyprpicker.
-      if (mode !== 'screen' && overlay?.available?.() && grab && encodeCrop && write) {
-        busy = true;
-        try { return await withOverlay(mode, cursorHidden); }
-        finally { await show().catch(() => {}); busy = false; }
-      }
-      if (mode !== 'screen' && !exists(BIN.slurp)) throw new Error('slurp isn’t installed: sudo pacman -S slurp');
+      if (!exists(GRIM)) throw new Error('grim isn’t installed: sudo pacman -S grim');
       busy = true;
-      let freeze = null;
-      try {
-        let geometry = null;
-        if (mode !== 'screen') {
-          const rects = await boxes();
-          mark('windows listed');
-          if (mode === 'window' && !rects) throw new Error('No window to pick');
-          if (exists(BIN.hyprpicker)) {
-            await hide(); // the frozen frame is a capture too
-            freeze = start(BIN.hyprpicker, ['-r', '-z', '-d', '-q']);
-            mark('hyprpicker started (freeze)');
-            await sleep(FREEZE_SETTLE_MS);
-            await show();
-          }
-          mark('slurp started');
-          const picked = await run(BIN.slurp, [...SLURP_STYLE, ...(mode === 'window' ? ['-r'] : [])], { input: rects });
-          mark('selection made (slurp ended)');
-          geometry = picked.code === 0 ? parseGeometry(picked.stdout) : null;
-          if (!geometry) return { cancelled: true }; // Esc, or a click without a drag
-          await sleep(UNMAP_MS);
-        }
-        if (cursorHidden && mode === 'screen') hidden = true; // hyprland.lua hid it already: no wait
-        else await hide();
-        const dir = path.join(home, 'Pictures', 'Screenshots');
-        mkdir(dir);
-        const file = uniquePath(dir, screenshotName(now()), exists);
-        mark('capture started (grim)');
-        const shot = await run(BIN.grim, [...(geometry ? ['-g', geometry] : []), file]);
-        mark('capture finished (grim)');
-        if (shot.code !== 0) throw new Error(`grim: ${String(shot.stderr || 'failed').trim().slice(0, 160)}`);
-        try { await copy(file); } catch { /* saved still; the clipboard is extra */ }
-        mark('copied');
-        return { file, name: path.basename(file) };
-      } finally {
-        await show().catch(() => {});
-        freeze?.stop();
-        busy = false;
-      }
+      try { return await take(mode, cursorHidden); }
+      finally { busy = false; }
     },
   };
 }
 
-module.exports = { BIN, screenshotName, uniquePath, windowBoxes, windowRects, parseGeometry, parsePpm, toPixels, createSnip };
+module.exports = { GRIM, screenshotName, uniquePath, windowRects, parsePpm, toPixels, createSnip };

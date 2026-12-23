@@ -1,10 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
 const zlib = require('node:zlib');
-const { Worker } = require('node:worker_threads');
-const { encodePng, cropRgb, crc32 } = require('./png-encode.cjs');
+const { encodePng, encodePngOnWorkers, cropRgb, crc32 } = require('./png-encode.cjs');
 
 /** A PNG's chunks read back, CRCs checked; its rows unfiltered: { width, height, rgb }. */
 function decode(png) {
@@ -62,15 +60,16 @@ test('a crop is the frame\'s pixels in that rectangle', () => {
   }
 });
 
-test('on a worker thread: the crop\'s buffer moved in, the PNG\'s moved back', async () => {
-  const { rgb } = picture(40, 30);
-  const moved = rgb.buffer.slice(rgb.byteOffset, rgb.byteOffset + rgb.length);
-  const answer = await new Promise((resolve, reject) => {
-    const worker = new Worker(path.join(__dirname, 'png-encode-worker.cjs'), { workerData: { rgb: moved, width: 40, height: 30 }, transferList: [moved] });
-    worker.once('message', message => { resolve(message); void worker.terminate(); });
-    worker.once('error', reject);
-  });
-  assert.equal(moved.byteLength, 0, 'moved, not copied');
-  assert.equal(answer.ok, true);
-  assert.ok(decode(Buffer.from(answer.png)).rgb.equals(rgb));
+test('in bands: the same picture, whatever the number', () => {
+  const { rgb } = picture(97, 61);
+  for (const bands of [1, 2, 3, 8, 61, 200]) assert.ok(decode(encodePng(rgb, 97, 61, { bands })).rgb.equals(rgb), `${bands} bands`);
+});
+
+test('on worker threads: a picture big enough for several, read back exactly', async () => {
+  const frame = picture(1400, 1000);
+  const crop = cropRgb(frame, { x: 0, y: 0, width: 1400, height: 1000 });
+  assert.ok(decode(await encodePngOnWorkers(crop, 1400, 1000)).rgb.equals(frame.rgb));
+  const small = cropRgb(frame, { x: 5, y: 5, width: 40, height: 30 });
+  assert.ok(decode(await encodePngOnWorkers(small, 40, 30)).rgb.equals(small));
+  await assert.rejects(encodePngOnWorkers(small, 0, 30), RangeError);
 });

@@ -73,13 +73,6 @@ function reveal() {
   taskbarElement()?.classList.add('is-revealed');
 }
 
-/** The panels centred on the bar, as Windows 11 has them, or after ATMOS (Settings saves it). */
-export function applyTaskbarCentre(on) {
-  if (!ownTaskbar) return;
-  if (on) document.documentElement.dataset.taskbarCentre = '';
-  else delete document.documentElement.dataset.taskbarCentre;
-}
-
 /**
  * Turn auto-hide on or off here (Settings saves it and tells Hyprland). With
  * the shell's windows the taskbar is a window of its own; here, panels then
@@ -108,7 +101,6 @@ if (ownTaskbar) {
   if (bar) new MutationObserver(() => { if (taskbarAutohide() && bar.classList.contains('is-commanding')) reveal(); else maybeHide(); }).observe(bar, { attributes: true, attributeFilter: ['class'] });
   window.atmosCore?.display?.taskbar?.().then(saved => {
     applyTaskbarAutohide(saved?.autohide === true);
-    applyTaskbarCentre(saved?.centre === true);
   }, () => {});
 }
 // The shell's taskbar window: panels here stop above it, or reach the bottom while it hides itself.

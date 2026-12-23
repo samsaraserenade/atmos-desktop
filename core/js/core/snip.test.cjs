@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { BIN, screenshotName, uniquePath, windowBoxes, parseGeometry, createSnip } = require('./snip.cjs');
+const { GRIM, screenshotName, uniquePath, windowRects, parsePpm, toPixels, createSnip } = require('./snip.cjs');
 
 test('the file\'s name, in local time, and a free one', () => {
   assert.equal(screenshotName(new Date(2026, 9, 7, 9, 5, 3)), 'Screenshot 2026-10-07 090503.png');
@@ -11,7 +11,7 @@ test('the file\'s name, in local time, and a free one', () => {
   assert.equal(uniquePath('/p', 'x.png', () => false), '/p/x.png');
 });
 
-test('the windows you can see, as slurp\'s boxes, the top one first', () => {
+test('the windows you can see, the top one first', () => {
   const clients = [
     { mapped: true, hidden: false, workspace: { id: 1 }, at: [0, 0], size: [3840, 2160], title: 'ATMOS', focusHistoryID: 1 },
     { mapped: true, hidden: false, workspace: { id: 1 }, at: [1200, 400], size: [600, 700], title: 'Sign in\n– Google', focusHistoryID: 0 },
@@ -19,83 +19,9 @@ test('the windows you can see, as slurp\'s boxes, the top one first', () => {
     { mapped: false, hidden: false, workspace: { id: 1 }, at: [0, 0], size: [10, 10], title: 'unmapped' },
     { mapped: true, hidden: true, workspace: { id: 1 }, at: [0, 0], size: [10, 10], title: 'hidden' },
   ];
-  assert.equal(windowBoxes(clients, [{ activeWorkspace: { id: 1 }, specialWorkspace: { id: 0 } }]),
-    '1200,400 600x700 Sign in – Google\n0,0 3840x2160 ATMOS');
-  assert.equal(windowBoxes('nope', []), '');
-});
-
-test('slurp\'s answer, checked', () => {
-  assert.equal(parseGeometry('12,34 560x780\n'), '12,34 560x780');
-  assert.equal(parseGeometry('-5,0 10x10'), '-5,0 10x10');
-  for (const other of ['', 'selection cancelled', '1,2 0x5', '1,2 5x5; rm -rf ~', '1,2 5x5 extra']) assert.equal(parseGeometry(other), null, other);
-});
-
-function harness({ slurp = { code: 0, stdout: '10,20 300x200\n' }, missing = [] } = {}) {
-  const calls = [];
-  const stopped = [];
-  const files = new Set();
-  const snip = createSnip({
-    home: '/home/r',
-    now: () => new Date(2026, 9, 7, 19, 45, 12),
-    exists: file => !missing.includes(file) && (Object.values(BIN).includes(file) || files.has(file)),
-    mkdir: dir => calls.push(['mkdir', dir]),
-    sleep: () => Promise.resolve(),
-    start: (file, args) => { calls.push(['start', file, args]); return { stop: () => stopped.push(file) }; },
-    copy: async file => calls.push(['copy', file]),
-    cursor: async visible => calls.push(['cursor', visible]),
-    run: async (file, args, options = {}) => {
-      calls.push(['run', file, args, options.input ?? null]);
-      if (file === BIN.hyprctl) return { code: 0, stdout: args[0] === 'clients' ? JSON.stringify([{ mapped: true, workspace: { id: 1 }, at: [0, 0], size: [100, 50], title: 'ATMOS' }]) : JSON.stringify([{ activeWorkspace: { id: 1 } }]) };
-      if (file === BIN.slurp) return slurp;
-      if (file === BIN.grim) { files.add(args.at(-1)); return { code: 0, stdout: '', stderr: '' }; }
-      throw new Error(`unexpected ${file}`);
-    },
-  });
-  return { snip, calls, stopped };
-}
-
-test('a region: frozen, picked with the windows to snap to, captured, saved, copied, unfrozen', async () => {
-  const { snip, calls, stopped } = harness();
-  const file = '/home/r/Pictures/Screenshots/Screenshot 2026-10-07 194512.png';
-  assert.deepEqual(await snip.capture(), { file, name: 'Screenshot 2026-10-07 194512.png' });
-  const slurp = calls.find(call => call[1] === BIN.slurp);
-  assert.equal(slurp[3], '0,0 100x50 ATMOS', 'the windows on stdin');
-  assert.ok(!slurp[2].includes('-r'), 'a region: drag, or click a window');
-  assert.deepEqual(calls.find(call => call[0] === 'start'), ['start', BIN.hyprpicker, ['-r', '-z', '-d', '-q']]);
-  assert.deepEqual(calls.find(call => call[1] === BIN.grim)[2], ['-g', '10,20 300x200', file]);
-  assert.deepEqual(calls.find(call => call[0] === 'copy'), ['copy', file]);
-  assert.ok(calls.findIndex(call => call[0] === 'start') < calls.findIndex(call => call[1] === BIN.slurp), 'frozen before slurp opens');
-  assert.deepEqual(stopped, [BIN.hyprpicker]);
-});
-
-test('window: only the windows; screen: no picking', async () => {
-  const window = harness();
-  await window.snip.capture('window');
-  assert.ok(window.calls.find(call => call[1] === BIN.slurp)[2].includes('-r'));
-  const screen = harness();
-  const { file } = await screen.snip.capture('screen');
-  assert.equal(screen.calls.some(call => call[1] === BIN.slurp || call[0] === 'start'), false);
-  assert.deepEqual(screen.calls.find(call => call[1] === BIN.grim)[2], [file], 'the whole screen');
-});
-
-test('Esc cancels quietly, and unfreezes', async () => {
-  const { snip, calls, stopped } = harness({ slurp: { code: 1, stdout: '', stderr: 'selection cancelled\n' } });
-  assert.deepEqual(await snip.capture(), { cancelled: true });
-  assert.equal(calls.some(call => call[1] === BIN.grim), false);
-  assert.deepEqual(stopped, [BIN.hyprpicker]);
-});
-
-test('without hyprpicker, no freeze; without slurp or grim, says what to install; never two at once', async () => {
-  const unfrozen = harness({ missing: [BIN.hyprpicker] });
-  assert.ok((await unfrozen.snip.capture()).file);
-  assert.equal(unfrozen.calls.some(call => call[0] === 'start'), false);
-  await assert.rejects(harness({ missing: [BIN.slurp] }).snip.capture(), /slurp isn’t installed/);
-  await assert.rejects(harness({ missing: [BIN.grim] }).snip.capture('screen'), /grim isn’t installed/);
-  await assert.rejects(harness().snip.capture('everything'), /Not a screenshot mode/);
-  const { snip } = harness();
-  const [first, second] = await Promise.all([snip.capture(), snip.capture()]);
-  assert.ok(first.file);
-  assert.deepEqual(second, { cancelled: true }, 'a second press while picking does nothing');
+  assert.deepEqual(windowRects(clients, [{ activeWorkspace: { id: 1 }, specialWorkspace: { id: 0 } }]).map(rect => `${rect.x},${rect.y} ${rect.width}x${rect.height} ${rect.title}`),
+    ['1200,400 600x700 Sign in – Google', '0,0 3840x2160 ATMOS']);
+  assert.deepEqual(windowRects('nope', []), []);
 });
 
 test('screen capture is Atmos\'s own: no extension, frame or web page reaches it', () => {
@@ -104,7 +30,7 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
   const core = path.join(__dirname, '..', '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
   for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
-    assert.doesNotMatch(read(file), /snip[:.]|atmosCore\??\.snip|grim|slurp/, file);
+    assert.doesNotMatch(read(file), /snip[:.]|atmosCore\??\.snip|grim/, file);
   }
   const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
     .filter(file => /atmosCore\??\.snip/.test(read(file)));
@@ -115,30 +41,6 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
   // The overlay's three (its page listening; the frozen frame drawn; the choice): the shell's window alone, never a page or a frame.
   for (const name of ['snip:ready', 'snip:drawn', 'snip:pick']) assert.equal(channels.find(channel => channel.name === name)?.roles, '[ROLE.shell]', name);
 });
-
-test('the cursor is hidden for each capture only, and always shown again', async () => {
-  const order = calls => calls.filter(call => call[0] === 'cursor' || call[0] === 'start' || call[1] === BIN.slurp || call[1] === BIN.grim)
-    .map(call => call[0] === 'cursor' ? (call[1] ? 'show' : 'hide') : call[0] === 'start' ? 'freeze' : call[1] === BIN.slurp ? 'pick' : 'grim');
-  const region = harness();
-  await region.snip.capture();
-  assert.deepEqual(order(region.calls), ['hide', 'freeze', 'show', 'pick', 'hide', 'grim', 'show'], 'visible while picking');
-  const screen = harness();
-  await screen.snip.capture('screen');
-  assert.deepEqual(order(screen.calls), ['hide', 'grim', 'show']);
-  const cancelled = harness({ slurp: { code: 1, stdout: '' } });
-  await cancelled.snip.capture();
-  assert.deepEqual(order(cancelled.calls), ['hide', 'freeze', 'show', 'pick'], 'Esc: shown, nothing left hidden');
-  const failing = harness();
-  failing.calls.length = 0;
-  const broken = createSnip({ home: '/h', exists: file => Object.values(BIN).includes(file), mkdir: () => {}, sleep: async () => {}, start: () => ({ stop() {} }), copy: async () => {},
-    cursor: async visible => failing.calls.push(['cursor', visible]),
-    run: async (file, args) => (file === BIN.grim ? { code: 1, stderr: 'boom' } : file === BIN.slurp ? { code: 0, stdout: '1,1 2x2' } : { code: 0, stdout: '[]' }) });
-  await assert.rejects(broken.capture(), /grim: boom/);
-  assert.deepEqual(failing.calls.at(-1), ['cursor', true], 'grim failing: shown again');
-});
-
-// The session's own overlay (9 October): one raw capture, chosen from on Atmos's window, cut from the same frame.
-const { parsePpm, toPixels, windowRects } = require('./snip.cjs');
 
 test('grim\'s raw frame (PPM) read; a choice in points as the frame\'s pixels, inside it', () => {
   const ppm = Buffer.concat([Buffer.from('P6\n4 2\n255\n'), Buffer.from(Array.from({ length: 24 }, (_, i) => i))]);
@@ -152,52 +54,56 @@ test('grim\'s raw frame (PPM) read; a choice in points as the frame\'s pixels, i
   assert.deepEqual(windowRects([{ mapped: true, workspace: { id: 1 }, at: [1.4, 2], size: [10, 20], title: 'A\nB', focusHistoryID: 0 }], [{ activeWorkspace: { id: 1 } }]), [{ x: 1, y: 2, width: 10, height: 20, title: 'A B' }]);
 });
 
-function overlayHarness({ choice = { x: 10, y: 20, width: 300, height: 200 }, cursorHidden = false, available = true } = {}) {
+function harness({ choice = { x: 10, y: 20, width: 300, height: 200 }, cursorHidden = false, available = true, missing = false, frame = { width: 3840, height: 2160 }, clients = true } = {}) {
   const calls = [];
   const written = new Map();
-  const frame = { width: 3840, height: 2160, rgb: Buffer.alloc(3840 * 2160 * 3) };
   const snip = createSnip({
     home: '/home/r', now: () => new Date(2026, 9, 9, 16, 0, 0),
-    exists: file => Object.values(BIN).includes(file) || written.has(file),
-    mkdir: () => {}, sleep: async ms => calls.push(['sleep', ms]),
-    start: file => { calls.push(['start', file]); return { stop: () => {} }; },
+    exists: file => (file === GRIM ? !missing : written.has(file)),
+    mkdir: () => {}, sleep: async ms => calls.push([`wait ${ms}`]),
     copy: async file => calls.push(['copy', file]),
-    cursor: async visible => calls.push(['cursor', visible]),
-    run: async (file, args) => {
-      calls.push(['run', file, args[0]]);
-      if (file === BIN.hyprctl) return { code: 0, stdout: args[0] === 'clients' ? JSON.stringify([{ mapped: true, workspace: { id: 1 }, at: [0, 0], size: [800, 600], title: 'Notes', focusHistoryID: 0 }]) : JSON.stringify([{ focused: true, scale: 1.25, activeWorkspace: { id: 1 } }]) };
-      throw new Error(`unexpected ${file}`);
-    },
+    cursor: async visible => calls.push([visible ? 'show' : 'hide']),
+    run: async (_file, args) => ({ stdout: JSON.stringify(args[0] === 'clients' ? (clients ? [{ mapped: true, workspace: { id: 1 }, at: [0, 0], size: [800, 600], title: 'Notes', focusHistoryID: 0 }] : []) : [{ focused: true, scale: 1.25, activeWorkspace: { id: 1 } }]) }),
     grab: async () => { calls.push(['grab']); return frame; },
-    overlay: { available: () => available, pick: async request => { calls.push(['pick', request.rects.length, request.scale, request.mode]); return choice; } },
-    encodeCrop: (from, pixels) => { calls.push(['crop', pixels]); return Buffer.from('png'); },
-    write: (file, bytes) => { written.set(file, bytes); calls.push(['write', file]); },
+    overlay: { available: () => available, open: () => {}, pick: async request => { calls.push(['pick', request.rects.length, request.scale, request.mode]); return choice; } },
+    encodeCrop: async (_frame, pixels) => { calls.push(['crop', pixels]); return Buffer.from('png'); },
+    write: async (file, bytes) => { written.set(file, bytes); calls.push(['write', file]); },
   });
-  return { snip, calls, written, capture: mode => snip.capture(mode, { cursorHidden }) };
+  return { calls, written, steps: () => calls.map(call => call[0]), capture: mode => snip.capture(mode, { cursorHidden }) };
 }
 
-test('in the session: the screen taken once (raw), the pointer shown while choosing, the choice cut from that frame, saved and copied; no slurp, no hyprpicker', async () => {
-  const { capture, calls, written } = overlayHarness({ cursorHidden: true });
+test('a region: the screen taken once, the pointer shown while choosing, the choice cut from that frame, saved and copied', async () => {
+  const { capture, calls, steps, written } = harness({ cursorHidden: true });
   const result = await capture('region');
   assert.equal(result.name, 'Screenshot 2026-10-09 160000.png');
-  const steps = calls.filter(call => ['grab', 'cursor', 'pick', 'crop', 'write', 'copy', 'start', 'sleep'].includes(call[0])).map(call => call[0] === 'cursor' ? (call[1] ? 'show' : 'hide') : call[0]);
-  assert.deepEqual(steps, ['grab', 'show', 'pick', 'crop', 'write', 'copy'], 'the key\'s bind hid the pointer: no hiding here, no wait; shown once the frame is taken');
-  assert.deepEqual(calls.find(call => call[0] === 'pick'), ['pick', 1, 1.25, 'region'], 'the windows to click, the scale');
-  assert.deepEqual(calls.find(call => call[0] === 'crop')[1], { x: 13, y: 25, width: 375, height: 250 }, 'the choice in the frame\'s pixels');
+  assert.deepEqual(steps(), ['grab', 'show', 'pick', 'crop', 'write', 'copy'], 'the key\'s bind hid the pointer: no hiding here, no wait');
+  assert.deepEqual(calls[2], ['pick', 1, 1.25, 'region'], 'the windows to click, the scale');
+  assert.deepEqual(calls[3][1], { x: 13, y: 25, width: 375, height: 250 }, 'the choice in the frame\'s pixels');
   assert.ok(written.has(result.file));
-  assert.ok(!calls.some(call => call[1] === BIN.slurp || call[1] === BIN.grim || call[1] === BIN.hyprpicker));
 });
 
-test('asked another way (rev/screenshot): the pointer hidden here and waited for; Esc: nothing saved, the pointer back; no overlay: slurp as before', async () => {
-  const asked = overlayHarness();
-  await asked.capture('region');
-  const order = asked.calls.filter(call => ['cursor', 'sleep', 'grab'].includes(call[0])).map(call => call[0] === 'cursor' ? (call[1] ? 'show' : 'hide') : call[0] === 'sleep' ? `wait ${call[1]}` : call[0]);
-  assert.deepEqual(order, ['hide', 'wait 600', 'grab', 'show']);
-  const cancelled = overlayHarness({ choice: null, cursorHidden: true });
-  assert.deepEqual(await cancelled.capture('region'), { cancelled: true });
+test('the whole screen: nothing to choose; a region too without the shell\'s windows', async () => {
+  for (const [options, mode] of [[{}, 'screen'], [{ available: false }, 'region'], [{ available: false }, 'window']]) {
+    const { capture, calls, steps } = harness(options);
+    assert.ok((await capture(mode)).file);
+    assert.deepEqual(steps(), ['hide', 'wait 600', 'grab', 'show', 'crop', 'write', 'copy'], mode);
+    assert.deepEqual(calls[4][1], { x: 0, y: 0, width: 3840, height: 2160 });
+  }
+});
+
+test('Esc: nothing saved; grim missing or failing, no window, a mode there isn\'t: said, the pointer always back; never two at once', async () => {
+  const cancelled = harness({ choice: null });
+  assert.deepEqual(await cancelled.capture(), { cancelled: true });
   assert.equal(cancelled.written.size, 0);
-  assert.ok(cancelled.calls.some(call => call[0] === 'cursor' && call[1] === true));
-  const none = overlayHarness({ available: false });
-  await none.capture('region').catch(() => {});
-  assert.ok(!none.calls.some(call => call[0] === 'grab'), 'no overlay (the shell\'s windows off): the old way');
+  assert.ok(cancelled.steps().includes('show'));
+  await assert.rejects(harness({ missing: true }).capture('screen'), /grim isn’t installed/);
+  await assert.rejects(harness().capture('everything'), /Not a screenshot mode/);
+  await assert.rejects(harness({ clients: false }).capture('window'), /No window to pick/);
+  const failing = harness({ frame: null });
+  await assert.rejects(failing.capture(), /grim couldn’t take the screen/);
+  assert.equal(failing.steps().at(-1), 'show');
+  const { capture } = harness();
+  const [first, second] = await Promise.all([capture(), capture()]);
+  assert.ok(first.file);
+  assert.deepEqual(second, { cancelled: true }, 'a second press while picking does nothing');
 });

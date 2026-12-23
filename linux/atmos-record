@@ -136,6 +136,7 @@ print(re.sub(r"[^\w .-]+","",n).strip()[:40])')
   [ "$size" != screen ] && (( target > 0 && target < height )) && args+=(-s "$(( target * width / height / 2 * 2 ))x$target")   # the screen's shape
   args+=(-a default_output -ac aac)   # the computer's sound, always (its toggle went 19 Dec)
   local codec pid
+  : >"$LOG"   # this recording's only: the recorder writes a line a second
   for codec in hevc h264; do
     echo "--- $(date '+%F %T') $codec ${args[*]}" >>"$LOG"
     gpu-screen-recorder -k "$codec" "${args[@]}" >>"$LOG" 2>&1 9>&- &

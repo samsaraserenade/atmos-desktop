@@ -3,8 +3,7 @@
  * screen as it was when the key went down, drawn once, with a still dim
  * over it; drag an area, or click a window (the one under the pointer shows
  * undimmed). Only the bright box moves, so a move redraws that and nothing
- * else (9 October: hyprpicker's frozen frame and slurp's selection, two
- * full-screen layers, kept the GPU busy and took ~0.8 s to show). Esc or a
+ * else. Esc or a
  * right-click lets go. The choice goes back in the screen's points; the main
  * process cuts it from the same frame.
  */

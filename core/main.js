@@ -20,7 +20,7 @@ const { POWER_ACTIONS, powerAvailable, runPower } = require('./js/core/power.cjs
 const { controlPath, listenForControl, stampFile, fileReplaced, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./js/core/session-control.cjs');
 const { terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./system/terminal/terminal-host.cjs');
 const { createSnip, parsePpm } = require('./js/core/snip.cjs');
-const { cropRgb } = require('./js/core/png-encode.cjs');
+const { cropRgb, encodePngOnWorkers } = require('./js/core/png-encode.cjs');
 const { createFilesMain } = require('./system/files/host/files-main.cjs');
 const _mediaKeys = require('./js/core/media-keys.cjs').createMediaKeys();
 const { createNowPlaying } = require('./js/core/now-playing.cjs');
@@ -37,7 +37,7 @@ const { createSystemUpdates, ensureDbWith } = require('./js/core/system-updates.
 const { handlerRuns } = require('./system/files/host/files-open.cjs');
 const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
 const { requestSocketPath, createHyprRequest } = require('./js/core/hypr-request.cjs');
-const { createSessionTray, NMCLI } = require('./js/core/session-tray.cjs');
+const { createSessionTray } = require('./js/core/session-tray.cjs');
 const { createUpdateRetry } = require('./js/core/update-retry.cjs');
 const { listSystemFonts, defaultFamilies } = require('./js/core/system-fonts.cjs');
 const { createSourceFetch } = require('./js/core/source-fetch.cjs');
@@ -67,7 +67,6 @@ const { createTaskbarSlots } = require('./js/core/taskbar-slots.cjs');
 const { createShellHost } = require('./js/core/shell-host.cjs');
 const { watchVideoDecode } = require('./js/core/video-decode.cjs');
 const { wallpaperHidden } = require('./js/core/wallpaper-visibility.cjs');
-const { createSnipTimeline } = require('./js/core/snip-timeline.cjs');
 const { Readable } = require('stream');
 const { createPanelWindowHost, ownWindowTitle, ownWindowId } = require('./js/core/panel-window-host.cjs');
 const { createPanelGeometry, fitOnScreen } = require('./js/core/panel-geometry.cjs');
@@ -403,7 +402,6 @@ function createWindow() {
   }
 
   if (powerAvailable()) {
-    _watchNetwork(win);
 
     // The session's control channel (linux/atmos-control): the media keys
     // go to whatever's playing (media-keys.cjs), a reload as rev/reload.
@@ -1241,13 +1239,14 @@ async function _downloadForUpgrade() {
 
 let _lastUpdateCheck = null;
 // A check that reached no source naming Atmos versions (the network not up
-// yet, at login) is tried again, and when the network comes up (update-retry.cjs).
+// yet, at login) is tried again (update-retry.cjs), and by the hourly look below.
 const _updateRetry = createUpdateRetry({ check: () => void _checkForUpdates() });
 async function _checkForUpdates() {
   try {
     let status = await _manager.checkForUpdates();
-    _lastUpdateCheck = Date.now();
-    _updateRetry.afterCheck(status.core?.seen === true);
+    const seen = status.core?.seen === true;
+    if (seen) _lastUpdateCheck = Date.now();
+    _updateRetry.afterCheck(seen);
     // What an extension Atmos comes with recommends, the first time it does,
     // and Location for an extension that reads the location (it was part
     // of Atmos before 0.21): staged for the next restart, as an update that
@@ -2805,10 +2804,8 @@ function _startWindowModel() {
   // Each (re)connection re-reads the whole list: whatever happened meanwhile is caught up.
   _windowEvents = listenForEvents({
     socketPath,
-    // Layer surfaces (the snipping tool's overlays) only for the snip's timeline; a config reload (Lua started
-    // afresh) has Atmos's own windows told again; the rest is the window model's.
+    // A config reload (Lua started afresh) has Atmos's own windows told again; the rest is the window model's.
     onEvent: event => {
-      if (event.type === 'openlayer' || event.type === 'closelayer') { _snipTimeline?.layer(event); return; }
       if (event.type === 'reloaded') {
         _ownWindows.reloaded();
         _windowLook.reloaded();
@@ -3350,6 +3347,7 @@ function _knownSlots() {
 const _taskbarSlots = () => (_slotsStore ??= createTaskbarSlots({
   file: path.join(app.getPath('userData'), 'taskbar-slots.json'),
   known: _knownSlots,
+  centred: () => { try { return /^taskbar-centre 1$/m.test(fs.readFileSync(path.join(app.getPath('userData'), 'display.conf'), 'utf8')); } catch { return false; } },
   tell: list => { for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'slots', { list }); },
 }));
 function _slotsChanged() {
@@ -4144,12 +4142,6 @@ function _runProgram(file, args, { input = null } = {}) {
   });
 }
 
-// Where each snip's time goes, and the GPU meanwhile, in the session's log (snip-timeline.cjs).
-let _snipTimeline = null;
-function _timeline() {
-  _snipTimeline ??= createSnipTimeline({ spawn: require('child_process').spawn, gpuTool: fs.existsSync('/usr/bin/nvidia-smi') ? '/usr/bin/nvidia-smi' : null });
-  return _snipTimeline;
-}
 // The snipping tool's overlay (the shell's "Atmos Snip" window, js/shell/snip.js): the frozen frame sent to it,
 // shown once it says it's drawn, and the choice it sends back (in the screen's points), or none.
 let _snipPick = null; // { token, resolve, timer }
@@ -4197,9 +4189,7 @@ _page.handle('snip:drawn', [ROLE.shell], (_event, token) => {
   if (!_snipPick || _snipPick.token !== token || _snipPick.drawn) return false;
   _snipPick.drawn = true;
   clearTimeout(_snipPick.timer);
-  _timeline().mark('overlay drawn');
   _shell?.showSnip();
-  _timeline().mark('overlay shown');
   return true;
 });
 _page.handle('snip:pick', [ROLE.shell], (_event, token, rect) => _snipDone(token, rect));
@@ -4217,36 +4207,22 @@ function _grabScreen() {
     child.on('close', code => resolve(code === 0 ? parsePpm(Buffer.concat(parts)) : null));
   });
 }
-// The crop's PNG, made on a worker thread (png-encode.cjs): a full 4K or several screens' selection
-// took the shell hundreds of milliseconds here, pixel by pixel and through nativeImage.
-function _encodeCrop(frame, rect) {
-  const rgb = cropRgb(frame, rect);
-  const moved = rgb.byteOffset === 0 && rgb.buffer.byteLength === rgb.length ? rgb.buffer : rgb.buffer.slice(rgb.byteOffset, rgb.byteOffset + rgb.length);
-  return new Promise((resolve, reject) => {
-    const { Worker } = require('worker_threads');
-    const worker = new Worker(path.join(__dirname, 'js', 'core', 'png-encode-worker.cjs'), { workerData: { rgb: moved, width: rect.width, height: rect.height }, transferList: [moved] });
-    worker.once('message', answer => {
-      if (answer?.ok) resolve(Buffer.from(answer.png.buffer, answer.png.byteOffset, answer.png.byteLength));
-      else reject(new Error(`the screenshot couldn\u2019t be encoded: ${answer?.error}`));
-      void worker.terminate();
-    });
-    worker.once('error', reject);
-    worker.once('exit', code => { if (code !== 0) reject(new Error(`the screenshot's encoder ended (${code})`)); });
-  });
+// The crop's PNG, made on worker threads (png-encode.cjs): on the clipboard only once it's made, and never held here.
+async function _encodeCrop(frame, rect) {
+  try { return await encodePngOnWorkers(cropRgb(frame, rect), rect.width, rect.height); }
+  catch (error) { throw new Error(`the screenshot couldn\u2019t be encoded: ${error?.message || error}`); }
 }
 
 function _screenshotter() {
   if (_snip) return _snip;
   const { spawn } = require('child_process');
   _snip = createSnip({
-    mark: label => _timeline().mark(label),
     // The session's own overlay: one capture, raw, chosen from on Atmos's window.
     grab: _grabScreen,
     overlay: _snipOverlay,
     encodeCrop: _encodeCrop,
     write: (file, bytes) => fs.promises.writeFile(file, bytes),
     home: app.getPath('home'),
-    hyprland: !!process.env.HYPRLAND_INSTANCE_SIGNATURE,
     run: _runProgram,
     // Hyprland paints software cursors into the screen: hidden for a capture. On the request socket (18 Nov), not a
     // hyprctl process: showing it again comes between the frame taken and the overlay shown.
@@ -4254,11 +4230,6 @@ function _screenshotter() {
     exists: file => fs.existsSync(file),
     mkdir: dir => fs.mkdirSync(dir, { recursive: true }),
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
-    start: (file, args) => {
-      const child = spawn(file, args, { stdio: 'ignore' });
-      child.on('error', () => {});
-      return { stop: () => { try { child.kill(); } catch { /* gone */ } } };
-    },
     // wl-copy stays behind to hand the picture over; its first process ends once it has it.
     copy: file => new Promise((resolve, reject) => {
       const input = fs.openSync(file, 'r');
@@ -4281,12 +4252,10 @@ function _screenshotter() {
 /** Take one (region, window or screen) and tell the page: a toast with its thumbnail. */
 async function _takeScreenshot(win, mode, { cursorHidden = false } = {}) {
   const send = (...args) => { if (!win.isDestroyed()) win.webContents.send(...args); };
-  const timeline = _timeline();
-  timeline.begin(mode);
-  let outcome = 'failed';
+  const began = performance.now();
   try {
     const result = await _screenshotter().capture(mode, { cursorHidden });
-    if (result.cancelled) { outcome = 'cancelled'; return result; }
+    if (result.cancelled) return result;
     const id = ++_screenshotId;
     _screenshots.set(id, result.file);
     if (_screenshots.size > 20) _screenshots.delete(_screenshots.keys().next().value);
@@ -4294,15 +4263,13 @@ async function _takeScreenshot(win, mode, { cursorHidden = false } = {}) {
     const { width, height } = image.getSize();
     const thumbScale = Math.min(1, 360 / width, 220 / height);
     const thumb = image.resize({ width: Math.max(1, Math.round(width * thumbScale)), height: Math.max(1, Math.round(height * thumbScale)), quality: 'best' }).toDataURL();
-    timeline.mark(`thumbnail made (${width}×${height} decoded)`);
     send('snip:done', { id, name: result.name, width, height, thumb });
-    outcome = 'saved';
     return { ok: true, name: result.name };
   } catch (error) {
     send('snip:error', String(error?.message || error));
     return { ok: false, error: String(error?.message || error) };
   } finally {
-    timeline.end(outcome);
+    console.log(`[snip] ${mode} over in ${Math.round(performance.now() - began)} ms`);
   }
 }
 
@@ -4507,20 +4474,11 @@ _page.handle('system:updates:run', [ROLE.desktop], () => _updatesAnswer(async up
 }));
 _page.handle('system:defaults:get', [ROLE.desktop], () => _aboutAnswer(about => about.defaults.get()));
 _page.handle('system:defaults:set', [ROLE.desktop], (_event, ask) => _aboutAnswer(about => about.defaults.set(typeof ask?.group === 'string' ? ask.group : '', typeof ask?.app === 'string' ? ask.app : '')));
-// The taskbar's own settings ({ autohide, centre }): read from display.conf
+// The taskbar's own settings ({ autohide }): read from display.conf
 // in the session.
 _page.handle('display:taskbar', [ROLE.desktop, ROLE.shell], async () => {
-  if (!powerAvailable()) return { autohide: false, centre: false };
-  try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).taskbar(); } catch { return { autohide: false, centre: false }; }
-});
-_page.handle('display:set-centre', [ROLE.desktop], async (_event, on) => {
-  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
-  try {
-    const done = { ok: true, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setCentre(on === true) };
-    // The shell's taskbar window, if there is one, centres too.
-    for (const contents of _roles.contentsOf([ROLE.shell])) contents.send('shell:message', 'taskbar-settings', { centre: on === true });
-    return done;
-  } catch (error) { return { ok: false, error: error.message }; }
+  if (!powerAvailable()) return { autohide: false };
+  try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).taskbar(); } catch { return { autohide: false }; }
 });
 // Edge light (Settings → Desktop → Glass): windows' edges catch the pointer's light, drawn by the compositor too (rim.cpp).
 function _edgeLight() {
@@ -4546,6 +4504,11 @@ _page.handle('display:set-edge-light', [ROLE.desktop], async (_event, on) => {
     _windowLook.tellBars(_shellCache.get('appearance'));
     return done;
   } catch (error) { return { ok: false, error: error.message }; }
+});
+// The window grid (Settings → Desktop → Windows): hyprland.lua told, then saved.
+_page.handle('display:set-window-grid', [ROLE.desktop], async (_event, points) => {
+  if (!powerAvailable()) return { ok: false, error: 'Only in the Atmos session on Linux' };
+  try { return { ok: true, ...(await _display().setWindowGrid(points)) }; } catch (error) { return { ok: false, error: error.message }; }
 });
 // The shell's windows on or off (Settings → Desktop): taken up as Atmos next starts.
 _page.handle('display:set-shell-windows', [ROLE.desktop], async (_event, on) => {
@@ -4595,11 +4558,9 @@ _page.handle('display:set', [ROLE.desktop], async (_event, percent) => {
   try { const done = { ok: true, ...(await _display().set(Number(percent))) }; void _shell?.relayout().then(_windowLook.tellWorkArea); return done; } catch (error) { return { ok: false, error: error.message }; }
 });
 
-// ── Volume, speakers and network (session-tray.cjs) ──────────────────────────
-// The session's facts, in the Atmos session on Linux: the
-// network (NetworkManager), watched for retrying updates (`nmcli monitor`, and
-// each minute), and the sound (wpctl, as the volume keys; pactl), which the
-// launcher's rev/volume and rev/output read and set.
+// ── Volume and speakers (session-tray.cjs) ──────────────────────────
+// In the Atmos session on Linux: the sound (wpctl, as the volume keys; pactl),
+// which the launcher's rev/volume and rev/output read and set.
 let _tray = null;
 function _sessionTray() {
   if (!powerAvailable()) throw new Error('Only in the Atmos session on Linux');
@@ -4617,31 +4578,6 @@ _page.handle('tray:set-output', [ROLE.desktop], (_event, choice) => {
   if (!sink || port === undefined) return null;
   return _sessionTray().setOutput({ sink, port }).catch(() => null);
 });
-
-function _watchNetwork(win) {
-  if (!powerAvailable() || !fs.existsSync(NMCLI)) return;
-  const { spawn } = require('child_process');
-  let settle = null;
-  const tell = () => {
-    settle = null;
-    _sessionTray().network().then(network => {
-      // Up at last after a check that couldn't reach a source: checked again.
-      _updateRetry.network(network?.state);
-    }, () => {});
-  };
-  const soon = () => { if (!settle) settle = setTimeout(tell, 500); };
-  let monitor = null;
-  const start = () => {
-    if (win.isDestroyed()) return;
-    monitor = spawn(NMCLI, ['monitor'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    monitor.stdout.on('data', soon);
-    monitor.on('error', () => {});
-    monitor.on('exit', () => { monitor = null; if (!win.isDestroyed()) setTimeout(start, 5000); });
-  };
-  start();
-  const minute = setInterval(tell, 60000);
-  win.once('closed', () => { clearInterval(minute); clearTimeout(settle); monitor?.kill(); });
-}
 
 // ── Installed fonts (system-fonts.cjs) ───────────────────────────────────────
 // Settings → Appearance → Font: the fonts installed, from fontconfig

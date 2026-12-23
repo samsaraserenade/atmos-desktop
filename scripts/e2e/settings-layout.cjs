@@ -88,6 +88,13 @@ const server = net.createServer(socket => socket.once('data', data => {
       };
     });
     const open = async name => { await page.evaluate(async to => (await import('atmos-core/core/settings-menu.js')).openSettingsPage(to), name); await pause(1800); };
+    // System is drawn once it's shown or searched, not whenever Settings opens (23 Dec: it ran some 40 programs).
+    await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('system:wifi:get'); ipcMain.handle('system:wifi:get', () => { globalThis.__stand.wifi = (globalThis.__stand.wifi || 0) + 1; return { ok: true, available: true, on: true, networks: [{ ssid: 'Example', signal: 80, secure: true, saved: true, inUse: true }] }; }); });
+    await open('appearance');
+    const unasked = await app.evaluate(() => globalThis.__stand.wifi || 0);
+    await page.fill('#sm-search-input', 'bluetooth'); await pause(1200);
+    const found = await page.evaluate(() => [...document.querySelectorAll('.ss-section')].filter(section => section.getClientRects().length).map(section => section.querySelector('.sa-heading').textContent));
+    check('Appearance: System asked nothing; a search for one of its settings draws it and finds it', unasked === 0 && found.join() === 'Bluetooth' && await app.evaluate(() => globalThis.__stand.wifi) === 1, { unasked, found });
     await open('system');
     let seen = await layout();
     check('System: no line under a section\'s last row', seen.sections >= 5 && !seen.lined.length, seen);
@@ -117,7 +124,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     seen = await layout();
     await page.evaluate(() => { document.querySelector('.sm-display-shell-restart').hidden = true; });
     const lined = (await layout()).lined;
-    check('Desktop: nor under Centre apps, with the restart row after it hidden', !lined.length, lined);
+    check('Desktop: nor under Hide automatically, with the restart row after it hidden', !lined.length, lined);
     check('Desktop: no line under a section\'s last row', seen.sections >= 3 && !seen.lined.length, seen);
     check('Desktop: every drop-down shows its text whole', !seen.cut.length, seen.cut);
     await page.screenshot({ path: path.join(out, 'desktop.png') });

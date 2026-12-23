@@ -138,25 +138,21 @@ const server = net.createServer(socket => socket.once('data', data => {
       const bar = document.getElementById('sidebar-footer').getBoundingClientRect();
       return { barTop: Math.round(bar.top), panelsBottom: Math.round(document.getElementById('media-fullscreen').getBoundingClientRect().bottom), height: innerHeight, autohide: document.documentElement.dataset.taskbarAutohide !== undefined };
     });
-    // ── The panels centred (Settings → Desktop → Taskbar, 28 Oct: it was Display's) ──
-    current = 'centre';
-    await page.locator('#settings-menu .sm-nav-item[title="Desktop"]').click();
-    await page.waitForSelector('#sm-pages .sm-page[data-page="__desktop__"] .sm-display-centre .sm-toggle', { timeout: 10000 });
-    const centred = () => page.evaluate(() => {
-      const bar = document.getElementById('sidebar-footer').getBoundingClientRect();
-      const panels = document.querySelector('#sidebar-footer .taskbar-panels').getBoundingClientRect();
-      const brand = document.querySelector('#sidebar-footer .sidebar-footer-brand').getBoundingClientRect();
-      return { on: document.documentElement.dataset.taskbarCentre !== undefined, offCentre: Math.abs((panels.left + panels.width / 2) - (bar.left + bar.width / 2)), afterBrand: Math.round(panels.left - brand.right) };
-    });
-    const leftAligned = await centred();
-    check('panels after ATMOS by default', !leftAligned.on && leftAligned.afterBrand === 14, leftAligned);
-    await page.click('.sm-display-centre .sm-toggle');
-    await page.waitForFunction(() => document.documentElement.dataset.taskbarCentre !== undefined, null, { timeout: 5000 }).catch(() => {});
-    const middle = await centred();
-    check('Centre the apps: in the middle of the bar, saved, Hyprland not told', middle.on && middle.offCentre <= 1 && /taskbar-centre 1/.test(fs.readFileSync(conf, 'utf8')) && !hypr.evals.some(lua => /centre/.test(lua)), middle);
-    await page.click('.sm-display-centre .sm-toggle');
-    await page.waitForFunction(() => document.documentElement.dataset.taskbarCentre === undefined, null, { timeout: 5000 }).catch(() => {});
-    check('…and off again', !(await centred()).on && !/taskbar-centre/.test(fs.readFileSync(conf, 'utf8')));
+    current = 'the apps after ATMOS';
+    const apart = await page.evaluate(() => Math.round(document.querySelector('#sidebar-footer .taskbar-panels').getBoundingClientRect().left - document.querySelector('#sidebar-footer .sidebar-footer-brand').getBoundingClientRect().right));
+    check('panels after ATMOS', apart === 14, apart);
+    // ── The window grid (Settings → Desktop → Windows, 23 Dec) ──
+    current = 'the window grid';
+    const grid = () => page.evaluate(() => [...document.querySelectorAll('[data-window-grid]')].map(b => b.dataset.windowGrid + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join(' '));
+    const gridBefore = await grid();
+    await page.click('[data-window-grid="64"]');
+    await page.waitForFunction(() => document.querySelector('[data-window-grid="64"]').getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
+    await page.locator('.sm-display-window-grid').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, '5-window-grid.png') });
+    check('Snap to grid: off until chosen; 64 chosen: Hyprland told, saved, shown', gridBefore === '0* 16 32 64 128' && await grid() === '0 16 32 64* 128' && hypr.evals.at(-1) === 'atmosGrid.size = 64' && /window-grid 64/.test(fs.readFileSync(conf, 'utf8')), { gridBefore, now: await grid(), told: hypr.evals.at(-1) });
+    await page.click('[data-window-grid="0"]');
+    await sleep(300);
+    check('…and off again', await grid() === '0* 16 32 64 128' && hypr.evals.at(-1) === 'atmosGrid.size = 0' && !/window-grid/.test(fs.readFileSync(conf, 'utf8')));
     const before = await layout();
     check('the taskbar shown, panels above it', !before.autohide && before.barTop === before.height - 54 && before.panelsBottom === before.height - 54, before);
     await page.click('.sm-display-autohide .sm-toggle');
@@ -223,12 +219,6 @@ const server = net.createServer(socket => socket.once('data', data => {
       cursor: document.querySelector('#sm-pages .sm-cursor-theme')?.value,
     }));
     check('a page chosen lets the search go: Desktop alone, its scales as they are, the cursor kept', again.search === '' && again.shown.join() === '__desktop__' && again.scales.length === 5 && again.scales.filter(scale => scale.endsWith('*')).length === 1 && again.cursor === 'E2E-Cursors', again);
-    await page.click('#sm-pages .sm-page[data-page="__desktop__"] .sm-display-centre .sm-toggle');
-    await page.waitForFunction(() => document.documentElement.dataset.taskbarCentre !== undefined, null, { timeout: 5000 }).catch(() => {});
-    const centredAgain = await page.evaluate(() => ({ on: document.documentElement.dataset.taskbarCentre !== undefined }));
-    check('…Desktop\'s Centre the apps: the taskbar centred', centredAgain.on, centredAgain);
-    await page.click('#sm-pages .sm-page[data-page="__desktop__"] .sm-display-centre .sm-toggle');
-    await page.waitForFunction(() => document.documentElement.dataset.taskbarCentre === undefined, null, { timeout: 5000 }).catch(() => {});
     await page.screenshot({ path: path.join(out, '4-display.png') });
   } catch (error) {
     details.error = error.stack || String(error);
