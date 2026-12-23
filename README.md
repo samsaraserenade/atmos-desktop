@@ -87,15 +87,7 @@ Your windows sit on a canvas that carries on past the edges of the screen:
 
 ### Files
 
-Files is a superapp for managing local files, including:
-
-- Converting media (video, audio and images, e.g. JPG → PNG)
-- Zipping and unzipping
-- Instant search across your home folder
-- Tabs and bookmarks
-- Mounting and ejecting drives
-- Copy and move with progress, undo, trash and permanent delete
-- Every installed app in one place
+Files is a superapp for managing local files.
 
 ![Files with a document open beside the folder, formatted, with its outline](docs/images/files.webp)
 
@@ -109,6 +101,16 @@ The sidebar on the right shows whatever you select, without opening another app:
 - Git history as a timeline, with the diff of every commit
 - Folders, with how many files they hold and their size
 - Drives, with how full they are and what you can clear
+
+And the rest:
+
+- Converting media (video, audio and images, e.g. JPG → PNG)
+- Zipping and unzipping
+- Instant search across your home folder
+- Tabs and bookmarks
+- Mounting and ejecting drives
+- Copy and move with progress, undo, trash and permanent delete
+- Every installed app in one place
 
 ## Extensions
 
