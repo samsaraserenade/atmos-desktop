@@ -8,8 +8,10 @@
 
 ![The Atmos desktop: a Terminal over the wallpaper, and the taskbar](docs/images/desktop.webp)
 
-Atmos is a desktop environment for Arch Linux. Free and open source under
-the GPL-3.0. Atmos is a solo project.
+Atmos is a desktop for Arch Linux, inspired by Windows. No desktop icons, just
+a space you can drag around like a canvas.
+
+It's free and open source under the GPL-3.0, and a solo project.
 
 The shell runs on its own Wayland compositor, a fork of Hyprland 0.57.2.
 
