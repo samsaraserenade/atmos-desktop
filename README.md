@@ -71,7 +71,6 @@ Files is a superapp for managing local files, including:
 
 - Converting media (video, audio and images, e.g. JPG → PNG)
 - Zipping and unzipping
-- Previews for pictures, videos, text and code
 - Instant search across your home folder
 - Tabs and bookmarks
 - Mounting and ejecting drives
@@ -80,13 +79,16 @@ Files is a superapp for managing local files, including:
 
 ![Files with a document open beside the folder, formatted, with its outline](docs/images/files.webp)
 
-Files can also read code. It's not an IDE, it's for looking through a project
-and seeing how it fits together:
+The sidebar on the right shows whatever you select, without opening another app:
 
-- Syntax colours
-- An outline of every function and section, by size
-- Click a function to see what it uses, and what uses it
+- Pictures and videos
+- Songs, with their cover and waveform
+- Text files, which you can edit and save
+- Documents (Markdown), formatted, with an outline
+- Code, in colour, with an outline of every function. Click one to see what it uses, and what uses it
 - Git history as a timeline, with the diff of every commit
+- Folders, with how many files they hold and their size
+- Drives, with how full they are and what you can clear
 
 ## Extensions
 
