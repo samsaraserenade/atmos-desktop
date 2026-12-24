@@ -1,4 +1,5 @@
 #include "Pass.hpp"
+#include "../../atmos/zoom.hpp"
 #include "../SceneResources.hpp"
 #include "../OpenGL.hpp"
 #include <algorithm>
@@ -124,11 +125,22 @@ void CRenderPass::clear() {
 void CRenderPass::planBackdropScopes(CRenderContext& ctx) {
     CBackdropScopePlanner planner;
     const CBox            bounds = {{}, ctx.m_data.pMonitor->m_transformedSize};
+    // Atmos: the copy a window's blur is made from (IHyprRenderer::beginBackdropScope) is of where that window can blur,
+    // not of everything redrawn: a full-screen redraw (a workspace) copied the whole screen once a window.
+    // Moved or scaled as it's drawn (renderModif, or the canvas zoomed out), an element isn't at its box: all of its
+    // damage then, as before (zoomed out in 16-bit colour, what wasn't copied showed: black and white under title bars).
+    const bool   inPlace = (!ctx.m_data.renderModif.enabled || ctx.m_data.renderModif.modifs.empty()) && !AtmosBars::Zoom::active();
+    const double scale   = ctx.m_data.pMonitor->m_scale;
 
+    bool hinted = false; // a workspace sliding: its elements drawn elsewhere (RendererHintsPassElement)
     for (auto& el : m_passElements) {
+        hinted = hinted || el.element->type() == EK_HINTS;
         if (el.element->type() != EK_BACKDROP_SCOPE) {
-            if (!el.discard && el.element->needsLiveBlurCached)
-                planner.addLiveBlur(el.elementDamage);
+            if (!el.discard && el.element->needsLiveBlurCached) {
+                const auto box = inPlace && !hinted ? el.element->liveBlurBox(ctx) : std::nullopt;
+                // A few pixels more: boxes are rounded to the screen's pixels as they're drawn.
+                planner.addLiveBlur(box ? el.elementDamage.copy().intersect(box->copy().scale(scale).expand(4).round()) : el.elementDamage);
+            }
             continue;
         }
 

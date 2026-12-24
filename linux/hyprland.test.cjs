@@ -1987,6 +1987,11 @@ print('gap:' .. other.at.x - files.at.x - files.size.x)
 put(other, 1600, 100, 1440, 1200); drag(other, -20, -40); print('next to it:' .. other.at.x - files.at.x - files.size.x .. ',' .. 3072 - other.at.x - other.size.x)
 table.remove(all, 3); atmosGrid.placed = {}
 put(foot, 1500, 330, 800, 600); resize(foot, 0, 0, 750, 0); say('edge near', foot)
+-- Zoomed out: the compositor says what was let go; the screen's edges aren't the canvas's.
+atmosGrid.placed = {}; put(files, 300, 300, 640, 640); put(foot, -1500, 330, 800, 600)
+atmosGrid.dropped('0xb2'); ticks(3); say('zoomed, moved', foot)
+put(foot, 20, 330, 837, 600); atmosGrid.dropped('0xb2', 20, 330, 800, 600); ticks(3); say('zoomed, right edge', foot)
+atmosGrid.dropped('0xgone')
 `;
   const file = path.join(path.dirname(harness), 'window-grid.lua');
   fs.writeFileSync(file, script);
@@ -2012,6 +2017,8 @@ put(foot, 1500, 330, 800, 600); resize(foot, 0, 0, 750, 0); say('edge near', foo
   assert.equal(lines.gap, String(3 * 64 + 32), 'between windows: the same gap, and whole steps');
   assert.equal(lines['next to it'], '32,32', 'side by side: the same gap between them as at the edges');
   assert.equal(lines['edge near'], '1500,330 1540x600', 'a resize: the edge you moved');
+  assert.equal(lines['zoomed, moved'], '-1504,318 800x600', 'dropped while zoomed out: onto the lines, off the screen too');
+  assert.equal(lines['zoomed, right edge'], '20,330 812x600', 'its edge pulled while zoomed out: that edge alone');
   assert.equal(lines['at 133'], '9', 'a whole number of whole-pixel steps: 15 at 133%, its gap 9');
 });
 

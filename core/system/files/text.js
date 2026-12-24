@@ -46,7 +46,7 @@ export function stateLabel({ writable, dirty, saved }) {
  * Opens the look over `host` for `path` (named `name`), its content already
  * read (`read`: files:read-text's answer). `ask(options)` is Files' dialog
  * (resolves a button's id or null).
- * Returns { close (asks first if there are changes), get dirty, get closed }.
+ * Returns { close (asks first if there are changes), gone (taken away without asking), get dirty, get closed }.
  */
 export function openText({ api, host, path, name, read, ask, head, onEscape = () => {}, openPath = null }) {
   const look = document.createElement('div');
@@ -154,6 +154,7 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
     clearTimeout(savedTimer);
     look.remove();
     bar.remove();
+    history?.close();
   }
 
   saveButton.addEventListener('click', () => { void save().then(focusText); });
@@ -172,5 +173,5 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
   bar.addEventListener('keydown', onKey);
 
   draw();
-  return { close, get dirty() { return dirty(); }, get closed() { return closed; } };
+  return { close, gone: () => history?.close(), get dirty() { return dirty(); }, get closed() { return closed; } };
 }

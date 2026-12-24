@@ -2145,6 +2145,10 @@ void CHyprOpenGLImpl::renderRoundedShadow(CRenderContext& ctx, const CBox& box, 
     shader->setUniformFloat(SHADER_ALPHA, a);
     shader->setUniformFloat(SHADER_GRADIENT_LERP, lerp);
 
+    // Atmos: its corners rounder than the window's by half its reach, so it thins out round them as a soft shadow does
+    // (as deep at a corner as along a side, corners looked darker: 23 Dec). Its sides are as they were.
+    round = std::max(round, std::min(round + range / 2, sc<int>(std::min(newBox.width, newBox.height) / 2) - range));
+
     const auto TOPLEFT     = Vector2D(range + round, range + round);
     const auto BOTTOMRIGHT = Vector2D(newBox.width - (range + round), newBox.height - (range + round));
     const auto FULLSIZE    = Vector2D(newBox.width, newBox.height);

@@ -27,13 +27,10 @@ using namespace Hyprutils::OS;
 using namespace std::string_literals;
 
 //
-void CHyprlandInstance::runHyprlandThread(bool safeMode, bool lockedCrash) {
+void CHyprlandInstance::runHyprlandThread(bool lockedCrash) {
     std::vector<std::string> argsStd;
     argsStd.emplace_back("--watchdog-fd");
     argsStd.emplace_back(std::format("{}", m_toHlPid.get()));
-    if (safeMode)
-        argsStd.emplace_back("--safe-mode");
-
     if (lockedCrash)
         argsStd.emplace_back("--locked");
 
@@ -159,7 +156,7 @@ void CHyprlandInstance::dispatchHyprlandEvent() {
     }
 }
 
-bool CHyprlandInstance::run(bool safeMode, bool lockedCrash) {
+bool CHyprlandInstance::run(bool locked, bool crashed) {
     int pipefds[2];
     if (pipe(pipefds) != 0) {
         g_logger->log(Hyprutils::CLI::LOG_ERR, "pipe() failed, exiting");
@@ -181,9 +178,9 @@ bool CHyprlandInstance::run(bool safeMode, bool lockedCrash) {
     m_wakeupRead.setFlags(m_wakeupRead.getFlags() | FD_CLOEXEC);
     m_wakeupWrite.setFlags(m_wakeupWrite.getFlags() | FD_CLOEXEC);
 
-    m_hyprlandLocked = lockedCrash;
+    m_hyprlandLocked = locked;
 
-    runHyprlandThread(safeMode, lockedCrash);
+    runHyprlandThread(locked && crashed);
 
     pollfd pollfds[2] = {
         {

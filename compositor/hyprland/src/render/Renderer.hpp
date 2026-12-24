@@ -266,7 +266,6 @@ namespace Render {
 
         SP<ITexture>         m_lockDeadTexture;
         SP<ITexture>         m_lockDead2Texture;
-        SP<ITexture>         m_lockDead3Texture;
         SP<ITexture>         m_lockTtyTextTexture;
 
         void                 handleFullscreenSettings(PHLMONITOR pMonitor);

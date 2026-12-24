@@ -71,8 +71,6 @@ namespace Config::Lua {
         virtual std::string                      currentConfigPath() override;
         virtual const std::vector<std::string>&  getConfigPaths() override;
 
-        virtual std::expected<void, std::string> generateDefaultConfig(const std::filesystem::path&, bool safeMode) override;
-
         virtual bool                             configLoaded() override;
         virtual bool                             configVerifPassed() override;
 

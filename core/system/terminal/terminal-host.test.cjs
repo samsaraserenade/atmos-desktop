@@ -81,6 +81,24 @@ test('a shell: a login shell in the home folder, its output gathered, its end sa
   assert.equal(host.count(), 0);
 });
 
+test('a key\'s echo goes at once; anything that may be part of a redraw waits to go whole', () => {
+  const { host, ptys, page, runTimers } = harness();
+  const atmos = page(1);
+  const { id } = host.open(atmos);
+  ptys[0].data('$ ');
+  assert.deepEqual(atmos.sent, [], 'no key pressed: gathered');
+  runTimers();
+  host.write(atmos, id, 'l');
+  ptys[0].data('l');
+  assert.deepEqual(atmos.sent.at(-1), ['terminal:data', 1, 'l'], 'its echo, at once');
+  host.write(atmos, id, 'x');
+  ptys[0].data('\x1b[?25l');
+  ptys[0].data('x');
+  assert.equal(atmos.sent.length, 2, 'a cursor hidden, then text: one redraw, gathered');
+  runTimers();
+  assert.deepEqual(atmos.sent.at(-1), ['terminal:data', 1, '\x1b[?25lx']);
+});
+
 test('only the page that opened a shell reaches it', () => {
   const { host, ptys, page } = harness();
   const atmos = page(1), other = page(2);

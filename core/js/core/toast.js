@@ -4,7 +4,9 @@
  * the right. It goes by itself, or with ×;
  * hovering keeps it. Esc stays the page's.
  *
- *   showToast({ title, detail, image, actions: [{ label, run }], error, ms })
+ *   showToast({ title, detail, image, actions: [{ label, run }], error, ms, stays })
+ *
+ * `stays`: until it's closed, standing on the taskbar in the corner, its whole text shown.
  */
 import { escapeHtml } from './escape-html.js';
 
@@ -19,10 +21,10 @@ function dismiss(toast = current) {
   if (current === toast) current = null;
 }
 
-export function showToast({ title, detail = '', image = null, actions = [], error = false, ms = SHOW_MS } = {}) {
+export function showToast({ title, detail = '', image = null, actions = [], error = false, ms = SHOW_MS, stays = false } = {}) {
   dismiss();
   const element = document.createElement('div');
-  element.className = `atmos-toast${error ? ' is-error' : ''}`;
+  element.className = `atmos-toast${error ? ' is-error' : ''}${stays ? ' is-staying is-expanded' : ''}`;
   element.setAttribute('role', error ? 'alert' : 'status');
   element.dataset.side = 'right';
   element.innerHTML = `
@@ -39,13 +41,13 @@ export function showToast({ title, detail = '', image = null, actions = [], erro
     </div>`;
   if (image) element.querySelector('.atmos-toast-image').src = image; // a data: URL, set as a property, never markup
   const toast = { element, timer: null };
-  const later = () => { clearTimeout(toast.timer); toast.timer = setTimeout(() => dismiss(toast), ms); };
+  const later = () => { clearTimeout(toast.timer); if (!stays) toast.timer = setTimeout(() => dismiss(toast), ms); };
   element.addEventListener('mouseenter', () => clearTimeout(toast.timer));
   element.addEventListener('mouseleave', later);
   element.addEventListener('click', event => {
     const button = event.target.closest('button');
     // The text clicked: all of it, unfolded (it's cut short to one line until then; hovering shows it too).
-    if (!button) { if (event.target.closest('.atmos-toast-text')) element.classList.toggle('is-expanded'); return; }
+    if (!button) { if (!stays && event.target.closest('.atmos-toast-text')) element.classList.toggle('is-expanded'); return; }
     if (button.classList.contains('atmos-toast-close')) { dismiss(toast); return; }
     const action = actions[Number(button.dataset.action)];
     dismiss(toast);

@@ -5,12 +5,15 @@
 #include "../../helpers/signal/Signal.hpp"
 
 #include <optional>
+#include <string_view>
 
 namespace Layout {
     enum eRectCorner : uint8_t;
 }
 
 namespace Layout::Supplementary {
+
+    std::string_view cursorForResizeEdge(Layout::eRectCorner edge);
 
     // DragStateController contains logic to begin and end a drag, which shouldn't be part of the layout's job. It's stuff like
     // remembering sizes, checking deltas, etc.
@@ -23,6 +26,11 @@ namespace Layout::Supplementary {
         bool           dragEnd();
 
         void           mouseMove(const Vector2D& mousePos);
+        void           frame(); // Atmos: a screen is about to draw: the resize in hand, to where the pointer is now
+
+        // Atmos: how far into its window an app's picture belongs while the app is still drawing an older size: against the
+        // edges that stay put, so it doesn't shake as the left or top edge is dragged.
+        Vector2D       pictureOffset(const PHLWINDOW& window);
         eMouseBindMode mode() const;
         bool           wasDraggingWindow() const;
         bool           dragThresholdReached() const;
@@ -45,14 +53,18 @@ namespace Layout::Supplementary {
         } m_events;
 
       private:
+        void                               dragTo(const Vector2D& mousePos);
+
         WP<ITarget>                        m_target;
+        std::optional<Vector2D>            m_resizeTo;
+        PHLWINDOWREF                       m_resized; // the window last resized, until its app has caught up
+        Layout::eRectCorner                m_resizedCorner = sc<Layout::eRectCorner>(0) /* CORNER_NONE */;
 
         eMouseBindMode                     m_dragMode             = MBIND_INVALID;
         bool                               m_wasDraggingWindow    = false;
         bool                               m_dragThresholdReached = false;
         bool                               m_exclusiveDeviceGrab  = false;
 
-        int                                m_mouseMoveEventCount = 0;
         Vector2D                           m_dragHotspot;
         Vector2D                           m_beginDragXY;
         Vector2D                           m_beginDragUntransformedXY;

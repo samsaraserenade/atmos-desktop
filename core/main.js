@@ -73,6 +73,7 @@ const { createPanelGeometry, fitOnScreen } = require('./js/core/panel-geometry.c
 const { createWindowLook } = require('./js/core/window-look.cjs');
 const { createWindowIcons } = require('./js/core/window-icons.cjs');
 const { createShellGuard } = require('./js/core/shell-guard.cjs');
+const { createOpenApps } = require('./js/core/open-apps.cjs');
 const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions, asksAsSurface } = require('./js/core/surface-windows.cjs');
 const { createFrameRelay } = require('./js/core/frame-relay.cjs');
 const { switcherEntries, shownEntries, createSwitcher, workspaceEntries, shownWorkspaces, createWorkspaceView, WORKSPACE_HOLD_KEYS } = require('./js/core/switcher.cjs');
@@ -867,6 +868,10 @@ let _shellMode = false;
 // (shell-guard.cjs, its marks in the session's runtime folder).
 const _shellGuard = createShellGuard({ dir: controlPath() ? path.dirname(controlPath()) : null, session: process.env.HYPRLAND_INSTANCE_SIGNATURE || '' });
 let _shellFellBack = null; // why, when this start gave way
+// The apps open now, noted in the session's runtime folder: the compositor crashing closes them all, Atmos crashing its
+// own, and the Atmos after it (atmos-run's ATMOS_CAME_BACK) says so and opens them again if you ask.
+const _openApps = createOpenApps({ dir: controlPath() ? path.dirname(controlPath()) : null, after: process.env.ATMOS_CAME_BACK });
+delete process.env.ATMOS_CAME_BACK;
 // The rules Hyprland runs this login and this Atmos disagree (an update
 // installed since you logged in, or an AppImage updated without its package:
 // hyprland-lua-check.cjs): { why, package }, or null. Then
@@ -1675,6 +1680,15 @@ _page.handle('wallpaper:next', [ROLE.desktop], async () => {
   if (next.video) { _wallpaperVideoGeneration += 1; return { name: next.name, type: next.type, video: _wallpaperVideoReply() }; }
   return { name: next.name, type: next.type, bytes: next.bytes };
 });
+// The desktop menu's Wallpaper… and the launcher's: which file, asked here, beginning where the last came from.
+_page.handle('wallpaper:choose', [ROLE.desktop], async event => {
+  const current = _wallpaperSource.current();
+  const { canceled, filePaths } = await _showOpen(_dialogOwner(event), {
+    title: 'Wallpaper', properties: ['openFile'], ...(current ? { defaultPath: path.dirname(current) } : {}),
+    filters: [{ name: 'Images and videos', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'mp4', 'webm'] }],
+  });
+  return !canceled && filePaths[0] ? _wallpaperFromFile(filePaths[0]) : false;
+});
 // A video chosen (its path, read by the preload from the chosen file): remembered if it's a good one, and its address.
 _page.handle('wallpaper:video', [ROLE.desktop], (_event, filePath) => {
   if (typeof filePath !== 'string' || !_wallpaperSource.remember(filePath) || !_wallpaperSource.currentVideo()) {
@@ -1780,6 +1794,15 @@ async function _hyprEval(lua) {
 async function _hyprEvalOk(lua) {
   const answer = await _hyprEval(lua);
   if (answer !== 'ok') throw new Error(answer || 'Hyprland refused it');
+}
+
+/** `hyprctl monitors -j`'s text, on the same socket: starting hyprctl for it held this process 3 ms (23 Dec) as the launcher or the workspaces opened. */
+async function _hyprMonitors() {
+  try {
+    const text = await _hyprRequest('j/monitors');
+    if (Array.isArray(JSON.parse(text))) return { code: 0, stdout: text, stderr: '' };
+  } catch { /* hyprctl, below */ }
+  return _runProgram(HYPRCTL, ['monitors', '-j']);
 }
 
 // ── The wallpaper paused, the screen locked (wallpaper-visibility.cjs) ───────
@@ -2800,6 +2823,7 @@ function _startWindowModel() {
     _sendWindows(list);
     _wallpaperVisibility();
     _windowLook.tellSquare();
+    _openApps.note(_appsOf(list));
   });
   // Each (re)connection re-reads the whole list: whatever happened meanwhile is caught up.
   _windowEvents = listenForEvents({
@@ -2827,6 +2851,22 @@ function _sendWindows(list) {
   const shown = _forPages(_withIcons(list), { all: false });
   for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('windows:changed', shown);
 }
+// The app of a native window. A change of the windows asks for each window's twice (their icons, the apps open): the
+// app folders are looked at once for all of it, not each time.
+let _appsLooked = false;
+function _appOfWindow(window) {
+  const app = _appCatalog().appFor(window.class, { pid: window.pid, look: !_appsLooked });
+  if (!_appsLooked) { _appsLooked = true; queueMicrotask(() => { _appsLooked = false; }); }
+  return app;
+}
+/** The apps of `list`'s windows, as open-apps.cjs keeps them: not Settings, an extension's settings or the file chooser. */
+function _appsOf(list) {
+  return list.map(window => {
+    if (window.kind === 'native') { const app = _appOfWindow(window); return app?.id && app.name ? { app: app.id, name: app.name } : null; }
+    const spec = window.kind === 'panel' && window.panel !== _PICK_WINDOW ? _panelWindowSpecs().get(window.panel) : null;
+    return spec && !spec.settingsOnly ? { panel: window.panel, name: spec.label } : null;
+  }).filter(Boolean);
+}
 /** Each native window with its app's name and icon (desktop-entries.cjs appFor), for the taskbar and Alt+Tab. */
 function _withIcons(list) {
   return list.map(window => {
@@ -2836,7 +2876,7 @@ function _withIcons(list) {
       return { ...window, icon: spec?.icon || null, app: spec?.label || null };
     }
     if (window.kind !== 'native') return window;
-    const app = _appCatalog().appFor(window.class, { pid: window.pid });
+    const app = _appOfWindow(window);
     return { ...window, icon: app?.icon || null, app: app?.name || null };
   });
 }
@@ -3139,16 +3179,15 @@ function _startShell() {
     // The snap layouts flyout gone by itself (the pointer left it): its page emptied.
     onFlyoutGone: () => { _clipboardShown = false; _toShell('flyout', { type: 'hide' }); },
     // The launcher standing on the taskbar (or not): the taskbar draws no edge under it.
-    onBarJoin: join => {
-      _shellCache.set('bar-join', { join });
-      _toShell('bar-join', { join });
+    onBarJoin: (join, onTaskbar) => {
+      _shellCache.set('bar-join', { join, onTaskbar });
+      _toShell('bar-join', { join, onTaskbar });
       // The edge light along the launcher and the taskbar as one shape (the compositor's src/atmos/rim.cpp): what it shows, or nothing.
       void _hyprEvalOften(hyprLua.launcherShape(join)).catch(() => {});
     },
     hyprEval: _hyprEvalOk,
     readScreen: async () => {
-      const result = await _runProgram(HYPRCTL, ['monitors', '-j']);
-      const monitor = readMonitor(result.stdout);
+      const monitor = readMonitor((await _hyprMonitors()).stdout);
       return { width: Math.round(monitor.width / monitor.scale), height: Math.round(monitor.height / monitor.scale) };
     },
   });
@@ -3218,7 +3257,7 @@ function _startShell() {
   });
   _openWorkspaces = async () => {
     let monitor = null;
-    try { monitor = JSON.parse((await _runProgram(HYPRCTL, ['monitors', '-j'])).stdout).find(item => item.focused); } catch { /* none read */ }
+    try { monitor = JSON.parse((await _hyprMonitors()).stdout).find(item => item.focused); } catch { /* none read */ }
     const scale = Number(monitor?.scale) > 0 ? Number(monitor.scale) : 1;
     const turned = [1, 3, 5, 7].includes(monitor?.transform);
     const screen = monitor
@@ -3572,6 +3611,15 @@ _page.handle('surface-window:control', [ROLE.desktop], (_event, kind, action) =>
 
 // Whether the shell's windows gave way this login, and why (the page says so once).
 _page.handle('shell:fell-back', [ROLE.desktop], () => _shellFellBack);
+// After a crash: whose, and the names of the apps it closed (said once), or null; and those opened again.
+_page.handle('session:came-back', [ROLE.desktop], () => _openApps.cameBack());
+_page.handle('session:open-again', [ROLE.desktop], async () => {
+  for (const { app: id, panel } of _openApps.before) {
+    if (id) await _launchApp(id);
+    else if (panel === 'files') await _openFiles(null);
+    else if (_panelWindowSpecs().has(panel) && _panelWindowRuns(_panelWindowSpecs().get(panel))) _panelWindows?.open(panel);
+  }
+});
 // An update waiting for you to log out (the rules Hyprland runs aren't this Atmos's): why, or null.
 _page.handle('session:update-pending', [ROLE.desktop], () => _updatePending);
 // "Update" there: the installer from the README, run where you see it and type your password. One fixed line.
@@ -3726,6 +3774,8 @@ _page.handle('desktop:do', [ROLE.desktop, ROLE.shell], async (_event, word) => {
   if (!_shellMode) return false;
   if (word === 'available') return true;
   if (word === 'workspaces') { _switcherCommand('workspaces'); return true; }
+  if (word === 'grid') return _display().windowGrid() > 0;
+  if (word === 'grid-on' || word === 'grid-off') { await _display().setWindowGrid(word === 'grid-on' ? true : 0); return true; }
   const lua = word === 'fit' ? hyprLua.canvasFit() : word === 'show-desktop' ? hyprLua.showDesktop() : null;
   if (!lua) return false;
   try { await _hyprEval(lua); return true; } catch { return false; }
@@ -4324,7 +4374,8 @@ _page.handle('snip:image', [ROLE.desktop], (_event, id) => {
 let _displayScale = null;
 function _display() {
   if (!powerAvailable() || !process.env.HYPRLAND_INSTANCE_SIGNATURE) throw new Error('The display scale is set here only in the Atmos session on Hyprland');
-  _displayScale ??= createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') });
+  const run = (file, args) => (file === HYPRCTL && args[0] === 'monitors' ? _hyprMonitors() : _runProgram(file, args));
+  _displayScale ??= createDisplayScale({ run, file: path.join(app.getPath('userData'), 'display.conf') });
   return _displayScale;
 }
 _page.handle('display:get', [ROLE.desktop], async () => {

@@ -8,16 +8,23 @@ const { pathToFileURL } = require('node:url');
 const load = () => import(pathToFileURL(path.join(__dirname, 'desktop-menu.js')).href);
 const registry = () => import(pathToFileURL(path.join(__dirname, 'context-menu-registry.js')).href);
 
-test('in the session: the windows\' controls, the screenshot and the lock, each asking by its word', async () => {
+test('in the session: the windows\' controls, each asking by its word', async () => {
   const { startDesktopMenu } = await load();
   const asked = [];
-  const core = { desktopDo: async word => { asked.push(word); return true; }, snip: { run: mode => asked.push(`snip ${mode}`) }, power: action => asked.push(`power ${action}`) };
+  const core = { desktopDo: async word => { asked.push(word); return true; } };
   const items = new Map();
   const stop = await startDesktopMenu({ core, register: (id, def) => { items.set(id, def); return () => items.delete(id); } });
   const ordered = [...items].sort((a, b) => a[1].order - b[1].order).map(([id]) => id);
-  assert.deepStrictEqual(ordered, ['desktop.fit', 'desktop.workspaces', 'desktop.show', 'desktop.sep-windows', 'desktop.sep-wallpaper', 'desktop.screenshot', 'desktop.lock', 'desktop.sep-settings']);
-  for (const id of ['desktop.fit', 'desktop.workspaces', 'desktop.show', 'desktop.screenshot', 'desktop.lock']) await items.get(id).run();
-  assert.deepStrictEqual(asked, ['available', 'fit', 'workspaces', 'show-desktop', 'snip region', 'power lock']);
+  assert.deepStrictEqual(ordered, ['desktop.fit', 'desktop.workspaces', 'desktop.show', 'desktop.grid', 'desktop.sep-windows']);
+  for (const id of ['desktop.fit', 'desktop.workspaces', 'desktop.show']) await items.get(id).run();
+  assert.deepStrictEqual(asked, ['available', 'fit', 'workspaces', 'show-desktop']);
+  const grid = items.get('desktop.grid');
+  assert.strictEqual(grid.keys, '');
+  await grid.run();
+  await grid.refresh();
+  assert.strictEqual({ ...grid }.keys, 'On', 'as it is now, not as it was at the start');
+  await grid.run();
+  assert.deepStrictEqual(asked.slice(-3), ['grid-on', 'grid', 'grid-off']);
   assert.strictEqual(items.get('desktop.show').keys, 'Super+D');
   stop();
   assert.strictEqual(items.size, 0);

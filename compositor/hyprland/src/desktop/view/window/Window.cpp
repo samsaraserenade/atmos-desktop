@@ -1649,6 +1649,8 @@ void CWindow::commitWindow(bool initialCommit) {
     const bool HADDAMAGE = !wlSurface()->resource()->m_current.damage.empty() || !wlSurface()->resource()->m_current.bufferDamage.empty();
 
     g_pHyprRenderer->damageSurface(wlSurface()->resource(), m_realPosition->goal().x, m_realPosition->goal().y, 1.0 / m_backend->surfaceScale());
+    if (g_layoutManager->dragController()->pictureOffset(m_self.lock()) != Vector2D{})
+        g_pHyprRenderer->damageWindow(m_self.lock()); // drawn elsewhere in it than the app thinks
 
     if (!m_backend->isX11()) {
         subsurfaceHead()->recheckDamageForSubsurfaces();

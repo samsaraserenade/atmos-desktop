@@ -98,9 +98,9 @@ Liquid::SReach Liquid::reach(double scale) {
     return {.band = 34.0 * std::clamp(scale, 0.5, 4.0)};
 }
 
-SP<IFramebuffer> Liquid::lens(CRenderContext& ctx, GL::CGLFramebuffer& sharp, const SP<IFramebuffer>& blurred, const CBox& box, double radius, const CBox& region,
+SP<IFramebuffer> Liquid::lens(CRenderContext& ctx, GL::CGLFramebuffer& sharp, const SP<IFramebuffer>& blurred, const CBox& box, double radius, const CRegion& region,
                               const SReach& reach, const PHLMONITOR& monitor) {
-    if (!blurred || !monitor || reach.band < 4 || box.w < 8 || box.h < 8 || region.w < 1 || region.h < 1 || !ready())
+    if (!blurred || !monitor || reach.band < 4 || box.w < 8 || box.h < 8 || region.empty() || !ready())
         return nullptr;
     // A work buffer as Hyprland's blur takes one (the frame's format).
     const auto out   = g_pHyprRenderer->getWorkBuffer(ctx);
@@ -110,14 +110,11 @@ SP<IFramebuffer> Liquid::lens(CRenderContext& ctx, GL::CGLFramebuffer& sharp, co
     if (!glOut || !from || !blur || !from->m_texID || !blur->m_texID || out->m_size.x < 1 || out->m_size.y < 1)
         return nullptr;
 
-    // Everything of GL's this changes, as it was: Hyprland keeps its own note of some of it.
-    GLint program = 0, draw = 0, read = 0, vao = 0, active = 0, tex0 = 0, tex1 = 0;
-    GLint viewport[4] = {};
+    // Everything of GL's this changes that Hyprland keeps no note of, as it was (the framebuffer: put back by
+    // blurMainFramebuffer, as glass.cpp's copy's).
+    GLint program = 0, vao = 0, active = 0, tex0 = 0, tex1 = 0;
     glGetIntegerv(GL_CURRENT_PROGRAM, &program);
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
     glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
-    glGetIntegerv(GL_VIEWPORT, viewport);
     glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
     glActiveTexture(GL_TEXTURE0);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
@@ -128,9 +125,8 @@ SP<IFramebuffer> Liquid::lens(CRenderContext& ctx, GL::CGLFramebuffer& sharp, co
     for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; ++i) {
     }
 
-    glBindFramebuffer(GL_FRAMEBUFFER, glOut->getFBID());
-    glViewport(0, 0, (GLsizei)out->m_size.x, (GLsizei)out->m_size.y);
-    GL::g_pHyprOpenGL->scissor(ctx, region, false);
+    GL::g_pHyprOpenGL->bindFramebuffer(GL_DRAW_FRAMEBUFFER, glOut->getFBID());
+    GL::g_pHyprOpenGL->setViewport(0, 0, (GLsizei)out->m_size.x, (GLsizei)out->m_size.y);
     GL::g_pHyprOpenGL->setCapStatus(GL_BLEND, false);
     glUseProgram(g_lens.program);
     glBindVertexArray(g_lens.vao);
@@ -145,7 +141,10 @@ SP<IFramebuffer> Liquid::lens(CRenderContext& ctx, GL::CGLFramebuffer& sharp, co
     glUniform1f(g_lens.radius, (GLfloat)std::max(0.0, radius));
     glUniform1f(g_lens.band, (GLfloat)reach.band);
     glUniform1f(g_lens.rim, 0.2F);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    region.forEachRect([&ctx](const auto& rect) {
+        GL::g_pHyprOpenGL->scissor(ctx, &rect, false);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    });
     const bool drawn = glGetError() == GL_NO_ERROR;
 
     glBindTexture(GL_TEXTURE_2D, tex1);
@@ -156,9 +155,6 @@ SP<IFramebuffer> Liquid::lens(CRenderContext& ctx, GL::CGLFramebuffer& sharp, co
     glUseProgram(program);
     GL::g_pHyprOpenGL->setCapStatus(GL_BLEND, blend);
     GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, false);
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);
     return drawn ? out : nullptr;
 }
 

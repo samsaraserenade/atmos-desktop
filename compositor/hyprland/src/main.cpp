@@ -33,13 +33,12 @@ static void help() {
     --socket NAME                - Sets the Wayland socket name (for Wayland socket handover)
     --wayland-fd FD              - Sets the Wayland socket fd (for Wayland socket handover)
     --watchdog-fd FD             - Used by start-hyprland
-    --safe-mode                  - Starts Hyprland in safe mode
     --systeminfo                 - Prints system infos
     --i-am-really-stupid         - Omits root user privileges check (why would you do that?)
     --verify-config              - Do not run Hyprland, only print if the config has any errors
     --version           -v       - Print this binary's version
     --version-json               - Print this binary's version as json
-    --locked-cmd [COMMAND]       - Launches locker on startup via the provided command)#");
+    --locked                     - Starts locked, until a lock screen takes over and is unlocked)#");
 }
 
 static void reapZombieChildrenAutomatically() {
@@ -69,9 +68,8 @@ int main(int argc, char** argv) {
     // parse some args
     std::string configPath;
     std::string socketName;
-    std::string startLockedCommand;
     int         socketFd   = -1;
-    bool        ignoreSudo = false, verifyConfig = false, safeMode = false, startLocked = false;
+    bool        ignoreSudo = false, verifyConfig = false, startLocked = false;
     int         watchdogFd = -1;
 
     if (argc > 1) {
@@ -158,9 +156,6 @@ int main(int argc, char** argv) {
             } else if (value == "--verify-config") {
                 verifyConfig = true;
                 continue;
-            } else if (value == "--safe-mode") {
-                safeMode = true;
-                continue;
             } else if (value == "--watchdog-fd") {
                 if (std::next(it) == args.end()) {
                     help();
@@ -176,17 +171,6 @@ int main(int argc, char** argv) {
                     help();
                     return 1;
                 }
-            } else if (value == "--locked-cmd") {
-                if (std::next(it) == args.end()) {
-                    help();
-                    return 1;
-                }
-
-                startLocked        = true;
-                startLockedCommand = *std::next(it);
-                it++;
-
-                continue;
             } else if (value == "--locked") {
                 startLocked = true;
                 continue;
@@ -275,13 +259,7 @@ int main(int argc, char** argv) {
 
     if (watchdogFd > 0)
         watchdogOk = g_pCompositor->setWatchdogFd(watchdogFd);
-    if (safeMode)
-        g_pCompositor->m_safeMode = true;
-
-    if (startLocked) {
-        g_pCompositor->m_startLocked        = true;
-        g_pCompositor->m_startLockedCommand = startLockedCommand;
-    }
+    g_pCompositor->m_startLocked = startLocked;
 
     if (!watchdogOk && !verifyConfig)
         LOG(Log::WARN, "WARNING: Hyprland is being launched without start-hyprland. This is highly advised against.");

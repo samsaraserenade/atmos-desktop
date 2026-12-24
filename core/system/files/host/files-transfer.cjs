@@ -49,7 +49,10 @@ function numbered(name, n, folder) {
   const dot = folder ? -1 : name.lastIndexOf('.');
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
   const suffix = ` (${n})`;
-  return stem.slice(0, 255 - suffix.length - ext.length) + suffix + ext;
+  let end = Math.max(0, Math.min(stem.length, 255 - suffix.length - ext.length));
+  // Cut between characters, never inside one (a name's bytes: 10xxxxxx goes on from the one before).
+  if (textOf(name) !== null) while (end && end < stem.length && (stem.charCodeAt(end) & 0xc0) === 0x80) end--;
+  return stem.slice(0, end) + suffix + ext;
 }
 
 /** The wchar line of /proc/<pid>/io, or null. */
@@ -151,6 +154,7 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
   // cp -a for one item: resolves { ok, code } (code: cp's exit status); progress(bytes written so far).
   function copyOne(job, from, to, progress) {
     return new Promise(resolve => {
+      if (job.cancelled) { resolve({ ok: false, code: 'ECANCELED' }); return; } // before cp began
       if (textOf(from) === null || textOf(to) === null) { resolve({ ok: false, code: 'ENOUTF8' }); return; }
       const args = [...copyFlags(fsTypeOf(posix.dirname(to))), textOf(from), textOf(to)];
       let child;
@@ -258,7 +262,10 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
           // What cp made before it stopped (cancelled, or an error): to the Trash, not left half there.
           const partial = await lstatOrNull(to);
           if (partial && copied.code === 'ECANCELED') await trash.trash(to, partial).catch(() => {});
-          if (replaced) done.push({ kind: 'replaced', replaced });
+          // Undo: the half made in its place goes to the Trash first, then what was replaced comes back.
+          const half = replaced && await lstatOrNull(to);
+          if (half) done.push({ kind: 'copy', to, id: identity(half), replaced });
+          else if (replaced) done.push({ kind: 'replaced', replaced });
           results.push({ from: item.from, to, ok: false, code: copied.code, partial: !!partial && copied.code !== 'ECANCELED' });
           continue;
         }

@@ -34,7 +34,8 @@ export function whenLabel(when, now = new Date()) {
   return date.getFullYear() === now.getFullYear() ? `${day}, ${time}` : `${day} ${date.getFullYear()}`;
 }
 
-/** The timeline for the code view `code` round `area`: { refresh() (the file was saved, or read again) }. */
+/** The timeline for the code view `code` round `area`: { refresh() (the file was saved, or read again),
+ * close() (the look's gone: the window's focus holds it, text and all, until then) }. */
 export function openHistory({ api, path, name, look, bar, area, code }) {
   const strip = document.createElement('div');
   strip.className = 'files-history';
@@ -217,9 +218,9 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
 
   area.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { if (area.isConnected) drawNow(); }, NOW_MS); });
   // Committed elsewhere meanwhile (a terminal): read again as you come back.
-  const onFocus = () => { if (look.isConnected) void read(); else window.removeEventListener('focus', onFocus); };
+  const onFocus = () => { if (look.isConnected) void read(); };
   window.addEventListener('focus', onFocus);
 
   void read();
-  return { refresh: () => void read() };
+  return { refresh: () => void read(), close: () => window.removeEventListener('focus', onFocus) };
 }

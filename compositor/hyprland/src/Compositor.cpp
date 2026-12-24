@@ -415,7 +415,6 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
         if (m_startLocked && lock_count >= 1) {
             // Lock manager has taken over
             m_startLocked = false;
-            m_startLockedCommand.clear();
         }
         lock_count++;
         writeWatchdogFd("lock");
@@ -426,12 +425,8 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
         writeWatchdogFd("unlock");
     });
 
-    if (m_startLocked) {
+    if (m_startLocked)
         g_pSessionLockManager->forceLock();
-
-        if (!m_startLockedCommand.empty())
-            Config::Supplementary::executor()->spawn(m_startLockedCommand);
-    }
 
     for (auto const& o : pendingOutputs) {
         State::monitorState()->add(o);
@@ -900,55 +895,6 @@ void CCompositor::performUserChecks() {
     if (!g_pHyprRenderer->fp16Supported())
         Notification::overlay()->addNotification("Your GPU does not support rendering to FP16 buffers, some effects and CM settings might be unavailable.", CHyprColor{}, 12000,
                                                  ICON_WARNING);
-
-    if (m_safeMode)
-        openSafeModeBox();
-}
-
-void CCompositor::openSafeModeBox() {
-    const std::string OPT_LOAD    = "Load config";
-    const std::string OPT_OPEN    = "Open crash report directory";
-    const std::string OPT_OK      = "Ok, close this";
-    const std::string DESCRIPTION = "Hyprland has been launched in safe mode, which means your last session crashed.\nSafe mode prevents your config from being loaded. You can "
-                                    "troubleshoot in this environment, or load your config with the button below.\nDefault keybinds apply: SUPER+Q for kitty, SUPER+R for a "
-                                    "basic runner, SUPER+M to exit.\nRestarting Hyprland will launch in normal mode again.";
-
-    auto              box = CAsyncDialogBox::create("Safe Mode", DESCRIPTION,
-                                                    {
-                                                        OPT_LOAD,
-                                                        OPT_OPEN,
-                                                        OPT_OK,
-                                                    });
-
-    box->open()->then([OPT_LOAD, OPT_OK, OPT_OPEN, this](SP<CPromiseResult<std::string>> result) {
-        if (result->hasError())
-            return;
-
-        const auto RES = result->result();
-
-        if (RES.starts_with(OPT_LOAD)) {
-            m_safeMode = false;
-            Config::mgr()->reload();
-        } else if (RES.starts_with(OPT_OPEN)) {
-            std::string reportPath;
-            const auto  HOME       = getenv("HOME");
-            const auto  CACHE_HOME = getenv("XDG_CACHE_HOME");
-
-            if (CACHE_HOME && CACHE_HOME[0] != '\0') {
-                reportPath += CACHE_HOME;
-                reportPath += "/hyprland/";
-            } else if (HOME && HOME[0] != '\0') {
-                reportPath += HOME;
-                reportPath += "/.cache/hyprland/";
-            }
-            Hyprutils::OS::CProcess proc("xdg-open", {reportPath});
-
-            proc.runAsync();
-
-            // reopen
-            openSafeModeBox();
-        }
-    });
 }
 
 PImageDescription CCompositor::getPreferredImageDescription() {

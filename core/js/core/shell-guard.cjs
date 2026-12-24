@@ -6,7 +6,8 @@
  * can see (Chromium stopping in a shell window's first frames, as 8 October's
  * did on Hyprland) is found as it starts again: the mark left as the shell's
  * windows started (kept while they're on, cleared only as Atmos quits as it
- * should) is still there. Either way, for the rest of this login Atmos runs
+ * should) is still there, under a minute old, twice in a row (once, or later
+ * on, is any crash: they aren't blamed). Either way, for the rest of this login Atmos runs
  * with the taskbar in its own window.
  *
  * The marks live in the session's runtime folder ($XDG_RUNTIME_DIR/atmos),
@@ -15,8 +16,8 @@
  *
  *   failed()    the shell's windows failed this login: don't start them
  *   starting()  about to start them: false (and failed() from now on) if
- *               the last run ended without stopped() (a crash)
- *   stable()    the mark goes (not used: it stays for the whole run)
+ *               the last two runs each ended without stopped() (a crash)
+ *               within a minute of starting them
  *   fail(why)   one failed: noted, for failed()
  *   stopped()   Atmos quitting as it should: the mark goes
  *   clear()     try them again (Settings): what this login noted goes
@@ -25,6 +26,7 @@ const path = require('path');
 
 const STARTING = 'shell-windows-starting';
 const FAILED = 'shell-windows-failed';
+const SOON_MS = 60 * 1000;
 
 function createShellGuard({ dir, session = '', fs = require('fs'), now = () => Date.now(), warn = console.warn }) {
   // Each mark says which login it's from (Hyprland's instance: a new one each
@@ -56,15 +58,17 @@ function createShellGuard({ dir, session = '', fs = require('fs'), now = () => D
     /** Why they failed this login, as noted (a short line), or ''. */
     reason: () => (mark(FAILED) || [''])[0],
     starting() {
-      if (mark(STARTING) !== null) {
+      // The mark: when they were started, and how many starts just before had ended soon.
+      const [, at, before] = (mark(STARTING)?.[0] || '').split(' ').map(Number);
+      const soon = now() - at < SOON_MS ? (before || 0) + 1 : 0;
+      if (soon >= 2) {
         remove(STARTING);
         write(FAILED, ['Atmos stopped while the taskbar was a window of its own', String(now())]);
         return false;
       }
-      write(STARTING, [`${process.pid} ${now()}`]);
+      write(STARTING, [`${process.pid} ${now()} ${soon}`]);
       return true;
     },
-    stable() { remove(STARTING); },
     fail(why) {
       remove(STARTING);
       write(FAILED, [String(why || 'a shell window failed').replace(/[\r\n]+/g, ' ').slice(0, 200), String(now())]);

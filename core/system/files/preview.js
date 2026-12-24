@@ -90,6 +90,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     cleanup?.close();
     cleanup = null;
     for (const element of body.querySelectorAll('video')) { element.pause(); element.removeAttribute('src'); element.load(); }
+    text?.gone();
     text = null;
     body.replaceChildren();
     tools.replaceChildren();

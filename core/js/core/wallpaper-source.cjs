@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Where the user's own wallpaper came from, for rev/wallpaper next: the file
- * they last chose (Settings' Choose…, the menu's Set Wallpaper…, rev/wallpaper
+ * they last chose (Settings' Choose…, the menu's Wallpaper…, rev/wallpaper
  * choose), and from it "the next one in the folder". Kept by the main
  * process in user data (wallpaper-source.json).
  *

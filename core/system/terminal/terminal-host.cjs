@@ -26,6 +26,8 @@ const MAX_PATH = 4096;
 const MAX_SESSIONS = 16;        // tabs open at once, all windows
 const MAX_WRITE = 64 * 1024;    // what the page may type or paste in one go
 const FLUSH_MS = 8;             // a shell's output, gathered this long, goes as one message
+const ECHO_MS = 100;            // after a key…
+const ECHO_LENGTH = 16;         // …output this short, with nothing but text in it, is its echo: sent at once
 const MAX_COLS = 1000;
 const MAX_ROWS = 500;
 const HIGH_WATER = 1024 * 1024;   // characters sent and not yet drawn: the pty paused past this…
@@ -105,10 +107,10 @@ function localPathOf(where, hostname) {
  * `stat(path)` (a shell's folder, and whether a path is there) are the system's.
  */
 function createTerminalHost({
-  spawn, shell, cwd, env, setTimer = setTimeout, clearTimer = clearTimeout,
+  spawn, shell, cwd, env, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now,
   folderOf = pid => fsp.readlink(`/proc/${pid}/cwd`), stat = file => fsp.stat(file),
 }) {
-  const sessions = new Map(); // id -> { owner, pty, pending, timer, unacked, paused }
+  const sessions = new Map(); // id -> { owner, pty, pending, timer, unacked, paused, typedAt }
   let next = 1;
 
   const flush = id => {
@@ -126,6 +128,10 @@ function createTerminalHost({
     }
   };
 
+  // What a shell answers a key with: the letter itself. Anything longer, or that moves the cursor or colours, may be
+  // part of a program's redraw, and waits to go whole.
+  const isEcho = (session, data) => !session.timer && data.length <= ECHO_LENGTH && !/[\x00-\x1f\x7f]/.test(data) && now() - session.typedAt < ECHO_MS;
+
   const mine = (owner, id) => {
     const session = sessions.get(id);
     return session && session.owner.key === owner.key ? session : null;
@@ -142,12 +148,13 @@ function createTerminalHost({
       const id = next++;
       // A login shell (-l), as a console's: your profile, your PATH.
       const pty = spawn(shell, ['-l'], { name: 'xterm-256color', cols: size(cols, MAX_COLS, 80), rows: size(rows, MAX_ROWS, 24), cwd: folder || cwd, env });
-      const session = { owner, pty, pending: '', timer: null, unacked: 0, paused: false };
+      const session = { owner, pty, pending: '', timer: null, unacked: 0, paused: false, typedAt: 0 };
       sessions.set(id, session);
       if (typeof typed === 'string' && typed && !/[\r\n]/.test(typed)) pty.write(`${typed}\r`);
       pty.onData(data => {
         session.pending += data;
-        if (!session.timer) session.timer = setTimer(() => flush(id), FLUSH_MS);
+        if (isEcho(session, data)) flush(id);
+        else if (!session.timer) session.timer = setTimer(() => flush(id), FLUSH_MS);
       });
       pty.onExit(({ exitCode }) => {
         if (session.timer) clearTimer(session.timer);
@@ -165,7 +172,9 @@ function createTerminalHost({
     },
     write(owner, id, data) {
       const session = mine(owner, id);
-      if (session && typeof data === 'string' && data.length <= MAX_WRITE) session.pty.write(data);
+      if (!session || typeof data !== 'string' || data.length > MAX_WRITE) return;
+      session.typedAt = now();
+      session.pty.write(data);
     },
     /** The page drew `count` more characters of the shell's output: on again under LOW_WATER. */
     ack(owner, id, count) {

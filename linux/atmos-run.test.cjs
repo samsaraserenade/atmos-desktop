@@ -264,3 +264,40 @@ test('every screen on NVIDIA (EGL NVIDIA\'s alone): Atmos is told NVIDIA\'s rend
   assert.ok(!dry(machine('mixed', ['amdgpu', 'nvidia'])).args.some(arg => arg.startsWith('--render-node-override')), 'Mesa in use: Atmos chooses');
   assert.ok(!dry({ ...machine('amd-only', ['amdgpu']), ...egl }).args.some(arg => arg.startsWith('--render-node-override')), 'no NVIDIA node: nothing said');
 });
+
+test('the compositor crashed: Atmos after it told so once, and started only when the one before has gone', () => {
+  const where = fs.mkdtempSync(path.join(root, 'came-back-'));
+  const app = path.join(where, 'Atmos.AppImage');
+  fs.writeFileSync(app, `#!/bin/sh\necho "back=$ATMOS_CAME_BACK told=\${ATMOS_CRASHED-no} before=$(kill -0 $BEFORE 2>/dev/null && echo there || echo gone)" >> "$RUNLOG"\n[ "$(wc -l < "$RUNLOG")" = 1 ] && exit 75\nexit 0\n`, { mode: 0o755 });
+  const run = path.join(where, 'run');
+  fs.mkdirSync(path.join(run, 'atmos'), { recursive: true });
+  // The atmos-run before, gone in a moment (a child of a shell that waits, so it's not left a zombie).
+  const before = Number(spawnSync('bash', ['-c', 'sleep 1.5 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout);
+  fs.writeFileSync(path.join(run, 'atmos', 'atmos-run.pid'), `${before}\n`);
+  const { runs } = runSession(where, app, { XDG_RUNTIME_DIR: run, ATMOS_CRASHED: '1', BEFORE: String(before) });
+  assert.deepEqual(runs, ['back=desktop told=no before=gone', 'back= told=no before=gone']);
+});
+
+test('Atmos crashed: the next one told so; restarting itself isn\'t a crash', () => {
+  const where = fs.mkdtempSync(path.join(root, 'crashed-'));
+  const app = path.join(where, 'Atmos.AppImage');
+  fs.writeFileSync(app, '#!/bin/sh\necho "back=$ATMOS_CAME_BACK" >> "$RUNLOG"\ncase $(wc -l < "$RUNLOG") in 1) exit 75;; 2) exit 3;; 3) exit 75;; esac\nexit 0\n', { mode: 0o755 });
+  assert.deepEqual(runSession(where, app).runs, ['back=', 'back=', 'back=atmos', 'back=']);
+});
+
+test('Atmos ended by its compositor crashing isn\'t started again: the next compositor starts its own', () => {
+  const where = fs.mkdtempSync(path.join(root, 'gone-'));
+  const app = fakeAppImage(where, { exitCodes: '1 0' });
+  const run = path.join(where, 'run');
+  fs.mkdirSync(path.join(run, 'hypr', 'x'), { recursive: true });
+  const session = pid => {
+    fs.writeFileSync(path.join(run, 'hypr', 'x', 'hyprland.lock'), `${pid}\nwayland-1\n`);
+    fs.writeFileSync(path.join(where, 'runs'), '');
+    fs.writeFileSync(path.join(where, 'runs.codes'), '1 0');
+    return runSession(where, app, { XDG_RUNTIME_DIR: run, HYPRLAND_INSTANCE_SIGNATURE: 'x', ATMOS_UNPACK: '0' });
+  };
+  const gone = session(spawnSync('true').pid);
+  assert.equal(gone.result.status, 1);
+  assert.equal(gone.runs.length, 1);
+  assert.equal(session(process.pid).runs.length, 2, 'still there: Atmos crashed, and starts again');
+});

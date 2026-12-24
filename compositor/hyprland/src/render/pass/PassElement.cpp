@@ -4,6 +4,10 @@ std::optional<CBox> IPassElement::boundingBox(Render::CRenderContext& ctx) {
     return std::nullopt;
 }
 
+std::optional<CBox> IPassElement::liveBlurBox(Render::CRenderContext& ctx) {
+    return boundingBox(ctx);
+}
+
 CRegion IPassElement::opaqueRegion(Render::CRenderContext& ctx) {
     return {};
 }

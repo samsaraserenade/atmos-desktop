@@ -192,6 +192,14 @@ html[data-session] { --taskbar-height:54px; }
 html[data-session][data-shell] #sidebar-footer { display:none; }
 html[data-session] #media-fullscreen { bottom:var(--taskbar-height); }
 html[data-session] .atmos-toast { bottom:calc(var(--taskbar-height) + 14px); }
+/* One that stays: part of the shell, square, on the taskbar in the corner. */
+html[data-session] .atmos-toast.is-staying { right:0; bottom:var(--taskbar-height); width:400px; border-width:1px 0 0 1px; border-radius:0; box-shadow:none; }
+.is-staying .atmos-toast-body { display:block; padding:20px 22px 18px; }
+.is-staying .atmos-toast-title { padding-right:20px; font-size:.94rem; }
+.is-staying .atmos-toast-detail { margin-top:6px; font-size:.8rem; line-height:1.55; }
+.is-staying .atmos-toast-actions button { margin-top:14px; padding:0 0 3px; border:0; border-bottom:1px solid rgba(var(--ink-rgb),.75); border-radius:0; background:none; font-size:.8rem; }
+.is-staying .atmos-toast-actions button:hover { border-color:transparent; }
+.is-staying .atmos-toast-actions .atmos-toast-close { position:absolute; right:14px; top:12px; margin:0; padding:2px 6px; border:0; font-size:18px; }
 #sidebar-footer.is-taskbar {
   /* One system: every icon button a square hit box, one gap, one icon size and stroke. */
   --tb-hit:36px; --tb-gap:4px; --tb-icon:18px; --tb-stroke:1.75;

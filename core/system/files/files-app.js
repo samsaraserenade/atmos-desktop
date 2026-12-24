@@ -866,24 +866,30 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const where = tab.location.path;
     api.infos(where, change.names).then(found => {
       if (tab.location.kind !== 'folder' || !M.samePath(tab.location.path, where) || tab.loading) return;
-      const byKey = new Map(tab.entries.map(entry => [M.keyOf(entry.name), entry]));
+      // (Those shown first, in their order: sorting what's all but sorted takes a fraction of the time.)
+      const byKey = new Map();
+      for (const list of [tab.visible, tab.entries]) for (const entry of list) byKey.set(M.keyOf(entry.name), entry);
       change.names.forEach((name, index) => {
         const key = M.keyOf(name);
         if (found[index]) byKey.set(key, found[index]);
         else { byKey.delete(key); tab.selected.delete(key); }
       });
       tab.entries = [...byKey.values()];
-      if (tab === active && !preview.dirty) preview.forget();
-      update(tab);
+      // (Another file's change leaves the one picture, video or song chosen showing: a film would start again.)
+      const only = tab.selected.size === 1 ? byKey.get([...tab.selected][0]) : null;
+      const stays = only && ['viewer', 'audio'].includes(M.openRoute(only)) && M.extensionOf(only.name) !== 'svg' && !change.names.some(name => tab.selected.has(M.keyOf(name)));
+      if (tab === active && !preview.dirty && !stays) preview.forget();
+      update(tab, { listOnly: true });
     }, () => { void load(tab, { keep: true }); });
   });
 
-  function update(tab, { resetScroll = false } = {}) {
+  /** `listOnly`: the same place, only what's in it changed (its path, the tabs and the sidebar stay as they're drawn). */
+  function update(tab, { resetScroll = false, listOnly = false } = {}) {
     const searching = tab.location.kind === 'search';
     tab.visible = M.visibleEntries(tab.entries, { hidden: prefs.hidden, filter: searching ? '' : tab.filter, sort: searching ? { ...tab.searchSort, mixed: true } : prefs.sort });
     // Choosing: folders always (to go into), files only as the filter shows them, none when a folder is asked for.
     if (pickRequest) tab.visible = tab.visible.filter(item => M.isFolder(item) || (!pickRequest.directory && pickShowsName(item.name)));
-    if (tab === active) render({ resetScroll });
+    if (tab === active) render({ resetScroll, listOnly });
   }
 
   // ── Thumbnails ────────────────────────────────────────────────────────────
@@ -932,7 +938,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   });
 
   // ── Drawing ───────────────────────────────────────────────────────────────
-  function render({ resetScroll = false } = {}) {
+  function render({ resetScroll = false, listOnly = false } = {}) {
     const tab = active;
     if (!tab) return;
     const searching = tab.location.kind === 'search';
@@ -946,12 +952,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     else if (!tab.visible.length && !tab.loading) message = searching ? 'Nothing found' : tab.filter ? 'Nothing here matches' : tab.location.kind === 'trash' ? 'The Trash is empty' : 'This folder is empty';
     else if (!tab.visible.length) message = searching ? 'Searching…' : 'Loading…';
     view.setMessage(message);
+    drawCount();
+    drawSong();
+    if (listOnly) return;
     root.dataset.place = tab.location.kind;
     drawPath();
     drawTabs();
     markPlace();
-    drawCount();
-    drawSong();
     $('[data-act="back"]').disabled = !tab.back.length;
     $('[data-act="forward"]').disabled = !tab.forward.length;
     $('[data-act="up"]').disabled = !(searching || (tab.location.kind === 'folder' && tab.location.path !== '/'));
@@ -1018,6 +1025,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     set('rename', chosen === 1 && onDisk && changes);
     set('delete', chosen > 0 && (tab.location.kind === 'trash' || (onDisk && changes)), tab.location.kind === 'trash' ? 'Delete permanently (Delete)' : 'Move to Trash (Delete)');
   }
+  // (Said again only when it's different: the same words set again are drawn again.)
+  const sayCount = text => { if (countEl.textContent !== text) countEl.textContent = text; };
   function drawCount() {
     drawPick();
     drawActions();
@@ -1035,7 +1044,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (done?.problems?.length) parts.push(`not understood: ${done.problems.join(' ')}`);
       if (Number.isFinite(done?.ms)) parts.push(`${done.ms} ms`);
       text = parts.join(' \u00b7 ');
-      countEl.textContent = text;
+      sayCount(text);
       return;
     }
     if (tab.location.kind === 'search') {
@@ -1052,7 +1061,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (!indexOn) parts.push('walked (the file index is off)');
       text = parts.join(' · ');
       if (chosen.length) text = `${chosen.length.toLocaleString()} of ${text} selected`;
-      countEl.textContent = text;
+      sayCount(text);
       return;
     }
     if (tab.visible.length !== tab.entries.length && !tab.loading) text += ` (${(tab.entries.length - tab.visible.length).toLocaleString()} hidden)`;
@@ -1060,7 +1069,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const bytes = chosen.reduce((sum, item) => sum + (M.isFolder(item) ? 0 : item.size || 0), 0);
       text = `${chosen.length.toLocaleString()} of ${M.countLabel(tab.visible.length)} selected${bytes ? ` · ${M.formatSize(bytes)}` : ''}`;
     }
-    countEl.textContent = text;
+    sayCount(text);
   }
 
   // ── Choosing ──────────────────────────────────────────────────────────────
@@ -1557,6 +1566,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     layer.append(field);
     field.focus();
     field.setSelectionRange(0, M.stemLength(text, M.isFolder(item)));
+    const shown = field.value; // the name as a field holds it (no line breaks)
     let finished = false;
     const finish = async commit => {
       if (finished) return;
@@ -1565,7 +1575,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const value = field.value.replace(/[\r\n]+/g, ' ').trim();
       field.remove();
       view.focus();
-      if (!commit || !value || value === text) return;
+      if (!commit || !value || value === text || field.value === shown) return; // not typed in: not renamed
       try {
         const now = await api.rename(pathOf(tab, item), value);
         tab.then = { select: tab.location.kind === 'search' ? M.keyOf(now) : M.keyOf(M.baseOf(now)) };
@@ -2018,7 +2028,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
 
   function showDrop(text) {
     countEl.classList.toggle('files-drop-status', !!text);
-    if (text) countEl.textContent = text; else drawCount();
+    if (text) sayCount(text); else drawCount();
   }
   function markDrop(element) {
     if (marked === element) return;

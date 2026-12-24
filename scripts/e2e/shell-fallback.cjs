@@ -135,7 +135,7 @@ const waitShell = async app => { for (let i = 0; i < 100; i++) { const found = s
 
     current = 'Atmos ended while starting them';
     fs.rmSync(FAILED, { force: true });
-    fs.writeFileSync(STARTING, 'E2E\n12345 0\n'); // as Atmos left it this login, ended on Hyprland as it started them
+    fs.writeFileSync(STARTING, `E2E\n12345 ${Date.now()} 1\n`); // as Atmos left it this login, ended on Hyprland as it started them, the second time running
     await run(async app => {
       await sleep(2500);
       const surfaces = shellPages(app);

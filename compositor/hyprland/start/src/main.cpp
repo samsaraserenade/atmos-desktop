@@ -1,6 +1,10 @@
+#include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <print>
+#include <string_view>
+#include <vector>
 
 #include "helpers/Logger.hpp"
 #include "core/State.hpp"
@@ -81,18 +85,30 @@ int main(int argc, const char** argv, const char** envp) {
     if (!g_state->rawArgvNoBinPath.empty())
         g_logger->log(Hyprutils::CLI::LOG_WARN, "Arguments after -- are passed to Hyprland");
 
-    bool safeMode    = false;
-    bool lockedCrash = false;
+    // Atmos: after a crash the session comes back as it was, with its own config. Locked stays locked: from the start if
+    // it's to lock first (atmos-session --locked), until it's been unlocked. atmos-run reads both variables.
+    const char*                                        LOCKFIRST = getenv("ATMOS_START_LOCKED");
+    bool                                               locked    = LOCKFIRST && std::string_view{LOCKFIRST} == "1";
+    std::vector<std::chrono::steady_clock::time_point> crashes;
 
     while (true) {
         g_instance     = makeUnique<CHyprlandInstance>();
-        const bool RET = g_instance->run(safeMode, lockedCrash);
-        lockedCrash    = g_instance->m_hyprlandLocked;
+        const bool RET = g_instance->run(locked, !crashes.empty());
+        locked         = g_instance->m_hyprlandLocked;
         g_instance.reset();
 
         if (!RET) {
+            const auto NOW = std::chrono::steady_clock::now();
+            std::erase_if(crashes, [&](const auto& at) { return NOW - at > std::chrono::minutes(1); });
+            crashes.emplace_back(NOW);
+            if (crashes.size() >= 3) {
+                g_logger->log(Hyprutils::CLI::LOG_ERR, "Hyprland keeps crashing, back to the login screen");
+                return 1;
+            }
+
             g_logger->log(Hyprutils::CLI::LOG_ERR, "Hyprland exit not-cleanly, restarting");
-            safeMode = true;
+            setenv("ATMOS_CRASHED", "1", 1);
+            locked ? setenv("ATMOS_START_LOCKED", "1", 1) : unsetenv("ATMOS_START_LOCKED");
             continue;
         }
 

@@ -107,6 +107,21 @@ if (ownTaskbar) {
 if (inSession && inShell) {
   window.atmosCore?.display?.taskbar?.().then(saved => applyTaskbarAutohide(saved?.autohide === true), () => {});
 }
+// After a crash, the compositor's or Atmos's own: said once, with what it closed. (Not when the shell's windows gave
+// way to it: that's said below.)
+if (inSession) {
+  window.atmosCore?.cameBack?.().then(async back => {
+    if (!back || (!back.desktop && !inShell)) return;
+    const { desktop, closed } = back;
+    const { showToast } = await import('./toast.js');
+    showToast({
+      title: desktop ? 'The desktop crashed, and it\u2019s back' : 'Atmos restarted',
+      detail: [!desktop && 'Something went wrong for a second.', closed.length && `${desktop ? 'Your open apps were closed' : 'Closed with it'}: ${closed.join(', ')}`].filter(Boolean).join(' '),
+      actions: closed.length ? [{ label: closed.length > 1 ? 'Open them again' : 'Open it again', run: () => void window.atmosCore.openAgain() }] : [],
+      stays: true,
+    });
+  }, () => {});
+}
 // The shell's windows gave way this login (one failed, or ended Atmos as it
 // started them): the taskbar is back in this window; said once.
 if (inSession && !inShell) {

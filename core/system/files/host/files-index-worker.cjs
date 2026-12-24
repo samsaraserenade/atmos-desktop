@@ -49,7 +49,7 @@ const SETTLE_MS = 400;            // a watch's changes gathered this long before
 const SETTLE_MAX_MS = 3000;       // …but never longer
 const NAMES_MAX = 1000;           // a folder's changes past this many between passes: all of it listed instead
 const DEGRADED_RESCAN_MS = 5 * 60 * 1000;
-const STATS_MS = 60_000;          // the status's totals when only sizes changed: this often (see stepPass)
+const STATS_MS = 60_000;          // the status's totals after files change: this often (see stepPass)
 // namesBatch: a step's changes past this many, the names list is made again when the pass ends instead.
 const DEFAULTS = Object.freeze({ pruneAbove: 500_000, rescanMs: 60 * 60 * 1000, watchBudget: 50_000, namesBatch: 20_000 });
 const WATCH_LIMIT = '/proc/sys/fs/inotify/max_user_watches';
@@ -207,9 +207,9 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
       store.setMeta('lastPassAt', now());
     }
     status.lastPass = { kind: finished.kind, ms: now() - finished.startedAt, at: now(), ...pass.counts };
-    // The totals scan every row (65 ms at 370,000 entries). Files only written to (a recording, a log, every
-    // few seconds all day) change nothing there but the bytes, which can wait a minute.
-    if (finished.kind !== 'changes' || counted.added || counted.moved || counted.removed || now() - statsAt >= STATS_MS) {
+    // The totals scan every row (130 ms at 400,000 entries) and Files only asks whether there are any: files
+    // that come and go every few seconds all day (a browser's, a recording's) wait a minute for theirs.
+    if (finished.kind !== 'changes' || now() - statsAt >= STATS_MS) {
       status.stats = store.stats({ includeRepos, counts: false });
       statsAt = now();
     }

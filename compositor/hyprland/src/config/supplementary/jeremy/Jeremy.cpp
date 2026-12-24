@@ -17,14 +17,8 @@ void Jeremy::flushCachedCfgPath() {
 }
 
 std::expected<SConfigStateReply, std::string> Jeremy::getMainConfigPath() {
-    static bool lastSafeMode = g_pCompositor->m_safeMode;
-
     static auto getCfgPath = []() -> std::expected<SConfigStateReply, std::string> {
-        lastSafeMode     = g_pCompositor->m_safeMode;
         needsPathRecheck = false;
-
-        if (g_pCompositor->m_safeMode)
-            return SConfigStateReply{.path = (std::filesystem::path{g_pCompositor->m_instancePath} / "recoverycfg.lua").string(), .type = CONFIG_TYPE_SPECIAL};
 
         if (!g_pCompositor->m_explicitConfigPath.empty())
             return SConfigStateReply{.path = g_pCompositor->m_explicitConfigPath, .type = CONFIG_TYPE_EXPLICIT};
@@ -44,7 +38,7 @@ std::expected<SConfigStateReply, std::string> Jeremy::getMainConfigPath() {
     };
     static auto CONFIG_PATH = getCfgPath();
 
-    if (lastSafeMode != g_pCompositor->m_safeMode || needsPathRecheck)
+    if (needsPathRecheck)
         CONFIG_PATH = getCfgPath();
 
     return CONFIG_PATH;

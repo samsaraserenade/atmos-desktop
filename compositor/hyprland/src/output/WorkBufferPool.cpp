@@ -9,7 +9,9 @@
 using namespace Monitor;
 using namespace std::chrono_literals;
 
-static constexpr size_t        MAX_WORK_BUFFERS = 8;
+// Atmos: 8 until 23 Dec. Zoomed out (src/atmos/zoom.cpp) each window takes up to four sizes a frame: with three windows
+// none was ever found again, all made anew every frame. The pool's bytes are bounded besides.
+static constexpr size_t        MAX_WORK_BUFFERS = 32;
 static constexpr auto          IDLE_TIMEOUT     = 5s;
 static constexpr auto          POLL_INTERVAL    = 1s;
 

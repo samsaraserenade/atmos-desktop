@@ -126,6 +126,9 @@ function readDisplayConf(text) {
     if (/^\s*taskbar-autohide\s+1\s*$/.test(line)) saved.autohide = true;
     const grid = /^\s*window-grid\s+(\d+)\s*$/.exec(line);
     if (grid && WINDOW_GRIDS.includes(Number(grid[1]))) saved.windowGrid = Number(grid[1]);
+    // Off: the size it had, for the desktop menu's Snap to grid to turn on again.
+    const last = /^\s*window-grid-last\s+(\d+)\s*$/.exec(line);
+    if (last && WINDOW_GRIDS.includes(Number(last[1]))) saved.windowGridLast = Number(last[1]);
     // Edge light (Settings → Desktop → Glass): the same (src/atmos/rim.cpp), and on the same way.
     const light = /^\s*edge-light\s+([01])\s*$/.exec(line);
     if (light) saved.edgeLight = light[1] === '1';
@@ -138,7 +141,7 @@ function readDisplayConf(text) {
 
 /** display.conf's text for what's saved: "scale 1.25" and "taskbar-autohide 1" when on. */
 function displayConfText({ scale, autohide, shellWindows = true, edgeLight = true, edgeLightStyle = DEFAULT_EDGE_LIGHT_PRESET, cursorTheme = null, cursorSize = null, keyboardLayout = null, keyboardVariant = null,
-  mouseSpeed = 100, mouseAccel = false, mouseNatural = false, mouseScroll = 100, mouseLeftHanded = false, touchpadNatural = false, touchpadTap = true, windowGrid = 0 }) {
+  mouseSpeed = 100, mouseAccel = false, mouseNatural = false, mouseScroll = 100, mouseLeftHanded = false, touchpadNatural = false, touchpadTap = true, windowGrid = 0, windowGridLast = 0 }) {
   const cursor = `${cursorTheme && CURSOR_THEME_NAME.test(cursorTheme) ? `cursor-theme ${cursorTheme}\n` : ''}${cursorSizeOk(cursorSize) ? `cursor-size ${cursorSize}\n` : ''}`;
   // A variant only with its layout: alone it would belong to the system's.
   const keyboard = keyboardLayout && KEYBOARD_LAYOUT_NAME.test(keyboardLayout)
@@ -153,7 +156,7 @@ function displayConfText({ scale, autohide, shellWindows = true, edgeLight = tru
     touchpadNatural === true ? 'touchpad-natural 1' : '',
     touchpadTap === false ? 'touchpad-tap 0' : '',
   ].filter(Boolean).map(line => `${line}\n`).join('');
-  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${windowGrid && WINDOW_GRIDS.includes(windowGrid) ? `window-grid ${windowGrid}\n` : ''}${cursor}${keyboard}${mouse}`;
+  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${windowGrid && WINDOW_GRIDS.includes(windowGrid) ? `window-grid ${windowGrid}\n` : WINDOW_GRIDS.includes(windowGridLast) && windowGridLast ? `window-grid-last ${windowGridLast}\n` : ''}${cursor}${keyboard}${mouse}`;
 }
 
 /** Change what's saved in `file`, keeping the rest: written whole, then put in place. */
@@ -215,14 +218,17 @@ function createDisplayScale({ run, file, hyprctl = HYPRCTL }) {
       updateDisplayConf(file, { edgeLightStyle: id });
       return { edgeLightStyle: id };
     },
-    /** The window grid (hyprland.lua atmosGrid): the compositor told, then saved. */
-    async setWindowGrid(points) {
+    windowGrid: () => saved().windowGrid,
+    /** The window grid (hyprland.lua atmosGrid): the compositor told, then saved. `true`: the size it last had, else 64. */
+    async setWindowGrid(size) {
+      const was = saved();
+      const points = size === true ? was.windowGrid || was.windowGridLast || 64 : size;
       if (!WINDOW_GRIDS.includes(points)) throw new Error('Not a window grid');
       const applied = await run(hyprctl, ['eval', hyprLua.windowGrid(points)]);
       if (applied.code !== 0 || !/^ok\b/.test(String(applied.stdout).trim())) {
         throw new Error(`Hyprland refused it: ${String(applied.stdout || applied.stderr).trim().slice(0, 160)}`);
       }
-      updateDisplayConf(file, { windowGrid: points });
+      updateDisplayConf(file, { windowGrid: points, windowGridLast: was.windowGrid || was.windowGridLast });
       return { windowGrid: points };
     },
     /** The taskbar hiding itself or not: Hyprland told (its kept space), then saved. */
@@ -247,6 +253,12 @@ function createDisplayScale({ run, file, hyprctl = HYPRCTL }) {
       }
       // Saved once applied, the rest of display.conf kept.
       updateDisplayConf(file, { scale: choice.steps / 120 });
+      // The compositor takes a new scale up with its next frame: not said done before, or the shell is laid out for the
+      // old one (23 Dec: the taskbar off the screen's edge). `hyprctl` rounds it to two places; 2 s at most.
+      for (const until = Date.now() + 2000; Date.now() < until;) {
+        if (Math.abs((await monitor()).scale - choice.scale) < 0.0051) break;
+        await new Promise(resolve => setTimeout(resolve, 15));
+      }
       return { percent, scale: choice.scale, width: choice.width, height: choice.height, exact: choice.exact };
     },
   };

@@ -235,7 +235,7 @@ export async function setWallpaper(file, { remembered = false } = {}) {
 }
 
 /**
- * A video chosen (Settings' Choose…, the menu's Set Wallpaper…): the main
+ * A video chosen (Settings' Choose…, the menu's Wallpaper…): the main
  * process checks it (MP4 or WebM, at most 4 GB, a file of yours) and
  * remembers where it is; it plays from there. What was saved here for an
  * image is let go.

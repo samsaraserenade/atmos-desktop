@@ -126,6 +126,22 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
     check('the right button, a press on something of the page\'s, or on the panel host with a panel in it, asks nothing (nor the wheel there)', grabs() === was && zooms(1) === 1, { was, now: grabs(), zooms: zooms(1) });
     await page.screenshot({ path: path.join(out, 'desktop.png') }).catch(() => {});
 
+    current = 'the desktop\'s menu';
+    // Its Snap to grid, as Settings' (23 Dec): read as the menu opens, on at 64 when it never had a size.
+    await page.evaluate(() => document.querySelectorAll('#panel-content > .panel-plugin-viewport').forEach(panel => panel.remove()));
+    const snap = page.locator('#ctx-menu [data-context-menu-item="desktop.grid"]');
+    const openMenu = async () => { await page.mouse.click(middle.x, middle.y, { button: 'right' }); await snap.waitFor({ state: 'visible', timeout: 5000 }); return /On$/.test(await snap.innerText()); };
+    const gridSaid = () => hypr.requests.filter(request => request.startsWith('/eval atmosGrid.size')).at(-1);
+    const offFirst = await openMenu();
+    const menuRows = (await page.locator('#ctx-menu').innerText()).split('\n').filter(Boolean);
+    await snap.click();
+    const on = await waitFor(async () => gridSaid(), said => said === '/eval atmosGrid.size = 64', 30, 100);
+    const onNext = await openMenu();
+    await page.screenshot({ path: path.join(out, 'desktop-menu.png') }).catch(() => {});
+    await snap.click();
+    const off = await waitFor(async () => gridSaid(), said => said === '/eval atmosGrid.size = 0', 30, 100);
+    check('its Snap to grid: off, on at 64, on the next time it opens, off again', offFirst === false && on.endsWith('64') && onNext === true && off.endsWith('= 0'), { offFirst, on, onNext, off, menuRows });
+
     current = 'edge light styles';
     // Edge light's styles (Settings → Desktop → Glass → Edge light → Style; edge-light-presets.cjs): offered, one chosen, saved.
     const styles = await page.evaluate(async () => {

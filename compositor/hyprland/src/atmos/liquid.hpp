@@ -25,7 +25,7 @@ namespace AtmosBars::Liquid {
      * render `ctx` (`monitor`'s). A work buffer holding it, or null when it can't be.
      */
     SP<Render::IFramebuffer> lens(Render::CRenderContext& ctx, Render::GL::CGLFramebuffer& sharp, const SP<Render::IFramebuffer>& blurred, const CBox& box, double radius,
-                                  const CBox& region, const SReach& reach, const PHLMONITOR& monitor);
+                                  const CRegion& region, const SReach& reach, const PHLMONITOR& monitor);
     /** Forgets the shader (the bars stopping, as the compositor ends). */
     void stop();
 }

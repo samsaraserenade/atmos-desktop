@@ -156,7 +156,7 @@ root.addEventListener('mousedown', event => {
 // ── What the bar's logic says ──────────────────────────────────────────────
 link?.onMessage((topic, payload) => {
   // Over the taskbar, whose glass is the field's; on its own (the taskbar away), it has its own.
-  if (topic === 'bar-join') { if (payload?.join) root.dataset.onTaskbar = ''; else delete root.dataset.onTaskbar; return; }
+  if (topic === 'bar-join') { if (payload?.onTaskbar) root.dataset.onTaskbar = ''; else delete root.dataset.onTaskbar; return; }
   if (topic !== 'bar') return;
   if (payload.type === 'open') show(payload.value, payload.caret);
   else if (payload.type === 'value') {

@@ -45,7 +45,6 @@ class CCompositor {
     } m_drmRenderNode;
 
     bool                     m_initialized = false;
-    bool                     m_safeMode    = false;
     bool                     m_startLocked = false;
     SP<Aquamarine::CBackend> m_aqBackend;
 
@@ -55,7 +54,6 @@ class CCompositor {
     std::string              m_instanceSignature = "";
     std::string              m_instancePath      = "";
 
-    std::string              m_startLockedCommand = "";
 
     void                     initServer(std::string socketName, int socketFd);
     void                     startCompositor();
@@ -96,7 +94,6 @@ class CCompositor {
     void                           createLockFile();
     void                           removeLockFile();
     void                           setMallocThreshold();
-    void                           openSafeModeBox();
 
     uint64_t                       m_hyprlandPID    = 0;
     wl_event_source*               m_critSigSource  = nullptr;

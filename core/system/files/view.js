@@ -184,7 +184,10 @@ export function createView(host, handlers) {
     element.classList.toggle('files-paused', song?.key === key && !song.playing);
     const thumb = thumbs.get(key) || null;
     const program = programs.get(key) || null;
-    if (element._item === item && element._thumb === thumb && element._program === program) return;
+    const day = new Date(now).toDateString(); // (its date says "Today")
+    if (element._item === item && element._thumb === thumb && element._program === program && element._total === item.total && element._day === day) return;
+    element._total = item.total;
+    element._day = day;
     element._thumb = thumb;
     element._program = program;
     element._item = item;
@@ -423,8 +426,7 @@ export function createView(host, handlers) {
     element: root,
     scroller,
     setItems(next, { keepScroll = true } = {}) {
-      items = next;
-      for (const element of drawn.values()) element._item = null;
+      items = next; // a row whose item is the same one stays as it's drawn (fill)
       fitCanvas();
       if (!keepScroll) scroller.scrollTop = 0;
       schedule();
@@ -452,7 +454,13 @@ export function createView(host, handlers) {
     },
     /** The range on screen said again (a new folder's thumbnails). */
     resendRange() { range = ''; schedule(); },
-    setSort(next) { sort = next; drawHeader(); },
+    setSort(next) {
+      const said = `${next.key}:${!!next.descending}`;
+      sort = next;
+      if (header.dataset.sorted === said) return;
+      header.dataset.sorted = said;
+      drawHeader();
+    },
     setMessage(text) {
       message.hidden = !text;
       message.textContent = text || '';

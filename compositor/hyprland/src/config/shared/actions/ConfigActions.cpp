@@ -891,6 +891,8 @@ ActionResult Actions::setProp(const std::string& PROP, const std::string& VAL, s
     } catch (std::exception& e) { return std::unexpected(std::format("Error parsing prop value: {}", std::string(e.what()))); }
 
     Desktop::globalWindowController()->updateAllWindowsDecorations();
+    // Atmos: drawn again with it, round it too: a shadow taken away stayed until something else was drawn there.
+    g_pHyprRenderer->damageWindow(PWINDOW);
 
     if (PROP == "no_vrr")
         Config::monitorRuleMgr()->ensureVRR();

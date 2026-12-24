@@ -914,7 +914,9 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       if (to === target) return P.toIpc(to);
       const there = await lstatOrNull(to);
       // On a file system that ignores case, "a" → "A" finds itself there: allowed.
-      if (there && P.identity(there) !== P.identity(stat)) throw fail('EEXIST', 'Something of that name is there');
+      // Two names of one file (a hard link) are two all the same: rename(2) would do nothing and say it had.
+      const caseOnly = (P.textOf(to) ?? to).toLowerCase() === (P.textOf(target) ?? target).toLowerCase();
+      if (there && (P.identity(there) !== P.identity(stat) || !caseOnly)) throw fail('EEXIST', 'Something of that name is there');
       if (there) await fsp.rename(P.fsPath(target), P.fsPath(to));
       else await P.renameNoReplace(fsp, target, to, { folder: stat.isDirectory() });
       journal.record(owner, { items: [{ kind: 'rename', from: target, to, id: P.identity(stat) }] });

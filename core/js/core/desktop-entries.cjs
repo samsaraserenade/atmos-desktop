@@ -93,9 +93,13 @@ function iconRoots(env = process.env, pixmaps = ['/usr/share/pixmaps']) {
 }
 
 const REREAD_MS = 60_000; // also read again after this long (a file changed inside a sub-folder)
+// …but this long after it was asked for, not while it's waited for: reading every app's file and icon holds the main
+// process, and the first ask in a minute is the launcher opening or a window clicked (23 Dec: 7–20 ms each time).
+const REREAD_AFTER_MS = 2000;
 
-function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || env.LC_ALL || '', desktops = (env.XDG_CURRENT_DESKTOP || '').split(':').filter(Boolean), pathDirs = (env.PATH || '').split(':').filter(dir => path.isAbsolute(dir)), pixmapDirs = ['/usr/share/pixmaps'], now = () => Date.now() } = {}) {
+function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || env.LC_ALL || '', desktops = (env.XDG_CURRENT_DESKTOP || '').split(':').filter(Boolean), pathDirs = (env.PATH || '').split(':').filter(dir => path.isAbsolute(dir)), pixmapDirs = ['/usr/share/pixmaps'], now = () => Date.now(), setTimer = setTimeout } = {}) {
   let cache = null;
+  let rereading = null;
   let stamp = '';
   let builtAt = 0;
   // appFor's answers by window class, for as long as `cache` is the catalogue
@@ -204,13 +208,22 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
     return apps.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }
 
-  /** The catalogue itself (not a copy), built again when a folder changed or it's old; appFor's answers go with it. */
-  function catalogue() {
+  function read(current) {
+    cache = build(); stamp = current; builtAt = now();
+    appsByClass = new Map();
+    appsByPid = new Map();
+  }
+  /**
+   * The catalogue itself (not a copy), built again when a folder changed, and a moment after it's asked for once it's
+   * old; appFor's answers go with it. `look` false: as it is, the folders not looked at.
+   */
+  function catalogue(look = true) {
+    if (cache && !look) return cache;
     const current = currentStamp();
-    if (!cache || current !== stamp || now() - builtAt > REREAD_MS) {
-      cache = build(); stamp = current; builtAt = now();
-      appsByClass = new Map();
-      appsByPid = new Map();
+    if (!cache || current !== stamp) read(current);
+    else if (now() - builtAt > REREAD_MS && rereading === null) {
+      rereading = setTimer(() => { rereading = null; if (now() - builtAt > REREAD_MS) read(currentStamp()); }, REREAD_AFTER_MS);
+      rereading?.unref?.();
     }
     return cache;
   }
@@ -246,11 +259,12 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
      * be null), by its StartupWMClass, else its desktop file's id; a Proton
      * game (steam_app_<id>) has Steam's icon for it, and no id. `id` is the
      * desktop file's, to start it by. Null when
-     * none is known.
+     * none is known. `look` false: the folders not looked at again (they
+     * just were, for another window of the same list).
      */
-    appFor(cls, { pid } = {}) {
+    appFor(cls, { pid, look = true } = {}) {
       if (typeof cls !== 'string' || !cls || cls.length > 200) return null;
-      const apps = catalogue();
+      const apps = catalogue(look);
       const byPid = () => {
         if (!Number.isInteger(pid)) return null;
         if (!appsByPid.has(pid)) {

@@ -871,6 +871,22 @@ void CInputManager::setClickMode(eClickBehaviorMode mode) {
     }
 }
 
+// Atmos: the edge or corner the pointer shows is the one a drag takes: a side moves alone (Hyprland took the nearest corner,
+// so a left edge pulled a little down changed the height too).
+static std::optional<Layout::eRectCorner> edgeOf(eBorderIconDirection direction) {
+    switch (direction) {
+        case BORDERICON_UP: return Layout::CORNER_TOP;
+        case BORDERICON_DOWN: return Layout::CORNER_BOTTOM;
+        case BORDERICON_LEFT: return Layout::CORNER_LEFT;
+        case BORDERICON_RIGHT: return Layout::CORNER_RIGHT;
+        case BORDERICON_UP_LEFT: return Layout::CORNER_TOPLEFT;
+        case BORDERICON_DOWN_LEFT: return Layout::CORNER_BOTTOMLEFT;
+        case BORDERICON_UP_RIGHT: return Layout::CORNER_TOPRIGHT;
+        case BORDERICON_DOWN_RIGHT: return Layout::CORNER_BOTTOMRIGHT;
+        default: return std::nullopt;
+    }
+}
+
 void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<IPointer> mouse) {
 
     // notify the keybind manager
@@ -904,7 +920,7 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
             if ((grab.containsPoint(mouseCoords) && (!real.containsPoint(mouseCoords) || w->presentation().isInCurvedCorner(mouseCoords.x, mouseCoords.y))) &&
                 !w->hasPopupAt(mouseCoords)) {
                 if (!g_layoutManager->dragController()->target())
-                    g_layoutManager->beginDragTarget(w->layoutTarget(), MBIND_RESIZE);
+                    g_layoutManager->beginDragTarget(w->layoutTarget(), MBIND_RESIZE, edgeOf(m_borderIconDirection));
                 return;
             }
         }

@@ -339,6 +339,8 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(200);
     await toggle();
     check('…and closed, it\'s gone', await placed('0xa3', isHidden, '', hypr.evals.length - 2, 4000) && !(await isOpen()), await isOpen());
+    const closedField = await bar.evaluate(() => getComputedStyle(document.querySelector('.bar-window-field')).backgroundColor);
+    check('…its field still with no glass of its own, or the next opening flashes it over the taskbar (23 Dec)', closedField === 'rgba(0, 0, 0, 0)', closedField);
     const back = await underBar();
     check('…the taskbar as it was at once', !back.joined && back.brand === 'visible' && (back.from === '0px' || back.from === ''), back);
     setClient('0xa3', { at: [8, 9999], focusHistoryID: 4 }); setClient('0xb2', { focusHistoryID: 0 });

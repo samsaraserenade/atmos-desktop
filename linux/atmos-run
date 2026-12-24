@@ -212,6 +212,22 @@ start_atmos() {
   fi
 }
 
+# The compositor crashed and came back (start-hyprland's ATMOS_CRASHED): Atmos says so once, and starts only when
+# the one before has gone (its atmos-run with it): finding that still there, it would quit, and end this session.
+came_back=${ATMOS_CRASHED:+desktop}
+unset ATMOS_CRASHED
+if [ -n "${XDG_RUNTIME_DIR:-}" ] && mkdir -p -m 700 "$XDG_RUNTIME_DIR/atmos" 2>/dev/null; then
+  if [ -n "$came_back" ] && read -r before 2>/dev/null <"$XDG_RUNTIME_DIR/atmos/atmos-run.pid"; then
+    for _ in {1..100}; do kill -0 "$before" 2>/dev/null || break; sleep 0.1; done
+  fi
+  echo "$$" 2>/dev/null >"$XDG_RUNTIME_DIR/atmos/atmos-run.pid"
+fi
+# The compositor this was started by has gone, and what it showed with it.
+compositor_gone() {
+  local pid lock="${XDG_RUNTIME_DIR:-}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/hyprland.lock"
+  [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && read -r pid 2>/dev/null <"$lock" && ! kill -0 "$pid" 2>/dev/null
+}
+
 crashes=()
 while :; do
   [ -f "$log" ] && mv -f "$log" "$log.1" 2>/dev/null
@@ -226,8 +242,9 @@ while :; do
      while :; do sleep "$LOG_EVERY" & nap=$!; wait "$nap"; trim_log; done) </dev/null >/dev/null 2>&1 &
     watcher=$!
   fi
-  start_atmos "${args[@]}" "$@" >>"$log" 2>&1
+  ATMOS_CAME_BACK=$came_back start_atmos "${args[@]}" "$@" >>"$log" 2>&1
   code=$?
+  came_back=
   # The watcher started above, by its own pid (never a pattern).
   if [ -n "$watcher" ]; then kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null; fi
   echo "atmos-run: Atmos exited with $code $(date -Is)" >>"$log" 2>/dev/null
@@ -235,7 +252,8 @@ while :; do
     0) end_session ;;
     75) continue ;;
   esac
-  # It crashed: from the AppImage for the rest of this login, in case it's the unpacked copy.
+  # It crashed: the next one says so (ATMOS_CAME_BACK), from the AppImage for the rest of this login, in case it's the unpacked copy.
+  came_back=atmos
   ATMOS_UNPACK=0
   now=$(date +%s)
   recent=()
@@ -245,5 +263,6 @@ while :; do
     say "Atmos keeps stopping (exit $code). Ctrl+Alt+Delete logs out; Ctrl+Alt+F2 is a console."
     exit "$code"
   fi
-  sleep 1
+  # The compositor crashed, not Atmos: the next one starts its own.
+  for _ in {1..10}; do compositor_gone && exit "$code"; sleep 0.1; done
 done

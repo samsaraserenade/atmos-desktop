@@ -19,3 +19,9 @@ test('no title: the app; no artist: the app under it', () => {
   assert.deepEqual(slotFor([{ ...song, title: '', artist: '' }]).slot, { text: 'Spotify', sub: '', title: 'Spotify', image: null });
   assert.equal(slotFor([{ ...song, artist: '' }]).slot.sub, 'Spotify');
 });
+test('the artist said once: not in the title too, when the title starts with it and a dash', () => {
+  const text = (title, artist) => slotFor([{ ...song, title, artist }]).slot.text;
+  assert.equal(text('Mac Miller - Self Care', 'Mac Miller'), 'Self Care');
+  assert.equal(text('MAC MILLER – Self Care', 'Mac Miller'), 'Self Care');
+  for (const title of ['Self Care', 'Mac Miller', 'Mac Miller - ', 'Mac Millers - Song', 'Mac Miller Live']) assert.equal(text(title, 'Mac Miller'), title);
+});

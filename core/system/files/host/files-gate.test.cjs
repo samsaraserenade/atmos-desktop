@@ -53,3 +53,34 @@ test('fs.promises through the gate: every function, constants as they are', asyn
   assert.equal(typeof fsp.gate.run, 'function');
   assert.deepEqual(calls, ['/a']);
 });
+
+test('what changes the disk: begun, waited for however long; still waiting its turn when given up on, never made', async () => {
+  const timers = [];
+  const options = { slots: 1, timeoutMs: 1000, setTimer: fn => { const timer = { fn }; timers.push(timer); return timer; }, clearTimer: timer => { if (timer) timer.fn = () => {}; } };
+  const slow = deferred(), made = [];
+  const fsp = gateFs({ unlink: where => { made.push(where); return slow.promise; }, lstat: async () => ({}) }, options);
+  const begun = fsp.unlink('/a');
+  const queued = fsp.unlink('/b');
+  await new Promise(setImmediate);
+  for (const timer of timers) timer.fn();
+  await assert.rejects(queued, { code: 'ETIMEDOUT' });
+  slow.resolve('gone');
+  assert.equal(await begun, 'gone', 'its own end, not a guess');
+  await fsp.lstat('/c');
+  assert.deepEqual(made, ['/a'], 'the one given up on was never made');
+  assert.equal(fsp.gate.busy, 0);
+});
+
+test('a drive slower than the gate\'s limit never loses a file being renamed or trashed', async () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const P = require('./files-paths.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-gate-'));
+  try {
+    const slowly = { ...fs.promises, unlink: async where => { await new Promise(resolve => setTimeout(resolve, 80)); return fs.promises.unlink(where); } };
+    fs.writeFileSync(path.join(dir, 'a'), 'mine');
+    await P.renameNoReplace(gateFs(slowly, { timeoutMs: 40 }), path.join(dir, 'a'), path.join(dir, 'b')).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert.deepEqual(fs.readdirSync(dir), ['b']);
+    assert.equal(fs.readFileSync(path.join(dir, 'b'), 'utf8'), 'mine');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -22,6 +22,7 @@ const extensionItems = document.getElementById('ctx-extension-items');
 //   - type: 'separator' — a thin divider, no label/run.
 //   - type: 'heading'   — a non-interactive section label.
 //   - type: 'toggle'    — checked, run(checked).
+//   - refresh: async, on a registry item: awaited before the workspace menu opens.
 //   - type: 'range'     — min, max, step, value, format(value), run(value).
 //   - type: 'number'    — min, max, step, value, suffix, run(value).
 //   - type: 'text'      — value, placeholder, maxLength; Enter runs
@@ -304,8 +305,9 @@ function renderExtensionItems() {
   }
 }
 
-function openContextMenu(x, y) {
+async function openContextMenu(x, y) {
   if (!menu) return;
+  await Promise.allSettled(listContextMenuItems().map(item => item.refresh?.()));
   renderExtensionItems();
   menu.classList.remove('visible');
   positionAt(menu, x, y);

@@ -4,8 +4,8 @@
 // smaller (each through a window transformer: Hyprland draws it, its bar, edge light and shadow into a buffer of its
 // own, and this draws that buffer scaled, its blur's matte with it), the wallpaper and the shell's windows as they are.
 // An app can't work at another size (its pixels, its clicks), so while zoomed out the pointer is the canvas's, but over
-// the shell's windows: the wheel zooms around it, a drag pans, a click on a window comes back in to it (centred, with
-// the keyboard), the right button or Esc comes back in where the pointer is. Back at 100 %, where the view had moved
+// the shell's windows: the wheel zooms around it, a drag pans (of a window: moves it; of its edge: resizes it), a click on a
+// window comes back in to it (centred, with the keyboard), the right button or Esc comes back in where the pointer is. Back at 100 %, where the view had moved
 // is where the windows are moved to, so nothing jumps.
 #define WLR_USE_UNSTABLE
 

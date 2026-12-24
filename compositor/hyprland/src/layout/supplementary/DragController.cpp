@@ -25,7 +25,7 @@ static bool isResizeMode(eMouseBindMode mode) {
     return mode == MBIND_RESIZE || mode == MBIND_RESIZE_FORCE_RATIO || mode == MBIND_RESIZE_BLOCK_RATIO;
 }
 
-static std::string_view cursorForResizeEdge(eRectCorner edge) {
+std::string_view Layout::Supplementary::cursorForResizeEdge(eRectCorner edge) {
     if (edgeTop(edge) && edgeLeft(edge))
         return "nw-resize";
     if (edgeTop(edge) && edgeRight(edge))
@@ -141,11 +141,12 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
     m_forcedGrabbedCorner = forcedEdge;
     m_exclusiveDeviceGrab = exclusiveDeviceGrab;
     m_grabbedCorner       = CORNER_NONE;
+    m_resizeTo.reset();
+    m_resized.reset();
 
     const auto  DRAGGINGTARGET = m_target.lock();
     static auto PDRAGTHRESHOLD = CConfigValue<Config::INTEGER>("binds:drag_threshold");
 
-    m_mouseMoveEventCount = 1;
     m_beginDragSizeXY     = Vector2D();
 
     // Window will be floating. Let's check if it's valid. It should be, but I don't like crashing.
@@ -224,20 +225,23 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
         Desktop::windowState()->raise(DRAGGINGTARGET->window());
     }
 
-    if (isResizeMode(m_dragMode))
+    if (isResizeMode(m_dragMode)) {
+        m_resized       = DRAGGINGTARGET->window();
+        m_resizedCorner = m_grabbedCorner;
         setClientResizingState(DRAGGINGTARGET, true);
+    }
 
     m_events.began.emit();
 }
 bool CDragStateController::dragEnd() {
+    frame(); // the pointer's last place, where it was let go
+
     auto draggingTarget = m_target.lock();
 
     if (!draggingTarget)
         return false;
 
     Hyprutils::Utils::CScopeGuard notifyEnded([this] { m_events.ended.emit(); });
-
-    m_mouseMoveEventCount = 1;
 
     if (!validMapped(draggingTarget->window())) {
         if (draggingTarget->window()) {
@@ -314,36 +318,51 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
         m_events.motion.emit();
     }
 
-    static auto TIMER = std::chrono::high_resolution_clock::now(), MSTIMER = TIMER;
-
-    const auto  DELTA     = Vector2D(mousePos.x - m_beginDragXY.x, mousePos.y - m_beginDragXY.y);
-    const auto  TICKDELTA = Vector2D(mousePos.x - m_lastDragXY.x, mousePos.y - m_lastDragXY.y);
-
-    static auto SNAPENABLED = CConfigValue<Config::INTEGER>("general:snap:enabled");
-
-    const auto  TIMERDELTA    = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - TIMER).count();
-    const auto  MSDELTA       = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - MSTIMER).count();
-    const auto  MSMONITOR     = 1000.0 / (g_pHyprRenderer->m_mostHzMonitor ? g_pHyprRenderer->m_mostHzMonitor->m_refreshRate : 60.0);
-    static int  totalMs       = 0;
-    bool        canSkipUpdate = true;
-
-    MSTIMER = std::chrono::high_resolution_clock::now();
-
-    if (m_mouseMoveEventCount == 1)
-        totalMs = 0;
-
-    if (MSMONITOR > 16.0) {
-        totalMs += MSDELTA < MSMONITOR ? MSDELTA : std::round(totalMs * 1.0 / m_mouseMoveEventCount);
-        m_mouseMoveEventCount += 1;
-
-        // check if time-window is enough to skip update on 60hz monitor
-        canSkipUpdate = std::clamp(MSMONITOR - TIMERDELTA, 0.0, MSMONITOR) > totalMs * 1.0 / m_mouseMoveEventCount;
+    // Atmos: a resize waits for the screen's next frame and takes the pointer's newest place (a timer here, 7 ms at the
+    // least, fell behind a 144 Hz screen's 6.94 and dropped the last move before a stop).
+    if (isResizeMode(m_dragMode)) {
+        m_resizeTo = mousePos;
+        if (const auto PMONITOR = DRAGGINGTARGET->window()->m_monitor.lock())
+            PMONITOR->scheduleFrame();
+        return;
     }
 
-    if ((abs(TICKDELTA.x) < 1.f && abs(TICKDELTA.y) < 1.f) || (TIMERDELTA < MSMONITOR && canSkipUpdate && (m_dragMode != MBIND_MOVE)))
+    dragTo(mousePos);
+}
+
+void CDragStateController::frame() {
+    if (!m_resizeTo)
         return;
 
-    TIMER = std::chrono::high_resolution_clock::now();
+    const auto TO = *m_resizeTo;
+    m_resizeTo.reset();
+    if (const auto TARGET = m_target.lock(); TARGET && validMapped(TARGET->window()))
+        dragTo(TO);
+}
+
+Vector2D CDragStateController::pictureOffset(const PHLWINDOW& window) {
+    if (!window || m_resized != window)
+        return {};
+
+    // In points: an X11 app's size is in the screen's pixels (force_zero_scaling), and rounded to them.
+    auto BEHIND = window->sizeAnimation()->goal() - window->backend().reportedSize() / window->backend().surfaceScale();
+    if (std::abs(BEHIND.x) < 1)
+        BEHIND.x = 0;
+    if (std::abs(BEHIND.y) < 1)
+        BEHIND.y = 0;
+    if (BEHIND == Vector2D{} && m_target.expired())
+        m_resized.reset(); // let go, and caught up
+
+    return {edgeLeft(m_resizedCorner) ? BEHIND.x : 0.0, edgeTop(m_resizedCorner) ? BEHIND.y : 0.0};
+}
+
+void CDragStateController::dragTo(const Vector2D& mousePos) {
+    const auto  DRAGGINGTARGET = m_target.lock();
+    const auto  DELTA          = mousePos - m_beginDragXY;
+    const auto  TICKDELTA      = mousePos - m_lastDragXY;
+
+    if (abs(TICKDELTA.x) < 1.f && abs(TICKDELTA.y) < 1.f)
+        return;
 
     m_lastDragXY = mousePos;
 
@@ -353,9 +372,6 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
 
         Vector2D newPos  = mousePos - m_dragHotspot;
         Vector2D newSize = DRAGGINGTARGET->position().size();
-
-        if (*SNAPENABLED)
-            g_layoutManager->performSnap(newPos, newSize, DRAGGINGTARGET, MBIND_MOVE, -1, m_beginDragSizeXY);
 
         newPos = newPos.round();
 
@@ -408,11 +424,6 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
             newPos.x += (m_beginDragSizeXY - newSize).x;
         if (edgeTop(m_grabbedCorner))
             newPos.y += (m_beginDragSizeXY - newSize).y;
-
-        if (*SNAPENABLED) {
-            g_layoutManager->performSnap(newPos, newSize, DRAGGINGTARGET, mode, m_grabbedCorner, m_beginDragSizeXY);
-            newSize = newSize.clamp(MINSIZE, MAXSIZE);
-        }
 
         CBox wb = {newPos, newSize};
         wb.round();

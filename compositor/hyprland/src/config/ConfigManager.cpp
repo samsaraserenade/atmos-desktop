@@ -37,17 +37,9 @@ bool Config::initConfigManager() {
     RASSERT(g_mgr, "failed to create a suitable config manager");
 
     std::error_code ec;
-    if (!std::filesystem::exists(filePath, ec) || ec) {
-        if (ec) {
-            LOG(Log::CRIT, "[cfg] Couldn't load config: {}", ec.message());
-            return false;
-        }
-
-        // generate default
-        if (const auto v = g_mgr->generateDefaultConfig(filePath); !v) {
-            LOG(Log::CRIT, "[cfg] Couldn't generate default config: {}", v.error());
-            return false;
-        }
+    if (!std::filesystem::exists(filePath, ec)) {
+        LOG(Log::CRIT, "[cfg] No config at {}", filePath.string());
+        return false;
     }
 
     for (const auto& v : Values::CONFIG_VALUES) {

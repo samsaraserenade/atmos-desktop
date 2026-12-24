@@ -50,14 +50,6 @@ namespace Layout {
         return pos.y < CENTER.y ? CORNER_TOPRIGHT : CORNER_BOTTOMRIGHT;
     }
 
-    enum eSnapEdge : uint8_t {
-        SNAP_INVALID = 0,
-        SNAP_UP      = (1 << 0),
-        SNAP_DOWN    = (1 << 1),
-        SNAP_LEFT    = (1 << 2),
-        SNAP_RIGHT   = (1 << 3),
-    };
-
     class CLayoutManager {
       public:
         CLayoutManager();
@@ -80,8 +72,6 @@ namespace Layout {
         SP<ITarget>             getNextCandidate(SP<CSpace> space, SP<ITarget> from);
 
         bool                    isReachable(SP<ITarget> target);
-
-        void                    performSnap(Vector2D& sourcePos, Vector2D& sourceSize, SP<ITarget> target, eMouseBindMode mode, int corner, const Vector2D& beginSize);
 
         void                    invalidateMonitorGeometries(PHLMONITOR);
         void                    recalculateMonitor(PHLMONITOR);

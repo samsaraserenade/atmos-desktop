@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       try { filePath = file ? webUtils.getPathForFile(file) || null : null; } catch { filePath = null; }
       return ipcRenderer.invoke('wallpaper:remember', filePath);
     },
+    choose: () => ipcRenderer.invoke('wallpaper:choose'),
     next: () => ipcRenderer.invoke('wallpaper:next'),
     // A video chosen: played from its own place (the main process serves it); { url, name, type } or { error }.
     useVideo: file => {
@@ -174,6 +175,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
   openExtensionSettings: (kind, id) => ipcRenderer.invoke('extensions:open-settings', kind === 'service' ? 'service' : 'plugin', String(id)),
   // Why the shell's windows gave way to the taskbar in this window this login (shell-guard.cjs), or null.
   shellFellBack: () => ipcRenderer.invoke('shell:fell-back'),
+  // After a crash: { desktop: the compositor's, or only Atmos's, closed: [names] } (once), or null; and opening them again.
+  cameBack: () => ipcRenderer.invoke('session:came-back'),
+  openAgain: () => ipcRenderer.invoke('session:open-again'),
   // An update waiting for a log-out: the rules Hyprland runs aren't this Atmos's (hyprland-lua-check.cjs). Why, or null.
   updatePending: () => ipcRenderer.invoke('session:update-pending'),
   installPackage: () => ipcRenderer.invoke('session:install-package'),

@@ -109,6 +109,7 @@ void IElementRenderer::calculateUVForSurface(CRenderContext& ctx, PHLWINDOW pWin
             const auto EXPECTED_SIZE    = getSurfaceExpectedSize(pWindow, pSurface, pMonitor, main).value_or((projSize * pMonitor->m_scale).round());
 
             const auto RATIO = projSize / EXPECTED_SIZE;
+            const auto WHOLE = uvBR;
             if (!SCALE_UNAWARE || MONITOR_WL_SCALE == 1) {
                 if (*PEXPANDEDGES && !SCALE_UNAWARE && (RATIO.x > 1 || RATIO.y > 1)) {
                     const auto FIX = RATIO.clamp(Vector2D{1, 1}, Vector2D{1000000, 1000000});
@@ -120,6 +121,14 @@ void IElementRenderer::calculateUVForSurface(CRenderContext& ctx, PHLWINDOW pWin
                 if (!SHOULD_SKIP && (RATIO.x < 1 || RATIO.y < 1)) {
                     const auto FIX = RATIO.clamp(Vector2D{0.0001, 0.0001}, Vector2D{1, 1});
                     uvBR           = uvBR * FIX;
+                }
+
+                // Atmos: against the edges a resize leaves alone.
+                if (main) {
+                    const auto     OFFSET = g_layoutManager->dragController()->pictureOffset(pWindow);
+                    const Vector2D SHIFT  = {OFFSET.x != 0 ? WHOLE.x - uvBR.x : 0.0, OFFSET.y != 0 ? WHOLE.y - uvBR.y : 0.0};
+                    uvTL                  = uvTL + SHIFT;
+                    uvBR                  = uvBR + SHIFT;
                 }
             }
         }
@@ -763,7 +772,8 @@ void IElementRenderer::drawTransformedWindow(CRenderContext& ctx, WP<CTransforme
     data.a                     = 1.F;
     data.workspacePresentation = element->m_data.workspacePresentation;
 
-    CRegion outputRegion{last.box};
+    // Atmos: a transformer's buffer may be larger than what it was asked for (src/atmos/zoom.cpp): never drawn past that.
+    CRegion outputRegion{last.box.intersection(pixelBoxForLogical(plan.outputBox.copy().expand(CANVASPADDING), pMonitor->m_scale))};
     renderData.renderModif.applyToRegion(outputRegion);
     const CRegion drawDamage = damage.copy().intersect(outputRegion);
     data.damage              = drawDamage;

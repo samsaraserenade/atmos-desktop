@@ -394,7 +394,7 @@ void CAtmosBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR monitor, floa
     if (bar.w < 1 || bar.h < 1)
         return;
 
-    g_pHyprOpenGL->scissor(ctx, inTarget(ctx, glass));
+    g_pHyprOpenGL->scissor(ctx, inTarget(ctx, glass), false); // drawn unturned (0.57)
     if (rounding > 0) {
         // Not under the window itself (hyprbars' way: the window's shape in the stencil, a pixel in, so its edge blends over the bar).
         const auto position = window->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
@@ -834,6 +834,15 @@ std::optional<CBox> CBarPassElement::boundingBox(Render::CRenderContext& ctx) {
         return std::nullopt;
     // A little larger, as hyprbars': occlusion is otherwise too keen.
     return m_bar->assignedBoxGlobal(&m_drawn).translate(-ctx.m_data.pMonitor->m_position).expand(10);
+}
+
+// Its glass reaches further down than its box: under the window's round corners (CAtmosBar::renderPass).
+std::optional<CBox> CBarPassElement::liveBlurBox(Render::CRenderContext& ctx) {
+    auto       box    = boundingBox(ctx);
+    const auto window = m_bar ? m_bar->owner() : nullptr;
+    if (box && window)
+        box->h += window->presentation().rounding() * 3;
+    return box;
 }
 
 CEdgePassElement::CEdgePassElement(CAtmosEdge* edge, float a, const Render::SWindowRenderPresentation& drawn) : m_edge(edge), m_a(a), m_drawn(drawn) {

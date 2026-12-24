@@ -394,10 +394,8 @@ void CAtmosRim::renderPass(Render::CRenderContext& ctx, PHLMONITOR monitor, floa
     area.intersect(ctx.m_data.damage);
     if (area.empty() || !ready())
         return;
-    // A window's own buffer (a transformer's, zoom.cpp) is drawn unturned, at its own size; the monitor's, turned as it is.
-    const bool   own       = ctx.m_data.renderingTransformedSource;
-    const auto   TRANSFORM = own ? HYPRUTILS_TRANSFORM_NORMAL : Math::wlTransformToHyprutils(Math::invertTransform(monitor->m_transform));
-    const double W = own ? ctx.m_data.fbSize.x : monitor->m_transformedSize.x, H = own ? ctx.m_data.fbSize.y : monitor->m_transformedSize.y;
+    // Drawn unturned, into a window's own buffer (a transformer's, zoom.cpp) or the monitor's: Hyprland (0.57) turns the
+    // whole frame as it goes to a rotated screen.
     const double screenW = monitor->m_transformedSize.x, screenH = monitor->m_transformedSize.y;
     const Vector2D shift = inTarget(ctx, CBox{0, 0, 1, 1}).pos(); // the buffer's pixel for the monitor's top left
     // The launcher stands on the taskbar, one shape with it: it has no bottom edge. Its shape runs on down past the
@@ -407,10 +405,8 @@ void CAtmosRim::renderPass(Render::CRenderContext& ctx, PHLMONITOR monitor, floa
     CBox shape = slid;
     if (window->metadata().title() == LAUNCHER)
         shape.h += ROW;
-    CBox inFb = inTarget(ctx, shape.translate(-monitor->m_position).scale(scale).round());
-    inFb.transform(TRANSFORM, W, H);
-    CBox at = inTarget(ctx, CBox{(pointer - monitor->m_position) * scale, {1, 1}});
-    at.transform(TRANSFORM, W, H);
+    const CBox inFb = inTarget(ctx, shape.translate(-monitor->m_position).scale(scale).round());
+    const CBox at = inTarget(ctx, CBox{(pointer - monitor->m_position) * scale, {1, 1}});
     const auto ink = rgbOf(look.lightColour);
 
     // Everything of GL's this changes, as it was.
@@ -463,8 +459,8 @@ void CAtmosRim::renderPass(Render::CRenderContext& ctx, PHLMONITOR monitor, floa
         }
         glUniform4f(g_rim.screen, (GLfloat)sx, (GLfloat)sy, (GLfloat)sw, (GLfloat)sh);
     }
-    area.forEachRect([&ctx, own](const auto& rect) {
-        GL::g_pHyprOpenGL->scissor(ctx, &rect, !own);
+    area.forEachRect([&ctx](const auto& rect) {
+        GL::g_pHyprOpenGL->scissor(ctx, &rect, false);
         glDrawArrays(GL_TRIANGLES, 0, 3);
     });
 

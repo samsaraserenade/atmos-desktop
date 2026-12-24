@@ -357,11 +357,11 @@ test('the index running: a watch\'s names reach the pass; no name, or too many, 
   await pass(() => rec('change', Buffer.from('a.gz')));
   assert.equal(index.status.stats.bytesOutside, bytesBefore + 5, 'a minute on, they are');
 
-  // A file made: the totals at once.
+  // A file made: seen at once, the totals a minute later at most.
   tree.file('rec/c.gz');
   last = await pass(() => rec('rename', Buffer.from('c.gz')));
   assert.deepEqual([last.named, last.listed, last.added], [1, 0, 1]);
-  assert.equal(index.status.stats.files, 3);
+  assert.equal(index.status.stats.files, 2);
 
   // A name that isn't UTF-8 comes through as its bytes.
   const odd = Buffer.from([0x66, 0xe9, 0x2e, 0x67, 0x7a]);
@@ -554,15 +554,17 @@ test('the index running: a first pass, then a watch\'s change seen; switching th
   assert.ok(index.status.stats.files >= 0 && JSON.stringify(index.status).indexOf('Pictures') === -1);
   assert.equal(index.status.watch.watches, 2, 'the root and Pictures');
   tree.file('Pictures/b.png');
-  assert.ok(await until(() => index.status.stats?.files === 2), 'the new file, through its folder\'s watch');
+  assert.ok(await until(() => index.status.lastPass?.kind === 'changes' && index.status.lastPass.added === 1), 'the new file, through its folder\'s watch');
   assert.equal(index.status.lastPass.kind, 'changes');
   // A folder made since: watched at once (not at the next full pass), so what's put in it is seen too.
   tree.mkdir('Pictures/new');
-  assert.ok(await until(() => index.status.stats?.folders === 3 && index.status.watch.watches === 3));
+  assert.ok(await until(() => index.status.watch.watches === 3));
+  const madeIn = index.status.lastPass;
   tree.file('Pictures/new/c.png');
-  assert.ok(await until(() => index.status.stats?.files === 3), 'a file in the new folder, through its own watch');
+  assert.ok(await until(() => index.status.lastPass !== madeIn && index.status.lastPass.added === 1), 'a file in the new folder, through its own watch');
   index.message({ type: 'options', fts: true });
   assert.ok(await until(() => index.status.fts === true));
+  assert.equal(index.status.stats.files, 3);
   assert.ok(statuses.length >= 3);
 });
 

@@ -13,20 +13,18 @@ const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(d
 
 const folder = () => path.join(tempDir(path.join(os.tmpdir(), 'atmos-guard-')), 'atmos');
 
-test('a start that gets as far as stable leaves nothing; the next starts the shell\'s windows again', () => {
+test('one crash, or any a while after starting them, isn\'t blamed on them; two in a row, each within a minute, are', () => {
   const dir = folder();
-  const guard = createShellGuard({ dir, warn() {} });
-  assert.equal(guard.failed(), false);
-  assert.equal(guard.starting(), true);
-  assert.ok(fs.existsSync(path.join(dir, STARTING)));
-  guard.stable();
-  assert.ok(!fs.existsSync(path.join(dir, STARTING)));
-  assert.equal(createShellGuard({ dir }).starting(), true);
+  let at = 1e12;
+  const start = seconds => { at += seconds * 1000; return createShellGuard({ dir, now: () => at, warn() {} }).starting(); };
+  assert.deepEqual([0, 19, 61, 59, 61, 5].map(start), [true, true, true, true, true, true]);
+  assert.equal(start(5), false);
 });
 
 test('Atmos ended while starting them (a crash it never saw): the next start doesn\'t, for the rest of the login', () => {
   const dir = folder();
   createShellGuard({ dir }).starting(); // and then Atmos is gone
+  assert.equal(createShellGuard({ dir }).starting(), true, 'once: tried again'); // and again
   const again = createShellGuard({ dir, warn() {} });
   assert.equal(again.starting(), false, 'not started again');
   assert.equal(again.failed(), true);
@@ -74,7 +72,7 @@ test('Settings turning them on tries again: what this login noted goes', () => {
   const dir = folder();
   const guard = createShellGuard({ dir, session: 's', warn() {} });
   guard.starting();
-  createShellGuard({ dir, session: 's' }).starting(); // crashed: failed
+  for (let i = 0; i < 2; i += 1) createShellGuard({ dir, session: 's' }).starting(); // crashed twice: failed
   assert.equal(guard.failed(), true);
   guard.clear();
   assert.equal(guard.failed(), false);

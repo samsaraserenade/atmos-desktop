@@ -125,9 +125,9 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     check('…and Hyprland told (the scale and the mouse, in one eval)', hypr.evals.some(lua => lua.includes('scale = 180/120') && lua.includes('sensitivity = 120/180 - 1')), hypr.evals);
 
     current = 'rev/wallpaper';
-    const chooser = page.waitForEvent('filechooser', { timeout: 8000 });
+    // Atmos's own dialog, not the page's file input: from the launcher's window nobody has clicked in this page (23 Dec).
+    await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, path.join(wallpapers, 'sky 1.png'));
     await command('wallpaper');
-    await (await chooser).setFiles(path.join(wallpapers, 'sky 1.png'));
     check('rev/wallpaper: the picker; the file chosen remembered', await until(() => source() === path.join(wallpapers, 'sky 1.png')), source());
     const stored = () => page.evaluate(async () => (await (await import('atmos-core/persist.js')).loadAsset('wallpaper:image'))?.size ?? null);
     check('…and sky 1 saved as the wallpaper', await until(async () => (await stored()) === FILES['sky 1.png'].length), await stored());

@@ -15,11 +15,19 @@
  * A call given up on keeps its slot until it does end: a hung mount holds
  * at most SLOTS threads, and Files waits, not the rest of Atmos.
  *
+ * What changes the disk (CHANGES) is different: "given up on" would be said
+ * of a rename or an unlink that still happens a moment later, and what's done
+ * about the failure then happens too (a file linked at its new name, unlinked
+ * at the old one, and the new one taken away again: gone). So one still
+ * waiting its turn when it's given up on is never made, and one begun is
+ * waited for until it ends.
+ *
  *   gateFs(fsp, { slots, timeoutMs })   fsp's functions, gated (what they return as it is)
- *   gate.run(fn)                         any other call (a Dir's read, say), gated the same
+ *   gate.run(fn, { toEnd })              any other call (a Dir's read, say), gated the same; `toEnd`: once begun, waited for
  */
 const SLOTS = 2;
 const TIMEOUT_MS = 30 * 1000;
+const CHANGES = new Set(['rename', 'link', 'symlink', 'unlink', 'rmdir', 'rm', 'mkdir', 'mkdtemp', 'writeFile', 'appendFile', 'copyFile', 'cp', 'truncate', 'chmod', 'lchown', 'chown', 'utimes', 'lutimes']);
 
 function createGate({ slots = SLOTS, timeoutMs = TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   let busy = 0;
@@ -32,7 +40,7 @@ function createGate({ slots = SLOTS, timeoutMs = TIMEOUT_MS, setTimer = setTimeo
     if (busy < slots) { busy++; resolve(); } else waiting.push(resolve);
   });
   return {
-    run(fn) {
+    run(fn, { toEnd = false } = {}) {
       return new Promise((resolve, reject) => {
         let settled = false;
         const timer = setTimer(() => {
@@ -42,6 +50,8 @@ function createGate({ slots = SLOTS, timeoutMs = TIMEOUT_MS, setTimer = setTimeo
         }, timeoutMs);
         timer?.unref?.();
         turn().then(() => {
+          if (settled && toEnd) { release(); return; } // given up on while it waited: never made
+          if (toEnd) clearTimer(timer);
           let op;
           try { op = Promise.resolve(fn()); } catch (error) { op = Promise.reject(error); }
           op.then(release, release);
@@ -64,7 +74,7 @@ function gateFs(fsp, options = {}) {
       if (key === 'gate') return gate;
       const value = target[key];
       if (typeof value !== 'function' || key === 'constructor') return value;
-      if (!gated.has(key)) gated.set(key, (...args) => gate.run(() => value.apply(target, args)));
+      if (!gated.has(key)) gated.set(key, (...args) => gate.run(() => value.apply(target, args), { toEnd: CHANGES.has(key) }));
       return gated.get(key);
     },
   });

@@ -98,6 +98,26 @@ test('read again when an app is installed', () => {
   assert.equal(catalog.has('new.desktop'), true);
 });
 
+test('old, it answers as it is and is read again a moment later, once; `look` false looks at no folder', () => {
+  const { env, user } = setup();
+  let time = 0, stats = 0;
+  const timers = [];
+  const fsImpl = { ...fs, statSync: (...args) => { stats += 1; return fs.statSync(...args); } };
+  const catalog = createAppCatalog({ env, fsImpl, pixmapDirs: [], now: () => time, setTimer: fn => { timers.push(fn); return null; } });
+  // An app in a sub-folder: the folder looked at doesn't change with it.
+  const file = path.join(user, 'applications', 'games', 'quake.desktop');
+  assert.equal(catalog.appFor('games-quake').name, 'Quake III');
+  fs.writeFileSync(file, '[Desktop Entry]\nType=Application\nName=Quake 3\nExec=quake3\n');
+  time = 61_000;
+  assert.equal(catalog.appFor('games-quake').name, 'Quake III', 'not waited for');
+  timers.splice(0).forEach(fn => fn());
+  assert.equal(catalog.appFor('games-quake').name, 'Quake 3', 'read again after');
+  assert.equal(timers.length, 0, 'and not again for another minute');
+  stats = 0;
+  assert.equal(catalog.appFor('games-quake', { look: false }).name, 'Quake 3');
+  assert.equal(stats, 0);
+});
+
 test('a window\'s icon from its class: StartupWMClass, the desktop file\'s name, a Proton game\'s Steam icon', () => {
   const { catalog, sys2, user } = setup();
   fs.writeFileSync(path.join(sys2, 'applications', 'org.mozilla.firefox.desktop'), '[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\nIcon=steam\nStartupWMClass=firefox\n');

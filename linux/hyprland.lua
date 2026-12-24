@@ -1178,15 +1178,16 @@ function atmosGrid.go(window, x, y)
     atmosGrid.glide = glide
     turn()
 end
--- Let go after a drag (`moved`) or a resize of `window`, which stood at `before`.
-function atmosGrid.settle(window, before, moved)
+-- Let go after a drag (`moved`) or a resize of `window`, which stood at `before`. `zoomed`: the canvas zoomed out, where
+-- the screen's edges aren't the canvas's.
+function atmosGrid.settle(window, before, moved, zoomed)
     local now = rectOf(window)
     if not now then return end
     local fine, originX, originY = atmosGrid.fine(window)
     -- A whole number of the lines that make whole pixels: 16 is 16 points at 125%, 15 at 133%.
     local step = math.max(fine, math.floor(atmosGrid.size / fine + 0.5) * fine)
     local windows = atmosCanvas.windows()
-    local area = atmosMax.area
+    local area = not zoomed and atmosMax.area
     local half = math.max(fine, math.floor(step / 2 / fine + 0.5) * fine)
     local phaseX = atmosGrid.phase("x", step, windows, window.address, originX + half)
     local phaseY = atmosGrid.phase("y", step, windows, window.address, originY + half)
@@ -1234,6 +1235,15 @@ function atmosGrid.press()
     end
     atmosGrid.rest = rest
     for address in pairs(atmosGrid.placed) do if not rest[address] then atmosGrid.placed[address] = nil end end
+end
+-- One dragged while zoomed out, where the pointer is the compositor's (zoom.cpp says so as it's let go); or resized, from
+-- the place and size given (without Atmos's bar).
+function atmosGrid.dropped(address, left, top, width, height)
+    local window = windowByAddress(address)
+    if atmosGrid.size <= 0 or not snappable(window) or atmosMax.max[address] or atmosSnap.state(window) then return end
+    if atmosGrid.free then atmosGrid.placed[address] = nil return end
+    local bar = atmosBars and atmosBars.height(window) or 0
+    atmosGrid.settle(window, left and { x = left, y = top - bar, width = width, height = height + bar }, left == nil, true)
 end
 -- Each tick: held, the one dragged; let go, what you moved.
 function atmosGrid.watch()

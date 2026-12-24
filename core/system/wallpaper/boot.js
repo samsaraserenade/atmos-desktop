@@ -10,18 +10,10 @@ import { watchTone } from './tone.js';
 
 const styleUrl = new URL('./styles.css', import.meta.url).href;
 const icon = '<svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const nextIcon = '<svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M19 9l3 3-3 3"/></svg>';
 
-function chooseWallpaper() {
-  const input = document.createElement('input');
-  input.type = 'file';
-  // Images, and MP4 or WebM videos (played from where they are: engine.js).
-  input.accept = 'image/*,video/mp4,video/webm,.mp4,.webm';
-  input.addEventListener('change', () => {
-    if (input.files?.[0]) setWallpaper(input.files[0]).catch(error => console.warn('[wallpaper] not set:', error.message));
-  }, { once: true });
-  input.click();
-}
+// Asked and set by the main process: a file input opens only in a page just clicked or typed in, and the launcher is
+// another window (23 Dec: "Wallpaper in the launcher is broken").
+const chooseWallpaper = () => { window.atmosCore?.wallpaper?.choose?.().catch(error => console.warn('[wallpaper] not set:', error.message)); };
 
 registerBootHook('wallpaper', {
   order: -100,
@@ -40,17 +32,9 @@ registerBootHook('wallpaper', {
     context.onCleanup(provideCapability('visual.wallpaper', wallpaperApi, { owner: 'wallpaper' }));
     context.onCleanup(registerContextMenuItem('wallpaper.choose', {
       order: -100,
-      label: 'Set Wallpaper…',
+      label: 'Wallpaper…',
       icon,
       run: chooseWallpaper,
-    }));
-    // The next image or video in the current one's folder, as rev/wallpaper next (15 Nov: more of the desktop's
-    // controls in its menu). With none there, nothing changes.
-    context.onCleanup(registerContextMenuItem('wallpaper.next', {
-      order: -90,
-      label: 'Next wallpaper',
-      icon: nextIcon,
-      run: async () => { const said = await nextWallpaper(); if (said) console.info('[wallpaper]', said); },
     }));
 
     await initialize();
@@ -90,6 +74,8 @@ registerBootHook('wallpaper', {
       }
       if (event.detail?.action === 'next') { event.detail.said = nextWallpaper().catch(error => error.message); return; }
       try {
+        // Read only with the keyboard here, which the launcher's window is only now giving back.
+        if (!document.hasFocus()) await new Promise(resolve => { window.addEventListener('focus', resolve, { once: true }); setTimeout(resolve, 1000); });
         const items = await navigator.clipboard.read();
         for (const item of items) {
           const type = item.types.find(value => value.startsWith('image/'));

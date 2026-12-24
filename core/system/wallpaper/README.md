@@ -35,7 +35,7 @@ installed, packaged or switched off.
   deprecated since SDK 1.7 (always `'wallpaper'` and 100).
 
 A video can be the wallpaper too (MP4 or WebM, at most 4 GB: Settings'
-Choose…, the menu's Set Wallpaper…, `rev/wallpaper next` through a folder).
+Choose…, the menu's Wallpaper…, `rev/wallpaper next` through a folder).
 It's never copied here: the main process remembers where it is
 (`wallpaper-source.cjs`) and serves it at `atmos-wallpaper://current/<n>`;
 `videoWallpaper` in the saved state says one is the wallpaper. It's drawn as

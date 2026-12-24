@@ -175,13 +175,16 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   // the two read as one piece of the shell (js/shell/taskbar.js, css/shell.css).
   let joinSaid;
   function tellJoin() {
-    const joined = bar.shown && !state.autohide && !state.fullscreen && windows.has('bar') && !!screen;
+    // The taskbar there at all, open launcher or not: closed, its field must keep drawing no glass, or its last frame
+    // shows over the taskbar as it opens (23 Dec: "a black box pops up along the taskbar").
+    const onTaskbar = !state.autohide && !state.fullscreen;
+    const joined = bar.shown && onTaskbar && windows.has('bar') && !!screen;
     // Its height too (what it shows above the taskbar), for the edge light along both (main.js onBarJoin).
     const join = joined ? { width: bar.standing, height: bar.tall || 0 } : null;
-    const said = JSON.stringify(join);
+    const said = JSON.stringify([join, onTaskbar]);
     if (said === joinSaid) return;
     joinSaid = said;
-    onBarJoin(join);
+    onBarJoin(join, onTaskbar);
   }
 
   function arrange(list = model.list()) {

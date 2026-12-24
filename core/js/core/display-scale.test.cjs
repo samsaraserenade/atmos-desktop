@@ -49,16 +49,23 @@ test('only an integer goes into Hyprland\'s Lua', () => {
 function harness({ evalReply = { code: 0, stdout: 'ok\n' } } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-display-'));
   const file = path.join(dir, 'atmos', 'display.conf');
-  const calls = [];
+  const calls = []; // the evals
+  // A new scale is there a few answers after it's asked for: the compositor takes it up with its next frame.
+  const screen = { scale: 1.25, next: 1.25, late: 0 };
   const display = createDisplayScale({
     file,
     run: async (bin, args) => {
+      if (args[0] === 'monitors') {
+        if (screen.late > 0) screen.late -= 1; else screen.scale = screen.next;
+        return { code: 0, stdout: JSON.stringify([{ name: 'HDMI-A-1', focused: true, width: 3840, height: 2160, scale: Number(screen.scale.toFixed(2)) }]) };
+      }
       calls.push(args);
-      if (args[0] === 'monitors') return { code: 0, stdout: JSON.stringify([{ name: 'HDMI-A-1', focused: true, width: 3840, height: 2160, scale: 1.25 }]) };
+      const steps = /scale = (\d+)\/120 \}/.exec(args[1])?.[1];
+      if (steps && /^ok/.test(evalReply.stdout)) { screen.next = Number(steps) / 120; screen.late = 2; }
       return evalReply;
     },
   });
-  return { display, file, calls, dir };
+  return { display, file, calls, dir, screen };
 }
 
 test('get: the choices and which is in use', async () => {
@@ -71,10 +78,11 @@ test('get: the choices and which is in use', async () => {
 });
 
 test('set: applied through hyprctl eval, then saved for the next login', async () => {
-  const { display, file, calls, dir } = harness();
+  const { display, file, calls, dir, screen } = harness();
   assert.deepEqual(await display.set(175), { percent: 175, scale: 200 / 120, width: 2304, height: 1296, exact: false });
   assert.deepEqual(calls.at(-1), ['eval', 'hl.monitor({ output = "", scale = 200/120 }); hl.config({ input = { sensitivity = 120/200 - 1 } })']);
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\n');
+  assert.equal(screen.scale, 200 / 120, 'done only once the screen has it: the shell is laid out from it next');
   // One of your own: snapped as Hyprland would (130% of 3840×2160: 160/120, whole pixels), its own range only.
   assert.deepEqual(await display.set(130), { percent: 130, scale: 160 / 120, width: 2880, height: 1620, exact: false });
   for (const bad of [99, 301, 125.5, NaN]) await assert.rejects(display.set(bad), /A scale is 100% to 300%/, String(bad));
@@ -214,7 +222,7 @@ test('display.conf: the mouse (17 Dec), only what differs from Atmos\'s unasked;
   assert.equal(displayConfText({ mouseSpeed: 999 }), '', 'never written');
 });
 
-test('the window grid: Hyprland told first, then saved; only the sizes offered; off leaves no line', async () => {
+test('the window grid: Hyprland told first, then saved; only the sizes offered; off keeps the size it had', async () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-grid-')), 'display.conf');
   const ran = [];
   let answer = 'ok';
@@ -235,6 +243,12 @@ test('the window grid: Hyprland told first, then saved; only the sizes offered; 
   assert.equal(readDisplayConf(fs.readFileSync(file, 'utf8')).windowGrid, 16, 'refused: as it was');
   answer = 'ok';
   await display.setWindowGrid(0);
-  assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.25\n');
+  assert.equal(display.windowGrid(), 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.25\nwindow-grid-last 16\n');
+  await display.setWindowGrid(0);
+  assert.deepEqual(await display.setWindowGrid(true), { windowGrid: 16 }, 'on again: the size it had');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.25\nwindow-grid 16\n');
+  fs.writeFileSync(file, '');
+  assert.deepEqual(await display.setWindowGrid(true), { windowGrid: 64 }, 'never had one');
   fs.rmSync(path.dirname(file), { recursive: true, force: true });
 });

@@ -56,8 +56,6 @@ namespace Config {
 
         virtual std::string                      getErrors() = 0;
 
-        virtual std::expected<void, std::string> generateDefaultConfig(const std::filesystem::path&, bool safeMode = false) = 0;
-
         virtual void                             warnDeprecated(std::string what, std::string why) = 0;
         virtual void                             clearDeprecations()                               = 0;
         virtual std::vector<std::string>         deprecationNotices() const                        = 0;

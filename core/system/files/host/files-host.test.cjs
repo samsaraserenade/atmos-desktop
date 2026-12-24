@@ -669,3 +669,12 @@ test('writeText: never outside where Files changes things, nor a file you may no
   }
   assert.equal(fs.readFileSync(outside, 'utf8'), 'x');
 });
+
+test('rename: onto another name of the same file (a hard link) is refused, not said to be done', async () => {
+  const { home, host } = setup();
+  const docs = path.join(home, 'Documents');
+  fs.writeFileSync(path.join(docs, 'a'), 'one');
+  fs.linkSync(path.join(docs, 'a'), path.join(docs, 'b'));
+  await assert.rejects(host.rename(owner, path.join(docs, 'a'), 'b'), { code: 'EEXIST' });
+  assert.deepEqual(fs.readdirSync(docs).sort(), ['a', 'b']);
+});

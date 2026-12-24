@@ -152,7 +152,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     check('Snap to grid: off until chosen; 64 chosen: Hyprland told, saved, shown', gridBefore === '0* 16 32 64 128' && await grid() === '0 16 32 64* 128' && hypr.evals.at(-1) === 'atmosGrid.size = 64' && /window-grid 64/.test(fs.readFileSync(conf, 'utf8')), { gridBefore, now: await grid(), told: hypr.evals.at(-1) });
     await page.click('[data-window-grid="0"]');
     await sleep(300);
-    check('…and off again', await grid() === '0* 16 32 64 128' && hypr.evals.at(-1) === 'atmosGrid.size = 0' && !/window-grid/.test(fs.readFileSync(conf, 'utf8')));
+    check('…and off again', await grid() === '0* 16 32 64 128' && hypr.evals.at(-1) === 'atmosGrid.size = 0' && !/window-grid \d/.test(fs.readFileSync(conf, 'utf8')));
     const before = await layout();
     check('the taskbar shown, panels above it', !before.autohide && before.barTop === before.height - 54 && before.panelsBottom === before.height - 54, before);
     await page.click('.sm-display-autohide .sm-toggle');

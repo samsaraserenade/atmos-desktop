@@ -120,10 +120,10 @@ function render() {
     </button>`).join('');
   const entries = groups.map(group => {
     const many = group.windows.length > 1;
-    return { key: group.key, html: `
+    return { key: group.key, label: group.label, html: `
     <button type="button" class="taskbar-entry${group.active ? ' active' : ''}${group.minimised ? ' is-minimised' : ''}${many ? ' is-group' : ''}${asks.has(group.key) && !group.active ? ' asks' : ''}" role="tab" aria-selected="${group.active}"
       data-kind="app" data-id="${escapeHtml(group.key)}" data-key="${escapeHtml(group.key)}" data-count="${group.windows.length}"
-      ${named(group.label)}${many ? ' aria-haspopup="dialog"' : ''}>
+     ${many ? ' aria-haspopup="dialog"' : ''}>
       <span class="taskbar-entry-icon" aria-hidden="true">${windowIcon(group)}</span>
     </button>` };
   });
@@ -143,9 +143,16 @@ function render() {
   if (known) yours = arranged.map(entry => entry.key);
   const others = arranged.map(entry => entry.html).join('');
   // Most window changes (a title ticking, focus moving inside an app)
-  // draw the same entries: then the ones there stay.
+  // draw the same entries: then the ones there stay, and only their names are set
+  // (drawn again under a press, a click on an app whose title ticks was lost).
   const html = `${panelHtml}${panels.length && others.trim() ? '<span class="taskbar-entries-gap" aria-hidden="true"></span>' : ''}${others}`;
   if (html !== drawn) { entriesHost.innerHTML = html; drawn = html; }
+  const elements = entriesHost.querySelectorAll('.taskbar-entry[data-key]');
+  for (const [index, { label }] of arranged.entries()) {
+    if (label === undefined || elements[index].title === label) continue;
+    elements[index].title = label;
+    elements[index].setAttribute('aria-label', label);
+  }
 }
 
 entriesHost.addEventListener('click', event => {

@@ -228,8 +228,13 @@ SShadowRenderData CHyprDropShadowDecoration::getRenderData(Render::CRenderContex
 }
 
 void CHyprDropShadowDecoration::reposition(Render::CRenderContext& ctx) {
-    if (m_extents != m_reportedExtents)
+    if (m_extents != m_reportedExtents) {
         g_pDecorationPositioner->repositionDeco(this);
+        // Atmos: how far it reaches is only known once it's drawn, and what was just drawn was kept to the window: all of
+        // it now. A shadow given to an open window showed in boxes, where a key pressed had something drawn again.
+        if (const auto PWINDOW = m_window.lock())
+            g_pHyprRenderer->damageWindow(PWINDOW);
+    }
 
     ctx.m_data.currentWindow.reset();
 }

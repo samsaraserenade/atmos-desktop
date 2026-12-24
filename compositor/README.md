@@ -68,6 +68,10 @@ driver changes.
   `CInputManager` and `CViewHitTester`), and **`hyprland.lua` is told of a window's drag** (`src/atmos/drag.cpp`, from
   the drag controller's `began`, `motion` and `ended`): as it begins, while the pointer is at the screen's edge, and as
   it's let go. Both were a 20 ms timer in `hyprland.lua` until 22 Dec 2026.
+- **Resizing by hand** (23 Dec 2026): a side moves alone and only corners move two, as the pointer shows
+  (`CInputManager` `edgeOf`); once per screen frame, to the pointer's newest place, and its last one when let go
+  (`CDragStateController::frame`, a timer before); and an app still drawing an older size keeps its picture against
+  the edges that stay put (`pictureOffset`), so nothing shakes as the left or top edge is dragged.
 - **The snap preview** is drawn by the compositor just under the window dragged (`src/atmos/pane.cpp`, asked by
   `renderWorkspaceWindows` before each window; `hl.atmos.preview`), a window of Atmos's own before.
 - What the bars read of Hyprland's private state goes through accessors added for them, each marked `Atmos:`:

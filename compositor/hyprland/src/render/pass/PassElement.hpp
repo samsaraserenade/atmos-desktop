@@ -38,6 +38,8 @@ class IPassElement {
     virtual void                discard(Render::CRenderContext& ctx);
     virtual bool                undiscardable(Render::CRenderContext& ctx);
     virtual std::optional<CBox> boundingBox(Render::CRenderContext& ctx);  // in monitor-local logical coordinates
+    // Atmos: what its live blur may cover, in monitor-local logical coordinates (none: anywhere). Its boundingBox, unless it says otherwise.
+    virtual std::optional<CBox> liveBlurBox(Render::CRenderContext& ctx);
     virtual CRegion             opaqueRegion(Render::CRenderContext& ctx); // in monitor-local logical coordinates
     virtual bool                disableSimplification(Render::CRenderContext& ctx);
     virtual bool                requiresFullDamage(Render::CRenderContext& ctx);

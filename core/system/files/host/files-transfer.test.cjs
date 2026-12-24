@@ -234,3 +234,51 @@ test('a move takes only what Files may change; a copy may read from anywhere it 
   assert.equal(fs.readFileSync(outside, 'utf8'), 'o');
   await assert.rejects(transfers.plan(owner, [path.join(dest, 'outside.txt')], root, 'copy'), { code: 'EACCES' });
 });
+
+test('a replace whose copy fails half way: undo clears the half made and puts back what was there', async () => {
+  const { undoEntry } = require('./files-journal.cjs');
+  const failing = (file, args) => {
+    const child = new EventEmitter();
+    child.pid = 4242;
+    fs.writeFileSync(args.at(-1), 'ha');
+    setImmediate(() => child.emit('close', 1));
+    return child;
+  };
+  const { src, dest, transfers, trash } = setup({ spawnFn: failing });
+  fs.writeFileSync(path.join(src, 'a'), 'half of this');
+  fs.writeFileSync(path.join(dest, 'a'), 'old');
+  const plan = await transfers.plan(owner, [path.join(src, 'a')], dest, 'copy');
+  const { results, journal } = await transfers.run(owner, plan.id, { all: 'replace' });
+  assert.deepEqual([results[0].ok, results[0].code, results[0].partial], [false, 'ECOPY', true]);
+  const undone = await undoEntry(journal, {
+    idOf: async where => (fs.existsSync(where) ? P.identity(fs.lstatSync(where)) : null),
+    rename: async () => {}, mayChange: () => true,
+    trash: async where => trash.trash(where, fs.lstatSync(where)),
+    restore: (...args) => trash.restore(...args),
+  });
+  assert.deepEqual(undone.failed, []);
+  assert.equal(fs.readFileSync(path.join(dest, 'a'), 'utf8'), 'old');
+});
+
+test('cancelled before cp has begun: nothing is copied, and undo has what was replaced', async () => {
+  let spawned = 0;
+  const { src, dest, transfers, trash } = setup({ spawnFn: (...args) => { spawned++; return spawn(...args); } });
+  fs.writeFileSync(path.join(src, 'a'), 'new');
+  fs.writeFileSync(path.join(dest, 'a'), 'old');
+  const plan = await transfers.plan(owner, [path.join(src, 'a')], dest, 'copy');
+  const toTrash = trash.trash;
+  trash.trash = async (...args) => { const moved = await toTrash(...args); transfers.cancel(owner); return moved; };
+  const { results, journal } = await transfers.run(owner, plan.id, { all: 'replace' });
+  assert.deepEqual([results[0].ok, results[0].code, spawned], [false, 'ECANCELED', 0]);
+  assert.equal(journal.items[0].kind, 'replaced');
+});
+
+test('a long name numbered is cut between characters, so its copy can be made', async () => {
+  const { src, transfers } = setup();
+  const name = '\u65e5'.repeat(84); // 252 bytes
+  fs.writeFileSync(path.join(src, name), 'x');
+  const plan = await transfers.plan(owner, [path.join(src, name)], src, 'copy');
+  const { results } = await transfers.run(owner, plan.id);
+  assert.equal(results[0].ok, true);
+  assert.ok(fs.existsSync(path.join(src, `${'\u65e5'.repeat(83)} (2)`)));
+});

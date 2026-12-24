@@ -333,8 +333,23 @@ function removeTree(root) {
     await waitFor(() => files.evaluate(() => document.querySelector('.files-rename')?.selectionEnd), value => value === 5);
     await files.keyboard.type('ideas');
     await files.keyboard.press('Enter');
-    const renamed = await waitFor(async () => fs.existsSync(path.join(home, 'Documents', 'ideas.txt')), Boolean);
+    // (A move is the new name linked, then the old one taken away: for a moment both are there.)
+    const movedOver = (from, to) => waitFor(async () => fs.existsSync(to) && !fs.existsSync(from), Boolean);
+    const renamed = await movedOver(path.join(home, 'Documents', 'notes.txt'), path.join(home, 'Documents', 'ideas.txt'));
     check('F2 renames in place, the name before its extension chosen first', renamed && !fs.existsSync(path.join(home, 'Documents', 'notes.txt')));
+
+    current = 'a rename not typed in';
+    const spaced = path.join(home, 'Documents', 'spaced ');
+    fs.writeFileSync(spaced, 'x');
+    await waitFor(names, list => list.includes('spaced '));
+    await selectByName('spaced ');
+    await files.keyboard.press('F2');
+    await waitFor(() => files.evaluate(() => !!document.querySelector('.files-rename')), Boolean);
+    await files.evaluate(() => document.querySelector('.files-rename').blur());
+    await sleep(500);
+    check('F2 and away again, nothing typed: a name with a space at its end stays as it was', fs.existsSync(spaced), fs.readdirSync(path.join(home, 'Documents')));
+    fs.rmSync(spaced, { force: true });
+    fs.rmSync(path.join(home, 'Documents', 'spaced'), { force: true });
 
     current = 'a failure in words';
     await waitFor(names, list => list.includes('ideas.txt'));
@@ -351,11 +366,11 @@ function removeTree(root) {
     await waitFor(names, list => list.includes('ideas.txt'));
     await selectByName('ideas.txt');
     await files.keyboard.press('Delete');
-    const trashed = await waitFor(async () => fs.existsSync(path.join(xdg.XDG_DATA_HOME, 'Trash', 'files', 'ideas.txt')), Boolean);
+    const trashed = await movedOver(path.join(home, 'Documents', 'ideas.txt'), path.join(xdg.XDG_DATA_HOME, 'Trash', 'files', 'ideas.txt'));
     const info = trashed ? fs.readFileSync(path.join(xdg.XDG_DATA_HOME, 'Trash', 'info', 'ideas.txt.trashinfo'), 'utf8') : '';
     check('Delete moves it to the Trash (this run\'s), with its .trashinfo', trashed && !fs.existsSync(path.join(home, 'Documents', 'ideas.txt')) && info.includes(`Path=${path.join(home, 'Documents', 'ideas.txt')}`), info);
     await files.keyboard.press('Control+z');
-    const back = await waitFor(async () => fs.existsSync(path.join(home, 'Documents', 'ideas.txt')), Boolean);
+    const back = await movedOver(path.join(xdg.XDG_DATA_HOME, 'Trash', 'files', 'ideas.txt'), path.join(home, 'Documents', 'ideas.txt'));
     check('Ctrl+Z puts it back', back && !fs.existsSync(path.join(xdg.XDG_DATA_HOME, 'Trash', 'files', 'ideas.txt')));
     await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Trash').click());
     await files.screenshot({ path: path.join(out, 'trash.png') });
@@ -1172,10 +1187,10 @@ function removeTree(root) {
       const counted = await waitFor(() => files.evaluate(() => window.atmosCore.files.indexStatus()), status => { const want = expected(); return status?.stats?.filesOutside === want.outside && status.stats.filesInRepos === want.inRepos; }, 100, 100);
       const want = expected();
       check('…every file the rules say: hidden, build and dependency folders left out; a code project\'s files counted apart', counted?.stats?.filesOutside === want.outside && counted.stats.filesInRepos === want.inRepos && counted.stats.projects === want.projects && want.inRepos === 1, { index: counted?.stats && { outside: counted.stats.filesOutside, inRepos: counted.stats.filesInRepos, projects: counted.stats.projects }, want });
-      const hereBefore = counted?.stats?.filesOutside ?? 0;
       fs.writeFileSync(path.join(home, 'Documents', 'indexed-later.txt'), 'new');
-      const seen = await waitFor(() => files.evaluate(() => window.atmosCore.files.indexStatus()), status => status?.stats?.filesOutside === hereBefore + 1, 60, 100);
-      check('…a new file seen through its folder\'s watch', seen?.stats?.filesOutside === hereBefore + 1 && seen.lastPass?.kind === 'changes', seen?.lastPass);
+      // (Found by its name: the status counts its totals once a minute at most.)
+      const seen = await waitFor(() => files.evaluate(() => window.atmosCore.files.indexSearch('indexed-later')), found => found?.items?.length === 1, 60, 100);
+      check('…a new file seen through its folder\'s watch', seen?.items?.[0]?.name === 'indexed-later.txt', seen);
       const line = await files.evaluate(() => { const el = document.querySelector('.files-index'); return { hidden: el.hidden, text: el.textContent }; });
       check('…nothing said in Files\' status line once it\'s built and live', line.hidden, line);
       // Open by entry id: a .desktop launcher's entry opens as any path does (a dialog: it's a program; never run).

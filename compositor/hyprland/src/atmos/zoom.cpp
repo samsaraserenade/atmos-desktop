@@ -5,7 +5,9 @@
 // P keeps the canvas point under it, q = F + (P − F) / z − O, where it is: O = F + (P − F) / z − q. Back at 1 the view
 // is p + O, so every window is moved by O and O is 0 again: nothing jumps.
 #include "zoom.hpp"
+#include "look.hpp"
 #include "place.hpp"
+#include "state.hpp"
 
 #include "../debug/log/Logger.hpp"
 #include "../desktop/state/FocusState.hpp"
@@ -22,6 +24,7 @@
 #include "../managers/input/InputManager.hpp"
 #include "../output/Monitor.hpp"
 #include "../output/MonitorResources.hpp"
+#include "../pointer/cursor/CursorShapeOverrideController.hpp"
 #include "../protocols/core/Compositor.hpp"
 #include "../render/OpenGL.hpp"
 #include "../render/Renderer.hpp"
@@ -36,6 +39,7 @@
 #include <cstdlib>
 #include <chrono>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <string_view>
 #include <unordered_set>
@@ -46,13 +50,16 @@ namespace {
     constexpr double LEAST    = 0.12; // the farthest out
     constexpr double STEP     = 0.85; // a notch of the wheel: × this
     constexpr double WHEEL    = 15;   // Hyprland's wheel delta for a notch
-    constexpr double EASE     = 0.32; // of the way to the zoom asked for, a frame
+    constexpr double EASE     = 0.32; // of the way to the zoom asked for, every FRAME_MS
     constexpr double GLIDE_MS = 260;  // coming back in to a window clicked
     constexpr int    FRAME_MS = 8;
     constexpr int    IDLE_MS  = 100;  // zoomed out and still: drawn again this often whatever happens (see tick)
     constexpr double FIT      = 0.92; // of the work area, every window fitted in it (Super+A)
     constexpr double FIT_MS   = 320;  // gliding there, and home again
     constexpr double DRAG_PX  = 6;    // a press on a window moved this far is a drag of it, not a click
+    constexpr double EDGE_IN  = 3;    // a window's edge taken hold of from this far inside it, on the screen,
+    constexpr double EDGE_OUT = 10;   // to this far outside
+    constexpr double CORNER   = 16;   // along an edge, this near its end: the corner
 
     using Clock = std::chrono::steady_clock;
 
@@ -100,6 +107,7 @@ namespace {
         Vector2D                         offset; // O
         std::optional<Vector2D>          q, at;  // the canvas point kept under the screen point `at`
         std::optional<SGlide>            glide;
+        Clock::time_point                eased; // when the zoom was last eased
         bool                             dragging = false;
         Vector2D                         last;
         // A press on a window, zoomed out (12 Nov: "rearrange while zoomed out"): let go where it was pressed, a click
@@ -108,6 +116,10 @@ namespace {
         Vector2D                         pressedAt;
         Vector2D                         carry; // what of the pointer's way hasn't made a whole point yet
         bool                             moving = false;
+        // Its edge pulled: Hyprland's own resize (DragController), told the pointer's way at the canvas's scale.
+        PHLWINDOWREF                     resized;
+        Vector2D                         resizeTo;
+        CBox                             resizedFrom;
         bool                             fitted = false; // every window fitted in view (fit): asked again, home
         // Each of the canvas's windows' surfaces (their subsurfaces too) as it's given new content: drawn again then.
         std::vector<CHyprSignalListener> commits;
@@ -189,10 +201,34 @@ namespace {
         }
     }
 
+    void showEdge(Layout::eRectCorner edge) {
+        if (edge == Layout::CORNER_NONE)
+            Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
+        else
+            Pointer::Cursor::overrideController->setOverride(std::string{Layout::Supplementary::cursorForResizeEdge(edge)}, Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
+    }
+
+    /** `window` moved, or resized from `before`, and let go: to the window grid's nearest lines (hyprland.lua atmosGrid). */
+    void dropped(const PHLWINDOW& window, const std::string& before = "") {
+        runLua(std::format("atmosGrid.dropped('{}'{})", address(reinterpret_cast<uintptr_t>(window.get())), before));
+    }
+
+    void endResize() {
+        const auto window = g_zoom.resized.lock();
+        g_zoom.resized.reset();
+        if (!window)
+            return;
+        g_layoutManager->endDragTarget();
+        const auto& from = g_zoom.resizedFrom;
+        dropped(window, std::format(", {:.0f}, {:.0f}, {:.0f}, {:.0f}", from.x, from.y, from.w, from.h));
+    }
+
     /** Back at 100 %: each window moved by where the view had moved, the transformers off. */
     void end() {
         if (!g_zoom.active)
             return;
+        endResize();
+        showEdge(Layout::CORNER_NONE);
         const Vector2D by = {std::round(g_zoom.offset.x), std::round(g_zoom.offset.y)};
         detach();
         if (by.x != 0 || by.y != 0) {
@@ -221,12 +257,30 @@ namespace {
             g_zoom.timer->updateTimeout(std::nullopt);
     }
 
-    /** A frame: the zoom eased toward what's asked (the anchor kept under the pointer), or the glide in; drawn again. */
-    void tick() {
+    bool moving() {
+        return g_zoom.glide || g_zoom.z != g_zoom.zTarget;
+    }
+
+    /** Asked to move: at once, not when the timer next comes round (up to IDLE_MS late, a glide by then half over). */
+    void wake() {
+        if (!moving())
+            g_zoom.eased = Clock::now() - std::chrono::milliseconds(FRAME_MS); // its first step a whole one
+        g_zoom.timer->updateTimeout(std::chrono::milliseconds(1));
+    }
+
+    /**
+     * The zoom eased toward what's asked (the anchor kept under the pointer), or the glide in, by the time gone; drawn
+     * again. `frame`: as the screen is about to be drawn, so each frame shows its own moment: by an 8 ms timer alone, a
+     * 144 Hz screen (7 ms) drew some frames twice the same and the next a step further, a shudder in a smooth zoom.
+     */
+    void tick(bool frame = false) {
         if (!g_zoom.active)
             return;
+        const auto   now   = Clock::now();
+        const double since = std::chrono::duration<double, std::milli>(now - g_zoom.eased).count();
+        g_zoom.eased       = now;
         if (g_zoom.glide) {
-            const double t = std::clamp(std::chrono::duration<double, std::milli>(Clock::now() - g_zoom.glide->at).count() / g_zoom.glide->ms, 0.0, 1.0);
+            const double t = std::clamp(std::chrono::duration<double, std::milli>(now - g_zoom.glide->at).count() / g_zoom.glide->ms, 0.0, 1.0);
             const double e = 1 - std::pow(1 - t, 3);
             g_zoom.z       = g_zoom.glide->z0 + (g_zoom.glide->z1 - g_zoom.glide->z0) * e;
             g_zoom.offset  = g_zoom.glide->o0 + (g_zoom.glide->o1 - g_zoom.glide->o0) * e;
@@ -245,7 +299,7 @@ namespace {
             }
         } else {
             const double gap = g_zoom.zTarget - g_zoom.z;
-            g_zoom.z         = std::abs(gap) < 0.002 ? g_zoom.zTarget : g_zoom.z + gap * EASE;
+            g_zoom.z         = std::abs(gap) < 0.002 ? g_zoom.zTarget : g_zoom.z + gap * (1 - std::pow(1 - EASE, since / FRAME_MS));
             if (g_zoom.q && g_zoom.at)
                 g_zoom.offset = g_zoom.focus + (*g_zoom.at - g_zoom.focus) / g_zoom.z - *g_zoom.q;
             if (g_zoom.zTarget >= 1 && g_zoom.z >= 1) {
@@ -258,8 +312,8 @@ namespace {
         // every IDLE_MS besides, for what that doesn't hear of (a subsurface made since). It was every 8 ms whatever
         // happened: 12 Nov, three still windows zoomed out cost 8 % of a core and a fifth of the GPU doing nothing.
         damage();
-        const bool moving = g_zoom.glide || g_zoom.z != g_zoom.zTarget;
-        g_zoom.timer->updateTimeout(std::chrono::milliseconds(moving ? FRAME_MS : IDLE_MS));
+        // After a frame, soon: that asks for the next (as Hyprland's own animations do).
+        g_zoom.timer->updateTimeout(std::chrono::milliseconds(!moving() ? IDLE_MS : frame ? 1 : FRAME_MS));
     }
 
     void anchorAt(const Vector2D& screen) {
@@ -269,6 +323,7 @@ namespace {
 
     /** Back to 100 % around the screen point `at`. */
     void outAt(const Vector2D& at) {
+        wake();
         g_zoom.fitted = false;
         g_zoom.glide.reset();
         anchorAt(at);
@@ -282,6 +337,7 @@ namespace {
             return;
         const CBox area = monitor->logicalBoxMinusReserved();
         const CBox box  = window->getFullWindowBoundingBox();
+        wake();
         g_zoom.q.reset();
         g_zoom.at.reset();
         g_zoom.zTarget = 1;
@@ -301,6 +357,31 @@ namespace {
                 return window;
         }
         return nullptr;
+    }
+
+    /** The window whose edge or corner is drawn at the screen point `at`, and which; none inside one, or away from all. */
+    std::pair<PHLWINDOW, Layout::eRectCorner> edgeUnder(const Vector2D& at) {
+        const auto& windows = Desktop::windowState()->windows();
+        for (auto it = windows.rbegin(); it != windows.rend(); ++it) {
+            const auto& window = *it;
+            if (!zoomed(window) || !movable(window))
+                continue;
+            const CBox box   = window->getWindowBoxUnified(Desktop::View::RESERVED_EXTENTS);
+            const CBox shown = {viewOf(box.pos()), box.size() * g_zoom.z};
+            if (!shown.copy().expand(EDGE_OUT).containsPoint(at))
+                continue;
+            if (shown.copy().expand(-EDGE_IN).containsPoint(at))
+                break;
+            // Along one axis: which end the pointer is at, `reach` from it.
+            const auto end = [](double at, double from, double size, double reach, int first, int last) {
+                reach = std::min(reach, size / 3);
+                return at < from + reach ? first : at > from + size - reach ? last : 0;
+            };
+            const bool side = end(at.x, shown.x, shown.w, EDGE_IN, 1, 1), level = end(at.y, shown.y, shown.h, EDGE_IN, 1, 1);
+            return {window, sc<Layout::eRectCorner>(end(at.x, shown.x, shown.w, level ? CORNER : EDGE_IN, Layout::CORNER_LEFT, Layout::CORNER_RIGHT) |
+                                                    end(at.y, shown.y, shown.h, side ? CORNER : EDGE_IN, Layout::CORNER_TOP, Layout::CORNER_BOTTOM))};
+        }
+        return {nullptr, Layout::CORNER_NONE};
     }
 
     /** Over one of the shell's windows (pinned, over everything: the taskbar, the launcher): theirs as ever. */
@@ -337,9 +418,16 @@ namespace {
         // What's shown of it on the monitor (Hyprland's outputBox, layout points), in the monitor's pixels, with the
         // point Hyprland pads by: the box it then draws this buffer at.
         const double scale  = monitor->m_scale;
-        const CBox   canvas = Render::pixelBoxForLogical(context.outputBox.copy().expand(1.0 / scale), scale);
+        CBox         canvas = Render::pixelBoxForLogical(context.outputBox.copy().expand(1.0 / scale), scale);
         if (canvas.empty())
             return in;
+        // Its buffer in steps of STEP_PX, larger than what's shown (clear past it, and not drawn: drawTransformedWindow):
+        // the size changes every frame of a zoom, and a buffer of each new size was made and thrown away, two a window.
+        constexpr double STEP_PX = 256;
+        // (No further than the screen for that: four of them at 4K in 16 bits are all the pool holds.)
+        const auto stepped = [](double shown, double screen) { return std::min(std::ceil(shown / STEP_PX) * STEP_PX, std::max(shown, screen + 2)); };
+        canvas.w           = stepped(canvas.w, monitor->m_transformedSize.x);
+        canvas.h           = stepped(canvas.h, monitor->m_transformedSize.y);
         const auto out = g_pHyprRenderer->getWorkBuffer(ctx, canvas.size());
         if (!out)
             return {.framebuffer = in.framebuffer, .box = in.box, .success = false};
@@ -383,6 +471,10 @@ void Zoom::start() {
     g_pEventLoopManager->addTimer(g_zoom.timer);
 
     auto& events = Event::bus()->m_events;
+    g_zoom.listeners.push_back(events.render.preChecks.listen([](PHLMONITOR monitor) {
+        if (g_zoom.active && moving() && monitor == g_zoom.monitor.lock())
+            tick(true);
+    }));
     g_zoom.listeners.push_back(events.input.mouse.axis.listen([](IPointer::SAxisEvent event, Event::SCallbackInfo& info) {
         const auto at = g_pInputManager->getMouseCoordsInternal();
         if (!g_zoom.active || event.axis != WL_POINTER_AXIS_VERTICAL_SCROLL || overShell(at))
@@ -395,8 +487,14 @@ void Zoom::start() {
             return;
         const auto at = g_pInputManager->getMouseCoordsInternal();
         if (event.state == WL_POINTER_BUTTON_STATE_RELEASED) {
+            if (event.button == BTN_LEFT && !g_zoom.resized.expired()) {
+                info.cancelled = true;
+                endResize();
+                return;
+            }
             // Let go of a drag of the canvas: the press was the canvas's, so the release is. Of a window pressed:
-            // where it was pressed, a click (back in to it); moved, it stays where it was dragged to.
+            // where it was pressed, a click (back in to it); moved, it stays where it was dragged to, or on the
+            // window grid's nearest line (hyprland.lua atmosGrid).
             if (event.button == BTN_LEFT && !g_zoom.pressed.expired()) {
                 const auto window = g_zoom.pressed.lock();
                 const bool click  = !g_zoom.moving;
@@ -405,6 +503,8 @@ void Zoom::start() {
                 info.cancelled = true;
                 if (click && window && !g_zoom.glide)
                     into(window);
+                else if (!click && window)
+                    dropped(window);
                 return;
             }
             if (g_zoom.dragging) {
@@ -426,6 +526,14 @@ void Zoom::start() {
         // Super held: the canvas, wherever the pointer is (12 Nov: "pan from anywhere"). Else a window under it is
         // pressed (a click or a drag of it: told apart as it moves or is let go), and the bare canvas dragged.
         const bool super = static_cast<bool>(g_pInputManager->getModsFromAllKBs() & Input::HL_MODIFIER_META);
+        if (const auto [window, edge] = edgeUnder(at); window && !super) {
+            g_zoom.fitted      = false;
+            g_zoom.resized     = window;
+            g_zoom.resizedFrom = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+            g_zoom.last = g_zoom.resizeTo = at;
+            g_layoutManager->beginDragTarget(window->layoutTarget(), MBIND_RESIZE, edge);
+            return;
+        }
         if (const auto window = super ? nullptr : windowUnder(at)) {
             g_zoom.pressed   = window;
             g_zoom.pressedAt = at;
@@ -441,6 +549,14 @@ void Zoom::start() {
     g_zoom.listeners.push_back(events.input.mouse.move.listen([](Vector2D at, Event::SCallbackInfo& info) {
         if (!g_zoom.active)
             return;
+        if (!g_zoom.resized.expired()) {
+            info.cancelled  = true;
+            g_zoom.resizeTo = g_zoom.resizeTo + (at - g_zoom.last) / g_zoom.z;
+            g_zoom.last     = at;
+            g_layoutManager->moveMouse(g_zoom.resizeTo);
+            damage();
+            return;
+        }
         if (!g_zoom.pressed.expired()) {
             info.cancelled = true;
             if (!g_zoom.moving && (std::abs(at.x - g_zoom.pressedAt.x) >= DRAG_PX || std::abs(at.y - g_zoom.pressedAt.y) >= DRAG_PX)) {
@@ -474,7 +590,9 @@ void Zoom::start() {
             return;
         }
         // No app hovered as it's drawn somewhere else; the shell's windows as ever.
-        if (!overShell(at))
+        const bool shell = overShell(at);
+        showEdge(shell ? Layout::CORNER_NONE : edgeUnder(at).second);
+        if (!shell)
             info.cancelled = true;
     }));
     g_zoom.listeners.push_back(events.input.keyboard.key.listen([](IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
@@ -602,11 +720,11 @@ bool Zoom::zoom(double steps, const std::vector<PHLWINDOW>& windows) {
         if (steps < 0 || !begin(windows, at))
             return false;
     }
+    wake();
     g_zoom.fitted = false;
     g_zoom.glide.reset();
     anchorAt(at);
     g_zoom.zTarget = std::clamp(g_zoom.zTarget * std::pow(STEP, steps), LEAST, 1.0);
-    g_zoom.timer->updateTimeout(std::chrono::milliseconds(1));
     return true;
 }
 

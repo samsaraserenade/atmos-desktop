@@ -146,6 +146,16 @@ function renderTabs() {
   tabsEl.querySelector('.terminal-tab-new').addEventListener('click', () => { void newTab(); });
 }
 
+/** A program named its tab. Most say the same name at every prompt, and some turn a spinner in it: only the words change, never the strip. */
+function retitle(tab, title) {
+  if (title === tab.title) return;
+  tab.title = title;
+  const name = tabsEl.querySelector(`[data-tab="${tab.id}"]`);
+  if (!name) return; // drawn with the strip
+  name.textContent = tabLabel(tab);
+  name.title = title;
+}
+
 function fitActive() {
   if (!active || !active.el.isConnected) return;
   try { active.fit.fit(); } catch { /* not laid out yet */ }
@@ -369,7 +379,7 @@ export async function newTab() {
   term.onResize(({ cols, rows }) => api.resize(id, cols, rows));
   term.onBell(() => asked(tab));
   for (const code of [9, 99, 777]) term.parser.registerOscHandler(code, data => { if (asksForYou(code, data)) asked(tab); return true; });
-  term.onTitleChange(title => { tab.title = title; renderTabs(); });
+  term.onTitleChange(title => retitle(tab, title));
   term.attachCustomKeyEventHandler(event => onKey(tab, event));
   term.textarea?.addEventListener('focus', () => api.focus(true));
   term.textarea?.addEventListener('blur', () => api.focus(false));

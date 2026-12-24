@@ -689,18 +689,21 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
         }
 
         renderdata.surfaceCounter = 0;
+        // The main surface fills the window and is moved inside it instead (calculateUVForSurface), unless it's a smaller one.
+        const auto OFFSET = g_layoutManager->dragController()->pictureOffset(pWindow);
+        const bool SMALL  = pWindow->wlSurface()->small();
         pWindow->wlSurface()->resource()->breadthfirst(
-            [this, &ctx, &renderdata, &pWindow](SP<CWLSurfaceResource> s, const Vector2D& offset, void* data) {
+            [this, &ctx, &renderdata, &pWindow, OFFSET, SMALL](SP<CWLSurfaceResource> s, const Vector2D& offset, void* data) {
                 if (!s->m_current.texture)
                     return;
 
                 if (s->m_current.size.x < 1 || s->m_current.size.y < 1)
                     return;
 
-                renderdata.localPos    = offset;
                 renderdata.texture     = s->m_current.texture;
                 renderdata.surface     = s;
                 renderdata.mainSurface = s == pWindow->wlSurface()->resource();
+                renderdata.localPos    = renderdata.mainSurface && !SMALL ? offset : offset + OFFSET;
                 addPassElement(ctx, makeUnique<CSurfacePassElement>(renderdata));
                 renderdata.surfaceCounter++;
             },
@@ -1514,7 +1517,6 @@ void IHyprRenderer::ensureLockTexturesRendered(bool load) {
         // this will cause a small hitch. I don't think we can do much, other than wasting VRAM and having this loaded all the time.
         m_lockDeadTexture  = loadAsset("lockdead.png");
         m_lockDead2Texture = loadAsset("lockdead2.png");
-        m_lockDead3Texture = loadAsset("lockdead.png");
 
         const auto VT = g_pCompositor->getVTNr();
 
@@ -1522,7 +1524,6 @@ void IHyprRenderer::ensureLockTexturesRendered(bool load) {
     } else {
         m_lockDeadTexture.reset();
         m_lockDead2Texture.reset();
-        m_lockDead3Texture.reset();
         m_lockTtyTextTexture.reset();
     }
 }
@@ -1578,7 +1579,8 @@ void IHyprRenderer::renderSessionLockPrimer(CRenderContext& ctx, PHLMONITOR pMon
 }
 
 void IHyprRenderer::renderSessionLockMissing(CRenderContext& ctx, PHLMONITOR pMonitor) {
-    if (g_pCompositor->m_startLocked && !g_pCompositor->m_startLockedCommand.empty())
+    // Black until the lock screen is there.
+    if (g_pCompositor->m_startLocked)
         return;
 
     const bool ANY_PRESENT = g_pSessionLockManager->anySessionLockSurfacesPresent();
@@ -1587,10 +1589,7 @@ void IHyprRenderer::renderSessionLockMissing(CRenderContext& ctx, PHLMONITOR pMo
     // else: render image, with instructions. Lock is gone.
     CBox                         monbox = {{}, pMonitor->m_transformedSize};
     CTexPassElement::SRenderData data;
-    if (g_pCompositor->m_startLocked && g_pCompositor->m_startLockedCommand.empty())
-        data.tex = m_lockDead3Texture;
-    else
-        data.tex = (ANY_PRESENT) ? m_lockDead2Texture : m_lockDeadTexture;
+    data.tex = (ANY_PRESENT) ? m_lockDead2Texture : m_lockDeadTexture;
     data.box = monbox;
     data.a   = 1;
 
@@ -2025,6 +2024,7 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
         return;
 
     Event::bus()->m_events.render.preChecks.emit(pMonitor);
+    g_layoutManager->dragController()->frame();
 
     if (Animation::mgr())
         Animation::mgr()->frameTick();

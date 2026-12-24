@@ -49,7 +49,8 @@ using namespace Render;
 
 namespace {
     // The taskbar's title (shell-windows.cjs SHELL_TITLES): it only decides how it's drawn.
-    const std::string TASKBAR = "Atmos Taskbar";
+    const std::string TASKBAR  = "Atmos Taskbar";
+    const std::string LAUNCHER = "Atmos Command Bar";
 
     // CHyprGLRenderer::blurFramebuffer(ctx, source, strength, damage, context) is what every live blur of the frame
     // goes through (IHyprRenderer::blurMainFramebuffer): it asks Glass::blur, which blurs with Hyprland's own
@@ -89,21 +90,18 @@ namespace {
         return region.copy().subtract(CRegion{box.copy().expand(2)}).empty();
     }
 
-    // A box's edges and corners stretched out around it: each pixel outside the box is the box's pixel nearest to it.
+    // A box as it is, its edges and corners stretched out around it: each pixel outside it is the box's pixel nearest to it.
     // Drawn, not blitted: NVIDIA's driver (620.70) kept memory for every stretched glBlitFramebuffer and never gave it
     // back (17 Nov: the compositor grew ~40 MB an hour of use, a nested one with two windows animating ~10 MB a minute,
-    // all of it these copies, eight a box; plain copies of the boxes cost nothing).
+    // all of it these copies, eight a box). The box itself was blitted until 23 Dec: two more framebuffer binds, the
+    // dearest calls the compositor makes.
     constexpr const char* EDGES = R"(#version 300 es
 precision highp float;
-uniform sampler2D source; // the frame
-uniform ivec4 box;        // x, y, w, h, in the framebuffer's pixels (as the blits' are)
+uniform highp sampler2D source; // the frame
+uniform ivec4 box;        // x, y, w, h, in the framebuffer's pixels
 out vec4 colour;
 void main() {
-    ivec2 p = ivec2(gl_FragCoord.xy);
-    ivec2 lo = box.xy, hi = box.xy + box.zw - 1;
-    if (all(greaterThanEqual(p, lo)) && all(lessThanEqual(p, hi)))
-        discard; // its inside: copied as it is, after
-    colour = texelFetch(source, clamp(p, lo, hi), 0);
+    colour = texelFetch(source, clamp(ivec2(gl_FragCoord.xy), box.xy, box.xy + box.zw - 1), 0);
 }
 )";
 
@@ -131,12 +129,28 @@ void main() {
         return true;
     }
 
+    // Hyprland draws a frame unturned (0.57), turned as it goes to a rotated screen: the framebuffer's pixels are the
+    // monitor's here. Turned here too (until 23 Dec), a rotated screen's glass was copied from the wrong place: noise.
+
+    /** `damage` and `out` more around it, within `within`; its bounds when it's in very many pieces. */
+    CRegion inFramebuffer(const CRegion& damage, double out, const CBox& within) {
+        constexpr int PIECES = 16;
+        CRegion       region = damage.copy();
+        if (pixman_region32_n_rects(region.pixman()) > PIECES)
+            region = CRegion{region.getExtents()};
+        if (out > 0)
+            region.expand(out);
+        return region.intersect(within);
+    }
+
     /**
      * A copy of `source` with `box` as it is and, for a blur's reach and
      * more around it, its edge pixels stretched out: what a blur of it
-     * samples past its edges is what's at its edges (EDGES, drawn), the
-     * box blitted, and only as far as a blur for `damage` reads: the scissor
-     * kept to it, then off (as Hyprland's own blur sets it as it pleases).
+     * samples past its edges is what's at its edges (EDGES, drawn), and
+     * only as far as a blur for `damage` reads: the scissor kept to it, then
+     * off (as Hyprland's own blur sets it as it pleases). The framebuffer
+     * bound is left the copy's: Hyprland's blur binds its own, and
+     * blurMainFramebuffer puts back the one before.
      */
     SP<IFramebuffer> keptTo(CRenderContext& ctx, GL::CGLFramebuffer& source, CBox box, const CRegion& damage, const PHLMONITOR& monitor) {
         const auto copy  = g_pHyprRenderer->getWorkBuffer(ctx);
@@ -144,61 +158,56 @@ void main() {
         const auto frame = source.getTexture();
         if (!gl || !frame || !frame->m_texID || copy->m_size.x < 1 || copy->m_size.y < 1 || !edgesReady())
             return nullptr;
-        const auto TRANSFORM = Math::wlTransformToHyprutils(Math::invertTransform(monitor->m_transform));
-        const CBox SCREEN    = {{}, monitor->m_transformedSize};
-        box = box.transform(TRANSFORM, monitor->m_transformedSize.x, monitor->m_transformedSize.y).intersection(SCREEN).round();
+        const CBox SCREEN = {{}, monitor->m_transformedSize};
+        box               = box.intersection(SCREEN).round();
         if (box.w < 1 || box.h < 1)
             return nullptr;
 
         const int out = (int)std::ceil(blurReach()) + 2;
-        // What a blur of `damage` reads: a copy of a whole window for a blinking cursor in it was most of the work.
-        const CBox read = damage.copy().getExtents().expand(out).transform(TRANSFORM, monitor->m_transformedSize.x, monitor->m_transformedSize.y).intersection(SCREEN).round();
-        if (read.w < 1 || read.h < 1)
+        // What a blur of `damage` reads: a copy of a whole window for a blinking cursor in it was most of the work, and
+        // for its four edges (the edge light following the pointer), all of its middle.
+        const CRegion read = inFramebuffer(damage, out, CBox{box}.expand(out).intersection(SCREEN));
+        if (read.empty())
             return nullptr;
-        // Everything of GL's this changes, as it was: Hyprland binds framebuffers for drawing only, and keeps its own
-        // note of some of the rest.
-        GLint readBefore = 0, drawBefore = 0, program = 0, vao = 0, active = 0, tex0 = 0;
-        GLint viewport[4] = {};
-        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readBefore);
-        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawBefore);
+        // Everything of GL's this changes that Hyprland keeps no note of, as it was.
+        GLint program = 0, vao = 0, active = 0, tex0 = 0;
         glGetIntegerv(GL_CURRENT_PROGRAM, &program);
         glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
-        glGetIntegerv(GL_VIEWPORT, viewport);
         glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
         glActiveTexture(GL_TEXTURE0);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
-        const bool blend = glIsEnabled(GL_BLEND);
+        const bool blend = glIsEnabled(GL_BLEND), stencil = glIsEnabled(GL_STENCIL_TEST);
         // Errors before ours, cleared (a few at most: a driver that keeps saying one, a lost context, isn't waited on).
         for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; ++i) {
         }
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, gl->getFBID());
-        glViewport(0, 0, (GLsizei)copy->m_size.x, (GLsizei)copy->m_size.y);
+        GL::g_pHyprOpenGL->bindFramebuffer(GL_DRAW_FRAMEBUFFER, gl->getFBID());
+        GL::g_pHyprOpenGL->setViewport(0, 0, (GLsizei)copy->m_size.x, (GLsizei)copy->m_size.y);
         GL::g_pHyprOpenGL->setCapStatus(GL_BLEND, false);
         glUseProgram(g_edges.program);
         glBindVertexArray(g_edges.vao);
         glBindTexture(GL_TEXTURE_2D, frame->m_texID);
         glUniform1i(g_edges.source, 0);
-        // The box's edges and corners stretched out; then the box itself.
-        if (const CBox around = read.intersection(CBox{box}.expand(out)); around.w >= 1 && around.h >= 1) {
-            GL::g_pHyprOpenGL->scissor(ctx, around, false);
-            glUniform4i(g_edges.box, (GLint)box.x, (GLint)box.y, (GLint)box.w, (GLint)box.h);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
-        }
-        GL::g_pHyprOpenGL->scissor(ctx, read, false);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, source.getFBID());
-        const int x = box.x, y = box.y, r = box.x + box.w, b = box.y + box.h;
-        glBlitFramebuffer(x, y, r, b, x, y, r, b, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        // A copy the driver refused (framebuffers of formats it won't blit between): Hyprland's own blur instead.
+        glUniform4i(g_edges.box, (GLint)box.x, (GLint)box.y, (GLint)box.w, (GLint)box.h);
+        const auto draw = [&ctx](const CRegion& region) {
+            region.forEachRect([&ctx](const auto& rect) {
+                GL::g_pHyprOpenGL->scissor(ctx, &rect, false);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+            });
+        };
+        // All of it, whatever the stencil says: a title bar's blur is asked for with the window's shape held back by it
+        // (CAtmosBar::renderPass), and outside the bar it's left from an earlier window: the edges stretched out there
+        // were refused, and the bar's top blurred with whatever the buffer last held.
+        GL::g_pHyprOpenGL->setCapStatus(GL_STENCIL_TEST, false);
+        draw(read);
+        // A copy the driver refused: Hyprland's own blur instead.
         const bool copied = glGetError() == GL_NO_ERROR;
         glBindTexture(GL_TEXTURE_2D, tex0);
         glActiveTexture(active);
         glBindVertexArray(vao);
         glUseProgram(program);
         GL::g_pHyprOpenGL->setCapStatus(GL_BLEND, blend);
+        GL::g_pHyprOpenGL->setCapStatus(GL_STENCIL_TEST, stencil);
         GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, false);
-        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, readBefore);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawBefore);
         return copied ? copy : nullptr;
     }
 
@@ -212,20 +221,16 @@ void main() {
 
     /**
      * The glass's border (liquid.cpp): the blur of `box` (`window`'s) cleared toward its edge, or null (the plain blur
-     * then). It reads each pixel's own place only, so the blur is made for what's redrawn and no further.
+     * then). It reads each pixel's own place only, so the blur is made for what's redrawn and no further. `behind`: the
+     * part of `box` it blurs.
      */
-    SP<IFramebuffer> lensed(const SCall& call, GL::CGLFramebuffer& source, const CBox& box, const PHLWINDOW& window, const PHLMONITOR& monitor, const CRegion& damage) {
+    SP<IFramebuffer> lensed(const SCall& call, GL::CGLFramebuffer& source, const CBox& box, const CBox& behind, const PHLWINDOW& window, const PHLMONITOR& monitor, const CRegion& damage) {
         const auto reach   = Liquid::reach(monitor->m_scale);
-        const auto blurred = blurKept(call, source, box, monitor, damage);
+        const auto blurred = blurKept(call, source, behind, monitor, damage);
         if (!blurred)
             return nullptr;
-        // In the framebuffer's pixels, as keptTo's box.
-        const auto   TRANSFORM = Math::wlTransformToHyprutils(Math::invertTransform(monitor->m_transform));
-        const double W = monitor->m_transformedSize.x, H = monitor->m_transformedSize.y;
-        CBox         inFb      = box;
-        inFb.transform(TRANSFORM, W, H).round();
-        CBox region = damage.copy().getExtents();
-        region      = region.transform(TRANSFORM, W, H).intersection(inFb.copy().expand(1)).round();
+        const CBox    inFb   = box.copy().round();
+        const CRegion region = inFramebuffer(damage, 0, inFb.copy().expand(1));
         return Liquid::lens(call.ctx, source, blurred, inFb, window->presentation().rounding() * monitor->m_scale, region, reach, monitor);
     }
 
@@ -256,11 +261,21 @@ SP<IFramebuffer> AtmosBars::Glass::blur(CRenderContext& ctx, const SP<IFramebuff
         const auto alone = [&](const CBox& box, const PHLWINDOW& lensFor) -> SP<IFramebuffer> {
             if (!inside(damage, box))
                 return own();
+            // The launcher's, above the taskbar alone (drawnOnly's region): its window goes down over it, and the
+            // taskbar's tint blurred up into the rail as a shadow (23 Dec).
+            CBox    behind = box;
+            CRegion drawn  = damage;
+            if (lensFor && lensFor->metadata().title() == LAUNCHER) {
+                behind.h = std::min(box.h, std::round(lensFor->wlSurface()->m_blurRegion.getExtents().h * monitor->m_scale));
+                drawn.intersect(behind);
+                if (drawn.empty())
+                    return own();
+            }
             if (lensFor && g_bars && !g_bars->look.solid && !g_bars->look.black) {
-                if (const auto lens = lensed(call, *gl, box, lensFor, monitor, damage))
+                if (const auto lens = lensed(call, *gl, box, behind, lensFor, monitor, drawn))
                     return lens;
             }
-            const auto blurred = blurKept(call, *gl, box, monitor, damage);
+            const auto blurred = blurKept(call, *gl, behind, monitor, drawn);
             return blurred ? blurred : own();
         };
 
@@ -305,7 +320,6 @@ void AtmosBars::Glass::stop() {
 // layer's ignore_alpha), and only above the taskbar: in that row the field draws on the taskbar's glass (none of its
 // own), and its words would have blur under them, a second blur over the first.
 void AtmosBars::Glass::drawnOnly(const PHLWINDOW& window, uint8_t& discardMode, float& discardOpacity) {
-    static const std::string LAUNCHER = "Atmos Command Bar";
     constexpr double         ROW      = 54; // points: the taskbar's height (rim.cpp ROW, hypr.cjs TASKBAR_HEIGHT)
     // Anything with alpha over this: its glass at any opacity Settings allows, the edges of its corners too.
     constexpr float DRAWN = 0.02F;
