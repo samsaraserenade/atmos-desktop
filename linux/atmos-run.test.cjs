@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const SCRIPT = path.join(__dirname, 'atmos-run');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-run-'));
@@ -271,8 +271,12 @@ test('the compositor crashed: Atmos after it told so once, and started only when
   fs.writeFileSync(app, `#!/bin/sh\necho "back=$ATMOS_CAME_BACK told=\${ATMOS_CRASHED-no} before=$(kill -0 $BEFORE 2>/dev/null && echo there || echo gone)" >> "$RUNLOG"\n[ "$(wc -l < "$RUNLOG")" = 1 ] && exit 75\nexit 0\n`, { mode: 0o755 });
   const run = path.join(where, 'run');
   fs.mkdirSync(path.join(run, 'atmos'), { recursive: true });
-  // The atmos-run before, gone in a moment (a child of a shell that waits, so it's not left a zombie).
-  const before = Number(spawnSync('bash', ['-c', 'sleep 1.5 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout);
+  // The atmos-run before, gone in a moment: its shell waits for it, so it's never left a zombie, which still looks there
+  // (GitHub's container clears none away).
+  const pidFile = path.join(where, 'before');
+  spawn('bash', ['-c', 'sleep 1.5 & echo $! > "$0.new"; mv "$0.new" "$0"; wait', pidFile], { stdio: 'ignore' });
+  while (!fs.existsSync(pidFile)) spawnSync('sleep', ['0.05']);
+  const before = Number(fs.readFileSync(pidFile, 'utf8'));
   fs.writeFileSync(path.join(run, 'atmos', 'atmos-run.pid'), `${before}\n`);
   const { runs } = runSession(where, app, { XDG_RUNTIME_DIR: run, ATMOS_CRASHED: '1', BEFORE: String(before) });
   assert.deepEqual(runs, ['back=desktop told=no before=gone', 'back= told=no before=gone']);

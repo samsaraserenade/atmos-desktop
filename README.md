@@ -13,7 +13,7 @@ a space you can drag around like a canvas.
 
 It's free and open source under the GPL-3.0, and a solo project.
 
-The shell runs on its own Wayland compositor, a fork of Hyprland 0.57.2.
+It runs on a custom Wayland compositor, based on Hyprland.
 
 ## Install
 
@@ -163,9 +163,8 @@ Rev, the mascot of Atmos, has a community token.
 $REV trading on pump.fun is currently the only official way to support the
 project.
 
-I chose it over a donation link because I think it's more exciting lmao.
-
-I earn creator fees from it, and I hold 100 million $REV (about 10%). That's
+I chose it over a donation link because I think it's more exciting lmao. I earn
+creator fees from it, and I hold 100 million $REV (about 10%). That's
 [locked](https://lock.jup.ag/escrow/J1VLxGkaRHvGbSF8c55wAV9BSwgu7wDKzPoAwmPntjXW)
 until 24 September 2027, then released monthly over a year.
 
