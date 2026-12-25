@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' watching (docs/ATMOS_FILES.md, Phase 0): one folder per
+ * Atmos Files' watching (docs/ATMOS_FILES.md): one folder per
  * open tab, not its subfolders (inotify through fs.watch). What changes is
  * gathered for DEBOUNCE_MS and said once: the names that changed, or `all`
  * (too many at once, or the watch was lost: the tab lists again).

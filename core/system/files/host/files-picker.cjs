@@ -1,8 +1,8 @@
 'use strict';
 /**
- * Atmos's picker socket (docs/ATMOS_FILES.md, "The file chooser"):
+ * Atmos's picker socket (docs/ATMOS_FILES.md):
  * $XDG_RUNTIME_DIR/atmos/picker.sock, in Atmos's own runtime folder (0700),
- * the socket itself 0600. Whoever asks (the portal helper, linux/atmos-portal,
+ * the socket itself 0600. Whoever asks (the portal helper, linux/portal/atmos-portal,
  * for any app that asks the desktop to pick or save files) writes one JSON
  * line, a request (files-pick.cjs cleanRequest), and gets one JSON line
  * back:

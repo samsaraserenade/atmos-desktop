@@ -44,6 +44,7 @@ export const RAIL_ROWS = 7;
 
 /** The list: options, a status line, the rows (headings, notes, apps and commands). `rail`: those near the chosen one alone. */
 export function listMarkup({ rows = [], activeIndex = -1, status = null, busy = false, options = [], userOptions = {}, rail = false } = {}) {
+  if (!rows.length && !status && !options.length) return ''; // nothing to show: no list at all (:empty)
   const from = rail ? Math.max(0, activeIndex - RAIL_ROWS + 1) : 0;
   const to = rail ? from + RAIL_ROWS : rows.length;
   return `

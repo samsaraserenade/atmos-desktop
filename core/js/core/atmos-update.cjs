@@ -23,8 +23,7 @@
  *
  * "Update Atmos automatically" (on by default) downloads in the background
  * and installs on quit; off, Atmos only says a version is available and
- * downloads and installs when asked. An update still waiting two days after
- * it was ready (Atmos left open) is worth one notification (nudgeDue). The
+ * downloads and installs when asked. The
  * next start checks the attempt: running the new version, the download is
  * deleted; still on the old one, the attempt is recorded as failed and not
  * repeated on quit for that version (Restart to update still offers it).
@@ -46,7 +45,6 @@ const MAX_INSTALLERS = 8;
 const ATTEMPT_GRACE_MS = 3 * 60 * 1000;
 const PROGRESS_INTERVAL_MS = 1000;
 // How long a downloaded update may wait before Atmos says so out loud.
-const NUDGE_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
 
 /**
  * An AppImage an index's "core" entry names, checked, or null: a safe file
@@ -392,19 +390,6 @@ function createAtmosUpdater({
     }
   }
 
-  /**
-   * The version to remind about, once: downloaded, still not installed two
-   * days later, updating automatically. Recorded, so it's said only once.
-   */
-  function nudgeDue() {
-    if (phase !== 'ready' || !install || !auto() || !offer) return null;
-    const { ready, nudged } = saved();
-    const at = Date.parse(ready?.at || '');
-    if (ready?.version !== offer.version || !Number.isFinite(at) || now() - at < NUDGE_AFTER_MS || nudged === offer.version) return null;
-    save({ nudged: offer.version });
-    return offer.version;
-  }
-
   /** Whether quitting now would install (Restart to apply uses it). */
   function wouldInstallOnQuit() {
     return phase === 'ready' && !!install && auto() && failedVersion() !== offer?.version;
@@ -436,7 +421,7 @@ function createAtmosUpdater({
     };
   }
 
-  return { startup, consider, download: startDownload, checkReady, installNow, installOnQuit, wouldInstallOnQuit, nudgeDue, setAuto, state };
+  return { startup, consider, download: startDownload, checkReady, installNow, installOnQuit, wouldInstallOnQuit, setAuto, state };
 }
 
 module.exports = { createAtmosUpdater, readInstallerEntry, pickInstaller, replaceAppImage };

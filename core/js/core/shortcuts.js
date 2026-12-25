@@ -54,7 +54,7 @@ function topEscapeLayer() {
 
 // Keys typed in the command bar are its own (Esc there clears, then closes
 // it), and in Appearance's font list (Esc closes only the list).
-const _ownEscape = target => !!target?.closest?.('#command-bar-field, #command-bar-list, #sidebar-footer.is-commanding, .sa-font-pop');
+const _ownEscape = target => !!target?.closest?.('#command-bar-list, #sidebar-footer.is-commanding, .sa-font-pop');
 
 function onShortcutKey(event) {
   const id = atmosKeyFor(event);

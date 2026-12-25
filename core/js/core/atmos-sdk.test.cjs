@@ -88,7 +88,7 @@ test('the SDK surface: stable, experimental and first-party calls, nothing else'
   const { atmos } = await connectedSdk(t);
   assert.ok(Object.isFrozen(atmos));
   assert.deepEqual(Object.keys(atmos).sort(), [
-    'SDK_VERSION', 'appearance', 'background', 'call', 'clipboard', 'commands', 'contextMenu', 'control', 'events', 'expose',
+    'SDK_VERSION', 'appearance', 'background', 'call', 'clipboard', 'commands', 'contextMenu', 'events', 'expose',
     'extension', 'fetch', 'files', 'folders', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'nowPlaying', 'panel',
     'ready', 'shortcuts', 'state', 'surface', 'taskbar', 'wallpaper', 'web',
   ]);

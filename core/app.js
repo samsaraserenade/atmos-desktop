@@ -26,41 +26,11 @@ import { ensureDefaultPanelPlugin,
          isPanelPluginRegistered,
          listPanelPlugins,
          restorePanelWorkspace }            from './js/core/panel-registry.js';
-import { openOnboardingSettings }           from './js/core/settings-menu.js';
 import { holdSwitcherHere }                 from './js/core/window-keys.js';
 import { startCanvasPan }                   from './js/core/canvas-pan.js';
 import { startDesktopMenu }                 from './js/core/desktop-menu.js';
 import { runBootHooks }                    from './js/core/boot-registry.js';
 import { loadFramedExtensions }           from './js/core/extension-frame-host.js';
-
-// ── Title bar controls ────────────────────────────────────────────────────────
-// In the Atmos session the page is the desktop (js/boot/session.js): no
-// window header at all, so no drag area either; it's never drawn there.
-if (document.documentElement.dataset.session !== undefined) document.getElementById('titlebar')?.remove();
-document.getElementById('win-min')  ?.addEventListener('click', () => window.atmosCore?.minimize());
-document.getElementById('win-max')  ?.addEventListener('click', () => window.atmosCore?.maximize());
-document.getElementById('win-close')?.addEventListener('click', () => window.atmosCore?.close());
-
-const _fullscreenButton = document.getElementById('win-fullscreen');
-function _syncFullscreenButton(fullscreen) {
-  if (!_fullscreenButton) return;
-  _fullscreenButton.classList.toggle('active', !!fullscreen);
-  _fullscreenButton.setAttribute('aria-pressed', String(!!fullscreen));
-  const label = fullscreen ? 'Exit borderless fullscreen' : 'Enter borderless fullscreen';
-  _fullscreenButton.title = label;
-  _fullscreenButton.setAttribute('aria-label', label);
-}
-_fullscreenButton?.addEventListener('click', async () => {
-  _syncFullscreenButton(await window.atmosCore?.toggleFullscreen?.());
-});
-window.atmosCore?.onFullscreenChange?.(_syncFullscreenButton);
-window.atmosCore?.isFullscreen?.()?.then(_syncFullscreenButton);
-
-// ── Double-click title bar → toggle fullscreen ────────────────────────────────
-document.getElementById('titlebar')?.addEventListener('dblclick', event => {
-  if (event.target.closest('.win-controls')) return;
-  window.atmosCore?.toggleFullscreen();
-});
 
 // Register the system services' state before loading the shared state blob.
 await loadSystemState();
@@ -117,23 +87,17 @@ holdSwitcherHere();
 
 // The desktop as a canvas: a press on the bare desktop, held, moves the apps' windows with the pointer (in the session).
 startCanvasPan();
-// Its right-click menu's own controls (Show all windows, Workspaces, Show desktop, Screenshot, Lock), in the session.
+// Its right-click menu's own controls (Show all windows, Show desktop, Screenshot, Lock), in the session.
 void startDesktopMenu();
 
-// First start of an installed Atmos: choose from the extensions its sources
-// offer (Settings, first run), only when one offers any (28 Oct: the shell is
-// released alone; with none installed, Settings opened at every start).
-const _setup = await window.atmosCore?.extensionManager?.setup?.().catch(() => null);
 // After an upgrade, extensions are downloaded in the background; once they
 // are, Settings → Extensions shows them waiting for a restart.
 const _showDownloaded = () => import('./js/core/settings-menu.js').then(module => module.openExtensionManager()).catch(() => {});
 window.atmosCore?.extensionManager?.onUpgradeDownloaded?.(_showDownloaded);
 // A reminder that an Atmos update is waiting, clicked: Settings → Atmos.
 window.atmosCore?.extensionManager?.onShowManager?.(() => import('./js/core/settings-menu.js').then(module => module.openAtmosSettings()).catch(() => {}));
-if (_setup?.upgradeDownloaded) _showDownloaded();
-if (_setup?.needed && _setup.packages?.some(item => item.kind === 'plugin')) {
-  openOnboardingSettings();
-}
+// (The page may start after the download finished.)
+if (await window.atmosCore?.extensionManager?.upgradeDownloaded?.().catch(() => false)) _showDownloaded();
 
 // Run extension startup hooks in deterministic order.
 await runBootHooks();

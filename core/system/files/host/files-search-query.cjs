@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' fast search (docs/ATMOS_FILES.md, Phase 1, fast search): what
+ * Atmos Files' fast search (docs/ATMOS_FILES.md): what
  * a query says. Pure: no index, no disk, no clock (`now` is given).
  *
  *   photo beach            every word in the name, any case, any order

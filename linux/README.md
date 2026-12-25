@@ -40,9 +40,13 @@ To remove Atmos:
 ```sh
 sudo systemctl disable greetd
 sudo pacman -R atmos-desktop
+sudo systemctl enable sddm     # your old login screen: sddm, gdm, lightdm or ly
 sudo rm /etc/mkinitcpio.conf.d/atmos-splash.conf
 sudo mkinitcpio -P
 ```
+
+Without a login screen of your own (Atmos was your first desktop), leave the
+`enable` line out: the computer then starts at a text console.
 
 Then take `splash` off the kernel's command line, and put back any
 `<file>.atmos-backup` that `atmos-setup` left beside a file it replaced.
@@ -56,8 +60,8 @@ nothing else.
 ```lua
 -- A native game (not through Proton): workspace 3, floating, no title bar.
 atmosGames.add("my-game", "^(mygame)$")
--- A mouse button for the workspaces (`wev` shows a button's number).
-hl.bind("mouse:277", atmosWorkspaces)
+-- A mouse button for every window in view (`wev` shows a button's number).
+hl.bind("mouse:277", atmosCanvas.overview)
 -- Or for Alt+Tab's windows, open until you choose one.
 -- hl.bind("mouse:277", atmosSwitcher.open)
 -- The middle button pastes the selected text, as elsewhere on Linux.
@@ -73,18 +77,20 @@ What you choose in Settings is kept in `~/.config/atmos/display.conf`.
 | `PKGBUILD`, `atmos-desktop.install` | The `atmos-desktop` package |
 | `install.sh` | Builds the package from this clone and installs it. `--dry-run` only shows the plan |
 | `dev-install.sh` | Builds what you changed and installs it. Log out and back in to run it |
-| `atmos-setup` | Run once after installing: greetd, the keyring, NVIDIA and the boot splash |
-| `atmos-session`, `atmos.desktop` | Starts the compositor at login |
-| `atmos-run` | Starts Atmos and keeps it running |
-| `atmos` | Atmos from a terminal (`atmos theme dark`) |
+| `programs/atmos-setup` | Run once after installing: greetd, the keyring, NVIDIA and the boot splash |
+| `programs/atmos-session`, `system/atmos.desktop` | Starts the compositor at login |
+| `programs/atmos-run` | Starts Atmos and keeps it running |
+| `programs/atmos` | Atmos from a terminal (`atmos theme dark`) |
 | `hyprland.lua` | The compositor's config: keys, windows, mouse and screen. Changes apply at the next login |
-| `atmos-lock`, `hyprlock.conf`, `atmos-lock.pam` | The lock screen, in your theme |
-| `atmos-control` | Tells the running Atmos what a key was pressed for |
-| `atmos-portal`, `atmos.portal`, `org.freedesktop.*` | Lets other apps pick files with Atmos Files |
-| `atmos-record`, `atmos-record-label` | The screen recorder |
-| `atmos-extension*` | Opens `.atmos` files with Atmos |
-| `atmos-coredump.conf`, `atmos-journald.conf` | Keep crash dumps and logs small |
+| `programs/atmos-lock`, `system/hyprlock.conf`, `system/atmos-lock.pam` | The lock screen, in your theme |
+| `programs/atmos-control` | Tells the running Atmos what a key was pressed for |
+| `portal/atmos-portal`, `portal/atmos.portal`, `portal/org.freedesktop.*` | Lets other apps pick files with Atmos Files |
+| `programs/atmos-record`, `programs/atmos-record-label` | The screen recorder |
+| `system/atmos-extension*` | Opens `.atmos` files with Atmos |
+| `system/atmos-coredump.conf`, `system/atmos-journald.conf` | Keep crash dumps and logs small |
 | `plymouth/`, `cursors/` | The boot splash and the cursor |
+| `system/atmos-viewer.desktop`, `system/mimeapps.list` | Opens pictures and videos in Files |
+| `tests/` | What `npm run test:linux` runs |
 
 Atmos itself is `~/.local/share/atmos/Atmos.AppImage`. You own the file, so
 Atmos can update itself.

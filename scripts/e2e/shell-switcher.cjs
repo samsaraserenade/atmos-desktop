@@ -5,8 +5,8 @@
 // on Atmos's control channel (atmos-control). No compositor is started and no
 // real Hyprland is reached.
 //   - the window is made once and kept below the screen;
-//   - Alt+Tab: shown in the middle without the keyboard; every workspace's
-//     windows (another's marked) and the minimised ones, most recent first, Atmos as its
+//   - Alt+Tab: shown in the middle without the keyboard; every window (a
+//     game's on its own workspace too) and the minimised ones, most recent first, Atmos as its
 //     panels; the one before lit; Tab on, Shift+Tab back; Alt up chooses
 //     (a window, a panel, a minimised one put back); Alt+Esc lets go;
 //   - by the keyboard alone, through linux/hyprland.lua itself (run by Lua
@@ -145,7 +145,6 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     const drawn = () => view.evaluate(() => ({
       mode: document.documentElement.dataset.switcher || null,
       labels: [...document.querySelectorAll('.switcher-entry')].map(element => element.querySelector('.switcher-entry-label').textContent),
-      where: [...document.querySelectorAll('.switcher-entry')].map(element => element.querySelector('.switcher-entry-where')?.textContent || ''),
       lit: [...document.querySelectorAll('.switcher-entry')].findIndex(element => element.classList.contains('active')),
     }));
     const waitDrawn = async predicate => { let state; for (let i = 0; i < 40; i++) { state = await drawn(); if (predicate(state)) return state; await sleep(100); } return state; };
@@ -157,9 +156,9 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     const panelCount = state.labels.length - 4;
     check('Alt+Tab: shown in the middle, the keyboard left where it is; its keys on, held', await placed('0xa4', isCentred, `${lua.raiseWindow('0xa4')}; ${lua.switcherKeys(true, { holding: true })}`, mark)
       && !hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xa4'))), hypr.evals.slice(mark));
-    // Every workspace's (8 October 2026: games on a workspace of their own, and Alt+Tab from one must reach the rest), another's marked.
-    check('…every window and the minimised ones, most recent first, Atmos as its panels, another workspace\'s marked',
-      state.labels[0] === 'Steam' && state.labels.at(-3) === 'Terminal' && state.labels.at(-2) === 'Viewer' && state.where.at(-2) === 'Workspace 2' && state.labels.at(-1) === 'Notes' && panelCount >= 1, state);
+    // Every workspace's (8 October 2026: games on a workspace of their own, and Alt+Tab from one must reach the rest).
+    check('…every window and the minimised ones, most recent first, Atmos as its panels',
+      state.labels[0] === 'Steam' && state.labels.at(-3) === 'Terminal' && state.labels.at(-2) === 'Viewer' && state.labels.at(-1) === 'Notes' && panelCount >= 1, state);
     check('…the one before lit', state.lit === 1, state);
     const row = await view.evaluate(() => { const box = document.querySelector('.switcher-window').getBoundingClientRect(); return { width: Math.ceil(box.width), height: Math.ceil(box.height) }; });
     check('…the window exactly its row, in the middle (nothing empty to blur)', await placed('0xa4', place => isCentred(place) && Math.abs(place.width - row.width) <= 1 && Math.abs(place.height - row.height) <= 1, '', mark),

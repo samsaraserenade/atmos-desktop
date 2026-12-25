@@ -394,7 +394,7 @@ function createExtensionCatalog({
   return { list, find, useFallback, addDeveloperFolder, addInstalled, peek, refresh: () => cache.clear() };
 }
 
-// ── Developer folders handed over (main.js _offerDeveloperFolders) ─────────
+// ── Developer folders handed over (system/extensions/extension-developer.cjs) ─
 
 const LINE_ESCAPES = Object.freeze({ '\n': '\\n', '\r': '\\r', '\t': '\\t' });
 

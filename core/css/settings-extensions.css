@@ -1,0 +1,69 @@
+/* Settings → Extensions (js/core/settings-menu.js).
+   Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
+/* Settings → Extensions (the extension manager). */
+.sm-nav-attention { color: var(--color-negative, #f87171); }
+.sm-manager-heading { margin: 26px 0 0; padding: 0 0 8px; font-size: .56rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(var(--ink-rgb),.55); border-bottom: 1px solid rgba(var(--ink-rgb),.08); }
+.sm-manager-main { cursor: default; }
+.sm-manager-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.sm-manager-row .sm-trust-error { margin: -4px 8px 10px 50px; font-size: .64rem; }
+.sm-trust-note.sm-manager-confirm { margin: -4px 8px 10px 50px; display: flex; flex-direction: column; gap: 6px; }
+.sm-manager-choice { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.sm-manager-also { margin-top: 4px; color: rgba(var(--ink-rgb),.55); }
+.sm-manager-subheading { display:flex; align-items:center; gap:6px; margin:12px 0 6px; font-size:.6rem; color:rgba(var(--ink-rgb),.55); }
+.sm-manager-subheading span { font-size:.56rem; color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; }
+.sm-extension-card .sm-manager-actions { gap:10px; }
+.sm-manager-needs { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:5px; }
+.sm-manager-needs-label { font-size:.56rem; letter-spacing:.04em; color:rgba(var(--ink-rgb),.35); margin-right:1px; }
+.sm-manager-needs-label:not(:first-child) { margin-left:6px; }
+.sm-manager-chip { font-size:.58rem; color:rgba(var(--ink-rgb),.72); white-space:nowrap; }
+.sm-manager-chip.optional, .sm-manager-chip.used-by { color:rgba(var(--ink-rgb),.55); }
+.sm-trust-note.sm-manager-optional { margin: -4px 8px 10px 50px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sm-manager-optional > span { flex: 1; min-width: 0; }
+.sm-manager-optional .sm-trust-error { flex-basis: 100%; margin: 0; }
+.sm-trust-note.sm-manager-problem { margin: 2px 8px 6px; }
+.sm-source-list { display:flex; flex-direction:column; gap:6px; padding:4px 8px 8px; }
+.sm-manager-source { border:1px solid rgba(var(--ink-rgb),.08); border-radius:3px; background:rgba(var(--ink-rgb),.02); }
+.sm-manager-source:last-child { border-bottom:1px solid rgba(var(--ink-rgb),.08); }
+.sm-manager-source > .sm-card-main { cursor:default; gap:12px; padding:0 12px; }
+.sm-manager-source .sm-card-detail { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sm-source-hint { margin:8px 2px 0; font-size:.62rem; line-height:1.5; color:rgba(var(--ink-rgb),.38); }
+.sm-source-tag { margin-left:8px; font-size:.56rem; letter-spacing:.02em; color:rgba(var(--ink-rgb),.55); vertical-align:1px; }
+.sm-source-state { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; font-size:.62rem; color:rgba(var(--ink-rgb),.5); }
+.sm-source-state.error { color:rgb(248,113,113); cursor:help; }
+.sm-source-dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:rgba(var(--ink-rgb),.25); }
+.sm-source-dot.ok { background:var(--color-positive, #34d399); box-shadow:0 0 0 3px rgba(52,211,153,.12); }
+.sm-source-dot.error { background:rgb(248,113,113); box-shadow:0 0 0 3px rgba(248,113,113,.12); }
+.sm-source-add { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:1px dashed rgba(var(--ink-rgb),.15); border-radius:3px; background:transparent; color:rgba(var(--ink-rgb),.45); font:inherit; font-size:.68rem; cursor:pointer; text-align:left; transition:color .15s, border-color .15s, background .15s; }
+.sm-source-add:hover { color:rgba(var(--ink-rgb),.8); border-color:rgba(var(--ink-rgb),.28); background:rgba(var(--ink-rgb),.03); }
+.sm-source-add .sm-icon, .sm-manager-add-source .sm-icon { width:30px; height:30px; }
+.sm-source-more { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px; }
+.sm-source-add:disabled { cursor:default; opacity:.6; }
+.sm-manager-add-source { display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid rgba(var(--ink-rgb),.15); border-radius:3px; background:rgba(var(--ink-rgb),.02); }
+.sm-manager-add-source input {
+  flex: 1; min-width: 0; padding: 7px 10px; border-radius: 7px;
+  border: 1px solid rgba(var(--ink-rgb),.1); background: rgba(var(--ink-rgb),.04);
+  color: rgb(var(--ink-rgb)); font: inherit; font-size: .66rem; outline: none;
+}
+.sm-manager-add-source input:focus { border-color: rgba(129,140,248,.38); }
+.sm-manager-add-source + .sm-trust-error { margin: 0 4px 2px; font-size: .64rem; }
+.sm-permission-list { margin: 6px 0 8px; padding-left: 16px; line-height: 1.55; }
+.sm-sharing-heading { margin: 8px 0 0; font-size: .6rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(var(--ink-rgb),.34); }
+.sm-permission-new { color: rgba(var(--ink-rgb),.82); }
+.sm-permission-new span { margin-left: 4px; padding: 0 5px; border-radius: 6px; font-size: .55rem; background: rgba(251,191,36,.18); color: rgb(251,191,36); }
+.sm-trust-note { margin: -6px 0 10px; font-size: .64rem; line-height: 1.45; color: rgba(var(--ink-rgb),.5); }
+.sm-trust-alert { color: rgb(248,113,113); }
+/* The card "Review" (Extensions page) brought into view. */
+.sm-card.sm-card-highlight { background: rgba(var(--ink-rgb),.07); transition: background .4s; }
+/* Holds something sensitive and shares with every extension (the approval prompt and the card). */
+.sm-trust-caution { color: rgba(251,191,36,.95); }
+p.sm-trust-caution { margin: 0 0 8px; }
+.sm-trust-review { padding: 10px 12px; border: 1px solid rgba(var(--ink-rgb),.1); border-radius: 8px; background: rgba(var(--ink-rgb),.03); color: rgba(var(--ink-rgb),.7); }
+.sm-trust-warning { margin: 0 0 10px; padding: 7px 9px; border-radius: 6px; background: rgba(251,191,36,.1); color: rgba(251,191,36,.95); }
+.sm-trust-actions { display: flex; gap: 8px; }
+.sm-trust-secondary {
+  padding: 6px 10px; border: 1px solid rgba(var(--ink-rgb),.15); border-radius: 3px;
+  background: transparent; color: rgba(var(--ink-rgb),.85); font: inherit; font-size: .63rem; cursor: pointer;
+}
+.sm-trust-secondary:hover { color: rgba(var(--ink-rgb),.85); background: rgba(var(--ink-rgb),.05); }
+.sm-trust-error { margin-top: 8px; color: rgb(248,113,113); }
+

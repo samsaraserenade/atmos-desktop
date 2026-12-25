@@ -107,7 +107,7 @@ test('display.conf: one setting changed, the other kept', () => {
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\ntaskbar-autohide 1\n');
   updateDisplayConf(file, { autohide: false });
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\n');
-  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 0 });
+  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 64 });
   // The shell's windows are on unless turned off; the line written only when off.
   assert.equal(readDisplayConf('shell-windows 0\n').shellWindows, false);
   assert.equal(readDisplayConf('shell-windows 1\n').shellWindows, true);
@@ -168,7 +168,7 @@ test('the mouse: each scale sent with sensitivity 1/scale - 1, one count a real 
 
 test('display.conf: the cursor\'s theme and size, kept with the rest; a name with a path or quotes, or a size out of range, never', () => {
   const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
-  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 0 });
+  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 64 });
   assert.equal(readDisplayConf('cursor-theme Bibata Modern Ice').cursorTheme, 'Bibata Modern Ice');
   for (const bad of ['../../etc', 'a/b', 'x"); os.exit(', '.hidden', '']) assert.equal(readDisplayConf(`cursor-theme ${bad}`).cursorTheme, null, bad);
   for (const bad of ['15', '0', '200']) assert.equal(readDisplayConf(`cursor-size ${bad}`).cursorSize, null, bad);
@@ -232,7 +232,10 @@ test('the window grid: Hyprland told first, then saved; only the sizes offered; 
   assert.deepEqual(ran, [['eval', 'atmosGrid.size = 16']]);
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.25\nwindow-grid 16\n');
   assert.equal(readDisplayConf('window-grid 16').windowGrid, 16);
-  assert.equal(readDisplayConf('window-grid 17').windowGrid, 0);
+  assert.equal(readDisplayConf('window-grid 17').windowGrid, 64);
+  // On from the start; off only for who turned it off (no line of its own when it's as Atmos has it).
+  assert.equal(readDisplayConf('').windowGrid, 64);
+  assert.equal(readDisplayConf('window-grid-last 32').windowGrid, 0);
   // hyprland.lua reads the same sizes at login.
   const lua = fs.readFileSync(path.join(__dirname, '../../../linux/hyprland.lua'), 'utf8');
   for (const points of [16, 32, 64, 128]) { assert.equal(readDisplayConf(`window-grid ${points}`).windowGrid, points); assert.ok(lua.includes(`grid == ${points} `), points); }
@@ -250,5 +253,10 @@ test('the window grid: Hyprland told first, then saved; only the sizes offered; 
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.25\nwindow-grid 16\n');
   fs.writeFileSync(file, '');
   assert.deepEqual(await display.setWindowGrid(true), { windowGrid: 64 }, 'never had one');
+  await display.setWindowGrid(0);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'window-grid-last 64\n', 'off, never chosen before: it stays off');
+  assert.equal(display.windowGrid(), 0);
+  await display.setWindowGrid(64);
+  assert.equal(fs.readFileSync(file, 'utf8'), '');
   fs.rmSync(path.dirname(file), { recursive: true, force: true });
 });

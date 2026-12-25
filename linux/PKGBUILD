@@ -10,7 +10,7 @@
 #   - From this checkout (install.sh and dev-install.sh): ATMOS_SOURCE_DIR is
 #     the repo's root; the files are taken from there, and no AppImage is
 #     carried (install.sh puts yours in place itself).
-#   - The package a release carries (scripts/build-package.sh, in the public
+#   - The package a release carries (scripts/build/build-package.sh, in the public
 #     checkout): the same, with ATMOS_APPIMAGE naming the AppImage built
 #     there, which the package carries. People install it with
 #     `sudo pacman -U <its address>`.
@@ -39,13 +39,13 @@ depends=(
   # Atmos's compositor (/usr/lib/atmos/compositor): what its programs and the
   # libraries carried beside them link to (readelf -d's NEEDED, through
   # pacman -Qo; glibc, libgcc and libstdc++ aside), XWayland, and
-  # hyprland-dialog (its "not responding" and permission dialogs) and
+  # hyprland-dialog (its "not responding" dialog) and
   # hyprland-run (its emergency config's) from hyprland-guiutils.
   abseil-cpp cairo file gdk-pixbuf2 glib2 glslang harfbuzz lcms2 libcanberra
   libdisplay-info libdrm libei libffi libglvnd libheif libinput libjpeg-turbo
-  libjxl libpng librsvg libwebp libxcb libxcursor libxkbcommon libzip lua mesa
+  libjxl libpng librsvg libwebp libxcb libxcursor libxkbcommon lua mesa
   muparser pango pixman re2 readline seatd spirv-tools systemd-libs
-  tomlplusplus util-linux-libs wayland xcb-util-errors xcb-util-wm
+  util-linux-libs wayland xcb-util-errors xcb-util-wm
   xorg-xwayland hyprland-guiutils
   # The same libraries by soname, for those whose package provides it:
   # makepkg writes each as the version built against (libjxl.so=0.13-64), so
@@ -58,8 +58,8 @@ depends=(
   libjpeg.so libjxl.so libjxl_cms.so libjxl_threads.so liblcms2.so
   libmagic.so libOpenGL.so libpango-1.0.so libpangocairo-1.0.so
   libpixman-1.so libpng16.so libre2.so libreadline.so librsvg-2.so libseat.so
-  libtomlplusplus.so libudev.so libuuid.so libwayland-client.so
-  libwayland-server.so libwebp.so libxkbcommon.so libzip.so
+  libudev.so libuuid.so libwayland-client.so
+  libwayland-server.so libwebp.so libxkbcommon.so
   # And two that name their version in the file but provide no soname:
   # abseil's .so.2608 (one per release) and lua's liblua.so.5.5.
   'abseil-cpp>=20260817' 'abseil-cpp<20260818' 'lua>=5.5' 'lua<5.6'
@@ -138,19 +138,20 @@ package() {
   cd "$srcdir"
   local l="$_linux"
   # The session's programs.
-  for f in atmos atmos-session atmos-run atmos-lock atmos-control atmos-portal atmos-setup atmos-record; do
-    install -Dm0755 "$l/$f" "$pkgdir/usr/bin/$f"
+  for f in atmos atmos-session atmos-run atmos-lock atmos-control atmos-setup atmos-record; do
+    install -Dm0755 "$l/programs/$f" "$pkgdir/usr/bin/$f"
   done
+  install -Dm0755 "$l/portal/atmos-portal" "$pkgdir/usr/bin/atmos-portal"
   # The compositor's config, the lock screen, and what the session's README says.
-  install -Dm0755 "$l/atmos-record-label" "$pkgdir/usr/lib/atmos/atmos-record-label"
-  install -Dm0755 "$l/atmos-clean-packages" "$pkgdir/usr/lib/atmos/clean-packages"
+  install -Dm0755 "$l/programs/atmos-record-label" "$pkgdir/usr/lib/atmos/atmos-record-label"
+  install -Dm0755 "$l/programs/atmos-clean-packages" "$pkgdir/usr/lib/atmos/clean-packages"
   install -Dm0644 "$l/hyprland.lua" "$pkgdir/usr/share/atmos/hyprland.lua"
-  install -Dm0644 "$l/hyprlock.conf" "$pkgdir/usr/share/atmos/hyprlock.conf"
+  install -Dm0644 "$l/system/hyprlock.conf" "$pkgdir/usr/share/atmos/hyprlock.conf"
   # Crash dumps and the system log kept to a size (a game's crash lagged the desktop for minutes).
-  install -Dm0644 "$l/atmos-coredump.conf" "$pkgdir/usr/lib/systemd/coredump.conf.d/50-atmos.conf"
-  install -Dm0644 "$l/atmos-journald.conf" "$pkgdir/usr/lib/systemd/journald.conf.d/50-atmos.conf"
+  install -Dm0644 "$l/system/atmos-coredump.conf" "$pkgdir/usr/lib/systemd/coredump.conf.d/50-atmos.conf"
+  install -Dm0644 "$l/system/atmos-journald.conf" "$pkgdir/usr/lib/systemd/journald.conf.d/50-atmos.conf"
   # The lock screen's PAM service (your password, your keyring).
-  install -Dm0644 "$l/atmos-lock.pam" "$pkgdir/etc/pam.d/atmos-lock"
+  install -Dm0644 "$l/system/atmos-lock.pam" "$pkgdir/etc/pam.d/atmos-lock"
   # The boot splash: Plymouth's atmos theme (render.sh's pictures).
   install -Dm0644 "$l/plymouth/atmos.plymouth" "$pkgdir/usr/share/plymouth/themes/atmos/atmos.plymouth"
   install -Dm0644 "$l/plymouth/atmos.script" "$pkgdir/usr/share/plymouth/themes/atmos/atmos.script"
@@ -159,14 +160,17 @@ package() {
   done
   install -Dm0644 "$l/README.md" "$pkgdir/usr/share/atmos/README"
   # "Atmos" at the login screen.
-  install -Dm0644 "$l/atmos.desktop" "$pkgdir/usr/share/wayland-sessions/atmos.desktop"
+  install -Dm0644 "$l/system/atmos.desktop" "$pkgdir/usr/share/wayland-sessions/atmos.desktop"
   # Atmos Files as the file chooser: unused until Settings names it.
-  install -Dm0644 "$l/atmos.portal" "$pkgdir/usr/share/xdg-desktop-portal/portals/atmos.portal"
-  install -Dm0644 "$l/org.freedesktop.impl.portal.desktop.atmos.service" \
+  install -Dm0644 "$l/portal/atmos.portal" "$pkgdir/usr/share/xdg-desktop-portal/portals/atmos.portal"
+  install -Dm0644 "$l/portal/org.freedesktop.impl.portal.desktop.atmos.service" \
     "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.atmos.service"
   # A .atmos file opened anywhere (Files, a browser's download) installs in Atmos.
-  install -Dm0644 "$l/atmos-extension.xml" "$pkgdir/usr/share/mime/packages/atmos-extension.xml"
-  install -Dm0644 "$l/atmos-extension-install.desktop" "$pkgdir/usr/share/applications/atmos-extension-install.desktop"
+  install -Dm0644 "$l/system/atmos-extension.xml" "$pkgdir/usr/share/mime/packages/atmos-extension.xml"
+  install -Dm0644 "$l/system/atmos-extension-install.desktop" "$pkgdir/usr/share/applications/atmos-extension-install.desktop"
+  # Pictures and videos opened anywhere show in Files' viewer, in Atmos's session only (atmos-session).
+  install -Dm0644 "$l/system/atmos-viewer.desktop" "$pkgdir/usr/share/applications/atmos-viewer.desktop"
+  install -Dm0644 "$l/system/mimeapps.list" "$pkgdir/usr/lib/atmos/xdg/mimeapps.list"
   # Atmos to start from, copied to ~/.local/share/atmos at the first login.
   if [ -n "$_appimage" ]; then
     install -Dm0755 "$_appimage" "$pkgdir/usr/lib/atmos/Atmos.AppImage"
@@ -179,7 +183,7 @@ package() {
     local to="$pkgdir/usr/lib/atmos/compositor" f
     install -d "$to"/{bin,lib,share}
     for f in "$own"/bin/{Hyprland,hyprland,hyprctl,start-hyprland} \
-      "$own"/lib/lib{aquamarine,hyprcursor,hyprgraphics,hyprlang,hyprutils}.so* \
+      "$own"/lib/lib{aquamarine,hyprgraphics,hyprutils}.so* \
       "$own"/share/{hypr,xdg-desktop-portal} "$own/.atmos-source"; do
       [ -e "$f" ] || continue
       cp -a "$f" "$to/${f#"$own"/}"

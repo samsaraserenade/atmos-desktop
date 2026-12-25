@@ -175,6 +175,14 @@ static int hlAtmosZoom(lua_State* L) {
     return pushBool(L, AtmosBars::zoom(lua_tonumber(L, 1), stringArgs(L, 2)));
 }
 
+// lines(step): the step of the window grid in points, 0 with it off.
+static int hlAtmosLines(lua_State* L) {
+    if (!lua_isnumber(L, 1))
+        return pushBool(L, false);
+    AtmosBars::lines(lua_tonumber(L, 1));
+    return pushBool(L, true);
+}
+
 // fit(address, …): at most 64.
 static int hlAtmosFit(lua_State* L) {
     if (lua_gettop(L) > 64)
@@ -200,6 +208,7 @@ void Internal::registerAtmosBindings(lua_State* L) {
     Internal::setFn(L, "launcher", hlAtmosLauncher);
     Internal::setFn(L, "keep_under", hlAtmosKeepUnder);
     Internal::setFn(L, "zoom", hlAtmosZoom);
+    Internal::setFn(L, "lines", hlAtmosLines);
     Internal::setFn(L, "fit", hlAtmosFit);
     Internal::setFn(L, "home", hlAtmosHome);
     lua_setfield(L, -2, "atmos");

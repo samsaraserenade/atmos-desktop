@@ -1,4 +1,4 @@
-/* Atmos Files (core/system/files; docs/ATMOS_FILES.md, Phase 0). Glass as Atmos's other windows: what's behind
+/* Atmos Files (core/system/files; docs/ATMOS_FILES.md). Glass as Atmos's other windows: what's behind
    the window shows through its tint (panel.css), the sidebar and the toolbar a shade of the ink over it.
    Colours are the theme's (--ink-rgb, --surface-rgb), so a light theme works as a dark one does; the accent
    (the selection, folders, what's lit) is Atmos's positive colour (Settings → Appearance), and each kind of
@@ -12,7 +12,9 @@
   --folder-back: color-mix(in srgb, var(--files-accent) 62%, black);
   position:absolute; inset:0; display:grid; grid-template-columns:212px minmax(0,1fr); container-type:inline-size;
   color:rgb(var(--ink-rgb)); font:400 .78rem/1.3 var(--app-font-family, sans-serif); outline:none;
+  user-select:none; /* its labels are controls, not text: a drag or Ctrl+A lit the sidebar up as a web page's (25 Dec) */
 }
+.files-app :is(input, textarea, .files-dialog) { user-select:text; }
 html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-app svg { flex:0 0 auto; }
 .files-app button { font:inherit; color:inherit; }

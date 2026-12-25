@@ -42,7 +42,6 @@ float CDualKawaseBlurProvider::damageRadius() const {
 }
 
 SP<CGLFramebuffer> CDualKawaseBlurProvider::blurGL(CRenderContext& ctx, SP<CGLFramebuffer> source, float strength, const CRegion& originalDamage, const SBlurContext&) {
-    TRACY_GPU_ZONE("RenderBlurFramebufferWithDamage");
     auto&             m_renderData = ctx.m_data;
 
     const auto        BLENDBEFORE = m_impl.m_blend;

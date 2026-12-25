@@ -12,6 +12,11 @@ const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(d
 
 const coreDir = __dirname;
 const appDir = path.resolve(coreDir, '..');
+/** Atmos's page with the styles it links, in order. */
+const pageWithStyles = () => {
+  const html = fs.readFileSync(path.resolve(appDir, '../index.html'), 'utf8');
+  return [html, ...[...html.matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">/g)].map(match => fs.readFileSync(path.resolve(appDir, '..', match[1]), 'utf8'))].join('\n');
+};
 
 function tempModules(files) {
   const dir = tempDir(path.join(os.tmpdir(), 'atmos-core-test-'));
@@ -181,7 +186,7 @@ test('wallpaper behaviour lives in the Wallpaper system service, not the rest of
   const persistSource = readSource('persist.js');
   const contextMenuSource = readSource('core/context-menu.js');
   const appSource = readSource('../app.js');
-  const html = readSource('../index.html');
+  const html = pageWithStyles();
 
   const pluginState = readSource('../system/wallpaper/persist.js');
   const pluginEngine = readSource('../system/wallpaper/engine.js');
@@ -205,7 +210,7 @@ test('wallpaper behaviour lives in the Wallpaper system service, not the rest of
 
 test('plugin-specific player chrome does not become a Core panel convention', () => {
   const readSource = relativePath => fs.readFileSync(path.resolve(appDir, relativePath), 'utf8');
-  const html = readSource('../index.html');
+  const html = pageWithStyles();
   const registry = readSource('core/panel-registry.js');
   const guide = readSource('../../ATMOS_CORE_INTEGRATION.md');
 
@@ -221,12 +226,12 @@ test('28 Oct fixes: a stopped extension gives its keys back; AMOLED Settings is 
   assert.match(host, /_keyRemovers\.set\(ref, \(\) => document\.removeEventListener\('keydown', listener\)\)/);
   assert.match(host, /export function stopExtensions[\s\S]*?_keyRemovers\.get\(ref\)\?\.\(\);\s*_keyRemovers\.delete\(ref\);/);
   assert.equal((host.match(/document\.addEventListener\('keydown', event =>/g) || []).length, 0);
-  const html = read('../index.html');
+  const html = pageWithStyles();
   assert.doesNotMatch(html, /\.sm-main:not\(\.sm-sheet\)/);
-  assert.match(html, /html\[data-app-theme="amoled"\] \.sm-main,/);
+  assert.match(html, /html\[data-app-theme="amoled"\] \.sm-main \{/);
   assert.match(html, /html\[data-app-theme="amoled"\] #settings-menu-backdrop \{\s*backdrop-filter:none;/);
   // The ad blocker's count since it last saved isn't lost on quit.
-  assert.match(read('core/web-host.cjs'), /app\.on\('before-quit', \(\) => \{ quitting = true; settings\.flush\(\); adblock\?\.flush\(\); adblock\?\.stop\(\); \}\);/);
+  assert.match(read('../system/web/web-host.cjs'), /app\.on\('before-quit', \(\) => \{ quitting = true; settings\.flush\(\); adblock\?\.flush\(\); adblock\?\.stop\(\); \}\);/);
 });
 
 test('settings gives system capabilities their own destination; the rest are on Extensions', () => {
@@ -244,7 +249,7 @@ test('glass: one blur, each surface its own opacity and tint, each panel its own
   const appearance = readSource('core/appearance.js');
   const registry = readSource('core/panel-registry.js');
   const settings = readSource('core/settings-menu.js');
-  const html = readSource('../index.html');
+  const html = pageWithStyles();
 
   assert.doesNotMatch(appearance, /'Panel Blur'|'Interface Opacity'|'Panel Opacity'|app-shell-blur|app-glass-windows|'glass-windows'/);
   assert.match(appearance, /export function mountLookControls/);
@@ -332,19 +337,17 @@ test('glass (28 Oct): each surface its own opacity, one Blur; the windows togeth
   const mixed = appearance.surfaceGlass('taskbar').rgb;
   assert.equal(properties.get('--taskbar-rgb'), mixed);
   assert.equal(mixed, '15,15,16', 'Atmos Dark\'s Background and its Tint, half and half');
-  // The Blur on Atmos Dark: a copy of yours with it. The opacities are yours on every theme.
+  // The Blur: yours on every theme, and no copy made of one.
   appearance.setBlur(20);
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1');
-  assert.equal(appearance.getThemeColours().label, 'Atmos Dark (mine)');
+  assert.equal(appearance.getAppTheme(), 'atmos-dark');
+  assert.equal(properties.get('--taskbar-blur'), '20px');
+  appearance.setAppTheme('atmos-light');
   assert.equal(properties.get('--taskbar-blur'), '20px');
   assert.equal(properties.get('--taskbar-opacity'), '0.50');
-  appearance.setAppTheme('atmos-dark');
-  assert.equal(properties.get('--taskbar-blur'), '16px', 'Atmos Dark itself as it was');
-  assert.equal(properties.get('--taskbar-opacity'), '0.50', 'the opacity yours on it too');
-  // AMOLED: no look taken, no copy.
+  // AMOLED is solid: the blur isn't changed there.
   appearance.setAppTheme('amoled');
   appearance.setBlur(10);
-  assert.equal(appearance.getAppTheme(), 'amoled');
+  assert.equal(appearance.getBlur(), 20);
 });
 
 test('the look (29 Oct): Bars and Windows each one opacity and one tint of the accent; the mode', async () => {
@@ -379,152 +382,78 @@ test('the look (29 Oct): Bars and Windows each one opacity and one tint of the a
   appearance.setGroupShadow('bars', false);
   appearance.setGroupShadow('windows', false);
   assert.deepEqual(appearance.getShadowTargets(), []);
-  // The mode: Atmos's theme of it, or yours.
+  // The mode: Atmos's theme of it.
+  for (const [mode, theme] of [['light', 'atmos-light'], ['amoled', 'amoled'], ['dark', 'atmos-dark'], ['nonsense', 'atmos-dark']]) {
+    appearance.setMode(mode);
+    assert.equal(appearance.getAppTheme(), theme);
+  }
   assert.equal(appearance.getMode(), 'dark');
-  appearance.setMode('light');
-  assert.equal(appearance.getAppTheme(), 'atmos-light');
-  appearance.setBlur(20);
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'a change to Atmos Light: yours');
-  appearance.setMode('amoled');
-  assert.equal(appearance.getMode(), 'amoled');
-  appearance.setMode('light');
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'light again: yours');
-  appearance.setMode('dark');
-  assert.equal(appearance.getAppTheme(), 'atmos-dark');
+  assert.deepEqual(appearance.listAppThemes().map(theme => theme.id), ['atmos-dark', 'atmos-light', 'amoled']);
 });
 
-test('the theme\'s colours: Background works out the desktop and the panels\' colour; Positive and the rest everywhere, the theme\'s', async () => {
-  const { appearance, semantic, properties } = await loadAppearance({});
-  assert.equal(properties.get('--color-positive'), '#34d399');
-  appearance.setThemeColour('background', '#203040');
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'one of Atmos\'s: a copy, yours');
-  assert.equal(properties.get('--surface-rgb'), '32,48,64');
-  assert.equal(properties.get('--workspace-rgb'), '8,12,16', 'dark: the desktop a quarter of it');
-  assert.equal(properties.get('--default-panel-opacity'), '0.90');
-  semantic.setSemanticColor('positive', '#00ff00');
-  assert.equal(properties.get('--color-positive'), '#00ff00', 'the semantic colours are the theme\'s');
-  assert.equal(semantic.getSemanticColors().positive, '#00ff00');
-  appearance.setAppTheme('atmos-dark');
-  assert.equal(semantic.getSemanticColors().positive, '#34d399', 'another theme, its own');
-  appearance.setAppTheme('atmos-light');
-  appearance.setThemeColours('atmos-light', { background: '#f0f0f0' });
-  assert.equal(appearance.getAppTheme(), 'custom-theme-2');
-  assert.equal(properties.get('--workspace-rgb'), '216,216,216', 'light: a shade off it');
-  assert.equal(appearance.surfaceGlass('settings').rgb, '235,235,235', 'the panels\' colour a little off it');
-  assert.throws(() => appearance.setThemeColours('custom-theme-2', { tint: 'blue' }), TypeError);
-});
-
-test('Theme\'s Font colour, Positive and Negative (29 Oct): the theme\'s, one of Atmos\'s a copy of yours; the mode is its Background\'s, whatever the font\'s colour', async () => {
-  const { appearance, properties } = await loadAppearance({});
+test('your colours are over the theme (25 Dec), for as long as you\'re on it; one back at the theme\'s own isn\'t kept', async () => {
+  const { appearance, semantic, properties, savedNow } = await loadAppearance({});
+  const seen = [];
+  semantic.onSemanticColorChange(colours => seen.push(colours.positive));
   appearance.setThemeColour('text', '#555555');
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'Atmos Dark\'s font colour changed: yours');
-  assert.equal(properties.get('--ink-rgb'), '85,85,85');
-  assert.equal(appearance.getMode(), 'dark', 'a dark font on a dark background: dark still (by its text until 29 Oct: light)');
   appearance.setThemeColour('positive', '#22C55E');
-  appearance.setThemeColour('negative', '#ef4444');
-  assert.deepEqual([properties.get('--color-positive'), properties.get('--color-negative')], ['#22c55e', '#ef4444']);
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'the same copy');
-  appearance.setMode('light');
-  assert.equal(appearance.getAppTheme(), 'atmos-light', 'no light theme of yours: Atmos\'s');
-  appearance.setMode('dark');
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'dark again: yours, with its colours');
-  assert.equal(properties.get('--color-positive'), '#22c55e');
+  appearance.setThemeColour('tint', '#ff4d6d');
+  assert.deepEqual(['--ink-rgb', '--color-positive', '--accent'].map(name => properties.get(name)), ['85,85,85', '#22c55e', '#ff4d6d']);
+  assert.equal(appearance.getThemeColours().text, '#555555');
+  assert.deepEqual(semantic.getSemanticColors(), { positive: '#22c55e', negative: '#f87171', neutral: '#9ca3af' });
+  assert.deepEqual(seen, ['#22c55e'], 'told once, as it changed');
+  assert.equal(appearance.getMode(), 'dark', 'dark still, whatever the font\'s colour');
+  assert.deepEqual(savedNow().appearance.data, { customFonts: [], theme: 'atmos-dark', colours: { tint: '#ff4d6d', text: '#555555', positive: '#22c55e' }, font: 'default', corners: 6, blur: null });
   appearance.setThemeColour('text', '#ffffff');
-  assert.equal(properties.get('--ink-rgb'), '255,255,255', 'back to the mode\'s');
+  assert.equal(properties.get('--ink-rgb'), '255,255,255');
+  assert.equal('text' in savedNow().appearance.data.colours, false);
+  appearance.setAppTheme('atmos-dark');
+  assert.equal(properties.get('--color-positive'), '#22c55e', 'the theme you\'re on, chosen again: nothing lost');
+  appearance.setMode('light');
+  assert.deepEqual(['--ink-rgb', '--color-positive', '--accent'].map(name => properties.get(name)), ['15,15,18', '#34d399', '#6d5bd0'], 'another theme: its own');
+  assert.throws(() => appearance.setThemeColour('tint', 'blue'), TypeError);
+  appearance.setMode('amoled');
+  appearance.setThemeColour('text', '#555555');
+  appearance.setThemeColour('tint', '#ff4d6d');
+  assert.deepEqual([properties.get('--ink-rgb'), properties.get('--accent'), document.documentElement.dataset.appTheme], ['255,255,255', '#ff4d6d', 'amoled'], 'AMOLED\'s text is Atmos\'s');
 });
 
-test('a theme of yours saved light by its colours stays light: a light Background', async () => {
-  const { appearance } = await loadAppearance({
-    appearance: { version: 2, data: { theme: 'custom-theme-1', customThemes: [{ id: 'custom-theme-1', label: 'Paper', ink: '20,20,20', surface: '245,240,230', workspace: '220,216,207', panelTint: '240,235,225', glass: {}, custom: true }] } },
-  });
-  assert.equal(appearance.getMode(), 'light');
-});
-
-test('the semantic colours from before 22 Oct: each of your themes has them, and one of Atmos\'s chosen becomes yours with them', async () => {
-  const { appearance, semantic, properties } = await loadAppearance({
-    appearance: { version: 2, data: { theme: 'atmos-light' } },
-    'semantic-colors': { version: 1, data: { positive: '#00aa00', negative: '#f87171', neutral: '#9ca3af' } },
-  });
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1');
-  assert.equal(appearance.getThemeColours().label, 'Atmos Light (mine)');
-  assert.equal(semantic.getSemanticColors().positive, '#00aa00');
-  assert.equal(properties.get('--color-positive'), '#00aa00');
-  appearance.setAppTheme('atmos-light');
-  assert.equal(semantic.getSemanticColors().positive, '#34d399', 'Atmos Light itself, as Atmos has it');
-});
-
-test('the font and the corners are the theme\'s (27 Oct): a change on one of Atmos\'s makes it yours; each theme its own; --window-radius', async () => {
+test('the font and the corners are yours on every theme; --window-radius', async () => {
   const { appearance, properties } = await loadAppearance({});
-  assert.equal(appearance.getAppFont(), 'default');
-  assert.equal(appearance.getWindowCorners(), 6);
-  assert.equal(properties.get('--window-radius'), '6px');
-  appearance.setWindowCorners(16);
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'one of Atmos\'s: a copy, yours');
-  assert.equal(appearance.getThemeColours().label, 'Atmos Dark (mine)');
-  assert.equal(properties.get('--window-radius'), '16px');
+  assert.deepEqual([appearance.getAppFont(), appearance.getWindowCorners(), properties.get('--window-radius')], ['default', 6, '6px']);
   appearance.setWindowCorners(99);
   assert.equal(appearance.getWindowCorners(), 24, 'at most 24');
   appearance.setAppFont('system:Georgia');
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1', 'yours: changed in place');
-  assert.match(properties.get('--app-font-family'), /^'?Georgia/);
-  appearance.setAppTheme('atmos-dark');
-  assert.equal(appearance.getAppFont(), 'default', 'Atmos Dark as Atmos has it');
-  assert.equal(properties.get('--window-radius'), '6px');
-  assert.doesNotMatch(properties.get('--app-font-family'), /Georgia/);
-  appearance.setAppTheme('custom-theme-1');
+  for (const theme of ['atmos-light', 'amoled', 'atmos-dark']) {
+    appearance.setAppTheme(theme);
+    assert.equal(properties.get('--window-radius'), '24px');
+    assert.match(properties.get('--app-font-family'), /^'?Georgia/);
+  }
+});
+
+test('a save from before 25 Dec: the copy you\'re on becomes its theme and your changes, the rest go', async () => {
+  const copy = (id, more) => ({ id, label: 'x', ink: '255,255,255', surface: '22,22,24', workspace: '5,5,6', panelTint: '0,0,0', positive: '#34d399', negative: '#f87171', neutral: '#9ca3af', tint: '#080807', font: 'default', corners: 6, glass: {}, custom: true, ...more });
+  const load = (theme, customThemes) => loadAppearance({ appearance: { version: 4, data: { customFonts: [], theme, customThemes } } });
+  const changed = copy('custom-theme-2', { ink: '20,20,20', surface: '255,255,255', positive: '#00AA00', tint: '#6d5bd0', font: 'system:Georgia', corners: 14, glass: { glass: { blur: 30 } } });
+  let { appearance, properties, savedNow } = await load('custom-theme-2', [copy('custom-theme-1'), changed]);
+  assert.equal(appearance.getAppTheme(), 'atmos-light');
+  assert.deepEqual(['--ink-rgb', '--color-positive', '--window-radius', '--taskbar-blur'].map(name => properties.get(name)), ['20,20,20', '#00aa00', '14px', '30px']);
   assert.equal(appearance.getAppFont(), 'system:Georgia');
-  assert.equal(properties.get('--window-radius'), '24px');
-  assert.match(properties.get('--app-font-family'), /^'?Georgia/, 'the theme\'s font with it');
-  appearance.setAppTheme('atmos-light');
-  appearance.setAppFont('system:Verdana');
-  assert.equal(appearance.getAppTheme(), 'custom-theme-2');
-  assert.equal(appearance.getThemeColours().label, 'Atmos Light (mine)');
-  assert.equal(appearance.getWindowCorners(), 6, 'Atmos Light\'s corners came with it');
-});
-
-test('AMOLED Black\'s copy (a new font or corners on it) stays black: drawn as AMOLED, its colours and glass Atmos\'s, its name yours', async () => {
-  const { appearance, properties } = await loadAppearance({});
-  appearance.setAppTheme('amoled');
-  assert.equal(document.documentElement.dataset.appTheme, 'amoled');
-  appearance.setWindowCorners(4);
-  assert.equal(appearance.getAppTheme(), 'custom-theme-1');
-  assert.equal(appearance.getThemeColours().label, 'AMOLED Black (mine)');
-  assert.equal(appearance.getThemeColours().black, true);
-  assert.equal(document.documentElement.dataset.appTheme, 'amoled', 'drawn as AMOLED Black');
-  assert.equal(properties.get('--window-radius'), '4px');
-  appearance.setThemeColours('custom-theme-1', { background: '#203040', label: 'Night' });
-  assert.equal(appearance.getThemeColours().background, '#000000', 'its colours stay');
-  assert.equal(appearance.getThemeColours().label, 'Night', 'its name is yours');
-  appearance.setBlur(9);
-  assert.equal(appearance.getBlur(), 16, 'no glass on it');
-});
-
-test('the font from before 27 Oct: each of your themes has it, and one of Atmos\'s chosen becomes yours with it', async () => {
-  const { appearance, properties, savedNow } = await loadAppearance({
-    appearance: { version: 3, data: { theme: 'atmos-light', fontFamily: 'system:Georgia',
-      customThemes: [{ id: 'custom-theme-1', label: 'Mine', ink: '255,255,255', surface: '40,40,40', workspace: '10,10,10', panelTint: '0,0,0' }] } },
-  });
-  assert.equal(appearance.getAppTheme(), 'custom-theme-2');
-  assert.equal(appearance.getThemeColours().label, 'Atmos Light (mine)');
-  assert.equal(appearance.getAppFont(), 'system:Georgia');
-  assert.match(properties.get('--app-font-family'), /^'?Georgia/);
-  appearance.setAppTheme('custom-theme-1');
-  assert.equal(appearance.getAppFont(), 'system:Georgia', 'yours had it');
-  appearance.setAppTheme('atmos-light');
-  assert.equal(appearance.getAppFont(), 'default', 'Atmos Light itself, as Atmos has it');
-  assert.equal(savedNow().appearance.data.fontFamily, undefined, 'no font apart from the themes');
-  assert.equal(savedNow().appearance.version, 4);
-});
-
-test('the font Atmos starts with, from before 27 Oct: no copy made', async () => {
-  const { appearance } = await loadAppearance({ appearance: { version: 3, data: { theme: 'atmos-dark', fontFamily: 'default' } } });
+  const saved = savedNow().appearance;
+  assert.equal(saved.version, 5);
+  assert.deepEqual(saved.data, { customFonts: [], theme: 'atmos-light', colours: { text: '#141414', positive: '#00aa00' }, font: 'system:Georgia', corners: 14, blur: 30 });
+  ({ appearance } = await load('custom-theme-1', [copy('custom-theme-1', { surface: '0,0,0', black: true, corners: 4 })]));
+  assert.deepEqual([appearance.getAppTheme(), appearance.getWindowCorners()], ['amoled', 4]);
+  ({ appearance, savedNow } = await load('atmos-dark', [copy('custom-theme-1', { corners: 20 }), changed]));
+  assert.deepEqual([appearance.getAppTheme(), appearance.getWindowCorners(), appearance.getAppFont()], ['atmos-dark', 6, 'default'], 'on one of Atmos\'s: as it was');
+  assert.equal('customThemes' in savedNow().appearance.data, false);
+  ({ appearance } = await load('custom-theme-9', 'junk'));
   assert.equal(appearance.getAppTheme(), 'atmos-dark');
-  assert.equal(appearance.getAppFont(), 'default');
 });
 
 test('Atmos\'s scrollbar is Core\'s: every extension frame and Atmos\'s page get the sidebar\'s', () => {
   const frameCss = fs.readFileSync(path.join(__dirname, '../sdk/frame.css'), 'utf8');
-  const page = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
+  const page = pageWithStyles();
   for (const css of [frameCss, page]) {
     assert.match(css, /^::-webkit-scrollbar \{ width: ?var\(--atmos-scrollbar-size, 3px\)/m);
     assert.match(css, /^::-webkit-scrollbar-button \{ display: ?none/m);

@@ -58,7 +58,7 @@ function sandboxState({ hasSwitch, argv = [], env = {}, isPackaged = true }) {
  * What Atmos says without the sandbox, from `state` (sandboxState):
  *   title   where a page would show, and the reason a refused address gets
  *   detail  why, and the fix (on Linux: unprivileged user namespaces, which
- *           atmos-setup checks; linux/atmos-setup step 4)
+ *           atmos-setup checks; linux/programs/atmos-setup step 4)
  *   log     the one line in the log
  * null while pages aren't refused.
  */

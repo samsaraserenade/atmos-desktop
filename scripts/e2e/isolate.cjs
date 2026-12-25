@@ -34,7 +34,7 @@ function isolatedEnv(prefix, { keepDisplay = false } = {}) {
   // own refuses every web page (chromium-sandbox.cjs): ATMOS_ALLOW_NO_SANDBOX
   // lets them load, for these tests only (Atmos from source; a packaged one
   // ignores it). browser-no-sandbox.cjs takes it out to check the refusal.
-  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), GSETTINGS_BACKEND: 'memory', DBUS_SESSION_BUS_ADDRESS: `unix:path=${path.join(home, 'no-session-bus')}`, ATMOS_ALLOW_NO_SANDBOX: '1' };
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), GSETTINGS_BACKEND: 'memory', DBUS_SESSION_BUS_ADDRESS: `unix:path=${path.join(home, 'no-session-bus')}`, ATMOS_ALLOW_NO_SANDBOX: '1', ATMOS_SESSION: '1' };
   // The extensions it had when they were in this repository (a check's --extensions-root= overrides it).
   env.ATMOS_EXTENSIONS_ROOT = optionalExtensionsRoot();
   const onX = keepDisplay && !!process.env.DISPLAY;

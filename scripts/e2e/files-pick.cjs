@@ -1,8 +1,8 @@
-// Atmos Files as the file chooser (docs/ATMOS_FILES.md, "The file chooser"),
+// Atmos Files as the file chooser (docs/ATMOS_FILES.md),
 // in the Atmos session with the shell's windows, on a Wayland display at
 // 125% (headless sway will do, Atmos's windows floating: scripts/e2e/README.md),
 // against a stand-in Hyprland in this run's own runtime folder, in a home
-// of its own. As the portal helper (linux/atmos-portal) asks, on Atmos's
+// of its own. As the portal helper (linux/portal/atmos-portal) asks, on Atmos's
 // picker socket ($XDG_RUNTIME_DIR/atmos/picker.sock):
 //   - the socket is there, yours only;
 //   - open, with a filter: Files' picker window titled as asked, saying

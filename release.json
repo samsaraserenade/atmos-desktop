@@ -1,5 +1,5 @@
 {
-  "$comment": "What is released: the shell alone. Core, with Atmos Files, the Terminal and the system service (wallpaper; core/system), Atmos's compositor (compositor/), the SDK and linux/. Its two taskbar slots, Clock and Now Playing, are extensions that come with it (plugins/, core/built-in-extensions.json); every other extension has a repository of its own (DECISIONS). scripts/export-release.cjs copies the rest into the public repo, less export.exclude and the e2e checks that need extensions (export.e2e).",
+  "$comment": "What is released: the shell alone. Core, with Atmos Files, the Terminal and the system service (wallpaper; core/system), Atmos's compositor (compositor/), the SDK and linux/. Its two taskbar slots, Clock and Now Playing, are extensions that come with it (plugins/, core/built-in-extensions.json); every other extension has a repository of its own (DECISIONS). scripts/release/export-release.cjs copies the rest into the public repo, less export.exclude and the e2e checks that need extensions (export.e2e).",
   "plugins": [
     "clock",
     "now-playing"

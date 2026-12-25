@@ -23,7 +23,6 @@ void CGLElementRenderer::draw(CRenderContext& ctx, WP<CClearPassElement> element
     const auto& color = element->m_data.color;
     RASSERT(ctx.m_data.pMonitor, "Tried to render without begin()!");
 
-    TRACY_GPU_ZONE("RenderClear");
     const std::array<GLfloat, 4> c = {sc<GLfloat>(color.r), sc<GLfloat>(color.g), sc<GLfloat>(color.b), sc<GLfloat>(color.a)};
 
     if (!ctx.m_data.damage.empty()) {

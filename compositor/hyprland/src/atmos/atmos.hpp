@@ -45,6 +45,7 @@ namespace AtmosBars {
     bool                 keepUnder(const std::string& address);
     /** zoom(steps, address, …), fit(address, …), home(): the canvas zoomed out and back (zoom.cpp). */
     bool                 zoom(double steps, const std::vector<std::string>& addresses);
+    void                 lines(double step);
     bool                 fit(const std::vector<std::string>& addresses);
     bool                 home();
 }

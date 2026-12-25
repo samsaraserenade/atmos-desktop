@@ -41,7 +41,7 @@ import { createLocationHub } from './location-hub.js';
 import { createLocationClient } from './location-client.js';
 import { relayAvailable, relayRequest, onPush, onRelay, relayPush } from './frame-relay.js';
 import { forgetEarlierLocation, takeEarlierLocation } from './location-legacy.js';
-import { webFor } from './web-layer.js';
+import { webFor } from '../../system/web/web-layer.js';
 import { atmosKeysForFrames, shortcutsForFrames, takenFromFrames } from './keymap.mjs';
 
 // allow-popups: a link a frame opens in a new window (target="_blank") goes
@@ -62,7 +62,7 @@ const THEME_VARS = Object.freeze([
 ]);
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/js/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.27.0';
+export const SDK_VERSION = '1.28.0';
 
 const _states = new Map();   // "kind:id" -> { extension, value }: each extension's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
@@ -140,6 +140,7 @@ let _hiddenHost = null;
 // by (panel-window.js draws those). Null elsewhere.
 let _windowControls = null;
 let _dragRegionsTo = null;
+let _closeWindow = null; // a panel's own window: closed as its close button does
 
 const key = extension => `${extension.kind}:${extension.id}`;
 
@@ -377,12 +378,27 @@ window.atmosCore?.onDeveloperChange?.(({ kind, id, restart, extension: fresh }) 
   }
   if (restart) console.warn(`[extensions] ${extensionKey}'s surfaces changed: restart Atmos to apply them`);
   _reloads += 1;
-  for (const record of _frames.get(extensionKey) || []) {
-    const url = new URL(record.iframe.src);
+  const reload = ({ iframe }) => {
+    const url = new URL(iframe.src);
     url.searchParams.set('reload', String(_reloads));
-    if (current?.frame?.allow) record.iframe.setAttribute('allow', current.frame.allow);
-    record.iframe.src = url.href;
-  }
+    if (current?.frame?.allow) iframe.setAttribute('allow', current.frame.allow);
+    iframe.src = url.href;
+  };
+  // Its background frame first, the others once that's a new page: one that reached the old one
+  // (atmos.background()) would go on showing what had just ended.
+  const frames = [...(_frames.get(extensionKey) || [])];
+  const background = frames.find(record => record.type === 'boot');
+  const others = frames.filter(record => record !== background);
+  if (!background) { others.forEach(reload); return; }
+  let waiting = true;
+  const rest = () => {
+    if (!waiting) return;
+    waiting = false;
+    for (const record of others) if (record.iframe.isConnected) reload(record);
+  };
+  background.iframe.addEventListener('load', rest, { once: true });
+  setTimeout(rest, 5000);
+  reload(background);
 });
 
 // Sandboxed extensions approved while Atmos runs (main.js _loadApprovedNow):
@@ -1024,10 +1040,7 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         window.dispatchEvent(new CustomEvent('atmos:command-bar-refresh', { detail: { extension: key(extension) } }));
       },
       unhandle(name) { record.commands.delete(name); },
-      setBar(rect) {
-        record.bar = rect;
-        window.dispatchEvent(new CustomEvent('atmos:command-bar-moved'));
-      },
+      setBar() {}, // the launcher has a place of its own (its window, or the taskbar)
       open(text, options, follow = false) {
         if (follow) {
           // Keys typed in this frame's field before the bar had the keyboard
@@ -1111,6 +1124,10 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         return { x: frame.left + region.x, y: frame.top + y, width: region.width, height: bottom - y };
       }).filter(region => region.width > 0 && region.height > 0));
     },
+    closeWindow() {
+      if (surface.type !== 'panel' || !_closeWindow) throw new Error('this panel has no window of its own');
+      _closeWindow();
+    },
     // Web pages (Atmos Browser), for an extension with full access declaring "web"
     // (the bridge checks both again): see web-layer.js.
     web: extension.access !== 'sandboxed' && extension.permissions?.web === true ? webFor(extension, iframe, surface.type) : null,
@@ -1136,7 +1153,6 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
     record.bridge?.dispose();
     record.port?.close();
     record.commands.clear();
-    record.bar = null;
     const channel = new MessageChannel();
     record.port = channel.port1;
     record.bridge = createExtensionBridge({
@@ -1161,10 +1177,8 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         surface: {
           type: surface.type, id: surface.id, presentation: record.presentation,
           glass: surface.type === 'panel' && !!surface.glass,
-          // Whether Atmos's window header lies over the top of the panel
-          // (false in the Atmos session, where there's none: js/boot/session.js).
-          // A panel's own window: its header is above the panel, not over it.
-          titlebar: document.documentElement.dataset.session === undefined && !_inPanelWindow,
+          // Atmos's window header over the top of the panel: there's none any more (25 Dec), kept for the SDK's contract.
+          titlebar: false,
           // The panel is the window's title bar (Atmos Browser's window): Core's buttons over its top right.
           ...(surface.type === 'panel' && _windowControls ? { windowControls: { ..._windowControls } } : {}),
         },
@@ -1177,7 +1191,7 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
         // the key itself (never both).
         atmosKeys: atmosKeysForFrames(),
         globalKeys: [..._globalKeyCodes],
-        // The shortcuts to show, as Settings → Hotkeys lists them (SDK 1.8
+        // The shortcuts to show, as Settings → Keyboard & Mouse lists them (SDK 1.8
         // atmos.shortcuts): labels and keys as text, read only, the same for
         // every extension.
         shortcuts: shortcutsForFrames(),
@@ -1301,7 +1315,7 @@ function _paintGlass(layer, regions) {
  *  colour so they follow the theme like Core's own icons. */
 function _iconHtml(extension, icon) {
   if (!icon) return undefined;
-  const src = `${extension.frame.origin}${extension.frame.base}${icon.split('/').map(encodeURIComponent).join('/')}`;
+  const src = `${extension.frame.origin}${extension.frame.base}${icon.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(extension.version || '')}`; // as settings-menu.js's
   const safe = src.replace(/['"()\\\s]/g, character => `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`);
   return `<span class="atmos-extension-icon" aria-hidden="true" style="--atmos-extension-icon:url('${safe}')"></span>`;
 }
@@ -1418,7 +1432,8 @@ export function loadFramedExtensions({ plugins = [], services = [], elsewhere = 
  * `container`, filling the window. The main process lists only that
  * extension and the libraries. Returns the frame, or null.
  */
-export function mountPanelWindow({ plugins = [], services = [], panel, container, globalKeys = [], boot = false, windowControls = null, onDragRegions = null }) {
+export function mountPanelWindow({ plugins = [], services = [], panel, container, globalKeys = [], boot = false, windowControls = null, onDragRegions = null, closeWindow = null }) {
+  _closeWindow = closeWindow;
   if (windowControls && Number.isFinite(windowControls.width) && Number.isFinite(windowControls.height)) {
     _windowControls = { width: Math.round(windowControls.width), height: Math.round(windowControls.height) };
     _dragRegionsTo = typeof onDragRegions === 'function' ? onDragRegions : null;
@@ -1627,11 +1642,6 @@ function _targetPanel(focused) {
   return panels.find(record => record.iframe.closest('#panel-primary')) || panels[0] || null;
 }
 
-const _rectOf = element => {
-  const rect = element.getBoundingClientRect();
-  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-};
-
 /**
  * The command bar closed and gave `iframe` the keyboard back: its frame puts
  * it where it was (the field rev/ was typed in), which a frame's own focus
@@ -1643,32 +1653,6 @@ export function giveKeyboardBack(iframe) {
       if (record.iframe === iframe) { record.bridge?.post({ topic: 'keyboardBack' }); return; }
     }
   }
-}
-
-/**
- * Where the command bar opens: over the bar of the panel it's for, when
- * that panel declared one and it's on screen (`bar`), else along the
- * bottom of that panel (`area`); with no panel at all, the workspace.
- * Coordinates are the window's. `extension` is the panel's extension.
- */
-export function commandBarTarget(focused = null) {
-  const record = _targetPanel(focused);
-  if (!record) {
-    const host = document.getElementById('media-fullscreen');
-    return { extension: null, bar: null, area: host ? _rectOf(host) : { left: 0, top: 0, width: innerWidth, height: innerHeight } };
-  }
-  const frame = record.iframe.getBoundingClientRect();
-  let bar = null;
-  if (record.bar) {
-    // Within the panel's own frame: a frame says where its bar is, not where Atmos's field goes elsewhere.
-    const x = Math.min(Math.max(0, record.bar.x), frame.width);
-    const y = Math.min(Math.max(0, record.bar.y), Math.max(0, frame.height - record.bar.height));
-    const candidate = { left: frame.left + x, top: frame.top + y, width: Math.min(record.bar.width, frame.width - x), height: Math.min(record.bar.height, frame.height) };
-    const onScreen = candidate.top >= 0 && candidate.top + candidate.height <= innerHeight + 1 && candidate.left >= -1 && candidate.width > 40;
-    if (onScreen) bar = candidate;
-  }
-  const area = record.container?.isConnected ? _rectOf(record.container) : { left: frame.left, top: frame.top, width: frame.width, height: frame.height };
-  return { extension: record.extensionKey, bar, area };
 }
 
 /**

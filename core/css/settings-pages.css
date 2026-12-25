@@ -1,0 +1,419 @@
+/* Settings' pages (js/core/settings-menu.js, settings-system.js, appearance.js): their sections, rows and controls.
+   Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
+/* ── Settings' pages (27 Oct: plain pages again; the board gone, the look changed where you see it) ──
+   The page list on the left under Atmos and the search; a page's sections in columns about 560 wide, as many as
+   fit (12 Oct: rows never run across the screen), read down then across; a section never split. */
+.sm-main[hidden], .sm-page[hidden], .sm-search-none[hidden] { display: none; }
+.sm-nav-search { flex: 0 0 auto; margin: 0 0 10px; }
+.sm-nav-count.sm-nav-attention { color: rgb(var(--ink-rgb)); font-size: .62rem; font-weight: 600; }
+.sm-page-body { column-width: 400px; column-gap: 40px; }
+.sm-page-body .sa-section, .sm-page-body .sm-card-group { break-inside: avoid; }
+/* Spaced below, not above: the first in each column starts level with the others. */
+.sm-page-body .sa-section { margin: 0 0 22px; }
+.sm-page-body .sa-section .sa-section { margin: 0; }
+/* Appearance (29 Oct): the Theme and the wallpaper on the left, Bars and Windows on the right, each the same few rows;
+   one column where the page is narrow. */
+.sm-page-look .sm-page-body { columns: auto; container-type: inline-size; }
+.sm-look { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 40px; }
+.sm-look-column > .sa-section { margin: 0 0 22px; }
+@container (min-width: 760px) { .sm-look { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+#sm-main[data-searching] .sm-look { display: block; }
+/* Appearance → Theme → Accent: Atmos's few, then your own (a colour picker, drawn in it and marked when it's none of them). */
+/* Appearance → Theme → Font colour, Positive, Negative: the colour (a picker, square as the accents), its hex as the
+   sliders' values, and back to the mode's once changed. */
+.sa-colour {
+  position: relative; width: 16px; height: 16px; border-radius: 2px; flex-shrink: 0; cursor: pointer;
+  background: var(--swatch, transparent); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.2);
+}
+.sa-colour:hover { box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.2), 0 0 0 2px rgba(var(--ink-rgb),.18); }
+.sa-colour:has(input:disabled) { opacity: .4; cursor: default; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.2); }
+.sa-colour input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: inherit; }
+.sa-colour-hex { font-size: .64rem; color: rgba(var(--ink-rgb),.6); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.sa-colour-reset {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer;
+  color: rgba(var(--ink-rgb),.5);
+}
+.sa-colour-reset[hidden] { display: none; }
+.sa-colour-reset:hover { color: rgb(var(--ink-rgb)); }
+.sa-colour-reset svg { width: 12px; height: 12px; }
+/* Searching: page by page, only what has the text. */
+.sm-search-miss { display: none !important; }
+#sm-main[data-searching] .sm-page-header { padding-top: 22px; }
+.sm-search-none { padding: 48px 4px; font-size: .7rem; color: rgba(var(--ink-rgb),.4); }
+.sa-input {
+  width: 170px; height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: 3px; font: inherit; font-size: .68rem;
+  color: rgb(var(--ink-rgb)); background: rgba(var(--ink-rgb),.035); border: 1px solid rgba(var(--ink-rgb),.15); outline: none;
+}
+.sa-input:focus { border-color: rgba(var(--ink-rgb),.5); }
+/* Desktop → Screen → Scale: the choices in one strip, your own after it. */
+.sm-scale-row .sa-control { flex-wrap: wrap; }
+.sa-input.sm-display-custom-value { width: 64px; }
+
+/* ── Atmos in the page list (settings-menu.js): its name in full at the top; its version and updates at the foot,
+   always shown (29 Oct; until then a fold under a small wordmark). ── */
+/* One line: the version, then the check and the switch, each said by its tooltip. What needs reading (an update, no sandbox) takes a line of its own. */
+.sm-atmos {
+  margin-top: auto; padding: 10px 4px 0 10px; border-top: 1px solid rgba(var(--ink-rgb),.08);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; transition: background .4s;
+}
+.sm-atmos-body, .sm-atmos-updates { display: contents; }
+.sm-atmos-version { margin-right: auto; font-size: .6rem; color: rgba(var(--ink-rgb),.55); }
+.sm-atmos-number { font-variant-numeric: tabular-nums; color: rgba(var(--ink-rgb),.85); }
+/* What shouldn't wait: the version in the accent (a newer Atmos, no sandbox, no keyring). */
+.sm-atmos:is([data-attention="update"], [data-attention="sandbox"], [data-attention="keyring"]) .sm-atmos-number { color: rgb(var(--ink-rgb)); }
+.sm-atmos.sm-atmos-highlight { background: color-mix(in srgb, rgb(var(--ink-rgb)) 10%, transparent); }
+.sm-atmos-status { display: flex; align-items: center; }
+.sm-atmos[data-attention="check"] .sm-atmos-status .sm-mark { color: rgb(248,113,113); }
+.sm-atmos-status .sm-mark:disabled svg { animation: sm-mark-spin 1s linear infinite; }
+@keyframes sm-mark-spin { to { transform: rotate(360deg); } }
+.sm-atmos-update { order: 1; flex-basis: 100%; min-width: 0; padding: 9px 10px; border: 1px solid rgba(var(--ink-rgb),.15); border-radius: 3px; background: transparent; display: flex; flex-direction: column; gap: 3px; }
+.sm-atmos-update-name { font-size: .64rem; color: rgb(var(--ink-rgb)); }
+.sm-atmos-update-detail { font-size: .58rem; line-height: 1.45; color: rgba(var(--ink-rgb),.55); }
+.sm-atmos-update .sm-manager-actions { margin-top: 5px; flex-wrap: wrap; }
+.sm-atmos-update .sm-trust-error { margin: 2px 0 0; font-size: .6rem; }
+.sm-atmos-auto { display: flex; align-items: center; }
+.sm-atmos-updates > .sm-trust-error { order: 1; flex-basis: 100%; margin: 0; font-size: .6rem; }
+
+/* ── Hotkeys page: every keyboard shortcut (keymap.mjs) ───────────────── */
+/* 5 Dec (a tester on 2.0.7): kept on one line, a row's keys ran left over its label in a narrower window or at a
+   bigger scale. Now each combination stays whole and they wrap, right-aligned, in at most 60% of the row. */
+.sm-keys { flex-wrap: wrap; justify-content: flex-end; gap: 4px 3px; }
+.sm-keys-combo { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.sa-row.sm-keys-row { min-height: 40px; grid-template-columns: minmax(0, 1fr) fit-content(60%); }
+.sm-keys kbd {
+  font: inherit; font-size: .62rem; line-height: 1; padding: 4px 6px; border-radius: 3px;
+  color: rgba(var(--ink-rgb),.85); background: rgba(var(--ink-rgb),.035);
+  border: 1px solid rgba(var(--ink-rgb),.15);
+}
+.sm-keys-plus, .sm-keys-or { font-size: .6rem; color: rgba(var(--ink-rgb),.5); }
+.sm-keys-or { padding: 0 4px; }
+/* ── Settings' pages ───────────────────────────────────────────────────────
+   Every page (settings-menu.js), Core's Appearance sections (appearance.js)
+   and the services that add one (Wallpaper, Location) share these classes,
+   so every row has the same shape: a heading over a card of rows (18 Oct:
+   one flat list read as another sidebar); in a row an optional icon, the
+   label with its hint under it, the control on the right. */
+.sa-section { margin-top: 22px; }
+/* 29 Oct ("it feels too widgety"): no cards. A section is its heading in small capitals over a hairline, then its rows,
+   each closed by a hairline; nothing boxed. */
+.sa-heading {
+  font-size: .56rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: rgba(var(--ink-rgb),.55); padding: 0 0 8px; border-bottom: 1px solid rgba(var(--ink-rgb),.08);
+}
+.sa-card { background: none; border: 0; border-radius: 0; }
+.sa-card > * { border-bottom: 1px solid rgba(var(--ink-rgb),.07); }
+.sa-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: 14px; padding: 6px 0; min-height: 44px; box-sizing: border-box;
+}
+/* A row said only sometimes ("Needs a restart"): its display: grid outweighed [hidden] until 29 Oct. */
+.sa-row[hidden] { display: none; }
+/* A row's own icon only where it tells rows apart (the widgets, from their extensions). */
+.sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.9); letter-spacing: .01em; min-width: 0; }
+.sa-label small {
+  display: block; margin-top: 3px; font-size: .6rem; line-height: 1.45; letter-spacing: .01em;
+  color: rgba(var(--ink-rgb),.55);
+}
+.sa-label small:empty { display: none; }
+.sa-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.sa-slider { display: flex; align-items: center; gap: 12px; width: var(--sm-wide, 260px); }
+.sa-slider input { flex: 1; min-width: 0; }
+.sa-slider input:disabled { opacity: .35; cursor: default; }
+.sa-slider output {
+  min-width: 44px; text-align: right; font-size: .64rem;
+  color: rgba(var(--ink-rgb),.6); font-variant-numeric: tabular-nums;
+}
+/* A slider here: a hairline track, a small square handle (29 Oct). */
+.sa-slider input[type=range].crange { height: 2px; border-radius: 0; background: rgba(var(--ink-rgb),.16); }
+.sa-slider input[type=range].crange::-webkit-slider-thumb { width: 10px; height: 14px; border-radius: 2px; background: rgb(var(--ink-rgb)); box-shadow: none; }
+.sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: none; background: rgba(var(--ink-rgb),.5); }
+.sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 2px solid rgba(var(--ink-rgb),.5); outline-offset: 1px; }
+.sa-select {
+  min-width: 0; max-width: 260px; padding: 7px 10px; border-radius: 3px;
+  border: 1px solid rgba(var(--ink-rgb),.15); background: rgba(var(--ink-rgb),.035);
+  color: inherit; font: inherit; font-size: .68rem;
+}
+/* Font on Linux (font-picker.js): a button, then a searchable list in a popover. Every other drop-down in
+   Settings is drawn the same (select-picker.js: its <select> hidden, a .sa-pick beside it). */
+.sa-font-picker, .sa-pick { display: contents; }
+.sa-font-button { position: relative; padding-right: 26px; }
+.sa-font-button::after { content: ''; position: absolute; right: 9px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid rgba(var(--ink-rgb),.5); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.sa-font-button:disabled { opacity: .45; cursor: default; }
+.sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: 100%; max-width: none; padding-top: 7px; padding-bottom: 7px; font-size: .7rem; }
+select[data-picker] { display: none !important; }
+/* As wide as a slider with its value, so the two line up, in any window. */
+.sa-font-button { width: var(--sm-wide, 260px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; }
+.sa-font-pop {
+  inset: auto; margin: 0; padding: 6px; display: none; flex-direction: column; gap: 6px; box-sizing: border-box;
+  border: 1px solid rgba(var(--ink-rgb),.12); border-radius: 8px; background: rgba(var(--surface-rgb),.98);
+  color: rgb(var(--ink-rgb)); box-shadow: 0 12px 40px rgba(0,0,0,.45); font-size: .72rem;
+}
+.sa-font-pop:popover-open { display: flex; }
+.sa-font-search {
+  padding: 5px 8px; border-radius: 5px; border: 1px solid rgba(var(--ink-rgb),.14);
+  background: rgba(var(--ink-rgb),.06); color: inherit; font: inherit; outline: none;
+}
+.sa-font-search:focus { border-color: rgba(var(--ink-rgb),.3); }
+.sa-font-list { overflow-y: auto; min-height: 0; flex: 1; }
+.sa-font-group {
+  position: sticky; top: 0; padding: 6px 8px 3px; background: rgb(var(--surface-rgb));
+  font-size: .6rem; letter-spacing: .06em; text-transform: uppercase; color: rgba(var(--ink-rgb),.4);
+}
+.sa-font-option { padding: 5px 8px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.sa-font-option[data-active] { background: rgba(var(--ink-rgb),.09); }
+.sa-font-option[aria-selected="true"] { color: var(--color-positive, #34d399); }
+.sa-font-empty { padding: 10px 8px; color: rgba(var(--ink-rgb),.45); }
+.sa-btn {
+  padding: 6px 12px; border-radius: 3px; border: 1px solid rgba(var(--ink-rgb),.15);
+  background: transparent; color: rgba(var(--ink-rgb),.85);
+  font: inherit; font-size: .66rem; line-height: 1.4; cursor: pointer; white-space: nowrap;
+  transition: background .12s, color .12s;
+}
+.sa-btn:hover { background: rgba(var(--ink-rgb),.07); color: rgb(var(--ink-rgb)); }
+.sa-btn:disabled { opacity: .4; cursor: default; }
+.sa-btn-icon { width: 32px; padding: 6px 0; text-align: center; }
+.sa-btn[hidden] { display: none; }
+/* Settings → System (settings-system.js): networks and devices as rows, white ink only. */
+.ss-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.ss-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-bars { flex: none; width: 15px; height: 11px; fill: currentColor; opacity: .8; }
+.ss-lock { flex: none; display: inline-grid; width: 11px; height: 11px; opacity: .45; }
+.ss-lock svg { width: 11px; height: 11px; }
+.ss-network.is-current .sa-label { color: rgb(var(--ink-rgb)); }
+.ss-doing { font-size: .7rem; color: rgba(var(--ink-rgb),.55); }
+.ss-password .sa-control { gap: 6px; }
+.ss-password-input { width: clamp(140px, 18vw, 240px); }
+.ss-battery { position: relative; width: 34px; height: 14px; border: 1px solid rgba(var(--ink-rgb),.45); border-radius: 3px; padding: 1.5px; }
+.ss-battery::after { content: ''; position: absolute; right: -4px; top: 4px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: rgba(var(--ink-rgb),.45); }
+.ss-battery > span { display: block; height: 100%; border-radius: 1.5px; background: rgb(var(--ink-rgb)); }
+.ss-usage { position: relative; width: clamp(90px, 12vw, 160px); height: 6px; border-radius: 3px; background: rgba(var(--ink-rgb),.12); overflow: hidden; }
+.ss-usage > span { display: block; height: 100%; border-radius: 3px; background: rgba(var(--ink-rgb),.85); }
+.ss-usage.is-full > span { background: rgb(var(--ink-rgb)); box-shadow: 0 0 6px rgba(var(--ink-rgb),.5); }
+.ss-drive .sa-control { gap: 12px; }
+.sa-row.ss-info { grid-template-columns: max-content minmax(0, 1fr); gap: 24px; }
+.sa-control.ss-value { display: block; min-width: 0; user-select: text; cursor: text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(var(--ink-rgb),.72); font-size: .82rem; text-align: right; }
+/* A command whole on its line where it fits. */
+.ss-section code { display: inline-block; }
+.ss-section .sm-display-note code { font-size: .92em; padding: 1px 4px; border-radius: 4px; background: rgba(var(--ink-rgb),.07); user-select: text; }
+.ss-section .sa-label small code { font-size: .92em; padding: 1px 4px; border-radius: 4px; background: rgba(var(--ink-rgb),.07); user-select: text; }
+/* One strip of choices, square, a hairline between them (29 Oct). */
+.sa-segmented {
+  display: inline-flex; border-radius: 3px; overflow: hidden;
+  background: transparent; border: 1px solid rgba(var(--ink-rgb),.15);
+}
+.sa-segmented button {
+  background: transparent; border: 0; border-radius: 0; padding: 6px 12px; cursor: pointer;
+  font: inherit; font-size: .64rem; color: rgba(var(--ink-rgb),.6);
+  transition: background .12s, color .12s;
+}
+.sa-segmented button + button { border-left: 1px solid rgba(var(--ink-rgb),.15); }
+.sa-segmented button:hover { color: rgba(var(--ink-rgb),.9); }
+.sa-segmented button.active { background: rgba(var(--ink-rgb),.1); color: rgb(var(--ink-rgb)); }
+/* The wallpaper's status: the Image row's tooltip (controls.js), under its label only when it's an error. */
+.sa-label small:has(> .wallpaper-image-status:not(.is-error)) { display: none; }
+.wallpaper-image-status.is-error { color: var(--color-negative, #f87171); }
+
+/* A list of cards (Extensions, System, Panels) as a card of rows, as the other pages' rows are; a grid stays tiles. */
+#settings-menu-list .sm-card-group { border-top: 1px solid rgba(var(--ink-rgb),.08); }
+#settings-menu-list .sm-manager-heading + .sm-card-group { border-top: 0; }
+#settings-menu-list .sm-card-group .sm-card-main { padding: 0 4px; }
+.sm-card-main .sm-toggle { cursor: pointer; }
+/* An extension card shows its details when clicked (anywhere but its switch and buttons). */
+.sm-extension-card > .sm-card-main[role="button"] { cursor: pointer; }
+.sm-extension-card > .sm-card-main:not([role="button"]) { cursor: default; }
+.sm-extension-card > .sm-card-main:focus-visible { outline: 1px solid rgba(var(--ink-rgb),.35); outline-offset: -1px; border-radius: 8px; }
+.sm-extension-card .sm-permissions:not([open]) { margin: 0; }
+.sm-extension-card .sm-permissions[open] { margin: -4px 0 10px; }
+.sm-nav-item:focus-visible { outline: 2px solid rgba(129,140,248,.6); outline-offset: -2px; }
+.sm-toggle {
+  position: relative;
+  width: 32px; height: 18px; flex-shrink: 0;
+}
+.sm-toggle input {
+  position: absolute; inset: 0; margin: 0;
+  opacity: 0; cursor: pointer; z-index: 1;
+}
+.sm-toggle-track {
+  position: absolute; inset: 0;
+  border-radius: 3px;
+  background: rgba(var(--ink-rgb),.18);
+  transition: background .15s ease;
+}
+.sm-toggle-thumb {
+  position: absolute; top: 3px; left: 3px;
+  width: 12px; height: 12px; border-radius: 2px;
+  background: rgba(var(--ink-rgb),.8);
+  transition: transform .15s cubic-bezier(.22,1,.36,1), background .15s;
+}
+.sm-toggle input:checked + .sm-toggle-track { background: rgba(var(--ink-rgb),.5); }
+.sm-toggle input:checked + .sm-toggle-track .sm-toggle-thumb { transform: translateX(14px); background: var(--sm-knob); }
+.sm-toggle input:focus-visible + .sm-toggle-track { box-shadow: 0 0 0 2px color-mix(in srgb, rgb(var(--ink-rgb)) 50%, transparent); }
+html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0 0 0 1px rgba(var(--ink-rgb),.12); }
+.sm-toggle input:disabled { cursor: default; }
+.sm-toggle input:disabled + .sm-toggle-track { opacity: .4; }
+
+/* ── Settings, sleeker (11 Nov: "could you make atmos settings menu more professional and steezy sleek") ──
+   Still no boxes round sections (29 Oct: "it feels too widgety"), and Atmos's font. One size and corner for every
+   control (30 tall, 6 round), pill switches with a round knob, a round slider thumb with the track filled in the
+   accent up to it (--fill, settings-menu.js), choices in one sunken strip with the chosen raised, round swatches,
+   keys drawn as keys; the page list quieter, its chosen row filled; a larger title, lighter rules, more room. */
+#settings-menu { --sm-radius: 6px; --sm-control: 30px; --sm-line: rgba(var(--ink-rgb),.06); --sm-fill: rgba(var(--ink-rgb),.055); --sm-fill-hover: rgba(var(--ink-rgb),.09); }
+/* The page list */
+.sm-sidebar { width: 236px; padding: 18px 12px 14px; }
+.sm-search { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--sm-radius); background: var(--sm-fill); }
+.sm-search:focus-within { background: var(--sm-fill); border-color: color-mix(in srgb, rgb(var(--ink-rgb)) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--ink-rgb)) 18%, transparent); }
+.sm-search svg { color: rgba(var(--ink-rgb),.38); }
+.sm-search input::placeholder { color: rgba(var(--ink-rgb),.35); }
+.sm-nav-search { margin: 0 0 14px; }
+.sm-nav { gap: 1px; }
+.sm-nav-item { height: 34px; padding: 0 10px; gap: 11px; border-radius: var(--sm-radius); font-size: .74rem; color: rgba(var(--ink-rgb),.6); }
+.sm-nav-item:hover { background: rgba(var(--ink-rgb),.045); color: rgba(var(--ink-rgb),.92); }
+.sm-nav-item.active { background: rgba(var(--ink-rgb),.085); box-shadow: none; color: rgb(var(--ink-rgb)); font-weight: 500; }
+.sm-nav-item .sm-nav-icon { opacity: .75; }
+.sm-nav-item.active .sm-nav-icon, .sm-nav-item:hover .sm-nav-icon { opacity: 1; }
+.sm-nav-divider { margin: 10px 10px; background: var(--sm-line); }
+.sm-atmos { padding: 12px 6px 0 10px; border-top-color: var(--sm-line); }
+.sm-atmos-version { font-size: .66rem; letter-spacing: .01em; }
+.sm-atmos-app { color: rgba(var(--ink-rgb),.85); font-weight: 600; }
+.sm-atmos-number { color: rgba(var(--ink-rgb),.5); }
+/* The page */
+#settings-menu-scroll { padding-left: 36px; padding-right: 36px; }
+.sm-page-header { padding: 30px 0 22px; }
+.sm-page-title { font-size: 1.45rem; font-weight: 600; letter-spacing: -.02em; }
+.sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section { margin: 0 0 30px; }
+.sa-heading { font-size: .58rem; font-weight: 500; letter-spacing: .12em; color: rgba(var(--ink-rgb),.45); padding: 0 0 10px; border-bottom: 0; }
+.sa-card > * { border-bottom: 1px solid var(--sm-line); }
+.sa-card > *:first-child { border-top: 1px solid var(--sm-line); }
+.sa-row { min-height: 50px; padding: 8px 0; gap: 18px; }
+.sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.88); letter-spacing: 0; }
+.sa-label small { margin-top: 4px; font-size: .62rem; color: rgba(var(--ink-rgb),.5); }
+.sa-slider output, .sa-colour-hex { color: rgba(var(--ink-rgb),.5); }
+/* Buttons, inputs, drop-downs: one shape */
+.sa-btn, .sa-select, .sa-input, .sa-font-button, .sm-trust-secondary {
+  height: var(--sm-control); box-sizing: border-box; padding-top: 0; padding-bottom: 0; border-radius: var(--sm-radius);
+  border: 1px solid rgba(var(--ink-rgb),.08); background: var(--sm-fill); color: rgba(var(--ink-rgb),.9);
+  font-size: .68rem; display: inline-flex; align-items: center; transition: background .12s, border-color .12s, color .12s;
+}
+.sa-btn { padding-left: 13px; padding-right: 13px; justify-content: center; }
+.sa-btn:hover, .sa-font-button:hover, .sm-trust-secondary:hover { background: var(--sm-fill-hover); border-color: rgba(var(--ink-rgb),.12); color: rgb(var(--ink-rgb)); }
+.sa-btn-icon { width: var(--sm-control); padding: 0; }
+.sa-input:focus { border-color: color-mix(in srgb, rgb(var(--ink-rgb)) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--ink-rgb)) 18%, transparent); }
+.sa-font-button { display: block; line-height: calc(var(--sm-control) - 2px); padding-left: 11px; }
+.sa-font-pop { border-radius: 10px; border-color: rgba(var(--ink-rgb),.1); box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.2); }
+.sa-font-search { border-radius: var(--sm-radius); }
+.sa-font-option { border-radius: 5px; }
+/* Choices: one sunken strip, the chosen one raised */
+.sa-segmented { height: var(--sm-control); box-sizing: border-box; padding: 2px; gap: 2px; border: 0; border-radius: var(--sm-radius); background: var(--sm-fill); }
+.sa-segmented button { height: 100%; padding: 0 12px; border-radius: 4px; font-size: .66rem; color: rgba(var(--ink-rgb),.55); }
+.sa-segmented button + button { border-left: 0; }
+.sa-segmented button.active { background: rgba(var(--surface-rgb),.95); color: rgb(var(--ink-rgb)); box-shadow: 0 1px 2px rgba(0,0,0,.28), inset 0 0 0 1px rgba(var(--ink-rgb),.08); }
+/* A knob is the text's colour; white on a light theme, where the text is dark. */
+#settings-menu { --sm-knob: rgb(var(--ink-rgb)); }
+html[data-app-scheme="light"] #settings-menu { --sm-knob: #fff; }
+/* Switches: a pill, a round knob */
+.sm-toggle { width: 34px; height: 20px; }
+.sm-toggle-track { border-radius: 999px; background: rgba(var(--ink-rgb),.16); }
+.sm-toggle-thumb { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--sm-knob); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.sm-toggle input:checked + .sm-toggle-track .sm-toggle-thumb { transform: translateX(14px); }
+.sm-toggle:hover .sm-toggle-track { background: rgba(var(--ink-rgb),.22); }
+.sm-toggle:hover input:checked + .sm-toggle-track { background: rgba(var(--ink-rgb),.6); }
+html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+/* Sliders: a thin rounded track filled to the thumb, a round thumb */
+.sa-slider { gap: 14px; }
+.sa-slider input[type=range].crange {
+  height: 4px; border-radius: 999px;
+  background: linear-gradient(to right, rgba(var(--ink-rgb),.5) 0 var(--fill, 0%), rgba(var(--ink-rgb),.14) var(--fill, 0%) 100%);
+}
+.sa-slider input[type=range].crange::-webkit-slider-thumb {
+  width: 14px; height: 14px; border-radius: 50%; background: var(--sm-knob);
+  box-shadow: 0 1px 3px rgba(0,0,0,.4), 0 0 0 1px rgba(0,0,0,.08); transition: transform .12s;
+}
+.sa-slider input[type=range].crange::-webkit-slider-thumb:hover { transform: scale(1.15); background: var(--sm-knob); }
+.sa-slider input[type=range].crange:focus-visible::-webkit-slider-thumb { outline: 0; box-shadow: 0 1px 3px rgba(0,0,0,.4), 0 0 0 4px color-mix(in srgb, rgb(var(--ink-rgb)) 35%, transparent); }
+/* Swatches: round */
+.sa-colour { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.18); }
+.sa-colour:hover { box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.18), 0 0 0 3px rgba(var(--ink-rgb),.12); }
+/* The colour picker (colour-picker.js), in the drop-downs' popover */
+.sa-colour-pop { width: 224px; box-sizing: border-box; padding: 12px; gap: 12px; overflow: visible; }
+.sa-colour-area {
+  position: relative; height: 136px; border-radius: 6px; cursor: crosshair; touch-action: none; outline: none;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(var(--hue, 0) 100% 50%);
+}
+.sa-colour-dot {
+  position: absolute; left: var(--x, 0%); top: var(--y, 0%); width: 14px; height: 14px; margin: -7px 0 0 -7px; box-sizing: border-box;
+  border: 2px solid #fff; border-radius: 50%; background: var(--picked); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.4); pointer-events: none;
+}
+.sa-colour-area:focus-visible .sa-colour-dot { box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 0 4px rgba(255,255,255,.35); }
+.sa-colour-hue {
+  -webkit-appearance: none; display: block; width: 100%; height: 8px; margin: 0; border-radius: 999px; outline: none; cursor: pointer;
+  background: linear-gradient(to right, #f00, #ff0 16.67%, #0f0 33.33%, #0ff 50%, #00f 66.67%, #f0f 83.33%, #f00);
+}
+.sa-colour-hue::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; box-sizing: border-box;
+  background: hsl(var(--hue, 0) 100% 50%); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.4);
+}
+.sa-colour-hue:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 0 4px rgba(var(--ink-rgb),.35); }
+.sa-colour-row { display: flex; gap: 8px; }
+.sa-colour-text {
+  flex: 1; min-width: 0; height: var(--sm-control); box-sizing: border-box; padding: 0 10px; border: 1px solid transparent; border-radius: var(--sm-radius);
+  background: var(--sm-fill); color: rgb(var(--ink-rgb)); font: inherit; font-size: .68rem; letter-spacing: .02em; outline: none;
+}
+.sa-colour-text:focus { border-color: rgba(var(--ink-rgb),.35); }
+.sa-colour-dropper {
+  display: grid; place-items: center; width: var(--sm-control); height: var(--sm-control); padding: 0; border: 0; border-radius: var(--sm-radius);
+  background: var(--sm-fill); color: rgba(var(--ink-rgb),.7); cursor: pointer;
+}
+.sa-colour-dropper[hidden] { display: none; }
+.sa-colour-dropper:hover { color: rgb(var(--ink-rgb)); }
+.sa-colour-dropper svg { width: 14px; height: 14px; }
+/* The Extensions page's view switch: the same sunken strip */
+.sm-header-actions .sm-trust-secondary, .sm-header-actions .sm-restart-button { height: var(--sm-control); }
+/* Keys, drawn as keys */
+.sm-keys kbd { padding: 4px 7px; border-radius: 5px; border: 1px solid rgba(var(--ink-rgb),.12); border-bottom-width: 2px; background: var(--sm-fill); font-size: .62rem; }
+
+/* Settings, split (11 Nov: of two layouts, "Actually Split is decent"): a page is bands down it, each section's title on
+   the left and its rows on the right, a rule between bands; no panels (29 Oct still: no boxes). Bigger type, a slimmer
+   page list. A window too narrow for the two: the title over its rows. */
+.sm-sidebar { width: 220px; padding: 16px 10px 14px; }
+.sm-nav-item { height: 36px; font-size: .78rem; }
+.sm-nav-item.active { background: rgba(var(--ink-rgb),.08); }
+#settings-menu-scroll { padding-left: 56px; padding-right: 56px; container-type: inline-size; container-name: sm-page; }
+#settings-menu-list, .sm-page, .sm-main-header { max-width: 980px; }
+.sm-page-header { padding: 40px 0 26px; border-bottom: 1px solid rgba(var(--ink-rgb),.08); margin-bottom: 4px; }
+.sm-page-title { font-size: 1.85rem; letter-spacing: -.03em; }
+.sm-look { grid-template-columns: minmax(0, 1fr) !important; }
+.sm-page-body { columns: auto !important; }
+.sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section {
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 8px 40px;
+  margin: 0; padding: 28px 0; border-bottom: 1px solid rgba(var(--ink-rgb),.08);
+}
+.sa-section[hidden] { display: none !important; }
+/* A section inside another: part of its band, not one of its own. */
+.sa-section .sa-section, .sm-page-body .sa-section .sa-section, #settings-menu-list .sa-section .sa-section { display: block; padding: 0; border: 0; margin: 0; }
+.sa-heading { text-transform: none; letter-spacing: -.005em; font-size: .86rem; font-weight: 600; color: rgb(var(--ink-rgb)); padding: 4px 0 0; }
+.sa-card > * { border-bottom: 1px solid rgba(var(--ink-rgb),.06); }
+.sa-card > *:first-child { border-top: 0; }
+/* The last row showing: a hidden one after it doesn't count (a line under Hue, until 22 Dec). */
+.sa-card > *:not(:has(~ :not([hidden]))) { border-bottom: 0; }
+/* What a section says is under its rows, not its title. */
+.sa-section > .sm-display-note { grid-column: 2; margin: 0; }
+.sa-row { min-height: 52px; }
+.sa-label { font-size: .8rem; }
+.sa-label small { font-size: .64rem; }
+.sm-keys kbd { font-size: .66rem; }
+/* A panel's drop-down (Panels → Workspace) as tall and wide as the others, its text level. */
+.sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: var(--sm-wide, 260px); padding-top: 0; padding-bottom: 0; font-size: .68rem; }
+@container sm-page (max-width: 700px) {
+  .sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .sa-section > .sm-display-note { grid-column: 1; }
+}
+@container sm-page (max-width: 460px) { .sa-row { --sm-wide: 170px; } }
+/* ── Panels page (plugin workspace switcher) ───────────────────────────── */
+.sm-display-note { margin:8px 6px 0; font-size:.62rem; color:rgba(var(--ink-rgb),.55); }
+.sm-display-note.is-error { color:var(--color-negative, #f87171); }
+.sm-panel-select { width:100%; min-width:0; background:rgb(var(--surface-rgb)); border:1px solid rgba(var(--ink-rgb),.12); border-radius:6px; color:rgba(var(--ink-rgb),.82); padding:7px 9px; font:inherit; font-size:.7rem; outline:none; }
+.sm-panel-select:focus { border-color:rgba(129,140,248,.65); }
+
+/* ── Settings panel design system ──────────────────────────────────────── */
+
+/* Single-button cycle control — click to advance through modes */

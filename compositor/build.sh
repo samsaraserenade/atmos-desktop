@@ -68,7 +68,7 @@ part() {
   # Never linked to the system's copy of a library bundled here (Arch's, there for hyprlock and the portal): once Arch
   # updated it, the compositor would load two versions of it.
   local system
-  system=$(grep -o -E '/usr/lib/lib(hyprutils|hyprlang|hyprcursor|hyprgraphics|aquamarine)[.]so[^ ]*' "$WORK/$name/build.ninja" | sort -u || true)
+  system=$(grep -o -E '/usr/lib/lib(hyprutils|hyprgraphics|aquamarine)[.]so[^ ]*' "$WORK/$name/build.ninja" | sort -u || true)
   [ -z "$system" ] || { say "$name took the system's copy of a bundled library:"; printf '  %s\n' $system; exit 1; }
   cmake --install "$WORK/$name" >/dev/null
 }
@@ -79,11 +79,9 @@ mkdir -p "$WORK" "$PREFIX"
 part hyprwayland-scanner "$HERE/deps/hyprwayland-scanner"
 part hyprland-protocols "$HERE/deps/hyprland-protocols"
 part hyprutils "$HERE/deps/hyprutils"
-part hyprlang "$HERE/deps/hyprlang"
-part hyprcursor "$HERE/deps/hyprcursor"
 part hyprgraphics "$HERE/deps/hyprgraphics"
 part aquamarine "$HERE/deps/aquamarine"
-# No uwsm session files: Atmos starts it itself (linux/atmos-session). (No plugin manager either: the fork has no
+# No uwsm session files: Atmos starts it itself (linux/programs/atmos-session). (No plugin manager either: the fork has no
 # plugin system since 17 Nov 2026.)
 SUM=$(source_sum)
 part hyprland "$HERE/hyprland" -DNO_UWSM=ON -DATMOS_DATAROOTDIR="$INSTALLED/share" -DATMOS_SOURCE_SUM="$SUM"

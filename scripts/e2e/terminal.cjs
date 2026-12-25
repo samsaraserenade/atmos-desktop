@@ -107,7 +107,7 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     await page.locator('.terminal-view:not([hidden]) .xterm').click();
     await page.keyboard.press('Alt+Backslash');
     await sleep(400);
-    check('Alt+\\ opens the command bar from the terminal', await page.evaluate(() => !!document.getElementById('command-bar-field')?.isConnected));
+    check('Alt+\\ opens the command bar from the terminal', await page.evaluate(() => document.getElementById('sidebar-footer')?.classList.contains('is-commanding') === true));
     await page.keyboard.press('Escape');
     await sleep(300);
     await page.locator('.terminal-view:not([hidden]) .xterm').click();
@@ -322,14 +322,26 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     for (let i = 0; i < 20 && shells(mainPid).length < before.length + 1; i++) await sleep(100);
     check('…a second shell running', shells(mainPid).length === before.length + 1, { before, after: shells(mainPid) });
 
-    // ── The keys of Linux's terminals: Ctrl alone the shell's; Ctrl+Shift, Ctrl+Tab, Alt+n and Ctrl+= the terminal's ──
+    // ── The keys of Linux's terminals: Ctrl alone the shell's (but Ctrl+W); Ctrl+Shift, Ctrl+Tab, Alt+n and Ctrl+= the terminal's ──
     const activeTab = () => page.evaluate(() => [...document.querySelectorAll('.terminal-tab')].findIndex(tab => tab.classList.contains('active')));
     const tabIds = () => page.evaluate(() => [...document.querySelectorAll('.terminal-tab-name')].map(button => button.dataset.tab));
     await page.keyboard.type('echo keepw abc');
-    await page.keyboard.press('Control+W');
+    await page.keyboard.press('Control+Backspace');
     await page.keyboard.type('def\n');
     const wordGone = await waitForText(page, /^keepw def$/m);
-    check('Ctrl+W is the shell\'s (it deleted a word), the tab still open', !!wordGone && (await tabCount(page)) === 2, await screen(page));
+    check('Ctrl+Backspace deletes a word', !!wordGone && (await tabCount(page)) === 2, await screen(page));
+    // Ctrl+W: a full-screen program's own (its alternate screen), else it closes the tab.
+    await page.keyboard.type("printf '\\e[?1049h'; read -rsn1 k; printf '\\e[?1049l'; printf 'took=%q\\n' \"$k\"\n");
+    await sleep(700);
+    await page.keyboard.press('Control+W');
+    const programTook = await waitForText(page, /^took=.*027|^took=.*[wW]/m);
+    check('Ctrl+W in a full-screen program is the program\'s, the tab still open', !!programTook && (await tabCount(page)) === 2, await screen(page));
+    await page.keyboard.press('Control+Shift+T');
+    await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 3, null, { timeout: 10000 }).catch(() => {});
+    const three = await tabCount(page);
+    await page.keyboard.press('Control+W');
+    await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 2, null, { timeout: 10000 }).catch(() => {});
+    check('Ctrl+W closes the tab', three === 3 && (await tabCount(page)) === 2, { three, now: await tabCount(page) });
     await page.keyboard.press('Control+Tab');
     const afterNext = await activeTab();
     await page.keyboard.press('Alt+2');
@@ -362,13 +374,15 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     for (let i = 0; i < 30 && shells(mainPid).length; i++) await sleep(100);
     check('…and no shell is left running', shells(mainPid).length === 0, shells(mainPid));
     await page.screenshot({ path: path.join(out, '3-empty.png') });
-    await page.keyboard.press('Enter');
+    // Three at once, before the first's shell has started (25 Dec: a terminal that opened with 3 tabs): still one.
+    await page.evaluate(() => { for (let i = 0; i < 3; i += 1) document.querySelector('.terminal-panel').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
     await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 1, null, { timeout: 10000 }).catch(() => {});
-    check('Enter in the panel then opens a new one', (await tabCount(page)) === 1);
+    await sleep(800); // any others, come
+    check('Enter in the panel then opens a new one, and only one however often it\'s asked before the shell starts', (await tabCount(page)) === 1);
 
     // ── rev/terminal new ──
     await page.keyboard.press('Alt+Backslash');
-    await page.waitForFunction(() => !!document.getElementById('command-bar-field')?.isConnected, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('sidebar-footer')?.classList.contains('is-commanding') === true, null, { timeout: 5000 }).catch(() => {});
     await page.keyboard.type('terminal new');
     await sleep(300);
     await page.keyboard.press('Enter');

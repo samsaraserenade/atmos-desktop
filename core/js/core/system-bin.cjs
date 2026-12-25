@@ -8,7 +8,7 @@
  * NixOS's (/run/current-system/sw/bin), and /usr/sbin. Atmos's own helpers
  * (atmos-control, atmos-lock) are in the same folders: the atmos-desktop
  * package puts them in /usr/bin (until 15 October 2026 install.sh put them
- * in /usr/local/bin, looked in first). linux/atmos-lock and atmos-run do
+ * in /usr/local/bin, looked in first). linux/programs/atmos-lock and atmos-run do
  * the same in bash (find_bin).
  *
  *   findSystemBin(name, { own })   its absolute path, or null

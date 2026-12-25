@@ -12,8 +12,7 @@
  * finds a setting on any page; Appearance, Desktop, Panels, Display, Hotkeys,
  * Extensions (the extension manager: approvals, updates, what's available and
  * the sources at the top, then the installed plugins and services, each
- * by name) and System, each plain rows. The first
- * run's picker is a page too. Appearance is the look (29 Oct: the mode, the
+ * by name) and System, each plain rows. Appearance is the look (29 Oct: the mode, the
  * accent, the font and Blur, then the three things Atmos draws -- Bars,
  * Windows -- each its opacity and tint): no board, no wires (27 Oct).
  * Settings is Atmos's alone (28 Oct: "it's confusing as fuck to have
@@ -59,7 +58,6 @@ import {
 } from './settings-registry.js';
 
 // Static pages, handled directly by _renderNav()/_renderList().
-const _ONBOARDING_PAGE_ID = '__onboarding__';
 
 // A static, non-registry page: the taskbar, the clipboard, the screen.
 const _DESKTOP_PAGE_ID = '__desktop__';
@@ -73,10 +71,6 @@ const _DESKTOP_PAGE_ID = '__desktop__';
 // row shell as everything else in this file rather than introducing a new
 // pattern — see _drawPanels().
 const _PANELS_PAGE_ID = '__panels__';
-// The Atmos session on Linux: the screen's scale (Appearance), the taskbar and the clipboard (Desktop).
-let _inSession = false;
-window.atmosCore?.powerAvailable?.().then(on => { _inSession = on === true; if (_overlay?.classList.contains('open')) _render(); }, () => {});
-
 // Theme, fonts, glass, the wallpaper.
 const _APPEARANCE_PAGE_ID = '__appearance__';
 // Wi-Fi, Bluetooth, speakers, the microphone, power (settings-system.js, 18 Dec), in the Atmos session.
@@ -112,14 +106,13 @@ let _activeCategory = _APPEARANCE_PAGE_ID;
 
 // The search's text: every page's settings whose names have it are shown, page by page, while there's any.
 let _searchTerm = '';
-let _onboardingVisible = false;
 
 // The pages that are plain rows, drawn once (each a .sm-page in #sm-pages; the one showing not hidden), their
-// controls listening until Settings' window goes. The extension manager and the first run's picker are drawn
-// again as they change, in #settings-menu-list (_renderList).
+// controls listening until Settings' window goes. The extension manager is drawn
+// again as it changes, in #settings-menu-list (_renderList).
 let _pagesEl = null;
 let _systemBody = null;     // the System page's, until it's drawn
-let _pagesDrawn = null;     // with or without Display (_inSession), once drawn
+let _pagesDrawn = false;
 let _pagesCleanups = [];
 const _pagesContext = {
   listen: (element, event, handler) => element.addEventListener(event, handler),
@@ -148,7 +141,6 @@ const _DESKTOP_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentC
 // Nav icon for the Panels page — a distinct bottom strip rather than a
 // left column, distinct from the workspace panel layout above.
 const _PANELS_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`;
-const _ONBOARDING_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>`;
 
 // Nav icon for the Appearance page -- a paint brush.
 const _SYSTEM_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10a11 11 0 0 1 15 0"/><path d="M7.5 13.2a6.6 6.6 0 0 1 9 0"/><path d="M10.5 16.4a2.2 2.2 0 0 1 3 0"/><path d="M12 19.5h.01" stroke-width="2.4"/></svg>`;
@@ -241,7 +233,7 @@ function _build() {
   _overlay.querySelector('.sm-sidebar').append(_atmosEl);
   // Every drop-down here drawn as Appearance → Font is (select-picker.js), Chromium's own list never.
   upgradeSelects(_overlay);
-  // Each slider's track filled in the accent up to its thumb (index.html: --fill), as it's drawn and as it moves.
+  // Each slider's track filled in the accent up to its thumb (css/settings-pages.css: --fill), as it's drawn and as it moves.
   const fill = input => {
     const min = Number(input.min || 0), max = Number(input.max || 100), value = Number(input.value);
     input.style.setProperty('--fill', `${max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0}%`);
@@ -283,10 +275,9 @@ function _build() {
 
   _wireAtmosActions();
 
-  // Esc closes it over Atmos's window; its own window (7b) stays, as an app's does. The first run's picker is
-  // closed by choosing (or skipping), not by Esc.
+  // Esc closes it over Atmos's window; its own window (7b) stays, as an app's does.
   onEscape({ priority: 70, isOpen: () => !_window && _overlay.classList.contains('open'),
-    close: () => { if (!(_activeCategory === _ONBOARDING_PAGE_ID && _setup?.needed)) closeSettingsMenu(); } });
+    close: () => closeSettingsMenu() });
 }
 
 /** To a page (the search let go). */
@@ -352,7 +343,6 @@ function _showInWindow(draw) {
 // all there is) -- and what's built in at the foot of Extensions (it was System, a page of two rows). Display's
 // scale is Appearance's ("the entire display menu is legit just an appearance").
 const _PAGES = {
-  [_ONBOARDING_PAGE_ID]: { label: 'Get Started', icon: _ONBOARDING_NAV_ICON, tile: 'onboarding' },
   [_APPEARANCE_PAGE_ID]: { label: 'Appearance', icon: _APPEARANCE_NAV_ICON, tile: 'appearance' },
   [_DESKTOP_PAGE_ID]: { label: 'Desktop', icon: _DESKTOP_NAV_ICON, tile: 'desktop' },
   [_SYSTEM_PAGE_ID]: { label: 'System', icon: _SYSTEM_NAV_ICON, tile: 'system' },
@@ -360,18 +350,15 @@ const _PAGES = {
   [_HOTKEYS_PAGE_ID]: { label: 'Keyboard & Mouse', icon: _HOTKEYS_NAV_ICON, tile: 'hotkeys' },
   [_EXTENSIONS_PAGE_ID]: { label: 'Extensions', icon: _PACKAGE_NAV_ICON, tile: 'extensions' },
 };
-// A page's name here: Files is Panels where Atmos is one window (its workspace's layout is there too).
-const _pageLabel = id => (id === _PANELS_PAGE_ID && !_inSession ? 'Panels' : _PAGES[id]?.label || '');
-// Drawn again as they change, in #settings-menu-list: the rest are drawn once (_renderPages).
-const _LIST_PAGES = new Set([_EXTENSIONS_PAGE_ID, _ONBOARDING_PAGE_ID]);
+const _pageLabel = id => _PAGES[id]?.label || '';
+// Drawn again as it changes, in #settings-menu-list: the rest are drawn once (_renderPages).
+const _LIST_PAGES = new Set([_EXTENSIONS_PAGE_ID]);
 
 function _renderNav() {
   _navEl.innerHTML = '';
 
   // Appearance if a stale session value no longer names a page.
-  const validPages = new Set([_APPEARANCE_PAGE_ID, _DESKTOP_PAGE_ID, _PANELS_PAGE_ID, _HOTKEYS_PAGE_ID, _EXTENSIONS_PAGE_ID]);
-  if (_inSession) validPages.add(_SYSTEM_PAGE_ID);
-  if (_onboardingVisible) validPages.add(_ONBOARDING_PAGE_ID);
+  const validPages = new Set([_APPEARANCE_PAGE_ID, _DESKTOP_PAGE_ID, _PANELS_PAGE_ID, _HOTKEYS_PAGE_ID, _EXTENSIONS_PAGE_ID, _SYSTEM_PAGE_ID]);
   if (!_activeCategory || !validPages.has(_activeCategory)) {
     _activeCategory = _APPEARANCE_PAGE_ID;
   }
@@ -396,10 +383,9 @@ function _renderNav() {
     _navEl.appendChild(element);
   };
 
-  if (_onboardingVisible) { item(_ONBOARDING_PAGE_ID); divider(); }
   item(_APPEARANCE_PAGE_ID);
   item(_DESKTOP_PAGE_ID);
-  if (_inSession) item(_SYSTEM_PAGE_ID);
+  item(_SYSTEM_PAGE_ID);
   item(_HOTKEYS_PAGE_ID);
   item(_PANELS_PAGE_ID);
   divider();
@@ -413,10 +399,9 @@ function _pageHeaderHtml(id) {
   return _PAGES[id] ? `<h1 class="sm-page-title">${escapeHtml(_pageLabel(id))}</h1>` : '';
 }
 
-/** The heading of the page drawn in #settings-menu-list (the extension manager, the first run's picker). */
+/** The heading of the page drawn in #settings-menu-list (the extension manager). */
 function _renderPageHeader() {
-  const id = _searchTerm ? _EXTENSIONS_PAGE_ID : _activeCategory;
-  _pageHeaderEl.innerHTML = id === _ONBOARDING_PAGE_ID ? '' : _pageHeaderHtml(id);
+  _pageHeaderEl.innerHTML = _pageHeaderHtml(_searchTerm ? _EXTENSIONS_PAGE_ID : _activeCategory);
 }
 
 /** The page list works from the keyboard too: Tab to an item, Enter or Space to open it. */
@@ -433,112 +418,6 @@ function _makeNavKeyboardFriendly() {
     });
   });
 }
-
-// First run of an installed Atmos: the extensions that come with it, to
-// choose from (extension-manager.cjs installFromSeed). null until asked.
-let _setup = null;
-
-function _renderOnboarding() {
-  _headerEl.classList.add('sm-no-search');
-  if (_setup === null && window.atmosCore?.extensionManager?.setup) {
-    _setup = { loading: true };
-    window.atmosCore.extensionManager.setup().then(result => { _setup = result || { needed: false }; }, () => { _setup = { needed: false }; })
-      .finally(() => { if (_activeCategory === _ONBOARDING_PAGE_ID) _renderList(); });
-  }
-  if (_setup?.loading) { _listEl.innerHTML = '<div id="settings-menu-empty">Loading…</div>'; return; }
-  const plugins = (_setup?.packages || []).filter(item => item.kind === 'plugin');
-  if (_setup?.needed && plugins.length) { _renderPicker(plugins); return; }
-  _listEl.innerHTML = `
-    <div class="sm-onboarding">
-      <div class="sm-onboarding-kicker">Your space is ready</div>
-      <h1>Make Atmos yours.</h1>
-      <p>Atmos starts clean. Add only the plugins and shared services you want; the core discovers them when it starts.</p>
-      <div class="sm-onboarding-steps">
-        <div><span>1</span><strong>Choose</strong><small>Pick an Atmos extension.</small></div>
-        <div><span>2</span><strong>Install</strong><small>From Settings → Extensions, or its folder.</small></div>
-        <div><span>3</span><strong>Restart</strong><small>Atmos activates it automatically.</small></div>
-      </div>
-      <div class="sm-onboarding-actions">
-        <button type="button" data-open-extension-root="plugins">Open plugins folder</button>
-        <button type="button" class="secondary" data-open-extension-root="services">Open services folder</button>
-      </div>
-    </div>`;
-  _listEl.querySelectorAll('[data-open-extension-root]').forEach(button => {
-    button.addEventListener('click', () => window.atmosCore?.openExtensionRoot(button.dataset.openExtensionRoot));
-  });
-}
-
-/** What Atmos ships with (core/built-in-extensions.json; none since 28 Oct), already there before anything is chosen: names. */
-function _pickerBuiltIn() {
-  return (_setup?.builtIn || []).map(item => String(item?.displayName || item?.id || '')).filter(Boolean);
-}
-
-/** "Atmos Browser", "A and B", "A, B and C". */
-function _namesText(names) {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-/** The picker's way out: nothing more than what Atmos comes with. */
-function _pickerSkipLabel() {
-  const builtIn = _pickerBuiltIn();
-  return builtIn.length ? `Just ${builtIn.length === 1 ? builtIn[0] : 'these'}` : 'Start with none';
-}
-
-/** The first-run picker: tick the plugins to install; what they need comes with them. */
-function _renderPicker(plugins) {
-  const builtIn = _pickerBuiltIn();
-  const intro = builtIn.length
-    ? `${escapeHtml(_namesText(builtIn))} ${builtIn.length === 1 ? 'is' : 'are'} built in. Tick what else you want beside ${builtIn.length === 1 ? 'it' : 'them'}; the services each one needs are installed with it. You can add or remove any of them later in Settings → Extensions.`
-    : 'Atmos starts with nothing but its core. Tick what you want; the services each one needs are installed with it. You can add or remove any of them later in Settings → Extensions.';
-  _listEl.innerHTML = `
-    <div class="sm-onboarding sm-picker">
-      <div class="sm-onboarding-kicker">Welcome to Atmos</div>
-      <h1>Choose your extensions.</h1>
-      <p>${intro}</p>
-      <div class="sm-picker-list">
-        ${plugins.map(item => `
-          <label class="sm-card sm-picker-item">
-            <input type="checkbox" value="${escapeHtml(`${item.kind}:${item.id}`)}">
-            <span class="sm-card-text">
-              <span class="sm-card-name">${escapeHtml(item.displayName || item.id)}</span>
-              <span class="sm-card-detail">${escapeHtml(item.description || '')}</span>
-              ${_needsHtml({ dependencies: item.dependencies })}
-            </span>
-          </label>`).join('')}
-      </div>
-      <div class="sm-onboarding-actions">
-        <button type="button" data-picker="install" disabled>Install and restart</button>
-        <button type="button" class="secondary" data-picker="skip">${escapeHtml(_pickerSkipLabel())}</button>
-      </div>
-      <div class="sm-picker-error"></div>
-    </div>`;
-  const install = _listEl.querySelector('[data-picker="install"]');
-  const chosen = () => [..._listEl.querySelectorAll('.sm-picker-item input:checked')].map(input => {
-    const [kind, id] = input.value.split(':');
-    return { kind, id };
-  });
-  _listEl.querySelectorAll('.sm-picker-item input').forEach(input => input.addEventListener('change', () => { install.disabled = !chosen().length; }));
-  const finish = async (list, button) => {
-    _listEl.querySelectorAll('[data-picker]').forEach(item => { item.disabled = true; });
-    button.textContent = list.length ? 'Downloading…' : 'Starting…';
-    try {
-      await window.atmosCore.extensionManager.finishSetup(list);
-      _setup = { needed: false };
-      if (list.length) return window.atmosCore.restartAtmos();
-      _onboardingVisible = false;
-      _activeCategory = _APPEARANCE_PAGE_ID;
-      closeSettingsMenu();
-    } catch (error) {
-      _listEl.querySelector('.sm-picker-error').textContent = String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-      _listEl.querySelectorAll('[data-picker]').forEach(item => { item.disabled = false; });
-      button.textContent = list.length ? 'Install and restart' : _pickerSkipLabel();
-    }
-    return undefined;
-  };
-  install.addEventListener('click', () => finish(chosen(), install));
-  _listEl.querySelector('[data-picker="skip"]').addEventListener('click', event => finish([], event.currentTarget));
-}
-
 
 // Atmos's version and updates, at the foot of the page list on every page (29 Oct; until then a fold under the
 // wordmark): one line (2 Nov), the version, an icon that checks and a switch that updates automatically, each said by
@@ -585,7 +464,7 @@ function _wireAtmosActions() {
   });
 }
 
-// Settings → Hotkeys: every keyboard shortcut, from the same table the keys
+// Settings → Keyboard & Mouse: every keyboard shortcut, from the same table the keys
 // come from (keymap.mjs). The commands are in the command bar, each with
 // what it does.
 // Each combination one unbroken piece ("or" with the one it leads), so a long row wraps between them, never inside one.
@@ -597,7 +476,7 @@ function _keysHtml(display) {
 
 /** Hotkeys: the keyboard's layout (in the session), then every shortcut: into `host` (its page). */
 function _drawHotkeys(host) {
-  const sections = settingsShortcutSections({ session: _inSession }).map(section => `
+  const sections = settingsShortcutSections().map(section => `
     <section class="sa-section" data-group="${escapeHtml(section.group)}">
       <div class="sa-heading">${escapeHtml(section.title)}</div>
       <div class="sa-card">${section.rows.map(row => `
@@ -608,11 +487,11 @@ function _drawHotkeys(host) {
     </section>`).join('');
   host.classList.add('sm-hotkeys');
   host.innerHTML = sections;
-  if (_inSession && window.atmosCore?.keyboard) void _renderKeyboardSection(host);
-  if (_inSession && window.atmosCore?.mouse) void _renderMouseSection(host);
+  if (window.atmosCore?.keyboard) void _renderKeyboardSection(host);
+  if (window.atmosCore?.mouse) void _renderMouseSection(host);
 }
 
-// Settings → Hotkeys → Keyboard, in the Atmos session on Hyprland: the
+// Settings → Keyboard & Mouse, in the Atmos session on Hyprland: the
 // layout every keyboard types with, and its variant (keyboard-layout.cjs
 // applies and saves them; until one is chosen, the system's, as the
 // installer set it). Drawn above the shortcuts once the main process lists
@@ -659,7 +538,7 @@ async function _renderKeyboardSection(page) {
   variant.addEventListener('change', choose);
 }
 
-// Settings → Hotkeys → Mouse (17 Dec: "Maybe worth throwing mouse controls into settings too?"), in the Atmos session
+// Settings → Keyboard & Mouse (17 Dec: "Maybe worth throwing mouse controls into settings too?"), in the Atmos session
 // on Hyprland, under Keyboard: every mouse's speed, acceleration, wheel and buttons (mouse-settings.cjs applies and
 // saves them); a touchpad's own rows only while one is there. Unchanged, the mouse is as it always was: raw, 1:1.
 async function _renderMouseSection(page) {
@@ -781,7 +660,7 @@ function _toggleHtml(checked, label) {
 }
 
 // Settings → Desktop → Recording, in the Atmos session (7 Dec): the screen recorder's size, bitrate and limit
-// (recording.cjs, read by linux/atmos-record at each start). Super+Shift+R or `record` starts and stops it.
+// (recording.cjs, read by linux/programs/atmos-record at each start). Super+Shift+R or `record` starts and stops it.
 const _RECORDING_SIZES = [['1440', '1440p'], ['1080', '1080p'], ['screen', 'The screen’s own']];
 // A recording stops by itself at this size (7 Dec: one left running unnoticed reached 11 GB).
 // Mbit/s, each with what a minute of it takes (19 Dec: "bitrate option"); Auto is by size as before (8/12/30).
@@ -1172,7 +1051,7 @@ function _extensionIconHtml(extension) {
   const withIcon = frame.contributions.find(item => item.surface === 'panel' && item.icon)
     || frame.contributions.find(item => item.icon);
   if (!withIcon) return _FALLBACK_ICON;
-  const src = `${frame.origin}${frame.base}${String(withIcon.icon).split('/').map(encodeURIComponent).join('/')}`;
+  const src = `${frame.origin}${frame.base}${String(withIcon.icon).split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(extension.version || '')}`; // a new version's picture, not the one the page holds
   const safe = src.replace(/['"()\\\s]/g, character => `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`);
   return `<span class="atmos-extension-icon" aria-hidden="true" style="--atmos-extension-icon:url('${safe}')"></span>`;
 }
@@ -1677,7 +1556,7 @@ function _matchesSearch(name, id) {
 
 
 /**
- * The page drawn again as it changes (#settings-menu-list): the extension manager or the first run's picker, and
+ * The page drawn again as it changes (#settings-menu-list): the extension manager, and
  * while there's a search, the extensions whose names have it.
  */
 function _renderList() {
@@ -1685,25 +1564,21 @@ function _renderList() {
   if (!_LIST_PAGES.has(page) || !_listEl) return;
   _clearPageCleanups();
   _renderPageHeader();
-  // Which page: how it's laid out (index.html).
+  // Which page: how it's laid out (css/settings-pages.css).
   _listEl.dataset.page = page;
-  _headerEl.classList.remove('sm-no-search');
   _headerActionsEl.innerHTML = '';
-  if (page === _ONBOARDING_PAGE_ID) _renderOnboarding();
-  else _renderExtensionManagerPage();
+  _renderExtensionManagerPage();
   if (_searchTerm) _listEl.closest('.sm-page').hidden = !_listEl.querySelector('.sm-extension-card, .sm-manager-row, .sx-card');
 }
 
 /**
- * The pages that are plain rows, each a .sm-page in #sm-pages, drawn once (again only if the session comes or goes):
+ * The pages that are plain rows, each a .sm-page in #sm-pages, drawn once:
  * Appearance (the Theme and the wallpaper; Bars, Windows), Desktop (the taskbar,
  * the clipboard, the screen), Keyboard and Files.
  */
 function _renderPages() {
-  const shape = `${_inSession}`;
-  if (_pagesDrawn === shape) return;
-  if (_pagesDrawn !== null) _unmountPages();
-  _pagesDrawn = shape;
+  if (_pagesDrawn) return;
+  _pagesDrawn = true;
   const doc = _pagesEl.ownerDocument;
   const page = (id, { header = true } = {}) => {
     const section = doc.createElement('section');
@@ -1717,7 +1592,7 @@ function _renderPages() {
 
   // Appearance (29 Oct: "maybe we should just control three things"): the Theme and the wallpaper on the left, the
   // things Atmos draws on the right -- Bars, Windows -- each the same few rows. One column where the
-  // window is narrow (index.html .sm-look).
+  // window is narrow (css/settings-pages.css .sm-look).
   const appearance = page(_APPEARANCE_PAGE_ID);
   appearance.closest('.sm-page').classList.add('sm-page-look');
   const look = doc.createElement('div');
@@ -1738,21 +1613,19 @@ function _renderPages() {
   const session = doc.createElement('div');
   session.className = 'sm-desktop-session';
   desktop.append(session);
-  if (_inSession) {
-    void _renderDesktopSession(session).then(() => {
-      // The clipboard and the screen after it: the taskbar's section stays first.
-      const clipboard = session.querySelector('.sm-display-clipboard');
-      if (clipboard) desktop.append(clipboard);
-      const screen = doc.createElement('div');
-      desktop.append(screen);
-      void _renderScreen(screen);
-      const recording = doc.createElement('div');
-      desktop.append(recording);
-      void _renderRecording(recording);
-    });
-  }
+  void _renderDesktopSession(session).then(() => {
+    // The clipboard and the screen after it: the taskbar's section stays first.
+    const clipboard = session.querySelector('.sm-display-clipboard');
+    if (clipboard) desktop.append(clipboard);
+    const screen = doc.createElement('div');
+    desktop.append(screen);
+    void _renderScreen(screen);
+    const recording = doc.createElement('div');
+    desktop.append(recording);
+    void _renderRecording(recording);
+  });
   // Drawn once it's shown or searched (_drawSystem): it asks some 40 programs what's connected, and for updates.
-  if (_inSession) _systemBody = page(_SYSTEM_PAGE_ID);
+  _systemBody = page(_SYSTEM_PAGE_ID);
   _drawHotkeys(page(_HOTKEYS_PAGE_ID));
   _drawPanels(page(_PANELS_PAGE_ID));
 }
@@ -1760,7 +1633,8 @@ function _renderPages() {
 function _unmountPages() {
   for (const cleanup of _pagesCleanups) { try { cleanup(); } catch (_error) { /* best effort */ } }
   _pagesCleanups = [];
-  _pagesDrawn = _systemBody = null;
+  _pagesDrawn = false;
+  _systemBody = null;
   _pagesEl?.replaceChildren();
 }
 
@@ -2702,7 +2576,6 @@ function _wireStore() {
 }
 
 function _renderExtensionManagerPage() {
-  _headerEl.classList.remove('sm-no-search');
   if (!window.atmosCore?.extensionManager) {
     _listEl.innerHTML = '<div id="settings-menu-empty">The extension manager is not available.</div>';
     return;
@@ -3048,12 +2921,6 @@ export function openSettingsMenu() {
   if (surfaceWindowsHere()) { _showInWindow(draw); return; }
   draw();
   _overlay.classList.add('open');
-}
-
-export function openOnboardingSettings() {
-  _onboardingVisible = true;
-  _activeCategory = _ONBOARDING_PAGE_ID;
-  openSettingsMenu();
 }
 
 export function closeSettingsMenu() {

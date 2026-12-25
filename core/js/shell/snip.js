@@ -7,6 +7,8 @@
  * right-click lets go. The choice goes back in the screen's points; the main
  * process cuts it from the same frame.
  */
+import { endShot } from './shot.js';
+
 const api = window.atmosCore?.snipOverlay;
 
 const canvas = document.createElement('canvas');
@@ -51,6 +53,7 @@ const finish = rect => {
 api?.onFrame(async payload => {
   const { width, height, rgb } = payload || {};
   if (!(width > 0 && height > 0) || !rgb || rgb.length < width * height * 3) return;
+  endShot();
   token = payload.token;
   mode = payload.mode === 'window' ? 'window' : 'region';
   rects = Array.isArray(payload.rects) ? payload.rects : [];

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' Open (docs/ATMOS_FILES.md, Phase 0): a file opened with the
+ * Atmos Files' Open (docs/ATMOS_FILES.md): a file opened with the
  * app your desktop says opens its type (`gio open`, the MIME type's default
  * application), never run. Atmos Files never executes anything:
  *
@@ -88,6 +88,8 @@ function route(name) {
   return 'system';
 }
 
+// Files' own viewer as the session's app for pictures and videos (linux/system/mimeapps.list).
+const OWN_VIEWER = 'atmos-viewer.desktop';
 const DESKTOP_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,250}\.desktop$/;
 /** `gio mime <type>`'s apps: { default, registered: [ids] } (desktop ids only). */
 function parseGioMime(output) {
@@ -265,6 +267,11 @@ function createOpener({ execFile, spawn, env, entryFor = () => null, execFor = n
     if (!allowed.open) return { ok: false, type, why: allowed.why };
     if (execFor) {
       const found = await mimeApps(type);
+      // Files' own viewer couldn't show it, so it's asking here: the next app for it, never itself again.
+      if (found.default === OWN_VIEWER) {
+        const next = found.registered.find(id => id !== OWN_VIEWER && entryFor(id));
+        return next ? openWith(real, stat, next) : { ok: false, type, code: 'ENOAPP' };
+      }
       if (runsIt(found.default ?? found.registered[0])) return { ok: false, type, why: 'program' };
     }
     return new Promise(resolve => {

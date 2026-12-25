@@ -75,15 +75,18 @@ window.__where = await atmos.invoke('plugin:process-probe', 'where');
   await wait(200);
   const started = Date.now();
   let answers = 0;
-  while (Date.now() - started < 1200) { await page.evaluate(() => window.atmosCore.powerAvailable()); answers += 1; }
-  const slowest = await (async () => { const t = Date.now(); await page.evaluate(() => window.atmosCore.powerAvailable()); return Date.now() - t; })();
+  while (Date.now() - started < 1200) { await page.evaluate(() => window.atmosCore.getAppVersion()); answers += 1; }
+  const slowest = await (async () => { const t = Date.now(); await page.evaluate(() => window.atmosCore.getAppVersion()); return Date.now() - t; })();
   check('while it holds its own thread, Atmos\'s main process still answers', answers >= 10 && slowest < 500, { answers, slowest });
   check('…and its held call answers once it lets go', (await held).value === 'held');
 
   check('it ends its own process: said', (await call('end')).value === 'ending');
   await wait(600);
   const after = await call('where');
-  check('…a call to it then fails at once, and Atmos carries on', typeof after.error === 'string' && await page.evaluate(() => window.atmosCore.powerAvailable()) !== undefined, after);
+  check('…a call to it then fails at once, and Atmos carries on', typeof after.error === 'string' && await page.evaluate(() => window.atmosCore.getAppVersion()) !== undefined, after);
+  await wait(2500);
+  const again = await call('where');
+  check('…and it\'s started again, in a new process', Number.isInteger(again.value?.pid) && again.value.pid !== where.value?.pid, again);
   const status = await page.evaluate(() => window.atmosCore.extensionManager?.status?.().catch(() => null) ?? null).catch(() => null);
   details.status = status ? JSON.stringify(status).match(/Stopped: its process ended[^"]*/)?.[0] ?? null : null;
 

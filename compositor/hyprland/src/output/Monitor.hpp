@@ -141,8 +141,7 @@ namespace Monitor {
         std::vector<PHLMONITORREF> m_mirrors;
 
         // ctm
-        Mat3x3 m_ctm        = Mat3x3::identity();
-        bool   m_ctmUpdated = false;
+        bool m_ctmUpdated = false;
 
         // for tearing
         PHLWINDOWREF m_solitaryClient;
@@ -279,7 +278,6 @@ namespace Monitor {
         void         handleDSleave();
         bool         canAttemptDirectScanoutFast() const;
         bool         isMultiGPU();
-        void         setCTM(const Mat3x3& ctm);
         void         onCursorMovedOnMonitor();
         void         setDPMS(bool on);
         bool         shouldUseSoftwareCursors();

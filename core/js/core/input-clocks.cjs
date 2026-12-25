@@ -12,7 +12,7 @@
  * activatesUser): a button pressed, a tap, a key that isn't Esc, a modifier
  * alone, a key held down or one of Atmos's shortcuts.
  */
-const { activatesUser } = require('./web-policy.cjs');
+const { activatesUser } = require('../../system/web/web-policy.cjs');
 
 /**
  * Note each click, key or tap in a window (its webContents) in `clock`

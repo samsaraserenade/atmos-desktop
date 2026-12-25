@@ -119,6 +119,7 @@ function runChild(port, { load = file => require(file) } = {}) {
     if (init.safeStorage) {
       context.safeStorage = Object.freeze({
         isEncryptionAvailable: () => init.safeStorage.available,
+        getSelectedStorageBackend: () => init.safeStorage.backend ?? 'unknown',
         encryptString: text => ask('safeStorage.encryptString', String(text)).then(bytes => Buffer.from(bytes)),
         decryptString: sealed => ask('safeStorage.decryptString', new Uint8Array(sealed)),
       });

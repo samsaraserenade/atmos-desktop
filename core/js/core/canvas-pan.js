@@ -30,7 +30,7 @@ export function startCanvasPan({ core = globalThis.atmosCore, root = document } 
   const done = () => html.removeAttribute('data-canvas-pan');
   const press = event => {
     if (event.button !== 0 || !event.isPrimary || event.pointerType === 'touch') return;
-    if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || !bareDesktop(event.target, root)) return;
+    if (event.ctrlKey || event.shiftKey || event.metaKey || !bareDesktop(event.target, root)) return;
     // No text chosen, nothing dragged out of the page.
     event.preventDefault();
     html.setAttribute('data-canvas-pan', '');

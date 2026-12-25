@@ -12,7 +12,7 @@ fourth:
 | **Check** | It looks at the computer and says what it found: Arch, your account and sudo, the release, room on the disk, the graphics card and its driver, sound, the login screen there now, Chromium's sandbox. Anything in the way stops it here, with what to do. |
 | **Choose** | Two questions, with the arrow keys: what the computer starts on (Atmos's lock screen, or a login screen), and a web browser to install beside Atmos (Firefox, Chromium or none; Atmos has none of its own). |
 | **Review** | Every step it is about to take, with the commands. Enter goes on; `q` leaves with nothing changed. |
-| **Install** | `sudo pacman -Syu`; the `atmos-desktop` package, downloaded and checked against the release's SHA-256, then `sudo pacman -U` (it brings Atmos's own compositor, greetd, PipeWire, the keyring, the portals and fonts); `atmos-setup` (greetd as the login screen, your keyring unlocked when you log in, NVIDIA's settings, the boot splash). Each step shows as it runs; all of it is written to `~/.local/state/atmos/install.log`. |
+| **Install** | `sudo pacman -Syu`; the `atmos-desktop` package, downloaded and checked against the release's SHA-256 (it stops if it can't check), then `sudo pacman -U` (it brings Atmos's own compositor, greetd, PipeWire, the keyring, the portals and fonts); `atmos-setup` (greetd as the login screen, your keyring unlocked when you log in, NVIDIA's settings, the boot splash). Each step shows as it runs; all of it is written to `~/.local/state/atmos/install.log`. |
 | **Done** | The keys to know, what to do if something is wrong, how to remove it, and Enter to restart. |
 
 It never touches disks, partitions, the bootloader or your files, and each
@@ -48,7 +48,7 @@ own installer. About fifteen minutes:
    | Locales, Timezone | Your keyboard layout, language and time zone: Atmos takes them from here |
 
 4. Install, restart without the stick, and sign in at the text console.
-   That is where Atmos's installer runs (step 3 in the [README](../README.md#install)). On Wi-Fi, `nmtui`
+   That is where Atmos's installer runs (step 2 in the [README](../README.md#install)). On Wi-Fi, `nmtui`
    connects first.
 
 ## By hand
@@ -75,6 +75,18 @@ just now.)
 See [linux/README.md](../linux/README.md#when-something-goes-wrong).
 Ctrl+Alt+F2 is always a text console. From a clone of this
 repository, `linux/install.sh` does the same as the package.
+
+## Removing Atmos
+
+```sh
+sudo systemctl disable greetd
+sudo pacman -R atmos-desktop
+```
+
+Then switch your old login screen back on, or the computer starts at a text
+console: `sudo systemctl enable sddm` (or `gdm`, `lightdm`, `ly`, whichever you
+had). Atmos switched it off but didn't remove it. For the boot splash and the
+files `atmos-setup` replaced, see [linux/README.md](../linux/README.md#when-something-goes-wrong).
 
 ## Updates
 

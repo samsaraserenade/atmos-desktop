@@ -5,7 +5,7 @@ Atmos's own compositor: [Hyprland](https://github.com/hyprwm/Hyprland), forked a
 are one thing: Arch + Atmos.
 
 Why a fork and not Hyprland from Arch: Atmos's window bars, glass, edge light, canvas and zoom
-(`linux/atmos-bars`) reach deep into the compositor. As a plugin they were built against Hyprland's exact
+(`src/atmos/` now) reach deep into the compositor. As a plugin they were built against Hyprland's exact
 internal headers and hooked its private functions, so every Hyprland release could break them (0.57 did: a
 port of ~140 errors) and a hook gone wrong took the whole session down (11 Nov). Here they become the
 compositor's own code, and it changes only when Atmos changes it.
@@ -17,14 +17,12 @@ compositor's own code, and it changes only when Atmos changes it.
 | `hyprland/` | the compositor, ours from now on | Hyprland v0.57.2 (`tracy` and the default wallpapers left out; cut since, below) |
 | `deps/aquamarine` | its rendering and input backends (DRM/KMS, libinput) | v0.16.0 |
 | `deps/hyprutils` | shared utilities | v0.14.3 |
-| `deps/hyprlang` | config language | v0.6.8 |
-| `deps/hyprcursor` | cursor themes | v0.1.14 |
 | `deps/hyprgraphics` | image loading | v0.6.0 |
 | `deps/hyprwayland-scanner` | build tool: protocol code | v0.4.6 |
 | `deps/hyprland-protocols` | Hyprland's protocol XML | v0.8.0 |
 
 The versions are the ones Arch shipped with Hyprland 0.57.2, the combination the fork was taken from. Each
-keeps its own licence file (Hyprland and most libraries BSD-3-Clause, hyprlang LGPL-3.0).
+keeps its own licence file (BSD-3-Clause, Hyprland and the libraries alike).
 
 ## Building
 
@@ -35,7 +33,7 @@ compositor/build.sh                   # → compositor/build/prefix/{bin,lib,sha
 
 The programs find their libraries next to them (RPATH `$ORIGIN/../lib`), never the system's hypr* packages,
 which stay installed for hyprlock, hyprpicker and the portal. Installed, the prefix is
-`/usr/lib/atmos/compositor`; `linux/atmos-session` runs it (the "Atmos" session).
+`/usr/lib/atmos/compositor`; `linux/programs/atmos-session` runs it (the "Atmos" session).
 The window bars' unit tests (the look, app icons, window art: no compositor needed) are in `atmos-tests/`:
 `make -C compositor/atmos-tests test`.
 
@@ -52,7 +50,7 @@ driver changes.
   set by `build.sh`), never in a stock Hyprland's `/usr/share` beside it (`CMakeLists.txt`,
   `src/render/types.hpp`).
 
-- **Atmos's window bars are built in** (`src/atmos/`, from the atmos-bars plugin, `linux/atmos-bars`, 17 Nov
+- **Atmos's window bars are built in** (`src/atmos/`, the atmos-bars plugin until 17 Nov
   2026): title bars, their glass, the edge light, the desktop canvas and its zoom, window art, the capture fix.
   Their state is made in `CCompositor`'s constructor (`AtmosBars::init`), before the config is first read (also for
   `--verify-config`), with the `atmos_bars:no_bar` window-rule effect; they take to the windows at the end of
@@ -112,13 +110,25 @@ driver changes.
   discussion templates, static-build patches, the flamegraph script, the systemd session target, UWSM and
   `hyprland.desktop` session files, the example launch/shader/service files, and its gtest unit tests (never built
   here: `BUILD_TESTING=OFF`). Kept: `LICENSE` (BSD-3: its copyright notice must stay with the code),
-  `example/hyprland.lua` (embedded as the emergency config, `DefaultConfig.hpp`), and start-hyprland's own tests.
+  the emergency config (now `src/config/lua/Emergency.hpp`), and start-hyprland's own tests.
 - **Cut (23 Dec 2026), what nothing here built or used** — about 123,000 lines:
   - **glaze** (`deps/glaze`, about 100,000 lines of headers): it read JSON in one place, start-hyprland's check for Nix.
     That check went, and glaze with it.
   - **hyprwire** (`deps/hyprwire`) and hyprctl's hyprpaper commands, the one thing that spoke it.
   - The libraries' own tests, docs, Nix files and formatter settings, hyprutils' BSD event loop, and four headers
     nothing included. Every `LICENSE` stays.
+- **Cut (24 Dec 2026), what Atmos had switched off** — about 9,400 lines:
+  - **hyprcursor** and **hyprlang** (`deps/`): Hyprland's own cursor format and its old config language. XCursor themes
+    and Lua here. libzip and tomlplusplus were only hyprcursor's: gone from the package's dependencies.
+  - The debug overlay (`debug:overlay`), and Hyprland's permission dialogs (`ecosystem:enforce_permissions`,
+    `hl.permission`). Touchpad gestures stay, for laptops.
+- **Cut (25 Dec 2026), what one canvas left without a job** — about 4,100 lines:
+  - Workspace swipes, on a touchpad and from a touchscreen's edge (`gestures:workspace_swipe_*`, `hl.gesture`'s
+    `workspace` and `special`). The other gestures stay, for laptops.
+  - `ext-workspace-v1` (workspaces told to other bars) and sharing one workspace (`hyprland-workspace-image-capture-
+    source-v1`), with the second way of drawing everything the renderer kept for it.
+  - Protocols nothing here speaks: `hyprland-focus-grab-v1`, `hyprland-ctm-control-v1` (hyprsunset; the night light
+    uses gamma control), `hyprland-lock-notify-v1`, `xx-hotkey-v1`.
 
 ### Brought over since the fork
 

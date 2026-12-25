@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# atmos: control the running Atmos from a terminal, a script or a keybind.
+#
+#   atmos <what you'd type in the launcher>
+#        run as if typed into the launcher (Super) and Entered: the best match
+#        runs, and what ran (or why nothing did) is printed. For example:
+#          atmos theme dark          atmos volume 40        atmos volume mute
+#          atmos font inter          atmos scale 125        atmos output headphones
+#          atmos files ~/Music       atmos terminal new     atmos switch finance
+#          atmos firefox             atmos settings display atmos screenshot screen
+#          atmos record              atmos lock             atmos sleep
+#          atmos wallpaper next      atmos wallpaper choose
+#        A command that needs a choice ("atmos theme") lists what it takes.
+#        Log out, restart and shut down are only done from the launcher.
+#   atmos wallpaper <image or video file>
+#        that file as the wallpaper, as Files' Set as Wallpaper does
+#   atmos status
+#        the theme, the volume and your open windows: which, where, and the one
+#        you're in
+#   atmos help
+#
+# Exits 0 when it ran, 1 when it didn't (said why), 2 for a bad call. Through
+# Atmos's control channel ($XDG_RUNTIME_DIR/atmos/control, yours alone), the
+# answer read from replies/<id> beside it (session-control.cjs writeReply).
+# Installed as /usr/bin/atmos by the atmos-desktop package (linux/PKGBUILD).
+set -u
+
+# The comment above, to its last line.
+usage() { sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "$(readlink -f "${BASH_SOURCE[0]}")"; }
+
+[ $# -ge 1 ] || { usage >&2; exit 2; }
+case "$1" in -h|--help|help) usage; exit 0 ;; esac
+
+dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/atmos"
+pipe="$dir/control"
+[ -p "$pipe" ] || { echo "atmos: Atmos isn't running in this session" >&2; exit 1; }
+
+id=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
+if [ "$1" = wallpaper ] && [ $# -eq 2 ] && [[ $2 == */* || -e $2 ]] && [[ ! $2 =~ ^(next|choose|paste)$ ]]; then
+  file=$(realpath -e -- "$2" 2>/dev/null) || { echo "atmos: there is no such file: $2" >&2; exit 1; }
+  line="wallpaper-file $id $file"
+else
+  line="do $id $*"
+fi
+if (( ${#line} > 4200 )) || [[ $line =~ [[:cntrl:]] ]]; then echo "atmos: that's too long, or has control characters" >&2; exit 2; fi
+
+reply="$dir/replies/$id"
+# Atmos keeps the pipe open; if it's gone, opening it would wait for ever.
+if ! timeout 1 bash -c 'printf "%s\n" "$1" > "$2"' _ "$line" "$pipe"; then
+  echo "atmos: Atmos didn't answer" >&2; exit 1
+fi
+for _ in $(seq 1 100); do
+  if [ -f "$reply" ]; then
+    answer=$(head -c 32000 "$reply"); rm -f "$reply"
+    case "$answer" in
+      "ok "*) printf '%s\n' "${answer#ok }"; exit 0 ;;
+      *) printf 'atmos: %s\n' "${answer#no }" >&2; exit 1 ;;
+    esac
+  fi
+  sleep 0.05
+done
+echo "atmos: Atmos didn't say whether it worked" >&2
+exit 1

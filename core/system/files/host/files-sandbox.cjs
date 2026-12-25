@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Atmos Files' sandbox for what reads your files' contents (docs/ATMOS_FILES.md,
- * Phase 0c): ffmpeg making a thumbnail, ffprobe reading a song's tags. Never
+ * Atmos Files' sandbox for what reads your files' contents (docs/ATMOS_FILES.md):
+ * ffmpeg making a thumbnail, ffprobe reading a song's tags. Never
  * run any other way: if the sandbox can't start, nothing is made (the icon
  * stays), and nothing is ever decoded in the main process or a window.
  *

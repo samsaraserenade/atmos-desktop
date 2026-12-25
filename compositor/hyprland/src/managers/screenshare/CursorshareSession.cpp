@@ -1,7 +1,6 @@
 #include "ScreenshareManager.hpp"
 #include "../../pointer/PointerManager.hpp"
 #include "../../protocols/core/Seat.hpp"
-#include "../permissions/DynamicPermissionManager.hpp"
 #include "../../render/Renderer.hpp"
 #include "../../render/pass/ClearPassElement.hpp"
 #include "../../render/pass/TexPassElement.hpp"
@@ -113,8 +112,6 @@ eScreenshareError CCursorshareSession::share(PHLMONITOR monitor, SP<IHLBuffer> b
 }
 
 void CCursorshareSession::render(Render::CRenderContext& ctx) {
-    const auto  PERM = g_pDynamicPermissionManager->clientPermissionMode(m_client, PERMISSION_TYPE_CURSOR_POS);
-
     const auto& cursorImage = Pointer::mgr()->currentCursorImage();
 
     // TODO: implement a monitor independent render mode to buffer that does this in CHyprRenderer::begin() or something like that
@@ -123,8 +120,8 @@ void CCursorshareSession::render(Render::CRenderContext& ctx) {
 
     bool overlaps = Pointer::mgr()->getCursorBoxGlobal().overlaps(m_pendingFrame.sourceBoxCallback());
     g_pHyprRenderer->startRenderPass(ctx);
-    if (PERM != PERMISSION_RULE_ALLOW_MODE_ALLOW || !overlaps) {
-        // render black when not allowed
+    if (!overlaps) {
+        // render black when it isn't there
         g_pHyprRenderer->draw(ctx, CClearPassElement::SClearData{Colors::BLACK});
     } else if (!cursorImage.pBuffer || !cursorImage.surface || !cursorImage.bufferTex) {
         // render clear when cursor is probably hidden

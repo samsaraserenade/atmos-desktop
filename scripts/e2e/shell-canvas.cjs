@@ -6,7 +6,7 @@
 //     follows), on its request socket, the pointer a closed hand until it's let go;
 //   - the wheel there asks Hyprland to zoom out (down) or back in (up) a notch (hyprland.lua atmosCanvas.zoom);
 //   - pressed on something of the page's (a panel, a menu), or with the right button, it asks nothing.
-// What Hyprland does with it is linux/hyprland-canvas.test.cjs's (and the compositor's src/atmos/canvas.cpp's, live).
+// What Hyprland does with it is linux/tests/hyprland-canvas.test.cjs's (and the compositor's src/atmos/canvas.cpp's, live).
 // Usage: node scripts/e2e/shell-canvas.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
@@ -127,20 +127,20 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
     await page.screenshot({ path: path.join(out, 'desktop.png') }).catch(() => {});
 
     current = 'the desktop\'s menu';
-    // Its Snap to grid, as Settings' (23 Dec): read as the menu opens, on at 64 when it never had a size.
+    // Its Snap to grid, as Settings' (23 Dec): read as the menu opens, on at 64 until you say otherwise.
     await page.evaluate(() => document.querySelectorAll('#panel-content > .panel-plugin-viewport').forEach(panel => panel.remove()));
     const snap = page.locator('#ctx-menu [data-context-menu-item="desktop.grid"]');
     const openMenu = async () => { await page.mouse.click(middle.x, middle.y, { button: 'right' }); await snap.waitFor({ state: 'visible', timeout: 5000 }); return /On$/.test(await snap.innerText()); };
     const gridSaid = () => hypr.requests.filter(request => request.startsWith('/eval atmosGrid.size')).at(-1);
-    const offFirst = await openMenu();
+    const onFirst = await openMenu();
     const menuRows = (await page.locator('#ctx-menu').innerText()).split('\n').filter(Boolean);
-    await snap.click();
-    const on = await waitFor(async () => gridSaid(), said => said === '/eval atmosGrid.size = 64', 30, 100);
-    const onNext = await openMenu();
     await page.screenshot({ path: path.join(out, 'desktop-menu.png') }).catch(() => {});
     await snap.click();
     const off = await waitFor(async () => gridSaid(), said => said === '/eval atmosGrid.size = 0', 30, 100);
-    check('its Snap to grid: off, on at 64, on the next time it opens, off again', offFirst === false && on.endsWith('64') && onNext === true && off.endsWith('= 0'), { offFirst, on, onNext, off, menuRows });
+    const onNext = await openMenu();
+    await snap.click();
+    const on = await waitFor(async () => gridSaid(), said => said === '/eval atmosGrid.size = 64', 30, 100);
+    check('its Snap to grid: on from the start, off, off the next time it opens, on again at 64', onFirst === true && String(off).endsWith('= 0') && onNext === false && String(on).endsWith('64'), { onFirst, off, onNext, on, menuRows });
 
     current = 'edge light styles';
     // Edge light's styles (Settings → Desktop → Glass → Edge light → Style; edge-light-presets.cjs): offered, one chosen, saved.

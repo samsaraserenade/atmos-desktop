@@ -108,7 +108,7 @@ test('Atmos Browser\'s own table (its panel\'s keys) agrees with Core\'s (its pa
   assert.ok(compared > 500);
 });
 
-test('Settings → Hotkeys lists every shortcut once (the commands are the command bar\'s)', async () => {
+test('Settings → Keyboard & Mouse lists every shortcut once (the commands are the command bar\'s)', async () => {
   const keymap = await load();
   const sections = keymap.shortcutSections();
   assert.deepEqual(sections.map(section => section.title), ['Atmos', 'Atmos Browser']);
@@ -123,18 +123,17 @@ test('Settings → Hotkeys lists every shortcut once (the commands are the comma
   assert.deepEqual(keymap.displayKeys('Alt+\\'), [['Alt', '\\']]);
 });
 
-test('Settings lists the session\'s own keys only in the session', async () => {
+test('Settings lists the desktop\'s own keys first', async () => {
   const { settingsShortcutSections } = await import('./keymap.mjs');
   const titles = sections => sections.map(section => section.title);
-  assert.deepEqual(titles(settingsShortcutSections()), ['Atmos'], 'outside it (Windows too)');
-  const session = settingsShortcutSections({ session: true });
+  const session = settingsShortcutSections();
   assert.deepEqual(titles(session), ['Desktop', 'Atmos'], 'no app\'s keys: they\'re its own to show');
-  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+Shift+R', 'Super+V', 'Super+L', 'Super+Tab, Super+1, Super+2, Super+3', 'Alt+Tab', 'Super+Shift+Q', 'Super+Drag, a drag of the desktop', 'Super+Wheel, Super+-, Super+=', 'Super+A', 'Super+0, Esc', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
+  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+Shift+R', 'Super+V', 'Super+L', 'Alt+Tab', 'Super+Shift+Q', 'Super+Drag, a drag of the desktop', 'Super+Wheel, Super+-, Super+=', 'Super+Tab, Super+A', 'Super+0, Esc', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
 });
 
 // Atmos Browser's new tab shows its shortcuts from the same table (the SDK's
 // atmos.shortcuts, from its frame's init): what's drawn, and nothing more.
-test('frames get the shortcuts to show: labels and keys only, the same rows as Settings → Hotkeys', async () => {
+test('frames get the shortcuts to show: labels and keys only, the same rows as Settings → Keyboard & Mouse', async () => {
   const keymap = await load();
   const forFrames = keymap.shortcutsForFrames();
   assert.deepEqual(forFrames.map(section => section.group), ['atmos', 'browser'], 'never the session\'s own keys');

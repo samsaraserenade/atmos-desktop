@@ -256,10 +256,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     if (!deps.folders) throw new BridgeError('folders aren\u2019t available here', 'Error');
     return deps.folders;
   };
-  // "control": the harmless part of the launcher, run for the extension (command-bar.js runTyped, with these alone).
-  const requireControl = () => {
-    if (extension.permissions?.control !== true) throw new BridgeError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
-  };
   // "nowPlaying": what's playing in any app, and its controls (now-playing.cjs), through the main process, which checks it again.
   const askPlaying = async (...args) => {
     if (extension.permissions?.nowPlaying !== true) throw new BridgeError(`${self} may not see what\u2019s playing; declare it in extension.json "permissions" ("nowPlaying": true)`);
@@ -373,6 +369,10 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
         height: Math.max(0, Math.round(finiteOr(region?.height, 0))),
       })).filter(region => region.width > 0 && region.height > 0);
       deps.setDragRegions(clean);
+    },
+    'surface.closeWindow': () => {
+      if (surface.type !== 'panel') throw new BridgeError('only a panel can close its window', 'Error');
+      deps.closeWindow();
     },
     // The background layer's Wallpaper service lives in the page; talking
     // to it is declared like any other extension ("invokes": ["service:wallpaper"]).
@@ -674,45 +674,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return (await askPlaying(action, playerId(id), action === 'seek' ? value : null)) === true;
     },
     'nowPlaying.open': async id => (await askPlaying('open', playerId(id))) === true,
-
-    // Through the main process, which checks "control" again and has the desktop's launcher run it (any window).
-    'control.run': async text => {
-      requireControl();
-      if (typeof text !== 'string' || !text.trim() || text.length > 500 || /[\u0000-\u001f\u007f]/.test(text)) throw new BridgeError('control.run(text): one line, 500 characters at most', 'TypeError');
-      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'run', text);
-      return { ok: answer?.ok === true, text: String(answer?.text || '') };
-    },
-    'control.download': async (url, name) => {
-      requireControl();
-      if (typeof url !== 'string' || !/^https:\/\//.test(url) || url.length > 2000 || /[\s\u0000-\u001f\u007f]/.test(url)) throw new BridgeError('control.download(url, name?): an https:// address', 'TypeError');
-      if (name != null && (typeof name !== 'string' || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name))) throw new BridgeError('control.download(url, name?): name is up to 80 characters', 'TypeError');
-      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'download', name ? `${url}\n${name}` : url);
-      return { ok: answer?.ok === true, text: String(answer?.text || '') };
-    },
-    'control.picture': async file => {
-      requireControl();
-      if (typeof file !== 'string' || !/^(\/|~\/)/.test(file) || file.length > 4096 || /[\u0000-\u001f\u007f]/.test(file)) throw new BridgeError('control.picture(path): a path (absolute, or ~/ for home) to a picture', 'TypeError');
-      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'picture', file);
-      return { ok: answer?.ok === true, text: String(answer?.text || '') };
-    },
-    'control.find': async query => {
-      requireControl();
-      if (typeof query !== 'string' || !query.trim() || query.length > 200 || /[\u0000-\u001f\u007f]/.test(query)) throw new BridgeError('control.find(query): what to look for, 200 characters at most', 'TypeError');
-      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'find', query);
-      return { ok: answer?.ok === true, text: String(answer?.text || '') };
-    },
-    'control.read': async file => {
-      requireControl();
-      if (typeof file !== 'string' || !/^(\/|~\/)/.test(file) || file.length > 4096 || /[\u0000-\u001f\u007f]/.test(file)) throw new BridgeError('control.read(path): a path (absolute, or ~/ for home) to a text file', 'TypeError');
-      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'read', file);
-      return { ok: answer?.ok === true, text: String(answer?.text || '') };
-    },
-    'control.wallpaper': async file => {
-      requireControl();
-      if (typeof file !== 'string' || !/^(\/|~\/)/.test(file) || file.length > 4096 || /[\u0000-\u001f\u007f]/.test(file)) throw new BridgeError('control.wallpaper(path): a path (absolute, or ~/ for home) to an image or video', 'TypeError');
-      const answer = await window.atmosCore.extensionControl(extension.kind, extension.id, 'wallpaper', file);
-      return { ok: answer?.ok === true, text: String(answer?.text || '') };
-    },
 
     // System notifications. Chromium refuses the Notification API inside
     // frames, so Core shows them for the frame. Needs "notifications" in

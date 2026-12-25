@@ -6,7 +6,7 @@
  *
  *   trash      this drive's Trash (files-host.cjs erases it, for good)
  *   packages   pacman's old downloads; the version installed and the one
- *              before it stay. Root's: linux/atmos-clean-packages does it, in
+ *              before it stay. Root's: linux/programs/atmos-clean-packages does it, in
  *              the Terminal, with your password; here it's only measured
  *   downloads  what developer tools downloaded and fetch again when they
  *              need it (DOWNLOADS), each a real folder of yours, never a link

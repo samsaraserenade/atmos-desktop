@@ -21,7 +21,7 @@ const SCALE_OPTIONS = Object.freeze([100, 125, 150, 175, 200]);
 // (its pattern there the same): a folder's name, no path, no quotes.
 const CURSOR_THEME_NAME = /^[A-Za-z0-9][A-Za-z0-9._+ -]{0,63}$/;
 // The keyboard layout and variant as display.conf keeps them (keyboard-layout.cjs;
-// linux/atmos-session reads them at login, with the same characters): XKB's names.
+// linux/programs/atmos-session reads them at login, with the same characters): XKB's names.
 const KEYBOARD_LAYOUT_NAME = /^[a-z0-9_]{1,32}$/;
 const KEYBOARD_VARIANT_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 // The pointer's sizes on offer (points: Hyprland draws them at the scale, 30 real pixels for 24 at 125%), and
@@ -31,7 +31,7 @@ const CURSOR_MIN = 16, CURSOR_MAX = 128;
 const cursorSizeOk = size => Number.isInteger(size) && size >= CURSOR_MIN && size <= CURSOR_MAX;
 // A scale of your own, in whole percents, as far as hyprland.lua takes one at login (1 to 3).
 const SCALE_MIN = 100, SCALE_MAX = 300;
-// Settings → Hotkeys → Mouse (mouse-settings.cjs, 17 Dec): the pointer's speed and the wheel's, whole percents of
+// Settings → Keyboard & Mouse (mouse-settings.cjs, 17 Dec): the pointer's speed and the wheel's, whole percents of
 // how Atmos moves them unasked (100: one count a real pixel, the wheel as Hyprland has it); hyprland.lua takes the same.
 const MOUSE_SPEED_MIN = 25, MOUSE_SPEED_MAX = 200, MOUSE_SCROLL_MIN = 25, MOUSE_SCROLL_MAX = 300;
 const percentIn = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -79,7 +79,7 @@ function readMonitor(json) {
 // The Lua is hypr.cjs's (the one place Atmos builds Lua for Hyprland): only
 // integers go in.
 const { TASKBAR_HEIGHT, HYPRCTL, lua: hyprLua } = require('./hypr.cjs');
-const { EDGE_LIGHT_PRESETS, DEFAULT_EDGE_LIGHT_PRESET, isPresetId } = require('./edge-light-presets.cjs');
+const { EDGE_LIGHT_PRESETS, DEFAULT_EDGE_LIGHT_PRESET, isPresetId } = require('../../system/look/edge-light-presets.cjs');
 /** Hyprland's Lua for the kept space: the taskbar's (all of it, or none while it hides itself). */
 const reservedLua = autohide => hyprLua.reserved(autohide);
 /** Hyprland's Lua for a scale of `steps`/120. */
@@ -89,6 +89,8 @@ const pointerLua = (steps, speed = 100) => hyprLua.pointer(steps, speed);
 
 /** The window grid's points Settings offers (0: off); hyprland.lua reads the same. */
 const WINDOW_GRIDS = Object.freeze([0, 16, 32, 64, 128]);
+/** Until you choose (25 Dec: "we should ship it default"); off is "window-grid-last" alone, the size to go back to. */
+const WINDOW_GRID_DEFAULT = 64;
 /**
  * display.conf read: { scale (a number or null), autohide, shellWindows }.
  * shellWindows: the taskbar, command bar and Alt+Tab as windows of their own;
@@ -98,20 +100,21 @@ const WINDOW_GRIDS = Object.freeze([0, 16, 32, 64, 128]);
  */
 function readDisplayConf(text) {
   const saved = { scale: null, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: DEFAULT_EDGE_LIGHT_PRESET, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null,
-    mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 0 };
+    mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: WINDOW_GRID_DEFAULT };
+  let gridSaid = false;
   for (const line of String(text || '').split('\n')) {
     // The pointer's look (Settings → Appearance → Cursor; cursor-theme.cjs), which hyprland.lua sets at login.
     const theme = /^\s*cursor-theme\s+(.+?)\s*$/.exec(line);
     if (theme && CURSOR_THEME_NAME.test(theme[1])) saved.cursorTheme = theme[1];
     const size = /^\s*cursor-size\s+(\d+)\s*$/.exec(line);
     if (size && cursorSizeOk(Number(size[1]))) saved.cursorSize = Number(size[1]);
-    // The keyboard layout (Settings → Hotkeys → Keyboard; keyboard-layout.cjs), which atmos-session hands Hyprland at login.
+    // The keyboard layout (Settings → Keyboard & Mouse; keyboard-layout.cjs), which atmos-session hands Hyprland at login.
     const layout = /^\s*keyboard-layout\s+(\S+)\s*$/.exec(line);
     if (layout && KEYBOARD_LAYOUT_NAME.test(layout[1])) saved.keyboardLayout = layout[1];
     const variant = /^\s*keyboard-variant\s+(\S+)\s*$/.exec(line);
     if (variant && KEYBOARD_VARIANT_NAME.test(variant[1])) saved.keyboardVariant = variant[1];
     if (/^\s*shell-windows\s+0\s*$/.test(line)) saved.shellWindows = false;
-    // The mouse (Settings → Hotkeys → Mouse; mouse-settings.cjs), which hyprland.lua sets at login.
+    // The mouse (Settings → Keyboard & Mouse; mouse-settings.cjs), which hyprland.lua sets at login.
     const speed = /^\s*mouse-speed\s+(\d+)\s*$/.exec(line);
     if (speed && percentIn(Number(speed[1]), MOUSE_SPEED_MIN, MOUSE_SPEED_MAX)) saved.mouseSpeed = Number(speed[1]);
     const wheel = /^\s*mouse-scroll\s+(\d+)\s*$/.exec(line);
@@ -125,10 +128,10 @@ function readDisplayConf(text) {
     if (scale && Number(scale[1]) >= 1 && Number(scale[1]) <= 3) saved.scale = Number(scale[1]);
     if (/^\s*taskbar-autohide\s+1\s*$/.test(line)) saved.autohide = true;
     const grid = /^\s*window-grid\s+(\d+)\s*$/.exec(line);
-    if (grid && WINDOW_GRIDS.includes(Number(grid[1]))) saved.windowGrid = Number(grid[1]);
+    if (grid && WINDOW_GRIDS.includes(Number(grid[1]))) { saved.windowGrid = Number(grid[1]); gridSaid = true; }
     // Off: the size it had, for the desktop menu's Snap to grid to turn on again.
     const last = /^\s*window-grid-last\s+(\d+)\s*$/.exec(line);
-    if (last && WINDOW_GRIDS.includes(Number(last[1]))) saved.windowGridLast = Number(last[1]);
+    if (last && WINDOW_GRIDS.includes(Number(last[1]))) { saved.windowGridLast = Number(last[1]); if (!gridSaid) saved.windowGrid = 0; }
     // Edge light (Settings → Desktop → Glass): the same (src/atmos/rim.cpp), and on the same way.
     const light = /^\s*edge-light\s+([01])\s*$/.exec(line);
     if (light) saved.edgeLight = light[1] === '1';
@@ -141,7 +144,7 @@ function readDisplayConf(text) {
 
 /** display.conf's text for what's saved: "scale 1.25" and "taskbar-autohide 1" when on. */
 function displayConfText({ scale, autohide, shellWindows = true, edgeLight = true, edgeLightStyle = DEFAULT_EDGE_LIGHT_PRESET, cursorTheme = null, cursorSize = null, keyboardLayout = null, keyboardVariant = null,
-  mouseSpeed = 100, mouseAccel = false, mouseNatural = false, mouseScroll = 100, mouseLeftHanded = false, touchpadNatural = false, touchpadTap = true, windowGrid = 0, windowGridLast = 0 }) {
+  mouseSpeed = 100, mouseAccel = false, mouseNatural = false, mouseScroll = 100, mouseLeftHanded = false, touchpadNatural = false, touchpadTap = true, windowGrid = WINDOW_GRID_DEFAULT, windowGridLast = 0 }) {
   const cursor = `${cursorTheme && CURSOR_THEME_NAME.test(cursorTheme) ? `cursor-theme ${cursorTheme}\n` : ''}${cursorSizeOk(cursorSize) ? `cursor-size ${cursorSize}\n` : ''}`;
   // A variant only with its layout: alone it would belong to the system's.
   const keyboard = keyboardLayout && KEYBOARD_LAYOUT_NAME.test(keyboardLayout)
@@ -156,7 +159,7 @@ function displayConfText({ scale, autohide, shellWindows = true, edgeLight = tru
     touchpadNatural === true ? 'touchpad-natural 1' : '',
     touchpadTap === false ? 'touchpad-tap 0' : '',
   ].filter(Boolean).map(line => `${line}\n`).join('');
-  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${windowGrid && WINDOW_GRIDS.includes(windowGrid) ? `window-grid ${windowGrid}\n` : WINDOW_GRIDS.includes(windowGridLast) && windowGridLast ? `window-grid-last ${windowGridLast}\n` : ''}${cursor}${keyboard}${mouse}`;
+  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${windowGrid === 0 ? `window-grid-last ${windowGridLast && WINDOW_GRIDS.includes(windowGridLast) ? windowGridLast : WINDOW_GRID_DEFAULT}\n` : windowGrid !== WINDOW_GRID_DEFAULT && WINDOW_GRIDS.includes(windowGrid) ? `window-grid ${windowGrid}\n` : ''}${cursor}${keyboard}${mouse}`;
 }
 
 /** Change what's saved in `file`, keeping the rest: written whole, then put in place. */
@@ -222,7 +225,7 @@ function createDisplayScale({ run, file, hyprctl = HYPRCTL }) {
     /** The window grid (hyprland.lua atmosGrid): the compositor told, then saved. `true`: the size it last had, else 64. */
     async setWindowGrid(size) {
       const was = saved();
-      const points = size === true ? was.windowGrid || was.windowGridLast || 64 : size;
+      const points = size === true ? was.windowGrid || was.windowGridLast || WINDOW_GRID_DEFAULT : size;
       if (!WINDOW_GRIDS.includes(points)) throw new Error('Not a window grid');
       const applied = await run(hyprctl, ['eval', hyprLua.windowGrid(points)]);
       if (applied.code !== 0 || !/^ok\b/.test(String(applied.stdout).trim())) {

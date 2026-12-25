@@ -151,6 +151,22 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     send('activewindowv2>>b2');
     await sleep(300);
 
+    current = 'a sum';
+    await toggle();
+    await sleep(300);
+    setClient('0xa3', { at: [8, 1100] });
+    await bar.keyboard.type('62,000*0.35');
+    await sleep(400);
+    state = await barState();
+    check('a sum: its answer, one row', state.rows.length === 1 && /21,700/.test(JSON.stringify(state.rows)), state);
+    await bar.screenshot({ path: path.join(out, 'bar-sum.png') }).catch(() => {});
+    await bar.keyboard.press('Enter');
+    await sleep(500);
+    check('…Enter copies it, plain, and the bar goes', await app.evaluate(({ clipboard }) => clipboard.readText()) === '21700' && !(await isOpen()));
+    setClient('0xa3', { at: [8, 9999], focusHistoryID: 4 }); setClient('0xb2', { focusHistoryID: 0 });
+    send('activewindowv2>>b2');
+    await sleep(300);
+
     current = 'Esc';
     await toggle();
     await sleep(300);
@@ -282,7 +298,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
       };
     });
     check('the field is in the taskbar\'s row: its height, the window\'s last, no glass over the taskbar\'s, no mark, its words where the mark was', inRow.onTaskbar && inRow.fieldHeight === 54 && inRow.fieldLast === 0 && inRow.glass === 'rgba(0, 0, 0, 0)' && !inRow.mark && inRow.wordsAt === 15, inRow);
-    check('nothing typed: the bar bends, what it starts with (Terminal, Files, Settings and the power, 2 Dec) alone up the screen\'s edge, as wide as the taskbar is tall, resting on the field', inRow.rail && inRow.rows.length > 0 && inRow.headings === 0 && inRow.rows.slice(0, 2).every(row => row.app) && inRow.rows.every(row => row.height === 54) && inRow.listWidth === 54 && inRow.listBottom === inRow.fieldTop, inRow);
+    check('nothing typed: the bar bends, what it starts with (Terminal, Files, Settings and Power) alone up the screen\'s edge, as wide as the taskbar is tall, resting on the field', inRow.rail && inRow.rows.length > 0 && inRow.headings === 0 && inRow.rows.slice(0, 2).every(row => row.app) && inRow.rows.every(row => row.height === 54) && inRow.listWidth === 54 && inRow.listBottom === inRow.fieldTop, inRow);
     check('…the first next to the typing, chosen, the only one saying its name', inRow.rows[0].active && inRow.rows.every((row, index) => !index || row.top < inRow.rows[index - 1].top) && inRow.rows.every(row => row.says === row.active), inRow.rows);
     const barOpacity = await app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar'))
       .evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--taskbar-opacity')));
@@ -320,6 +336,13 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(500);
     const narrowed = await bar.evaluate(() => ({ moved: window.__moved, rows: document.querySelectorAll('.command-bar-item').length, ghosts: document.querySelectorAll('.bar-rail-ghost').length, height: Math.round(document.querySelector('.bar-window-list').getBoundingClientRect().height) }));
     check('typing: what no longer matches shrinks away, the rail follows, as tall as what\'s left, Hyprland not told for each key', leaving > 0 && narrowed.ghosts === 0 && narrowed.moved.some(item => item.what.includes('bar-window-list')) && narrowed.height === narrowed.rows * 54 + 1 && placesOf('0xa3', hypr.evals.slice(typedFrom)).length <= 1, { leaving, narrowed, places: placesOf('0xa3', hypr.evals.slice(typedFrom)).length });
+    await bar.keyboard.type('zzqq', { delay: 15 });
+    await sleep(500);
+    const none = await bar.evaluate(() => ({ list: getComputedStyle(document.querySelector('.bar-window-list')).display, says: document.querySelector('.bar-window-list').textContent, ghosts: document.querySelectorAll('.bar-rail-ghost').length }));
+    check('nothing matches: nothing shown, no line saying so', none.list === 'none' && none.says === '' && none.ghosts === 0, none);
+    for (let i = 0; i < 4; i++) await bar.keyboard.press('Backspace');
+    await sleep(500);
+    check('…typed back: the rail again', await bar.evaluate(() => document.querySelectorAll('.command-bar-item').length) === narrowed.rows);
     await bar.keyboard.press('Escape');
     await sleep(350);
     check('…as many as fit, the chosen one always among them', windowed.first.length === windowed.RAIL_ROWS && windowed.first[0] === 0 && windowed.far.length === windowed.RAIL_ROWS && windowed.far.at(-1) === 10, windowed);

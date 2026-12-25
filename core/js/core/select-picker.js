@@ -40,7 +40,7 @@ function upgradeSelect(select) {
   const pop = host.querySelector('.sa-font-pop');
   const search = host.querySelector('.sa-font-search');
   const list = host.querySelector('.sa-font-list');
-  // Its <select>'s classes, for styling (the Panels page's full-width one: index.html), and its name for a screen reader.
+  // Its <select>'s classes, for styling (the Panels page's full-width one: css/settings-pages.css), and its name for a screen reader.
   host.dataset.for = select.className;
   const name = select.getAttribute('aria-label') || select.closest('label')?.textContent?.trim() || '';
   if (name) { button.setAttribute('aria-label', name); list.setAttribute('aria-label', name); }

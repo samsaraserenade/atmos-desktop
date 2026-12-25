@@ -488,7 +488,6 @@ after a click or key:
 | `atmos.clipboard.writeText(text)` / `writeImage(png)` | Copies, just after a click or key | Nothing |
 | `atmos.shortcuts.list()` | Atmos's keyboard shortcuts, to show | Nothing |
 | `atmos.midi.onMessage(fn)` / `inputs()` / `onInputsChange(fn)` | What MIDI keyboards play | `"midi"` in `browser` |
-| `atmos.control.run(text)` | What you'd type in the launcher: `theme dark`, `volume 40`. Also `find`, `read`, `picture`, `wallpaper` and `download` | `"control": true` |
 | `atmos.notifications.show({ title, body })` | Experimental. Resolves `false` in the Atmos session, which has no notifications yet | `"notifications"` in `browser` |
 
 For sound, use an `<audio>` element. In `boot.js` it keeps playing whatever
@@ -634,7 +633,6 @@ plain words before anything runs. `{}` means it needs nothing.
 | `browser` | `geolocation`, `clipboard-read`, `notifications`, `media` (camera and microphone), `display-capture`, `midi`, `wasm`, `webrtc` |
 | `invokes` | Other extensions it talks to: `service:<id>` or `plugin:<id>` |
 | `folders` | `"read"` or `"write"`: folders the user picks |
-| `control` | `true` to change the theme, volume and wallpaper, open apps, and find and read files |
 | `node`, `electron`, `ipc`, `web` | Full access: what its `main.cjs` uses, and web pages |
 
 A mistake here (an unknown key, a bad host) makes the block invalid and the
@@ -784,7 +782,6 @@ use something new, ask for the Atmos that has it:
 |---|---|---|
 | 2.0.20 | 1.27 | Taskbar slots with popups, pictures and clicks; `atmos.nowPlaying` |
 | 2.0.15 | 1.24 | |
-| 2.0.13 | 1.22 | `atmos.control` |
 
 These have gone. An extension that still asks for one installs, and the rest
 of it runs:
@@ -792,6 +789,7 @@ of it runs:
 | Gone | In SDK |
 |---|---|
 | Effects over your windows: `effect.js`, `"overlay"`, `atmos.surface.onWindows`, `setWindowArt` | 1.24 |
+| `atmos.control` and its `"control"` permission | 1.28 |
 | `atmos.bindings` | 1.25 |
 | `atmos.ai` | 1.23 |
 | Drawer panels, `atmos.files.onOpen`, resource providers | 1.19 |

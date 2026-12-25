@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' index (docs/ATMOS_FILES.md, Phase 1, stage 2): what the
+ * Atmos Files' index (docs/ATMOS_FILES.md): what the
  * index says, checked by the main process before Files' window sees it.
  * The index is a convenience, never an authority: a row can be stale (the
  * file moved, deleted, replaced by a link) or, were its file or its process

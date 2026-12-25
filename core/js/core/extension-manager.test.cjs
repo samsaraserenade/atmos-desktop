@@ -637,7 +637,7 @@ test('a recommended optional dependency comes with a first install or the update
   assert.deepEqual((await s2.manager.install('plugin', 'finance')).changes.map(c => c.id), ['finance']);
 });
 
-test('the packages that come with Atmos: first-run choice, upgrade install, never over a newer copy', async t => {
+test('the packages that come with Atmos: some of them, all of them, never over a newer copy', async t => {
   const w = world(t);
   w.publish('service', 'charting', '1.2.0');
   w.publish('plugin', 'finance', '1.0.0', { dependencies: { charting: '^1.2.0' } });
@@ -647,7 +647,7 @@ test('the packages that come with Atmos: first-run choice, upgrade install, neve
   assert.deepEqual((await s.manager.seedPackages()).map(p => p.id).sort(), ['charting', 'chimes', 'finance']);
   assert.equal(s.manager.sources()[0].name, 'Comes with Atmos');
 
-  // The picker: Finance only; Charting comes with it.
+  // Finance only; Charting comes with it.
   const changes = await s.manager.installFromSeed([{ kind: 'plugin', id: 'finance' }]);
   assert.deepEqual(changes.map(c => c.id), ['charting', 'finance']);
   s.manager.finishSetup('chosen');
@@ -697,14 +697,14 @@ test('a check for updates while the setup installs keeps its result (the setup p
   assert.deepEqual(status.packages.map(p => p.id), ['finance']);
 });
 
-test('what Atmos ships with (Atmos Browser) is never offered in the picker, nor installed over by the setup', async t => {
+test('what Atmos ships with (Atmos Browser) is never installed over by the setup', async t => {
   const builtIn = (kind, id) => kind === 'plugin' && id === 'browser';
   const w = world(t);
   w.bundle('plugin', 'browser', '1.0.3');
   w.publish('plugin', 'browser', '1.0.3');
   w.publish('plugin', 'finance', '1.0.0');
   let s = w.start({ seed: true, builtIn });
-  assert.deepEqual((await s.manager.seedPackages()).map(p => p.id), ['finance'], 'the picker lists what else there is');
+  assert.deepEqual((await s.manager.seedPackages()).map(p => p.id), ['finance']);
   // The upgrade install (everything) and a list naming it anyway: nothing goes over the copy Atmos brought.
   assert.deepEqual((await s.manager.installFromSeed()).map(change => change.id), ['finance']);
   assert.deepEqual(await s.manager.installFromSeed([{ kind: 'plugin', id: 'browser' }]), []);
@@ -809,7 +809,7 @@ test('an extension that reads the location brings Location once, now that it is 
   assert.deepEqual((await sq2.manager.installBuiltInRecommendations()).map(c => `${c.id}:${c.version}`), ['location:2.0.0']);
 });
 
-test('first run from a web source: offline it says so and stays pending; online it installs', async t => {
+test('the setup from a web source: offline it says so and stays pending; online it installs', async t => {
   const w = world(t);
   w.publish('service', 'charting', '1.2.0');
   w.publish('plugin', 'finance', '1.0.0', { dependencies: { charting: '^1.2.0' } });
@@ -836,19 +836,19 @@ test('first run from a web source: offline it says so and stays pending; online 
   assert.deepEqual(changes.map(c => c.id), ['charting', 'finance']);
   m.finishSetup('chosen');
   assert.equal(manager().setupDone(), true);
-  // No setup sources (running from source): no first run at all.
+  // No setup sources (running from source): nothing to set up.
   assert.equal(createExtensionManager({ userData: tempDir(path.join(os.tmpdir(), 'atmos-nosetup-')), installedRoot: () => w.dir, trustedKeys: new Map() }).setupDone(), true);
 });
 
-test('a first run stays a first run across restarts until the choice is made', t => {
+test('a choice an older Atmos asked for and never got is known as a first start, not an upgrade', t => {
   const w = world(t);
   const m = createExtensionManager({ userData: w.userData, installedRoot: kind => w.root('installed', kind), trustedKeys: new Map(), setupSources: [{ location: w.source }] });
   assert.equal(m.setupPending(), false);
-  m.beginSetup();
-  assert.equal(m.setupPending(), true);
   assert.equal(m.setupDone(), false);
-  m.beginSetup();
-  m.finishSetup('skipped');
+  fs.mkdirSync(w.userData, { recursive: true });
+  fs.writeFileSync(path.join(w.userData, 'extension-setup.json'), JSON.stringify({ format: 1, done: false }));
+  assert.equal(m.setupPending(), true);
+  m.finishSetup('first start');
   assert.equal(m.setupPending(), false);
   assert.equal(m.setupDone(), true);
 });
@@ -895,8 +895,8 @@ test('a signed index that doesn\'t say when it was made is refused (every packer
   // One that says is read as before.
   w.resign('2026-10-02T12:00:00.000Z');
   assert.equal((await s.manager.checkForUpdates()).sources[0].ok, true);
-  // What the packer writes says when (scripts/pack-extensions.cjs, which the build's after-pack.cjs uses too).
-  const { buildIndex } = require('../../../scripts/pack-extensions.cjs');
+  // What the packer writes says when (scripts/extensions/pack-extensions.cjs, which the build's after-pack.cjs uses too).
+  const { buildIndex } = require('../../../scripts/extensions/pack-extensions.cjs');
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-index-'));
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
   buildIndex(out, w.stranger.privateKey, 'Test');

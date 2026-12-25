@@ -205,6 +205,23 @@ test('Open with: the apps gio has for the type (those with a desktop file here),
   assert.equal(launch[3].detached, true);
 });
 
+test('open: Files\' own viewer as the type\'s app (it couldn\'t show it, and asks here): the next app, or none; never itself again', async () => {
+  const made = registered => {
+    const spawned = [];
+    const execFile = (cmd, args, options, done) => done(null, args[0] === 'info' ? '  standard::content-type: image/png\n'
+      : `Default application for \u201cimage/png\u201d: atmos-viewer.desktop\nRegistered applications:\n${registered.map(id => `\t${id}\n`).join('')}`);
+    const spawn = (cmd, args) => { spawned.push(args); const child = new EventEmitter(); child.unref = () => {}; setImmediate(() => child.emit('exit', 0)); return child; };
+    const entryFor = id => ({ id, name: id, file: `/usr/share/applications/${id}` });
+    return { spawned, opener: O.createOpener({ execFile, spawn, env: {}, entryFor, execFor: () => null, hierarchy: () => hierarchy }) };
+  };
+  const other = made(['imv.desktop']);
+  assert.deepEqual(await other.opener.open('/home/me/p.png', file()), { ok: true, type: 'image/png' });
+  assert.deepEqual(other.spawned, [['launch', '/usr/share/applications/imv.desktop', 'file:///home/me/p.png']]);
+  const alone = made([]);
+  assert.deepEqual(await alone.opener.open('/home/me/p.png', file()), { ok: false, type: 'image/png', code: 'ENOAPP' });
+  assert.deepEqual(alone.spawned, []);
+});
+
 test('Open with: never an app gio doesn\'t have for the type, never for a program or a script', async () => {
   const { calls, opener } = withApps();
   assert.deepEqual(await opener.openWith('/home/me/p.png', file(), 'org.gnome.Terminal.desktop'), { ok: false, type: 'image/png', code: 'ENOAPP' });

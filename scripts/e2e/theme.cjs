@@ -115,9 +115,9 @@ async function launch() {
     await page.screenshot({ path: path.join(out, '02-appearance-wallpaper.png') });
 
     // The theme's colours every app reads (Settings → Appearance → Theme: Font colour, Positive, Negative; 29 Oct,
-    // when the Colours card went: no Background, no Neutral, the Background stays the mode's): a theme's look, so
-    // picked on Atmos Dark they make Atmos Dark (mine), chosen; Atmos's own themes stay as they are; AMOLED Black's
-    // text is Atmos's, its Positive yours. The Tint, wired to the menus at half: half of it there.
+    // when the Colours card went: no Background, no Neutral, the Background stays the mode's): yours over the
+    // theme, no theme of their own (25 Dec); another theme starts with its own. AMOLED Black's text is Atmos's, its
+    // Positive yours. The Tint on the menus at half: half of it there.
     const themeColours = () => page.evaluate(async () => {
       const row = id => document.querySelector(`#sm-pages #app-colour-${id}`);
       const appearance = await import('atmos-core/core/appearance.js');
@@ -128,7 +128,7 @@ async function launch() {
         picked: row('positive')?.value, hex: document.querySelector('#sm-pages #app-colour-positive-value')?.textContent,
         textLocked: row('text')?.disabled, positiveLocked: row('positive')?.disabled,
         surface: root.getPropertyValue('--surface-rgb'), panelTint: root.getPropertyValue('--panel-tint-rgb'), positive: root.getPropertyValue('--color-positive'),
-        theme: appearance.getAppTheme(), themeLabel: appearance.getThemeColours()?.label,
+        theme: appearance.getAppTheme(),
       };
     });
     const ownPick = (source, hex) => page.evaluate(([name, value]) => {
@@ -142,16 +142,15 @@ async function launch() {
     await ownPick('positive', '#00ff88');
     await wait(200);
     const ownPicked = await themeColours();
-    check('a Positive picked on Atmos Dark: Atmos Dark (mine) made and chosen with it, everything takes it; its Background Atmos Dark\'s still',
-      ownPicked.theme !== 'atmos-dark' && ownPicked.themeLabel === 'Atmos Dark (mine)' && ownPicked.surface === '22,22,24' && ownPicked.positive === '#00ff88'
+    check('a Positive picked on Atmos Dark: Atmos Dark still, everything takes it; its Background as it was',
+      ownPicked.theme === 'atmos-dark' && ownPicked.surface === '22,22,24' && ownPicked.positive === '#00ff88'
       && ownPicked.hex === '#00FF88' && ownPicked.panelTint === '0,0,0', ownPicked);
     const ownSavedColours = await page.evaluate(async () => {
       (await import('atmos-core/persist.js')).save();
       const appearance = JSON.parse(window.atmosCore.shellState.load().raw).coreState.appearance.data;
-      const own = appearance.customThemes?.find(item => item.id === appearance.theme);
-      return { theme: appearance.theme, surface: own?.surface, positive: own?.positive };
+      return { theme: appearance.theme, colours: appearance.colours, copies: 'customThemes' in appearance };
     });
-    check('saved as that theme\'s', ownSavedColours.surface === '22,22,24' && ownSavedColours.positive === '#00ff88' && ownSavedColours.theme === ownPicked.theme, ownSavedColours);
+    check('saved as a change, no copy of the theme', JSON.stringify(ownSavedColours) === '{"theme":"atmos-dark","colours":{"positive":"#00ff88"},"copies":false}', ownSavedColours);
     await theme('atmos-light');
     await wait(200);
     const ownLight = await themeColours();
@@ -163,16 +162,13 @@ async function launch() {
     await theme('atmos-dark');
     await wait(200);
     const ownAtmosDark = await themeColours();
-    await theme(ownPicked.theme);
-    await wait(200);
-    const ownBack = await themeColours();
     await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setSurfaceTint('menus', 50));
     await wait(200);
     const ownTinted = await themeColours();
     await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setSurfaceTint('menus', 0));
-    check('Atmos Dark itself as it was; Atmos Dark (mine)\'s come back with it; its Tint on the menus at half: half of it there',
-      ownAtmosDark.surface === '22,22,24' && ownAtmosDark.positive === '#34d399' && ownBack.surface === '22,22,24' && ownBack.positive === '#00ff88'
-      && ownTinted.surface === '15,15,16', { ownAtmosDark, ownBack, ownTinted });
+    check('Atmos Dark again: its own colours; its Tint on the menus at half: half of it there',
+      ownAtmosDark.surface === '22,22,24' && ownAtmosDark.positive === '#34d399'
+      && ownTinted.surface === '15,15,16', { ownAtmosDark, ownTinted });
     await theme('atmos-dark');
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
     check('Settings → Appearance → Wallpaper: no See-through, no Transparent Window, no Opacity', settings && settings.image === 'None'

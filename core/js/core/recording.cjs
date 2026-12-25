@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The screen recorder's settings and its start/stop, in the Atmos session on
- * Linux. The recording is linux/atmos-record's (gpu-screen-recorder under it):
+ * Linux. The recording is linux/programs/atmos-record's (gpu-screen-recorder under it):
  * Super+Shift+R runs it from the compositor, `record` in the launcher from
  * here. Settings → Desktop → Recording keeps its size and bitrate in Atmos's
  * folder as recording.conf, which atmos-record reads at each start (the

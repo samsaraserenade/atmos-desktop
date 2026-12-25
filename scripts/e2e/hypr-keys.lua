@@ -28,6 +28,9 @@ hl = setmetatable({
   end,
   exec_cmd = function(cmd) io.write('exec ', cmd, '\n'); io.flush() end,
   get_active_window = function() return nil end,
+  get_active_workspace = function() return { id = 1 } end,
+  get_windows = function() return {} end,
+  get_active_monitor = function() return { x = 0, y = 0, scale = 1.25 } end,
   get_config = function() return nil end,
   timer = function(fn) table.insert(timers, fn); return {} end,
   dispatch = noop,
@@ -36,9 +39,10 @@ hl = setmetatable({
   -- nothing to act on: no bar on any window, no Atmos to tell (atmos-control instead).
   atmos = (function()
     local atmos = { height = function() return 0 end }
-    for _, name in ipairs({ 'style', 'state', 'art', 'tell', 'follow', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
+    for _, name in ipairs({ 'style', 'state', 'art', 'tell', 'follow', 'launcher', 'keep_under', 'zoom', 'lines', 'fit', 'home' }) do
       atmos[name] = function() return false end
     end
+    atmos.fit = function() io.write('dispatch canvas.fit\n'); io.flush() return true end
     return atmos
   end)(),
 }, { __index = function(_, k) error('hl.' .. k .. ' is not in the stand-in') end })

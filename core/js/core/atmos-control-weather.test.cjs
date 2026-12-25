@@ -1,6 +1,6 @@
 'use strict';
 /**
- * linux/atmos-control weather: run for real, with a temporary HOME and a
+ * linux/programs/atmos-control weather: run for real, with a temporary HOME and a
  * stand-in curl on PATH (it logs what it was asked and answers as told), so
  * nothing leaves the machine and nothing of yours is read or written.
  */
@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync, spawn } = require('child_process');
 
-const SCRIPT = path.join(__dirname, '..', '..', '..', 'linux', 'atmos-control');
+const SCRIPT = path.join(__dirname, '..', '..', '..', 'linux', 'programs', 'atmos-control');
 const REAL_LOG = path.join(os.homedir(), '.local', 'state', 'atmos', 'session.log');
 // The live session writes this log while the tests run: what was added since must hold nothing of theirs.
 const sizeOf = file => { try { return fs.statSync(file).size; } catch { return null; } };

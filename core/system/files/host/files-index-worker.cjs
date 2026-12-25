@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' index (docs/ATMOS_FILES.md, Phase 1), its own process
+ * Atmos Files' index (docs/ATMOS_FILES.md), its own process
  * (main.js: an Electron utility process; tests: Node's fork, or run() in
  * the test's own process). Not the Files window, not the main process's
  * thread. It alone opens the index file. At the lowest priority it can give

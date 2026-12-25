@@ -27,7 +27,7 @@
  * says "Atmos X is available" (checkIndexSignature), and a package signed with
  * one needs no key of its own and may say its publisher is Atmos; that's all
  * they do. They are never taken from a package, and the private key never goes
- * near the repo (scripts/extension-keys.cjs keeps it in an encrypted file
+ * near the repo (scripts/extensions/extension-keys.cjs keeps it in an encrypted file
  * elsewhere).
  */
 

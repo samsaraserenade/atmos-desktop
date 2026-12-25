@@ -98,15 +98,27 @@ async function until(fn, timeout = 10000) {
       const image = element?.querySelector('.atmos-toast-image');
       return element && image?.complete && image.naturalWidth > 0 ? { title: element.querySelector('.atmos-toast-title').textContent, thumb: image.naturalWidth } : null;
     }));
-    check('a toast with the thumbnail', toast?.title === 'Screenshot copied and saved' && toast.thumb <= 360, toast);
+    check('a toast with the thumbnail', toast?.title === 'Saved' && toast.thumb <= 720, toast);
     await page.screenshot({ path: path.join(out, '1-toast.png') });
+    const card = () => page.evaluate(() => ({ bare: document.querySelector('.atmos-toast').clientHeight - document.querySelector('.atmos-toast-image').clientHeight, label: (({ x, y }, card) => ({ x: x - card.x, y: y - card.y }))(document.querySelector('.atmos-toast-title').getBoundingClientRect(), document.querySelector('.atmos-toast').getBoundingClientRect()), close: !!document.querySelector('.atmos-toast-close') }));
+    const quiet = await card();
+    await page.hover('.atmos-toast-open'); await sleep(300);
+    const pointed = await card();
+    check('the picture, "Saved" in its top left, and no ×', !quiet.close && !pointed.close && quiet.bare === 0 && quiet.label.x < 30 && quiet.label.y < 30, { quiet, pointed });
+    // A short pull slides back, and isn't a click.
+    const box = await page.locator('.atmos-toast').boundingBox(), px = box.x + 60, py = box.y + box.height / 2;
+    const pull = async by => { await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move(px + by / 2, py, { steps: 4 }); await page.mouse.move(px + by, py, { steps: 4 }); await page.mouse.up(); await sleep(400); };
+    await pull(30);
+    const back = await page.evaluate(() => ({ shown: !!document.querySelector('.atmos-toast.is-showing'), viewer: !!document.querySelector('.atmos-image-view'), x: document.querySelector('.atmos-toast')?.getBoundingClientRect().x }));
+    check('pulled a little, it slides back and opens nothing', back.shown && !back.viewer && Math.abs(back.x - box.x) < 1, { back, box });
+    await page.screenshot({ path: path.join(out, '1-toast-pointed.png') });
     step('Open');
-    await page.click('.atmos-toast button[data-action="0"]');
+    await page.click('.atmos-toast-open');
     const viewed = await until(() => page.evaluate(() => {
       const image = document.querySelector('.atmos-image-view img');
       return image?.complete && image.naturalWidth > 0 ? { width: image.naturalWidth, height: image.naturalHeight } : null;
     }));
-    check('Open shows it in Atmos\'s viewer, whole', viewed?.width === screen.width && viewed?.height === screen.height, viewed);
+    check('clicked, it\u2019s in Atmos\'s viewer, whole', viewed?.width === screen.width && viewed?.height === screen.height, viewed);
     await page.screenshot({ path: path.join(out, '2-viewer.png') });
     await page.keyboard.press('Escape');
     await sleep(300);
@@ -122,6 +134,10 @@ async function until(fn, timeout = 10000) {
     fs.closeSync(fd);
     const second = await until(() => listShots().length === 2 ? listShots() : null);
     check('"snip-screen" on the pipe takes another', !!second, listShots());
+    const next = await until(() => page.evaluate(() => { const image = document.querySelector('.atmos-toast.is-showing .atmos-toast-image'); return !!image?.complete && image.naturalWidth > 0; }));
+    await sleep(300);
+    await pull(180);
+    check('its picture swiped to the right, it goes, and opens nothing', next && await page.evaluate(() => !document.querySelector('.atmos-toast') && !document.querySelector('.atmos-image-view')));
 
     // ── The pipe's other word for Atmos: Super tapped alone (launcher) ──
     step('launcher');

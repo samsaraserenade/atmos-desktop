@@ -36,7 +36,7 @@ const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'atmos-update'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 const { trustedKeyEntry } = require(path.join(repo, 'core/js/core/extension-signing.cjs'));
-const { buildIndex, installerEntry } = require(path.join(repo, 'scripts/pack-extensions.cjs'));
+const { buildIndex, installerEntry } = require(path.join(repo, 'scripts/extensions/pack-extensions.cjs'));
 fs.mkdirSync(out, { recursive: true });
 
 const key = crypto.generateKeyPairSync('ed25519');

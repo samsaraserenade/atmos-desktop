@@ -9,7 +9,7 @@
 // Usage: xvfb-run -a node_modules/.bin/electron scripts/e2e/source-fetch.cjs --no-sandbox
 const { app, net, protocol, session } = require('electron');
 const crypto = require('crypto'), fs = require('fs'), http = require('http'), https = require('https'), os = require('os'), path = require('path');
-const { cert, key } = require('../test-tls.cjs');
+const { cert, key } = require('../tests/test-tls.cjs');
 const { createSourceFetch } = require('../../core/js/core/source-fetch.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'atmos-test', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);

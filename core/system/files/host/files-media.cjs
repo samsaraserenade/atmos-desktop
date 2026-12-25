@@ -1,7 +1,7 @@
 'use strict';
 /**
  * What Atmos Files' viewer shows, served by the main process
- * (atmos-files://media/<token>; docs/ATMOS_FILES.md, Phase 0): an image or a
+ * (atmos-files://media/<token>; docs/ATMOS_FILES.md): an image or a
  * video the Files window asked to see, by a token, never by its path.
  *
  *   tokens     made only for Files' own window (files:media, files-main.cjs), for a

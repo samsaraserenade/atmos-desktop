@@ -87,7 +87,7 @@ fi
 # ── 3. atmos-setup ───────────────────────────────────────────────────────
 say "3. atmos-setup: the login screen, the keyring, NVIDIA, the sandbox"
 setup=/usr/bin/atmos-setup
-[ -x "$setup" ] || setup="$HERE/atmos-setup"   # a dry run before the package is in
+[ -x "$setup" ] || setup="$HERE/programs/atmos-setup"   # a dry run before the package is in
 if [ "$DRY" = 1 ] && [ ! -x /usr/bin/atmos-session ]; then
   note "would run atmos-setup once the package is in (atmos-setup --dry-run then says what it does)"
 else
@@ -98,6 +98,6 @@ fi
 [ -n "${ATMOS_DEV_INSTALL:-}" ] && exit 0
 say "Done."
 note "Restart the computer: it starts on Atmos's lock screen; your password opens Atmos (atmos-setup --login-screen: the login screen instead)."
-note "Your keyboard layout is the system's (localectl); Settings → Hotkeys → Keyboard changes it."
+note "Your keyboard layout is the system's (localectl); Settings → Keyboard & Mouse changes it."
 note "Escape hatch: Ctrl+Alt+F2 is a text console."
-note "To undo: sudo pacman -R atmos-desktop, sudo systemctl disable greetd, and each <file>.atmos-backup put back."
+note "To undo: sudo systemctl disable greetd, sudo pacman -R atmos-desktop, your old login screen back on (sudo systemctl enable sddm, or gdm…), and each <file>.atmos-backup put back."

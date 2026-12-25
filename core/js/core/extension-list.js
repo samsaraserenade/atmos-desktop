@@ -2,7 +2,7 @@
  * What the main process lists as installed (plugins:list / services:list),
  * cached for the session: discovery happens once at startup, and most
  * changes apply at the next start (a sandboxed extension approved while
- * Atmos runs loads at once, and clears the cache). Settings, the frame host and first-run setup read
+ * Atmos runs loads at once, and clears the cache). Settings and the frame host read
  * it; nothing here runs extension code. Framed extensions are started by
  * extension-frame-host.js, the system services by system-services.js.
  */

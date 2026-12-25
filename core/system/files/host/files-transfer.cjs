@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' copy and move (docs/ATMOS_FILES.md, Phase 0), one transfer
+ * Atmos Files' copy and move (docs/ATMOS_FILES.md), one transfer
  * at a time, each in two steps: plan (what goes where, and what's in the
  * way) and run (with the answers for what's in the way).
  *

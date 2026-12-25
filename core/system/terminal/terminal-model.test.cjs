@@ -50,8 +50,11 @@ test('the keys of Linux\'s terminals: Ctrl+Shift for the terminal\'s, Ctrl alone
   const { tabKeyAction, zoomedSize } = await load();
   const key = (code, extra = {}) => ({ ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, code, key: '', ...extra });
   const ctrl = (code, extra) => key(code, { ctrlKey: true, ...extra });
-  // The shell's: Ctrl+W deletes a word, Ctrl+N is history's next, Ctrl+T transposes; editors use them too.
-  for (const code of ['KeyW', 'KeyN', 'KeyT', 'KeyA', 'KeyL', 'KeyD', 'KeyZ']) assert.equal(tabKeyAction(ctrl(code)), null, `Ctrl+${code.slice(3)} is the shell's`);
+  // 25 Dec: Ctrl+W closes the tab, as in every other app here; Ctrl+Backspace deletes the word.
+  assert.equal(tabKeyAction(ctrl('KeyW')), 'close');
+  assert.equal(tabKeyAction(ctrl('Backspace')), 'delete-word');
+  // The shell's: Ctrl+N is history's next, Ctrl+T transposes; editors use them too.
+  for (const code of ['KeyN', 'KeyT', 'KeyA', 'KeyL', 'KeyD', 'KeyZ']) assert.equal(tabKeyAction(ctrl(code)), null, `Ctrl+${code.slice(3)} is the shell's`);
   assert.equal(tabKeyAction(ctrl('KeyA', { shiftKey: true })), 'select-all');
   assert.equal(tabKeyAction(ctrl('Insert')), 'copy');
   assert.equal(tabKeyAction(key('Insert', { shiftKey: true, key: 'Insert' })), 'paste');
@@ -108,7 +111,7 @@ test('the shells are Atmos\'s own: no extension, frame or web page reaches them'
   const core = path.join(__dirname, '..', '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
   // Only the Atmos page's preload offers them, and only Core's terminal panel uses them.
-  for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
+  for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'system/web/web-host.cjs', 'system/web/web-layer.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /terminal[:.](open|write|paste)|atmosCore\??\.terminal|node-pty/, file);
   }
   const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))

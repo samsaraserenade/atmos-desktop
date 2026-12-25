@@ -4,8 +4,8 @@
  * load the taskbar's targets and the appearance behind them (taskbar.js).
  */
 
-/** In the Atmos session (js/boot/session.js marks the page). */
-export const inSession = document.documentElement.dataset.session !== undefined;
+/** The desktop's page (js/boot/session.js marks it): never a panel's window, nor the hidden one extensions run in. */
+export const onDesktop = document.documentElement.dataset.desktop !== undefined;
 /** The shell's own windows have the taskbar (shell-host.cjs): this page doesn't draw one. */
 export const inShell = document.documentElement.dataset.shell !== undefined;
 

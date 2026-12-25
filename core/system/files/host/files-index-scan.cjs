@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' index (docs/ATMOS_FILES.md, Phase 1), the walk: a folder's
+ * Atmos Files' index (docs/ATMOS_FILES.md), the walk: a folder's
  * listing (readdir with d_type) and an lstat of each entry, compared with
  * what the index holds (files-index-store.cjs) and the differences written.
  * Synchronous, in steps (step(budgetMs)) so the process running it

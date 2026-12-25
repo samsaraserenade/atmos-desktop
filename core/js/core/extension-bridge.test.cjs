@@ -16,6 +16,7 @@ async function loadBridge(t) {
   fs.mkdirSync(path.join(dir, 'sdk'));
   fs.copyFileSync(path.join(__dirname, 'extension-bridge.js'), path.join(dir, 'core', 'extension-bridge.js'));
   fs.copyFileSync(path.join(__dirname, 'command-list.js'), path.join(dir, 'core', 'command-list.js'));
+  fs.copyFileSync(path.join(__dirname, 'sum.js'), path.join(dir, 'core', 'sum.js'));
   fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'extension-access.mjs'), path.join(dir, 'sdk', 'extension-access.mjs'));
   return import(pathToFileURL(path.join(dir, 'core', 'extension-bridge.js')).href);
 }
@@ -338,6 +339,17 @@ test('notifications: need the declared permission and a title; options are trimm
   const ok = await request('notifications.show', { title: 'x'.repeat(300), body: 'Hello', tag: 'room-1', silent: true, icon: 'file:///etc/passwd' });
   assert.equal(ok.result, true);
   assert.deepEqual(shown, [{ title: 'x'.repeat(120), body: 'Hello', tag: 'room-1', silent: true }]);
+});
+
+test('SDK 1.28: a panel closes its own window; no other frame of an extension\'s can', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  let closed = 0;
+  const deps = { closeWindow: () => { closed += 1; } };
+  const panel = harness(createExtensionBridge, { deps, surface: { type: 'panel' } });
+  assert.equal((await panel.request('surface.closeWindow')).error, undefined);
+  const settings = harness(createExtensionBridge, { deps, surface: { type: 'settings' } });
+  assert.match((await settings.request('surface.closeWindow')).error.message, /only a panel/);
+  assert.equal(closed, 1);
 });
 
 test('glass: panels declaring it only; regions cleaned and bounded', async t => {

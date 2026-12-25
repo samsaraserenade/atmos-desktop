@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' removable drives (docs/ATMOS_FILES.md, "Drives"): USB sticks and memory cards mounted as
+ * Atmos Files' removable drives (docs/ATMOS_FILES.md): USB sticks and memory cards mounted as
  * they're plugged in, and ejected from the sidebar (unmounted, then powered off: safe to pull out).
  *
  * Through udisks2 (udisksctl), as you, never as root: polkit lets whoever sits at the computer mount

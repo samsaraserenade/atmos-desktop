@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' drag and drop (docs/ATMOS_FILES.md, 0d), the main process's
+ * Atmos Files' drag and drop (docs/ATMOS_FILES.md), the main process's
  * side: what was dropped, checked here before anything is done with it.
  * The window never names the paths a drop acts on afterwards; it gets an id.
  *

@@ -193,6 +193,7 @@ test('the extension host starts a "backend": "process" main.cjs through forkBack
   const handled = new Map(), removed = [], stopped = [];
   let wire = null;
   const host = createExtensionHost({
+    restartMs: 5,
     ipcMain: { handle: (name, fn) => handled.set(name, fn), removeHandler: name => { removed.push(name); handled.delete(name); } },
     forkBackend: () => { wire = channel(); runChild(wire.child); return wire.main; },
   });
@@ -201,8 +202,17 @@ test('the extension host starts a "backend": "process" main.cjs through forkBack
   const name = 'atmos-extension:service:sample:ping';
   assert.equal(await handled.get(name)({ sender: page(1) }, null), 'pong');
   wire.exit(1);
-  assert.deepEqual(stopped, [['service', 'sample', 1]]);
   assert.deepEqual(removed, [name], 'its channel is withdrawn: a call fails at once');
+  const back = async () => { for (let i = 0; i < 100 && !handled.has(name); i++) await new Promise(resolve => setTimeout(resolve, 5)); };
+  for (let time = 0; time < 3; time++) {
+    await back();
+    assert.equal(await handled.get(name)({ sender: page(1) }, null), 'pong', 'started again');
+    assert.deepEqual(stopped, []);
+    wire.exit(1);
+  }
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(handled.has(name), false, 'one that keeps ending is left');
+  assert.deepEqual(stopped, [['service', 'sample', 1]]);
 
   // One that asks for what can't leave the main process is failed, not run in it.
   fs.writeFileSync(path.join(root, 'extension.json'), JSON.stringify({ apiVersion: 4, backend: 'process', permissions: { ipc: true, electron: ['BrowserWindow'] } }));

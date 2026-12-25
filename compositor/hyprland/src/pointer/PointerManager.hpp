@@ -110,7 +110,6 @@ namespace Pointer {
         };
 
         // One image per output scale; the highest scale is the representative for monitor-independent APIs.
-        void                 setCursorBuffers(const std::vector<SCursorImageData>& images);
         const SCursorImage&  currentCursorImage();
         SP<Render::ITexture> getCurrentCursorTexture();
 
@@ -137,8 +136,6 @@ namespace Pointer {
         CBox                 getCursorBoxLogicalForMonitor(PHLMONITOR pMonitor);
 
         Vector2D             transformedHotspot(PHLMONITOR pMonitor);
-        SCursorImageData&    cursorImageForMonitor(PHLMONITOR pMonitor);
-        SP<Render::ITexture> cursorTextureForImage(SCursorImageData& image);
 
         struct SPointerListener {
             CHyprSignalListener destroy;
@@ -168,7 +165,6 @@ namespace Pointer {
             CHyprSignalListener down;
             CHyprSignalListener up;
             CHyprSignalListener motion;
-            CHyprSignalListener cancel;
             CHyprSignalListener frame;
 
             WP<ITouch>          touch;
@@ -191,8 +187,6 @@ namespace Pointer {
         } m_currentMonitorLayout;
 
         SCursorImage m_currentCursorImage;
-        // The representative lives only in m_currentCursorImage, including its texture cache.
-        std::vector<SCursorImageData> m_cursorImages;
 
         Vector2D                      m_pointerPos = {0, 0};
 

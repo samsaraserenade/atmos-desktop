@@ -1,5 +1,5 @@
 /**
- * Atmos Files' window (docs/ATMOS_FILES.md, Phase 0): tabs, the sidebar's
+ * Atmos Files' window (docs/ATMOS_FILES.md): tabs, the sidebar's
  * places, the path bar, a folder's list, and what
  * you do with what's in it. Everything that touches the disk is the main
  * process's (window.atmosCore.files: files-host.cjs), which checks it all
@@ -69,7 +69,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
           <button type="button" class="files-tool" data-act="rename" title="Rename (F2)" aria-label="Rename">${UI.rename}</button>
           <button type="button" class="files-tool" data-act="delete" title="Move to Trash (Delete)" aria-label="Move to Trash">${UI.trash}</button>
         </div>
-        <label class="files-search">${UI.search}<input type="search" placeholder="Filter this folder" spellcheck="false" aria-label="Filter this folder"></label>
+        <label class="files-search">${UI.search}<input type="search" placeholder="Filter" spellcheck="false" aria-label="Filter this folder"></label>
         <button type="button" class="files-tool files-subfolders" data-act="subfolders" title="Search subfolders (Ctrl+Shift+F)" aria-label="Search subfolders" aria-pressed="false">${UI.subfolders}</button>
         <div class="files-search-filters" hidden>
           <select class="files-search-type" aria-label="Kind of file">${M.SEARCH_TYPES.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
@@ -693,6 +693,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       select(tab, new Set([then.select]), then.select);
       revealKey(tab, then.select);
       if (then.rename) startRename(tab, then.select);
+      // A picture or a video another app opened: in the viewer, filling Files' window (Enter: the screen), over what it showed before.
+      const item = then.view && tab === active ? tab.visible[indexOfKey(tab, then.select)] : null;
+      if (item && M.openRoute(item) === 'viewer') {
+        viewer?.close();
+        if (!await openInViewer(tab, item, { quick: true })) notice('That isn\u2019t an image or a video Atmos can show');
+      }
     }
   }
   /** The index's sizes for the folders in a tab's folder (everything indexed under each), into its entries. */
@@ -818,7 +824,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     subfoldersButton.classList.toggle('active', on);
     subfoldersButton.setAttribute('aria-pressed', String(on));
     searchFilters.hidden = !on;
-    search.placeholder = indexOn ? 'Search your home' : on ? 'Search subfolders by name' : 'Filter this folder';
+    search.placeholder = indexOn ? 'Search your home' : on ? 'Search subfolders by name' : 'Filter';
     root.dataset.index = indexOn ? 'on' : 'off';
     if (tab?.location.kind === 'search') { searchType.value = tab.location.type || ''; searchWithin.value = tab.location.within || ''; }
   }
@@ -2491,9 +2497,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     let pending = [];
     try { pending = await api.takePending(); } catch { return; }
     for (const asked of pending) {
-      // A folder, or { path, select }: a folder with an item in it to choose ("Show in folder" from elsewhere in Atmos).
+      // A folder, or { path, select, view }: a folder with an item in it to choose ("Show in folder" from elsewhere in Atmos), or to show in the viewer.
       const where = asked && typeof asked === 'object' && 'path' in asked ? asked.path : asked;
-      const then = asked && typeof asked === 'object' && asked.select ? { select: M.keyOf(asked.select) } : null;
+      const then = asked && typeof asked === 'object' && asked.select ? { select: M.keyOf(asked.select), view: asked.view === true } : null;
       const location = { kind: 'folder', path: where };
       // The window's first tab, still where it started and untouched: it goes there instead.
       if (tabs.length === 1 && !active.back.length && !active.forward.length && active.untouched) { active.untouched = false; go(active, location, { push: false, then }); }

@@ -144,12 +144,11 @@ export const SESSION_ROWS = Object.freeze([
   { id: 'record', label: 'Record the screen, and stop', display: 'Super+Shift+R' },
   { id: 'clipboard', label: 'Clipboard history', display: 'Super+V' },
   { id: 'lock', label: 'Lock', display: 'Super+L' },
-  { id: 'workspaces', label: 'Workspaces', display: 'Super+Tab, Super+1, Super+2, Super+3' },
   { id: 'switch-windows', label: 'Switch windows', display: 'Alt+Tab' },
   { id: 'close-window', label: 'Close a pop-up', display: 'Super+Shift+Q' },
   { id: 'canvas-pan', label: 'Move the canvas', display: 'Super+Drag, a drag of the desktop' },
   { id: 'canvas-zoom', label: 'Zoom the canvas', display: 'Super+Wheel, Super+-, Super+=' },
-  { id: 'canvas-fit', label: 'Every window in view', display: 'Super+A' },
+  { id: 'canvas-fit', label: 'Every window in view', display: 'Super+Tab, Super+A' },
   { id: 'canvas-home', label: 'Back to 100 %', display: 'Super+0, Esc' },
   { id: 'volume', label: 'Volume', display: 'Volume keys' },
   { id: 'media', label: 'Media', display: 'Media keys' },
@@ -157,10 +156,10 @@ export const SESSION_ROWS = Object.freeze([
 ].map(Object.freeze));
 
 /**
- * Every shortcut there is to show: [{ group, title, rows: [{ id, label, display }] }].
- * `session`: in the Atmos session on Linux, its own keys too (SESSION_ROWS).
+ * Atmos's and its apps' shortcuts: [{ group, title, rows: [{ id, label, display }] }]. The desktop's own keys
+ * aren't among them: frames are given these (shortcutsForFrames), and those are Settings' alone.
  */
-export function shortcutSections({ session = false } = {}) {
+export function shortcutSections() {
   const titles = { atmos: 'Atmos', browser: 'Atmos Browser' };
   const sections = Object.keys(titles).map(group => ({
     group,
@@ -170,15 +169,15 @@ export function shortcutSections({ session = false } = {}) {
       ...(OTHER_ROWS[group] || []),
     ],
   }));
-  return session ? [{ group: 'session', title: 'Desktop', rows: [...SESSION_ROWS] }, ...sections] : sections;
+  return sections;
 }
 
 /**
  * What Settings → Keyboard lists (2 Nov): the desktop's keys and Atmos's. An
  * app's are its own to show (Atmos Browser's new tab, shortcutsForFrames).
  */
-export function settingsShortcutSections({ session = false } = {}) {
-  return shortcutSections({ session }).filter(section => section.group !== 'browser');
+export function settingsShortcutSections() {
+  return [{ group: 'session', title: 'Desktop', rows: [...SESSION_ROWS] }, ...shortcutSections().filter(section => section.group !== 'browser')];
 }
 
 /** A display string as keys to draw: 'Ctrl+L, F6' → [['Ctrl', 'L'], ['F6']]; 'Ctrl++' → [['Ctrl', '+']]. */

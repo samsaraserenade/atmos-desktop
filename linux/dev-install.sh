@@ -3,16 +3,6 @@
 #
 #   ./linux/dev-install.sh           build if needed, install, say what's next
 #   ./linux/dev-install.sh --build   build even if the AppImage looks current
-#   ./linux/dev-install.sh --personal
-#                                    a personal build: every extension in this
-#                                    checkout comes with it as a signed package
-#                                    (needs ATMOS_SIGNING_KEY; the passphrase
-#                                    is asked), so official extensions changed
-#                                    here reach your PC: Settings → Extensions
-#                                    offers their newer versions ("Comes with
-#                                    Atmos"), applied at a restart. A release
-#                                    build carries none; they come from the
-#                                    official source.
 #
 #   1. Builds the AppImage (npm run build:linux) when there's none for this
 #      version in dist/, or something it's made from (core/, plugins/,
@@ -41,7 +31,7 @@
 #      fresh each time, so they need neither.
 #
 # For trying changes on your own PC; a release goes through
-# npm run publish:prepare (scripts/publish-release.cjs).
+# npm run publish:prepare (scripts/release/publish-release.cjs).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -53,22 +43,15 @@ die()  { printf '\033[31mxx %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" != 0 ] || die "Run it as yourself, not root: it asks for your password where it needs it."
 FORCE=0
-PERSONAL=0
 for arg in "$@"; do
   case "$arg" in
     --build) FORCE=1 ;;
-    --personal) PERSONAL=1 ;;
-    *) die "usage: ./linux/dev-install.sh [--build] [--personal]" ;;
+    *) die "usage: ./linux/dev-install.sh [--build]" ;;
   esac
 done
 
 VERSION=$(node -p 'require("./package.json").version')
 APPIMAGE="dist/Atmos-$VERSION.AppImage"
-if [ "$PERSONAL" = 1 ]; then
-  APPIMAGE="dist/Atmos-Personal-$VERSION.AppImage"
-  [ -n "${ATMOS_SIGNING_KEY:-}" ] && [ -f "$ATMOS_SIGNING_KEY" ] \
-    || die "--personal signs the extensions it carries: set ATMOS_SIGNING_KEY to the key file"
-fi
 
 # When the newest of the files the AppImage is made from changed (tracked,
 # or new and not ignored: not node_modules, data, logs).
@@ -92,11 +75,11 @@ if [ -x "$COMPOSITOR_PREFIX/bin/Hyprland" ] && [ -x "$ROOT/compositor/build.sh" 
   verify_config "$COMPOSITOR_PREFIX/bin/Hyprland"
   verified=1
 fi
-# Every linux/*.test.cjs in one run, which node runs side by side (18 Nov: 3.8 s; one file at a time, 9.7 s), the
+# Every linux/tests/*.test.cjs in one run, which node runs side by side (18 Nov: 3.8 s; one file at a time, 9.7 s), the
 # failing ones named.
-if ! tests_out=$(node --test --test-reporter=spec "$ROOT"/linux/*.test.cjs 2>&1); then
+if ! tests_out=$(node --test --test-reporter=spec "$ROOT"/linux/tests/*.test.cjs 2>&1); then
   printf '%s\n' "$tests_out" | grep -E '^\s*✖' | awk '!seen[$0]++' | head -20 >&2 || true
-  die "linux/'s tests fail (above): node --test linux/*.test.cjs"
+  die "linux/'s tests fail (above): node --test linux/tests/*.test.cjs"
 fi
 if command -v g++ >/dev/null && command -v make >/dev/null; then
   make -s -C "$ROOT/compositor/atmos-tests" test >/dev/null 2>&1 \
@@ -114,7 +97,7 @@ else reason=""
 fi
 if [ -n "$reason" ]; then
   note "building: $reason (a few minutes)"
-  if [ "$PERSONAL" = 1 ]; then npm run build:personal -- --linux; else npm run build:linux; fi
+  npm run build:linux
 else
   note "current: nothing it's made from changed since it was built"
 fi
@@ -172,8 +155,8 @@ appimage_changed=0
 differs "$ROOT/$APPIMAGE" "$HOME/.local/share/atmos/Atmos.AppImage" && appimage_changed=1
 session_changed=()
 for pair in hyprland.lua:/usr/share/atmos/hyprland.lua \
-            atmos-session:/usr/bin/atmos-session atmos-run:/usr/bin/atmos-run; do
-  differs "$ROOT/linux/${pair%%:*}" "${pair#*:}" && session_changed+=("${pair%%:*}")
+            programs/atmos-session:/usr/bin/atmos-session programs/atmos-run:/usr/bin/atmos-run; do
+  differs "$ROOT/linux/${pair%%:*}" "${pair#*:}" && session_changed+=("$(basename "${pair%%:*}")")
 done
 
 own_before=$(cat /usr/lib/atmos/compositor/.atmos-source 2>/dev/null || echo none)
@@ -188,9 +171,8 @@ if [ "${#session_changed[@]}" -gt 0 ]; then
   say "Installed. Log out (Ctrl+Alt+Delete) and sign in again: the session changed (${session_changed[*]})."
   note "If the session doesn't start: Ctrl+Alt+F2 is a text console."
 elif [ "$appimage_changed" = 1 ]; then
-  if "$ROOT/linux/atmos-control" reload; then
+  if "$ROOT/linux/programs/atmos-control" reload; then
     say "Installed. Atmos is starting again from the new AppImage."
-    if [ "$PERSONAL" = 1 ]; then note "Official extensions changed here: Settings → Extensions → update them (\"Comes with Atmos\"), then restart when it asks."; fi
   else
     say "Installed. Atmos isn't running here: the new one starts at your next login."
   fi

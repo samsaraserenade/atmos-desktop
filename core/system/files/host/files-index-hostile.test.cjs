@@ -1,5 +1,5 @@
 'use strict';
-// Atmos Files' index, hostile (docs/ATMOS_FILES.md, Phase 1, stage 2): the
+// Atmos Files' index, hostile (docs/ATMOS_FILES.md): the
 // index is a convenience, never an authority. A real index of a small home
 // is built, then its database edited by hand so its rows lie: '..' names,
 // names with '/' in them, paths into Atmos's own folders, a file swapped for

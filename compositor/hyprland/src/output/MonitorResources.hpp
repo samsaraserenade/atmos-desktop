@@ -6,10 +6,6 @@
 #include "../render/Framebuffer.hpp"
 #include <hyprutils/math/Vector2D.hpp>
 
-namespace Render {
-    class CSceneResources;
-}
-
 namespace Monitor {
     class CMonitorResources {
       public:
@@ -17,7 +13,6 @@ namespace Monitor {
 
         SP<Render::IFramebuffer>           getUnusedWorkBuffer();
         SP<Render::IFramebuffer>           getUnusedWorkBuffer(const Vector2D& size);
-        SP<Render::IFramebuffer>           getUnusedWorkBuffer(DRMFormat format, NColorManagement::PImageDescription imageDescription, std::optional<Vector2D> size = std::nullopt);
         void                               forEachUnusedFB(std::function<void(SP<Render::IFramebuffer>)> callback, bool includeNamed = false);
         bool                               hasMirrorFB() const;
         bool                               shouldKeepMirrorFB() const;
@@ -32,8 +27,6 @@ namespace Monitor {
         SP<Render::IFramebuffer>           mirrorFB();
         SP<Render::ITexture>               getMirrorTexture();
         void                               refreshBlurFB();
-        const SP<Render::CSceneResources>& sceneResources() const;
-        bool                               prepareSceneResources(Render::CSceneResources& resources) const;
         SP<Render::ITexture>               m_mirrorTex;
 
         SP<Render::ITexture>               m_stencilTex; // TODO fix blur ignore alpha and remove
@@ -56,7 +49,6 @@ namespace Monitor {
 
         CWorkBufferPool                     m_workBuffers;
         CWorkBufferPool                     m_sizedWorkBuffers;
-        SP<Render::CSceneResources>         m_sceneResources;
 
         friend class CMonitor;
     };

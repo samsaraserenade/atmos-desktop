@@ -16,8 +16,8 @@ npm start
 `npm start` runs Atmos from this folder, on the same profile as an
 installed Atmos (`~/.config/atmos`, and what's installed there);
 `--extensions-root=<folder>` also loads the extensions in its `plugins/`
-and `services/`. Outside the Atmos session it is one window that its apps
-share. Atmos runs one copy at a time, so in your Atmos session try a
+and `services/`. On another desktop it fills the screen and draws its own
+taskbar: enough to try a change to a page, not the desktop. Atmos runs one copy at a time, so in your Atmos session try a
 change with `linux/dev-install.sh` instead, which builds what changed and
 installs it (see `linux/README.md`).
 
@@ -105,7 +105,7 @@ Atmos/
 | `npm run test:all` | Every test below except the end-to-end checks |
 | `npm run test:core` | Core tests |
 | `npm run test:permissions` | Checks each bundled extension's code (here, the Wallpaper service) against its declared permissions |
-| `npm run test:build` | The build and release scripts (`scripts/after-pack.cjs`, packing, the release guard) |
+| `npm run test:build` | The build and release scripts (`scripts/build/after-pack.cjs`, packing, the release guard) |
 | `npm run test:sdk` | The extension template: it is made, its own tests pass, and the typings cover the SDK |
 | `npm run test:linux` | The session's own files: the compositor's config, the session scripts, the installer and the package |
 | `npm run test:compositor` | The window bars' unit tests (C++, with `make` and `g++`) |

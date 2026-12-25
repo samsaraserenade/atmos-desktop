@@ -20,7 +20,7 @@
  *   event.callerFrame   { id, isDestroyed(), on/once/off('destroyed') }, or null
  *   event.senderFrame   { url }: the calling page's address (from the main process), or null
  *   app                 getPath(name), getVersion(), on('before-quit', fn) (told, can't stop it)
- *   safeStorage         isEncryptionAvailable(); encryptString and decryptString
+ *   safeStorage         isEncryptionAvailable(), getSelectedStorageBackend() (Linux; 'basic_text' encrypts nothing); encryptString and decryptString
  *                       return promises (the main process does them)
  *   dialog              showOpenDialog, showSaveDialog, showMessageBox (promises)
  *   shell               showItemInFolder, openExternal (promises)
@@ -197,7 +197,7 @@ function startProcessBackend({ fork, context, entryPath, electron, onStopped = (
   post({
     t: 'init', entryPath, kind, id, root, permissions,
     app: granted('app') ? { paths, version: electron.app.getVersion() } : null,
-    safeStorage: granted('safeStorage') ? { available: !!electron.safeStorage?.isEncryptionAvailable?.() } : null,
+    safeStorage: granted('safeStorage') ? { available: !!electron.safeStorage?.isEncryptionAvailable?.(), backend: electron.safeStorage?.getSelectedStorageBackend?.() ?? null } : null,
     dialog: granted('dialog'), shell: granted('shell'),
   });
 

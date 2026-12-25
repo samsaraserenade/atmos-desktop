@@ -1,0 +1,19 @@
+# What opens pictures and videos in Atmos's session, until you choose otherwise
+# (your own ~/.config/mimeapps.list comes first). The types Files' viewer shows
+# (files-media.cjs sniff). /usr/lib/atmos/xdg, on XDG_CONFIG_DIRS by atmos-session.
+[Default Applications]
+image/png=atmos-viewer.desktop
+image/apng=atmos-viewer.desktop
+image/jpeg=atmos-viewer.desktop
+image/gif=atmos-viewer.desktop
+image/webp=atmos-viewer.desktop
+image/avif=atmos-viewer.desktop
+image/bmp=atmos-viewer.desktop
+image/svg+xml=atmos-viewer.desktop
+image/vnd.microsoft.icon=atmos-viewer.desktop
+video/mp4=atmos-viewer.desktop
+video/x-m4v=atmos-viewer.desktop
+video/webm=atmos-viewer.desktop
+video/x-matroska=atmos-viewer.desktop
+video/quicktime=atmos-viewer.desktop
+video/ogg=atmos-viewer.desktop

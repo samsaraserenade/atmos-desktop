@@ -1,8 +1,7 @@
 'use strict';
 /**
- * Atmos Files as the file chooser (docs/ATMOS_FILES.md, "The file
- * chooser"): what a request to pick or save files is, checked, whatever
- * asked (the portal helper, linux/atmos-portal, for any app; Atmos's own
+ * Atmos Files as the file chooser (docs/ATMOS_FILES.md): what a request to pick or save files is, checked, whatever
+ * asked (the portal helper, linux/portal/atmos-portal, for any app; Atmos's own
  * dialogs go the same way); and the pure parts of answering one. Plain
  * Node, no Electron.
  *

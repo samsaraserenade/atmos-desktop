@@ -58,7 +58,7 @@ test('a replaced AppImage is told from the one Atmos started from', () => {
 
 test('every word atmos-control sends Atmos is one Atmos takes, and the other way round', () => {
   const { CONTROL_COMMANDS } = require('./session-control.cjs');
-  const script = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', '..', 'linux', 'atmos-control'), 'utf8');
+  const script = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', '..', 'linux', 'programs', 'atmos-control'), 'utf8');
   // The case that lets a word through to the pipe (its first branch ends ";;").
   const line = script.split('\n').find(text => /^\s+play-pause\|.*\) ;;$/.test(text));
   assert.ok(line, 'atmos-control\'s list of words');
@@ -107,6 +107,8 @@ test('the atmos command: "do" lines and wallpaper files, with an id; answers wri
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-reply-'));
   const pipe = path.join(home, 'control');
   assert.equal(replyPath(pipe, '../etc'), null);
+  assert.equal(writeReply(pipe, 'abc123de0', true, ['Theme: dark', 'a\nb']), true);
+  assert.equal(fs.readFileSync(replyPath(pipe, 'abc123de0'), 'utf8'), 'ok Theme: dark\na b\n', 'a list: a line each, none broken by what it says');
   assert.equal(writeReply(pipe, 'abc123def', true, 'Theme · Atmos Dark\nmore'), true);
   assert.equal(fs.readFileSync(path.join(home, 'replies', 'abc123def'), 'utf8'), 'ok Theme · Atmos Dark more\n');
   assert.equal(fs.statSync(path.join(home, 'replies')).mode & 0o777, 0o700);

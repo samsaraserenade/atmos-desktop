@@ -15,9 +15,9 @@ test('in the session: the windows\' controls, each asking by its word', async ()
   const items = new Map();
   const stop = await startDesktopMenu({ core, register: (id, def) => { items.set(id, def); return () => items.delete(id); } });
   const ordered = [...items].sort((a, b) => a[1].order - b[1].order).map(([id]) => id);
-  assert.deepStrictEqual(ordered, ['desktop.fit', 'desktop.workspaces', 'desktop.show', 'desktop.grid', 'desktop.sep-windows']);
-  for (const id of ['desktop.fit', 'desktop.workspaces', 'desktop.show']) await items.get(id).run();
-  assert.deepStrictEqual(asked, ['available', 'fit', 'workspaces', 'show-desktop']);
+  assert.deepStrictEqual(ordered, ['desktop.fit', 'desktop.show', 'desktop.grid', 'desktop.sep-windows']);
+  for (const id of ['desktop.fit', 'desktop.show']) await items.get(id).run();
+  assert.deepStrictEqual(asked, ['available', 'fit', 'show-desktop']);
   const grid = items.get('desktop.grid');
   assert.strictEqual(grid.keys, '');
   await grid.run();

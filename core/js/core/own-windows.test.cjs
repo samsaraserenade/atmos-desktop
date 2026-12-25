@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createOwnWindows, roleOf } = require('./own-windows.cjs');
 const { ATMOS_ROLES, lua } = require('./hypr.cjs');
-const { SURFACES, SHELL_TITLES } = require('./shell-windows.cjs');
+const { SURFACES, SHELL_TITLES } = require('../../system/shell/shell-windows.cjs');
 
 const SELF = 4242;
 const win = (address, extra) => ({ address, kind: 'native', pid: 77, title: '', class: '', ...extra });

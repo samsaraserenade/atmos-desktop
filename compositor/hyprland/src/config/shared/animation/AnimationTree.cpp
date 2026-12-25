@@ -12,7 +12,6 @@ CAnimationTreeController::CAnimationTreeController() {
 }
 
 void CAnimationTreeController::reset() {
-    m_animationTree.createNode("__internal_fadeCTM");
     m_animationTree.createNode("global");
 
     // global
@@ -60,7 +59,6 @@ void CAnimationTreeController::reset() {
 
     // init the root nodes
     m_animationTree.setConfigForNode("global", 1, 8.f, "default");
-    m_animationTree.setConfigForNode("__internal_fadeCTM", 1, 5.f, "linear");
     m_animationTree.setConfigForNode("borderangle", 0, 1, "default");
     m_animationTree.setConfigForNode("shadowangle", 0, 1, "default");
     m_animationTree.setConfigForNode("glowangle", 0, 1, "default");

@@ -114,12 +114,11 @@ test('"resources" and "opens" (deleted in SDK 1.19) and "ai" (1.23) are accepted
   assert.throws(() => normalizePermissions({ drawers: true }), /unknown permission "drawers"/);
 });
 
-test('"control": a yes or no, said plainly, and asked for again when added', () => {
-  assert.equal(normalizePermissions({ control: true }).control, true);
-  assert.equal(normalizePermissions({}).control, false);
-  assert.throws(() => normalizePermissions({ control: 'yes' }), /permissions\.control must be true or false/);
-  assert.ok(describePermissions({ control: true }).some(line => /Change Atmos for you \(theme.*find and read your files/.test(line)));
-  assert.deepEqual(permissionsAdded({ web: true, control: true }, { web: true }), { control: true });
+test('"control" (gone in SDK 1.28): a package that asks for it still installs, and it means nothing', () => {
+  const permissions = normalizePermissions({ web: true, control: true });
+  assert.equal('control' in permissions, false);
+  assert.deepEqual(describePermissions({ control: true }), describePermissions({}));
+  assert.deepEqual(permissionsAdded({ web: true, control: true }, { web: true }), permissionsAdded({ web: true }, { web: true }));
 });
 
 test('"overlay" (effects, gone in SDK 1.24): a package that has it still installs; it means nothing and nobody is asked', () => {

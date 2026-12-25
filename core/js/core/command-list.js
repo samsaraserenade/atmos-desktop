@@ -14,6 +14,8 @@
  * extensions with nothing showing (by name), each under a heading. Nothing
  * typed lists the apps alone; "rev/" or "/" alone, those commands.
  */
+import { sumAnswer } from './sum.js';
+
 export const PREFIX = 'rev/';
 
 /** What the empty field says. */
@@ -48,8 +50,11 @@ export const POWER_COMMANDS = Object.freeze([
   { name: 'shutdown', label: 'Shut down', glyph: 'power', about: 'Shut down the computer', aliases: ['poweroff', 'power-off'], confirm: 'Shut down now' },
 ].map(Object.freeze));
 
+/** The Ctrl+Alt+Delete screen, with all of those on it (js/shell/leave.js): where the shell's windows are, to draw it. */
+const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'power', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)' });
+
 /** What the bar shows with nothing typed, those of them listed here (power only in the Atmos session). */
-const AT_REST = Object.freeze(['terminal', 'files', 'settings', 'lock', 'sleep', 'reboot', 'shutdown']);
+const AT_REST = Object.freeze(['terminal', 'files', 'settings', 'power']);
 
 /** rev/terminal: Atmos's Terminal panel, listed only where it is (Linux; `suggest`'s `terminal`). */
 const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', label: 'Terminal', glyph: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
@@ -74,7 +79,7 @@ const INTRO_COMMAND = Object.freeze({ name: 'intro', label: 'Preview the shutdow
 const RESTACK_COMMAND = Object.freeze({ name: 'restack', label: 'Put Atmos\u2019s windows right', glyph: 'windows', about: 'Put Atmos\u2019s windows right: on top as they should be, back on the screen, nothing stuck', aliases: ['reset-windows'] });
 
 /** rev/screenshot: the snipping tool, in the Atmos session on Linux (`suggest`'s `screenshot`). */
-/** rev/record: the screen recorder (linux/atmos-record), in the Atmos session on Linux, as rev/screenshot is. */
+/** rev/record: the screen recorder (linux/programs/atmos-record), in the Atmos session on Linux, as rev/screenshot is. */
 const RECORD_COMMAND = Object.freeze({ name: 'record', label: 'Record the screen', glyph: 'video', about: 'Start or stop recording the screen (Super+Shift+R)', aliases: ['recording', 'video'] });
 const SCREENSHOT_COMMAND = Object.freeze({ name: 'screenshot', label: 'Screenshot', glyph: 'camera', args: 'region|window|screen', about: 'Take a screenshot (Super+Shift+S)', optionalArgs: true, aliases: ['snip'] });
 const SCREENSHOT_MODES = Object.freeze([
@@ -287,7 +292,7 @@ export function commandList(sources = [], { power = false, terminal = false, fil
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
-    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(restack ? [RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
+    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(restack ? [RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power && restack ? [POWER_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
     ...sorted.filter(source => source.rank > CORE_RANK).flatMap(of),
   ];
 }
@@ -449,24 +454,16 @@ function preferring(commands, prefer) {
  *   terminal      whether rev/terminal is listed (Linux)
  *   files         whether rev/files is listed (Linux, Atmos Files switched on)
  *   screenshot    whether rev/screenshot is listed (the Atmos session on Linux)
- *   audio         { outputs, volume }: the sound as session-tray.cjs says, each
+ *   audio         { outputs, volume }: the sound as sound.cjs says, each
  *                 null until it's read; rev/output and rev/volume are listed with it
  */
 /**
- * rev/theme: every theme with nothing typed; "dark" your dark theme (the one
- * you're on if it's dark, else Atmos Dark) and "light" the light one; else
- * those whose name starts so. `themes`: { list: [{ id, label, dark }], current }.
+ * rev/theme: every theme with nothing typed, else those whose name starts so.
+ * `themes`: { list: [{ id, label }], current }.
  */
 function themeRows(args, themes) {
-  const list = themes?.list || [];
-  const current = list.find(theme => theme.id === themes?.current) || null;
-  const query = lower(args).trim();
-  const picked = [];
-  if (query && 'dark'.startsWith(query)) picked.push(current?.dark ? current : list.find(theme => theme.dark));
-  if (query && 'light'.startsWith(query)) picked.push(list.find(theme => !theme.dark));
-  picked.push(...matchTargets(args, list));
-  const rows = [...new Set(picked.filter(Boolean))].map(theme => ({
-    title: theme.label, sub: theme.id === current?.id ? 'The theme now' : '',
+  const rows = matchTargets(args, themes?.list || []).map(theme => ({
+    title: theme.label, sub: theme.id === themes?.current ? 'The theme now' : '',
     action: 'Use', enter: runs('theme', theme.id), tab: completes(`theme ${theme.label}`), settings: true,
   }));
   return rows.length ? rows : [{ note: `There's no theme called “${args}”.` }];
@@ -508,7 +505,7 @@ function scaleRows(args, scale) {
 /**
  * rev/output: the outputs to play through, those named by what's typed (their
  * names, never a sink's own), the ones not playing first: with two, Enter on
- * "output" and Enter again swaps them. `audio.outputs`: session-tray.cjs's
+ * "output" and Enter again swaps them. `audio.outputs`: sound.cjs's
  * [{ sink, port, label, detail, current }].
  */
 function outputRows(args, audio) {
@@ -549,7 +546,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
   const result = rows => ({ parsed, rows, ask: null, options: [] });
   // Choosing among apps and commands by name: a rail of icons, if they all have one. What a command offers, and
   // anything that has to be read (every command, a note), is a list.
-  const railed = rows => ({ ...result(rows), rail: rows.length > 0 && rows.every(row => row.icon || row.mark || row.glyph) });
+  const railed = rows => ({ ...result(rows), rail: rows.every(row => row.icon || row.mark || row.glyph) });
   // A panel Atmos has a command for (Terminal, Files) is that command's row:
   // the command knows what opening it means. The panel's icon stays.
   const ownCommandOf = panel => commands.find(item => !item.source && item.label === panel.label) || null;
@@ -568,6 +565,9 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const { glyph, ...row } = commandRow(item);
     return { ...row, app: true, ...(panel.icon ? { mark: panel.icon } : { glyph }) };
   };
+  // A sum: its answer alone, which Enter copies (sum.js).
+  const answer = sumAnswer(text);
+  if (answer) return railed([{ title: answer.shown, glyph: 'equal', action: 'Copy', enter: runs('copy', answer.copy), tab: null, loose: true }]);
   if (parsed.typingName) {
     // Nothing typed: Atmos's own few (2 Dec 2026: "it makes more sense than the apps you have installed"), a rail of
     // icons, the computer's own last; typing finds the rest, apps among them. "rev/" or "/" alone: every command, by
@@ -591,7 +591,9 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const found = matchCommands(parsed.name, commands);
     const isNamed = item => item.name === parsed.name || !!item.aliases?.includes(parsed.name);
     const named = parsed.name.length >= 2;
-    const panelHits = named ? targetMatches(parsed.name, panels) : { starts: [], wordStarts: [] };
+    // An app from its first letter (25 Dec: "if you type t in the launcher, terminal goes 2nd and theme comes first").
+    const panelHits = named ? targetMatches(parsed.name, panels)
+      : { starts: panels.filter(panel => lower(panel.label).startsWith(parsed.name)), wordStarts: [] };
     const pageHits = named ? targetMatches(parsed.name, pages) : { starts: [], wordStarts: [] };
     // Installed apps by name ("steam"): after Atmos's own places and the
     // commands of that name, before the looser matches.
@@ -612,7 +614,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
       ...appRows.slice(appHits.starts.length),
       ...said.map(item => ({ ...commandRow(item), loose: true })),
     ]);
-    return railed(rows.length ? rows : [{ note: `Nothing matches “${parsed.name}”.` }]);
+    return railed(rows); // none: nothing shown (25 Dec: "just show nothing")
   }
   const { command, args } = parsed;
   if (!command) {
@@ -625,7 +627,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
       ...pages.filter(page => wordsMatch(whole, ['settings', page.label, page.about])).map(pageRow),
       ...[...hits.starts, ...hits.words].slice(0, APP_ROWS).map(appRow),
     ]).map(row => ({ ...row, loose: true }));
-    return result(found.length ? found : [{ note: `Nothing matches “${whole}”.` }]);
+    return found.length ? result(found) : railed(found);
   }
 
   if (command.source) {

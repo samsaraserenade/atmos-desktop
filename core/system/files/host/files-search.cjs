@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' search (docs/ATMOS_FILES.md, 0e), the main process's side:
+ * Atmos Files' search (docs/ATMOS_FILES.md), the main process's side:
  * what's asked checked here, the walk run in a process of its own
  * (files-search-worker.cjs), its results passed on in batches, and that
  * process killed the moment the search isn't wanted (another search in the

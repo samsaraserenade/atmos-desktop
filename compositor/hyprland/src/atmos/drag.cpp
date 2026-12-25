@@ -19,7 +19,7 @@
 using namespace AtmosBars;
 
 namespace {
-    // shell-windows.cjs SHELL_TITLES and DESKTOP_TITLE (linux/hyprland.test.cjs holds them to it).
+    // shell-windows.cjs SHELL_TITLES and DESKTOP_TITLE (linux/tests/hyprland.test.cjs holds them to it).
     constexpr std::array<std::string_view, 7> FIXED = {"ATMOS", "Atmos Taskbar", "Atmos Command Bar", "Atmos Switcher", "Atmos Flyout", "Atmos Snip", "Atmos Leave"};
 
     constexpr double EDGE = 2; // points from the screen's edge the pointer has to be within (hyprland.lua SNAP_EDGE)

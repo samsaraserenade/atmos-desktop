@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' search (docs/ATMOS_FILES.md, 0e), the walk itself, in a
+ * Atmos Files' search (docs/ATMOS_FILES.md), the walk itself, in a
  * process of its own (main.js: Electron's utilityProcess; tests: Node's
  * fork): never the Files window, never the main process's own thread. The
  * main process (files-search.cjs) sends one message, { type: 'start', spec },

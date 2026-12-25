@@ -4,8 +4,6 @@
 //   - in the Atmos session, against a stand-in for Hyprland in the run's own
 //     runtime folder: its name typed lists it with its icon; Enter has
 //     Hyprland start it (`gtk-launch '<id>'` in an eval) and nothing else;
-//   - Atmos as an app on Linux (no Hyprland): Enter starts it for real
-//     (a detached gtk-launch); the marker appears;
 //   - a bar an extension opened with its name: Enter starts nothing.
 // Usage: node scripts/e2e/apps.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
@@ -55,14 +53,12 @@ const server = net.createServer(socket => socket.once('data', data => {
   else socket.end('unknown request');
 }));
 
-async function launch(session) {
+async function launch() {
   const app = await electron.launch({
     executablePath: ELECTRON,
     args: [repo, `--extensions-root=${noBundled}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     cwd: repo,
-    env: session
-      ? { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E', XDG_CURRENT_DESKTOP: 'Hyprland' }
-      : { ...env, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: '', XDG_CURRENT_DESKTOP: 'Hyprland' },
+    env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E', XDG_CURRENT_DESKTOP: 'Hyprland' },
   });
   const page = await atmosWindow(app);
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
@@ -80,7 +76,7 @@ const rows = page => page.evaluate(() => [...document.querySelectorAll('.command
     await new Promise(resolve => server.listen(path.join(runtime, 'hypr', 'E2E', '.socket.sock'), resolve));
 
     current = 'in the session';
-    s = await launch(true);
+    s = await launch();
     await bar(s.page);
     await sleep(300);
     await s.page.keyboard.type('atmos test');
@@ -102,17 +98,6 @@ const rows = page => page.evaluate(() => [...document.querySelectorAll('.command
     await s.app.close();
     s = null;
 
-    current = 'as an app on Linux';
-    s = await launch(false);
-    await bar(s.page);
-    await sleep(300);
-    await s.page.keyboard.type('marker');
-    await sleep(800);
-    const byKeyword = await rows(s.page);
-    await s.page.keyboard.press('Enter');
-    let started = false;
-    for (let i = 0; i < 50 && !started; i++) { started = fs.existsSync(marker); if (!started) await sleep(100); }
-    check('Atmos as an app: found by a keyword, Enter starts it for real (gtk-launch)', byKeyword[0]?.title === 'Atmos Test App' && started, { byKeyword, started });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

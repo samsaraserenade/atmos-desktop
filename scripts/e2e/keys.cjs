@@ -104,7 +104,7 @@ const check = (name, ok, detail) => {
   const probeFrame = () => page.frames().find(frame => frame.url().includes('ext=plugin%3Akey-probe') && frame.url().includes('surface=panel'));
   const ui = () => page.evaluate(() => ({
     settings: document.getElementById('settings-menu')?.classList.contains('open') === true,
-    bar: !!document.getElementById('command-bar-input')?.isConnected || document.getElementById('sidebar-footer')?.classList.contains('is-commanding') === true,
+    bar: document.getElementById('sidebar-footer')?.classList.contains('is-commanding') === true,
     menu: !!document.querySelector('body > .ctx-menu-surface:not(#ctx-menu), #ctx-menu.visible'),
   }));
   const x = xinput();

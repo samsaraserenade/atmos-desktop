@@ -16,19 +16,13 @@
  *
  *   Appearance service
  *     ├── font   (getAllAppFonts / setAppFont / importAppFont)
- *     ├── theme  (APP_THEMES and your own / setAppTheme / setThemeColours):
- *     │           the whole look -- its colours (Background, Text, Tint, Positive, Negative,
- *     │           Neutral), its blur, its font and its windows' corners (setWindowCorners)
+ *     ├── theme  (APP_THEMES: Atmos Dark, Atmos Light, AMOLED Black / setAppTheme), and your changes on top of it: its
+ *     │           colours (setThemeColour), the blur, the windows' corners (setWindowCorners)
  *     └── surfaces (surfaces.js: each one's opacity and tint, the shadows; surfaceLook)
  *
- * A theme is the look as a whole (22 Oct, you: "having themes + tints and
- * glass and everything together feels weird… when you're on a default
- * theme and you edit something it makes a new theme for it"): Atmos's own
- * themes stay as they are, and a change to one -- a colour, the
- * blur, the font, the corners (27 Oct: "Font should be apart of
- * the theme too") -- makes a copy of yours with it, chosen. How see-through
- * each surface is, how much of the accent tints it and its shadow are apart
- * from the theme (surfaces.js): the same on every one.
+ * Three themes, and what you change is a setting over them, never a theme of its own (25 Dec: "i never use them and they
+ * just pile up"; from 22 Oct each change made a copy, "Atmos Dark (mine)"). Your colours are the theme's you picked them
+ * on: another theme starts with its own. The font, blur, corners and the surfaces' looks are the same on all three.
  *
  * Font: one CSS custom property (--app-font-family) is set on <html>;
  * nearly every other font-family declaration in Core and in every plugin
@@ -85,42 +79,24 @@ const _systemFontsReady = typeof window !== 'undefined' && typeof window.atmosCo
 // Each theme's colours too: Positive, Negative and Neutral (gains, losses, what's neither: --color-positive…
 // everywhere) and its Tint, the accent, each '#rrggbb'.
 const SEMANTIC = Object.freeze({ positive: '#34d399', negative: '#f87171', neutral: '#9ca3af' });
-// Windows' corners (27 Oct: "Could you add a slider for window roundness"): every window's radius in px, the theme's
+// Windows' corners (27 Oct: "Could you add a slider for window roundness"): every window's radius in px
 // (main.js tells Hyprland, hyprland.lua atmosCorners; Atmos's own windows draw theirs with --window-radius). 10 was
 // every window's until then.
 const DEFAULT_CORNERS = 6;
 const MAX_CORNERS = 24;
-// Each of Atmos's themes the font Atmos starts with and its corners (a theme of yours: its own, as you set them).
-const LOOK = Object.freeze({ font: DEFAULT_APP_FONT_ID, corners: DEFAULT_CORNERS });
 const APP_THEMES = Object.freeze([
   // workspace: what's behind everything with no wallpaper (removed, or not
   // loaded yet); panelTint: what a panel's glass is over the wallpaper.
-  { id: 'atmos-dark',  label: 'Atmos Dark',  ink: '255,255,255', surface: '22,22,24',   workspace: '5,5,6',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807', ...LOOK },
-  { id: 'amoled',      label: 'AMOLED Black', ink: '255,255,255', surface: '0,0,0',      workspace: '0,0,0',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807', ...LOOK },
-  { id: 'atmos-light', label: 'Atmos Light', ink: '15,15,18',    surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252', ...SEMANTIC, tint: '#6d5bd0', ...LOOK },
+  { id: 'atmos-dark',  label: 'Dark',  ink: '255,255,255', surface: '22,22,24',   workspace: '5,5,6',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807' },
+  { id: 'atmos-light', label: 'Light', ink: '15,15,18',    surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252', ...SEMANTIC, tint: '#6d5bd0' },
+  { id: 'amoled',      label: 'AMOLED', ink: '255,255,255', surface: '0,0,0',      workspace: '0,0,0',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807' },
 ]);
 const DEFAULT_APP_THEME_ID = 'atmos-dark';
-// Themes of your own (19 Oct: "make everything that's currently hardcoded … adjustable"): a copy of one, its
-// colours yours to pick, light or dark by its ink. As many as MAX_CUSTOM_THEMES. Since 22 Oct a theme is the
-// whole look: its blur too (`glass`: { glass: { blur } }; one that says none has surfaces.js's). Its colours are its
-// Background (`surface`; the workspace and the panels' under their glass worked out from it) and Text (`ink`), as
-// r,g,b, and
-// THEME_HEXES. Since
-// 27 Oct its font (`font`, a font's id: until then one for every theme, _fontIntoThemes) and its windows' corners
-// (`corners`, px) too. A copy of AMOLED Black is `black`: drawn as it is (data-app-theme="amoled", solid black), its
-// font and corners yours.
-const CUSTOM_THEME_ID = /^custom-theme-\d{1,4}$/;
 const TRIPLET = /^\d{1,3},\d{1,3},\d{1,3}$/;
-const THEME_COLOURS = Object.freeze(['ink', 'surface', 'workspace', 'panelTint']);
-const THEME_HEXES = Object.freeze(['positive', 'negative', 'neutral', 'tint']);
-const MAX_CUSTOM_THEMES = 16;
 /** '#rrggbb' as CSS's 'r,g,b'. */
 const tripletOf = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(',');
-const _luminance = triplet => triplet.split(',').reduce((sum, part, index) => sum + Number(part) * [0.2126, 0.7152, 0.0722][index], 0) / 255;
-/** Light or dark: Chromium's colour scheme for a theme (and rev/theme light / dark); one of your own by its ink. */
-// (By its Background since 29 Oct, its Text until then: Settings sets the font's colour now, never the background,
-// and a darker font on a dark theme is a dark theme still.)
-const _schemeOf = theme => (theme.id === 'atmos-light' || (theme.custom && _luminance(theme.surface) >= 0.5) ? 'light' : 'dark');
+/** Light or dark: Chromium's colour scheme for a theme. */
+const _schemeOf = theme => (theme.id === 'atmos-light' ? 'light' : 'dark');
 const DEFAULT_SHELL_BLUR = 16;
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
@@ -134,90 +110,41 @@ function normalizeShellBlur(value) {
 function normalizeCorners(value) {
   return typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.max(0, Math.min(MAX_CORNERS, value))) : undefined;
 }
-/** A theme's font: a font's id (one of Atmos's, an installed family's, one you imported), or undefined. */
+/** A font's id (one of Atmos's, an installed family's, one you imported), or undefined. */
 const _fontIdOf = value => (typeof value === 'string' && value.length > 0 && value.length <= 120 ? value : undefined);
 
-/** The blur a theme says ({ glass: { blur } }), or none ({}). */
-function normalizeThemeGlass(value) {
-  const blur = value?.glass?.blur;
-  return typeof blur === 'number' && Number.isFinite(blur) ? { glass: { blur: normalizeShellBlur(blur) } } : {};
-}
-
-function normalizeCustomThemes(value) {
-  const themes = [];
-  for (const theme of Array.isArray(value) ? value : []) {
-    if (!theme || !CUSTOM_THEME_ID.test(theme.id) || themes.some(other => other.id === theme.id)) continue;
-    if (!THEME_COLOURS.every(name => typeof theme[name] === 'string' && TRIPLET.test(theme[name]) && theme[name].split(',').every(part => Number(part) <= 255))) continue;
-    // Its own semantic colours and tint (a theme from before 22 Oct: Atmos Dark's, until the migration gives it yours).
-    const base = _schemeOf({ custom: true, surface: theme.surface }) === 'light' ? APP_THEMES[2] : APP_THEMES[0];
-    themes.push({ id: theme.id, label: (typeof theme.label === 'string' && theme.label.trim() ? theme.label.trim() : 'My theme').slice(0, 40),
-      ...Object.fromEntries(THEME_COLOURS.map(name => [name, theme[name]])),
-      ...Object.fromEntries(THEME_HEXES.map(name => [name, typeof theme[name] === 'string' && HEX_COLOUR.test(theme[name]) ? theme[name].toLowerCase() : base[name]])),
-      font: _fontIdOf(theme.font) ?? DEFAULT_APP_FONT_ID, corners: normalizeCorners(theme.corners) ?? DEFAULT_CORNERS,
-      ...(theme.black === true ? { black: true } : {}),
-      glass: normalizeThemeGlass(theme.glass), custom: true });
-    if (themes.length >= MAX_CUSTOM_THEMES) break;
-  }
-  return themes;
-}
-/** Atmos's themes, then yours. */
-const _allThemes = () => [...APP_THEMES, ...(appearanceState?.customThemes || [])];
-/** The theme showing. */
+// The colours you can set (Settings' rows), by the name each has in a theme.
+const COLOURS = Object.freeze({ tint: 'tint', text: 'ink', positive: 'positive', negative: 'negative' });
+const _hexOf = colour => (TRIPLET.test(colour) ? `#${colour.split(',').map(part => Number(part).toString(16).padStart(2, '0')).join('')}` : colour);
+/** Atmos's own theme showing, without your colours. */
+const _baseTheme = () => APP_THEMES.find(theme => theme.id === appearanceState?.theme) || APP_THEMES[0];
+/** The theme showing, your colours over it. */
 function _themeNow() {
-  return _allThemes().find(theme => theme.id === appearanceState?.theme) || APP_THEMES[0];
+  const { text, ...own } = appearanceState?.colours || {};
+  return { ..._baseTheme(), ...own, ...(text ? { ink: tripletOf(text) } : {}) };
 }
-/** AMOLED Black, or a copy of it: solid black, its colours and glass Atmos's (its name, font and corners yours). */
-const _isBlack = theme => theme?.id === 'amoled' || theme?.black === true;
-const _hexOf = triplet => `#${triplet.split(',').map(part => Number(part).toString(16).padStart(2, '0')).join('')}`;
+/** AMOLED Black: solid black, its background, text and glass Atmos's. */
+const _isBlack = theme => theme.id === 'amoled';
+/** Your colours as they may be: '#rrggbb' that differs from the theme's own; on AMOLED Black never its text. */
+function _ownColours(saved, base) {
+  return Object.fromEntries(Object.entries(COLOURS)
+    .map(([id, key]) => [id, String(saved?.[id] || '').toLowerCase(), _hexOf(base[key])])
+    .filter(([id, hex, own]) => HEX_COLOUR.test(hex) && hex !== own && !(id === 'text' && _isBlack(base)))
+    .map(([id, hex]) => [id, hex]));
+}
 
 /** The theme's colour `name` as '#rrggbb' (an r,g,b one converted). */
-const _themeHex = name => { const theme = _themeNow(); const value = theme[name]; return TRIPLET.test(String(value)) ? _hexOf(value) : value; };
-// The theme's colours as Settings sets them, by their names there.
-const THEME_SOURCES = Object.freeze([
-  { id: 'background', key: 'surface', label: 'Background' },
-  { id: 'text', key: 'ink', label: 'Text' },
-  { id: 'tint', key: 'tint', label: 'Tint' },
-  { id: 'positive', key: 'positive', label: 'Positive' },
-  { id: 'negative', key: 'negative', label: 'Negative' },
-  { id: 'neutral', key: 'neutral', label: 'Neutral' },
-]);
+const _themeHex = name => _hexOf(_themeNow()[name]);
 
-/**
- * The semantic colours from before 22 Oct (one set for every theme, semantic-colors.js's own): each of your themes
- * has them; on one of Atmos's, chosen, they're a copy of it, yours.
- */
-function _semanticIntoThemes(data, saved) {
-  const own = Object.fromEntries(Object.keys(SEMANTIC).filter(role => typeof saved?.[role] === 'string' && HEX_COLOUR.test(saved[role])).map(role => [role, saved[role].toLowerCase()]));
-  if (!Object.entries(own).some(([role, hex]) => hex !== SEMANTIC[role])) return;
-  const themes = (Array.isArray(data.customThemes) ? data.customThemes : []).map(theme => ({ ...theme, ...own }));
-  const chosen = typeof data.theme === 'string' ? data.theme : DEFAULT_APP_THEME_ID;
-  const base = APP_THEMES.find(theme => theme.id === chosen);
-  if (base && themes.length < MAX_CUSTOM_THEMES) {
-    let n = themes.length + 1;
-    while (themes.some(theme => theme.id === `custom-theme-${n}`)) n++;
-    themes.push({ ...base, id: `custom-theme-${n}`, label: `${base.label} (mine)`, ...own, glass: {}, custom: true });
-    data.theme = `custom-theme-${n}`;
-  }
-  data.customThemes = themes;
-}
-
-/**
- * The font from before 27 Oct (one for every theme, `fontFamily`): each of your themes has it; on one of Atmos's,
- * chosen, it's a copy of it, yours (as _semanticIntoThemes does with the colours; AMOLED Black's copy black).
- */
-function _fontIntoThemes(data) {
-  const font = _fontIdOf(data.fontFamily) ?? DEFAULT_APP_FONT_ID;
-  delete data.fontFamily;
-  const themes = (Array.isArray(data.customThemes) ? data.customThemes : []).map(theme => (theme && typeof theme === 'object' ? { ...theme, font } : theme));
-  const chosen = typeof data.theme === 'string' ? data.theme : DEFAULT_APP_THEME_ID;
-  const base = APP_THEMES.find(theme => theme.id === chosen);
-  if (font !== DEFAULT_APP_FONT_ID && base && themes.length < MAX_CUSTOM_THEMES) {
-    let n = themes.length + 1;
-    while (themes.some(theme => theme?.id === `custom-theme-${n}`)) n++;
-    themes.push({ ...base, id: `custom-theme-${n}`, label: `${base.label} (mine)`, font, glass: {}, custom: true, ...(base.id === 'amoled' ? { black: true } : {}) });
-    data.theme = `custom-theme-${n}`;
-  }
-  data.customThemes = themes;
+/** Until 25 Dec a change made a theme of yours, a copy: the one you're on becomes its theme and your changes; the rest go. */
+function _customThemeToChanges(data) {
+  const own = (Array.isArray(data.customThemes) ? data.customThemes : []).find(theme => theme && theme.id === data.theme);
+  delete data.customThemes;
+  if (!own) return;
+  const [red, green, blue] = String(own.surface).split(',').map(Number);
+  data.theme = own.black === true ? 'amoled' : (red * 0.2126 + green * 0.7152 + blue * 0.0722) / 255 >= 0.5 ? 'atmos-light' : 'atmos-dark';
+  data.colours = { tint: own.tint, positive: own.positive, negative: own.negative, text: TRIPLET.test(own.ink) ? _hexOf(own.ink) : undefined };
+  Object.assign(data, { font: own.font, corners: own.corners, blur: own.glass?.glass?.blur });
 }
 
 const _isWindow = id => id === 'settings' || id.startsWith('panel:');
@@ -337,17 +264,17 @@ const _fontBytes = font => (Number.isFinite(font?.bytes) ? font.bytes : _dataUrl
 const _fontDataOf = font => (typeof font?.dataUrl === 'string' ? font.dataUrl : _fontData.get(font?.id) ?? null);
 
 export const appearanceState = registerCoreStateNamespace('appearance', {
-  version: 4,
+  version: 5,
   defaults: {
     customFonts: [], // { id, label, bytes } (and dataUrl until IndexedDB has the file, see fontAsset)
     theme: DEFAULT_APP_THEME_ID,
-    customThemes: [],
+    colours: {}, // yours over the theme's: { tint, text, positive, negative }, '#rrggbb', only those changed
+    font: DEFAULT_APP_FONT_ID,
+    corners: DEFAULT_CORNERS,
+    blur: null, // px; none: surfaces.js's
   },
-  // Version 2 (22 Oct): the semantic colours the same on every theme; now each theme's (_semanticIntoThemes).
-  // Version 3 (until 27 Oct): one font for every theme; now each theme's (_fontIntoThemes).
-  migrate(data, from, _to, blob) {
-    if (from < 3) _semanticIntoThemes(data, blob?.coreState?.['semantic-colors']?.data);
-    if (from < 4) _fontIntoThemes(data);
+  migrate(data, from) {
+    if (from < 5) _customThemeToChanges(data);
     return data;
   },
   hydrate(state, saved) {
@@ -357,11 +284,11 @@ export const appearanceState = registerCoreStateNamespace('appearance', {
         id: font.id, label: font.label, bytes: _fontBytes(font),
         ...(typeof font.dataUrl === 'string' ? { dataUrl: font.dataUrl } : {}),
       }));
-    // Added after v1 shipped -- old saved state simply won't have this key,
-    // same reasoning as customFonts's own fallback above, so no version
-    // bump/migrate() needed for what's just a new optional field.
-    state.theme = typeof saved.theme === 'string' ? saved.theme : DEFAULT_APP_THEME_ID;
-    state.customThemes = normalizeCustomThemes(saved.customThemes);
+    state.theme = APP_THEMES.some(theme => theme.id === saved.theme) ? saved.theme : DEFAULT_APP_THEME_ID;
+    state.colours = _ownColours(saved.colours, APP_THEMES.find(theme => theme.id === state.theme));
+    state.font = _fontIdOf(saved.font) ?? DEFAULT_APP_FONT_ID;
+    state.corners = normalizeCorners(saved.corners) ?? DEFAULT_CORNERS;
+    state.blur = typeof saved.blur === 'number' ? normalizeShellBlur(saved.blur) : null;
   },
 });
 
@@ -483,9 +410,9 @@ function _appFontFor(id) {
   return stack ? { id, label: familyFromId(id), stack } : null;
 }
 
-/** The themes, for rev/theme: [{ id, label, dark }]. */
+/** The themes, for rev/theme: [{ id, label }]. */
 export function listAppThemes() {
-  return _allThemes().map(theme => ({ id: theme.id, label: theme.label, dark: _schemeOf(theme) === 'dark' }));
+  return APP_THEMES.map(theme => ({ id: theme.id, label: theme.label }));
 }
 
 /**
@@ -501,21 +428,20 @@ export async function listAppFonts() {
  *  rather than appearanceState.theme directly -- same convention every
  *  other module's persisted state is meant to be consumed through. */
 export function getAppTheme() {
-  return _themeNow().id;
+  return _baseTheme().id;
 }
 
 /** Currently active app font id (e.g. 'default', or a 'custom-...' id).
  *  See getAllAppFonts() for the full font descriptor if you need the
  *  label/stack rather than just the id. */
-/** The font the theme showing has (its id). */
 export function getAppFont() {
-  return _themeNow().font || DEFAULT_APP_FONT_ID;
+  return appearanceState.font || DEFAULT_APP_FONT_ID;
 }
-/** The windows' corners now (px), the theme's. */
-export const getWindowCorners = () => _themeNow().corners ?? DEFAULT_CORNERS;
+/** The windows' corners now (px). */
+export const getWindowCorners = () => appearanceState.corners ?? DEFAULT_CORNERS;
 
-/** The one blur (px): the theme's, else yours for them all. Hyprland blurs every see-through window alike with it. */
-export const getBlur = () => _themeNow().glass?.glass?.blur ?? surfaces.blur;
+/** The one blur (px). Hyprland blurs every see-through window alike with it. */
+export const getBlur = () => appearanceState.blur ?? surfaces.blur;
 
 /** What `target` ('taskbar', 'menus', 'settings', 'panel:<id>') is drawn with now: { opacity (0–100), blur (px), colour (#rrggbb) }. */
 function surfaceLook(target) {
@@ -589,9 +515,9 @@ const _drawn = new Map();
  *  told only if something drawn changed (a surface's slider). */
 export function applyAppearance({ quiet = false } = {}) {
   if (_followsDesktopLook) return;
-  // The font is the theme's: worked out again unless it's only a surface that changed.
+  // The font: worked out again unless it's only a surface that changed.
   const theme = _themeNow();
-  const fontId = theme.font || DEFAULT_APP_FONT_ID;
+  const fontId = getAppFont();
   let fontStack = _drawn.get('--app-font-family');
   if (!quiet || fontStack === undefined || _drawn.get('font-id') !== fontId) {
     _registerAllCustomFonts();
@@ -616,11 +542,10 @@ export function applyAppearance({ quiet = false } = {}) {
   const attributes = {
     // Each panel's own glass decides now (a panel's window says data-glass for itself, look.js); on for the rest.
     glass: 'on',
-    // A copy of AMOLED Black is drawn as it is (solid black: index.html, the shell's and the panels' windows).
-    appTheme: theme.black ? 'amoled' : theme.id,
+    appTheme: theme.id,
     // Backdrop Shadow: Atmos's own surfaces that cast it, for their own CSS (html[data-shadow~="taskbar"]).
     shadow: shownShadowTargets().filter(id => !id.startsWith('app:')).join(' '),
-    // Light or dark, whichever theme (one of your own too): for what draws differently on each (the wordmark).
+    // Light or dark, whichever theme: for what draws differently on each (the wordmark).
     appScheme: scheme,
   };
   const root = document.documentElement;
@@ -658,155 +583,69 @@ export function applyAppearance({ quiet = false } = {}) {
   }
 }
 
-/** The font, the theme's (27 Oct): on one of Atmos's, a copy of yours with it, as any change to the look. */
-export function setAppFont(id) {
-  const match = _appFontFor(id);
-  const next = match ? match.id : DEFAULT_APP_FONT_ID;
-  if (next === getAppFont()) return;
-  _changeLook(theme => { theme.font = next; return theme; });
+/** A change of yours, kept and drawn. */
+function _change(changes) {
+  Object.assign(appearanceState, changes);
+  scheduleSave();
+  applyAppearance();
 }
 
-/** The windows' corners (px, 0 to MAX_CORNERS), the theme's: on one of Atmos's, a copy of yours with them. */
+/** The font, on every theme. */
+export function setAppFont(id) {
+  const next = _appFontFor(id)?.id ?? DEFAULT_APP_FONT_ID;
+  if (next !== getAppFont()) _change({ font: next });
+}
+
+/** The windows' corners (px, 0 to MAX_CORNERS), on every theme. */
 export function setWindowCorners(px) {
   const next = normalizeCorners(Number(px));
-  if (next === undefined || next === (_themeNow().corners ?? DEFAULT_CORNERS)) return;
-  _changeLook(theme => { theme.corners = next; return theme; });
+  if (next !== undefined && next !== getWindowCorners()) _change({ corners: next });
 }
 
-/** The theme you chose. */
+/** The theme you chose, with its own colours: yours were for the one before. */
 export function setAppTheme(id) {
-  const match = _allThemes().find(theme => theme.id === id);
-  appearanceState.theme = match ? match.id : DEFAULT_APP_THEME_ID;
-  scheduleSave();
-  applyAppearance();
+  const theme = APP_THEMES.some(item => item.id === id) ? id : DEFAULT_APP_THEME_ID;
+  if (theme !== getAppTheme()) _change({ theme, colours: {} });
 }
 
-// Dark, light or AMOLED (29 Oct: the themes' names out of Settings; a change to one of Atmos's still makes a copy of
-// yours, kept for that mode).
-const _modeOf = theme => (_isBlack(theme) ? 'amoled' : _schemeOf(theme));
+// Dark, light or AMOLED, as Settings says them.
 const MODE_THEMES = Object.freeze({ dark: 'atmos-dark', light: 'atmos-light', amoled: 'amoled' });
 /** 'dark', 'light' or 'amoled': the theme showing's. */
-export const getMode = () => _modeOf(_themeNow());
-/** A mode: your own theme of it if you have one (the first), else Atmos's. */
+export const getMode = () => Object.keys(MODE_THEMES).find(mode => MODE_THEMES[mode] === getAppTheme());
 export function setMode(mode) {
-  if (!Object.hasOwn(MODE_THEMES, mode) || getMode() === mode) return;
-  const own = (appearanceState.customThemes || []).find(theme => _modeOf(theme) === mode);
-  setAppTheme(own?.id || MODE_THEMES[mode]);
+  if (Object.hasOwn(MODE_THEMES, mode)) setAppTheme(MODE_THEMES[mode]);
 }
 
-/**
- * A theme's colours as #rrggbb (background, text, tint, positive, negative, neutral), its name, and whether it's one
- * of your own: for Settings.
- */
-export function getThemeColours(id = getAppTheme()) {
-  const theme = _allThemes().find(item => item.id === id);
-  if (!theme) return null;
-  return { id: theme.id, label: theme.label, custom: !!theme.custom, ...(theme.black ? { black: true } : {}), background: _hexOf(theme.surface), text: _hexOf(theme.ink),
-    ...Object.fromEntries(THEME_HEXES.map(name => [name, theme[name]])) };
+/** The colours showing, as #rrggbb (the lock screen's: lock-look.js). */
+export function getThemeColours() {
+  const { surface, ink, tint, positive, negative, neutral } = _themeNow();
+  return { background: _hexOf(surface), text: _hexOf(ink), tint, positive, negative, neutral };
 }
-/**
- * What a Background makes of a theme: it, and the colours worked out from it -- the workspace (behind everything
- * with no wallpaper) and the panels' under their glass -- darker on a dark one, a shade off a light one, as
- * Atmos's own have them.
- */
-function _fromBackground(hex) {
-  const triplet = tripletOf(hex);
-  const dark = _luminance(triplet) < 0.5;
-  const scaled = k => triplet.split(',').map(part => Math.round(Number(part) * k)).join(',');
-  return { surface: triplet, workspace: scaled(dark ? 0.25 : 0.9), panelTint: scaled(dark ? 0 : 0.98) };
-}
-// The semantic colours are the theme's (semantic-colors.js asks here); set, the theme's too.
-provideSemanticColors({
-  get: () => { const theme = _themeNow(); return { positive: theme.positive, negative: theme.negative, neutral: theme.neutral }; },
-  set: (role, hex) => setThemeColours(getAppTheme(), { [role]: hex }),
-});
+// The semantic colours are the theme's (semantic-colors.js asks here).
+provideSemanticColors(() => { const { positive, negative, neutral } = _themeNow(); return { positive, negative, neutral }; });
 
-/** A copy of `from`, yours, chosen, without telling anyone yet. Its id, or null at the most there can be. */
-function _copyTheme(from) {
-  const themes = appearanceState.customThemes || [];
-  if (themes.length >= MAX_CUSTOM_THEMES) return null;
-  const base = _allThemes().find(theme => theme.id === from) || APP_THEMES[0];
-  let n = themes.length + 1;
-  while (themes.some(theme => theme.id === `custom-theme-${n}`)) n++;
-  const id = `custom-theme-${n}`;
-  appearanceState.customThemes = normalizeCustomThemes([...themes, { ...base, id, label: `${base.label}${base.custom ? ' (copy)' : ' (mine)'}`, glass: { ...(base.glass || {}) },
-    // AMOLED Black's copy stays black (a copy of a copy too: `...base`).
-    ...(base.id === 'amoled' ? { black: true } : {}) }]);
-  appearanceState.theme = id;
-  return id;
-}
-
-/**
- * A change to the look -- `change(theme)` on a copy of the theme, returned changed -- made on the theme showing
- * if it's yours, else on a copy of it, yours and chosen: Atmos's own themes stay as they are (22 Oct). Returns
- * whether it was made.
- */
-function _changeLook(change) {
-  let theme = _themeNow();
-  if (!theme.custom) {
-    const id = _copyTheme(theme.id);
-    if (!id) return false;
-    theme = _allThemes().find(item => item.id === id);
-  }
-  appearanceState.customThemes = normalizeCustomThemes((appearanceState.customThemes || []).map(item => (item.id === theme.id
-    ? change({ ...item, glass: { ...(item.glass || {}) } }) || item : item)));
-  scheduleSave();
-  applyAppearance();
-  return true;
-}
-
-/**
- * A theme's name or a colour (#rrggbb) of background, text, tint, positive, negative, neutral. One of Atmos's own:
- * the change is a copy of it, yours, chosen (only the one showing).
- */
-const EDITABLE_COLOURS = Object.freeze(['background', 'text', ...THEME_HEXES]);
-export function setThemeColours(id, change = {}) {
-  for (const name of EDITABLE_COLOURS) {
-    if (change[name] !== undefined && (typeof change[name] !== 'string' || !HEX_COLOUR.test(change[name]))) throw new TypeError('appearance: a colour is #rrggbb');
-  }
-  const theme = _allThemes().find(item => item.id === id);
-  // AMOLED Black (and a copy) keeps its background and text (drawn solid black whatever they are); its accent and
-  // the rest are yours (11 Nov: "fix amoled so I can change the tint").
-  if (_isBlack(theme)) { const { background: _background, text: _text, ...rest } = change; change = rest; }
-  const now = theme && getThemeColours(id);
-  if (!theme || (!(typeof change.label === 'string' && change.label.trim() && change.label.trim() !== theme.label)
-    && EDITABLE_COLOURS.every(name => change[name] === undefined || change[name].toLowerCase() === now[name]))) return;
-  const apply = theme => {
-    if (typeof change.label === 'string' && change.label.trim()) theme.label = change.label.trim().slice(0, 40);
-    if (change.background !== undefined) Object.assign(theme, _fromBackground(change.background));
-    if (change.text !== undefined) theme.ink = tripletOf(change.text);
-    for (const name of THEME_HEXES) if (change[name] !== undefined) theme[name] = change[name].toLowerCase();
-    return theme;
-  };
-  if (!CUSTOM_THEME_ID.test(String(id))) {
-    if (id === getAppTheme()) _changeLook(apply);
-    return;
-  }
-  appearanceState.customThemes = normalizeCustomThemes((appearanceState.customThemes || []).map(theme => (theme.id === id ? apply({ ...theme }) : theme)));
-  scheduleSave();
-  applyAppearance();
+/** One of the theme's colours (COLOURS) yours, '#rrggbb'; the theme's own again: none of yours. AMOLED Black's text is Atmos's. */
+export function setThemeColour(id, hex) {
+  if (!Object.hasOwn(COLOURS, id)) return;
+  if (typeof hex !== 'string' || !HEX_COLOUR.test(hex)) throw new TypeError('appearance: a colour is #rrggbb');
+  const colours = _ownColours({ ...appearanceState.colours, [id]: hex }, _baseTheme());
+  if (JSON.stringify(colours) !== JSON.stringify(appearanceState.colours)) _change({ colours });
 }
 
 /** What casts a shadow: 'taskbar', 'windows' (every window), 'app:<class>'. */
 export const getShadowTargets = () => [...surfaces.shadow];
 export const setShadowTargets = ids => _setSurfaces({ shadow: shadowsOf(ids) });
-/** What casts a shadow now: none on AMOLED Black or a copy (17 Dec: AMOLED the minimal, fastest look, its edge light
+/** What casts a shadow now: none on AMOLED Black (17 Dec: AMOLED the minimal, fastest look, its edge light
  *  kept), your choice kept for the other modes. */
 export const shownShadowTargets = () => (_isBlack(_themeNow()) ? [] : getShadowTargets());
 
 // Set once the saved state is in: a panel seen before then waits for it (_seePanels).
 let _stateIn = false;
 
-/** A colour of the theme's, by its name ('tint', 'positive'…; THEME_SOURCES): the theme's, as setThemeColours. */
-export function setThemeColour(source, hex) {
-  if (THEME_SOURCES.some(item => item.id === source)) setThemeColours(getAppTheme(), { [source]: hex });
-}
-
-/** The blur (px), the theme's: on one of Atmos's, a copy of yours with it. AMOLED Black is solid: none there. */
+/** The blur (px), on every theme. AMOLED Black is solid: not changed there. */
 export function setBlur(px) {
   const blur = normalizeShellBlur(Number(px));
-  if (_isBlack(_themeNow()) || blur === getBlur()) return;
-  _changeLook(theme => { theme.glass = { glass: { blur } }; return theme; });
+  if (!_isBlack(_themeNow()) && blur !== getBlur()) _change({ blur });
 }
 
 /**
@@ -856,8 +695,7 @@ export async function importAppFont(file) {
   return { id, label };
 }
 
-/** Removes a previously imported font. A theme of yours that had it has
- *  System Default instead. */
+/** Removes a previously imported font; in use, Default instead. */
 function removeAppFont(id) {
   const existing = appearanceState.customFonts ?? [];
   if (!existing.some(font => font.id === id)) return;
@@ -866,7 +704,7 @@ function removeAppFont(id) {
   if (face) { document.fonts?.delete(face); _customFontFaces.delete(id); }
   _fontData.delete(id);
   void deleteAsset(fontAsset(id));
-  appearanceState.customThemes = normalizeCustomThemes((appearanceState.customThemes || []).map(theme => (theme.font === id ? { ...theme, font: DEFAULT_APP_FONT_ID } : theme)));
+  if (appearanceState.font === id) appearanceState.font = DEFAULT_APP_FONT_ID;
   scheduleSave();
   applyAppearance();
 }
@@ -902,7 +740,7 @@ _systemFontsReady.then(() => {
 
 
 /* The Appearance page is built from a few shared pieces (styles in
- * index.html under "Settings' pages"): titled sections (.sa-section) holding
+ * css/settings-pages.css): titled sections (.sa-section) holding
  * their rows (.sa-card), each row its label on the left and its control on the
  * right (.sa-row), sliders with their value beside them (.sa-slider). Services
  * that add a section here (Wallpaper) use the same classes, so every row on the
@@ -925,8 +763,6 @@ function _section(title, bodyHtml, { card = '', keywords = '' } = {}) {
 
 /** An on/off switch (.sm-toggle). */
 const _switch = (id, label) => `<label class="sm-toggle"><input type="checkbox" id="${id}" aria-label="${escapeHtml(label)}"><span class="sm-toggle-track"><span class="sm-toggle-thumb"></span></span></label>`;
-// The session (data-session on Atmos's page): where Hyprland draws every window's shadow.
-const IN_SESSION = typeof document !== 'undefined' && document.documentElement?.dataset.session !== undefined;
 
 /** One strip of choices (.sa-segmented): [value, label] each. */
 const _segmented = (id, label, options) => `<span class="sa-segmented" id="${id}" role="radiogroup" aria-label="${escapeHtml(label)}">${
@@ -957,12 +793,8 @@ const RESET_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a
 const _colourRow = (id, label) => _row(label, `<button type="button" class="sa-colour-reset" id="app-colour-${id}-reset" title="Reset" aria-label="Reset ${escapeHtml(label.toLowerCase())}" hidden>${RESET_ICON}</button>
   <span class="sa-colour-hex" id="app-colour-${id}-value"></span>
   <label class="sa-colour"><input type="color" id="app-colour-${id}" aria-label="${escapeHtml(label)}"></label>`);
-/** A colour row's colour (THEME_SOURCES id) as the mode's own theme of Atmos's has it. */
-const _modeColour = id => {
-  const key = THEME_SOURCES.find(source => source.id === id).key;
-  const value = APP_THEMES.find(theme => theme.id === MODE_THEMES[getMode()])[key];
-  return TRIPLET.test(String(value)) ? _hexOf(value) : value;
-};
+/** A colour row's colour as the theme itself has it. */
+const _modeColour = id => _hexOf(_baseTheme()[COLOURS[id]]);
 
 /**
  * Settings → Appearance (29 Oct: "I don't think atmos should show the configuration, that can be app specific"):
@@ -990,7 +822,7 @@ export function mountLookControls(body, context) {
       _sliderRow('Opacity', `app-${group.id}-opacity`, 0, 100, { aria: `${group.label} opacity` }),
       _sliderRow('Tint', `app-${group.id}-tint`, 0, 100, { aria: `${group.label} tint` }),
       // Bars' shadow anywhere; every window's only in the session.
-      group.id === 'bars' || IN_SESSION ? _row('Shadow', _switch(`app-${group.id}-shadow`, `${group.label} shadow`)) : '',
+      _row('Shadow', _switch(`app-${group.id}-shadow`, `${group.label} shadow`)),
       group.id === 'windows' ? _sliderRow('Corners', 'app-window-corners', 0, MAX_CORNERS) : '',
     ].join(''), { card: group.id, keywords: group.keywords })),
   ].join('');
@@ -1001,7 +833,7 @@ export function mountLookControls(body, context) {
   const blur = $('#app-glass-blur');
   const corners = $('#app-window-corners');
   const groups = LOOK_GROUPS.map(group => ({ id: group.id, opacity: $(`#app-${group.id}-opacity`), tint: $(`#app-${group.id}-tint`), shadow: $(`#app-${group.id}-shadow`) }));
-  const colours = THEME_COLOUR_ROWS.map(([id]) => ({ id, key: THEME_SOURCES.find(source => source.id === id).key,
+  const colours = THEME_COLOUR_ROWS.map(([id]) => ({ id, key: COLOURS[id],
     input: $(`#app-colour-${id}`), value: $(`#app-colour-${id}-value`), reset: $(`#app-colour-${id}-reset`) }));
   // Its value beside it (found from the slider: settings-menu.js moves the sections into their columns).
   const show = (input, value, unit) => {
@@ -1089,7 +921,7 @@ function _mountFont(body, context) {
     removeBtn.hidden = !select.value.startsWith('custom-');
   };
   renderOptions();
-  // The font is the theme's: another theme (or a wire choosing one) shows its own.
+  // Chosen elsewhere (the launcher's font): shown here too.
   context.onCleanup(onAppearanceChange(() => { if (getAppFont() !== shownFont) renderOptions(); }));
 
   const setImportFeedback = (message, isError) => {

@@ -145,11 +145,11 @@ const server = net.createServer(socket => socket.once('data', data => {
     current = 'the window grid';
     const grid = () => page.evaluate(() => [...document.querySelectorAll('[data-window-grid]')].map(b => b.dataset.windowGrid + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join(' '));
     const gridBefore = await grid();
-    await page.click('[data-window-grid="64"]');
-    await page.waitForFunction(() => document.querySelector('[data-window-grid="64"]').getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
+    await page.click('[data-window-grid="32"]');
+    await page.waitForFunction(() => document.querySelector('[data-window-grid="32"]').getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
     await page.locator('.sm-display-window-grid').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, '5-window-grid.png') });
-    check('Snap to grid: off until chosen; 64 chosen: Hyprland told, saved, shown', gridBefore === '0* 16 32 64 128' && await grid() === '0 16 32 64* 128' && hypr.evals.at(-1) === 'atmosGrid.size = 64' && /window-grid 64/.test(fs.readFileSync(conf, 'utf8')), { gridBefore, now: await grid(), told: hypr.evals.at(-1) });
+    check('Snap to grid: 64 until chosen; 32 chosen: Hyprland told, saved, shown', gridBefore === '0 16 32 64* 128' && await grid() === '0 16 32* 64 128' && hypr.evals.at(-1) === 'atmosGrid.size = 32' && /window-grid 32/.test(fs.readFileSync(conf, 'utf8')), { gridBefore, now: await grid(), told: hypr.evals.at(-1) });
     await page.click('[data-window-grid="0"]');
     await sleep(300);
     check('…and off again', await grid() === '0* 16 32 64 128' && hypr.evals.at(-1) === 'atmosGrid.size = 0' && !/window-grid \d/.test(fs.readFileSync(conf, 'utf8')));

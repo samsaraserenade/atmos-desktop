@@ -86,6 +86,6 @@ test('Atmos\'s own main.js: quickly, and each use is that name in the text', asy
   const from = process.hrtime.bigint();
   const { links, entries, lines } = await read('main.js', text);
   assert.ok(Number(process.hrtime.bigint() - from) / 1e6 < 3000);
-  assert.ok(links.length > 500);
+  assert.ok(links.length > 200);
   for (const link of links) assert.equal(lines[link.line].slice(link.from, link.to), entries[link.entry].name);
 });

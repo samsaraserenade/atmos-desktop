@@ -1,0 +1,205 @@
+/* Settings (js/core/settings-menu.js): its window, the page list, a page and its rows.
+   Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
+/* ── Settings ── a proper settings app (left nav + content pane), opened on
+   demand. z-index sits above the context menus (1150) so it can be reached
+   regardless of what else is open.
+   Every page is owned by Atmos Core. Plugins and Services are lifecycle
+   controls populated from extension discovery metadata. ───────────────── */
+#settings-menu {
+  position: fixed; inset: 0; z-index: 1200;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity .18s ease;
+}
+#settings-menu.open { opacity: 1; pointer-events: all; }
+#settings-menu-backdrop {
+  position: absolute; inset: 0;
+  background: rgba(0,0,0,.55);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+#settings-menu-panel {
+  position: relative;
+  /* Grows on large screens (settings-menu.js settingsScale()); the vw/vh
+     limits are divided by it because zoom scales them too. */
+  zoom: var(--settings-scale, 1);
+  /* A board to pan and zoom (19 Oct: the only view): as much of the screen as it can have. */
+  width: min(1480px, calc(94vw / var(--settings-scale, 1))); height: min(900px, calc(90vh / var(--settings-scale, 1)));
+  display: flex; flex-direction: row;
+  /* Clear: the page list is the interface's glass, the pages the panels' (.sm-sidebar, .sm-main); the blur behind both. */
+  background: transparent;
+  border: 1px solid rgba(var(--ink-rgb),.09);
+  border-radius: 14px;
+  backdrop-filter: blur(var(--shell-blur, 30px)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--shell-blur, 30px)) saturate(180%);
+  box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 1px 0 rgba(var(--ink-rgb),.05) inset;
+  transform: scale(.97); transition: transform .18s ease;
+  overflow: hidden;
+}
+#settings-menu.open #settings-menu-panel { transform: scale(1); }
+
+/* ── Left nav — the Atmos Control Centre pages. ───────────────────────── */
+.sm-sidebar {
+  width: 228px; flex-shrink: 0;
+  display: flex; flex-direction: column;
+  padding: 16px 12px;
+  /* Settings' window's glass, as its pages have it (Windows; the Bars' until 29 Oct: "remove the sidebar in the
+     settings menu from using the bars slider"), a 1.5 % tint of the ink over it. */
+  background: linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent);
+  border-right: 1px solid rgba(var(--ink-rgb),.07);
+  /* Down only (28 Oct: a row a few pixels too wide scrolled the list sideways, its left edge cut). */
+  overflow-y: auto; overflow-x: hidden;
+}
+.sm-nav { display: flex; flex-direction: column; gap: 2px; }
+.sm-nav-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 6px 10px; border-radius: 3px;
+  border: 0; background: none; box-sizing: border-box;
+  width: 100%; font-family: inherit; text-align: left;
+  font-size: .76rem; color: rgba(var(--ink-rgb),.62);
+  cursor: pointer; user-select: none;
+  transition: background .12s, color .12s;
+}
+.sm-nav-item:hover { background: rgba(var(--ink-rgb),.05); color: rgba(var(--ink-rgb),.9); }
+.sm-nav-item.active { background: rgba(var(--ink-rgb),.07); box-shadow: inset 2px 0 0 rgba(var(--ink-rgb),.5); color: rgb(var(--ink-rgb)); }
+/* Each page's icon, plain (28 Oct: no tile under it; the row's own highlight says which page). */
+.sm-nav-icon { width: 20px; height: 26px; border-radius: 0; }
+.sm-nav .sm-nav-icon.sm-tile { background: none; color: inherit; }
+.sm-nav-icon svg { width: 15px; height: 15px; }
+.sm-tile {
+  flex-shrink: 0; display: grid; place-items: center;
+  /* The theme's ink alone, white or black (19 Oct: "remove the colors from the icons so they're black/white only";
+     until then each page had a colour, its tiles, card heads and minimap marks tinted with it). */
+  background: rgba(var(--ink-rgb), .08);
+  color: rgb(var(--ink-rgb));
+}
+.sm-nav-count {
+  margin-left: auto; font-size: .58rem; color: rgba(var(--ink-rgb),.25);
+  font-variant-numeric: tabular-nums;
+}
+.sm-nav-divider { height: 1px; margin: 8px 10px; background: rgba(var(--ink-rgb),.07); }
+
+/* ── Right pane — the active page's content ──────────────────────────── */
+.sm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* The pages: the panels' glass (Panel Opacity), as the Terminal's and Browser's windows show theirs; black on AMOLED
+   (below: 28 Oct, a leftover :not(.sm-sheet) here outweighed it and AMOLED's pages were tinted). */
+html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent); }
+.sm-main-header {
+  flex-shrink: 0; padding: 4px 0 6px;
+  display: flex; align-items: center;
+}
+/* A page's own buttons beside the search box (Settings → Extensions). */
+.sm-main-header { gap: 8px; }
+.sm-header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.sm-header-actions:empty { display: none; }
+.sm-header-actions .sm-trust-secondary, .sm-header-actions .sm-restart-button { height: 30px; padding: 0 11px; margin: 0; }
+/* Uses the same 12px content gutter as the extension list below. */
+.sm-search {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 7px;
+  background: rgba(var(--ink-rgb),.04);
+  border: 1px solid rgba(var(--ink-rgb),.055);
+  border-radius: 3px; padding: 8px 10px;
+  box-sizing: border-box;
+  transition: background .12s, border-color .12s;
+}
+.sm-search:focus-within { background: rgba(var(--ink-rgb),.055); border-color: rgba(var(--ink-rgb),.5); }
+.sm-search svg { width: 13px; height: 13px; color: rgba(var(--ink-rgb),.3); flex-shrink: 0; }
+.sm-search input {
+  flex: 1; min-width: 0; width: 100%; padding: 0;
+  background: none; border: none; outline: none;
+  color: rgb(var(--ink-rgb)); font-size: .72rem; font-family: inherit;
+}
+.sm-search input::placeholder { color: rgba(var(--ink-rgb),.25); }
+
+/* The page scrolls as one: its heading, the search, then what it lists (#settings-menu-list). */
+#settings-menu-scroll {
+  overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 28px;
+  /* A thin scrollbar in the ink colour, not the platform's default one
+     with arrow buttons (which also showed past the rounded corner). */
+  scrollbar-gutter: stable;
+  /* From the top left, as wide as its window (18 Oct: "make everything fit well based on its window size…
+     fit to the top left"). Rows never run across the screen (12 Oct): a wider window gets more columns of
+     the same size (.sm-columns below), not wider rows; the headings stretch. */
+  padding-left: 28px; padding-right: 28px;
+}
+#settings-menu-list { padding: 4px 0 0; }
+/* A section never split. */
+#settings-menu-list .sa-section, #settings-menu-list .sm-card-group { break-inside: avoid; }
+/* Spaced below, not above: the first in each column starts level with the others. */
+#settings-menu-list .sa-section { margin: 0 0 22px; }
+#settings-menu-list .sm-manager-subheading { break-after: avoid; }
+/* Lists of their own (Extensions): one column, as wide as a few. */
+#settings-menu-list[data-page="__extensions__"] { max-width: 1120px; }
+.sm-main-header { max-width: 1120px; }
+#settings-menu-scroll::-webkit-scrollbar { width: 8px; }
+#settings-menu-scroll::-webkit-scrollbar-button { display: none; height: 0; }
+#settings-menu-scroll::-webkit-scrollbar-track { background: transparent; }
+#settings-menu-scroll::-webkit-scrollbar-thumb { background: rgba(var(--ink-rgb),.14); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+#settings-menu-scroll::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--ink-rgb),.26); }
+/* A page's heading: its name alone (28 Oct). Appearance has none: the desktop it draws is first. */
+.sm-page-header { display: flex; align-items: center; gap: 16px; padding: 26px 0 14px; }
+.sm-page-header:empty { display: none; }
+.sm-page-title { margin: 0; font-size: 1.15rem; font-weight: 600; letter-spacing: -.005em; color: rgb(var(--ink-rgb)); }
+#settings-menu-empty {
+  padding: 40px 16px; font-size: .7rem; color: rgba(var(--ink-rgb),.3);
+  text-align: center;
+}
+
+/* Rows — compact list rows rather than a floating "box" of cards. */
+.sm-card {
+  border-bottom: 1px solid rgba(var(--ink-rgb),.07);
+  transition: background .12s;
+}
+.sm-card:hover { background: rgba(var(--ink-rgb),.03); }
+.sm-card.open { background: rgba(var(--ink-rgb),.04); }
+.sm-card-main {
+  display: flex; align-items: center; gap: 12px;
+  height: 48px; padding: 0 8px;
+  cursor: pointer; user-select: none;
+}
+.sm-icon {
+  width: 28px; height: 28px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 3px;
+  background: rgba(var(--ink-rgb),.06);
+  color: rgb(var(--ink-rgb));
+}
+.sm-icon svg { width: 16px; height: 16px; }
+.sm-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sm-card-name {
+  font-size: .76rem; color: rgba(var(--ink-rgb),.8);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sm-card-detail {
+  font-size: .59rem; color: rgba(var(--ink-rgb),.55);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sm-extension-card.disabled .sm-icon,
+.sm-extension-card.disabled .sm-card-name { opacity: .5; }
+/* Removed at the next start (Settings → Extensions): dimmed, its Undo and note as they are. */
+.sm-extension-card.sm-removing .sm-icon,
+.sm-extension-card.sm-removing .sm-card-text { opacity: .45; }
+.sm-tier-badge { display:inline-block; margin-left:8px; font-size:.58rem; font-weight:500; letter-spacing:.04em; vertical-align:1px; color:rgba(var(--ink-rgb),.55); }
+.sm-tier-badge[data-tier="signed"] { color:var(--color-positive, #34d399); }
+.sm-tier-badge[data-tier="unsigned"] { color:rgba(251,191,36,.95); }
+.sm-tier-badge[data-tier="broken"] { color:rgb(248,113,113); }
+/* An icon whose tooltip says it: a developer folder (amber), a restart, a check for updates. */
+.sm-mark { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:18px; height:18px; padding:0; border:0; border-radius:3px; background:transparent; color:rgba(var(--ink-rgb),.6); cursor:help; }
+button.sm-mark { cursor:pointer; }
+button.sm-mark:hover { background:rgba(var(--ink-rgb),.07); color:rgb(var(--ink-rgb)); }
+button.sm-mark:disabled { cursor:default; background:transparent; }
+.sm-mark svg { width:13px; height:13px; }
+.sm-card-name .sm-mark { margin-left:6px; vertical-align:-4px; color:rgba(251,191,36,.95); }
+.sm-card-name .sm-mark[data-state="waiting"] { color:rgba(var(--ink-rgb),.45); }
+.sm-card-name .sm-mark[data-state="alert"] { color:rgb(248,113,113); }
+/* Settings → Appearance: an extension's section heading. */
+.sa-heading-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.atmos-extension-stopped { position:absolute; inset:0; margin:auto; width:fit-content; height:fit-content; max-width:min(420px, 80%); padding:14px 18px; border-radius:10px; background:rgba(var(--surface-rgb),.82); backdrop-filter:blur(14px); border:1px solid rgba(var(--ink-rgb),.08); text-align:center; font-size:.78rem; line-height:1.6; color:rgba(var(--ink-rgb),.6); }
+.atmos-extension-stopped strong { color:rgba(var(--ink-rgb),.85); font-weight:600; margin-right:.25em; }
+.sm-restart-button {
+  flex-shrink: 0; padding: 6px 10px;
+  border: 1px solid rgba(var(--ink-rgb),.5); border-radius: 3px;
+  background: transparent; color: rgb(var(--ink-rgb));
+  font: inherit; font-size: .63rem; cursor: pointer;
+}
+.sm-restart-button:hover { background: color-mix(in srgb, rgb(var(--ink-rgb)) 18%, transparent); }

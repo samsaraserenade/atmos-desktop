@@ -1,0 +1,35 @@
+/* Extensions in frames (js/core/extension-frame-host.js), the glass under them, and their notes in Settings.
+   Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
+/* Framed extensions (extension-frame-host.js). The frame inherits the page's
+   color-scheme, so its transparent background shows the shell through. */
+.atmos-extension-frame { display:block; width:100%; height:100%; border:0; background:transparent; }
+/* Glass Core draws under a framed panel ("glass": true, atmos.surface.setGlass). */
+.atmos-frame-glass-host { position:relative; }
+.atmos-frame-glass-host > .atmos-extension-frame { position:relative; z-index:1; }
+.atmos-frame-glass-layer { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
+.atmos-frame-glass { position:absolute; }
+.atmos-frame-glass[data-material="panel"] {
+  /* The theme's tint (black, or white with Atmos Light, where the ink is dark). */
+  background:color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent);
+  backdrop-filter:blur(var(--panel-blur, var(--default-panel-blur, 0px))) saturate(180%);
+  -webkit-backdrop-filter:blur(var(--panel-blur, var(--default-panel-blur, 0px))) saturate(180%);
+}
+.atmos-frame-glass[data-material="shell"] {
+  background:rgba(var(--surface-rgb, 22,22,24), var(--shell-opacity, .88));
+  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
+  -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
+}
+html[data-app-theme="amoled"] .atmos-frame-glass { backdrop-filter:none; -webkit-backdrop-filter:none; }
+.atmos-extension-frame-settings { height:0; }
+.atmos-extension-icon { display:inline-block; width:16px; height:16px; flex-shrink:0; background:currentColor; -webkit-mask:var(--atmos-extension-icon) center / contain no-repeat; mask:var(--atmos-extension-icon) center / contain no-repeat; }
+.sm-extension-trust { padding: 0 8px 0 50px; }
+.sm-extension-trust:empty { display: none; }
+/* An extension's settings under its card, where Atmos has no window for them (Atmos as one window), 28 Oct. */
+.sm-extension-settings { margin: 4px 8px 10px 50px; padding: 12px 14px; }
+/* Nothing to show under a card but its closed details: nothing below the row, so it stays centred. */
+.sm-extension-trust:not(:has(> :not(details.sm-permissions:not([open])))) { display: none; }
+.sm-permissions { margin: -6px 0 8px; font-size: .62rem; color: rgba(var(--ink-rgb),.4); }
+.sm-permissions summary { cursor: pointer; width: max-content; color: rgba(var(--ink-rgb),.34); }
+.sm-permissions summary:hover { color: rgba(var(--ink-rgb),.6); }
+.sm-permissions .sm-trust-secondary { margin: 2px 0 4px; }
+.sm-package-details { margin-bottom: 4px; }

@@ -454,7 +454,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.27.0',
+    SDK_VERSION: '1.28.0',
     ready: Promise.resolve({ extension }),
     extension,
     surface: {
@@ -462,6 +462,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       setGlass: async regions => { fake.glass = regions; },
       trackGlass: () => () => {},
       setDragRegions: async regions => { fake.dragRegions = regions; },
+      closeWindow: async () => { fake.windowClosed = true; },
       onKey: fn => on('key', fn),
     },
     state: {
@@ -685,18 +686,6 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       control: async (id, action, value) => { mayPlay(); fake.played.push(value === undefined ? [id, action] : [id, action, value]); return true; },
       open: async id => { mayPlay(); fake.played.push([id, 'open']); return true; },
     },
-    // SDK 1.22: the launcher's harmless commands, as options.control answers ({ ok: true, text } by default).
-    control: Object.fromEntries(Object.entries({
-      run: text => ({ ok: true, text: String(text) }),
-      wallpaper: () => ({ ok: true, text: 'Wallpaper set' }),
-      find: () => ({ ok: true, text: '' }),
-      read: () => ({ ok: true, text: '' }),
-      picture: () => ({ ok: true, text: 'data:image/jpeg;base64,' }),
-      download: () => ({ ok: true, text: 'Saved' }),
-    }).map(([name, usual]) => [name, async (...args) => {
-      if (permissions.control !== true) throw new AtmosPermissionError(`${self} may not change Atmos for you; declare it in extension.json "permissions" ("control": true)`);
-      return (options.control?.[name] || usual)(String(args[0]), ...args.slice(1));
-    }])),
     shortcuts: {
       list(group) {
         if (group !== undefined && typeof group !== 'string') throw new TypeError('atmos.shortcuts.list(group?)');

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' thumbnails (docs/ATMOS_FILES.md, Phase 0c): the freedesktop.org
+ * Atmos Files' thumbnails (docs/ATMOS_FILES.md): the freedesktop.org
  * thumbnail specification's cache, made by ffmpeg in files-sandbox.cjs only.
  *
  *   where       $XDG_CACHE_HOME/thumbnails/normal/<md5 of the file's URI>.png

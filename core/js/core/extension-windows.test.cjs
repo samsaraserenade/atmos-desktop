@@ -32,7 +32,10 @@ test('copies made before SDK 1.23 stay as they were; one that says is taken at i
   assert.deepEqual(windowWishes({ ...entry({}, { id: 'music' }), kind: 'service' }), { titleBar: false, runsIn: null });
 });
 
-test('main.js knows no extension by name', () => {
+test('main.js (and the taskbar\'s, moved out of it) knows no extension by name', () => {
   const main = fs.readFileSync(path.join(__dirname, '../../main.js'), 'utf8');
   assert.deepEqual(main.match(/['"`](plugin|service):[a-z][a-z0-9-]*['"`]/g), null);
+  for (const name of ['taskbar-main.cjs', 'now-playing-main.cjs']) {
+    assert.deepEqual(fs.readFileSync(path.join(__dirname, '../../system/taskbar', name), 'utf8').match(/['"`](plugin|service):[a-z][a-z0-9-]*['"`]/g), null, name);
+  }
 });

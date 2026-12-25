@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/samsaraserenade/atmos-desktop/blob/main/core/js/sdk/extension.schema.json",
+  "$id": "https://github.com/samsaraserenade/atmos-desktop/blob/desktop/core/js/sdk/extension.schema.json",
   "title": "Atmos extension manifest (extension.json)",
   "description": "What an Atmos extension is, what it contributes and what it may use. ATMOS_CORE_INTEGRATION.md, sections 2, 3 and 7.",
   "type": "object",
@@ -134,7 +134,6 @@
         "provides": { "description": "Ignored since SDK 1.0 (kept so older packages load).", "type": "array", "items": { "type": "string" } },
         "web": { "description": "Full access (Atmos 0.17, SDK 1.2): web pages in its panel through atmos.web, in the browser's own session (Atmos Browser).", "type": "boolean" },
         "folders": { "description": "SDK 1.20: folders the user picks for it in the system's folder dialog (atmos.folders.pick): \"read\" lists and reads their files, \"write\" changes them too. Nothing else on the computer, and nothing hidden in them. It stays sandboxed.", "enum": ["read", "write"] },
-        "control": { "description": "SDK 1.22: the harmless part of what the launcher does, run for you (atmos.control): the theme, font, volume, sound output, wallpaper, and opening apps, panels and folders. Never recording, screenshots, locking, power or Settings.", "type": "boolean" },
         "nowPlaying": { "description": "SDK 1.27: what's playing on the computer, in any app, and its controls (atmos.nowPlaying): titles, covers, play/pause, next, previous, seek.", "type": "boolean" }
       },
       "additionalProperties": false

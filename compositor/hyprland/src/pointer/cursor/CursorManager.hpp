@@ -1,7 +1,6 @@
 #pragma once
 
 #include <string>
-#include <hyprcursor/hyprcursor.hpp>
 #include "../../includes.hpp"
 #include "../../desktop/view/WLSurface.hpp"
 #include "../../helpers/math/Math.hpp"
@@ -16,11 +15,8 @@ AQUAMARINE_FORWARD(IBuffer);
 
 namespace Pointer::Cursor {
 
-    class CCursorShape;
-
     class CCursorBuffer : public Aquamarine::IBuffer {
       public:
-        CCursorBuffer(cairo_surface_t* surf, const Vector2D& size, const Vector2D& hotspot);
         CCursorBuffer(const uint8_t* pixelData, const Vector2D& size, const Vector2D& hotspot);
         ~CCursorBuffer() = default;
 
@@ -53,7 +49,6 @@ namespace Pointer::Cursor {
 
         bool                    changeTheme(const std::string& name, const int size);
         void                    updateTheme();
-        SCursorImageData        dataFor(const std::string& name); // for xwayland
         void                    setXWaylandCursor();
         void                    syncGsettings();
 
@@ -62,19 +57,9 @@ namespace Pointer::Cursor {
         float                   getScaledSize() const;
 
       private:
-        struct SScaledShape {
-            float            scale = 1.F;
-            SP<CCursorShape> shape;
-        };
-
-        bool                                      prepareHyprcursor(const std::string& name);
-        void                                      publishHyprcursor();
-        void                                      releaseStyles();
-
         bool                                      m_ourBufferConnected = false;
         std::vector<SP<CCursorBuffer>>            m_cursorBuffers;
 
-        UP<Hyprcursor::CHyprcursorManager>        m_hyprcursor;
         UP<CXCursorManager>                       m_xcursor;
         SP<SXCursors>                             m_currentXcursor;
 
@@ -82,12 +67,6 @@ namespace Pointer::Cursor {
         std::string                               m_theme          = "";
         int                                       m_size           = 0;
         float                                     m_cursorScale    = 1.0;
-
-        Hyprcursor::SCursorStyleInfo              m_currentStyleInfo;
-        std::vector<Hyprcursor::SCursorStyleInfo> m_styles;
-        std::vector<float>                        m_scales;
-        std::vector<SScaledShape>                 m_scaledShapes;
-        Time::steady_tp                           m_animationStarted;
 
         SP<CEventLoopTimer>                       m_animationTimer;
         int                                       m_currentAnimationFrame = 0;

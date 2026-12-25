@@ -79,13 +79,26 @@ test('a channel must name the roles that may call it, from the known list', () =
   assert.throws(() => page.handle('x', () => {}), /names no window role/, 'the old two-argument form is refused');
 });
 
-test('main.js (and Files\' files-main.cjs) registers every channel through the gate, and the window controls among them', () => {
+test('main.js, and all that moved out of it into core/system, registers every channel through the gate, and the ones that matter most among them', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
   const filesMain = fs.readFileSync(path.join(__dirname, '..', '..', 'system', 'files', 'host', 'files-main.cjs'), 'utf8');
+  assert.doesNotMatch(main, /'wallpaper:/, 'every wallpaper channel is in wallpaper-main.cjs');
   assert.doesNotMatch(filesMain, /ipcMain/, 'Files has only the gate it was given');
   assert.match(main, /createFilesMain\(\{[^;]*\n  page: _page, roles: _roles, ROLE,/, 'Files is given the gate itself');
   assert.doesNotMatch(main, /_filesHandle\(|'files:/, 'every Files channel is in files-main.cjs');
-  const source = `${main}\n${filesMain}`;
+  // What moved out of main.js: every main-process file in core/system, but the terminal's and the system services' own, and the browser's (system/web: a gate of its own, checked below).
+  const moved = ['command', 'computer', 'devices', 'extensions', 'lock', 'look', 'shell', 'taskbar', 'wallpaper'].flatMap(dir => {
+    const folder = path.join(__dirname, '..', '..', 'system', dir);
+    return fs.readdirSync(folder).filter(name => name.endsWith('.cjs') && !name.endsWith('.test.cjs')).map(name => ({ name, text: fs.readFileSync(path.join(folder, name), 'utf8') }));
+  });
+  for (const { name, text } of moved) {
+    assert.doesNotMatch(text, /ipcMain/, `${name} has only the gate it was given`);
+    if (!/_page\.(?:handle|on)\(/.test(text)) continue;
+    const made = /^module\.exports = \{ (create\w+) \};$/m.exec(text)?.[1];
+    const given = new RegExp(`\\b${made}\\(\\{[^;]*\\bpage: _page,[^;]*\\bROLE\\b`);
+    assert.ok(made && (given.test(main) || moved.some(other => other.name !== name && given.test(other.text))), `${name} is given the gate itself`);
+  }
+  const source = [main, filesMain, ...moved.map(({ text }) => text)].join('\n');
   const direct = [...source.matchAll(/ipcMain\s*\.\s*(handle|handleOnce|on|once|addListener|prependListener)\s*\(/g)];
   assert.deepEqual(direct.map(match => match[0]), [], 'no ipcMain registration outside ipc-gate.cjs');
   assert.match(source, /const _page = gated\(ipcMain, _roles\);/);
@@ -110,12 +123,11 @@ test('main.js (and Files\' files-main.cjs) registers every channel through the g
   // The file index (Phase 1): its status and its switch (Files' ⋯ menu since 10 Dec 2026) Files' window's alone (the gate above).
   for (const channel of ['files:set-index', 'files:index-status', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
   for (const channel of [
-    'toggle-fullscreen', 'app:version', 'is-fullscreen', 'appearance:color-scheme',
-    'win-minimize', 'win-maximize', 'win-close',
+    'app:version', 'appearance:color-scheme',
     'plugins:list', 'services:list', 'extension-state:load-all', 'extension-state:save', 'extension-state:save-sync', 'extensions:set-enabled',
     'extensions:approve', 'extensions:revoke', 'extensions:restart', 'extensions:notify', 'extensions:open-link', 'extensions:fetch', 'extensions:fetch-abort',
-    'extensions:open-root', 'extensions:manager-status', 'extensions:install', 'location:allow-detect',
-    'power:available', 'power:run',
+    'extensions:manager-status', 'extensions:install', 'location:allow-detect',
+    'power:run', 'taskbar:slots', 'taskbar:slot-say', 'slot-popup:size', 'extensions:now-playing',
   ]) {
     assert.ok(channels.has(channel), `${channel} goes through the gate`);
   }
@@ -123,7 +135,7 @@ test('main.js (and Files\' files-main.cjs) registers every channel through the g
   // web host's (its own gate), or an extension's (extension-host.cjs).
   const preload = fs.readFileSync(path.join(__dirname, '..', '..', 'preload.js'), 'utf8');
   const used = [...preload.matchAll(/ipcRenderer\.(?:invoke|send|sendSync)\('([^']+)'/g)].map(match => match[1]);
-  const web = fs.readFileSync(path.join(__dirname, 'web-host.cjs'), 'utf8');
+  const web = fs.readFileSync(path.join(__dirname, '../../system/web/web-host.cjs'), 'utf8');
   const webChannels = new Set([...web.matchAll(/handle\('(web:[^']+)'/g)].map(match => match[1]));
   for (const channel of used) assert.ok(channels.has(channel) || webChannels.has(channel), `${channel} (used by the page) is gated`);
   // Atmos Files' calls go through its own helper in the preload (call('files:…')).
@@ -133,17 +145,21 @@ test('main.js (and Files\' files-main.cjs) registers every channel through the g
   for (const channel of ['window-effects:get', 'window-effects:set-transparent', 'set-window-click-through', 'window-resize:start', 'window-resize:update', 'window-resize:end']) {
     assert.ok(!channels.has(channel) && !used.includes(channel), `${channel} is gone`);
   }
-  assert.doesNotMatch(source, /\btransparent\s*:|setIgnoreMouseEvents/, 'the window is opaque and takes its own clicks');
+  // (The desktop's window. The shell's and the panels' are see-through, for the compositor's glass: made in these two.)
+  const glass = ['shell-host.cjs', 'panel-window-host.cjs'];
+  const others = [main, filesMain, ...moved.filter(({ name }) => !glass.includes(name)).map(({ text }) => text)].join('\n');
+  assert.doesNotMatch(others, /\btransparent\s*:|setIgnoreMouseEvents/, 'the window is opaque and takes its own clicks');
 });
 
 test('a developer stand-in is set only by the user: the page asks, main shows the folder picker and the warning, nothing else writes it', () => {
   const core = path.join(__dirname, '..', '..');
   const source = fs.readFileSync(path.join(core, 'main.js'), 'utf8');
+  const standIns = fs.readFileSync(path.join(core, 'system', 'extensions', 'extension-stand-ins.cjs'), 'utf8');
   // Both channels answer the Atmos page only (an extension's frame is refused: the first test).
   const handler = name => {
-    const start = source.indexOf(`_page.handle('extensions:${name}', [ROLE.desktop], `);
+    const start = standIns.indexOf(`_page.handle('extensions:${name}', [ROLE.desktop], `);
     assert.ok(start >= 0, `extensions:${name} goes through the gate, for the desktop window only (no background or panel window, where extensions' frames are)`);
-    return source.slice(start, source.indexOf('\n});', start));
+    return standIns.slice(start, standIns.indexOf('\n  });', start));
   };
   const choose = handler('choose-stand-in');
   // The page sends an id, never a folder: the folder comes from the system's
@@ -154,11 +170,11 @@ test('a developer stand-in is set only by the user: the page asks, main shows th
   const picker = choose.indexOf('await _choose(event, pick)');
   const warning = choose.indexOf('dialog.showMessageBox(');
   const refused = choose.indexOf('if (response !== 1) return null;');
-  const stored = choose.indexOf('_extensionPreferences.setStandIn(base.id, folder)');
+  const stored = choose.indexOf('_extensionPreferences().setStandIn(base.id, folder)');
   assert.ok(picker > 0 && picker < warning && warning < refused && refused < stored, 'picker, then warning, then stored');
   assert.match(choose, /const folder = path\.resolve\(picked\.filePaths\[0\]\);/);
   assert.match(choose, /standInProblem\(/, 'the folder is checked before the question');
-  assert.match(handler('clear-stand-in'), /_extensionPreferences\.clearStandIn\(id\)/);
+  assert.match(handler('clear-stand-in'), /_extensionPreferences\(\)\.clearStandIn\(id\)/);
   // Nothing else in Core writes it.
   const writers = [];
   const walk = dir => {
@@ -171,8 +187,8 @@ test('a developer stand-in is set only by the user: the page asks, main shows th
     }
   };
   walk(core);
-  assert.deepEqual(writers.sort(), ['js/core/extension-preferences.cjs', 'main.js']);
-  assert.equal(source.match(/setStandIn\(/g).length, 1, 'main.js stores it in one place');
+  assert.deepEqual(writers.sort(), ['js/core/extension-preferences.cjs', 'system/extensions/extension-stand-ins.cjs']);
+  assert.equal(standIns.match(/setStandIn\(/g).length, 1, 'stored in one place');
   // What extensions reach (their frames' bridge and SDK, a main.cjs's
   // context, their own IPC channels, the files Core serves them) has no
   // way to it.

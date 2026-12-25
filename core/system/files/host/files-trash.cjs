@@ -1,7 +1,6 @@
 'use strict';
 /**
- * Atmos Files' Trash (docs/ATMOS_FILES.md: "Atmos Files never deletes;
- * deleting goes to the trash"), the freedesktop.org Trash specification
+ * Atmos Files' Trash (docs/ATMOS_FILES.md), the freedesktop.org Trash specification
  * 1.0 in Node: the same Trash as GTK's, KDE's and gio's. Not `gio trash`:
  * listing and restoring through gio needs gvfs's trash:// (not installed on
  * every Atmos machine), and only doing it here says which name a file got

@@ -1,6 +1,5 @@
 /**
- * Atmos Files' own icons, one family (docs/ATMOS_FILES.md, Phase 0: "own
- * icon set", not the system's icon theme): the toolbar's and the sidebar's
+ * Atmos Files' own icons, one family (docs/ATMOS_FILES.md): the toolbar's and the sidebar's
  * as Atmos's other icons are (24-point grid, 1.6 strokes, currentColor), and
  * a two-tone set for what's in a folder, each kind tinted (files.css
  * --kind), drawn at any size. Static markup only: no name or path is ever

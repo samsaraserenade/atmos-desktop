@@ -159,9 +159,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
       ipcRenderer.on('panel-window:square', listener);
       return () => ipcRenderer.removeListener('panel-window:square', listener);
     },
-    // Its mode: 'window', 'borderless' (maximised, no title bar) or 'fullscreen' (its title bar hidden in both).
+    // Its mode: 'window' or 'fullscreen' (its title bar hidden).
     onChrome: callback => {
-      const listener = (_event, chrome) => callback(['window', 'borderless', 'fullscreen'].includes(chrome?.mode) ? chrome.mode : 'window');
+      const listener = (_event, chrome) => callback(chrome?.mode === 'fullscreen' ? 'fullscreen' : 'window');
       ipcRenderer.on('panel-window:chrome', listener);
       return () => ipcRenderer.removeListener('panel-window:chrome', listener);
     },
@@ -197,6 +197,14 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('snip:frame', listener);
     },
     ready: () => ipcRenderer.invoke('snip:ready'),
+    // Between snips, the picture just taken (js/shell/shot.js), or null: away. What its page says of it: 'card' (drawn, its size), 'view' or 'gone'.
+    onShot: callback => {
+      const listener = (_event, shot) => callback(shot);
+      ipcRenderer.on('snip:shot', listener);
+      return () => ipcRenderer.removeListener('snip:shot', listener);
+    },
+    shot: (id, what, width, height) => ipcRenderer.invoke('snip:shot', Number(id), String(what), Number(width) || 0, Number(height) || 0),
+    image: id => ipcRenderer.invoke('snip:image', Number(id)),
     drawn: token => ipcRenderer.invoke('snip:drawn', Number(token)),
     pick: (token, rect) => ipcRenderer.invoke('snip:pick', Number(token), rect && typeof rect === 'object'
       ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
@@ -259,15 +267,13 @@ contextBridge.exposeInMainWorld('atmosCore', {
     zoom: steps => ipcRenderer.invoke('canvas:zoom', Number(steps) < 0 ? -1 : 1),
   },
   // The desktop's right-click menu (js/core/desktop-menu.js) and the taskbar's Show desktop strip: 'available', 'fit'
-  // (every window in view), 'workspaces', 'show-desktop'. False where it isn't the session, or the word isn't one of them.
+  // (every window in view), 'show-desktop'. False where it isn't the session, or the word isn't one of them.
   desktopDo: word => ipcRenderer.invoke('desktop:do', String(word)),
   // Alt+Tab's window (js/shell/switcher.js): the entry clicked.
   switcher: {
     pick: index => ipcRenderer.invoke('switcher:pick', Number(index)),
     cancel: () => ipcRenderer.invoke('switcher:cancel'),
     step: back => ipcRenderer.invoke('switcher:step', back === true),
-    // The workspaces: a window's box (by its number) dragged onto another workspace's tile (by its place).
-    move: (ref, to) => ipcRenderer.invoke('switcher:move', Number(ref), Number(to)),
     // A tile middle-clicked: that window (or panel) closed, as the taskbar's middle click does.
     close: index => ipcRenderer.invoke('switcher:close', Number(index)),
     // Alt+` in Atmos's window, with the shell's windows: Alt+Tab's switcher held (back: Shift), and let go (Alt up).
@@ -332,22 +338,15 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // for the folder and the confirmation itself (only an id goes from here).
   chooseStandIn:    id                   => ipcRenderer.invoke('extensions:choose-stand-in', id),
   clearStandIn:     id                   => ipcRenderer.invoke('extensions:clear-stand-in', id),
-  toggleFullscreen: ()                   => ipcRenderer.invoke('toggle-fullscreen'),
   // Location is off until the person presses Detect (location-gate.cjs).
   allowLocationDetect: ()                => ipcRenderer.invoke('location:allow-detect'),
-  isFullscreen:     ()                   => ipcRenderer.invoke('is-fullscreen'),
-  onFullscreenChange: callback => {
-    const listener = (_event, fullscreen) => callback(fullscreen);
-    ipcRenderer.on('fullscreen-changed', listener);
-    return () => ipcRenderer.removeListener('fullscreen-changed', listener);
-  },
   reloadAtmos:         ()                 => ipcRenderer.send('atmos:reload'),
   // The power commands, in the Atmos session on Linux only (power.cjs).
-  powerAvailable:      ()                 => ipcRenderer.invoke('power:available'),
   power:               action             => ipcRenderer.invoke('power:run', String(action)),
+  powerScreen:         ()                 => ipcRenderer.invoke('power:screen'), // the Ctrl+Alt+Delete screen
   // The fonts installed (system-fonts.cjs): Appearance's font picker.
   systemFonts: () => ipcRenderer.invoke('fonts:system'),
-  // The sound (session-tray.cjs), in the Atmos session on Linux: the launcher's rev/volume and rev/output.
+  // The sound (sound.cjs), in the Atmos session on Linux: the launcher's rev/volume and rev/output.
   tray: {
     volume:      ()      => ipcRenderer.invoke('tray:volume'),
     setVolume:   percent => ipcRenderer.invoke('tray:set-volume', Number(percent)),
@@ -376,7 +375,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     get: ()     => ipcRenderer.invoke('cursor:get'),
     set: choice => ipcRenderer.invoke('cursor:set', { theme: choice?.theme === undefined ? undefined : String(choice.theme), size: choice?.size === undefined ? undefined : Number(choice.size) }),
   },
-  // Settings → Hotkeys → Keyboard (keyboard-layout.cjs), in the Atmos session on Hyprland: the layouts, and one chosen.
+  // Settings → Keyboard & Mouse (keyboard-layout.cjs), in the Atmos session on Hyprland: the layouts, and one chosen.
   keyboard: {
     get: ()     => ipcRenderer.invoke('keyboard:get'),
     set: choice => ipcRenderer.invoke('keyboard:set', { layout: String(choice?.layout ?? ''), variant: String(choice?.variant ?? '') }),
@@ -433,7 +432,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       toggleMute: () => ipcRenderer.invoke('system:mic:toggle-mute'),
     },
   },
-  // Settings → Hotkeys → Mouse (mouse-settings.cjs), in the Atmos session on Hyprland: as it is, and a change.
+  // Settings → Keyboard & Mouse (mouse-settings.cjs), in the Atmos session on Hyprland: as it is, and a change.
   mouse: {
     get: ()      => ipcRenderer.invoke('mouse:get'),
     set: changes => {
@@ -643,14 +642,12 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('terminal:exit', listener);
     },
   },
-  // A line from the `atmos` command (linux/atmos): run as the command bar runs what's typed, then answered.
+  // A line from the `atmos` command (linux/programs/atmos): run as the command bar runs what's typed, then answered.
   onCli: callback => {
-    const listener = (_event, id, text, allow) => callback(String(id), String(text), Array.isArray(allow) ? allow.map(String) : null);
+    const listener = (_event, id, text) => callback(String(id), String(text));
     ipcRenderer.on('atmos:cli', listener);
     return () => ipcRenderer.removeListener('atmos:cli', listener);
   },
-  // atmos.control (an extension with "control", checked by the main process): run a launcher line, or set a wallpaper file.
-  extensionControl: (kind, id, op, value) => ipcRenderer.invoke('extensions:control', String(kind), String(id), String(op), String(value ?? '')),
   cliReply: (id, ok, text) => ipcRenderer.invoke('cli:reply', String(id), ok === true, String(text ?? '')),
   // Super tapped alone, in the Atmos session on Linux (session-control.cjs): the command bar.
   onLauncher: callback => {
@@ -659,13 +656,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
     return () => ipcRenderer.removeListener('atmos:launcher', listener);
   },
   setColorScheme:      (scheme, workspace) => ipcRenderer.send('appearance:color-scheme', scheme === 'light' ? 'light' : 'dark', String(workspace ?? '')),
-  // The lock screen's look (system/wallpaper/lock-look.js): { ink, surface, workspace, tint, negative, font,
+  // The lock screen's look (system/lock/lock-look.js): { ink, surface, workspace, tint, negative, font,
   // corners, still? (a JPEG's bytes, or null) }; true once kept.
   lockLook:         look                 => ipcRenderer.invoke('lock:look', look),
-  minimize:         ()                   => ipcRenderer.send('win-minimize'),
-  maximize:         ()                   => ipcRenderer.send('win-maximize'),
-  close:            ()                   => ipcRenderer.send('win-close'),
-  openExtensionRoot: kind                => ipcRenderer.invoke('extensions:open-root', kind),
   // A framed extension's invoke(), made by Core's bridge on its behalf:
   // `stamp.caller` ("plugin:<id>") is who asked, which the main process
   // checks against what the target shares ("exports.ipc"); `stamp.frame`
@@ -758,8 +751,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     developFolder: ()                      => ipcRenderer.invoke('extensions:develop-folder'),
     takeDataCleanup: ()                    => ipcRenderer.invoke('extensions:take-data-cleanup'),
     frameFailed:   (kind, id, reason)      => ipcRenderer.invoke('extensions:frame-failed', kind, id, reason),
-    setup:         ()                      => ipcRenderer.invoke('extensions:setup'),
-    finishSetup:   chosen                  => ipcRenderer.invoke('extensions:finish-setup', chosen),
+    upgradeDownloaded: ()                  => ipcRenderer.invoke('extensions:upgrade-is-downloaded'),
     openAtmosDownload: ()                  => ipcRenderer.invoke('extensions:open-atmos-download'),
     // Atmos updating itself: download (automatic updates off), install now
     // (Atmos quits and starts again), and the setting.

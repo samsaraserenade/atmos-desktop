@@ -1,5 +1,5 @@
 /**
- * Atmos Files' panel (docs/ATMOS_FILES.md, Phase 0): Core's own file
+ * Atmos Files' panel (docs/ATMOS_FILES.md): Core's own file
  * browser, on Linux, where the main process has its file service
  * (files-host.cjs, reached through window.atmosCore.files, which only
  * Files' own window may use). The window itself is core/system/files.

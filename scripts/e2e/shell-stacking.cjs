@@ -176,15 +176,15 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     check('…and round again once put back: the theme\'s corners (6) said by value (Hyprland\'s "unset" left 0), and its page\'s (6 px)', roundAgain && roundingBack === '6' && radiusBack === '6px', { roundAgain, roundingBack, radiusBack });
 
     current = 'the corners at 16';
-    // Settings → Appearance → Style → Corners on Atmos Dark: a copy of it, yours, with them; every window told (27 Oct).
+    // Settings → Appearance → Style → Corners on Atmos Dark: every window told (27 Oct).
     await desktop(async () => (await import('atmos-core/core/appearance.js')).setWindowCorners(16));
     const roundingSixteen = await waitFor(async () => { await ask('tick'); return JSON.parse(await ask('window 0xb1')).rounding; }, value => value === '16', 40, 150);
     const radiusSixteen = await waitFor(() => finance.evaluate(() => getComputedStyle(document.body).borderTopLeftRadius), value => value === '16px', 40, 150);
-    const themeSixteen = await desktop(async () => (await import('atmos-core/core/appearance.js')).getThemeColours().label);
-    await desktop(async () => (await import('atmos-core/core/appearance.js')).setAppTheme('atmos-dark'));
+    const themeSixteen = await desktop(async () => (await import('atmos-core/core/appearance.js')).getAppTheme());
+    await desktop(async () => (await import('atmos-core/core/appearance.js')).setWindowCorners(6));
     const roundingOwn = await waitFor(async () => { await ask('tick'); return JSON.parse(await ask('window 0xb1')).rounding; }, value => value === '6', 40, 150);
-    check('the corners set to 16 (Settings → Appearance → Style): Atmos Dark (mine) made with them, Hyprland told (Finance\'s window 16) and its page drawn at 16 px; Atmos Dark again, 6',
-      roundingSixteen === '16' && radiusSixteen === '16px' && themeSixteen === 'Atmos Dark (mine)' && roundingOwn === '6', { roundingSixteen, radiusSixteen, themeSixteen, roundingOwn });
+    check('the corners set to 16 (Settings → Appearance → Style): Atmos Dark still, Hyprland told (Finance\'s window 16) and its page drawn at 16 px; back at 6',
+      roundingSixteen === '16' && radiusSixteen === '16px' && themeSixteen === 'atmos-dark' && roundingOwn === '6', { roundingSixteen, radiusSixteen, themeSixteen, roundingOwn });
     await ask('request-max 0xb1');
     await ask('tick');
     await afterwards();

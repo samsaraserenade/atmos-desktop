@@ -82,6 +82,8 @@ export interface Surface {
   readonly windowControls?: { readonly width: number; readonly height: number } | null;
   /** @firstParty The same panel: where its top row is empty, in frame pixels. Dragging there moves the window, a double-click maximises it. [] clears it. */
   setDragRegions(regions: { x: number; y: number; width: number; height: number }[]): Promise<void>;
+  /** SDK 1.28: a panel in a window of its own closes it, as its close button does. Refused where the panel has none. */
+  closeWindow(): Promise<void>;
   /** @firstParty Boot frames: a key declared on the boot contribution ("keys") was pressed. */
   onKey(fn: (event: { code: string }) => void): Unsubscribe;
 }
@@ -401,7 +403,7 @@ export interface CommandsApi {
 /** SDK 1.3 */
 export declare const commands: CommandsApi;
 
-/** A shortcut as Settings → Hotkeys lists it (SDK 1.8). */
+/** A shortcut as Settings → Keyboard & Mouse lists it (SDK 1.8). */
 export interface ShortcutRow {
   id: string;
   label: string;
@@ -473,25 +475,6 @@ export interface FoldersApi {
 }
 /** SDK 1.20 */
 export declare const folders: FoldersApi;
-/** SDK 1.22: what an action did, or why it didn't. */
-export interface ControlAnswer { readonly ok: boolean; readonly text: string }
-/** SDK 1.22 ("control": true): the harmless part of the launcher, run for you. */
-export interface ControlApi {
-  /** What you'd type in the launcher: "theme dark", "volume 40", "firefox", "files ~/Music", "wallpaper next". */
-  run(text: string): Promise<ControlAnswer>;
-  /** An image or video file (an absolute path) as the wallpaper. */
-  wallpaper(path: string): Promise<ControlAnswer>; // absolute, or ~/ for home
-  /** Files in their home by name (ext:jpg, in:Pictures…): paths, one a line; never hidden or secret-looking ones. */
-  find(query: string): Promise<ControlAnswer>;
-  /** A text file's content, read-only, with the same limits. */
-  read(path: string): Promise<ControlAnswer>;
-  /** A picture or video (or a page's shared picture) into ~/Pictures/Wallpapers, after they say yes in Atmos's prompt. */
-  download(url: string, name?: string): Promise<ControlAnswer>;
-  /** A picture of theirs to show: text is a data:image/jpeg URL, 1024 px at most (same limits as read). */
-  picture(path: string): Promise<ControlAnswer>;
-}
-/** SDK 1.22 */
-export declare const control: ControlApi;
 /** What files.save writes: text, bytes or a Blob. */
 export type FileData = Blob | ArrayBuffer | ArrayBufferView | string;
 /** A file chosen in the save dialog (SDK 1.10), to write once. */
@@ -784,7 +767,6 @@ export interface Atmos {
   readonly files: FilesApi;
   readonly folders: FoldersApi;
   /** SDK 1.22 */
-  readonly control: ControlApi;
   /** SDK 1.27 */
   readonly nowPlaying: NowPlayingApi;
   /** SDK 1.10 */

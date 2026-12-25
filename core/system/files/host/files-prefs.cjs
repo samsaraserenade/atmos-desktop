@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' own settings (docs/ATMOS_FILES.md, Phase 0), in
+ * Atmos Files' own settings (docs/ATMOS_FILES.md), in
  * userData/files-prefs.json, kept by the main process:
  *
  *   enabled      Settings' "Atmos Files" switch: off, Files isn't offered

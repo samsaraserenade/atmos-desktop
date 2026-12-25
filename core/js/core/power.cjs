@@ -1,10 +1,10 @@
 /**
  * The power commands (rev/lock, rev/sleep, rev/logout, rev/reboot,
  * rev/shutdown): what each does, in the Atmos session on Linux only
- * (linux/atmos-run sets ATMOS_SESSION=1). Elsewhere Atmos is an app among
+ * (linux/programs/atmos-run sets ATMOS_SESSION=1). Elsewhere Atmos is an app among
  * others and the system has its own.
  *
- *   lock      linux/atmos-lock: hyprlock
+ *   lock      linux/programs/atmos-lock: hyprlock
  *   sleep     atmos-lock suspend: locked first, so waking asks your password
  *   logout    Atmos quits with 0, which ends the session (atmos-run)
  *   reboot    systemctl reboot     ┐ logind lets the seat's active session
@@ -32,11 +32,6 @@ const SYSTEMCTL = '/usr/bin/systemctl';
 // only once locked.
 const LOCK_WAIT_MS = 10_000;
 
-/** Whether the power commands are Atmos's to offer: in the Atmos session on Linux. */
-function powerAvailable({ platform = process.platform, env = process.env } = {}) {
-  return platform === 'linux' && env.ATMOS_SESSION === '1';
-}
-
 /**
  * What `action` does: { quit: true } (log out), { file, args } to start
  * detached, or null for anything that isn't one (the page is trusted, but
@@ -60,8 +55,7 @@ function powerCommand(action) {
  * sleep, which wait for atmos-lock); `exists` says whether a file is there;
  * `quit` quits Atmos; `before` and `after`, around a shutdown.
  */
-async function runPower(action, { available, spawn, run, exists, quit, before = async () => {}, after = () => {} }) {
-  if (!available) return { ok: false, error: 'Only in the Atmos session on Linux' };
+async function runPower(action, { spawn, run, exists, quit, before = async () => {}, after = () => {} }) {
   const command = powerCommand(action);
   if (!command) return { ok: false, error: `Not a power command: ${String(action).slice(0, 40)}` };
   if (command.quit) { quit(); return { ok: true }; }
@@ -89,4 +83,4 @@ async function runPower(action, { available, spawn, run, exists, quit, before = 
   }
 }
 
-module.exports = { POWER_ACTIONS, powerAvailable, powerCommand, runPower };
+module.exports = { POWER_ACTIONS, powerCommand, runPower };

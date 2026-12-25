@@ -1,0 +1,194 @@
+/* The desktop page (index.html): its panels, menus, the taskbar when it's in this window, toasts and the command bar's place.
+   Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
+* { margin:0; padding:0; box-sizing:border-box; }
+html { height:100%; width:100%; overflow:hidden; background:transparent; font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); --ink-rgb:255,255,255; --surface-rgb:22,22,24; --workspace-rgb:5,5,6; --panel-tint-rgb:0,0,0; }
+/* Atmos's scrollbar, everywhere on this page (as extension
+   frames get it from /__atmos/frame.css): thin, no track, no arrows. A more
+   specific ::-webkit-scrollbar rule (Settings' list) wins, and an element
+   with scrollbar-width set keeps Chromium's standard one. */
+::-webkit-scrollbar { width:var(--atmos-scrollbar-size, 3px); height:var(--atmos-scrollbar-size, 3px); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+::-webkit-scrollbar-button { display:none; width:0; height:0; }
+::-webkit-scrollbar-thumb { background:rgba(var(--ink-rgb), var(--atmos-scrollbar-alpha, .12)); border-radius:2px; }
+::-webkit-scrollbar-thumb:hover { background:rgba(var(--ink-rgb), var(--atmos-scrollbar-hover-alpha, .24)); }
+body { height:100%; width:100%; overflow:hidden; background:rgb(var(--surface-rgb)); }
+input[type=range].crange { -webkit-appearance:none; width:100%; height:3px; background:rgba(var(--ink-rgb),.12); border-radius:2px; outline:none; cursor:pointer; }
+input[type=range].crange::-webkit-slider-thumb { -webkit-appearance:none; width:9px; height:9px; background:rgba(var(--ink-rgb),.88); border-radius:50%; cursor:pointer; box-shadow:0 0 5px rgba(var(--ink-rgb),.25); transition:transform .1s,background .1s; }
+input[type=range].crange::-webkit-slider-thumb:hover { background:rgb(var(--ink-rgb)); transform:scale(1.18); }
+
+/* ── Panel host: one full-window surface, or a grid/freeform workspace ── */
+#media-fullscreen { position:fixed; inset:0; z-index:10; }
+/* The desktop as a canvas, being moved (js/core/canvas-pan.js): a closed hand wherever the pointer is. */
+html[data-canvas-pan], html[data-canvas-pan] * { cursor:grabbing !important; }
+.panel-section { min-width:0; min-height:0; position:relative; display:flex; flex-direction:column; overflow:hidden; }
+#media-fullscreen.panel-host-empty { display:none; }
+#media-fullscreen:not(.panel-workspace) #panel-primary { height:100%; }
+/* Panel content mount point (generic — the plugin fills it in). */
+#panel-content { width:100%; flex:1; min-height:0; }
+#media-fullscreen.panel-workspace { inset:0; display:grid; gap:1px; padding:0; background:transparent; }
+#media-fullscreen.panel-workspace .panel-section { background:transparent; border:0; border-radius:0; box-shadow:none; }
+#media-fullscreen.panel-workspace .panel-section-content { flex:1; width:100%; height:auto !important; min-height:0; overflow:hidden; pointer-events:all; }
+#media-fullscreen.panel-workspace .panel-plugin-viewport { position:relative; width:100%; height:100%; overflow:hidden; container-type:inline-size; }
+#media-fullscreen[data-panel-layout="columns"] { grid-template-columns:minmax(0,var(--panel-split-x,50%)) minmax(0,1fr); }
+#media-fullscreen[data-panel-layout="columns"] [data-panel-section="right"] { grid-column:2; }
+#media-fullscreen[data-panel-layout="rows"] { grid-template-rows:minmax(0,var(--panel-split-y,50%)) minmax(0,1fr); }
+#media-fullscreen[data-panel-layout="rows"] [data-panel-section="bottom"] { grid-row:2; }
+#media-fullscreen[data-panel-layout="right-stack"] { grid-template-columns:minmax(0,var(--panel-split-x,57.45%)) minmax(0,1fr); grid-template-rows:minmax(0,var(--panel-split-y,50%)) minmax(0,1fr); }
+#media-fullscreen[data-panel-layout="right-stack"] [data-panel-section="main"] { grid-row:1 / 3; }
+#media-fullscreen[data-panel-layout="left-stack"] { grid-template-columns:minmax(0,var(--panel-split-x,42.55%)) minmax(0,1fr); grid-template-rows:minmax(0,var(--panel-split-y,50%)) minmax(0,1fr); }
+#media-fullscreen[data-panel-layout="left-stack"] [data-panel-section="main"] { grid-column:2; grid-row:1 / 3; }
+#media-fullscreen[data-panel-layout="quad"] { grid-template-columns:minmax(0,var(--panel-split-x,50%)) minmax(0,1fr); grid-template-rows:minmax(0,var(--panel-split-y,50%)) minmax(0,1fr); }
+#media-fullscreen [data-panel-section="top-left"] { grid-column:1; grid-row:1; }
+#media-fullscreen [data-panel-section="top-right"] { grid-column:2; grid-row:1; }
+#media-fullscreen [data-panel-section="bottom-left"] { grid-column:1; grid-row:2; }
+#media-fullscreen [data-panel-section="bottom-right"] { grid-column:2; grid-row:2; }
+#media-fullscreen[data-panel-layout="freeform"] { display:block; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-section { position:absolute; display:flex; border:1px solid rgba(var(--ink-rgb),.14); overflow:hidden; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar { order:-2; position:relative; z-index:10; width:100%; height:28px; min-height:28px; flex-shrink:0; display:flex; align-items:center; padding:0 5px 0 10px; background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); border-bottom:1px solid rgba(var(--ink-rgb),.07); color:rgba(var(--ink-rgb),.48); font-size:.58rem; font-weight:650; letter-spacing:.11em; text-transform:uppercase; cursor:move; user-select:none; touch-action:none; -webkit-app-region:no-drag; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-titlebar::before { content:''; width:5px; height:5px; margin-right:7px; border:1px solid rgba(var(--ink-rgb),.35); }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-actions { display:flex; align-items:center; align-self:stretch; margin-left:8px; -webkit-app-region:no-drag; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-action { width:25px; align-self:stretch; display:grid; place-items:center; border:0; border-radius:3px; background:transparent; color:rgba(var(--ink-rgb),.42); font:inherit; cursor:pointer; transition:background .1s,color .1s; -webkit-app-region:no-drag; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-action:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-close:hover { background:rgba(232,17,35,.72); }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-maximize svg { width:9px; height:9px; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-resizer { position:absolute; z-index:5; right:0; bottom:0; width:14px; height:14px; cursor:nwse-resize; touch-action:none; }
+#media-fullscreen[data-panel-layout="freeform"] .panel-window-resizer::after { content:''; position:absolute; right:3px; bottom:3px; width:6px; height:6px; border-right:1px solid rgba(var(--ink-rgb),.35); border-bottom:1px solid rgba(var(--ink-rgb),.35); }
+body.panel-window-moving, body.panel-window-moving * { user-select:none !important; cursor:move !important; }
+body.panel-window-resizing, body.panel-window-resizing * { user-select:none !important; cursor:nwse-resize !important; }
+.panel-splitter { position:absolute; z-index:40; touch-action:none; -webkit-app-region:no-drag; }
+.panel-splitter::after { content:''; position:absolute; background:rgba(var(--ink-rgb),.16); transition:background .12s; }
+.panel-splitter:hover::after, .panel-splitter.dragging::after { background:rgba(var(--ink-rgb),.5); }
+.panel-splitter[data-axis="x"] { top:0; bottom:0; left:var(--panel-split-x,50%); width:9px; transform:translateX(-4px); cursor:col-resize; }
+.panel-splitter[data-axis="x"]::after { top:0; bottom:0; left:4px; width:1px; }
+.panel-splitter[data-axis="y"] { left:0; right:0; top:var(--panel-split-y,50%); height:9px; transform:translateY(-4px); cursor:row-resize; }
+.panel-splitter[data-axis="y"]::after { left:0; right:0; top:4px; height:1px; }
+.panel-splitter.splitter-right { left:var(--panel-split-x,50%); }
+.panel-splitter.splitter-left { right:calc(100% - var(--panel-split-x,50%)); }
+body.panel-split-resizing, body.panel-split-resizing * { user-select:none !important; }
+body.panel-split-resizing-x, body.panel-split-resizing-x * { cursor:col-resize !important; }
+body.panel-split-resizing-y, body.panel-split-resizing-y * { cursor:row-resize !important; }
+
+/* Shared frosted-glass menu chrome — used by Core's own workspace menu
+   (#ctx-menu below) AND by every transient, per-target menu a plugin opens
+   via js/core/context-menu.js's openMenu() (album/track rows, chat messages,
+   library tiles, ...). One definition so every right-click menu in the app
+   reads as the same material; a plugin should never redefine these rules
+   under its own class name. */
+
+/* ── The taskbar's glass (appearance.js --taskbar-*). */
+#sidebar-footer.is-taskbar { --surface-rgb: var(--taskbar-rgb, 22,22,24); --shell-opacity: var(--taskbar-opacity, .88); --shell-blur: var(--taskbar-blur, 30px); }
+/* Backdrop Shadow's adapter in this page (surfaces.js): the taskbar's. */
+html[data-shadow~="taskbar"] #sidebar-footer.is-taskbar { box-shadow: 0 -8px 32px rgba(0,0,0,.5); }
+/* The taskbar, when it's in this window (taskbar.js); nothing otherwise. */
+#sidebar-footer { display:none; }
+.sidebar-footer-brand { min-width:0; line-height:1; }
+/* Toasts (toast.js): a card at the bottom. */
+.sidebar-footer-name { font-size:.72rem; font-weight:650; letter-spacing:.16em; color:rgba(var(--ink-rgb),.82); }
+/* The command bar (command-bar.js): Atmos's bar lies over the panel's own bottom
+   bar, or along its bottom: 54 px of shell glass, like the panels' bars. The list
+   rises above it. */
+.command-bar-flash {
+  position:fixed; z-index:1160; box-sizing:border-box; display:flex; align-items:center; padding:0 18px 0 16px; pointer-events:none;
+  background:rgba(var(--surface-rgb),var(--shell-opacity, .88));
+  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.12);
+  color:rgba(var(--ink-rgb),.78); font-size:.76rem; opacity:1; transition:opacity .3s ease;
+}
+.command-bar-flash.is-leaving { opacity:0; }
+.sidebar-command-input { display:none; }
+#sidebar-footer.is-commanding { box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.22); }
+#sidebar-footer.is-commanding .sidebar-footer-brand { flex:1 1 auto; margin-right:8px; }
+#sidebar-footer.is-commanding .sidebar-footer-name { display:none; }
+#sidebar-footer.is-commanding .sidebar-command-input {
+  display:block; box-sizing:border-box; width:100%; height:30px; padding:0 2px;
+  border:0; outline:none; background:transparent; color:rgba(var(--ink-rgb),.92);
+  font:inherit; font-size:.78rem; letter-spacing:.01em; caret-color:rgba(var(--ink-rgb),.9);
+}
+.sidebar-command-input::placeholder { color:rgba(var(--ink-rgb),.34); }
+/* The Atmos session's taskbar (taskbar.js), along the bottom of the screen;
+   panels stop above it. */
+html { --taskbar-height:54px; }
+/* With the shell's windows (shell-host.cjs) the taskbar is a window of its
+   own, over this one: this window still covers the whole screen (its
+   wallpaper shows through the taskbar's glass), and panels stop above it. */
+html[data-shell] #sidebar-footer { display:none; }
+html[data-desktop] #media-fullscreen { bottom:var(--taskbar-height); }
+html[data-desktop] .atmos-toast { bottom:calc(var(--taskbar-height) + 14px); }
+/* One that stays: part of the shell, square, on the taskbar in the corner. */
+html[data-desktop] .atmos-toast.is-staying { right:0; bottom:var(--taskbar-height); width:400px; border-width:1px 0 0 1px; border-radius:0; box-shadow:none; }
+.is-staying .atmos-toast-body { display:block; padding:20px 22px 18px; }
+.is-staying .atmos-toast-title { padding-right:20px; font-size:.94rem; }
+.is-staying .atmos-toast-detail { margin-top:6px; font-size:.8rem; line-height:1.55; }
+.is-staying .atmos-toast-actions button { margin-top:14px; padding:0 0 3px; border:0; border-bottom:1px solid rgba(var(--ink-rgb),.75); border-radius:0; background:none; font-size:.8rem; }
+.is-staying .atmos-toast-actions button:hover { border-color:transparent; }
+.is-staying .atmos-toast-actions .atmos-toast-close { position:absolute; right:14px; top:12px; margin:0; padding:2px 6px; border:0; font-size:18px; }
+#sidebar-footer.is-taskbar {
+  /* One system: every icon button a square hit box, one gap, one icon size and stroke. */
+  --tb-hit:36px; --tb-gap:4px; --tb-icon:18px; --tb-stroke:1.75;
+  position:fixed; left:0; right:0; bottom:0; z-index:1105;
+  height:var(--taskbar-height); padding:0 8px 0 15px;
+  display:grid; grid-template-columns:auto minmax(0, 1fr) auto; column-gap:14px; align-items:center;
+  /* The hairline as a shadow, not a border: the bar's midline is its true middle. */
+  border-top:0; box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.1);
+  /* The shell's glass: Appearance's blur and opacity, live. */
+  background:rgba(var(--surface-rgb),var(--shell-opacity, .88));
+  backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
+}
+#sidebar-footer.is-taskbar .sidebar-footer-brand { justify-self:start; }
+#sidebar-footer.is-taskbar .sidebar-footer-name { cursor:pointer; line-height:1; }
+/* Atmos's mark, not the word, in the taskbar (as the taskbar's own window draws it, css/shell.css): the text stays, for a screen reader. */
+#sidebar-footer.is-taskbar .sidebar-footer-name {
+  display:block; width:21px; height:20px; font-size:0; letter-spacing:0;
+  background:rgba(var(--ink-rgb),.82);
+  -webkit-mask:url(../assets/atmos-mark.png) center / contain no-repeat; mask:url(../assets/atmos-mark.png) center / contain no-repeat;
+}
+#sidebar-footer.is-taskbar .sidebar-footer-name:hover { background:rgb(var(--ink-rgb)); }
+/* ATMOS alone, centred on the bar's midline: no version line under it. */
+#sidebar-footer.is-taskbar .sidebar-footer-brand { display:flex; align-items:center; }
+/* What Settings has to say: a dot on the Atmos button (atmos-status.js). */
+#sidebar-footer.is-taskbar .sidebar-footer-brand { position:relative; }
+#sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:-3px; right:-4px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
+#sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
+#sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:var(--color-negative, #f87171); }
+.taskbar-panels { min-width:0; display:flex; align-items:center; gap:var(--tb-gap); overflow:hidden; }
+.taskbar-tray { justify-self:end; display:flex; align-items:center; gap:var(--tb-gap); }
+/* Every button and status icon on the bar: the same box, the same icon. */
+#sidebar-footer.is-taskbar :is(.taskbar-entry, .taskbar-tray-item) {
+  box-sizing:border-box; position:relative; flex:0 0 auto; width:var(--tb-hit); height:var(--tb-hit); margin:0; padding:0;
+  display:grid; place-items:center; border:0; border-radius:8px; background:none;
+  color:rgba(var(--ink-rgb),.8); font:inherit; cursor:default;
+}
+.taskbar-tray-item:empty, #sidebar-footer .taskbar-tray [hidden] { display:none !important; }
+#sidebar-footer.is-taskbar .taskbar-entry:hover { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
+#sidebar-footer.is-taskbar .taskbar-entry:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
+#sidebar-footer.is-taskbar :is(.taskbar-icon, .taskbar-entry-icon svg, .taskbar-entry-icon .atmos-extension-icon) {
+  display:block; width:var(--tb-icon); height:var(--tb-icon); flex:0 0 auto; stroke-width:var(--tb-stroke);
+}
+.taskbar-entry-icon { display:grid; place-items:center; }
+/* The panel showing: a short pill under it (Windows 11). */
+#sidebar-footer.is-taskbar .taskbar-entry.active { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
+.taskbar-entry.active::after { content:''; position:absolute; left:50%; bottom:2px; width:14px; height:3px; margin-left:-7px; border-radius:2px; background:rgba(var(--ink-rgb),.85); }
+/* The wider ones: as tall, their width their own. */
+/* A slot (js/core/taskbar-slots.cjs): the clock, or an extension's; as css/shell.css draws it. */
+#sidebar-footer.is-taskbar .taskbar-slot { width:auto; max-width:300px; padding:0 10px; display:flex; align-items:center; gap:8px; }
+.taskbar-slot-lines { min-width:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.taskbar-slot-lines > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.taskbar-slot-lines > :empty { display:none; }
+.taskbar-slot-image { flex:none; width:32px; height:32px; border-radius:4px; object-fit:cover; }
+.taskbar-slot-text { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
+.taskbar-slot-sub { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
+.taskbar-slot.is-dim > * { opacity:.5; }
+/* Auto-hide: the workspace takes the bar's space; the bottom edge brings it back. */
+html[data-taskbar-autohide] #media-fullscreen { bottom:0; }
+html[data-taskbar-autohide] .atmos-toast { bottom:18px; }
+html[data-taskbar-autohide] #sidebar-footer.is-taskbar { transform:translateY(100%); transition:transform .18s ease; }
+html[data-taskbar-autohide] #sidebar-footer.is-taskbar:is(.is-revealed, .is-commanding) { transform:none; }
+.taskbar-edge { display:none; }
+html[data-taskbar-autohide] .taskbar-edge { display:block; position:fixed; left:0; right:0; bottom:0; height:3px; z-index:1104; }
+/* The command bar in place: the wordmark stays, the input takes the rest. */
+#sidebar-footer.is-taskbar.is-commanding :is(.taskbar-panels, .taskbar-tray) { display:none; }
+#sidebar-footer.is-taskbar.is-commanding { box-shadow:inset 0 1px 0 rgba(var(--ink-rgb),.22); }
+#sidebar-footer.is-taskbar.is-commanding .sidebar-footer-brand { grid-column:1 / -1; justify-self:stretch; }
+#sidebar-footer.is-taskbar.is-commanding .sidebar-footer-brand { display:flex; align-items:center; gap:14px; flex:1 1 auto; margin-right:0; }
+#sidebar-footer.is-taskbar.is-commanding .sidebar-footer-name { display:block; }

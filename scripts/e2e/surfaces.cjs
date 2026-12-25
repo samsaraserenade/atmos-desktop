@@ -1,7 +1,7 @@
 // What each surface is drawn with as it's saved (surfaces.js), in Atmos's own window on a Wayland display (headless sway
 // will do), nothing bundled:
 //   - started over a save from before 22 Dec 2026 (wires, bindings.js): its opacities, tint and blur as they were
-//   - Appearance's sliders: the windows' opacity, and the blur (Atmos Dark (mine) made); both there after a restart
+//   - Appearance's sliders: the windows' opacity, and the blur; both there after a restart
 // Usage: node scripts/e2e/surfaces.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -50,7 +50,7 @@ async function launch() {
 const lookNow = () => page.evaluate(async () => {
   const look = await import('atmos-core/core/appearance.js');
   const css = name => document.documentElement.style.getPropertyValue(name);
-  return { theme: look.getThemeColours().label, blur: css('--shell-blur'), menus: css('--shell-opacity'), windows: css('--default-panel-opacity'),
+  return { theme: look.getAppTheme(), blur: css('--shell-blur'), menus: css('--shell-opacity'), windows: css('--default-panel-opacity'),
     files: look.surfaceOpacity('panel:files'), tint: look.surfaceTint('settings'), shadow: look.getShadowTargets() };
 });
 const slide = (id, value) => page.evaluate(([id, value]) => {
@@ -72,7 +72,7 @@ const slide = (id, value) => page.evaluate(([id, value]) => {
     await launch();
     step = 'an earlier save';
     const kept = await lookNow();
-    check('a save from before: its opacities, tint, shadow and blur as they were', JSON.stringify(kept) === JSON.stringify({ theme: 'Atmos Dark', blur: '29px', menus: '0.55', windows: '0.90', files: 75, tint: 50, shadow: ['windows'] }), kept);
+    check('a save from before: its opacities, tint, shadow and blur as they were', JSON.stringify(kept) === JSON.stringify({ theme: 'atmos-dark', blur: '29px', menus: '0.55', windows: '0.90', files: 75, tint: 50, shadow: ['windows'] }), kept);
 
     step = 'Appearance';
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('appearance'));
@@ -80,7 +80,7 @@ const slide = (id, value) => page.evaluate(([id, value]) => {
     await slide('app-windows-opacity', 60);
     await slide('app-glass-blur', 40);
     const after = await until(async () => { const now = await lookNow(); return now.windows === '0.60' && now.blur === '40px' ? now : null; });
-    check('the windows at 60 (Files, set otherwise, keeps its 75), the blur 40 on Atmos Dark (mine)', after?.files === 75 && after.theme === 'Atmos Dark (mine)', after);
+    check('the windows at 60 (Files, set otherwise, keeps its 75), the blur 40, Atmos Dark still', after?.files === 75 && after.theme === 'atmos-dark', after);
     await page.screenshot({ path: path.join(out, 'appearance.png') });
 
     step = 'after a restart';

@@ -1,5 +1,5 @@
 // Wallpaper's section of Settings → Appearance. Uses the Appearance page's
-// shared row classes (.sa-row, .sa-slider…, styled in Core's index.html).
+// shared row classes (.sa-row, .sa-slider…, styled in Core's css/settings-pages.css).
 import { wallpaperState } from './persist.js';
 import { ADJUSTMENTS } from './adjustments.js';
 import { imageKind, removeWallpaper, restorePrevious, setState, setWallpaper, subscribe, videoName } from './engine.js';

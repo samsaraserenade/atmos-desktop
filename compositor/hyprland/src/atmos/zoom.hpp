@@ -36,6 +36,8 @@ namespace AtmosBars::Zoom {
      * there. Asked again while they're fitted: home. `windows` as zoom's. False: nothing done.
      */
     bool fit(const std::vector<PHLWINDOW>& windows);
+    /** The window grid's step in points (hyprland.lua atmosGrid; 0: off): a click on a window comes back in by whole steps of it. */
+    void lines(double step);
     /** Back to 100 % with the view where it was before it was zoomed out, nothing moved. False: not zoomed. */
     bool home();
     /**

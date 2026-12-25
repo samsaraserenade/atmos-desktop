@@ -190,7 +190,7 @@ SP<CPointerManager::SMonitorPointerState> CPointerManager::stateFor(PHLMONITOR m
 
 void CPointerManager::setCursorBuffer(SP<Aquamarine::IBuffer> buf, const Vector2D& hotspot, const float& scale) {
     damageIfSoftware();
-    if (m_cursorImages.empty() && !m_currentCursorImage.surface && buf == m_currentCursorImage.pBuffer) {
+    if (!m_currentCursorImage.surface && buf == m_currentCursorImage.pBuffer) {
         if (hotspot != m_currentCursorImage.hotspot || scale != m_currentCursorImage.scale) {
             m_currentCursorImage.hotspot = hotspot;
             m_currentCursorImage.scale   = scale;
@@ -221,44 +221,10 @@ void CPointerManager::setCursorBuffer(SP<Aquamarine::IBuffer> buf, const Vector2
     m_events.cursorChanged.emit();
 }
 
-void CPointerManager::setCursorBuffers(const std::vector<SCursorImageData>& images) {
-    auto pending = images;
-    for (auto& image : pending) {
-        if (image.pBuffer == m_currentCursorImage.pBuffer && m_currentCursorImage.bufferTex) {
-            image.bufferTex = m_currentCursorImage.bufferTex;
-            continue;
-        }
-
-        const auto OLD = std::ranges::find_if(m_cursorImages, [&image](const auto& old) { return old.pBuffer == image.pBuffer && old.bufferTex; });
-        if (OLD != m_cursorImages.end())
-            image.bufferTex = OLD->bufferTex;
-    }
-
-    damageIfSoftware();
-
-    if (m_currentCursorImage.surface)
-        resetCursorImage(false);
-
-    SCursorImageData representative;
-    if (!pending.empty()) {
-        const auto REPRESENTATIVE = std::ranges::max_element(pending, {}, &SCursorImageData::scale);
-        representative            = *REPRESENTATIVE;
-        pending.erase(REPRESENTATIVE);
-    }
-
-    sc<SCursorImageData&>(m_currentCursorImage) = std::move(representative);
-    m_cursorImages                              = std::move(pending);
-
-    recheckEnteredOutputs();
-    updateCursorBackend();
-    damageIfSoftware();
-    m_events.cursorChanged.emit();
-}
-
 void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const Vector2D& hotspot) {
     damageIfSoftware();
 
-    if (m_cursorImages.empty() && !m_currentCursorImage.pBuffer && surf == m_currentCursorImage.surface) {
+    if (!m_currentCursorImage.pBuffer && surf == m_currentCursorImage.surface) {
         if (hotspot != m_currentCursorImage.hotspot || (surf && surf->resource() ? surf->resource()->m_current.scale : 1.F) != m_currentCursorImage.scale) {
             m_currentCursorImage.hotspot = hotspot;
             m_currentCursorImage.scale   = surf && surf->resource() ? surf->resource()->m_current.scale : 1.F;
@@ -343,7 +309,6 @@ void CPointerManager::recheckEnteredOutputs() {
 
 void CPointerManager::resetCursorImage(bool apply) {
     damageIfSoftware();
-    m_cursorImages.clear();
 
     if (m_currentCursorImage.surface) {
         for (auto const& m : State::monitorState()->monitors()) {
@@ -491,7 +456,7 @@ bool CPointerManager::attemptHardwareCursor(SP<CPointerManager::SMonitorPointerS
     const auto CURSORPOS = getCursorPosForMonitor(state->monitor.lock());
     state->monitor->m_output->moveCursor(CURSORPOS, state->monitor->shouldSkipScheduleFrameOnMouseEvent());
 
-    auto texture = cursorTextureForImage(cursorImageForMonitor(state->monitor.lock()));
+    auto texture = getCurrentCursorTexture();
 
     if (!texture) {
         LOG(Log::TRACE, "[pointer] no texture for hw cursor -> hiding");
@@ -545,7 +510,7 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
         return nullptr;
 
     auto        maxSize    = state->monitor->m_output->cursorPlaneSize();
-    auto const& image      = cursorImageForMonitor(state->monitor.lock());
+    auto const& image      = m_currentCursorImage;
     const auto  cursorSize = image.planeSize(state->monitor->m_scale, state->monitor->m_transform);
 
     static auto PCPUBUFFER = CConfigValue<Config::INTEGER>("cursor:use_cpu_buffer");
@@ -752,13 +717,13 @@ void CPointerManager::renderSoftwareCursorsFor(Render::CRenderContext& ctx, PHLM
     if (screencopy && !forceRender && (state->hardwareFailed || state->softwareLocks != 0))
         return;
 
-    auto& image = cursorImageForMonitor(pMonitor);
+    auto& image = m_currentCursorImage;
     auto  box   = overridePos ? image.logicalBox(*overridePos) : state->box.copy();
 
     if (box.intersection(CBox{{}, {pMonitor->m_size}}).empty())
         return;
 
-    auto texture = cursorTextureForImage(image);
+    auto texture = getCurrentCursorTexture();
     if (!texture)
         return;
 
@@ -796,11 +761,11 @@ Vector2D CPointerManager::transformedHotspot(PHLMONITOR pMonitor) {
     if (!pMonitor->m_cursorSwapchain)
         return {}; // doesn't matter, we have no hw cursor, and this is only for hw cursors
 
-    return cursorImageForMonitor(pMonitor).planeHotspot(pMonitor->m_scale, pMonitor->m_transform, pMonitor->m_cursorSwapchain->currentOptions().size);
+    return m_currentCursorImage.planeHotspot(pMonitor->m_scale, pMonitor->m_transform, pMonitor->m_cursorSwapchain->currentOptions().size);
 }
 
 CBox CPointerManager::getCursorBoxLogicalForMonitor(PHLMONITOR pMonitor) {
-    return cursorImageForMonitor(pMonitor).logicalBox(m_pointerPos - pMonitor->m_position);
+    return m_currentCursorImage.logicalBox(m_pointerPos - pMonitor->m_position);
 }
 
 CBox CPointerManager::getCursorBoxGlobal() {
@@ -893,7 +858,7 @@ void CPointerManager::damageIfSoftware() {
         if (!usesSoftwareCursor)
             continue;
 
-        auto b               = cursorImageForMonitor(monitor).logicalBox(m_pointerPos).expand(4);
+        auto b               = m_currentCursorImage.logicalBox(m_pointerPos).expand(4);
         auto shouldAddDamage = !monitor->shouldSkipScheduleFrameOnMouseEvent() && b.overlaps(monitor->logicalBox());
         if (!shouldAddDamage)
             continue;
@@ -1050,19 +1015,10 @@ const CPointerManager::SCursorImage& CPointerManager::currentCursorImage() {
 }
 
 SP<Render::ITexture> CPointerManager::getCurrentCursorTexture() {
-    return cursorTextureForImage(m_currentCursorImage);
-}
-
-CPointerManager::SCursorImageData& CPointerManager::cursorImageForMonitor(PHLMONITOR pMonitor) {
-    const auto IMAGE = std::ranges::find_if(m_cursorImages, [pMonitor](const auto& image) { return image.scale == sc<float>(pMonitor->m_scale); });
-    return IMAGE == m_cursorImages.end() ? m_currentCursorImage : *IMAGE;
-}
-
-SP<Render::ITexture> CPointerManager::cursorTextureForImage(SCursorImageData& image) {
-    if (image.pBuffer) {
-        if (!image.bufferTex)
-            image.bufferTex = g_pHyprRenderer->createTexture(image.pBuffer, true);
-        return image.bufferTex;
+    if (m_currentCursorImage.pBuffer) {
+        if (!m_currentCursorImage.bufferTex)
+            m_currentCursorImage.bufferTex = g_pHyprRenderer->createTexture(m_currentCursorImage.pBuffer, true);
+        return m_currentCursorImage.bufferTex;
     }
 
     return m_currentCursorImage.surface ? m_currentCursorImage.surface->resource()->m_current.texture : nullptr;
@@ -1194,8 +1150,6 @@ void CPointerManager::attachTouch(SP<ITouch> touch) {
         PROTO::idle->onActivity();
     });
 
-    listener->cancel = touch->m_touchEvents.cancel.listen([weak = WP<ITouch>(touch)](const ITouch::SCancelEvent& event) { g_pInputManager->onTouchCancel(event, weak.lock()); });
-
     listener->frame = touch->m_touchEvents.frame.listen([] { g_pSeatManager->sendTouchFrame(); });
 
     LOG(Log::DEBUG, "Attached touch {} to global", touch->m_hlName);
@@ -1277,7 +1231,7 @@ void CPointerManager::damageCursor(PHLMONITOR pMonitor, bool skipFrameSchedule) 
         if (mw->monitor != pMonitor)
             continue;
 
-        auto b = cursorImageForMonitor(pMonitor).logicalBox(m_pointerPos).intersection(pMonitor->logicalBox());
+        auto b = m_currentCursorImage.logicalBox(m_pointerPos).intersection(pMonitor->logicalBox());
 
         if (b.empty())
             return;

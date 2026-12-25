@@ -27,9 +27,9 @@ setTimeout(() => {
   process.exit(3);
 }, 240000).unref();
 
-/** Start Atmos (in the session or not), with the bundled extensions; `act(page, app)`, then quit. */
-async function withAtmos(session, act) {
-  const { home, env, installRoot } = isolatedEnv(`atmos-taskbar-${session ? 'session' : 'app'}-`);
+/** Start Atmos, with the bundled extensions; `act(page, app)`, then quit. */
+async function withAtmos(act) {
+  const { home, env, installRoot } = isolatedEnv('atmos-taskbar-');
   pageTaskbar(installRoot); // the page's taskbar (scripts/e2e/shell-taskbar.cjs drives the shell's)
   const runtime = path.join(home, 'run');
   fs.mkdirSync(runtime, { mode: 0o700 });
@@ -37,7 +37,7 @@ async function withAtmos(session, act) {
     executablePath: ELECTRON,
     args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     cwd: repo,
-    env: { ...env, ...(session ? { ATMOS_SESSION: '1' } : {}), XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: '' },
+    env: { ...env, XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: '' },
   });
   // Its process, taken now: a test that quits Atmos (rev/logout) closes the connection first.
   const child = app.process();
@@ -68,7 +68,6 @@ async function header(page) {
       titlebar: !!document.getElementById('titlebar'),
       drags: [...document.querySelectorAll('*')].filter(element => getComputedStyle(element).webkitAppRegion === 'drag').map(element => element.id || element.className),
       topStrip: at(Math.round(innerWidth / 3), 10),
-      session: document.documentElement.dataset.session !== undefined,
     };
   });
   return { ...page_, brTop, tabTop };
@@ -77,10 +76,10 @@ async function header(page) {
 (async () => {
   try {
     current = 'the session';
-    await withAtmos(true, async (page, app) => {
+    await withAtmos(async (page, app) => {
       await sleep(1500);
       const state = await header(page);
-      check('in the session: no window header', state.session && !state.titlebar, state);
+      check('no window header', !state.titlebar, state);
       check('…nothing that drags the window', state.drags.length === 0, state.drags);
       await page.screenshot({ path: path.join(out, 'after-session.png') });
 
@@ -232,20 +231,6 @@ async function header(page) {
       check('rev/logout still logs out (Atmos quits with 0: atmos-run ends the session)', await Promise.race([exitCode, sleep(15000).then(() => 'still running')]) === 0);
     });
 
-    current = 'as an app';
-    await withAtmos(false, async page => {
-      await sleep(1500);
-      await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('browser'));
-      await sleep(1500);
-      const state = await header(page);
-      check('as an app: the header as before', !state.session && state.titlebar, state);
-      check('…its drag area as before (#titlebar only)', JSON.stringify(state.drags) === '["titlebar"]', state.drags);
-      check('…Atmos Browser\'s room for it as before (28px)', state.brTop === '28px', state.brTop);
-      check('…and its tabs below it as before', state.tabTop === 33, state.tabTop);
-      await page.mouse.move(900, 12);
-      await sleep(400);
-      await page.screenshot({ path: path.join(out, 'app-header.png') });
-    });
   } catch (error) {
     details.error = error.stack || String(error);
   }

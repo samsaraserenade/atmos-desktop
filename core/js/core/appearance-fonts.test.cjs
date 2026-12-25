@@ -25,7 +25,7 @@ function loadAppearance(t) {
     'export const loadAsset = async (key, fallback = null) => fallback;',
     'export const deleteAsset = async () => true;',
   ].join('\n'));
-  fs.writeFileSync(path.join(dir, 'core', 'semantic-colors.js'), 'export const getSemanticColors = () => ({}); export const setSemanticColor = () => {}; export const onSemanticColorChange = () => () => {}; export const provideSemanticColors = () => {}; export const semanticColorsChanged = () => {};');
+  fs.writeFileSync(path.join(dir, 'core', 'semantic-colors.js'), 'export const getSemanticColors = () => ({}); export const onSemanticColorChange = () => () => {}; export const provideSemanticColors = () => {}; export const semanticColorsChanged = () => {};');
   fs.writeFileSync(path.join(dir, 'core', 'font-picker.js'), 'export const mountFontPicker = () => ({ render() {} });');
   fs.writeFileSync(path.join(dir, 'core', 'colour-picker.js'), 'export const mountColourPicker = () => {};');
   const props = new Map();
@@ -70,7 +70,6 @@ test('an imported font\'s name is one CSS string, whatever its file was called',
   ];
   for (const label of names) {
     appearanceState.customFonts = [{ id: 'custom-x', label, dataUrl: 'data:font/ttf;base64,AA==' }];
-    // The theme's font (27 Oct): the first time, a copy of Atmos Dark with it; then drawn again under its new name.
     setAppFont('custom-x');
     applyAppearance();
     const stack = props.get('--app-font-family');
@@ -96,7 +95,7 @@ async function loadWithAssets(t, { assets = new Map(), refuse = false } = {}) {
     'export const loadAsset = async (key, fallback = null) => globalThis.__assets.get(key) ?? fallback;',
     'export const deleteAsset = async key => globalThis.__assets.delete(key);',
   ].join('\n'));
-  fs.writeFileSync(path.join(dir, 'core', 'semantic-colors.js'), 'export const getSemanticColors = () => ({}); export const setSemanticColor = () => {}; export const onSemanticColorChange = () => () => {}; export const provideSemanticColors = () => {}; export const semanticColorsChanged = () => {};');
+  fs.writeFileSync(path.join(dir, 'core', 'semantic-colors.js'), 'export const getSemanticColors = () => ({}); export const onSemanticColorChange = () => () => {}; export const provideSemanticColors = () => {}; export const semanticColorsChanged = () => {};');
   fs.writeFileSync(path.join(dir, 'core', 'font-picker.js'), 'export const mountFontPicker = () => ({ render() {} });');
   fs.writeFileSync(path.join(dir, 'core', 'colour-picker.js'), 'export const mountColourPicker = () => {};');
   const faces = [];

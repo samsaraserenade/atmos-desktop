@@ -12,25 +12,21 @@
  *     "web":       true,                              // web pages in its panel (atmos.web; full access)
  *     "folders":   "read" | "write"                   // folders you choose, nothing else (atmos.folders)
  *     "nowPlaying": true                              // what's playing in any app, and its controls (atmos.nowPlaying)
- *     "control":   true                               // change Atmos for you: theme, font, volume, wallpaper, open apps (atmos.control)
  *   }
  *
  * Core enforces what passes through it: the Electron objects and IPC a
  * main.cjs receives, the hosts a frame and
  * atmos.fetch() reach, and the browser permissions each origin may use.
  * Direct Node `require()` calls cannot be enforced in-process; they are
- * declared and checked statically by scripts/extension-permissions.test.cjs.
+ * declared and checked statically by scripts/extensions/extension-permissions.test.cjs.
  *
  * "provides" (main-process capabilities) is still accepted, so packages
  * made before SDK 1.0 load, but means nothing: nothing could use them.
  */
 
-const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'folders', 'control', 'nowPlaying'];
+const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'folders', 'nowPlaying'];
 // "nowPlaying" (SDK 1.27): what's playing on the computer, in any app, and its controls (atmos.nowPlaying,
 // now-playing.cjs). Titles and pictures, play/pause, next, previous, seek; nothing else about the apps.
-// "control" (SDK 1.22): the harmless part of what the launcher does, run for you (atmos.control): the theme, the font,
-// the volume and sound output, the wallpaper, opening apps, panels and folders. Never recording, screenshots, locking,
-// power, Settings or extensions' commands: what an assistant may do when asked, and a page it reads can't make worse.
 // "folders" (SDK 1.20): "read" lists and reads the files in folders you pick
 // for it in the system's folder dialog (atmos.folders), "write" changes them
 // too; nothing else on your computer, nothing hidden in them
@@ -40,11 +36,12 @@ const FOLDER_LEVELS = ['read', 'write'];
 // Keys Atmos once read and no longer does (SDK 1.19 deleted resource
 // providers and receiving opened files; 1.23 the local AI model, which an
 // extension now reaches from its own process; 1.24 effects drawn over
-// your windows): a package made before still
+// your windows; 1.28 changing Atmos and reading your files, atmos.control):
+// a package made before still
 // installs, and the key means nothing. It never grants anything: it's left
 // out of the normalised permissions, so nothing reads it, no prompt shows
 // it and no check compares it.
-const LEGACY_KEYS = ['resources', 'opens', 'ai', 'overlay'];
+const LEGACY_KEYS = ['resources', 'opens', 'ai', 'overlay', 'control'];
 // "wasm" is not a Chromium permission: it lets the extension's frames
 // compile WebAssembly (their CSP gets 'wasm-unsafe-eval'). "midi" is
 // atmos.midi: what MIDI keyboards and controllers play, channel messages
@@ -61,7 +58,7 @@ const CONTEXT_ELECTRON = ['app', 'BrowserWindow', 'dialog', 'shell'];
 const BASELINE_BROWSER = ['clipboard-sanitized-write', 'fullscreen', 'pointerLock'];
 
 const EMPTY = Object.freeze({
-  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], web: false, folders: null, control: false, nowPlaying: false,
+  network: [], browser: [], invokes: [], node: [], electron: [], ipc: false, provides: [], web: false, folders: null, nowPlaying: false,
 });
 // A network entry is a host name (a label or more, dots between, no
 // scheme, port, path or spaces), optionally "*." for its subdomains, or "*"
@@ -117,7 +114,6 @@ function normalizePermissions(permissions) {
   if (permissions.web !== undefined && typeof permissions.web !== 'boolean') throw new TypeError('permissions.web must be true or false');
   if (permissions.overlay !== undefined && typeof permissions.overlay !== 'boolean') throw new TypeError('permissions.overlay must be true or false');
   if (permissions.folders != null && !FOLDER_LEVELS.includes(permissions.folders)) throw new TypeError('permissions.folders must be "read" or "write"');
-  if (permissions.control !== undefined && typeof permissions.control !== 'boolean') throw new TypeError('permissions.control must be true or false');
   if (permissions.nowPlaying !== undefined && typeof permissions.nowPlaying !== 'boolean') throw new TypeError('permissions.nowPlaying must be true or false');
   const normalized = {
     network: [...new Set(list(permissions.network, 'network').map(host => host.toLowerCase()))].sort(),
@@ -129,7 +125,6 @@ function normalizePermissions(permissions) {
     provides: list(permissions.provides, 'provides'),
     web: permissions.web === true,
     folders: permissions.folders ?? null,
-    control: permissions.control === true,
     nowPlaying: permissions.nowPlaying === true,
   };
   const badHosts = normalized.network.filter(entry => !isValidHost(entry));
@@ -193,7 +188,6 @@ function describePermissions(permissions, { hasMain = false, everyHost = false }
   if (p.folders === 'write') lines.push('Read and change files in folders you choose');
   else if (p.folders === 'read') lines.push('Read files in folders you choose');
   if (p.nowPlaying) lines.push('See what\u2019s playing in any app, and control it');
-  if (p.control) lines.push('Change Atmos for you (theme, font, volume, wallpaper, open apps and folders), and find and read your files (never hidden ones or ones that may hold a secret)');
   if (p.network.includes('*')) lines.push('Connect to any website or server');
   else if (p.network.length) {
     const shown = (everyHost ? p.network : p.network.slice(0, 4)).join(', ');
@@ -237,7 +231,6 @@ function permissionsAdded(current, approved) {
   if (now.ipc && !before.ipc) added.ipc = true;
   if (now.web && !before.web) added.web = true;
   if (now.overlay && !before.overlay) added.overlay = true;
-  if (now.control && !before.control) added.control = true;
   if (now.nowPlaying && !before.nowPlaying) added.nowPlaying = true;
   // Reading where nothing was, or writing where it only read.
   if (now.folders && now.folders !== before.folders && !(before.folders === 'write')) added.folders = now.folders;

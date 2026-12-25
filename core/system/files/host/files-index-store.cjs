@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' index (docs/ATMOS_FILES.md, Phase 1), its storage: one
+ * Atmos Files' index (docs/ATMOS_FILES.md), its storage: one
  * SQLite file (node:sqlite, built into Electron's Node: no native module),
  * opened only by the index's own process (files-index-worker.cjs). Three
  * layers, each usable alone:

@@ -1,12 +1,11 @@
-// The lock screen's look (lock-look.cjs, system/wallpaper/lock-look.js), in
+// The lock screen's look (lock-look.cjs, system/lock/lock-look.js), in
 // the Atmos session (ATMOS_SESSION=1) on a Wayland display (headless sway will
 // do), with a runtime folder of its own: once Atmos is up, lock/look.conf in
 // its folder (0600, the folder 0700) has Atmos Dark's colours, its font (one
 // fontconfig has: the stack's first installed family) and corners, and names wallpaper.jpg, a JPEG of the wallpaper at the
-// screen's own pixels; linux/atmos-lock (ATMOS_LOCK_DRY) makes hyprlock's
+// screen's own pixels; linux/programs/atmos-lock (ATMOS_LOCK_DRY) makes hyprlock's
 // variables of them; Atmos Light reaches it; the wallpaper removed, the still
-// goes and look.conf no longer names it. Outside the session nothing is
-// written. The still is saved in the output folder to look at.
+// goes and look.conf no longer names it. The still is saved in the output folder to look at.
 // Usage: node scripts/e2e/lock-look.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -56,28 +55,20 @@ function jpegSize(file) {
   }
   return null;
 }
-function launch(session) {
+function launch() {
   return electron.launch({
     executablePath: ELECTRON,
     args: [repo, `--extensions-root=${noBundled}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     cwd: repo,
-    env: { ...env, ...(session ? { ATMOS_SESSION: '1' } : {}), XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: '' },
+    env: { ...env, XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: '' },
   });
 }
 
 (async () => {
   let app;
   try {
-    step('outside the session');
-    app = await launch(false);
-    let page = await atmosWindow(app);
-    await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
-    await sleep(4000);
-    check('outside the session nothing is written', !fs.existsSync(lockDir), fs.existsSync(lockDir) && fs.readdirSync(lockDir));
-    await app.close();
-
     step('in the session');
-    app = await launch(true);
+    app = await launch();
     app.process().stdout.pipe(atmosLog);
     app.process().stderr.pipe(atmosLog);
     page = await atmosWindow(app);
@@ -109,8 +100,8 @@ function launch(session) {
       && ['look.conf', 'wallpaper.jpg'].every(name => (fs.statSync(path.join(lockDir, name)).mode & 0o777) === 0o600));
 
     step('atmos-lock');
-    const dry = spawnSync('bash', [path.join(repo, 'linux', 'atmos-lock')], {
-      encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, ATMOS_LOCK_DRY: '1', ATMOS_LOCK_LOOK: lockDir, ATMOS_LOCK_TEMPLATE: path.join(repo, 'linux', 'hyprlock.conf') },
+    const dry = spawnSync('bash', [path.join(repo, 'linux', 'programs', 'atmos-lock')], {
+      encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, ATMOS_LOCK_DRY: '1', ATMOS_LOCK_LOOK: lockDir, ATMOS_LOCK_TEMPLATE: path.join(repo, 'linux', 'system', 'hyprlock.conf') },
     });
     check('atmos-lock makes hyprlock\'s variables of it', dry.status === 0 && dry.stdout.includes(`$atmos_wallpaper = ${still}`) && dry.stdout.includes('$atmos_tint = rgba(080807ff)')
       && dry.stdout.includes(`$atmos_font = ${lookValue(first, 'font')}`), dry.stdout + dry.stderr);

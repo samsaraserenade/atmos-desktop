@@ -44,7 +44,7 @@ async function encryptCookies() {
 }
 
 function launch() {
-  return spawn(electron, [repo, ...process.argv.slice(2)], { cwd: repo, stdio: 'inherit' });
+  return spawn(electron, [repo, ...process.argv.slice(2)], { cwd: repo, stdio: 'inherit', env: { ...process.env, ATMOS_SESSION: '1' } });
 }
 
 let child = null;

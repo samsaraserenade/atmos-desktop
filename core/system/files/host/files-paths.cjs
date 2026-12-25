@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' paths (docs/ATMOS_FILES.md, Phase 0): how a path crosses
+ * Atmos Files' paths (docs/ATMOS_FILES.md): how a path crosses
  * IPC, and where Files may read and change things. Everything the Files
  * window sends is checked here before the main process touches the disk.
  *

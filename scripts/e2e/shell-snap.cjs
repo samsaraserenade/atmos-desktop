@@ -26,7 +26,7 @@ const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { snapRect, SNAP_LAYOUTS } = require('../../core/js/core/shell-windows.cjs');
+const { snapRect, SNAP_LAYOUTS } = require('../../core/system/shell/shell-windows.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');

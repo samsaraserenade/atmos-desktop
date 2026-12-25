@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' index (docs/ATMOS_FILES.md, Phase 1), the main process's
+ * Atmos Files' index (docs/ATMOS_FILES.md), the main process's
  * side: Settings' "Index my files" switch (off by default), the index's
  * process (files-index-worker.cjs) started and stopped, its progress passed
  * on to Files' windows, and, switched off, the index deleted.
@@ -19,7 +19,7 @@
  * The index is a convenience, never an authority: nothing it holds is a
  * grant. A path that comes from it is checked by the main process exactly
  * as a path typed by hand before anything is opened, shown or handed on
- * (files-paths.cjs; docs/ATMOS_FILES.md, the security checklist).
+ * (files-paths.cjs; docs/ATMOS_FILES.md).
  */
 const path = require('path');
 

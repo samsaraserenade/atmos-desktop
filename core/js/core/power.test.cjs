@@ -2,13 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { POWER_ACTIONS, powerAvailable, powerCommand, runPower } = require('./power.cjs');
-
-test('only in the Atmos session on Linux', () => {
-  assert.equal(powerAvailable({ platform: 'linux', env: { ATMOS_SESSION: '1' } }), true);
-  assert.equal(powerAvailable({ platform: 'linux', env: {} }), false);
-  assert.equal(powerAvailable({ platform: 'win32', env: { ATMOS_SESSION: '1' } }), false);
-});
+const { POWER_ACTIONS, powerCommand, runPower } = require('./power.cjs');
 
 test('each action, by full paths; sleep locks first', () => {
   assert.deepEqual(POWER_ACTIONS, ['lock', 'sleep', 'logout', 'reboot', 'shutdown']);
@@ -20,12 +14,11 @@ test('each action, by full paths; sleep locks first', () => {
   for (const other of ['hibernate', '', null, undefined, 'toString', { action: 'lock' }]) assert.equal(powerCommand(other), null);
 });
 
-function harness({ available = true, missing = [], ran = { code: 0, stderr: '' } } = {}) {
+function harness({ missing = [], ran = { code: 0, stderr: '' } } = {}) {
   const calls = [];
   return {
     calls,
     deps: {
-      available,
       spawn: (file, args) => calls.push(['spawn', file, args]),
       run: async (file, args, options) => { calls.push(['run', file, args, options]); return ran; },
       exists: file => !missing.includes(file),
@@ -44,7 +37,6 @@ test('runPower starts the command, or quits for logout', async () => {
 test('a shutdown has the animation first, waits for it, and says whether it went; nothing else does', async () => {
   const order = [];
   const deps = {
-    available: true,
     exists: () => true,
     spawn: file => { order.push(`spawn ${file}`); },
     run: async () => { order.push('run'); return { code: 0 }; },
@@ -70,16 +62,11 @@ test('a shutdown has the animation first, waits for it, and says whether it went
   assert.deepEqual(order, ['spawn /usr/bin/systemctl', 'after true']);
   // Refused before anything's shown.
   order.length = 0;
-  assert.equal((await runPower('shutdown', { ...deps, available: false })).ok, false);
   assert.equal((await runPower('shutdown', { ...deps, exists: () => false })).ok, false);
   assert.deepEqual(order, []);
 });
 
-test('runPower refuses outside the session, and anything unknown', async () => {
-  const outside = harness({ available: false });
-  assert.equal((await runPower('shutdown', outside.deps)).ok, false);
-  assert.equal((await runPower('logout', outside.deps)).ok, false);
-  assert.deepEqual(outside.calls, [], 'nothing runs, not even quit');
+test('runPower refuses anything unknown', async () => {
   const inside = harness();
   assert.match((await runPower('rm -rf', inside.deps)).error, /Not a power command/);
   assert.deepEqual(inside.calls, []);

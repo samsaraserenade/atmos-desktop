@@ -13,7 +13,6 @@ struct SBackdropScope;
 namespace Render {
     class IRenderbuffer;
     class CRenderContext;
-    class CSceneResources;
 
     class CRenderDataScope {
       public:
@@ -39,13 +38,9 @@ namespace Render {
         CRenderContext(CRenderContext&&)                       = delete;
         CRenderContext&            operator=(CRenderContext&&) = delete;
 
-        bool                       begin(SP<CSceneResources> resources = nullptr);
+        bool                       begin();
         bool                       active() const;
         void                       reset();
-        const SP<CSceneResources>& sceneResources() const;
-        bool                       readOnlyEffects() const;
-        bool                       shouldRenderContent(bool noScreenShare) const;
-        Time::steady_tp            effectTime() const;
 
         // Nested draws retain session routing, source buffers and persistent caches.
         [[nodiscard]] CRenderDataScope saveDrawState();
@@ -78,7 +73,6 @@ namespace Render {
 
         bool                               m_blockSurfaceFeedback = false;
         bool                               m_renderingSnapshot    = false;
-        bool                               m_renderingCapture     = false;
         bool                               m_swapchainAcquired    = false;
 
         struct {
@@ -88,8 +82,6 @@ namespace Render {
         } m_gl;
 
       private:
-        bool                m_active = false;
-        SP<CSceneResources> m_sceneResources;
-        Time::steady_tp     m_frameTime = {};
+        bool m_active = false;
     };
 }

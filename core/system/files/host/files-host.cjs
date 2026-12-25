@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files in the main process (docs/ATMOS_FILES.md, Phase 0): Core's
+ * Atmos Files in the main process (docs/ATMOS_FILES.md): Core's
  * own, like the Terminal (terminal-host.cjs). Only the Files window reaches
  * it, through channels files-main.cjs keeps to that window; no extension, frame or
  * web page has a way to it.
@@ -1087,8 +1087,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     /**
      * A folder another app asked Files to open (its desktop entry; an
      * atmos-control open-folder line), as a byte string: the folder to show
-     * (a file's own folder, for a file), checked as any path Files reads.
-     * Its path for the window, or throws (EINVAL, EACCES, ENOENT).
+     * checked as any path Files reads: its path for the window. For a file,
+     * its folder and its name there (itemToShow). Throws EINVAL, EACCES, ENOENT.
      */
     async folderToOpen(asked) {
       await current();
@@ -1096,7 +1096,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       const { path: where, real } = await P.resolveRead(fsp, live, P.toIpc(asked));
       const stat = await fsp.stat(P.fsPath(real));
       if (stat.isDirectory()) return P.toIpc(where);
-      if (stat.isFile()) return P.toIpc((await P.resolveRead(fsp, live, P.toIpc(posix.dirname(where)))).path);
+      if (stat.isFile()) return self.itemToShow(asked);
       throw fail('ENOTDIR', 'Not a folder');
     },
     /**

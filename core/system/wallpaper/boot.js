@@ -5,7 +5,7 @@ import { registerContextMenuItem } from 'atmos-core/core/context-menu-registry.j
 import { wallpaperApi, initialize, mount, nextWallpaper, setState, setWallpaper, useFromMain } from './engine.js';
 import { wallpaperState } from './persist.js';
 import { mountWallpaperInteraction } from './interaction.js';
-import { watchLockLook } from './lock-look.js';
+import { watchLockLook } from '../lock/lock-look.js';
 import { watchTone } from './tone.js';
 
 const styleUrl = new URL('./styles.css', import.meta.url).href;

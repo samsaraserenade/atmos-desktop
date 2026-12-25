@@ -11,12 +11,12 @@
  * page has a way to it. Each answer is { ok, value } or { ok: false, code };
  * what's logged is the action and the code, never a name.
  *
- *   createFilesMain({ electron, page, roles, ROLE, inSession, appEnv, ... })
+ *   createFilesMain({ electron, page, roles, ROLE, appEnv, ... })
  *     page, roles, ROLE   the gate every channel is registered through
  *     panelWindows()      the windows' host (panel-window-host.cjs), or null
  *     appCatalog(), launchApp(id), setWallpaper(where), controlPath()
  *     runInTerminal(line) a line in a new Terminal tab; false: it didn't open
- *   → { files, prefs, open, openFromApp, indexSearch, registerProtocol, start, … }
+ *   → { files, prefs, open, openFromApp, registerProtocol, start, … }
  */
 const fs = require('fs');
 const path = require('path');
@@ -34,7 +34,7 @@ const { createFolderHandler } = require('./files-handler.cjs');
 const { pathOfUri } = require('./files-places.cjs');
 const { findSystemBin } = require('../../../js/core/system-bin.cjs');
 
-function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession, appEnv, panelWindows, appCatalog, launchApp, setWallpaper, runInTerminal, controlPath }) {
+function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, panelWindows, appCatalog, launchApp, setWallpaper, runInTerminal, controlPath }) {
   const { app, BrowserWindow, clipboard, ClipboardItem, nativeImage, protocol, shell, utilityProcess, webContents } = electron;
   let _filesHost = null;
   let _filesPrefsStore = null;
@@ -327,7 +327,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
     return _filesPrefs().enabled();
   });
 
-  // ── Atmos Files' index (files-index.cjs; docs/ATMOS_FILES.md, Phase 1) ──
+  // ── Atmos Files' index (files-index.cjs; docs/ATMOS_FILES.md) ──
   // Atmos Files → ⋯ menu → "Index my files" (Settings' until 10 Dec 2026), off by default: the
   // names, sizes and dates of the files in your home (never what's in them)
   // in $XDG_DATA_HOME/atmos/files-index (0700; its files 0600), kept by a
@@ -519,7 +519,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
     try { return await _setFolderHandler(on === true); }
     catch (error) { return { ...(await _folderHandlerState().catch(() => ({}))), error: typeof error.code === 'string' ? error.code : 'EFAIL', message: String(error.message).slice(0, 200) }; }
   });
-  // Atmos Files as the desktop's file chooser (files-chooser.cjs: your portals.conf naming linux/atmos-portal).
+  // Atmos Files as the desktop's file chooser (files-chooser.cjs: your portals.conf naming linux/portal/atmos-portal).
   let _fileChooserMade = null;
   const _fileChooser = () => (_fileChooserMade ??= createFileChooser({ fs, execFile: require('child_process').execFile, configHome: _xdgDir('XDG_CONFIG_HOME', '.config'), env: { ...process.env } }));
   _page.handle('files:chooser', [ROLE.desktop], () => _fileChooser().state());
@@ -532,25 +532,26 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
     }
   });
 
-  /** A folder another app opened with Atmos Files (`where`: a file:// URI or an absolute path): checked, then a tab there. */
+  /** What another app opened with Atmos Files (`where`: a file:// URI or an absolute path), checked: a tab there; a file's
+   *  folder with it chosen, a picture or a video in the viewer. */
   async function _openFolderFromApp(where) {
     if (!_filesPrefs().enabled()) return;
     const bytes = where.startsWith('file://') ? pathOfUri(where) : Buffer.from(where, 'utf8').toString('latin1');
     if (!bytes) return;
     let folder;
     try { folder = await _files().folderToOpen(bytes); } catch (error) { console.warn(`[files] a folder from another app wasn't opened (${error.code || 'EFAIL'})`); return; }
-    _filesPending.push(folder);
+    _filesPending.push(typeof folder === 'string' ? folder : { path: folder.folder, select: folder.select, view: true });
     if (_filesPending.length > 8) _filesPending.shift();
     if (panelWindows()) panelWindows().open('files');
     for (const owner of _filesOwners.values()) owner.send('files:pending');
   }
 
-  /** Files' own window full screen (its viewer open) or not: through Hyprland in the session, else Electron's. */
+  /** Files' own window full screen (its viewer open) or not: through Hyprland, or Electron's without the shell's windows. */
   async function _filesFullscreen(owner, on) {
     const contents = webContents.fromId(owner.key);
     const win = contents && BrowserWindow.fromWebContents(contents);
     if (!win) return false;
-    if (panelWindows() && inSession) return panelWindows().fullscreen(contents, on);
+    if (panelWindows()) return panelWindows().fullscreen(contents, on);
     win.setFullScreen(on);
     return on;
   }
@@ -578,9 +579,9 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
     for (const owner of _filesOwners.values()) owner.send('files:pending');
   }
 
-  // ── Atmos Files as the file chooser (docs/ATMOS_FILES.md, "The file chooser") ──
+  // ── Atmos Files as the file chooser (docs/ATMOS_FILES.md) ──
   // Any app that asks the desktop to pick or save files (the portal helper,
-  // linux/atmos-portal, asks Atmos on its picker socket: files-picker.cjs)
+  // linux/portal/atmos-portal, asks Atmos on its picker socket: files-picker.cjs)
   // gets Files' picker: a window of its own, one at a time. What's chosen is
   // checked as anything Files opens or makes (files-host.cjs pickChosen),
   // then handed back as file URIs. Only in the session, with the shell's
@@ -626,7 +627,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
     });
   }
   async function _startPicker() {
-    if (_pickerServer || !inSession || !panelWindows() || !_filesPrefs().enabled()) return;
+    if (_pickerServer || !panelWindows() || !_filesPrefs().enabled()) return;
     const control = controlPath();
     if (!control) return;
     const server = createPickerServer({ net: require('net'), fs, socketPath: path.join(path.dirname(control), 'picker.sock'), ask: _askPicker, globs2: _mimeGlobs2, log: line => console.log(line) });
@@ -694,7 +695,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, inSession
 
   return {
     start, startDelayMs: _FILE_INDEX_DELAY_MS, registerProtocol: _registerProtocol,
-    files: _files, prefs: _filesPrefs, indexSearch: _indexSearch,
+    files: _files, prefs: _filesPrefs,
     open: _openFiles, openFromApp: _openFolderFromApp,
     // The file chooser's window, and its socket (once there are windows).
     PICK_WINDOW: _PICK_WINDOW, startPicker: _startPicker, stopPicker: _stopPicker,

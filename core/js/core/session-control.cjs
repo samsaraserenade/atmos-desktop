@@ -1,7 +1,7 @@
 /**
  * The Atmos session's control channel, on Linux: a named pipe,
  * $XDG_RUNTIME_DIR/atmos/control (yours only: the folder is 0700, the pipe
- * 0600), that linux/atmos-control writes one word to. Hyprland's media keys
+ * 0600), that linux/programs/atmos-control writes one word to. Hyprland's media keys
  * (play-pause, next, previous: media-keys.cjs), the snipping tool's (snip, snip-window, snip-screen:
  * snip.cjs), Super tapped alone (launcher: the command bar) and
  * dev-install.sh's reload come this way; and a folder another app opens
@@ -26,14 +26,11 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   // The snipping tool's keys from hyprland.lua, the pointer already hidden there (atmosSnip).
   'snip-ready', 'snip-window-ready', 'snip-screen-ready',
   // Alt+Tab (hyprland.lua): on, back, chosen (Alt up, Enter), let go (Esc);
-  // the arrows, while it or the workspaces are open.
+  // the arrows, while it's open.
   'switcher-next', 'switcher-previous', 'switcher-commit', 'switcher-cancel',
   // Alt+Tab's switcher opened to stay, nothing held (a mouse button of yours), or let go.
   'switcher-open',
   'switcher-left', 'switcher-right', 'switcher-up', 'switcher-down',
-  // The workspaces (Super+Tab, or a mouse button of yours: hyprland.lua): open or let go; with Super held, Tab again a
-  // step on or back, and Super coming up going to the one lit.
-  'workspaces', 'workspaces-close', 'workspaces-next', 'workspaces-previous', 'workspaces-commit',
   // The screen locked and unlocked (atmos-lock): a video wallpaper waits meanwhile.
   'screen-locked', 'screen-unlocked',
   // A window's corners went square or round in Hyprland (hypr.cjs squareSignal): the window list read again.
@@ -61,7 +58,7 @@ const INSTALL = 'install ';
 const installLine = line => line.startsWith(INSTALL) && line.length <= INSTALL.length + MAX_LINE
   && /^(file:\/\/|\/).*\.atmos$/.test(line.slice(INSTALL.length)) && !/[\u0000-\u001f\u007f]/.test(line);
 
-// The `atmos` command (linux/atmos): "do <id> <text>", the text run as if typed into the command bar and Entered;
+// The `atmos` command (linux/programs/atmos): "do <id> <text>", the text run as if typed into the command bar and Entered;
 // "wallpaper-file <id> <absolute path>", an image or video file as the wallpaper. <id> names its answer's file
 // (replies/<id>, below). One line, no control characters; Atmos checks what it does as the bar and Files would.
 const DO = /^do ([a-z0-9]{6,24}) ([^\s\u0000-\u001f\u007f][^\u0000-\u001f\u007f]{0,499})$/;
@@ -108,13 +105,14 @@ function atmosCommandOf(command) {
 function replyPath(file, id) {
   return /^[a-z0-9]{6,24}$/.test(String(id)) ? path.join(path.dirname(file), 'replies', id) : null;
 }
-/** Writes that answer: "ok <text>" or "no <text>", one line, for the command waiting on it. */
+/** Writes that answer: "ok <text>" or "no <text>", one line (or a list of them, a line each), for the command waiting on it. */
 function writeReply(file, id, ok, text) {
   const where = replyPath(file, id);
   if (!where) return false;
   try {
     fs.mkdirSync(path.dirname(where), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(`${where}.tmp`, `${ok ? 'ok' : 'no'} ${String(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 2000)}\n`, { mode: 0o600 });
+    const line = said => String(said ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 2000);
+    fs.writeFileSync(`${where}.tmp`, `${ok ? 'ok' : 'no'} ${Array.isArray(text) ? text.map(line).join('\n') : line(text)}\n`, { mode: 0o600 });
     fs.renameSync(`${where}.tmp`, where);
     return true;
   } catch { return false; }

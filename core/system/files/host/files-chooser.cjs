@@ -1,14 +1,13 @@
 'use strict';
 /**
- * Atmos Files as the desktop's file chooser (docs/ATMOS_FILES.md, "The file
- * chooser"): Settings → Panels → Atmos Files → "Pick and save files with
+ * Atmos Files as the desktop's file chooser (docs/ATMOS_FILES.md): Settings → Panels → Atmos Files → "Pick and save files with
  * Atmos Files", off by default.
  *
  *   on    writes $XDG_CONFIG_HOME/xdg-desktop-portal/<desktop>-portals.conf:
  *         the system's own for your desktop ([preferred], from
  *         /usr/share/xdg-desktop-portal/<desktop>-portals.conf) with the
  *         FileChooser given to Atmos's backend first, GTK's after
- *         (linux/atmos-portal hands a request to GTK's when Atmos isn't
+ *         (linux/portal/atmos-portal hands a request to GTK's when Atmos isn't
  *         there); marked as Atmos's. Never over a file of yours.
  *   off   removes that file, only if it's Atmos's.
  *

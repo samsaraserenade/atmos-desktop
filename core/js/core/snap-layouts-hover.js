@@ -32,6 +32,6 @@ export function snapLayoutsOnHover(button, say) {
   });
   button.addEventListener('pointerleave', leave);
   button.addEventListener('click', leave);
-  // Pressed (a hold for borderless, say): not left waiting to open under it.
+  // Pressed: not left waiting to open under it.
   button.addEventListener('pointerdown', leave);
 }

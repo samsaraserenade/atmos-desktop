@@ -5,7 +5,7 @@
  * Atmos's own, which no extension can take away. And what opens above the
  * taskbar: an app's windows and its menu.
  */
-import { inSession, inShell } from './session-flags.js';
+import { inShell, onDesktop } from './session-flags.js';
 import { slotDrag as dragSlots, MOVABLE } from './slot-drag.js';
 import { imageIcon } from '../shell/icons.js';
 import { tabDrag } from '../sdk/tab-drag.js';
@@ -194,5 +194,5 @@ export function startTray() {
   setupRecording();
   setupSlots();
 }
-if (inSession && !inShell) startTray();
+if (onDesktop && !inShell) startTray();
 

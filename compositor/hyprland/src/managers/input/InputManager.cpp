@@ -44,7 +44,6 @@
 #include "../../managers/fullscreen/FullscreenController.hpp"
 
 #include "../../ipc/s2/S2.hpp"
-#include "../../managers/permissions/DynamicPermissionManager.hpp"
 #include "../../state/MonitorState.hpp"
 #include "../../state/MonitorLayoutController.hpp"
 
@@ -1289,32 +1288,6 @@ void CInputManager::applyConfigToKeyboard(SP<IKeyboard> pKeyboard) {
     pKeyboard->m_resolveBindsBySym = RESOLVEBINDSBYSYM;
     pKeyboard->m_allowBinds        = ALLOWBINDS;
 
-    const auto PERM = g_pDynamicPermissionManager->clientPermissionModeWithString(-1, pKeyboard->m_hlName, PERMISSION_TYPE_KEYBOARD);
-
-    if (PERM == PERMISSION_RULE_ALLOW_MODE_PENDING) {
-
-        // disallow while pending
-        pKeyboard->m_allowed = false;
-
-        const auto PROMISE = g_pDynamicPermissionManager->promiseFor(-1, pKeyboard->m_hlName, PERMISSION_TYPE_KEYBOARD);
-        if (!PROMISE)
-            LOG(Log::ERR, "BUG THIS: No promise for client permission for keyboard");
-        else {
-            PROMISE->then([k = WP<IKeyboard>{pKeyboard}](SP<CPromiseResult<eDynamicPermissionAllowMode>> r) {
-                if (r->hasError()) {
-                    LOG(Log::ERR, "BUG THIS: No permission returned for keyboard");
-                    return;
-                }
-
-                if (!k)
-                    return;
-
-                k->m_allowed = r->result() == PERMISSION_RULE_ALLOW_MODE_ALLOW;
-            });
-        }
-    } else
-        pKeyboard->m_allowed = PERM == PERMISSION_RULE_ALLOW_MODE_ALLOW;
-
     try {
         if (NUMLOCKON == pKeyboard->m_numlockOn && REPEATDELAY == pKeyboard->m_repeatDelay && REPEATRATE == pKeyboard->m_repeatRate && RULES == pKeyboard->m_currentRules.rules &&
             MODEL == pKeyboard->m_currentRules.model && LAYOUT == pKeyboard->m_currentRules.layout && VARIANT == pKeyboard->m_currentRules.variant &&
@@ -1745,7 +1718,7 @@ uint32_t CInputManager::hyprlandModsToXkb(SP<IKeyboard> relative, Input::Modifie
 }
 
 void CInputManager::onKeyboardKey(const IKeyboard::SKeyEvent& event, SP<IKeyboard> pKeyboard) {
-    if (!pKeyboard->m_enabled || !pKeyboard->m_allowed)
+    if (!pKeyboard->m_enabled)
         return;
 
     const bool           DISALLOWACTION = pKeyboard->isVirtual() && shouldIgnoreVirtualKeyboard(pKeyboard);
@@ -1817,7 +1790,7 @@ void CInputManager::onKeyboardKey(const IKeyboard::SKeyEvent& event, SP<IKeyboar
 }
 
 void CInputManager::onKeyboardMod(SP<IKeyboard> pKeyboard) {
-    static auto PSENDMOD = CConfigValue<Hyprlang::INT>("input-capture:capture_modifiers");
+    static auto PSENDMOD = CConfigValue<Config::INTEGER>("input-capture:capture_modifiers");
     if (!pKeyboard->m_enabled)
         return;
 

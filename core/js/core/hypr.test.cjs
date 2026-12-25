@@ -48,7 +48,6 @@ test('numbers, workspaces and modes come from checked ranges and fixed tables', 
   }
   assert.throws(() => lua.placeWindow('0x1', { width: 0, height: 10 }), /Not a width/);
   for (const value of [...notIntegers, -1, 0, 100]) {
-    assert.throws(() => lua.focusWorkspace(value), /Not a workspace/, JSON.stringify(value));
     assert.throws(() => lua.toWorkspace('0x1', value), /Not a workspace/, JSON.stringify(value));
     assert.throws(() => lua.fullscreen('0x1', value), /Not a fullscreen mode/, JSON.stringify(value));
     assert.throws(() => lua.fullscreen('0x1', 'maximized', value), /Not a fullscreen action/, JSON.stringify(value));
@@ -68,7 +67,6 @@ test('what is made is well formed: only safe characters, only addresses and fixe
     lua.placeWindow('0x55aa01', { x: -10, y: 20, width: 1100, height: 700 }), lua.placeWindow('0x55aa01', { x: 0, y: 4000 }),
     lua.fullscreen('0x55aa01', 'maximized', 'set'), lua.fullscreen('0x55aa01', 'fullscreen'),
     lua.toWorkspace('0x55aa01', 2), lua.toWorkspace('0x55aa01', 'minimised'), lua.toWorkspace('0x55aa01', 3, { follow: true }),
-    lua.focusWorkspace(1), lua.focusWorkspace(99), lua.focusWorkspace('minimised'),
     lua.paste('0x55aa01', 'plain'), lua.paste('0x55aa01', 'terminal'),
   ];
   for (const text of made) wellFormed(text);
@@ -104,7 +102,6 @@ test('the exact Lua for the dispatchers the spikes checked on Hyprland 0.56', ()
     `${pick}hl.dispatch(hl.dsp.window.resize({ x = 3, y = 4, window = w })); hl.dispatch(hl.dsp.window.move({ x = 1, y = 2, window = w })) end`,
     'resize first: Hyprland 0.56 resizes about the centre');
   assert.equal(lua.toWorkspace('0xabc', 'minimised'), `${pick}hl.dispatch(hl.dsp.window.move({ workspace = 'special:atmos-minimised', follow = false, window = w })) end`);
-  assert.equal(lua.focusWorkspace(2), 'hl.dispatch(hl.dsp.focus({ workspace = 2 }))');
   assert.equal(lua.fullscreen('0xabc', 'maximized'), `${pick}hl.dispatch(hl.dsp.window.fullscreen({ mode = 'maximized', action = 'toggle', window = w })) end`);
 });
 
@@ -201,7 +198,7 @@ test('a window snapped (the layouts flyout): its address, and a zone from the fi
 });
 
 test('Atmos\'s own windows told to Lua by address, with a role from the fixed list only: never a title, never a window\'s string', () => {
-  const { SHELL_TITLES } = require('./shell-windows.cjs');
+  const { SHELL_TITLES } = require('../../system/shell/shell-windows.cjs');
   const pick = "local w; for _, c in ipairs(hl.get_windows()) do if c.address == '0x55aa01' then w = c end end; if w then ";
   for (const role of ATMOS_ROLES) {
     const text = lua.registerAtmos('0x55aa01', role);

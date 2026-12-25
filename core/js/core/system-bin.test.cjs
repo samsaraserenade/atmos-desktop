@@ -63,10 +63,10 @@ test('a program\'s name only: no paths, nothing odd', () => {
   }
 });
 
-// linux/atmos-lock and atmos-run do the same in bash (find_bin). Not in an
+// linux/programs/atmos-lock and atmos-run do the same in bash (find_bin). Not in an
 // export without linux/. atmos-lock itself isn't run here: with hyprlock
 // installed, it would lock the screen.
-const LINUX = path.join(__dirname, '..', '..', '..', 'linux');
+const LINUX = path.join(__dirname, '..', '..', '..', 'linux', 'programs');
 const SCRIPTS = ['atmos-lock', 'atmos-run'];
 const noLinux = !fs.existsSync(path.join(LINUX, 'atmos-lock')) && 'linux/ isn\'t here';
 const { spawnSync } = require('node:child_process');
@@ -99,11 +99,11 @@ test('atmos-lock runs nothing by name: each program through find_bin', { skip: n
   const lines = fs.readFileSync(path.join(LINUX, 'atmos-lock'), 'utf8').split('\n').filter(line => !/^\s*#/.test(line));
   const code = lines.join('\n');
   assert.doesNotMatch(code, /command -v/);
-  for (const tool of ['pgrep', 'id', 'readlink', 'tr', 'grep', 'sleep', 'setsid', 'systemctl', 'mkdir', 'mv', 'hyprlock', 'swaylock', 'seq', 'bash']) {
+  for (const tool of ['pgrep', 'id', 'readlink', 'tr', 'grep', 'sleep', 'setsid', 'systemctl', 'mkdir', 'mv', 'timeout', 'hyprctl', 'hyprlock', 'swaylock', 'seq', 'bash']) {
     // As a command: at a line's start, after $( or a pipe, &&, ||, ; or "do".
     assert.doesNotMatch(code, new RegExp(`(^|\\$\\(|[|&;]\\s*|\\bdo\\s+)\\s*${tool}\\b(?![-=])`, 'm'), tool);
   }
-  assert.match(code, /for tool in pgrep id readlink tr grep sleep setsid systemctl mkdir mv; do/);
+  assert.match(code, /for tool in pgrep id readlink tr grep sleep setsid systemctl mkdir mv timeout; do/);
   assert.match(code, /locker=\$\(find_bin hyprlock\)/);
   assert.doesNotMatch(code, /swaylock/);
 });

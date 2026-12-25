@@ -29,7 +29,7 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
   const path = require('path');
   const core = path.join(__dirname, '..', '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
-  for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'js/core/web-host.cjs', 'js/core/web-layer.js', 'js/sdk/atmos-sdk.js']) {
+  for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'system/web/web-host.cjs', 'system/web/web-layer.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /snip[:.]|atmosCore\??\.snip|grim/, file);
   }
   const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
@@ -37,9 +37,10 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
   assert.deepEqual(users, ['js/core/screenshot.js']);
   const main = read('main.js');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(snip:[^']+)', (\[[^\]]*\])/g)].map(match => ({ how: match[0].split('(')[0], name: match[1], roles: match[2] }));
-  assert.ok(channels.length === 5 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');
-  // The overlay's three (its page listening; the frozen frame drawn; the choice): the shell's window alone, never a page or a frame.
-  for (const name of ['snip:ready', 'snip:drawn', 'snip:pick']) assert.equal(channels.find(channel => channel.name === name)?.roles, '[ROLE.shell]', name);
+  assert.ok(channels.length === 6 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');
+  // The overlay's (its page listening; the frozen frame drawn; the choice; the picture after it): the shell's window alone, never a page or a frame.
+  for (const name of ['snip:ready', 'snip:drawn', 'snip:pick', 'snip:shot']) assert.equal(channels.find(channel => channel.name === name)?.roles, '[ROLE.shell]', name);
+  assert.equal(channels.find(channel => channel.name === 'snip:image')?.roles, '[ROLE.desktop, ROLE.shell]', 'the picture itself: Atmos\'s viewers alone');
 });
 
 test('grim\'s raw frame (PPM) read; a choice in points as the frame\'s pixels, inside it', () => {

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' undo (docs/ATMOS_FILES.md, Phase 0): what each Files window
+ * Atmos Files' undo (docs/ATMOS_FILES.md): what each Files window
  * did, newest last, and how to take it back. In memory only, at most
  * MAX_ENTRIES per window; gone when the window closes (the Trash still has
  * what was trashed). An entry is one action (a rename, a paste, a trashing

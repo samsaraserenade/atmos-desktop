@@ -4,7 +4,7 @@
  * menus (an album row, a chat message, a library tile, ...) instead of
  * hand-building its own popover + CSS. Both share the same row renderer and
  * the same frosted-glass chrome (.ctx-menu-surface / .ctx-item / .ctx-sep /
- * .ctx-item-meta, defined once in index.html) — a plugin only ever supplies
+ * .ctx-item-meta, defined once in css/context-menu.css) — a plugin only ever supplies
  * *what* the menu contains, never how it looks or positions itself.
  */
 

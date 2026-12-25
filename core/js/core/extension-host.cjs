@@ -292,11 +292,16 @@ function createExtensionHost(dependencies) {
     processes.delete(`${kind}:${id}`);
   }
 
+  const RESTARTS = 3, RESTARTS_MS = 10 * 60_000, RESTART_MS = 1000;
+  const ends = new Map(); // ref → when its process ended, lately
+  let stopping = false;   // Atmos is quitting
+
   /**
    * A main.cjs in a process of its own ("backend": "process"): forked, its
    * activate() awaited there. If the process ends later, what it registered
-   * is withdrawn (calls to it then fail at once, saying so) and
-   * `onStopped(kind, id, code)` is told.
+   * is withdrawn (calls to it then fail at once, saying so) and it's started
+   * again (RESTARTS times in RESTARTS_MS at most: one that keeps ending is
+   * left, and `onStopped(kind, id, code)` told).
    */
   async function activateInProcess(kind, id, extensionRoot, manifest, entryPath, onStopped) {
     const own = context(kind, id, extensionRoot, manifest);
@@ -313,7 +318,20 @@ function createExtensionHost(dependencies) {
         console.error(`[extensions] ${kind} '${id}' stopped: its process ended (code ${code})`);
         processes.delete(ref);
         withdraw(kind, id);
-        try { onStopped(kind, id, code); } catch (error) { console.error('[extensions] onStopped:', error); }
+        const gone = () => { try { onStopped(kind, id, code); } catch (error) { console.error('[extensions] onStopped:', error); } };
+        const recent = (ends.get(ref) || []).filter(at => Date.now() - at < RESTARTS_MS);
+        ends.set(ref, [...recent, Date.now()]);
+        if (stopping || recent.length >= RESTARTS) { gone(); return; }
+        setTimeout(() => {
+          if (stopping) return;
+          registrations.delete(ref); // a clean slate: what the ended one registered was withdrawn
+          withTimeout(activateInProcess(kind, id, extensionRoot, manifest, entryPath, onStopped), ACTIVATION_TIMEOUT_MS)
+            .then(() => console.log(`[extensions] ${kind} '${id}' started again in a process of its own`), error => {
+              console.error(`[extensions] ${kind} '${id}' didn't start again:`, error?.message || error);
+              withdraw(kind, id);
+              gone();
+            });
+        }, dependencies.restartMs ?? RESTART_MS);
       },
     });
     // Known before it has started: one that fails or runs out of time is ended with what it registered (withdraw).
@@ -323,7 +341,7 @@ function createExtensionHost(dependencies) {
 
   /** Atmos is quitting: told to each process ('before-quit'), then ended (stopProcesses). */
   function tellProcesses(name) { for (const control of processes.values()) control.tell(name); }
-  function stopProcesses() { for (const control of processes.values()) control.stop(); processes.clear(); }
+  function stopProcesses() { stopping = true; for (const control of processes.values()) control.stop(); processes.clear(); }
 
   /** activate(), or a rejection once `timeoutMs` passes without it settling. */
   function withTimeout(promise, timeoutMs) {

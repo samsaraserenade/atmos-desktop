@@ -11,7 +11,6 @@
 #include <hyprutils/math/Vector2D.hpp>
 
 namespace Render {
-    class CSceneResources;
     // Atmos: its own share/ only (compositor/build.sh: /usr/lib/atmos/compositor/share), never a stock
     // Hyprland's /usr/share/hypr installed beside it.
     const std::vector<const char*> ASSET_PATHS = {
@@ -41,10 +40,9 @@ namespace Render {
     };
 
     struct SRenderOptions {
-        float               mouseZoomFactor    = 1.f;
-        bool                mouseZoomUseMouse  = true;
-        bool                useNearestNeighbor = false;
-        SP<CSceneResources> sceneResources;
+        float mouseZoomFactor    = 1.f;
+        bool  mouseZoomUseMouse  = true;
+        bool  useNearestNeighbor = false;
     };
 
     struct SRenderResult {

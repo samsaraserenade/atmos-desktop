@@ -29,13 +29,14 @@ archinstall and set:
 **Step 2:** Sign into your account and run:
 
 ```sh
-curl -fsSL atmos.you/install -o install.sh
+curl -fsSL https://atmos.you/install -o install.sh
 bash install.sh
 ```
 
 Then press Enter to reboot, and it's done! Run it again to update or repair.
 
-More in [docs/INSTALL.md](docs/INSTALL.md).
+More in [docs/INSTALL.md](docs/INSTALL.md), and how to
+[remove it](docs/INSTALL.md#removing-atmos).
 
 ## Features
 
@@ -43,7 +44,7 @@ More in [docs/INSTALL.md](docs/INSTALL.md).
 
 - Taskbar and launcher
 - Floating windows with snap layouts
-- Alt+Tab for windows, Super+Tab for workspaces
+- Alt+Tab for windows, Super+Tab to see everything at once
 - Video, GIF and image wallpapers
 - Snipping Tool and screen recorder
 - Terminal
@@ -88,6 +89,7 @@ use what they declare; one that needs full access says so before you approve it.
 - [Build an extension](docs/DEVELOPMENT.md#build-an-extension)
 - [API guide](ATMOS_CORE_INTEGRATION.md)
 - [Security model](docs/SECURITY-MODEL.md)
+- [What Atmos connects to](docs/CONNECTIONS.md)
 - [How Atmos fits together](docs/OVERVIEW.md)
 
 ## Development
@@ -99,29 +101,13 @@ Building Atmos, the repository layout and tests:
 
 Follow Atmos development on [X](https://x.com/atmosdesktop).
 
-### $REV
-
-Rev, the mascot of Atmos, has a community token.
-
-- Contract address: `5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump`
-- [$REV on pump.fun](https://pump.fun/coin/5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump)
-
-$REV trading on pump.fun is currently the only official way to support the
-project.
-
-I chose it over a donation link because I think it's more exciting lmao. I earn
-creator fees from it, and I hold 100 million $REV (about 10%). That's
-[locked](https://lock.jup.ag/escrow/J1VLxGkaRHvGbSF8c55wAV9BSwgu7wDKzPoAwmPntjXW)
-until 24 September 2027, then released monthly over a year.
-
-You don't need the token to download, use or contribute to Atmos. It will always be free and open source.
-
-<img width="1200" height="630" alt="rev-moon-og" src="https://github.com/user-attachments/assets/e643b74c-6c2b-4df2-b5a3-27341c40e9fa" />
+Rev, the mascot of Atmos, has a community token. You don't need it to download,
+use or contribute to Atmos: [more about Rev and $REV](docs/REV.md).
 
 ## License
 
 [GPL-3.0](LICENSE), with the [Atmos Extension Exception](LICENSE-EXCEPTION.md).
-Copyright 2026 hashy; see [NOTICE](NOTICE).
+Copyright 2026 samsaraserenade; see [NOTICE](NOTICE).
 
 Extensions that use Atmos only through its SDK (MIT) can have any licence,
 including a paid, closed one.

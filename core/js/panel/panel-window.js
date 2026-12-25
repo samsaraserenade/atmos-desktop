@@ -50,20 +50,15 @@ for (const button of document.querySelectorAll('.panel-titlebar-buttons button[d
   button.addEventListener('click', () => { void api?.control(button.dataset.action); });
 }
 
-// ── Maximise, borderless, fullscreen ──
-// A click maximises (as before); held HOLD_MS (the button fills as it's
-// held), borderless: maximised, the sidebar and the taskbar still there, no
-// title bar; with Ctrl, fullscreen: nothing else on screen. In either, a
-// click on it (the title bar comes back while the pointer is at the top
-// edge), Esc or F11 puts it back as a window.
-const HOLD_MS = 450;
+// ── Maximise and full screen ──
+// A click maximises; with Ctrl, full screen: nothing else on screen, no title
+// bar. In it, a click there (the title bar comes back while the pointer is at
+// the top edge), Esc or F11 puts it back as a window.
 const maximiseButton = document.querySelector('.panel-titlebar-buttons [data-action="maximise"]');
 let mode = 'window';
-let press = null;
-const MAXIMISE_TITLE = 'Maximise (hold: borderless; Ctrl+click: full screen)';
+const MAXIMISE_TITLE = 'Maximise (Ctrl+click: full screen)';
 function showMode(next) {
   mode = next;
-  press = null;
   if (next === 'window') delete document.documentElement.dataset.chrome; else document.documentElement.dataset.chrome = next;
   document.documentElement.removeAttribute('data-chrome-peek');
   maximiseButton.title = next === 'window' ? MAXIMISE_TITLE : 'Back to a window (Esc)';
@@ -71,35 +66,7 @@ function showMode(next) {
 }
 showMode('window');
 api?.onChrome?.(showMode);
-maximiseButton.addEventListener('pointerdown', event => {
-  if (event.button !== 0) return;
-  if (mode !== 'window') { press = { back: true }; return; }
-  press = { ctrl: event.ctrlKey, held: false, timer: 0 };
-  if (event.ctrlKey) return;
-  maximiseButton.style.setProperty('--hold-ms', `${HOLD_MS}ms`);
-  maximiseButton.classList.add('holding');
-  press.timer = setTimeout(() => {
-    if (!press) return;
-    press.held = true;
-    maximiseButton.classList.remove('holding');
-    void api?.control('borderless');
-  }, HOLD_MS);
-});
-const endPress = (act, event = null) => {
-  if (!press) return;
-  const done = press;
-  press = null;
-  clearTimeout(done.timer);
-  maximiseButton.classList.remove('holding');
-  if (!act || done.held) return;
-  void api?.control(done.back ? 'window' : done.ctrl || event?.ctrlKey ? 'fullscreen' : 'maximise');
-};
-maximiseButton.addEventListener('pointerup', event => endPress(true, event));
-maximiseButton.addEventListener('pointerleave', () => endPress(false));
-maximiseButton.addEventListener('pointercancel', () => endPress(false));
-// The keyboard on it (Enter, Space: a click with no pointer): as a click.
 maximiseButton.addEventListener('click', event => {
-  if (event.detail !== 0) return;
   void api?.control(mode !== 'window' ? 'window' : event.ctrlKey ? 'fullscreen' : 'maximise');
 });
 // The pointer at the top edge: the title bar slides in, over the content, until the pointer leaves it.
@@ -215,6 +182,6 @@ if (info?.settings) {
     body.append(container);
   }
   // The main process lists this panel's extension alone, and the libraries.
-  mountPanelWindow({ plugins: await listInstalledPlugins(), services: await listInstalledServices(), panel: info.id, container, globalKeys: info.bootKeys, boot: info.app === true, windowControls, onDragRegions });
+  mountPanelWindow({ plugins: await listInstalledPlugins(), services: await listInstalledServices(), panel: info.id, container, globalKeys: info.bootKeys, boot: info.app === true, windowControls, onDragRegions, closeWindow: () => { void api?.control('close'); } });
 }
 window.__atmosPanelReady = true;

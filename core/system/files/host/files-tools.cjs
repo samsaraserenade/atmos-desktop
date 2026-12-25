@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' tools (docs/ATMOS_FILES.md, "Tools"; 10 Dec 2026): what a
+ * Atmos Files' tools (docs/ATMOS_FILES.md): what a
  * file can be turned into, and the archives. Pure: the presets, the
  * commands, the names; files-host.cjs runs them.
  *

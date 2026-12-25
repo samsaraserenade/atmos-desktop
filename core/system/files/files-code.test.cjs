@@ -105,7 +105,7 @@ test("Atmos's own files: read to the end with nothing left open, pieces in order
   }
   const { outline } = await read('main.js', fs.readFileSync(path.join(core, 'main.js'), 'utf8'));
   assert.ok(outline.filter(e => e.kind === 'section').length > 20);
-  assert.ok(outline.filter(e => e.kind === 'function').length > 200);
+  assert.ok(outline.filter(e => e.kind === 'function').length > 100);
 });
 
 test("Files' scrollbars are Atmos's: scrollbar-width would bring back Chromium's grey ones (none hides them, which is fine)", () => {

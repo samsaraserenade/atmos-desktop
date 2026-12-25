@@ -531,7 +531,6 @@ def generate_stub(root: Path) -> str:
         "hl.window_rule": "fun(spec: HL.WindowRuleSpec): HL.WindowRule",
         "hl.layer_rule": "fun(spec: HL.LayerRuleSpec): HL.LayerRule",
         "hl.workspace_rule": "fun(spec: HL.WorkspaceRuleSpec): HL.WorkspaceRule",
-        "hl.permission": "fun(spec: HL.PermissionSpec): nil",
         "hl.gesture": "fun(spec: HL.GestureSpec): nil",
         "hl.get_windows": "fun(filters?: HL.WindowQueryFilter): HL.Window[]",
         "hl.get_window": "fun(selector: HL.WindowSelector): HL.Window|nil",
@@ -701,18 +700,6 @@ def generate_stub(root: Path) -> str:
                 ("zoom_level", "number", True),
                 ("workspace_name", "string", True),
                 ("disable_inhibit", "boolean", True),
-            ],
-        )
-    )
-    lines.append("")
-
-    lines.extend(
-        emit_class_block(
-            "HL.PermissionSpec",
-            [
-                ("binary", "string", False),
-                ("type", "string", False),
-                ("mode", "string", False),
             ],
         )
     )

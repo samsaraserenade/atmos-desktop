@@ -56,23 +56,6 @@ enum eBorderIconDirection : uint8_t {
 };
 
 struct STouchData {
-    struct SConsumedTouch {
-        WP<ITouch> device;
-        int32_t    id = 0;
-    };
-
-    struct SWorkspaceSwipe {
-        WP<ITouch>          device;
-        int32_t             id        = 0;
-        uint64_t            sessionID = 0;
-        PHLMONITORREF       monitor;
-        bool                fromEnd = false;
-        CHyprSignalListener deviceDestroy;
-    };
-
-    std::optional<SWorkspaceSwipe> workspaceSwipe;
-    std::vector<SConsumedTouch>    consumedTouches;
-
     WP<SSessionLockSurface>        touchFocusLockSurface;
     PHLWINDOWREF                   touchFocusWindow;
     PHLLSREF                       touchFocusLS;
@@ -161,7 +144,6 @@ class CInputManager {
     void               onTouchDown(ITouch::SDownEvent);
     void               onTouchUp(ITouch::SUpEvent, SP<ITouch> device);
     void               onTouchMove(ITouch::SMotionEvent, SP<ITouch> device);
-    void               onTouchCancel(ITouch::SCancelEvent, SP<ITouch> device);
 
     void               onSwipeBegin(IPointer::SSwipeBeginEvent);
     void               onSwipeEnd(IPointer::SSwipeEndEvent);
@@ -341,7 +323,6 @@ class CInputManager {
     Input::ModifierMask   m_lastMods = Input::HL_MODIFIER_NONE;
 
     friend class Desktop::View::CWLSurface;
-    friend class CWorkspaceSwipeGesture;
 };
 
 inline UP<CInputManager> g_pInputManager;

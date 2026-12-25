@@ -36,9 +36,6 @@
 #include "../../../managers/input/trackpad/gestures/LuaFunctionGesture.hpp"
 #include "../../../managers/input/trackpad/gestures/MoveGesture.hpp"
 #include "../../../managers/input/trackpad/gestures/ResizeGesture.hpp"
-#include "../../../managers/input/trackpad/gestures/SpecialWorkspaceGesture.hpp"
-#include "../../../managers/input/trackpad/gestures/WorkspaceSwipeGesture.hpp"
-#include "../../../managers/permissions/DynamicPermissionManager.hpp"
 
 #include <hyprutils/utils/ScopeGuard.hpp>
 
@@ -539,72 +536,6 @@ static int hlEnv(lua_State* L) {
     return 0;
 }
 
-static int hlPermission(lua_State* L) {
-    auto*       mgr = sc<CConfigManager*>(lua_touserdata(L, lua_upvalueindex(1)));
-
-    std::string binary;
-    std::string typeStr;
-    std::string modeStr;
-
-    if (lua_istable(L, 1)) {
-        auto b = Internal::tableOptStr(L, 1, "binary");
-        if (!b)
-            b = Internal::tableOptStr(L, 1, "target");
-        auto t = Internal::tableOptStr(L, 1, "type");
-        auto m = Internal::tableOptStr(L, 1, "mode");
-
-        if (!b || !t || !m)
-            return Internal::configError(L, "hl.permission: expected { binary, type, mode }");
-
-        binary  = *b;
-        typeStr = *t;
-        modeStr = *m;
-    } else {
-        auto b = Check::string(L, 1);
-        auto t = Check::string(L, 2);
-        auto m = Check::string(L, 3);
-
-        if (!b || !t || !m)
-            return Internal::configError(L, "hl.permission: expected binary, type, mode");
-
-        binary  = *b;
-        typeStr = *t;
-        modeStr = *m;
-    }
-
-    if (binary.empty())
-        return Internal::configError(L, "hl.permission: binary must not be empty");
-
-    eDynamicPermissionType      type = PERMISSION_TYPE_UNKNOWN;
-    eDynamicPermissionAllowMode mode = PERMISSION_RULE_ALLOW_MODE_UNKNOWN;
-
-    if (typeStr == "screencopy")
-        type = PERMISSION_TYPE_SCREENCOPY;
-    else if (typeStr == "cursorpos")
-        type = PERMISSION_TYPE_CURSOR_POS;
-    else if (typeStr == "keyboard" || typeStr == "keeb")
-        type = PERMISSION_TYPE_KEYBOARD;
-    else if (typeStr == "input-capture")
-        type = PERMISSION_TYPE_INPUT_CAPTURE;
-
-    if (modeStr == "ask")
-        mode = PERMISSION_RULE_ALLOW_MODE_ASK;
-    else if (modeStr == "allow")
-        mode = PERMISSION_RULE_ALLOW_MODE_ALLOW;
-    else if (modeStr == "deny")
-        mode = PERMISSION_RULE_ALLOW_MODE_DENY;
-
-    if (type == PERMISSION_TYPE_UNKNOWN)
-        return Internal::configError(L, "hl.permission: unknown permission type");
-    if (mode == PERMISSION_RULE_ALLOW_MODE_UNKNOWN)
-        return Internal::configError(L, "hl.permission: unknown permission allow mode");
-
-    if (mgr->isFirstLaunch() && g_pDynamicPermissionManager)
-        g_pDynamicPermissionManager->addConfigPermissionRule(binary, type, mode);
-
-    return 0;
-}
-
 static int hlWorkspaceRule(lua_State* L) {
     auto* self = sc<CConfigManager*>(lua_touserdata(L, lua_upvalueindex(1)));
 
@@ -776,7 +707,6 @@ static int hlGesture(lua_State* L) {
     lua_pop(L, 1);
 
     GET_ACTION_STRING(zoomLevel, "zoom_level");
-    GET_ACTION_STRING(workspaceName, "workspace_name");
     GET_ACTION_STRING(mode, "mode");
 
 #undef GET_ACTION_STRING
@@ -842,14 +772,10 @@ static int hlGesture(lua_State* L) {
 
         const auto& action = actionParser.parsed();
 
-        if (action == "workspace")
-            result = g_pTrackpadGestures->addGesture(makeUnique<CWorkspaceSwipeGesture>(), fingerCount, direction, modMask, deltaScale, disableInhibit);
-        else if (action == "resize")
+        if (action == "resize")
             result = g_pTrackpadGestures->addGesture(makeUnique<CResizeTrackpadGesture>(), fingerCount, direction, modMask, deltaScale, disableInhibit);
         else if (action == "move")
             result = g_pTrackpadGestures->addGesture(makeUnique<CMoveTrackpadGesture>(), fingerCount, direction, modMask, deltaScale, disableInhibit);
-        else if (action == "special")
-            result = g_pTrackpadGestures->addGesture(makeUnique<CSpecialWorkspaceGesture>(workspaceName), fingerCount, direction, modMask, deltaScale, disableInhibit);
         else if (action == "close")
             result = g_pTrackpadGestures->addGesture(makeUnique<CCloseTrackpadGesture>(), fingerCount, direction, modMask, deltaScale, disableInhibit);
         else if (action == "fullscreen")
@@ -1300,7 +1226,6 @@ void Internal::registerConfigRuleBindings(lua_State* L, CConfigManager* mgr) {
     Internal::setMgrFn(L, mgr, "layer_rule", hlLayerRule);
     Internal::setMgrFn(L, mgr, "workspace_rule", hlWorkspaceRule);
     Internal::setMgrFn(L, mgr, "env", hlEnv);
-    Internal::setMgrFn(L, mgr, "permission", hlPermission);
 
     Internal::setFn(L, "gesture", hlGesture);
     Internal::setFn(L, "curve", hlCurve);

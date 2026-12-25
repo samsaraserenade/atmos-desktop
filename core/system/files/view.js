@@ -295,13 +295,14 @@ export function createView(host, handlers) {
     const index = indexOf(event);
     if (index >= 0) handlers.onItemOpen?.(index, event);
   });
+  // A middle click on a folder's icon and name is its own (a new tab), as on a link; anywhere else it scrolls (autoscroll).
+  const onFolderName = event => event.button === 1 && !!event.target.closest?.('.files-item[data-kind^="folder"] .files-grab');
+  scroller.addEventListener('mousedown', event => { if (onFolderName(event)) event.preventDefault(); });
   scroller.addEventListener('auxclick', event => {
-    if (event.button !== 1) return;
-    const index = indexOf(event);
-    if (index >= 0) { event.preventDefault(); handlers.onItemMiddle?.(index, event); }
+    if (!onFolderName(event)) return;
+    event.preventDefault();
+    handlers.onItemMiddle?.(indexOf(event), event);
   });
-  // A middle click on an item is its own (a new tab); anywhere else it scrolls (autoscroll).
-  scroller.addEventListener('mousedown', event => { if (event.button === 1 && indexOf(event) >= 0) event.preventDefault(); });
   scroller.addEventListener('contextmenu', event => {
     event.preventDefault();
     handlers.onContextMenu?.(indexOf(event), event);

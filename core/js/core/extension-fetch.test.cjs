@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const https = require('node:https');
 const zlib = require('node:zlib');
 const { createExtensionFetch, isBlockedAddress } = require('./extension-fetch.cjs');
-const { cert, key } = require('../../../scripts/test-tls.cjs');
+const { cert, key } = require('../../../scripts/tests/test-tls.cjs');
 
 function startServer(handler) {
   return new Promise(resolve => {

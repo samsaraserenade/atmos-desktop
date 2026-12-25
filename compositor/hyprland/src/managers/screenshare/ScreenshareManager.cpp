@@ -4,9 +4,6 @@
 #include "../../desktop/view/window/Window.hpp"
 #include "../../protocols/core/Seat.hpp"
 #include "../../state/MonitorState.hpp"
-#include "WorkspaceCaptureSource.hpp"
-#include "../permissions/DynamicPermissionManager.hpp"
-#include "hyprland-workspace-image-capture-source-v1.hpp"
 
 using namespace Screenshare;
 
@@ -34,7 +31,7 @@ void CScreenshareManager::onOutputCommit(PHLMONITOR monitor, bool copyFBPrepared
         if (frame->m_session->monitor() != monitor)
             return;
 
-        if (!copyFBPrepared && frame->m_session->m_type != SHARE_WORKSPACE)
+        if (!copyFBPrepared)
             return;
 
         if (frame->m_session->m_type == SHARE_WINDOW) {
@@ -91,20 +88,6 @@ UP<CScreenshareSession> CScreenshareManager::newSession(wl_client* client, PHLWI
     return session;
 }
 
-UP<CScreenshareSession> CScreenshareManager::newSession(wl_client* client, SP<CWorkspaceCaptureSource> workspace) {
-    if UNLIKELY (!workspace) {
-        LOG(Log::ERR, "Client requested sharing of workspace that is gone or not shareable!");
-        return nullptr;
-    }
-
-    UP<CScreenshareSession> session = UP<CScreenshareSession>(new CScreenshareSession(workspace, client));
-
-    session->m_self = session;
-    m_sessions.emplace_back(session);
-
-    return session;
-}
-
 UP<CCursorshareSession> CScreenshareManager::newCursorSession(wl_client* client, WP<CWLPointerResource> pointer) {
     UP<CCursorshareSession> session = UP<CCursorshareSession>(new CCursorshareSession(client, pointer));
 
@@ -115,7 +98,7 @@ UP<CCursorshareSession> CScreenshareManager::newCursorSession(wl_client* client,
 }
 
 WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client, PHLMONITOR monitor) {
-    return getManagedSession(SHARE_MONITOR, client, monitor, nullptr, nullptr, {});
+    return getManagedSession(SHARE_MONITOR, client, monitor, nullptr, {});
 }
 
 WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client, PHLMONITOR monitor, CBox captureBox) {
@@ -123,19 +106,14 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client
     if (const auto held = AtmosBars::Capture::heldRegion(this, client, monitor, captureBox); !held.expired())
         return held;
 
-    return getManagedSession(SHARE_REGION, client, monitor, nullptr, nullptr, captureBox);
+    return getManagedSession(SHARE_REGION, client, monitor, nullptr, captureBox);
 }
 
 WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client, PHLWINDOW window) {
-    return getManagedSession(SHARE_WINDOW, client, nullptr, window, nullptr, {});
+    return getManagedSession(SHARE_WINDOW, client, nullptr, window, {});
 }
 
-WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client, SP<CWorkspaceCaptureSource> workspace) {
-    return getManagedSession(SHARE_WORKSPACE, client, nullptr, nullptr, workspace, {});
-}
-
-WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType type, wl_client* client, PHLMONITOR monitor, PHLWINDOW window, SP<CWorkspaceCaptureSource> ws,
-                                                               CBox captureBox) {
+WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType type, wl_client* client, PHLMONITOR monitor, PHLWINDOW window, CBox captureBox) {
     if (type == SHARE_NONE)
         return {};
 
@@ -146,7 +124,6 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType 
         switch (type) {
             case SHARE_MONITOR: return session->m_session->m_monitor == monitor;
             case SHARE_WINDOW: return session->m_session->m_window == window;
-            case SHARE_WORKSPACE: return session->m_session->m_workspace == ws;
             case SHARE_REGION: return session->m_session->m_monitor == monitor && session->m_session->m_captureBox == captureBox;
             case SHARE_NONE:
             default: return false;
@@ -160,7 +137,6 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType 
         switch (type) {
             case SHARE_MONITOR: session = UP<CScreenshareSession>(new CScreenshareSession(monitor, client)); break;
             case SHARE_WINDOW: session = UP<CScreenshareSession>(new CScreenshareSession(window, client)); break;
-            case SHARE_WORKSPACE: session = UP<CScreenshareSession>(new CScreenshareSession(ws, client)); break;
             case SHARE_REGION: session = UP<CScreenshareSession>(new CScreenshareSession(monitor, captureBox, client)); break;
             case SHARE_NONE:
             default: return {};
@@ -196,11 +172,6 @@ bool CScreenshareManager::isOutputBeingSSd(PHLMONITOR monitor) {
 }
 
 bool CScreenshareManager::isOutputDSBlocked(PHLMONITOR monitor) {
-    if (std::ranges::any_of(m_pendingFrames, [monitor](const auto& frame) {
-            return frame && !frame->done() && frame->m_shared && frame->m_session->m_type == SHARE_WORKSPACE && frame->m_session->monitor() == monitor;
-        }))
-        return true;
-
     return std::ranges::any_of(m_sessions, [monitor](const auto& s) {
         if (!s)
             return false;
@@ -246,39 +217,6 @@ CScreenshareManager::SOutputCopyFBState CScreenshareManager::outputCopyFBState(P
     }
 
     return state;
-}
-
-bool CScreenshareManager::needsWorkspaceCaptureSnapshot(PHLWINDOW window) const {
-    if (!window || !window->mapped() || window->isHidden() || (window->m_ruleApplicator && window->m_ruleApplicator->noScreenShare().valueOrDefault()))
-        return false;
-
-    const auto MONITOR = window->m_monitor.lock();
-    if (!MONITOR)
-        return false;
-
-    const auto includesWindow = [&](const WP<CScreenshareSession>& session) {
-        if (!session || !session->isActive() || session->m_type != SHARE_WORKSPACE || !session->m_workspace)
-            return false;
-
-        const auto WORKSPACE = session->m_workspace->workspace();
-        if (!WORKSPACE || session->monitor() != MONITOR)
-            return false;
-
-        if (window->m_workspace != WORKSPACE &&
-            !(session->m_workspace->mode() == HYPRLAND_WORKSPACE_IMAGE_CAPTURE_SOURCE_MANAGER_V1_CAPTURE_MODE_EVERYTHING &&
-              (window->m_state & Desktop::View::WINDOW_STATE_PINNED)))
-            return false;
-
-        return g_pDynamicPermissionManager && g_pDynamicPermissionManager->clientPermissionMode(session->m_client, PERMISSION_TYPE_SCREENCOPY) == PERMISSION_RULE_ALLOW_MODE_ALLOW;
-    };
-
-    // Fresh sessions are not stale yet, but only actual copies set m_sharing.
-    for (const auto& session : m_sessions) {
-        if (session && session->m_sharing && includesWindow(session))
-            return true;
-    }
-
-    return std::ranges::any_of(m_pendingFrames, [&](const auto& frame) { return frame && frame->m_shared && !frame->done() && includesWindow(frame->m_session); });
 }
 
 CScreenshareManager::SManagedSession::SManagedSession(UP<CScreenshareSession>&& session) : m_session(std::move(session)) {

@@ -13,7 +13,7 @@
 import { activatePanelPlugin, getActivePanelPluginId, listPanelPlugins } from './panel-registry.js';
 import { createOpenPanels } from './open-panels.js';
 import { escapeHtml } from './escape-html.js';
-import { inSession, inShell } from './taskbar.js';
+import { inShell, onDesktop } from './taskbar.js';
 import { taskbarIcon } from './taskbar-icons.js';
 
 const open = createOpenPanels();
@@ -66,7 +66,7 @@ function noteShown() {
   render();
 }
 
-if (inSession) {
+if (onDesktop) {
   const host = document.querySelector('#sidebar-footer .taskbar-panels');
   host?.addEventListener('click', event => {
     const entry = event.target.closest('.taskbar-entry');

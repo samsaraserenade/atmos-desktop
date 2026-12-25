@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files as the folder handler (docs/ATMOS_FILES.md, 0d): Settings →
+ * Atmos Files as the folder handler (docs/ATMOS_FILES.md): Settings →
  * Panels → Atmos Files → "Open folders from other apps", off by default.
  *
  *   on    writes $XDG_DATA_HOME/applications/atmos-files.desktop (DESKTOP:

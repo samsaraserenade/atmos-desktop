@@ -1,5 +1,5 @@
 Atmos
-Copyright (C) 2026 hashy
+Copyright (C) 2026 samsaraserenade
 
 Atmos is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License, version 3, as published by the Free
@@ -37,12 +37,10 @@ keeps its own licence; see those files and their packages. In particular:
                              "Atmos:") are Atmos's own, under the licence
                              above.
   compositor/deps/           The libraries it's built with, each with its
-                             LICENSE: aquamarine, hyprutils, hyprcursor,
-                             hyprgraphics, hyprwayland-scanner and
-                             hyprland-protocols, BSD 3-Clause, Hypr
-                             Development; hyprlang, GNU Lesser General Public
-                             License, version 3, Hypr Development.
-  core/js/core/web-adblock-resources.json
+                             LICENSE: aquamarine, hyprutils, hyprgraphics,
+                             hyprwayland-scanner and hyprland-protocols,
+                             BSD 3-Clause, Hypr Development.
+  core/system/web/web-adblock-resources.json
                              uBlock Origin's scriptlets and redirect
                              resources (as converted by Ghostery's
                              adblocker project): GNU General Public License,

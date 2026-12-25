@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' places (docs/ATMOS_FILES.md, Phase 0): the sidebar's
+ * Atmos Files' places (docs/ATMOS_FILES.md): the sidebar's
  * folders, drives and bookmarks. Pure: the host reads the files and hands
  * their text here (files-host.cjs). Paths are byte strings (files-paths.cjs).
  *

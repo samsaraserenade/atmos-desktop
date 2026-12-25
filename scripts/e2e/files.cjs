@@ -1,4 +1,4 @@
-// Atmos Files (docs/ATMOS_FILES.md, Phase 0, step 0b), in the Atmos session
+// Atmos Files (docs/ATMOS_FILES.md), in the Atmos session
 // with the shell's windows, on a Wayland display (headless sway will do),
 // against a stand-in Hyprland in this run's own runtime folder, in a home
 // of its own (HOME and every XDG folder: its Trash, its config, its cache).
@@ -37,8 +37,8 @@
 //     mid-search ends its process (by PID; the search held there by the
 //     worker's test gate, ATMOS_TEST_SEARCH_GATE); results opened, previewed,
 //     trashed; Show in folder chooses the file there; paste refused there.
-//   - Its window's maximise: held, borderless (maximised, no title bar; it
-//     slides in at the top edge); Esc back; Ctrl+click fullscreen; F11 back.
+//   - Its window's maximise: a click, Hyprland's toggle; Ctrl+click,
+//     fullscreen (the title bar slides in at the top edge); Esc or F11 back.
 //   - Phase 1, the index: off by default; on, in a process of its own at the
 //     lowest priority, its folder 0700 and file 0600, every file the rules
 //     say, a code project counted apart, a new file seen by its watch; off,
@@ -61,7 +61,7 @@ const fs = require('fs'), path = require('path'), net = require('net');
 const { execFileSync } = require('child_process');
 const crypto = require('crypto');
 const { isolatedEnv, atmosWindow, requireScreen } = require('./isolate.cjs');
-const { DEFAULT_SIZE } = require('../../core/js/core/panel-geometry.cjs');
+const { DEFAULT_SIZE } = require('../../core/system/shell/panel-geometry.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
@@ -968,13 +968,36 @@ function removeTree(root) {
     check('the folder handler, switched on: atmos-files.desktop (inode/directory, atmos-control open-folder %U) and xdg-mime\u2019s default, in this run\u2019s home', handlerBefore?.on === false && handlerOn?.on === true && /Exec=\S*atmos-control open-folder %U/.test(entryText) && /MimeType=inode\/directory;/.test(entryText) && /inode\/directory=atmos-files\.desktop/.test(fs.readFileSync(mimeapps, 'utf8')), { handlerBefore, handlerOn, entryText });
     // A folder opened by another app: its desktop entry runs atmos-control open-folder <URI>.
     const tabsBefore = await files.evaluate(() => document.querySelectorAll('.files-tab').length);
-    execFileSync('bash', [path.join(repo, 'linux', 'atmos-control'), 'open-folder', `file://${path.join(home, 'Documents', 'Taxes%202026')}`], { env: { ...env, XDG_RUNTIME_DIR: runtime }, timeout: 5000 });
+    execFileSync('bash', [path.join(repo, 'linux', 'programs', 'atmos-control'), 'open-folder', `file://${path.join(home, 'Documents', 'Taxes%202026')}`], { env: { ...env, XDG_RUNTIME_DIR: runtime }, timeout: 5000 });
     const openedFolder = await waitFor(() => files.evaluate(() => ({ tabs: document.querySelectorAll('.files-tab').length, here: document.querySelector('.files-crumb[aria-current]')?.textContent })), value => value.here === 'Taxes 2026', 60);
     check('atmos-control open-folder <URI> (what the desktop entry runs): a tab there', openedFolder.here === 'Taxes 2026' && openedFolder.tabs === tabsBefore + 1, openedFolder);
-    execFileSync('bash', [path.join(repo, 'linux', 'atmos-control'), 'open-folder', '/proc/self'], { env: { ...env, XDG_RUNTIME_DIR: runtime }, timeout: 5000 });
+    execFileSync('bash', [path.join(repo, 'linux', 'programs', 'atmos-control'), 'open-folder', '/proc/self'], { env: { ...env, XDG_RUNTIME_DIR: runtime }, timeout: 5000 });
     await sleep(800);
     const notProc = await files.evaluate(() => document.querySelectorAll('.files-tab').length);
     check('…a folder Files doesn\u2019t open (/proc): nothing', notProc === openedFolder.tabs, notProc);
+    // A picture another app opens (atmos-viewer.desktop): its folder, it chosen, and the viewer at it; closed, back in Files.
+    {
+      const outside = path.join(home, 'From elsewhere');
+      fs.mkdirSync(outside);
+      const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      for (const name of ['a one.png', 'b two.png']) fs.writeFileSync(path.join(outside, name), dot);
+      fs.writeFileSync(path.join(outside, 'c.png'), 'not a picture');
+      const seen = () => files.evaluate(() => ({ viewers: document.querySelectorAll('.files-viewer').length, name: document.querySelector('.files-viewer-name')?.textContent ?? null, inWindow: !!document.querySelector('.files-viewer-quick'), count: document.querySelector('.files-viewer-count')?.textContent ?? null, here: document.querySelector('.files-crumb[aria-current]')?.textContent }));
+      const openOutside = name => execFileSync('bash', [path.join(repo, 'linux', 'programs', 'atmos-control'), 'open-folder', `file://${encodeURI(path.join(outside, name))}`], { env: { ...env, XDG_RUNTIME_DIR: runtime }, timeout: 5000 });
+      openOutside('b two.png');
+      const pictured = await waitFor(seen, value => value.name === 'b two.png', 60);
+      check('a picture opened from another app: in the viewer, filling Files\u2019 window, its folder behind it', pictured.inWindow && pictured.name === 'b two.png' && pictured.viewers === 1 && pictured.count === '2 of 3 items' && pictured.here === 'From elsewhere', pictured);
+      openOutside('a one.png');
+      const next = await waitFor(seen, value => value.name === 'a one.png', 60);
+      check('\u2026another while it\u2019s open: that one instead, one viewer', next.name === 'a one.png' && next.viewers === 1, next);
+      await files.keyboard.press('Escape');
+      const closed = await waitFor(seen, value => value.viewers === 0, 30);
+      check('\u2026Esc: Files at that folder', closed.viewers === 0 && closed.here === 'From elsewhere', closed);
+      openOutside('c.png');
+      await sleep(1200);
+      const notOne = await seen();
+      check('\u2026a file only named as a picture: no viewer, its folder', notOne.viewers === 0 && notOne.here === 'From elsewhere', notOne);
+    }
     const handlerOff = await page.evaluate(() => window.atmosCore.files.setHandler(false));
     check('switched off: the default before given back, only atmos-files.desktop removed', handlerOff?.on === false && !fs.existsSync(handlerFile) && fs.existsSync(path.join(path.dirname(handlerFile), 'stand-in-files.desktop')) && /inode\/directory=stand-in-files\.desktop/.test(fs.readFileSync(mimeapps, 'utf8')), { handlerOff, mimeapps: fs.readFileSync(mimeapps, 'utf8') });
 
@@ -1093,7 +1116,7 @@ function removeTree(root) {
     details.searchProcesses = { started: seen.length };
     check('every search’s process gone once done or stopped (by PID)', seen.length > 0 && searchLeft.length === 0, { seen, searchLeft });
 
-    current = 'borderless and fullscreen';
+    current = 'maximise and fullscreen';
     await files.evaluate(() => document.querySelector('.files-scroller').focus());
     const chromeState = () => files.evaluate(() => {
       const bar = document.querySelector('.panel-titlebar').getBoundingClientRect();
@@ -1103,31 +1126,10 @@ function removeTree(root) {
     const evalsBefore = hypr.evals.length;
     await files.mouse.move(maxBox.x, maxBox.y);
     await files.mouse.down();
-    await sleep(250);
-    const holding = await files.evaluate(() => document.querySelector('.panel-titlebar-buttons [data-action="maximise"]').classList.contains('holding'));
-    await sleep(400);
+    await sleep(700);
     await files.mouse.up();
-    const borderless = await waitFor(chromeState, value => value.mode === 'borderless', 40);
-    await files.mouse.move(600, 400);
-    await sleep(300);
-    const shown = await chromeState();
-    check('maximise held: borderless (maximised Atmos’s way, the title bar gone, the content to the top); the button filled as it was held', holding && borderless.mode === 'borderless' && shown.barBottom <= 0 && shown.bodyTop === 0
-      && hypr.evals.slice(evalsBefore).some(text => text.includes('atmosMax.maximise(w)')) && !hypr.evals.slice(evalsBefore).some(text => text.includes('atmosMax.toggle')), { holding, borderless, shown });
-    await files.screenshot({ path: path.join(out, 'borderless.png') });
-    await files.mouse.move(600, 1);
-    await files.mouse.move(600, 0);
-    const peek = await waitFor(chromeState, value => value.peek && value.barBottom > 0, 40);
-    check('…the pointer at the top edge: the title bar slides in', peek.peek && peek.barBottom > 0, peek);
-    await files.mouse.move(600, 400);
-    await files.evaluate(() => document.querySelector('.files-scroller').focus());
-    await files.keyboard.press('Escape');
-    await files.keyboard.press('Escape');
-    const windowAgain = await waitFor(chromeState, value => value.mode === 'window', 40);
-    // (What Hyprland is told goes a moment after the page hears it.)
-    // Set from Hyprland's own state, never toggled (12 Oct: held over a window already maximised, it went back to a window).
-    const putBack = () => hypr.evals.slice(evalsBefore).filter(text => text.includes('atmosMax.before[w.address] == false')).length;
-    await waitFor(async () => putBack(), count => count >= 1, 40, 50);
-    check('Esc: back to a window (its title bar, put back as it was)', windowAgain.mode === 'window' && windowAgain.bodyTop > 0 && putBack() === 1, { windowAgain, putBack: putBack() });
+    await waitFor(async () => hypr.evals.slice(evalsBefore).some(text => text.includes('atmosMax.toggle')), Boolean, 40, 50);
+    check('maximise, however long it\'s pressed: maximised, its title bar still there', hypr.evals.slice(evalsBefore).filter(text => text.includes('atmosMax.toggle')).length === 1 && (await chromeState()).mode === 'window', hypr.evals.slice(evalsBefore));
     const fullBefore = hypr.evals.length;
     await files.mouse.move(maxBox.x, maxBox.y);
     await files.keyboard.down('Control');
@@ -1137,6 +1139,14 @@ function removeTree(root) {
     const full = await waitFor(chromeState, value => value.mode === 'fullscreen', 40);
     await waitFor(async () => hypr.evals.slice(fullBefore).some(text => text.includes("action = 'set'")), Boolean, 40, 50);
     check('Ctrl+click on maximise: fullscreen (Hyprland’s), no title bar', full.mode === 'fullscreen' && hypr.evals.slice(fullBefore).some(text => text.includes("mode = 'fullscreen', action = 'set'")), { full, said: hypr.evals.slice(fullBefore).map(text => text.slice(-90)) });
+    await files.mouse.move(600, 400);
+    await sleep(300);
+    const shown = await chromeState();
+    check('…the content to the top', shown.barBottom <= 0 && shown.bodyTop === 0, shown);
+    await files.mouse.move(600, 1);
+    await files.mouse.move(600, 0);
+    const peek = await waitFor(chromeState, value => value.peek && value.barBottom > 0, 40);
+    check('…the pointer at the top edge: the title bar slides in', peek.peek && peek.barBottom > 0, peek);
     await files.mouse.move(600, 400);
     await files.keyboard.press('F11');
     const unfull = await waitFor(chromeState, value => value.mode === 'window', 40);

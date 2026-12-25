@@ -14,7 +14,6 @@
 #include "../managers/input/InputManager.hpp"
 #include "../animation/AnimationManager.hpp"
 #include "../managers/fullscreen/FullscreenController.hpp"
-#include "../managers/screenshare/ScreenshareManager.hpp"
 #include "../desktop/view/window/Window.hpp"
 #include "../desktop/view/window/WindowEffectsController.hpp"
 #include "../desktop/view/window/WindowPresentation.hpp"
@@ -31,7 +30,6 @@
 #include "../protocols/LinuxDMABUF.hpp"
 #include "../protocols/InputCapture.hpp"
 #include "../errorOverlay/Overlay.hpp"
-#include "../debug/Overlay.hpp"
 #include "../notification/NotificationOverlay.hpp"
 #include "../layout/LayoutManager.hpp"
 #include "../layout/space/Space.hpp"
@@ -51,8 +49,6 @@
 #include "pass/SurfacePassElement.hpp"
 #include "pass/BackdropScopePassElement.hpp"
 #include "scene/MonitorScene.hpp"
-#include "scene/SceneSelection.hpp"
-#include "SceneResources.hpp"
 #include "../debug/log/Logger.hpp"
 #include "../protocols/ColorManagement.hpp"
 #include "../protocols/types/ContentType.hpp"
@@ -329,25 +325,7 @@ bool IHyprRenderer::shouldRenderMonitor(PHLMONITOR monitor) {
     return true;
 }
 
-bool IHyprRenderer::shouldRenderWindowInScene(PHLWINDOW window, PHLMONITOR monitor, PHLWORKSPACE workspace, eSceneMode mode) {
-    if (mode == eSceneMode::MONITOR)
-        return sceneSelectsWindow(mode, {.monitorVisible = shouldRenderWindow(window, monitor)});
-
-    return sceneSelectsWindow(mode,
-                              {
-                                  .mapped             = window->mapped(),
-                                  .hidden             = window->isHidden(),
-                                  .belongsToWorkspace = workspace && window->m_workspace == workspace,
-                                  .pinned             = sc<bool>(window->m_state & WINDOW_STATE_PINNED),
-                                  .onOwnerMonitor     = window->m_monitor == monitor,
-                              });
-}
-
 void IHyprRenderer::renderWorkspaceWindowsFullscreen(CRenderContext& ctx, PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& time) {
-    renderWorkspaceWindowsFullscreen(ctx, pMonitor, pWorkspace, time, eSceneMode::MONITOR);
-}
-
-void IHyprRenderer::renderWorkspaceWindowsFullscreen(CRenderContext& ctx, PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& time, eSceneMode mode) {
     PHLWINDOW  pWorkspaceWindow = nullptr;
     const bool SPECIAL          = pWorkspace->type() == Workspace::eWorkspaceType::SPECIAL;
 
@@ -357,11 +335,7 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(CRenderContext& ctx, PHLMON
     std::vector<PHLWINDOW> windows;
     windows.reserve(Desktop::windowState()->windows().size());
     for (auto const& w : Desktop::windowState()->windows()) {
-        if (!shouldRenderWindowInScene(w, pMonitor, pWorkspace, mode))
-            continue;
-
-        // Workspace scenes draw pinned windows exactly once, above fullscreen.
-        if (mode != eSceneMode::MONITOR && (w->m_state & WINDOW_STATE_PINNED))
+        if (!shouldRenderWindow(w, pMonitor))
             continue;
 
         if (w->presentation().alphaValue(WINDOW_ALPHA_FADE) * w->presentation().alphaValue(WINDOW_ALPHA_FULLSCREEN) == 0.f)
@@ -384,21 +358,15 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(CRenderContext& ctx, PHLMON
         if (w->isFadingOutUnderFullscreen())
             continue; // render these over fullscreen so the fade-out is visible
 
-        renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(mode), time, true, RENDER_PASS_ALL);
+        renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(), time, true, RENDER_PASS_ALL);
     }
-    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_FLOATING, pWorkspace, mode);
+    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_FLOATING, pWorkspace);
 
     // TODO: this pass sucks
     for (auto const& w : Desktop::windowState()->windows()) {
-        if (mode != eSceneMode::MONITOR && (w->m_state & WINDOW_STATE_PINNED))
-            continue;
-
         const auto PWORKSPACE = w->m_workspace;
 
         if (w->m_workspace != pWorkspace || !Fullscreen::controller()->isFullscreen(w)) {
-            if (mode != eSceneMode::MONITOR)
-                continue;
-
             if (!(PWORKSPACE && (PWORKSPACE->m_renderOffset->isBeingAnimated() || PWORKSPACE->m_alpha->isBeingAnimated() || PWORKSPACE->m_forceRendering)))
                 continue;
 
@@ -412,8 +380,8 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(CRenderContext& ctx, PHLMON
         if (w->m_monitor == pWorkspace->m_monitor && SPECIAL != w->onSpecialWorkspace())
             continue;
 
-        if (shouldRenderWindowInScene(w, pMonitor, pWorkspace, mode))
-            renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(mode), time,
+        if (shouldRenderWindow(w, pMonitor))
+            renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(), time,
                          Fullscreen::controller()->getFullscreenModes(pWorkspace).internal != Fullscreen::FSMODE_FULLSCREEN, RENDER_PASS_ALL);
 
         if (w->m_workspace != pWorkspace)
@@ -427,16 +395,10 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(CRenderContext& ctx, PHLMON
 
     // then render windows over fullscreen.
     for (auto const& w : Desktop::windowState()->windows()) {
-        if (mode != eSceneMode::MONITOR && (w->m_state & WINDOW_STATE_PINNED))
-            continue;
-
         const bool shouldSkipWindow =
             w->m_workspace != pWorkspaceWindow->m_workspace || !w->shouldRenderOverFullscreen() || !w->mapped() || Fullscreen::controller()->isFullscreen(w);
 
         if (shouldSkipWindow)
-            continue;
-
-        if (mode != eSceneMode::MONITOR && !shouldRenderWindowInScene(w, pMonitor, pWorkspace, mode))
             continue;
 
         const bool mismatchedSpecialWorkspace = w->m_monitor == pWorkspace->m_monitor && SPECIAL != w->onSpecialWorkspace();
@@ -449,16 +411,12 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(CRenderContext& ctx, PHLMON
         if (specialWorkspaceOnDifferentMonitor)
             continue; // special on another are rendered as a part of the base pass
 
-        renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(mode), time, true, RENDER_PASS_ALL);
+        renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(), time, true, RENDER_PASS_ALL);
     }
-    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_OVER_FULLSCREEN, pWorkspace, mode);
+    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_OVER_FULLSCREEN, pWorkspace);
 }
 
 void IHyprRenderer::renderWorkspaceWindows(CRenderContext& ctx, PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& time) {
-    renderWorkspaceWindows(ctx, pMonitor, pWorkspace, time, eSceneMode::MONITOR);
-}
-
-void IHyprRenderer::renderWorkspaceWindows(CRenderContext& ctx, PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& time, eSceneMode mode) {
     const bool SPECIAL = pWorkspace->type() == Workspace::eWorkspaceType::SPECIAL;
 
     Event::bus()->m_events.render.stage.emit({RENDER_PRE_WINDOWS, pMonitor, ctx});
@@ -472,7 +430,7 @@ void IHyprRenderer::renderWorkspaceWindows(CRenderContext& ctx, PHLMONITOR pMoni
         if (isNotRenderable)
             continue;
 
-        if (!shouldRenderWindowInScene(w, pMonitor, pWorkspace, mode))
+        if (!shouldRenderWindow(w, pMonitor))
             continue;
 
         windows.emplace_back(w);
@@ -495,9 +453,9 @@ void IHyprRenderer::renderWorkspaceWindows(CRenderContext& ctx, PHLMONITOR pMoni
         // Atmos: the snap preview, just under the window dragged (src/atmos/pane.cpp).
         AtmosBars::Pane::under(ctx, w, pMonitor);
         // render the bad boy
-        renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(mode), time, true, RENDER_PASS_ALL);
+        renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(), time, true, RENDER_PASS_ALL);
     }
-    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_FLOATING, pWorkspace, mode);
+    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_FLOATING, pWorkspace);
 }
 
 bool IHyprRenderer::bindOffMain(CRenderContext& ctx) {
@@ -527,25 +485,12 @@ UP<CScopeGuard> IHyprRenderer::redirectPass(CRenderContext& ctx, CRenderPass* pa
     return makeUnique<CScopeGuard>([&ctx, oldPass] { ctx.m_currentPass = oldPass; });
 }
 
-static bool shouldRenderPopup(WP<Desktop::View::CPopup> popup, bool workspaceScene) {
-    if (!popup || !popup->mapped() || !popup->resource())
-        return false;
-
-    return sceneSelectsPopup(workspaceScene,
-                             {
-                                 .mapped       = true,
-                                 .hasResource  = true,
-                                 .alphaVisible = popup->alphaNonZero(),
-                                 .inert        = popup->inert(),
-                                 .acceptsInput = !workspaceScene && popup->acceptsInput(),
-                             });
+static bool shouldRenderPopup(WP<Desktop::View::CPopup> popup) {
+    return popup && popup->mapped() && popup->resource() && popup->alphaNonZero() && popup->acceptsInput();
 }
 
 void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONITOR pMonitor, const SWindowRenderPresentation& presentation, const Time::steady_tp& time,
                                  bool decorate, eRenderPassMode mode, bool ignorePosition, bool standalone) {
-    if (!ctx.shouldRenderContent(pWindow->m_ruleApplicator->noScreenShare().valueOrDefault()))
-        return;
-
     if (pWindow->isHidden() && !standalone)
         return;
 
@@ -554,8 +499,6 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
 
     if (!pWindow->mapped())
         return;
-
-    TRACY_GPU_ZONE("RenderWindow");
 
     const auto                       WORKSPACEOFFSET = presentation.workspaceOffset;
     const auto                       FLOATINGOFFSET  = presentation.floatingOffset;
@@ -575,7 +518,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
     if (ignorePosition) {
         renderdata.pos.x = pMonitor->m_position.x;
         renderdata.pos.y = pMonitor->m_position.y;
-    } else if (!ctx.readOnlyEffects()) {
+    } else {
         pWindow->presentation().setNotResponding(pWindow->isNotResponding());
     }
 
@@ -782,7 +725,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
 
             pWindow->popupHead()->breadthfirst(
                 [this, &ctx, &renderdata, PARENTFADEALPHA](WP<Desktop::View::CPopup> popup, void* data) {
-                    if (!shouldRenderPopup(popup, renderdata.workspacePresentation.workspaceScene))
+                    if (!shouldRenderPopup(popup))
                         return;
 
                     const auto     pos    = popup->coordsRelativeToParent();
@@ -904,13 +847,7 @@ bool IHyprRenderer::preBlurQueued(PHLMONITORREF pMonitor) {
 }
 
 bool IHyprRenderer::preBlurQueued(CRenderContext& ctx) {
-    if (!ctx.readOnlyEffects())
-        return preBlurQueued(ctx.m_data.pMonitor);
-
-    static auto PBLUR     = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
-    const auto& resources = ctx.sceneResources();
-    // Insert a conditional marker before windows. Pass analysis determines demand.
-    return *PBLUR && resources->blurDirty() && resources->canPrecomputeBlur();
+    return preBlurQueued(ctx.m_data.pMonitor);
 }
 
 SP<ITexture> IHyprRenderer::createTexture(const SP<Aquamarine::IBuffer> buffer, bool keepDataCopy) {
@@ -943,14 +880,11 @@ SP<ITexture> IHyprRenderer::createTexture(const SP<Aquamarine::IBuffer> buffer, 
     return tex;
 }
 
-void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen, bool workspaceScene) {
+void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen) {
     if (!pLayer)
         return;
 
-    if (!ctx.shouldRenderContent(pLayer->m_ruleApplicator->noScreenShare().valueOrDefault()))
-        return;
-
-    if (!pLayer->mapped() || (!workspaceScene && !pLayer->acceptsInput()) || !pLayer->alphaNonZero())
+    if (!pLayer->mapped() || !pLayer->acceptsInput() || !pLayer->alphaNonZero())
         return;
 
     // skip rendering based on abovelock rule and make sure to not render abovelock layers twice
@@ -966,8 +900,6 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
         data.color = CHyprColor(0, 0, 0, *PDIMAROUND * pLayer->alpha()[LS_ALPHA_FADE]->value());
         addPassElement(ctx, makeUnique<CRectPassElement>(data));
     }
-
-    TRACY_GPU_ZONE("RenderLayer");
 
     const auto                       REALPOS = pLayer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
     const auto                       REALSIZ = pLayer->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
@@ -1019,8 +951,8 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
     renderdata.surfaceCounter = 0;
     if (popups) {
         pLayer->popupHead()->breadthfirst(
-            [this, &ctx, &renderdata, workspaceScene](WP<Desktop::View::CPopup> popup, void* data) {
-                if (!shouldRenderPopup(popup, workspaceScene))
+            [this, &ctx, &renderdata](WP<Desktop::View::CPopup> popup, void* data) {
+                if (!shouldRenderPopup(popup))
                     return;
 
                 const auto SURF = popup->wlSurface()->resource();
@@ -1113,29 +1045,21 @@ void IHyprRenderer::renderSessionLockSurface(CRenderContext& ctx, WP<SSessionLoc
         &renderdata);
 }
 
-void IHyprRenderer::renderMonitorBackground(CRenderContext& ctx, PHLMONITOR pMonitor, const Time::steady_tp& time, PHLWORKSPACE workspace, eSceneMode mode) {
+void IHyprRenderer::renderMonitorBackground(CRenderContext& ctx, PHLMONITOR pMonitor, const Time::steady_tp& time) {
     renderBackground(ctx, pMonitor);
 
     for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND]) {
-        renderLayer(ctx, ls.lock(), pMonitor, time, false, false, mode != eSceneMode::MONITOR);
+        renderLayer(ctx, ls.lock(), pMonitor, time);
     }
-    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_BACKGROUND, workspace, mode);
+    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_BACKGROUND);
 }
 
 void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& time, const Vector2D& translate,
                                                  const float& scale) {
-    renderAllClientsForWorkspace(ctx, pMonitor, pWorkspace, time, eSceneMode::MONITOR, translate, scale);
-}
-
-void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& time, eSceneMode mode,
-                                                 const Vector2D& translate, const float& scale) {
     static auto PXPMODE          = CConfigValue<Config::INTEGER>("render:xp_mode");
     static auto PSESSIONLOCKXRAY = CConfigValue<Config::INTEGER>("misc:session_lock_xray");
 
     if UNLIKELY (!pMonitor)
-        return;
-
-    if (mode != eSceneMode::MONITOR && !pWorkspace)
         return;
 
     if UNLIKELY (g_pSessionLockManager->isSessionLocked() && !*PSESSIONLOCKXRAY) {
@@ -1163,7 +1087,7 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
     if UNLIKELY (!pWorkspace) {
         // allow rendering without a workspace. In this case, just render layers.
 
-        renderMonitorBackground(ctx, pMonitor, time, nullptr, mode);
+        renderMonitorBackground(ctx, pMonitor, time);
 
         Event::bus()->m_events.render.stage.emit({RENDER_POST_WALLPAPER, pMonitor, ctx});
 
@@ -1185,16 +1109,15 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
         return;
     }
 
-    const auto SHELL_WORKSPACE = mode == eSceneMode::MONITOR ? nullptr : pWorkspace;
-    if LIKELY (sceneIncludesShell(mode) && !*PXPMODE) {
-        renderMonitorBackground(ctx, pMonitor, time, SHELL_WORKSPACE, mode);
+    if LIKELY (!*PXPMODE) {
+        renderMonitorBackground(ctx, pMonitor, time);
 
         Event::bus()->m_events.render.stage.emit({RENDER_POST_WALLPAPER, pMonitor, ctx});
 
         for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM]) {
-            renderLayer(ctx, ls.lock(), pMonitor, time, false, false, mode != eSceneMode::MONITOR);
+            renderLayer(ctx, ls.lock(), pMonitor, time);
         }
-        renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_BOTTOM, SHELL_WORKSPACE, mode);
+        renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_BOTTOM);
     }
 
     // pre window pass
@@ -1202,12 +1125,12 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
         addPassElement(ctx, makeUnique<CPreBlurElement>());
 
     if UNLIKELY /* subjective? */ (Fullscreen::controller()->hasFullscreen(pWorkspace))
-        renderWorkspaceWindowsFullscreen(ctx, pMonitor, pWorkspace, time, mode);
+        renderWorkspaceWindowsFullscreen(ctx, pMonitor, pWorkspace, time);
     else
-        renderWorkspaceWindows(ctx, pMonitor, pWorkspace, time, mode);
+        renderWorkspaceWindows(ctx, pMonitor, pWorkspace, time);
 
     // and then special
-    if UNLIKELY (mode == eSceneMode::MONITOR && pMonitor->m_specialDim->value() != 0.F) {
+    if UNLIKELY (pMonitor->m_specialDim->value() != 0.F) {
         CRectPassElement::SRectData data;
         data.box   = {translate.x, translate.y, pMonitor->m_transformedSize.x * scale, pMonitor->m_transformedSize.y * scale};
         data.color = CHyprColor(0, 0, 0, pMonitor->m_specialDim->value());
@@ -1215,7 +1138,7 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
         addPassElement(ctx, makeUnique<CRectPassElement>(data));
     }
 
-    if UNLIKELY (mode == eSceneMode::MONITOR && pMonitor->m_specialBlur->value() != 0.F) {
+    if UNLIKELY (pMonitor->m_specialBlur->value() != 0.F) {
         CRectPassElement::SRectData data;
         data.box   = {translate.x, translate.y, pMonitor->m_transformedSize.x * scale, pMonitor->m_transformedSize.y * scale};
         data.color = CHyprColor(0, 0, 0, 0);
@@ -1226,16 +1149,14 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
     }
 
     // special
-    if (mode == eSceneMode::MONITOR) {
-        for (auto const& ws : State::Workspace::state()->workspaces()) {
-            if (ws->m_alpha->value() <= 0.F || ws->type() != Workspace::eWorkspaceType::SPECIAL)
-                continue;
+    for (auto const& ws : State::Workspace::state()->workspaces()) {
+        if (ws->m_alpha->value() <= 0.F || ws->type() != Workspace::eWorkspaceType::SPECIAL)
+            continue;
 
-            if (Fullscreen::controller()->hasFullscreen(ws.lock()))
-                renderWorkspaceWindowsFullscreen(ctx, pMonitor, ws.lock(), time, mode);
-            else
-                renderWorkspaceWindows(ctx, pMonitor, ws.lock(), time, mode);
-        }
+        if (Fullscreen::controller()->hasFullscreen(ws.lock()))
+            renderWorkspaceWindowsFullscreen(ctx, pMonitor, ws.lock(), time);
+        else
+            renderWorkspaceWindows(ctx, pMonitor, ws.lock(), time);
     }
 
     // pinned always above
@@ -1246,50 +1167,39 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
         if (!(w->m_state & WINDOW_STATE_PINNED))
             continue;
 
-        if (!shouldRenderWindowInScene(w, pMonitor, pWorkspace, mode))
+        if (!shouldRenderWindow(w, pMonitor))
             continue;
 
         // render the bad boy
-        renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(mode), time, true, RENDER_PASS_ALL);
+        renderWindow(ctx, w, pMonitor, w->presentation().renderPresentation(), time, true, RENDER_PASS_ALL);
     }
-
-    if (mode != eSceneMode::MONITOR)
-        renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_PINNED, pWorkspace, mode);
 
     Event::bus()->m_events.render.stage.emit({RENDER_POST_WINDOWS, pMonitor, ctx});
 
-    if (!sceneIncludesShell(mode)) {
-        renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_POPUP, pWorkspace, mode);
-        return;
-    }
-
     // Render surfaces above windows for monitor
     for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_TOP]) {
-        renderLayer(ctx, ls.lock(), pMonitor, time, false, false, mode != eSceneMode::MONITOR);
+        renderLayer(ctx, ls.lock(), pMonitor, time);
     }
-    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_TOP, SHELL_WORKSPACE, mode);
+    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_TOP);
 
     for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY]) {
-        renderLayer(ctx, ls.lock(), pMonitor, time, false, false, mode != eSceneMode::MONITOR);
+        renderLayer(ctx, ls.lock(), pMonitor, time);
     }
-    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_OVERLAY, SHELL_WORKSPACE, mode);
+    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_OVERLAY);
 
     for (auto const& lsl : pMonitor->m_layerSurfaceLayers) {
         for (auto const& ls : lsl) {
-            renderLayer(ctx, ls.lock(), pMonitor, time, true, false, mode != eSceneMode::MONITOR);
+            renderLayer(ctx, ls.lock(), pMonitor, time, true);
         }
     }
-    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_POPUP, SHELL_WORKSPACE, mode);
+    renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_POPUP);
 
-    if (mode == eSceneMode::MONITOR)
-        renderDragIcon(ctx, pMonitor, time);
+    renderDragIcon(ctx, pMonitor, time);
 }
 
 void IHyprRenderer::renderIME(CRenderContext& ctx, PHLMONITOR pMonitor, const Time::steady_tp& now, const CBox& geometry) {
     Vector2D translate = {geometry.x, geometry.y};
     float    scale     = sc<float>(geometry.width) / pMonitor->m_transformedSize.x;
-
-    TRACY_GPU_ZONE("RenderIME");
 
     if (!DELTALESSTHAN(sc<double>(geometry.width) / sc<double>(geometry.height), pMonitor->m_transformedSize.x / pMonitor->m_transformedSize.y, 0.01)) {
         LOG(Log::ERR, "Ignoring geometry in renderIME: aspect ratio mismatch");
@@ -1374,27 +1284,20 @@ SP<ITexture> IHyprRenderer::getBlurTexture(PHLMONITORREF pMonitor) {
 }
 
 SP<ITexture> IHyprRenderer::getBlurTexture(CRenderContext& ctx) {
-    if (ctx.sceneResources())
-        return ctx.sceneResources()->blurTexture();
     return ctx.m_data.pMonitor ? getBlurTexture(ctx.m_data.pMonitor) : nullptr;
 }
 
 SP<IFramebuffer> IHyprRenderer::getWorkBuffer(CRenderContext& ctx, std::optional<Vector2D> size) {
     const auto resources = ctx.m_data.pMonitor->resources();
-    if (ctx.sceneResources() && ctx.sceneResources()->bufferDescription()) {
-        const auto& description = *ctx.sceneResources()->bufferDescription();
-        return ctx.sceneResources()->prepareWorkBuffer(resources->getUnusedWorkBuffer(description.format, description.imageDescription, size));
-    }
-
-    auto framebuffer = size ? resources->getUnusedWorkBuffer(*size) : resources->getUnusedWorkBuffer();
-    return ctx.sceneResources() ? ctx.sceneResources()->prepareWorkBuffer(std::move(framebuffer)) : framebuffer;
+    auto       framebuffer = size ? resources->getUnusedWorkBuffer(*size) : resources->getUnusedWorkBuffer();
+    return framebuffer && framebuffer->isAllocated() ? framebuffer : nullptr;
 }
 
 bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLayer, PHLWINDOW pWindow) {
     static auto PBLURNEWOPTIMIZE = CConfigValue<Config::INTEGER>("decoration:blur:new_optimizations");
     static auto PBLURXRAY        = CConfigValue<Config::INTEGER>("decoration:blur:xray");
 
-    if (ctx.readOnlyEffects() ? !ctx.sceneResources()->canPrecomputeBlur() : !getBlurTexture(ctx))
+    if (!getBlurTexture(ctx))
         return false;
 
     if (pWindow && pWindow->m_ruleApplicator->xray().hasValue() && !pWindow->m_ruleApplicator->xray().valueOrDefault())
@@ -1529,8 +1432,6 @@ void IHyprRenderer::ensureLockTexturesRendered(bool load) {
 }
 
 void IHyprRenderer::renderLockscreen(CRenderContext& ctx, PHLMONITOR pMonitor, const Time::steady_tp& now, const CBox& geometry) {
-    TRACY_GPU_ZONE("RenderLockscreen");
-
     const bool LOCKED = g_pSessionLockManager->isSessionLocked();
     if (!LOCKED) {
         ensureLockTexturesRendered(false);
@@ -1613,7 +1514,7 @@ bool IHyprRenderer::beginRender(PHLMONITOR pMonitor, CRegion& damage, eRenderMod
     }
 
     const auto RESOURCES = pMonitor->resources();
-    if (!m_context.begin(options.sceneResources ? options.sceneResources : RESOURCES->sceneResources()))
+    if (!m_context.begin())
         return false;
 
     bool              started = false;
@@ -1621,16 +1522,6 @@ bool IHyprRenderer::beginRender(PHLMONITOR pMonitor, CRegion& damage, eRenderMod
         if (!started)
             abortRender();
     });
-
-    if (m_context.readOnlyEffects()) {
-        if (mode == RENDER_MODE_NORMAL || (mode == RENDER_MODE_FULL_FAKE ? !fb : !buffer)) {
-            LOG(Log::ERR, "Isolated scene resources require an offscreen destination");
-            return false;
-        }
-        initRender();
-        if (!RESOURCES->prepareSceneResources(*m_context.sceneResources()))
-            return false;
-    }
 
     m_context.m_mode                    = mode;
     m_context.m_data.pMonitor           = pMonitor;
@@ -1644,12 +1535,9 @@ bool IHyprRenderer::beginRender(PHLMONITOR pMonitor, CRegion& damage, eRenderMod
     } else
         setProjectionType(m_context, RPT_MONITOR);
 
-    if (m_context.readOnlyEffects())
-        damage = CRegion{CBox{{}, simple ? m_context.m_data.fbSize : pMonitor->m_transformedSize}};
-
     const bool HAS_MIRROR_FB = RESOURCES->hasMirrorFB();
 
-    if (!m_context.readOnlyEffects() && HAS_MIRROR_FB && !RESOURCES->shouldKeepMirrorFB())
+    if (HAS_MIRROR_FB && !RESOURCES->shouldKeepMirrorFB())
         RESOURCES->releaseMirrorFB();
 
     if (m_context.m_mode == RENDER_MODE_FULL_FAKE) {
@@ -1773,8 +1661,6 @@ SP<IFramebuffer> IHyprRenderer::blurMainFramebuffer(CRenderContext& ctx, float s
 
     if (!blurSource || !blurSource->getTexture()) {
         LOG(Log::ERR, "BUG THIS: null fb texture while attempting to blur main fb?! (introspection off?!)");
-        if (ctx.sceneResources())
-            return ctx.sceneResources()->blurTexture() ? ctx.sceneResources()->blurFramebuffer() : nullptr;
         return ctx.m_data.pMonitor->resources()->m_blurFB;
     }
 
@@ -1827,8 +1713,7 @@ void IHyprRenderer::endBackdropScope(CRenderContext& ctx, SP<SBackdropScope> sco
 void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion& fakeDamage) {
     const auto blurredFB   = blurMainFramebuffer(ctx, 1, fakeDamage);
     const auto blurredTex  = blurredFB ? blurredFB->getTexture() : nullptr;
-    const auto resources   = ctx.sceneResources();
-    const auto destination = resources ? resources->blurFramebuffer() : ctx.m_data.pMonitor->resources()->m_blurFB;
+    const auto destination = ctx.m_data.pMonitor->resources()->m_blurFB;
     if (!blurredTex || !destination || !destination->isAllocated())
         return;
 
@@ -1847,12 +1732,8 @@ void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion&
              fakeDamage); // .noAA = true
     }
 
-    if (resources)
-        resources->completePreBlur();
-    else {
-        ctx.m_data.pMonitor->m_blurFBDirty        = false;
-        ctx.m_data.pMonitor->m_blurFBShouldRender = false;
-    }
+    ctx.m_data.pMonitor->m_blurFBDirty        = false;
+    ctx.m_data.pMonitor->m_blurFBShouldRender = false;
 }
 
 static bool isSDR2HDR(CRenderContext& ctx, const NColorManagement::SImageDescription& imageDescription, const NColorManagement::SImageDescription& targetImageDescription) {
@@ -1993,13 +1874,8 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
 
     // Hooks outside a render session must not re-enter monitor orchestration.
     m_renderingMonitor = true;
-    const CScopeGuard                                     monitorRenderGuard([this] { m_renderingMonitor = false; });
+    const CScopeGuard monitorRenderGuard([this] { m_renderingMonitor = false; });
 
-    static std::chrono::high_resolution_clock::time_point renderStart        = std::chrono::high_resolution_clock::now();
-    static std::chrono::high_resolution_clock::time_point renderStartOverlay = std::chrono::high_resolution_clock::now();
-    static std::chrono::high_resolution_clock::time_point endRenderOverlay   = std::chrono::high_resolution_clock::now();
-
-    static auto                                           PDEBUGOVERLAY       = CConfigValue<Config::INTEGER>("debug:overlay");
     static auto                                           PDAMAGETRACKINGMODE = CConfigValue<Config::INTEGER>("debug:damage_tracking");
     static auto                                           PDAMAGEBLINK        = CConfigValue<Config::INTEGER>("debug:damage_blink");
     static auto                                           PSOLDAMAGE          = CConfigValue<Config::INTEGER>("debug:render_solitary_wo_damage");
@@ -2016,9 +1892,6 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
 
     if (!*PDAMAGEBLINK)
         damageBlinkCleanup = 0;
-
-    if (*PDEBUGOVERLAY == 1)
-        renderStart = std::chrono::high_resolution_clock::now();
 
     if (!g_pCompositor->m_sessionActive)
         return;
@@ -2052,9 +1925,6 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
         pMonitor->m_pendingFrame = true;
         return;
     }
-
-    if (*PDEBUGOVERLAY == 1)
-        Debug::overlay()->frameData(pMonitor);
 
     // tearing and DS first
     bool       shouldTear              = pMonitor->updateTearing();
@@ -2095,8 +1965,6 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
 
     // TODO: this is getting called with extents being 0,0,0,0 should it be?
     // potentially can save on resources.
-
-    TRACY_GPU_ZONE("Render");
 
     static bool zoomLock = false;
     if (zoomLock && ZOOMFACTOR == 1.f) {
@@ -2167,13 +2035,6 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
                 ErrorOverlay::overlay()->draw(ctx);
             }
 
-            // for drawing the debug overlay
-            if (!State::monitorState()->monitors().empty() && pMonitor == State::monitorState()->monitors().front() && *PDEBUGOVERLAY == 1) {
-                renderStartOverlay = std::chrono::high_resolution_clock::now();
-                Debug::overlay()->draw(ctx);
-                endRenderOverlay = std::chrono::high_resolution_clock::now();
-            }
-
             if (*PDAMAGEBLINK && damageBlinkCleanup == 0) {
                 CRectPassElement::SRectData data;
                 data.box   = {0, 0, pMonitor->m_transformedSize.x, pMonitor->m_transformedSize.y};
@@ -2196,7 +2057,6 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
     renderCursor = renderCursor && shouldRenderCursor();
 
     if (renderCursor) {
-        TRACY_GPU_ZONE("RenderCursor");
         Pointer::mgr()->renderSoftwareCursorsFor(ctx, pMonitor->m_self.lock(), NOW, ctx.m_data.damage);
     }
 
@@ -2212,8 +2072,6 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
 
     finishing               = true;
     const auto renderResult = endRender();
-
-    TRACY_GPU_COLLECT;
 
     CRegion    frameDamage{renderResult.finalDamage};
 
@@ -2245,17 +2103,6 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
         pMonitor->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_RENDER_MONITOR);
 
     pMonitor->m_pendingFrame = false;
-
-    if (*PDEBUGOVERLAY == 1) {
-        const float durationUs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::high_resolution_clock::now() - renderStart).count() / 1000.f;
-        Debug::overlay()->renderData(pMonitor, durationUs);
-
-        if (pMonitor == State::monitorState()->monitors().front()) {
-            const float noOverlayUs = durationUs - std::chrono::duration_cast<std::chrono::nanoseconds>(endRenderOverlay - renderStartOverlay).count() / 1000.f;
-            Debug::overlay()->renderDataNoOverlay(pMonitor, noOverlayUs);
-        } else
-            Debug::overlay()->renderDataNoOverlay(pMonitor, durationUs);
-    }
 }
 
 static const hdr_output_metadata NO_HDR_METADATA = {.hdmi_metadata_type1 = hdr_metadata_infoframe{.eotf = 0}};
@@ -2318,7 +2165,6 @@ void IHyprRenderer::handleFullscreenSettings(PHLMONITOR pMonitor) {
     static auto PCT        = CConfigValue<Config::INTEGER>("render:send_content_type");
     static auto PAUTOHDR   = CConfigValue<Config::INTEGER>("render:cm_auto_hdr");
     static auto PNONSHADER = CConfigValue<Config::INTEGER>("render:non_shader_cm");
-    static auto PNSINTEROP = CConfigValue<Config::INTEGER>("render:non_shader_cm_interop");
 
     const bool  configuredHDR = (pMonitor->m_cmType == NCMType::CM_HDR_EDID || pMonitor->m_cmType == NCMType::CM_HDR);
     bool        wantHDR       = configuredHDR;
@@ -2413,8 +2259,7 @@ void IHyprRenderer::handleFullscreenSettings(PHLMONITOR pMonitor) {
         pMonitor->m_output->state->setContentType(NContentType::toDRM(FULLSCREEN_WINDOW ? FULLSCREEN_WINDOW->getContentType() : CONTENT_TYPE_NONE));
 
     if (FULLSCREEN_WINDOW != pMonitor->m_previousFSWindow || (!FULLSCREEN_WINDOW && pMonitor->m_noShaderCTM) || pMonitor->m_ctmUpdated) {
-        const bool INTEROP  = (*PNSINTEROP == 1 || (*PNSINTEROP == 2 && FULLSCREEN_WINDOW && FULLSCREEN_WINDOW->getContentType() == CONTENT_TYPE_NONE));
-        bool       resetCTM = !FULLSCREEN_WINDOW;
+        bool resetCTM = !FULLSCREEN_WINDOW;
         if (FULLSCREEN_WINDOW) {
             if (*PNONSHADER == CM_NS_IGNORE)
                 resetCTM = true;
@@ -2424,17 +2269,6 @@ void IHyprRenderer::handleFullscreenSettings(PHLMONITOR pMonitor) {
                 pMonitor->m_noShaderCTM = true;
                 pMonitor->m_ctmUpdated  = false;
                 auto conversion         = FS_DESC.value()->getPrimaries()->convertMatrix(pMonitor->m_imageDescription->getPrimaries());
-                if (pMonitor->m_ctm != Mat3x3::identity() && INTEROP) {
-                    const auto&                          ctm    = pMonitor->m_ctm.getMatrix();
-                    std::array<std::array<double, 3>, 3> values = {
-                        {
-                            {ctm[0], ctm[1], ctm[2]},
-                            {ctm[3], ctm[4], ctm[5]},
-                            {ctm[6], ctm[7], ctm[8]},
-                        },
-                    };
-                    conversion = conversion * Hyprgraphics::CMatrix3(values);
-                }
                 const auto mat = conversion.mat();
                 // clang-format off
                 const std::array<float, 9> CTM = {
@@ -2444,12 +2278,6 @@ void IHyprRenderer::handleFullscreenSettings(PHLMONITOR pMonitor) {
                 };
                 // clang-format on
                 pMonitor->m_output->state->setCTM(CTM);
-            } else if (!INTEROP && pMonitor->m_ctm != Mat3x3::identity()) {
-                LOG(Log::INFO, "[CM] Setting identity CTM");
-                pMonitor->m_noShaderCTM = true;
-                pMonitor->m_ctmUpdated  = false;
-
-                pMonitor->m_output->state->setCTM(Mat3x3::identity());
             } else
                 resetCTM = true;
         }
@@ -2463,7 +2291,7 @@ void IHyprRenderer::handleFullscreenSettings(PHLMONITOR pMonitor) {
 
     if (pMonitor->m_ctmUpdated && !pMonitor->m_noShaderCTM) {
         pMonitor->m_ctmUpdated = false;
-        pMonitor->m_output->state->setCTM(pMonitor->m_ctm);
+        pMonitor->m_output->state->setCTM(Mat3x3::identity());
     }
 
     // the fullscreen surface's preferred description depends on the fullscreen window, see getPreferredImageDescription()
@@ -2502,8 +2330,6 @@ void IHyprRenderer::renderWorkspace(CRenderContext& ctx, PHLMONITOR pMonitor, PH
     Vector2D translate = {geometry.x, geometry.y};
     float    scale     = sc<float>(geometry.width) / pMonitor->m_transformedSize.x;
 
-    TRACY_GPU_ZONE("RenderWorkspace");
-
     if (!DELTALESSTHAN(sc<double>(geometry.width) / sc<double>(geometry.height), pMonitor->m_transformedSize.x / pMonitor->m_transformedSize.y, 0.01)) {
         LOG(Log::ERR, "Ignoring geometry in renderWorkspace: aspect ratio mismatch");
         scale     = 1.f;
@@ -2511,18 +2337,6 @@ void IHyprRenderer::renderWorkspace(CRenderContext& ctx, PHLMONITOR pMonitor, PH
     }
 
     renderAllClientsForWorkspace(ctx, pMonitor, pWorkspace, now, translate, scale);
-}
-
-void IHyprRenderer::renderWorkspace(CRenderContext& ctx, PHLWORKSPACE workspace, const Time::steady_tp& now, eSceneMode mode) {
-    if (mode == eSceneMode::MONITOR || !workspace)
-        return;
-
-    const auto MONITOR = workspace->m_monitor.lock();
-    if (!MONITOR)
-        return;
-
-    // Selection only: use the owner's geometry without relayout or workspace activation.
-    renderAllClientsForWorkspace(ctx, MONITOR, workspace, now, mode);
 }
 
 void IHyprRenderer::sendFrameEventsToWorkspace(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& now) {
@@ -2997,22 +2811,6 @@ bool IHyprRenderer::shouldRenderCursor() {
     return !m_cursorHidden && m_cursorHasSurface;
 }
 
-std::tuple<float, float, float> IHyprRenderer::getRenderTimes(PHLMONITOR pMonitor) {
-    const auto POVERLAY = &Debug::overlay()->m_monitorOverlays[pMonitor];
-
-    float      avgRenderTime = 0;
-    float      maxRenderTime = 0;
-    float      minRenderTime = 9999;
-    for (auto const& rt : POVERLAY->m_lastRenderTimes) {
-        maxRenderTime = std::max(rt, maxRenderTime);
-        minRenderTime = std::min(rt, minRenderTime);
-        avgRenderTime += rt;
-    }
-    avgRenderTime /= POVERLAY->m_lastRenderTimes.empty() ? 1 : POVERLAY->m_lastRenderTimes.size();
-
-    return std::make_tuple<>(avgRenderTime, maxRenderTime, minRenderTime);
-}
-
 static int handleCrashLoop(void* data) {
 
     Notification::overlay()->addNotification(std::format("Hyprland will crash in {}s.", 10 - sc<int>(g_pHyprRenderer->m_crashingDistort * 2.f)), CHyprColor(0), 5000, ICON_INFO);
@@ -3104,15 +2902,7 @@ static DRMFormat snapshotFormat(PHLMONITOR monitor) {
 }
 
 SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(PHLWINDOW pWindow) {
-    return makeSnapshotFB(pWindow, eSceneMode::MONITOR);
-}
-
-SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(PHLWINDOW pWindow, eSceneMode mode) {
     if (m_context.active())
-        return nullptr;
-
-    const bool WORKSPACE = mode != eSceneMode::MONITOR;
-    if (WORKSPACE && (!Screenshare::mgr() || !Screenshare::mgr()->needsWorkspaceCaptureSnapshot(pWindow)))
         return nullptr;
 
     // we trust the window is valid.
@@ -3121,7 +2911,7 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(PHLWINDOW pWindow, eSceneMode mod
     if (!PMONITOR || !PMONITOR->m_output || PMONITOR->m_pixelSize.x <= 0 || PMONITOR->m_pixelSize.y <= 0)
         return nullptr;
 
-    if (!WORKSPACE && !shouldRenderWindow(pWindow))
+    if (!shouldRenderWindow(pWindow))
         return nullptr; // ignore, window is not being rendered
 
     LOG(Log::DEBUG, "renderer: making a snapshot of {:x}", rc<uintptr_t>(pWindow.get()));
@@ -3131,18 +2921,13 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(PHLWINDOW pWindow, eSceneMode mod
     // this is temporary, doesn't mess with the actual damage
     CRegion    fakeDamage{0, 0, sc<int>(PMONITOR->m_transformedSize.x), sc<int>(PMONITOR->m_transformedSize.y)};
 
-    const auto PFRAMEBUFFER = createFB(WORKSPACE ? "workspace window snapshot" : "window snapshot");
+    const auto PFRAMEBUFFER = createFB("window snapshot");
 
-    if (!PFRAMEBUFFER->alloc(PMONITOR->m_transformedSize.x, PMONITOR->m_transformedSize.y, WORKSPACE ? DRM_FORMAT_ARGB8888 : snapshotFormat(PMONITOR)))
+    if (!PFRAMEBUFFER->alloc(PMONITOR->m_transformedSize.x, PMONITOR->m_transformedSize.y, snapshotFormat(PMONITOR)))
         return nullptr;
-    PFRAMEBUFFER->setImageDescription(WORKSPACE ? DEFAULT_SRGB_IMAGE_DESCRIPTION : PMONITOR->workBufferImageDescription());
+    PFRAMEBUFFER->setImageDescription(PMONITOR->workBufferImageDescription());
 
-    SRenderOptions options;
-    if (WORKSPACE)
-        options.sceneResources = makeShared<CSceneResources>(createFB("workspace snapshot blur"),
-                                                             SSceneBufferDescription{.format = DRM_FORMAT_ARGB8888, .imageDescription = DEFAULT_SRGB_IMAGE_DESCRIPTION});
-
-    if (!beginRender(PMONITOR, fakeDamage, RENDER_MODE_FULL_FAKE, nullptr, PFRAMEBUFFER, true, options))
+    if (!beginFullFakeRender(PMONITOR, fakeDamage, PFRAMEBUFFER))
         return nullptr;
     bool              finishing = false;
     const CScopeGuard cleanup([&] {
@@ -3150,17 +2935,14 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(PHLWINDOW pWindow, eSceneMode mod
             abortRender();
     });
 
-    m_context.m_renderingSnapshot    = true;
-    m_context.m_renderingCapture     = WORKSPACE;
-    m_context.m_blockSurfaceFeedback = WORKSPACE;
+    m_context.m_renderingSnapshot = true;
 
     draw(m_context, CClearPassElement::SClearData{CHyprColor(0, 0, 0, 0)});
     startRenderPass(m_context);
 
     LOG(Log::DEBUG, "renderer: cleared a snapshot of {:x}", rc<uintptr_t>(pWindow.get()));
 
-    const auto PRESENTATION = resolveWindowSnapshotPresentation(pWindow->presentation().renderPresentation(mode));
-    renderWindow(m_context, pWindow, PMONITOR, PRESENTATION, Time::steadyNow(), !pWindow->backend().traits().suggestsNoBorder, RENDER_PASS_ALL);
+    renderWindow(m_context, pWindow, PMONITOR, pWindow->presentation().renderPresentation(), Time::steadyNow(), !pWindow->backend().traits().suggestsNoBorder, RENDER_PASS_ALL);
 
     LOG(Log::DEBUG, "renderer: rendered a snapshot of {:x}", rc<uintptr_t>(pWindow.get()));
 
@@ -3223,16 +3005,7 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(PHLLS pLayer) {
 }
 
 SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(WP<Desktop::View::CPopup> popup) {
-    return makeSnapshotFB(popup, eSceneMode::MONITOR);
-}
-
-SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(WP<Desktop::View::CPopup> popup, eSceneMode mode) {
     if (m_context.active())
-        return nullptr;
-
-    const bool WORKSPACE = mode != eSceneMode::MONITOR;
-    const auto WINDOW    = popup->windowOwner();
-    if (WORKSPACE && (!Screenshare::mgr() || !Screenshare::mgr()->needsWorkspaceCaptureSnapshot(WINDOW) || !shouldRenderPopup(popup, true)))
         return nullptr;
 
     // we trust the window is valid.
@@ -3241,25 +3014,20 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(WP<Desktop::View::CPopup> popup, 
     if (!PMONITOR || !PMONITOR->m_output || PMONITOR->m_pixelSize.x <= 0 || PMONITOR->m_pixelSize.y <= 0)
         return nullptr;
 
-    if (!WORKSPACE && (!popup->mapped() || !popup->acceptsInput() || !popup->alphaNonZero()))
+    if (!popup->mapped() || !popup->acceptsInput() || !popup->alphaNonZero())
         return nullptr;
 
     LOG(Log::DEBUG, "renderer: making a snapshot of {:x}", rc<uintptr_t>(popup.get()));
 
     CRegion    fakeDamage{0, 0, PMONITOR->m_transformedSize.x, PMONITOR->m_transformedSize.y};
 
-    const auto PFRAMEBUFFER = createFB(WORKSPACE ? "workspace popup snapshot" : "popup shapshot");
+    const auto PFRAMEBUFFER = createFB("popup snapshot");
 
-    if (!PFRAMEBUFFER->alloc(PMONITOR->m_transformedSize.x, PMONITOR->m_transformedSize.y, WORKSPACE ? DRM_FORMAT_ARGB8888 : snapshotFormat(PMONITOR)))
+    if (!PFRAMEBUFFER->alloc(PMONITOR->m_transformedSize.x, PMONITOR->m_transformedSize.y, snapshotFormat(PMONITOR)))
         return nullptr;
-    PFRAMEBUFFER->setImageDescription(WORKSPACE ? DEFAULT_SRGB_IMAGE_DESCRIPTION : PMONITOR->workBufferImageDescription());
+    PFRAMEBUFFER->setImageDescription(PMONITOR->workBufferImageDescription());
 
-    SRenderOptions options;
-    if (WORKSPACE)
-        options.sceneResources = makeShared<CSceneResources>(createFB("workspace snapshot blur"),
-                                                             SSceneBufferDescription{.format = DRM_FORMAT_ARGB8888, .imageDescription = DEFAULT_SRGB_IMAGE_DESCRIPTION});
-
-    if (!beginRender(PMONITOR, fakeDamage, RENDER_MODE_FULL_FAKE, nullptr, PFRAMEBUFFER, true, options))
+    if (!beginFullFakeRender(PMONITOR, fakeDamage, PFRAMEBUFFER))
         return nullptr;
     bool              finishing = false;
     const CScopeGuard cleanup([&] {
@@ -3267,9 +3035,7 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(WP<Desktop::View::CPopup> popup, 
             abortRender();
     });
 
-    m_context.m_renderingSnapshot    = true;
-    m_context.m_renderingCapture     = WORKSPACE;
-    m_context.m_blockSurfaceFeedback = WORKSPACE;
+    m_context.m_renderingSnapshot = true;
 
     auto& ctx = m_context;
     draw(ctx, CClearPassElement::SClearData{CHyprColor(0, 0, 0, 0)});
@@ -3282,16 +3048,6 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(WP<Desktop::View::CPopup> popup, 
     renderdata.squishOversized = false; // don't squish popups
     renderdata.popup           = true;
     renderdata.blur            = false;
-
-    if (WORKSPACE) {
-        renderdata.workspacePresentation = WINDOW->presentation().renderPresentation(mode);
-        // coordsGlobal() contains the raw window position, without workspace offsets.
-        renderdata.pos += renderdata.workspacePresentation.floatingOffset - WINDOW->backend().geometry().box.pos();
-        renderdata.alpha              = WINDOW->m_ruleApplicator->opaque().valueOrDefault() ? 1.F : renderdata.workspacePresentation.alpha;
-        renderdata.fadeAlpha          = renderdata.workspacePresentation.fadeAlpha;
-        renderdata.pWindow            = WINDOW;
-        renderdata.useNearestNeighbor = WINDOW->m_ruleApplicator->nearestNeighbor().valueOrDefault();
-    }
 
     popup->wlSurface()->resource()->breadthfirst(
         [this, &ctx, &renderdata](SP<CWLSurfaceResource> s, const Vector2D& offset, void* data) {
@@ -3317,14 +3073,7 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(WP<Desktop::View::CPopup> popup, 
 }
 
 void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desktop::eFadeoutPlane plane, PHLWORKSPACE workspace) {
-    renderFadeouts(ctx, monitor, plane, workspace, eSceneMode::MONITOR);
-}
-
-void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desktop::eFadeoutPlane plane, PHLWORKSPACE workspace, eSceneMode mode) {
     if (!monitor)
-        return;
-
-    if (mode != eSceneMode::MONITOR && !workspace)
         return;
 
     std::vector<SP<Desktop::IFadeout>> fadeouts;
@@ -3332,20 +3081,11 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
         if (!fadeout || fadeout->monitor() != monitor)
             continue;
 
-        const auto SOURCE = fadeout->source();
-        if (!ctx.shouldRenderContent(SOURCE.noScreenShare))
+        if (fadeout->plane() != plane)
             continue;
 
-        if (sceneFadeoutPlane(mode, fadeout->plane(), SOURCE.pinned) != plane)
+        if (fadeout->workspace() && fadeout->workspace() != workspace)
             continue;
-
-        if (mode == eSceneMode::MONITOR) {
-            if (fadeout->workspace() && fadeout->workspace() != workspace)
-                continue;
-        } else {
-            if (!sceneSelectsFadeout(mode, SOURCE.type, SOURCE.workspace && SOURCE.workspace == workspace, SOURCE.pinned))
-                continue;
-        }
 
         fadeouts.emplace_back(fadeout);
     }
@@ -3354,7 +3094,7 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
 
     CRegion fakeDamage{0, 0, monitor->m_transformedSize.x, monitor->m_transformedSize.y};
     for (auto const& fadeout : fadeouts) {
-        const auto FB = fadeout->framebuffer(mode);
+        const auto FB = fadeout->framebuffer();
         if (!FB || !FB->getTexture())
             continue;
 
@@ -3396,9 +3136,6 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
 }
 
 NColorManagement::PImageDescription IHyprRenderer::workBufferImageDescription(CRenderContext& ctx) {
-    if (ctx.sceneResources() && ctx.sceneResources()->bufferDescription())
-        return ctx.sceneResources()->bufferDescription()->imageDescription;
-
     if (!ctx.m_data.pMonitor)
         return LINEAR_IMAGE_DESCRIPTION;
 

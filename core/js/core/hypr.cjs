@@ -258,15 +258,6 @@ const rescue = () => 'if atmosShell and atmosShell.rescue then atmosShell.rescue
 const shellPaused = paused => `if atmosShell and atmosShell.pause then atmosShell.pause(${paused === true ? 'true' : 'false'}) end`;
 /** Maximised or back, Atmos's way (hyprland.lua atmosMax): the work area, or where it was. */
 const maximiseWindow = addr => withWindow(addr, 'if atmosMax and atmosMax.toggle then atmosMax.toggle(w) end');
-// Borderless (a held maximise; panel-window-host.cjs): set by Atmos's own state in Hyprland (atmosMax.max),
-// never a toggle of Atmos's note of it, which Hyprland's own maximising (a drag to the top, Super+Up, snap
-// layouts, an app's ask) leaves stale. All of it run, not kept in hyprland.lua.
-/** Whether the window is maximised now, noted for when it leaves borderless or fullscreen (atmosMax.before). */
-const noteMaximised = addr => withWindow(addr, 'if atmosMax and atmosMax.max then atmosMax.before = atmosMax.before or {}; atmosMax.before[w.address] = atmosMax.max[w.address] ~= nil end');
-/** Maximised, Atmos's way, unless it is already. */
-const setMaximised = addr => withWindow(addr, 'if atmosMax and atmosMax.max and atmosMax.maximise and not atmosMax.max[w.address] then atmosMax.maximise(w) end');
-/** Back where it was, if it wasn't maximised when noted (noteMaximised). */
-const restoreUnlessMaximised = addr => withWindow(addr, 'if atmosMax and atmosMax.max and atmosMax.restore and atmosMax.before and atmosMax.before[w.address] == false and atmosMax.max[w.address] then atmosMax.restore(w) end');
 /** The work area maximised windows fill (hyprland.lua atmosMax): the screen above the taskbar. */
 function workArea({ x, y, width, height }) {
   return `if atmosMax and atmosMax.setArea then atmosMax.setArea(${integer(x, 0, 65535, 'a place')}, ${integer(y, 0, 65535, 'a place')}, ${integer(width, 1, 65535, 'a width')}, ${integer(height, 1, 65535, 'a height')}) end`;
@@ -337,8 +328,8 @@ function keepWindow(addr, { x, y, width, height }) {
 /** A shell popup with the keyboard (the command bar, a taskbar flyout) open or not: while one is, the keyboard doesn't move with the mouse (hyprland.lua atmosShell.barOpen; shell-host.cjs holdsKeyboard). */
 const barOpen = open => `if atmosShell and atmosShell.barOpen then atmosShell.barOpen(${open === true ? 'true' : 'false'}) end`;
 /**
- * Alt+Tab's and the workspaces' keys (hyprland.lua atmosSwitcher.keys): Esc,
- * Enter and the arrows, on while either is open, so they work wherever the
+ * Alt+Tab's keys (hyprland.lua atmosSwitcher.keys): Esc, Enter and the
+ * arrows, on while it's open, so they work wherever the
  * keyboard is; `holding`: Alt+Tab held, so Alt coming up chooses.
  */
 const switcherKeys = (on, { holding = false } = {}) => `if atmosSwitcher and atmosSwitcher.keys then atmosSwitcher.keys(${on === true ? 'true' : 'false'}, ${on === true && holding === true ? 'true' : 'false'}) end`;
@@ -416,8 +407,6 @@ function toWorkspace(addr, target, { follow = false } = {}) {
   return withWindow(addr, `hl.dispatch(hl.dsp.window.move({ workspace = ${workspace(target)}, follow = ${follow === true ? 'true' : 'false'}, window = w }))`);
 }
 
-const focusWorkspace = target => `hl.dispatch(hl.dsp.focus({ workspace = ${workspace(target)} }))`;
-
 /**
  * Start an installed app by its desktop file's id (desktop-entries.cjs):
  * Hyprland runs gtk-launch, which reads the .desktop file itself, so the
@@ -440,5 +429,5 @@ function windowGrid(points) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, noteMaximised, setMaximised, restoreUnlessMaximised, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, focusWorkspace, launchApp },
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };

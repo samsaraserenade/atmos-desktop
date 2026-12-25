@@ -89,6 +89,10 @@ SP<ITarget> CAlgorithm::getNextCandidate(SP<ITarget> old) {
         if (!w->m_workspace || w->m_workspace->space() != m_space || !w->layoutTarget() || !w->layoutTarget()->space())
             continue;
 
+        // Atmos: never a pinned window, its launcher waiting below the screen (typing went nowhere as a window closed).
+        if (w->m_state & Desktop::View::WINDOW_STATE_PINNED)
+            continue;
+
         return w->layoutTarget();
     }
 

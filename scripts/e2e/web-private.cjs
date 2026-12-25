@@ -11,7 +11,7 @@
 const electron = require('electron');
 const { app, BrowserWindow, session, webContents } = electron;
 const fs = require('fs'), http = require('http'), os = require('os'), path = require('path');
-const { createWebHost } = require('../../core/js/core/web-host.cjs');
+const { createWebHost } = require('../../core/system/web/web-host.cjs');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-web-private-'));
 const downloadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-web-private-downloads-'));

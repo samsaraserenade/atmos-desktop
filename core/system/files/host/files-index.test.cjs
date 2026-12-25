@@ -1,5 +1,5 @@
 'use strict';
-// Atmos Files' index (docs/ATMOS_FILES.md, Phase 1): the facts, the store,
+// Atmos Files' index (docs/ATMOS_FILES.md): the facts, the store,
 // the walk, the process and the main process's switch. Small trees made
 // here, under the OS's temp folder, and removed by the test that made them.
 const test = require('node:test');

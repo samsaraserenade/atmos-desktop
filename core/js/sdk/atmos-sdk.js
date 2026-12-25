@@ -32,7 +32,7 @@
  * The SDK itself is MIT-licensed (LICENSE beside this file).
  */
 
-export const SDK_VERSION = '1.27.0';
+export const SDK_VERSION = '1.28.0';
 
 let port = null;
 let nextId = 1;
@@ -463,6 +463,11 @@ export const surface = {
    * double-click maximises it. [] clears it.
    */
   setDragRegions: regions => ask('surface.setDragRegions', regions),
+  /**
+   * SDK 1.28: a panel in a window of its own closes it, as its close button
+   * does (your last tab closed, say). Refused where the panel has none.
+   */
+  closeWindow: () => ask('surface.closeWindow'),
   /**
    * The same, kept up to date for you: every element with a
    * data-atmos-glass="panel|shell" attribute (optionally
@@ -1259,7 +1264,7 @@ export const web = Object.freeze({
 });
 
 /**
- * atmos.shortcuts (1.8): Atmos's keyboard shortcuts as Settings → Hotkeys
+ * atmos.shortcuts (1.8): Atmos's keyboard shortcuts as Settings → Keyboard & Mouse
  * lists them, to show in an extension's own page (Atmos Browser's new tab
  * shows its own). Read only: what's drawn, nothing that changes a key or
  * says anything about other extensions; Atmos sends the same rows to every
@@ -1390,26 +1395,6 @@ const foldersApi = Object.freeze({
 
 export { foldersApi as folders };
 
-/**
- * atmos.control ("control": true in its permissions, SDK 1.22): the harmless part of what the launcher does, for you.
- *   run(text)          what you'd type in the launcher ("theme dark", "volume 40", "firefox", "files ~/Music",
- *                      "wallpaper next"): { ok, text } what ran, or why not. Only the theme, font, volume, sound
- *                      output, wallpaper, and opening apps, panels and folders; anything else is refused.
- *   wallpaper(path)    an image or video file (an absolute path) as the wallpaper: { ok, text }
- *   find(query)        files in your home by name, as the launcher finds them (ext:jpg, in:Pictures…): their paths,
- *                      one a line; never hidden ones or ones named like a secret
- *   read(path)         a text file's content, read-only, with the same limits
- *   download(url, name?) a picture or video into ~/Pictures/Wallpapers, once they say yes in Atmos's own prompt
- */
-const controlApi = Object.freeze({
-  run: text => ask('control.run', text),
-  wallpaper: file => ask('control.wallpaper', file),
-  find: query => ask('control.find', query),
-  download: (url, name) => ask('control.download', url, name),
-  picture: file => ask('control.picture', file),
-  read: file => ask('control.read', file),
-});
-export { controlApi as control };
 export { filesApi as files };
 
 /**
@@ -1470,7 +1455,7 @@ export { midiApi as midi };
 const atmos = Object.freeze({
   SDK_VERSION, ready, extension, surface, state, events, appearance, contextMenu, clipboard, panel, taskbar,
   invoke, listen, call, expose, library, wallpaper, fetch: atmosFetch, location: locationApi, lifecycle,
-  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, control: controlApi, midi: midiApi, nowPlaying: nowPlayingApi,
+  commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, midi: midiApi, nowPlaying: nowPlayingApi,
   notifications,
   legacy, background, web,
 });

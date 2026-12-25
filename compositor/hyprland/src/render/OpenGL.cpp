@@ -11,7 +11,6 @@
 #include "OpenGL.hpp"
 #include "../desktop/view/window/WindowPresentation.hpp"
 #include "Renderer.hpp"
-#include "SceneResources.hpp"
 #include "../Compositor.hpp"
 #include "../helpers/MiscFunctions.hpp"
 #include "../helpers/Format.hpp"
@@ -77,7 +76,7 @@ CBox Render::GL::resolveBlurUV(const CBox& destinationBox, const Vector2D& textu
 static inline void loadGLProc(void* pProc, const char* name) {
     void* proc = rc<void*>(eglGetProcAddress(name));
     if (proc == nullptr) {
-        LOG(Log::CRIT, "[Tracy GPU Profiling] eglGetProcAddress({}) failed", name);
+        LOG(Log::CRIT, "eglGetProcAddress({}) failed", name);
         abort();
     }
     *sc<void**>(pProc) = proc;
@@ -399,16 +398,6 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
     LOG(Log::WARN, "Forcefully disabling explicit sync: BSD is missing support for proper timeline export");
 #endif
 
-#ifdef USE_TRACY_GPU
-
-    loadGLProc(&glQueryCounter, "glQueryCounterEXT");
-    loadGLProc(&glGetQueryObjectiv, "glGetQueryObjectivEXT");
-    loadGLProc(&glGetQueryObjectui64v, "glGetQueryObjectui64vEXT");
-
-#endif
-
-    TRACY_GPU_CONTEXT;
-
     initDRMFormats();
 
     RASSERT(eglMakeCurrent(m_eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT), "Couldn't unset current EGL!");
@@ -699,8 +688,6 @@ void CHyprOpenGLImpl::beginSimple(CRenderContext& ctx, PHLMONITOR pMonitor, cons
         return;
     }
 
-    TRACY_GPU_ZONE("RenderBeginSimple");
-
     const auto FBO = rb ? rb->getFB() : fb;
 
     setViewport(0, 0, FBO->m_size.x, FBO->m_size.y);
@@ -745,8 +732,6 @@ bool CHyprOpenGLImpl::begin(CRenderContext& ctx, PHLMONITOR pMonitor, const CReg
         return false;
     }
 
-    TRACY_GPU_ZONE("RenderBegin");
-
     setViewport(0, 0, pMonitor->m_transformedSize.x, pMonitor->m_transformedSize.y);
 
     if (!m_shadersInitialized)
@@ -758,7 +743,7 @@ bool CHyprOpenGLImpl::begin(CRenderContext& ctx, PHLMONITOR pMonitor, const CReg
 
     ctx.m_gl.fakeFrame = !!fb;
 
-    if (!ctx.readOnlyEffects() && g_pHyprRenderer->m_reloadScreenShader) {
+    if (g_pHyprRenderer->m_reloadScreenShader) {
         g_pHyprRenderer->m_reloadScreenShader = false;
         static auto PSHADER                   = CConfigValue<std::string>("decoration:screen_shader");
         applyScreenShader(*PSHADER);
@@ -775,10 +760,7 @@ bool CHyprOpenGLImpl::begin(CRenderContext& ctx, PHLMONITOR pMonitor, const CReg
     ctx.m_data.mainFB = ctx.m_data.currentFB;
     ctx.m_data.outFB  = fb ? fb : ctx.m_currentRenderbuffer->getFB();
 
-    if (ctx.readOnlyEffects()) {
-        // Borrowed scratch must not write through an output's MRT attachment.
-        ctx.m_data.mainFB->disableMirror();
-    } else if UNLIKELY (ctx.m_data.pMonitor->needsUnmodifiedCopy() && !ctx.m_gl.fakeFrame) {
+    if UNLIKELY (ctx.m_data.pMonitor->needsUnmodifiedCopy() && !ctx.m_gl.fakeFrame) {
         if (!ctx.m_data.pMonitor->resources()->m_mirrorTex)
             ctx.m_data.pMonitor->resources()->enableMirror();
         ctx.m_data.mainFB->enableMirror(ctx.m_data.pMonitor->resources()->m_mirrorTex);
@@ -794,8 +776,6 @@ void CHyprOpenGLImpl::end(CRenderContext& ctx) {
     static auto PZOOMDISABLEAA = CConfigValue<Config::INTEGER>("cursor:zoom_disable_aa");
     auto&       m_renderData   = ctx.m_data;
     const auto  PMONITOR       = m_renderData.pMonitor;
-    TRACY_GPU_ZONE("RenderEnd");
-
     ctx.m_data.currentWindow.reset();
     ctx.m_data.surface.reset();
     ctx.m_data.clipBox = {};
@@ -1196,8 +1176,6 @@ void CHyprOpenGLImpl::renderRectWithDamageInternal(CRenderContext& ctx, const CB
     RASSERT((box.width > 0 && box.height > 0), "Tried to render rect with width/height < 0!");
     RASSERT(m_renderData.pMonitor, "Tried to render rect without begin()!");
 
-    TRACY_GPU_ZONE("RenderRectWithDamage");
-
     CBox newBox = box;
     ctx.m_data.renderModif.applyToBox(newBox);
 
@@ -1478,9 +1456,8 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
     if (data.discardActive)
         shaderFeatures |= SH_FEAT_DISCARD;
 
-    const bool EXPLICIT_SCENE = ctx.sceneResources() && ctx.sceneResources()->bufferDescription().has_value();
-    const bool skipCM         = !*PENABLECM || !m_cmSupported           /* CM unsupported or disabled */
-        || (!EXPLICIT_SCENE && ctx.m_data.pMonitor->doesNoShaderCM())   /* monitor-only optimization */
+    const bool skipCM = !*PENABLECM || !m_cmSupported           /* CM unsupported or disabled */
+        || ctx.m_data.pMonitor->doesNoShaderCM()                         /* monitor-only optimization */
         || !SOURCE_IMAGE_DESCRIPTION->needsCM(TARGET_IMAGE_DESCRIPTION) /* Source and target have matching image descriptions */
         ;
 
@@ -1595,8 +1572,6 @@ void CHyprOpenGLImpl::renderTextureInternal(CRenderContext& ctx, SP<ITexture> te
     RASSERT(tex, "Attempted to draw nullptr texture!");
     RASSERT(tex->ok(), "Attempted to draw invalid texture!");
 
-    TRACY_GPU_ZONE("RenderTextureInternalWithDamage");
-
     if (data.damage->empty())
         return;
 
@@ -1693,8 +1668,6 @@ void CHyprOpenGLImpl::renderTexturePrimitive(CRenderContext& ctx, SP<ITexture> t
     RASSERT(ctx.m_data.pMonitor, "Tried to render texture without begin()!");
     RASSERT((tex->ok()), "Attempted to draw nullptr texture!");
 
-    TRACY_GPU_ZONE("RenderTexturePrimitive");
-
     if (ctx.m_data.damage.empty())
         return;
 
@@ -1736,8 +1709,6 @@ void CHyprOpenGLImpl::renderTextureMatte(CRenderContext& ctx, SP<ITexture> tex, 
     RASSERT(ctx.m_data.pMonitor, "Tried to render texture without begin()!");
     RASSERT((tex->ok()), "Attempted to draw nullptr texture!");
 
-    TRACY_GPU_ZONE("RenderTextureMatte");
-
     CBox newBox = box;
     ctx.m_data.renderModif.applyToBox(newBox);
 
@@ -1771,8 +1742,6 @@ void CHyprOpenGLImpl::renderTextureMatte(CRenderContext& ctx, SP<ITexture> tex, 
 void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITexture> tex, const CBox& box, const STextureRenderData& data) {
     auto& m_renderData = ctx.m_data;
     RASSERT(m_renderData.pMonitor, "Tried to render texture with blur without begin()!");
-
-    TRACY_GPU_ZONE("RenderTextureWithBlur");
 
     static auto PPROPORTIONAL = CConfigValue<Config::INTEGER>("decoration:blur:proportional");
     static auto PBLEND        = CConfigValue<Config::INTEGER>("render:use_shader_blur_blend");
@@ -1932,8 +1901,6 @@ void CHyprOpenGLImpl::renderBorder(CRenderContext& ctx, const CBox& box, const C
     RASSERT((box.width > 0 && box.height > 0), "Tried to render rect with width/height < 0!");
     RASSERT(m_renderData.pMonitor, "Tried to render rect without begin()!");
 
-    TRACY_GPU_ZONE("RenderBorder");
-
     if (ctx.m_data.damage.empty())
         return;
 
@@ -2014,8 +1981,6 @@ void CHyprOpenGLImpl::renderBorder(CRenderContext& ctx, const CBox& box, const C
     auto& m_renderData = ctx.m_data;
     RASSERT((box.width > 0 && box.height > 0), "Tried to render rect with width/height < 0!");
     RASSERT(m_renderData.pMonitor, "Tried to render rect without begin()!");
-
-    TRACY_GPU_ZONE("RenderBorder2");
 
     if (ctx.m_data.damage.empty())
         return;
@@ -2107,8 +2072,6 @@ void CHyprOpenGLImpl::renderRoundedShadow(CRenderContext& ctx, const CBox& box, 
 
     if (ctx.m_data.damage.empty())
         return;
-
-    TRACY_GPU_ZONE("RenderShadow");
 
     CBox newBox = box;
     ctx.m_data.renderModif.applyToBox(newBox);
@@ -2222,8 +2185,6 @@ void CHyprOpenGLImpl::renderInnerGlow(CRenderContext& ctx, const CBox& box, int 
 
     if (ctx.m_data.damage.empty())
         return;
-
-    TRACY_GPU_ZONE("RenderInnerGlow");
 
     CBox newBox = box;
     ctx.m_data.renderModif.applyToBox(newBox);

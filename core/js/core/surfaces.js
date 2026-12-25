@@ -3,7 +3,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * CORE — what each thing Atmos draws is drawn with, beside the theme: its
  * opacity and how much of the theme's accent tints it (each 0–100), what
- * casts a shadow, and the one blur (a theme of yours may say its own).
+ * casts a shadow, and the one blur (until you set it: then appearance.js's).
  * Surfaces: 'taskbar', 'menus', 'settings', and each panel by its id,
  * 'panel:<id>', from the first time it's seen. appearance.js draws with
  * them and sets them.

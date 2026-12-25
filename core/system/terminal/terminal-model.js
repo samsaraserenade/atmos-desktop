@@ -50,12 +50,13 @@ export function terminalTheme({ light = false, ink, background } = {}) {
  * What a key does in the terminal, before the shell gets it, or null (the
  * shell's). The keys of Linux's terminals (GNOME Terminal's, Konsole's):
  * Ctrl+Shift for the terminal's own, as Ctrl alone is the shell's (Ctrl+C
- * interrupts, Ctrl+W deletes a word, Ctrl+N is the next line of history,
- * and editors in it use them all). By the key's place (code), so it's the
+ * interrupts, Ctrl+N is the next line of history, and editors in it use
+ * them all), but for Ctrl+W, which closes the tab as in Atmos's other apps
+ * (25 Dec, you); Ctrl+Backspace deletes a word in its place. By the key's place (code), so it's the
  * same on any layout. Returns 'copy', 'paste', 'select-all', 'new', 'close',
  * 'next', 'previous', 'move-right', 'move-left', { tab: n } (Alt+1–9),
  * 'zoom-in', 'zoom-out', 'zoom-reset', 'page-up', 'page-down', 'top',
- * 'bottom', 'new-line' (Shift+Enter).
+ * 'bottom', 'new-line' (Shift+Enter), 'delete-word'.
  */
 export function tabKeyAction(event) {
   if (!event || event.metaKey) return null;
@@ -74,7 +75,7 @@ export function tabKeyAction(event) {
     const action = { KeyC: 'copy', KeyV: 'paste', KeyA: 'select-all', KeyT: 'new', KeyW: 'close', Tab: 'previous', PageDown: 'move-right', PageUp: 'move-left' }[code];
     if (action) return action;
   } else {
-    const action = { Tab: 'next', PageDown: 'next', PageUp: 'previous', Insert: 'copy' }[code] || { PageDown: 'next', PageUp: 'previous' }[key];
+    const action = { KeyW: 'close', Backspace: 'delete-word', Tab: 'next', PageDown: 'next', PageUp: 'previous', Insert: 'copy' }[code] || { PageDown: 'next', PageUp: 'previous' }[key];
     if (action) return action;
   }
   // The text's size: Ctrl and + (= unshifted on many layouts), -, 0, or the keypad's.

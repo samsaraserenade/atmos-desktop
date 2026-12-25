@@ -1,0 +1,29 @@
+/* The AMOLED theme, over all the rest: last, always.
+   Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
+/* AMOLED keeps the workspace black even when a wallpaper is set; theme
+   switching brings it back. A section a web page shows through
+   (.atmos-web-under, web-layer.js) keeps no background: the page is
+   beneath it, and the body is black anyway. */
+html[data-app-theme="amoled"] body { background:#000 !important; }
+html[data-app-theme="amoled"] [data-atmos-surface-layer="workspace-background"] { display:none !important; }
+/* Solid, in each surface's colour: black, with as much of the accent in it as its Tint gives (11 Nov: "fix amoled so
+   I can change the tint"): the windows' (Settings', a panel's) --panel-tint-rgb, the bars' (menus, title bars) --surface-rgb. */
+html[data-app-theme="amoled"] #settings-menu-panel,
+html[data-app-theme="amoled"] #media-fullscreen .panel-section:not(.atmos-web-under),
+html[data-app-theme="amoled"] .sm-sidebar,
+html[data-app-theme="amoled"] .sm-main {
+  background:rgb(var(--panel-tint-rgb, 0,0,0));
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+html[data-app-theme="amoled"] .ctx-menu-surface,
+html[data-app-theme="amoled"] .panel-window-titlebar {
+  background:rgb(var(--surface-rgb, 0,0,0));
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+/* Nothing to blur behind Settings on AMOLED (the wallpaper is hidden): its backdrop only dims. */
+html[data-app-theme="amoled"] #settings-menu-backdrop {
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}

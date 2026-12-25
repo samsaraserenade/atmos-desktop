@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' fast search (docs/ATMOS_FILES.md, Phase 1, fast search): the
+ * Atmos Files' fast search (docs/ATMOS_FILES.md): the
  * names list, packed, in the index's own process. Every entry's name (lower
  * case) is in a few long strings, each after a newline, so a word is found
  * with the engine's own string search over all of them at once; beside

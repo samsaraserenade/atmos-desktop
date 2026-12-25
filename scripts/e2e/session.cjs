@@ -1,9 +1,8 @@
-// Atmos in the Atmos session on Linux (linux/atmos-run sets ATMOS_SESSION=1):
+// Atmos in the Atmos session on Linux (linux/programs/atmos-run sets ATMOS_SESSION=1):
 // the session starts Atmos again when it exits with 75, and ends when it
 // exits with 0. So Restart to apply (the extensions' restart) exits with 75
 // and starts no second Atmos itself; quitting exits with 0. Without
-// ATMOS_SESSION, Restart to apply still exits with 0 (app.relaunch starts
-// the next one).
+// ATMOS_SESSION it says it's a desktop, and opens nothing of its own.
 // Usage: node scripts/e2e/session.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -44,17 +43,14 @@ async function exitCode(extraEnv, act) {
     check('in the session, Restart to apply exits with 75 for the session to start Atmos again', inSessionRestart === 75, inSessionRestart);
     const inSessionQuit = await exitCode({ ATMOS_SESSION: '1' }, quit);
     check('in the session, quitting exits with 0 (the session ends)', inSessionQuit === 0, inSessionQuit);
-    const outside = await exitCode({}, restart);
-    check('outside it, Restart to apply exits with 0 (app.relaunch starts the next)', outside === 0, outside);
-    // The Atmos app.relaunch started: found by its arguments (this run's
-    // folder) once it's up, and stopped, with whatever it started.
-    const { spawnSync } = require('child_process');
-    const running = () => spawnSync('pgrep', ['-f', noBundled]).status === 0;
-    let relaunched = false;
-    for (let i = 0; i < 100 && !relaunched; i++) { relaunched = running(); if (!relaunched) await new Promise(resolve => setTimeout(resolve, 200)); }
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    for (let i = 0; i < 20 && running(); i++) { spawnSync('pkill', ['-9', '-f', noBundled]); await new Promise(resolve => setTimeout(resolve, 250)); }
-    check('…and it did start the next one', relaunched, relaunched);
+    const said = await new Promise(resolve => {
+      const child = require('child_process').spawn(ELECTRON, [repo, `--extensions-root=${noBundled}`, '--no-sandbox', '--disable-gpu'], { cwd: repo, env: { ...env, HYPRLAND_INSTANCE_SIGNATURE: '', ATMOS_SESSION: '' } });
+      let text = '';
+      const done = () => { clearTimeout(timer); child.kill('SIGKILL'); resolve(text); };
+      const timer = setTimeout(done, 15000);
+      for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { text += data; if (text.includes('Atmos is a desktop')) setTimeout(done, 1500); });
+    });
+    check('outside it, Atmos says it\'s a desktop and doesn\'t start', said.includes('Atmos is a desktop') && !/boot/i.test(said), said.slice(-600));
   } catch (error) {
     details.error = error.stack || String(error);
   }

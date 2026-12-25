@@ -5,7 +5,8 @@
  * window.atmosCore.terminal, which only this page has.
  *
  *   Tabs        one shell each, your login shell in your home folder;
- *               Ctrl+Shift+T a new one, Ctrl+Shift+W closes it,
+ *               Ctrl+Shift+T a new one, Ctrl+W closes it (in a full-screen
+ *               program, vim say, it's the program's: Ctrl+Shift+W),
  *               Ctrl+PageUp / Ctrl+PageDown move between them; a new one
  *               starts in the folder of the one showing
  *   For you     a program that rings or notifies (Claude Code done, or
@@ -107,7 +108,7 @@ function ensureRoot() {
   viewEl = root.querySelector('.terminal-views');
   root.addEventListener('keydown', event => {
     // No tab (the panel in the desktop's page, its last closed): Enter or Ctrl+Shift+T opens one.
-    if (!tabs.length && (event.key === 'Enter' || tabKeyAction(event) === 'new')) { event.preventDefault(); void newTab(); }
+    if (!tabs.length && (event.key === 'Enter' || tabKeyAction(event) === 'new')) { event.preventDefault(); firstTab(); }
   });
   dragTabs();
   tabsEl.addEventListener('click', event => {
@@ -140,7 +141,7 @@ function renderTabs() {
     <div class="terminal-tab${tab === active ? ' active' : ''}${tab.asks ? ' asks' : ''}" role="tab" aria-selected="${tab === active}">
       <span class="terminal-tab-icon"${tab.asks ? ' role="img" aria-label="Wants you"' : ''}>${ICON}</span>
       <button type="button" class="terminal-tab-name" data-tab="${tab.id}" title="${escapeHtml(tab.title)}">${escapeHtml(tabLabel(tab))}</button>
-      <button type="button" class="terminal-tab-close" data-close="${tab.id}" aria-label="Close" title="Close (Ctrl+Shift+W)">${CLOSE}</button>
+      <button type="button" class="terminal-tab-close" data-close="${tab.id}" aria-label="Close" title="Close (Ctrl+W)">${CLOSE}</button>
     </div>`).join('');
   tabsEl.innerHTML = `${buttons}<button type="button" class="terminal-tab-new" aria-label="New terminal" title="New terminal (Ctrl+Shift+T)">${PLUS}</button>`;
   tabsEl.querySelector('.terminal-tab-new').addEventListener('click', () => { void newTab(); });
@@ -295,6 +296,8 @@ function onKey(tab, event) {
   // The scrollback's keys: a full-screen program (less, an editor) has no scrollback of the terminal's, so they're its.
   const scrolling = ['page-up', 'page-down', 'top', 'bottom'].includes(action);
   if (scrolling && tab.term.buffer.active.type === 'alternate') return true;
+  // Ctrl+W too: vim's windows, nano's search. Ctrl+Shift+W closes over those as well.
+  if (action === 'close' && !event.shiftKey && tab.term.buffer.active.type === 'alternate') return true;
   // Alt and a number with no such tab: the shell's.
   if (typeof action === 'object' && !tabs[action.tab - 1]) return true;
   event.preventDefault();
@@ -303,6 +306,8 @@ function onKey(tab, event) {
   else if (action === 'paste') void paste(tab.term);
   // Ctrl+J's: Enter to a shell, a new line to a program that tells them apart.
   else if (action === 'new-line') tab.term.input('\n');
+  // What Ctrl+W says to a shell, now that it closes the tab.
+  else if (action === 'delete-word') tab.term.input('\x17');
   else if (action === 'select-all') tab.term.selectAll();
   else if (action === 'new') void newTab();
   else if (action === 'close') closeTab(tab.id);
@@ -389,6 +394,15 @@ export async function newTab() {
   return tab;
 }
 
+/**
+ * A tab if there's none, and none on its way: a shell takes a moment to start, and a window given the keyboard twice
+ * meanwhile opened two or three (25 Dec: "why does my terminal sometimes open with 3 tabs").
+ */
+let starting = null;
+function firstTab() {
+  if (!tabs.length) starting ??= newTab().finally(() => { starting = null; });
+}
+
 /** Close a tab: its shell ends (closing it says so: onExit takes the tab away). */
 function closeTab(id) {
   if (tabs.some(tab => tab.id === id)) api.close(id);
@@ -449,15 +463,16 @@ export function mountTerminal(el) {
   if (!api) return false;
   follow();
   el.append(ensureRoot());
-  if (!started) { started = true; void newTab(); }
+  if (!started) { started = true; firstTab(); }
   // Shown again after its last tab closed its window (kept running in the background): a fresh tab.
-  window.addEventListener('focus', () => { if (started && !tabs.length) void newTab(); });
+  window.addEventListener('focus', () => { if (started) firstTab(); });
   return true;
 }
 
 /** Another tab, in the Terminal's own window (rev/terminal new). */
 export function newTerminalTab() {
-  if (api && started) void newTab();
+  if (!api || !started) return;
+  if (tabs.length) void newTab(); else firstTab();
 }
 
 /** Register the panel, on Linux (where the main process has the shells). */
@@ -473,7 +488,7 @@ export function registerTerminalPanel() {
     icon: ICON,
     mount(surfaceEl) {
       surfaceEl.append(ensureRoot());
-      if (!started) { started = true; void newTab(); }
+      if (!started) { started = true; firstTab(); }
       else requestAnimationFrame(() => { fitActive(); active?.term.focus(); });
     },
     // The element leaves with the panel; its tabs and shells stay.

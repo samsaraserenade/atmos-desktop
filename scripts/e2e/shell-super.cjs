@@ -14,7 +14,7 @@
 //   - the keyboard taken away as it opens: the bar takes it back, stays
 //     open, and the session's log says so;
 //   - a second tap closes it; Esc closes it;
-//   - Super+Shift+S (the snipping tool) and Super+1 never open it;
+//   - Super+Shift+S (the snipping tool) and Super+Tab never open it;
 //   - the pointer moved over another window while it's open (8 October:
 //     focus follows the mouse, the bar lost the keyboard and closed): it
 //     stays open and takes typing (Atmos has Hyprland's keyboard stop
@@ -134,9 +134,9 @@ const waitFor = async (fn, test, tries = 40, every = 100) => { let value; for (l
     current = 'Super combos';
     said.length = 0;
     await key('press', 133, 'Super_L'); await key('press', 50, 'Shift_L'); await key('press', 39, 's'); await key('release', 39, 's'); await key('release', 50, 'Shift_L'); await key('release', 133, 'Super_L');
-    await key('press', 133, 'Super_L'); await key('press', 10, '1'); await key('release', 10, '1'); await key('release', 133, 'Super_L');
+    await key('press', 133, 'Super_L'); await key('press', 23, 'Tab'); await key('release', 23, 'Tab'); await key('release', 133, 'Super_L');
     await sleep(800);
-    check('Super+Shift+S (the snipping tool) and Super+1 never open it', !said.includes('launcher') && said.includes('snip-ready') && said.includes('dispatch focus') && (await barOpen()) === false, { said });
+    check('Super+Shift+S (the snipping tool) and Super+Tab never open it', !said.includes('launcher') && said.includes('snip-ready') && said.includes('dispatch canvas.fit') && (await barOpen()) === false, { said: [...said] });
 
     current = 'the pointer over another window';
     // Hyprland configured to follow the mouse (input.follow_mouse 1, as hyprland.lua was until 9 October;

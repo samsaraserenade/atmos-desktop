@@ -13,6 +13,8 @@
 //   - a click on a window: that window's area;
 //   - Esc: nothing saved, the overlay gone;
 //   - "snip-screen-ready" (Super+Shift+F): the whole screen, no wait;
+//   - the picture after each: a card in the same window, in the corner; gone
+//     before the next is taken; clicked, the picture over the screen;
 //   - "snip" (rev/screenshot, or an older hyprland.lua): the pointer hidden
 //     here and waited for, then the same overlay.
 // Usage: node scripts/e2e/shell-snip.cjs [outDir]
@@ -119,12 +121,40 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     await snipPage.mouse.up();
     const saved = await waitFor(async () => files(), list => list.length === 1, 60, 100);
     const size = saved.length ? pngSize(path.join(shots, saved[0])) : null;
-    const gone = await waitFor(async () => placesOfSnip(from).at(-1), place => place?.y > 1728, 40, 50);
+    const goneAfterDrag = () => { const places = placesOfSnip(from); return places.slice(places.findIndex(place => place.y === 0)).find(place => place.y > 1728); };
+    const gone = await waitFor(async () => goneAfterDrag(), Boolean, 40, 50);
     check('a drag there: exactly that area saved, at the screen\'s pixels (400×300 points at 125%: 500×375), the overlay gone, the keyboard back to Notes',
       size?.width === 500 && size?.height === 375 && gone?.y > 1728 && hypr.evals.some(item => item.at >= from && item.text.includes(lua.focusWindow('0xb1'))), { saved, size, gone });
 
-    current = 'a window clicked';
+    current = 'its picture';
     await untilEnded(1);
+    const inCorner = place => place?.y > 0 && place.y < 1728;
+    const card = await waitFor(async () => placesOfSnip(from).at(-1), inCorner, 60, 50);
+    await snipPage.setViewportSize({ width: card?.width || 400, height: card?.height || 300 }); // the stand-in resizes nothing
+    await sleep(400);
+    const look = await snipPage.evaluate(() => { const box = document.querySelector('.atmos-toast').getBoundingClientRect(); return { box: [box.x, box.y, box.width, box.height], title: document.querySelector('.atmos-toast-title').textContent, close: !!document.querySelector('.atmos-toast-close'), background: getComputedStyle(document.body).backgroundColor, cursor: getComputedStyle(document.body).cursor, frame: getComputedStyle(document.querySelector('.snip-frame')).display }; });
+    await snipPage.screenshot({ path: path.join(out, 'card.png'), omitBackground: true });
+    check('its picture: a card in the corner above the windows, 18 from the right and 14 over the taskbar, as big as the window but that gap, clear behind it, "Saved" and no ×',
+      inCorner(card) && card.x + card.width === 3072 && card.y + card.height === 1728 - 68 && look.box.every((value, at) => Math.abs(value - [0, 0, card.width - 18, card.height][at]) < 1) && look.title === 'Saved' && !look.close && look.background === 'rgba(0, 0, 0, 0)' && look.cursor === 'default' && look.frame === 'none', { card, look });
+    check('…not given the keyboard, and no toast in the desktop behind', !hypr.evals.some(item => item.at >= card.at && item.text.includes(lua.focusWindow('0xc9'))) && !(await page.evaluate(() => !!document.querySelector('.atmos-toast'))));
+    const pull = async by => { await snipPage.mouse.move(80, 60); await snipPage.mouse.down(); await snipPage.mouse.move(80 + by, 60, { steps: 5 }); await snipPage.mouse.up(); await sleep(450); };
+    await pull(30);
+    check('pulled a little, it stays', inCorner(placesOfSnip(from).at(-1)) && await snipPage.evaluate(() => !!document.querySelector('.atmos-toast.is-showing') && !document.querySelector('.atmos-image-view')));
+    let mark = Date.now();
+    await snipPage.click('.atmos-toast-open');
+    const covering = await waitFor(async () => placesOfSnip(mark).at(-1), place => place?.y === 0, 60, 50);
+    await snipPage.setViewportSize({ width: 3072, height: 1728 });
+    await sleep(200);
+    const viewing = await snipPage.evaluate(() => { const image = document.querySelector('.atmos-image-view img'); return image && { width: image.naturalWidth, height: image.naturalHeight, card: !!document.querySelector('.atmos-toast') }; });
+    await snipPage.screenshot({ path: path.join(out, 'viewer.png'), omitBackground: true });
+    check('clicked: the picture itself over the whole screen, with the keyboard, the desktop left where it is', covering?.width === 3072 && viewing?.width === 500 && viewing.height === 375 && !viewing.card
+      && hypr.evals.some(item => item.at >= mark && item.text.includes(lua.focusWindow('0xc9'))) && !hypr.evals.some(item => item.at >= mark && item.text.includes(lua.raiseWindow('0xa1'))), { covering, viewing });
+    mark = Date.now();
+    await snipPage.keyboard.press('Escape');
+    const closed = await waitFor(async () => placesOfSnip(mark).at(-1), place => place?.y > 1728, 40, 50);
+    check('Esc closes it, the keyboard back to Notes', closed?.y > 1728 && hypr.evals.some(item => item.at >= mark && item.text.includes(lua.focusWindow('0xb1'))), { closed });
+
+    current = 'a window clicked';
     from = Date.now();
     say('snip-ready');
     await waitFor(async () => placesOfSnip(from).find(place => place.y === 0) || null, Boolean, 80, 50);
@@ -136,9 +166,13 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
 
     current = 'Esc';
     await untilEnded(2);
+    await waitFor(async () => placesOfSnip(from).at(-1), inCorner, 60, 50);
     from = Date.now();
     say('snip-ready');
-    await waitFor(async () => placesOfSnip(from).find(place => place.y === 0) || null, Boolean, 80, 50);
+    const over = await waitFor(async () => placesOfSnip(from).find(place => place.y === 0) || null, Boolean, 80, 50);
+    const choosing = await snipPage.evaluate(() => ({ card: !!document.querySelector('.atmos-toast'), background: getComputedStyle(document.body).backgroundColor, cursor: getComputedStyle(document.body).cursor, frame: getComputedStyle(document.querySelector('.snip-frame')).display }));
+    const awayAt = placesOfSnip(from).find(place => place.y > 1728)?.at, takenAt = hypr.evals.find(item => item.at >= from && item.text.includes('invisible = false'))?.at;
+    check('the next one: the last picture off the screen before it\'s taken, then the overlay as ever', over && awayAt && takenAt - awayAt >= 45 && !choosing.card && choosing.background === 'rgb(0, 0, 0)' && choosing.cursor === 'crosshair' && choosing.frame === 'block', { awayAt, takenAt, choosing });
     await snipPage.keyboard.press('Escape');
     const escGone = await waitFor(async () => placesOfSnip(from).at(-1), place => place?.y > 1728, 40, 50);
     await sleep(400);
@@ -149,6 +183,9 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     from = Date.now();
     say('snip-screen-ready');
     const three = await waitFor(async () => files(), list => list.length === 3, 60, 100);
+    await untilEnded(4);
+    const wide = await waitFor(async () => placesOfSnip(from).at(-1), inCorner, 60, 50);
+    check('…and its picture, 340 wide, in the corner', wide?.width === 360 && wide.x + wide.width === 3072, wide);
     const screenShot = three.length === 3 ? pngSize(path.join(shots, three.filter(name => !twoFiles.includes(name))[0])) : null;
     check('snip-screen-ready (Super+Shift+F): the whole screen (3840×2160), no hiding or wait here, no overlay', screenShot?.width === 3840 && screenShot?.height === 2160 && hides(from) === 0 && !placesOfSnip(from).some(place => place.y === 0), { screenShot, hides: hides(from) });
 

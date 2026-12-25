@@ -137,7 +137,7 @@ test('a folder from another app, checked as any path Files reads: a folder, a fi
   });
   const bytes = text => Buffer.from(text, 'utf8').toString('latin1');
   assert.equal(await host.folderToOpen(bytes(path.join(home, 'Music', 'Albums'))), path.join(home, 'Music', 'Albums'));
-  assert.equal(await host.folderToOpen(bytes(path.join(home, 'Music', 'song.flac'))), path.join(home, 'Music'), 'a file: its folder');
+  assert.deepEqual(await host.folderToOpen(bytes(path.join(home, 'Music', 'song.flac'))), { folder: path.join(home, 'Music'), select: 'song.flac' }, 'a file: its folder, and which');
   assert.equal(await host.folderToOpen(bytes(`${path.join(home, 'Music')}/../Music/./Albums/`)), path.join(home, 'Music', 'Albums'), 'normalised');
   assert.equal(await host.folderToOpen(bytes(path.join(home, 'Tunes'))), path.join(home, 'Tunes'), 'a link to a folder: shown as asked');
   for (const [bad, code] of [['/proc/self', 'EACCES'], [path.join(home, 'gone'), 'ENOENT'], ['relative', 'EINVAL'], ['/a\0b', 'EINVAL'], [42, 'EINVAL']]) {

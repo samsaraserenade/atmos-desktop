@@ -111,11 +111,9 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     const family = execFileSync('fc-list', [':', 'family'], { encoding: 'utf8' }).split('\n').map(line => line.split(',')[0].trim())
       .filter(name => /^[A-Za-z][A-Za-z ]{3,30}$/.test(name)).sort()[0];
     offered = await command(`font ${family.slice(0, Math.max(4, family.length - 2)).toLowerCase()}`, { wait: 1200 });
-    // The font is the theme's (27 Oct): on AMOLED Black, a copy of it with the font, chosen, still drawn black.
-    const themeFont = () => { const data = saved(); return (data.customThemes || []).find(theme => theme.id === data.theme)?.font; };
-    const font = await until(() => themeFont()?.startsWith('system:') && themeFont());
-    check('rev/font: an installed family, found by part of its name, saved on the theme (AMOLED Black (mine))', font && font.toLowerCase().includes(family.slice(0, 4).toLowerCase())
-      && (saved().customThemes || []).find(theme => theme.id === saved().theme)?.label === 'AMOLED Black (mine)', { family, offered, saved: saved() });
+    const font = await until(() => saved().font?.startsWith('system:') && saved().font);
+    check('rev/font: an installed family, found by part of its name, saved; the theme AMOLED Black still', font && font.toLowerCase().includes(family.slice(0, 4).toLowerCase())
+      && saved().theme === 'amoled', { family, offered, saved: saved() });
     check('…drawn black as AMOLED Black is', await page.evaluate(() => document.documentElement.dataset.appTheme) === 'amoled');
 
     current = 'rev/scale';

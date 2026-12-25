@@ -1,4 +1,4 @@
-// Atmos Files' one view (docs/ATMOS_FILES.md, "One view: Details"), in the Atmos
+// Atmos Files' one view (docs/ATMOS_FILES.md), in the Atmos
 // session with the shell's windows, on a Wayland display (headless sway will do), against a stand-in
 // Hyprland, in a home of its own with real pictures and videos of many shapes (made by ffmpeg):
 //   - the one view (3 Dec): a folder of pictures, videos and a text file, every item a row with its
@@ -572,6 +572,37 @@ function plantHome(home) {
     const again = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
     await again.setViewportSize({ width: 1400, height: 900 }).catch(() => {});
     await again.locator('.files-place', { hasText: 'Documents' }).first().click();
+    // Its labels are never highlighted as a web page's text (25 Dec): a drag down the sidebar, Ctrl+A with nothing focused.
+    const lit = () => again.evaluate(() => String(getSelection()).trim());
+    const side = await again.locator('.files-sidebar').boundingBox();
+    await again.mouse.move(side.x + 60, side.y + side.height * .6);
+    await again.mouse.down();
+    await again.mouse.move(side.x + 20, side.y + 4, { steps: 6 });
+    const litByDrag = await lit();
+    await again.mouse.up();
+    await again.evaluate(() => { getSelection().removeAllRanges(); document.activeElement?.blur(); });
+    await again.keyboard.press('Control+a');
+    const litByKey = await lit();
+    check('A drag down the sidebar, or Ctrl+A, highlights none of its labels', !litByDrag && !litByKey, { litByDrag, litByKey });
+    await again.evaluate(() => getSelection().removeAllRanges());
+    // The middle button (25 Dec): a folder's name opens a tab behind; anywhere else, a file's name too, it scrolls the list.
+    const tabCount = () => again.locator('.files-tab').count();
+    const listed = name => again.locator('.files-item').filter({ hasText: name }).first();
+    const tabsBefore = await tabCount();
+    await listed('many').locator('.files-name').click({ button: 'middle' });
+    check('A middle click on a folder’s name opens it in a new tab', await waitFor(tabCount, count => count === tabsBefore + 1, 20, 100) === tabsBefore + 1);
+    await again.locator('.files-tab').last().click();
+    await listed('file-003').waitFor();
+    const at = await listed('file-003').locator('.files-name').boundingBox();
+    const scrolled = () => again.evaluate(() => Math.max(...[...document.querySelectorAll('.files-item')].map(item => { let up = item; while (up && !(up.scrollHeight > up.clientHeight + 200 && getComputedStyle(up).overflowY !== 'visible')) up = up.parentElement; return up ? up.scrollTop : 0; })));
+    await again.mouse.move(at.x + 10, at.y + 5);
+    await again.mouse.click(at.x + 10, at.y + 5, { button: 'middle' });
+    await again.mouse.move(at.x + 10, at.y + 300, { steps: 6 });
+    const went = await waitFor(scrolled, top => top > 200, 30, 100);
+    check('…on a file’s, it scrolls toward the pointer', went > 200, { went, at });
+    await again.mouse.click(at.x + 10, at.y + 300, { button: 'middle' }).catch(() => {});
+    await again.locator('.files-tab').last().click({ button: 'middle' });
+    await waitFor(tabCount, count => count === tabsBefore, 20, 100);
     await again.locator('.files-item').filter({ hasText: 'todo.txt' }).first().click();
     if (await again.evaluate(() => !!document.querySelector('.files-preview')?.hidden)) await again.keyboard.press('Alt+p');
     await again.locator('.files-preview textarea').click();

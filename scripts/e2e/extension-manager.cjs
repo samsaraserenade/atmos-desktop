@@ -34,7 +34,7 @@ const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 const { createHasher, listFiles } = require(path.join(repo, 'core/js/core/extension-integrity.cjs'));
 const { signExtension, trustedKeyEntry } = require(path.join(repo, 'core/js/core/extension-signing.cjs'));
 const { packFolder } = require(path.join(repo, 'core/js/core/extension-package.cjs'));
-const { bundleFilters, copyBundled, buildIndex } = require(path.join(repo, 'scripts/pack-extensions.cjs'));
+const { bundleFilters, copyBundled, buildIndex } = require(path.join(repo, 'scripts/extensions/pack-extensions.cjs'));
 fs.mkdirSync(out, { recursive: true });
 const { home, env, installRoot: cfg } = isolatedEnv('atmos-manager-');
 const userData = cfg; // Electron's user data and the install folder are both ~/.config/atmos here

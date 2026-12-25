@@ -1,6 +1,6 @@
 'use strict';
 /**
- * linux/atmos-control portfolio: run for real against made-up summary files
+ * linux/programs/atmos-control portfolio: run for real against made-up summary files
  * in a temporary HOME (never yours), with a stand-in curl on PATH that
  * records any call, so a fetch would show.
  */
@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const SCRIPT = path.join(__dirname, '..', '..', '..', 'linux', 'atmos-control');
+const SCRIPT = path.join(__dirname, '..', '..', '..', 'linux', 'programs', 'atmos-control');
 const REAL_LOG = path.join(os.homedir(), '.local', 'state', 'atmos', 'session.log');
 // The live session writes this log while the tests run: what was added since must hold nothing of theirs.
 const sizeOf = file => { try { return fs.statSync(file).size; } catch { return null; } };

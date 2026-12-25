@@ -187,17 +187,17 @@ function installersFields(installers) {
  *        the packages that come with Atmos (resources/extensions/packages in
  *        a personal build): a built-in source
  * @param {{ location: string, name?: string }[]} [options.setupSources]
- *        where the first-run picker and the upgrade install take packages
+ *        where the upgrade install takes packages
  *        from (default: seedSources; a release build: the official
- *        source on GitHub). None: no first-run setup (running from source).
+ *        source on GitHub). None: nothing to install (running from source).
  * @param {(url: string) => Promise<Buffer>} [options.fetchUrl]  https downloads
  * @param {() => Array} [options.installed]        catalog entries of both kinds, with trust
  * @param {string} [options.appVersion]  this Atmos's version: a signed index's
  *        "core" entry newer than it is offered as "Atmos X is available"
  * @param {(kind: 'plugin'|'service', id: string) => boolean} [options.builtIn]
  *        the extensions Atmos ships with (core/built-in-extensions.json): an
- *        own copy already there is never offered in the first-run
- *        picker, nor installed over by the setup's install
+ *        own copy already there is never installed over by the
+ *        upgrade's install
  */
 function createExtensionManager({
   userData, installedRoot, trustedKeys, builtInSourceFiles = [], extraSources = [], seedSources = [], setupSources = seedSources,
@@ -1484,30 +1484,25 @@ function createExtensionManager({
     else fs.rmSync(files.cleanup, { force: true });
   }
 
-  // ── First run: the extensions to choose from ─────────────────────────
+  // ── The first start, and upgrading from an Atmos that bundled everything ─
 
-  /** Whether the first-run choice (or the upgrade install) has been made. */
+  /** Whether the first start (or the upgrade install) is behind us. */
   function setupDone() {
     return !setupSources.length || readJson(files.setup, null)?.done === true;
   }
 
-  /** Whether a first run has begun (the picker was due) without finishing. */
+  /** A first start of an Atmos that asked for a choice (before 25 Dec 2026), never made. */
   function setupPending() {
     return readJson(files.setup, null)?.done === false;
   }
 
-  /** Remember that this is a first run, so a restart before choosing isn't taken for an upgrade. */
-  function beginSetup() {
-    if (!fs.existsSync(files.setup)) writeJson(files.setup, { format: 1, done: false, at: new Date().toISOString() });
-  }
-
-  function finishSetup(how = 'chosen') {
+  function finishSetup(how) {
     writeJson(files.setup, { format: 1, done: true, how, at: new Date().toISOString() });
   }
 
   /**
    * What the setup sources offer: [{ kind, id, version, displayName,
-   * description, dependencies, named }]. Throws when none can be read
+   * description, dependencies }]. Throws when none can be read
    * (offline, say), so the caller can say so and try again.
    */
   async function seedPackages() {
@@ -1523,8 +1518,7 @@ function createExtensionManager({
     const best = bestPackages(packages);
     const present = installedByRef();
     // What Atmos ships with is already here: not one to choose.
-    return [...best.values()].filter(item => !builtInPresent(present, item))
-      .map(item => ({ ...item, named: namedDependencies(item.dependencies, best, present) }));
+    return [...best.values()].filter(item => !builtInPresent(present, item));
   }
 
   /** An own copy of a built-in extension (core/built-in-extensions.json) is already here. */
@@ -1599,7 +1593,7 @@ function createExtensionManager({
     media,
     sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, installFromFiles, remove, cancel, repoOrigin, installBuiltInRecommendations,
     applyPending, stagedFolder, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
-    setupDone, setupPending, beginSetup, finishSetup, seedPackages, installFromSeed,
+    setupDone, setupPending, finishSetup, seedPackages, installFromSeed,
     previousRoot: kind => path.join(dirs.previous, kind),
   };
 }

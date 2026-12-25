@@ -18,7 +18,6 @@
 #include "managers/SeatManager.hpp"
 #include "managers/ANRManager.hpp"
 #include "managers/eventLoop/EventLoopManager.hpp"
-#include "managers/permissions/DynamicPermissionManager.hpp"
 #include "state/FallbackState.hpp"
 #include "state/MonitorState.hpp"
 #include "state/WorkspaceState.hpp"
@@ -57,7 +56,6 @@
 #include "render/AsyncResourceGatherer.hpp"
 #include "errorOverlay/Overlay.hpp"
 #include "notification/NotificationOverlay.hpp"
-#include "debug/Overlay.hpp"
 #include "layout/LayoutManager.hpp"
 #include "event/EventBus.hpp"
 #include "version.h"
@@ -589,11 +587,9 @@ void CCompositor::cleanup() {
     removeAllSignals();
 
     g_pInputManager.reset();
-    g_pDynamicPermissionManager.reset();
     g_pDecorationPositioner.reset();
     Pointer::Cursor::mgr().reset();
     Notification::overlay().reset();
-    Debug::overlay().reset();
     IPC::Socket2::sock().reset();
     g_pSessionLockManager.reset();
     g_pHyprRenderer.reset();
@@ -634,9 +630,6 @@ void CCompositor::initManagers(eManagersInitStage stage) {
 
             LOG(Log::DEBUG, "Creating the AnimationManager!");
             Animation::mgr();
-
-            LOG(Log::DEBUG, "Creating the DynamicPermissionManager!");
-            g_pDynamicPermissionManager = makeUnique<CDynamicPermissionManager>();
 
             LOG(Log::DEBUG, "Creating the MonitorState!");
             State::monitorState();
@@ -708,9 +701,6 @@ void CCompositor::initManagers(eManagersInitStage stage) {
 
             LOG(Log::DEBUG, "Creating the XWaylandManager!");
             g_pXWaylandManager = makeUnique<CHyprXWaylandManager>();
-
-            LOG(Log::DEBUG, "Creating the Debug Overlay!");
-            Debug::overlay();
 
             LOG(Log::DEBUG, "Creating the NotificationOverlay!");
             Notification::overlay();

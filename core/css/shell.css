@@ -1,5 +1,5 @@
 /* The shell's windows (shell.html; shell-host.cjs): the taskbar's look, as
-   the desktop page draws its own (index.html, #sidebar-footer.is-taskbar),
+   the desktop page draws its own (desktop.css, #sidebar-footer.is-taskbar),
    in a window of its own. Transparent around what it draws; the glass is
    Hyprland's blur behind the window (linux/hyprland.lua), not a CSS one,
    which can't see other windows. */
@@ -172,7 +172,7 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
    Its field along the bottom, the list rising above it; the rest of the
    window is empty (a click there closes the bar). Hyprland doesn't blur it
    (hyprland.lua: the window is bigger than what's drawn), so the bar is
-   nearly opaque. The list's own rules are index.html's. */
+   nearly opaque. The list's own rules are command-bar.css's. */
 /* Glass, as the taskbar: the window is exactly the bar (Hyprland blurs behind it). */
 html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 /* Part of the taskbar, at the screen's edge (shell-windows.cjs barPlace): square, its field in the taskbar's row, on the taskbar's own glass; the taskbar's line runs up the side and along the top of what stands on it, so the two are one shape.
@@ -249,7 +249,6 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 .switcher-entry-icon { flex:none; display:grid; place-items:center; width:16px; height:16px; }
 .switcher-entry-icon :is(img, svg, .atmos-extension-icon) { width:16px; height:16px; object-fit:contain; stroke-width:1.75; }
 .switcher-entry-label { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.switcher-entry-where { flex:none; color:rgba(var(--ink-rgb),.42); font-size:.62rem; }
 /* Its picture's box: the window's shape (--frame-w × --frame-h); its icon there until the picture comes, and for good
    where there's none (a panel in Atmos's window). */
 .switcher-entry-frame {
@@ -270,28 +269,9 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 /* Minimised: there, but put away. */
 .switcher-entry.is-minimised .switcher-entry-frame { opacity:.45; }
 .switcher-entry.is-minimised:not(.active) .switcher-entry-head { opacity:.75; }
-/* The workspaces (Super+Tab): a tile each, more room between; its picture the screen's shape (switcher.js drawSpaces):
-   the desktop's picture behind, each window a box where it is, its picture or its icon. */
-html[data-switcher="spaces"] .switcher-window { gap:10px; padding:18px; }
-.space-frame { display:block; background:rgba(var(--workspace-rgb),.5); }
-.space-backdrop, .space-window { position:absolute; overflow:hidden; }
-.space-backdrop { inset:0; }
-.space-window {
-  display:grid; place-items:center; box-sizing:border-box; border-radius:3px;
-  background:rgba(var(--surface-rgb),.92); box-shadow:0 1px 4px rgba(0,0,0,.35), inset 0 0 0 1px rgba(var(--ink-rgb),.1);
-}
-.space-window-icon { display:grid; place-items:center; color:rgba(var(--ink-rgb),.5); }
-.space-window-icon :is(img, svg, .atmos-extension-icon) { width:20px; height:20px; object-fit:contain; stroke-width:1.5; }
-.space-shot { position:absolute; inset:0; width:100%; height:100%; display:block; animation:switcher-shot-in .14s ease-out; }
-.space-window.has-shot .space-window-icon { visibility:hidden; }
-/* A window dragged onto another workspace (switcher.js): its box dimmed where it was, a copy under the pointer, the
-   workspace it would go to outlined in the ink. */
-.space-window.is-dragged { opacity:.3; }
-.space-window-ghost { position:fixed; z-index:10; pointer-events:none; opacity:.92; box-shadow:0 6px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(var(--ink-rgb),.3); }
-.space-entry.is-drop-target .space-frame { box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.7); }
 @media (prefers-reduced-motion:reduce) {
   .switcher-ring, .switcher-entry { transition:none; }
-  .switcher-entry-shot, .switcher-entry.is-closing, .space-shot { animation:none; }
+  .switcher-entry-shot, .switcher-entry.is-closing { animation:none; }
 }
 
 /* ── A taskbar flyout (js/shell/flyout.js): exactly the popover ──────────── */
@@ -358,6 +338,11 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .snip-dim { position:fixed; inset:0; background:rgba(0,0,0,.35); pointer-events:none; }
 .snip-box { position:fixed; box-sizing:border-box; border:2px solid rgba(255,255,255,.85); box-shadow:0 0 0 100vmax rgba(0,0,0,.35); pointer-events:none; }
 .snip-box[hidden], .snip-dim[hidden] { display:none; }
+/* What was just taken, or its viewer (js/shell/shot.js): the window is clear, the size of the card and the gap at its right. */
+html[data-shot], html[data-shot] body { background:transparent !important; cursor:default !important; }
+html[data-shot] :is(.snip-frame, .snip-dim, .snip-box) { display:none; }
+html[data-shot] body { font-family:var(--app-font-family, sans-serif); }
+html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shadow:none; }
 
 /* ── The Ctrl+Alt+Delete screen (js/shell/leave.js) ──────────────────────── */
 /* The desktop is dark at once, and the choices come out from the middle, the nearest first: one movement. */
@@ -399,13 +384,16 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
   position:relative; display:grid; place-items:center; box-sizing:border-box; width:calc(106 * var(--u)); height:calc(106 * var(--u)); border-radius:50%;
   border:1px solid rgba(var(--ink-rgb),.18); background:rgba(var(--ink-rgb),.04); backdrop-filter:blur(var(--taskbar-blur, 30px)); /* the taskbar's own */
 }
-.leave-icon svg { width:calc(42 * var(--u)); height:calc(42 * var(--u)); stroke-width:1.1; }
+.leave-icon svg { width:calc(42 * var(--u)); height:calc(42 * var(--u)); stroke-width:1.6; }
+/* Faded whole, never by a see-through line: where two cross it was drawn twice, a brighter dot (the lock's, 25 Dec). */
+.leave-icon > svg { color:rgb(var(--ink-rgb)); opacity:.6; transition:opacity .14s ease; }
 .leave-choice:active .leave-icon { transform:scale(.94); }
 /* What fills as it's held (leave.js hold): the same picture the other way round, shown from the bottom up. */
 .leave-fill { position:absolute; inset:-1px; display:grid; place-items:center; border-radius:50%; background:rgb(var(--ink-rgb)); color:rgb(var(--workspace-rgb)); clip-path:inset(100% 0 0 0); }
 .leave-choice:focus { color:rgb(var(--ink-rgb)); }
 .leave-choice:focus .leave-icon { background:rgba(var(--ink-rgb),.1); border-color:rgba(var(--ink-rgb),.6); }
 .leave.is-open:not(.is-moving) .leave-choice:hover { --seen:1; color:rgb(var(--ink-rgb)); }
+.leave-choice:focus .leave-icon > svg, .leave.is-open:not(.is-moving) .leave-choice:hover .leave-icon > svg { opacity:1; }
 .leave-choice:not(:focus):hover .leave-icon { border-color:rgba(var(--ink-rgb),.4); }
 /* One chosen: the rest go. */
 .leave.is-open[data-chosen] .leave-choice:not(.is-chosen) { --seen:0; }
@@ -423,8 +411,8 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .bar-window .command-bar-note { padding-left:15px; }
 /* An app is bigger than a command: something to open, not an item in a menu. */
 .bar-window .command-bar-item.is-app { min-height:44px; }
-.bar-window .command-bar-item.is-app .command-bar-item-icon { height:22px; color:rgba(var(--ink-rgb),.88); }
-.bar-window .command-bar-item.is-app .command-bar-item-icon :is(svg, .atmos-extension-icon) { width:22px; height:22px; stroke-width:1.5; }
+.bar-window .command-bar-item.is-app .command-bar-item-icon { height:22px; }
+.bar-window .command-bar-item.is-app .command-bar-item-icon :is(svg, .atmos-extension-icon) { width:22px; height:22px; stroke-width:2.1; opacity:.88; }
 .bar-window .command-bar-item.is-app .command-bar-item-title { font-size:14px; }
 /* The bar bends (command-bar-view.js rail): apps and commands up the screen's edge, as wide as the taskbar is tall, the best match next to the typing. Only the one chosen, or under the pointer, says its name, beside it. */
 .bar-window[data-rail] .bar-window-list { align-self:flex-start; width:54px; }
@@ -434,8 +422,8 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .bar-window[data-rail] .command-bar-item:is(:hover, .active) { background:none; }
 .bar-window[data-rail] .command-bar-item::before { content:''; position:absolute; inset:0; }
 .bar-window[data-rail] .command-bar-item:is(:hover, .active)::before { background:rgba(var(--ink-rgb),.08); }
-.bar-window[data-rail] .command-bar-item-icon, .bar-rail-ghost .command-bar-item-icon { position:relative; display:grid; place-items:center; width:22px; height:22px; color:rgba(var(--ink-rgb),.88); }
-.bar-window[data-rail] .command-bar-item-icon :is(svg, .atmos-extension-icon), .bar-rail-ghost .command-bar-item-icon :is(svg, .atmos-extension-icon) { display:block; width:22px; height:22px; stroke-width:1.5; }
+.bar-window[data-rail] .command-bar-item-icon, .bar-rail-ghost .command-bar-item-icon { position:relative; display:grid; place-items:center; width:22px; height:22px; }
+.bar-window[data-rail] .command-bar-item-icon :is(svg, .atmos-extension-icon), .bar-rail-ghost .command-bar-item-icon :is(svg, .atmos-extension-icon) { display:block; width:22px; height:22px; stroke-width:2.1; opacity:.88; }
 /* What no longer matches, shrinking away where it was (its row's already gone). */
 .bar-rail-ghost { position:absolute; left:0; width:53px; height:54px; display:grid; place-items:center; pointer-events:none; }
 .bar-window[data-rail] :is(.command-bar-item-text, .command-bar-item-source, .command-bar-item-action) { display:none; }

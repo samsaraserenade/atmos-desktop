@@ -4,7 +4,7 @@
 //   - untinted, it's black where it was: the menus, Settings, the bars' colour;
 //   - the Bars at 40 % of the accent: the menus and what the title bars are told solid in black with the accent in
 //     it; Settings (a window) still black until the Windows have a tint;
-//   - an accent picked on AMOLED makes AMOLED Black (mine), still drawn black, with that accent.
+//   - an accent picked on AMOLED is drawn on it, still black.
 // Usage: node scripts/e2e/amoled-tint.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -103,9 +103,9 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
     await sleep(400);
     const picked = await page.evaluate(async () => {
       const appearance = await import('atmos-core/core/appearance.js');
-      return { theme: appearance.getAppTheme(), label: appearance.getThemeColours()?.label, drawn: document.documentElement.dataset.appTheme, accent: document.documentElement.style.getPropertyValue('--accent'), mode: appearance.getMode() };
+      return { theme: appearance.getAppTheme(), drawn: document.documentElement.dataset.appTheme, accent: document.documentElement.style.getPropertyValue('--accent'), mode: appearance.getMode() };
     });
-    check('an accent picked on AMOLED: AMOLED Black (mine), chosen, still drawn black, with it', picked.label === 'AMOLED Black (mine)' && picked.drawn === 'amoled' && picked.accent === '#ff4d6d' && picked.mode === 'amoled', picked);
+    check('an accent picked on AMOLED: AMOLED still, drawn black, with it', picked.theme === 'amoled' && picked.drawn === 'amoled' && picked.accent === '#ff4d6d' && picked.mode === 'amoled', picked);
     const after = await look();
     check('…the tint follows the new accent', after.surface !== tinted.surface && after.surface.split(',').map(Number)[0] > after.surface.split(',').map(Number)[2], after);
     await page.screenshot({ path: path.join(out, '03-accent.png') });

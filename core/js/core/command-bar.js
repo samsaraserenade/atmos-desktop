@@ -46,10 +46,10 @@ import { showTerminal, terminalAvailable, TERMINAL_PANEL_ID } from '../../system
 import { showFiles, filesAvailableNow, FILES_PANEL_ID } from '../../system/files/files-panel.js';
 import { surfaceWindowsHere } from './surface-window.js';
 import { runScreenshot, screenshotAvailable } from './screenshot.js';
-import { inSession, inShell } from './taskbar.js';
+import { inShell } from './taskbar.js';
 import { listMarkup } from './command-bar-view.js';
 import {
-  commandBarTarget, extensionCommandSources, extensionPanelId, giveKeyboardBack, requestExtensionCommand, runExtensionCommand,
+  extensionCommandSources, extensionPanelId, giveKeyboardBack, requestExtensionCommand, runExtensionCommand,
   showExtensionPanel,
 } from './extension-frame-host.js';
 
@@ -59,7 +59,6 @@ import {
 // raising the desktop window, which covers the screen, hid them all).
 const focusFor = panelId => (isWindowedPanel(panelId) ? 'none' : 'desktop');
 
-const BAR_HEIGHT = 54;
 const FLASH_MS = 3200;
 const FLASH_OVER_FRAME_MS = 1600; // over a frame's own bar, which has the keyboard again
 const FOLLOW_MS = 1500;           // keys typed in the frame that opened the bar, before it had the keyboard
@@ -70,8 +69,6 @@ const brand = footer?.querySelector('.sidebar-footer-brand');
 const wordmark = footer?.querySelector('.sidebar-footer-name');
 
 let footerInput = null;  // the taskbar's field (taskbar mode)
-let field = null;        // Atmos's bar over a panel (panel mode)
-let fieldInput = null;
 let input = null;        // whichever of the two is in use
 let listEl = null;
 let flashEl = null;
@@ -85,13 +82,10 @@ let choiceLost = false;  // the row they chose isn't in the latest answer
 const dangerSince = new Map(); // row key -> when that destructive row first showed
 let open = false;
 let session = 0;         // each opening; what's answered for an earlier one is dropped
-let mode = 'panel'; // 'panel' | 'taskbar' (the session's taskbar) | 'window' (its own)
+let mode = 'taskbar'; // 'taskbar' (this page's) | 'window' (its own)
 let previousFocus = null;
 let opener = null;       // the frame that opened it with text: { iframe, extension, at, text }
 let typedBy = null;      // { extension, text }: what's in the bar came from this extension (its start, and the command's name in it)
-// Whether the power commands are listed: the main process says, once (the Atmos session on Linux).
-let powerCommands = false;
-window.atmosCore?.powerAvailable?.().then(on => { powerCommands = on === true; }, () => {});
 // rev/font's list (the installed fonts and the imported ones) and rev/scale's
 // choices (Settings → Appearance's, in the Atmos session on Hyprland): read as
 // the bar opens, the list repainted when they come.
@@ -106,12 +100,12 @@ function readSettingsLists() {
     if (open) paint();
   }, () => { scaleChoices = null; });
 }
-// rev/output's and rev/volume's facts (session-tray.cjs), in the Atmos session
+// rev/output's and rev/volume's facts (sound.cjs), in the Atmos session
 // on Linux: read as the bar opens, the last ones standing until the new ones come.
 let audio = null;
 function readAudio() {
   const tray = window.atmosCore?.tray;
-  if (!powerCommands || !tray) { audio = null; return; }
+  if (!tray) { audio = null; return; }
   audio ??= { outputs: null, volume: null };
   tray.outputs().then(list => { audio = { ...audio, outputs: Array.isArray(list) ? list : [] }; if (open) paint(); }, () => { audio = { ...audio, outputs: [] }; if (open) paint(); });
   tray.volume().then(value => { audio = { ...audio, volume: value || null }; if (open) paint(); }, () => {});
@@ -230,58 +224,13 @@ function ensureFooterInput() {
   return footerInput;
 }
 
-function ensureField() {
-  if (field) return field;
-  field = document.createElement('div');
-  field.id = 'command-bar-field';
-  field.className = 'command-bar-field';
-  fieldInput = wire(document.createElement('input'));
-  fieldInput.className = 'command-bar-input';
-  fieldInput.id = 'command-bar-input';
-  field.append(fieldInput);
-  return field;
-}
-
-/** Atmos's bar over the panel the bar is for: on its own bar, or along its bottom (within the window). */
-function placeField() {
-  const target = commandBarTarget(previousFocus);
-  let box = target.bar;
-  if (!box) {
-    const left = Math.max(0, target.area.left);
-    const bottom = Math.min(target.area.top + target.area.height, innerHeight);
-    box = { left, width: Math.min(target.area.left + target.area.width, innerWidth) - left, top: bottom - BAR_HEIGHT, height: BAR_HEIGHT };
-  }
-  field.classList.toggle('is-own', !target.bar);
-  Object.assign(field.style, {
-    left: `${Math.round(box.left)}px`, top: `${Math.round(box.top)}px`,
-    width: `${Math.round(box.width)}px`, height: `${Math.round(Math.max(36, box.height))}px`,
-  });
-}
-
 /**
- * Where the list goes: above the field, as wide (below it when the panel's
- * bar is near the top); on the taskbar,
- * above it.
+ * Where the list goes: above the taskbar.
  */
 function position() {
   if (mode === 'window' || !listEl) return;
-  const tallest = Math.min(420, innerHeight * 0.6);
-  if (mode === 'panel') {
-    if (field?.isConnected) placeField();
-    const rect = field.getBoundingClientRect();
-    const above = rect.top, below = innerHeight - rect.bottom;
-    const down = above < 200 && below > above;
-    listEl.classList.toggle('is-below', down);
-    Object.assign(listEl.style, {
-      left: `${rect.left}px`, width: `${rect.width}px`,
-      top: down ? `${rect.bottom}px` : '', bottom: down ? '' : `${innerHeight - rect.top}px`,
-      maxHeight: `${Math.max(120, Math.min(tallest, (down ? below : above) - 8))}px`,
-    });
-    return;
-  }
   const rect = footer.getBoundingClientRect();
   // Above the taskbar, from its left, opening upwards.
-  listEl.classList.remove('is-below');
   Object.assign(listEl.style, { left: '8px', width: `${Math.min(720, innerWidth - 16)}px`, top: '', bottom: `${innerHeight - rect.top}px`, maxHeight: '' });
 }
 
@@ -348,7 +297,7 @@ function paint() {
   const sources = extensionCommandSources(previousFocus);
   const result = suggest(input.value, {
     panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources, fetched, prefer: preferred,
-    power: powerCommands, terminal: terminalAvailable(), files: filesAvailableNow(), screenshot: powerCommands && screenshotAvailable(),
+    power: true, terminal: terminalAvailable(), files: filesAvailableNow(), screenshot: screenshotAvailable(),
     restack: inShell,
     themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
     apps: appList ? { list: appList } : null,
@@ -576,6 +525,13 @@ function run({ command, target }, go = false) {
     launcherState.recentApps = openedNow(launcherState.recentApps, app);
     scheduleSave();
   }
+  // A sum's answer (sum.js).
+  if (command === 'copy') {
+    const where = barRect();
+    closeBar();
+    window.atmosCore?.commandCopy?.(String(target)).then(done => flash(done ? 'Copied' : 'It couldn\u2019t be copied', where), error => flash(error.message, where));
+    return;
+  }
   if (command === 'find-open') {
     // A fast search's result, by its index id: checked again by the main process, then opened as Files
     // opens anything (a program never run); Shift+Enter, its folder in Atmos Files with it chosen.
@@ -650,13 +606,18 @@ function run({ command, target }, go = false) {
       .catch(error => flash(error.message, where));
     return;
   }
-  if (powerCommands && POWER_COMMANDS.some(item => item.name === command)) {
+  if (POWER_COMMANDS.some(item => item.name === command)) {
     // Said where the bar was if it can't be done (atmos-lock not installed, say).
     const where = barRect();
     closeBar({ restoreFocus: false, focus: 'back' });
     window.atmosCore?.power?.(command)
       .then(reply => { if (reply && !reply.ok) flash(reply.error || 'That didn’t work', where); })
       .catch(error => flash(error.message, where));
+    return;
+  }
+  if (command === 'power') {
+    closeBar({ restoreFocus: false, focus: 'back' });
+    window.atmosCore?.powerScreen?.().catch(error => console.warn('[commands] power:', error.message));
     return;
   }
   if (command === 'record') {
@@ -718,7 +679,7 @@ function run({ command, target }, go = false) {
 /** Where the bar is now (for what's shown after it closes). */
 function barRect() {
   if (mode === 'window') return { window: true };
-  const rect = (mode === 'panel' ? field : footer)?.getBoundingClientRect();
+  const rect = footer?.getBoundingClientRect();
   return rect && rect.width ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
 }
 
@@ -834,20 +795,16 @@ export function openCommandBar(text = '', { from = null, options: preset = null,
     flashEl?.remove();
     flashEl = null;
     // In the Atmos session it's always the taskbar's (taskbar.js), or its own window with the shell's windows.
-    mode = link ? 'window' : inSession ? 'taskbar' : 'panel';
+    mode = link ? 'window' : 'taskbar';
     const focused = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     previousFocus = from || focused;
     if (mode === 'window') {
       input = remote;
       remote.rev = 0;
-    } else if (mode === 'taskbar') {
+    } else {
       if (!ensureFooterInput()) return;
       input = footerInput;
       footer.classList.add('is-commanding');
-    } else {
-      document.body.append(ensureField());
-      input = fieldInput;
-      placeField();
     }
     open = true;
     session += 1;
@@ -914,8 +871,6 @@ export function closeBar({ restoreFocus = true, focus = restoreFocus ? 'back' : 
     // A frame's own field (where rev/ was typed) gets the keyboard back too.
     if (back.tagName === 'IFRAME') giveKeyboardBack(back);
   } else if (document.activeElement === input) input.blur();
-  // Atmos's bar over the panel goes once nothing needs its place (a flash may).
-  if (mode === 'panel') field?.remove();
 }
 
 export function toggleCommandBar() {
@@ -929,12 +884,12 @@ onShortcut('command-bar', () => toggleCommandBar());
 window.atmosCore?.onLauncher?.(() => toggleCommandBar());
 
 /**
- * A line from the `atmos` command (linux/atmos): what's typed, matched as the bar matches it (suggest), and the best
+ * A line from the `atmos` command (linux/programs/atmos): what's typed, matched as the bar matches it (suggest), and the best
  * row run as Enter runs it, without the bar. Atmos's own commands and installed apps; not extensions' commands (they
  * answer in the bar), and a row that wants a choice first ("theme" alone) says what it offers instead.
  * Answers { ok, text }: what ran, or why nothing did.
  */
-async function runTyped(text, { allow = null } = {}) {
+async function runTyped(text) {
   // What the bar reads as it opens, read now (the apps typed by name, the fonts, the scale, the sound).
   readSettingsLists();
   readAudio();
@@ -942,7 +897,7 @@ async function runTyped(text, { allow = null } = {}) {
   if (!fontList) fontList = await listAppFonts().catch(() => null);
   const result = suggest(String(text).replace(/^rev\//i, ''), {
     panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources: [], fetched: null, prefer: null,
-    power: powerCommands, terminal: terminalAvailable(), files: filesAvailableNow(), screenshot: powerCommands && screenshotAvailable(),
+    power: true, terminal: terminalAvailable(), files: filesAvailableNow(), screenshot: screenshotAvailable(),
     restack: inShell,
     themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
     apps: appList ? { list: appList } : null,
@@ -952,7 +907,7 @@ async function runTyped(text, { allow = null } = {}) {
   if (!row) return { ok: false, text: `Nothing matches “${text}”` };
   const step = row.enter;
   if (step.run && !step.run.source) {
-    if (allow && !allow.includes(step.run.command)) return { ok: false, text: `${row.title}: that isn’t something it may do for you` };
+    if (step.run.command === 'copy') return { ok: true, text: row.title }; // a sum: said, not copied
     if (row.danger) return { ok: false, text: `${row.title}: that one is only done from the launcher` };
     // The wallpaper says whether it changed (core/system/wallpaper/boot.js: what went wrong, or nothing): waited for,
     // so "done" means done.
@@ -970,14 +925,13 @@ async function runTyped(text, { allow = null } = {}) {
   if (step.run?.source) return { ok: false, text: `${row.title} is an extension’s command: run it from the launcher` };
   // It wants a choice: what it offers, so the next try can name one.
   const offers = result.rows.filter(item => item !== row && item.enter?.run).map(item => item.title).slice(0, 20);
-  const choices = offers.length ? offers : suggest(`${String(text).trim()} `, { themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices, audio, power: powerCommands, apps: null, panels: panels() })
+  const choices = offers.length ? offers : suggest(`${String(text).trim()} `, { themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices, audio, power: true, apps: null, panels: panels() })
     .rows.filter(item => item.enter?.run).map(item => item.title).slice(0, 20);
   return { ok: false, text: choices.length ? `${row.title} needs a choice: ${choices.join(', ')}` : `${row.title} needs more: ${row.sub || 'say what'}` };
 }
-// A line for the bar from the main process (main.js _runTyped): the `atmos` command's (allow: null, the bar's own
-// commands), or an extension's atmos.control.run (allow: only what "control" may do).
-window.atmosCore?.onCli?.((id, text, allow) => {
-  runTyped(text, { allow }).then(answer => window.atmosCore.cliReply(id, answer.ok, answer.text),
+// A line for the bar from the main process: the `atmos` command's (system/command/command-main.cjs).
+window.atmosCore?.onCli?.((id, text) => {
+  runTyped(text).then(answer => window.atmosCore.cliReply(id, answer.ok, answer.text),
     error => window.atmosCore.cliReply(id, false, error?.message || 'That didn’t work'));
 });
 // rev/ typed into an extension's field (atmos.commands.open, .field): the
@@ -1067,8 +1021,6 @@ window.addEventListener('atmos:command-bar-refresh', event => {
   if (!open || !currentAsk || currentAsk.source !== event.detail?.extension) return;
   scheduleFetch(currentAsk, { force: true });
 });
-// A panel's bar moved (atmos.commands.bar): the field and list follow.
-window.addEventListener('atmos:command-bar-moved', () => { if (open) position(); });
 window.addEventListener('resize', position);
 // The taskbar's Atmos button: what Super does (open, or close).
-wordmark?.addEventListener('click', () => { if (inSession) toggleCommandBar(); });
+wordmark?.addEventListener('click', () => { toggleCommandBar(); });

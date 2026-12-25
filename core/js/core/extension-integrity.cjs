@@ -3,7 +3,7 @@
  * File fingerprints for extensions.
  *
  * - Bundled extensions: the build writes resources/extensions/integrity.json
- *   (scripts/after-pack.cjs) and Core checks every bundled extension against
+ *   (scripts/build/after-pack.cjs) and Core checks every bundled extension against
  *   it at startup. A mismatch means the installed files were changed after
  *   the build, and the extension is not loaded. Without a signed installer
  *   this is tamper-evident, not tamper-proof: someone who can rewrite the

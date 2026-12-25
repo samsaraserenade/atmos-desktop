@@ -1,5 +1,4 @@
 #include "ElementRenderer.hpp"
-#include "SceneResources.hpp"
 #include "Renderer.hpp"
 #include "../layout/LayoutManager.hpp"
 #include "../desktop/view/window/Window.hpp"
@@ -63,7 +62,7 @@ void IElementRenderer::calculateUVForSurface(CRenderContext& ctx, PHLWINDOW pWin
     auto& m_renderData = ctx.m_data;
 
     if (!pWindow || !pWindow->backend().isX11()) {
-        static auto PEXPANDEDGES = CConfigValue<Hyprlang::INT>("render:expand_undersized_textures");
+        static auto PEXPANDEDGES = CConfigValue<Config::INTEGER>("render:expand_undersized_textures");
 
         Vector2D    uvTL;
         Vector2D    uvBR = Vector2D(1, 1);
@@ -212,9 +211,6 @@ void IElementRenderer::drawHints(CRenderContext& ctx, WP<CRendererHintsPassEleme
 }
 
 void IElementRenderer::drawPreBlur(CRenderContext& ctx, WP<CPreBlurElement> element, const CRegion& damage) {
-    if (ctx.readOnlyEffects() && !ctx.sceneResources()->blurQueued())
-        return;
-    TRACY_GPU_ZONE("RenderPreBlurForCurrentMonitor");
     auto&             m_renderData = ctx.m_data;
 
     const auto        SAVEDRENDERMODIF = m_renderData.renderModif;
@@ -262,8 +258,6 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement> 
     }
 
     const auto INTERACTIVERESIZEINPROGRESS = m_data.pWindow && g_layoutManager->dragController()->target() && g_layoutManager->dragController()->mode() == MBIND_RESIZE;
-    TRACY_GPU_ZONE("RenderSurface");
-
     auto        PSURFACE = Desktop::View::CWLSurface::fromResource(m_data.surface);
 
     const float ALPHA         = m_data.alpha * m_data.fadeAlpha * (PSURFACE ? PSURFACE->m_alphaModifier : 1.F);

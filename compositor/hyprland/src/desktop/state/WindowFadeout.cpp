@@ -49,10 +49,10 @@ static void damageWeakFadeout(WP<T> fadeout) {
         damageFadeoutMonitor(FADEOUT->monitor());
 }
 
-SP<CWindowFadeout> CWindowFadeout::create(PHLWINDOW window, SP<Render::IFramebuffer> snapshot, float sourceAlpha, SP<Render::IFramebuffer> workspaceSnapshot) {
+SP<CWindowFadeout> CWindowFadeout::create(PHLWINDOW window, SP<Render::IFramebuffer> snapshot, float sourceAlpha) {
     static auto PBLURXRAY = CConfigValue<Config::INTEGER>("decoration:blur:xray");
 
-    if (!window || (!snapshot && !workspaceSnapshot))
+    if (!window || !snapshot)
         return nullptr;
 
     const auto MONITOR = window->m_monitor.lock();
@@ -63,16 +63,9 @@ SP<CWindowFadeout> CWindowFadeout::create(PHLWINDOW window, SP<Render::IFramebuf
     fadeout->m_monitor              = MONITOR;
     fadeout->m_workspace            = window->m_workspace;
     fadeout->m_framebuffer          = snapshot;
-    fadeout->m_workspaceFramebuffer = workspaceSnapshot;
     fadeout->m_zIndex               = windowZIndex(window);
     fadeout->m_sourcePos            = window->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) - MONITOR->m_position;
     fadeout->m_sourceSize           = window->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-    fadeout->m_source               = {
-        .type          = eFadeoutSource::WINDOW,
-        .workspace     = window->m_workspace,
-        .pinned        = sc<bool>(window->m_state & WINDOW_STATE_PINNED),
-        .noScreenShare = window->m_ruleApplicator->noScreenShare().valueOrDefault(),
-    };
     const bool OVERFULLSCREEN =
         window->shouldRenderOverFullscreen() && window->m_workspace && Fullscreen::controller()->hasFullscreen(window->m_workspace, true);
     fadeout->m_plane         = OVERFULLSCREEN ? FADEOUT_PLANE_WINDOW_OVER_FULLSCREEN : FADEOUT_PLANE_WINDOW_FLOATING;

@@ -400,10 +400,9 @@ const told = async (text, from = 0, timeout = 4000) => {
         shellWindows: await attempt(() => core.display.setShellWindows(false)),
         launch: await attempt(() => core.apps?.launch?.('org.e2e.Viewer.desktop')),
         appsList: await attempt(() => core.apps?.list?.()),
-        power: await attempt(() => core.powerAvailable?.()),
       };
     });
-    check('the shell\'s window may not change settings, start apps or power off (desktop-only channels)', Object.values(refused).every(value => value === 'refused'), refused);
+    check('the shell\'s window may not change settings or start apps (desktop-only channels)', Object.values(refused).every(value => value === 'refused'), refused);
     // (Not counted: the hook Atmos puts in with its windows' places, once a login, since 12 Oct (hypr.cjs squareSignal,
     // panel-window-host.cjs). Its text holds an exec_cmd, of atmos-control square, that Hyprland runs as a window's
     // corners change: nothing the shell's window asked for.)

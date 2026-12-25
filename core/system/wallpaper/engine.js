@@ -491,7 +491,7 @@ export async function averageColour() {
 /**
  * The wallpaper's average colour in each cell of a `cols` × `rows` grid across the screen, as it shows, row by row
  * from the top left: [[r, g, b], …]; null with none (or a video with no frame yet). For the ambient edge light
- * (tone.js; core/js/core/edge-light-presets.cjs).
+ * (tone.js; core/system/look/edge-light-presets.cjs).
  */
 export async function colourGrid(cols, rows) {
   const CELL = 8;

@@ -3,7 +3,7 @@
 Additional permission under section 7 of the GNU General Public License,
 version 3 ("GPLv3").
 
-Copyright (C) 2026 hashy
+Copyright (C) 2026 samsaraserenade
 
 This exception is an additional permission granted by the copyright holder
 of Atmos under section 7 of the GPLv3. It applies to every part of Atmos

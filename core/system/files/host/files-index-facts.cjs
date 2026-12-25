@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Atmos Files' index (docs/ATMOS_FILES.md, Phase 1): what's skipped, and
+ * Atmos Files' index (docs/ATMOS_FILES.md): what's skipped, and
  * the facts a file's name and its lstat give. Pure: no disk, no clock of
  * its own (`now` is passed in).
  *
@@ -22,8 +22,7 @@
  * the other counts unless asked for).
  */
 
-// Folders never walked (docs/ATMOS_FILES.md, Phase 1, "What the index
-// leaves out"): one constant, by exact name, wherever they are.
+// Folders never walked (docs/ATMOS_FILES.md): one constant, by exact name, wherever they are.
 //   always      dependencies and caches tools make and remake (thousands of
 //               files nobody looks for by hand); the dot names among them
 //               stay skipped when hidden folders are indexed

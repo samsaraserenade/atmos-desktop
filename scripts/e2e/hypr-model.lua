@@ -232,7 +232,7 @@ hl = setmetatable({
   -- nothing to act on: no bar on any window, no Atmos to tell (atmos-control instead).
   atmos = (function()
     local atmos = { height = function() return 0 end }
-    for _, name in ipairs({ 'style', 'state', 'art', 'tell', 'follow', 'preview', 'launcher', 'keep_under', 'zoom', 'fit', 'home' }) do
+    for _, name in ipairs({ 'style', 'state', 'art', 'tell', 'follow', 'preview', 'launcher', 'keep_under', 'zoom', 'lines', 'fit', 'home' }) do
       atmos[name] = function() return false end
     end
     -- The snap preview, as last said (the verb below).

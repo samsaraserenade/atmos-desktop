@@ -120,6 +120,7 @@ namespace {
         PHLWINDOWREF                     resized;
         Vector2D                         resizeTo;
         CBox                             resizedFrom;
+        double                           lines  = 0;     // the window grid's step (lines), 0 with it off
         bool                             fitted = false; // every window fitted in view (fit): asked again, home
         // Each of the canvas's windows' surfaces (their subsurfaces too) as it's given new content: drawn again then.
         std::vector<CHyprSignalListener> commits;
@@ -337,12 +338,17 @@ namespace {
             return;
         const CBox area = monitor->logicalBoxMinusReserved();
         const CBox box  = window->getFullWindowBoundingBox();
+        // In the middle, or the nearest to it by whole steps of the window grid: its lines stay where the screen's edges
+        // want them (25 Dec: windows snapped off-centre after it).
+        Vector2D by = area.middle() - box.middle();
+        if (g_zoom.lines > 0)
+            by = {std::round(by.x / g_zoom.lines) * g_zoom.lines, std::round(by.y / g_zoom.lines) * g_zoom.lines};
         wake();
         g_zoom.q.reset();
         g_zoom.at.reset();
         g_zoom.zTarget = 1;
         g_zoom.fitted  = false;
-        g_zoom.glide   = SGlide{.z0 = g_zoom.z, .z1 = 1, .o0 = g_zoom.offset, .o1 = area.middle() - box.middle(), .at = Clock::now()};
+        g_zoom.glide   = SGlide{.z0 = g_zoom.z, .z1 = 1, .o0 = g_zoom.offset, .o1 = by, .at = Clock::now()};
         Desktop::focusState()->rawWindowFocus(window, Desktop::FOCUS_REASON_CLICK);
     }
 
@@ -655,6 +661,10 @@ static bool begin(const std::vector<PHLWINDOW>& windows, const Vector2D& at) {
     }
     damage();
     return true;
+}
+
+void Zoom::lines(double step) {
+    g_zoom.lines = std::isfinite(step) && step > 0 ? step : 0;
 }
 
 bool Zoom::home() {

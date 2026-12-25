@@ -409,33 +409,6 @@ test('checkReady says whether the downloaded AppImage still matches, before Atmo
   assert.ok(w.untouched());
 });
 
-test('an update still waiting two days after it was ready is worth one reminder', async t => {
-  let clock = Date.parse('2026-10-02T08:00:00Z');
-  const w = world(t, { now: () => clock });
-  const r = release('0.20.0');
-  w.web.set(r.url, r.bytes);
-  await w.updater.consider(r.core);
-  assert.equal(w.updater.nudgeDue(), null);
-  clock += 47 * 60 * 60 * 1000;
-  assert.equal(w.updater.nudgeDue(), null);
-  // Restarted in between: the wait counts from when it was first ready.
-  const later = w.make();
-  await later.consider(r.core);
-  clock += 2 * 60 * 60 * 1000;
-  assert.equal(later.nudgeDue(), '0.20.0');
-  assert.equal(later.nudgeDue(), null, 'once');
-  assert.equal(w.make().nudgeDue(), null);
-
-  // Not when updating by hand.
-  const manual = world(t, { now: () => clock });
-  manual.updater.setAuto(false);
-  manual.web.set(r.url, r.bytes);
-  await manual.updater.consider(r.core);
-  await manual.updater.download();
-  clock += 3 * 24 * 60 * 60 * 1000;
-  assert.equal(manual.updater.nudgeDue(), null);
-});
-
 test('a new start whose first check can\'t reach the source keeps the download', async t => {
   const w = world(t);
   const r = release('0.20.0');

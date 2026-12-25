@@ -1,6 +1,5 @@
 #include "ImageCopyCapture.hpp"
 #include "../managers/screenshare/ScreenshareManager.hpp"
-#include "../managers/permissions/DynamicPermissionManager.hpp"
 #include "../pointer/PointerManager.hpp"
 #include "./core/Seat.hpp"
 #include "LinuxDMABUF.hpp"
@@ -37,8 +36,6 @@ CImageCopyCaptureSession::CImageCopyCaptureSession(SP<CExtImageCopyCaptureSessio
         m_session = Screenshare::mgr()->newSession(m_resource->client(), m_source->m_monitor.lock());
     else if (m_source->m_window)
         m_session = Screenshare::mgr()->newSession(m_resource->client(), m_source->m_window.lock());
-    else if (m_source->m_workspace)
-        m_session = Screenshare::mgr()->newSession(m_resource->client(), m_source->m_workspace);
 
     if UNLIKELY (!m_session || !m_session->isActive()) {
         m_resource->sendStopped();
@@ -137,8 +134,7 @@ CImageCopyCaptureCursorSession::CImageCopyCaptureCursorSession(SP<CExtImageCopyC
             createFrame(makeShared<CExtImageCopyCaptureFrameV1>(pMgr->client(), pMgr->version(), id));
         });
 
-        // Workspace captures are a cursor-free placeholder for now.
-        if (!m_source || m_source->m_workspace || (!m_source->m_monitor && !m_source->m_window)) {
+        if (!m_source || (!m_source->m_monitor && !m_source->m_window)) {
             m_sessionResource->sendStopped();
             return;
         }
@@ -155,7 +151,7 @@ CImageCopyCaptureCursorSession::CImageCopyCaptureCursorSession(SP<CExtImageCopyC
         m_listeners.stopped            = m_session->m_events.stopped.listen([this]() { destroyCaptureSession(); });
     });
 
-    if (!m_source || m_source->m_workspace || (!m_source->m_monitor && !m_source->m_window))
+    if (!m_source || (!m_source->m_monitor && !m_source->m_window))
         return;
 
     const auto PMONITOR = m_source->monitor();
@@ -336,10 +332,6 @@ void CImageCopyCaptureCursorSession::sendConstraints() {
 }
 
 void CImageCopyCaptureCursorSession::sendCursorEvents() {
-    const auto PERM = g_pDynamicPermissionManager->clientPermissionMode(m_resource->client(), PERMISSION_TYPE_CURSOR_POS);
-    if (PERM != PERMISSION_RULE_ALLOW_MODE_ALLOW)
-        return;
-
     CBox sourceBox = m_source->logicalBox();
     bool overlaps  = Pointer::mgr()->getCursorBoxGlobal().overlaps(sourceBox);
 
@@ -528,10 +520,6 @@ void CImageCopyCaptureProtocol::bindManager(wl_client* client, void* data, uint3
             pMgr->error(-1, "invalid image capture source");
             return;
         }
-
-        const auto PERM = g_pDynamicPermissionManager->clientPermissionMode(pMgr->client(), PERMISSION_TYPE_CURSOR_POS);
-        if (PERM == PERMISSION_RULE_ALLOW_MODE_DENY)
-            return;
 
         m_cursorSessions.emplace_back(makeShared<CImageCopyCaptureCursorSession>(makeShared<CExtImageCopyCaptureCursorSessionV1>(pMgr->client(), pMgr->version(), id), source,
                                                                                  CWLPointerResource::fromResource(pointer_)));

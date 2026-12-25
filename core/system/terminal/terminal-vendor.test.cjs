@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const repo = path.join(__dirname, '..', '..', '..');
-const { FILES, OUT } = require(path.join(repo, 'scripts', 'vendor-xterm.cjs'));
+const { FILES, OUT } = require(path.join(repo, 'scripts', 'build', 'vendor-xterm.cjs'));
 const installed = fs.existsSync(path.join(repo, 'node_modules', '@xterm', 'xterm', 'package.json'));
 
 test('the vendored xterm.js is the installed one', { skip: !installed && 'xterm.js not installed (npm install)' }, () => {

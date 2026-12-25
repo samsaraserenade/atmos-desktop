@@ -21,6 +21,11 @@ post_upgrade() {
 
 post_remove() {
   _old_bars
-  echo "greetd is still the login screen with the settings atmos-setup made;"
-  echo "\"sudo systemctl disable greetd\" and enable your own to change it."
+  echo "greetd is still the login screen, set up for Atmos. To switch it off:"
+  echo "  sudo systemctl disable greetd"
+  for dm in gdm sddm lightdm ly lxdm; do
+    [ -f "/usr/lib/systemd/system/$dm.service" ] || continue
+    echo "and to have $dm back:"
+    echo "  sudo systemctl enable $dm"
+  done
 }

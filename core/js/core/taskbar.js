@@ -9,13 +9,13 @@
  *   right    the tray: the slots you have on (Clock and Now Playing, to start with)
  *            (taskbar-tray.js). Settings is in the launcher.
  */
-import { inSession, inShell, TRAY_ORDER } from './session-flags.js';
+import { inShell, onDesktop, TRAY_ORDER } from './session-flags.js';
 
-export { inSession, inShell, TRAY_ORDER };
-/** Whether this page draws the taskbar itself (the session without the shell's windows). */
-const ownTaskbar = inSession && !inShell;
+export { inShell, onDesktop, TRAY_ORDER };
+/** Whether this page draws the taskbar itself (without the shell's windows). */
+const ownTaskbar = onDesktop && !inShell;
 
-/** The bar's element (the footer, moved), or null outside the session. */
+/** The bar's element (the footer, moved), or null when the shell's windows have it. */
 function taskbarElement() {
   return ownTaskbar ? document.getElementById('sidebar-footer') : null;
 }
@@ -79,7 +79,7 @@ function reveal() {
  * reach the bottom of the screen (html[data-taskbar-autohide]).
  */
 export function applyTaskbarAutohide(on) {
-  if (!inSession) return;
+  if (!onDesktop) return;
   if (on) document.documentElement.dataset.taskbarAutohide = '';
   else delete document.documentElement.dataset.taskbarAutohide;
   if (!ownTaskbar) return;
@@ -104,27 +104,25 @@ if (ownTaskbar) {
   }, () => {});
 }
 // The shell's taskbar window: panels here stop above it, or reach the bottom while it hides itself.
-if (inSession && inShell) {
+if (inShell) {
   window.atmosCore?.display?.taskbar?.().then(saved => applyTaskbarAutohide(saved?.autohide === true), () => {});
 }
 // After a crash, the compositor's or Atmos's own: said once, with what it closed. (Not when the shell's windows gave
 // way to it: that's said below.)
-if (inSession) {
-  window.atmosCore?.cameBack?.().then(async back => {
-    if (!back || (!back.desktop && !inShell)) return;
-    const { desktop, closed } = back;
-    const { showToast } = await import('./toast.js');
-    showToast({
-      title: desktop ? 'The desktop crashed, and it\u2019s back' : 'Atmos restarted',
-      detail: [!desktop && 'Something went wrong for a second.', closed.length && `${desktop ? 'Your open apps were closed' : 'Closed with it'}: ${closed.join(', ')}`].filter(Boolean).join(' '),
-      actions: closed.length ? [{ label: closed.length > 1 ? 'Open them again' : 'Open it again', run: () => void window.atmosCore.openAgain() }] : [],
-      stays: true,
-    });
-  }, () => {});
-}
+if (onDesktop) window.atmosCore?.cameBack?.().then(async back => {
+  if (!back || (!back.desktop && !inShell)) return;
+  const { desktop, closed } = back;
+  const { showToast } = await import('./toast.js');
+  showToast({
+    title: desktop ? 'The desktop crashed, and it\u2019s back' : 'Atmos restarted',
+    detail: [!desktop && 'Something went wrong for a second.', closed.length && `${desktop ? 'Your open apps were closed' : 'Closed with it'}: ${closed.join(', ')}`].filter(Boolean).join(' '),
+    actions: closed.length ? [{ label: closed.length > 1 ? 'Open them again' : 'Open it again', run: () => void window.atmosCore.openAgain() }] : [],
+    stays: true,
+  });
+}, () => {});
 // The shell's windows gave way this login (one failed, or ended Atmos as it
 // started them): the taskbar is back in this window; said once.
-if (inSession && !inShell) {
+if (ownTaskbar) {
   void Promise.all([window.atmosCore?.updatePending?.().catch(() => null), window.atmosCore?.shellFellBack?.()]).then(([pending, why]) => {
     // An update waiting for a log-out: Atmos keeps to this window until then (main.js _checkHyprlandLua).
     if (pending?.package) {

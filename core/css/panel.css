@@ -1,7 +1,7 @@
 /* A panel's own window (panel.html): Core's
    title bar over one panel (an extension's frame), or that panel's own top row as the title bar (Atmos Browser's tabs, the Terminal's). The
    window is see-through; Hyprland blurs what's behind it, as the taskbar's.
-   The Terminal's and the frames' rules are index.html's, the same. */
+   The Terminal's rules are terminal.css's; the frames' are as extension-frames.css has them. */
 * { margin:0; padding:0; box-sizing:border-box; }
 html { height:100%; width:100%; overflow:hidden; background:transparent; font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); --ink-rgb:255,255,255; --surface-rgb:22,22,24; --workspace-rgb:5,5,6; --panel-tint-rgb:0,0,0; color:rgb(var(--ink-rgb)); }
 /* The window is glass, Hyprland's blur behind it (the one Blur, main.js tells Hyprland): its title bar at the
@@ -14,7 +14,7 @@ html { height:100%; width:100%; overflow:hidden; background:transparent; font-fa
 body { height:100%; overflow:hidden; background:transparent; }
 /* Its edge, as the taskbar's (css/shell.css): a device pixel of the bare glass all round (a border,
    so a whole pixel at any scale; what's in the window is placed inside it), then a faint line of the ink, round with
-   Hyprland's corner. None while maximised, borderless or fullscreen. (12 Oct.) What's inside is clipped to the line's
+   Hyprland's corner. None while maximised or fullscreen. (12 Oct.) What's inside is clipped to the line's
    curve (the border's inner edge, a pixel inside Hyprland's): square, the title bar and the panel's tint filled the
    corners out to Hyprland's curve, past the line, where the sides have the bare glass (24 Oct). */
 body { position:relative; box-sizing:border-box; margin:0; border:1px solid transparent; border-radius:var(--window-radius, 10px); }
@@ -73,7 +73,7 @@ html { --titlebar-height:38px; }
 html[data-title-bar] .panel-titlebar { height:36px; inset:0 0 auto auto; padding:0; -webkit-app-region:no-drag; z-index:3; }
 html[data-title-bar] .panel-titlebar-icon, html[data-title-bar] .panel-titlebar-label { display:none; }
 html[data-title-bar] .panel-body { inset:0; }
-/* Borderless (maximised, no title bar) and fullscreen: the content to the top, its corners square; the title bar
+/* Fullscreen: the content to the top, its corners square; the title bar
    out of sight above, sliding in over the content while the pointer is at the top edge (.panel-reveal). */
 html[data-chrome] .panel-body { inset:0; }
 html[data-chrome] .panel-titlebar { z-index:20; transform:translateY(-100%); transition:transform .16s ease; border-radius:0; box-shadow:0 2px 14px rgba(0,0,0,.28); }
@@ -82,10 +82,6 @@ html[data-chrome][data-title-bar][data-app-theme="amoled"] .panel-titlebar { bac
 html[data-chrome][data-chrome-peek] .panel-titlebar { transform:none; }
 .panel-reveal { display:none; position:fixed; inset:0 0 auto; height:3px; z-index:21; }
 html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
-/* Maximise held: the button fills from the bottom as the hold runs (borderless when it's full). */
-.panel-titlebar-buttons button[data-action="maximise"] { position:relative; overflow:hidden; }
-.panel-titlebar-buttons button.holding::after { content:''; position:absolute; inset:0; background:rgba(var(--ink-rgb),.18); transform-origin:bottom; animation:panel-hold var(--hold-ms, 450ms) linear forwards; pointer-events:none; }
-@keyframes panel-hold { from { transform:scaleY(0); } to { transform:scaleY(1); } }
 /* In the window's own coordinates (the frame's regions, offset by where it is), not inside the window's edge. */
 .panel-drag-regions { position:fixed; inset:0; pointer-events:none; z-index:2; }
 .panel-drag-region { position:absolute; pointer-events:auto; -webkit-app-region:drag; }

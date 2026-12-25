@@ -18,7 +18,7 @@
  *                  what it was told: all of it said again
  */
 const { lua } = require('./hypr.cjs');
-const { SHELL_TITLES, SURFACES, DESKTOP_TITLE } = require('./shell-windows.cjs');
+const { SHELL_TITLES, SURFACES, DESKTOP_TITLE } = require('../../system/shell/shell-windows.cjs');
 
 /** The role hyprland.lua knows one of Atmos's windows by, or null (a panel's, a pop-up, another program's). */
 function roleOf(window, selfPid) {

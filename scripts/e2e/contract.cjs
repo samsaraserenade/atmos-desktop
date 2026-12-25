@@ -1,8 +1,8 @@
-// The SDK contract in a real Atmos: scripts/sdk-contract/contract.js run in
+// The SDK contract in a real Atmos: scripts/extensions/sdk-contract/contract.js run in
 // the panels of two developer folders, one declaring the system services
 // and notifications and one declaring nothing, compared with
-// scripts/sdk-contract/expected.json and with the fake Atmos running the same
-// script (scripts/sdk-contract.test.mjs checks the fake alone).
+// scripts/extensions/sdk-contract/expected.json and with the fake Atmos running the same
+// script (scripts/extensions/sdk-contract.test.mjs checks the fake alone).
 // Usage: node scripts/e2e/contract.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -14,8 +14,8 @@ const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'cont
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
 const { home, env } = isolatedEnv('atmos-contract-');
-const contractFile = path.join(repo, 'scripts', 'sdk-contract', 'contract.js');
-const expected = JSON.parse(fs.readFileSync(path.join(repo, 'scripts', 'sdk-contract', 'expected.json'), 'utf8'));
+const contractFile = path.join(repo, 'scripts', 'extensions', 'sdk-contract', 'contract.js');
+const expected = JSON.parse(fs.readFileSync(path.join(repo, 'scripts', 'extensions', 'sdk-contract', 'expected.json'), 'utf8'));
 
 const PERMISSIONS = {
   all: { invokes: ['service:wallpaper', 'service:location'], browser: ['notifications', 'midi'] },

@@ -13,7 +13,6 @@
 #include "../../../render/decorations/CHyprInnerGlowDecoration.hpp"
 #include "../../../render/decorations/DecorationPositioner.hpp"
 #include "../../../render/WindowRenderPresentation.hpp"
-#include "../../../render/scene/SceneSelection.hpp"
 #include "../../state/FocusState.hpp"
 
 #include <algorithm>
@@ -243,11 +242,7 @@ bool CWindowPresentation::opaque(const Render::SWindowRenderPresentation& presen
 }
 
 Render::SWindowRenderPresentation CWindowPresentation::renderPresentation() const {
-    return renderPresentation(Render::eSceneMode::MONITOR);
-}
-
-Render::SWindowRenderPresentation CWindowPresentation::renderPresentation(Render::eSceneMode mode) const {
-    return Render::resolveWindowPresentation(renderPresentationState(dynamicPointerCast<Workspace::CWorkspacePresentable>(m_window.m_workspace)), mode);
+    return renderPresentation(dynamicPointerCast<Workspace::CWorkspacePresentable>(m_window.m_workspace));
 }
 
 Render::SWindowRenderPresentation CWindowPresentation::renderPresentation(const SP<Workspace::CWorkspacePresentable>& presentation) const {
@@ -274,7 +269,6 @@ Render::SWindowPresentationState CWindowPresentation::renderPresentationState(co
         .movingFromMonitor           = movingFromMonitor(),
         .workspaceVisible            = m_window.m_workspace && m_window.m_workspace->visible(),
         .alphaAnimating              = m_alpha.isBeingAnimated(),
-        .floatingOffsetFromWorkspace = floatingOffsetSource() == eFloatingOffsetSource::WORKSPACE,
     };
 }
 
@@ -355,19 +349,15 @@ void CWindowPresentation::setNotResponding(bool notResponding) {
 }
 
 const Vector2D& CWindowPresentation::floatingOffset() const {
-    return m_floatingOffset.value();
-}
-
-eFloatingOffsetSource CWindowPresentation::floatingOffsetSource() const {
-    return m_floatingOffset.source();
+    return m_floatingOffset;
 }
 
 void CWindowPresentation::setFloatingOffset(const Vector2D& offset) {
-    m_floatingOffset.set(offset);
+    m_floatingOffset = offset;
 }
 
 void CWindowPresentation::clearFloatingOffset() {
-    m_floatingOffset.clear();
+    m_floatingOffset = {};
 }
 
 bool CWindowPresentation::movingFromMonitor() const {
@@ -458,7 +448,7 @@ void CWindowPresentation::onWorkspaceAnimUpdate() {
             offset.y += (WINDOW_BOX.y + WINDOW_BOX.height - MONITOR->m_position.y - MONITOR->m_size.y) * PROGRESS;
     }
 
-    m_floatingOffset.set(offset, eFloatingOffsetSource::WORKSPACE);
+    m_floatingOffset = offset;
 }
 
 void CWindowPresentation::onFocusAnimUpdate() {

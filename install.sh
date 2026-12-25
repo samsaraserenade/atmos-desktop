@@ -364,10 +364,10 @@ download() {
   else printf '  %s%s  Downloading Atmos: it failed%s\n' "$C_BAD" "$G_BAD" "$C_RESET"; fi
   return "$rc"
 }
-# The package against the release's SHA256SUMS. 0 matches, 1 doesn't, 2 the release has none.
+# The package against the release's SHA256SUMS. 0 matches, 1 doesn't, 2 there's nothing to check it against.
 verify() {
   local sums want got
-  sums=$(curl -fsSL --max-time 20 "$BASE/SHA256SUMS" 2>>"$LOG") || return 2
+  sums=$(curl -fsSL --retry 3 --max-time 20 "$BASE/SHA256SUMS" 2>>"$LOG") || return 2
   want=$(printf '%s\n' "$sums" | awk -v f="$PACKAGE_FILE" '$2 == f || $2 == "*" f { print $1 }' | head -n 1)
   [ -n "$want" ] || return 2
   got=$(sha256sum "$1" | cut -d' ' -f1)
@@ -460,7 +460,10 @@ else
       || { FAILED_AT=download; failed "Arch was brought up to date; nothing of Atmos was installed." "Check the network and run this again."; }
     verify "$package"; checked=$?
     if [ "$checked" = 0 ]; then row ok "Checked" "the release's own (SHA-256)"
-    elif [ "$checked" = 2 ]; then row warn "Checked" "this release publishes no checksum: taken as downloaded"
+    elif [ "$checked" = 2 ]; then
+      printf '  %s%s  The release'"'"'s checksum could not be read, so the download was not checked.%s\n\n' "$C_BAD" "$G_BAD" "$C_RESET"
+      wrap '  ' "It was not installed. Arch was brought up to date; nothing of Atmos was changed. Check the network and run this again; if it goes on, say so at $REPO/issues."
+      printf '\n'; exit 1
     else
       printf '  %s%s  The download is not the file the release names (SHA-256 differs).%s\n\n' "$C_BAD" "$G_BAD" "$C_RESET"
       wrap '  ' "It was not installed. Arch was brought up to date; nothing of Atmos was changed. Run this again; if it differs again, say so at $REPO/issues."
@@ -521,7 +524,8 @@ keys "Super+L"          "lock"
 printf '\n  %sIf something is wrong%s\n' "$C_DIM" "$C_RESET"
 keys "Ctrl+Alt+F2"      "a text console, always there (Ctrl+Alt+F1 comes back)"
 keys "atmos-setup"      "the setup again, any time; --login-screen changes the start"
-keys "To remove"        "sudo pacman -R atmos-desktop; sudo systemctl disable greetd"
+keys "To remove"        "sudo systemctl disable greetd; sudo pacman -R atmos-desktop"
+[ -n "$OLD_DM" ] && keys ""      "then your old login screen: sudo systemctl enable $OLD_DM"
 printf '\n'
 if [ "$MODE" = demo ]; then printf '  %sThat was the demonstration: nothing was changed.%s\n\n' "$C_WARN" "$C_RESET"; exit 0; fi
 STOPPED_NOTE=" Atmos is installed; restart when you like."
