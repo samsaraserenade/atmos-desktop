@@ -1,0 +1,119 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createExtensionNotifications, sanitizeText, allowsNotifications } = require('./notifications.cjs');
+
+const PLUGIN = ['notifications'];
+
+function harness(options = {}) {
+  const shown = [], dismissed = [], clicks = [], focuses = [];
+  const timers = new Map();
+  let serial = 1, clock = 0, listening = options.listening || (() => false);
+  const notifications = createExtensionNotifications({
+    present: item => shown.push(item),
+    dismiss: item => dismissed.push(item),
+    onClick: (kind, id, tag) => clicks.push({ kind, id, tag }),
+    focusPanel: (kind, id) => focuses.push({ kind, id }),
+    hasClickHandler: (kind, id) => listening(kind, id),
+    now: () => clock,
+    setTimer: (fn, ms) => { const id = serial++; timers.set(id, { fn, ms, cleared: false }); return id; },
+    clearTimer: id => { const timer = timers.get(id); if (timer) timer.cleared = true; },
+    ...(options.limits ? { limits: options.limits } : {}),
+  });
+  return {
+    notifications, shown, dismissed, clicks, focuses, timers,
+    advance: ms => { clock += ms; },
+    listen: fn => { listening = fn; },
+    fire: id => {
+      const timer = timers.get(id);
+      assert.ok(timer && !timer.cleared, 'timer still running');
+      timer.cleared = true;
+      timer.fn();
+    },
+    liveTimers: () => [...timers.values()].filter(timer => !timer.cleared),
+  };
+}
+
+test('the notification permission is required, and permission lists are read plainly', () => {
+  assert.equal(allowsNotifications(['notifications']), true);
+  assert.equal(allowsNotifications({ browser: ['notifications', 'midi'] }), true);
+  assert.equal(allowsNotifications({ browser: ['midi'] }), false);
+  assert.equal(allowsNotifications(null), false);
+  const h = harness();
+  assert.throws(() => h.notifications.show('plugin', 'quiet', { title: 'Hi' }, ['midi']), error => {
+    assert.equal(error.name, 'AtmosPermissionError');
+    assert.match(error.message, /may not show notifications/);
+    return true;
+  });
+  assert.equal(h.shown.length, 0);
+});
+
+test('title and body are cleaned and capped, and a title is required', () => {
+  assert.equal(sanitizeText('  a\u0000b\t c  ', 20), 'a b c');
+  assert.equal(sanitizeText('x'.repeat(200), 120).length, 120);
+  const h = harness();
+  assert.throws(() => h.notifications.show('plugin', 'p', { title: '   ', body: 'no title' }, PLUGIN), /needs a title/);
+  h.notifications.show('plugin', 'p', { title: `  ${'T'.repeat(300)}  `, body: `\u202e${'B'.repeat(900)}\u0007`, tag: 'room-1' }, PLUGIN);
+  assert.equal(h.shown.length, 1);
+  assert.equal(h.shown[0].title.length, 120);
+  assert.equal(h.shown[0].body.length, 500);
+  assert.equal(h.shown[0].body.includes('\u202e'), false);
+  assert.equal(h.shown[0].tag, 'room-1');
+});
+
+test('one extension cannot show more than its share in the window', () => {
+  const h = harness();
+  for (let i = 0; i < 5; i += 1) h.notifications.show('plugin', 'loud', { title: `n${i}` }, PLUGIN);
+  assert.throws(() => h.notifications.show('plugin', 'loud', { title: 'sixth' }, PLUGIN), error => {
+    assert.equal(error.name, 'AtmosRateLimitError');
+    return true;
+  });
+  h.notifications.show('plugin', 'quiet', { title: 'other extension' }, PLUGIN);
+  h.advance(10001);
+  h.notifications.show('plugin', 'loud', { title: 'next window' }, PLUGIN);
+});
+
+test('cards queue, auto-dismiss, and move on', () => {
+  const h = harness();
+  h.notifications.show('plugin', 'one', { title: 'first' }, PLUGIN);
+  h.notifications.show('plugin', 'one', { title: 'second' }, PLUGIN);
+  assert.deepEqual(h.shown.map(item => item.title), ['first']);
+  assert.equal(h.liveTimers().length, 1);
+  assert.equal(h.liveTimers()[0].ms, 6000);
+  const id = [...h.timers.keys()][0];
+  h.fire(id);
+  assert.deepEqual(h.dismissed.map(item => item.title), ['first']);
+  assert.deepEqual(h.shown.map(item => item.title), ['first', 'second']);
+  assert.equal(h.liveTimers().length, 1);
+});
+
+test('a click goes to the extension listeners, or its panel when it has none', () => {
+  let hasListener = true;
+  const h = harness({ listening: () => hasListener });
+  h.notifications.show('plugin', 'chat', { title: 'Message', tag: 'room-1' }, PLUGIN);
+  const first = h.shown[0];
+  assert.equal(h.notifications.click(first.id + 99), false);
+  assert.equal(h.notifications.click(first.id), true);
+  assert.deepEqual(h.clicks, [{ kind: 'plugin', id: 'chat', tag: 'room-1' }]);
+  assert.deepEqual(h.focuses, []);
+  assert.equal(h.dismissed.length, 1);
+  assert.equal(h.liveTimers().length, 0);
+
+  hasListener = false;
+  h.notifications.show('plugin', 'chat', { title: 'Again', tag: 'room-2' }, PLUGIN);
+  const second = h.shown[1];
+  assert.equal(h.notifications.click(second.id), true);
+  assert.deepEqual(h.focuses, [{ kind: 'plugin', id: 'chat' }]);
+  assert.equal(h.clicks.length, 1);
+});
+
+test('a click moves the queue on, and a forgotten card is not clicked twice', () => {
+  const h = harness();
+  h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN);
+  h.notifications.show('plugin', 'a', { title: 'two' }, PLUGIN);
+  const first = h.shown[0];
+  h.notifications.click(first.id);
+  assert.deepEqual(h.shown.map(item => item.title), ['one', 'two']);
+  assert.equal(h.notifications.click(first.id), false);
+  assert.equal(h.liveTimers().length, 1);
+});
