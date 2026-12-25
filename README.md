@@ -11,17 +11,13 @@
 Atmos is a desktop for Arch Linux, inspired by Windows. No desktop icons, just
 a space you can drag around like a canvas.
 
-It's free and open source under the GPL-3.0, and a solo project.
-
-It runs on a custom Wayland compositor, based on Hyprland.
+It's free, open source and a solo project, on a custom Wayland compositor based
+on Hyprland.
 
 ## Install
 
-Installing Atmos takes 3 steps:
-
-**Step 1:** Download the latest Arch ISO from https://archlinux.org/download/
-
-**Step 2:** Boot it up, run archinstall and set:
+**Step 1:** Boot the latest [Arch ISO](https://archlinux.org/download/), run
+archinstall and set:
 
 - Profile: Minimal
 - Audio: PipeWire
@@ -30,50 +26,30 @@ Installing Atmos takes 3 steps:
 - Locales: your keyboard layout, language and time zone
 - NVIDIA's open driver, if you have an NVIDIA card
 
-Then choose Install.
-
-**Step 3:** Sign into your account and run the following commands to download
-and install Atmos:
+**Step 2:** Sign into your account and run:
 
 ```sh
 curl -fsSL atmos.you/install -o install.sh
 bash install.sh
 ```
 
-Then press Enter to reboot, and it's done!
+Then press Enter to reboot, and it's done! Run it again to update or repair.
 
-Run it again to update or repair. `--dry-run` stops after showing the plan;
-`--help` lists the other options.
-
-Check: [docs/INSTALL.md](docs/INSTALL.md) for further details.
+More in [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Features
 
 ### Desktop
 
-The desktop design and functionality is heavily inspired by Windows:
-
-- Taskbar
-- Launcher
+- Taskbar and launcher
 - Floating windows with snap layouts
-- Alt+Tab for windows
-- Super+Tab for workspaces
+- Alt+Tab for windows, Super+Tab for workspaces
 - Video, GIF and image wallpapers
-- Lock screen and Ctrl+Alt+Delete screen
-- Snipping Tool
-- Screen Recorder
+- Snipping Tool and screen recorder
 - Terminal
-- Files
 
-### Taskbar
-
-Everything after the Atmos button is a box you can drag to the left, centre or right:
-
-- Your open apps
-- Clock
-- Now Playing: the song that's on, from your browser or most music players. Click it to pause
-
-Clock and Now Playing are extensions. Don't like the clock? Turn it off, or
+Everything on the taskbar after the Atmos button can be dragged to the left,
+centre or right. The clock and Now Playing are extensions: turn them off, or
 make your own.
 
 ### Canvas
@@ -81,9 +57,7 @@ make your own.
 Your windows sit on a canvas that carries on past the edges of the screen:
 
 - Drag the desktop to move around it, or hold Super and drag from anywhere
-- Super+scroll to zoom out, and click a window to go to it
-- Super+A to see every window at once
-- Snap to grid, if you want your windows lined up
+- Super+scroll to zoom out, Super+A to see every window
 
 ### Files
 
@@ -91,62 +65,34 @@ Files is a superapp for managing local files.
 
 ![Files with a document open beside the folder, formatted, with its outline](docs/images/files.webp)
 
-The sidebar on the right shows whatever you select, without opening another app:
+Select something and the sidebar shows it, without opening another app:
 
-- Pictures and videos
-- Songs, with their cover and waveform
-- Text files, which you can edit and save
-- Documents (Markdown), formatted, with an outline
-- Code, in colour, with an outline of every function. Click one to see what it uses, and what uses it
-- Git history as a timeline, with the diff of every commit
-- Folders, with how many files they hold and their size
-- Drives, with how full they are and what you can clear
+- Pictures, videos and songs
+- Text and Markdown, which you can edit
+- Code, with an outline of every function
+- Git history, with the diff of every commit
+- Drives, with what you can clear
 
-And the rest:
-
-- Converting media (video, audio and images, e.g. JPG → PNG)
-- Zipping and unzipping
-- Instant search across your home folder
-- Tabs and bookmarks
-- Mounting and ejecting drives
-- Copy and move with progress, undo, trash and permanent delete
-- Every installed app in one place
+It also converts media, zips and unzips, and searches your home folder
+instantly.
 
 ## Extensions
 
-The Atmos shell is entirely Electron and leverages the capabilities of this
-with an extension system that shares the same runtime. Anyone can easily
-create, share and install tools, without the overhead of multiple runtimes.
+Apps in Atmos are extensions: plain HTML, CSS and JavaScript that share one
+Electron runtime, instead of each shipping their own.
 
-An extension can have:
+They can have windows, taskbar boxes, launcher commands and background work, and
+follow your theme without any code of their own. They run sandboxed and can only
+use what they declare; one that needs full access says so before you approve it.
 
-- Windows of its own, on the taskbar and in Alt+Tab
-- Background work that lasts the session
-- Commands in the launcher
-- A settings window, and Atmos's menus and clipboard
-- Services and libraries for other extensions
-
-Atmos handles themes, accent colour, fonts, blur and window opacity, so
-extensions follow the user's appearance settings without code of their own.
-
-Extensions run in sandboxed frames and can only use what they declare. An
-extension that needs full access says so when you approve it, and Settings
-shows who made each extension and whether it's signed. Updates are checked
-against a signed index.
-
-More in [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md).
-
-To write one, see [Build an extension](docs/DEVELOPMENT.md#build-an-extension)
-and the API guide, [ATMOS_CORE_INTEGRATION.md](ATMOS_CORE_INTEGRATION.md).
-
-The SDK is MIT-licensed, so your extension can use any licence.
-
-How the compositor, core, plugins and services fit together:
-[docs/OVERVIEW.md](docs/OVERVIEW.md).
+- [Build an extension](docs/DEVELOPMENT.md#build-an-extension)
+- [API guide](ATMOS_CORE_INTEGRATION.md)
+- [Security model](docs/SECURITY-MODEL.md)
+- [How Atmos fits together](docs/OVERVIEW.md)
 
 ## Development
 
-Building Atmos, writing extensions, the repository layout and tests:
+Building Atmos, the repository layout and tests:
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Community
@@ -174,13 +120,8 @@ You don't need the token to download, use or contribute to Atmos. It will always
 
 ## License
 
-Atmos is free software under the [GNU General Public License, version 3](LICENSE),
-with the [Atmos Extension Exception](LICENSE-EXCEPTION.md). Copyright 2026
-hashy; see [NOTICE](NOTICE).
+[GPL-3.0](LICENSE), with the [Atmos Extension Exception](LICENSE-EXCEPTION.md).
+Copyright 2026 hashy; see [NOTICE](NOTICE).
 
-- **Atmos itself stays open.** Anyone who distributes Atmos, or a modified
-  version of it, has to share the source under the same licence.
-- **Extensions are yours to license.** A plugin or service that works with
-  Atmos only through the Atmos SDK and extension interface can use any
-  licence, including a paid, closed one. The SDK (`core/js/sdk/`) is MIT, so
-  you can bundle it freely.
+Extensions that use Atmos only through its SDK (MIT) can have any licence,
+including a paid, closed one.
