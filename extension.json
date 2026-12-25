@@ -1,0 +1,13 @@
+{
+  "$schema": "./.atmos-sdk/extension.schema.json",
+  "apiVersion": 4,
+  "engines": { "atmos": ">=2.0.24" },
+  "version": "0.1.0",
+  "publisher": "Sifr-Dev",
+  "displayName": "Atmos Monitor",
+  "description": "A panel with a counter.",
+  "contributes": {
+    "panel": { "label": "Atmos Monitor", "icon": "icon.svg", "glass": true }
+  },
+  "permissions": {}
+}
