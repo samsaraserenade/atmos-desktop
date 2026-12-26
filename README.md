@@ -105,7 +105,7 @@ use or contribute to Atmos: [more about Rev and $REV](docs/REV.md).
 
 ## License
 
-[GPL-3.0](LICENSE), with the [Atmos Extension Exception](LICENSE-EXCEPTION.md).
+[GPL-3.0](LICENSE), with the [Atmos Extension Exception](EXTENSION-EXCEPTION.md).
 Copyright 2026 samsaraserenade; see [NOTICE](NOTICE).
 
 Extensions that use Atmos only through its SDK (MIT) can have any licence,

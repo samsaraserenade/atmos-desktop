@@ -5,7 +5,7 @@ Copyright (c) 2026 samsaraserenade
 This licence covers the Atmos SDK: the files in this folder (core/js/sdk/).
 The rest of Atmos is licensed under the GNU General Public License,
 version 3, with the Atmos Extension Exception; see LICENSE and
-LICENSE-EXCEPTION.md at the root of the repository.
+EXTENSION-EXCEPTION.md at the root of the repository.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

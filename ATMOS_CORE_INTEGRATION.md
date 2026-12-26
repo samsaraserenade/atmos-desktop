@@ -757,7 +757,7 @@ If the fake and the real Atmos disagree, that's a bug in Atmos.
 
 The SDK is MIT, so your extension can use any licence, closed and paid
 included. Atmos itself is GPL-3.0: code you copy from it, other than the SDK
-and the examples here, stays under that. See `LICENSE-EXCEPTION.md`.
+and the examples here, stays under that. See `EXTENSION-EXCEPTION.md`.
 
 ## 9. Checklist
 

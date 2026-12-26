@@ -201,5 +201,5 @@ package() {
   bsdtar -xf "$l/cursors/BreezeX-Dark.tar.xz" -C "$pkgdir/usr/share/icons"
   install -Dm0644 "$l/cursors/README.md" "$pkgdir/usr/share/licenses/$pkgname/BreezeX-Dark.md"
   install -Dm0644 "$l/../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm0644 "$l/../LICENSE-EXCEPTION.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-EXCEPTION.md"
+  install -Dm0644 "$l/../EXTENSION-EXCEPTION.md" "$pkgdir/usr/share/licenses/$pkgname/EXTENSION-EXCEPTION.md"
 }

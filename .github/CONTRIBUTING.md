@@ -13,6 +13,6 @@ Atmos is one person's project, so small and clear goes furthest.
 
 [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) has how to build Atmos, where
 things are and the tests. Your changes are under the repository's licence,
-[GPL-3.0 with the extension exception](../LICENSE-EXCEPTION.md).
+[GPL-3.0 with the extension exception](../EXTENSION-EXCEPTION.md).
 
 A security hole goes [here](SECURITY.md), not in an issue.

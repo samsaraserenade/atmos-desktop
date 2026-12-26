@@ -4,7 +4,7 @@ Copyright (C) 2026 samsaraserenade
 Atmos is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License, version 3, as published by the Free
 Software Foundation (LICENSE), with the Atmos Extension Exception
-(LICENSE-EXCEPTION.md), which lets extensions that use only the Atmos SDK
+(EXTENSION-EXCEPTION.md), which lets extensions that use only the Atmos SDK
 and extension interface be licensed however their authors choose.
 
 Atmos is distributed in the hope that it will be useful, but WITHOUT ANY
@@ -19,7 +19,7 @@ Parts with a licence of their own:
 Third-party code included in Atmos (vendored libraries and npm packages)
 keeps its own licence; see those files and their packages. In particular:
 
-  @ghostery/adblocker        Atmos Browser's filter engine (an npm package,
+  @ghostery/adblocker        The filter engine for web pages (an npm package,
                              with its dependencies): Mozilla Public License
                              2.0, Ghostery GmbH.
   core/system/terminal/xterm/
@@ -49,10 +49,6 @@ keeps its own licence; see those files and their packages. In particular:
                              The BreezeX-Dark cursor theme, v2.0.1, as
                              released: GNU General Public License,
                              version 3, Abdulkaiz Khatri (ful1e5).
-
-The filter lists Atmos Browser downloads at run time (uBlock Origin's own,
-GPLv3; EasyList and EasyPrivacy, GPLv3 or CC BY-SA 3.0) aren't part of
-Atmos.
 
 Releases of Atmos published before this change (up to and including
 version 0.10.0) were licensed under the Apache License, Version 2.0, and
