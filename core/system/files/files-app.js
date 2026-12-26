@@ -1320,9 +1320,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     let viewed = false, sung = false;
     for (const item of files) {
       const route = M.openRoute(item);
-      // One viewer for a batch: the first image or video, with the folder's others to step through.
-      if (route === 'viewer' && (viewed || viewer)) continue;
-      if (route === 'viewer') viewed = true;
+      const ownViewer = M.opensInViewer(item);
+      // One viewer for a batch of videos: the first, with the folder's others to step through.
+      // Images go to the desktop's default image app, each one selected.
+      if (ownViewer && (viewed || viewer)) continue;
+      if (ownViewer) viewed = true;
       // One song at a time: the first.
       if (route === 'audio' && sung) continue;
       if (route === 'audio') sung = true;
@@ -1331,16 +1333,16 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
 
   /**
-   * Open, by where the file goes (model.js openRoute): Atmos's viewer for an
-   * image or a video, a song in its row (playSong), else its app (gio open).
-   * Nothing is ever run.
+   * Open, by where the file goes (model.js openRoute): Atmos's viewer for a
+   * video, the desktop's default app for an image, a song in its row
+   * (playSong), else its app (gio open). Nothing is ever run.
    */
   async function openFile(tab, item, route = M.openRoute(item)) {
     if (route === 'none') {
       notice(item.kind === 'link' ? `\u201c${M.displayOf(item.name)}\u201d is a link to something that isn\u2019t there` : `\u201c${M.displayOf(item.name)}\u201d isn\u2019t a file an app can open`);
       return;
     }
-    if (route === 'viewer' && await openInViewer(tab, item)) return;
+    if (M.opensInViewer(item) && await openInViewer(tab, item)) return;
     if (route === 'audio') { await playSong(tab, item); return; }
     await openWithApp(tab, item);
   }

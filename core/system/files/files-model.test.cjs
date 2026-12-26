@@ -340,6 +340,14 @@ test('where Open sends an entry: a folder in, media to the viewer, audio to the 
   assert.equal(M.openRoute(entry('to-photo.jpg', { kind: 'link', target: 'file' })), 'viewer');
 });
 
+test('double-click images open in the default image app, videos stay in Atmos Viewer', async () => {
+  const M = await load();
+  for (const name of ['Photo.JPG', 'pic.png', 'a.webp', 'anim.gif', 'a.svg', 'a.apng']) assert.equal(M.opensInViewer(entry(name)), false, name);
+  for (const name of ['film.mkv', 'clip.mp4', 'v.webm', 'a.mov', 'a.ogv']) assert.equal(M.opensInViewer(entry(name)), true, name);
+  assert.equal(M.opensInViewer(entry('notes.txt')), false);
+  assert.equal(M.opensInViewer(entry('Music', { kind: 'folder' })), false);
+});
+
 test('the viewer opens on what was opened, found by key after the folder is listed again; gone, it opens on nothing', async () => {
   const M = await load();
   const listing = () => [entry('notes.txt'), entry('a.jpg'), entry('b.png'), entry('c.mp4'), entry('d.jpg')];

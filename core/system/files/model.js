@@ -166,12 +166,19 @@ export function extensionOf(name) {
   return dot > 0 && dot < text.length - 1 ? text.slice(dot + 1).toLowerCase() : '';
 }
 // Where Open sends a file (files-open.cjs route, the same lists; the main
-// process checks the content again): Atmos's viewer for the images and
-// videos Chromium draws, else its app (audio too: Files has no player).
-const VIEWER_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg', 'ico', 'apng', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv']);
+// process checks the content again): Atmos's viewer for the videos Chromium
+// draws; images go to the desktop's default image app (Gwenview, say), else
+// its app (audio too: Files has no player).
+const VIEWER_IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg', 'ico', 'apng']);
+const VIEWER_VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv']);
+const VIEWER_EXTENSIONS = new Set([...VIEWER_IMAGE_EXTENSIONS, ...VIEWER_VIDEO_EXTENSIONS]);
 // Audio: the one list (audio-types.mjs); opened by its app, its tags on Space.
 const AUDIO_EXTENSIONS = new Set(AUDIO_LIST);
 export const OPEN_ROUTES = Object.freeze({ viewer: [...VIEWER_EXTENSIONS], audio: [...AUDIO_EXTENSIONS] });
+/** Whether double-clicking `entry` opens Atmos's own viewer (videos), rather than the desktop's default app (images). */
+export function opensInViewer(entry) {
+  return openRoute(entry) === 'viewer' && !VIEWER_IMAGE_EXTENSIONS.has(extensionOf(entry.name));
+}
 /**
  * The viewer's set (the images and videos of `visible`, as shown) and where
  * `key` (the itemKey of what was opened) is in it now: { set, start }, or
