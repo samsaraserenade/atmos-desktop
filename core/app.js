@@ -6,6 +6,7 @@ import './js/core/atmos-status.js';
 import './js/core/taskbar.js';
 import './js/core/taskbar-panels.js';
 import './js/core/taskbar-tray.js';
+import './js/core/notification-surface.js';
 import './js/core/screenshot.js';
 import { registerTerminalPanel } from './system/terminal/terminal-panel.js';
 import { registerFilesPanel } from './system/files/files-panel.js';

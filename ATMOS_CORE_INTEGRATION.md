@@ -488,7 +488,7 @@ after a click or key:
 | `atmos.clipboard.writeText(text)` / `writeImage(png)` | Copies, just after a click or key | Nothing |
 | `atmos.shortcuts.list()` | Atmos's keyboard shortcuts, to show | Nothing |
 | `atmos.midi.onMessage(fn)` / `inputs()` / `onInputsChange(fn)` | What MIDI keyboards play | `"midi"` in `browser` |
-| `atmos.notifications.show({ title, body })` | Experimental. Resolves `false` in the Atmos session, which has no notifications yet | `"notifications"` in `browser` |
+| `atmos.notifications.show({ title, body })` | Experimental. Shows a toast in the Atmos window: clicking it calls `onClick`, or shows the extension's panel when it has no click listener. Resolves `true` once shown | `"notifications"` in `browser` |
 
 For sound, use an `<audio>` element. In `boot.js` it keeps playing whatever
 opens and closes.
