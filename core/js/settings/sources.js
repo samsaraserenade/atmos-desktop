@@ -88,7 +88,7 @@ export function renderSourcesList(status, sections) {
     <div class="sm-source-list">
       ${shown.map(_sourceCardHtml).join('')}
       ${devFolders.map(_devFolderCardHtml).join('')}
-      ${view.searchTerm && !shown.length ? `<div id="settings-menu-empty">No matches for "${escapeHtml(view.searchEl.value.trim())}".</div>` : ''}
+      ${view.searchTerm && !shown.length && !devFolders.length ? `<div id="settings-menu-empty">No matches for "${escapeHtml(view.searchEl.value.trim())}".</div>` : ''}
       ${manager.addingSource ? `
         <form class="sm-manager-add-source">
           <span class="sm-icon">${_SOURCE_ADD_ICON}</span>
