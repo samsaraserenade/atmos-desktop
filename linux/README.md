@@ -85,6 +85,7 @@ What you choose in Settings is kept in `~/.config/atmos/display.conf`.
 | `programs/atmos-lock`, `system/hyprlock.conf`, `system/atmos-lock.pam` | The lock screen, in your theme |
 | `programs/atmos-control` | Tells the running Atmos what a key was pressed for |
 | `portal/atmos-portal`, `portal/atmos.portal`, `portal/org.freedesktop.*` | Lets other apps pick files with Atmos Files |
+| `atmos-files-standalone/` | Runs Atmos Files on its own on KDE Plasma: launcher, updater, D-Bus service and desktop entry ([docs](../docs/ATMOS_FILES_STANDALONE.md)) |
 | `programs/atmos-record`, `programs/atmos-record-label` | The screen recorder |
 | `system/atmos-extension*` | Opens `.atmos` files with Atmos |
 | `system/atmos-coredump.conf`, `system/atmos-journald.conf` | Keep crash dumps and logs small |
