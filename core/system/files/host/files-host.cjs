@@ -441,8 +441,9 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         drives: await Promise.all(drives.map(async drive => ({ id: drive.id, label: P.textOf(drive.label) ?? P.toIpc(drive.label).text, path: P.toIpc(drive.path), fsType: drive.fsType,
           removable: removable.has(P.textOf(drive.path)), space: await spaceOf(drive.path) }))),
         root: { space: await spaceOf('/') },
-        // Drives that aren't mounted and could be (files-removable.cjs offers()): shown dimmed, mounted when chosen.
-        offers: removableOffers().map(offer => ({ device: offer.device, label: offer.label || null, size: offer.size, fsType: offer.fsType, removable: offer.removable === true })),
+        // Drives that aren't mounted and could be (files-removable.cjs offers()): shown dimmed, mounted when chosen
+        // (a BitLocker volume asks for its password first, `encrypted: 'bitlocker'`).
+        offers: removableOffers().map(offer => ({ device: offer.device, label: offer.label || null, size: offer.size, fsType: offer.fsType, removable: offer.removable === true, encrypted: offer.encrypted === 'bitlocker' ? 'bitlocker' : null })),
         bookmarks: bookmarks.map(mark => ({ path: P.toIpc(mark.path), label: mark.label || (P.textOf(posix.basename(mark.path)) ?? '?') })),
         trash: true,
       };
