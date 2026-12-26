@@ -165,7 +165,7 @@ function createPanelWindowHost({
       frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, show,
       webPreferences: {
         preload, sandbox: true, contextIsolation: true, nodeIntegration: false,
-        // Web pages only in the window of the extension that shows them (Atmos Browser's); web-host.cjs checks the role again.
+        // Web pages only in the window of the extension that shows them (Atmos Browser's); its engine checks the role again (mayHostWeb).
         webviewTag: spec.web === true, spellcheck: false, defaultFontFamily: fontDefaults(),
         // A web page's fullscreen fills this window and leaves the window as it was.
         disableHtmlFullscreenWindowResize: spec.web === true,

@@ -9,9 +9,9 @@
  * `unshare -Ur true` fails (unprivileged user namespaces off: linux-hardened,
  * Ubuntu's AppArmor), and says nothing. Atmos still starts then (on Linux
  * it's the whole desktop: not starting would leave a black screen at login),
- * but opens no web pages (web-host.cjs `refuseWeb`), and says why: at the
+ * but opens no web pages (its engine's `refuseWeb`), and says why: at the
  * top of Settings, under the version, once in the log, and where a page
- * would show (web-layer.js). Extensions with full access keep working; sandboxed
+ * would show. Extensions with full access keep working; sandboxed
  * extensions don't load (communityRefusal): their frames are someone else's
  * code with the network and wasm, as a web page's, so a renderer bug in one
  * would be code execution as you too.

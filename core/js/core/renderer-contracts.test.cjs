@@ -230,8 +230,6 @@ test('28 Oct fixes: a stopped extension gives its keys back; AMOLED Settings is 
   assert.doesNotMatch(html, /\.sm-main:not\(\.sm-sheet\)/);
   assert.match(html, /html\[data-app-theme="amoled"\] \.sm-main \{/);
   assert.match(html, /html\[data-app-theme="amoled"\] #settings-menu-backdrop \{\s*backdrop-filter:none;/);
-  // The ad blocker's count since it last saved isn't lost on quit.
-  assert.match(read('../system/web/web-host.cjs'), /app\.on\('before-quit', \(\) => \{ quitting = true; settings\.flush\(\); adblock\?\.flush\(\); adblock\?\.stop\(\); \}\);/);
 });
 
 test('settings gives system capabilities their own destination; the rest are on Extensions', () => {

@@ -30,7 +30,7 @@ import { holdSwitcherHere }                 from './js/core/window-keys.js';
 import { startCanvasPan }                   from './js/core/canvas-pan.js';
 import { startDesktopMenu }                 from './js/core/desktop-menu.js';
 import { runBootHooks }                    from './js/core/boot-registry.js';
-import { loadFramedExtensions }           from './js/core/extension-frame-host.js';
+import { loadFramedExtensions, readyWeb }           from './js/core/extension-frame-host.js';
 
 // Register the system services' state before loading the shared state blob.
 await loadSystemState();
@@ -56,7 +56,9 @@ await loadSystemBoot();
 const _elsewhere = document.documentElement.dataset.shell !== undefined
   ? await window.atmosCore?.frameRelay?.elsewhere?.().catch(() => []) ?? []
   : [];
-loadFramedExtensions({ plugins: await listInstalledPlugins(), services: await listInstalledServices(), elsewhere: _elsewhere });
+const _plugins = await listInstalledPlugins();
+await readyWeb(_plugins);
+loadFramedExtensions({ plugins: _plugins, services: await listInstalledServices(), elsewhere: _elsewhere });
 // Atmos's own panels, after the extensions' (on Linux): the Terminal, Atmos Files.
 registerTerminalPanel();
 registerFilesPanel();

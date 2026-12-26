@@ -127,7 +127,7 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
   }
 
   // Set as Wallpaper on a page's image: your own, like a pasted one (no folder for rev/wallpaper next).
-  // An animation comes as the video Core made of it (web-host.cjs
+  // An animation comes as the video the web engine made of it (its web-host.cjs
   // wallpaperVideo): kept in user data, then remembered and played from
   // there as a video you chose is, at every start too. The one before it is
   // deleted once it shows; if it doesn't, what was remembered is again.

@@ -24,7 +24,7 @@
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 const MAX_URL = 8192;
-const CLICK_MS = 5000; // as web-policy.cjs USER_ACTIVATION_MS
+const CLICK_MS = 5000; // Chrome's transient user activation
 
 // The fields of a mailto: link handed on (RFC 6068's, and a reply's); any
 // other (attach=, attachment=, a mail program's own) is dropped: some mail

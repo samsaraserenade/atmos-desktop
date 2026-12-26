@@ -22,7 +22,7 @@ let holding = false; // the switcher held from this window (Alt+`), until Alt co
 
 /**
  * One of Atmos's keys pressed here, or taken from a web page here (Atmos
- * Browser's window: web-layer.js): to the desktop window, as forwardAtmosKeys does.
+ * Browser's window: its engine's side in the page): to the desktop window, as forwardAtmosKeys does.
  */
 export function forwardShortcut(id, { back = false, repeat = false } = {}) {
   const core = window.atmosCore;

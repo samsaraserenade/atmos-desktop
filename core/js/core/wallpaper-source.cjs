@@ -24,7 +24,7 @@
  * first: by its first bytes, not its name alone.
  *
  * One video is Atmos's own: an animation set as the wallpaper from a page
- * becomes a WebM Core makes (web-host.cjs wallpaperVideo), which has no
+ * becomes a WebM the web engine makes (its wallpaperVideo), which has no
  * place of its own. It's kept in `keptFolder` in user data (`keepVideo`)
  * and remembered and played from there like any other; the ones before it
  * are deleted once it shows (`pruneKept`), and all of them once the
@@ -75,7 +75,7 @@ function wallpaperKind(name, head) {
   return type ? { kind: 'image', type } : null;
 }
 
-/** A kept video's name (web-host.cjs gives the image's as a WebM's: `cat.webm`), made safe: no folders, no control characters, not a dot file, ending .webm. */
+/** A kept video's name (the web engine gives the image's as a WebM's: `cat.webm`), made safe: no folders, no control characters, not a dot file, ending .webm. */
 function keptName(name) {
   const base = String(name ?? '').replace(/\.webm$/i, '').replace(/[/\\\0-\x1f\x7f]/g, '_').replace(/^[.\s]+/, '').trim().slice(0, 120);
   return `${base || 'web-wallpaper'}.webm`;

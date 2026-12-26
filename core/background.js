@@ -9,11 +9,13 @@
  */
 import { relayPush } from './js/core/frame-relay.js';
 import { listInstalledPlugins, listInstalledServices } from './js/core/extension-list.js';
-import { loadFramedExtensions } from './js/core/extension-frame-host.js';
+import { loadFramedExtensions, readyWeb } from './js/core/extension-frame-host.js';
 import { runBootHooks } from './js/core/boot-registry.js';
 
 // The main process lists only what this window holds (and the libraries they load).
-loadFramedExtensions({ plugins: await listInstalledPlugins(), services: await listInstalledServices() });
+const plugins = await listInstalledPlugins();
+await readyWeb(plugins);
+loadFramedExtensions({ plugins, services: await listInstalledServices() });
 await runBootHooks();
 
 // Started (or started again, after a crash): the others send what this should know.

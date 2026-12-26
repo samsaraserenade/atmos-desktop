@@ -209,7 +209,7 @@ function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_M
 // ── Thumbnails ──────────────────────────────────────────────────────────────
 // A copied picture is whatever the app that copied it made, read at once,
 // with no click. So it's decoded as Atmos Browser decodes a site's icon
-// (web-host.cjs): in a renderer of its own, sandboxed, in a session with no
+// (its engine): in a renderer of its own, sandboxed, in a session with no
 // network and nothing else in it; never in the main process, which is the
 // desktop (a 100 MP picture decoded there froze it at every copy). What
 // comes back is the thumbnail's pixels only, which the main process makes a

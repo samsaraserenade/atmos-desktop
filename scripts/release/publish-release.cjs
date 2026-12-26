@@ -134,7 +134,7 @@ async function main() {
       for (const file of added) fs.rmSync(path.join(dest, file), { force: true });
     };
     // A dependency new in this release isn't in the checkout's node_modules
-    // yet, and Core's tests load it (@ghostery/adblocker, 0.17.0).
+    // yet, and Core's tests may load it.
     const lockChanged = staged.split('\n').some(line => line.split('\t').pop() === 'package-lock.json');
     if (needsInstall(dest, lockChanged)) {
       console.log(`publish: npm ci in the public checkout (${lockChanged ? 'package-lock.json changed' : 'not installed whole'})`);

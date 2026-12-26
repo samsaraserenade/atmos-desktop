@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Where Atmos's own windows and frames may go (Atmos Browser's pages have
- * their own policy: web-policy.cjs). Moved out of main.js so it can be
+ * their own policy, their engine's). Moved out of main.js so it can be
  * unit-tested (app-navigation.test.cjs).
  *
  * The Atmos window's page is always atmos-app://local/: it never navigates
@@ -82,7 +82,7 @@ function frameNavigationAllowed(url, initiator, mainFrame, target) {
  * The guard for one webContents of Atmos's own (not a browser page):
  * window.open, navigations of the page and of its frames. `openExternally`
  * hands a link to another program; `attachWebview` decides <webview>s
- * (web-host.cjs); `warn` logs.
+ * (web-seat.cjs); `warn` logs.
  */
 function guardContents(contents, { openExternally, attachWebview, openChild = () => null, warn = console.warn }) {
   // A child window of the page's own (Settings': main.js

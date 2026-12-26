@@ -44,10 +44,9 @@ const { BASELINE_BROWSER } = require('./js/core/extension-permissions.cjs');
 const { createLocationGate } = require('./js/core/location-gate.cjs');
 const frames = require('./js/core/extension-frames.cjs');
 const { resolveContainedPath } = require('./js/core/path-security.cjs');
-const { createWebHost } = require('./system/web/web-host.cjs');
+const { createWebSeat, WEB_SCHEME } = require('./js/core/web-seat.cjs');
 const { sandboxState, webRefusal, communityRefusal } = require('./js/core/chromium-sandbox.cjs');
 const { enableBlinkFeatures } = require('./js/core/blink-features.cjs');
-const webPolicy = require('./system/web/web-policy.cjs');
 const { fromAtmosPage, gated } = require('./js/core/ipc-gate.cjs');
 const { ROLE, createWindowRoles } = require('./js/core/window-roles.cjs');
 const { lua: hyprLua, HYPRCTL } = require('./js/core/hypr.cjs');
@@ -148,14 +147,7 @@ protocol.registerSchemesAsPrivileged([
     scheme: 'atmos-ext',
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true },
   },
-  {
-    // atmos-decoder://page/: the empty page Atmos Browser's Set as Wallpaper
-    // makes an animation a video in (web-host.cjs wallpaperVideo), served
-    // only in the icons' sandboxed session, which has no network. Secure,
-    // because WebCodecs is there only in a secure context; nothing else.
-    scheme: webPolicy.DECODER_SCHEME,
-    privileges: webPolicy.DECODER_PRIVILEGES,
-  },
+  WEB_SCHEME, // the web engine's own (web-seat.cjs): nothing answers it without one
 ]);
 
 // What the atmos-* protocols serve from disk: protocol-files.cjs.
@@ -228,7 +220,7 @@ function _registerAtmosAppProtocol() {
         });
       }
 
-      const filePath = resolveContainedPath(__dirname, rel);
+      const filePath = _web.pageFile(rel) ?? resolveContainedPath(__dirname, rel);
 
       // Guard against escaping the app directory via a crafted '..' path.
       if (!filePath) {
@@ -301,10 +293,10 @@ function createWindow() {
       // ipcRenderer, webUtils), which a sandboxed preload has.
       sandbox:          true,
       preload:          preloadPath,
-      // Atmos Browser's pages are <webview>s Core's web layer makes in this
-      // page; will-attach-webview (web-host.cjs) fixes what each one runs
-      // with, and refuses any other.
-      webviewTag:       true,
+      // A web engine's pages are <webview>s its layer makes in this page;
+      // will-attach-webview (web-seat.cjs) has it fix what each one runs
+      // with, and refuse any other. No engine, no tag.
+      webviewTag:       _web.here,
       // Linux: CSS's sans-serif, serif and monospace are fontconfig's
       // (Appearance's System Default); Chromium's own would be Liberation's.
       defaultFontFamily: _fontDefaults(),
@@ -2052,10 +2044,9 @@ _page.handle('shell:order-windows', [ROLE.desktop], (_event, undo) => (undo === 
 // origins, and only those some active extension declares in extension.json
 // "permissions.browser".
 //
-// The one exception is Atmos Browser (web-host.cjs, web-layer.js): web pages
-// in <webview>s that only Core's web layer in the Atmos page attaches, in
-// two sessions of their own (never Atmos's), under the browser's policy
-// instead of this one: web-policy.cjs, unit-tested.
+// The one exception is the web engine an extension brings (web-seat.cjs): web
+// pages in <webview>s that only its layer in the Atmos page attaches, in
+// sessions of their own (never Atmos's), under its policy instead of this one.
 // The guard itself (what may navigate where): app-navigation.cjs.
 
 // shell.openExternal goes through Atmos Browser first (see _web.routeShell).
@@ -2090,7 +2081,7 @@ function _topFrameOf(frame, mainFrame) {
   return current && !same(current, mainFrame) && same(current.parent, mainFrame) ? current : null;
 }
 
-/** Atmos's page again, the browser's pages closing first, as Chrome closes a tab (web-host.cjs closePages). */
+/** Atmos's page again, the browser's pages closing first, as Chrome closes a tab (the engine's closePages). */
 function _reloadAtmos(win) {
   // A newer AppImage installed since Atmos started (dev-install.sh): Atmos
   // starts again from it (in the session, exit 75 and atmos-run does),
@@ -2141,7 +2132,10 @@ function _openDownload(real, stat) {
   return _downloadOpener.open(real, stat);
 }
 
-const _web = createWebHost({
+// Web pages: none of Atmos's own. The engine is an extension's (Atmos Browser's), plugged in as Atmos starts
+// (web-seat.cjs), with what it needs of Atmos here. Once in, every shell.openExternal in the main process (Core's and
+// main.cjs) gives it the link first, when the user asked for that.
+const _web = createWebSeat({ requireCore: name => require(path.join(__dirname, name)), options: {
   app, session, net, BrowserWindow, WebContentsView, nativeImage, webContents, shell, ipcMain, utilityProcess, dialog,
   isAppUrl: _isAppUrl,
   userData: app.getPath('userData'),
@@ -2174,10 +2168,7 @@ const _web = createWebHost({
     if (Number(flag('browser-memory-step-mb')) > 0) options.memoryStepBytes = Number(flag('browser-memory-step-mb')) * 1024 * 1024;
     return options;
   })(),
-});
-// Every shell.openExternal in the main process (Core's and main.cjs)
-// gives Atmos Browser the link first, when the user asked for that.
-_web.routeShell();
+} });
 
 // Nothing here checks spelling, yet Chromium downloads a dictionary from Google on a profile's first start: off in every session.
 // Switched off alone comes too late (the download is queued as the session is made): no languages cancels it.
@@ -2193,7 +2184,7 @@ app.on('web-contents-created', (_, contents) => {
   });
   // No Bluetooth device for Atmos's own pages and frames: unanswered,
   // Electron would pick the first one it finds (the browser's pages are
-  // answered in web-host.cjs).
+  // answered by its engine).
   contents.on('select-bluetooth-device', (event, _devices, callback) => { event.preventDefault(); callback(''); });
   contents.on('did-create-window', (win, details) => _adoptSurface(contents, win, details?.frameName));
 });
@@ -2212,8 +2203,8 @@ _page.handle('location:allow-detect', [ROLE.desktop], event => {
 
 // Atmos's own pages and frames never get a USB, HID or serial device, nor
 // pair over Bluetooth: no extension declares one, and a chooser left
-// unanswered could hand over the first device found. As web-host.cjs does
-// for the browser's sessions. Once, on the default session.
+// unanswered could hand over the first device found. As the web engine does
+// for its sessions. Once, on the default session.
 let _devicesRefused = false;
 function _refuseDevices() {
   if (_devicesRefused) return;
@@ -2464,6 +2455,8 @@ if (_starts) app.whenReady().then(async () => {
   // An extension frame that called a main.cjs went (its handlers' event.callerFrame).
   _page.on('extensions:frame-closed', [ROLE.desktop, ROLE.background, ROLE.panel], (event, frame) => extensions.frameClosed(event.sender, String(frame)));
   const activePlugins = _catalog.list('plugins').filter(_isActive);
+  const browser = activePlugins.find(entry => _isWebExtension(`plugin:${entry.id}`));
+  if (browser) _web.plug(browser.path);
   // Only a plugin with full access may stand in for a service ("supersedesServices"):
   // a sandboxed one could otherwise switch a service off.
   const supersededServices = extensions.supersededServices(activePlugins.filter(entry => entry.access !== 'sandboxed'));
@@ -2526,7 +2519,7 @@ if (_starts) app.whenReady().then(async () => {
   _installBrowserPermissions([...activePlugins, ...activeServices]);
   await _readFonts();
   // Atmos Browser's sessions are set up when its first page attaches
-  // (web-host.cjs configureSessions), so there are none without it.
+  // (its engine's), so there are none without it.
   _updatePending = await _checkHyprlandLua().catch(() => null);
   _lock.tellPaused();
   if (_updatePending) console.warn(`[shell] ${_updatePending.package ? 'install the new package' : 'log out'} to finish updating: ${_updatePending.why}; Atmos keeps to its own window until then`);

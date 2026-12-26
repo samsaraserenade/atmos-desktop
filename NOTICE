@@ -19,9 +19,6 @@ Parts with a licence of their own:
 Third-party code included in Atmos (vendored libraries and npm packages)
 keeps its own licence; see those files and their packages. In particular:
 
-  @ghostery/adblocker        The filter engine for web pages (an npm package,
-                             with its dependencies): Mozilla Public License
-                             2.0, Ghostery GmbH.
   core/system/terminal/xterm/
                              xterm.js and its fit add-on, the Terminal
                              panel's: MIT, the xterm.js authors
@@ -40,11 +37,6 @@ keeps its own licence; see those files and their packages. In particular:
                              LICENSE: aquamarine, hyprutils, hyprgraphics,
                              hyprwayland-scanner and hyprland-protocols,
                              BSD 3-Clause, Hypr Development.
-  core/system/web/web-adblock-resources.json
-                             uBlock Origin's scriptlets and redirect
-                             resources (as converted by Ghostery's
-                             adblocker project): GNU General Public License,
-                             version 3, Raymond Hill and contributors.
   linux/cursors/BreezeX-Dark.tar.xz
                              The BreezeX-Dark cursor theme, v2.0.1, as
                              released: GNU General Public License,

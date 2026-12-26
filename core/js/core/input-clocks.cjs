@@ -8,11 +8,11 @@
  * dialog. A click in the Terminal doesn't count for a frame in another
  * window.
  *
- * What counts is what counts for a web page's pop-up (web-policy.cjs
+ * What counts is what counts for a web page's pop-up (user-input.cjs
  * activatesUser): a button pressed, a tap, a key that isn't Esc, a modifier
  * alone, a key held down or one of Atmos's shortcuts.
  */
-const { activatesUser } = require('../../system/web/web-policy.cjs');
+const { activatesUser } = require('./user-input.cjs');
 
 /**
  * Note each click, key or tap in a window (its webContents) in `clock`

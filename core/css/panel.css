@@ -86,7 +86,7 @@ html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
 .panel-drag-regions { position:fixed; inset:0; pointer-events:none; z-index:2; }
 .panel-drag-region { position:absolute; pointer-events:auto; -webkit-app-region:drag; }
 .panel-body > .atmos-extension-frame { position:absolute; inset:0; }
-/* An app's window (Atmos Browser's): its web pages' layer (web-layer.js) under the panel's section. */
+/* An app's window (Atmos Browser's): its web pages' layer (its engine's) under the panel's section. */
 .panel-body > .panel-section { position:absolute; inset:0; }
 .panel-section > .atmos-extension-frame, .panel-section > .atmos-frame-glass-host { position:absolute; inset:0; }
 

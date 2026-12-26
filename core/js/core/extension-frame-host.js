@@ -41,7 +41,6 @@ import { createLocationHub } from './location-hub.js';
 import { createLocationClient } from './location-client.js';
 import { relayAvailable, relayRequest, onPush, onRelay, relayPush } from './frame-relay.js';
 import { forgetEarlierLocation, takeEarlierLocation } from './location-legacy.js';
-import { webFor } from '../../system/web/web-layer.js';
 import { atmosKeysForFrames, shortcutsForFrames, takenFromFrames } from './keymap.mjs';
 
 // allow-popups: a link a frame opens in a new window (target="_blank") goes
@@ -1129,8 +1128,8 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
       _closeWindow();
     },
     // Web pages (Atmos Browser), for an extension with full access declaring "web"
-    // (the bridge checks both again): see web-layer.js.
-    web: extension.access !== 'sandboxed' && extension.permissions?.web === true ? webFor(extension, iframe, surface.type) : null,
+    // (the bridge checks both again): the side in this page of the engine it brings (web-seat.cjs).
+    web: extension.access !== 'sandboxed' && extension.permissions?.web === true ? _webFor?.(extension, iframe, surface.type) ?? null : null,
   };
 
   let glassLayer = null;
@@ -1543,6 +1542,14 @@ export async function loadApprovedExtensions(list = []) {
   }
   await runBootHooks(); // only the new ones: the rest have run
   return count;
+}
+
+// The web engine's side in this page (its web-layer.js webFor), where the main process plugged one in.
+let _webFor = null;
+/** Before an extension that shows web pages is loaded: its engine's side in this page. */
+export async function readyWeb(plugins = []) {
+  if (_webFor || !plugins.some(item => item.access !== 'sandboxed' && item.permissions?.web === true && item.active !== false && item.enabled !== false)) return;
+  try { ({ webFor: _webFor } = await import('../../system/web/web-layer.js')); } catch (error) { console.warn('[extension-frames] no web engine here:', error.message); }
 }
 
 function _registerFramed({ plugins = [], services = [] }) {

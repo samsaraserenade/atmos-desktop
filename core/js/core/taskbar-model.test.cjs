@@ -11,10 +11,9 @@ const load = () => import('./taskbar-model.js');
 test('the taskbar is Atmos\'s own: an extension says a few words in its slot (22 Dec 2026), and nothing else of it is reached', () => {
   const core = path.join(__dirname, '..', '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
-  for (const file of ['system/web/web-host.cjs', 'system/web/web-layer.js']) assert.doesNotMatch(read(file), /taskbar/, file);
   assert.deepEqual([...read('js/core/extension-bridge.js').matchAll(/'(taskbar\.[^']+)'/g)].map(match => match[1]), ['taskbar.set'], 'one request');
   assert.deepEqual([...read('js/core/extension-frame-host.js').matchAll(/atmosCore\??\.taskbar\??\.(\w+)/g)].map(match => match[1]), ['saySlot', 'onSlotClick'], 'what it says, and a click on it heard');
-  for (const file of ['js/core/extension-bridge.js', 'system/web/web-host.cjs', 'system/web/web-layer.js', 'js/sdk/atmos-sdk.js']) {
+  for (const file of ['js/core/extension-bridge.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /atmosCore\??\.tray|tray:(network|volume|set-volume|toggle-mute|outputs|set-output)/, file);
   }
   const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))

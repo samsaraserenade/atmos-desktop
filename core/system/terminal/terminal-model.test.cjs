@@ -111,7 +111,7 @@ test('the shells are Atmos\'s own: no extension, frame or web page reaches them'
   const core = path.join(__dirname, '..', '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
   // Only the Atmos page's preload offers them, and only Core's terminal panel uses them.
-  for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'system/web/web-host.cjs', 'system/web/web-layer.js', 'js/sdk/atmos-sdk.js']) {
+  for (const file of ['js/core/extension-bridge.js', 'js/core/extension-frame-host.js', 'js/sdk/atmos-sdk.js']) {
     assert.doesNotMatch(read(file), /terminal[:.](open|write|paste)|atmosCore\??\.terminal|node-pty/, file);
   }
   const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))

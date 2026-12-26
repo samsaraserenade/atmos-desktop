@@ -4,7 +4,7 @@
  * what a frame hands over before its extension's own code sees it (the SDK,
  * from `atmosKeys` in its init) and which of a frame's keys the page takes
  * at all (takenFromFrames), what Core takes before a web page sees it
- * (web-policy.cjs shortcutFor, which requires this file), what Settings →
+ * (user-input.cjs shortcutFor, which requires this file), what Settings →
  * Hotkeys lists, and what Atmos Browser's new-tab page shows (its frame
  * reads the rows through the SDK: shortcutsForFrames). Plain data and pure
  * functions, for the page and for Node.

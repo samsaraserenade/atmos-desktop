@@ -131,13 +131,12 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   ]) {
     assert.ok(channels.has(channel), `${channel} goes through the gate`);
   }
-  // Every channel the Atmos page's preload uses is one of them, or Core's
-  // web host's (its own gate), or an extension's (extension-host.cjs).
+  // Every channel the Atmos page's preload uses is one of them, or the web
+  // engine's (web:…: a gate of its own, in the extension that brings it), or
+  // an extension's (extension-host.cjs).
   const preload = fs.readFileSync(path.join(__dirname, '..', '..', 'preload.js'), 'utf8');
   const used = [...preload.matchAll(/ipcRenderer\.(?:invoke|send|sendSync)\('([^']+)'/g)].map(match => match[1]);
-  const web = fs.readFileSync(path.join(__dirname, '../../system/web/web-host.cjs'), 'utf8');
-  const webChannels = new Set([...web.matchAll(/handle\('(web:[^']+)'/g)].map(match => match[1]));
-  for (const channel of used) assert.ok(channels.has(channel) || webChannels.has(channel), `${channel} (used by the page) is gated`);
+  for (const channel of used) assert.ok(channels.has(channel) || channel.startsWith('web:'), `${channel} (used by the page) is gated`);
   // Atmos Files' calls go through its own helper in the preload (call('files:…')).
   for (const [, channel] of preload.matchAll(/call\('(files:[^']+)'/g)) assert.ok(filesChannels.includes(channel), `${channel} (Files) is gated`);
   // The see-through window is gone (Atmos 0.24): nothing makes the window

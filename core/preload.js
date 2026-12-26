@@ -706,8 +706,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     ipcRenderer.on('extensions:notification-click', listener);
     return () => ipcRenderer.removeListener('extensions:notification-click', listener);
   },
-  // Atmos Browser: Core's web layer in this page and the main process
-  // (web-layer.js, web-host.cjs). Pages are addressed by their contents' id.
+  // Web pages: the engine an extension brings (web-seat.cjs), its side in
+  // this page and its side in the main process. Pages are addressed by their contents' id.
   web: {
     command:           (id, name, ...args) => ipcRenderer.invoke('web:do', id, name, ...args),
     downloads:         ()                  => ipcRenderer.invoke('web:downloads'),

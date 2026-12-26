@@ -283,7 +283,7 @@ function createPanelWindowsMain({
       // What closing each one does, as you chose (the taskbar's menu): hide (it keeps running) or quit.
       closesFile: path.join(app.getPath('userData'), 'app-windows.json'),
       onApps: _tellApps,
-      // Atmos Browser's: its input is Atmos's (web-host.cjs), its pages closed before it goes.
+      // Atmos Browser's: its input is Atmos's (its engine's), its pages closed before it goes.
       onWindow: (win, spec) => { if (spec.web) _web().addWindow(win); },
       closePages: contents => _web().closePages(contents),
       resumeQuit: () => app.quit(),
