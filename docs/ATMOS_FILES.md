@@ -60,6 +60,14 @@ Tests are beside the code. The end-to-end ones are `scripts/e2e/files*.cjs`.
 | Ctrl+H | Hidden files |
 | Ctrl+T, Ctrl+W, Ctrl+Tab | New tab, close it, the next one |
 
+## Images and videos
+
+Double-clicking (or pressing Enter on) an image hands it to the desktop's
+default image application — Gwenview on KDE Plasma, for example — instead of
+the built-in viewer. Videos keep opening in Atmos Viewer. Space quick look,
+the preview panel and **Open with… → Atmos Viewer** still use the built-in
+viewer for images.
+
 ## Limits
 
 - Search finds names, not what's inside files.
