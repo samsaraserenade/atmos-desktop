@@ -59,6 +59,22 @@ function _sourceCardHtml(source) {
     </div>`;
 }
 
+/** A developer folder kept from Settings (Sources' list): its path and Remove. */
+function _devFolderCardHtml(folder) {
+  const title = folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+  return `
+    <div class="sm-card sm-manager-source" data-location="${escapeHtml(folder)}">
+      <div class="sm-card-main">
+        <div class="sm-icon">${_SOURCE_FOLDER_ICON}</div>
+        <div class="sm-card-text">
+          <div class="sm-card-name">${escapeHtml(title)} <span class="sm-source-tag">Developing</span></div>
+          <div class="sm-card-detail" title="${escapeHtml(folder)}">${escapeHtml(folder)}</div>
+        </div>
+        <button type="button" class="sm-trust-secondary" data-manager-action="forget-dev-folder"${manager.busy.has('devfolder') ? ' disabled' : ''}>Remove</button>
+      </div>
+    </div>`;
+}
+
 export const MODE_SOURCES_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>`;
 
 const _FILE_ADD_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15h6"/></svg>`;
@@ -67,9 +83,11 @@ const _FOLDER_DEVELOP_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fi
 /** Settings → Extensions switched to its sources: where packages come from, and adding one. */
 export function renderSourcesList(status, sections) {
   const shown = status.sources.filter(source => matchesSearch(source.name || '', source.location));
+  const devFolders = (manager.latest?.devFolders || []).filter(folder => matchesSearch(folder.split(/[\\/]/).filter(Boolean).pop() || '', folder));
   sections.push(`
     <div class="sm-source-list">
       ${shown.map(_sourceCardHtml).join('')}
+      ${devFolders.map(_devFolderCardHtml).join('')}
       ${view.searchTerm && !shown.length ? `<div id="settings-menu-empty">No matches for "${escapeHtml(view.searchEl.value.trim())}".</div>` : ''}
       ${manager.addingSource ? `
         <form class="sm-manager-add-source">
@@ -84,8 +102,8 @@ export function renderSourcesList(status, sections) {
         <button type="button" class="sm-source-add" data-manager-action="add-file"${manager.busy.has('file') ? ' disabled' : ''}><span class="sm-icon">${_FILE_ADD_ICON}</span>${manager.busy.has('file') ? 'Checking…' : 'Add from a file…'}</button>
         <button type="button" class="sm-source-add" data-manager-action="develop-folder"${manager.busy.has('folder') ? ' disabled' : ''}><span class="sm-icon">${_FOLDER_DEVELOP_ICON}</span>Develop from a folder…</button>
       </div>
-      ${managerErrorHtml('file')}${managerErrorHtml('folder')}${fileResultsHtml()}
-      <p class="sm-source-hint">A file installs now (an update, on restart) and doesn't update itself. Opening a .atmos file anywhere does the same. A folder loads now, without approval, until Atmos restarts.</p>
+      ${managerErrorHtml('file')}${managerErrorHtml('folder')}${managerErrorHtml('devfolder')}${fileResultsHtml()}
+      <p class="sm-source-hint">A file installs now (an update, on restart) and doesn't update itself. Opening a .atmos file anywhere does the same. A folder loads now, without approval, and is kept for the next start; remove it here to stop developing it.</p>
     </div>`);
   view.listEl.innerHTML = sections.join('');
   wireManagerActions();

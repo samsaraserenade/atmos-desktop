@@ -148,6 +148,18 @@ function createExtensionRunning({
     return stopped;
   }
 
+  /** A developer folder forgotten in Settings: stops now, as a removed extension does. */
+  function _stopDeveloperNow(kind, id) {
+    const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
+    if (!entry || entry.source !== 'developer') return [];
+    const stopped = _stopNow(entry);
+    if (stopped.length) {
+      for (const win of _atmosWindows()) win.webContents.send('extensions:stopped', stopped, { reason: 'forgot' });
+      _refreshPanelWindows();
+    }
+    return stopped;
+  }
+
   _page.handle('extensions:revoke', [ROLE.desktop], async (_event, kind, id) => {
     const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
     if (!entry || !['installed', 'previous'].includes(entry.source)) throw new Error('Only installed extensions have approvals');
@@ -167,7 +179,7 @@ function createExtensionRunning({
     return { restartRequired: false, stopped };
   });
 
-  return { loadApprovedNow: _loadApprovedNow, stopNow: _stopNow, stopRemovedNow: _stopRemovedNow };
+  return { loadApprovedNow: _loadApprovedNow, stopNow: _stopNow, stopRemovedNow: _stopRemovedNow, stopDeveloperNow: _stopDeveloperNow };
 }
 
 module.exports = { createExtensionRunning };

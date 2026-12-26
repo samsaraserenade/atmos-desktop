@@ -68,7 +68,7 @@ export async function openExtensionSettings(kind, id) {
 
 function _setManager(payload) {
   if (!payload?.status) return;
-  manager.latest = { status: payload.status, summary: payload.summary };
+  manager.latest = { status: payload.status, summary: payload.summary, devFolders: payload.devFolders || [] };
   if (!view.overlay?.classList.contains('open')) return;
   view.renderAtmos();
   if (view.page === EXTENSIONS_PAGE_ID) view.redraw();
@@ -258,6 +258,11 @@ export function onManagerAction(event, button) {
   if (action === 'remove-source') {
     const location = button.closest('[data-location]')?.dataset.location;
     return managerRequest('source', api => api.removeSource(location));
+  }
+  if (action === 'forget-dev-folder') {
+    const folder = button.closest('[data-location]')?.dataset.location;
+    if (!folder) return undefined;
+    return managerRequest('devfolder', api => api.forgetDevFolder(folder));
   }
   // Atmos asks which file or folder; once added, the list shows it (waiting for a restart, or running).
   if (action === 'add-file' || action === 'develop-folder') {

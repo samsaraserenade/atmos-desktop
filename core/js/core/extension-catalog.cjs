@@ -368,6 +368,17 @@ function createExtensionCatalog({
     return { entry };
   }
 
+  /** A developer folder no longer developed: true when it was listed. */
+  function removeDeveloperFolder(kind, folder) {
+    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    const resolved = path.resolve(String(folder || ''));
+    const entries = list(kind);
+    const at = entries.findIndex(entry => entry.source === 'developer' && path.resolve(entry.path) === resolved);
+    if (at < 0) return false;
+    entries.splice(at, 1);
+    return true;
+  }
+
   /**
    * A package installed while Atmos runs (main.js _installOpenedNow): the
    * id's first copy here, added to the list as the start would have found it.
@@ -391,7 +402,7 @@ function createExtensionCatalog({
     return candidateFor(kind, id, 'installed', folder);
   }
 
-  return { list, find, useFallback, addDeveloperFolder, addInstalled, peek, refresh: () => cache.clear() };
+  return { list, find, useFallback, addDeveloperFolder, removeDeveloperFolder, addInstalled, peek, refresh: () => cache.clear() };
 }
 
 // ── Developer folders handed over (system/extensions/extension-developer.cjs) ─
