@@ -4,9 +4,11 @@
  * app your desktop says opens its type (`gio open`, the MIME type's default
  * application), never run. Atmos Files never executes anything:
  *
- *   programs   .desktop launchers, executables (ELF), AppImages, Windows
- *              programs, Flatpak bundles, Java archives: not opened; the
- *              window says what it is instead (Properties)
+ *   programs   .desktop launchers, executables (ELF), Windows programs,
+ *              Flatpak bundles, Java archives: not opened; the window says
+ *              what it is instead (Properties)
+ *   AppImages   packages handed to a registered installer (such as CachyOS
+ *              Package Installer); never executed by Files itself
  *   scripts    shell, Python, Perl, Ruby…: not opened either (a script's
  *              default app may be a terminal that runs it); "Open as text"
  *              comes with Open with (step 0d)
@@ -44,10 +46,12 @@ const { uriOf } = require('./files-places.cjs');
 // gio from the system's own folders, never PATH (a folder of yours could stand in).
 const { systemBin } = require('../../../js/core/system-bin.cjs');
 
+// AppImages are packages handed to a registered installer (CachyOS Package
+// Installer, say), never executed by Files itself.
+const APPIMAGE_TYPES = new Set(['application/vnd.appimage', 'application/x-iso9660-appimage', 'application/x-appimage']);
 const PROGRAM_TYPES = new Set([
   'application/x-desktop', 'application/x-executable', 'application/x-pie-executable', 'application/x-sharedlib',
   'application/x-elf', 'application/x-core', 'application/x-object',
-  'application/vnd.appimage', 'application/x-iso9660-appimage', 'application/x-appimage',
   'application/x-ms-dos-executable', 'application/x-msdownload', 'application/x-ms-ne-executable', 'application/x-msi',
   'application/x-dosexec', 'application/x-mswinurl',
   'application/x-ms-shortcut', 'application/x-ms-installer', 'application/vnd.microsoft.portable-executable',
@@ -227,6 +231,8 @@ function handlerRuns(exec, depth = 0) {
 function openable(type, stat, hierarchy = NO_HIERARCHY) {
   if (!stat || !stat.isFile()) return { open: false, why: 'not-a-file' };
   if (!type) return { open: false, why: 'unknown' };
+  // AppImages are packages: a registered installer may open them, but Files never runs them itself.
+  if (APPIMAGE_TYPES.has(type)) return { open: true };
   const why = neverOpened(type, hierarchy);
   if (why) return { open: false, why };
   if (type === 'application/octet-stream' && (stat.mode & 0o111)) return { open: false, why: 'program' };

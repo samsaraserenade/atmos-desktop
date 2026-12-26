@@ -16,8 +16,8 @@ test('gio info\'s content type is read strictly', () => {
   assert.equal(O.contentTypeOf(''), null);
 });
 
-test('never run: programs, launchers, AppImages, scripts, executables of no known type, and what isn\'t a file', () => {
-  for (const type of ['application/x-desktop', 'application/x-executable', 'application/x-pie-executable', 'application/vnd.appimage', 'application/x-ms-dos-executable', 'application/x-java-archive', 'application/vnd.flatpak.ref', 'application/x-something-executable']) {
+test('never run: programs, launchers, scripts, executables of no known type, and what isn\'t a file', () => {
+  for (const type of ['application/x-desktop', 'application/x-executable', 'application/x-pie-executable', 'application/x-ms-dos-executable', 'application/x-java-archive', 'application/vnd.flatpak.ref', 'application/x-something-executable']) {
     assert.deepEqual(O.openable(type, file()), { open: false, why: 'program' }, type);
   }
   for (const type of ['text/x-shellscript', 'application/x-shellscript', 'text/x-python3', 'application/x-perl', 'text/x-msdos-batch']) {
@@ -32,9 +32,29 @@ test('never run: programs, launchers, AppImages, scripts, executables of no know
   assert.deepEqual(O.openable('application/pdf', file()), { open: true });
 });
 
+test('AppImages are packages handed to a registered installer, never executed as programs by Files', () => {
+  for (const type of ['application/vnd.appimage', 'application/x-iso9660-appimage', 'application/x-appimage']) {
+    assert.deepEqual(O.openable(type, file()), { open: true }, type);
+    assert.deepEqual(O.openable(type, file(), hierarchy), { open: true }, `${type} even under x-executable`);
+  }
+});
+
+test('Open with on an AppImage lists its registered installer', async () => {
+  const execFile = (cmd, args, options, done) => done(null, args[0] === 'info'
+    ? '  standard::content-type: application/vnd.appimage\n'
+    : 'Default application for “application/vnd.appimage”: cachyos-pi.desktop\nRegistered applications:\n\tcachyos-pi.desktop\n');
+  const entryFor = id => ({ id, name: 'CachyOS Package Installer', file: `/usr/share/applications/${id}` });
+  const opener = O.createOpener({ execFile, spawn: () => { throw new Error('never'); }, env: {}, entryFor, hierarchy: () => hierarchy });
+  assert.deepEqual(await opener.appsFor('/home/me/game.AppImage', file()), {
+    type: 'application/vnd.appimage',
+    apps: [{ id: 'cachyos-pi.desktop', name: 'CachyOS Package Installer', default: true }],
+  });
+});
+
 // shared-mime-info's files, as update-mime-database writes them (lines from /usr/share/mime).
 const SUBCLASSES = [
   'application/x-dosexec application/x-msdownload', 'application/x-msdownload application/x-executable',
+  'application/vnd.appimage application/x-executable', 'application/x-iso9660-appimage application/x-executable',
   'application/x-fishscript application/x-executable', 'application/x-fishscript text/plain',
   'application/x-shellscript application/x-executable', 'application/x-shellscript text/plain', 'application/x-csh application/x-shellscript',
   'text/jscript.encode application/x-executable', 'text/x-sagemath text/x-python', 'text/x-python application/x-executable',
