@@ -1,7 +1,6 @@
 #pragma once
 // The glass's border (Settings → Desktop → Glass → Glass border; hyprland.lua's style{ liquid }, the name it had as
-// Liquid glass, a lens, until 15 Nov: "remove the liquid glass effect but keep the larger border it adds on the
-// windows"). A window's glass is the blur in its middle, as before; in a band at its edge it clears, from the blur to
+// Liquid glass, a lens, until 15 Nov). A window's glass is the blur in its middle, as before; in a band at its edge it clears, from the blur to
 // what's behind as it is at the very edge, with a fine light along the edge. Nothing is bent. One shader pass over
 // the blur glass.cpp makes, in a work buffer of the monitor's; anything unexpected (a shader the driver won't build,
 // a framebuffer that isn't GL's), nothing drawn and the plain blur stays.

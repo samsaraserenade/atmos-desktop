@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://atmos.you/install | bash
 #
-# (atmos.you/install is this file on GitHub. Options after `bash -s --`:
+# (atmos.you/install is a copy of this file. Options after `bash -s --`:
 # curl -fsSL https://atmos.you/install | bash -s -- --dry-run. Or save it
 # first: curl -fsSL https://atmos.you/install -o install.sh, then the
 # commands below.)
@@ -24,13 +24,14 @@
 #   --login-screen        when the computer starts, the login screen and not
 #                         Atmos's lock screen
 #   --browser <name>      firefox, chromium or none
-#   --release <tag>       another release than the newest (v2.0.0, say)
+#   --release <tag>       another release than the newest (v2.0.25 or later)
 #   --package <file>      an atmos-desktop package already downloaded
 #   --plain               no colour, no moving parts
 #
-# What it runs, in order: sudo pacman -Syu; sudo pacman -U <the package>
-# (which brings Atmos's compositor, greetd, PipeWire and the rest); atmos-setup; and
-# sudo pacman -S <the browser>, if you chose one. All of it is written to
+# What it runs, in order: the package downloaded and checked; sudo pacman -Syu
+# with that package in it (it brings Atmos's compositor, greetd, PipeWire and
+# the rest); atmos-setup; and sudo pacman -S <the browser>, if you chose one.
+# All of it is written to
 # ~/.local/state/atmos/install.log. (From a clone of Atmos's source,
 # linux/install.sh builds the package itself instead of downloading it.)
 set -uo pipefail
@@ -39,6 +40,10 @@ shopt -s extglob
 REPO=https://github.com/samsaraserenade/atmos-desktop
 RELEASE=${ATMOS_RELEASE:-desktop-latest}
 PACKAGE_FILE=atmos-desktop-x86_64.pkg.tar.zst
+# Atmos's public key (core/trusted-keys.json): it signs each release's list of checksums.
+RELEASE_KEY=MCowBQYDK2VwAyEAg4LLhaVwNQP+D52BhDLp2d7FYoAZWq1edC2rmeKqxeE=
+# No release before this one is taken as the newest: an old one, put back with its own signature, is still Atmos's.
+OLDEST=2.0.25
 NEED_MB=3000
 
 MODE=install YES=0 PLAIN=0 BOOT= BROWSER= LOCAL_PACKAGE=
@@ -53,7 +58,7 @@ while [ $# -gt 0 ]; do
     --browser) BROWSER=${2:-}; shift ;;
     --release) RELEASE=${2:-}; shift ;;
     --package) LOCAL_PACKAGE=${2:-}; shift ;;
-    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,/^set -/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'install.sh: unknown option %s (--help lists them)\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -94,7 +99,7 @@ else
 fi
 
 cursor() { [ "$PLAIN" = 1 ] || printf '\033[?25%s' "$1"; }   # cursor h | l
-KEEPALIVE= WORK=
+KEEPALIVE= WORK= DOWNLOADING= STEP=
 cleanup() {
   cursor h
   [ -n "$KEEPALIVE" ] && kill "$KEEPALIVE" 2>/dev/null
@@ -102,7 +107,14 @@ cleanup() {
   return 0
 }
 trap cleanup EXIT
-trap 'printf "\n\n  Stopped.%s\n" "${STOPPED_NOTE:- Nothing was changed.}"; exit 130' INT TERM
+# Ctrl+C: a download is dropped; a step under way (pacman, the initramfs) is let finish, never cut in half.
+stopped() {
+  trap '' INT TERM
+  [ -n "$DOWNLOADING" ] && kill "$DOWNLOADING" 2>/dev/null
+  if [ -n "$STEP" ] && kill -0 "$STEP" 2>/dev/null; then printf '\n\n  Stopping once this step is done.\n'; while kill -0 "$STEP" 2>/dev/null; do nap 0.2; done; fi
+  printf '\n\n  Stopped.%s\n' "${STOPPED_NOTE:- Nothing was changed.}"; exit 130
+}
+trap stopped INT TERM
 
 # ── Drawing ──────────────────────────────────────────────────────────────
 repeat() { local out= i; for ((i = 0; i < $2; i++)); do out+=$1; done; printf '%s' "$out"; }
@@ -315,7 +327,7 @@ step() {
   local began=$SECONDS i=0 pid rc
   printf '\n$ %s\n' "$*" >>"$LOG"
   ( "$@" ) >>"$LOG" 2>&1 </dev/null &
-  pid=$!
+  pid=$!; STEP=$pid
   if [ "$PLAIN" = 1 ]; then printf '  ..  %s\n' "$doing"
   else
     while kill -0 "$pid" 2>/dev/null; do
@@ -323,7 +335,7 @@ step() {
       i=$((i + 1)); nap 0.09
     done
   fi
-  wait "$pid"; rc=$?
+  wait "$pid"; rc=$?; STEP=
   if [ "$rc" = 0 ]; then
     [ "$PLAIN" = 1 ] || printf '\r\033[2K'
     printf '  %s%s%s  %s  %s%s%s\n' "$C_OK" "$G_OK" "$C_RESET" "$(pad "$done" $(( COLS - 16 )))" "$C_DIM" "$(clock $((SECONDS - began)))" "$C_RESET"
@@ -346,8 +358,8 @@ download() {
   local url=$1 out=$2 total=$3 pid rc got width=$(( COLS - 44 )) filled
   [ "$width" -gt 36 ] && width=36
   printf '\n$ curl -fL %s\n' "$url" >>"$LOG"
-  if [ "$MODE" = demo ]; then ( sleep "$([ "$YES" = 1 ] && echo 0.1 || echo 3)" ) & else ( curl -fL --retry 3 --retry-delay 2 -sS -o "$out" "$url" ) >>"$LOG" 2>&1 & fi
-  pid=$!
+  if [ "$MODE" = demo ]; then ( sleep "$([ "$YES" = 1 ] && echo 0.1 || echo 3)" ) & else ( exec curl -fL --retry 3 --retry-delay 2 -sS -o "$out" "$url" ) >>"$LOG" 2>&1 & fi
+  pid=$!; DOWNLOADING=$pid
   local began=$SECONDS tick=0
   [ "$PLAIN" = 1 ] && printf '  ..  Downloading Atmos\n'
   while kill -0 "$pid" 2>/dev/null; do
@@ -358,21 +370,51 @@ download() {
       "$C_ACCENT" "$(repeat "$G_FULL" "$filled")" "$C_DIM" "$(repeat "$G_EMPTY" $((width - filled)))" "$C_RESET" "$C_DIM" $((got / 1048576)) $((total / 1048576)) "$C_RESET"
     tick=$((tick + 1)); nap 0.09
   done
-  wait "$pid"; rc=$?
+  wait "$pid"; rc=$?; DOWNLOADING=
   [ "$PLAIN" = 1 ] || printf '\r\033[2K'
   if [ "$rc" = 0 ]; then printf '  %s%s%s  %s  %s%s%s\n' "$C_OK" "$G_OK" "$C_RESET" "$(pad "Atmos downloaded, $((total / 1048576)) MB" $(( COLS - 16 )))" "$C_DIM" "$(clock $((SECONDS - began)))" "$C_RESET"
   else printf '  %s%s  Downloading Atmos: it failed%s\n' "$C_BAD" "$G_BAD" "$C_RESET"; fi
   return "$rc"
 }
-# The package against the release's SHA256SUMS. 0 matches, 1 doesn't, 2 there's nothing to check it against.
+# The package against the release's SHA256SUMS, and that against Atmos's key.
+# 0 matches (VERSION is then the signed one), 1 another file, 2 nothing to check it against, 3 a list Atmos didn't
+# sign, 4 an older Atmos than the one here, or not the release asked for.
 verify() {
-  local sums want got
-  sums=$(curl -fsSL --retry 3 --max-time 20 "$BASE/SHA256SUMS" 2>>"$LOG") || return 2
-  want=$(printf '%s\n' "$sums" | awk -v f="$PACKAGE_FILE" '$2 == f || $2 == "*" f { print $1 }' | head -n 1)
-  [ -n "$want" ] || return 2
+  local dir want got file signed here
+  command -v openssl >/dev/null || { echo "openssl is missing" >>"$LOG"; return 2; }
+  dir=$(mktemp -d) || return 2
+  for file in SHA256SUMS SHA256SUMS.sig; do
+    curl -fsSL --retry 3 --max-time 20 -o "$dir/$file" "$BASE/$file" 2>>"$LOG" || { rm -rf "$dir"; return 2; }
+  done
+  printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$RELEASE_KEY" >"$dir/key.pem"
+  if ! openssl pkeyutl -verify -pubin -inkey "$dir/key.pem" -rawin -in "$dir/SHA256SUMS" -sigfile "$dir/SHA256SUMS.sig" >>"$LOG" 2>&1; then rm -rf "$dir"; return 3; fi
+  want=$(awk -v f="$PACKAGE_FILE" '$2 == f { print $1 }' "$dir/SHA256SUMS" | head -n 1)
+  # The same package under the name that says its version: atmos-desktop-2.0.25-1-x86_64.pkg.tar.zst
+  signed=$(awk -v h="$want" '$1 == h && $2 ~ /^atmos-desktop-[0-9]/ { print $2 }' "$dir/SHA256SUMS" | head -n 1)
+  signed=${signed#atmos-desktop-}; signed=${signed%-x86_64.pkg.tar.zst}
+  rm -rf "$dir"
+  [ -n "$want" ] && [ -n "$signed" ] || return 2
   got=$(sha256sum "$1" | cut -d' ' -f1)
   printf 'sha256 %s (release: %s)\n' "$got" "$want" >>"$LOG"
-  [ "$got" = "$want" ]
+  [ "$got" = "$want" ] || return 1
+  if [ "$RELEASE" = desktop-latest ]; then
+    here=$(pacman -Q atmos-desktop 2>/dev/null | cut -d' ' -f2)
+    [ "$(vercmp "$signed" "$OLDEST")" -ge 0 ] && { [ -z "$here" ] || [ "$(vercmp "$signed" "$here")" -ge 0 ]; } || { printf 'signed %s, here %s\n' "$signed" "${here:-none}" >>"$LOG"; return 4; }
+  else [ "v${signed%-*}" = "$RELEASE" ] || return 4; fi
+  VERSION=${signed%-*}
+}
+# Arch and Atmos in one step of pacman's: the checked package in a repository of its own, only for this run. An update of
+# Arch's that takes away a library the Atmos here was built for is refused by itself; with the Atmos built for the new
+# one beside it, it isn't. All of it is installed, or nothing.
+together() {
+  local repo="$WORK/repo"
+  # pacman reads it as a user of its own (alpm): the folder and the file open to reading.
+  mkdir -p "$repo" && cp "$1" "$repo/$PACKAGE_FILE" && repo-add -q "$repo/atmos-install.db.tar.gz" "$repo/$PACKAGE_FILE" || return 1
+  printf 'Include = /etc/pacman.conf\n[atmos-install]\nSigLevel = Optional TrustAll\nServer = file://%s\n' "$repo" >"$WORK/pacman.conf"
+  chmod 755 "$WORK" "$repo"; chmod 644 "$repo"/* "$WORK/pacman.conf"
+  sudo pacman --config "$WORK/pacman.conf" -Syu --noconfirm atmos-install/atmos-desktop; local rc=$?
+  sudo rm -f /var/lib/pacman/sync/atmos-install.db*
+  return "$rc"
 }
 # Played at speed when nobody is watching (--yes: the test).
 demo_step() { step "$1" "$2" sleep "$([ "$YES" = 1 ] && echo 0.1 || echo "$3")"; }
@@ -397,7 +439,7 @@ pause 0.4
 stage 1
 if [ -z "$BOOT" ]; then
   choose BOOT "When the computer starts" \
-    "lock|Atmos's lock screen|The computer starts straight onto Atmos's lock screen with your wallpaper and the time, and your password opens the desktop. Best when this computer is yours alone." \
+    "lock|Atmos's lock screen|The computer starts straight onto Atmos's lock screen with your wallpaper and the time, and your password opens it. You are signed in behind it, so it is best when this computer is yours alone." \
     "login|A login screen|A plain login screen asks who you are, then your password. Choose it when several people use this computer, or to pick another session at each start."
 else row ok "When the computer starts" "$([ "$BOOT" = lock ] && echo "Atmos's lock screen" || echo "A login screen")"; fi
 if [ -n "$BROWSER" ]; then row ok "A web browser" "$BROWSER"
@@ -412,13 +454,14 @@ fi
 stage 2
 n=0
 plan() { n=$((n + 1)); printf '  %s%d%s  %s%s%s\n' "$C_ACCENT" "$n" "$C_RESET" "$C_BOLD" "$1" "$C_RESET"; shift; local line; for line in "$@"; do wrap "     ${C_DIM}" "$line"; printf '%s' "$C_RESET"; done; printf '\n'; }
-plan "Bring Arch up to date" "sudo pacman -Syu. Arch installs new packages only onto a current system."
-plan "Install Atmos ${VERSION}" \
-  "The atmos-desktop package$([ "$SIZE_BYTES" -gt 0 ] && echo ", $((SIZE_BYTES / 1048576)) MB"), checked against the release's checksum, then sudo pacman -U." \
-  "With it come Atmos's own compositor, greetd, PipeWire, the keyring, the portals and fonts."
+plan "Download Atmos ${VERSION}" \
+  "The atmos-desktop package$([ "$SIZE_BYTES" -gt 0 ] && echo ", $((SIZE_BYTES / 1048576)) MB")$([ -n "$LOCAL_PACKAGE" ] && echo ": your own file, not checked" || echo ", checked against Atmos's signature before anything is changed")."
+plan "Update Arch and install Atmos" \
+  "sudo pacman -Syu --noconfirm, with Atmos in it: both together, or neither. What it changes is in the log." \
+  "With it come Atmos's own compositor, greetd, PipeWire, the keyring, the portals and fonts. It limits the system's logs to 500 MB and its crash dumps to 2 GB."
 plan "Make Atmos the desktop" \
   "atmos-setup: greetd as the login screen$([ -n "$OLD_DM" ] && echo " ($OLD_DM switched off, not removed)"), starting on $([ "$BOOT" = lock ] && echo "Atmos's lock screen" || echo "the login screen"); your keyring unlocked by your password$([ "$NVIDIA" = 1 ] && echo "; NVIDIA's packages for Wayland"); the boot splash, in the initramfs."
-[ "$BROWSER" != none ] && plan "Install ${BROWSER^}" "sudo pacman -S $BROWSER"
+[ "$BROWSER" != none ] && plan "Install ${BROWSER^}" "sudo pacman -S --needed --noconfirm $BROWSER"
 wrap '  ' "It never touches disks, partitions, the bootloader or your files. Each system file it replaces is kept beside it as <file>.atmos-backup, and every command and its output goes to ~/.local/state/atmos/install.log."
 printf '\n'
 if [ "$MODE" = dry ]; then printf '  A dry run: nothing was changed. Run it without --dry-run to install.\n\n'; exit 0; fi
@@ -433,10 +476,9 @@ WORK=$(mktemp -d)
 if [ "$MODE" = demo ]; then
   LOG="$WORK/install.log"; : >"$LOG"
   printf '  %sYour password, for the system parts (sudo): not asked in a demonstration%s\n\n' "$C_DIM" "$C_RESET"
-  demo_step "Bringing Arch up to date" "Arch is up to date" 1.6
   download "" "" "$SIZE_BYTES"
   demo_step "Checking it against the release" "Atmos is the release's own (SHA-256)" 0.7
-  demo_step "Installing Atmos and what it needs" "Atmos $VERSION installed" 2.6
+  demo_step "Updating Arch and installing Atmos" "Arch is up to date, Atmos $VERSION installed" 3.6
   demo_step "Making Atmos the desktop" "Atmos is the desktop" 1.8
   [ "$BROWSER" != none ] && demo_step "Installing ${BROWSER^}" "${BROWSER^} installed" 1.2
 else
@@ -448,31 +490,36 @@ else
   cursor l
   [ "$PLAIN" = 1 ] || printf '\033[1A\033[2K'
   ( while nap 50; do sudo -n -v 2>/dev/null || { nap 5; sudo -n -v 2>/dev/null; } || exit; done ) & KEEPALIVE=$!
-  STOPPED_NOTE=" Part of the install was done; running it again carries on from there. The log: $LOG"
 
-  step "Bringing Arch up to date" "Arch is up to date" sudo pacman -Syu --noconfirm \
-    || failed "Nothing of Atmos was installed." "Run sudo pacman -Syu yourself to see what it asks, then run this again."
-
-  if [ -n "$LOCAL_PACKAGE" ]; then package=$LOCAL_PACKAGE
+  if [ -n "$LOCAL_PACKAGE" ]; then package=$LOCAL_PACKAGE; row warn "Not checked" "$LOCAL_PACKAGE is your own file"
   else
     package="$WORK/$PACKAGE_FILE"
     download "$BASE/$PACKAGE_FILE" "$package" "$SIZE_BYTES" \
-      || { FAILED_AT=download; failed "Arch was brought up to date; nothing of Atmos was installed." "Check the network and run this again."; }
+      || { FAILED_AT=download; failed "Nothing was changed." "Check the network and run this again."; }
     verify "$package"; checked=$?
-    if [ "$checked" = 0 ]; then row ok "Checked" "the release's own (SHA-256)"
+    if [ "$checked" = 0 ]; then row ok "Checked" "Atmos ${VERSION}, signed by Atmos"
     elif [ "$checked" = 2 ]; then
-      printf '  %s%s  The release'"'"'s checksum could not be read, so the download was not checked.%s\n\n' "$C_BAD" "$G_BAD" "$C_RESET"
-      wrap '  ' "It was not installed. Arch was brought up to date; nothing of Atmos was changed. Check the network and run this again; if it goes on, say so at $REPO/issues."
+      printf '  %s%s  The release'"'"'s signed checksum could not be read, so the download was not checked.%s\n\n' "$C_BAD" "$G_BAD" "$C_RESET"
+      wrap '  ' "It was not installed: nothing was changed. Check the network and run this again; if it goes on, say so at $REPO/issues."
+      printf '\n'; exit 1
+    elif [ "$checked" = 3 ]; then
+      printf '  %s%s  The release is not signed by Atmos.%s\n\n' "$C_BAD" "$G_BAD" "$C_RESET"
+      wrap '  ' "It was not installed: nothing was changed. Please say so at $REPO/issues."
+      printf '\n'; exit 1
+    elif [ "$checked" = 4 ]; then
+      printf '  %s%s  The release is not the newest Atmos, or not the one asked for.%s\n\n' "$C_BAD" "$G_BAD" "$C_RESET"
+      wrap '  ' "It was not installed, so an older Atmos can't replace a newer one: nothing was changed. Please say so at $REPO/issues."
       printf '\n'; exit 1
     else
       printf '  %s%s  The download is not the file the release names (SHA-256 differs).%s\n\n' "$C_BAD" "$G_BAD" "$C_RESET"
-      wrap '  ' "It was not installed. Arch was brought up to date; nothing of Atmos was changed. Run this again; if it differs again, say so at $REPO/issues."
+      wrap '  ' "It was not installed: nothing was changed. Run this again; if it differs again, say so at $REPO/issues."
       printf '\n'; exit 1
     fi
   fi
 
-  step "Installing Atmos and what it needs" "Atmos ${VERSION} installed" sudo pacman -U --noconfirm "$package" \
-    || failed "Arch was brought up to date. pacman installs a package whole or not at all, so Atmos is not half installed." "The log above says what pacman refused; put it right and run this again."
+  STOPPED_NOTE=" Some of the install may be done; running it again carries on from there. The log: $LOG"
+  step "Updating Arch and installing Atmos" "Arch is up to date, Atmos ${VERSION} installed" together "$package" \
+    || failed "pacman installs all of it or nothing, so neither Arch nor Atmos is half updated." "The log above says what pacman refused. If it's a library atmos-desktop needs, Arch is a step ahead of Atmos: wait for the next Atmos, and run this again. If it's something else, put it right and run this again."
 
   # Your own copy of Atmos (atmos-run seeds it once, then it updates itself) made the one just installed: run again to
   # update, the package's app is newer than yours, and it isn't replaced at login (2 Dec 2026: updated from 2.0.0,
@@ -485,7 +532,7 @@ else
 
   setup_args=(--lock-screen); [ "$BOOT" = login ] && setup_args=(--login-screen)
   step "Making Atmos the desktop" "Atmos is the desktop" env ATMOS_FROM_INSTALL=1 /usr/bin/atmos-setup "${setup_args[@]}" \
-    || failed "Atmos is installed, but its setup stopped part way: the login screen may not be Atmos's yet. Your old one is still there." "Run atmos-setup yourself to see where it stops; it skips what is done."
+    || failed "Atmos is installed, but its setup stopped part way: the login screen may not be set up yet. Before restarting, run it again; Ctrl+Alt+F2 is a text console either way." "Run atmos-setup to see where it stops; it skips what is done."
 
   if [ "$BROWSER" != none ]; then
     step "Installing ${BROWSER^}" "${BROWSER^} installed" sudo pacman -S --needed --noconfirm "$BROWSER" \
@@ -524,8 +571,7 @@ keys "Super+L"          "lock"
 printf '\n  %sIf something is wrong%s\n' "$C_DIM" "$C_RESET"
 keys "Ctrl+Alt+F2"      "a text console, always there (Ctrl+Alt+F1 comes back)"
 keys "atmos-setup"      "the setup again, any time; --login-screen changes the start"
-keys "To remove"        "sudo systemctl disable greetd; sudo pacman -R atmos-desktop"
-[ -n "$OLD_DM" ] && keys ""      "then your old login screen: sudo systemctl enable $OLD_DM"
+keys "To remove"        "docs/INSTALL.md, Removing Atmos, in Atmos's repository"
 printf '\n'
 if [ "$MODE" = demo ]; then printf '  %sThat was the demonstration: nothing was changed.%s\n\n' "$C_WARN" "$C_RESET"; exit 0; fi
 STOPPED_NOTE=" Atmos is installed; restart when you like."

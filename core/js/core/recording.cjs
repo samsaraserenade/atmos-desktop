@@ -87,8 +87,8 @@ function createRecording({ file, run, program = PROGRAM, fsImpl = fs }) {
 
 /**
  * What's being recorded now, from atmos-record's run folder ($XDG_RUNTIME_DIR/atmos-record: pid, file, started):
- * { recording: true, started (ms), file, bytes } while its recorder runs, else { recording: false }. 7 Dec, the user:
- * "there needs to be an indicator of whether you're recording, i didnt know i was and it hit 11gb LOL" -- the
+ * { recording: true, started (ms), file, bytes } while its recorder runs, else { recording: false }. Said on the taskbar, so a recording can't run
+ * unnoticed -- the
  * taskbar shows this (taskbar-tray.js). `alive(pid)`: whether that process runs.
  */
 function readRecordingState(dir, { fsImpl = fs, alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } } } = {}) {

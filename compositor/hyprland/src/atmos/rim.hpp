@@ -1,7 +1,7 @@
 #pragma once
 // Edge light (Settings → Desktop → Glass; style{ light }): a window's edge catches light from the pointer, brightest
-// where the edge faces it and nearest, fading along the edge; nothing inside the window (11 Nov: "i love the pointer
-// light effect on the edges of the window, but not the actual glow inside of it"). A decoration on every window but
+// where the edge faces it and nearest, fading along the edge; nothing inside the window.
+// A decoration on every window but
 // the desktop and the shell's own, drawn over the window; the pointer moving redraws only the edges near it.
 #define WLR_USE_UNSTABLE
 

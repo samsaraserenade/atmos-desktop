@@ -35,21 +35,7 @@ Logging out brings you to the login screen (tuigreet).
   namespaces. `atmos-setup` says how to turn them on. Until then, extensions
   can't open web pages.
 
-To remove Atmos:
-
-```sh
-sudo systemctl disable greetd
-sudo pacman -R atmos-desktop
-sudo systemctl enable sddm     # your old login screen: sddm, gdm, lightdm or ly
-sudo rm /etc/mkinitcpio.conf.d/atmos-splash.conf
-sudo mkinitcpio -P
-```
-
-Without a login screen of your own (Atmos was your first desktop), leave the
-`enable` line out: the computer then starts at a text console.
-
-Then take `splash` off the kernel's command line, and put back any
-`<file>.atmos-backup` that `atmos-setup` left beside a file it replaced.
+To remove Atmos: [docs/INSTALL.md](../docs/INSTALL.md#removing-atmos).
 
 ## Your own config
 

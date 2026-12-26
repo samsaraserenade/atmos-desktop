@@ -89,8 +89,8 @@ function showDot({ state = null, said = '' } = {}) {
   wordmark.setAttribute('aria-label', said ? `Atmos: ${said}` : 'Atmos: command bar');
 }
 wordmark.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); link?.send('command-bar'); } });
-// Show desktop (6 Dec, the user: "just copy the windows way of doing it where its essentially invisible to the right of
-// the clock"): a thin strip at the bar's far end; a click shows the desktop and again brings the windows back, as
+// Show desktop:
+// a thin strip at the bar's far end; a click shows the desktop and again brings the windows back, as
 // Super+D (hyprland.lua atmosSnap.showDesktop, asked as the desktop's menu asks it).
 bar.querySelector('.taskbar-show-desktop').addEventListener('click', () => { void core?.desktopDo?.('show-desktop'); });
 

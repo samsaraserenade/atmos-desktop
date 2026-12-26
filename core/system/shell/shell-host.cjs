@@ -178,7 +178,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   let joinSaid;
   function tellJoin() {
     // The taskbar there at all, open launcher or not: closed, its field must keep drawing no glass, or its last frame
-    // shows over the taskbar as it opens (23 Dec: "a black box pops up along the taskbar").
+    // shows over the taskbar as it opens.
     const onTaskbar = !state.autohide && !state.fullscreen;
     const joined = bar.shown && onTaskbar && windows.has('bar') && !!screen;
     // Its height too (what it shows above the taskbar), for the edge light along both (main.js onBarJoin).
@@ -362,10 +362,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     relayout,
     stop() { quitting = true; },
     /**
-     * A monitor back (main.js, Hyprland's monitoradded; 25 Oct 2026, you:
-     * "everytime I wake up my PC becomes weirdly unresponsive, like the super
-     * button doesn't open the rev bar... might be because i turn my monitor
-     * off?"): turned off at its button the monitor is unplugged, Hyprland
+     * A monitor back (main.js, Hyprland's monitoradded): turned off at its button the monitor is unplugged, Hyprland
      * hands every window to a fallback screen, and as it's back the pinned
      * ones -- all the shell's -- stay on that screen, gone: on no monitor
      * (hyprctl's -1), drawn but taking no clicks, the command bar never

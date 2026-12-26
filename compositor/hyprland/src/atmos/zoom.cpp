@@ -110,7 +110,7 @@ namespace {
         Clock::time_point                eased; // when the zoom was last eased
         bool                             dragging = false;
         Vector2D                         last;
-        // A press on a window, zoomed out (12 Nov: "rearrange while zoomed out"): let go where it was pressed, a click
+        // A press on a window, zoomed out: let go where it was pressed, a click
         // (back in to it); moved DRAG_PX first, the window moved with the pointer, at the canvas's scale.
         PHLWINDOWREF                     pressed;
         Vector2D                         pressedAt;
@@ -529,7 +529,7 @@ void Zoom::start() {
         }
         if (event.button != BTN_LEFT || g_zoom.glide)
             return;
-        // Super held: the canvas, wherever the pointer is (12 Nov: "pan from anywhere"). Else a window under it is
+        // Super held: the canvas, wherever the pointer is. Else a window under it is
         // pressed (a click or a drag of it: told apart as it moves or is let go), and the bare canvas dragged.
         const bool super = static_cast<bool>(g_pInputManager->getModsFromAllKBs() & Input::HL_MODIFIER_META);
         if (const auto [window, edge] = edgeUnder(at); window && !super) {

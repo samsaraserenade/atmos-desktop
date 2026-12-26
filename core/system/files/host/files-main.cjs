@@ -87,7 +87,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   // Who may use Files: its own window (a panel window whose panel is 'files'), or, without panel windows, Atmos's one window.
   // `desktop`: Atmos's own desktop window too, panel windows or not (its command bar: fast search's channels).
   function _mayUseFiles(event, desktop = false) {
-    if (!_filesPrefs().enabled()) return false;
     const record = _roles.of(event);
     if (record?.role === ROLE.panel) return record.panel === 'files';
     return record?.role === ROLE.desktop && (desktop || !panelWindows());
@@ -305,27 +304,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   });
   // Folders asked for before (or while) the window was there: its to take, once.
   _filesHandle('files:take-pending', () => _filesPending.splice(0));
-  // Settings' switch (the desktop page's Settings): Files offered or not. Off: its window closes.
-  _page.handle('files:enabled', [ROLE.desktop], () => _filesPrefs().enabled());
-  _page.handle('files:set-enabled', [ROLE.desktop], async (_event, on) => {
-    _filesPrefs().set({ enabled: on === true });
-    if (on !== true) {
-      panelWindows()?.quit('files');
-      await _stopPicker();
-      // No Files, no folders handed to it: the folder handler goes too (the default before given back).
-      if (_filesPrefs().get().handler.on) await _setFolderHandler(false).catch(() => {});
-      // …and the file chooser: GTK's dialog again.
-      if ((await _fileChooser().state().catch(() => ({}))).on) await _fileChooser().set(false).catch(() => {});
-      // The index stops (kept: its own switch deletes it).
-      await _fileIndexMade?.stop();
-    } else {
-      void _bootFileIndex();
-      void _startPicker();
-    }
-    // Drives and mounts watched while Files can be opened (it's off: nothing to tell).
-    if (_filesPrefs().enabled()) _removable().start(); else _removableMade?.stop();
-    return _filesPrefs().enabled();
-  });
 
   // ── Atmos Files' index (files-index.cjs; docs/ATMOS_FILES.md) ──
   // Atmos Files → ⋯ menu → "Index my files" (Settings' until 10 Dec 2026), off by default: the
@@ -371,9 +349,8 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     })();
     return _fileIndexMaking;
   }
-  /** As Atmos starts (a little after), or Files switched on: the index running if it's on; leftovers of one deleted if it's off. */
+  /** As Atmos starts (a little after): the index running if it's on; leftovers of one deleted if it's off. */
   async function _bootFileIndex() {
-    if (!_filesPrefs().enabled()) return;
     try { (await _fileIndex())?.boot(); } catch (error) { console.warn(`[files] index: ${error.code || 'EFAIL'}`); }
   }
   _filesHandle('files:index-status', async () => (await _fileIndex())?.status() ?? null);
@@ -463,7 +440,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     const index = await _fileIndex();
     try {
       if (typeof change.on === 'boolean') {
-        if (change.on && !_filesPrefs().enabled()) throw Object.assign(new Error('Atmos Files is switched off'), { code: 'EINVAL' });
         await index.setOn(change.on);
       }
       if (typeof change.includeRepos === 'boolean' || typeof change.fts === 'boolean' || typeof change.hidden === 'boolean') index.setOptions({ includeRepos: change.includeRepos, fts: change.fts, hidden: change.hidden });
@@ -503,7 +479,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   async function _setFolderHandler(on) {
     const handler = _folderHandler();
     if (on) {
-      if (!_filesPrefs().enabled()) throw Object.assign(new Error('Atmos Files is switched off'), { code: 'EINVAL' });
       const { previous } = await handler.install();
       const kept = _filesPrefs().get().handler;
       // Switched on again while on: the default noted the first time stays the one to give back.
@@ -525,7 +500,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _page.handle('files:chooser', [ROLE.desktop], () => _fileChooser().state());
   _page.handle('files:set-chooser', [ROLE.desktop], async (_event, on) => {
     try {
-      if (on === true && !_filesPrefs().enabled()) throw Object.assign(new Error('Atmos Files is switched off'), { code: 'EINVAL' });
       return await _fileChooser().set(on === true);
     } catch (error) {
       return { ...(await _fileChooser().state().catch(() => ({}))), error: typeof error.code === 'string' ? error.code : 'EFAIL', message: String(error.message).slice(0, 200) };
@@ -535,7 +509,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   /** What another app opened with Atmos Files (`where`: a file:// URI or an absolute path), checked: a tab there; a file's
    *  folder with it chosen, a picture or a video in the viewer. */
   async function _openFolderFromApp(where) {
-    if (!_filesPrefs().enabled()) return;
     const bytes = where.startsWith('file://') ? pathOfUri(where) : Buffer.from(where, 'utf8').toString('latin1');
     if (!bytes) return;
     let folder;
@@ -565,7 +538,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     void _showInFiles(full).then(shown => { if (!shown) _systemShowItemInFolder(full); }, () => _systemShowItemInFolder(full));
   };
   async function _showInFiles(full) {
-    if (!_filesPrefs().enabled() || typeof full !== 'string' || !full.startsWith('/')) return false;
+    if (typeof full !== 'string' || !full.startsWith('/')) return false;
     let shown;
     try { shown = await _files().itemToShow(Buffer.from(full, 'utf8').toString('latin1')); } catch { return false; }
     _pendShow(shown);
@@ -595,7 +568,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   /** The picker's window while it has one (hidden too, when it keeps running), else null. */
   const _pickWindow = () => { const page = panelWindows()?.pageOf(_PICK_WINDOW); return page ? BrowserWindow.fromWebContents(page.contents) : null; };
   async function _askPicker(request, signal, nonce) {
-    if (!panelWindows() || !_filesPrefs().enabled() || typeof nonce !== 'string' || !nonce) return null;
+    if (!panelWindows() || typeof nonce !== 'string' || !nonce) return null;
     // The last picker's window gone first (it closes as it answers), or hidden (kept running, as you chose).
     for (let tries = 0; tries < 40 && panelWindows().isOpen(_PICK_WINDOW) && _pickWindow()?.isVisible() !== false; tries++) await new Promise(resolve => setTimeout(resolve, 50));
     if (signal.aborted) return null;
@@ -627,7 +600,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     });
   }
   async function _startPicker() {
-    if (_pickerServer || !panelWindows() || !_filesPrefs().enabled()) return;
+    if (_pickerServer || !panelWindows()) return;
     const control = controlPath();
     if (!control) return;
     const server = createPickerServer({ net: require('net'), fs, socketPath: path.join(path.dirname(control), 'picker.sock'), ask: _askPicker, globs2: _mimeGlobs2, log: line => console.log(line) });
@@ -660,7 +633,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
 
   /** Files' window opened or brought forward, at `where` if given (a new tab there): rev/files [path]. */
   function _openFiles(where) {
-    if (!_filesPrefs().enabled()) return false;
     if (typeof where === 'string' && where.length <= 4096 && !where.includes('\0')) {
       const expanded = where === '~' || where.startsWith('~/') ? path.join(app.getPath('home'), where.slice(1)) : where;
       if (expanded.startsWith('/')) {
@@ -687,10 +659,10 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     });
   }
 
-  /** As Atmos starts: the index a little after (nothing at boot competes with it), drives watched while Files is on. */
+  /** As Atmos starts: the index a little after (nothing at boot competes with it), drives watched. */
   function start() {
     setTimeout(() => void _bootFileIndex(), _FILE_INDEX_DELAY_MS);
-    if (_filesPrefs().enabled()) _removable().start();
+    _removable().start();
   }
 
   return {

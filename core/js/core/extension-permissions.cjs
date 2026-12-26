@@ -230,7 +230,6 @@ function permissionsAdded(current, approved) {
   if (hosts.length) added.network = hosts;
   if (now.ipc && !before.ipc) added.ipc = true;
   if (now.web && !before.web) added.web = true;
-  if (now.overlay && !before.overlay) added.overlay = true;
   if (now.nowPlaying && !before.nowPlaying) added.nowPlaying = true;
   // Reading where nothing was, or writing where it only read.
   if (now.folders && now.folders !== before.folders && !(before.folders === 'write')) added.folders = now.folders;

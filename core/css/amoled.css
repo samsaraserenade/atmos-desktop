@@ -6,8 +6,8 @@
    beneath it, and the body is black anyway. */
 html[data-app-theme="amoled"] body { background:#000 !important; }
 html[data-app-theme="amoled"] [data-atmos-surface-layer="workspace-background"] { display:none !important; }
-/* Solid, in each surface's colour: black, with as much of the accent in it as its Tint gives (11 Nov: "fix amoled so
-   I can change the tint"): the windows' (Settings', a panel's) --panel-tint-rgb, the bars' (menus, title bars) --surface-rgb. */
+/* Solid, in each surface's colour: black, with as much of the accent in it as its Tint gives:
+ the windows' (Settings', a panel's) --panel-tint-rgb, the bars' (menus, title bars) --surface-rgb. */
 html[data-app-theme="amoled"] #settings-menu-panel,
 html[data-app-theme="amoled"] #media-fullscreen .panel-section:not(.atmos-web-under),
 html[data-app-theme="amoled"] .sm-sidebar,

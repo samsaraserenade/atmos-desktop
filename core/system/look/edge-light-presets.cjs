@@ -1,9 +1,8 @@
 'use strict';
 /**
- * Edge light's styles (Settings → Desktop → Glass → Edge light → Style): presets, not a customiser (11 Nov: "actually
- * no don't add a customizer but add presets that u can create for me", "and be creative yk, not just a straight line").
+ * Edge light's styles (Settings → Desktop → Glass → Edge light → Style): presets, not a customiser.
  * Each is how Atmos's compositor draws the light (compositor/hyprland/src/atmos/rim.cpp, its `mode`): along the edge or past
- * it, never inside the window ("not the actual glow inside of it"), and nothing moving on its own.
+ * it, never inside the window, and nothing moving on its own.
  *
  *   mode      0 a line, 1 prism, 2 halo, 3 brackets, 4 stitch, 5 ambient
  *   colour    'text' (the theme's text colour) or 'accent' (the theme's accent); prism draws its own spectrum;
@@ -11,8 +10,7 @@
  *   strength  × how bright; reach: points, its fall-off from the pointer; width: points, the line;
  *   outer     points, how far past the edge it shines (halo)
  */
-// 17 Dec: Ambient and White alone ("Remove the other edge light styles, just keep Ambient and Line, rename line to
-// white"); White keeps Line's id, so a saved "line" stays. Any other saved style is Ambient now.
+// 17 Dec: Ambient and White alone; White keeps Line's id, so a saved "line" stays. Any other saved style is Ambient now.
 const EDGE_LIGHT_PRESETS = Object.freeze([
   Object.freeze({ id: 'ambient', label: 'Ambient', about: 'The line in the wallpaper\'s colour behind each part of the edge', mode: 5, colour: 'text', strength: 1.4, reach: 300, width: 1.8, outer: 0 }),
   Object.freeze({ id: 'line', label: 'White', about: 'A fine white line of light along the edges nearest the pointer', mode: 0, colour: 'text', strength: 1, reach: 260, width: 1.6, outer: 0 }),

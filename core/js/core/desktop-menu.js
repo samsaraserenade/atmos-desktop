@@ -1,6 +1,6 @@
 /**
- * The desktop's right-click menu, in the Atmos session (15 Nov: "could you add more controls to the right click ctx
- * menu when u right click the desktop"). It had the wallpaper and Settings; these are the desktop's own controls,
+ * The desktop's right-click menu, in the Atmos session.
+ * It had the wallpaper and Settings; these are the desktop's own controls,
  * each with the key that does the same, in groups:
  *
  *   Show all windows   Super+Tab       every window of the canvas in view (zoomed out as far as that takes)

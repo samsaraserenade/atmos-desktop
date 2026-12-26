@@ -17,9 +17,7 @@
  *
  * An extension's settings page has a window for it alone (`info.settings`:
  * Music's, Location's), opened from its card on Settings → Extensions, that
- * page all there is. Nothing of them is drawn on a panel's own window (3 Nov:
- * "The settings menu icon and the settings menu itself that atmos adds onto
- * windows is awful").
+ * page all there is. Nothing of them is drawn on a panel's own window.
  */
 import { followLook } from '../shell/look.js';
 import { forwardAtmosKeys } from '../core/window-keys.js';

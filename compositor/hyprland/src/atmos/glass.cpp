@@ -313,7 +313,7 @@ void AtmosBars::Glass::stop() {
     g_glass.started = false;
 }
 
-// 3 Dec: "the launcher should recieve the same blur as the other bars". Its window is the size of its biggest list, at
+// The launcher gets the same blur as the bars. Its window is the size of its biggest list, at
 // the screen's bottom left, its bottom row (the field) over the taskbar; what it draws above that changes shape as it
 // opens (rail-motion.js), clear around it. Hyprland blurs a window's whole rectangle, so it had none (no_blur, from
 // shell-host.cjs). Now blurred only where its pixels are drawn (DISCARD_ALPHA: the stencil Hyprland makes for a

@@ -68,7 +68,7 @@ const { createOpenApps } = require('./js/core/open-apps.cjs');
 const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions, asksAsSurface } = require('./js/core/surface-windows.cjs');
 const { createFrameRelay } = require('./js/core/frame-relay.cjs');
 const { TO_DESKTOP, TO_SHELL, checkMessage, RAISES_DESKTOP, checkFlyout, SNAP_LAYOUTS, SHELL_TITLES } = require('./system/shell/shell-windows.cjs');
-const { createClipboardHistory, createPictureDecoder, pasteKeys, KEEP_CHOICES, FORGET_CHOICES } = require('./js/core/clipboard-history.cjs');
+const { createClipboardHistory, createPictureDecoder, pasteKeys, FORGET_CHOICES } = require('./js/core/clipboard-history.cjs');
 const { mimeFor: _mimeFor } = require('./js/core/protocol-files.cjs');
 const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl, originOf: _originOf, mayOpenExternally, guardContents } = require('./js/core/app-navigation.cjs');
 
@@ -426,8 +426,7 @@ function createWindow() {
 // (ipc-gate.cjs): each registers through _page, never ipcMain directly
 // (ipc-gate.test.cjs checks). The window controls below act on the sender's
 // window, which for one of Atmos Browser's tabs is the Atmos window too.
-// Every channel names the window roles that may call it (window-roles.cjs):
-// today Atmos's one window, `desktop`, calls them all.
+// Every channel names the window roles that may call it (window-roles.cjs).
 const _roles = createWindowRoles({ fromAtmosPage: event => _fromAtmosPage(event) });
 const _page = gated(ipcMain, _roles);
 
@@ -1101,7 +1100,7 @@ _page.on('terminal:show', [ROLE.desktop, ROLE.panel], async (event, where) => {
   if (!full) return;
   const stats = await fs.promises.stat(full).catch(() => null);
   if (!stats) return;
-  if (stats.isDirectory() && _filesPrefs().enabled()) _openFiles(full);
+  if (stats.isDirectory()) _openFiles(full);
   else shell.showItemInFolder(full);
 });
 
@@ -1115,7 +1114,7 @@ const _filesMain = createFilesMain({
   panelWindows: () => _panelWindows, appCatalog: () => _appCatalog(), launchApp: id => _launchApp(id),
   setWallpaper: where => _wallpaper.fromFile(where), runInTerminal: line => _runInTerminal(line),
 });
-const { files: _files, prefs: _filesPrefs, open: _openFiles, PICK_WINDOW: _PICK_WINDOW } = _filesMain;
+const { files: _files, open: _openFiles, PICK_WINDOW: _PICK_WINDOW } = _filesMain;
 
 // ── The `atmos` command and "control" (system/command/command-main.cjs) ───────
 const _command = createCommandMain({
@@ -1361,7 +1360,7 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
   if (RAISES_DESKTOP.includes(message.topic)) _shell?.raiseDesktop();
   for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', message.topic, message.payload);
 });
-// The desktop as a canvas (11 Nov: "make my background essentially an infinite canvas"): the desktop page's press on
+// The desktop as a canvas: the desktop page's press on
 // its bare background, still held. On Hyprland's request socket, not a hyprctl process: the sooner the compositor has it,
 // the less of the drag it misses. Fixed text; nothing of the page's goes in. _hyprEval, not _hyprEvalOften (18 Nov):
 // a zoom step or Show desktop (a toggle) Hyprland was sent and was slow to answer is never run a second time by hyprctl.
@@ -1374,8 +1373,7 @@ _page.handle('canvas:grab', [ROLE.desktop], async () => {
   if (!_shellMode) return false;
   try { await _hyprEval(hyprLua.canvasGrab()); return true; } catch { return false; }
 });
-// The desktop's right-click menu (js/core/desktop-menu.js; 15 Nov: "add more controls to the right click ctx menu when
-// u right click the desktop"): what its keys do, asked by a word of a few. "available": whether this is the session
+// The desktop's right-click menu (js/core/desktop-menu.js): what its keys do, asked by a word of a few. "available": whether this is the session
 // (elsewhere the menu has none of them). Fixed text to Hyprland; nothing of the page's goes in.
 // The taskbar's Show desktop strip (taskbar.js) asks the same, as Super+D does.
 _page.handle('desktop:do', [ROLE.desktop, ROLE.shell], async (_event, word) => {
@@ -1540,11 +1538,9 @@ _page.handle('clipboard:clear', [ROLE.shell, ROLE.desktop], () => _clipboard?.cl
 // On or off: the flyout's Turn on, Settings → Desktop's switch (off forgets the history, keeps the pinned).
 _page.handle('clipboard:set-on', [ROLE.shell, ROLE.desktop], (_event, on) => ({ ok: true, on: _clipboardHistory().setOn(on === true) }));
 _page.handle('clipboard:state', [ROLE.desktop], () => ({ available: !!_shell, on: _clipboardHistory().isOn(), count: _clipboard?.count() ?? 0,
-  ..._clipboardHistory().limits(), keepChoices: [...KEEP_CHOICES], forgetChoices: Object.keys(FORGET_CHOICES) }));
-// How many it keeps and how long (Settings → Desktop → Clipboard): clipboard-history.cjs takes only its own choices.
-_page.handle('clipboard:set-limits', [ROLE.desktop], (_event, limits) => ({ ok: true, ..._clipboardHistory().setLimits({
-  keep: limits?.keep === undefined ? undefined : Number(limits.keep), forget: typeof limits?.forget === 'string' ? limits.forget : undefined,
-}) }));
+  forget: _clipboardHistory().forget(), forgetChoices: Object.keys(FORGET_CHOICES) }));
+// How long it keeps each (Settings → Desktop → Clipboard): clipboard-history.cjs takes only its own choices.
+_page.handle('clipboard:set-forget', [ROLE.desktop], (_event, forget) => ({ ok: true, forget: _clipboardHistory().setForget(forget) }));
 // The command bar's window, done showing what a command did (a flash): away, the keyboard left where it is.
 _page.handle('bar:hide', [ROLE.shell], () => _shell?.hideBar('none') ?? null);
 // A shell window as it starts: what the desktop last said.

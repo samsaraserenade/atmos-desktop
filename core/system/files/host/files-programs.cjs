@@ -1,7 +1,6 @@
 'use strict';
 /**
- * Atmos Files: a program's own icon and name (6 Dec 2026: "do application appimages and jars like this not contain
- * their icons? I was hoping applications could be an index of all your applications").
+ * Atmos Files: a program's own icon and name.
  *
  *   AppImage   an ELF whose bytes 8–10 are "AI" 2 (the type 2 runtime), its squashfs right after the ELF's section
  *              headers: read by unsquashfs (squashfs-tools) at that offset, never run. Its root's .desktop gives

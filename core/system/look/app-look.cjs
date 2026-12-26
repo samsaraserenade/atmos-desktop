@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Atmos's theme to everyone else's apps (6 Dec: "Accent options are not
- * compatible with any non atmos app"): light or dark and the accent, written
+ * Atmos's theme to everyone else's apps:
+ * light or dark and the accent, written
  * where Linux keeps them, GNOME's org.gnome.desktop.interface.
  *
  *   color-scheme  prefer-dark | default: GTK 4 / libadwaita and Qt 6 (both

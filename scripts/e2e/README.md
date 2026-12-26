@@ -6,10 +6,11 @@ are run by hand after changes to extension loading, trust, permissions or
 frames.
 
 Extensions have their own repositories, with the checks of what's theirs in
-an `e2e/` folder (`ATMOS_REPO` says which Atmos they drive). A few checks here
+an `e2e/` folder (`ATMOS_REPO` says which Atmos they drive). A few checks
 need real extensions too (`libraries`, `official-packages`,
 `frames`, `security`, `boot-frames`, `shell-panels`, `command-bar`, `sdk`,
-`first-run`): `isolate.cjs` `extensionsRoot()` builds them a folder from the
+`first-run`). Those aren't in the public repository, as some of the extensions
+aren't: where this names one that isn't here, that's why. `isolate.cjs` `extensionsRoot()` builds them a folder from the
 repositories in `ATMOS_EXTENSIONS_DIR` (default `~/Atmos/atmos-extensions`), and they
 exit 2 without any.
 
@@ -195,10 +196,6 @@ The output is a JSON report, not pass/fail. What to expect:
   - `settingsTall` is 200 more than `settingsStart` (its box 240 px, not 40) and `settingsShrunk`
     back at `settingsStart`; `ghostWarning` is the SDK's "This settings page measures 0 px tall"
     line; `errors` is empty.
-- `command-bar.cjs`: the report is pass/fail: `summary` is "45/45 checks
-  passed", `failed` and `errors` are empty (offline, `errors` has the
-  extensions' refused connections); `details` has what each failed
-  check saw.
 - `extension-manager.cjs`:
   - `1-available` lists Sample under Available; `1-pending` under
     Waiting for a restart; `1-dot` has `state: "attention"` and "Restart to

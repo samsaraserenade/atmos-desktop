@@ -551,7 +551,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
   // the command knows what opening it means. The panel's icon stays.
   const ownCommandOf = panel => commands.find(item => !item.source && item.label === panel.label) || null;
   // Atmos's own command for a panel (terminal, files, settings) wears the panel's icon, listed at rest or found by
-  // typing all of its name, as it does found by a part (3 Dec 2026: "some icons are different in the launcher").
+  // typing all of its name, as it does found by a part.
   const ownRow = (item, typed = '') => {
     const row = commandRow(item, typed);
     const panel = !item.source && panels.find(each => each.label === item.label);
@@ -569,7 +569,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
   const answer = sumAnswer(text);
   if (answer) return railed([{ title: answer.shown, glyph: 'equal', action: 'Copy', enter: runs('copy', answer.copy), tab: null, loose: true }]);
   if (parsed.typingName) {
-    // Nothing typed: Atmos's own few (2 Dec 2026: "it makes more sense than the apps you have installed"), a rail of
+    // Nothing typed: Atmos's own few, a rail of
     // icons, the computer's own last; typing finds the rest, apps among them. "rev/" or "/" alone: every command, by
     // what's showing (the panel the bar is for first), each extension's under its name. Switching to a panel is what
     // the apps are, so it's found by typing and not listed.
@@ -591,7 +591,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const found = matchCommands(parsed.name, commands);
     const isNamed = item => item.name === parsed.name || !!item.aliases?.includes(parsed.name);
     const named = parsed.name.length >= 2;
-    // An app from its first letter (25 Dec: "if you type t in the launcher, terminal goes 2nd and theme comes first").
+    // An app from its first letter.
     const panelHits = named ? targetMatches(parsed.name, panels)
       : { starts: panels.filter(panel => lower(panel.label).startsWith(parsed.name)), wordStarts: [] };
     const pageHits = named ? targetMatches(parsed.name, pages) : { starts: [], wordStarts: [] };
@@ -614,7 +614,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
       ...appRows.slice(appHits.starts.length),
       ...said.map(item => ({ ...commandRow(item), loose: true })),
     ]);
-    return railed(rows); // none: nothing shown (25 Dec: "just show nothing")
+    return railed(rows); // none: nothing shown
   }
   const { command, args } = parsed;
   if (!command) {

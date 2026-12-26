@@ -42,8 +42,7 @@
   width: 228px; flex-shrink: 0;
   display: flex; flex-direction: column;
   padding: 16px 12px;
-  /* Settings' window's glass, as its pages have it (Windows; the Bars' until 29 Oct: "remove the sidebar in the
-     settings menu from using the bars slider"), a 1.5 % tint of the ink over it. */
+  /* Settings' window's glass, as its pages have it (Windows; the Bars' until 29 Oct), a 1.5 % tint of the ink over it. */
   background: linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), color-mix(in srgb, rgb(var(--panel-tint-rgb, 0,0,0)) calc(var(--panel-opacity, var(--default-panel-opacity, .69)) * 100%), transparent);
   border-right: 1px solid rgba(var(--ink-rgb),.07);
   /* Down only (28 Oct: a row a few pixels too wide scrolled the list sideways, its left edge cut). */
@@ -67,8 +66,7 @@
 .sm-nav-icon svg { width: 15px; height: 15px; }
 .sm-tile {
   flex-shrink: 0; display: grid; place-items: center;
-  /* The theme's ink alone, white or black (19 Oct: "remove the colors from the icons so they're black/white only";
-     until then each page had a colour, its tiles, card heads and minimap marks tinted with it). */
+  /* The theme's ink alone, white or black (19 Oct; until then each page had a colour, its tiles, card heads and minimap marks tinted with it). */
   background: rgba(var(--ink-rgb), .08);
   color: rgb(var(--ink-rgb));
 }
@@ -117,8 +115,8 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
   /* A thin scrollbar in the ink colour, not the platform's default one
      with arrow buttons (which also showed past the rounded corner). */
   scrollbar-gutter: stable;
-  /* From the top left, as wide as its window (18 Oct: "make everything fit well based on its window size…
-     fit to the top left"). Rows never run across the screen (12 Oct): a wider window gets more columns of
+  /* From the top left, as wide as its window.
+ Rows never run across the screen (12 Oct): a wider window gets more columns of
      the same size (.sm-columns below), not wider rows; the headings stretch. */
   padding-left: 28px; padding-right: 28px;
 }

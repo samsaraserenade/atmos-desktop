@@ -211,8 +211,8 @@ function createPanelWindowsMain({
     const info = _panelWindows?.infoFor(event) ?? null;
     return info ? { ...info, bootKeys: _bootKeys() } : null;
   });
-  // An extension's settings (28 Oct: "it's confusing as fuck to have individual plugin controls inside of Atmos
-  // settings"), from its card on Settings → Extensions: the window for its settings alone (opened, or brought forward).
+  // An extension's settings,
+  // from its card on Settings → Extensions: the window for its settings alone (opened, or brought forward).
   // 'here' where Atmos has no windows of its own for them (Atmos as one window): Settings shows them on its card.
   _page.handle('extensions:open-settings', [ROLE.desktop], (_event, kind, id) => {
     if (!_panelWindows || typeof id !== 'string') return 'here';

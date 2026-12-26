@@ -35,7 +35,7 @@ namespace {
     // The desktop and the shell's own windows (Atmos's, by the titles it gives them) never: their edges are the
     // screen's. A title only decides what's drawn here, never what a window may do.
     const std::set<std::string> NOT_LIT = {"ATMOS", "Atmos Switcher", "Atmos Flyout", "Atmos Snip", "Atmos Leave"};
-    // But the taskbar and the launcher (11 Nov: "the edge light effect should apply to the taskbar and launcher too"):
+    // But the taskbar and the launcher:
     // the two are one shape (shell.css: the taskbar's top line runs up the side and along the top of what the launcher
     // shows on it), lit along its outside alone: the taskbar's top edge but where the launcher stands on it, the
     // launcher's top and right edges. Never along the screen's edges.
@@ -45,9 +45,8 @@ namespace {
     constexpr double  PAST     = 4;  // points: the part of an edge drawn, past its line
 
 
-    // In the framebuffer's pixels (glass.cpp's), premultiplied. Five ways of drawing it (11 Nov: "be creative yk, not
-    // just a straight line"), each kept to the edge or past it, never inside the window ("not the actual glow inside of
-    // it"), and none of them moving on its own (each drawn again only as the pointer moves):
+    // In the framebuffer's pixels (glass.cpp's), premultiplied. Five ways of drawing it,
+    // each kept to the edge or past it, never inside the window, and none of them moving on its own (each drawn again only as the pointer moves):
     //   0 a line, just inside the edge;   1 prism: that line split into a spectrum, by how far from the pointer;
     //   2 halo: a soft glow outwards from the edge, onto what's behind;   3 brackets: the corners alone, a viewfinder;
     //   4 stitch: the line in dashes;   5 ambient: the line in the wallpaper's colour behind that part of the edge
@@ -118,8 +117,8 @@ void main() {
         discard;
     vec2  toward = pointer - px;
     float dist   = length(toward);
-    // How much light reaches here, then a soft limit rather than a hard one (2 Dec 2026: "on the taskbar it fades out
-    // but on the launcher its full bright"): clamped, a strong style (Ambient's 1.4) was at its brightest everywhere
+    // How much light reaches here, then a soft limit rather than a hard one:
+    // clamped, a strong style (Ambient's 1.4) was at its brightest everywhere
     // within ~100 points, so a short edge near the pointer, the launcher's, lit flat. Softly, the nearest point is
     // always the brightest and the fall-off shows on any edge.
     float energy = max(0.0, dot(n, toward / max(dist, 1.0))) * exp(-dist / reach) * strength;
@@ -176,14 +175,13 @@ void main() {
             double from = box.x;
             if (const auto shows = standingOn(box))
                 // From the launcher's right edge on: its own line comes down through this one (below), so the corner is
-                // its alone. Drawn by both, the light added up there (2 Dec 2026: "a 1pixel overlap").
+                // its alone. Drawn by both, the light added up there.
                 from = std::max(from, shows->x + shows->w);
             return CRegion{from, box.y - out, std::max(0.0, box.x + box.w - from), line};
         }
         if (window->metadata().title() == LAUNCHER) {
             CRegion only{box.x, box.y - out, box.w + out, line};
-            // Its right edge on down through the taskbar's own line, so the two meet as one corner (15 Nov: "a slight
-            // gap on the launcher").
+            // Its right edge on down through the taskbar's own line, so the two meet as one corner.
             only.add(box.x + box.w - width - PAST, box.y - out, line, box.h + out + width + 1);
             return only;
         }
@@ -371,8 +369,7 @@ void CAtmosRim::renderPass(Render::CRenderContext& ctx, PHLMONITOR monitor, floa
     const auto& look  = g_bars->look;
     double      reach = look.lightReach, width = look.lightWidth, outer = look.lightOuter;
     // Zoomed out (zoom.cpp): drawn in the window's own buffer, before it's scaled, so the pointer is taken there too and
-    // the line and its reach are made as much bigger as the zoom will make them smaller (11 Nov: "the light effect
-    // doesn't scale properly").
+    // the line and its reach are made as much bigger as the zoom will make them smaller.
     if (const auto drawn = Zoom::drawnPoint(window, pointer)) {
         pointer = drawn->first;
         reach /= drawn->second;
@@ -400,8 +397,7 @@ void CAtmosRim::renderPass(Render::CRenderContext& ctx, PHLMONITOR monitor, floa
     const Vector2D shift = inTarget(ctx, CBox{0, 0, 1, 1}).pos(); // the buffer's pixel for the monitor's top left
     // The launcher stands on the taskbar, one shape with it: it has no bottom edge. Its shape runs on down past the
     // taskbar's line, so its right edge comes straight down to that line (not tapering into a corner, a gap where the
-    // two met), and no bottom edge is there to light when the pointer is below it, on the taskbar (15 Nov: "it lights
-    // up from inside a weird line").
+    // two met), and no bottom edge is there to light when the pointer is below it, on the taskbar.
     CBox shape = slid;
     if (window->metadata().title() == LAUNCHER)
         shape.h += ROW;

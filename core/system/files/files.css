@@ -4,7 +4,6 @@
    (the selection, folders, what's lit) is Atmos's positive colour (Settings → Appearance), and each kind of
    file has its own tint. */
 .files-panel-host { position:absolute; inset:0; }
-.files-panel-host.files-off { display:flex; align-items:center; justify-content:center; color:rgba(var(--ink-rgb),.5); font-size:.8rem; }
 .files-app {
   /* Atmos's positive colour (--color-positive: the desktop window's own, and sent to Files' window); blue without one. */
   --files-accent: var(--color-positive, #6096ff);

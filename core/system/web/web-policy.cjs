@@ -84,7 +84,7 @@ const WEB_PREFERENCES = Object.freeze({
   // no background would show Atmos's wallpaper. Opaque, it gets the
   // browser's own background for its colour scheme, as in Chrome.
   transparent: false,
-  // A page's fullscreen fills its window and no more (DECISIONS, 9 November).
+  // A page's fullscreen fills its window and no more.
   // Electron asks the page and the window hosting it apart: each has this.
   disableHtmlFullscreenWindowResize: true,
 });

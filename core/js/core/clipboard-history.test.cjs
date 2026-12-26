@@ -100,7 +100,7 @@ test('clipboard.json: the pins listed, each sealed with safeStorage in a file of
   const b = history.add({ kind: 'image', type: 'image/png', bytes: Buffer.from([137, 80, 78, 71]) });
   history.pin(a.id, true); history.pin(b.id, true);
   const saved = savedOf({ on: false, pins: history.pinned() }, storage);
-  assert.deepEqual(Object.keys(saved), ['on', 'keep', 'forget', 'pins']);
+  assert.deepEqual(Object.keys(saved), ['on', 'forget', 'pins']);
   assert.deepEqual(saved.pins.map(pin => [pin.file, pin.kind, pin.type]), [[b.hash, 'image', 'image/png'], [a.hash, 'text', 'text/plain;charset=utf-8']]);
   assert.doesNotMatch(JSON.stringify(saved), /kept/, 'never in plain text');
   const sealedA = sealPin(a, storage);
@@ -120,14 +120,14 @@ test('clipboard.json: the pins listed, each sealed with safeStorage in a file of
   const records = [{ kind: 'image', type: 'image/png', data: Buffer.from([137, 80, 78, 71]).toString('base64'), at: 2 }, { kind: 'text', type: 'text/plain;charset=utf-8', data: 'kept', at: 1 }];
   const blob = { on: false, sealed: storage.encryptString(JSON.stringify(records)).toString('base64') };
   assert.deepEqual(readSaved(JSON.stringify(blob), storage).pins.map(pin => [pin.kind, pin.type, pin.bytes.toString('hex')]), [['image', 'image/png', '89504e47'], ['text', 'text/plain;charset=utf-8', Buffer.from('kept').toString('hex')]]);
-  assert.deepEqual(readSaved(JSON.stringify(blob), sealer({ available: false })), { on: false, keep: 25, forget: 'day', pins: [], sealed: blob.sealed });
-  assert.deepEqual(readSaved(JSON.stringify(blob), sealer({ key: 0x11 })), { on: false, keep: 25, forget: 'day', pins: [], unreadable: true }, 'another keyring\'s');
+  assert.deepEqual(readSaved(JSON.stringify(blob), sealer({ available: false })), { on: false, forget: 'day', pins: [], sealed: blob.sealed });
+  assert.deepEqual(readSaved(JSON.stringify(blob), sealer({ key: 0x11 })), { on: false, forget: 'day', pins: [], unreadable: true }, 'another keyring\'s');
   // An earlier Atmos's plain text: read, and said to be.
   const old = readSaved(JSON.stringify({ on: true, pins: [{ kind: 'text', type: 'text/plain', data: 'old', at: 1 }] }));
   assert.deepEqual([old.pins.map(pin => pin.bytes.toString()), old.plain], [['old'], true]);
   const bad = [{ kind: 'text', type: 'text/html', data: '<b>', at: 1 }, { kind: 'image', type: 'image/png', data: 'not base64!', at: 1 }, { kind: 'text', type: 'text/plain', data: '  ', at: 1 }, null, 'x'];
-  assert.deepEqual(readSaved(JSON.stringify({ pins: bad })), { on: true, keep: 25, forget: 'day', pins: [], plain: false });
-  assert.deepEqual(readSaved(JSON.stringify({ sealed: storage.encryptString(JSON.stringify(bad)).toString('base64') }), storage), { on: true, keep: 25, forget: 'day', pins: [] }, 'sealed or not, checked the same');
+  assert.deepEqual(readSaved(JSON.stringify({ pins: bad })), { on: true, forget: 'day', pins: [], plain: false });
+  assert.deepEqual(readSaved(JSON.stringify({ sealed: storage.encryptString(JSON.stringify(bad)).toString('base64') }), storage), { on: true, forget: 'day', pins: [] }, 'sealed or not, checked the same');
   assert.deepEqual(readSaved('nonsense'), { on: true, pins: [] });
 });
 
@@ -407,7 +407,7 @@ test('pins saved (sealed, yours alone) and back after a restart; off forgets the
   assert.equal(fs.files.modes[`${pinFile}.tmp`], 0o600);
   assert.doesNotMatch(fs.files.get(pinFile).toString('latin1'), /pinned/, 'its file sealed');
   const sealedOnce = fs.files.get(pinFile);
-  service.setLimits({ keep: 50 });
+  service.setForget('week');
   await service.saved();
   assert.equal(fs.files.get(pinFile), sealedOnce, 'a pin\'s file written once, not at every save');
 
@@ -440,7 +440,7 @@ test('without secure storage, pins last until Atmos quits: never written in plai
   await service.readNow();
   assert.ok(service.pin(service.view().items[0].id, true));
   await service.saved();
-  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: true, keep: 25, forget: 'day' }, 'the settings only');
+  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: true, forget: 'day' }, 'the settings only');
   assert.deepEqual([...fs.files.keys()], ['/x/clipboard.json'], 'no pin\'s file');
   assert.deepEqual(service.view().items.map(item => [item.text, item.pinned]), [['secret-ish', true]], 'pinned, in memory');
   service.setOn(true);
@@ -456,7 +456,7 @@ test('without secure storage, pins last until Atmos quits: never written in plai
   assert.equal(later.count(), 0);
   later.setOn(false);
   await later.saved();
-  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: false, keep: 25, forget: 'day', sealed: JSON.parse(sealed).sealed });
+  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: false, forget: 'day', sealed: JSON.parse(sealed).sealed });
   const back = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer() });
   assert.deepEqual(back.view(), { on: false, items: [] });
   assert.equal(back.setOn(true), true);
@@ -489,7 +489,7 @@ test('an earlier Atmos\'s plain pins: read once and sealed; with no secure stora
   const service = createClipboardHistory({ spawn: () => { throw new Error('not run'); }, file: '/x/clipboard.json', fs, storage });
   assert.deepEqual(service.view().items.map(item => [item.text, item.pinned]), [['one', true], ['two', true]]);
   await service.saved();
-  assert.deepEqual(Object.keys(JSON.parse(fs.files.get('/x/clipboard.json'))), ['on', 'keep', 'forget', 'pins'], 'sealed at once');
+  assert.deepEqual(Object.keys(JSON.parse(fs.files.get('/x/clipboard.json'))), ['on', 'forget', 'pins'], 'sealed at once');
   assert.doesNotMatch(fs.files.get('/x/clipboard.json'), /one|two/);
   assert.equal([...fs.files.keys()].filter(name => name.startsWith('/x/clipboard-pins/')).length, 2, 'a file each');
 
@@ -505,7 +505,7 @@ test('an earlier Atmos\'s plain pins: read once and sealed; with no secure stora
   assert.equal(warnings.length, 0, 'nothing of this run\'s kept from the disk yet');
   assert.ok(unsealed.pin(one.id, false) && unsealed.pin(one.id, true));
   await unsealed.saved();
-  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: true, keep: 25, forget: 'day' }, 'pinned again this run: memory only');
+  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')), { on: true, forget: 'day' }, 'pinned again this run: memory only');
   assert.equal(warnings.length, 1);
 });
 
@@ -580,19 +580,17 @@ test('how many it keeps and how long: yours to choose, kept, what\'s past them f
     await service.readNow();
   }
   assert.equal(service.count(), 12);
-  assert.deepEqual(service.setLimits({ keep: 10 }), { keep: 10, forget: 'day' });
-  assert.equal(service.count(), 10, 'the oldest two gone at once');
-  assert.deepEqual(service.setLimits({ keep: 7, forget: 'soon' }), { keep: 25, forget: 'day' }, 'not its choices: the usual');
-  assert.deepEqual(service.setLimits({ keep: 100, forget: 'never' }), { keep: 100, forget: 'never' });
+  assert.equal(service.setForget('soon'), 'day', 'not one of its choices: the usual');
+  assert.equal(service.setForget('never'), 'never');
   at += 30 * 24 * 60 * 60 * 1000;
-  assert.equal(service.count(), 10, 'never: a month on, still there');
+  assert.equal(service.count(), 12, 'never: a month on, still there');
   await service.saved();
-  const saved = JSON.parse(fs.files.get('/x/clipboard.json'));
-  assert.equal(saved.keep, 100);
-  assert.equal(saved.forget, 'never');
+  assert.deepEqual(JSON.parse(fs.files.get('/x/clipboard.json')).forget, 'never');
+  // How many to keep was yours to choose until 25 Dec: what was saved of it is let go.
+  fs.files.set('/x/clipboard.json', JSON.stringify({ ...JSON.parse(fs.files.get('/x/clipboard.json')), keep: 100 }));
   const again = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs, storage: sealer(), now });
-  assert.deepEqual(again.limits(), { keep: 100, forget: 'never' }, 'kept for the next start');
-  service.setLimits({ forget: 'hour' });
+  assert.equal(again.forget(), 'never', 'kept for the next start');
+  service.setForget('hour');
   assert.equal(service.count(), 0, 'an hour: the month-old ones gone');
 });
 

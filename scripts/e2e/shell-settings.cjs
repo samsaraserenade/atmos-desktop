@@ -199,7 +199,7 @@ const mapSettings = hypr => {
 
       if (LOCATION) {
         current = 'an extension\'s settings page';
-        // 28 Oct ("it's confusing as fuck to have individual plugin controls inside of Atmos settings"): an extension's
+        // An extension's
         // settings are its own window's. Location has no panel: its card's Settings (on its page in the store,
         // 6 Dec) opens a window for them alone.
         await settingsCall(page, 'openExtensionCard', 'service', 'location');
@@ -237,9 +237,9 @@ const mapSettings = hypr => {
           display: [...document.querySelectorAll('#settings-menu-panel .sm-nav-label')].map(label => label.textContent.trim()).includes('Display'),
         };
       });
-      check('Appearance in its window: its heading; on the left the Theme (Mode, Accent, Font, Font colour, Positive, Negative, Blur) and the wallpaper\'s; on the right Bars and Windows (Opacity, Tint, Shadow; Windows its Corners); nothing listed of one thing\'s own, no board, no Display page',
+      check('Appearance in its window: its heading; on the left the Theme (Mode, Accent, Font, Positive, Negative, Blur) and the wallpaper\'s; on the right Bars and Windows (Opacity, Tint, Shadow; Windows its Corners); nothing listed of one thing\'s own, no board, no Display page',
         appearanceSeen.heading === 'Appearance' && JSON.stringify(appearanceSeen.columns) === JSON.stringify([['Theme', 'Wallpaper'], ['Bars', 'Windows']])
-        && appearanceSeen.rows.theme?.join() === 'Mode,Accent,Font,Font colour,Positive,Negative,Blur' && appearanceSeen.rows.bars?.join() === 'Opacity,Tint,Shadow'
+        && appearanceSeen.rows.theme?.join() === 'Mode,Accent,Font,Positive,Negative,Blur' && appearanceSeen.rows.bars?.join() === 'Opacity,Tint,Shadow'
         && appearanceSeen.rows.windows?.join() === 'Opacity,Tint,Shadow,Corners'
         && appearanceSeen.mode.join() === 'dark*,light,amoled' && appearanceSeen.extensions.join() === 'contribution:wallpaper'
         && !appearanceSeen.exceptions && !appearanceSeen.board && !appearanceSeen.display, appearanceSeen);

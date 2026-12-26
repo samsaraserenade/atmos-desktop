@@ -1,5 +1,4 @@
-// A window drawn at another size than the window is (15 Nov 2026: "half of the window ... becomes glitched and
-// transparent": Sable's window 1832 × 1316, its picture 1092 × 1035 in the top left corner, the rest of the window its
+// A window drawn at another size than the window is (15 Nov 2026; Sable's window 1832 × 1316, its picture 1092 × 1035 in the top left corner, the rest of the window its
 // empty glass; it stayed so until the window was resized by hand).
 //
 // Hyprland tells a window its size once, as the size changes (CWindow::sendWindowSize: nothing is sent when the size

@@ -43,10 +43,8 @@ const MAX_PINS = 25;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;   // an unpinned item: forgotten a day after it was copied
 const SECRET_AGE_MS = 60 * 1000;          // one that looks like a password (looksSecret): a minute
 const MASK = '\u2022'.repeat(8);
-// How many to keep and how long, yours to choose (Settings → Desktop → Clipboard; 19 Oct): these, kept in clipboard.json.
-const KEEP_CHOICES = Object.freeze([10, 25, 50, 100]);
+// How long to keep each, yours to choose (Settings → Desktop → Clipboard): these, kept in clipboard.json.
 const FORGET_CHOICES = Object.freeze({ hour: 60 * 60 * 1000, day: MAX_AGE_MS, week: 7 * MAX_AGE_MS, never: Infinity });
-const keepOf = value => (KEEP_CHOICES.includes(value) ? value : MAX_ITEMS);
 const forgetOf = value => (Object.hasOwn(FORGET_CHOICES, value) ? value : 'day');
 const SWEEP_MS = 10 * 60 * 1000;          // how often the forgotten ones leave memory (a view never shows one)
 const MAX_TEXT_BYTES = 1 << 20;
@@ -148,7 +146,7 @@ function preview(text) {
  */
 function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_MS, secretAge = SECRET_AGE_MS, maxBytes = MAX_HISTORY_BYTES, maxPinnedBytes = MAX_PINNED_BYTES, now = Date.now } = {}) {
   let items = [];
-  let limit = max, age = maxAge;
+  let age = maxAge;
   let next = 1;
   const hashOf = (type, bytes) => crypto.createHash('sha256').update(type.startsWith('image/') ? type : 'text').update('\0').update(bytes).digest('hex');
   /** Drops what's past `max`, `maxBytes` or `maxAge` (pins never); says how many went. */
@@ -157,7 +155,7 @@ function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_M
     const oldest = now() - age;
     const oldestSecret = now() - Math.min(age, secretAge);
     let unpinned = 0, bytes = 0;
-    items = items.filter(item => item.pinned || (item.at > (item.secret ? oldestSecret : oldest) && ++unpinned <= limit && (bytes += item.bytes.length) <= maxBytes));
+    items = items.filter(item => item.pinned || (item.at > (item.secret ? oldestSecret : oldest) && ++unpinned <= max && (bytes += item.bytes.length) <= maxBytes));
     return before - items.length;
   };
   const pinnedBytes = () => items.reduce((sum, item) => sum + (item.pinned ? item.bytes.length : 0), 0);
@@ -201,8 +199,8 @@ function createHistory({ max = MAX_ITEMS, maxPins = MAX_PINS, maxAge = MAX_AGE_M
     clear() { items = items.filter(item => item.pinned); },
     /** What's a day old forgotten now: whether anything was. */
     expire: () => trim() > 0,
-    /** How many unpinned to keep and for how long (ms; Infinity: until they're pushed out): what's past them goes now. */
-    setLimits({ max: nextMax = limit, maxAge: nextAge = age } = {}) { limit = nextMax; age = nextAge; return trim(); },
+    /** How long to keep an unpinned one (ms; Infinity: until it's pushed out): what's past it goes now. */
+    setMaxAge(next) { age = next; return trim(); },
     list() { trim(); return [...items]; },
     pinned: () => items.filter(item => item.pinned),
   };
@@ -385,9 +383,9 @@ function openPin(listed, sealed, storage) {
 }
 
 /**
- * clipboard.json: { on, keep, forget, pins: [{ file, kind, type, at }] },
+ * clipboard.json: { on, forget, pins: [{ file, kind, type, at }] },
  * each pin's content in clipboard-pins/<file>, sealed (sealPin). Returns
- * { on, keep, forget, listed } for that. Earlier Atmoses wrote the pins
+ * { on, forget, listed } for that. Earlier Atmoses wrote the pins
  * inside it: `sealed`, all of them as JSON sealed with safeStorage in
  * base64, or `pins` with their data in plain text. Those come back as
  * { on, pins } and with them `plain`; or `sealed` (kept as it is) when there's
@@ -399,7 +397,7 @@ function readSaved(raw, storage = null) {
   try { saved = JSON.parse(raw); } catch { return { on: true, pins: [] }; }
   if (!saved || typeof saved !== 'object') return { on: true, pins: [] };
   const on = saved.on !== false;
-  const limits = { keep: keepOf(saved.keep), forget: forgetOf(saved.forget) };
+  const limits = { forget: forgetOf(saved.forget) };
   if (typeof saved.sealed === 'string') {
     if (!canSeal(storage)) return { on, ...limits, pins: [], sealed: saved.sealed };
     try { return { on, ...limits, pins: pinsFrom(JSON.parse(storage.decryptString(Buffer.from(saved.sealed, 'base64')))) }; }
@@ -412,10 +410,10 @@ function readSaved(raw, storage = null) {
   return { on, ...limits, pins, plain: pins.length > 0 };
 }
 
-/** What clipboard.json is to hold: { on, keep, forget, pins }, or null when there's no secure storage to seal the pins with. */
-function savedOf({ on, keep = MAX_ITEMS, forget = 'day', pins }, storage = null) {
+/** What clipboard.json is to hold: { on, forget, pins }, or null when there's no secure storage to seal the pins with. */
+function savedOf({ on, forget = 'day', pins }, storage = null) {
   if (!canSeal(storage)) return null;
-  return { on: on !== false, keep: keepOf(keep), forget: forgetOf(forget), pins: pinList(pins) };
+  return { on: on !== false, forget: forgetOf(forget), pins: pinList(pins) };
 }
 
 /** A program's output as bytes, at most `limit` of them (more: it's ended, and null). */
@@ -440,7 +438,7 @@ function readProgram(spawn, file, args, { limit, timeout = READ_TIMEOUT_MS }) {
 function createClipboardHistory({ spawn, file, fs = require('fs'), storage = null, thumbnail = () => null, onChange = () => {}, warn = console.warn, bins = BIN, max = MAX_ITEMS, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const history = createHistory({ max, now });
   let on = true;
-  let keep = max, forget = 'day';
+  let forget = 'day';
   let watcher = null;       // wl-paste --watch, while watching
   let stopped = true;
   let restartTimer = null;
@@ -473,7 +471,7 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
   function plan() {
     const pins = history.pinned();
     let body = null;
-    try { body = savedOf({ on, keep, forget, pins }, storage); } catch (error) { warn(`[clipboard] pins not sealed: ${error.message}`); }
+    try { body = savedOf({ on, forget, pins }, storage); } catch (error) { warn(`[clipboard] pins not sealed: ${error.message}`); }
     if (body) {
       sealedBefore = null;
       listedBefore = [];
@@ -485,7 +483,7 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
     if (pins.some(item => !plainBefore.has(item))) unsealed();
     const before = pins.filter(item => plainBefore.has(item));
     const kept = listedBefore.length ? listedBefore : before.length ? pinRecords(before) : null;
-    return { body: { on, keep, forget, ...(sealedBefore ? { sealed: sealedBefore } : {}), ...(kept ? { pins: kept } : {}) }, files: [], tidy: false };
+    return { body: { on, forget, ...(sealedBefore ? { sealed: sealedBefore } : {}), ...(kept ? { pins: kept } : {}) }, files: [], tidy: false };
   }
   /** A pin's file sealed now; null (and left out of the list) when it can't be. */
   function sealed(item, body) {
@@ -571,9 +569,8 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
   try { saved = readSaved(fs.readFileSync(file, 'utf8'), storage); } catch { /* nothing saved yet */ }
   if (saved) {
     on = saved.on;
-    keep = saved.keep ?? keep;
     forget = saved.forget ?? forget;
-    history.setLimits({ max: keep, maxAge: FORGET_CHOICES[forget] });
+    history.setMaxAge(FORGET_CHOICES[forget]);
     let unreadable = !!saved.unreadable;
     const pins = [...saved.pins];
     if (saved.listed && !canSeal(storage)) { listedBefore = saved.listed; if (listedBefore.length) unsealed(); }
@@ -709,15 +706,14 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
       changed();
       return on;
     },
-    /** How many to keep (KEEP_CHOICES) and for how long (FORGET_CHOICES' names): what's past them forgotten now, kept. */
-    setLimits({ keep: nextKeep = keep, forget: nextForget = forget } = {}) {
-      keep = keepOf(nextKeep);
-      forget = forgetOf(nextForget);
-      if (history.setLimits({ max: keep, maxAge: FORGET_CHOICES[forget] })) changed();
+    /** How long to keep each (FORGET_CHOICES' names): what's past it forgotten now. */
+    setForget(next) {
+      forget = forgetOf(next);
+      if (history.setMaxAge(FORGET_CHOICES[forget])) changed();
       save();
-      return { keep, forget };
+      return forget;
     },
-    limits: () => ({ keep, forget }),
+    forget: () => forget,
     view: () => ({ on, items: on ? history.list().map(viewOf) : [] }),
     count: () => history.list().length,
     /** The item on the clipboard again (wl-copy, which stays to hand it over): { kind }, or null. */
@@ -773,6 +769,6 @@ function pasteKeys(window) {
   return 'plain';
 }
 
-module.exports = { BIN, MAX_ITEMS, MAX_AGE_MS, SECRET_AGE_MS, MAX_HISTORY_BYTES, MAX_PINNED_BYTES, KEEP_CHOICES, FORGET_CHOICES, SWEEP_MS, PREVIEW_CHARS, SECRET_HINT, WATCH_SCRIPT,
+module.exports = { BIN, MAX_ITEMS, MAX_AGE_MS, SECRET_AGE_MS, MAX_HISTORY_BYTES, MAX_PINNED_BYTES, FORGET_CHOICES, SWEEP_MS, PREVIEW_CHARS, SECRET_HINT, WATCH_SCRIPT,
   THUMB_WIDTH, THUMB_HEIGHT, parseTypes, chooseType, preview, looksSecret, createHistory, viewOf, readSaved, savedOf, sealPin, openPin, createClipboardHistory, pasteKeys, decodable,
   thumbBitmap, createPictureDecoder };

@@ -192,7 +192,7 @@ function pruneE2eReadme(text, left) {
       if (/^\s{2,}\S/.test(line)) continue;
       skippingBlock = false;
     }
-    if (/^- `[^`]+`:\s*$/.test(line) && mention.test(line)) { skippingBlock = true; continue; }
+    if (/^- `[^`]+`:/.test(line) && mention.test(line.split(':')[0])) { skippingBlock = true; continue; }
     if (mention.test(line) && (/^\|/.test(line) || /^node scripts\/e2e\//.test(line))) continue;
     out.push(line);
   }

@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-![The Atmos desktop: a Terminal over the wallpaper, and the taskbar](docs/images/desktop.webp)
+![Opening Files and the Terminal from the launcher, dragging the desktop to the browser, and zooming out as the wallpaper changes](docs/images/canvas.webp)
 
 Atmos is a desktop for Arch Linux, inspired by Windows. No desktop icons, just
 a space you can drag around like a canvas.

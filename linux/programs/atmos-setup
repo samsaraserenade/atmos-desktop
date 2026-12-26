@@ -201,6 +201,8 @@ fi
 say "5. The boot splash: Plymouth with Atmos's theme"
 if [ ! -f /usr/share/plymouth/themes/atmos/atmos.plymouth ] || [ ! -f /usr/lib/initcpio/install/plymouth ]; then
   warn "Plymouth or Atmos's theme isn't installed (the atmos-desktop package brings both): no boot splash"
+elif ! command -v mkinitcpio >/dev/null 2>&1; then
+  warn "This computer makes its initramfs without mkinitcpio (dracut, say), which atmos-setup doesn't set up: no boot splash"
 else
   # NVIDIA's driver isn't in the initramfs (nor need it be): the splash
   # starts on the screen the firmware set up (simpledrm), then moves to the
@@ -251,4 +253,4 @@ if [ "$BOOT" = lock ]; then note "Restart the computer: it starts on Atmos's loc
 else note "Restart the computer. At the login screen, sign in: the session is Atmos."; fi
 note "Your keyboard layout is the system's (localectl); Settings → Keyboard & Mouse changes it."
 note "Escape hatch: Ctrl+Alt+F2 is a text console."
-note "To undo: sudo systemctl disable greetd, sudo systemctl enable your old login screen (sddm, gdm…), delete /etc/mkinitcpio.conf.d/atmos-splash.conf and run sudo mkinitcpio -P, and put back each <file>.atmos-backup."
+note "To undo: https://github.com/samsaraserenade/atmos-desktop/blob/desktop/docs/INSTALL.md#removing-atmos"

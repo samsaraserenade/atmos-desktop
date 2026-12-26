@@ -1,4 +1,4 @@
-/* Settings' pages (js/core/settings-menu.js, settings-system.js, appearance.js): their sections, rows and controls.
+/* Settings' pages (js/core/settings-menu.js, settings/system.js, appearance.js): their sections, rows and controls.
    Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
 /* ── Settings' pages (27 Oct: plain pages again; the board gone, the look changed where you see it) ──
    The page list on the left under Atmos and the search; a page's sections in columns about 560 wide, as many as
@@ -19,7 +19,7 @@
 @container (min-width: 760px) { .sm-look { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 #sm-main[data-searching] .sm-look { display: block; }
 /* Appearance → Theme → Accent: Atmos's few, then your own (a colour picker, drawn in it and marked when it's none of them). */
-/* Appearance → Theme → Font colour, Positive, Negative: the colour (a picker, square as the accents), its hex as the
+/* Appearance → Theme → Accent, Positive, Negative: the colour (a picker, square as the accents), its hex as the
    sliders' values, and back to the mode's once changed. */
 .sa-colour {
   position: relative; width: 16px; height: 16px; border-radius: 2px; flex-shrink: 0; cursor: pointer;
@@ -94,7 +94,7 @@
    one flat list read as another sidebar); in a row an optional icon, the
    label with its hint under it, the control on the right. */
 .sa-section { margin-top: 22px; }
-/* 29 Oct ("it feels too widgety"): no cards. A section is its heading in small capitals over a hairline, then its rows,
+/* No cards. A section is its heading in small capitals over a hairline, then its rows,
    each closed by a hairline; nothing boxed. */
 .sa-heading {
   font-size: .56rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
@@ -139,7 +139,6 @@
 .sa-font-button { position: relative; padding-right: 26px; }
 .sa-font-button::after { content: ''; position: absolute; right: 9px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid rgba(var(--ink-rgb),.5); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .sa-font-button:disabled { opacity: .45; cursor: default; }
-.sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: 100%; max-width: none; padding-top: 7px; padding-bottom: 7px; font-size: .7rem; }
 select[data-picker] { display: none !important; }
 /* As wide as a slider with its value, so the two line up, in any window. */
 .sa-font-button { width: var(--sm-wide, 260px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; }
@@ -173,7 +172,7 @@ select[data-picker] { display: none !important; }
 .sa-btn:disabled { opacity: .4; cursor: default; }
 .sa-btn-icon { width: 32px; padding: 6px 0; text-align: center; }
 .sa-btn[hidden] { display: none; }
-/* Settings → System (settings-system.js): networks and devices as rows, white ink only. */
+/* Settings → System (settings/system.js): networks and devices as rows, white ink only. */
 .ss-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .ss-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-bars { flex: none; width: 15px; height: 11px; fill: currentColor; opacity: .8; }
@@ -252,8 +251,8 @@ html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0
 .sm-toggle input:disabled { cursor: default; }
 .sm-toggle input:disabled + .sm-toggle-track { opacity: .4; }
 
-/* ── Settings, sleeker (11 Nov: "could you make atmos settings menu more professional and steezy sleek") ──
-   Still no boxes round sections (29 Oct: "it feels too widgety"), and Atmos's font. One size and corner for every
+/* ── Settings, sleeker ──
+   Still no boxes round sections, and Atmos's font. One size and corner for every
    control (30 tall, 6 round), pill switches with a round knob, a round slider thumb with the track filled in the
    accent up to it (--fill, settings-menu.js), choices in one sunken strip with the chosen raised, round swatches,
    keys drawn as keys; the page list quieter, its chosen row filled; a larger title, lighter rules, more room. */
@@ -371,7 +370,7 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 /* Keys, drawn as keys */
 .sm-keys kbd { padding: 4px 7px; border-radius: 5px; border: 1px solid rgba(var(--ink-rgb),.12); border-bottom-width: 2px; background: var(--sm-fill); font-size: .62rem; }
 
-/* Settings, split (11 Nov: of two layouts, "Actually Split is decent"): a page is bands down it, each section's title on
+/* Settings, split: a page is bands down it, each section's title on
    the left and its rows on the right, a rule between bands; no panels (29 Oct still: no boxes). Bigger type, a slimmer
    page list. A window too narrow for the two: the title over its rows. */
 .sm-sidebar { width: 220px; padding: 16px 10px 14px; }
@@ -402,7 +401,6 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 .sa-label small { font-size: .64rem; }
 .sm-keys kbd { font-size: .66rem; }
 /* A panel's drop-down (Panels → Workspace) as tall and wide as the others, its text level. */
-.sa-pick[data-for~="sm-panel-select"] .sa-pick-button { width: var(--sm-wide, 260px); padding-top: 0; padding-bottom: 0; font-size: .68rem; }
 @container sm-page (max-width: 700px) {
   .sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .sa-section > .sm-display-note { grid-column: 1; }
@@ -411,8 +409,6 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 /* ── Panels page (plugin workspace switcher) ───────────────────────────── */
 .sm-display-note { margin:8px 6px 0; font-size:.62rem; color:rgba(var(--ink-rgb),.55); }
 .sm-display-note.is-error { color:var(--color-negative, #f87171); }
-.sm-panel-select { width:100%; min-width:0; background:rgb(var(--surface-rgb)); border:1px solid rgba(var(--ink-rgb),.12); border-radius:6px; color:rgba(var(--ink-rgb),.82); padding:7px 9px; font:inherit; font-size:.7rem; outline:none; }
-.sm-panel-select:focus { border-color:rgba(129,140,248,.65); }
 
 /* ── Settings panel design system ──────────────────────────────────────── */
 

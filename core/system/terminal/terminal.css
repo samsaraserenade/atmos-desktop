@@ -25,10 +25,10 @@
 .terminal-tab-new { width:26px; height:26px; margin:0 0 1px 2px; border-radius:6px; }
 .terminal-tab-new svg { width:14px; height:14px; }
 /* Its tabs are its window's title bar (panel-window.js), as Atmos Browser's: the title bar's glass, the window's buttons at the row's right end, its empty part dragging the window. So the shell under it has the panel's glass itself.
-   The drag area stops short of the buttons (a margin, the glass on the panel behind): drag regions go by order in the page, not by what's on top, and this comes after them, so over them it made every click on them a drag. A test's click doesn't go through that, only a real pointer's (3 Nov: "the terminal window buttons don't work"). */
+   The drag area stops short of the buttons (a margin, the glass on the panel behind): drag regions go by order in the page, not by what's on top, and this comes after them, so over them it made every click on them a drag. A test's click doesn't go through that, only a real pointer's. */
 html[data-title-bar] .terminal-tabs { position:relative; margin-right:var(--panel-controls-w, 138px); padding-right:8px; box-shadow:none; user-select:none; -webkit-app-region:drag; }
 html[data-title-bar] .terminal-panel::before { content:''; position:absolute; inset:0 0 auto; height:36px; background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.08); }
-/* 18 Dec ("why is each bar opacity different lol"): on AMOLED every window's title bar is the Bars' colour, solid --
+/* On AMOLED every window's title bar is the Bars' colour, solid --
    Settings', the Terminal's, Atmos Browser's and an app's (the compositor's barColour) alike. */
 html[data-title-bar][data-app-theme="amoled"] .terminal-panel::before { background:rgb(var(--surface-rgb, 0,0,0)); }
 html[data-title-bar] :is(.terminal-tab, .terminal-tab-new) { -webkit-app-region:no-drag; }

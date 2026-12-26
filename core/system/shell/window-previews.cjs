@@ -1,8 +1,8 @@
 'use strict';
 /**
  * Each window's picture for Alt+Tab (js/shell/switcher.js), as
- * Windows shows them (11 Nov: "closer to windows … where it shows the actual
- * window"). grim takes one window by Hyprland's id for it (stableId, which
+ * Windows shows them.
+ * grim takes one window by Hyprland's id for it (stableId, which
  * ext-foreign-toplevel-list gives it: grim -T), whole and alone, whatever is
  * over it, as a JPEG at full size: about 40 ms, in its own process. grim's
  * own scaling (-s) took 140, so it's shrunk where it's drawn instead
@@ -77,9 +77,8 @@ function createWindowPreviews({ capture = grimCapture, concurrency = 4, kept = n
 }
 
 /**
- * One window's picture going on by itself (25 Dec: "live on hover", and "only
- * start after 0.5 seconds … so quick swapping doesn't trigger a video launch
- * and cause lag"): `rest(id, tell)` on the window you're on. Nothing starts
+ * One window's picture going on by itself:
+ * `rest(id, tell)` on the window you're on. Nothing starts
  * until you've been on it for `restMs`; then a new picture, one at a time, as
  * often as `everyMs`, and never working more than half the time. One the same
  * as the last isn't told, and the next waits `stillMs`. `rest(null)`, another

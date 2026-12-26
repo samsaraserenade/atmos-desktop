@@ -18,8 +18,7 @@ seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
 dot = text == "Recording"
 
 # As the taskbar: its glass (22,22,24 at .88), a hairline, square, the interface's font at the clock's size; the
-# dot as the taskbar's while recording, red (7 Dec, the user: "make the recorder style the same as the atmos
-# taskbar/bars").
+# dot as the taskbar's while recording, red.
 CSS = b"""
 window { background: transparent; }
 .pill {

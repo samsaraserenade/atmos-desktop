@@ -1,6 +1,6 @@
 /**
- * The desktop as a canvas (11 Nov: "could you make my background essentially an infinite canvas? So as well as being
- * able to move the windows I can also move essentially my view on their positions as a whole"): the left button
+ * The desktop as a canvas:
+ * the left button
  * pressed on the bare desktop (nothing of Atmos's over it: no panel, menu or Settings), held and moved, moves every
  * app's window on this workspace with the pointer, as if the view moved over them. Atmos's main process passes it on
  * (canvas:grab); hyprland.lua says which windows, and Atmos's compositor moves them until the button is let go. The wallpaper,

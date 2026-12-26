@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The mouse (Settings → Keyboard & Mouse, 17 Dec: "Maybe worth throwing mouse
- * controls into settings too?"), in the Atmos session on Hyprland, for every
+ * The mouse (Settings → Keyboard & Mouse), in the Atmos session on Hyprland, for every
  * mouse: the pointer's speed, acceleration, the wheel's speed and direction,
  * the buttons swapped; a touchpad's own direction and tapping, offered only
  * while one is there.

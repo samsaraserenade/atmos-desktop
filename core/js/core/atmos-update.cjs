@@ -44,7 +44,6 @@ const MAX_INSTALLERS = 8;
 // that was quitting put its update in place) isn't a failure yet.
 const ATTEMPT_GRACE_MS = 3 * 60 * 1000;
 const PROGRESS_INTERVAL_MS = 1000;
-// How long a downloaded update may wait before Atmos says so out loud.
 
 /**
  * An AppImage an index's "core" entry names, checked, or null: a safe file

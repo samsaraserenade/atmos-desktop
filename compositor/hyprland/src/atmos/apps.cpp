@@ -105,7 +105,8 @@ namespace AtmosBars {
         /** Every .desktop file under `dir`, its id from the path ("/" as "-"). */
         void filesIn(const fs::path& dir, const std::string& prefix, int depth, std::vector<SFile>& out) {
             std::error_code ec;
-            for (const auto& entry : fs::directory_iterator(dir, ec)) {
+            for (fs::directory_iterator it{dir, ec}, end; !ec && it != end; it.increment(ec)) {
+                const auto& entry = *it;
                 if (out.size() >= MAX_ENTRIES)
                     break;
                 const auto name = entry.path().filename().string();
@@ -269,7 +270,8 @@ namespace AtmosBars {
             if (depth >= DEPTH)
                 return;
             std::error_code ec;
-            for (const auto& entry : fs::directory_iterator(dir, ec)) {
+            for (fs::directory_iterator it{dir, ec}, end; !ec && it != end; it.increment(ec)) {
+                const auto& entry = *it;
                 std::error_code typeEc;
                 if (entry.is_directory(typeEc) && !entry.path().filename().string().starts_with('.'))
                     self(self, entry.path(), depth + 1);

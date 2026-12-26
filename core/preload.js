@@ -248,7 +248,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     remove: id => ipcRenderer.invoke('clipboard:remove', String(id)),
     clear: () => ipcRenderer.invoke('clipboard:clear'),
     setOn: on => ipcRenderer.invoke('clipboard:set-on', on === true),
-    setLimits: ({ keep, forget } = {}) => ipcRenderer.invoke('clipboard:set-limits', { keep: keep === undefined ? undefined : Number(keep), forget: forget === undefined ? undefined : String(forget) }),
+    setForget: forget => ipcRenderer.invoke('clipboard:set-forget', String(forget)),
     state: () => ipcRenderer.invoke('clipboard:state'),
   },
   // The apps with windows of their own (panel-window-host.cjs; step 6), from
@@ -581,8 +581,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
         filter: Number.isInteger(chosen?.filter) ? chosen.filter : null,
       }),
       // Settings' switch (the desktop window).
-      enabled: () => ipcRenderer.invoke('files:enabled'),
-      setEnabled: on => ipcRenderer.invoke('files:set-enabled', on === true),
       // "Open folders from other apps" (files-handler.cjs): { on, available, isDefault, previous, error? }.
       handler: () => ipcRenderer.invoke('files:handler'),
       setHandler: on => ipcRenderer.invoke('files:set-handler', on === true),

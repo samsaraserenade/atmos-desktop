@@ -1,5 +1,5 @@
 #pragma once
-// The desktop as a canvas, zoomed (11 Nov: "could you let me zoom in and out like a canvas too?"). Super and the wheel
+// The desktop as a canvas, zoomed. Super and the wheel
 // anywhere, or the wheel on the bare desktop, zooms out around the pointer: the apps' windows on the workspace drawn
 // smaller (each through a window transformer: Hyprland draws it, its bar, edge light and shadow into a buffer of its
 // own, and this draws that buffer scaled, its blur's matte with it), the wallpaper and the shell's windows as they are.
@@ -31,8 +31,8 @@ namespace AtmosBars::Zoom {
      */
     bool zoom(double steps, const std::vector<PHLWINDOW>& windows);
     /**
-     * Every one of the canvas's windows in view (12 Nov: "one to zoom out just far enough that every window on the
-     * workspace is in view"): zoomed out as far as that takes and no further, their middle in the work area's, gliding
+     * Every one of the canvas's windows in view:
+     * zoomed out as far as that takes and no further, their middle in the work area's, gliding
      * there. Asked again while they're fitted: home. `windows` as zoom's. False: nothing done.
      */
     bool fit(const std::vector<PHLWINDOW>& windows);

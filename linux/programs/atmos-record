@@ -39,7 +39,7 @@ mkdir -p "$RUN" "$(dirname "$LOG")"
 
 # Every child closes fd 9, the lock: one that kept it (the recorder) would keep the next press from stopping it.
 label() { [ -x "$LABEL" ] && "$LABEL" "$@" 9>&- 2>>"$LOG"; }
-# Starting and stopping make no sound (the labels say it; 19 Dec, after many tries: "just remove it"). Errors
+# Starting and stopping make no sound (the labels say it). Errors
 # play the freedesktop sound with its harsh highs cut (just the mids), made once with ffmpeg into the cache.
 MIDS="${XDG_CACHE_HOME:-$HOME/.cache}/atmos/sounds"
 sound() {

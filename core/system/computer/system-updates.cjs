@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Settings → System → Updates (20 Dec 2026: "maybe an update section in settings would be good?", after a 1.4 GB
+ * Settings → System → Updates (20 Dec 2026; after a 1.4 GB
  * `pacman -Syu` that Arch had blocked on Atmos's own package). Arch's updates, through pacman itself, never Atmos's
  * own updater (atmos-dont-rebuild-wheel):
  *

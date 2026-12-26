@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Settings → System's last three sections (19 Dec, the user's picks "1, 2, 4"), read from the system's own tools,
+ * Settings → System's last three sections, read from the system's own tools,
  * never Atmos's (atmos-dont-rebuild-wheel):
  *
  *   about      this PC: CPU, graphics (lspci), memory, the system (os-release), kernel, Atmos's version, how long

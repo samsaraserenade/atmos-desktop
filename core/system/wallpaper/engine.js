@@ -66,15 +66,31 @@ function paint() {
   events.emit('changed', getState());
 }
 
-function replacePersistentObjectUrl(blob) {
+// Which change of wallpaper is the last: an image still being read when another is set is let go.
+let turn = 0;
+/** Your image from here on. */
+function replacePersistentObjectUrl(blob, url = URL.createObjectURL(blob)) {
+  turn += 1;
   if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
-  persistentObjectUrl = URL.createObjectURL(blob);
-  persistentImage = persistentObjectUrl;
+  persistentObjectUrl = url;
+  persistentImage = url;
   persistentVideo = null;
+}
+/** The same once it can be drawn (3 s at most): a large one takes a moment to read, and the screen was black meanwhile. */
+async function showImage(blob) {
+  const mine = turn += 1;
+  const url = URL.createObjectURL(blob);
+  const image = new Image();
+  image.src = url;
+  await Promise.race([image.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 3000))]);
+  if (mine !== turn) { URL.revokeObjectURL(url); return; }
+  replacePersistentObjectUrl(blob, url);
+  paint();
 }
 
 /** A video as the wallpaper ({ url, name } from the main process): the image's copy let go. */
 function showVideo(video) {
+  turn += 1;
   if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
   persistentObjectUrl = null;
   persistentImage = '';
@@ -229,8 +245,7 @@ export async function setWallpaper(file, { remembered = false } = {}) {
   if (!await saveAsset(ASSET_KEY, file)) throw new Error('wallpaper: wallpaper could not be saved');
   await forgetPrevious();
   updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: false });
-  replacePersistentObjectUrl(file);
-  paint();
+  await showImage(file);
   if (!remembered) await Promise.resolve(window.atmosCore?.wallpaper?.remember?.(file)).catch(() => {});
 }
 
@@ -299,8 +314,7 @@ async function setWallpaperFor(owner, name, file) {
   }
   if (!await saveAsset(ASSET_KEY, file)) throw new Error('wallpaper: wallpaper could not be saved');
   updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: false, setBy: owner, setByName: String(name || owner), previous });
-  replacePersistentObjectUrl(file);
-  paint();
+  await showImage(file);
 }
 
 /**
@@ -315,7 +329,7 @@ export async function restorePrevious(owner = null) {
     const blob = await loadAsset(PREVIOUS_KEY);
     if (!blob) throw new Error('wallpaper: the previous wallpaper is no longer there');
     if (!await saveAsset(ASSET_KEY, blob)) throw new Error('wallpaper: wallpaper could not be saved');
-    replacePersistentObjectUrl(blob);
+    await showImage(blob);
     updateWallpaperState({ wallpaperRemoved: false });
   } else if (previous === 'video') {
     const video = await Promise.resolve(window.atmosCore?.wallpaper?.currentVideo?.()).catch(() => null);
@@ -325,6 +339,7 @@ export async function restorePrevious(owner = null) {
     updateWallpaperState({ wallpaperRemoved: false, videoWallpaper: true });
   } else {
     if (!await deleteAsset(ASSET_KEY)) throw new Error('wallpaper: wallpaper could not be restored');
+    turn += 1;
     if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
     persistentObjectUrl = null;
     persistentVideo = null;
@@ -341,6 +356,7 @@ export async function removeWallpaper() {
   if (!await deleteAsset(ASSET_KEY)) throw new Error('wallpaper: wallpaper could not be removed');
   await forgetPrevious();
   for (const legacyKey of LEGACY_ASSET_KEYS) await deleteAsset(legacyKey);
+  turn += 1;
   if (persistentObjectUrl) URL.revokeObjectURL(persistentObjectUrl);
   persistentObjectUrl = null;
   persistentImage = '';

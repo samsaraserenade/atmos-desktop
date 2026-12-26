@@ -138,8 +138,8 @@ namespace AtmosBars {
      * tint of the ink over it, one colour as CSS composites them
      * (linear-gradient(rgba(ink,.015)) over rgba(surface, opacity)); solid
      * with Glass Windows off; with AMOLED the surface solid: black, or the
-     * accent mixed in as its Tint gives (11 Nov: "fix amoled so I can change
-     * the tint"). Hyprland blurs what's behind it when it isn't solid, as it
+     * accent mixed in as its Tint gives.
+     * Hyprland blurs what's behind it when it isn't solid, as it
      * blurs Atmos's windows.
      */
     constexpr SRGBA barColour(const SLook& look) {

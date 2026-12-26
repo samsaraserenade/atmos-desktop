@@ -87,11 +87,11 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 .taskbar-record-dot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--color-negative, #f87171); animation:taskbar-record-pulse 1.6s ease-in-out infinite; }
 @keyframes taskbar-record-pulse { 50% { opacity:.35; } }
 @media (prefers-reduced-motion: reduce) { .taskbar-record-dot { animation:none; } }
-/* The shell is solid, its lines straight; windows are the rounded things (11 Nov: "the shell should feel solid and
-   straight lines seem to make it feel that way, square selected effect would be a start"). No box behind an app: the
+/* The shell is solid, its lines straight; windows are the rounded things.
+ No box behind an app: the
    one with the keyboard is underlined, a straight line under its icon, and the rest are dimmer. A running app has a
-   short dash where the line would be. Not Windows 11's rounded box and pill ("so cheap"), and not the bar's top edge
-   lit above a grey column, tried and not liked (11 Nov: "underline", of four square ways). */
+   short dash where the line would be. Not Windows 11's rounded box and pill, and not the bar's top edge
+   lit above a grey column, tried and not liked (11 Nov; of four square ways). */
 #sidebar-footer.is-taskbar .taskbar-entry .taskbar-entry-icon { opacity:.6; transition:opacity .12s ease; }
 #sidebar-footer.is-taskbar .taskbar-entry:is(.active, :hover, :focus-visible, .is-dragging) .taskbar-entry-icon { opacity:1; }
 #sidebar-footer.is-taskbar .taskbar-tray-item:is(.taskbar-record, .opens):hover { background:rgba(var(--ink-rgb),.05); color:rgb(var(--ink-rgb)); }
@@ -176,9 +176,9 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 /* Glass, as the taskbar: the window is exactly the bar (Hyprland blurs behind it). */
 html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 /* Part of the taskbar, at the screen's edge (shell-windows.cjs barPlace): square, its field in the taskbar's row, on the taskbar's own glass; the taskbar's line runs up the side and along the top of what stands on it, so the two are one shape.
-   What's drawn isn't the window's rectangle (the rail): Atmos's compositor blurs only what it draws above the taskbar (src/atmos/glass.cpp drawnOnly, 3 Dec). Nothing here doubles the taskbar's glass (3 Nov: "they're double overlayed"): the field adds none of its own over it. What stands above the taskbar is its tint over the blurred wallpaper, at the taskbar's own opacity. */
+   What's drawn isn't the window's rectangle (the rail): Atmos's compositor blurs only what it draws above the taskbar (src/atmos/glass.cpp drawnOnly, 3 Dec). Nothing here doubles the taskbar's glass: the field adds none of its own over it. What stands above the taskbar is its tint over the blurred wallpaper, at the taskbar's own opacity. */
 .bar-window {
-  /* The taskbar's own glass, its tint and opacity, not a stronger one: 94 % read as a darker layer over it (11 Nov: "make the background the same as the taskbar, it had an extra layer"). */
+  /* The taskbar's own glass, its tint and opacity, not a stronger one: 94 % read as a darker layer over it. */
   --surface-rgb:var(--taskbar-rgb, 22,22,24); --bar-opacity:var(--taskbar-opacity, .88);
   position:absolute; left:0; top:0; width:100%; height:100vh; box-sizing:border-box; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden;
 }

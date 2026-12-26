@@ -1,6 +1,6 @@
 {
   "name": "atmos",
-  "version": "2.0.24",
+  "version": "2.0.25",
   "description": "A desktop for Arch Linux.",
   "homepage": "https://atmos.you",
   "license": "GPL-3.0-only",
@@ -11,7 +11,7 @@
     "start": "node scripts/start.cjs",
     "test:core": "node --test \"core/**/*.test.cjs\"",
     "test:permissions": "node --test scripts/extensions/extension-permissions.test.cjs",
-    "test:build": "node --test scripts/build/terminal-pty.test.cjs scripts/build/after-pack.test.cjs scripts/extensions/pack-extensions.test.cjs scripts/build/electron-current.test.cjs scripts/release/publish-release.test.cjs scripts/release/release-guard.test.cjs scripts/tests/test-tls.test.cjs",
+    "test:build": "node --test scripts/build/terminal-pty.test.cjs scripts/build/after-pack.test.cjs scripts/extensions/pack-extensions.test.cjs scripts/build/electron-current.test.cjs scripts/release/publish-release.test.cjs scripts/release/release-guard.test.cjs scripts/release/ci-green.test.cjs scripts/tests/test-tls.test.cjs",
     "test:sdk": "node --test scripts/extensions/new-extension.test.cjs scripts/extensions/sdk-contract.test.mjs plugins/*/tests/*.test.mjs",
     "test:linux": "node --test linux/tests/*.test.cjs",
     "test:compositor": "make -s -C compositor/atmos-tests test",

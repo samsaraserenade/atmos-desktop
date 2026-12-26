@@ -1,4 +1,4 @@
-// AMOLED Black, tinted (11 Nov: "fix amoled so I can change the tint"), on a Wayland display (headless sway will do):
+// AMOLED Black, tinted, on a Wayland display (headless sway will do):
 //   - on AMOLED, Settings → Appearance's Tint sliders and Accent are there to change; its opacity, blur and font
 //     colour stay Atmos's (solid black, white text);
 //   - untinted, it's black where it was: the menus, Settings, the bars' colour;
@@ -40,7 +40,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
         controls: {
           barsTint: $('#app-bars-tint')?.disabled, windowsTint: $('#app-windows-tint')?.disabled, barsOpacity: $('#app-bars-opacity')?.disabled,
           accent: $('#app-colour-tint')?.disabled, accents: true,
-          text: $('#app-colour-text')?.disabled, positive: $('#app-colour-positive')?.disabled,
+          positive: $('#app-colour-positive')?.disabled,
         },
       };
     });
@@ -55,7 +55,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
     const black = await look();
     check('AMOLED: its Tint sliders and accent there to change; its opacity and font colour Atmos\'s',
       black.theme === 'amoled' && black.controls.barsTint === false && black.controls.windowsTint === false && black.controls.accent === false && black.controls.accents
-        && black.controls.positive === false && black.controls.barsOpacity === true && black.controls.text === true, black);
+        && black.controls.positive === false && black.controls.barsOpacity === true, black);
     check('…untinted: black where it was (the menus\' colour, Settings)', black.surface === '0,0,0' && black.panelTint === '0,0,0' && black.settings === 'rgb(0, 0, 0)', black);
     await page.screenshot({ path: path.join(out, '01-amoled.png') });
 

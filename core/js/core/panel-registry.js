@@ -12,7 +12,6 @@ import { mountFreeformWindows } from './panel-windows.js';
 import { getPanelAppearance, onAppearanceChange, seePanel } from './appearance.js';
 import { nextDefault } from './panel-default.js';
 
-export { PANEL_LAYOUTS };
 
 const $ = id => document.getElementById(id);
 
@@ -353,17 +352,6 @@ export function setPanelLayout(layoutId) {
 /** Apply the persisted layout once plugins and the primary panel are mounted. */
 export function restorePanelWorkspace() {
   _rebuildWorkspace();
-}
-
-export function getPanelLayout() { return panelState.layout; }
-
-export function getPanelSections() {
-  return _layoutDescriptor().sections.map(section => ({
-    ...section,
-    pluginId: section.id === 'main'
-      ? (panelState.layout === 'freeform' && panelState.hiddenFreeform.includes('main') ? null : _activeId)
-      : (panelState.sections[section.id] ?? null),
-  }));
 }
 
 /** Assign a plugin to a visible section. A plugin can occupy one section at a time. */

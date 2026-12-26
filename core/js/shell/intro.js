@@ -8,8 +8,7 @@
  * kept in step across windows. Under it is the real desktop: this only ever puts
  * darkness over it, so it starts from exactly what's there.
  *
- * Each thing is caused by the one before (3 Nov 2026, of a first try in steps:
- * "it feels a bit powerpointy"). Forwards: the splash's light is drawn into the
+ * Each thing is caused by the one before, not steps in turn. Forwards: the splash's light is drawn into the
  * mark, the mark flies with that light falling on the painting, and its impact
  * in the corner sends a wave along the bottom of the screen that lifts the
  * taskbar, each thing on it appearing as the wave reaches it, while the painting

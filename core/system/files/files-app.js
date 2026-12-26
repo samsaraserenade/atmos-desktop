@@ -521,7 +521,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     view.restoreScroll(tab.scroll);
     view.focus();
   }
-  // ── Dragging a tab along the strip (18 Dec: "moveable like the browser and terminal"): tab-drag.js ──
+  // ── Dragging a tab along the strip: tab-drag.js ──
   const tabDragging = tabDrag(tabsBar, {
     items: '.files-tab', ignore: '.files-tab-close',
     key: el => el.dataset.tabId,

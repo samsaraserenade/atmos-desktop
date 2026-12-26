@@ -6,8 +6,7 @@
  * may call (ipc-gate.cjs `gated`) and which extensions it may speak for (the
  * caller its frame bridge stamps on an extension's calls).
  *
- * Today there is one role, `desktop`: Atmos's one window, with every right it
- * has always had. The Linux session's shell adds the
+ * `desktop` is Atmos's main window, with every right. The shell adds the
  * taskbar, overlays, the sidebar, panel windows, Settings and the hidden
  * background host, each with less. A window is known by its webContents id;
  * an unknown window (a web page's pop-up, a page that

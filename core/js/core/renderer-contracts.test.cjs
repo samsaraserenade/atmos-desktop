@@ -235,12 +235,12 @@ test('28 Oct fixes: a stopped extension gives its keys back; AMOLED Settings is 
 });
 
 test('settings gives system capabilities their own destination; the rest are on Extensions', () => {
-  const settings = fs.readFileSync(path.resolve(appDir, 'core/settings-menu.js'), 'utf8');
+  const settings = fs.readFileSync(path.resolve(appDir, 'settings/extensions.js'), 'utf8');
 
   // 6 Dec: what's built in (Wallpaper) isn't listed in the store at all.
   assert.doesNotMatch(settings, /_systemExtensions|>Built in</);
   // 29 Oct: apps, then the services no app needs (a search finds those too); 6 Dec: the store's Installed tab.
-  assert.match(settings, /\.\.\._extensions\.Services\.filter\(item => item\.access !== 'system' && \(_searchTerm \|\| !needed\(item\)\)\)\]/);
+  assert.match(settings, /\.\.\.view\.extensions\.Services\.filter\(item => item\.access !== 'system' && \(view\.searchTerm \|\| !needed\(item\)\)\)\]/);
   assert.doesNotMatch(settings, /_PLUGINS_PAGE_ID|_SERVICES_PAGE_ID/);
 });
 
@@ -395,27 +395,27 @@ test('your colours are over the theme (25 Dec), for as long as you\'re on it; on
   const { appearance, semantic, properties, savedNow } = await loadAppearance({});
   const seen = [];
   semantic.onSemanticColorChange(colours => seen.push(colours.positive));
-  appearance.setThemeColour('text', '#555555');
+  appearance.setThemeColour('negative', '#555555');
   appearance.setThemeColour('positive', '#22C55E');
   appearance.setThemeColour('tint', '#ff4d6d');
-  assert.deepEqual(['--ink-rgb', '--color-positive', '--accent'].map(name => properties.get(name)), ['85,85,85', '#22c55e', '#ff4d6d']);
-  assert.equal(appearance.getThemeColours().text, '#555555');
-  assert.deepEqual(semantic.getSemanticColors(), { positive: '#22c55e', negative: '#f87171', neutral: '#9ca3af' });
-  assert.deepEqual(seen, ['#22c55e'], 'told once, as it changed');
-  assert.equal(appearance.getMode(), 'dark', 'dark still, whatever the font\'s colour');
-  assert.deepEqual(savedNow().appearance.data, { customFonts: [], theme: 'atmos-dark', colours: { tint: '#ff4d6d', text: '#555555', positive: '#22c55e' }, font: 'default', corners: 6, blur: null });
-  appearance.setThemeColour('text', '#ffffff');
-  assert.equal(properties.get('--ink-rgb'), '255,255,255');
-  assert.equal('text' in savedNow().appearance.data.colours, false);
+  assert.deepEqual(['--color-negative', '--color-positive', '--accent'].map(name => properties.get(name)), ['#555555', '#22c55e', '#ff4d6d']);
+  assert.equal(appearance.getThemeColours().negative, '#555555');
+  assert.deepEqual(semantic.getSemanticColors(), { positive: '#22c55e', negative: '#555555', neutral: '#9ca3af' });
+  assert.equal(seen.at(-1), '#22c55e', 'told as it changed');
+  assert.deepEqual(savedNow().appearance.data, { customFonts: [], theme: 'atmos-dark', colours: { tint: '#ff4d6d', positive: '#22c55e', negative: '#555555' }, font: 'default', corners: 6, blur: null });
+  appearance.setThemeColour('negative', '#f87171');
+  assert.equal('negative' in savedNow().appearance.data.colours, false);
   appearance.setAppTheme('atmos-dark');
   assert.equal(properties.get('--color-positive'), '#22c55e', 'the theme you\'re on, chosen again: nothing lost');
   appearance.setMode('light');
   assert.deepEqual(['--ink-rgb', '--color-positive', '--accent'].map(name => properties.get(name)), ['15,15,18', '#34d399', '#6d5bd0'], 'another theme: its own');
   assert.throws(() => appearance.setThemeColour('tint', 'blue'), TypeError);
   appearance.setMode('amoled');
-  appearance.setThemeColour('text', '#555555');
+  appearance.setThemeColour('text', '#555555'); // yours to change until 25 Dec
   appearance.setThemeColour('tint', '#ff4d6d');
-  assert.deepEqual([properties.get('--ink-rgb'), properties.get('--accent'), document.documentElement.dataset.appTheme], ['255,255,255', '#ff4d6d', 'amoled'], 'AMOLED\'s text is Atmos\'s');
+  assert.deepEqual([properties.get('--ink-rgb'), properties.get('--accent'), document.documentElement.dataset.appTheme], ['255,255,255', '#ff4d6d', 'amoled'], 'the text is the mode\'s');
+  const before = await loadAppearance({ appearance: { version: 5, data: { theme: 'atmos-dark', colours: { text: '#ff0000', positive: '#22c55e' } } } });
+  assert.deepEqual([before.properties.get('--ink-rgb'), before.properties.get('--color-positive')], ['255,255,255', '#22c55e'], 'one saved for it is let go, the rest kept');
 });
 
 test('the font and the corners are yours on every theme; --window-radius', async () => {
@@ -437,11 +437,11 @@ test('a save from before 25 Dec: the copy you\'re on becomes its theme and your 
   const changed = copy('custom-theme-2', { ink: '20,20,20', surface: '255,255,255', positive: '#00AA00', tint: '#6d5bd0', font: 'system:Georgia', corners: 14, glass: { glass: { blur: 30 } } });
   let { appearance, properties, savedNow } = await load('custom-theme-2', [copy('custom-theme-1'), changed]);
   assert.equal(appearance.getAppTheme(), 'atmos-light');
-  assert.deepEqual(['--ink-rgb', '--color-positive', '--window-radius', '--taskbar-blur'].map(name => properties.get(name)), ['20,20,20', '#00aa00', '14px', '30px']);
+  assert.deepEqual(['--ink-rgb', '--color-positive', '--window-radius', '--taskbar-blur'].map(name => properties.get(name)), ['15,15,18', '#00aa00', '14px', '30px']);
   assert.equal(appearance.getAppFont(), 'system:Georgia');
   const saved = savedNow().appearance;
   assert.equal(saved.version, 5);
-  assert.deepEqual(saved.data, { customFonts: [], theme: 'atmos-light', colours: { text: '#141414', positive: '#00aa00' }, font: 'system:Georgia', corners: 14, blur: 30 });
+  assert.deepEqual(saved.data, { customFonts: [], theme: 'atmos-light', colours: { positive: '#00aa00' }, font: 'system:Georgia', corners: 14, blur: 30 });
   ({ appearance } = await load('custom-theme-1', [copy('custom-theme-1', { surface: '0,0,0', black: true, corners: 4 })]));
   assert.deepEqual([appearance.getAppTheme(), appearance.getWindowCorners()], ['amoled', 4]);
   ({ appearance, savedNow } = await load('atmos-dark', [copy('custom-theme-1', { corners: 20 }), changed]));

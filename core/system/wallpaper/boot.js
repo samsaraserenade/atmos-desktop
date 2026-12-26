@@ -4,6 +4,7 @@ import { registerSurface } from 'atmos-core/core/surface-registry.js';
 import { registerContextMenuItem } from 'atmos-core/core/context-menu-registry.js';
 import { wallpaperApi, initialize, mount, nextWallpaper, setState, setWallpaper, useFromMain } from './engine.js';
 import { wallpaperState } from './persist.js';
+import { ADJUSTMENTS } from './adjustments.js';
 import { mountWallpaperInteraction } from './interaction.js';
 import { watchLockLook } from '../lock/lock-look.js';
 import { watchTone } from './tone.js';
@@ -12,7 +13,7 @@ const styleUrl = new URL('./styles.css', import.meta.url).href;
 const icon = '<svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 // Asked and set by the main process: a file input opens only in a page just clicked or typed in, and the launcher is
-// another window (23 Dec: "Wallpaper in the launcher is broken").
+// another window.
 const chooseWallpaper = () => { window.atmosCore?.wallpaper?.choose?.().catch(error => console.warn('[wallpaper] not set:', error.message)); };
 
 registerBootHook('wallpaper', {

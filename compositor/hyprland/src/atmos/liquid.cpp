@@ -1,5 +1,5 @@
 // The glass's border: see liquid.hpp. It was Liquid glass (11 Nov), a lens that bent what's around the window in at
-// its edge; 15 Nov: "remove the liquid glass effect but keep the larger border it adds on the windows". Nothing is
+// its edge; since 15 Nov only the wider border it gave the windows is left. Nothing is
 // bent or split into colours now: each pixel is its own place behind the window, clear at the edge and the blur
 // further in, with the light along the edge as it was.
 #include "liquid.hpp"
@@ -53,8 +53,8 @@ void main() {
                             edge(p + vec2(0.0, 0.5), half_, r) - edge(p - vec2(0.0, 0.5), half_, r)) + 1e-6);
     float t = 1.0 + d / band;               // 1 at the edge, 0 where the border ends
     float k = t * t * (3.0 - 2.0 * t);
-    // The blur all the way to the edge (17 Dec: "remove the glass border like clear at the edge effect, keep the
-    // thicker border"): no clearing toward it any more, the band's light alone making the border.
+    // The blur all the way to the edge:
+    // no clearing toward it any more, the band's light alone making the border.
     vec3  c = at(blurred, px).rgb;
     // Light catching the edge: a fine line, brighter where it faces up and to the left, and a little under it.
     float line   = smoothstep(1.6, 0.0, -d);

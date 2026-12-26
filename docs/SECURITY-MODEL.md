@@ -6,8 +6,10 @@ how it limits what they can do.
 - **Sandboxed extensions.** Extensions run in sandboxed frames and reach
   Atmos only through the Atmos SDK. A sandboxed extension can't see Atmos,
   other extensions or your files, and can't run code outside its frames.
-  Extensions with full access can also run main-process code, but only get the
-  APIs they declare.
+- **Full access is full access.** An extension with full access also runs code
+  outside the sandbox, and can do anything you can. What it declares catches
+  mistakes, not bad intentions. Settings says so before you approve one: do it
+  only if you trust who made it.
 - **Your files.** A sandboxed extension reaches only the files you give
   it: one you pick in the system's open dialog, once, or the folders you
   pick for it (it declares `"folders": "read"` or `"write"`). Atmos checks
@@ -19,7 +21,12 @@ how it limits what they can do.
   forgets its folders.
 - **Declared permissions.** Each extension lists what it needs (network
   hosts, browser permissions, other extensions it talks to) and Atmos
-  enforces that list. Settings shows it in plain language.
+  enforces that list, with one gap. Settings shows it in plain language.
+- **The gap: WebRTC.** The browser engine Atmos is built on has no way to hold
+  WebRTC (calls between browsers) to a list of hosts. Atmos takes it away from
+  an extension that doesn't declare `"webrtc"`, but one written to get around
+  that can get it back, and send what it knows to a host it didn't list. It
+  still can't reach your files or other extensions' data.
 - **Approval.** Nothing you install runs until you approve it. If its
   files change afterwards, Atmos asks again, unless it's an update signed
   with the key you approved that asks for nothing more.
@@ -55,7 +62,9 @@ how it limits what they can do.
 - **Signed updates.** Atmos takes a new version only if its size
   and SHA-256 match the release's signed index, so a file swapped on the
   download page is refused. Whoever hosts the files can hold an update
-  back, not change one.
+  back, not change one. The installer checks the package it downloads the
+  same way, with the key written in it, so it's as safe as where you got the
+  installer from.
 - **Atmos's own pages.** Atmos's own pages run only Atmos's own code and
   never navigate away from Atmos: their Content-Security-Policy refuses
   injected scripts, they are sandboxed, and developer tools are off in

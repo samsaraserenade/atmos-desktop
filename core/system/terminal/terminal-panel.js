@@ -88,7 +88,7 @@ function currentTheme() {
     light: document.documentElement.style.colorScheme === 'light' || theme === 'atmos-light',
     ink: style.getPropertyValue('--ink-rgb'),
     // On AMOLED the window's own colour (black with its tint): 18 Dec, the text drawn black inside a tinted window
-    // read as a frame round it ("terminla is super ugly whats this border?").
+    // read as a frame round it.
     background: (theme === 'amoled' && style.getPropertyValue('--panel-tint-rgb').trim()) || style.getPropertyValue('--workspace-rgb'),
   });
   // Its own window's glass (panel.html): nothing drawn behind the text.
@@ -121,7 +121,7 @@ function ensureRoot() {
   return root;
 }
 
-// ── Dragging a tab along the strip (18 Dec 2026: "Smooth reordering would work with the terminal too"): tab-drag.js ──
+// ── Dragging a tab along the strip: tab-drag.js ──
 let tabDragging = null;
 function dragTabs() {
   tabDragging = tabDrag(tabsEl, {
@@ -396,7 +396,7 @@ export async function newTab() {
 
 /**
  * A tab if there's none, and none on its way: a shell takes a moment to start, and a window given the keyboard twice
- * meanwhile opened two or three (25 Dec: "why does my terminal sometimes open with 3 tabs").
+ * meanwhile opened two or three.
  */
 let starting = null;
 function firstTab() {
@@ -420,7 +420,7 @@ function removeTab(id) {
     else {
       api.focus(false);
       renderTabs();
-      // The last closed: its window closes, as any terminal's (6 Dec, the user: the "No terminal is open" page
+      // The last closed: its window closes, as any terminal's (6 Dec: the "No terminal is open" page
       // deleted). Kept running in the background, it opens a fresh tab when it's shown again (mountTerminal).
       if (inOwnWindow) void window.atmosCore?.panelWindow?.control('close');
       else root.focus(); // the desktop's panel: the keyboard here, for Enter or Ctrl+Shift+T

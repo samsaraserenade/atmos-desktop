@@ -43,7 +43,7 @@ import { activatePanelPlugin, getActivePanelPluginId, isWindowedPanel, listPanel
 import { getAppFont, getAppTheme, listAppFonts, listAppThemes, setAppFont, setAppTheme } from './appearance.js';
 import { onShortcut } from './shortcuts.js';
 import { showTerminal, terminalAvailable, TERMINAL_PANEL_ID } from '../../system/terminal/terminal-panel.js';
-import { showFiles, filesAvailableNow, FILES_PANEL_ID } from '../../system/files/files-panel.js';
+import { showFiles, filesAvailable, FILES_PANEL_ID } from '../../system/files/files-panel.js';
 import { surfaceWindowsHere } from './surface-window.js';
 import { runScreenshot, screenshotAvailable } from './screenshot.js';
 import { inShell } from './taskbar.js';
@@ -297,7 +297,7 @@ function paint() {
   const sources = extensionCommandSources(previousFocus);
   const result = suggest(input.value, {
     panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources, fetched, prefer: preferred,
-    power: true, terminal: terminalAvailable(), files: filesAvailableNow(), screenshot: screenshotAvailable(),
+    power: true, terminal: terminalAvailable(), files: filesAvailable(), screenshot: screenshotAvailable(),
     restack: inShell,
     themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
     apps: appList ? { list: appList } : null,
@@ -897,7 +897,7 @@ async function runTyped(text) {
   if (!fontList) fontList = await listAppFonts().catch(() => null);
   const result = suggest(String(text).replace(/^rev\//i, ''), {
     panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources: [], fetched: null, prefer: null,
-    power: true, terminal: terminalAvailable(), files: filesAvailableNow(), screenshot: screenshotAvailable(),
+    power: true, terminal: terminalAvailable(), files: filesAvailable(), screenshot: screenshotAvailable(),
     restack: inShell,
     themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
     apps: appList ? { list: appList } : null,
@@ -917,7 +917,8 @@ async function runTyped(text) {
       const detail = adjust ? { action, input: adjust[1], amount: adjust[2], said: null } : { action, said: null };
       window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail }));
       const said = await Promise.resolve(detail.said).catch(error => error?.message || 'The wallpaper didn’t change');
-      return said ? { ok: false, text: String(said) } : { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : action === 'next' ? 'The next wallpaper' : row.title.replace(/^Wallpaper: /, 'Wallpaper ') };
+      if (said || (adjust && !detail.now)) return { ok: false, text: String(said || 'The wallpaper didn’t change') };
+      return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : action === 'next' ? 'The next wallpaper' : row.title.replace(/^Wallpaper: /, 'Wallpaper ') };
     }
     run(step.run, undefined);
     return { ok: true, text: [row.title, row.sub].filter(Boolean).join(' · ') };

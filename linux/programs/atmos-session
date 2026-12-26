@@ -130,8 +130,7 @@ if [ -n "${ATMOS_SESSION_DRY:-}" ]; then
 fi
 
 # The text console shows for a moment when the session ends, between the
-# compositor letting go of the screen and the shutdown splash taking it (3 Nov
-# 2026: "a terminal with some water drop art pops up"). Left blank, with no
+# compositor letting go of the screen and the shutdown splash taking it. Left blank, with no
 # cursor, on the splash's colour (linux/plymouth/atmos.script: palette 0), it
 # isn't seen. Nothing under the compositor prints there: not to a log, because
 # apps started from Hyprland inherit this, and one that talks would fill a disk.

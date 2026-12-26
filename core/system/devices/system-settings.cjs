@@ -1,6 +1,6 @@
 /**
- * Settings → System (18 Dec 2026: "Wi-Fi, Bluetooth, battery and brightness
- * settings into atmos settings, and anything else that would fit well"), in
+ * Settings → System,
+ * in
  * the Atmos session on Linux. Each part through the system's own service,
  * never one of Atmos's (atmos-dont-rebuild-wheel):
  *

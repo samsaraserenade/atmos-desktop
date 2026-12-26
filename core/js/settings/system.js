@@ -1,7 +1,6 @@
 /**
- * Settings → System (18 Dec 2026: "Wi-Fi, Bluetooth, battery and brightness
- * settings into atmos settings, and anything else that would fit well in
- * there"), in the Atmos session: Wi-Fi, Bluetooth, speakers, the microphone, power
+ * Settings → System,
+ * in the Atmos session: Wi-Fi, Bluetooth, speakers, the microphone, power
  * (the battery, the screen's brightness, the power mode), and (19 Dec) default apps,
  * storage and About this PC, and (20 Dec) Arch's updates. Each section only
  * where there's something to set: no Wi-Fi card, no Wi-Fi section; no
@@ -12,7 +11,7 @@
  * Kept current while the page shows (Wi-Fi and Bluetooth every few seconds,
  * power every half minute), never while a password is being typed.
  */
-import { escapeHtml } from './escape-html.js';
+import { escapeHtml } from '../core/escape-html.js';
 
 const ICONS = {
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
@@ -288,7 +287,7 @@ async function updatesSection(host, api) {
     if (state.error) say(state.error);
     else if (state.blocked?.length) {
       const which = state.blocked.map(item => `${item.package} ${item.version.replace(/-\d+$/, '')}`).join(', ');
-      say(`Updating now would break Atmos: ${which} takes away what Atmos’s compositor was built against (${state.blocked.map(item => item.needs).join(', ')}), so pacman will refuse it. Wait for the Atmos release built for it.`);
+      say(`Updating now would break Atmos: ${which} takes away what Atmos’s compositor was built against (${state.blocked.map(item => item.needs).join(', ')}), so pacman will refuse it. Once there’s an Atmos built for it, Atmos’s installer updates both together.`);
     } else if (state.refused) say(`pacman would refuse this update: ${state.refused}`);
     else if (may) say('Update runs sudo pacman -Syu in the Terminal: you see what it does, and type your password there.', false);
     else say('');

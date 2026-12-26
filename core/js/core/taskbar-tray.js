@@ -146,7 +146,7 @@ function setupSlots() {
 }
 
 // ── A recording running ───────────────────────────────────────────
-// 7 Dec, the user: "there needs to be an indicator of whether you're recording, i didnt know i was and it hit 11gb LOL".
+// So a recording can't run unnoticed.
 // The label at the top of the screen is shown only before and after (never in the video); this stays while it runs.
 const clockText = ms => {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;

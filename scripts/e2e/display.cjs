@@ -93,7 +93,7 @@ const server = net.createServer(socket => socket.once('data', data => {
       return headings.length ? { headings, desktop: sections[0]?.textContent.replace(/\s+/g, ' '), keyboard: !!document.querySelector('#sm-pages .sm-page[data-page="__hotkeys__"] .sm-keyboard') } : null;
     }, null, { timeout: 10000 }).then(handle => handle.jsonValue()).catch(() => null);
     check('Settings → Keyboard lists the session\'s keys first (Desktop), under the keyboard layout', keys?.headings?.[0] === 'Desktop' && /Super\+Shift\+F/.test(keys.desktop) && /Ctrl\+Alt\+Delete/.test(keys.desktop), keys);
-    // 28 Oct ("the entire display menu is legit just an appearance"): no Display page; 29 Oct: its old name opens
+    // No Display page; its old name opens
     // Desktop, the scale in its Screen section.
     const navNames = await page.evaluate(() => [...document.querySelectorAll('#settings-menu .sm-nav-label')].map(label => label.textContent.trim()));
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('display'));

@@ -67,7 +67,7 @@ function readBuiltIn(file = path.join(__dirname, '..', '..', 'core', 'built-in-e
  * package (removable, updatable). Needs the signing key:
  * ATMOS_SIGNING_KEY (file) and its passphrase (asked, or
  * ATMOS_SIGNING_PASSPHRASE). Resolves [{ kind, id, version }]. No build does this
- * now: scripts/e2e/first-run.cjs does, to try packages that come with Atmos.
+ * now: an end-to-end check does, to try packages that come with Atmos.
  */
 async function packOptionalExtensions(extensionsRoot, { privateKey = null, trustedKeys = null, builtIn = readBuiltIn() } = {}) {
   const { loadSigningKey, repo } = require('../extensions/signing-key.cjs');

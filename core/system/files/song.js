@@ -1,6 +1,6 @@
 /**
- * The song Files plays (21 Dec 2026: "so it can play regardless of what
- * you're looking at too, even if you're in another tab"): one at a time,
+ * The song Files plays:
+ * one at a time,
  * the window's, not a tab's or the preview's. Its row in the list is its
  * player (view.js setSong); away from it, the status line has it. No queue:
  * at its end it stops.

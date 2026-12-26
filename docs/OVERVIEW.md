@@ -23,7 +23,7 @@ may do.
 
 User experiences built on top of Atmos. Plugins can provide interfaces,
 background processes and custom functionality. Atmos's own apps
-(Atmos Browser, Matrix Chat, Finance, Weather) are plugins too,
+(Weather and Music, say) are plugins too,
 released apart from the shell.
 
 ## Services
@@ -35,6 +35,7 @@ uses them: Location (yours, set once, for the extensions you let read
 it), full-screen viewing, charting, currency conversion and live market
 data.
 
-Every plugin runs in sandboxed frames and talks to Core through the Atmos
-SDK. A service is a library that runs inside the frames of the extensions
-that use it; some also have main-process code.
+Every plugin's interface runs in sandboxed frames and talks to Core through the
+Atmos SDK. A service is a library that runs inside the frames of the extensions
+that use it. A few plugins and services also have main-process code: those have
+full access to your computer, and Settings says so before you approve them.

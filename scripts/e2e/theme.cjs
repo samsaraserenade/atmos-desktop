@@ -114,7 +114,7 @@ async function launch() {
     await wait(300);
     await page.screenshot({ path: path.join(out, '02-appearance-wallpaper.png') });
 
-    // The theme's colours every app reads (Settings → Appearance → Theme: Font colour, Positive, Negative; 29 Oct,
+    // The theme's colours every app reads (Settings → Appearance → Theme: Positive, Negative; 29 Oct,
     // when the Colours card went: no Background, no Neutral, the Background stays the mode's): yours over the
     // theme, no theme of their own (25 Dec); another theme starts with its own. AMOLED Black's text is Atmos's, its
     // Positive yours. The Tint on the menus at half: half of it there.
@@ -126,7 +126,7 @@ async function launch() {
         rows: [...document.querySelectorAll('#sm-pages input[type="color"][id^="app-colour-"]')].map(input => input.id.replace('app-colour-', '')),
         card: document.querySelectorAll('#sm-pages [data-section="colours"], #sm-pages [data-theme-source], #sm-pages [data-colour-add]').length,
         picked: row('positive')?.value, hex: document.querySelector('#sm-pages #app-colour-positive-value')?.textContent,
-        textLocked: row('text')?.disabled, positiveLocked: row('positive')?.disabled,
+        positiveLocked: row('positive')?.disabled,
         surface: root.getPropertyValue('--surface-rgb'), panelTint: root.getPropertyValue('--panel-tint-rgb'), positive: root.getPropertyValue('--color-positive'),
         theme: appearance.getAppTheme(),
       };
@@ -137,7 +137,7 @@ async function launch() {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }, [source, hex]);
     const ownAtFirst = await themeColours();
-    check('Settings → Appearance → Theme: Tint, Font colour, Positive and Negative, Atmos Dark\'s; no Colours card', ownAtFirst.rows.join() === 'tint,text,positive,negative' && ownAtFirst.card === 0
+    check('Settings → Appearance → Theme: Tint, Positive and Negative, Atmos Dark\'s; no Colours card', ownAtFirst.rows.join() === 'tint,positive,negative' && ownAtFirst.card === 0
       && ownAtFirst.picked === '#34d399' && ownAtFirst.hex === '#34D399' && ownAtFirst.surface === '22,22,24' && ownAtFirst.positive === '#34d399', ownAtFirst);
     await ownPick('positive', '#00ff88');
     await wait(200);
@@ -158,7 +158,7 @@ async function launch() {
     await theme('amoled');
     await wait(200);
     const ownAmoled = await themeColours();
-    check('AMOLED: black, its Font colour not to be changed (its Positive yours)', ownAmoled.textLocked === true && ownAmoled.positiveLocked === false && ownAmoled.surface === '0,0,0', ownAmoled);
+    check('AMOLED: black, its Positive yours', ownAmoled.positiveLocked === false && ownAmoled.surface === '0,0,0', ownAmoled);
     await theme('atmos-dark');
     await wait(200);
     const ownAtmosDark = await themeColours();

@@ -35,15 +35,26 @@ function world(t) {
   const trusted = path.join(dir, 'trusted-keys.json');
   fs.writeFileSync(trusted, JSON.stringify({ format: 1, keys: [trustedKeyEntry(key.publicKey)] }));
   const out = path.join(dir, 'out');
-  const pack = (...extra) => spawnSync(process.execPath, [script, '--from', from, '--out', out, '--key', keyFile, '--untrusted', '--previous', path.join(dir, 'none'), ...extra], {
+  const pack = (...extra) => spawnSync(process.execPath, [script, '--from', from, '--out', out, '--key', keyFile, '--untrusted', '--any-tests', '--previous', path.join(dir, 'none'), ...extra], {
     encoding: 'utf8', env: { ...process.env, ATMOS_SIGNING_PASSPHRASE: 'test' },
   });
   const index = () => JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8'));
+  const archPackage = (app, version = '1.2.3', newest = null) => {
+    fs.mkdirSync(out, { recursive: true });
+    const tree = path.join(dir, 'tree');
+    fs.mkdirSync(path.join(tree, 'usr/lib/atmos'), { recursive: true });
+    fs.writeFileSync(path.join(tree, 'usr/lib/atmos/Atmos.AppImage'), app);
+    const named = spawnSync('bsdtar', ['-cf', '-', 'usr'], { cwd: tree }).stdout;
+    for (const file of fs.readdirSync(out)) if (file.endsWith('.pkg.tar.zst')) fs.rmSync(path.join(out, file));
+    fs.writeFileSync(path.join(out, `atmos-desktop-${version}-1-x86_64.pkg.tar.zst`), named);
+    fs.writeFileSync(path.join(out, 'atmos-desktop-x86_64.pkg.tar.zst'), newest || named);
+  };
   const appImage = bytes => {
     fs.mkdirSync(path.join(from, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(from, 'dist', 'Atmos-1.2.3.AppImage'), bytes);
+    archPackage(bytes);
   };
-  return { dir, from, out, pack, index, appImage, trustedKeys: loadTrustedKeys([trusted]) };
+  return { dir, from, out, pack, index, appImage, archPackage, publicKey: key.publicKey, trustedKeys: loadTrustedKeys([trusted]) };
 }
 
 test('a release without its AppImage stops; --no-appimage packs without one', t => {
@@ -99,6 +110,7 @@ test('--appimage names one elsewhere; one that doesn\'t exist stops the run', t 
   const w = world(t);
   const elsewhere = path.join(w.dir, 'built.AppImage');
   fs.writeFileSync(elsewhere, 'first');
+  w.archPackage('first');
   assert.equal(w.pack('--appimage', elsewhere).status, 0);
   assert.equal(w.index().core.installers[0].file, 'Atmos-1.2.3.AppImage');
   assert.equal(w.index().core.installers[0].size, 5);
@@ -172,7 +184,7 @@ test('the signed index names the commit --from is checked out at (its own checko
 test('an unreachable previous index stops the run before anything is written; --offline packs without comparing', t => {
   const w = world(t);
   const unreachable = 'https://127.0.0.1:9/';
-  const pack = (...extra) => spawnSync(process.execPath, [script, '--from', w.from, '--out', w.out, '--key', path.join(w.dir, 'key.pem'), '--untrusted', '--no-appimage', '--previous', unreachable, ...extra], {
+  const pack = (...extra) => spawnSync(process.execPath, [script, '--from', w.from, '--out', w.out, '--key', path.join(w.dir, 'key.pem'), '--untrusted', '--any-tests', '--no-appimage', '--previous', unreachable, ...extra], {
     encoding: 'utf8', env: { ...process.env, ATMOS_SIGNING_PASSPHRASE: 'test' },
   });
   const stopped = pack();
@@ -202,4 +214,24 @@ test('the shell released alone (28 Oct): no packages, yet the signed index names
   // Asked for by name, or --all, with nothing to pack: a mistake, as before.
   fs.rmSync(path.join(w.from, 'plugins'), { recursive: true });
   assert.match(w.pack('--no-appimage', '--all').stderr, /nothing to pack/);
+});
+
+test('the Arch package is signed as it is; a missing, older or different one stops the run', t => {
+  const w = world(t);
+  w.appImage('the AppImage');
+  assert.equal(w.pack().status, 0);
+  const list = fs.readFileSync(path.join(w.out, 'SHA256SUMS'));
+  const sum = crypto.createHash('sha256').update(fs.readFileSync(path.join(w.out, 'atmos-desktop-x86_64.pkg.tar.zst'))).digest('hex');
+  assert.equal(list.toString(), `${sum}  atmos-desktop-1.2.3-1-x86_64.pkg.tar.zst\n${sum}  atmos-desktop-x86_64.pkg.tar.zst\n`);
+  assert.ok(crypto.verify(null, list, w.publicKey, fs.readFileSync(path.join(w.out, 'SHA256SUMS.sig'))));
+
+  w.archPackage('the AppImage', '1.2.3', 'another');
+  assert.match(w.pack().stderr, /aren't the same package/);
+  assert.equal(fs.existsSync(path.join(w.out, 'SHA256SUMS.sig')), false, 'no signature left from before');
+  w.archPackage('an AppImage built before it');
+  assert.match(w.pack().stderr, /doesn't carry the AppImage being signed/);
+  w.archPackage('the AppImage', '1.2.2');
+  assert.match(w.pack().stderr, /needs the Arch package of 1\.2\.3/);
+  for (const file of fs.readdirSync(w.out)) if (file.endsWith('.zst')) fs.rmSync(path.join(w.out, file));
+  assert.match(w.pack().stderr, /needs the Arch package of 1\.2\.3/);
 });

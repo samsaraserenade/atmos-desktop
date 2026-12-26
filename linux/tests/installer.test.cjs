@@ -50,21 +50,85 @@ test('every line fits an 80-column console', () => {
   assert.deepStrictEqual(long, []);
 });
 
-test('a download is installed only once its checksum matches: none to read, or none for this file, stops it as a wrong one does', () => {
+test('a download is installed only if Atmos signed its checksum: no list, no signature, another key or another file stops it', () => {
   const text = fs.readFileSync(script, 'utf8');
   const verify = /^verify\(\) \{[\s\S]*?^\}/m.exec(text)[0];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-verify-'));
   try {
     fs.writeFileSync(path.join(dir, 'p'), 'the package');
     const sum = crypto.createHash('sha256').update('the package').digest('hex');
-    const check = () => spawnSync('bash', ['-c', `${verify}\nverify "$1/p"`, 'bash', dir],
-      { env: { ...process.env, LOG: '/dev/null', PACKAGE_FILE: 'p', BASE: `file://${dir}` }, timeout: 60000 }).status;
-    const sums = line => fs.writeFileSync(path.join(dir, 'SHA256SUMS'), line);
+    const atmos = crypto.generateKeyPairSync('ed25519');
+    const other = crypto.generateKeyPairSync('ed25519');
+    const RELEASE_KEY = atmos.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+    // `here` is the version installed, `release` the one asked for.
+    const check = ({ here = '', release = 'desktop-latest' } = {}) => spawnSync('bash', ['-c', `${verify}\npacman() { [ -n "$HERE" ] && echo "atmos-desktop $HERE"; }\nverify "$1/p"`, 'bash', dir],
+      { env: { ...process.env, HERE: here, RELEASE: release, OLDEST: '2.0.25', LOG: '/dev/null', PACKAGE_FILE: 'p', RELEASE_KEY, BASE: `file://${dir}` }, timeout: 60000 }).status;
+    const named = (hash, version = '2.0.25-1') => `${hash}  atmos-desktop-${version}-x86_64.pkg.tar.zst\n${hash}  p\n`;
+    const sums = (line, key = atmos.privateKey) => {
+      fs.writeFileSync(path.join(dir, 'SHA256SUMS'), line);
+      fs.writeFileSync(path.join(dir, 'SHA256SUMS.sig'), crypto.sign(null, Buffer.from(line), key));
+    };
     assert.strictEqual(check(), 2, 'no SHA256SUMS');
+    sums(named(sum)); assert.strictEqual(check(), 0);
+    assert.strictEqual(check({ here: '2.0.25-1' }), 0, 'the same again');
+    assert.strictEqual(check({ here: '2.0.26-1' }), 4, 'older than the one here');
+    assert.strictEqual(check({ release: 'v2.0.25' }), 0);
+    assert.strictEqual(check({ release: 'v2.0.26' }), 4, 'not the release asked for');
+    sums(named(sum, '2.0.9-1')); assert.strictEqual(check(), 4, 'older than any signed release');
+    assert.strictEqual(check({ release: 'v2.0.9' }), 0, 'an older one, asked for');
+    sums(`${sum}  p\n`); assert.strictEqual(check(), 2, 'no version signed');
     sums(`${sum}  another\n`); assert.strictEqual(check(), 2, 'not in it');
-    sums(`${'0'.repeat(64)}  p\n`); assert.strictEqual(check(), 1, 'another file');
-    sums(`${sum}  p\n`); assert.strictEqual(check(), 0);
+    sums(named('0'.repeat(64))); assert.strictEqual(check(), 1, 'another file');
+    sums(named(sum), other.privateKey); assert.strictEqual(check(), 3, 'another key');
+    sums(named('0'.repeat(64))); fs.writeFileSync(path.join(dir, 'SHA256SUMS'), named(sum));
+    assert.strictEqual(check(), 3, 'the list changed after it was signed');
+    fs.rmSync(path.join(dir, 'SHA256SUMS.sig')); assert.strictEqual(check(), 2, 'no signature');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const { keys } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../core/trusted-keys.json'), 'utf8'));
+  const key = /^RELEASE_KEY=(\S+)$/m.exec(text)[1];
+  assert.ok(keys.some(entry => entry.release && !entry.revoked && entry.publicKey === key), "the installer's key is the one Atmos trusts");
   const unchecked = /elif \[ "\$checked" = 2 \]; then([\s\S]*?)\n    else/.exec(text)[1];
   assert.match(unchecked, /exit 1/);
+});
+
+test('Arch and Atmos are updated in one step: a library Arch moved on, which the Atmos here holds back, goes with the Atmos built for it', t => {
+  const has = name => spawnSync('sh', ['-c', `command -v ${name}`]).status === 0;
+  if (!['pacman', 'repo-add', 'bsdtar', 'unshare'].every(has) || spawnSync('unshare', ['-r', 'true']).status !== 0) return t.skip('needs pacman and user namespaces');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-together-'));
+  try {
+    const made = (name, version, lines = []) => {
+      const at = fs.mkdtempSync(path.join(dir, 'pkg-'));
+      fs.writeFileSync(path.join(at, '.PKGINFO'), [`pkgname = ${name}`, `pkgbase = ${name}`, `pkgver = ${version}`, 'pkgdesc = x', 'url = x', 'builddate = 1', 'packager = x', 'size = 1', 'arch = any', ...lines, ''].join('\n'));
+      const file = path.join(dir, `${name}-${version}-any.pkg.tar.zst`);
+      assert.strictEqual(spawnSync('bsdtar', ['--zstd', '-cf', file, '.PKGINFO'], { cwd: at }).status, 0);
+      return file;
+    };
+    const lib = version => made('lib', `${version}-1`, [`provides = libx.so=${version}-64`]);
+    const atmos = (version, needs) => made('atmos-desktop', `${version}-1`, [`depend = libx.so=${needs}-64`]);
+    const old = [lib(1), atmos('1.0', 1)];
+    const arch = path.join(dir, 'arch');
+    fs.mkdirSync(arch);
+    const next = lib(2);
+    fs.copyFileSync(next, path.join(arch, path.basename(next)));
+    assert.strictEqual(spawnSync('repo-add', ['-q', path.join(arch, 'arch.db.tar.gz'), path.join(arch, path.basename(next))]).status, 0);
+    for (const where of ['root', 'db', 'cache', 'work']) fs.mkdirSync(path.join(dir, where));
+    const conf = path.join(dir, 'pacman.conf');
+    fs.writeFileSync(conf, `[options]\nArchitecture = auto\nSigLevel = Optional TrustAll\nLocalFileSigLevel = Optional TrustAll\n[arch]\nServer = file://${arch}\n`);
+    const together = /^together\(\) \{[\s\S]*?^\}/m.exec(fs.readFileSync(script, 'utf8'))[0].replaceAll('/etc/pacman.conf', conf).replaceAll('/var/lib/pacman', path.join(dir, 'db'));
+    const bash = line => spawnSync('bash', ['-c', `sudo() { if [ "$1" = pacman ]; then shift; unshare -r pacman --root "$D/root" --dbpath "$D/db" --cachedir "$D/cache" --logfile /dev/null --disable-sandbox "$@"; else "$@"; fi; }
+WORK=$D/work PACKAGE_FILE=atmos-desktop-x86_64.pkg.tar.zst
+${together}
+${line}`], { encoding: 'utf8', timeout: 60000, env: { ...process.env, LC_ALL: 'C', D: dir } });
+    const here = () => bash('sudo pacman -Q').stdout.trim().split('\n').sort().join(', ');
+    const first = bash(`sudo pacman --config "${conf}" -U --noconfirm ${old.join(' ')}`);
+    assert.strictEqual(first.status, 0, first.stderr);
+    assert.notStrictEqual(bash(`sudo pacman --config "${conf}" -Syu --noconfirm`).status, 0, 'by itself Arch\'s update is refused');
+    // An Atmos that isn't built for the new library either: refused, and nothing changed.
+    assert.notStrictEqual(bash(`together ${atmos('1.5', 1)}`).status, 0);
+    assert.strictEqual(here(), 'atmos-desktop 1.0-1, lib 1-1');
+    const done = bash(`together ${atmos('2.0', 2)}`);
+    assert.strictEqual(done.status, 0, done.stdout + done.stderr);
+    assert.strictEqual(here(), 'atmos-desktop 2.0-1, lib 2-1');
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'db', 'sync')).filter(name => name.startsWith('atmos-install')), [], 'its own list gone again');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

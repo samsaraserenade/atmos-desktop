@@ -65,7 +65,7 @@ export function railMotion({ root, list }) {
 
   /**
    * The rail as it opens: one move, its edge rising from the taskbar over the icons and the chosen one's name, which
-   * are where they'll be from the first frame (14 Nov: "doesn't open instantly", "kinda ugly": the icons came one by
+   * are where they'll be from the first frame (14 Nov; the icons came one by
    * one over 400 ms, the name last, and the field went away again to fade in). Nothing waits on anything else.
    */
   function open() {

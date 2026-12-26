@@ -41,7 +41,7 @@ export function slotDrag(bar, { onDrop, onCancel } = {}) {
   }
 
   // The apps' icons are all taken once the pointer is past the box beside them, or this far from them: never by going a
-  // little too far as one is put in another order (23 Dec: "you end up carrying on and dragging them both a bit").
+  // little too far as one is put in another order.
   function takesAll(apps, x) {
     const near = [...apps.parentElement.querySelectorAll(MOVABLE)], at = near.indexOf(apps), rect = apps.getBoundingClientRect();
     const before = near[at - 1]?.getBoundingClientRect(), after = near[at + 1]?.getBoundingClientRect();

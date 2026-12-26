@@ -26,18 +26,18 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     const now = () => page.evaluate(() => {
       const pop = document.querySelector('.sa-colour-pop:popover-open');
       const box = pop?.getBoundingClientRect();
-      return { open: !!pop, ink: getComputedStyle(document.documentElement).getPropertyValue('--ink-rgb').trim(), hex: document.querySelector('#app-colour-text-value').textContent,
+      return { open: !!pop, positive: getComputedStyle(document.documentElement).getPropertyValue('--color-positive').trim(), hex: document.querySelector('#app-colour-positive-value').textContent,
         text: pop?.querySelector('.sa-colour-text').value, inside: !!box && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
         knob: getComputedStyle(document.querySelector('.sm-toggle-thumb')).backgroundColor, settings: document.querySelector('#settings-menu').classList.contains('open') };
     });
-    const swatch = page.locator('.sa-colour:has(#app-colour-text)');
+    const swatch = page.locator('.sa-colour:has(#app-colour-positive)');
     await swatch.click(); await pause(150);
     let seen = await now();
-    check('the swatch opens Atmos\'s picker, all of it in the window, at the colour it is', seen.open && seen.inside && seen.text === '#FFFFFF', seen);
+    check('the swatch opens Atmos\'s picker, all of it in the window, at the colour it is', seen.open && seen.inside && seen.text === '#34D399', seen);
     const hex = page.locator('.sa-colour-pop:popover-open .sa-colour-text');
-    await hex.fill('#fff700'); await pause(400); // a knob's colour fades in
+    await hex.fill('#fff700'); await pause(150);
     seen = await now();
-    check('a typed hex is the font colour at once, and the knobs take it', seen.hex === '#FFF700' && seen.knob === 'rgb(255, 247, 0)', seen);
+    check('a typed hex is the Positive at once, everywhere', seen.hex === '#FFF700' && seen.positive === '#fff700', seen);
     await hex.fill('#ff'); await pause(100);
     seen = await now();
     check('half a hex changes nothing', seen.hex === '#FFF700', seen);
@@ -59,9 +59,9 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     await swatch.click(); await pause(150); const first = await now();
     await swatch.click(); await pause(150); seen = await now();
     check('the swatch again closes it', first.open && !seen.open, { first, seen });
-    await page.locator('#app-colour-text-reset').click(); await pause(400);
+    await page.locator('#app-colour-positive-reset').click(); await pause(400);
     seen = await now();
-    check('Reset is the mode\'s own again', seen.hex === '#FFFFFF' && seen.knob === 'rgb(255, 255, 255)', seen);
+    check('Reset is the mode\'s own again', seen.hex === '#34D399' && seen.knob === 'rgb(255, 255, 255)', seen);
     await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setMode('light')); await pause(300);
     await page.locator('.sa-colour:has(#app-colour-tint)').click(); await pause(200);
     seen = await now();

@@ -53,8 +53,16 @@
  *            allows it); --no-appimage packs without one (installed copies
  *            then can't update themselves to this version).
  *
+ * The Arch package in <out> (scripts/build/build-package.sh, run first) is
+ * signed with the same key: SHA256SUMS lists it, SHA256SUMS.sig is that
+ * file's Ed25519 signature, and install.sh takes nothing else. A release
+ * needs it, as it does the AppImage; --no-appimage goes without both.
+ *
  * Extensions with uncommitted changes in --from (a git checkout) are
  * refused, so what is signed is what was pushed; --allow-dirty allows it.
+ * A release (--from another folder) is signed only from a clean checkout whose
+ * commit GitHub's tests passed for (scripts/release/ci-green.cjs);
+ * --any-tests allows it.
  * The index's "core" names --from's commit ("commit"), so a release can be
  * traced to the exact source it was packed from.
  */
@@ -68,12 +76,13 @@ const { signExtension, verifyExtension, loadTrustedKeys, signIndex, SIGNATURE_FI
 const { packFolder, readPackage, PACKAGE_EXTENSION } = require('../../core/js/core/extension-package.cjs');
 
 const fail = message => { console.error(`pack: ${message}`); process.exit(1); };
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { compareVersions } = require('../../core/js/core/extension-version.cjs');
+const { notReady } = require('../release/ci-green.cjs');
 const { storeForIndex } = require('../../core/js/sdk/store.cjs');
 // The pictures buildIndex puts beside each package (store.cjs): "quill-0.8.0.banner.webp".
 const STORE_MEDIA = /^[a-z0-9-]+-\d[^/]*\.(banner|icon|screenshot-\d)\.(png|jpe?g|webp|gif|svg)$/;
-const FLAGS = { '--all': 'all', '--keep': 'keep', '--untrusted': 'untrusted', '--same-version': 'sameVersion', '--allow-dirty': 'allowDirty', '--no-appimage': 'noAppImage', '--any-appimage': 'anyAppImage', '--offline': 'offline' };
+const FLAGS = { '--all': 'all', '--keep': 'keep', '--untrusted': 'untrusted', '--same-version': 'sameVersion', '--allow-dirty': 'allowDirty', '--no-appimage': 'noAppImage', '--any-appimage': 'anyAppImage', '--any-tests': 'anyTests', '--offline': 'offline' };
 // The AppImage (package.json "build.appImage"): the same name as a release asset.
 const appImageName = version => `Atmos-${version}.AppImage`;
 const APPIMAGE_ASSET = /^Atmos-.+\.AppImage$/;
@@ -120,7 +129,7 @@ function copyBundled(root, kind, id, dest, filters) {
 
 function parseArgs(argv) {
   const args = {
-    ids: [], all: false, keep: false, untrusted: false, sameVersion: false, allowDirty: false, noAppImage: false, anyAppImage: false, offline: false, previous: null, appimage: null, featured: null,
+    ids: [], all: false, keep: false, untrusted: false, sameVersion: false, allowDirty: false, noAppImage: false, anyAppImage: false, anyTests: false, offline: false, previous: null, appimage: null, featured: null,
     key: process.env.ATMOS_SIGNING_KEY || null, out: path.join(repo, 'dist', 'packages'), from: repo,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -186,7 +195,14 @@ async function main() {
   }
   // The AppImage, found (or refused) before anything is cleared or packed.
   const core = coreOf(args.from);
+  // A release is another folder's (Atmos Public); this repository's own is a try, never published.
+  if (args.anyTests || path.resolve(args.from) === path.resolve(repo)) console.log("  not for release: GitHub's tests weren't asked about");
+  else {
+    const reason = await notReady(args.from);
+    if (reason) fail(`not ready to release: ${reason} (--any-tests to pack anyway)`);
+  }
   const appImageFrom = core ? findAppImage(args, core.version) : null;
+  const archPackages = core ? findArchPackages(args, core.version) : [];
   // What the source published last, read (or refused) before anything is cleared.
   const previous = await previousIndex(args);
   const privateKey = await loadSigningKey(args.key);
@@ -203,7 +219,7 @@ async function main() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-pack-'));
   fs.mkdirSync(args.out, { recursive: true });
   if (!args.keep) {
-    const old = fs.readdirSync(args.out).filter(file => file.endsWith(PACKAGE_EXTENSION) || file === 'index.json' || APPIMAGE_ASSET.test(file) || STORE_MEDIA.test(file));
+    const old = fs.readdirSync(args.out).filter(file => file.endsWith(PACKAGE_EXTENSION) || ['index.json', 'SHA256SUMS', 'SHA256SUMS.sig'].includes(file) || APPIMAGE_ASSET.test(file) || STORE_MEDIA.test(file));
     for (const file of old) fs.rmSync(path.join(args.out, file));
     if (old.length) console.log(`  cleared ${old.length} file${old.length === 1 ? '' : 's'} from ${path.relative(process.cwd(), args.out) || '.'}`);
   }
@@ -239,6 +255,7 @@ async function main() {
     featured: args.featured,
   });
   console.log(`  ${path.relative(process.cwd(), path.join(args.out, 'index.json'))}  ${index.packages.length} packages${appImage ? ' and the AppImage' : ''}, signed`);
+  if (archPackages.length) await signPackages(args.out, archPackages, privateKey, appImage.sha256);
   if (untrusted) console.log('pack: packed with --untrusted: Atmos will refuse these packages unless it trusts the key (--trusted-keys, unpackaged).');
 }
 
@@ -268,6 +285,35 @@ function findAppImage(args, version) {
   }
   checkBuiltAfterCommit(args, from, 'npm run build:linux');
   return from;
+}
+
+/** The Arch package of `version` in <out>, under both its names; [] without one, which a release can't be. */
+function findArchPackages(args, version) {
+  if (args.noAppImage) return [];
+  const newest = 'atmos-desktop-x86_64.pkg.tar.zst';
+  const there = fs.existsSync(args.out) ? fs.readdirSync(args.out).filter(file => /^atmos-desktop-.*\.pkg\.tar\.zst$/.test(file)) : [];
+  if (!there.length && path.resolve(args.from) === path.resolve(repo)) return [];
+  const named = there.filter(file => file !== newest);
+  if (named.length !== 1 || !named[0].startsWith(`atmos-desktop-${version}-`) || !there.includes(newest)) {
+    fail(`${args.out} needs the Arch package of ${version}, alone and under both its names: scripts/build/build-package.sh ${args.out} first (in ${args.from}), or --no-appimage`);
+  }
+  for (const file of there) checkBuiltAfterCommit(args, path.join(args.out, file), 'scripts/build/build-package.sh');
+  return [named[0], newest];
+}
+
+/** SHA256SUMS for `files` in `dir`, and SHA256SUMS.sig: what install.sh checks a package against. */
+async function signPackages(dir, files, privateKey, appImageSum) {
+  const sums = await Promise.all(files.map(async file => (await installerEntry(path.join(dir, file))).sha256));
+  if (new Set(sums).size !== 1) fail(`${files.join(' and ')} aren't the same package: scripts/build/build-package.sh again`);
+  // The app in the package is the AppImage in the index, not one built before it.
+  const inside = crypto.createHash('sha256');
+  const tar = spawn('bsdtar', ['-xOf', path.join(dir, files[0]), 'usr/lib/atmos/Atmos.AppImage'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  for await (const chunk of tar.stdout) inside.update(chunk);
+  if (inside.digest('hex') !== appImageSum) fail(`${files[0]} doesn't carry the AppImage being signed: scripts/build/build-package.sh again`);
+  const list = Buffer.from(files.map((file, i) => `${sums[i]}  ${file}\n`).join(''));
+  fs.writeFileSync(path.join(dir, 'SHA256SUMS'), list);
+  fs.writeFileSync(path.join(dir, 'SHA256SUMS.sig'), crypto.sign(null, list, privateKey));
+  console.log(`  ${path.relative(process.cwd(), path.join(dir, 'SHA256SUMS'))}  the Arch package, signed`);
 }
 
 /** The AppImage copied into <out>, as an entry of the index's "core.installers". */

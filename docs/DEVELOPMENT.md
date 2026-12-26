@@ -93,7 +93,7 @@ Atmos/
 ├── templates/   # The extension template (npm run new:extension)
 ├── docs/        # Install details, architecture, security model, Files
 ├── install.sh   # The installer (the README's Install)
-├── .github/     # CI: npm run test:all on every push
+├── .github/     # CI (npm run test:all on every push), how to contribute, reporting a security hole
 ├── release.json # What is released
 └── ATMOS_CORE_INTEGRATION.md   # The extension API
 ```

@@ -32,7 +32,7 @@ const SURFACE_CSS = {
     html.atmos-surface-settings.atmos-surface-maximised body { border-width:0; border-radius:0; }
     html.atmos-surface-settings.atmos-surface-maximised body::after { display:none; }
     /* AMOLED: the window's own colour (black with its tint, as its pages), so its 1px edge isn't a black line round a
-       tinted window (18 Dec: "a weird border around the settings menu"). */
+       tinted window. */
     html.atmos-surface-settings[data-app-theme="amoled"] body { background:rgb(var(--panel-tint-rgb, 0,0,0)) !important; }
     html.atmos-surface-settings #settings-menu {
       position:absolute !important; inset:38px 0 0 !important; display:block !important; z-index:auto !important;

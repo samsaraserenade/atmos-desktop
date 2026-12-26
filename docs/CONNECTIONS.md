@@ -9,7 +9,8 @@ without you asking:
 | The screen is locked, if you set a place in Location | Open-Meteo | The weather on the lock screen. It sends the place to about 1 km |
 
 Anything else is something you opened or an extension you installed. Sandboxed
-extensions can only reach the hosts they list, and Settings shows them.
+extensions are held to the hosts they list, which Settings shows, with one gap:
+WebRTC ([Security model](SECURITY-MODEL.md)).
 
 NetworkManager, which Atmos uses for Wi-Fi, also asks `ping.archlinux.org` now
 and then whether the internet works. That is Arch's own setting.
