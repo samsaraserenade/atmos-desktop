@@ -1,0 +1,21 @@
+[Desktop Entry]
+Categories=System;FileTools;FileManager;Utility;
+Comment[tr_TR]=Canlı sağ önizleme panelli Atmos Files dosya yöneticisi
+Comment=Canlı sağ önizleme panelli Atmos Files dosya yöneticisi
+Exec=@BIN@ %U
+GenericName[tr_TR]=Dosya Yöneticisi
+GenericName=File Manager
+Icon=@ICON@
+Keywords=files;folders;explorer;directory;dosya;klasör;atmos;
+MimeType=inode/directory;
+Name=Atmos Files
+NoDisplay=false
+Path=
+PrefersNonDefaultGPU=false
+StartupNotify=true
+StartupWMClass=atmos-files
+Terminal=false
+TerminalOptions=
+Type=Application
+X-KDE-SubstituteUID=false
+X-KDE-Username=

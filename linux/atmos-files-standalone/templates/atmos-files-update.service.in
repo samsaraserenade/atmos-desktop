@@ -1,0 +1,10 @@
+[Unit]
+Description=Check and update Atmos Files from GitHub Releases
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=@BIN@ update --notify
+Nice=15
+IOSchedulingClass=idle

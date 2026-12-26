@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# Atmos Files standalone launcher & auto-updater for KDE Plasma 6
+# Usage:
+#   atmos-files [path|file://URI ...] [--select <file>]
+#   atmos-files update [--notify] [--force]
+#   atmos-files rollback
+#   atmos-files status
+#   atmos-files uninstall
+set -euo pipefail
+
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/atmos-files"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/atmos-files"
+VERSIONS_DIR="$DATA_DIR/versions"
+CURRENT_LINK="$DATA_DIR/current"
+VERSION_FILE="$DATA_DIR/VERSION"
+RUNNER_SRC="$DATA_DIR/files-standalone.js"
+LOG_FILE="$DATA_DIR/update.log"
+RELEASE_BASE="https://github.com/samsaraserenade/atmos-desktop/releases/download/desktop-latest"
+
+usage() {
+  cat <<'EOF'
+Kullanım:
+  atmos-files [klasör|file://URI]   Atmos Files penceresini açar (veya mevcut pencereye sekme ekler)
+  atmos-files --select <dosya>      Dosyanın bulunduğu klasörü açıp o dosyayı seçer
+  atmos-files update [--notify]     GitHub desktop-latest sürümünü SHA-256 doğrulayarak günceller
+  atmos-files rollback              Bir önceki yedek sürüme geri döner
+  atmos-files status                Yüklü sürüm, zamanlayıcı ve varsayılan dosya yöneticisi durumu
+  atmos-files uninstall             Atmos Files kurulumunu ve zamanlayıcıyı kaldırır
+EOF
+}
+
+notify_user() {
+  local title="$1" body="$2"
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "Atmos Files" -i atmos-files "$title" "$body" >/dev/null 2>&1 || true
+  fi
+}
+
+patch_extracted_tree() {
+  local root="$1"
+  local app_dir="$root/resources/app"
+  [[ -f "$app_dir/package.json" && -d "$app_dir/core/system/files" ]] || {
+    printf 'Hata: Beklenen Atmos Files yapısı bulunamadı (%s)\n' "$app_dir" >&2
+    return 1
+  }
+  cp -f "$RUNNER_SRC" "$app_dir/core/files-standalone.js"
+  if [[ -f "$DATA_DIR/patch-files-app.py" ]]; then
+    python3 "$DATA_DIR/patch-files-app.py" "$app_dir/core/system/files/files-app.js"
+    node --check "$app_dir/core/system/files/files-app.js"
+  fi
+  if [[ -f "$DATA_DIR/patch-files-open.py" ]]; then
+    python3 "$DATA_DIR/patch-files-open.py" "$app_dir/core/system/files/host/files-open.cjs"
+    node --check "$app_dir/core/system/files/host/files-open.cjs"
+  fi
+  if [[ -f "$DATA_DIR/patch-files-terminal.py" ]]; then
+    python3 "$DATA_DIR/patch-files-terminal.py" "$app_dir"
+    node --check "$app_dir/core/system/files/files-app.js"
+  fi
+  if [[ -f "$DATA_DIR/atmos-files-icon.png" ]]; then
+    cp -f "$DATA_DIR/atmos-files-icon.png" "$app_dir/core/assets/icon-linux.png"
+    [[ -f "$root/usr/share/icons/hicolor/512x512/apps/atmos.png" ]] && \
+      cp -f "$DATA_DIR/atmos-files-icon.png" "$root/usr/share/icons/hicolor/512x512/apps/atmos.png"
+  fi
+  python3 - "$app_dir/package.json" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = json.loads(p.read_text(encoding="utf-8"))
+data["main"] = "core/files-standalone.js"
+data["desktopName"] = "atmos-files.desktop"
+p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+PY
+  # Yerel yamalar (ör. BitLocker disklerini algılama): yeni sürüme uygulanır; uymazsa güncelleme kurulmaz.
+  local patch_file
+  for patch_file in "$DATA_DIR/patches"/*.patch; do
+    [[ -e "$patch_file" ]] || continue
+    if patch -d "$app_dir" -p1 -R --silent --dry-run < "$patch_file" >/dev/null 2>&1; then
+      continue
+    fi
+    if ! patch -d "$app_dir" -p1 --batch --forward < "$patch_file"; then
+      printf 'Hata: yerel yama bu sürüme uymadı: %s\n' "$(basename "$patch_file")" >&2
+      return 1
+    fi
+  done
+  node --check "$app_dir/core/files-standalone.js"
+  node --check "$app_dir/core/preload.js"
+  node --check "$app_dir/core/system/files/host/files-host.cjs"
+  node --check "$app_dir/core/system/files/host/files-main.cjs"
+  node --check "$app_dir/core/system/files/host/files-removable.cjs"
+  node --input-type=module --check < "$app_dir/core/system/files/files-app.js"
+}
+
+cmd_launch() {
+  local bin="$CURRENT_LINK/atmos"
+  if [[ ! -x "$bin" ]]; then
+    printf 'Hata: Atmos Files bulunamadı (%s). Yeniden kurmak için: atmos-files update --force\n' "$bin" >&2
+    exit 1
+  fi
+  mkdir -p "$CONFIG_DIR"
+  if [[ "${1:-}" == "--fg" ]]; then
+    shift
+    exec env -u APPDIR -u APPIMAGE -u ARGV0 -u OWD "$bin" --ozone-platform-hint=auto "$@"
+  fi
+  setsid -f env -u APPDIR -u APPIMAGE -u ARGV0 -u OWD \
+    "$bin" --ozone-platform-hint=auto "$@" >"$DATA_DIR/app.log" 2>&1 </dev/null
+}
+
+cmd_update() {
+  local do_notify=0 force=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --notify) do_notify=1 ;;
+      --force)  force=1 ;;
+      *) printf 'Bilinmeyen seçenek: %s\n' "$1" >&2; exit 2 ;;
+    esac
+    shift
+  done
+
+  mkdir -p "$DATA_DIR" "$VERSIONS_DIR"
+  local ts; ts="$(date '+%Y-%m-%d %H:%M:%S')"
+  local cur_ver="none"
+  [[ -f "$VERSION_FILE" ]] && cur_ver="$(tr -d '[:space:]' < "$VERSION_FILE")"
+
+  local index_json
+  if ! index_json="$(curl -fsSL --max-time 20 "$RELEASE_BASE/index.json")"; then
+    printf '[%s] index.json alınamadı (ağ erişilemiyor)\n' "$ts" | tee -a "$LOG_FILE" >&2
+    exit 1
+  fi
+
+  local parsed
+  parsed="$(python3 - "$index_json" <<'PY'
+import json, sys
+data = json.loads(sys.argv[1])
+core = data.get("core") or {}
+ver = str(core.get("version") or "").strip()
+inst = next(
+    (i for i in core.get("installers", [])
+     if i.get("platform") == "linux" and i.get("arch") == "x64" and str(i.get("file", "")).endswith(".AppImage")),
+    None,
+)
+if not ver or not inst:
+    sys.exit(1)
+print(ver)
+print(inst["file"])
+print(inst["sha256"])
+PY
+  )" || {
+    printf '[%s] index.json içinde Linux x64 AppImage bulunamadı\n' "$ts" | tee -a "$LOG_FILE" >&2
+    exit 1
+  }
+
+  local new_ver file_name want_sha
+  new_ver="$(printf '%s\n' "$parsed" | sed -n '1p')"
+  file_name="$(printf '%s\n' "$parsed" | sed -n '2p')"
+  want_sha="$(printf '%s\n' "$parsed" | sed -n '3p')"
+
+  if [[ "$force" -eq 0 && "$new_ver" == "$cur_ver" && -x "$CURRENT_LINK/atmos" ]]; then
+    printf '[%s] Güncel: Atmos Files %s\n' "$ts" "$cur_ver" | tee -a "$LOG_FILE"
+    return 0
+  fi
+
+  printf '[%s] Güncelleme indiriliyor: %s -> %s (%s)\n' "$ts" "$cur_ver" "$new_ver" "$file_name" | tee -a "$LOG_FILE"
+
+  local stage
+  stage="$(mktemp -d "$DATA_DIR/.staging.XXXXXX")"
+  trap 'rm -rf "$stage"' RETURN
+
+  curl -fL --retry 3 --retry-delay 2 --max-time 600 -sS -o "$stage/$file_name" "$RELEASE_BASE/$file_name"
+  local got_sha
+  got_sha="$(sha256sum "$stage/$file_name" | awk '{print $1}')"
+  if [[ "$got_sha" != "$want_sha" ]]; then
+    printf '[%s] SHA-256 doğrulaması başarısız (beklenen %s, gelen %s)\n' "$ts" "$want_sha" "$got_sha" | tee -a "$LOG_FILE" >&2
+    exit 1
+  fi
+
+  chmod +x "$stage/$file_name"
+  (cd "$stage" && "./$file_name" --appimage-extract >/dev/null)
+  patch_extracted_tree "$stage/squashfs-root"
+
+  local target_dir="$VERSIONS_DIR/$new_ver"
+  rm -rf "${target_dir}.new"
+  mv "$stage/squashfs-root" "${target_dir}.new"
+  rm -rf "$target_dir"
+  mv "${target_dir}.new" "$target_dir"
+
+  # Atomik geçiş: çalışan süreç etkilenmez, bir sonraki açılış yeni sürümle başlar
+  ln -sfn "versions/$new_ver" "$CURRENT_LINK"
+  printf '%s\n' "$new_ver" > "$VERSION_FILE"
+
+  # Son 2 sürümü koru (güncel + 1 rollback yedeği)
+  python3 - "$VERSIONS_DIR" "$new_ver" "$cur_ver" <<'PY'
+import shutil, sys
+from pathlib import Path
+vdir, keep1, keep2 = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+keep = {keep1, keep2}
+for p in sorted(vdir.iterdir()):
+    if p.is_dir() and p.name not in keep:
+        shutil.rmtree(p, ignore_errors=True)
+PY
+
+  printf '[%s] Güncellendi: Atmos Files %s (SHA-256 doğrulandı)\n' "$ts" "$new_ver" | tee -a "$LOG_FILE"
+  if [[ "$do_notify" -eq 1 ]]; then
+    notify_user "Atmos Files güncellendi ($new_ver)" "Yeni sürüm doğrulandı ve bir sonraki açılış için hazır."
+  fi
+}
+
+cmd_rollback() {
+  local cur_ver=""
+  [[ -f "$VERSION_FILE" ]] && cur_ver="$(tr -d '[:space:]' < "$VERSION_FILE")"
+  local prev
+  prev="$(ls -1 "$VERSIONS_DIR" 2>/dev/null | grep -vxF "$cur_ver" | tail -n 1 || true)"
+  if [[ -z "$prev" || ! -x "$VERSIONS_DIR/$prev/atmos" ]]; then
+    printf 'Geri dönülecek yedek sürüm bulunamadı (mevcut: %s).\n' "${cur_ver:-yok}" >&2
+    exit 1
+  fi
+  ln -sfn "versions/$prev" "$CURRENT_LINK"
+  printf '%s\n' "$prev" > "$VERSION_FILE"
+  printf 'Geri dönüldü: Atmos Files %s\n' "$prev"
+}
+
+cmd_status() {
+  local cur_ver="yok" mime timer_state
+  [[ -f "$VERSION_FILE" ]] && cur_ver="$(tr -d '[:space:]' < "$VERSION_FILE")"
+  mime="$(xdg-mime query default inode/directory 2>/dev/null || echo 'bilinmiyor')"
+  timer_state="$(systemctl --user is-active atmos-files-update.timer 2>/dev/null || echo 'inactive')"
+  printf 'Atmos Files Sürümü  : %s\n' "$cur_ver"
+  printf 'Kurulu Sürümler     : %s\n' "$(ls -1 "$VERSIONS_DIR" 2>/dev/null | tr '\n' ' ')"
+  printf 'Varsayılan Yönetici : %s\n' "$mime"
+  printf 'Güncelleme Zamanl.  : %s\n' "$timer_state"
+  printf 'Profil / Tercihler  : %s\n' "$CONFIG_DIR"
+}
+
+cmd_uninstall() {
+  systemctl --user disable --now atmos-files-update.timer >/dev/null 2>&1 || true
+  rm -f "$HOME/.config/systemd/user/atmos-files-update.timer" \
+        "$HOME/.config/systemd/user/atmos-files-update.service" \
+        "$HOME/.local/share/applications/atmos-files.desktop" \
+        "$HOME/.local/share/dbus-1/services/org.freedesktop.FileManager1.service" \
+        "$HOME/.local/share/icons/hicolor/scalable/apps/atmos-files.svg"
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+  kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+  rm -rf "$DATA_DIR"
+  printf 'Atmos Files kaldırıldı (tercihlerin %s altında korundu).\n' "$CONFIG_DIR"
+}
+
+case "${1:-}" in
+  update)     shift; cmd_update "$@" ;;
+  rollback)   shift; cmd_rollback ;;
+  status)     shift; cmd_status ;;
+  uninstall)  shift; cmd_uninstall ;;
+  -h|--help)  usage ;;
+  *)          cmd_launch "$@" ;;
+esac

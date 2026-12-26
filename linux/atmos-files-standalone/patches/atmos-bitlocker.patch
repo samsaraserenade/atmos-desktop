@@ -1,0 +1,304 @@
+--- a/core/preload.js
++++ b/core/preload.js
+@@ -488,7 +488,8 @@
+       // A drive unmounted by its mount point (a stick stays powered); the places changed.
+       unmount: where => call('files:unmount', String(where)),
+       // A drive the sidebar offers mounted (udisks, as you), by its device (/dev/sdb1): { path } where it's mounted.
+-      mount: device => call('files:mount', String(device)),
++      // A locked BitLocker volume takes its password or recovery key as the second argument.
++      mount: (device, password) => call('files:mount', String(device), typeof password === 'string' && password.length > 0 ? password : null),
+       onPlacesChanged: on('files:places-changed', () => []),
+       list: (request, where) => call('files:list', Number(request), where),
+       cancelList: request => call('files:list-cancel', Number(request)),
+--- a/core/system/files/files-app.js
++++ b/core/system/files/files-app.js
+@@ -247,7 +247,7 @@
+       { id: 'root', label: ROOT_NAME, icon: UI.root, space: places.root?.space, location: { kind: 'folder', path: '/' } },
+       ...places.drives.map(drive => ({ id: 'drive', label: drive.label, icon: drive.removable || /^(vfat|exfat)$/.test(drive.fsType) ? UI.usb : UI.drive, space: drive.space, removable: drive.removable, location: { kind: 'folder', path: drive.path } })),
+       ...(places.offers || []).map(offer => ({ id: 'offer', label: offer.label || `${M.formatSize(offer.size)} drive`, icon: offer.removable || /^(vfat|exfat)$/.test(offer.fsType) ? UI.usb : UI.drive,
+-        device: offer.device, removable: offer.removable, size: offer.size, location: { kind: 'unmounted', path: offer.device } })),
++        device: offer.device, removable: offer.removable, encrypted: offer.encrypted || null, size: offer.size, location: { kind: 'unmounted', path: offer.device } })),
+     ];
+     for (const row of rows) {
+       const line = document.createElement('div');
+@@ -260,8 +260,9 @@
+         button.className = 'files-place';
+         button.innerHTML = `${row.icon}<span class="files-drive-text"><span class="files-drive-name"></span><span class="files-drive-free"></span></span>`;
+         button.querySelector('.files-drive-name').textContent = row.label;
+-        button.querySelector('.files-drive-free').textContent = `${M.formatSize(row.size)} · not mounted`;
+-        button.title = `${row.device}: click to mount`;
++        const locked = row.encrypted === 'bitlocker';
++        button.querySelector('.files-drive-free').textContent = `${M.formatSize(row.size)} · ${locked ? 'BitLocker · ' : ''}not mounted`;
++        button.title = locked ? `${row.device}: click to unlock (asks for the BitLocker password) and mount` : `${row.device}: click to mount`;
+         button._place = row;
+         button.addEventListener('click', () => void mountDrive(row));
+         button.addEventListener('contextmenu', event => { event.preventDefault(); placeMenu(row, event); });
+@@ -332,14 +333,31 @@
+     }
+     await loadPlaces();
+   }
+-  /** A drive that isn't mounted, mounted (udisks, as you), then opened here. */
++  /** A drive that isn't mounted, mounted (udisks, as you), then opened here. A locked BitLocker volume asks
++   *  for its password or recovery key first; the main process unlocks it and mounts the cleartext device. */
+   async function mountDrive(row) {
++    let password = null;
++    if (row.encrypted === 'bitlocker') {
++      const answer = await dialog({
++        title: `Unlock \u201c${row.label}\u201d`,
++        text: 'Enter the BitLocker password or recovery key. An administrator may also be asked to allow an internal disk.',
++        input: { type: 'password', label: 'BitLocker password or recovery key' },
++        buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'unlock', label: 'Unlock and mount', primary: true }],
++      });
++      if (answer?.id !== 'unlock') return;
++      password = answer.value;
++      if (!password) { notice('Enter the BitLocker password or recovery key'); return; }
++    }
+     notice(`Mounting \u201c${row.label}\u201d\u2026`);
+     let mounted;
+     try {
+-      mounted = await api.mount(row.device);
++      mounted = await api.mount(row.device, password);
+     } catch (error) {
+-      notice(error.code === 'EACCES' ? `\u201c${row.label}\u201d needs an administrator to mount (an internal disk): in a Terminal, udisksctl mount -b ${row.device} asks for the password`
++      notice(error.code === 'EACCES'
++        ? (row.encrypted === 'bitlocker'
++          ? `\u201c${row.label}\u201d needs an administrator to unlock or mount (an internal disk): in a Terminal, run udisksctl unlock -b ${row.device} and mount the cleartext device it prints`
++          : `\u201c${row.label}\u201d needs an administrator to mount (an internal disk): in a Terminal, udisksctl mount -b ${row.device} asks for the password`)
++        : error.code === 'EAUTH' ? `\u201c${row.label}\u201d wasn\u2019t unlocked: the BitLocker password or recovery key wasn\u2019t accepted`
+         : error.code === 'ENOTSUP' ? 'Mounting needs udisks2 (pacman -S udisks2)'
+         : error.code === 'EINVAL' ? `\u201c${row.label}\u201d can\u2019t be mounted from here (gone, or mounted already)` : M.errorText(error.code));
+       await loadPlaces();
+@@ -1220,9 +1238,10 @@
+       let field = null;
+       if (input) {
+         field = document.createElement('input');
+-        field.type = 'text';
++        field.type = input.type === 'password' ? 'password' : 'text';
+         field.value = input.value || '';
+         field.spellcheck = false;
++        if (input.type === 'password') field.autocomplete = 'off';
+         field.setAttribute('aria-label', input.label || title);
+         box.append(field);
+       }
+@@ -2281,7 +2300,7 @@
+     gotIndex(status);
+   }
+   function placeMenu(place, event) {
+-    if (place.id === 'offer') { openMenuAt(event, [row('Mount', UI.drive, () => mountDrive(place))], { className: 'files-menu' }); return; }
++    if (place.id === 'offer') { openMenuAt(event, [row(place.encrypted === 'bitlocker' ? 'Unlock and mount' : 'Mount', UI.drive, () => mountDrive(place))], { className: 'files-menu' }); return; }
+     const rows = [
+       row('Open', UI.open, () => go(active, place.location)),
+       row('Open in new tab', UI.tab, () => openTab(place.location)),
+--- a/core/system/files/host/files-host.cjs
++++ b/core/system/files/host/files-host.cjs
+@@ -441,8 +441,9 @@
+         drives: await Promise.all(drives.map(async drive => ({ id: drive.id, label: P.textOf(drive.label) ?? P.toIpc(drive.label).text, path: P.toIpc(drive.path), fsType: drive.fsType,
+           removable: removable.has(P.textOf(drive.path)), space: await spaceOf(drive.path) }))),
+         root: { space: await spaceOf('/') },
+-        // Drives that aren't mounted and could be (files-removable.cjs offers()): shown dimmed, mounted when chosen.
+-        offers: removableOffers().map(offer => ({ device: offer.device, label: offer.label || null, size: offer.size, fsType: offer.fsType, removable: offer.removable === true })),
++        // Drives that aren't mounted and could be (files-removable.cjs offers()): shown dimmed, mounted when chosen
++        // (a BitLocker volume asks for its password first, `encrypted: 'bitlocker'`).
++        offers: removableOffers().map(offer => ({ device: offer.device, label: offer.label || null, size: offer.size, fsType: offer.fsType, removable: offer.removable === true, encrypted: offer.encrypted === 'bitlocker' ? 'bitlocker' : null })),
+         bookmarks: bookmarks.map(mark => ({ path: P.toIpc(mark.path), label: mark.label || (P.textOf(posix.basename(mark.path)) ?? '?') })),
+         trash: true,
+       };
+--- a/core/system/files/host/files-main.cjs
++++ b/core/system/files/host/files-main.cjs
+@@ -132,11 +132,13 @@
+     return _removable().unmount(asked);
+   });
+   // A drive the sidebar offers (not mounted) mounted through udisks, as you, by its device (only one lsblk lists
+-  // and offers() offers now): { path } its mount point.
+-  _filesHandle('files:mount', async (_owner, device) => {
+-    const asked = typeof device === 'string' && /^\/dev\/[a-z0-9]{1,32}$/.test(device) ? device : null;
++  // and offers() offers now): { path } its mount point. A locked BitLocker volume also takes its password or
++  // recovery key (string, never logged): unlocked first, then its cleartext device mounted.
++  _filesHandle('files:mount', async (_owner, device, password) => {
++    const asked = typeof device === 'string' && /^\/dev\/(?:dm-\d+|mapper\/[A-Za-z0-9._+-]{1,128}|[a-z0-9]{1,32})$/.test(device) ? device : null;
+     if (!asked) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+-    return _removable().mount(asked);
++    const secret = typeof password === 'string' && password.length > 0 && password.length <= 1024 ? password : null;
++    return _removable().mount(asked, secret);
+   });
+   _filesHandle('files:list', async (owner, request, where) => {
+     if (!_filesRequest(request)) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+--- a/core/system/files/host/files-removable.cjs
++++ b/core/system/files/host/files-removable.cjs
+@@ -21,6 +21,9 @@
+  * A removable one mounts as you; an internal one needs an administrator (polkit asks, and Atmos runs no
+  * agent to ask with), said as EACCES with what to type in a Terminal instead.
+  */
++const path = require('path');
++const os = require('os');
++
+ const MOUNTABLE = new Set(['vfat', 'exfat', 'ntfs', 'ext2', 'ext3', 'ext4', 'btrfs', 'xfs', 'f2fs', 'iso9660', 'udf', 'hfsplus']);
+ const MIN_BYTES = 100 * 1024 * 1024;
+ const LSBLK = '/usr/bin/lsblk';
+@@ -29,7 +32,8 @@
+ const SETTLE_MS = 800;
+ const MOUNTS_SETTLE_MS = 250;     // a burst of mount lines (a disk's partitions): one reload
+ const RESTART_MS = [1000, 5000, 30_000]; // findmnt ended: started again after these (the last kept)
+-const DEVICE = /^\/dev\/(sd[a-z]+\d*|mmcblk\d+(p\d+)?|nvme\d+n\d+(p\d+)?|vd[a-z]+\d*)$/;
++const DEVICE = /^\/dev\/(sd[a-z]+\d*|mmcblk\d+(p\d+)?|nvme\d+n\d+(p\d+)?|vd[a-z]+\d*|dm-\d+|mapper\/[^/\s]+)$/;
++const BITLOCKER = /^bitlocker$/i;
+ const fail = (code, message) => Object.assign(new Error(message), { code });
+ // Where the system itself lives: never unmounted from Files.
+ const SYSTEM_MOUNTS = new Set(['/', '/boot', '/boot/efi', '/efi', '/home', '/usr', '/var', '/opt', '/srv', '/nix']);
+@@ -67,6 +71,7 @@
+   const out = [];
+   for (const { item, kname, pkname } of raw) {
+     if (typeof item.path !== 'string' || !DEVICE.test(item.path)) continue;
++    const uuid = typeof item.uuid === 'string' ? item.uuid : null;
+     out.push({
+       path: item.path,
+       parent: pkname ? `/dev/${pkname}` : null,
+@@ -74,11 +79,13 @@
+       size: Number(item.size) || 0,
+       fstype: typeof item.fstype === 'string' ? item.fstype : null,
+       label: typeof item.label === 'string' ? item.label : null,
+-      key: typeof item.uuid === 'string' ? `uuid:${item.uuid}` : `path:${item.path}`,
++      uuid,
++      key: uuid ? `uuid:${uuid}` : `path:${item.path}`,
+       hotplug: item.hotplug === true || item.hotplug === '1' || item.hotplug === 1,
+       parttype: typeof item.parttype === 'string' ? item.parttype.toLowerCase() : null,
+       system: !!kname && systemDisks.has(diskOf(kname)),
+       mountpoints: mountsOf(item).filter(where => where.startsWith('/')),
++      crypt: item.type === 'crypt',
+     });
+   }
+   // A whole disk with partitions isn't itself a candidate; one without (a stick formatted whole) is.
+@@ -91,13 +98,30 @@
+   && MOUNTABLE.has(device.fstype) && device.size >= MIN_BYTES);
+ 
+ /**
+- * What the sidebar offers to mount: not mounted, a filesystem Files reads (never swap, LUKS, LVM), 100 MiB or
+- * more, a partition (or a disk formatted whole), not on the system's own disk, not an EFI / recovery / reserved
+- * partition. Removable or internal: [{ device, label, size, fsType, removable }].
++ * What the sidebar offers to mount: not mounted, 100 MiB or more, not on the system's own disk, not an
++ * EFI / recovery / reserved partition. A filesystem Files reads: a partition or a disk formatted whole
++ * (removable or internal), or a cleartext device already unlocked (type crypt). A BitLocker volume still
++ * locked is offered too ({ encrypted: 'bitlocker' }), and unlocked when chosen with its password; once its
++ * cleartext device is mapped only that device is offered. [{ device, label, size, fsType, removable, encrypted }].
+  */
+-const offerable = devices => devices.filter(device => !device.mountpoints.length && !device.system && (device.type === 'part' || device.whole)
+-  && MOUNTABLE.has(device.fstype) && device.size >= MIN_BYTES && !NOT_OFFERED_TYPES.has(device.parttype))
+-  .map(device => ({ device: device.path, label: device.label, size: device.size, fsType: device.fstype, removable: device.hotplug }));
++const offerable = devices => {
++  const out = [];
++  for (const device of devices) {
++    if (device.mountpoints.length || device.system || device.size < MIN_BYTES) continue;
++    if (device.type === 'crypt') {
++      if (MOUNTABLE.has(device.fstype)) out.push({ device: device.path, label: device.label || device.uuid || null, size: device.size, fsType: device.fstype, removable: device.hotplug, encrypted: null, cleartext: true });
++      continue;
++    }
++    if (!(device.type === 'part' || device.whole) || NOT_OFFERED_TYPES.has(device.parttype)) continue;
++    if (BITLOCKER.test(String(device.fstype || ''))) {
++      if (devices.some(other => other.type === 'crypt' && other.parent === device.path)) continue;
++      out.push({ device: device.path, label: device.label, size: device.size, fsType: device.fstype, removable: device.hotplug, encrypted: 'bitlocker' });
++      continue;
++    }
++    if (MOUNTABLE.has(device.fstype)) out.push({ device: device.path, label: device.label, size: device.size, fsType: device.fstype, removable: device.hotplug, encrypted: null });
++  }
++  return out;
++};
+ 
+ /**
+  * createRemovable({ execFile, spawn, fs, onChange }): start(), stop(), mountPoints() (the mount points of every
+@@ -108,8 +132,9 @@
+ function createRemovable({ execFile, spawn = null, fs, onChange: told = () => {}, log = message => console.warn(message) }) {
+   let changes = 0;
+   const onChange = () => { changes++; told(); };
+-  const run = (file, args) => new Promise(resolve => {
+-    execFile(file, args, { timeout: 20_000, env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } }, (error, stdout, stderr) => resolve({ ok: !error, stdout: String(stdout || ''), stderr: String(stderr || '') }));
++  const run = (file, args, { interactive = false, timeout = 20_000 } = {}) => new Promise(resolve => {
++    const env = interactive ? { ...process.env, PATH: '/usr/bin:/bin', LC_ALL: 'C' } : { PATH: '/usr/bin:/bin', LC_ALL: 'C' };
++    execFile(file, args, { timeout, env }, (error, stdout, stderr) => resolve({ ok: !error, stdout: String(stdout || ''), stderr: String(stderr || '') }));
+   });
+   let devices = [];
+   const handled = new Set(); // keys tried (mounted, failed, or ejected): not again until the device goes
+@@ -146,6 +171,37 @@
+     return scanning;
+   }
+ 
++  const unauthorized = text => /NotAuthorized|not authorized|Authentication is required|dismissed|denied|No authentication agent/i.test(String(text || ''));
++  const cleartextOf = device => devices.find(each => each.type === 'crypt' && each.parent === device)?.path ?? null;
++  // A locked BitLocker volume unlocked through udisks: the password (or recovery key) is written to a 0600
++  // file in a 0700 directory udisksctl reads and removes at once, never a command argument. Returns the
++  // cleartext device (/dev/dm-N). Throws EACCES (authorization declined) or EAUTH (password not accepted).
++  async function unlockBitLocker(device, password) {
++    let dir = null, keyFile = null;
++    try {
++      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-bitlk-'));
++      keyFile = path.join(dir, 'key');
++      fs.writeFileSync(keyFile, password, { mode: 0o600 });
++      const done = await run(UDISKSCTL, ['unlock', '--key-file', keyFile, '-b', device], { interactive: true, timeout: 120_000 });
++      const said = done.stderr.trim();
++      if (done.ok) {
++        const out = done.stdout.trim();
++        const fromOut = /(\/dev\/(?:dm-\d+|mapper\/\S+))/.exec(out)?.[1]?.replace(/[.,;]+$/, '') ?? null;
++        await scan();
++        const target = cleartextOf(device) || fromOut;
++        if (!target) throw fail('EFAIL', 'Unlocked, but the cleartext device is not known');
++        return target;
++      }
++      if (unauthorized(said)) throw fail('EACCES', said);
++      await scan();
++      const opened = /already/i.test(said) ? cleartextOf(device) : null;
++      if (opened) return opened;
++      throw fail('EAUTH', said || 'The password was not accepted');
++    } finally {
++      try { if (keyFile) fs.unlinkSync(keyFile); if (dir) fs.rmdirSync(dir); } catch { /* gone */ }
++    }
++  }
++
+   // A mount or unmount anywhere (findmnt --poll prints a line for each): lsblk read again, Files told once.
+   function mountsChanged() {
+     clearTimeout(mountTimer);
+@@ -187,7 +243,7 @@
+       watchMounts();
+       try {
+         watcher = fs.watch('/dev', { persistent: false }, (_type, name) => {
+-          if (!/^(sd|mmcblk|nvme|vd)/.test(String(name || ''))) return;
++          if (!/^(sd|mmcblk|nvme|vd|dm|mapper)/.test(String(name || ''))) return;
+           clearTimeout(timer);
+           timer = setTimeout(() => { void scan(); }, SETTLE_MS);
+           timer.unref?.();
+@@ -212,21 +268,30 @@
+     offers: () => offerable(devices),
+     /**
+      * `device` (one offers() lists now, by lsblk read again) mounted through udisks, as you: its mount point
+-     * (text). Throws EINVAL (not one offered), EACCES (an internal disk: needs an administrator), ENOTSUP
+-     * (no udisks2), EFAIL (udisks said why).
++     * (text). A locked BitLocker volume is unlocked first with `password` (its password or recovery key) and
++     * its cleartext device mounted (interactive: polkit may ask an administrator). Throws EINVAL (not one
++     * offered), EACCES (an administrator declined / an internal disk needs one), EAUTH (the password wasn't
++     * accepted), ENOTSUP (no udisks2), EFAIL (udisks said why).
+      */
+-    async mount(device) {
++    async mount(device, password = null) {
+       await scan();
+       const found = offerable(devices).find(each => each.device === device);
+       if (!found) throw fail('EINVAL', 'Not a drive to mount');
+       if (!fs.existsSync(UDISKSCTL)) throw fail('ENOTSUP', 'udisks2 isn\'t installed');
+-      const entry = devices.find(each => each.path === device);
++      let target = device;
++      let interactive = false;
++      if (found.encrypted === 'bitlocker') {
++        if (typeof password !== 'string' || !password.length) throw fail('EINVAL', 'A password is needed to unlock this drive');
++        target = await unlockBitLocker(device, password);
++        interactive = true;
++      } else if (found.cleartext) interactive = true;
++      const entry = devices.find(each => each.path === target) || devices.find(each => each.path === device);
+       if (entry) handled.add(entry.key); // mounted by you: not mounted again by the scan if you unmount it
+-      const done = await run(UDISKSCTL, ['mount', '--no-user-interaction', '-b', device]);
++      const done = await run(UDISKSCTL, ['mount', ...(interactive ? [] : ['--no-user-interaction']), '-b', target], interactive ? { interactive: true, timeout: 120_000 } : {});
+       await scan();
+       onChange();
+-      if (!done.ok) throw fail(/NotAuthorized|not authorized/i.test(done.stderr) ? 'EACCES' : 'EFAIL', done.stderr.trim());
+-      const at = devices.find(each => each.path === device)?.mountpoints[0]
++      if (!done.ok) throw fail(unauthorized(done.stderr) ? 'EACCES' : 'EFAIL', done.stderr.trim());
++      const at = devices.find(each => each.path === target)?.mountpoints[0]
+         ?? /^Mounted \S+ at (\/.*?)\.?$/m.exec(done.stdout)?.[1];
+       if (!at) throw fail('EFAIL', 'Mounted, but where isn\'t known');
+       return { path: at };

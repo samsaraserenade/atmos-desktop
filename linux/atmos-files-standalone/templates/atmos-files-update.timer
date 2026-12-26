@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily update check for Atmos Files
+
+[Timer]
+OnStartupSec=5min
+OnCalendar=*-*-* 06,18:00:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
