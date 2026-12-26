@@ -130,6 +130,18 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   const controller = new AbortController();
   const playingListeners = new Set();
   const slotClicks = new Set(); // atmos.taskbar.onClick
+  const slotDef = options.taskbar && typeof options.taskbar === 'object' ? options.taskbar : null;
+  const slotClick = slotDef?.click === true;
+  const slotPopup = (() => {
+    if (!slotDef || slotClick || typeof slotDef.popup !== 'string') return null;
+    const entry = slotDef.popup.replace(/\\/g, '/');
+    if (!entry || entry.length > 200 || entry.startsWith('/') || entry.split('/').some(part => !part || part === '..' || part.startsWith('.'))) return null;
+    if (!entry.endsWith('.js')) return null;
+    const width = Number.isFinite(slotDef.popupWidth) ? Math.max(200, Math.min(480, Math.round(slotDef.popupWidth))) : 320;
+    return { entry, width };
+  })();
+  const slotLabel = typeof slotDef?.label === 'string' && slotDef.label.trim() ? slotDef.label.trim() : (manifest?.displayName || extension.id);
+  let popupOpen = false;
   const mayPlay = () => { if (permissions.nowPlaying !== true) throw new AtmosPermissionError(`${self} may not see what\u2019s playing; declare it in extension.json "permissions" ("nowPlaying": true)`); };
 
   // Web pages (full access, SDK 1.2): refused as Atmos refuses them; for an
@@ -364,8 +376,30 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     panelShown: 0,
     /** SDK 1.26: what atmos.taskbar.set() last said (null: nothing). Needs options.taskbar, as in extension.json "contributes.taskbar". */
     taskbarSlot: null,
-    /** SDK 1.27: a click on the slot, as atmos.taskbar.onClick hears it. */
-    clickSlot() { for (const fn of [...slotClicks]) fn(); },
+    /** SDK 1.27: the slot's popup as "contributes.taskbar" declares it ({ entry, width, open, opened }), or null. */
+    get slotPopup() { return slotPopup ? { ...slotPopup, open: popupOpen, opened: fake.popupOpened } : null; },
+    /** SDK 1.27: times the slot's popup was opened. */
+    popupOpened: 0,
+    /** SDK 1.27: a click on the slot: opens its popup, or reaches atmos.taskbar.onClick ("click": true). */
+    clickSlot() {
+      if (slotPopup && !slotClick) { fake.openSlotPopup(); return; }
+      for (const fn of [...slotClicks]) fn();
+    },
+    /** SDK 1.27: the slot opens its popup, as a click does: false when it has none. */
+    openSlotPopup() {
+      if (!slotPopup) return false;
+      popupOpen = true;
+      fake.popupOpened += 1;
+      return { ...slotPopup };
+    },
+    /** SDK 1.27: the popup closes (Esc, or a click elsewhere). */
+    closeSlotPopup() {
+      if (!popupOpen) return false;
+      popupOpen = false;
+      return true;
+    },
+    /** A click on one of this extension's notifications, as atmos.notifications.onClick hears it. */
+    clickNotification(tag = '') { deliver('notificationClick', { tag: String(tag ?? '') }); },
     /** SDK 1.27: what's playing from now on (atmos.nowPlaying.onChange hears it). */
     play(players) { options.players = players; for (const fn of [...playingListeners]) fn(players); },
     /** Each atmos.nowPlaying.control() and open(): [id, action, value]. */
@@ -458,7 +492,9 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     ready: Promise.resolve({ extension }),
     extension,
     surface: {
-      type: 'panel', id: extension.id, presentation: 'full', glass: false, titlebar: true, ...options.surface,
+      type: 'panel', id: extension.id, presentation: 'full', glass: false, titlebar: true,
+      ...(slotPopup && options.surface?.type === 'popup' ? { entry: slotPopup.entry, label: slotLabel } : {}),
+      ...options.surface,
       setGlass: async regions => { fake.glass = regions; },
       trackGlass: () => () => {},
       setDragRegions: async regions => { fake.dragRegions = regions; },

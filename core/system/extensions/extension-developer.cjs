@@ -20,6 +20,7 @@ function createDeveloperFolders({
   extensionFiles: _extensionFiles, filesOf: _filesOf, listedFiles: _listedFiles, describeExtension: _describeExtension,
   activeEntries: _activeEntries, isUsableAlone: _isUsableAlone, installBrowserPermissions: _installBrowserPermissions,
   atmosWindows: _atmosWindows, freshPanelIcons: _freshPanelIcons, refreshPanelWindows: _refreshPanelWindows, broadcastManager: _broadcastManager,
+  store: _store, stopDeveloperNow: _stopDeveloperNow,
 }) {
   const { BrowserWindow, dialog } = electron;
 
@@ -33,7 +34,16 @@ function createDeveloperFolders({
   // handlers running beside the new one's).
   const _developerRestart = new Set(); // refs whose surfaces changed since start
   const _developerMainChanged = new Set(); // stand-ins whose main-process code changed since start
+  const _watchers = new Map(); // ref -> { watcher, timer } of the folders watched now
   const _DEV_IGNORED = /(^|[\\/])(\.|node_modules([\\/]|$)|tests([\\/]|$))/;
+
+  function _closeWatcher(ref) {
+    const watched = _watchers.get(ref);
+    if (!watched) return;
+    _watchers.delete(ref);
+    clearTimeout(watched.timer);
+    try { watched.watcher.close(); } catch { /* already closed */ }
+  }
 
   /**
    * Which of `names` (paths relative to `folder`) are main-process code: its
@@ -58,11 +68,12 @@ function createDeveloperFolders({
   /** One developer folder watched: a change reloads its frames (all windows'), extension.json read again first. */
   function _watchDeveloperFolder(entry) {
     const kind = `${entry.kind}s`;
-    let timer = null;
+    _closeWatcher(refOf(entry));
+    const watched = { watcher: null, timer: null };
     let manifestChanged = false;
     const changed = new Set();
     const flush = () => {
-      timer = null;
+      watched.timer = null;
       let restart = false;
       const names = [...changed];
       changed.clear();
@@ -114,14 +125,15 @@ function createDeveloperFolders({
       for (const win of _atmosWindows()) win.webContents.send('extensions:developer-changed', { kind: entry.kind, id: entry.id, restart, extension: description });
     };
     try {
-      fs.watch(entry.path, { recursive: true }, (_event, filename) => {
+      watched.watcher = fs.watch(entry.path, { recursive: true }, (_event, filename) => {
         const name = String(filename || '');
         if (name && _DEV_IGNORED.test(name)) return;
         if (name === 'extension.json') manifestChanged = true;
         if (name) changed.add(name);
-        clearTimeout(timer);
-        timer = setTimeout(flush, 150);
+        clearTimeout(watched.timer);
+        watched.timer = setTimeout(flush, 150);
       });
+      _watchers.set(refOf(entry), watched);
       console.log(`[extensions] ${entry.standIn ? 'standing in for its own copy' : 'developing'} ${entry.kind} '${entry.id}' from ${entry.path}`);
     } catch (error) {
       console.warn(`[extensions] can't watch ${entry.path} (${error.message}); restart Atmos to see changes`);
@@ -229,6 +241,12 @@ function createDeveloperFolders({
       loaded.push({ kind: added.entry.kind, id: added.entry.id, path: folder });
       described.push(result.description);
     }
+    if (!ask && _store) {
+      for (const item of loaded) {
+        try { _store.add(item.kind === 'service' ? 'services' : 'plugins', item.path); }
+        catch (error) { console.warn(`[extensions] developer folder ${item.path} not kept: ${error.message}`); }
+      }
+    }
     if (described.length) {
       for (const win of _atmosWindows()) win.webContents.send('extensions:loaded', described);
       _refreshPanelWindows();
@@ -257,6 +275,54 @@ function createDeveloperFolders({
     return { description: _describeExtension(entry, _listedFiles(entry), new Set()) };
   }
 
+  /**
+   * Developer folders kept from Settings, offered at the next start. A folder
+   * that is gone (or no longer a folder) is skipped with a line in the log
+   * and forgotten, so it doesn't stop anything.
+   */
+  async function _restoreDeveloperFolders() {
+    if (!_store) return { loaded: [], refused: [], missing: [] };
+    const kept = _store.folders();
+    const wanted = { plugins: [], services: [] };
+    const missing = [];
+    for (const kind of ['plugins', 'services']) {
+      for (const folder of kept[kind] || []) {
+        let isFolder = false;
+        try { isFolder = fs.statSync(folder).isDirectory(); } catch { isFolder = false; }
+        if (!isFolder) {
+          missing.push(folder);
+          _store.forget(folder);
+          console.warn(`[extensions] developer folder ${folder} is missing; skipping it`);
+          continue;
+        }
+        wanted[kind].push(folder);
+      }
+    }
+    if (!wanted.plugins.length && !wanted.services.length) return { loaded: [], refused: [], missing };
+    const result = await _offerDeveloperFolders(wanted, { ask: false });
+    return { ...result, missing };
+  }
+
+  /** Stop developing `folder` (Settings' Remove): stops it, stops watching it, forgets it. */
+  function _forgetDeveloperFolder(folder) {
+    if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
+    const resolved = path.resolve(folder);
+    let forgotten = false;
+    for (const kind of ['plugins', 'services']) {
+      const entry = _catalog.list(kind).find(item => item.source === 'developer' && path.resolve(item.path) === resolved);
+      if (!entry) continue;
+      _closeWatcher(refOf(entry));
+      try { _stopDeveloperNow?.(entry.kind, entry.id); } catch (error) { console.warn(`[extensions] developer folder ${resolved} couldn't stop (${error.message})`); }
+      if (_catalog.removeDeveloperFolder(kind, resolved)) forgotten = true;
+    }
+    if (_store?.forget(resolved)) forgotten = true;
+    if (!forgotten) return false;
+    console.log(`[extensions] no longer developing ${resolved}`);
+    _broadcastManager();
+    _refreshPanelWindows();
+    return true;
+  }
+
   /** What was handed over before Atmos had started, offered now: what a terminal gave asked about, what you chose not. */
   function offerQueued() {
     if (_handedOver.length) {
@@ -272,7 +338,8 @@ function createDeveloperFolders({
   return {
     restartNeeded: ref => _developerRestart.has(ref),
     mainChanged: ref => _developerMainChanged.has(ref),
-    watchAll: _watchDeveloperFolders, offer: _offerDeveloperFolders, offerQueued,
+    watchAll: _watchDeveloperFolders, offer: _offerDeveloperFolders, offerQueued, restore: _restoreDeveloperFolders, forget: _forgetDeveloperFolder,
+    saved: () => (_store ? _store.folders() : { plugins: [], services: [] }),
   };
 }
 
