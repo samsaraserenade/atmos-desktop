@@ -31,7 +31,7 @@ body { margin: 0; padding: 12px 14px 14px; background: transparent; color: rgb(v
 
 document.body.innerHTML = `
 <header class="pop-head">
-  <strong>Atmos Monitor</strong>
+  <strong>Device Monitor</strong>
   <span id="pop-uptime"></span>
 </header>
 <div class="metric">

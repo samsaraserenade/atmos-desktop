@@ -11,7 +11,7 @@ body { margin: 0; }
 
 document.body.innerHTML = `
 <section class="atmos-section">
-  <div class="atmos-heading">Atmos Monitor</div>
+  <div class="atmos-heading">Device Monitor</div>
   <div class="atmos-row">
     <span class="atmos-label">Poll interval <small>How often CPU, memory and network are sampled</small></span>
     <span class="atmos-control">

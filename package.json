@@ -1,9 +1,9 @@
 {
-  "name": "atmos-btop",
+  "name": "atmos-device-monitor",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "An Atmos extension. Atmos reads extension.json; this file is only for its tests.",
+  "description": "System monitor for CPU, memory, GPU, network, disk and processes.",
   "scripts": {
     "test": "node --import ./.atmos-sdk/testing/register.mjs --test-force-exit --test",
     "pack": "node .atmos-sdk/pack.cjs"

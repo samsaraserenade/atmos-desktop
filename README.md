@@ -1,6 +1,6 @@
-# Atmos Monitor
+# Device Monitor
 
-A btop-style system monitor for [Atmos](https://github.com/samsaraserenade/atmos-desktop).
+A system monitor for [Atmos](https://github.com/samsaraserenade/atmos-desktop).
 It runs a small pure Node collector in `main.cjs` and shows CPU, memory, GPU, network,
 disk and processes in a glass panel, a compact taskbar popup and a taskbar slot.
 

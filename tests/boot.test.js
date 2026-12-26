@@ -147,7 +147,7 @@ test('boot frame wires the taskbar slot, views and launcher commands', async () 
   assert.equal(seenOptions[0].includeProcesses, false);
 
   const sys = await atmos.fake.runCommand('sys');
-  assert.equal(sys.done, 'Opened Atmos Monitor.');
+  assert.equal(sys.done, 'Opened Device Monitor.');
   assert.equal(atmos.fake.panelShown, 1);
 
   const gpu = await atmos.fake.runCommand('gpu');

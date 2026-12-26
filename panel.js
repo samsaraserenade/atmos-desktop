@@ -59,7 +59,7 @@ document.body.innerHTML = `
   <header class="topbar">
     <div class="brand">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18V10M9 18V6M14 18V13M19 18V8"/></svg>
-      <span>Atmos Monitor</span>
+      <span>Device Monitor</span>
     </div>
     <div class="meta">
       <span id="meta-load"></span>

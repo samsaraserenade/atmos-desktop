@@ -214,7 +214,7 @@ async function start() {
 
   atmos.commands.handle('sys', async () => {
     await atmos.panel.show();
-    return { done: 'Opened Atmos Monitor.' };
+    return { done: 'Opened Device Monitor.' };
   });
   atmos.commands.handle('top', async () => {
     monitor.setFocus('processes');
