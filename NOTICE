@@ -39,8 +39,9 @@ keeps its own licence; see those files and their packages. In particular:
                              BSD 3-Clause, Hypr Development.
   linux/cursors/BreezeX-Dark.tar.xz
                              The BreezeX-Dark cursor theme, v2.0.1, as
-                             released: GNU General Public License,
-                             version 3, Abdulkaiz Khatri (ful1e5).
+                             released but for its size (shrink.py beside
+                             it): GNU General Public License, version 3,
+                             Abdulkaiz Khatri (ful1e5).
 
 Releases of Atmos published before this change (up to and including
 version 0.10.0) were licensed under the Apache License, Version 2.0, and

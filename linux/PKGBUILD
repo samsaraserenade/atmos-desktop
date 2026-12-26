@@ -196,7 +196,7 @@ package() {
       install -Dm0644 "$c/$lic" "$pkgdir/usr/share/licenses/$pkgname/compositor/${lic#deps/}"
     done
   fi
-  # The cursor, BreezeX-Dark (cursors/README.md: upstream's release, as published; GPL-3.0).
+  # The cursor, BreezeX-Dark (cursors/README.md: upstream's release, made small by cursors/shrink.py; GPL-3.0).
   install -d "$pkgdir/usr/share/icons"
   bsdtar -xf "$l/cursors/BreezeX-Dark.tar.xz" -C "$pkgdir/usr/share/icons"
   install -Dm0644 "$l/cursors/README.md" "$pkgdir/usr/share/licenses/$pkgname/BreezeX-Dark.md"
