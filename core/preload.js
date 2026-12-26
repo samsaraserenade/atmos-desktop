@@ -491,7 +491,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
       // A drive unmounted by its mount point (a stick stays powered); the places changed.
       unmount: where => call('files:unmount', String(where)),
       // A drive the sidebar offers mounted (udisks, as you), by its device (/dev/sdb1): { path } where it's mounted.
-      mount: device => call('files:mount', String(device)),
+      // A locked BitLocker volume takes its password or recovery key as the second argument.
+      mount: (device, password) => call('files:mount', String(device), typeof password === 'string' && password.length > 0 ? password : null),
       onPlacesChanged: on('files:places-changed', () => []),
       list: (request, where) => call('files:list', Number(request), where),
       cancelList: request => call('files:list-cancel', Number(request)),

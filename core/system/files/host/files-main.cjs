@@ -132,11 +132,13 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     return _removable().unmount(asked);
   });
   // A drive the sidebar offers (not mounted) mounted through udisks, as you, by its device (only one lsblk lists
-  // and offers() offers now): { path } its mount point.
-  _filesHandle('files:mount', async (_owner, device) => {
-    const asked = typeof device === 'string' && /^\/dev\/[a-z0-9]{1,32}$/.test(device) ? device : null;
+  // and offers() offers now): { path } its mount point. A locked BitLocker volume also takes its password or
+  // recovery key (string, never logged): unlocked first, then its cleartext device mounted.
+  _filesHandle('files:mount', async (_owner, device, password) => {
+    const asked = typeof device === 'string' && /^\/dev\/(?:dm-\d+|mapper\/[A-Za-z0-9._+-]{1,128}|[a-z0-9]{1,32})$/.test(device) ? device : null;
     if (!asked) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
-    return _removable().mount(asked);
+    const secret = typeof password === 'string' && password.length > 0 && password.length <= 1024 ? password : null;
+    return _removable().mount(asked, secret);
   });
   _filesHandle('files:list', async (owner, request, where) => {
     if (!_filesRequest(request)) throw Object.assign(new Error('bad'), { code: 'EINVAL' });

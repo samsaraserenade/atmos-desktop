@@ -60,6 +60,19 @@ Tests are beside the code. The end-to-end ones are `scripts/e2e/files*.cjs`.
 | Ctrl+H | Hidden files |
 | Ctrl+T, Ctrl+W, Ctrl+Tab | New tab, close it, the next one |
 
+## Drives and BitLocker
+
+Unmounted drives appear dimmed in the sidebar and mount through `udisks2`
+when chosen. A locked BitLocker volume is marked **BitLocker** and asks for
+its password or recovery key before unlocking. The key is written to a private
+(0600) temporary file for `udisksctl unlock --key-file`, never passed as an
+argument, and removed once the command finishes. Unlocking and mounting the
+cleartext device may let polkit ask an administrator for internal disks; a
+wrong key shows that the password was not accepted, and declining
+authorization explains what to run in a Terminal instead. An already unlocked
+cleartext device appears as its own mountable entry, and BitLocker volumes
+are never mounted automatically when plugged in.
+
 ## Limits
 
 - Search finds names, not what's inside files.
