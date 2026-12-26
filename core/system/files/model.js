@@ -515,7 +515,7 @@ export function findByPrefix(items, prefix, start = 0) {
 export function indexLine(status) {
   if (!status?.on) return null;
   const n = value => Number(value || 0).toLocaleString();
-  if (status.state === 'error') return { text: 'Index stopped', title: 'The file index stopped with an error. Switch it off and on in Files’ ⋯ menu to start again.' };
+  if (status.state === 'error') return { text: 'Index stopped', title: 'The file index stopped with an error. Switch it off and on on your drive’s page in Files to start again.' };
   if (status.state === 'scanning' && !status.stats) return { text: `Indexing\u2026 ${n(status.pass?.seen)}`, title: 'Atmos is making a list of the files in your home folder (names, sizes and dates).' };
   if (status.watch?.mode === 'timer') {
     const why = status.watch.reason === 'too-many-folders' ? 'there are more folders than Atmos may watch' : 'the system has no file watches left';

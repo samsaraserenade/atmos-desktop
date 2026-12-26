@@ -675,6 +675,14 @@ test('rev/intro: only with the shell\'s windows; Enter plays it', async () => {
   assert.ok(!suggest('rev/').rows.some(row => row.title === 'Preview the shutdown animation'), 'not without them');
 });
 
+test('order: Order Windows, first for its name in full or in part, and its undo', async () => {
+  const { suggest } = await load();
+  const at = text => suggest(text, { restack: true }).rows;
+  for (const text of ['order', 'order windows', 'order ', 'Order Win']) assert.deepEqual(at(text)[0].enter, { run: { command: 'order', target: null } }, text);
+  assert.deepEqual(at('order undo')[0].enter, { run: { command: 'order', target: 'undo' } });
+  assert.ok(!suggest('order', {}).rows.some(row => row.enter?.run?.command === 'order'), 'not without the shell\u2019s windows');
+});
+
 test('rev/restack (rev/reset-windows): only with the shell\'s windows; Enter runs it', async () => {
   const { suggest } = await load();
   assert.ok(!titles(suggest('', {})).includes('Put Atmos\u2019s windows right'));

@@ -12,7 +12,6 @@
  *   plan / paste / cancel       copy and move (files-transfer.cjs)
  *   open(value)                 a folder (the window goes there) or a file
  *                               with its default app, never run (files-open.cjs)
- *   openTerminal(value)         a terminal in a folder (Konsole or Alacritty)
  *   infos(dir, names)           entries looked up again (what a watch said changed)
  *   media / mediaKeep / mediaRelease / serve
  *                               the viewer's images and videos, by token
@@ -99,7 +98,7 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
  * thumbnails, dataHome, configHome }): `fs` Node's fs (its promises used
  * for everything but watching); paths as plain strings (UTF-8).
  */
-function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => new Set(), removableOffers = () => [], appEnv = null, entryFor = () => null, execFor = () => null, findTerminal = () => findSystemBin('konsole') || findSystemBin('alacritty'), procIo, readMountinfo = null, home, user, uid, userData, thumbnails, dataHome, configHome, cacheHome = null, sandbox = null, forkSearch = null, now = () => new Date() }) {
+function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => new Set(), removableOffers = () => [], appEnv = null, entryFor = () => null, execFor = () => null, procIo, readMountinfo = null, home, user, uid, userData, thumbnails, dataHome, configHome, cacheHome = null, sandbox = null, forkSearch = null, now = () => new Date() }) {
   // Every call through a gate: a hung mount holds two of the main process's threads at most (files-gate.cjs).
   const fsp = gateFs(fs.promises);
   const bytes = text => Buffer.from(text, 'utf8').toString('latin1');
@@ -205,7 +204,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return result;
     },
   };
-  // A song looked at (preview.js): one cover and one shape read at a time a window, the one before stopped.
+  // A song looked at (preview.js) or played (song.js): one cover for each and one shape read at a time a window, the one before stopped.
   const songReads = new Map(); // `${what}\0${owner key}` -> AbortController
   async function songRead(what, owner, work) {
     const key = `${what}\0${owner.key}`, mine = new AbortController();
@@ -352,7 +351,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     return files;
   }
   /** One file converted with preset `id` beside itself: its path. */
-  async function convertOne(value, id, signal, progress) {
+  async function convertOne(value, id, size, signal, progress) {
     const { real } = await P.resolveRead(fsp, live, value);
     let checked;
     try { checked = await T.inputCheck(fsp, real); } catch (error) {
@@ -361,18 +360,19 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     }
     let part = null;
     try {
-      const preset = TOOLS.presetFor(checked.kind, id);
+      const moving = checked.demuxer === 'gif';
+      const preset = TOOLS.presetFor(moving ? 'motion' : checked.kind, id);
       const name = posix.basename(real);
-      const command = preset && TOOLS.convertCommand(checked.demuxer, preset, TOOLS.extOf(name));
+      const command = preset && TOOLS.convertCommand(checked.demuxer, preset, size);
       if (!command) throw fail('ENOTSUP', 'Not for this kind of file');
       const dir = await P.resolveInto(fsp, live, P.toIpc(posix.dirname(real)));
       // Its length (ffprobe, in the sandbox too): the bar's end.
       let duration = null;
-      if (checked.kind !== 'image') {
+      if (checked.kind !== 'image' || moving) {
         const probe = await made.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
         if (probe.ok) duration = T.parseTags(probe.stdout).duration;
       }
-      const outName = TOOLS.convertedName(name, preset);
+      const outName = TOOLS.convertedName(name, preset, size);
       const out = await partFile(dir, outName);
       part = out.part;
       let said = '', result;
@@ -486,6 +486,16 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return { path: P.toIpc(asked), real: P.toIpc(real), writable: policy.mayWrite(real), count, truncated };
     },
 
+    /** The folder at `value` as plain text, for a program to start in. Throws ENOTDIR, or EINVAL for a name that isn't text. */
+    async folderAt(value) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      if (!(await fsp.stat(P.fsPath(real))).isDirectory()) throw fail('ENOTDIR', 'Not a folder');
+      const text = P.textOf(real);
+      if (text === null) throw fail('EINVAL', 'Not a folder a program can be given');
+      return text;
+    },
+
     /**
      * Opens what's at `value`: { folder: path } for a folder (or a link to
      * one: the window goes there), else the file with its default app:
@@ -498,28 +508,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       if (stat.isDirectory()) return { folder: P.toIpc(asked) };
       if (!opener) throw fail('ENOSYS', 'Opening files isn\u2019t available');
       return opener.open(real, stat);
-    },
-
-    /** Opens a terminal in the folder `value` (Konsole, or Alacritty): started detached, as an app. { ok }. */
-    async openTerminal(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
-      const stat = await fsp.stat(P.fsPath(real));
-      if (!stat.isDirectory()) throw fail('ENOTDIR', 'Not a folder');
-      const terminal = findTerminal();
-      if (!terminal) throw fail('ENOAPP', 'No terminal found');
-      const cwd = P.textOf(real) || real;
-      const args = path.posix.basename(terminal) === 'konsole' ? ['--workdir', cwd] : ['--working-directory', cwd];
-      const env = { ...(appEnv || { PATH: '/usr/bin:/bin' }) };
-      let child;
-      try {
-        child = spawn(terminal, args, { cwd, env, detached: true, stdio: 'ignore' });
-      } catch {
-        throw fail('ESPAWN', 'Could not start the terminal');
-      }
-      child.on('error', () => {});
-      child.unref();
-      return { ok: true };
     },
 
     /**
@@ -737,6 +725,11 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       const { real } = await P.resolveRead(fsp, live, value);
       return opener.appsFor(real, await fsp.stat(P.fsPath(real)));
     },
+    /** Whether an image or a video at `value` opens in Files' viewer (files-open.cjs). */
+    async viewerFirst(value) {
+      await current();
+      return !opener || opener.viewerFirst((await P.resolveRead(fsp, live, value)).real);
+    },
     /** Opens `value` with the app `id` (one gio has for its type): { ok, type, why?, code? }. */
     async openWith(value, id) {
       await current();
@@ -853,10 +846,10 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     },
 
     /** A song's cover as a PNG's bytes: the picture in it, else its folder's (cover.jpg and the like); null without one. */
-    async audioCover(owner, value) {
+    async audioCover(owner, value, { played = false } = {}) {
       await current();
       const { real } = await P.resolveRead(fsp, live, value);
-      return songRead('cover', owner, async signal => {
+      return songRead(played ? 'played' : 'cover', owner, async signal => {
         const pictureOf = async (file, audio) => {
           const checked = await T.inputCheck(fsp, file, { audio }).catch(() => null);
           if (!checked) return null;
@@ -1197,15 +1190,15 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * one undo entry for what was made. `onProgress({ index, count, fraction })` (fraction null when
      * its length isn't known). ENOTSUP for a file the preset isn't for.
      */
-    async convert(owner, values, id, onProgress = () => {}) {
-      if (!Array.isArray(values) || !values.length || values.length > MAX_TOOL_ITEMS || typeof id !== 'string') throw fail('EINVAL', 'Nothing to convert');
+    async convert(owner, values, id, size = null, onProgress = () => {}) {
+      if (!Array.isArray(values) || !values.length || values.length > MAX_TOOL_ITEMS || typeof id !== 'string' || (size !== null && typeof size !== 'string')) throw fail('EINVAL', 'Nothing to convert');
       await current();
       return withTool(owner, async signal => {
         const results = [], madeItems = [];
         for (const [index, value] of values.entries()) {
           if (signal.aborted) { results.push({ path: value, ok: false, code: 'ECANCELED' }); continue; }
           try {
-            const to = await convertOne(value, id, signal, fraction => onProgress({ index, count: values.length, fraction }));
+            const to = await convertOne(value, id, size, signal, fraction => onProgress({ index, count: values.length, fraction }));
             madeItems.push({ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) });
             results.push({ path: value, ok: true, to: P.toIpc(to) });
           } catch (error) {

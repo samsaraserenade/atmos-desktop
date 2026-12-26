@@ -17,8 +17,8 @@ const real = sandboxSupported() && ['ffmpeg', 'bwrap', 'bsdtar', 'prlimit'].ever
 
 test('names: a result beside its file, never its own name; archives by their whole end', () => {
   assert.equal(T.convertedName('clip.mov', T.presetFor('video', 'mp4')), 'clip.mp4');
-  assert.equal(T.convertedName('clip.mp4', T.presetFor('video', 'smaller')), 'clip (smaller).mp4');
-  assert.equal(T.convertedName('a.PNG', T.presetFor('image', 'half')), 'a (half size).png');
+  assert.equal(T.convertedName('clip.mp4', T.presetFor('video', 'mp4'), '720'), 'clip (720p).mp4');
+  assert.equal(T.convertedName('a.PNG', T.presetFor('image', 'png'), 'half'), 'a (half size).png');
   assert.equal(T.extractedName('photos.tar.gz'), 'photos');
   assert.equal(T.extractedName('Backup.ZIP'), 'Backup');
   assert.equal(T.archiveEnd('.zip'), null);
@@ -33,14 +33,15 @@ test('names: a result beside its file, never its own name; archives by their who
 test('ffmpeg is told what it reads and writes only /out/output, with its progress on stdout', () => {
   for (const kind of Object.keys(T.PRESETS)) {
     for (const preset of T.PRESETS[kind]) {
-      const command = T.convertCommand('mov', preset, 'png');
+      const command = T.convertCommand('mov', preset);
+      assert.equal(T.convertCommand('mov', preset, '480') !== null, preset.sized !== false, `${kind}/${preset.id} at a size`);
       assert.ok(command, `${kind}/${preset.id}`);
       assert.deepEqual(command.slice(command.indexOf('-f'), command.indexOf('-f') + 2), ['-f', 'mov']);
       assert.ok(command.includes('file:/in/input') && command.at(-1) === 'file:/out/output');
       assert.ok(command.includes('-protocol_whitelist') && command[command.indexOf('-protocol_whitelist') + 1] === 'file');
     }
   }
-  assert.equal(T.convertCommand('png_pipe', T.presetFor('image', 'half'), 'tiff'), null, 'a picture kept at a format it can’t write: refused');
+  for (const size of ['9999', 'toString', '1080,crop=1:1']) assert.equal(T.convertCommand('png_pipe', T.presetFor('image', 'png'), size), null, `no such size: ${size}`);
   assert.deepEqual(T.parseProgress('out_time_us=1500000\nprogress=continue\n'), { seconds: 1.5, end: false });
   assert.deepEqual(T.parseProgress(''), { seconds: null, end: false });
 });
@@ -66,7 +67,7 @@ test('convert: a video to WebM and its sound to MP3 beside it, a second time "(2
     const clip = path.join(docs, 'clip.mp4');
     execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=2:size=160x120:rate=15', '-f', 'lavfi', '-i', 'sine=duration=2', '-shortest', '-c:v', 'libx264', '-c:a', 'aac', clip]);
     const fractions = [];
-    const [webm] = await host.convert(owner, [clip], 'webm', progress => fractions.push(progress.fraction));
+    const [webm] = await host.convert(owner, [clip], 'webm', null, progress => fractions.push(progress.fraction));
     assert.equal(webm.ok, true, webm.code);
     assert.equal(webm.to, path.join(docs, 'clip.webm'));
     assert.ok(fractions.some(value => value > 0.5), `progress said: ${fractions}`);
@@ -105,5 +106,24 @@ test('zip, then extract: one item takes the folder’s place; a bad archive leav
     fs.writeFileSync(path.join(docs, 'broken.zip'), 'not a zip at all');
     await assert.rejects(host.extract(owner, path.join(docs, 'broken.zip')), { code: 'EARCHIVE' });
     assert.ok(!fs.existsSync(path.join(docs, 'broken')));
+  } finally { done(); }
+});
+
+test('convert at a size: a GIF stays moving, as a GIF, a WebP or an MP4; a video by its shorter side; never up', { skip: !real && 'needs ffmpeg, bwrap, bsdtar and prlimit' }, async () => {
+  const { docs, host, done } = setup();
+  const make = (name, ...args) => { const to = path.join(docs, name); execFileSync('ffmpeg', ['-v', 'error', '-y', ...args, to]); return to; };
+  const about = file => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_packets', '-show_entries', 'stream=width,height,nb_read_packets', '-of', 'json', file], { encoding: 'utf8' })).streams[0];
+  try {
+    const moving = make('round.gif', '-f', 'lavfi', '-i', 'testsrc=s=101x77:d=1:r=10');
+    const tall = make('tall.mp4', '-f', 'lavfi', '-i', 'testsrc=s=720x1280:d=1:r=5', '-pix_fmt', 'yuv420p');
+    const at = async (file, format, size) => { const [made] = await host.convert(owner, [file], format, size); assert.ok(made.ok, `${format} ${size}: ${made.code}`); return { name: path.basename(made.to), ...about(made.to) }; };
+    assert.deepEqual(await at(moving, 'gif', 'half'), { name: 'round (half size).gif', width: 50, height: 38, nb_read_packets: '10' });
+    assert.deepEqual(await at(moving, 'mp4', null), { name: 'round.mp4', width: 100, height: 76, nb_read_packets: '10' });
+    assert.equal((await at(moving, 'webp', null)).nb_read_packets, '10');
+    assert.equal((await at(moving, 'png', null)).nb_read_packets, '1');
+    assert.deepEqual(await at(tall, 'mp4', '480'), { name: 'tall (480p).mp4', width: 480, height: 854, nb_read_packets: '5' });
+    assert.equal((await at(tall, 'webm', '1080')).width, 720, 'not made larger');
+    assert.equal((await host.convert(owner, [tall], 'audio', '480'))[0].code, 'ENOTSUP');
+    await assert.rejects(host.convert(owner, [tall], 'mp4', 480), { code: 'EINVAL' });
   } finally { done(); }
 });

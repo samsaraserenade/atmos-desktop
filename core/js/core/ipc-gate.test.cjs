@@ -87,7 +87,7 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   assert.match(main, /createFilesMain\(\{[^;]*\n  page: _page, roles: _roles, ROLE,/, 'Files is given the gate itself');
   assert.doesNotMatch(main, /_filesHandle\(|'files:/, 'every Files channel is in files-main.cjs');
   // What moved out of main.js: every main-process file in core/system, but the terminal's and the system services' own, and the browser's (system/web: a gate of its own, checked below).
-  const moved = ['command', 'computer', 'devices', 'extensions', 'lock', 'look', 'shell', 'taskbar', 'wallpaper'].flatMap(dir => {
+  const moved = ['appearance', 'command', 'computer', 'devices', 'extensions', 'lock', 'shell', 'taskbar', 'wallpaper'].flatMap(dir => {
     const folder = path.join(__dirname, '..', '..', 'system', dir);
     return fs.readdirSync(folder).filter(name => name.endsWith('.cjs') && !name.endsWith('.test.cjs')).map(name => ({ name, text: fs.readFileSync(path.join(folder, name), 'utf8') }));
   });
@@ -120,7 +120,7 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   assert.deepEqual(desktopToo.sort(), ['files:index-open', 'files:index-search']);
   assert.match(source, /return record\?\.role === ROLE\.desktop && \(desktop \|\| !panelWindows\(\)\);/);
   for (const channel of filesChannels) channels.add(channel);
-  // The file index (Phase 1): its status and its switch (Files' ⋯ menu since 10 Dec 2026) Files' window's alone (the gate above).
+  // The file index (Phase 1): its status and its switch (on the drive's page in Files) Files' window's alone (the gate above).
   for (const channel of ['files:set-index', 'files:index-status', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
   for (const channel of [
     'app:version', 'appearance:color-scheme',

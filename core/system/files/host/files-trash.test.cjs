@@ -264,10 +264,11 @@ test('erase: deletes for good what\'s in the Trash (and its .trashinfo and direc
   const moved = await trash.trash(album, fs.lstatSync(album));
   await trash.settled();
   assert.match(fs.readFileSync(path.join(homeTrash, 'directorysizes'), 'utf8'), /album/);
+  fs.appendFileSync(path.join(homeTrash, 'directorysizes'), '4096 1347631601 long%20gone\n'); // emptied by something that left its line
   await trash.erase(moved.trash, moved.name, { expectId: moved.id });
   assert.equal(fs.existsSync(path.join(homeTrash, 'files', 'album')), false);
   assert.equal(fs.existsSync(path.join(homeTrash, 'info', 'album.trashinfo')), false);
-  assert.doesNotMatch(fs.readFileSync(path.join(homeTrash, 'directorysizes'), 'utf8'), /album/);
+  assert.doesNotMatch(fs.readFileSync(path.join(homeTrash, 'directorysizes'), 'utf8'), /album|gone/);
   assert.equal(fs.readFileSync(keep, 'utf8'), 'keep me', 'a link\'s target is never touched');
   assert.equal((await trash.list([{ dir: homeTrash, top: null }])).length, 0);
 });

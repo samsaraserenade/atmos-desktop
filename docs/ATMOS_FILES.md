@@ -6,7 +6,7 @@ view of them, so every other program keeps working.
 ## What it promises
 
 - Nothing is uploaded. The search index stays on your computer, and is off
-  until you turn on "Index my files" in the ⋯ menu.
+  until you turn on "Index my files" on your drive's page.
 - Extensions can't use any of this. One that declares `"folders"` reads only
   the folders you pick for it.
 - Deleting goes to the Trash. Only what's in the Trash can be deleted for good,
@@ -45,8 +45,9 @@ Tests are beside the code. The end-to-end ones are `scripts/e2e/files*.cjs`.
 | Keys | What |
 |---|---|
 | Alt+Left or Backspace, Alt+Right, Alt+Up, Alt+Home | Back, forward, up, home |
-| Ctrl+L | Type a path |
-| Ctrl+F | Search |
+| Ctrl+L | The bar, with the path in it: type a path (from / or ~), or anything else to search |
+| Ctrl+L, then / and Enter | A terminal in this folder: Atmos's, or the computer's own outside Atmos |
+| Ctrl+F | The bar, empty: search. Esc goes back to the folder |
 | Enter, Shift+Enter | Open, or a folder in a new tab |
 | Space | Quick look |
 | Alt+P | The preview panel |
@@ -62,9 +63,9 @@ Tests are beside the code. The end-to-end ones are `scripts/e2e/files*.cjs`.
 
 ## Terminal and opening files
 
-Right-clicking the empty area of a folder offers **Open Terminal Here**. It
-starts Konsole in that folder, or Alacritty when Konsole isn't installed,
-detached and with the user's environment (no Atmos terminal window needed).
+Right-clicking the empty area of a folder offers **Open Terminal here**, as
+typing `/` in the bar does: Atmos's Terminal in that folder, or outside Atmos
+the computer's own.
 
 Only files on this computer can be opened; `gio open` hands documents,
 audio and videos to the registered app. Programs and scripts are never run.

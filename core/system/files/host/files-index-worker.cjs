@@ -36,7 +36,7 @@
  * kernel says there are none left, every watch is let go and the timer's
  * passes come every DEGRADED_RESCAN_MS instead (the status says so).
  */
-const fs = require('fs');
+const fs = require('./disk-fs.cjs');
 const os = require('os');
 const { openStore } = require('./files-index-store.cjs');
 const { createPass, CAPS } = require('./files-index-scan.cjs');

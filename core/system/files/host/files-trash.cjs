@@ -34,7 +34,7 @@
  * failed move leaves its new .trashinfo behind (no unlink), which the
  * listing passes over (there's no file beside it).
  */
-const fs = require('fs');
+const fs = require('./disk-fs.cjs');
 const path = require('path');
 const { fsPath, fromBuffer, isInside, identity, renameNoReplace } = require('./files-paths.cjs');
 
@@ -394,7 +394,12 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
         const infoStat = await lstatOrNull(info);
         if (infoStat && (infoStat.isFile() || infoStat.isSymbolicLink())) await fsp.unlink(fsPath(info)).catch(() => {});
       }
-      await updateSizes(dir, async sizes => sizes.delete(name));
+      // Its line, and any left by something emptied without them: what's deleted for good isn't still named there.
+      await updateSizes(dir, async sizes => {
+        let changed = sizes.delete(name);
+        for (const other of [...sizes.keys()]) if (!await lstatOrNull(posix.join(filesDir, other))) changed = sizes.delete(other) || changed;
+        return changed;
+      });
       return { ok: true };
     },
   };

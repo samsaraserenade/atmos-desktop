@@ -638,10 +638,13 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
     if (pFoundWindow && foundSurface == pFoundWindow->wlSurface()->resource() && !m_cursorImageOverridden)
         restoreCursorIconFor(pFoundWindow, mouseCoords);
 
+    // Atmos: the gap between neighbours, pulled from its middle, resizes both (src/atmos/drag.cpp).
+    const auto SEAM = *PRESIZEONBORDER && m_currentlyHeldButtons.empty() && !(pFoundWindow && pFoundWindow->hasPopupAt(mouseCoords)) ? AtmosBars::Drag::seamAt(mouseCoords) : std::nullopt;
+
     if (pFoundWindow) {
         // change cursor icon if hovering over border
         if (*PRESIZEONBORDER && *PRESIZECURSORICON) {
-            if (!Fullscreen::controller()->isFullscreen(pFoundWindow) && !pFoundWindow->hasPopupAt(mouseCoords) && !AtmosBars::Drag::fixed(pFoundWindow))
+            if (!SEAM && !Fullscreen::controller()->isFullscreen(pFoundWindow) && !pFoundWindow->hasPopupAt(mouseCoords) && !AtmosBars::Drag::fixed(pFoundWindow))
                 setCursorIconOnBorder(pFoundWindow);
             else if (m_borderIconDirection != BORDERICON_NONE) {
                 m_borderIconDirection = BORDERICON_NONE;
@@ -651,6 +654,8 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
             m_borderIconDirection = BORDERICON_NONE;
             Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
         }
+
+        AtmosBars::Drag::hover(SEAM, m_borderIconDirection != BORDERICON_NONE);
 
         if (FOLLOWMOUSE != 1 && !refocus) {
             if (pFoundWindow != Desktop::focusState()->window() && Desktop::focusState()->window() && *PFLOATBEHAVIOR == 2) {
@@ -903,6 +908,15 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
 
     const auto mouseCoords = g_pInputManager->getMouseCoordsInternal();
     const auto w           = Desktop::viewState()->hitTest().windowAt(mouseCoords, Desktop::View::ALLOW_FLOATING | Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS);
+
+    // Atmos: the gap between neighbours taken hold of (src/atmos/drag.cpp), before either's own edge.
+    if (*PRESIZEONBORDER && e.state == WL_POINTER_BUTTON_STATE_PRESSED && e.button == BTN_LEFT && !m_lastFocusOnLS && !g_pSessionLockManager->isSessionLocked() &&
+        !g_layoutManager->dragController()->target() && !(w && w->hasPopupAt(mouseCoords))) {
+        if (const auto SEAM = AtmosBars::Drag::seamAt(mouseCoords)) {
+            AtmosBars::Drag::pull(*SEAM);
+            return;
+        }
+    }
 
     if (w && !m_lastFocusOnLS && !g_pSessionLockManager->isSessionLocked() && w->presentation().checkInputOnDecorations(INPUT_TYPE_BUTTON, mouseCoords, e))
         return;

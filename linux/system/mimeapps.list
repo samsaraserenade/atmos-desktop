@@ -1,6 +1,6 @@
-# What opens pictures and videos in Atmos's session, until you choose otherwise
-# (your own ~/.config/mimeapps.list comes first). The types Files' viewer shows
-# (files-media.cjs sniff). /usr/lib/atmos/xdg, on XDG_CONFIG_DIRS by atmos-session.
+# What opens pictures, videos and songs in Atmos's session, until you choose otherwise
+# (your own ~/.config/mimeapps.list comes first). The types Files shows and
+# plays (files-media.cjs sniff, sniffAudio). /usr/lib/atmos/xdg, on XDG_CONFIG_DIRS by atmos-session.
 [Default Applications]
 image/png=atmos-viewer.desktop
 image/apng=atmos-viewer.desktop
@@ -17,3 +17,12 @@ video/webm=atmos-viewer.desktop
 video/x-matroska=atmos-viewer.desktop
 video/quicktime=atmos-viewer.desktop
 video/ogg=atmos-viewer.desktop
+audio/mpeg=atmos-viewer.desktop
+audio/flac=atmos-viewer.desktop
+audio/ogg=atmos-viewer.desktop
+audio/x-vorbis+ogg=atmos-viewer.desktop
+audio/x-opus+ogg=atmos-viewer.desktop
+audio/x-flac+ogg=atmos-viewer.desktop
+audio/vnd.wave=atmos-viewer.desktop
+audio/mp4=atmos-viewer.desktop
+audio/aac=atmos-viewer.desktop

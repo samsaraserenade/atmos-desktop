@@ -26,7 +26,7 @@ const { createExtensionServing } = require('./system/extensions/extension-servin
 const { createExtensionStandIns } = require('./system/extensions/extension-stand-ins.cjs');
 const { createExtensionInstalls } = require('./system/extensions/extension-installs.cjs');
 const { createDeveloperFolders } = require('./system/extensions/extension-developer.cjs');
-const { createWallpaperMain } = require('./system/look/wallpaper-main.cjs');
+const { createWallpaperMain } = require('./system/appearance/wallpaper-main.cjs');
 const { createFilesMain } = require('./system/files/host/files-main.cjs');
 const { createTaskbarMain } = require('./system/taskbar/taskbar-main.cjs');
 const _mediaKeys = require('./js/core/media-keys.cjs').createMediaKeys();
@@ -57,11 +57,12 @@ const { createOwnWindows } = require('./js/core/own-windows.cjs');
 const { createAppCatalog } = require('./js/core/desktop-entries.cjs');
 const { watchVideoDecode } = require('./js/core/video-decode.cjs');
 const { fitOnScreen } = require('./system/shell/panel-geometry.cjs');
-const { createLookMain } = require('./system/look/look-main.cjs');
+const { createAppearanceMain } = require('./system/appearance/appearance-main.cjs');
 const { createShellMain } = require('./system/shell/shell-main.cjs');
 const { createPanelWindowsMain } = require('./system/shell/panel-windows-main.cjs');
 const { createSwitcherMain } = require('./system/shell/switcher-main.cjs');
 const { createIntroMain } = require('./system/shell/intro-main.cjs');
+const { createOrder } = require('./system/shell/order-windows.cjs');
 const { createWindowIcons } = require('./js/core/window-icons.cjs');
 const { createShellGuard } = require('./system/shell/shell-guard.cjs');
 const { createOpenApps } = require('./js/core/open-apps.cjs');
@@ -826,7 +827,7 @@ _page.on('shell-state:save-sync', [ROLE.desktop], (event, raw) => {
 }, { refused: false });
 app.on('will-quit', () => _shellState.flush());
 
-// The wallpaper (system/look/wallpaper-main.cjs): which file it is, its video served, paused while nobody can see it.
+// The wallpaper (system/appearance/wallpaper-main.cjs): which file it is, its video served, paused while nobody can see it.
 const _wallpaper = createWallpaperMain({
   electron: { app, BrowserWindow, protocol }, page: _page, roles: _roles, ROLE,
   files: () => _files(), showOpen: (owner, options) => _showOpen(owner, options), dialogOwner: event => _dialogOwner(event),
@@ -1000,11 +1001,13 @@ _page.handle('leave:choose', [ROLE.shell], async (_event, action) => {
 // first time a terminal opens. Each page's shells end when it reloads or
 // its window goes.
 let _terminalHost = null;
-// A line for the Terminal's next new tab to run (main's own: Settings → Updates). Never one a page names.
-let _terminalTyped = null;
+// What the Terminal's next new tab starts with: a line to run (main's own, never one a page names), or the folder it's in.
+let _terminalNext = null;
 /** `line` run in a new Terminal tab (Settings → Updates, Files' clean-up); false: the Terminal didn't open. */
-function _runInTerminal(line) {
-  _terminalTyped = { line, at: Date.now() };
+const _runInTerminal = line => _newTerminalTab({ line });
+/** A new Terminal tab: `line` run in it, or started in `folder` (Files, / typed as the path). */
+function _newTerminalTab({ line = null, folder = null }) {
+  _terminalNext = { line, folder, at: Date.now() };
   let opened = false;
   if (_panelWindows) opened = _panelWindows.open(_panels.panelFor('terminal'), { newTab: true });
   else {
@@ -1012,7 +1015,7 @@ function _runInTerminal(line) {
     const win = _desktopWindow();
     if (win && !win.isDestroyed()) { win.webContents.send('terminal:new-tab'); opened = true; }
   }
-  if (!opened) _terminalTyped = null;
+  if (!opened) _terminalNext = null;
   return opened;
 }
 const _terminalOwners = new Map(); // webContents id -> owner
@@ -1058,12 +1061,13 @@ function _mayOpenTerminal(event) {
 }
 _page.handle('terminal:open', [ROLE.desktop, ROLE.panel], async (event, size) => {
   if (!_mayOpenTerminal(event)) throw new Error('the Terminal is a window of its own');
-  // A line main asked for in the next new tab (Settings → Updates), only that one, only for a few seconds.
-  const typed = _terminalTyped && Date.now() - _terminalTyped.at < 15000 ? _terminalTyped.line : null;
-  _terminalTyped = null;
+  // What main asked for in the next new tab (_newTerminalTab), only that one, only for a few seconds.
+  const next = _terminalNext && Date.now() - _terminalNext.at < 15000 ? _terminalNext : null;
+  _terminalNext = null;
+  const typed = next?.line ?? null;
   const owner = _terminalOwner(event.sender);
   // In the folder of the tab it's opened from; Atmos's own line in your home, as ever.
-  const folder = typed || !Number.isInteger(size?.from) ? null : await _terminal().folderOf(owner, size.from);
+  const folder = next ? next.folder : Number.isInteger(size?.from) ? await _terminal().folderOf(owner, size.from) : null;
   if (event.sender.isDestroyed()) return null;
   return _terminal().open(owner, { cols: Number(size?.cols), rows: Number(size?.rows), typed, folder });
 });
@@ -1112,7 +1116,7 @@ const _filesMain = createFilesMain({
   page: _page, roles: _roles, ROLE, controlPath,
   appEnv: () => filesAppEnv(terminalEnv(process.env, { version: app.getVersion() })),
   panelWindows: () => _panelWindows, appCatalog: () => _appCatalog(), launchApp: id => _launchApp(id),
-  setWallpaper: where => _wallpaper.fromFile(where), runInTerminal: line => _runInTerminal(line),
+  setWallpaper: where => _wallpaper.fromFile(where), runInTerminal: line => _runInTerminal(line), terminalIn: folder => _newTerminalTab({ folder }),
 });
 const { files: _files, open: _openFiles, PICK_WINDOW: _PICK_WINDOW } = _filesMain;
 
@@ -1990,9 +1994,9 @@ createComputerMain({
   appCatalog: () => _appCatalog(), openInFiles: where => _filesMain.openFromApp(where), runInTerminal: line => _runInTerminal(line),
 });
 
-// ── The look (system/look/look-main.cjs) ─────────────────────────────────────
+// ── Appearance (system/appearance/appearance-main.cjs) ────────────────────────────────────
 // The windows' blur, shadow, corners and edge light, the window grid, the fonts, and other apps' light or dark.
-const { windowLook: _windowLook, appLook: _appLook, fontDefaults: _fontDefaults, readFonts: _readFonts } = createLookMain({
+const { windowLook: _windowLook, appLook: _appLook, fontDefaults: _fontDefaults, readFonts: _readFonts } = createAppearanceMain({
   electron: { app, systemPreferences }, page: _page, roles: _roles, ROLE, runProgram: _runProgram, hyprEval: _hyprEval, display: _display,
   shell: () => _shell, shellMode: () => _shellMode, windows: () => _windows, panelWindows: () => _panelWindows,
   shellCache: _shellCache, settingsWindow: _SETTINGS_WINDOW,
@@ -2034,6 +2038,10 @@ async function _restackWindows() {
   return moved ? `Atmos\u2019s windows put right (${moved} back on the screen).` : 'Atmos\u2019s windows put right.';
 }
 _page.handle('shell:restack', [ROLE.desktop], () => _restackWindows());
+
+// Order Windows (the launcher's `order`, and `order undo`): system/shell/order-windows.cjs.
+const _order = createOrder({ hyprEval: _hyprEval });
+_page.handle('shell:order-windows', [ROLE.desktop], (_event, undo) => (undo === true ? _order.undo() : _order.order()));
 
 // ── Web hardening ─────────────────────────────────────────────────────────────
 // The Atmos window's page is always atmos-app://local/: it never navigates

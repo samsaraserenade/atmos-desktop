@@ -63,6 +63,7 @@ What you choose in Settings is kept in `~/.config/atmos/display.conf`.
 | `PKGBUILD`, `atmos-desktop.install` | The `atmos-desktop` package |
 | `install.sh` | Builds the package from this clone and installs it. `--dry-run` only shows the plan |
 | `dev-install.sh` | Builds what you changed and installs it. Log out and back in to run it |
+| `programs/atmos-remove` | Takes Atmos off and puts back what `atmos-setup` changed |
 | `programs/atmos-setup` | Run once after installing: greetd, the keyring, NVIDIA and the boot splash |
 | `programs/atmos-session`, `system/atmos.desktop` | Starts the compositor at login |
 | `programs/atmos-run` | Starts Atmos and keeps it running |
@@ -75,7 +76,7 @@ What you choose in Settings is kept in `~/.config/atmos/display.conf`.
 | `system/atmos-extension*` | Opens `.atmos` files with Atmos |
 | `system/atmos-coredump.conf`, `system/atmos-journald.conf` | Keep crash dumps and logs small |
 | `plymouth/`, `cursors/` | The boot splash and the cursor |
-| `system/atmos-viewer.desktop`, `system/mimeapps.list` | Opens pictures and videos in Files |
+| `system/atmos-viewer.desktop`, `system/mimeapps.list` | Opens pictures, videos and songs in Files |
 | `tests/` | What `npm run test:linux` runs |
 
 Atmos itself is `~/.local/share/atmos/Atmos.AppImage`. You own the file, so

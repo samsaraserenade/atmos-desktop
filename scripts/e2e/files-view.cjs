@@ -119,13 +119,16 @@ function plantHome(home) {
     current = 'the index';
     await page.evaluate(async () => (await import('/system/files/files-panel.js')).showFiles());
     const files = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
-    // The index's switch is Files' own (its ⋯ menu).
+    // The index's switch is Files' own (the drive's page).
     await files.waitForFunction(() => !!window.atmosCore?.files?.setIndex, null, { timeout: 30000 });
     await files.evaluate(() => window.atmosCore.files.setIndex({ on: true }));
     if (!files) throw new Error('no Files window');
     await files.setViewportSize({ width: 1400, height: 900 }).catch(() => {});
     const ready = await waitFor(() => files.evaluate(() => window.atmosCore.files.indexStatus()), status => status?.state === 'ready' && !!status.stats, 200, 100);
     check('the index on and ready', ready?.state === 'ready', ready);
+    const panelThen = await files.locator('.files-preview').isVisible();
+    await files.locator('[data-act="preview"]').click();
+    check('the preview panel is there from the start, and closes', panelThen && !await files.locator('.files-preview').isVisible(), panelThen);
 
     current = 'the title bar';
     const place = name => files.locator('.files-place', { hasText: name }).first();
@@ -207,9 +210,183 @@ function plantHome(home) {
       value => /Documents/.test(value?.crumb || '') && value.names.includes('itinerary.txt'), 40, 100);
     check('…every folder the same list; no view or size saved', kept?.names.length > 0 && !('view' in kept.prefs) && !('zoom' in kept.prefs), kept && Object.keys(kept.prefs));
     await files.keyboard.press('Control+l');
-    await files.locator('.files-path-input').fill(path.join(home, 'Pictures', 'Trip'));
+    await files.locator('.files-bar').fill(path.join(home, 'Pictures', 'Trip'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.locator('.files-item').count(), n => n > 10, 60, 100);
+
+    // / on its own as the path: a new Terminal tab in the folder shown, twice (its window opened, then another tab in it);
+    // the folder in Files stays. Told by the shells' own folders (/proc).
+    current = 'the Terminal here';
+    const terminalFolders = () => {
+      const found = [];
+      for (const pid of fs.readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
+        try { const cwd = fs.readlinkSync(`/proc/${pid}/cwd`); if (cwd.startsWith(home) && fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes('TERM_PROGRAM=') && fs.readlinkSync(`/proc/${pid}/fd/0`).startsWith('/dev/pts/')) found.push(cwd); } catch { /* gone, or not ours */ }
+      }
+      return found;
+    };
+    const typePath = async text => { await files.keyboard.press('Control+l'); await files.locator('.files-bar').fill(text); await files.keyboard.press('Enter'); };
+    const trip = path.join(home, 'Pictures', 'Trip');
+    await typePath('/');
+    const first = await waitFor(async () => terminalFolders(), list => list.includes(trip), 60, 150);
+    await typePath(path.join(home, 'Documents'));
+    await waitFor(() => files.evaluate(() => document.querySelector('.files-crumbs').textContent), text => /Documents/.test(text), 40, 100);
+    await typePath('/');
+    const second = await waitFor(async () => terminalFolders(), list => list.includes(path.join(home, 'Documents')), 60, 150);
+    const terminals = app.windows().filter(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=terminal'));
+    const terminalTabs = terminals[0] ? await terminals[0].evaluate(() => document.querySelectorAll('.terminal-tab').length) : 0;
+    const crumb = await files.evaluate(() => document.querySelector('.files-crumbs').textContent);
+    check('/ typed as the path opens the Terminal in this folder, then a second tab in the next one; Files stays where it was',
+      first.includes(trip) && second.includes(path.join(home, 'Documents')) && terminals.length === 1 && terminalTabs === 2 && /Documents/.test(crumb), { first, second, windows: terminals.length, terminalTabs, crumb });
+    // The folder's menu does the same (a third tab).
+    const empty = await files.locator('.files-scroller').boundingBox();
+    await files.mouse.click(empty.x + empty.width / 2, empty.y + empty.height - 12, { button: 'right' });
+    const menuRow = files.locator('.files-menu', { hasText: 'New folder' }).getByText('Open Terminal here');
+    await menuRow.waitFor({ timeout: 5000 });
+    await files.screenshot({ path: path.join(out, 'folder-menu.png') });
+    const menuSays = await files.locator('.files-menu').innerText();
+    check('the folder\'s menu: nothing about all of Files in it (hidden files are on the drive\'s page)', !/hidden/i.test(menuSays) && /Copy path/.test(menuSays), menuSays);
+    await menuRow.click();
+    const third = await waitFor(async () => terminalFolders(), list => list.filter(cwd => cwd === path.join(home, 'Documents')).length === 2, 60, 150);
+    check('…and Open Terminal here in the folder\'s menu', third.filter(cwd => cwd === path.join(home, 'Documents')).length === 2, third);
+    await typePath('/etc');
+    const etc = await waitFor(() => files.evaluate(() => document.querySelector('.files-crumbs').textContent), text => /etc/.test(text), 40, 100);
+    check('…a longer path still goes there', /etc/.test(etc), etc);
+    await typePath(trip);
+    await waitFor(() => files.locator('.files-item').count(), n => n > 10, 60, 100);
+
+    // One bar: a word typed where the path was is a search; Esc, and the folder is back; clicked away, the search is said among the pieces.
+    current = 'one bar';
+    const searchBar = async text => { await files.locator('.files-bar-search').click(); await files.locator('.files-bar').fill(text); };
+    const barNow = () => files.evaluate(() => ({ typing: !document.querySelector('.files-bar').hidden && document.activeElement === document.querySelector('.files-bar'), text: document.querySelector('.files-bar').value,
+      crumbs: document.querySelector('.files-crumbs').hidden ? null : [...document.querySelectorAll('.files-crumb')].map(el => el.textContent), place: document.querySelector('.files-app').dataset.place, names: [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent) }));
+    {
+      await files.keyboard.press('Control+l');
+      const pathIn = await barNow();
+      await files.screenshot({ path: path.join(out, 'bar-path.png') });
+      await files.keyboard.type('itinerary');
+      const wordIn = await waitFor(barNow, now => now?.place === 'search' && now.names.includes('itinerary.txt'), 60, 100);
+      await files.screenshot({ path: path.join(out, 'bar-search.png') });
+      check('Ctrl+L has the path in it; a word typed over it searches as it goes, still typing', pathIn.typing && pathIn.text === trip && wordIn.typing && wordIn.text === 'itinerary' && wordIn.names.includes('itinerary.txt'), { pathIn, wordIn });
+      await files.locator('.files-item').first().click();
+      const clicked = await waitFor(barNow, now => !!now?.crumbs, 30, 100);
+      await files.screenshot({ path: path.join(out, 'bar-left.png') });
+      check('…clicked away: the search among the pieces, its results still there', /itinerary/.test(clicked.crumbs?.at(-1)) && clicked.place === 'search', clicked);
+      await files.keyboard.press('Control+f');
+      const again = await barNow();
+      await files.keyboard.press('Escape');
+      const escaped = await waitFor(barNow, now => now?.place === 'folder' && now.crumbs?.at(-1) === 'Trip' && now.names.length > 10, 60, 100);
+      check('…Ctrl+F: the search to change; Esc: the folder it began in', again.typing && again.text === 'itinerary' && escaped.crumbs?.at(-1) === 'Trip' && !escaped.typing, { again, escaped: escaped.crumbs });
+      await files.keyboard.press('Control+l'); await files.keyboard.type('/etc'); await files.keyboard.press('Escape');
+      const barLeft = await barNow();
+      check('…a path left with Esc goes nowhere', barLeft.crumbs?.at(-1) === 'Trip' && barLeft.place === 'folder', barLeft.crumbs);
+    }
+
+    // A picture opens in the type's default app: Files' viewer here, another one where that's what's set (BMP, to a stand-in).
+    current = 'the default viewer';
+    const openedWith = path.join(home, 'opened-with');
+    const standIn = path.join(xdg.XDG_DATA_HOME, 'applications', 'stand-in-pictures.desktop');
+    fs.mkdirSync(path.dirname(standIn), { recursive: true }); fs.mkdirSync(xdg.XDG_CONFIG_HOME, { recursive: true });
+    fs.writeFileSync(`${standIn}.sh`, `#!/bin/sh\necho "$1" >> "${openedWith}"\n`, { mode: 0o755 });
+    fs.writeFileSync(standIn, `[Desktop Entry]\nType=Application\nName=Stand-in pictures\nExec=${standIn}.sh %f\nMimeType=image/bmp;\n`);
+    const mimeapps = path.join(xdg.XDG_CONFIG_HOME, 'mimeapps.list');
+    fs.writeFileSync(mimeapps, '[Default Applications]\nimage/bmp=stand-in-pictures.desktop\nimage/jpeg=atmos-viewer.desktop\n');
+    execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=blue:s=64x64', '-frames:v', '1', path.join(trip, 'zz-other.bmp')]);
+    const viewerUp = () => files.evaluate(() => !!document.querySelector('.files-viewer'));
+    await files.locator('.files-item[title="zz-other.bmp"]').first().dblclick();
+    const handed = await waitFor(async () => (fs.existsSync(openedWith) ? fs.readFileSync(openedWith, 'utf8').trim() : ''), Boolean, 50, 100);
+    const viewerAfter = await viewerUp();
+    await files.locator('.files-item[title="p01-1600x1000.jpg"]').first().dblclick();
+    const ours = await waitFor(viewerUp, Boolean, 50, 100);
+    await files.keyboard.press('Escape'); await waitFor(async () => !await viewerUp(), Boolean, 50, 100);
+    check('a picture opens in its type\'s default app: another one where it\'s set, else Files\' own viewer', handed === path.join(trip, 'zz-other.bmp') && !viewerAfter && ours && fs.readFileSync(openedWith, 'utf8').trim() === handed, { handed, viewerAfter, ours });
+    fs.rmSync(path.join(trip, 'zz-other.bmp')); fs.rmSync(mimeapps); fs.rmSync(standIn);
+
+    // The toolbar: the bar and the panel's button alone, over the list; the viewer beside them from top to bottom. What's made is
+    // made from the folder's menu: a list too long for the window ends with an empty line to right-click.
+    current = 'the toolbar';
+    {
+      const tools = await files.evaluate(() => [...document.querySelectorAll('.files-toolbar button')].filter(el => el.offsetParent && !el.closest('.files-crumbs')).map(el => el.getAttribute('aria-label')));
+      const box = part => files.evaluate(part => { const { left, top, right, bottom } = document.querySelector(part).getBoundingClientRect(); return { left: Math.round(left), top: Math.round(top), right: Math.round(right), bottom: Math.round(bottom) }; }, part);
+      const alone = await box('.files-toolbar'), main = await box('.files-main');
+      await files.locator('[data-act="preview"]').click();
+      const side = { viewer: await box('.files-preview'), bar: await box('.files-toolbar'), list: await box('.files-view'), foot: await box('.files-status') };
+      await files.screenshot({ path: path.join(out, 'side.png') });
+      check('the toolbar: Back, Forward, Up, the bar and Preview; the viewer has its whole side, the bar, the list and the status line the other', tools.join() === 'Back,Forward,Up,Search,Preview' && alone.right === main.right
+        && side.viewer.top === side.bar.top && side.viewer.bottom === side.foot.bottom && side.viewer.right === main.right && [side.bar, side.list, side.foot].every(part => part.right === side.viewer.left), { tools, alone, main, side });
+      await files.locator('[data-act="preview"]').click();
+      await files.evaluate(() => { const list = document.querySelector('.files-scroller'); list.scrollTop = list.scrollHeight; });
+      await sleep(200);
+      const end = await box('.files-scroller');
+      await files.mouse.click(end.left + 200, end.bottom - 10, { button: 'right' });
+      await files.locator('.files-menu').getByText('New folder', { exact: true }).click();
+      await waitFor(() => files.locator('.files-rename').count(), n => n === 1, 40, 100);
+      await files.keyboard.type('Zz from the menu'); await files.keyboard.press('Enter');
+      const madeOne = await waitFor(async () => fs.existsSync(path.join(trip, 'Zz from the menu')), Boolean, 40, 100);
+      check('…New folder from the empty line at the end of a full list', madeOne);
+      fs.rmdirSync(path.join(trip, 'Zz from the menu'));
+    }
+
+    // Convert, in the preview panel under the picture: as it is, nothing to make; a format or a size picked, its name and button.
+    current = 'convert';
+    {
+      const ffmpeg = (...args) => execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', ...args]);
+      const moving = 'aa-moving with a name that goes on and on (no sound) and on.gif';
+      ffmpeg('-f', 'lavfi', '-i', 'testsrc=s=400x300:d=2:r=10', path.join(trip, moving));
+      ffmpeg('-i', path.join(trip, 'clip-wide.mp4'), '-pix_fmt', 'yuv420p', path.join(trip, 'ab-film.mp4'));
+      const convertNow = () => files.evaluate(() => {
+        const box = document.querySelector('.files-preview .files-convert'); if (!box) return null;
+        const options = name => [...box.querySelectorAll(`input[name="files-convert-${name}"]`)].map(el => el.parentElement.textContent);
+        const picked = name => box.querySelector(`input[name="files-convert-${name}"]:checked`)?.parentElement.textContent ?? null;
+        const [name, end] = box.querySelectorAll('.files-convert-to span'), make = box.querySelector('.files-convert-make');
+        return { of: document.querySelector('.files-preview-name').textContent, format: picked('format'), size: picked('size'), sizes: options('size'), to: make.hidden ? null : name.textContent + end.textContent, end: end?.textContent, cut: name ? name.scrollWidth > name.clientWidth : null, whole: end ? end.getBoundingClientRect().right <= make.querySelector('button').getBoundingClientRect().left : null, focused: box.contains(document.activeElement) };
+      });
+      const pickIn = text => files.locator('.files-convert .files-choice label', { hasText: text }).first().click();
+      const openConvert = async (name, sized) => {
+        await files.locator(`.files-item[title="${name}"]`).first().click();
+        return waitFor(convertNow, now => now?.of === name && now.sizes[0] === sized, 60, 100);
+      };
+      await files.locator('[data-act="preview"]').click();
+      const begun = await openConvert(moving, '400 × 300');
+      await files.screenshot({ path: path.join(out, 'convert-1.png') });
+      await pickIn('200 × 150');
+      const half = await convertNow();
+      await files.screenshot({ path: path.join(out, 'convert-2.png') });
+      check('a GIF chosen, the panel says what it can become: as it is, nothing to make; half the size, its name and button, the name\'s end whole', begun.format === 'GIF' && begun.size === '400 × 300' && begun.to === null && half.to === moving.replace('.gif', ' (half size).gif') && half.end === ' (half size).gif' && half.cut && half.whole, { begun, half });
+      const box = await files.evaluate(() => !!document.querySelector('.files-dialog'));
+      await files.keyboard.press('Enter');
+      const made = path.join(trip, moving.replace('.gif', ' (half size).gif'));
+      const after = await waitFor(convertNow, now => now?.of === path.basename(made) && now.sizes[0] === '200 × 150', 80, 100);
+      const frames = execFileSync('ffprobe', ['-v', 'error', '-count_packets', '-show_entries', 'stream=width,nb_read_packets', '-of', 'csv=p=0', made], { encoding: 'utf8' }).trim();
+      check('…Enter makes it beside the first, still moving, and it\'s the one shown; no dialog', frames === '200,20' && after.to === null && !box, { frames, after });
+      const film = await openConvert('ab-film.mp4', '720p');
+      // As wide as what's over it, the panel dragged wide.
+      const edge = await files.locator('.files-preview-edge').boundingBox();
+      await files.mouse.move(edge.x + 3, edge.y + 200); await files.mouse.down(); await files.mouse.move(edge.x - 260, edge.y + 200, { steps: 4 }); await files.mouse.up();
+      const wide = await files.evaluate(() => { const box = part => { const { left, right } = document.querySelector(part).getBoundingClientRect(); return [Math.round(left), Math.round(right)]; }; return { video: box('.files-preview-picture'), rows: box('.files-convert'), last: box('.files-choice > div')[1] }; });
+      await files.screenshot({ path: path.join(out, 'convert-wide.png') });
+      check('…its rows as wide as the picture over them', wide.video.join() === wide.rows.join() && wide.last === wide.video[1] && wide.video[1] - wide.video[0] > 560, wide);
+      const now = await files.locator('.files-preview-edge').boundingBox();
+      await files.mouse.move(now.x + 3, now.y + 200); await files.mouse.down(); await files.mouse.move(edge.x + 3, now.y + 200, { steps: 4 }); await files.mouse.up();
+      await pickIn('MP3');
+      const mp3 = await convertNow();
+      await files.screenshot({ path: path.join(out, 'convert-3.png') });
+      await pickIn('MP4');
+      const again = await convertNow();
+      await files.keyboard.press('Escape');
+      const left = await convertNow();
+      check('…a video: 720p and smaller; as an MP3, then as it is again: nothing to make; Esc, back in the list', film.sizes.join() === '720p,480p' && mp3.to === 'ab-film.mp3' && again.to === null && !left.focused, { film, mp3, again, left });
+      const odd = await openConvert('clip-wide.mp4', 'Full');
+      check('…a video the window can\'t play: its sizes by name', odd.sizes.join() === 'Full,1080p,720p,480p', odd);
+      await files.keyboard.press('Escape');
+      await files.locator('.files-item[title="p01-1600x1000.jpg"]').first().click();
+      await files.locator('.files-item[title="p02-900x1600.jpg"]').first().click({ modifiers: ['Control'] });
+      const two = await waitFor(convertNow, now => now?.sizes[0] === 'Full' && now.format === 'JPEG', 60, 100);
+      await pickIn('Half');
+      const both = await convertNow();
+      check('…two pictures at once: one choice for both', two.to === null && both.to === '2 new files, JPEG', { two, both });
+      await files.locator('[data-act="preview"]').click();
+      for (const name of [moving, path.basename(made), 'ab-film.mp4']) fs.rmSync(path.join(trip, name), { force: true });
+    }
 
     // F2 on a row.
     await files.locator('.files-item[title="notes.txt"]').first().click();
@@ -223,7 +400,7 @@ function plantHome(home) {
 
     current = 'sizes';
     // "fil": 251 match; the best 200 by name are the file-NNN ones. Sorted by Size, the index sorts all 251.
-    await files.locator('.files-search input').fill('fil');
+    await searchBar('fil');
     await waitFor(() => files.locator('.files-count').textContent(), text => /results/.test(text || ''), 60, 150);
     const firstByName = await files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent));
     await files.locator('.files-column[data-sort="size"]').click();
@@ -231,13 +408,13 @@ function plantHome(home) {
       rows => rows?.[0]?.[0] === 'zz-file-huge.bin', 60, 150);
     check('a search sorted by Size: the biggest of every match first (not among the best 200 by name)', !firstByName.includes('zz-file-huge.bin') && bySize?.[0]?.[0] === 'zz-file-huge.bin' && /12(\.0)? MB/.test(bySize[0][1]), { firstByName: firstByName.slice(0, 3), bySize });
     // "*" sorted by Size: everything indexed, biggest first, folders by their totals among the files.
-    await files.locator('.files-search input').fill('*');
+    await searchBar('*');
     const everything = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].slice(0, 3).map(el => [el.querySelector('.files-name').textContent, el.querySelector('.files-col-size').textContent])),
       rows => rows?.[0]?.[0] === 'Documents', 60, 150);
     await files.screenshot({ path: path.join(out, '06-biggest.png') });
     check('"*" by Size: the biggest folders and files on top, a folder\'s size its total', everything?.[0]?.[0] === 'Documents' && /12(\.0)? MB/.test(everything[0][1]) && everything.some(row => row[0] === 'zz-file-huge.bin'), everything);
     // A folder's listing: its folders' sizes in the Size column.
-    await files.locator('.files-search input').fill('');
+    await searchBar('');
     await place('Home').click();
     const homeSizes = await waitFor(() => files.evaluate(() => Object.fromEntries([...document.querySelectorAll('.files-item')].map(el => [el.querySelector('.files-name').textContent, el.querySelector('.files-col-size').textContent]))),
       rows => /MB/.test(rows?.Documents || ''), 60, 150);
@@ -245,15 +422,15 @@ function plantHome(home) {
     check('a folder\'s list: each folder\'s size from the index', /12(\.0)? MB/.test(homeSizes?.Documents || '') && /MB|KB/.test(homeSizes?.Pictures || ''), homeSizes);
     current = 'Player';
     await files.keyboard.press('Control+l');
-    await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
+    await files.locator('.files-bar').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent)), list => list?.includes('a.mp3'), 40, 100);
-    await files.locator('.files-search input').fill('type:audio');
+    await searchBar('type:audio');
     const songs = await waitFor(() => files.locator('.files-count').textContent(), text => /^2\d\d results/.test(text || ''), 100, 100);
     check('type:audio finds every song, past 200', /^2[3-9]\d results/.test(songs), songs);
     await files.locator('.files-place', { hasText: 'Home' }).click(); // out of the search field, which keeps its own keys
     await files.keyboard.press('Control+l');
-    await files.locator('.files-path-input').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
+    await files.locator('.files-bar').fill(path.join(home, 'Music', 'Radiohead', 'Kid A'));
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => document.querySelectorAll('.files-item').length), n => n > 0 && n < 8, 60, 100);
     // The song's row is its player (21 Dec): opened, it plays there, in place of its date, size and type.
@@ -270,6 +447,8 @@ function plantHome(home) {
     const opened = await waitFor(playing, now => now?.row === 'long.mp3' && now.length === '1:00' && now.filled > 0, 60, 100);
     await files.screenshot({ path: path.join(out, '10-song-opened.png') });
     check('a song opened plays in its row, its scrubber where the columns were, no dialog', opened?.row === 'long.mp3' && opened.length === '1:00' && opened.columns === 0 && !opened.paused && !opened.dialog, opened);
+    const said = await waitFor(() => files.evaluate(() => { const now = navigator.mediaSession.metadata; return now && [now.title, now.artist, now.album, now.artwork.length]; }), value => value?.[3] === 1, 60, 100);
+    check('…and the system is told what it is (Now Playing said the window\'s name)', JSON.stringify(said) === JSON.stringify(['The Long One', 'Someone', 'Kid A', 1]), said);
     const barBox = await files.locator('.files-song-bar').boundingBox();
     await files.mouse.move(barBox.x + 10, barBox.y + barBox.height / 2);
     await files.mouse.down();
@@ -355,6 +534,9 @@ function plantHome(home) {
     const later = await playing();
     await files.screenshot({ path: path.join(out, '10b-song-elsewhere.png') });
     check('…in another tab and folder it plays on, in the status line', /long\.mp3/.test(elsewhere?.away || '') && elsewhere.row === null && later.away !== elsewhere.away, { elsewhere, later });
+    const ends = await files.evaluate(() => { const box = part => document.querySelector(part).getBoundingClientRect(); return { left: box('.files-count').left - box('.files-status').left, right: box('.files-status').right - box('.files-away').right }; });
+    check('…at the right end of the status line, what\'s selected at the left', ends.left < 20 && ends.right < 20, ends);
+    await files.locator('.files-status').screenshot({ path: path.join(out, 'status-song.png') });
     await files.locator('.files-away-name').click();
     const backAt = await waitFor(playing, now => now?.row === 'long.mp3' && now.away === null, 40, 100);
     check('…its name there goes back to its row', backAt?.row === 'long.mp3' && backAt.away === null, backAt);
@@ -372,7 +554,7 @@ function plantHome(home) {
     fs.writeFileSync(notes, '# Notes\r\nfirst line\r\n');
     fs.writeFileSync(path.join(docs, 'blob.dat'), Buffer.from([1, 0, 2, 0, 3]));
     await files.keyboard.press('Control+l');
-    await files.locator('.files-path-input').fill(docs);
+    await files.locator('.files-bar').fill(docs);
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /notes\.txt/.test(el.textContent))), Boolean, 40, 100);
     const pick = async name => { await files.locator('.files-item').filter({ hasText: name }).first().click(); };
@@ -483,6 +665,16 @@ function plantHome(home) {
     await sleep(200); await files.screenshot({ path: path.join(out, '16-cleared.png') });
     check('…and by the keyboard; AI models left alone', !fs.existsSync(pip) && !afterAll.some(row => /^Download/.test(row)) && fs.existsSync(path.join(xdg.XDG_CACHE_HOME, 'huggingface', 'model')), afterAll);
     const headings = await files.evaluate(() => [...document.querySelectorAll('.files-sidebar .files-place-heading')].map(el => el.textContent));
+    const switches = () => files.evaluate(() => Object.fromEntries([...document.querySelectorAll('.files-clean-switch')].map(el => [el.textContent, el.querySelector('input').checked])));
+    const switchesThen = await switches();
+    await files.locator('.files-clean-switch', { hasText: 'Show hidden files' }).locator('input').click();
+    const hiddenOn = await waitFor(() => files.evaluate(() => window.atmosCore.files.prefs()), now => now?.hidden === true, 30, 100);
+    const switchesOn = await switches();
+    await files.locator('.files-clean-switches').scrollIntoViewIfNeeded();
+    await files.screenshot({ path: path.join(out, '16b-switches.png') });
+    await files.locator('.files-clean-switch', { hasText: 'Show hidden files' }).locator('input').click();
+    const hiddenOff = await waitFor(() => files.evaluate(() => window.atmosCore.files.prefs()), now => now?.hidden === false, 30, 100);
+    check('…hidden files and the index on the drive\'s page: switched there, and shown so', switchesThen['Show hidden files'] === false && switchesThen['Index my files'] === true && 'Index hidden folders' in switchesThen && hiddenOn.hidden && switchesOn['Show hidden files'] === true && hiddenOff.hidden === false, { switchesThen, switchesOn });
     const apps = await waitFor(() => files.evaluate(async () => ({ shown: [...document.querySelectorAll('.files-clean-app')].map(el => el.textContent), all: (await window.atmosCore.files.apps()).map(app => app.name) })), now => now?.shown.length > 0, 40, 100);
     check('…every installed app under them; the sidebar only Places and Drives', apps?.shown.length > 0 && apps.shown.join() === apps.all.join() && headings.join() === 'Places,Drives', { apps, headings });
     await files.locator('.files-clean-app').first().scrollIntoViewIfNeeded();
@@ -516,10 +708,13 @@ function plantHome(home) {
     await files.screenshot({ path: path.join(out, '11-item-menu.png') });
     check('the item menu: Cut, Copy, Duplicate, Rename, Move to Trash as icons on top, not rows', JSON.stringify(itemMenu?.quick) === JSON.stringify(['Cut', 'Copy', 'Duplicate', 'Rename', 'Move to Trash']) && !itemMenu.rows.includes('Cut'), itemMenu);
     await files.keyboard.press('Escape');
-    await files.locator('.files-tool[data-act="more"]').click();
+    {
+      const list = await files.locator('.files-scroller').boundingBox();
+      await files.mouse.click(list.x + 300, list.y + list.height - 12, { button: 'right' });
+    }
     const more = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-menu .ctx-lbl2, .files-menu .ctx-lbl')].map(el => el.textContent)), list => list?.length, 30, 100);
-    await files.screenshot({ path: path.join(out, '12-more-menu.png') });
-    check('the ⋯ menu: New file, no New tab or sort rows (the tab bar and column headers have them)', more.includes('New file') && !more.includes('New tab') && !more.includes('Sort by'), more);
+    await files.screenshot({ path: path.join(out, '12-folder-menu.png') });
+    check('the folder\'s menu: New file, no New tab or sort rows (the tab bar and column headers have them)', more.includes('New file') && !more.includes('New tab') && !more.includes('Sort by'), more);
     await files.locator('.files-menu .ctx-item').filter({ hasText: 'New file' }).first().click();
     const renaming = await waitFor(() => files.evaluate(() => document.querySelector('.files-rename')?.value ?? null), value => value != null, 40, 100);
     await files.keyboard.type('todo');

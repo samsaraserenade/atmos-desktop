@@ -16,7 +16,9 @@
 #include "../../state/MonitorState.hpp"
 
 #include <hyprutils/utils/ScopeGuard.hpp>
+#include <algorithm>
 #include <string_view>
+#include <utility>
 
 using namespace Layout;
 using namespace Layout::Supplementary;
@@ -142,7 +144,8 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
     m_exclusiveDeviceGrab = exclusiveDeviceGrab;
     m_grabbedCorner       = CORNER_NONE;
     m_resizeTo.reset();
-    m_resized.reset();
+    m_resized.clear();
+    m_along.clear();
 
     const auto  DRAGGINGTARGET = m_target.lock();
     static auto PDRAGTHRESHOLD = CConfigValue<Config::INTEGER>("binds:drag_threshold");
@@ -226,15 +229,68 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
     }
 
     if (isResizeMode(m_dragMode)) {
-        m_resized       = DRAGGINGTARGET->window();
-        m_resizedCorner = m_grabbedCorner;
+        m_resized = {{DRAGGINGTARGET->window(), m_grabbedCorner}};
         setClientResizingState(DRAGGINGTARGET, true);
     }
 
     m_events.began.emit();
 }
+
+static Vector2D leastSize(const SP<ITarget>& target) {
+    return target->minSize().value_or(Vector2D{MIN_WINDOW_SIZE, MIN_WINDOW_SIZE});
+}
+
+void CDragStateController::along(std::vector<SAlong> with) {
+    const auto TARGET = m_target.lock();
+    if (!TARGET || !isResizeMode(m_dragMode))
+        return;
+
+    m_alongLeast = {-Math::VECTOR2D_MAX.x, -Math::VECTOR2D_MAX.y};
+    m_alongMost  = Math::VECTOR2D_MAX;
+    // What each can give and take, narrowed to what all of them can.
+    const auto NARROW = [this](const SP<ITarget>& target, eRectCorner edge, const Vector2D& size) {
+        const Vector2D GIVE = size - leastSize(target), TAKE = target->maxSize().value_or(Math::VECTOR2D_MAX) - size;
+        const auto     AXIS = [](double& least, double& most, double give, double take, bool near) {
+            least = std::max(least, -std::max(0.0, near ? take : give));
+            most  = std::min(most, std::max(0.0, near ? give : take));
+        };
+        if (edgeLeft(edge) || edgeRight(edge))
+            AXIS(m_alongLeast.x, m_alongMost.x, GIVE.x, TAKE.x, edgeLeft(edge));
+        if (edgeTop(edge) || edgeBottom(edge))
+            AXIS(m_alongLeast.y, m_alongMost.y, GIVE.y, TAKE.y, edgeTop(edge));
+    };
+
+    NARROW(TARGET, m_grabbedCorner, m_beginDragSizeXY);
+    for (auto& one : with) {
+        const auto OTHER = one.target.lock();
+        if (!OTHER || OTHER == TARGET || !validMapped(OTHER->window()))
+            continue;
+        one.from = OTHER->position();
+        NARROW(OTHER, one.edge, one.from.size());
+        m_resized.push_back({OTHER->window(), one.edge});
+        setClientResizingState(OTHER, true);
+        m_along.push_back(one);
+    }
+}
+
+bool CDragStateController::resizing(const PHLWINDOW& window) const {
+    const auto TARGET = m_target.lock();
+    if (!window || !TARGET || !isResizeMode(m_dragMode))
+        return false;
+    return TARGET->window() == window || std::ranges::any_of(m_along, [&](const auto& one) { return one.target.lock() == window->layoutTarget(); });
+}
+
 bool CDragStateController::dragEnd() {
     frame(); // the pointer's last place, where it was let go
+
+    for (const auto& one : std::exchange(m_along, {})) {
+        const auto TARGET = one.target.lock();
+        if (!TARGET || !validMapped(TARGET->window()))
+            continue;
+        TARGET->window()->presentation().clearFloatingOffset();
+        g_layoutManager->setTargetGeom(TARGET->position(), TARGET);
+        setClientResizingState(TARGET, false);
+    }
 
     auto draggingTarget = m_target.lock();
 
@@ -341,8 +397,10 @@ void CDragStateController::frame() {
 }
 
 Vector2D CDragStateController::pictureOffset(const PHLWINDOW& window) {
-    if (!window || m_resized != window)
+    const auto IT = std::ranges::find_if(m_resized, [&](const auto& one) { return one.window == window; });
+    if (!window || IT == m_resized.end())
         return {};
+    const auto CORNER = IT->corner;
 
     // In points: an X11 app's size is in the screen's pixels (force_zero_scaling), and rounded to them.
     auto BEHIND = window->sizeAnimation()->goal() - window->backend().reportedSize() / window->backend().surfaceScale();
@@ -351,14 +409,14 @@ Vector2D CDragStateController::pictureOffset(const PHLWINDOW& window) {
     if (std::abs(BEHIND.y) < 1)
         BEHIND.y = 0;
     if (BEHIND == Vector2D{} && m_target.expired())
-        m_resized.reset(); // let go, and caught up
+        m_resized.erase(IT); // let go, and caught up
 
-    return {edgeLeft(m_resizedCorner) ? BEHIND.x : 0.0, edgeTop(m_resizedCorner) ? BEHIND.y : 0.0};
+    return {edgeLeft(CORNER) ? BEHIND.x : 0.0, edgeTop(CORNER) ? BEHIND.y : 0.0};
 }
 
 void CDragStateController::dragTo(const Vector2D& mousePos) {
     const auto  DRAGGINGTARGET = m_target.lock();
-    const auto  DELTA          = mousePos - m_beginDragXY;
+    const auto  DELTA          = m_along.empty() ? mousePos - m_beginDragXY : (mousePos - m_beginDragXY).round().clamp(m_alongLeast, m_alongMost);
     const auto  TICKDELTA      = mousePos - m_lastDragXY;
 
     if (abs(TICKDELTA.x) < 1.f && abs(TICKDELTA.y) < 1.f)
@@ -378,7 +436,7 @@ void CDragStateController::dragTo(const Vector2D& mousePos) {
         DRAGGINGTARGET->setPositionGlobal({newPos, newSize});
         DRAGGINGTARGET->warpPositionSize();
     } else if (isResizeMode(m_dragMode)) {
-        Vector2D MINSIZE = DRAGGINGTARGET->minSize().value_or(Vector2D{MIN_WINDOW_SIZE, MIN_WINDOW_SIZE});
+        Vector2D MINSIZE = leastSize(DRAGGINGTARGET);
         Vector2D MAXSIZE = DRAGGINGTARGET->maxSize().value_or(Math::VECTOR2D_MAX);
 
         Vector2D newSize = m_beginDragSizeXY;
@@ -430,6 +488,26 @@ void CDragStateController::dragTo(const Vector2D& mousePos) {
 
         DRAGGINGTARGET->setPositionGlobal(wb);
         DRAGGINGTARGET->warpPositionSize();
+
+        // The rest of the line, in the same frame.
+        for (const auto& one : m_along) {
+            const auto OTHER = one.target.lock();
+            if (!OTHER || !validMapped(OTHER->window()))
+                continue;
+            CBox box = one.from;
+            if (edgeLeft(one.edge))
+                box = {box.x + DELTA.x, box.y, box.w - DELTA.x, box.h};
+            else if (edgeRight(one.edge))
+                box.w += DELTA.x;
+            else if (edgeTop(one.edge))
+                box = {box.x, box.y + DELTA.y, box.w, box.h - DELTA.y};
+            else
+                box.h += DELTA.y;
+            OTHER->damageEntire();
+            OTHER->setPositionGlobal(box);
+            OTHER->warpPositionSize();
+            OTHER->damageEntire();
+        }
     }
 
     // get middle point

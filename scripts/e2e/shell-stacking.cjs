@@ -218,6 +218,29 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     check('rev/restack: a stuck state (Hyprland\'s maximise, the desktop let over it, the keyboard Finance\'s) put right: on top is the window with the keyboard, taking the click; Finance maximised Atmos\'s way',
       stuck.top !== stuck.focused && restacked.top === restacked.focused && click === restacked.focused && restacked.finance?.fullscreen === 0 && /put right/.test(said),
       { stuck, restacked, click, said });
+
+    current = 'Order Windows';
+    await ask('map 0xc1 9001 300 200 1400 900 1 1 kitty Terminal');
+    send('openwindow>>c1,1,kitty,Terminal');
+    await ask('tick');
+    const rects = async () => Object.fromEntries(JSON.parse(await ask('clients')).filter(item => ['0xb1', '0xc1'].includes(item.address)).map(item => [item.address, [...item.at, ...item.size]]));
+    const over = ({ '0xb1': a, '0xc1': b }) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    // Typed into the launcher, and Enter; the glide's timers run by the model's ticks.
+    const typed = async text => {
+      await page.evaluate(async line => (await import('atmos-core/core/command-bar.js')).openCommandBar(line), text);
+      await sleep(500);
+      await app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=bar')).keyboard.press('Enter');
+      for (let i = 0; i < 70; i++) { await ask('tick'); await sleep(8); }
+    };
+    const mess = await rects();
+    await typed('order');
+    const ordered = await rects();
+    await sleep(400);
+    await typed('order undo');
+    const undone = await rects();
+    check('order, typed into the launcher: the windows side by side, none over another, on the screen; order undo: as they were',
+      over(mess) && !over(ordered) && Object.values(ordered).every(([x, y, w, h]) => x >= 0 && y >= 0 && x + w <= 3072 && y + h <= 1674) && JSON.stringify(undone) === JSON.stringify(mess),
+      { mess, ordered, undone });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

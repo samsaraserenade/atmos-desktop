@@ -8,7 +8,7 @@
  * (core/js/core/appearance.js); what's kept for the next login is in
  * display.conf (core/js/core/display-scale.cjs).
  *
- *   createLookMain({ electron, page, roles, ROLE, runProgram, hyprEval, display, ... })
+ *   createAppearanceMain({ electron, page, roles, ROLE, runProgram, hyprEval, display, ... })
  *     page, roles, ROLE   the gate every channel is registered through
  *     shell(), shellMode(), windows(), panelWindows()   main.js's own, as they are now
  *   → { windowLook, appLook, fontDefaults, readFonts }   fontDefaults(): a window's generic families, once readFonts() has
@@ -20,7 +20,7 @@ const { DEFAULT_EDGE_LIGHT_PRESET } = require('./edge-light-presets.cjs');
 const { listSystemFonts, defaultFamilies } = require('./system-fonts.cjs');
 const { createWindowLook } = require('./window-look.cjs');
 
-function createLookMain({
+function createAppearanceMain({
   electron, page: _page, roles: _roles, ROLE, runProgram: _runProgram, hyprEval: _hyprEval, display: _display,
   shell: _shell, shellMode: _shellMode, windows: _windows, panelWindows: _panelWindows, shellCache: _shellCache, settingsWindow: _SETTINGS_WINDOW,
 }) {
@@ -81,4 +81,4 @@ function createLookMain({
   return { windowLook: _windowLook, appLook: _appLook, fontDefaults: () => _fontDefaults, readFonts };
 }
 
-module.exports = { createLookMain };
+module.exports = { createAppearanceMain };

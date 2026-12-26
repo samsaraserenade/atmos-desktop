@@ -27,6 +27,14 @@ test('a drive\'s rows: biggest first, small ones left out, only what\'s on it', 
   assert.equal(driveOf('/mnt/usb2/a', ['/mnt/usb', '/mnt/usb2']), '/mnt/usb2');
 });
 
+test('the Trash has its row whenever something\'s in it, however small; caches that small have none', async t => {
+  const { home, clean, folder } = setup(t, { sizes: { 'Trash/files': 4096, '.cache/pip': LEAST - 1 } });
+  folder('.cache/pip');
+  const dirs = [path.join(home, 'Trash/files')];
+  assert.deepEqual(await clean.look('/', [], { dirs, count: 1 }), [{ id: 'trash', bytes: 4096, count: 1 }]);
+  assert.deepEqual(await clean.look('/', [], { dirs, count: 0 }), []);
+});
+
 test('downloads cleared: the tools\' folders alone; a link, and what it points to, left', async t => {
   const { home, clean, folder } = setup(t);
   const pip = folder('.cache/pip/deep'), models = folder('.cache/huggingface'), outside = folder('Documents/mine');

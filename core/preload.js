@@ -122,6 +122,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
   atmosShortcut: (id, code = null) => ipcRenderer.send('shell:shortcut', String(id), code === null ? null : String(code)),
   // rev/restack: every Atmos window put right (main.js shell:restack). Resolves what was done, in words.
   restackWindows: () => ipcRenderer.invoke('shell:restack'),
+  // The launcher's `order` (main.js shell:order-windows): { ok, text }.
+  orderWindows: undo => ipcRenderer.invoke('shell:order-windows', undo === true),
   // rev/intro: a preview of the shutdown animation (js/shell/intro.js), which comes back.
   playIntro: () => ipcRenderer.invoke('shell:intro'),
   // Its own child windows (surface-window.js; the sidebar's, Settings'): the
@@ -497,7 +499,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
       cancelList: request => call('files:list-cancel', Number(request)),
       infos: (dir, names) => call('files:infos', dir, names),
       open: where => call('files:open', where),
-      openTerminal: where => call('files:open-terminal', where),
+      viewerFirst: where => call('files:viewer-first', where),
+      // A new Terminal tab in a folder (its menu, or / typed as the path).
+      terminal: where => call('files:terminal', where),
       media: where => call('files:media', where),
       mediaKeep: tokens => call('files:media-keep', Array.isArray(tokens) ? tokens.map(String) : []),
       mediaRelease: except => call('files:media-release', Array.isArray(except) ? except.map(String) : []),
@@ -506,7 +510,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       releaseThumbs: tab => call('files:thumbs-release', String(tab)),
       folderInfo: where => call('files:folder-info', where),
       audioInfo: where => call('files:audio-info', where),
-      audioCover: where => call('files:audio-cover', where),
+      audioCover: (where, played = false) => call('files:audio-cover', where, played),
       audioShape: where => call('files:audio-shape', where),
       readText: where => call('files:read-text', where),
       history: where => call('files:history', where),
@@ -526,7 +530,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       // An app's details ({ id, name, generic, file, exec, steam }).
       appInfo: id => call('files:app-info', String(id)),
       // The tools (files-tools.cjs): convert with a preset, zip, extract; their progress; stopping the one running.
-      convert: (paths, id) => call('files:convert', Array.isArray(paths) ? paths : [], String(id)),
+      convert: (paths, id, size = null) => call('files:convert', Array.isArray(paths) ? paths : [], String(id), size === null ? null : String(size)),
       compress: paths => call('files:compress', Array.isArray(paths) ? paths : []),
       extract: where => call('files:extract', where),
       cancelTool: () => call('files:tool-cancel'),
@@ -588,7 +592,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       // The file chooser: Atmos Files for every app's Open and Save dialogs (files-chooser.cjs).
       chooser: () => ipcRenderer.invoke('files:chooser'),
       setChooser: on => ipcRenderer.invoke('files:set-chooser', on === true),
-      // "Index my files" (files-index.cjs): the switch and its options (Files' ⋯ menu), its status and its progress.
+      // "Index my files" (files-index.cjs): the switch and its options (on the drive's page), its status and its progress.
       setIndex: change => call('files:set-index', {
         ...(typeof change?.on === 'boolean' ? { on: change.on } : {}),
         ...(typeof change?.includeRepos === 'boolean' ? { includeRepos: change.includeRepos } : {}),

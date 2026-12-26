@@ -193,11 +193,11 @@ function plantHome(home) {
   ff('-f', 'lavfi', '-i', 'sine=f=660:d=20', path.join(home, 'Music', 'b-song.mp3'));
   fs.writeFileSync(path.join(home, 'Music', 'c-fake.mp3'), 'text named as a song');
   // No app for JPEG here (every installed one's association taken away in this home), so nothing is started on the
-  // display; imv-dir the default for PNG, whatever else this computer has.
+  // display; Atmos's viewer the default for PNG, as Atmos has it, and imv-dir another app for it.
   const forJpeg = fs.readdirSync('/usr/share/applications').filter(name => name.endsWith('.desktop')
     && /^MimeType=.*image\/jpeg/m.test(fs.readFileSync(path.join('/usr/share/applications', name), 'utf8')));
   fs.mkdirSync(path.join(home, '.config'), { recursive: true });
-  fs.writeFileSync(path.join(home, '.config', 'mimeapps.list'), `[Default Applications]\nimage/png=imv-dir.desktop\n\n[Removed Associations]\nimage/jpeg=${forJpeg.join(';')};\n`);
+  fs.writeFileSync(path.join(home, '.config', 'mimeapps.list'), `[Default Applications]\nimage/png=atmos-viewer.desktop\n\n[Added Associations]\nimage/png=imv-dir.desktop\n\n[Removed Associations]\nimage/jpeg=${forJpeg.join(';')};\n`);
 }
 
 /** A tree this run made, removed (its read-only folders made writable first). */
@@ -261,6 +261,9 @@ function removeTree(root) {
     const files = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
     check('rev/files opens Files as a window of its own', !!files);
     if (!files) throw new Error('no Files window');
+    // The preview panel is there from the start (files-view.cjs has its checks): closed here, for the list alone.
+    await files.locator('.files-preview').waitFor({ timeout: 15000 });
+    await files.locator('[data-act="preview"]').click();
     // Atmos's windows floating, as in the session: Files at the size Atmos gives it (panel-geometry.cjs), not tiled or full screen.
     const windowSize = await waitFor(() => files.evaluate(() => ({ width: innerWidth, height: innerHeight })), size => size.width === DEFAULT_SIZE.width && size.height === DEFAULT_SIZE.height, 20, 100);
     if (windowSize.width !== DEFAULT_SIZE.width || windowSize.height !== DEFAULT_SIZE.height) {
@@ -384,6 +387,10 @@ function removeTree(root) {
       fs.writeFileSync(path.join(runTrash, 'files', name), name);
       fs.writeFileSync(path.join(runTrash, 'info', `${name}.trashinfo`), `[Trash Info]\nPath=${path.join(home, name)}\nDeletionDate=2026-11-29T12:00:00\n`);
     }
+    // b: a folder with an Electron app's .asar in it, which Electron's own fs takes for a folder on another drive (disk-fs.cjs).
+    fs.rmSync(path.join(runTrash, 'files', 'erase-b.txt'));
+    fs.mkdirSync(path.join(runTrash, 'files', 'erase-b.txt'));
+    fs.copyFileSync(path.join(path.dirname(require('electron')), 'resources', 'default_app.asar'), path.join(runTrash, 'files', 'erase-b.txt', 'app.asar'));
     await files.evaluate(() => document.querySelector('.files-scroller').focus());
     await files.keyboard.press('F5');
     await waitFor(names, list => list.includes('erase-a.txt') && list.includes('erase-b.txt'));
@@ -543,7 +550,7 @@ function removeTree(root) {
     };
     const withPng = await menuFor('a-red.png');
     const iconSize = await files.evaluate(() => { const icon = document.querySelector('.ctx-menu-surface .ctx-item svg'); return icon ? Math.round(icon.getBoundingClientRect().width) : null; });
-    check('Open with on a picture: Atmos Viewer, then the apps gio has for PNG (imv-dir its default)', withPng[0] === 'Atmos Viewer' && withPng.includes('imv-dir (default)'), withPng);
+    check('Open with on a picture: Atmos Viewer, then the apps gio has for PNG; it said once', withPng[0] === 'Atmos Viewer (default)' && withPng.includes('imv-dir') && withPng.filter(name => /atmos/i.test(name)).length === 1, withPng);
     check('menu icons are their row\u2019s size (16)', iconSize === 16, iconSize);
     await files.keyboard.press('Escape');
     await files.evaluate(() => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
@@ -993,6 +1000,27 @@ function removeTree(root) {
       await files.keyboard.press('Escape');
       const closed = await waitFor(seen, value => value.viewers === 0, 30);
       check('\u2026Esc: Files at that folder', closed.viewers === 0 && closed.here === 'From elsewhere', closed);
+      // A song: played in its row; opened again, still playing. From the launcher (files <path>) too; what isn't there, said.
+      execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=440:d=60', path.join(outside, 'd song.mp3')]);
+      const heard = () => files.evaluate(() => ({ row: document.querySelector('.files-item.files-playing')?.title ?? null, said: navigator.mediaSession.metadata?.title ?? null, paused: !!document.querySelector('.files-item.files-playing.files-paused'), here: document.querySelector('.files-crumb[aria-current]')?.textContent, view: document.querySelector('.files-view')?.textContent.slice(0, 300) }));
+      openOutside('d song.mp3');
+      const played = await waitFor(heard, value => value.row === 'd song.mp3' && value.said === 'd song', 60);
+      details.outsideSong = played;
+      check('…a song: Files at its folder, playing it', played.row === 'd song.mp3' && played.here === 'From elsewhere' && !played.paused, played);
+      const tabsThen = await files.evaluate(() => document.querySelectorAll('.files-tab').length);
+      openOutside('d song.mp3');
+      await waitFor(() => files.evaluate(() => document.querySelectorAll('.files-tab').length), n => n === tabsThen + 1, 40); await sleep(400);
+      const still = await heard();
+      check('…the same song again: still playing, not paused', still.row === 'd song.mp3' && !still.paused, still);
+      // From the launcher (files <path>).
+      execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=550:d=60', path.join(outside, 'e song.mp3')]);
+      const fromLauncher = where => page.evaluate(async where => (await import('/system/files/files-panel.js')).showFiles({ path: where }), where);
+      await fromLauncher(path.join(outside, 'e song.mp3'));
+      const launched = await waitFor(heard, value => value.row === 'e song.mp3', 60);
+      await fromLauncher(path.join(outside, 'gone.mp3'));
+      const missing = await waitFor(heard, value => value.here === 'gone.mp3', 60);
+      check('…from the launcher too; one that isn\'t there, said in Files', launched.row === 'e song.mp3' && launched.here === 'From elsewhere' && missing.here === 'gone.mp3', { launched, missing });
+      await files.keyboard.press('Control+w');
       openOutside('c.png');
       await sleep(1200);
       const notOne = await seen();
@@ -1005,16 +1033,16 @@ function removeTree(root) {
     const countText = () => files.evaluate(() => document.querySelector('.files-count').textContent);
     const rows = () => files.evaluate(() => [...document.querySelectorAll('.files-item')].map(el => ({ name: el.querySelector('.files-name').textContent, folder: el.querySelector('.files-col-folder')?.textContent ?? null })));
     const searchBox = async text => {
-      await files.evaluate(() => { const box = document.querySelector('.files-search input'); box.value = ''; box.focus(); });
+      await files.evaluate(() => { document.querySelector('.files-bar-search').click(); document.querySelector('.files-bar').value = ''; });
       await files.keyboard.type(text);
     };
     // Node services under Atmos's main process (utilityProcess): a search's are the ones that weren't there before.
     const nodeServices = () => tree(pid).filter(proc => { try { return /--utility-sub-type=node\.mojom\.NodeService/.test(fs.readFileSync(`/proc/${proc.pid}/cmdline`, 'utf8')); } catch { return false; } }).map(proc => proc.pid);
     const servicesBefore = new Set(nodeServices());
     await goTo(path.join(home, 'Documents', 'Archive'));
-    await files.evaluate(() => document.querySelector('.files-search input').focus());
+    await files.evaluate(() => document.querySelector('.files-bar-search').click());
     await files.keyboard.press('Control+Shift+F');
-    const toggled = await files.evaluate(() => ({ pressed: document.querySelector('.files-subfolders').getAttribute('aria-pressed'), filters: !document.querySelector('.files-search-filters').hidden, placeholder: document.querySelector('.files-search input').placeholder, pill: document.querySelector('.files-crumb-search')?.textContent ?? null, loading: /Searching/.test(document.querySelector('.files-count').textContent) }));
+    const toggled = await files.evaluate(() => ({ pressed: document.querySelector('.files-subfolders').getAttribute('aria-pressed'), filters: !document.querySelector('.files-search-filters').hidden, placeholder: document.querySelector('.files-bar').placeholder, pill: document.querySelector('.files-crumb-search')?.textContent ?? null, loading: /Searching/.test(document.querySelector('.files-count').textContent) }));
       // A query's own answer: its pill says it, and it's no longer searching (not the last query's still shown).
       const answered = query => value => value.pill === `\u201c${query}\u201d` && !value.loading && / ms$/.test(value.count);
     await files.screenshot({ path: path.join(out, 'search-toggle.png') });
@@ -1045,7 +1073,7 @@ function removeTree(root) {
     const hiddenRows = await waitFor(rows, list => list.some(row => row.name === 'invoice-secret.pdf'), 100, 50);
     check('Ctrl+H: the hidden folder searched too', hiddenRows.some(row => row.name === 'invoice-secret.pdf' && row.folder === '.private'), hiddenRows);
     await goTo(home);
-    await files.evaluate(() => document.querySelector('.files-search input').focus());
+    await files.evaluate(() => document.querySelector('.files-bar-search').click());
     await files.keyboard.press('Control+Shift+F');
     await searchBox('invoice-in-atmos');
     const fromHome = await waitFor(countText, text => /results?$|Nothing/.test(text) && !/Searching/.test(text), 200, 50);
@@ -1057,7 +1085,7 @@ function removeTree(root) {
     check('Ctrl+H from the search box: hidden files off again', /Hidden files not shown/.test(hiddenOff), hiddenOff);
     // The cap: 6,000 matches, the first 5,000 shown and said so.
     await goTo(path.join(home, 'Documents', 'Archive'));
-    await files.evaluate(() => document.querySelector('.files-search input').focus());
+    await files.evaluate(() => document.querySelector('.files-bar-search').click());
     await files.keyboard.press('Control+Shift+F');
     await searchBox('doc-');
     const cappedText = await waitFor(countText, text => /showing the first 5,000/.test(text), 200, 50);
@@ -1065,7 +1093,7 @@ function removeTree(root) {
     // Esc mid-search: its process ends (by PID). Held at the worker's test gate (files-search-worker.cjs) while
     // the gate's file is there, the search is still running whatever the machine, with no big tree to walk.
     await goTo(home);
-    await files.evaluate(() => document.querySelector('.files-search input').focus());
+    await files.evaluate(() => document.querySelector('.files-bar-search').click());
     await files.keyboard.press('Control+Shift+F');
     const runningBefore = new Set(nodeServices());
     fs.writeFileSync(gate, '');
@@ -1080,7 +1108,7 @@ function removeTree(root) {
     check('Esc mid-search: stopped, its process gone (by PID)', running.length > 0 && /Searching/.test(stillSearching) && gone.length === 0 && !/Searching/.test(stoppedText), { running, stillSearching, gone, stoppedText });
     // Results act as a folder's items: Space, Show in folder, Trash; paste refused.
     await goTo(path.join(home, 'Documents', 'Archive'));
-    await files.evaluate(() => document.querySelector('.files-search input').focus());
+    await files.evaluate(() => document.querySelector('.files-bar-search').click());
     await files.keyboard.press('Control+Shift+F');
     await searchBox('invoice');
     await waitFor(countText, text => /^6 results/.test(text), 200, 50);
@@ -1154,7 +1182,7 @@ function removeTree(root) {
     check('F11: back to a window', unfull.mode === 'window' && hypr.evals.slice(fullBefore).some(text => /action = 'unset'/.test(text)), unfull);
 
     current = 'the file index';
-    // Phase 1: "Index my files" (Files' ⋯ menu), off by default; on, its own process
+    // Phase 1: "Index my files" (on the drive's page), off by default; on, its own process
     // (nice 19, ionice idle) indexes the run's home into its 0700 folder (0600
     // files); every file the rules say (hidden, skipped and other drives left
     // out, links not followed) counted; a new file seen through its folder's
@@ -1214,12 +1242,12 @@ function removeTree(root) {
       check('…and shown as text wherever it\'s drawn (no markup made from it, nothing run)', drawn && drawn.children === 0 && drawn.imgs === 0 && !drawn.pwned, drawn);
 
       // Fast search: the search box, as you type, everywhere in your home, from the index's names list.
-      const fastBox = async text => { await files.evaluate(() => { const box = document.querySelector('.files-search input'); box.value = ''; box.focus(); }); await files.keyboard.type(text); };
-      const fastState = () => files.evaluate(() => ({ place: document.querySelector('.files-app').dataset.place, count: document.querySelector('.files-count').textContent, names: [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent), marks: [...document.querySelectorAll('.files-item .files-name mark.files-match')].map(el => el.textContent), toggle: getComputedStyle(document.querySelector('.files-subfolders')).display, placeholder: document.querySelector('.files-search input').placeholder }));
+      const fastBox = async text => { await files.evaluate(() => { document.querySelector('.files-bar-search').click(); document.querySelector('.files-bar').value = ''; }); await files.keyboard.type(text); };
+      const fastState = () => files.evaluate(() => ({ place: document.querySelector('.files-app').dataset.place, count: document.querySelector('.files-count').textContent, names: [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent), marks: [...document.querySelectorAll('.files-item .files-name mark.files-match')].map(el => el.textContent), toggle: getComputedStyle(document.querySelector('.files-subfolders')).display, placeholder: document.querySelector('.files-bar').placeholder }));
       await goTo(path.join(home, 'Documents'));
       await fastBox('invoice');
       const fastFound = await waitFor(fastState, answered('invoice'), 100, 50);
-      check('fast search (the index on): the search box finds by name everywhere in your home as you type, the words marked, no subfolders toggle', fastFound.placeholder === 'Search your home' && fastFound.toggle === 'none' && ['invoice-march.pdf', 'invoice-april.pdf', 'invoice-scan.png', 'invoice-january.pdf'].every(name => fastFound.names.includes(name)) && fastFound.marks.length === fastFound.names.length && fastFound.marks.every(text => text.toLowerCase() === 'invoice'), fastFound);
+      check('fast search (the index on): the search box finds by name everywhere in your home as you type, the words marked, no subfolders toggle', fastFound.placeholder === 'Search your home, or type a path' && fastFound.toggle === 'none' && ['invoice-march.pdf', 'invoice-april.pdf', 'invoice-scan.png', 'invoice-january.pdf'].every(name => fastFound.names.includes(name)) && fastFound.marks.length === fastFound.names.length && fastFound.marks.every(text => text.toLowerCase() === 'invoice'), fastFound);
       await fastBox('invoice ext:png');
       const fastPng = await waitFor(fastState, answered('invoice ext:png'), 100, 50);
       await fastBox('invoice -march -april in:Archive');
@@ -1244,7 +1272,7 @@ function removeTree(root) {
       check('…and from Atmos\'s own window (the command bar\'s rev/find): the same search, the same checks', fromBar.names?.length === fastFound.names.length && fromBar.entries && fromBar.names.every(name => name.startsWith('invoice')), fromBar);
 
       const fromDesktop = await page.evaluate(() => window.atmosCore.files.setIndex({ on: false }).then(() => 'answered', error => String(error.message)));
-      check('…its switch is Files\' own (its ⋯ menu): Atmos\'s desktop window is refused it', /Not allowed|EACCES/.test(fromDesktop), fromDesktop);
+      check('…its switch is Files\' own (the drive\'s page): Atmos\'s desktop window is refused it', /Not allowed|EACCES/.test(fromDesktop), fromDesktop);
       const indexPid = ready?.pid;
       await files.evaluate(() => window.atmosCore.files.setIndex({ on: false }));
       const gone = await waitFor(async () => !fs.existsSync(`/proc/${indexPid}`) && !fs.existsSync(dbFile), Boolean, 60, 100);

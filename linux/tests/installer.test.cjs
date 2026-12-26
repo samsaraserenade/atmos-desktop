@@ -18,7 +18,7 @@ const run = (...args) => spawnSync('bash', [script, ...args], { encoding: 'utf8'
 test('the demonstration reaches Done, plain, with the recommended answers', () => {
   const out = run('--demo', '--yes', '--plain');
   assert.strictEqual(out.status, 0, out.stderr);
-  for (const text of ['1 Check', 'This computer is ready for Atmos.', "Atmos's lock screen", 'Install Firefox',
+  for (const text of ['A T M O S', 'This computer is ready for Atmos.', "Atmos's lock screen", 'Install Firefox',
     'It never touches disks, partitions, the bootloader or your files.', 'Atmos is installed.', 'nothing was changed']) {
     assert.ok(out.stdout.includes(text), `says "${text}"`);
   }
@@ -36,6 +36,16 @@ test('the answers given as options are the ones planned', () => {
   assert.ok(!out.stdout.includes('Install Firefox'));
 });
 
+test('on a terminal with room it is one screen, and what was in the terminal is there again after', t => {
+  if (spawnSync('sh', ['-c', 'command -v script']).status !== 0) return t.skip('needs script');
+  const out = spawnSync('script', ['-qec', `stty rows 24 cols 80; bash '${script}' --demo`, '/dev/null'],
+    { input: 'q', encoding: 'utf8', timeout: 60000, env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LC_ALL: 'C.UTF-8' } });
+  assert.strictEqual(out.status, 0, out.stdout.slice(-400));
+  const [before, screen, after] = out.stdout.split(/\x1b\[\?1049[hl]/);
+  assert.ok(!before.includes('A T M O S') && screen.includes('A T M O S'), 'on a screen of its own');
+  assert.match(after, /Left\. Nothing was changed\./);
+});
+
 test('an option it does not know stops it, and --help says how', () => {
   assert.strictEqual(run('--nonsense').status, 2);
   assert.strictEqual(run('--browser', 'netscape').status, 2);
@@ -48,6 +58,21 @@ test('every line fits an 80-column console', () => {
   const out = spawnSync('bash', [script, '--demo', '--yes', '--plain'], { encoding: 'utf8', timeout: 60000, env: { ...process.env, COLUMNS: '80', TERM: 'linux' } });
   const long = out.stdout.split('\n').filter(line => line.length > 80);
   assert.deepStrictEqual(long, []);
+});
+
+test('a sound card that needs its own firmware is given it, in pacman\'s one step; no other, nor one that has it', () => {
+  const text = fs.readFileSync(script, 'utf8');
+  const look = /^  checking "Sound"\n([\s\S]*?^  fi)$/m.exec(text)[1];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-sound-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'snd_sof'));
+    const said = (modules, installed) => spawnSync('bash', ['-uc', `result() { echo "$1: $3"; }\npacman() { for p in ${installed} -; do [ "$p" = "$2" ] && return 0; done; return 1; }\nSOUND_FIRMWARE=\n${look.replace('/sys/module/', `${modules}/`)}\necho "[$SOUND_FIRMWARE]"`], { encoding: 'utf8' }).stdout.trim().split('\n');
+    assert.deepStrictEqual(said(dir, ''), ['ok: PipeWire comes with Atmos, and firmware for this sound card', '[sof-firmware]']);
+    assert.deepStrictEqual(said(dir, 'pipewire sof-firmware'), ['ok: PipeWire', '[]']);
+    assert.deepStrictEqual(said('/nonexistent', ''), ['ok: PipeWire comes with Atmos', '[]']);
+    assert.strictEqual(said(dir, 'pulseaudio')[0], 'bad: PulseAudio is installed');
+    assert.match(text, /-Syu --noconfirm atmos-install\/atmos-desktop \$SOUND_FIRMWARE;/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a download is installed only if Atmos signed its checksum: no list, no signature, another key or another file stops it', () => {
@@ -88,7 +113,8 @@ test('a download is installed only if Atmos signed its checksum: no list, no sig
   const key = /^RELEASE_KEY=(\S+)$/m.exec(text)[1];
   assert.ok(keys.some(entry => entry.release && !entry.revoked && entry.publicKey === key), "the installer's key is the one Atmos trusts");
   const unchecked = /elif \[ "\$checked" = 2 \]; then([\s\S]*?)\n    else/.exec(text)[1];
-  assert.match(unchecked, /exit 1/);
+  assert.match(unchecked, /^\s*stop "/);
+  assert.match(/^stop\(\) \{.*$/m.exec(text)[0], /exit 1; \}$/);
 });
 
 test('Arch and Atmos are updated in one step: a library Arch moved on, which the Atmos here holds back, goes with the Atmos built for it', t => {
@@ -131,4 +157,14 @@ ${line}`], { encoding: 'utf8', timeout: 60000, env: { ...process.env, LC_ALL: 'C
     assert.strictEqual(here(), 'atmos-desktop 2.0-1, lib 2-1');
     assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'db', 'sync')).filter(name => name.startsWith('atmos-install')), [], 'its own list gone again');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the long step says where pacman has got to', () => {
+  const source = fs.readFileSync(script, 'utf8').match(/^moving\(\) \{[\s\S]*?^\}/m)[0];
+  const at = log => spawnSync('bash', ['-c', `${source}\nLOG=$(mktemp); printf '%s' "$0" >"$LOG"; moving 1; rm "$LOG"`, log], { encoding: 'utf8' });
+  const begun = ' core downloading...\nPackages (12) a-1  b-1  c-1\n';
+  assert.deepEqual([at(' core downloading...\n').stdout, at(begun).stdout], ['', '']);
+  assert.equal(at(`${begun} a-1-any downloading...\n b-1-any downloading...\n`).stdout, ': 2 of 12, downloading');
+  const last = at(`${begun} a-1-any downloading...\ninstalling a...\nupgrading mesa...\n`);
+  assert.deepEqual([last.stdout, last.stderr], [': 2 of 12, mesa', '']);
 });

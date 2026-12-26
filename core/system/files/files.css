@@ -87,10 +87,6 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 
 .files-toolbar { flex:0 0 46px; display:flex; align-items:center; gap:6px; padding:0 10px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
 .files-nav { display:flex; gap:2px; }
-/* The actions (New folder, Cut, Copy, Paste, Rename, Delete): beside the path, a hairline before them; gone in a narrow window (their keys and menus stay). */
-.files-actions { display:flex; gap:2px; padding-left:6px; border-left:1px solid rgba(var(--ink-rgb),.08); }
-.files-actions[hidden] { display:none; }
-@container (max-width: 640px) { .files-actions { display:none; } }
 .files-tool { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.72); cursor:default; }
 .files-tool svg { width:17px; height:17px; }
 .files-tool:hover:not(:disabled) { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
@@ -106,14 +102,14 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-crumb[aria-current] { color:rgb(var(--ink-rgb)); font-weight:500; }
 .files-crumb-sep { display:flex; flex:0 0 auto; opacity:.3; }
 .files-crumb-sep svg { width:12px; height:12px; }
-.files-path-input { flex:1; min-width:0; height:100%; padding:0 6px; border:0; outline:none; background:none; color:rgb(var(--ink-rgb)); font:inherit; }
-.files-search { flex:0 1 220px; min-width:110px; height:32px; display:flex; align-items:center; gap:7px; padding:0 9px; border-radius:8px; background:rgba(var(--ink-rgb),.05); border:1px solid rgba(var(--ink-rgb),.06); color:rgba(var(--ink-rgb),.5); }
-.files-search:focus-within, .files-pathbar:focus-within { border-color:color-mix(in srgb, var(--files-accent) 60%, transparent); background:rgba(var(--ink-rgb),.07); }
-.files-search svg { width:15px; height:15px; }
-.files-search input { flex:1; min-width:0; border:0; outline:none; background:none; color:rgb(var(--ink-rgb)); font:inherit; -webkit-appearance:none; appearance:none; }
-/* Focused, the box itself lights up (its border, :focus-within): no second outline round the text inside it. */
-.files-app .files-search input:focus-visible { outline:none; }
-.files-search input::-webkit-search-cancel-button { filter:invert(.6); }
+.files-bar { flex:1; min-width:0; height:100%; padding:0 6px; border:0; outline:none; background:none; color:rgb(var(--ink-rgb)); font:inherit; }
+.files-bar[hidden] { display:none; }
+.files-bar::placeholder { color:rgba(var(--ink-rgb),.5); }
+.files-pathbar:has(.files-bar:focus) { border-color:color-mix(in srgb, var(--files-accent) 60%, transparent); background:rgba(var(--ink-rgb),.07); }
+.files-app .files-bar:focus-visible { outline:none; }
+.files-bar-search { flex:0 0 auto; display:grid; place-items:center; width:26px; height:26px; margin-left:auto; padding:0; border:0; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.5); cursor:default; }
+.files-bar-search:hover { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
+.files-bar-search svg { width:15px; height:15px; }
 .files-app :is(button, input):focus-visible { outline:1px solid color-mix(in srgb, var(--files-accent) 80%, transparent); outline-offset:-1px; }
 
 /* The view. */
@@ -215,7 +211,7 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-count { flex:0 0 auto; }
 .files-index { flex:0 0 auto; color:rgba(var(--ink-rgb),.7); }
 .files-index[hidden] { display:none; }
-/* The song playing, when its row isn't in what's shown. */
+/* The song playing, when its row isn't in what's shown: at the right end, what's selected has the left. */
 .files-away { flex:0 1 auto; min-width:0; display:flex; align-items:center; gap:7px; font-variant-numeric:tabular-nums; }
 .files-away[hidden] { display:none; }
 .files-away button { display:flex; align-items:center; padding:2px 4px; border:0; border-radius:5px; background:none; color:rgba(var(--ink-rgb),.8); font-size:inherit; cursor:default; }
@@ -284,7 +280,6 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 @container (max-width: 620px) {
   .files-app { grid-template-columns:minmax(0,1fr); }
   .files-sidebar { display:none; }
-  .files-search { flex-basis:150px; }
 }
 
 /* The viewer (viewer.js): an image or a video full screen, over everything in the window (its title bar
@@ -496,14 +491,17 @@ html[data-square] :is(.files-code-toggle, .files-code-entry, .files-md pre, .fil
 
 /* The preview panel (preview.js): on the right of the list, under the toolbar; its left edge drags its width.
    Gone in a narrow window (the list needs the room): Alt+P shows it again once there's space. */
-.files-preview { position:absolute; top:0; right:0; bottom:0; width:min(var(--files-preview-width, 380px), 100% - 320px); display:flex; flex-direction:column; min-width:0; border-left:1px solid rgba(var(--ink-rgb),.07); background:rgba(var(--ink-rgb),.015); }
+/* Beside all that's the list's (the bar over it, the status line under it), from top to bottom. */
+.files-main:has(> .files-previewing) { --files-beside:min(var(--files-preview-width, 380px), 100% - 320px); }
+:is(.files-toolbar, .files-status) { margin-right:var(--files-beside, 0px); }
+.files-preview { position:absolute; top:-46px; right:0; bottom:-28px; width:var(--files-beside); display:flex; flex-direction:column; min-width:0; border-left:1px solid rgba(var(--ink-rgb),.07); background:rgba(var(--ink-rgb),.015); }
 .files-preview { container:files-preview / inline-size; }
 .files-preview[hidden] { display:none; }
-.files-body.files-previewing .files-view { right:min(var(--files-preview-width, 380px), 100% - 320px); }
-@container (max-width: 760px) { .files-preview { display:none !important; } .files-body.files-previewing .files-view { right:0; } }
+.files-body.files-previewing .files-view { right:var(--files-beside); }
+@container (max-width: 760px) { .files-main:has(> .files-previewing) { --files-beside:0px; } .files-preview { display:none !important; } }
 .files-preview-edge { position:absolute; left:-3px; top:0; bottom:0; width:6px; z-index:2; cursor:col-resize; }
 .files-preview-edge:hover, .files-preview-edge:active { background:color-mix(in srgb, var(--files-accent) 45%, transparent); }
-.files-preview-head { flex:none; display:flex; align-items:center; gap:10px; min-height:58px; padding:10px 14px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
+.files-preview-head { flex:none; display:flex; align-items:center; gap:10px; box-sizing:border-box; min-height:46px; padding:4px 14px; border-bottom:1px solid rgba(var(--ink-rgb),.06); }
 .files-preview-icon { flex:none; width:36px; height:36px; display:grid; place-items:center; }
 .files-preview-icon svg { width:34px; height:34px; }
 .files-preview-icon img { width:36px; height:36px; object-fit:cover; border-radius:5px; }
@@ -515,6 +513,25 @@ html[data-square] :is(.files-code-toggle, .files-code-entry, .files-md pre, .fil
 .files-preview-media { gap:4px; padding:12px 12px 0; }
 .files-preview-picture { display:block; max-width:100%; max-height:min(70vh, 640px); margin:0 auto; object-fit:contain; border-radius:6px; }
 video.files-preview-picture { width:100%; background:#000; }
+/* What it can become (convert.js), under it. */
+.files-convert { flex:none; box-sizing:border-box; width:100%; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:0; padding:14px 16px; }
+.files-preview-media .files-convert { padding:12px 0; }
+.files-choice { display:grid; grid-template-columns:56px minmax(0,1fr); align-items:center; font-size:.72rem; transition:opacity .15s; }
+.files-choice.is-off { opacity:.3; pointer-events:none; }
+.files-choice > span { color:rgba(var(--ink-rgb),.48); }
+.files-choice > div { display:flex; gap:2px; padding:3px; border-radius:8px; background:rgba(var(--ink-rgb),.04); }
+.files-choice label { position:relative; flex:1 1 0; min-width:0; padding:5px 2px; overflow:hidden; border-radius:6px; text-align:center; white-space:nowrap; text-overflow:ellipsis; font-variant-numeric:tabular-nums; color:rgba(var(--ink-rgb),.55); }
+.files-choice label:hover { color:rgb(var(--ink-rgb)); }
+.files-choice label:has(:checked) { background:rgba(var(--ink-rgb),.11); color:rgb(var(--ink-rgb)); }
+.files-choice label:has(:focus-visible) { outline:1px solid rgba(var(--ink-rgb),.35); outline-offset:-1px; }
+.files-choice input { position:absolute; inset:0; margin:0; opacity:0; }
+.files-convert-make { display:flex; align-items:center; gap:10px; margin-top:4px; }
+.files-convert-make[hidden] { display:none; }
+.files-convert-to { flex:1; min-width:0; display:flex; white-space:pre; color:rgba(var(--ink-rgb),.7); font-size:.72rem; }
+.files-convert-to span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.files-convert-make button { flex:none; padding:6px 13px; border-radius:7px; border:1px solid rgba(var(--ink-rgb),.14); background:rgba(var(--ink-rgb),.08); font-weight:500; cursor:default; }
+.files-convert-make button:hover { background:rgba(var(--ink-rgb),.15); }
+@container files-preview (max-width: 320px) { .files-choice { grid-template-columns:minmax(0,1fr); gap:4px; } }
 .files-preview-note { padding:28px 18px; color:rgba(var(--ink-rgb),.45); text-align:center; }
 .files-preview-big { padding-bottom:6px; color:rgb(var(--ink-rgb)); font-size:.9rem; }
 /* A drive in the panel (cleanup.js): what's free, the bar, a row held down for each thing to clear, your biggest folders. */
@@ -552,6 +569,9 @@ video.files-preview-picture { width:100%; background:#000; }
 .files-clean-folder { position:relative; display:flex; align-items:center; gap:12px; width:calc(100% + 20px); height:36px; margin:0 -10px; padding:0 10px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; font-size:.78rem; text-align:left; cursor:default; }
 .files-clean-folder:hover { background:rgba(var(--ink-rgb),.05); }
 .files-clean-folder i { position:absolute; left:10px; bottom:3px; height:2px; max-width:calc(100% - 20px); border-radius:1px; background:rgba(var(--ink-rgb),.16); }
+.files-clean-switches:not(:empty) { margin-top:26px; }
+.files-clean-switches .files-place-heading { margin:0 0 5px; }
+.files-clean-switch { display:flex; align-items:center; justify-content:space-between; gap:12px; height:34px; font-size:.78rem; }
 .files-clean-apps { margin-top:26px; }
 .files-clean-apps .files-place-heading { margin:0 0 5px; }
 .files-clean-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); column-gap:20px; }

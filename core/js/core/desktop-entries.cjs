@@ -198,6 +198,7 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
           name,
           generic: clean(localised(entry, 'GenericName', lang) || localised(entry, 'Comment', lang) || ''),
           keywords: list(localised(entry, 'Keywords', lang)).map(clean).filter(Boolean).slice(0, 12),
+          categories: list(entry.Categories).slice(0, 24),
           icon: iconData(unescape(entry.Icon || '')),
           wmClass: clean(entry.StartupWMClass || ''),
           // Steam's shortcut for a game (Exec=steam steam://rungameid/<id>): its window is found by the id.

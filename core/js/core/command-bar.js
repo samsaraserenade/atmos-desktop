@@ -661,6 +661,13 @@ function run({ command, target }, go = false) {
     Promise.resolve(window.atmosCore?.restackWindows?.()).then(said => flash(typeof said === 'string' ? said : 'Atmos\u2019s windows put right.', where), () => flash('Atmos\u2019s windows couldn\u2019t be put right.', where));
     return;
   }
+  if (command === 'order') {
+    const where = barRect();
+    closeBar({ focus: 'back' });
+    // Seen as it happens: only what can't be is said.
+    orderWindows(target).then(done => { if (!done.ok || /already|beside/.test(done.text)) flash(done.text, where); });
+    return;
+  }
   if (command === 'switch') {
     closeBar({ focus: focusFor(target) });
     try { activatePanelPlugin(target); }
@@ -883,6 +890,12 @@ onShortcut('command-bar', () => toggleCommandBar());
 // Super tapped alone, in the Atmos session (hyprland.lua, atmos-control launcher): the same.
 window.atmosCore?.onLauncher?.(() => toggleCommandBar());
 
+/** The launcher's `order`, or `order undo`: { ok, text }, once they're there. */
+async function orderWindows(target) {
+  try { return await window.atmosCore.orderWindows(target === 'undo'); }
+  catch (error) { console.warn('[commands] order:', error.message); return { ok: false, text: 'The windows couldn\u2019t be ordered.' }; }
+}
+
 /**
  * A line from the `atmos` command (linux/programs/atmos): what's typed, matched as the bar matches it (suggest), and the best
  * row run as Enter runs it, without the bar. Atmos's own commands and installed apps; not extensions' commands (they
@@ -920,6 +933,7 @@ async function runTyped(text) {
       if (said || (adjust && !detail.now)) return { ok: false, text: String(said || 'The wallpaper didn’t change') };
       return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : action === 'next' ? 'The next wallpaper' : row.title.replace(/^Wallpaper: /, 'Wallpaper ') };
     }
+    if (step.run.command === 'order') return orderWindows(step.run.target);
     run(step.run, undefined);
     return { ok: true, text: [row.title, row.sub].filter(Boolean).join(' · ') };
   }

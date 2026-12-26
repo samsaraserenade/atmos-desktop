@@ -17,7 +17,6 @@ export const UI = Object.freeze({
   search: ui('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>'),
   subfolders: ui('<path d="M4 4v12.5a1.5 1.5 0 0 0 1.5 1.5H10M4 9h6"/><rect x="11.5" y="6.5" width="8.5" height="5" rx="1.3"/><rect x="11.5" y="15.5" width="8.5" height="5" rx="1.3"/>'),
   showFolder: ui('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.5v6M9.5 14l2.5 2.5 2.5-2.5"/>'),
-  more: ui('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
   play: ui('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
   pause: ui('<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>'),
   plus: ui('<path d="M12 5v14M5 12h14"/>'),
@@ -45,8 +44,6 @@ export const UI = Object.freeze({
   newFile: ui('<path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5"/><path d="M12 12v6M9 15h6"/>'),
   // Duplicate: two sheets, a plus on the front one.
   duplicate: ui('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/><path d="M14 11v6M11 14h6"/>'),
-  // Convert: two arrows turning one into the other.
-  convert: ui('<path d="M4 9h13l-3.5-3.5"/><path d="M20 15H7l3.5 3.5"/>'),
   // The preview panel: a window with its right part set off.
   preview: ui('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14 4.5v15"/><path d="M16.5 8.5h1.5M16.5 11.5h1.5"/>'),
   // A terminal: a window with a prompt.

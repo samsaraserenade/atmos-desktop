@@ -16,7 +16,7 @@
  */
 const posix = require('path').posix;
 
-const LEAST = 50 * 1024 * 1024; // less than this isn't worth a row
+const LEAST = 50 * 1024 * 1024; // less than this isn't worth a row (the Trash has one with anything in it)
 const DU = '/usr/bin/du';
 const PACKAGES = '/var/cache/pacman/pkg';
 const CLEAN_PACKAGES = '/usr/lib/atmos/clean-packages';
@@ -65,7 +65,7 @@ function createClean({ run, lstat, remove, textOf = String, home, cacheHome, uid
         { id: 'trash', bytes: trashed, count: trash.count },
         { id: 'packages', bytes: Number(packageBytes) || 0, count: Number(packageCount) || 0 },
         { id: 'downloads', bytes: fetched, names: mine.map(item => item.name) },
-      ].filter(item => item.bytes >= LEAST).sort((a, b) => b.bytes - a.bytes);
+      ].filter(item => item.bytes >= LEAST || (item.id === 'trash' && item.count)).sort((a, b) => b.bytes - a.bytes);
     },
     async clearDownloads(drive, mounts) {
       let failed = 0;

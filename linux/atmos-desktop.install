@@ -21,11 +21,9 @@ post_upgrade() {
 
 post_remove() {
   _old_bars
-  echo "greetd is still the login screen, set up for Atmos. To switch it off:"
-  echo "  sudo systemctl disable greetd"
-  for dm in gdm sddm lightdm ly lxdm; do
-    [ -f "/usr/lib/systemd/system/$dm.service" ] || continue
-    echo "and to have $dm back:"
-    echo "  sudo systemctl enable $dm"
-  done
+  # Removed without atmos-remove, which sees to the login screen first.
+  if systemctl is-enabled greetd.service >/dev/null 2>&1; then
+    echo "greetd is still the login screen, set up for Atmos: sudo systemctl disable greetd,"
+    echo "then enable the one you had (sudo systemctl enable sddm, say)."
+  fi
 }

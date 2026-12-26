@@ -240,6 +240,14 @@ test('Open with: the apps gio has for the type (those with a desktop file here),
   assert.equal(launch[3].detached, true);
 });
 
+test('a picture opens in Files\' viewer when that\'s its default, or nothing is; another app set, there', async () => {
+  const first = app => O.createOpener({ spawn: null, env: {}, hierarchy: () => hierarchy, execFile: (cmd, args, options, done) => done(null, args[0] === 'info' ? '  standard::content-type: image/png\n'
+    : app ? `Default application for \u201cimage/png\u201d: ${app}\nRegistered applications:\n\timv.desktop\n` : 'No default applications for \u201cimage/png\u201d\n') }).viewerFirst('/home/me/p.png');
+  assert.equal(await first('atmos-viewer.desktop'), true);
+  assert.equal(await first(null), true);
+  assert.equal(await first('imv.desktop'), false);
+});
+
 test('open: Files\' own viewer as the type\'s app (it couldn\'t show it, and asks here): the next app, or none; never itself again', async () => {
   const made = registered => {
     const spawned = [];

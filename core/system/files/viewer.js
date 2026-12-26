@@ -25,6 +25,7 @@ import { createFullscreenViewer, findMedia } from './fullscreen-viewer.js';
 import { UI } from './icons.js';
 import { displayOf, countLabel } from './model.js';
 import { createMediaCache } from './media-cache.js';
+import { sayPlaying } from './now-playing.js';
 
 const IDLE_MS = 1800;
 const KEEP_MS = 60 * 1000;
@@ -93,6 +94,7 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
     const element = findMedia(stage);
     // The Fullscreen Viewer starts a video muted (a chat's way); one you opened plays with its sound.
     if (element?.tagName === 'VIDEO') { element.muted = false; element.playsInline = true; }
+    sayPlaying('video', element?.tagName === 'VIDEO' ? item.name : null);
     void fetchMedia(index - 1);
     void fetchMedia(index + 1);
   }
@@ -187,6 +189,7 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
     clearInterval(keep);
     clearTimeout(idle);
     for (const element of stage.querySelectorAll('video')) { element.pause(); element.removeAttribute('src'); element.load(); }
+    sayPlaying('video', null);
     viewer.close();
     viewer.destroy();
     overlay.remove();

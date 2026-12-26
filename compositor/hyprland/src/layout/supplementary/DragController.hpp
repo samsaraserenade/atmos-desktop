@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <string_view>
+#include <vector>
 
 namespace Layout {
     enum eRectCorner : uint8_t;
@@ -21,6 +22,17 @@ namespace Layout::Supplementary {
       public:
         CDragStateController()  = default;
         ~CDragStateController() = default;
+
+        // Atmos: windows whose edges move with the one in hand, each by its own edge (src/atmos/drag.cpp: the gap between
+        // neighbours pulled). Said right after dragBegin; until it ends, none goes past the size any of them can take.
+        struct SAlong {
+            WP<ITarget>         target;
+            Layout::eRectCorner edge;
+            CBox                from = {};
+        };
+        void           along(std::vector<SAlong> with);
+        // Atmos: whether `window` is being resized now, in hand or along.
+        bool           resizing(const PHLWINDOW& window) const;
 
         void           dragBegin(SP<ITarget> target, eMouseBindMode mode, std::optional<Layout::eRectCorner> forcedEdge = std::nullopt, bool exclusiveDeviceGrab = false);
         bool           dragEnd();
@@ -57,8 +69,13 @@ namespace Layout::Supplementary {
 
         WP<ITarget>                        m_target;
         std::optional<Vector2D>            m_resizeTo;
-        PHLWINDOWREF                       m_resized; // the window last resized, until its app has caught up
-        Layout::eRectCorner                m_resizedCorner = sc<Layout::eRectCorner>(0) /* CORNER_NONE */;
+        struct SResized {
+            PHLWINDOWREF        window;
+            Layout::eRectCorner corner;
+        };
+        std::vector<SResized>              m_resized; // the windows last resized, until their apps have caught up
+        std::vector<SAlong>                m_along;
+        Vector2D                           m_alongLeast, m_alongMost; // how far the pointer can take them, from where it began
 
         eMouseBindMode                     m_dragMode             = MBIND_INVALID;
         bool                               m_wasDraggingWindow    = false;

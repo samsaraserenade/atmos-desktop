@@ -828,7 +828,16 @@ function atmosSnap.follow(before, area)
     for address, snapped in pairs(atmosSnap.snapped) do
         local window = windowByAddress(address)
         if window and inZone(rectOf(window), snapped.rect) then
-            snapped.rect = atmosSnap.rect(snapped.zone, area)
+            -- One stretched keeps its share of the area.
+            local function share(at, from, length, to, room) return to + math.floor((at - from) * room / length + 0.5) end
+            local was = snapped.rect
+            if snapped.part and before and before.width > 0 and before.height > 0 then
+                local x, y = share(was.x, before.x, before.width, area.x, area.width), share(was.y, before.y, before.height, area.y, area.height)
+                snapped.rect = { x = x, y = y, width = share(was.x + was.width, before.x, before.width, area.x, area.width) - x,
+                    height = share(was.y + was.height, before.y, before.height, area.y, area.height) - y }
+            else
+                snapped.rect = atmosSnap.rect(snapped.zone, area)
+            end
             if snapped.rect then placeAt(window, snapped.rect) end
         else
             atmosSnap.snapped[address] = nil
@@ -840,8 +849,22 @@ function atmosSnap.state(window)
     if window == nil then return nil end
     if atmosMax.max[window.address] then return "top" end
     local snapped = atmosSnap.snapped[window.address]
-    if snapped and inZone(rectOf(window), snapped.rect) then return snapped.zone end
+    if snapped and (snapped.stretching or inZone(rectOf(window), snapped.rect)) then return snapped.zone end
     return nil
+end
+-- Its line with a neighbour pulled (the compositor says so: src/atmos/drag.cpp): still snapped, to the part it's left with.
+function atmosSnap.stretching(address)
+    local window, snapped = windowByAddress(address), atmosSnap.snapped[address]
+    if snapped and atmosSnap.state(window) then snapped.stretching = true end
+end
+function atmosSnap.stretched(address, width, height)
+    local window, snapped = windowByAddress(address), atmosSnap.snapped[address]
+    -- The least its app takes, for the grid not to ask for less.
+    atmosGrid.least[address] = window and { width = width, height = height + (atmosBars and atmosBars.height(window) or 0) }
+    if not snapped or not snapped.stretching then return end
+    snapped.stretching = nil
+    snapped.rect = rectOf(window) or snapped.rect
+    snapped.part = true
 end
 
 -- Super and the arrows, from each state (none: neither snapped nor
@@ -1107,7 +1130,7 @@ end
 -- left be: their edge is the compositor's (src/atmos/bar.hpp CAtmosEdge), drawn on the
 -- screen's pixels. Maximised and snapped windows fill the work area as it is.
 -- (atmosGrid is a global so linux/tests/hyprland.test.cjs can drive it.)
-atmosGrid = { seen = {}, tried = {}, size = DISPLAY.windowGrid or 0, rest = {}, placed = {}, dragged = nil, free = false, glide = nil }
+atmosGrid = { seen = {}, tried = {}, size = DISPLAY.windowGrid or 0, rest = {}, placed = {}, least = {}, dragged = nil, free = false, glide = nil }
 -- The points that make whole pixels at `scale`: 4 at 1.25 (5 pixels), 2 at 1.5, 1 at 1 or 2.
 function atmosGrid.step(scale)
     if type(scale) ~= "number" or scale ~= scale or scale <= 0 then return 1 end
@@ -1201,13 +1224,14 @@ function atmosGrid.go(window, x, y)
     turn()
 end
 -- Let go after a drag (`moved`) or a resize of `window`, which stood at `before`. `zoomed`: the canvas zoomed out, where
--- the screen's edges aren't the canvas's.
-function atmosGrid.settle(window, before, moved, zoomed)
+-- the screen's edges aren't the canvas's. `among`: the windows it goes by, if not all of them; how
+-- far each edge has to go is then given back, nothing done.
+function atmosGrid.settle(window, before, moved, zoomed, among)
     local now = rectOf(window)
     if not now then return end
     local fine, originX, originY = atmosGrid.fine(window)
     local step = atmosGrid.lines(fine)
-    local windows = atmosCanvas.windows()
+    local windows = among or atmosCanvas.windows()
     local area = not zoomed and atmosMax.area
     local half = math.max(fine, math.floor(step / 2 / fine + 0.5) * fine)
     local phaseX = atmosGrid.phase("x", step, windows, window.address, originX + half)
@@ -1249,8 +1273,37 @@ function atmosGrid.settle(window, before, moved, zoomed)
     local left, top = edge(now.x, before.x, nearLeft, phaseX), edge(now.y, before.y, nearTop, phaseY)
     local right = edge(now.x + now.width, before.x + before.width, nearRight, phaseX - half)
     local bottom = edge(now.y + now.height, before.y + before.height, nearBottom, phaseY - half)
+    if among then return left - now.x, top - now.y, right - now.x - now.width, bottom - now.y - now.height end
     if right - left < step or bottom - top < step then return end
     placeAt(window, { x = left, y = top, width = right - left, height = bottom - top })
+end
+-- Neighbours stretched together (atmosSnap.stretched) and let go: their line to the grid's as one, the gap as it is; left
+-- where it is if that would ask one for less than its app takes.
+function atmosGrid.line(line, others)
+    local first = line[1]
+    if not first then return end
+    local left, top, right, bottom = atmosGrid.settle(first.window, first.before, false, false, others)
+    if not left then return end
+    local by = { x = left ~= 0 and left or right, y = top ~= 0 and top or bottom }
+    local places = {}
+    for _, one in ipairs(line) do
+        local now, before = rectOf(one.window), one.before
+        if not now then return end
+        -- The edge pulled, by the line's way; the others stay.
+        local function pulled(at, size, across)
+            if math.abs(now[at] - before[at]) >= 1 then
+                now[at], now[size] = now[at] + by[across], now[size] - by[across]
+            elseif math.abs(now[size] - before[size]) >= 1 then
+                now[size] = now[size] + by[across]
+            end
+        end
+        pulled("x", "width", "x")
+        pulled("y", "height", "y")
+        if now.width < one.least.width or now.height < one.least.height then return end
+        table.insert(places, now)
+    end
+    if by.x == 0 and by.y == 0 then return end
+    for index, one in ipairs(line) do placeAt(one.window, places[index]) end
 end
 -- The button going down (atmosSnap.press): where each window stands, to know what moved once it's let go.
 function atmosGrid.press()
@@ -1320,16 +1373,27 @@ function atmosGrid.watch()
     atmosCanvas.grabbed = false
     if panned and atmosGrid.free then atmosGrid.lock() return end
     if not atmosGrid.free then
+        local resizes, settled = {}, {}
         for _, window in ipairs(atmosCanvas.windows()) do
             local before, now = atmosGrid.rest[window.address], rectOf(window)
             if before and now and not atmosMax.max[window.address] and not atmosSnap.state(window) then
                 local moved = math.abs(now.x - before.x) >= 2 or math.abs(now.y - before.y) >= 2
                 local resized = math.abs(now.width - before.width) >= 2 or math.abs(now.height - before.height) >= 2
                 -- Only by its edges: never one going back from a half or maximised to the size it had.
-                if resized and before.free and window.address ~= dragged then atmosGrid.settle(window, before, false)
+                if resized and before.free and window.address ~= dragged then table.insert(resizes, { window = window, before = before })
                 elseif moved and window.address == dragged then atmosGrid.settle(window, before, true) end
+                if resizes[#resizes] and resizes[#resizes].window == window then goto next end
             end
+            table.insert(settled, window)
+            ::next::
         end
+        local line = {}
+        for _, one in ipairs(resizes) do
+            one.least = atmosGrid.least[one.window.address]
+            if one.least then table.insert(line, one) else atmosGrid.settle(one.window, one.before, false) end
+        end
+        atmosGrid.line(line, settled)
+        atmosGrid.least = {}
     elseif dragged then
         atmosGrid.placed[dragged] = nil
     end
@@ -1951,6 +2015,102 @@ function atmosCanvas.reveal(window, reason)
     for _, other in ipairs(windows) do
         pcall(function() hl.dispatch(hl.dsp.window.move({ x = dx, y = dy, relative = true, window = other })) end)
     end
+end
+
+-- ── Order Windows ──
+-- The launcher's `order`: Atmos works out where each goes (core/system/shell/order-windows.cjs), as that's no work for
+-- the compositor's thread; here they're read, glided there, and put back as they were (`order undo`).
+atmosOrder = { before = nil, glide = nil }
+local ORDER_MS, ORDER_STEP = 380, 8
+-- "atmos-order <the work area> <gap> <the grid's step> <whole pixels>; <address> <x> <y> <width> <height> <playing>; …", the
+-- last used first, each with its title bar; "atmos-order zoomed" while the canvas comes back in from being zoomed out.
+function atmosOrder.windows()
+    if atmosCanvas.home() then return "atmos-order zoomed" end
+    local area, windows = atmosMax.area, atmosCanvas.windows()
+    if area == nil then return "atmos-order none" end
+    local fine = atmosGrid.fine(windows[1] or {})
+    local step = atmosGrid.size > 0 and atmosGrid.lines(fine) or math.max(fine, math.floor(32 / fine + 0.5) * fine)
+    local gap = atmosGrid.size > 0 and math.max(fine, math.floor(step / 2 / fine + 0.5) * fine) or step
+    table.sort(windows, function(a, b) return (a.focus_history_id or 0) < (b.focus_history_id or 0) end)
+    local said = { string.format("atmos-order %d %d %d %d %d %d %d", area.x, area.y, area.width, area.height, gap, step, fine) }
+    for _, window in ipairs(windows) do
+        -- One maximised wants the shape it had before.
+        local here, before = rectOf(window), atmosMax.max[window.address]
+        if here then
+            local size = before or here
+            said[#said + 1] = string.format("%s %.0f %.0f %.0f %.0f %d", window.address, here.x, here.y, size.width, size.height, window.inhibiting_idle and 1 or 0)
+        end
+    end
+    return table.concat(said, ";")
+end
+-- Their sizes at once, their places eased, all together.
+function atmosOrder.move(moves)
+    atmosGrid.glide = nil
+    local glide, passed = {}, 0
+    atmosOrder.glide = glide
+    local found, make = pcall(function() return hl.timer end)
+    local function put(eased)
+        for _, move in ipairs(moves) do
+            local window = windowByAddress(move.address)
+            if window then
+                local x, y = math.floor(move.from.x + (move.to.x - move.from.x) * eased + 0.5), math.floor(move.from.y + (move.to.y - move.from.y) * eased + 0.5)
+                if move.sized then
+                    hl.dispatch(hl.dsp.window.move({ x = x, y = y + atmosBars.height(window), window = window }))
+                else
+                    move.sized = true
+                    placeAt(window, { x = x, y = y, width = move.to.width, height = move.to.height })
+                end
+            end
+        end
+    end
+    local function turn()
+        if atmosOrder.glide ~= glide then return end
+        passed = passed + ORDER_STEP
+        -- Taken hold of meanwhile: there at once, not left halfway.
+        local left = atmosSnap.pressed and 0 or 1 - math.min(1, passed / ORDER_MS)
+        put(1 - left ^ 4)
+        if left > 0 then
+            local ok, timer = pcall(make, turn, { timeout = ORDER_STEP, type = "oneshot" })
+            if ok then glide.timer = timer return end
+            put(1)
+        end
+        atmosOrder.glide = nil
+    end
+    if not found or type(make) ~= "function" then passed = ORDER_MS end
+    turn()
+end
+-- `places`: { { address, x, y, width, height }, … }. `again`: the same order put better, so `undo` goes back past it.
+function atmosOrder.go(places, again)
+    local moves, before = {}, {}
+    for _, place in ipairs(places) do
+        local address = place[1]
+        local window = windowByAddress(address)
+        local from = snappable(window) and (window.fullscreen or 0) == 0 and rectOf(window)
+        if from then
+            before[address] = { rect = from, max = atmosMax.max[address], snapped = atmosSnap.snapped[address], placed = atmosGrid.placed[address] }
+            atmosMax.max[address], atmosSnap.snapped[address] = nil, nil
+            atmosGrid.placed[address] = { x = true, y = true }
+            moves[#moves + 1] = { address = address, from = from, to = { x = place[2], y = place[3], width = place[4], height = place[5] } }
+        end
+    end
+    if not again then atmosOrder.before = before end
+    atmosOrder.move(moves)
+end
+function atmosOrder.undo()
+    local before, moves = atmosOrder.before, {}
+    atmosOrder.before = nil
+    for address, was in pairs(before or {}) do
+        local window = windowByAddress(address)
+        local from = snappable(window) and (window.fullscreen or 0) == 0 and rectOf(window)
+        if from then
+            -- Maximised or snapped from here on, not once it's there: until it is, its size would be put on whole pixels (atmosGrid.tick).
+            atmosMax.max[address], atmosSnap.snapped[address], atmosGrid.placed[address] = was.max, was.snapped, was.placed
+            moves[#moves + 1] = { address = address, from = from, to = was.rect }
+        end
+    end
+    if #moves == 0 then return "atmos-order none" end
+    atmosOrder.move(moves)
+    return "atmos-order back"
 end
 -- What the buttons do (the compositor runs this with the window's address).
 function atmosBars.act(address, action)

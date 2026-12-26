@@ -960,7 +960,7 @@ void CWindow::onConfigureRequest(const CBox& box) {
     g_pHyprRenderer->damageWindow(m_self.lock());
 
     if (Fullscreen::controller()->isFullscreen(m_self.lock()) || g_layoutManager->dragController()->target() == layoutTarget() ||
-        m_requestSuppression.x11ConfigureRequest) {
+        g_layoutManager->dragController()->resizing(m_self.lock()) || m_requestSuppression.x11ConfigureRequest) {
         sendWindowSize(true);
         g_pInputManager->refocus();
         g_pHyprRenderer->damageWindow(m_self.lock());

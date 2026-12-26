@@ -13,7 +13,7 @@ const owner = { key: 7 };
 // (left behind, their 20 000 files apiece filled /tmp's inodes on 15 October).
 const roots = [];
 process.on('exit', () => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
-function setup({ sandbox = null, files = fs, ...overrides } = {}) {
+function setup({ sandbox = null, files = fs } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-host-')));
   roots.push(root);
   const home = path.join(root, 'home');
@@ -22,7 +22,7 @@ function setup({ sandbox = null, files = fs, ...overrides } = {}) {
   const host = createFilesHost({
     fs: files, spawn, procIo: () => null, home, user: os.userInfo().username, uid: process.getuid(),
     userData: path.join(configHome, 'atmos'), thumbnails: path.join(home, '.cache', 'thumbnails'),
-    dataHome: path.join(home, '.local', 'share'), configHome, sandbox, ...overrides,
+    dataHome: path.join(home, '.local', 'share'), configHome, sandbox,
   });
   return { root, home, configHome, host };
 }
@@ -32,42 +32,15 @@ async function listAll(host, dir) {
   return { summary, entries: entries.sort((a, b) => String(a.name).localeCompare(String(b.name))) };
 }
 
-test('Open Terminal Here: starts Konsole (or Alacritty) in the folder, detached, with the user locale', async () => {
-  const calls = [];
-  const { home, host } = setup({
-    findTerminal: () => '/usr/bin/konsole',
-    appEnv: { PATH: '/usr/bin', LANG: 'tr_TR.UTF-8' },
-    spawn: (file, args, options) => {
-      calls.push({ file, args, options });
-      const child = new (require('node:events').EventEmitter)();
-      child.unref = () => {};
-      return child;
-    },
-  });
+test('the folder a Terminal is started in: a link followed; never a file, or what isn\'t there', async () => {
+  const { home, host } = setup();
   const docs = path.join(home, 'Documents');
-  assert.deepEqual(await host.openTerminal(docs), { ok: true });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].file, '/usr/bin/konsole');
-  assert.deepEqual(calls[0].args, ['--workdir', docs]);
-  assert.equal(calls[0].options.cwd, docs);
-  assert.equal(calls[0].options.detached, true);
-  assert.equal(calls[0].options.stdio, 'ignore');
-  assert.equal(calls[0].options.env.LANG, 'tr_TR.UTF-8');
+  fs.symlinkSync(docs, path.join(home, 'link'));
   fs.writeFileSync(path.join(docs, 'note.txt'), 'x');
-  await assert.rejects(host.openTerminal(path.join(docs, 'note.txt')), { code: 'ENOTDIR' });
-  await assert.rejects(setup({ findTerminal: () => null }).host.openTerminal(docs), { code: 'ENOAPP' });
-  const alacrittyCalls = [];
-  const alacritty = setup({
-    findTerminal: () => '/usr/bin/alacritty',
-    spawn: (file, args, options) => {
-      alacrittyCalls.push({ file, args, options });
-      const child = new (require('node:events').EventEmitter)();
-      child.unref = () => {};
-      return child;
-    },
-  });
-  assert.deepEqual(await alacritty.host.openTerminal(docs), { ok: true });
-  assert.deepEqual(alacrittyCalls[0].args, ['--working-directory', docs]);
+  assert.equal(await host.folderAt(docs), docs);
+  assert.equal(await host.folderAt(path.join(home, 'link')), docs);
+  await assert.rejects(host.folderAt(path.join(docs, 'note.txt')), { code: 'ENOTDIR' });
+  await assert.rejects(host.folderAt(path.join(home, 'gone')), { code: 'ENOENT' });
 });
 
 test('places: your folders that exist, bookmarks from GTK\'s file, the Trash', async () => {

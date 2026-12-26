@@ -7,7 +7,7 @@
 import { subscribe, stillKey, averageColour, colourGrid, imageKind } from './engine.js';
 import { glowFrom } from 'atmos-core/core/wallpaper-tone.js';
 
-// The ambient edge light's grid (core/system/look/edge-light-presets.cjs TONE_COLS × TONE_ROWS).
+// The ambient edge light's grid (core/system/appearance/edge-light-presets.cjs TONE_COLS × TONE_ROWS).
 const GRID_COLS = 6, GRID_ROWS = 4;
 
 const QUIET_MS = 1500;

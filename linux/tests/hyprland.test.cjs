@@ -1251,6 +1251,36 @@ step('strip again', function() active = taskbar; key('D') end)
   assert.match(lines['strip again'], /^window.move 0xb1 1\|.*window.move 0xb2 1\|.*\|focus 0xb2$/, 'from the taskbar again: back, the keyboard to the app used last (Music), not left with the taskbar');
 });
 
+test('snapped neighbours stretched together: still snapped as they go and after, each keeping its share of a new work area; stretched by hand alone, no longer snapped', options, () => {
+  const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
+dofile(arg[1])
+local function made(address) return { address = address, class = 'app', title = address, floating = true, mapped = true, fullscreen = 0, at = { x = 100, y = 80 }, size = { x = 700, y = 500 }, workspace = { id = 1 } } end
+local a, b = made('0xa1'), made('0xb1')
+hl.get_windows = function() return { a, b } end
+hl.dispatch = function(d)
+  local arg = d.arg or {}
+  if d.dispatcher == 'window.resize' then arg.window.size = { x = arg.x, y = arg.y } elseif d.dispatcher == 'window.move' and arg.x then arg.window.at = { x = arg.x, y = arg.y } end
+end
+local function line(name) print(name .. ':' .. a.at.x .. ',' .. a.size.x .. ' ' .. b.at.x .. ',' .. b.size.x .. ' ' .. tostring(atmosSnap.state(a)) .. ' ' .. tostring(atmosSnap.state(b))) end
+atmosMax.setArea(0, 0, 2000, 1000)
+atmosSnap.snap(a, 'left') atmosSnap.snap(b, 'right') line('snapped')
+atmosSnap.stretching('0xa1') atmosSnap.stretching('0xb1')
+a.size = { x = 1500, y = 1000 } b.at = { x = 1500, y = 0 } b.size = { x = 500, y = 1000 } line('going')
+atmosSnap.stretched('0xa1', 0, 0) atmosSnap.stretched('0xb1', 0, 0) line('let go')
+atmosMax.setArea(0, 0, 1000, 1000) line('half the area')
+a.size = { x = 400, y = 1000 } line('alone')
+`;
+  const run = spawnSync('lua', ['-', CONFIG], { input: script, encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(run.stdout.trim().split('\n'), [
+    'snapped:0,1000 1000,1000 left right',
+    'going:0,1500 1500,500 left right',
+    'let go:0,1500 1500,500 left right',
+    'half the area:0,750 750,250 left right',
+    'alone:0,400 750,250 nil right',
+  ]);
+});
+
 test('the snap zones: the same names and parts as shell-windows.cjs draws the preview at, and hypr.cjs takes', options, () => {
   const { SNAP_ZONES } = require('../../core/js/core/hypr.cjs');
   const { snapRect } = require('../../core/system/shell/shell-windows.cjs');

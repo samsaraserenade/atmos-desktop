@@ -20,7 +20,6 @@ on Hyprland.
 archinstall and set:
 
 - Profile: Minimal
-- Audio: PipeWire
 - Network: NetworkManager
 - User account: yourself, as a superuser (sudo)
 - Locales: your keyboard layout, language and time zone
@@ -75,7 +74,7 @@ Select something and the sidebar shows it, without opening another app:
 - Drives, with what you can clear
 
 It also converts media, zips and unzips, and searches your home folder
-instantly.
+instantly once you turn its index on.
 
 ## Extensions
 

@@ -66,7 +66,7 @@ test('atmos-record not installed (Atmos updated by itself, the session files fro
   const recording = createRecording({ file: '/nonexistent/recording.conf', program: '/nonexistent/atmos-record', run: async (...args) => { calls.push(args); return { code: 0, stdout: '', stderr: '' }; } });
   assert.equal(recording.get().installed, false);
   assert.deepEqual(await recording.toggle(), { ok: false, error: NOT_INSTALLED });
-  assert.match(NOT_INSTALLED, /pacman -U/);
+  assert.match(NOT_INSTALLED, /installer again/);
   assert.deepEqual(await recording.status(), { recording: false });
   assert.deepEqual(calls, []);
 });

@@ -79,7 +79,7 @@ function readMonitor(json) {
 // The Lua is hypr.cjs's (the one place Atmos builds Lua for Hyprland): only
 // integers go in.
 const { TASKBAR_HEIGHT, HYPRCTL, lua: hyprLua } = require('./hypr.cjs');
-const { EDGE_LIGHT_PRESETS, DEFAULT_EDGE_LIGHT_PRESET, isPresetId } = require('../../system/look/edge-light-presets.cjs');
+const { EDGE_LIGHT_PRESETS, DEFAULT_EDGE_LIGHT_PRESET, isPresetId } = require('../../system/appearance/edge-light-presets.cjs');
 /** Hyprland's Lua for the kept space: the taskbar's (all of it, or none while it hides itself). */
 const reservedLua = autohide => hyprLua.reserved(autohide);
 /** Hyprland's Lua for a scale of `steps`/120. */

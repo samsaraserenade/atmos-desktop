@@ -12,7 +12,7 @@
  *   handler      "Open folders from other apps" (files-handler.cjs): { on,
  *                previous }, `previous` the default app for folders before
  *                (a desktop file's name), given back when it's switched off
- *   preview      the preview panel (preview.js): { on, width } (240 px or more; the list keeps its 320, files.css)
+ *   preview      the preview panel (preview.js), there until it's closed: { on, width } (240 px or more; the list keeps its 320, files.css)
  *   list         the list's look (view.js, 18 Dec): { row } its rows' height (Ctrl+wheel,
  *                24–96 px), { columns } widths the columns were dragged to ({ folder,
  *                modified, size, type }: 60–600 px each, or left out)
@@ -31,7 +31,7 @@ const DEFAULTS = Object.freeze({ hidden: false, sort: { key: 'name', descending:
 const DESKTOP_ID = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.desktop$/;
 const cleanHandler = raw => ({ on: raw?.on === true, previous: typeof raw?.previous === 'string' && DESKTOP_ID.test(raw.previous) ? raw.previous : null });
 const cleanIndex = raw => ({ on: raw?.on === true, includeRepos: raw?.includeRepos === true, fts: raw?.fts === true, hidden: raw?.hidden === true });
-const cleanPreview = raw => ({ on: raw?.on === true, width: Number.isInteger(raw?.width) && raw.width >= 240 && raw.width <= 20000 ? raw.width : 380 });
+const cleanPreview = raw => ({ on: raw?.on !== false, width: Number.isInteger(raw?.width) && raw.width >= 240 && raw.width <= 20000 ? raw.width : 380 });
 const COLUMN_KEYS = Object.freeze(['folder', 'modified', 'size', 'type']);
 const cleanList = raw => {
   const row = Number.isInteger(raw?.row) && raw.row >= 24 && raw.row <= 96 ? raw.row : 30;

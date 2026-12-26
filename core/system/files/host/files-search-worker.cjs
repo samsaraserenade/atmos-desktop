@@ -28,7 +28,7 @@
  * catches a search still running without a tree large enough to be slow.
  * Unset, as always outside tests, nothing is looked at.
  */
-const fs = require('fs');
+const fs = require('./disk-fs.cjs');
 
 const GATE = process.env.ATMOS_TEST_SEARCH_GATE || null;
 const pause = new Int32Array(new SharedArrayBuffer(4));

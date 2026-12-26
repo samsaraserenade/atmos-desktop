@@ -233,7 +233,7 @@ export function createView(host, handlers) {
   // The canvas as tall as all the items now. Set at once whenever they or the layout change, not only in the
   // next frame: a scroll set before then (reveal, a folder's place given back) would be held to the old height.
   function fitCanvas() {
-    canvas.style.height = `${items.length * row + 8}px`;
+    canvas.style.height = `${(items.length + 1) * row}px`;
   }
 
   function draw() {

@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# atmos-remove: takes Atmos off this computer and puts back what atmos-setup
+# changed: the login screen there was before, each file kept as
+# <file>.atmos-backup, and the initramfs.
+#
+#   atmos-remove             says what it does, asks, does it
+#   atmos-remove --dry-run   says what it would do; changes nothing
+#
+# The old login screen is back on before the package goes, so stopped at any
+# point the computer still starts; run again, it carries on. Your files stay,
+# and so do Atmos's settings and extensions in your home.
+set -euo pipefail
+
+say()  { printf '\033[1m%s\033[0m\n' "$*"; }
+note() { printf '  %s\n' "$*"; }
+die()  { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+run()  { if [ "$DRY" = 1 ]; then note "would run: $*"; else "$@"; fi; }
+# Its service there ("ly@tty2" is ly@.service's).
+there() { local unit=$1; case "$unit" in *@*) unit=${unit%@*}@ ;; esac; [ -f "/usr/lib/systemd/system/$unit.service" ]; }
+
+# The login screen to go back to: what atmos-setup switched off (it writes
+# which; nothing in the file, there was none), or greetd if it was yours before
+# Atmos. An Atmos from before 2.0.26 wrote none down: then one that's installed.
+before() {
+  local dm found=
+  if [ -e /var/lib/atmos/login-screen ]; then
+    while read -r dm; do if [[ $dm =~ ^[a-z][a-z0-9@-]*$ ]] && there "$dm"; then found="$found $dm"; fi; done < /var/lib/atmos/login-screen
+    if [ -n "$found" ]; then echo "${found# }"; return; fi
+  fi
+  if pacman -Qqe greetd >/dev/null 2>&1; then echo greetd; return; fi
+  if [ -e /var/lib/atmos/login-screen ]; then return; fi
+  for dm in gdm sddm plasmalogin cosmic-greeter lightdm lxdm; do if there "$dm"; then echo "$dm"; return; fi; done
+}
+
+# The packages that go: Atmos's, and what came only for it, with $1, $2… kept. As pacman says it, asked of a list of what's
+# installed that has those down as wanted (links to the real one, theirs copied), so what they need is kept too.
+going() {
+  local name db; db=$(mktemp -d); mkdir "$db/local"
+  ln -s /var/lib/pacman/local/* "$db/local/"
+  for name in "$@"; do
+    name=$(pacman -Q "$name" 2>/dev/null | tr ' ' -) || continue
+    rm "$db/local/$name"; cp -r "/var/lib/pacman/local/$name" "$db/local/$name"
+    sed -i '/^%REASON%$/,+1d' "$db/local/$name/desc"
+  done
+  pacman -Rs --print --print-format '%n' --dbpath "$db" atmos-desktop 2>/dev/null | sort | tr '\n' ' ' || true
+  rm -r "$db"
+}
+
+# All of it in one function: bash has read it whole before the package, this file with it, goes.
+main() {
+  DRY=0
+  case "${1:-}" in '') ;; --dry-run) DRY=1 ;; *) echo "usage: atmos-remove [--dry-run]" >&2; exit 2 ;; esac
+  [ "$(id -u)" != 0 ] || die "Run it as yourself, not root: it asks for your password."
+  pacman -Qq atmos-desktop >/dev/null 2>&1 || die "Atmos isn't installed here."
+  local old dm file answer packages keep=(); old=$(before)
+  # Kept though Atmos brought them: the network, if NetworkManager runs it, and Plymouth, if your own initramfs names it.
+  if systemctl is-enabled NetworkManager.service >/dev/null 2>&1; then keep+=(networkmanager); fi
+  if grep -qs '^[^#]*plymouth' /etc/mkinitcpio.conf; then keep+=(plymouth); fi
+  packages=$(going "${keep[@]}")
+
+  say "Remove Atmos"
+  if [ "$old" = greetd ]; then note "Your login screen stays greetd, set up as it was."
+  elif [ -n "$old" ]; then note "Your login screen is $old again."
+  else note "No other login screen is installed: the computer starts at a text console."; fi
+  note "Each system file Atmos replaced is put back."
+  note "Atmos goes, with the packages that came only for it, $(wc -w <<<"$packages") in all:"
+  fold -s -w 74 <<<"$packages" | sed 's/^/    /'
+  note "To keep one of them: sudo pacman -D --asexplicit <its name>, then this again."
+  note "Your files stay. So do Atmos's settings, in ~/.config/atmos."
+  if [ "$DRY" = 0 ]; then
+    printf '\nSave your work first. Remove Atmos? [y/N] '
+    read -r answer </dev/tty || answer=
+    case "$answer" in y|Y|yes) ;; *) echo "Nothing was changed."; exit 0 ;; esac
+    sudo -v </dev/tty || die "sudo refused. Nothing was changed."
+  fi
+  printf '\n'
+
+  for file in /etc/greetd/config.toml /etc/pam.d/greetd /etc/plymouth/plymouthd.conf \
+    /etc/modprobe.d/atmos-nvidia.conf /etc/mkinitcpio.conf.d/atmos-splash.conf; do
+    # Atmos's own files go; the rest are put back.
+    case "$file" in
+      */atmos-*) if [ -e "$file" ]; then run sudo rm -f "$file" "$file.atmos-backup"; fi ;;
+      *) if [ -e "$file.atmos-backup" ]; then run sudo mv -f "$file.atmos-backup" "$file"; fi ;;
+    esac
+  done
+  if [ "$old" != greetd ]; then
+    run sudo systemctl disable greetd.service
+    for dm in $old; do run sudo systemctl enable "$dm.service"; done
+  fi
+
+  for file in "${keep[@]}"; do if pacman -Qq "$file" >/dev/null 2>&1; then run sudo pacman -D --asexplicit "$file"; fi; done
+  # greetd runs until the restart. Its service is kept for that long (/run is memory), or systemd couldn't stop it as the
+  # computer goes down, and waits for it: a black screen for a minute and a half (26 Dec 2026, in a test machine).
+  if systemctl is-active greetd.service >/dev/null 2>&1; then run sudo install -D -m 0644 /usr/lib/systemd/system/greetd.service /run/systemd/system/greetd.service; fi
+  run sudo pacman -Rns --noconfirm atmos-desktop
+  run sudo rm -rf /var/lib/atmos
+  if command -v mkinitcpio >/dev/null; then run sudo mkinitcpio -P; fi
+
+  # What Settings wrote in your home for other apps, each only if it's marked as Atmos's.
+  for file in "${XDG_DATA_HOME:-$HOME/.local/share}/applications/atmos-files.desktop" "${XDG_CONFIG_HOME:-$HOME/.config}"/xdg-desktop-portal/*-portals.conf; do
+    if grep -qsE '^(X-Atmos-Files=1|# X-Atmos-Chooser=1)$' "$file"; then run rm -f "$file"; fi
+  done
+
+  printf '\n'
+  if [ "$DRY" = 1 ]; then say "A dry run: nothing was changed."; exit 0; fi
+  say "Atmos is removed. Restart to finish."
+  note "To delete its settings and extensions too:"
+  note "rm -r ~/.config/atmos ~/.local/share/atmos ~/.local/state/atmos ~/.cache/atmos"
+  exit 0
+}
+main "$@"

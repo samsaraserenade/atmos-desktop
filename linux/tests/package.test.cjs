@@ -25,7 +25,7 @@ test('its version is Atmos\'s (package.json): raised together', () => {
 
 test('the session\'s files point at the package\'s places, never /usr/local', () => {
   const files = ['hyprland.lua', 'system/hyprlock.conf', 'system/atmos-lock.pam', 'plymouth/atmos.plymouth', 'system/atmos.desktop', 'portal/org.freedesktop.impl.portal.desktop.atmos.service',
-    'programs/atmos-session', 'programs/atmos-run', 'programs/atmos-lock', 'programs/atmos-control', 'programs/atmos-setup', 'programs/atmos-record', 'programs/atmos-record-label', 'atmos-desktop.install']
+    'programs/atmos-session', 'programs/atmos-run', 'programs/atmos-lock', 'programs/atmos-control', 'programs/atmos-setup', 'programs/atmos-remove', 'programs/atmos-record', 'programs/atmos-record-label', 'atmos-desktop.install']
     .map(name => path.join(HERE, name))
     .concat(['hypr.cjs', 'power.cjs'].map(name => path.join(ROOT, 'core', 'js', 'core', name)));
   for (const file of files) {
@@ -66,7 +66,7 @@ test('built from this checkout as install.sh builds it: every file in its place,
     const pkg = fs.readdirSync(dir).find(name => /^atmos-desktop-.+\.pkg\.tar\./.test(name));
     const listed = spawnSync('bsdtar', ['-tvf', path.join(dir, pkg)], { encoding: 'utf8' }).stdout.trim().split('\n');
     const modes = Object.fromEntries(listed.map(line => { const parts = line.trim().split(/\s+/); return [parts.at(-1), parts[0]]; }));
-    for (const name of ['atmos-session', 'atmos-run', 'atmos-lock', 'atmos-control', 'atmos-portal', 'atmos-setup', 'atmos-record']) {
+    for (const name of ['atmos-session', 'atmos-run', 'atmos-lock', 'atmos-control', 'atmos-portal', 'atmos-setup', 'atmos-remove', 'atmos-record']) {
       assert.equal(modes[`usr/bin/${name}`], '-rwxr-xr-x', name);
     }
     assert.equal(modes['usr/lib/atmos/atmos-record-label'], '-rwxr-xr-x', 'the recorder\'s label');

@@ -163,6 +163,14 @@ const canvasZoom = steps => `if atmosCanvas and atmosCanvas.zoom then atmosCanva
  * windows put away and back (Super+D), as their keys in hyprland.lua do. Fixed text.
  */
 const canvasFit = () => 'if atmosCanvas and atmosCanvas.fit then atmosCanvas.fit() end';
+/**
+ * Order Windows (core/system/shell/order-windows.cjs; hyprland.lua atmosOrder): the windows read, raised as an error so
+ * the answer comes back (as luaReport), glided to `places`, and put back. Checked addresses and whole numbers only.
+ */
+const orderRead = () => 'if atmosOrder then error(atmosOrder.windows(), 0) end';
+const orderGo = (places, { again = false } = {}) => `if atmosOrder then atmosOrder.go({ ${places.map(({ address: addr, x, y, width, height }) =>
+  `{ '${address(addr)}', ${integer(x, -65535, 65535, 'a position')}, ${integer(y, -65535, 65535, 'a position')}, ${integer(width, 1, 65535, 'a width')}, ${integer(height, 1, 65535, 'a height')} }`).join(', ')} }, ${again === true}) end`;
+const orderUndo = () => 'if atmosOrder then error(atmosOrder.undo(), 0) end';
 const showDesktop = () => 'if atmosSnap and atmosSnap.showDesktop then atmosSnap.showDesktop() end';
 /**
  * What the launcher shows above the taskbar (its rail or list), in points, for the edge light along it and the taskbar
@@ -429,5 +437,5 @@ function windowGrid(points) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };

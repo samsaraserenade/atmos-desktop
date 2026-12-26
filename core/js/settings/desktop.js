@@ -30,7 +30,7 @@ export async function renderRecording(host) {
         <div class="sa-row"><span class="sa-label">Start and stop</span>
           <span class="sa-control sm-keys">${keysHtml('Super+Shift+R')}</span></div>
       </div>
-      <div class="sm-display-note sm-recording-note" role="status"${state.installed === false ? '' : ' hidden'}>${state.installed === false ? 'Needs Atmos’s session files from 2.0.10: run the README’s <code>sudo pacman -U</code> line once' : ''}</div>
+      <div class="sm-display-note sm-recording-note" role="status"${state.installed === false ? '' : ' hidden'}>${state.installed === false ? 'Needs Atmos’s session files from 2.0.10: run Atmos’s installer again' : ''}</div>
     </section>`;
   const size = host.querySelector('.sm-recording-size');
   const bitrate = host.querySelector('.sm-recording-bitrate');

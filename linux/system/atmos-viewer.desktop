@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Atmos Viewer
-Comment=Show a picture or a video in Atmos Files
+Comment=Show a picture or a video, or play a song, in Atmos Files
 # What it opens is in mimeapps.list beside Atmos's session (no MimeType here: other desktops never offer it).
 Exec=atmos-control open-folder %U
 NoDisplay=true

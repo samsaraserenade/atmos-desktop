@@ -23,7 +23,7 @@ const MINIMISED = 'special:atmos-minimised';
 const { SNAP_ZONES } = require('../../js/core/hypr.cjs');
 const { isEntryKey } = require('../../js/core/taskbar-apps.cjs');
 const { isSlotKey } = require('../../js/core/taskbar-slots.cjs');
-const { isToneGrid } = require('../look/edge-light-presets.cjs');
+const { isToneGrid } = require('../appearance/edge-light-presets.cjs');
 
 /**
  * The taskbar's place on a screen `screen` ({ width, height }, in layout

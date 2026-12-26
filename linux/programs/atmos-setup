@@ -13,7 +13,7 @@
 #                                (the default)
 #
 #   1. Makes greetd the login screen (tuigreet, remembering the Atmos
-#      session) in place of gdm, sddm, lightdm or ly, which it switches off.
+#      session) in place of the one you have, which it switches off.
 #      When the computer starts, greetd signs you in without asking and the
 #      session opens on Atmos's lock screen (the same as Super+L), which asks
 #      your password before Atmos starts (atmos-session --locked). Logging
@@ -32,7 +32,8 @@
 #      what to add there, and doesn't.
 #
 # It never touches disks, partitions or the bootloader. Every file it
-# replaces is kept beside it as <file>.atmos-backup. Installed as
+# replaces is kept beside it as <file>.atmos-backup, and one you changed
+# since, when it's run again, as <file>.atmos-edited. Installed as
 # /usr/bin/atmos-setup by the atmos-desktop package (linux/PKGBUILD).
 set -euo pipefail
 
@@ -51,15 +52,32 @@ note() { printf '    %s\n' "$*"; }
 die()  { printf '\033[31mxx %s\033[0m\n' "$*" >&2; exit 1; }
 warn() { printf '\033[33m!! %s\033[0m\n' "$*" >&2; }
 run()  { if [ "$DRY" = 1 ]; then note "would run: $*"; else "$@"; fi; }
-# Put $1 (a file) at $2 (a system path), keeping what was there.
+# What Atmos wrote last at each system path ("<sha256>  <path>"), so a file you changed since is told from its own.
+WRITTEN=/var/lib/atmos/written
+sum()  { sha256sum < "$1" | cut -d' ' -f1; }
+ours() { grep -qsxF "$(sum "$1")  $1" "$WRITTEN"; }
+wrote() {
+  if [ "$DRY" = 1 ] || ours "$1"; then return; fi
+  { awk -v path="$1" 'substr($0, 67) != path' "$WRITTEN" 2>/dev/null || true; printf '%s  %s\n' "$(sum "$1")" "$1"; } > "$tmp/written"
+  sudo install -D -m 0644 "$tmp/written" "$WRITTEN"
+}
+# Put $1 (a file) at $2 (a system path), keeping what was there: yours from before Atmos as .atmos-backup, and Atmos's
+# own that you changed since as .atmos-edited (.~1~ and on for the ones before).
 # PUT_CHANGED: 1 once it put something new there.
 put()  {
   local from=$1 to=$2 mode=${3:-0644}
   PUT_CHANGED=0
-  if [ -e "$to" ] && cmp -s "$from" "$to"; then note "$to: already in place"; return; fi
-  if [ -e "$to" ] && [ ! -e "$to.atmos-backup" ]; then run sudo cp -a "$to" "$to.atmos-backup"; fi
+  if [ -e "$to" ] && cmp -s "$from" "$to"; then note "$to: already in place"; wrote "$to"; return; fi
+  if [ -e "$to" ] && ! ours "$to"; then
+    if [ ! -e "$to.atmos-backup" ]; then run sudo cp -a "$to" "$to.atmos-backup"
+    else
+      run sudo cp -a --backup=numbered "$to" "$to.atmos-edited"
+      warn "$to had changes: they're kept in $to.atmos-edited"
+    fi
+  fi
   run sudo install -D -m "$mode" "$from" "$to"
   PUT_CHANGED=1
+  wrote "$to"
   note "$to"
 }
 
@@ -96,6 +114,15 @@ TOML
     printf '\n%s\n# (atmos-setup --lock-screen: Atmos'"'"'s lock screen when the computer starts.)\n' "$LOGIN_CHOSEN"
   fi
 }
+# The login screens switched on: whichever display-manager.service stands for (every one but ly claims that name), and
+# ly's, which is one for each console.
+login_screens() {
+  local unit
+  for unit in "$(readlink /etc/systemd/system/display-manager.service 2>/dev/null)" /etc/systemd/system/multi-user.target.wants/ly@*.service; do
+    unit=${unit##*/}; unit=${unit%.service}
+    case "$unit" in ''|greetd|'ly@*') ;; *) printf '%s\n' "$unit" ;; esac
+  done
+}
 # The choice in a config there already: login only where that line is, whole.
 chosen_before() { if [ -r "$1" ] && grep -qxF "$LOGIN_CHOSEN" "$1"; then echo login; else echo lock; fi; }
 # Whether you can be named there; else the login screen.
@@ -130,11 +157,15 @@ greetd_config "$BOOT" "$me" > "$tmp/config.toml"
 put "$tmp/config.toml" "$greetd"
 if [ "$BOOT" = lock ]; then note "when the computer starts: Atmos's lock screen, signed in as $me (atmos-setup --login-screen: tuigreet)"
 else note "when the computer starts: the login screen (atmos-setup --lock-screen: Atmos's lock screen)"; fi
-for dm in gdm sddm lightdm ly lxdm; do
-  if systemctl is-enabled "$dm.service" >/dev/null 2>&1; then
-    note "$dm is the login screen now: switching it off for greetd"
-    run sudo systemctl disable "$dm.service"
-  fi
+# Which there was, for atmos-remove: an empty file, none.
+screens=$(login_screens)
+if [ "$DRY" = 0 ] && { [ -n "$screens" ] || { [ ! -e /var/lib/atmos/login-screen ] && ! systemctl is-enabled greetd.service >/dev/null 2>&1; }; }; then
+  printf '%s' "$screens" | sed '$a\' > "$tmp/login-screen"
+  sudo install -D -m 0644 "$tmp/login-screen" /var/lib/atmos/login-screen
+fi
+for dm in $screens; do
+  note "$dm is the login screen now: switching it off for greetd"
+  run sudo systemctl disable "$dm.service"
 done
 if systemctl is-enabled greetd.service >/dev/null 2>&1; then note "greetd: on already"
 else run sudo systemctl enable greetd.service; fi
@@ -253,4 +284,4 @@ if [ "$BOOT" = lock ]; then note "Restart the computer: it starts on Atmos's loc
 else note "Restart the computer. At the login screen, sign in: the session is Atmos."; fi
 note "Your keyboard layout is the system's (localectl); Settings → Keyboard & Mouse changes it."
 note "Escape hatch: Ctrl+Alt+F2 is a text console."
-note "To undo: https://github.com/samsaraserenade/atmos-desktop/blob/desktop/docs/INSTALL.md#removing-atmos"
+note "To undo: atmos-remove"

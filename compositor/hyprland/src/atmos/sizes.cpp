@@ -54,7 +54,8 @@ namespace {
     }
 
     void look() {
-        const auto dragged = g_layoutManager && g_layoutManager->dragController() ? g_layoutManager->dragController()->target() : nullptr;
+        const auto drag    = g_layoutManager ? g_layoutManager->dragController().get() : nullptr;
+        const auto dragged = drag ? drag->target() : nullptr;
         std::unordered_map<uintptr_t, SSeen> next;
         for (const auto& window : Desktop::windowState()->windows()) {
             if (!window || !validMapped(window) || window->isHidden() || window->backend().isX11())
@@ -67,7 +68,7 @@ namespace {
             if (std::abs(seen.size.x - size.x) > 0.5 || std::abs(seen.size.y - size.y) > 0.5)
                 seen = SSeen{.size = size};
             const auto got   = drawn(window);
-            const bool busy  = window->sizeAnimation()->isBeingAnimated() || (dragged && dragged == window->layoutTarget());
+            const bool busy  = window->sizeAnimation()->isBeingAnimated() || (dragged && (dragged == window->layoutTarget() || drag->resizing(window)));
             const bool wrong = got && !busy && (std::abs(got->x - size.x) > SLACK || std::abs(got->y - size.y) > SLACK);
             seen.wrong       = wrong ? seen.wrong + 1 : 0;
             if (seen.wrong >= 2 && seen.said < TIMES) {

@@ -78,6 +78,13 @@ const FIND_COMMAND = Object.freeze({ name: 'find', label: 'Find files', glyph: '
 const INTRO_COMMAND = Object.freeze({ name: 'intro', label: 'Preview the shutdown animation', glyph: 'play', about: 'Play it, and come back' });
 const RESTACK_COMMAND = Object.freeze({ name: 'restack', label: 'Put Atmos\u2019s windows right', glyph: 'windows', about: 'Put Atmos\u2019s windows right: on top as they should be, back on the screen, nothing stuck', aliases: ['reset-windows'] });
 
+/** order: your windows side by side, none over another, and `order undo` back (main.js shell:order-windows), with the shell's windows. */
+const ORDER_COMMAND = Object.freeze({ name: 'order', label: 'Order Windows', glyph: 'windows', args: 'undo', about: 'Put your windows side by side, none over another', optionalArgs: true });
+const ORDER_CHOICES = Object.freeze([
+  { id: 'windows', label: 'Order Windows', about: ORDER_COMMAND.about },
+  { id: 'undo', label: 'Undo Order Windows', about: 'Put them back where they were' },
+].map(Object.freeze));
+
 /** rev/screenshot: the snipping tool, in the Atmos session on Linux (`suggest`'s `screenshot`). */
 /** rev/record: the screen recorder (linux/programs/atmos-record), in the Atmos session on Linux, as rev/screenshot is. */
 const RECORD_COMMAND = Object.freeze({ name: 'record', label: 'Record the screen', glyph: 'video', about: 'Start or stop recording the screen (Super+Shift+R)', aliases: ['recording', 'video'] });
@@ -292,7 +299,7 @@ export function commandList(sources = [], { power = false, terminal = false, fil
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
-    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(restack ? [RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power && restack ? [POWER_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
+    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(restack ? [ORDER_COMMAND, RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power && restack ? [POWER_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
     ...sorted.filter(source => source.rank > CORE_RANK).flatMap(of),
   ];
 }
@@ -665,6 +672,14 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     }));
     return result(found.length ? found : [{ note: 'Screenshot takes region, window or screen.' }]);
   }
+  if (command.name === 'order') {
+    const typed = args.trim().toLowerCase();
+    const found = ORDER_CHOICES.filter(choice => choice.id.startsWith(typed)).map(choice => ({
+      title: choice.label, sub: choice.about, glyph: ORDER_COMMAND.glyph, action: choice.id === 'undo' ? 'Undo' : 'Order',
+      enter: runs('order', choice.id === 'undo' ? 'undo' : null), tab: completes(`order ${choice.id}`),
+    }));
+    return result(found.length ? found : [{ note: 'Order takes undo, or nothing.' }]);
+  }
   if (command.name === 'terminal') {
     const rows = [
       { title: 'Terminal', glyph: 'terminal', action: 'Open', enter: runs('terminal'), tab: completes('terminal '), id: '' },
@@ -676,7 +691,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const query = args.trim();
     if (!query) return result([{ note: 'Type part of a file\u2019s name (words in any order; "a phrase", -not, *.png, ext:, type:, size:>10mb, modified:<7d, in:, project:).' }]);
     const answer = found?.query === query ? found : null;
-    if (found?.error === 'ENOINDEX') return result([{ note: 'Turn on Index my files (Atmos Files \u2192 \u22ef menu) to find files by name here.' }]);
+    if (found?.error === 'ENOINDEX') return result([{ note: 'Turn on Index my files (Atmos Files \u2192 your drive) to find files by name here.' }]);
     if (!answer) return result(found?.rows?.length ? found.rows.map(row => ({ ...row, stale: true })) : [{ note: 'Searching\u2026' }]);
     if (answer.error) return result([{ note: 'That isn\u2019t a search Atmos can run.' }]);
     return result(findAnswer(query, answer));

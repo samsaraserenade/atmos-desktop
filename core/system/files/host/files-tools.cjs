@@ -4,7 +4,7 @@
  * file can be turned into, and the archives. Pure: the presets, the
  * commands, the names; files-host.cjs runs them.
  *
- *   convert    a picture, a video or a song into another format (or smaller),
+ *   convert    a picture, a video or a song into another format or size,
  *              by ffmpeg in Files' sandbox (files-sandbox.cjs): it reads the
  *              one file (/in/input) and writes the one new file
  *              (/out/output), nothing else of yours in reach, no network
@@ -24,55 +24,71 @@ const path = require('path');
 const posix = path.posix;
 const FFMPEG_MAX_PIXELS = 512 * 1024 * 1024;
 
-const map = (...streams) => streams.flatMap(stream => ['-map', stream]);
-const VIDEO_AV = map('0:v:0', '0:a:0?');
-const H264 = ['-c:v', 'libx264', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-c:a', 'aac'];
-// Width and height even (yuv420p's rule), never scaled up.
-const fit = px => `scale=w='min(${px},iw)':h='min(${px},ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2`;
+const VIDEO_AV = ['-map', '0:v:0', '-map', '0:a:0?'];
+const PICTURE = ['-map', '0:v:0'], SOUND = ['-map', '0:a:0', '-vn'];
+const H264 = ['-c:v', 'libx264', '-preset', 'medium', '-pix_fmt', 'yuv420p'];
+const EVEN = 'scale=trunc(iw/2)*2:trunc(ih/2)*2'; // yuv420p's rule
+const part = by => `scale='max(2,trunc(iw/${by * 2})*2)':'max(2,trunc(ih/${by * 2})*2)':flags=lanczos`;
+const short = px => `scale=w='if(gte(iw,ih),-2,min(${px},iw))':h='if(gte(iw,ih),min(${px},ih),-2)':flags=lanczos`; // its shorter side; never up
+
+/** The sizes a picture or a video can be made at: the filter, and what the name gets. */
+const SIZES = Object.freeze({
+  half: { suffix: ' (half size)', filter: part(2) },
+  quarter: { suffix: ' (quarter size)', filter: part(4) },
+  ...Object.fromEntries([1080, 720, 480, 360].map(px => [px, { suffix: ` (${px}p)`, filter: short(px) }])),
+});
+
+const filters = (...list) => { const all = list.filter(Boolean); return all.length ? ['-vf', all.join(',')] : []; };
+// A GIF's own colours, chosen from all of it.
+const gif = (...list) => ['-filter_complex', `[0:v:0]${[...list.filter(Boolean), 'split'].join(',')}[a][b];[a]palettegen[p];[b][p]paletteuse[out]`, '-map', '[out]', '-an', '-loop', '0'];
+const still = (codec, ...rest) => size => [...PICTURE, '-frames:v', '1', ...filters(size), '-c:v', codec, ...rest, '-update', '1'];
+const sound = (...codec) => () => [...SOUND, ...codec];
+const STILLS = [
+  { id: 'png', ext: 'png', format: 'image2', args: still('png') },
+  { id: 'jpg', ext: 'jpg', format: 'image2', args: still('mjpeg', '-q:v', '2') },
+];
 
 /**
- * What each kind of file can become: { id, label, ext (null: the input's own), suffix, format, args }.
- * `format` is ffmpeg's muxer; `args` go between the input and the output.
+ * What each kind of file can become: { id, ext, format, args(size's filter or null) }. `format` is ffmpeg's muxer;
+ * the args go between the input and the output. `motion`: a GIF, which stays moving.
  */
 const PRESETS = Object.freeze({
   video: Object.freeze([
-    { id: 'mp4', label: 'MP4 video', ext: 'mp4', format: 'mp4', args: [...VIDEO_AV, ...H264, '-crf', '20', '-b:a', '192k', '-movflags', '+faststart'] },
-    { id: 'webm', label: 'WebM video', ext: 'webm', format: 'webm', args: [...VIDEO_AV, '-c:v', 'libvpx-vp9', '-crf', '32', '-b:v', '0', '-row-mt', '1', '-c:a', 'libopus', '-b:a', '128k'] },
-    { id: 'gif', label: 'GIF', ext: 'gif', format: 'gif', args: ['-filter_complex', "[0:v:0]fps=12,scale=w='min(640,iw)':h=-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse[out]", '-map', '[out]', '-an', '-loop', '0'] },
-    { id: 'smaller', label: 'Smaller video', group: 'compress', ext: 'mp4', suffix: ' (smaller)', format: 'mp4', args: [...VIDEO_AV, '-vf', fit(1280), ...H264, '-crf', '28', '-b:a', '128k', '-movflags', '+faststart'] },
-    { id: 'audio', label: 'Its sound as MP3', group: 'extract', ext: 'mp3', format: 'mp3', args: ['-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-q:a', '2'] },
+    { id: 'mp4', ext: 'mp4', format: 'mp4', args: size => [...VIDEO_AV, ...filters(size, EVEN), ...H264, '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart'] },
+    { id: 'webm', ext: 'webm', format: 'webm', args: size => [...VIDEO_AV, ...filters(size), '-c:v', 'libvpx-vp9', '-crf', '32', '-b:v', '0', '-row-mt', '1', '-c:a', 'libopus', '-b:a', '128k'] },
+    { id: 'gif', ext: 'gif', format: 'gif', args: size => gif('fps=12', size) },
+    { id: 'audio', ext: 'mp3', format: 'mp3', sized: false, args: sound('-c:a', 'libmp3lame', '-q:a', '2') },
   ]),
   audio: Object.freeze([
-    { id: 'mp3', label: 'MP3', ext: 'mp3', format: 'mp3', args: ['-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-q:a', '2'] },
-    { id: 'opus', label: 'Opus', ext: 'opus', format: 'ogg', args: ['-map', '0:a:0', '-vn', '-c:a', 'libopus', '-b:a', '160k'] },
-    { id: 'flac', label: 'FLAC', ext: 'flac', format: 'flac', args: ['-map', '0:a:0', '-vn', '-c:a', 'flac'] },
-    { id: 'wav', label: 'WAV', ext: 'wav', format: 'wav', args: ['-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le'] },
+    { id: 'mp3', ext: 'mp3', format: 'mp3', sized: false, args: sound('-c:a', 'libmp3lame', '-q:a', '2') },
+    { id: 'opus', ext: 'opus', format: 'ogg', sized: false, args: sound('-c:a', 'libopus', '-b:a', '160k') },
+    { id: 'flac', ext: 'flac', format: 'flac', sized: false, args: sound('-c:a', 'flac') },
+    { id: 'wav', ext: 'wav', format: 'wav', sized: false, args: sound('-c:a', 'pcm_s16le') },
   ]),
-  image: Object.freeze([
-    { id: 'png', label: 'PNG', ext: 'png', format: 'image2', args: ['-map', '0:v:0', '-frames:v', '1', '-c:v', 'png', '-update', '1'] },
-    { id: 'jpg', label: 'JPEG', ext: 'jpg', format: 'image2', args: ['-map', '0:v:0', '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '2', '-update', '1'] },
-    { id: 'webp', label: 'WebP', ext: 'webp', format: 'image2', args: ['-map', '0:v:0', '-frames:v', '1', '-c:v', 'libwebp', '-quality', '90', '-update', '1'] },
-    { id: 'half', label: 'Half the size', group: 'compress', ext: null, suffix: ' (half size)', format: 'image2', args: ['-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=trunc(iw/4)*2:trunc(ih/4)*2:flags=lanczos', '-update', '1'] },
+  image: Object.freeze([...STILLS, { id: 'webp', ext: 'webp', format: 'image2', args: still('libwebp', '-quality', '90') }]),
+  motion: Object.freeze([
+    { id: 'gif', ext: 'gif', format: 'gif', args: size => gif(size) },
+    { id: 'mp4', ext: 'mp4', format: 'mp4', args: size => [...PICTURE, ...filters(size, EVEN), ...H264, '-crf', '18', '-movflags', '+faststart'] },
+    { id: 'webp', ext: 'webp', format: 'webp', args: size => [...PICTURE, ...filters(size), '-c:v', 'libwebp_anim', '-quality', '85', '-loop', '0'] },
+    ...STILLS,
   ]),
 });
-// A picture written at its own format (Half the size): the encoder for it, by extension.
-const IMAGE_CODECS = Object.freeze({ png: ['-c:v', 'png'], jpg: ['-c:v', 'mjpeg', '-q:v', '2'], jpeg: ['-c:v', 'mjpeg', '-q:v', '2'], webp: ['-c:v', 'libwebp', '-quality', '90'], bmp: ['-c:v', 'bmp'], gif: ['-c:v', 'gif'] });
 
 /** The preset `id` for a file of `kind`, or null. */
 const presetFor = (kind, id) => PRESETS[kind]?.find(preset => preset.id === id) || null;
 
 /**
- * ffmpeg's arguments (in the sandbox): `demuxer` the input's format (files-thumbs.cjs DEMUXERS),
- * `preset` one of PRESETS, `ext` the output's extension (a picture kept at its own format). Progress
- * as key=value lines on stdout (-progress pipe:1).
+ * ffmpeg's arguments (in the sandbox): `demuxer` the input's format (files-thumbs.cjs DEMUXERS), `preset` one of
+ * PRESETS, `size` one of SIZES' names, or null (its own). Null when they don't go together. Progress as key=value
+ * lines on stdout (-progress pipe:1).
  */
-function convertCommand(demuxer, preset, ext) {
-  const own = preset.ext === null ? IMAGE_CODECS[ext] : [];
-  if (!own) return null;
+function convertCommand(demuxer, preset, size = null) {
+  const made = size === null ? null : Object.hasOwn(SIZES, size) ? SIZES[size] : undefined;
+  if (made === undefined || (made && preset.sized === false)) return null;
   return [
     'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
     '-protocol_whitelist', 'file', '-f', demuxer, '-max_pixels', String(FFMPEG_MAX_PIXELS), '-i', 'file:/in/input',
-    ...preset.args, ...own, '-map_metadata', '0',
+    ...preset.args(made?.filter ?? null), '-map_metadata', '0',
     '-progress', 'pipe:1', '-nostats', '-f', preset.format, 'file:/out/output',
   ];
 }
@@ -105,8 +121,8 @@ function fitName(stem, end) {
   while (Buffer.byteLength(out + end, 'utf8') > 255 && out.length) out = out.slice(0, -1);
   return out + end;
 }
-/** What a conversion of `name` is called: its stem, the preset's suffix, the new extension. */
-const convertedName = (name, preset) => fitName(stemOf(name) + (preset.suffix || ''), `.${preset.ext ?? extOf(name)}`);
+/** What a conversion of `name` is called: its stem, the size's suffix, the new extension. */
+const convertedName = (name, preset, size = null) => fitName(stemOf(name) + (SIZES[size]?.suffix ?? ''), `.${preset.ext}`);
 /** The folder an archive is extracted into: its name without the archive's end. */
 const extractedName = name => fitName(name.slice(0, name.length - (archiveEnd(name)?.length || 0)) || 'Extracted', '');
 /** A zip of `names` (`folder`: the one item is a folder, kept whole: "photos.2024.zip"): one's own name, or "Archive" for several. */
@@ -120,6 +136,6 @@ function zipName(names, folder = false) {
 const countLines = text => (String(text).match(/\n/g) || []).length;
 
 module.exports = {
-  PRESETS, IMAGE_CODECS, presetFor, convertCommand, parseProgress,
+  PRESETS, SIZES, presetFor, convertCommand, parseProgress,
   ARCHIVE_ENDS, archiveEnd, stemOf, extOf, fitName, convertedName, extractedName, zipName, countLines,
 };
