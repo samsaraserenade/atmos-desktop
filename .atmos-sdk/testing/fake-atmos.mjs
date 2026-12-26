@@ -4,7 +4,7 @@
  * refusals for undeclared hosts and targets), keeps everything in memory,
  * and lets the test see and steer what happens through `atmos.fake`.
  *
- *   // tests/stars.test.js — run with:
+ *   // tests/stars.test.js - run with:
  *   //   node --import ./.atmos-sdk/testing/register.mjs --test tests/
  *   import { test } from 'node:test';
  *   import assert from 'node:assert/strict';
