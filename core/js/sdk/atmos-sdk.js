@@ -1094,8 +1094,8 @@ export { commandsApi as commands };
 
 /**
  * System notifications (the Notification API doesn't work in frames).
- * Needs "notifications" in "permissions.browser". Experimental (none in
- * the Atmos session, which shows no notifications).
+ * Needs "notifications" in "permissions.browser". Experimental: shown as a
+ * toast in the Atmos window.
  *   show({ title, body?, tag?, silent? })  resolves true once shown, false
  *                                          where the system has none
  *   onClick(({ tag }) => ...)              the user clicked one of this

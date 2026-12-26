@@ -18,6 +18,7 @@ const links = require('../../js/core/extension-links.cjs');
 const { refOf } = require('../../js/core/extension-dependencies.cjs');
 const { normalizePermissions } = require('../../js/core/extension-permissions.cjs');
 const { createExtensionFetch } = require('../../js/core/extension-fetch.cjs');
+const { createExtensionNotifications } = require('../../js/core/notifications.cjs');
 
 function createExtensionAsks({
   electron, page: _page, roles: _roles, ROLE, mustActFor: _mustActFor, isAppUrl: _isAppUrl,
@@ -31,7 +32,8 @@ function createExtensionAsks({
   // System notifications for framed extensions, which can't use the
   // Notification API themselves. The bridge in the page has checked the
   // extension declares "notifications"; this checks again against its trust
-  // record. A click brings Atmos forward and tells the extension's frames.
+  // record. A click brings Atmos forward and tells the extension's frames,
+  // or shows its panel when no frame of it listens for the click.
   // A link an extension's frame asks Atmos to open (atmos-sdk.js routes link
   // clicks and window.open here; community frames can't open windows
   // themselves). Official ones open; a sandboxed one opens after a click in
@@ -313,18 +315,61 @@ function createExtensionAsks({
     }
   });
 
+  const _notificationListeners = new Map();
+  const _raiseDesktop = () => {
+    const win = _desktopWindow?.();
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  };
+  const _notifications = createExtensionNotifications({
+    present: notification => {
+      for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'show', notification });
+    },
+    dismiss: notification => {
+      for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'dismiss', id: notification.id });
+    },
+    hasClickHandler: (kind, id) => (_notificationListeners.get(`${kind}:${id}`) || 0) > 0,
+    onClick: (kind, id, tag) => {
+      _raiseDesktop();
+      for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.background, ROLE.panel])) contents.send('extensions:notification-click', kind, id, tag);
+    },
+    focusPanel: (kind, id) => {
+      _raiseDesktop();
+      for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification-focus-panel', kind, id);
+    },
+  });
+
+  _page.on('extensions:notification-listening', [ROLE.desktop, ROLE.background, ROLE.panel], (event, kind, id, listening) => {
+    if (!_isAppUrl(event.senderFrame?.url)) return;
+    if (!['plugin', 'service'].includes(kind) || typeof id !== 'string' || !id) return;
+    const ref = `${kind}:${id}`;
+    if (!_roles.actsFor(event, ref)) return;
+    const count = Math.max(0, (_notificationListeners.get(ref) || 0) + (listening === true ? 1 : -1));
+    if (count) _notificationListeners.set(ref, count);
+    else _notificationListeners.delete(ref);
+  });
+
   _page.handle('extensions:notify', [ROLE.desktop, ROLE.background, ROLE.panel], (event, kind, id, options) => {
     if (!_isAppUrl(event.senderFrame?.url)) throw new Error('not allowed');
     _mustActFor(event, `${kind}:${id}`);
     const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
-    if (!entry || !_isActive(entry) || frames.resolveRuntime(entry) !== 'frame'
-      || !(_trust().get(entry)?.permissions.browser || []).includes('notifications')) {
+    if (!entry || !_isActive(entry) || frames.resolveRuntime(entry) !== 'frame') {
       throw new Error(`${kind} '${id}' may not show notifications`);
     }
-    const title = String(options?.title ?? '').slice(0, 120);
-    if (!title.trim()) throw new Error('a notification needs a title');
-    // Atmos has no notifications (3 Nov 2026): the extension hears that none was shown.
-    return false;
+    const browser = _trust().get(entry)?.permissions.browser || [];
+    if (!browser.includes('notifications')) {
+      const error = new Error(`${kind} '${id}' may not show notifications; declare "notifications" in extension.json "permissions.browser"`);
+      error.name = 'AtmosPermissionError';
+      throw error;
+    }
+    return _notifications.show(kind, id, options, browser);
+  });
+
+  _page.handle('extensions:notification-click', [ROLE.desktop], (event, notificationId) => {
+    if (!_isAppUrl(event.senderFrame?.url)) throw new Error('not allowed');
+    return _notifications.click(notificationId);
   });
 
   // atmos.fetch(): a framed extension's HTTP request, made here for it (no

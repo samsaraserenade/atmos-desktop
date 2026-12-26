@@ -329,10 +329,12 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (subscriptions.has(name)) return;
       const unsubscribe = deps.events.on(fullEventName(name), payload => post({ topic: `event:${name}`, payload }));
       subscriptions.set(name, unsubscribe);
+      if (name === 'notificationClick') deps.notificationClickListening?.(true);
     },
     'events.unsubscribe': name => {
       subscriptions.get(name)?.();
       subscriptions.delete(name);
+      if (name === 'notificationClick') deps.notificationClickListening?.(false);
     },
 
     'appearance.get': () => deps.appearance(),
@@ -938,6 +940,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    if (subscriptions.has('notificationClick')) deps.notificationClickListening?.(false);
     for (const unsubscribe of subscriptions.values()) unsubscribe();
     subscriptions.clear();
     for (const unsubscribe of mainListeners.values()) unsubscribe?.();

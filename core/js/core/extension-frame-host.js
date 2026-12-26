@@ -422,6 +422,11 @@ window.atmosCore?.onExtensionsStopped?.((refs, info) => {
 window.atmosCore?.onExtensionNotificationClick?.((kind, id, tag) => {
   _broadcast(`${kind}:${id}`, 'notificationClick', { tag });
 });
+window.atmosCore?.onExtensionNotificationFocusPanel?.((kind, id) => {
+  if (_awayFromDesktop) return;
+  const extension = _framed.get(`${kind}:${id}`);
+  if (extension) _showPanel(extension);
+});
 onSemanticColorChange(_queueAppearanceBroadcast);
 
 // A pointer press inside a frame never reaches this document, so Core's
@@ -1067,6 +1072,7 @@ function _createFrame(extension, surface, container, { presentation = null, hidd
       if (!window.atmosCore?.showExtensionNotification) return Promise.resolve(false);
       return window.atmosCore.showExtensionNotification(extension.kind, extension.id, options);
     },
+    notificationClickListening: listening => window.atmosCore?.notificationListening?.(extension.kind, extension.id, listening === true),
     // A link it asks Atmos to open. Whether this frame has the keyboard
     // (where your last click or key went) is what lets a sandboxed one open
     // without asking; main.js checks the timing, in this frame's window.

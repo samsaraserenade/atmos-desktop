@@ -671,6 +671,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     stamp && typeof stamp === 'object' ? { caller: String(stamp.caller), frame: String(stamp.frame) } : String(stamp), ...args),
   frameClosed: frame => ipcRenderer.send('extensions:frame-closed', String(frame)),
   showExtensionNotification: (kind, id, options) => ipcRenderer.invoke('extensions:notify', kind, id, options),
+  notificationListening: (kind, id, listening) => ipcRenderer.send('extensions:notification-listening', kind, id, listening === true),
+  clickExtensionNotification: id => ipcRenderer.invoke('extensions:notification-click', id),
   openExtensionLink: (kind, id, url, info) => ipcRenderer.invoke('extensions:open-link', kind, id, url, info),
   // atmos.files.save (SDK 1.10): Atmos's save dialog for a frame, then its bytes for the file chosen.
   saveExtensionFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:save-file', kind, id, options, info),
@@ -701,10 +703,20 @@ contextBridge.exposeInMainWorld('atmosCore', {
     ipcRenderer.on('extensions:stopped', listener);
     return () => ipcRenderer.removeListener('extensions:stopped', listener);
   },
+  onExtensionNotification: callback => {
+    const listener = (_event, message) => callback(message);
+    ipcRenderer.on('extensions:notification', listener);
+    return () => ipcRenderer.removeListener('extensions:notification', listener);
+  },
   onExtensionNotificationClick: callback => {
     const listener = (_event, kind, id, tag) => callback(kind, id, tag);
     ipcRenderer.on('extensions:notification-click', listener);
     return () => ipcRenderer.removeListener('extensions:notification-click', listener);
+  },
+  onExtensionNotificationFocusPanel: callback => {
+    const listener = (_event, kind, id) => callback(kind, id);
+    ipcRenderer.on('extensions:notification-focus-panel', listener);
+    return () => ipcRenderer.removeListener('extensions:notification-focus-panel', listener);
   },
   // Web pages: the engine an extension brings (web-seat.cjs), its side in
   // this page and its side in the main process. Pages are addressed by their contents' id.
