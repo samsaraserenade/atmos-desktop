@@ -13,7 +13,10 @@ view of them, so every other program keeps working.
   and it asks first.
 - Nothing is overwritten without asking, and Ctrl+Z undoes a rename, move, copy
   or delete.
-- Opening a program or a script never runs it.
+- Opening a program or a script never runs it. AppImage packages are the
+  exception only in that a registered package installer (for example CachyOS
+  Package Installer) is offered to open them; Files never executes the
+  AppImage itself.
 
 ## Where the code is
 
@@ -59,6 +62,14 @@ Tests are beside the code. The end-to-end ones are `scripts/e2e/files*.cjs`.
 | Ctrl+D | Add the folder to the sidebar |
 | Ctrl+H | Hidden files |
 | Ctrl+T, Ctrl+W, Ctrl+Tab | New tab, close it, the next one |
+
+## AppImage packages
+
+`application/vnd.appimage`, `application/x-iso9660-appimage` and
+`application/x-appimage` are treated as packages rather than directly runnable
+programs. **Open with…** lists the apps `gio` has registered for them (CachyOS
+Package Installer, for instance), and double-clicking hands the file to the
+registered handler. Other programs, launchers and scripts stay refused.
 
 ## Limits
 
