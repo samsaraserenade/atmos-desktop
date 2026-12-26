@@ -1051,7 +1051,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const parts = [tab.loading ? t('Searching…') : chosen.length ? t('{selected} of {total} selected', { selected: chosen.length.toLocaleString(), total: count }) : count];
       if (done && done.matched > done.items.length + (done.dropped || 0)) parts.push(t('the best {shown} of {total}', { shown: tab.visible.length.toLocaleString(), total: `${done.matched.toLocaleString()}${done.capped ? '+' : ''}` }));
       const note = done && M.indexListNote({ shown: done.items.length, dropped: done.dropped });
-      if (note) parts.push(t(note.text));
+      if (note) parts.push(t('{shown} shown of {total}', { shown: done.items.length.toLocaleString(), total: (done.items.length + (done.dropped || 0)).toLocaleString() }));
       if (done?.problems?.length) parts.push(t('not understood: {problems}', { problems: done.problems.join(' ') }));
       if (Number.isFinite(done?.ms)) parts.push(`${done.ms} ms`);
       text = parts.join(' \u00b7 ');
@@ -1605,9 +1605,21 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     field.addEventListener('blur', () => void finish(true));
   }
 
+  function newFolderName(taken) {
+    const names = new Set(taken.map(name => M.displayOf(name).toLocaleLowerCase()));
+    const base = t('New folder');
+    if (!names.has(base.toLocaleLowerCase())) return base;
+    for (let n = 2; ; n++) if (!names.has(`${base} (${n})`.toLocaleLowerCase())) return `${base} (${n})`;
+  }
+  function newFileName(taken) {
+    const names = new Set(taken.map(name => M.displayOf(name).toLocaleLowerCase()));
+    const base = t('New file');
+    if (!names.has(`${base}.txt`.toLocaleLowerCase())) return `${base}.txt`;
+    for (let n = 2; ; n++) if (!names.has(`${base} (${n}).txt`.toLocaleLowerCase())) return `${base} (${n}).txt`;
+  }
   async function newFolder(tab) {
     if (!writableFolder(tab)) { notice('Atmos Files can’t make a folder here'); return; }
-    const name = M.newFolderName(tab.entries.map(entry => entry.name));
+    const name = newFolderName(tab.entries.map(entry => entry.name));
     try {
       const made = await api.mkdir(tab.location.path, name);
       tab.then = { select: M.keyOf(M.baseOf(made)), rename: true };
@@ -1620,7 +1632,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   /** An empty text file here, its name chosen to be typed over (as New folder's). */
   async function newTextFile(tab) {
     if (!writableFolder(tab)) { notice('Atmos Files can\u2019t make a file here'); return; }
-    const name = M.newFileName(tab.entries.map(entry => entry.name));
+    const name = newFileName(tab.entries.map(entry => entry.name));
     try {
       const made = await api.mkfile(tab.location.path, name);
       tab.then = { select: M.keyOf(M.baseOf(made)), rename: true };
@@ -2515,11 +2527,26 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
 
   // ── The file index's state (files-index.cjs): its first build, a pause in live updates ──
   const indexEl = $('.files-index');
+  function indexText(line) {
+    if (!line) return '';
+    if (line.text.startsWith('Indexing… ')) return t('Indexing… {count}', { count: line.text.slice('Indexing… '.length) });
+    return t(line.text);
+  }
+  function indexTitle(line) {
+    if (!line) return '';
+    const prefix = 'Live updates are paused because ';
+    if (line.title.startsWith(prefix)) {
+      const rest = line.title.slice(prefix.length);
+      const stop = rest.indexOf('. The index is checked');
+      if (stop > 0) return t('Live updates are paused because {reason}. The index is checked every few minutes instead.', { reason: t(rest.slice(0, stop)) });
+    }
+    return t(line.title);
+  }
   function showIndex(status) {
     const line = M.indexLine(status);
     indexEl.hidden = !line;
-    indexEl.textContent = line?.text || '';
-    indexEl.title = line?.title || '';
+    indexEl.textContent = indexText(line);
+    indexEl.title = indexTitle(line);
   }
   // Fast search is the search box's while the index is on and built (files-index.cjs).
   const setIndexOn = status => {
@@ -2539,6 +2566,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   api.onIndexProgress?.(gotIndex);
   void api.indexStatus?.().then(gotIndex, () => {});
 
+  function pickAskerText(request) {
+    const raw = M.pickAsker(request);
+    const match = /^(.*) asks to (save a file|save files|choose a folder|open files|open a file)$/.exec(raw);
+    if (!match) return raw;
+    const who = match[1] === 'An app' ? t('An app') : match[1];
+    return t('{who} asks to {what}', { who, what: t(match[2]) });
+  }
   // ── Choosing, as the file chooser (`pick`) ─────────────────────────────────
   const pickbar = $('.files-pickbar');
   const pickName = pickbar?.querySelector('.files-pick-name input') || null;
@@ -2622,7 +2656,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!pickRequest) { closeWindow(); return false; }
     onTitle(pickRequest.title, { whole: true });
     // Who asks, from the portal's app id: the title above is the app's own words.
-    pickAskerEl.textContent = M.pickAsker(pickRequest);
+    pickAskerEl.textContent = pickAskerText(pickRequest);
     pickAskerEl.title = pickAskerEl.textContent;
     pickAcceptButton.textContent = pickRequest.acceptLabel;
     pickQuiet.begin();

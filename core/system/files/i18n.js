@@ -449,6 +449,14 @@ export const CATALOGS = Object.freeze({
     'Duplicate': 'Çoğalt',
     'Empty Trash': 'Çöp kutusunu boşalt',
     'Empty Trash…': 'Çöp kutusunu boşalt…',
+    '{shown} shown of {total}': '{total} öğeden {shown} tanesi gösteriliyor',
+    '{who} asks to {what}': '{who} {what} istiyor',
+    'An app': 'Bir uygulama',
+    'save a file': 'bir dosyayı kaydetmek',
+    'save files': 'dosyaları kaydetmek',
+    'choose a folder': 'bir klasör seçmek',
+    'open files': 'dosyaları açmak',
+    'open a file': 'bir dosyayı açmak',
   }),
 });
 
