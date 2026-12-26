@@ -60,6 +60,15 @@ Tests are beside the code. The end-to-end ones are `scripts/e2e/files*.cjs`.
 | Ctrl+H | Hidden files |
 | Ctrl+T, Ctrl+W, Ctrl+Tab | New tab, close it, the next one |
 
+## Terminal and opening files
+
+Right-clicking the empty area of a folder offers **Open Terminal Here**. It
+starts Konsole in that folder, or Alacritty when Konsole isn't installed,
+detached and with the user's environment (no Atmos terminal window needed).
+
+Only files on this computer can be opened; `gio open` hands documents,
+audio and videos to the registered app. Programs and scripts are never run.
+
 ## Limits
 
 - Search finds names, not what's inside files.
