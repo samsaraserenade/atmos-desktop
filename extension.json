@@ -18,7 +18,7 @@
       "click": true
     },
     "commands": [
-      { "name": "sys", "about": "Open the Atmos Monitor dashboard" },
+      { "name": "sys", "about": "Open the Device Monitor dashboard" },
       { "name": "top", "about": "Show the top processes by memory" },
       { "name": "gpu", "about": "Show GPU utilization and VRAM" }
     ]
