@@ -537,3 +537,20 @@ test('keys: Atmos\'s are taken before the extension sees them, even typing; a de
   assert.equal((await next(message => message.method === 'ui.key')).args[0].key, 'r');
 });
 
+
+// The first atmos.notifications.onClick listener in a frame tells Core one
+// listens (extension-bridge.js marks the extension on events.subscribe
+// notificationClick), so a click on the toast comes here instead of opening
+// the panel; the last listener to go tells Core none does.
+test('atmos.notifications.onClick: Core hears the first listener and the last to go', async t => {
+  const { atmos, core, next } = await connectedSdk(t);
+  const seen = [];
+  core.addEventListener('message', event => { if (event.data?.method) seen.push(event.data); });
+  const first = atmos.notifications.onClick(() => {});
+  assert.deepEqual((await next(message => message.method === 'events.subscribe')).args, ['notificationClick']);
+  atmos.notifications.onClick(() => {});
+  assert.equal(seen.filter(message => message.method === 'events.subscribe').length, 1, 'two listeners in one frame: Core told once');
+  first();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(seen.filter(message => message.method === 'events.unsubscribe').length, 0, 'one listener still there: Core told nothing');
+});
