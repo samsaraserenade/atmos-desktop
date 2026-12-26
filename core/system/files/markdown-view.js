@@ -37,7 +37,7 @@ export function createMarkdownView({ api, path, openPath = null, onScroll = () =
 
   /** Whether the theme's ink is light: a dark theme. */
   const isDark = () => { const [r, g, b] = getComputedStyle(element).getPropertyValue('--ink-rgb').split(',').map(Number); return r + g + b > 382; };
-  function picture({ src: usual, alt, dark, light }) {
+  function picture({ src: usual, alt, dark, light, width, height }) {
     const src = (isDark() ? dark : light) || usual;
     const to = whereTo(src, path);
     const name = alt || src.split('/').pop() || 'Picture';
@@ -50,6 +50,8 @@ export function createMarkdownView({ api, path, openPath = null, onScroll = () =
       const image = make('img');
       image.alt = alt;
       image.draggable = false;
+      if (width) image.style.width = width;
+      if (height) image.style.height = height;
       image.addEventListener('error', () => image.replaceWith(held), { once: true });
       image.src = url;
       held.replaceWith(image);

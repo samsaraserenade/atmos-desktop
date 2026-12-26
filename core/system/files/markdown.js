@@ -175,6 +175,16 @@ function closing(text, i, open, close) {
   return -1;
 }
 
+/** The size a tag gives its picture: { width, height }, each in pixels ("48px") or a share of the page ("50%"), as it has them. */
+function sizeOf(tag) {
+  const size = {};
+  for (const side of ['width', 'height']) {
+    const said = /^(\d{1,4})(px|%)?$/.exec(attribute(tag, side).trim());
+    if (said && Number(said[1]) && !(side === 'height' && said[2] === '%')) size[side] = said[1] + (said[2] || 'px');
+  }
+  return size;
+}
+
 export function inlineOf(text, links = new Map(), depth = 0) {
   const pieces = [];
   let plain = '';
@@ -228,7 +238,7 @@ export function inlineOf(text, links = new Map(), depth = 0) {
       if (auto) { add({ type: 'link', href: auto[1], inline: [auto[1].replace(/^mailto:/i, '')] }); i += auto[0].length; continue; }
       const tag = at(TAG, text, i)?.[0];
       if (tag) {
-        if (/^<img\b/i.test(tag)) add({ type: 'image', src: attribute(tag, 'src'), alt: attribute(tag, 'alt'), ...themed });
+        if (/^<img\b/i.test(tag)) add({ type: 'image', src: attribute(tag, 'src'), alt: attribute(tag, 'alt'), ...themed, ...sizeOf(tag) });
         else if (/^<source\b/i.test(tag)) { const theme = /prefers-color-scheme:\s*(dark|light)/i.exec(attribute(tag, 'media'))?.[1].toLowerCase(), src = attribute(tag, 'srcset').trim().split(/[\s,]/)[0]; if (theme && src) themed[theme] = src; }
         else if (/^<\/picture\b/i.test(tag)) themed = {};
         else if (/^<br\b/i.test(tag)) add({ type: 'break' });

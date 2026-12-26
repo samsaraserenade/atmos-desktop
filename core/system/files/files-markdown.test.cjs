@@ -57,8 +57,11 @@ test('links named elsewhere, not the ones written inside code', async () => {
 test('a page\'s tags: their words and pictures kept, never the tags', async () => {
   const { markdownOf, wordsOf } = await page();
   const blocks = markdownOf('<p align="center">\n  <img alt="Logo" src="docs/a.png" width="9">\n</p>\n\n<!-- hidden\n\nstill -->\n<script>alert(1)</script> b<kbd>x</kbd>');
-  assert.deepEqual(blocks[0].inline.filter(piece => piece.type), [{ type: 'image', src: 'docs/a.png', alt: 'Logo' }]);
+  assert.deepEqual(blocks[0].inline.filter(piece => piece.type), [{ type: 'image', src: 'docs/a.png', alt: 'Logo', width: '9px' }]);
   assert.equal(blocks.length, 2);
+  const sizes = tag => { const { width, height } = markdownOf(tag)[0].inline.find(piece => piece.type === 'image'); return [width, height]; };
+  assert.deepEqual(sizes('<img src="a.png" width="100%" height="48px">'), ['100%', '48px']);
+  assert.deepEqual(sizes('<img src="a.png" width="9;color:red" height="0">'), [undefined, undefined]);
   const [themed] = markdownOf('<picture>\n<source media="(prefers-color-scheme: dark)" srcset="w.png 2x">\n<img src="b.png">\n</picture> <img src="c.png">');
   assert.deepEqual(themed.inline.filter(piece => piece.type), [{ type: 'image', src: 'b.png', alt: '', dark: 'w.png' }, { type: 'image', src: 'c.png', alt: '' }]);
   assert.equal(wordsOf(blocks[1].inline), 'alert(1) bx');

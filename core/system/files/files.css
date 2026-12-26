@@ -412,7 +412,7 @@ html[data-square] .files-text-save { border-radius:0; }
 .files-md table { border-collapse:collapse; }
 .files-md :is(th, td) { padding:.45em 1.3em .45em 0; border-bottom:var(--files-md-line); text-align:left; vertical-align:top; overflow-wrap:normal; }
 .files-md th { white-space:nowrap; }
-.files-md img { max-width:100%; vertical-align:middle; border-radius:6px; }
+.files-md img { max-width:100%; object-fit:contain; vertical-align:middle; border-radius:6px; }
 .files-md-missing { color:rgba(var(--ink-rgb),.45); }
 /* Writing (markdown.js isWriting): a page to read, not a document to look things up in. */
 .files-md.is-writing .files-md-sheet { max-width:42rem; margin:0 auto; padding:30px 34px 72px; font-family:'Source Serif 4', 'Source Serif Pro', 'Noto Serif', 'Liberation Serif', serif; font-size:1.06rem; line-height:1.62; color:rgba(var(--ink-rgb),.88); }
