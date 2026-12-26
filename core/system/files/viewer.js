@@ -25,6 +25,7 @@ import { createFullscreenViewer, findMedia } from './fullscreen-viewer.js';
 import { UI } from './icons.js';
 import { displayOf, countLabel } from './model.js';
 import { createMediaCache } from './media-cache.js';
+import { t } from './i18n.js';
 
 const IDLE_MS = 1800;
 const KEEP_MS = 60 * 1000;
@@ -42,16 +43,16 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
   overlay.tabIndex = -1;
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Viewer');
+  overlay.setAttribute('aria-label', t('Viewer'));
   overlay.innerHTML = `
     <div class="files-viewer-stage"></div>
     <div class="files-viewer-bar">
       <span class="files-viewer-name"></span>
       <span class="files-viewer-count"></span>
-      <button type="button" class="files-viewer-close" aria-label="Close (Esc)" title="Close (Esc)">${UI.close}</button>
+      <button type="button" class="files-viewer-close" aria-label="${t('Close (Esc)')}" title="${t('Close (Esc)')}">${UI.close}</button>
     </div>
-    <button type="button" class="files-viewer-step files-viewer-prev" aria-label="Previous" title="Previous (←)">${UI.back}</button>
-    <button type="button" class="files-viewer-step files-viewer-next" aria-label="Next" title="Next (→)">${UI.forward}</button>
+    <button type="button" class="files-viewer-step files-viewer-prev" aria-label="${t('Previous')}" title="${t('Previous (←)')}">${UI.back}</button>
+    <button type="button" class="files-viewer-step files-viewer-next" aria-label="${t('Next')}" title="${t('Next (→)')}">${UI.forward}</button>
     <div class="files-viewer-error" hidden></div>`;
   doc.body.append(overlay);
   const stage = overlay.querySelector('.files-viewer-stage');
@@ -87,7 +88,7 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
   function shown() {
     const item = items[index];
     overlay.querySelector('.files-viewer-name').textContent = displayOf(item.name);
-    overlay.querySelector('.files-viewer-count').textContent = items.length > 1 ? `${index + 1} of ${countLabel(items.length)}` : '';
+    overlay.querySelector('.files-viewer-count').textContent = items.length > 1 ? t('{current} of {total}', { current: index + 1, total: countLabel(items.length) }) : '';
     overlay.querySelector('.files-viewer-prev').disabled = index === 0;
     overlay.querySelector('.files-viewer-next').disabled = index === items.length - 1;
     const element = findMedia(stage);
@@ -105,7 +106,7 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
     errorEl.hidden = !answer?.error;
     if (answer?.error) {
       stage.replaceChildren();
-      errorEl.textContent = answer.error === 'ENOTMEDIA' ? `“${displayOf(items[i].name)}” isn’t an image or a video that can be shown here` : `“${displayOf(items[i].name)}” can’t be shown`;
+      errorEl.textContent = answer.error === 'ENOTMEDIA' ? t('“{name}” isn’t an image or a video that can be shown here', { name: displayOf(items[i].name) }) : t('“{name}” can’t be shown', { name: displayOf(items[i].name) });
       viewer.open(list, list[i].id);
       stage.replaceChildren();
       return;
@@ -127,7 +128,7 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
     if (!item || element.getAttribute('src') !== media.url(item.key)) return;
     if (retried.has(item.key)) {
       errorEl.hidden = false;
-      errorEl.textContent = `\u201c${displayOf(item.name)}\u201d can\u2019t be shown`;
+      errorEl.textContent = t('“{name}” can’t be shown', { name: displayOf(item.name) });
       return;
     }
     retried.add(item.key);

@@ -11,14 +11,18 @@
  */
 import { UI } from './icons.js';
 import * as M from './model.js';
+import { t, tc, errorText as localizedError } from './i18n.js';
+
+const errorText = code => localizedError(code, errorText(code));
+const countLabel = (n, one = 'item', many = 'items') => tc(n, one, many);
 
 const HOLD_MS = { trash: 1100, packages: 700, downloads: 700 }; // the Trash is for good: longer
 const DRAIN_MS = 900;
 const WATCH_MS = 1500, AWAY_MS = 5 * 60 * 1000;
 const ROWS = {
-  trash: { title: 'Trash', sub: item => `${M.countLabel(item.count)}, for good`, hint: 'Hold to empty' },
-  packages: { title: 'Old packages', sub: () => 'Asks for your password', hint: 'Hold to clear' },
-  downloads: { title: 'Download caches', sub: item => item.names.join(', '), hint: 'Hold to clear' },
+  trash: { title: t('Trash'), sub: item => t('{count}, for good', { count: countLabel(item.count) }), hint: t('Hold to empty') },
+  packages: { title: t('Old packages'), sub: () => t('Asks for your password'), hint: t('Hold to clear') },
+  downloads: { title: t('Download caches'), sub: item => item.names.join(', '), hint: t('Hold to clear') },
 };
 const seen = new Map(); // a drive's last answer: shown at once the next time, then looked at again
 
@@ -94,12 +98,12 @@ export function createCleanup({ api, path, onFolder, onApp, onAppMenu, onCleared
     row.busy = true;
     row.element.classList.add('is-busy');
     let result = null;
-    try { result = await api.clean(path, row.item.id); } catch (error) { say(M.errorText(error.code)); }
+    try { result = await api.clean(path, row.item.id); } catch (error) { say(errorText(error.code)); }
     if (closed) return;
-    if (result?.failed) say('Some of it couldn’t be cleared');
+    if (result?.failed) say(t('Some of it couldn’t be cleared'));
     if (result?.terminal) {
       row.away = Date.now();
-      row.element.querySelector('small').textContent = 'In the Terminal';
+      row.element.querySelector('small').textContent = t('In the Terminal');
       row.busy = false;
       row.element.classList.remove('is-busy');
       row.reset();
@@ -159,7 +163,7 @@ export function createCleanup({ api, path, onFolder, onApp, onAppMenu, onCleared
 
   function draw() {
     if (closed) return;
-    of.textContent = `free of ${M.formatSize(now.space.total)}`;
+    of.textContent = t('free of {total}', { total: M.formatSize(now.space.total) });
     for (const [id, row] of rows) if (!now.items.some(item => item.id === id)) { row.element.remove(); row.part.remove(); rows.delete(id); }
     for (const item of now.items) {
       const row = rows.get(item.id);
@@ -171,11 +175,11 @@ export function createCleanup({ api, path, onFolder, onApp, onAppMenu, onCleared
       if (!row.busy && !row.away) row.element.querySelector('small').textContent = ROWS[item.id].sub(item);
     }
     list.querySelector('.files-clean-none')?.remove();
-    if (!rows.size) { const none = make('div', 'files-clean-none'); none.innerHTML = UI.check || ''; none.append('Nothing to clear'); list.append(none); }
+    if (!rows.size) { const none = make('div', 'files-clean-none'); none.innerHTML = UI.check || ''; none.append(t('Nothing to clear')); list.append(none); }
     drawSpace(now.space);
     folders.replaceChildren();
     if (!now.folders.length) return;
-    folders.append(make('div', 'files-place-heading', 'Biggest folders'));
+    folders.append(make('div', 'files-place-heading', t('Biggest folders')));
     for (const folder of now.folders) {
       const button = make('button', 'files-clean-folder');
       button.type = 'button';
@@ -204,7 +208,7 @@ export function createCleanup({ api, path, onFolder, onApp, onAppMenu, onCleared
       button.addEventListener('contextmenu', event => onAppMenu(app, event));
       grid.append(button);
     }
-    section.append(make('div', 'files-place-heading', 'Applications'), grid);
+    section.append(make('div', 'files-place-heading', t('Applications')), grid);
     element.append(section);
   }
 

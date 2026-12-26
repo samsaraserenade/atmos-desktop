@@ -24,6 +24,7 @@
 import { languageOf, lexLine, outlineOf } from './code.js';
 import { connectionsOf, linksOf } from './code-links.js';
 import { createMarkdownView } from './markdown-view.js';
+import { t } from './i18n.js';
 
 const SPARE = 24;          // lines drawn past the edges of what's in view
 const FOLDS_FROM = 60;     // an outline longer than this shows its sections, closed (if it has a few)
@@ -49,7 +50,7 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
   const main = document.createElement('div');
   main.className = 'files-code-main';
   main.innerHTML = `
-    <nav class="files-code-outline" aria-label="Outline"></nav>
+    <nav class="files-code-outline" aria-label="${t('Outline')}"></nav>
     <div class="files-code"><div class="files-code-sheet"><div class="files-code-lines" aria-hidden="true"></div></div></div>`;
   area.replaceWith(main);
   const outlineEl = main.querySelector('.files-code-outline');
@@ -61,8 +62,8 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'files-code-toggle';
-  toggle.textContent = 'Outline';
-  toggle.title = 'Show or hide the outline';
+  toggle.textContent = t('Outline');
+  toggle.title = t('Show or hide the outline');
   bar.insertBefore(toggle, bar.querySelector('.files-text-save'));
 
   // ── Markdown, formatted ──
@@ -74,8 +75,8 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
     box.after(reader.element);
     format.type = 'button';
     format.className = 'files-code-toggle';
-    format.textContent = 'Formatted';
-    format.title = 'Formatted, or its text to change';
+    format.textContent = t('Formatted');
+    format.title = t('Formatted, or its text to change');
     toggle.before(format);
     format.addEventListener('click', () => { formatted = !reading; read(formatted); focus(); });
   }
@@ -184,7 +185,7 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
     entries = outlineOf(language, code(), opens);
     links = null;
     folds = entries.length > FOLDS_FROM && entries.filter(entry => entry.kind === 'section').length > 2;
-    if (folds && entries[0].kind !== 'section') entries.unshift({ name: 'Top of the file', kind: 'section', line: 0, end: entries.find(entry => entry.kind === 'section').line - 1, depth: 0 });
+    if (folds && entries[0].kind !== 'section') entries.unshift({ name: t('Top of the file'), kind: 'section', line: 0, end: entries.find(entry => entry.kind === 'section').line - 1, depth: 0 });
     let section = -1;
     inside = entries.map((entry, i) => (entry.kind === 'section' ? (section = i) : section));
     // The one lit stays lit as the text changes: the nearest of its name.
@@ -201,7 +202,7 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
       row.className = 'files-code-entry';
       row.dataset.kind = entry.kind;
       row.tabIndex = -1;
-      row.title = `${entry.name}\nLine ${numberOf(entry.line).toLocaleString()}, ${count.toLocaleString()} ${count === 1 ? 'line' : 'lines'}`;
+      row.title = `${entry.name}\n${count === 1 ? t('Line {line}, 1 line', { line: numberOf(entry.line).toLocaleString() }) : t('Line {line}, {count} lines', { line: numberOf(entry.line).toLocaleString(), count: count.toLocaleString() })}`;
       row.style.setProperty('--depth', Math.min(entry.depth + (sectioned && entry.kind !== 'section' ? 1 : 0), 5));
       const share = count / (entry.kind === 'section' ? longestSection : longestOther);
       row.style.setProperty('--size', share < 0.04 ? 0 : share.toFixed(3)); // a speck says nothing

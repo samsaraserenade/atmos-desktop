@@ -33,16 +33,17 @@
  */
 import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox, programTitle, clockOf } from './model.js';
 import { kindIcon, UI } from './icons.js';
+import { t, typeLabel as localizedTypeLabel, formatDateLabel } from './i18n.js';
 
 export const ROW_SIZES = Object.freeze({ min: 24, normal: 30, max: 96 }); // a list row's height (Ctrl+wheel)
 const COLUMN_LIMITS = Object.freeze({ min: 60, max: 600 }); // a column dragged wider or narrower
 const OVERSCAN = 4; // list rows drawn past each edge
 const COLUMNS = [
-  { key: 'name', label: 'Name' },
-  { key: 'folder', label: 'Folder' }, // search results only (setFolders)
-  { key: 'modified', label: 'Modified' },
-  { key: 'size', label: 'Size' },
-  { key: 'type', label: 'Type' },
+  { key: 'name', label: t('Name') },
+  { key: 'folder', label: t('Folder') }, // search results only (setFolders)
+  { key: 'modified', label: t('Modified') },
+  { key: 'size', label: t('Size') },
+  { key: 'type', label: t('Type') },
 ];
 
 export function createView(host, handlers) {
@@ -55,7 +56,7 @@ export function createView(host, handlers) {
   scroller.className = 'files-scroller';
   scroller.tabIndex = 0;
   scroller.setAttribute('role', 'grid');
-  scroller.setAttribute('aria-label', 'Folder contents');
+  scroller.setAttribute('aria-label', t('Folder contents'));
   const canvas = document.createElement('div');
   canvas.className = 'files-canvas';
   const message = document.createElement('div');
@@ -89,7 +90,7 @@ export function createView(host, handlers) {
     if (column.key !== 'name') {
       const edge = document.createElement('span');
       edge.className = 'files-col-edge';
-      edge.title = 'Drag to resize (double-click: back to normal)';
+      edge.title = t('Drag to resize (double-click: back to normal)');
       edge.addEventListener('pointerdown', event => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -195,13 +196,13 @@ export function createView(host, handlers) {
     element.dataset.kind = kind;
     element.title = item.title || displayOf(item.name);
     // A thumbnail (made in the sandbox, served by token) where there is one, else the kind's icon.
-    const icon = `<span class="files-icon${thumb ? ' files-has-thumb' : ''}">${thumb ? '<img class="files-thumb" alt="" draggable="false">' : kindIcon(kind)}${kind === 'audio' && handlers.onSongPlay ? `<button type="button" class="files-song-play" tabindex="-1" aria-label="Play or pause">${UI.play}${UI.pause}</button>` : ''}</span>`;
+    const icon = `<span class="files-icon${thumb ? ' files-has-thumb' : ''}">${thumb ? '<img class="files-thumb" alt="" draggable="false">' : kindIcon(kind)}${kind === 'audio' && handlers.onSongPlay ? `<button type="button" class="files-song-play" tabindex="-1" aria-label="${t('Play or pause')}">${UI.play}${UI.pause}</button>` : ''}</span>`;
     element.innerHTML = `<span class="files-cell files-col-name"><span class="files-grab" draggable="true">${icon}<span class="files-name"></span><span class="files-sub"></span></span></span><span class="files-cell files-col-folder"></span><span class="files-cell files-col-modified"></span><span class="files-cell files-col-size"></span><span class="files-cell files-col-type"></span>`;
     // Where a search result is, from where the search began ("·": there itself).
     if (item.rel !== undefined) element.querySelector('.files-col-folder').textContent = displayOf(item.rel) || '·';
-    element.querySelector('.files-col-modified').textContent = formatDate(item.mtime, now);
+    element.querySelector('.files-col-modified').textContent = formatDateLabel(formatDate(item.mtime, now));
     element.querySelector('.files-col-size').textContent = isFolder(item) ? (item.total != null ? formatSize(item.total) : '') : formatSize(item.size);
-    element.querySelector('.files-col-type').textContent = item.typeLabel || typeLabel(item);
+    element.querySelector('.files-col-type').textContent = item.typeLabel ? t(item.typeLabel) : localizedTypeLabel(typeLabel(item));
     const name = element.querySelector('.files-name');
     // A fast search's result: where its words are, marked (text nodes and <mark>s: never markup from a name).
     if (item.ranges?.length) {

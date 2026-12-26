@@ -23,6 +23,10 @@ import * as M from './model.js';
 import { openText } from './text.js';
 import { createWaveform } from './waveform.js';
 import { createCleanup } from './cleanup.js';
+import { t, tc, errorText as localizedError } from './i18n.js';
+
+const errorText = code => localizedError(code, errorText(code));
+const countLabel = (n, one = 'item', many = 'items') => tc(n, one, many);
 
 const KEEP_MS = 20000; // a video's token renewed this often while it's shown
 
@@ -34,10 +38,10 @@ const KEEP_MS = 20000; // a video's token renewed this often while it's shown
 export function createPreview({ api, host, ask, onResize = () => {}, onEscape = () => {}, openPath = null, song = null, drive = {}, width = 380 }) {
   const panel = document.createElement('aside');
   panel.className = 'files-preview';
-  panel.setAttribute('aria-label', 'Preview');
+  panel.setAttribute('aria-label', t('Preview'));
   panel.hidden = true;
   panel.innerHTML = `
-    <div class="files-preview-edge" title="Drag to resize"></div>
+    <div class="files-preview-edge" title="${t('Drag to resize')}"></div>
     <div class="files-preview-head">
       <span class="files-preview-icon"></span>
       <div class="files-preview-titles"><div class="files-preview-name"></div><div class="files-preview-sub"></div></div>
@@ -101,7 +105,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
   const note = (words, extra = '') => {
     const element = document.createElement('div');
     element.className = `files-preview-note${extra ? ` ${extra}` : ''}`;
-    element.textContent = words;
+    element.textContent = t(words);
     return element;
   };
   /** Rows of [label, value] as a list (values as text). */
@@ -110,7 +114,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     list.className = 'files-preview-facts';
     for (const [label, value] of rows) {
       if (value === null || value === undefined || value === '') continue;
-      const dt = document.createElement('dt'); dt.textContent = label;
+      const dt = document.createElement('dt'); dt.textContent = t(label);
       const dd = document.createElement('dd'); dd.textContent = String(value);
       list.append(dt, dd);
     }
@@ -158,14 +162,14 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
         body.append(cleanup.element);
         return;
       case 'many':
-        body.append(note(`${M.countLabel(subject.count)} chosen`, 'files-preview-big'), facts([['Size together', subject.bytes ? M.formatSize(subject.bytes) : null]]));
+        body.append(note(t('{count} chosen', { count: countLabel(subject.count) }), 'files-preview-big'), facts([['Size together', subject.bytes ? M.formatSize(subject.bytes) : null]]));
         return;
       case 'text': {
         let read;
         try { read = await api.readText(subject.path); } catch (error) {
           if (!still()) return;
           // Not text after all (or too big): its details, as any other file.
-          if (!subject.program) body.append(note(error.code === 'ETOOBIG' ? 'Too big to show here (2 MB at most)' : error.code === 'ENOTTEXT' ? 'No preview for this kind of file' : M.errorText(error.code)));
+          if (!subject.program) body.append(note(error.code === 'ETOOBIG' ? 'Too big to show here (2 MB at most)' : error.code === 'ENOTTEXT' ? 'No preview for this kind of file' : errorText(error.code)));
           body.append(facts(subject.rows || []));
           return;
         }
@@ -179,7 +183,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
         let media;
         try { media = await api.media(subject.path); } catch (error) {
           if (!still()) return;
-          body.append(note(error.code === 'ENOTMEDIA' ? 'No preview for this kind of file' : M.errorText(error.code)), facts(subject.rows || []));
+          body.append(note(error.code === 'ENOTMEDIA' ? 'No preview for this kind of file' : errorText(error.code)), facts(subject.rows || []));
           return;
         }
         if (!still()) return;
@@ -222,9 +226,9 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
         if (!still()) return;
         body.replaceChildren();
         body.append(facts([
-          ['Contains', info ? `${info.capped ? 'at least ' : ''}${M.countLabel(info.items)}` : null],
-          ['Folders inside', info?.folders ? `${info.capped ? 'at least ' : ''}${info.folders.toLocaleString()}` : null],
-          ['Size', info ? `${info.capped ? 'at least ' : ''}${M.formatSize(info.bytes)}` : null],
+          ['Contains', info ? `${info.capped ? `${t('at least')} ` : ''}${countLabel(info.items)}` : null],
+          ['Folders inside', info?.folders ? `${info.capped ? `${t('at least')} ` : ''}${info.folders.toLocaleString()}` : null],
+          ['Size', info ? `${info.capped ? `${t('at least')} ` : ''}${M.formatSize(info.bytes)}` : null],
           ...(subject.rows || []),
         ]));
         return;
@@ -239,7 +243,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     const look = document.createElement('div');
     look.className = 'files-song-look';
     look.innerHTML = `
-      <button type="button" class="files-song-cover" aria-label="Play or pause"><span class="files-song-blank">${subject.icon || ''}</span><span class="files-song-press">${UI.play}${UI.pause}</span></button>
+      <button type="button" class="files-song-cover" aria-label="${t('Play or pause')}"><span class="files-song-blank">${subject.icon || ''}</span><span class="files-song-press">${UI.play}${UI.pause}</span></button>
       <div class="files-song-side"><div class="files-song-title"></div><div class="files-song-artist"></div><div class="files-song-album"></div></div>
       <div class="files-song-seek"><div class="files-song-time"></div></div>`;
     const [title, artist, album] = ['title', 'artist', 'album'].map(part => look.querySelector(`.files-song-${part}`));

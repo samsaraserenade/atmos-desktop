@@ -22,9 +22,12 @@
  * back to the list (onEscape), it doesn't take the focus as it opens, and
  * what its bar says goes in the panel's header (`head`): one row, not two.
  */
-import { displayOf, errorText } from './model.js';
+import { displayOf, errorText as modelErrorText } from './model.js';
 import { openCode } from './code-view.js';
 import { openHistory } from './history.js';
+import { t, errorText as localizedError } from './i18n.js';
+
+const errorText = code => localizedError(code, modelErrorText(code));
 
 /** A file's line ending: the one it uses most (a file may mix them). */
 export function lineEnding(text) {
@@ -57,9 +60,9 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
     <div class="files-text-bar">
       <span class="files-text-name"></span>
       <span class="files-text-state"></span>
-      <button type="button" class="files-text-save" title="Save (Ctrl+S)" hidden>Save</button>
+      <button type="button" class="files-text-save" title="${t('Save (Ctrl+S)')}" hidden>${t('Save')}</button>
     </div>
-    <textarea class="files-text-area" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Text"></textarea>`;
+    <textarea class="files-text-area" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="${t('Text')}"></textarea>`;
   host.append(look);
   const area = look.querySelector('.files-text-area');
   const stateEl = look.querySelector('.files-text-state');
@@ -77,7 +80,7 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
 
   const dirty = () => !closed && writable && area.value !== original;
   function draw() {
-    stateEl.textContent = stateLabel({ writable, dirty: dirty(), saved });
+    stateEl.textContent = t(stateLabel({ writable, dirty: dirty(), saved }));
     saveButton.hidden = !dirty();
     look.classList.toggle('files-text-dirty', dirty());
   }
@@ -122,7 +125,7 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
       if (error.code === 'ECHANGED') {
         busy = false;
         const choice = await ask({
-          title: `“${displayOf(name)}” changed on the disk`,
+          title: t('“{name}” changed on the disk', { name: displayOf(name) }),
           text: 'Something else changed it since it was opened here. Save over that, or read it again (your changes here go)?',
           buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'reload', label: 'Read it again' }, { id: 'over', label: 'Save over it', primary: true }],
         });
@@ -131,7 +134,7 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
         if (choice === 'reload') await reload();
         return false;
       }
-      stateEl.textContent = `Not saved: ${errorText(error.code)}`;
+      stateEl.textContent = t('Not saved: {error}', { error: errorText(error.code) });
       return false;
     } finally { busy = false; }
   }
@@ -143,7 +146,7 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
     if (closed) return;
     if (dirty()) {
       const choice = await ask({
-        title: `Save the changes to “${displayOf(name)}”?`,
+        title: t('Save the changes to “{name}”?', { name: displayOf(name) }),
         buttons: [{ id: 'discard', label: 'Don’t save', danger: true }, { id: 'stay', label: 'Cancel' }, { id: 'save', label: 'Save', primary: true }],
       });
       if (choice === 'save') { if (!await save()) { focusText(); return; } }
