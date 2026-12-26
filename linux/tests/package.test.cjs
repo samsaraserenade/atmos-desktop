@@ -45,7 +45,7 @@ test('no Hyprland from Arch, no plugin: what the compositor links to and runs, a
   const depends = /^depends=\(([\s\S]*?)^\)/m.exec(PKGBUILD)[1].replace(/#.*$/gm, '').split(/\s+/).filter(Boolean);
   assert.ok(!depends.includes('hyprland'), 'Arch\'s Hyprland: none');
   for (const dep of ['gcc', 'pkgconf']) assert.ok(!depends.includes(dep), `${dep}: nothing is built as it installs`);
-  for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'libinput', 'lua', 'seatd', 're2', 'gpu-screen-recorder', 'gtk4-layer-shell']) assert.ok(depends.includes(dep), dep);
+  for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'libinput', 'lua', 'seatd', 're2', 'gpu-screen-recorder', 'gtk-layer-shell']) assert.ok(depends.includes(dep), dep);
   assert.doesNotMatch(PKGBUILD, /atmos-bars|atmos-own|libalpm/, 'no plugin, its hook or the old login entry');
   const install = fs.readFileSync(path.join(HERE, 'atmos-desktop.install'), 'utf8');
   assert.doesNotMatch(install, /build\.sh/, 'nothing built as it installs');

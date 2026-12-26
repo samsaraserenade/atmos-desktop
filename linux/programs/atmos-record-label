@@ -3,15 +3,15 @@
 # full-screen game too: a layer-shell overlay, which Atmos's own windows can't
 # be), for a moment, then gone: atmos-record-label "Recording" [seconds].
 # It takes no keyboard and no clicks, so the game keeps them.
-import ctypes, sys
+# GTK 3, which other parts of Atmos bring anyway: GTK 4 came for this alone,
+# 72 MB of it.
+import sys
 
-# gtk4-layer-shell has to be loaded before libwayland-client.
-ctypes.CDLL("libgtk4-layer-shell.so")
-
+import cairo
 import gi
-gi.require_version("Gtk", "4.0")
-gi.require_version("Gtk4LayerShell", "1.0")
-from gi.repository import Gtk, Gdk, GLib, Gtk4LayerShell as Layer
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gtk, Gdk, GLib, GtkLayerShell as Layer
 
 text = sys.argv[1] if len(sys.argv) > 1 else "Recording"
 seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
@@ -31,53 +31,54 @@ window { background: transparent; }
 """
 
 
-def activate(app):
-    win = Gtk.ApplicationWindow(application=app)
-    Layer.init_for_window(win)
-    Layer.set_layer(win, Layer.Layer.OVERLAY)
-    Layer.set_namespace(win, "atmos-record")
-    Layer.set_anchor(win, Layer.Edge.TOP, True)
-    Layer.set_margin(win, Layer.Edge.TOP, 36)
-    Layer.set_keyboard_mode(win, Layer.KeyboardMode.NONE)
-    Layer.set_exclusive_zone(win, -1)
+win = Gtk.Window()
+win.set_app_paintable(True)
+win.set_visual(win.get_screen().get_rgba_visual() or win.get_screen().get_system_visual())
+Layer.init_for_window(win)
+Layer.set_layer(win, Layer.Layer.OVERLAY)
+Layer.set_namespace(win, "atmos-record")
+Layer.set_anchor(win, Layer.Edge.TOP, True)
+Layer.set_margin(win, Layer.Edge.TOP, 36)
+Layer.set_keyboard_mode(win, Layer.KeyboardMode.NONE)
+Layer.set_exclusive_zone(win, -1)
 
-    css = Gtk.CssProvider()
-    css.load_from_data(CSS)
-    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+css = Gtk.CssProvider()
+css.load_from_data(CSS)
+Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-    box = Gtk.Box(spacing=8)
-    box.add_css_class("pill")
-    if dot:
-        d = Gtk.Box(valign=Gtk.Align.CENTER)
-        d.add_css_class("dot")
-        box.append(d)
-    box.append(Gtk.Label(label=text))
-    win.set_child(box)
-    win.set_opacity(0)
-    win.present()
-    # Clicks pass through it.
-    surface = win.get_surface()
-    if surface:
-        surface.set_input_region(__import__("cairo").Region())
+box = Gtk.Box(spacing=8)
+box.get_style_context().add_class("pill")
+if dot:
+    d = Gtk.Box(valign=Gtk.Align.CENTER)
+    d.get_style_context().add_class("dot")
+    box.add(d)
+line = Gtk.Label(label=text)
+line.get_pango_context().set_round_glyph_positions(False)  # its letters as far apart as the font has them
+box.add(line)
+win.add(box)
+box.set_opacity(0)
+win.show_all()
+# Clicks pass through it.
+win.get_window().input_shape_combine_region(cairo.Region(), 0, 0)
 
-    steps, fade_ms = 6, 70
-    def fade(target, done=None):
-        start = win.get_opacity()
-        state = {"i": 0}
-        def tick():
-            state["i"] += 1
-            win.set_opacity(start + (target - start) * state["i"] / steps)
-            if state["i"] < steps:
-                return True
-            if done:
-                done()
-            return False
-        GLib.timeout_add(fade_ms // steps, tick)
-
-    fade(1.0)
-    GLib.timeout_add(int(seconds * 1000), lambda: (fade(0.0, app.quit), False)[1])
+steps, fade_ms = 6, 70
 
 
-app = Gtk.Application(application_id=None)
-app.connect("activate", activate)
-app.run([])
+def fade(target, done=None):
+    start = box.get_opacity()
+    state = {"i": 0}
+
+    def tick():
+        state["i"] += 1
+        box.set_opacity(start + (target - start) * state["i"] / steps)
+        if state["i"] < steps:
+            return True
+        if done:
+            done()
+        return False
+    GLib.timeout_add(fade_ms // steps, tick)
+
+
+fade(1.0)
+GLib.timeout_add(int(seconds * 1000), lambda: (fade(0.0, Gtk.main_quit), False)[1])
+Gtk.main()

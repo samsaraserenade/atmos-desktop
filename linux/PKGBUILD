@@ -68,7 +68,7 @@ depends=(
   # The portal's, for other apps' colour picking and screenshots of an area.
   slurp hyprpicker
   # The screen recorder (atmos-record, Super+Shift+R) and its label over games.
-  gpu-screen-recorder gtk4-layer-shell python-cairo
+  gpu-screen-recorder gtk-layer-shell python-cairo
   greetd greetd-tuigreet gnome-keyring libsecret
   pipewire wireplumber pipewire-pulse libpulse
   networkmanager
