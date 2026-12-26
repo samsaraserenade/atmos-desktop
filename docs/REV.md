@@ -6,8 +6,6 @@ Nobody knows much about Rev.
 
 ## $REV
 
-Rev, the mascot of Atmos, has a community token.
-
 <img src="images/rev-token.png" width="100%" alt="I hold 100 million of the 1 billion $REV, about 10%. It's locked until 24 September 2027, then released monthly over a year.">
 
 <a href="https://pump.fun/coin/5dw5MXrnW4wbqerxhUr4jAg92BeRjnux7Nf5RKHhpump"><img src="images/rev-pump.png" width="49%" alt="$REV on pump.fun"></a>
