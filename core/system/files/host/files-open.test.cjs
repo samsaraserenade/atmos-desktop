@@ -32,6 +32,41 @@ test('never run: programs, launchers, AppImages, scripts, executables of no know
   assert.deepEqual(O.openable('application/pdf', file()), { open: true });
 });
 
+test('gio info and gio mime are parsed in English whatever the user\'s locale; launched apps keep theirs', async () => {
+  const calls = [];
+  const userEnv = { PATH: '/usr/bin', LANG: 'tr_TR.UTF-8', LC_MESSAGES: 'tr_TR.UTF-8' };
+  const execFile = (cmd, args, options, done) => {
+    calls.push(['execFile', args[0], options.env]);
+    done(null, args[0] === 'info'
+      ? '  standard::content-type: image/png\n'
+      : 'Default application for “image/png”: imv-dir.desktop\nRegistered applications:\n\timv-dir.desktop\n');
+  };
+  const spawn = (cmd, args, options) => {
+    calls.push(['spawn', args[0], options.env]);
+    const child = new EventEmitter();
+    child.unref = () => {};
+    setImmediate(() => child.emit('exit', 0));
+    return child;
+  };
+  const entryFor = id => ({ id, name: id, file: `/usr/share/applications/${id}` });
+  const opener = O.createOpener({ execFile, spawn, env: userEnv, entryFor, hierarchy: () => hierarchy });
+  assert.deepEqual(await opener.appsFor('/home/me/p.png', file()), { type: 'image/png', apps: [{ id: 'imv-dir.desktop', name: 'imv-dir.desktop', default: true }] });
+  assert.deepEqual(await opener.openWith('/home/me/p.png', file(), 'imv-dir.desktop'), { ok: true, type: 'image/png' });
+  const parsed = calls.slice(0, 4);
+  assert.deepEqual(parsed.map(call => [call[0], call[1]]), [
+    ['execFile', 'info'], ['execFile', 'mime'], ['execFile', 'info'], ['execFile', 'mime'],
+  ]);
+  for (const call of parsed) {
+    assert.equal(call[2].LC_ALL, 'C');
+    assert.equal(call[2].LANG, 'tr_TR.UTF-8');
+  }
+  const launched = calls[4];
+  assert.equal(launched[0], 'spawn');
+  assert.equal(launched[1], 'launch');
+  assert.equal(launched[2].LC_ALL, undefined);
+  assert.equal(launched[2].LANG, 'tr_TR.UTF-8');
+});
+
 // shared-mime-info's files, as update-mime-database writes them (lines from /usr/share/mime).
 const SUBCLASSES = [
   'application/x-dosexec application/x-msdownload', 'application/x-msdownload application/x-executable',

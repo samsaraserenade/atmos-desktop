@@ -249,9 +249,12 @@ function openable(type, stat, hierarchy = NO_HIERARCHY) {
  */
 function createOpener({ execFile, spawn, env, entryFor = () => null, execFor = null, timeoutMs = 10000, hierarchy: readHierarchy = () => readMimeHierarchy(env || {}) }) {
   let hierarchy = null;
+  // gio's human-readable output is localised; the parsers below need its English labels.
+  // Keep the user's locale for the apps gio itself opens or launches.
+  const parseEnv = { ...(env || {}), LC_ALL: 'C' };
   const allowedFor = (type, stat) => openable(type, stat, hierarchy ??= readHierarchy());
   const typeOf = real => new Promise(resolve => {
-    execFile(systemBin('gio'), ['info', '--attributes=standard::content-type', '--', uriOf(real)], { env, timeout: timeoutMs, maxBuffer: 64 * 1024 }, (error, stdout) => {
+    execFile(systemBin('gio'), ['info', '--attributes=standard::content-type', '--', uriOf(real)], { env: parseEnv, timeout: timeoutMs, maxBuffer: 64 * 1024 }, (error, stdout) => {
       resolve(error ? null : contentTypeOf(stdout));
     });
   });
@@ -291,7 +294,7 @@ function createOpener({ execFile, spawn, env, entryFor = () => null, execFor = n
   }
 
   const mimeApps = type => new Promise(resolve => {
-    execFile(systemBin('gio'), ['mime', '--', type], { env, timeout: timeoutMs, maxBuffer: 64 * 1024 }, (error, stdout) => resolve(error ? { default: null, registered: [] } : parseGioMime(stdout)));
+    execFile(systemBin('gio'), ['mime', '--', type], { env: parseEnv, timeout: timeoutMs, maxBuffer: 64 * 1024 }, (error, stdout) => resolve(error ? { default: null, registered: [] } : parseGioMime(stdout)));
   });
 
   async function appsFor(real, stat) {
