@@ -497,6 +497,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       cancelList: request => call('files:list-cancel', Number(request)),
       infos: (dir, names) => call('files:infos', dir, names),
       open: where => call('files:open', where),
+      openTerminal: where => call('files:open-terminal', where),
       media: where => call('files:media', where),
       mediaKeep: tokens => call('files:media-keep', Array.isArray(tokens) ? tokens.map(String) : []),
       mediaRelease: except => call('files:media-release', Array.isArray(except) ? except.map(String) : []),

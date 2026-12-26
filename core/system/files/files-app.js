@@ -2233,6 +2233,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   function showInFolder(tab, item) {
     go(tab, { kind: 'folder', path: M.parentOf(item.path) }, { then: { select: M.keyOf(item.name) } });
   }
+  /** Open Terminal Here: a terminal in this folder (Konsole, or Alacritty). */
+  async function openTerminal(tab) {
+    if (tab.location.kind !== 'folder') return;
+    try { await api.openTerminal(tab.location.path); } catch (error) { notice(M.errorText(error.code)); }
+  }
   function backgroundMenu(event) {
     const tab = active;
     if (tab.location.kind === 'search') {
@@ -2251,6 +2256,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     const star = starOf(tab.location.path);
     openMenuAt(event, [
+      row('Open Terminal Here', UI.terminal, () => openTerminal(tab)),
       ...(tab.writable ? [row('New folder', UI.newFolder, () => newFolder(tab)), row('New file', UI.newFile, () => newTextFile(tab))] : []),
       ...((clip || otherClip) && tab.writable ? [row(`Paste ${M.countLabel((otherClip?.uris || clip.paths).length)}`, UI.paste, () => paste(tab))] : []),
       ...(tab.writable || clip || otherClip ? [separator] : []),

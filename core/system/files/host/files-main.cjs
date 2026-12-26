@@ -156,6 +156,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:list-cancel', (owner, request) => { _filesListings.get(`${owner.key}:${_filesRequest(request)}`)?.abort(); return true; });
   _filesHandle('files:infos', (_owner, dir, names) => _files().infos(dir, names));
   _filesHandle('files:open', (_owner, where) => _files().open(where));
+  _filesHandle('files:open-terminal', (_owner, where) => _files().openTerminal(where));
   // The text look (files-text.cjs): a text file read, and written back whole; `seen` only as numbers.
   _filesHandle('files:read-text', (_owner, where) => _files().readText(where));
   // Its git history, only ever read (files-history.cjs): its commits, and its text at one of them.

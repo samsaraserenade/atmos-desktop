@@ -12,6 +12,7 @@
  *   plan / paste / cancel       copy and move (files-transfer.cjs)
  *   open(value)                 a folder (the window goes there) or a file
  *                               with its default app, never run (files-open.cjs)
+ *   openTerminal(value)         a terminal in a folder (Konsole or Alacritty)
  *   infos(dir, names)           entries looked up again (what a watch said changed)
  *   media / mediaKeep / mediaRelease / serve
  *                               the viewer's images and videos, by token
@@ -98,7 +99,7 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
  * thumbnails, dataHome, configHome }): `fs` Node's fs (its promises used
  * for everything but watching); paths as plain strings (UTF-8).
  */
-function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => new Set(), removableOffers = () => [], appEnv = null, entryFor = () => null, execFor = () => null, procIo, readMountinfo = null, home, user, uid, userData, thumbnails, dataHome, configHome, cacheHome = null, sandbox = null, forkSearch = null, now = () => new Date() }) {
+function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => new Set(), removableOffers = () => [], appEnv = null, entryFor = () => null, execFor = () => null, findTerminal = () => findSystemBin('konsole') || findSystemBin('alacritty'), procIo, readMountinfo = null, home, user, uid, userData, thumbnails, dataHome, configHome, cacheHome = null, sandbox = null, forkSearch = null, now = () => new Date() }) {
   // Every call through a gate: a hung mount holds two of the main process's threads at most (files-gate.cjs).
   const fsp = gateFs(fs.promises);
   const bytes = text => Buffer.from(text, 'utf8').toString('latin1');
@@ -497,6 +498,28 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       if (stat.isDirectory()) return { folder: P.toIpc(asked) };
       if (!opener) throw fail('ENOSYS', 'Opening files isn\u2019t available');
       return opener.open(real, stat);
+    },
+
+    /** Opens a terminal in the folder `value` (Konsole, or Alacritty): started detached, as an app. { ok }. */
+    async openTerminal(value) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      const stat = await fsp.stat(P.fsPath(real));
+      if (!stat.isDirectory()) throw fail('ENOTDIR', 'Not a folder');
+      const terminal = findTerminal();
+      if (!terminal) throw fail('ENOAPP', 'No terminal found');
+      const cwd = P.textOf(real) || real;
+      const args = path.posix.basename(terminal) === 'konsole' ? ['--workdir', cwd] : ['--working-directory', cwd];
+      const env = { ...(appEnv || { PATH: '/usr/bin:/bin' }) };
+      let child;
+      try {
+        child = spawn(terminal, args, { cwd, env, detached: true, stdio: 'ignore' });
+      } catch {
+        throw fail('ESPAWN', 'Could not start the terminal');
+      }
+      child.on('error', () => {});
+      child.unref();
+      return { ok: true };
     },
 
     /**
