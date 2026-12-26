@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-![Opening Files and the Terminal from the launcher, dragging the desktop to the browser, and zooming out as the wallpaper changes](docs/images/canvas.webp)
+![Opening Files and Settings from the launcher, turning the wallpaper's hue, dragging the desktop, and changing wallpapers](docs/images/canvas.webp)
 
 Atmos is a desktop for Arch Linux, inspired by Windows. No desktop icons, just
 a space you can drag around like a canvas.
