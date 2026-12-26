@@ -75,6 +75,25 @@ test('a sound card that needs its own firmware is given it, in pacman\'s one ste
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('another program called atmos: said before anything is changed, with how to remove it; Atmos\'s own, or none, says nothing', () => {
+  const text = fs.readFileSync(script, 'utf8');
+  const look = /^  checking "Name"\n([\s\S]*?^  fi)$/m.exec(text)[1];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-name-'));
+  try {
+    const bin = path.join(dir, 'atmos');
+    const said = (there, owner, found = '') => {
+      fs.rmSync(bin, { force: true });
+      if (there) fs.writeFileSync(bin, '');
+      return spawnSync('bash', ['-uc', `result() { echo "$1: $4"; }\npacman() { ${owner ? `echo ${owner}` : 'return 1'}; }\ncommand() { [ -n "${found}" ] && echo "${found}"; }\n${look.replaceAll('[ -e /usr/bin/atmos ]', `[ -e ${bin} ]`)}`], { encoding: 'utf8' }).stdout.trim();
+    };
+    assert.match(said(true, 'omarchy-atmos'), /^bad: The package omarchy-atmos .* sudo pacman -R omarchy-atmos\./);
+    assert.match(said(true, ''), /^bad: .*sudo rm \/usr\/bin\/atmos/);
+    assert.match(said(false, '', '/home/me/.local/bin/atmos'), /^warn: \/home\/me\/\.local\/bin\/atmos is another program/);
+    assert.strictEqual(said(true, 'atmos-desktop', '/usr/bin/atmos'), '');
+    assert.strictEqual(said(false, ''), '');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('a download is installed only if Atmos signed its checksum: no list, no signature, another key or another file stops it', () => {
   const text = fs.readFileSync(script, 'utf8');
   const verify = /^verify\(\) \{[\s\S]*?^\}/m.exec(text)[0];

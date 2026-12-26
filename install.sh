@@ -294,6 +294,20 @@ check_all() {
     else result ok "Sound" "PipeWire comes with Atmos${SOUND_FIRMWARE:+, and firmware for this sound card}"; fi
   fi
 
+  # Another program of the same name (a settings app for Omarchy has it): pacman won't put one's command over the other's.
+  checking "Name"
+  other=$(command -v atmos 2>/dev/null)
+  if [ -e /usr/bin/atmos ]; then
+    owner=$(pacman -Qqo /usr/bin/atmos 2>/dev/null)
+    case "$owner" in
+      atmos-desktop) ;;
+      '') result bad "Name" "another atmos is here" "/usr/bin/atmos is a file no package put there, and Atmos's own command goes in its place. If you don't need it: sudo rm /usr/bin/atmos. Then run this again." ;;
+      *) result bad "Name" "another atmos is here" "The package $owner has a command called atmos too, and only one can be installed. To have this one: sudo pacman -R $owner. Then run this again." ;;
+    esac
+  elif [ -n "$other" ]; then
+    result warn "Name" "another atmos is here" "$other is another program called atmos: in a terminal, atmos will start that one and not this Atmos's command until it's removed."
+  fi
+
   checking "Login screen"
   # As atmos-setup's login_screens: whichever claims display-manager.service, or ly's own, one for each console.
   for dm in "$(readlink /etc/systemd/system/display-manager.service 2>/dev/null)" /etc/systemd/system/multi-user.target.wants/ly@*.service; do
