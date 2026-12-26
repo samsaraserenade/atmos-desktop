@@ -63,6 +63,23 @@ test('the installed apps: by name, the user\'s first, ids from the path, names u
   }
 });
 
+test('a large icon is used when it is the only one, never before a smaller one, and past 1 MB not at all', () => {
+  const root = tempDir(path.join(os.tmpdir(), 'atmos-apps-icons-'));
+  const share = path.join(root, 'share'), pixmaps = path.join(root, 'pixmaps'), themed = path.join(share, 'icons', 'hicolor', '256x256', 'apps');
+  for (const dir of [path.join(share, 'applications'), pixmaps, themed]) fs.mkdirSync(dir, { recursive: true });
+  const png = size => Buffer.concat([PNG, Buffer.alloc(size - PNG.length)]);
+  for (const name of ['only', 'both', 'huge']) fs.writeFileSync(path.join(share, 'applications', `${name}.desktop`), `[Desktop Entry]\nType=Application\nName=${name}\nExec=/bin/true\nIcon=${name}\n`);
+  fs.writeFileSync(path.join(pixmaps, 'only.png'), png(440 * 1024));
+  fs.writeFileSync(path.join(themed, 'both.png'), png(440 * 1024));
+  fs.writeFileSync(path.join(pixmaps, 'both.png'), PNG);
+  fs.writeFileSync(path.join(pixmaps, 'huge.png'), png(1024 * 1024 + 1));
+  const apps = createAppCatalog({ env: { HOME: path.join(root, 'home'), XDG_DATA_DIRS: share, PATH: '' }, pixmapDirs: [pixmaps] }).list();
+  const icon = name => apps.find(app => app.id === `${name}.desktop`).icon;
+  assert.ok(icon('only').length > 440 * 1024);
+  assert.equal(icon('both'), `data:image/png;base64,${PNG.toString('base64')}`);
+  assert.ok(!icon('huge'));
+});
+
 test('icons: hicolor in the user\'s folder and the system\'s, as data: URLs; a missing one none', () => {
   const { catalog } = setup();
   const apps = Object.fromEntries(catalog.list().map(app => [app.id, app]));
