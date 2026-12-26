@@ -15,6 +15,7 @@
  */
 import { openCode } from './code-view.js';
 import { mergeOf } from './line-diff.js';
+import { t } from './i18n.js';
 
 const NOW = 'now';
 const KEPT = 40;        // versions remembered while the file's shown
@@ -42,7 +43,7 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
   strip.tabIndex = 0;
   strip.hidden = true;
   strip.setAttribute('role', 'slider');
-  strip.setAttribute('aria-label', 'History');
+  strip.setAttribute('aria-label', t('History'));
   bar.querySelector('.files-text-state').after(strip);
   const caption = document.createElement('span');
   caption.className = 'files-history-caption';
@@ -84,7 +85,7 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
   /** The words in the bar, and the bar lit: the stop under the pointer, or the one shown. */
   function say() {
     const stop = find(hovered) || find(chosen);
-    words.textContent = !stop ? '' : stop.id === NOW ? 'Since the last commit' : stop.subject;
+    words.textContent = !stop ? '' : stop.id === NOW ? t('Since the last commit') : stop.subject;
     when.textContent = stop?.when ? whenLabel(stop.when) : '';
     plus.textContent = stop?.added ? `+${stop.added.toLocaleString()}` : '';
     minus.textContent = stop?.removed ? `−${stop.removed.toLocaleString()}` : '';
@@ -97,7 +98,7 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
     strip.setAttribute('aria-valuemin', '1');
     strip.setAttribute('aria-valuemax', String(stops.length));
     strip.setAttribute('aria-valuenow', String((at < 0 ? stops.length - 1 : at) + 1));
-    strip.setAttribute('aria-valuetext', chosen === null ? 'Now' : [words, when, plus, minus].map(piece => piece.textContent).filter(Boolean).join(', '));
+    strip.setAttribute('aria-valuetext', chosen === null ? t('Now') : [words, when, plus, minus].map(piece => piece.textContent).filter(Boolean).join(', '));
   }
 
   /** The last bar: what's changed since the last commit, saved or not. */
@@ -159,7 +160,7 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
       old.className = 'files-text-area';
       old.readOnly = true;
       old.spellcheck = false;
-      old.setAttribute('aria-label', 'What changed');
+      old.setAttribute('aria-label', t('What changed'));
       old.value = found.text;
       look.append(old);
       past = openCode({ look, area: old, bar, name, like: area.value, diff: found });

@@ -30,6 +30,7 @@
  * a program or a script gets a dialog saying what it is (files-open.cjs).
  */
 import * as M from './model.js';
+import { t, tc, errorText as localizedError, typeLabel as localizedTypeLabel, formatDateLabel } from './i18n.js';
 import { UI, placeIcon, kindIcon } from './icons.js';
 import { createView, ROW_SIZES } from './view.js';
 import { createPreview } from './preview.js';
@@ -43,56 +44,60 @@ const MAX_TABS = 32;
 const NOTICE_MS = 6000;
 const FAST_DEBOUNCE_MS = 30;  // fast search (the index): asked this long after a key, the newest only
 
+const errorText = code => localizedError(code, errorText(code));
+const typeLabel = item => localizedTypeLabel(typeLabel(item));
+const countLabel = (n, one = 'item', many = 'items') => tc(n, one, many);
+
 export function createFilesApp(host, { api, windowed = false, pick = false, titleBar = false, onTitle = () => {}, closeWindow = () => {}, maximiseWindow = () => {} }) {
   const root = document.createElement('div');
   root.className = 'files-app';
   root.tabIndex = -1;
   root.innerHTML = `
-    <aside class="files-sidebar" aria-label="Places"></aside>
+    <aside class="files-sidebar" aria-label="${t('Places')}"></aside>
     <section class="files-main">
       <div class="files-tabs" role="tablist" hidden></div>
       <div class="files-toolbar">
         <div class="files-nav">
-          <button type="button" class="files-tool" data-act="back" title="Back (Alt+Left)" aria-label="Back">${UI.back}</button>
-          <button type="button" class="files-tool" data-act="forward" title="Forward (Alt+Right)" aria-label="Forward">${UI.forward}</button>
-          <button type="button" class="files-tool" data-act="up" title="Up (Alt+Up)" aria-label="Up">${UI.up}</button>
+          <button type="button" class="files-tool" data-act="back" title="${t('Back (Alt+Left)')}" aria-label="${t('Back')}">${UI.back}</button>
+          <button type="button" class="files-tool" data-act="forward" title="${t('Forward (Alt+Right)')}" aria-label="${t('Forward')}">${UI.forward}</button>
+          <button type="button" class="files-tool" data-act="up" title="${t('Up (Alt+Up)')}" aria-label="${t('Up')}">${UI.up}</button>
         </div>
         <div class="files-pathbar">
-          <div class="files-crumbs" role="navigation" aria-label="Path"></div>
-          <input class="files-path-input" type="text" spellcheck="false" aria-label="Path" hidden>
+          <div class="files-crumbs" role="navigation" aria-label="${t('Path')}"></div>
+          <input class="files-path-input" type="text" spellcheck="false" aria-label="${t('Path')}" hidden>
         </div>
-        <div class="files-actions" role="toolbar" aria-label="Actions"${pick ? ' hidden' : ''}>
-          <button type="button" class="files-tool" data-act="new-folder" title="New folder (Ctrl+Shift+N)" aria-label="New folder">${UI.newFolder}</button>
-          <button type="button" class="files-tool" data-act="cut" title="Cut (Ctrl+X)" aria-label="Cut">${UI.cut}</button>
-          <button type="button" class="files-tool" data-act="copy" title="Copy (Ctrl+C)" aria-label="Copy">${UI.copy}</button>
-          <button type="button" class="files-tool" data-act="paste" title="Paste (Ctrl+V)" aria-label="Paste">${UI.paste}</button>
-          <button type="button" class="files-tool" data-act="rename" title="Rename (F2)" aria-label="Rename">${UI.rename}</button>
-          <button type="button" class="files-tool" data-act="delete" title="Move to Trash (Delete)" aria-label="Move to Trash">${UI.trash}</button>
+        <div class="files-actions" role="toolbar" aria-label="${t('Actions')}"${pick ? ' hidden' : ''}>
+          <button type="button" class="files-tool" data-act="new-folder" title="${t('New folder (Ctrl+Shift+N)')}" aria-label="${t('New folder')}">${UI.newFolder}</button>
+          <button type="button" class="files-tool" data-act="cut" title="${t('Cut (Ctrl+X)')}" aria-label="${t('Cut')}">${UI.cut}</button>
+          <button type="button" class="files-tool" data-act="copy" title="${t('Copy (Ctrl+C)')}" aria-label="${t('Copy')}">${UI.copy}</button>
+          <button type="button" class="files-tool" data-act="paste" title="${t('Paste (Ctrl+V)')}" aria-label="${t('Paste')}">${UI.paste}</button>
+          <button type="button" class="files-tool" data-act="rename" title="${t('Rename (F2)')}" aria-label="${t('Rename')}">${UI.rename}</button>
+          <button type="button" class="files-tool" data-act="delete" title="${t('Move to Trash (Delete)')}" aria-label="${t('Move to Trash')}">${UI.trash}</button>
         </div>
-        <label class="files-search">${UI.search}<input type="search" placeholder="Filter" spellcheck="false" aria-label="Filter this folder"></label>
-        <button type="button" class="files-tool files-subfolders" data-act="subfolders" title="Search subfolders (Ctrl+Shift+F)" aria-label="Search subfolders" aria-pressed="false">${UI.subfolders}</button>
+        <label class="files-search">${UI.search}<input type="search" placeholder="${t('Filter')}" spellcheck="false" aria-label="${t('Filter this folder')}"></label>
+        <button type="button" class="files-tool files-subfolders" data-act="subfolders" title="${t('Search subfolders (Ctrl+Shift+F)')}" aria-label="${t('Search subfolders')}" aria-pressed="false">${UI.subfolders}</button>
         <div class="files-search-filters" hidden>
-          <select class="files-search-type" aria-label="Kind of file">${M.SEARCH_TYPES.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
-          <select class="files-search-within" aria-label="Modified">${M.SEARCH_WITHIN.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
+          <select class="files-search-type" aria-label="${t('Kind of file')}">${M.SEARCH_TYPES.map(([value, label]) => `<option value="${value ?? ''}">${t(label)}</option>`).join('')}</select>
+          <select class="files-search-within" aria-label="${t('Modified')}">${M.SEARCH_WITHIN.map(([value, label]) => `<option value="${value ?? ''}">${t(label)}</option>`).join('')}</select>
         </div>
-        ${pick ? '' : `<button type="button" class="files-tool" data-act="preview" title="Preview (Alt+P)" aria-label="Preview" aria-pressed="false">${UI.preview}</button>`}
-        <button type="button" class="files-tool" data-act="more" title="More" aria-label="More">${UI.more}</button>
+        ${pick ? '' : `<button type="button" class="files-tool" data-act="preview" title="${t('Preview (Alt+P)')}" aria-label="${t('Preview')}" aria-pressed="false">${UI.preview}</button>`}
+        <button type="button" class="files-tool" data-act="more" title="${t('More')}" aria-label="${t('More')}">${UI.more}</button>
       </div>
       <div class="files-body"></div>
       <footer class="files-status">
         <span class="files-count"></span>
         <span class="files-index" hidden></span>
-        <span class="files-away" hidden><button type="button" class="files-away-play" aria-label="Play or pause"></button><button type="button" class="files-away-name" title="Show in its folder"></button><span class="files-away-time"></span><button type="button" class="files-away-stop" title="Stop" aria-label="Stop">${UI.close}</button></span>
+        <span class="files-away" hidden><button type="button" class="files-away-play" aria-label="${t('Play or pause')}"></button><button type="button" class="files-away-name" title="${t('Show in its folder')}"></button><span class="files-away-time"></span><button type="button" class="files-away-stop" title="${t('Stop')}" aria-label="${t('Stop')}">${UI.close}</button></span>
         <span class="files-notice" role="status" aria-live="polite"></span>
-        <span class="files-transfer" hidden><span class="files-transfer-label"></span><span class="files-transfer-bar"><i></i></span><button type="button" class="files-transfer-cancel">Cancel</button></span>
+        <span class="files-transfer" hidden><span class="files-transfer-label"></span><span class="files-transfer-bar"><i></i></span><button type="button" class="files-transfer-cancel">${t('Cancel')}</button></span>
       </footer>
       ${pick ? `<div class="files-pickbar">
         <span class="files-pick-asker"></span>
-        <label class="files-pick-name" hidden><span>Name</span><input type="text" spellcheck="false" aria-label="Name"></label>
-        <select class="files-pick-filter" aria-label="Show" hidden></select>
+        <label class="files-pick-name" hidden><span>${t('Name')}</span><input type="text" spellcheck="false" aria-label="${t('Name')}"></label>
+        <select class="files-pick-filter" aria-label="${t('Show')}" hidden></select>
         <span class="files-pick-chosen" aria-live="polite"></span>
-        <button type="button" class="files-pick-cancel">Cancel</button>
-        <button type="button" class="files-pick-accept primary">Open</button>
+        <button type="button" class="files-pick-cancel">${t('Cancel')}</button>
+        <button type="button" class="files-pick-accept primary">${t('Open')}</button>
       </div>` : ''}
     </section>
     <div class="files-layer"></div>`;
@@ -203,14 +208,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     // Home and Downloads always, then the folders you added (GTK's bookmarks file, in its order: renamed,
     // moved, removed from their menu), then the Trash. Documents, Pictures and the rest only if added.
     const rows = [
-      { id: 'home', label: 'Home', location: { kind: 'folder', path: places.home } },
-      ...places.folders.filter(folder => folder.id === 'downloads').map(folder => ({ id: folder.id, label: folder.label, location: { kind: 'folder', path: folder.path } })),
+      { id: 'home', label: t('Home'), location: { kind: 'folder', path: places.home } },
+      ...places.folders.filter(folder => folder.id === 'downloads').map(folder => ({ id: folder.id, label: t(folder.label), location: { kind: 'folder', path: folder.path } })),
       ...places.bookmarks.map((mark, index, all) => ({ id: placeIdOf(mark.path), label: mark.label, bookmark: mark, first: index === 0, last: index === all.length - 1, location: { kind: 'folder', path: mark.path } })),
-      { id: 'trash', label: 'Trash', location: { kind: 'trash' } },
+      { id: 'trash', label: t('Trash'), location: { kind: 'trash' } },
     ];
     const group = document.createElement('div');
     group.className = 'files-place-group';
-    group.append(Object.assign(document.createElement('div'), { className: 'files-place-heading', textContent: 'Places' }));
+    group.append(Object.assign(document.createElement('div'), { className: 'files-place-heading', textContent: t('Places') }));
     for (const row of rows) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -241,12 +246,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     group.className = 'files-place-group files-drives';
     const heading = document.createElement('div');
     heading.className = 'files-place-heading';
-    heading.textContent = 'Drives';
+    heading.textContent = t('Drives');
     group.append(heading);
     const rows = [
-      { id: 'root', label: ROOT_NAME, icon: UI.root, space: places.root?.space, location: { kind: 'folder', path: '/' } },
+      { id: 'root', label: t(ROOT_NAME), icon: UI.root, space: places.root?.space, location: { kind: 'folder', path: '/' } },
       ...places.drives.map(drive => ({ id: 'drive', label: drive.label, icon: drive.removable || /^(vfat|exfat)$/.test(drive.fsType) ? UI.usb : UI.drive, space: drive.space, removable: drive.removable, location: { kind: 'folder', path: drive.path } })),
-      ...(places.offers || []).map(offer => ({ id: 'offer', label: offer.label || `${M.formatSize(offer.size)} drive`, icon: offer.removable || /^(vfat|exfat)$/.test(offer.fsType) ? UI.usb : UI.drive,
+      ...(places.offers || []).map(offer => ({ id: 'offer', label: offer.label || t('{size} drive', { size: M.formatSize(offer.size) }), icon: offer.removable || /^(vfat|exfat)$/.test(offer.fsType) ? UI.usb : UI.drive,
         device: offer.device, removable: offer.removable, size: offer.size, location: { kind: 'unmounted', path: offer.device } })),
     ];
     for (const row of rows) {
@@ -260,8 +265,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         button.className = 'files-place';
         button.innerHTML = `${row.icon}<span class="files-drive-text"><span class="files-drive-name"></span><span class="files-drive-free"></span></span>`;
         button.querySelector('.files-drive-name').textContent = row.label;
-        button.querySelector('.files-drive-free').textContent = `${M.formatSize(row.size)} · not mounted`;
-        button.title = `${row.device}: click to mount`;
+        button.querySelector('.files-drive-free').textContent = t('{size} · not mounted', { size: M.formatSize(row.size) });
+        button.title = t('{device}: click to mount', { device: row.device });
         button._place = row;
         button.addEventListener('click', () => void mountDrive(row));
         button.addEventListener('contextmenu', event => { event.preventDefault(); placeMenu(row, event); });
@@ -279,7 +284,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         const fill = button.querySelector('.files-drive-bar i');
         fill.style.width = `${(used * 100).toFixed(1)}%`;
         fill.classList.toggle('full', used >= 0.9);
-        button.querySelector('.files-drive-free').textContent = `${M.formatSize(row.space.free)} free of ${M.formatSize(row.space.total)}`;
+        button.querySelector('.files-drive-free').textContent = t('{free} free of {total}', { free: M.formatSize(row.space.free), total: M.formatSize(row.space.total) });
       } else {
         button.querySelector('.files-drive-bar').remove();
       }
@@ -296,7 +301,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         eject.type = 'button';
         eject.className = 'files-drive-eject';
         eject.innerHTML = UI.eject;
-        eject.title = `Eject \u201c${row.label}\u201d`;
+        eject.title = t('Eject “{label}”', { label: row.label });
         eject.setAttribute('aria-label', eject.title);
         eject.addEventListener('click', event => { event.stopPropagation(); void ejectDrive(row); });
         line.append(eject);
@@ -309,12 +314,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   async function ejectDrive(row) {
     const where = row.location.path;
     for (const tab of tabs) if (tab.location.kind === 'folder' && M.isInside(tab.location.path, where)) go(tab, { kind: 'folder', path: homePath() });
-    notice(`Ejecting \u201c${row.label}\u201d\u2026`);
+    notice(t('Ejecting “{label}”…', { label: row.label }));
     try {
       await api.eject(typeof where === 'string' ? where : M.displayOf(where));
-      notice(`\u201c${row.label}\u201d can be removed now`);
+      notice(t('“{label}” can be removed now', { label: row.label }));
     } catch (error) {
-      notice(error.code === 'EBUSY' ? `\u201c${row.label}\u201d is still in use (a file on it is open)` : error.code === 'ENOTSUP' ? 'Ejecting needs udisks2 (pacman -S udisks2)' : M.errorText(error.code));
+      notice(error.code === 'EBUSY' ? t('“{label}” is still in use (a file on it is open)', { label: row.label }) : error.code === 'ENOTSUP' ? 'Ejecting needs udisks2 (pacman -S udisks2)' : errorText(error.code));
     }
     await loadPlaces();
   }
@@ -324,29 +329,29 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     for (const tab of tabs) if (tab.location.kind === 'folder' && M.isInside(tab.location.path, row.location.path)) go(tab, { kind: 'folder', path: homePath() });
     try {
       await api.unmount(where);
-      notice(`\u201c${row.label}\u201d unmounted`);
+      notice(t('“{label}” unmounted', { label: row.label }));
     } catch (error) {
-      notice(error.code === 'EBUSY' ? `\u201c${row.label}\u201d is still in use (a file on it is open)`
-        : error.code === 'EACCES' ? `\u201c${row.label}\u201d was mounted by an administrator: sudo umount ${where}`
-        : error.code === 'ENOTSUP' ? 'Unmounting needs udisks2 (pacman -S udisks2)' : M.errorText(error.code));
+      notice(error.code === 'EBUSY' ? t('“{label}” is still in use (a file on it is open)', { label: row.label })
+        : error.code === 'EACCES' ? t('“{label}” was mounted by an administrator: sudo umount {where}', { label: row.label, where })
+        : error.code === 'ENOTSUP' ? 'Unmounting needs udisks2 (pacman -S udisks2)' : errorText(error.code));
     }
     await loadPlaces();
   }
   /** A drive that isn't mounted, mounted (udisks, as you), then opened here. */
   async function mountDrive(row) {
-    notice(`Mounting \u201c${row.label}\u201d\u2026`);
+    notice(t('Mounting “{label}”…', { label: row.label }));
     let mounted;
     try {
       mounted = await api.mount(row.device);
     } catch (error) {
-      notice(error.code === 'EACCES' ? `\u201c${row.label}\u201d needs an administrator to mount (an internal disk): in a Terminal, udisksctl mount -b ${row.device} asks for the password`
+      notice(error.code === 'EACCES' ? t('“{label}” needs an administrator to mount (an internal disk): in a Terminal, udisksctl mount -b {device} asks for the password', { label: row.label, device: row.device })
         : error.code === 'ENOTSUP' ? 'Mounting needs udisks2 (pacman -S udisks2)'
-        : error.code === 'EINVAL' ? `\u201c${row.label}\u201d can\u2019t be mounted from here (gone, or mounted already)` : M.errorText(error.code));
+        : error.code === 'EINVAL' ? t('“{label}” can’t be mounted from here (gone, or mounted already)', { label: row.label }) : errorText(error.code));
       await loadPlaces();
       return;
     }
     await loadPlaces();
-    notice(`\u201c${row.label}\u201d mounted`);
+    notice(t('“{label}” mounted', { label: row.label }));
     if (active && mounted?.path) go(active, { kind: 'folder', path: mounted.path });
   }
   function markPlace() {
@@ -427,7 +432,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     if (items.length > 1) {
       const bytes = items.reduce((sum, item) => sum + (M.isFolder(item) ? 0 : item.size || 0), 0);
-      return { key: `many:${items.map(M.itemKey).join('\0')}`, kind: 'many', title: `${M.countLabel(items.length)}`, sub: '', icon: UI.copy, count: items.length, bytes };
+      return { key: `many:${items.map(M.itemKey).join('\0')}`, kind: 'many', title: `${countLabel(items.length)}`, sub: '', icon: UI.copy, count: items.length, bytes };
     }
     const item = items[0];
     const kind = M.isFolder(item) ? 'folder' : M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' ? (M.kindOf(item) === 'video' ? 'video' : 'image')
@@ -435,7 +440,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const thumb = tab.thumbs.get(M.itemKey(item));
     return {
       key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
-      sub: [M.typeLabel(item), M.isFolder(item) ? null : M.formatSize(item.size), M.formatDate(item.mtime)].filter(Boolean).join(' \u00b7 '),
+      sub: [typeLabel(item), M.isFolder(item) ? null : M.formatSize(item.size), formatDateLabel(M.formatDate(item.mtime))].filter(Boolean).join(' · '),
       icon: kindIcon(M.kindOf(item)), thumb: thumb || null,
       program: !!item.exec, // a script is shown as text; one that isn't text, its details
       rows: kind === 'image' || kind === 'video' ? [] : propertyRows(tab, item).filter(([label]) => label !== 'Name'),
@@ -474,10 +479,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // A place with no folder of its own: the Trash.
   const pathless = location => location.kind === 'trash';
   const sameLocation = (a, b) => a.kind === b.kind && (pathless(a) || (a.kind === 'search' ? M.sameSearch(a, b) : M.samePath(a.path, b.path)));
-  const locationLabel = location => (location.kind === 'trash' ? 'Trash'
-    : location.kind === 'search' ? `“${location.query}” in ${locationLabel({ kind: 'folder', path: location.path })}`
-    : M.samePath(location.path, homePath()) ? 'Home'
-      : location.path === '/' ? ROOT_NAME : M.displayOf(M.baseOf(location.path)));
+  const locationLabel = location => (location.kind === 'trash' ? t('Trash')
+    : location.kind === 'search' ? t('“{query}” in {where}', { query: location.query, where: locationLabel({ kind: 'folder', path: location.path }) })
+    : M.samePath(location.path, homePath()) ? t('Home')
+      : location.path === '/' ? t(ROOT_NAME) : M.displayOf(M.baseOf(location.path)));
   // An item's path: its own (a search result's), else in the tab's folder.
   const pathOf = (tab, item) => (item.path !== undefined ? item.path : M.joinPath(tab.location.path, item.name));
   // Where items are things on disk to act on: a folder's, or a search's results.
@@ -546,7 +551,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       element.setAttribute('role', 'tab');
       element.dataset.tabId = tab.id;
       element.setAttribute('aria-selected', String(tab === active));
-      element.innerHTML = `${titleBar ? `<span class="files-tab-icon">${tabIcon(tab.location)}</span>` : ''}<button type="button" class="files-tab-name"></button><button type="button" class="files-tab-close" aria-label="Close tab" title="Close tab (Ctrl+W)">${UI.close}</button>`;
+      element.innerHTML = `${titleBar ? `<span class="files-tab-icon">${tabIcon(tab.location)}</span>` : ''}<button type="button" class="files-tab-name"></button><button type="button" class="files-tab-close" aria-label="${t('Close tab')}" title="${t('Close tab (Ctrl+W)')}">${UI.close}</button>`;
       const name = element.querySelector('.files-tab-name');
       name.textContent = locationLabel(tab.location);
       name.title = pathless(tab.location) ? locationLabel(tab.location) : M.displayOf(tab.location.path);
@@ -557,7 +562,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       // A drag held over a tab brings it to the front; dropped on it, into its folder.
       dropZone(element, () => ({ ...folderTarget(tab.location, locationLabel(tab.location), () => activate(tab)), key: `tab:${tab.id}`, readOnly: tab.location.kind === 'folder' && !tab.writable && !tab.loading }));
       return element;
-    }), Object.assign(document.createElement('button'), { type: 'button', className: 'files-tab-new', title: 'New tab (Ctrl+T)', innerHTML: UI.plus, onclick: () => openTab(active.location) }));
+    }), Object.assign(document.createElement('button'), { type: 'button', className: 'files-tab-new', title: t('New tab (Ctrl+T)'), innerHTML: UI.plus, onclick: () => openTab(active.location) }));
   }
 
   /** A tab's small icon in the title bar: where it is (home, a folder, the Trash, a search). */
@@ -661,7 +666,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         if (tab.request !== request) return;
         tab.entries = tab.incoming;
         tab.writable = summary.writable;
-        if (summary.truncated) notice(`Only the first ${M.countLabel(summary.count)} are shown`);
+        if (summary.truncated) notice(t('Only the first {count} are shown', { count: countLabel(summary.count) }));
         api.watch(tab.id, tab.location.path).catch(() => {});
       }
     } catch (error) {
@@ -824,7 +829,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     subfoldersButton.classList.toggle('active', on);
     subfoldersButton.setAttribute('aria-pressed', String(on));
     searchFilters.hidden = !on;
-    search.placeholder = indexOn ? 'Search your home' : on ? 'Search subfolders by name' : 'Filter';
+    search.placeholder = indexOn ? t('Search your home') : on ? t('Search subfolders by name') : t('Filter');
     root.dataset.index = indexOn ? 'on' : 'off';
     if (tab?.location.kind === 'search') { searchType.value = tab.location.type || ''; searchWithin.value = tab.location.within || ''; }
   }
@@ -954,9 +959,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     view.setState({ selected: tab.selected, focus: tab.focus, cut: cutKeys(tab) });
     view.setThumbs(tab.thumbs, tab.programs);
     let message = null;
-    if (tab.error) message = tab.error === 'EACCES' && tab.location.kind === 'folder' ? 'Atmos Files doesn’t open that, or you don’t have permission' : M.errorText(tab.error);
-    else if (!tab.visible.length && !tab.loading) message = searching ? 'Nothing found' : tab.filter ? 'Nothing here matches' : tab.location.kind === 'trash' ? 'The Trash is empty' : 'This folder is empty';
-    else if (!tab.visible.length) message = searching ? 'Searching…' : 'Loading…';
+    if (tab.error) message = tab.error === 'EACCES' && tab.location.kind === 'folder' ? t('Atmos Files doesn’t open that, or you don’t have permission') : errorText(tab.error);
+    else if (!tab.visible.length && !tab.loading) message = searching ? t('Nothing found') : tab.filter ? t('Nothing here matches') : tab.location.kind === 'trash' ? t('The Trash is empty') : t('This folder is empty');
+    else if (!tab.visible.length) message = searching ? t('Searching…') : t('Loading…');
     view.setMessage(message);
     drawCount();
     drawSong();
@@ -984,7 +989,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const pieces = M.segments(tab.location.path, homePath());
     const searching = tab.location.kind === 'search';
     crumbs.replaceChildren(...pieces.flatMap((piece, index) => {
-      const button = crumb({ label: piece.label, icon: piece.home ? UI.home : piece.root ? UI.root : null }, () => go(tab, { kind: 'folder', path: piece.path }));
+      const button = crumb({ label: piece.home ? t('Home') : piece.label, icon: piece.home ? UI.home : piece.root ? UI.root : null }, () => go(tab, { kind: 'folder', path: piece.path }));
       if (index === pieces.length - 1 && !searching) button.setAttribute('aria-current', 'page');
       dropZone(button, () => ({ kind: 'folder', path: piece.path, label: piece.label, key: `crumb:${M.keyOf(piece.path)}`, readOnly: index === pieces.length - 1 && !tab.writable && !tab.loading, spring: index === pieces.length - 1 ? null : () => go(tab, { kind: 'folder', path: piece.path }) }));
       if (index === 0) return [button];
@@ -998,7 +1003,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (tab.location.fast) pill.dataset.fast = '';
       pill.classList.add('files-crumb-search');
       pill.setAttribute('aria-current', 'page');
-      pill.title = tab.location.fast ? 'Search results: by name, everywhere in your home (from the file index)' : 'Search results: by name, in this folder and every folder in it';
+      pill.title = tab.location.fast ? t('Search results: by name, everywhere in your home (from the file index)') : t('Search results: by name, in this folder and every folder in it');
       crumbs.append(pill);
     }
     crumbs.scrollLeft = crumbs.scrollWidth;
@@ -1029,7 +1034,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     set('copy', onDisk && chosen > 0);
     set('paste', !!(clip || otherClip) && writableFolder(tab));
     set('rename', chosen === 1 && onDisk && changes);
-    set('delete', chosen > 0 && (tab.location.kind === 'trash' || (onDisk && changes)), tab.location.kind === 'trash' ? 'Delete permanently (Delete)' : 'Move to Trash (Delete)');
+    set('delete', chosen > 0 && (tab.location.kind === 'trash' || (onDisk && changes)), tab.location.kind === 'trash' ? t('Delete permanently (Delete)') : t('Move to Trash (Delete)'));
   }
   // (Said again only when it's different: the same words set again are drawn again.)
   const sayCount = text => { if (countEl.textContent !== text) countEl.textContent = text; };
@@ -1039,15 +1044,15 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     schedulePreview();
     const tab = active;
     const chosen = selectedEntries(tab);
-    let text = M.countLabel(tab.visible.length);
+    let text = countLabel(tab.visible.length);
     if (tab.location.kind === 'search' && tab.location.fast) {
       const done = tab.loading ? null : tab.lastFast;
-      const count = M.countLabel(tab.visible.length, 'result', 'results');
-      const parts = [tab.loading ? 'Searching\u2026' : chosen.length ? `${chosen.length.toLocaleString()} of ${count} selected` : count];
-      if (done && done.matched > done.items.length + (done.dropped || 0)) parts.push(`the best ${tab.visible.length.toLocaleString()} of ${done.matched.toLocaleString()}${done.capped ? '+' : ''}`);
+      const count = countLabel(tab.visible.length, 'result', 'results');
+      const parts = [tab.loading ? t('Searching…') : chosen.length ? t('{selected} of {total} selected', { selected: chosen.length.toLocaleString(), total: count }) : count];
+      if (done && done.matched > done.items.length + (done.dropped || 0)) parts.push(t('the best {shown} of {total}', { shown: tab.visible.length.toLocaleString(), total: `${done.matched.toLocaleString()}${done.capped ? '+' : ''}` }));
       const note = done && M.indexListNote({ shown: done.items.length, dropped: done.dropped });
-      if (note) parts.push(note);
-      if (done?.problems?.length) parts.push(`not understood: ${done.problems.join(' ')}`);
+      if (note) parts.push(t(note.text));
+      if (done?.problems?.length) parts.push(t('not understood: {problems}', { problems: done.problems.join(' ') }));
       if (Number.isFinite(done?.ms)) parts.push(`${done.ms} ms`);
       text = parts.join(' \u00b7 ');
       sayCount(text);
@@ -1057,23 +1062,23 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const state = tab.search;
       const summary = state?.summary || (tab.loading ? null : tab.lastSearch);
       const count = (tab.loading && tab.keep ? tab.incoming?.length : tab.visible.length) ?? 0;
-      const parts = [tab.loading ? `Searching… ${M.countLabel(count, 'found', 'found')} so far` : M.countLabel(count, 'result', 'results')];
-      if (summary?.capped) parts.push(`showing the first ${count.toLocaleString()}`);
-      if (summary?.timedOut) parts.push('stopped after 30 seconds');
+      const parts = [tab.loading ? t('Searching… {count} found so far', { count: countLabel(count, 'found', 'found') }) : countLabel(count, 'result', 'results')];
+      if (summary?.capped) parts.push(t('showing the first {count}', { count: count.toLocaleString() }));
+      if (summary?.timedOut) parts.push(t('stopped after 30 seconds'));
       const unreadable = summary?.unreadable ?? state?.progress?.unreadable ?? 0;
-      if (unreadable) parts.push(`${M.countLabel(unreadable, 'folder', 'folders')} couldn’t be read`);
-      if (summary?.otherDrives) parts.push(`${M.countLabel(summary.otherDrives, 'folder', 'folders')} on other drives not searched`);
+      if (unreadable) parts.push(t('{count} couldn’t be read', { count: countLabel(unreadable, 'folder', 'folders') }));
+      if (summary?.otherDrives) parts.push(t('{count} on other drives not searched', { count: countLabel(summary.otherDrives, 'folder', 'folders') }));
       // Quietly: this one walked the folders (the index is off, or not there yet).
-      if (!indexOn) parts.push('walked (the file index is off)');
+      if (!indexOn) parts.push(t('walked (the file index is off)'));
       text = parts.join(' · ');
-      if (chosen.length) text = `${chosen.length.toLocaleString()} of ${text} selected`;
+      if (chosen.length) text = t('{selected} of {total} selected', { selected: chosen.length.toLocaleString(), total: text });
       sayCount(text);
       return;
     }
-    if (tab.visible.length !== tab.entries.length && !tab.loading) text += ` (${(tab.entries.length - tab.visible.length).toLocaleString()} hidden)`;
+    if (tab.visible.length !== tab.entries.length && !tab.loading) text += ` (${t('{count} hidden', { count: (tab.entries.length - tab.visible.length).toLocaleString() })})`;
     if (chosen.length) {
       const bytes = chosen.reduce((sum, item) => sum + (M.isFolder(item) ? 0 : item.size || 0), 0);
-      text = `${chosen.length.toLocaleString()} of ${M.countLabel(tab.visible.length)} selected${bytes ? ` · ${M.formatSize(bytes)}` : ''}`;
+      text = `${t('{selected} of {total} selected', { selected: chosen.length.toLocaleString(), total: countLabel(tab.visible.length) })}${bytes ? ` · ${M.formatSize(bytes)}` : ''}`;
     }
     sayCount(text);
   }
@@ -1192,11 +1197,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // ── Notices, dialogs ──────────────────────────────────────────────────────
   function notice(text, action = null) {
     clearTimeout(noticeTimer);
-    noticeEl.replaceChildren(document.createTextNode(text));
+    noticeEl.replaceChildren(document.createTextNode(t(text)));
     if (action) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = action.label;
+      button.textContent = t(action.label);
       button.addEventListener('click', () => { noticeEl.replaceChildren(); action.run(); });
       noticeEl.append(button);
     }
@@ -1206,7 +1211,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const failed = results.filter(result => !result.ok && result.code !== 'SKIPPED');
     if (!failed.length) return null;
     const codes = [...new Set(failed.map(result => result.code))];
-    return `${M.countLabel(failed.length, 'thing', 'things')} couldn’t be ${what}: ${codes.map(code => M.errorText(code).toLocaleLowerCase()).join('; ')}`;
+    return t('{count} couldn’t be {what}: {errors}', { count: countLabel(failed.length, 'thing', 'things'), what: t(what), errors: codes.map(code => errorText(code).toLocaleLowerCase()).join('; ') });
   }
 
   /** A dialog over the window: resolves the chosen button's id, or null (Esc, a click outside). */
@@ -1220,13 +1225,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
       const heading = document.createElement('h2');
-      heading.textContent = title;
+      heading.textContent = t(title);
       box.append(heading);
-      if (text) { const p = document.createElement('p'); p.textContent = text; box.append(p); }
+      if (text) { const p = document.createElement('p'); p.textContent = t(text); box.append(p); }
       if (rows.length) {
         const table = document.createElement('dl');
         for (const [label, value] of rows) {
-          const dt = document.createElement('dt'); dt.textContent = label;
+          const dt = document.createElement('dt'); dt.textContent = t(label);
           const dd = document.createElement('dd'); dd.textContent = value;
           table.append(dt, dd);
         }
@@ -1238,7 +1243,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         field.type = 'text';
         field.value = input.value || '';
         field.spellcheck = false;
-        field.setAttribute('aria-label', input.label || title);
+        field.setAttribute('aria-label', t(input.label || title));
         box.append(field);
       }
       const actions = document.createElement('div');
@@ -1252,7 +1257,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       for (const button of buttons) {
         const element = document.createElement('button');
         element.type = 'button';
-        element.textContent = button.label;
+        element.textContent = t(button.label);
         if (button.primary) element.classList.add('primary');
         if (button.danger) element.classList.add('danger');
         element.addEventListener('click', () => done(button.id));
@@ -1277,14 +1282,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
 
   function propertyRows(tab, item, type = null) {
-    const rows = [['Name', M.displayOf(item.name)], ['Type', type ? `${M.typeLabel(item)} (${type})` : M.typeLabel(item)]];
-    if (!M.isFolder(item)) rows.push(['Size', `${M.formatSize(item.size)} (${(item.size || 0).toLocaleString()} bytes)`]);
+    const rows = [['Name', M.displayOf(item.name)], ['Type', type ? `${typeLabel(item)} (${type})` : typeLabel(item)]];
+    if (!M.isFolder(item)) rows.push(['Size', t('{size} ({bytes} bytes)', { size: M.formatSize(item.size), bytes: (item.size || 0).toLocaleString() })]);
     if (tab.location.kind === 'trash') {
-      rows.push(['From', item.original ? M.displayOf(item.original) : 'No record'], ['Moved to the Trash', item.mtime ? new Date(item.mtime).toLocaleString() : 'Unknown']);
+      rows.push(['From', item.original ? t('From {path}', { path: M.displayOf(item.original) }) : t('No record')], ['Moved to the Trash', item.mtime ? new Date(item.mtime).toLocaleString() : t('Unknown')]);
     } else {
-      rows.push(['In', M.displayOf(item.path !== undefined ? M.parentOf(item.path) : tab.location.path)], ['Modified', item.mtime ? new Date(item.mtime).toLocaleString() : 'Unknown']);
+      rows.push(['In', M.displayOf(item.path !== undefined ? M.parentOf(item.path) : tab.location.path)], ['Modified', item.mtime ? new Date(item.mtime).toLocaleString() : t('Unknown')]);
     }
-    if (item.kind === 'link') rows.push(['Link', item.target === 'broken' ? 'To something that isn’t there' : `To a ${item.target === 'folder' ? 'folder' : 'file'}`]);
+    if (item.kind === 'link') rows.push(['Link', item.target === 'broken' ? t('To something that isn’t there') : t(item.target === 'folder' ? 'To a folder' : 'To a file')]);
     return rows;
   }
   function properties(tab, item) {
@@ -1295,8 +1300,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   /** An installed app started (Hyprland starts it: it outlives Atmos); why not, said. */
   async function launchApp(item) {
     let result;
-    try { result = await api.launchApp(item.id); } catch (error) { notice(M.errorText(error.code)); return; }
-    notice(result?.ok ? `Opening ${item.name}` : result?.error || `${item.name} didn\u2019t start`);
+    try { result = await api.launchApp(item.id); } catch (error) { notice(errorText(error.code)); return; }
+    notice(result?.ok ? t('Opening {name}', { name: item.name }) : result?.error || t('{name} didn’t start', { name: item.name }));
   }
   async function openEntries(tab, items, { newTabs = false } = {}) {
     if (tab.location.kind === 'trash') { if (items[0]) void properties(tab, items[0]); return; }
@@ -1337,7 +1342,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
    */
   async function openFile(tab, item, route = M.openRoute(item)) {
     if (route === 'none') {
-      notice(item.kind === 'link' ? `\u201c${M.displayOf(item.name)}\u201d is a link to something that isn\u2019t there` : `\u201c${M.displayOf(item.name)}\u201d isn\u2019t a file an app can open`);
+      notice(item.kind === 'link' ? t('“{name}” is a link to something that isn’t there', { name: M.displayOf(item.name) }) : t('“{name}” isn’t a file an app can open', { name: M.displayOf(item.name) }));
       return;
     }
     if (route === 'viewer' && await openInViewer(tab, item)) return;
@@ -1348,18 +1353,18 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   /** Its type's app (gio open): what it said, a program's dialog, or the no-app dialog. Resolves whether it opened. */
   async function openWithApp(tab, item, { quietNoApp = false } = {}) {
     let result;
-    try { result = await api.open(pathOf(tab, item)); } catch (error) { notice(M.errorText(error.code)); return false; }
+    try { result = await api.open(pathOf(tab, item)); } catch (error) { notice(errorText(error.code)); return false; }
     if (result.folder) { go(tab, { kind: 'folder', path: result.folder }); return true; }
     if (result.ok) return true;
     if (result.why === 'program' || result.why === 'script') await programDialog(tab, item, result);
-    else if (result.why === 'not-a-file') notice(`\u201c${M.displayOf(item.name)}\u201d isn\u2019t a file an app can open`);
+    else if (result.why === 'not-a-file') notice(t('“{name}” isn’t a file an app can open', { name: M.displayOf(item.name) }));
     else if (result.code === 'ENOAPP' || result.why === 'unknown') {
       // No app opens it: Files shows it if it's text (a .txt, a .md, a config), else says so.
       if (lookable(item) && await lookInside(tab, item, { quiet: true })) return true;
       if (!quietNoApp) await noAppDialog(tab, item, result.type);
       return false;
     }
-    else notice(M.errorText(result.code));
+    else notice(errorText(result.code));
     return false;
   }
 
@@ -1368,7 +1373,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const windows = /\.(exe|msi|bat|com)$/i.test(M.displayOf(item.name));
     const wine = windows && await api.wine?.().catch(() => false);
     const choice = await dialog({
-      title: `\u201c${M.displayOf(item.name)}\u201d is ${result.why === 'program' ? (windows ? 'a Windows program' : 'a program') : 'a script'}`,
+      title: t('“{name}” is {kind}', { name: M.displayOf(item.name), kind: t(result.why === 'program' ? (windows ? 'a Windows program' : 'a program') : 'a script') }),
       text: wine ? 'Atmos Files never runs a program by opening it. If you trust it, run it with Wine.'
         : windows ? 'Atmos Files doesn\u2019t run programs, so nothing was started. Install Wine to run Windows programs from here.'
           : 'Atmos Files doesn\u2019t run programs or scripts, so nothing was started. If you trust it, run it from the Terminal.',
@@ -1376,7 +1381,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       buttons: [...(result.why === 'script' ? [{ id: 'look', label: 'Look inside' }] : []), { id: 'path', label: 'Copy its path' }, ...(wine ? [{ id: 'close', label: 'Close' }, { id: 'wine', label: 'Run with Wine', primary: true }] : [{ id: 'close', label: 'Close', primary: true }])],
     });
     if (choice === 'wine') {
-      try { await api.runWithWine(pathOf(tab, item)); notice(`Starting ${madeName(item.name)} with Wine\u2026`); } catch (error) { notice(M.errorText(error.code)); }
+      try { await api.runWithWine(pathOf(tab, item)); notice(t('Starting {name} with Wine…', { name: madeName(item.name) })); } catch (error) { notice(errorText(error.code)); }
     }
     if (choice === 'path') copyPaths([pathOf(tab, item)]);
     if (choice === 'look') await lookInside(tab, item);
@@ -1396,7 +1401,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     try { read = await api.readText(where); } catch (error) {
       if (quiet && (error.code === 'ENOTTEXT' || error.code === 'ETOOBIG')) return false;
       const name = M.displayOf(item.name);
-      notice(error.code === 'ENOTTEXT' ? `\u201c${name}\u201d isn\u2019t text` : error.code === 'ETOOBIG' ? `\u201c${name}\u201d is too big to show here (2 MB at most)` : M.errorText(error.code));
+      notice(error.code === 'ENOTTEXT' ? t('“{name}” isn’t text', { name }) : error.code === 'ETOOBIG' ? t('“{name}” is too big to show here (2 MB at most)', { name }) : errorText(error.code));
       return true;
     }
     const key = M.itemKey(item);
@@ -1446,8 +1451,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   async function noAppDialog(tab, item, type) {
     const found = await api.appsFor(pathOf(tab, item)).catch(() => ({ apps: [] }));
     const choice = await dialog({
-      title: `No app opens \u201c${M.displayOf(item.name)}\u201d`,
-      text: `Nothing on this computer is set to open ${type || 'this kind of file'}.`,
+      title: t('No app opens “{name}”', { name: M.displayOf(item.name) }),
+      text: t('Nothing on this computer is set to open {type}.', { type: type || t('this kind of file') }),
       rows: propertyRows(tab, item, type),
       buttons: [...(found.apps?.length ? [{ id: 'with', label: 'Open with\u2026' }] : []), { id: 'close', label: 'Close', primary: true }],
     });
@@ -1476,8 +1481,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (M.isFolder(item)) {
       const info = await api.folderInfo(pathOf(tab, item)).catch(() => null);
       if (info) {
-        rows.splice(1, 0, ['Contains', `${info.capped ? 'at least ' : ''}${M.countLabel(info.items)}${info.folders ? ` (${M.countLabel(info.folders, 'folder', 'folders')} inside, all told)` : ''}`],
-          ['Size', `${info.capped ? 'at least ' : ''}${M.formatSize(info.bytes)}`]);
+        rows.splice(1, 0, ['Contains', `${info.capped ? `${t('at least')} ` : ''}${countLabel(info.items)}${info.folders ? ` ${t('({count} inside, all told)', { count: countLabel(info.folders, 'folder', 'folders') })}` : ''}`],
+          ['Size', `${info.capped ? `${t('at least')} ` : ''}${M.formatSize(info.bytes)}`]);
       }
     } else if (M.openRoute(item) === 'audio') {
       const tags = await api.audioInfo(pathOf(tab, item)).catch(() => null);
@@ -1498,7 +1503,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     try { first = await api.media(pathOf(tab, item)); } catch (error) {
       // Its content isn't an image or a video (a name that says otherwise): its app, with Open's own checks.
       if (error.code === 'ENOTMEDIA') return false;
-      notice(M.errorText(error.code));
+      notice(errorText(error.code));
       return true;
     }
     if (first.kind === 'audio') { releaseMedia().catch(() => {}); return false; } // a song named as a picture: its app
@@ -1506,7 +1511,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!found) {
       // Renamed, removed, hidden or left meanwhile: said, never another file shown in its place. Its token let go.
       if (!viewer) releaseMedia().catch(() => {});
-      notice(`\u201c${M.displayOf(item.name)}\u201d isn\u2019t shown here any more`);
+      notice(t('“{name}” isn’t shown here any more', { name: M.displayOf(item.name) }));
       return true;
     }
     const { set, start } = found;
@@ -1532,18 +1537,18 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (M.openRoute(item) === 'viewer') rows.push(row('Atmos Viewer', UI.eye, () => openInViewer(tab, item).then(shown => { if (!shown) notice('That isn\u2019t an image or a video Atmos can show'); })));
     if (lookable(item)) rows.push(row('Atmos Files (as text)', UI.eye, () => lookInside(tab, item)));
     for (const app of list.apps || []) {
-      rows.push(row(app.default ? `${app.name} (default)` : app.name, UI.open, async () => {
+      rows.push(row(app.default ? t('{name} (default)', { name: app.name }) : app.name, UI.open, async () => {
         let result;
-        try { result = await api.openWith(path, app.id); } catch (error) { notice(M.errorText(error.code)); return; }
+        try { result = await api.openWith(path, app.id); } catch (error) { notice(errorText(error.code)); return; }
         if (result.why === 'program' || result.why === 'script') await programDialog(tab, item, result);
-        else if (!result.ok) notice(M.errorText(result.code));
+        else if (!result.ok) notice(errorText(result.code));
       }));
     }
-    if (!rows.length) { notice(`No app is set up for ${list.type || 'this kind of file'}`); return; }
-    if (at) openMenuAt(at, rows, { className: 'files-menu', title: 'Open with' });
+    if (!rows.length) { notice(t('No app is set up for {type}', { type: list.type || t('this kind of file') })); return; }
+    if (at) openMenuAt(at, rows, { className: 'files-menu', title: t('Open with') });
     else {
       const box = root.getBoundingClientRect();
-      openMenu(box.left + box.width / 2 - 120, box.top + box.height / 3, rows, { className: 'files-menu', title: 'Open with' });
+      openMenu(box.left + box.width / 2 - 120, box.top + box.height / 3, rows, { className: 'files-menu', title: t('Open with') });
     }
   }
 
@@ -1586,9 +1591,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         const now = await api.rename(pathOf(tab, item), value);
         tab.then = { select: tab.location.kind === 'search' ? M.keyOf(now) : M.keyOf(M.baseOf(now)) };
         void load(tab, { keep: true });
-        notice(`Renamed to “${M.displayOf(M.baseOf(now))}”`, { label: 'Undo', run: undo });
+        notice(t('Renamed to “{name}”', { name: M.displayOf(M.baseOf(now)) }), { label: 'Undo', run: undo });
       } catch (error) {
-        notice(M.errorText(error.code));
+        notice(errorText(error.code));
       }
     };
     renaming = commit => void finish(commit);
@@ -1608,7 +1613,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       tab.then = { select: M.keyOf(M.baseOf(made)), rename: true };
       void load(tab, { keep: true });
     } catch (error) {
-      notice(M.errorText(error.code));
+      notice(errorText(error.code));
     }
   }
 
@@ -1621,7 +1626,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       tab.then = { select: M.keyOf(M.baseOf(made)), rename: true };
       void load(tab, { keep: true });
     } catch (error) {
-      notice(M.errorText(error.code));
+      notice(errorText(error.code));
     }
   }
 
@@ -1629,7 +1634,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const items = selectedEntries(tab);
     if (!items.length || !itemsHere(tab)) return;
     let results;
-    try { results = await api.trash(items.map(item => pathOf(tab, item))); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { results = await api.trash(items.map(item => pathOf(tab, item))); } catch (error) { notice(errorText(error.code)); return; }
     trashed(results, items.length === 1 ? items[0].name : null);
     if (tab.location.kind === 'search') void load(tab, { keep: true });
   }
@@ -1638,7 +1643,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const moved = results.filter(result => result.ok).length;
     const problem = failures(results, 'moved to the Trash');
     if (problem) notice(problem, moved ? { label: 'Undo', run: undo } : null);
-    else notice(moved === 1 && name !== null ? `“${M.displayOf(name)}” moved to the Trash` : `${M.countLabel(moved)} moved to the Trash`, { label: 'Undo', run: undo });
+    else notice(moved === 1 && name !== null ? t('“{name}” moved to the Trash', { name: M.displayOf(name) }) : t('{count} moved to the Trash', { count: countLabel(moved) }), { label: 'Undo', run: undo });
   }
 
   async function restore(tab) { await restoreItems(tab, selectedEntries(tab)); }
@@ -1647,9 +1652,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const items = chosen.filter(item => !item.damaged);
     if (!items.length) { notice('The Trash has no record of where that came from'); return; }
     let results;
-    try { results = await api.restore(items.map(item => ({ trash: item.trash, name: item.name }))); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { results = await api.restore(items.map(item => ({ trash: item.trash, name: item.name }))); } catch (error) { notice(errorText(error.code)); return; }
     const back = results.filter(result => result.ok).length;
-    notice(failures(results, 'restored') || `${M.countLabel(back)} put back`, back ? { label: 'Undo', run: undo } : null);
+    notice(failures(results, 'restored') || t('{count} put back', { count: countLabel(back) }), back ? { label: 'Undo', run: undo } : null);
     for (const each of tabs) void load(each, { keep: true });
   }
 
@@ -1661,39 +1666,39 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!chosen.length) return;
     const one = chosen.length === 1 ? chosen[0] : null;
     const choice = await dialog({
-      title: one ? `Delete “${M.displayOf(one.name)}” permanently?` : `Delete ${M.countLabel(chosen.length)} permanently?`,
+      title: one ? t('Delete “{name}” permanently?', { name: M.displayOf(one.name) }) : t('Delete {count} permanently?', { count: countLabel(chosen.length) }),
       text: 'This can’t be undone.',
       buttons: [{ id: 'cancel', label: 'Cancel', primary: true }, { id: 'erase', label: 'Delete permanently', danger: true }],
     });
     if (choice !== 'erase') return;
     let results;
-    try { results = await api.erase(chosen.map(item => ({ trash: item.trash, name: item.name, id: item.id }))); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { results = await api.erase(chosen.map(item => ({ trash: item.trash, name: item.name, id: item.id }))); } catch (error) { notice(errorText(error.code)); return; }
     const gone = results.filter(result => result.ok).length;
-    notice(failures(results, 'deleted') || (one ? `“${M.displayOf(one.name)}” deleted permanently` : `${M.countLabel(gone)} deleted permanently`));
+    notice(failures(results, 'deleted') || (one ? t('“{name}” deleted permanently', { name: M.displayOf(one.name) }) : t('{count} deleted permanently', { count: countLabel(gone) })));
     for (const each of tabs) if (each.location.kind === 'trash') void load(each, { keep: true });
     void loadPlaces();
   }
   /** Everything in the Trash (yours and your drives') deleted for good, asked first. */
   async function emptyTrash() {
     let listed;
-    try { listed = await api.trashList(); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { listed = await api.trashList(); } catch (error) { notice(errorText(error.code)); return; }
     if (!listed.length) { notice('The Trash is empty'); return; }
     const choice = await dialog({
       title: `Empty the Trash?`,
-      text: `${M.countLabel(listed.length)} will be deleted permanently. This can’t be undone.`,
+      text: t('{count} will be deleted permanently. This can’t be undone.', { count: countLabel(listed.length) }),
       buttons: [{ id: 'cancel', label: 'Cancel', primary: true }, { id: 'empty', label: 'Empty Trash', danger: true }],
     });
     if (choice !== 'empty') return;
     let results;
-    try { results = await api.emptyTrash(); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { results = await api.emptyTrash(); } catch (error) { notice(errorText(error.code)); return; }
     const gone = results.filter(result => result.ok).length;
-    notice(failures(results, 'deleted') || `Trash emptied: ${M.countLabel(gone)} deleted permanently`);
+    notice(failures(results, 'deleted') || t('Trash emptied: {count} deleted permanently', { count: countLabel(gone) }));
     for (const each of tabs) if (each.location.kind === 'trash') void load(each, { keep: true });
     void loadPlaces();
   }
 
   function copyPaths(paths) {
-    api.copyText(paths.map(M.displayOf).join('\n')).then(() => notice(paths.length === 1 ? 'Path copied' : 'Paths copied'), error => notice(M.errorText(error.code)));
+    api.copyText(paths.map(M.displayOf).join('\n')).then(() => notice(paths.length === 1 ? 'Path copied' : 'Paths copied'), error => notice(errorText(error.code)));
   }
   /** Ctrl+Shift+C: the path of what's chosen, or with nothing chosen, of the folder (as the menus' Copy path). */
   function copyChosenPaths(tab) {
@@ -1707,11 +1712,11 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!items.length || !itemsHere(tab)) return;
     const mine = clip = { mode, paths: items.map(item => pathOf(tab, item)) };
     otherClip = null;
-    const said = `${M.countLabel(items.length)} to ${mode === 'cut' ? 'move' : 'copy'}: paste them where they go (Ctrl+V)`;
+    const said = t(mode === 'cut' ? '{count} to move: paste them where they go (Ctrl+V)' : '{count} to copy: paste them where they go (Ctrl+V)', { count: countLabel(items.length) });
     notice(said);
     // On the system's clipboard too, for other apps.
     clipWritten = api.clipOut(items.map((item, index) => ({ path: mine.paths[index], id: item.id })), mode).catch(() => false)
-      .then(out => { if (!out && clip === mine) notice(`${said}, in Files only`); });
+      .then(out => { if (!out && clip === mine) notice(t('{said}, in Files only', { said })); });
     render();
   }
   /** The files another app has put on the clipboard since Files' own copy: { uris, mode }, or null. */
@@ -1754,14 +1759,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   async function transferInto(where, how, makePlan) {
     if (transfer) { notice('Another copy or move is still going'); return null; }
     let plan;
-    try { plan = await makePlan(); } catch (error) { notice(M.errorText(error.code)); return null; }
+    try { plan = await makePlan(); } catch (error) { notice(errorText(error.code)); return null; }
     if (!plan.items.length) { notice('They’re here already'); return null; }
     const conflicts = plan.items.filter(item => item.conflict);
     let answers = {};
     if (conflicts.length) {
       const label = locationLabel({ kind: 'folder', path: where });
       const choice = await dialog({
-        title: conflicts.length === 1 ? `“${M.displayOf(conflicts[0].name)}” is already in “${label}”` : `${M.countLabel(conflicts.length, 'thing', 'things')} of the same names are already in “${label}”`,
+        title: conflicts.length === 1 ? t('“{name}” is already in “{label}”', { name: M.displayOf(conflicts[0].name), label }) : t('{count} of the same names are already in “{label}”', { count: countLabel(conflicts.length, 'thing', 'things'), label }),
         text: 'Replace sends what’s there now to the Trash first; nothing is overwritten.',
         buttons: [
           { id: 'cancel', label: 'Cancel' },
@@ -1773,7 +1778,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (!choice || choice === 'cancel') return null;
       answers = { all: choice };
     }
-    transfer = { plan: plan.id, label: `${how === 'move' ? 'Moving' : 'Copying'} ${M.countLabel(plan.items.length)}`, done: 0, total: 0 };
+    transfer = { plan: plan.id, label: t(how === 'move' ? 'Moving {count}' : 'Copying {count}', { count: countLabel(plan.items.length) }), done: 0, total: 0 };
     drawTransfer();
     let results;
     try {
@@ -1781,7 +1786,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     } catch (error) {
       transfer = null;
       drawTransfer();
-      notice(M.errorText(error.code));
+      notice(errorText(error.code));
       return null;
     }
     transfer = null;
@@ -1789,7 +1794,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const done = results.filter(result => result.ok).length;
     const cancelled = results.some(result => result.code === 'ECANCELED');
     const problem = cancelled ? 'Cancelled: what was being copied went to the Trash' : failures(results, how === 'move' ? 'moved' : 'copied');
-    notice(problem || `${M.countLabel(done)} ${how === 'move' ? 'moved' : 'copied'}`, done ? { label: 'Undo', run: undo } : null);
+    notice(problem || t(how === 'move' ? '{count} moved' : '{count} copied', { count: countLabel(done) }), done ? { label: 'Undo', run: undo } : null);
     // Every tab showing where they went (what's new chosen) or where they came from.
     const made = results.filter(result => result.ok && M.samePath(M.parentOf(result.to), where)).map(result => M.keyOf(M.baseOf(result.to)));
     for (const tab of tabs) {
@@ -1808,13 +1813,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   function drawTransfer() {
     transferEl.hidden = !transfer && !tool;
     if (!transfer && tool) {
-      const step = tool.count > 1 ? ` ${tool.index + 1} of ${tool.count}` : '';
+      const step = tool.count > 1 ? ` ${t('{current} of {total}', { current: tool.index + 1, total: tool.count })}` : '';
       transferEl.querySelector('.files-transfer-label').textContent = `${tool.label}${step}${tool.fraction !== null ? ` \u00b7 ${Math.round(tool.fraction * 100)}%` : '\u2026'}`;
       transferEl.querySelector('i').style.width = `${tool.fraction !== null ? Math.round(100 * ((tool.index + tool.fraction) / Math.max(1, tool.count))) : 0}%`;
       return;
     }
     if (!transfer) return;
-    transferEl.querySelector('.files-transfer-label').textContent = transfer.total ? `${transfer.label} · ${M.formatSize(transfer.done)} of ${M.formatSize(transfer.total)}` : transfer.label;
+    transferEl.querySelector('.files-transfer-label').textContent = transfer.total ? `${transfer.label} · ${t('{done} of {total}', { done: M.formatSize(transfer.done), total: M.formatSize(transfer.total) })}` : transfer.label;
     transferEl.querySelector('i').style.width = `${transfer.total ? Math.round((100 * transfer.done) / transfer.total) : 0}%`;
   }
   transferEl.querySelector('.files-transfer-cancel').addEventListener('click', () => { (transfer || !tool ? api.cancel() : api.cancelTool()).catch(() => {}); });
@@ -1830,9 +1835,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   /** `fn()` as the tool running now, said in the status line with Cancel: its answer, or null (said why). */
   async function runTool(label, count, fn) {
     if (tool || transfer) { notice('Wait for the one going now (or cancel it)'); return null; }
-    tool = { label, index: 0, count, fraction: null };
+    tool = { label: t(label), index: 0, count, fraction: null };
     drawTransfer();
-    try { return await fn(); } catch (error) { notice(M.errorText(error.code)); return null; } finally { tool = null; drawTransfer(); }
+    try { return await fn(); } catch (error) { notice(errorText(error.code)); return null; } finally { tool = null; drawTransfer(); }
   }
   /** What a tool made, shown: its tab's folder listed again with it chosen. */
   function showMade(tab, made) {
@@ -1866,29 +1871,29 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       ...formats.map(([id, label]) => row(id === 'audio' ? 'MP3 (its sound)' : label, UI.convert, () => convertItems(tab, items, id, label))),
       ...(kind === 'video' ? [separator, row('Make a smaller copy', UI.down, () => convertItems(tab, items, 'smaller', 'a smaller copy'))] : []),
       ...(kind === 'image' ? [separator, row('Make a half-size copy', UI.down, () => convertItems(tab, items, 'half', 'half size'))] : []),
-    ], { className: 'files-menu', title: 'Convert' }), 0))];
+    ], { className: 'files-menu', title: t('Convert') }), 0))];
   }
   async function convertItems(tab, items, id, label) {
-    const results = await runTool(`Converting to ${label}`, items.length, () => api.convert(items.map(item => pathOf(tab, item)), id));
+    const results = await runTool(t('Converting to {label}', { label }), items.length, () => api.convert(items.map(item => pathOf(tab, item)), id));
     if (!results) return;
     const made = results.filter(result => result.ok).map(result => result.to);
     const failed = results.filter(result => !result.ok && result.code !== 'ECANCELED');
     const parts = [];
-    if (made.length) parts.push(made.length === 1 ? `Made ${madeName(made[0])}` : `Made ${M.countLabel(made.length)}`);
-    if (failed.length) parts.push(`${failed.length === results.length ? '' : `${M.countLabel(failed.length)} not: `}${M.errorText(failed[0].code)}`);
-    notice(parts.join(' \u00b7 ') || 'Cancelled');
+    if (made.length) parts.push(made.length === 1 ? t('Made {name}', { name: madeName(made[0]) }) : t('Made {count}', { count: countLabel(made.length) }));
+    if (failed.length) parts.push(`${failed.length === results.length ? '' : `${t('{count} failed: ', { count: countLabel(failed.length) })}`}${errorText(failed[0].code)}`);
+    notice(parts.join(' · ') || 'Cancelled');
     showMade(tab, made);
   }
   async function zipItems(tab, items) {
     const done = await runTool('Zipping', 1, () => api.compress(items.map(item => pathOf(tab, item))));
     if (!done) return;
-    notice(`Made ${madeName(done.to)}`);
+    notice(t('Made {name}', { name: madeName(done.to) }));
     showMade(tab, [done.to]);
   }
   async function extractItem(tab, item) {
     const done = await runTool(`Extracting ${madeName(item.name)}`, 1, () => api.extract(pathOf(tab, item)));
     if (!done) return;
-    notice(`Extracted to ${madeName(done.to)}`);
+    notice(t('Extracted to {name}', { name: madeName(done.to) }));
     showMade(tab, [done.to]);
   }
   // Archives bsdtar reads (files-tools.cjs ARCHIVE_ENDS): Extract here.
@@ -1909,17 +1914,17 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const from = tab.location.kind === 'folder' ? tab.location.path : null;
     let where;
     try {
-      where = await api.chooseFolder({ title: `${how === 'move' ? 'Move' : 'Copy'} ${items.length === 1 ? madeName(items[0].name) : M.countLabel(items.length)} to\u2026`, acceptLabel: how === 'move' ? 'Move here' : 'Copy here', from: typeof from === 'string' ? from : null });
-    } catch (error) { notice(M.errorText(error.code)); return; }
+      where = await api.chooseFolder({ title: items.length === 1 ? t(how === 'move' ? 'Move {name} to…' : 'Copy {name} to…', { name: madeName(items[0].name) }) : t(how === 'move' ? 'Move {count} to…' : 'Copy {count} to…', { count: countLabel(items.length) }), acceptLabel: how === 'move' ? 'Move here' : 'Copy here', from: typeof from === 'string' ? from : null });
+    } catch (error) { notice(errorText(error.code)); return; }
     if (!where) return;
     await transferInto(where, how, () => api.plan(items.map(item => pathOf(tab, item)), where, how));
   }
 
   async function undo() {
     let result;
-    try { result = await api.undo(); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { result = await api.undo(); } catch (error) { notice(errorText(error.code)); return; }
     if (result.nothing) { notice('Nothing to undo'); return; }
-    notice(result.failed.length ? `Undone, except ${M.countLabel(result.failed.length, 'thing', 'things')}: ${[...new Set(result.failed.map(item => M.errorText(item.code).toLocaleLowerCase()))].join('; ')}` : 'Undone');
+    notice(result.failed.length ? t('Undone, except {count}: {errors}', { count: countLabel(result.failed.length, 'thing', 'things'), errors: [...new Set(result.failed.map(item => errorText(item.code).toLocaleLowerCase()))].join('; ') }) : 'Undone');
     for (const tab of tabs) void load(tab, { keep: true });
   }
 
@@ -1985,7 +1990,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const mine = drag;
       mine.native = true;
       api.dragOut(items.map((entry, index) => ({ path: paths[index], id: entry.id })))
-        .catch(error => { if (drag === mine) notice(M.errorText(error.code)); })
+        .catch(error => { if (drag === mine) notice(errorText(error.code)); })
         .finally(() => setTimeout(() => { if (drag === mine) dragEnd(null); }, NATIVE_SETTLE_MS));
     }
   }
@@ -2002,7 +2007,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
 
   /** What a drag over `target` would do: { effect: 'copy' | 'move' | 'none', mode, text }. */
   function judge(target, event) {
-    const none = text => ({ effect: 'none', mode: null, text });
+    const none = text => ({ effect: 'none', mode: null, text: t(text) });
     if (!target) return none('');
     if (target.kind === 'results') return none('Drop onto a folder: search results aren’t one');
     const external = !drag;
@@ -2010,13 +2015,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const types = [...(event.dataTransfer?.types || [])];
       if (!types.includes('text/uri-list') && !types.includes('Files')) return none('Only files can be dropped here');
     }
-    const count = external ? 'them' : M.countLabel(drag.items.length);
+    const count = external ? t('them') : countLabel(drag.items.length);
     if (drag?.trash) {
       if (target.kind === 'trash') return none('They’re in the Trash');
-      return { effect: 'move', mode: 'restore', text: `Put ${count} back where they came from` };
+      return { effect: 'move', mode: 'restore', text: t('Put {count} back where they came from', { count }) };
     }
-    if (target.kind === 'trash') return { effect: 'move', mode: 'trash', text: `Move ${count} to the Trash` };
-    if (target.readOnly) return none(`Atmos Files can’t put things in “${target.label}”`);
+    if (target.kind === 'trash') return { effect: 'move', mode: 'trash', text: t('Move {count} to the Trash', { count }) };
+    if (target.readOnly) return { effect: 'none', mode: null, text: t('Atmos Files can’t put things in “{target}”', { target: target.label }) };
     if (drag && drag.paths.some(where => M.isInside(target.path, where))) return none('Not into itself');
     let sameDevice = null;
     if (drag) {
@@ -2027,9 +2032,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (drag && mode === 'move' && drag.paths.every(where => M.samePath(M.parentOf(where), target.path))) return none('They’re here already');
     if (!mode) {
       // Not known yet (another app's files: what they are is read on the drop).
-      return { effect: event.shiftKey ? 'move' : 'copy', mode: null, text: `Move ${count} to “${target.label}” if on the same drive, else copy (Ctrl: copy, Shift: move)` };
+      return { effect: event.shiftKey ? 'move' : 'copy', mode: null, text: t('Move {count} to “{target}” if on the same drive, else copy (Ctrl: copy, Shift: move)', { count, target: target.label }) };
     }
-    return { effect: mode, mode, text: `${mode === 'move' ? 'Move' : 'Copy'} ${count} to “${target.label}” (${mode === 'move' ? 'Ctrl: copy' : 'Shift: move'})` };
+    return { effect: mode, mode, text: t(mode === 'move' ? 'Move {count} to “{target}” ({hint})' : 'Copy {count} to “{target}” ({hint})', { count, target: target.label, hint: t(mode === 'move' ? 'Ctrl: copy' : 'Shift: move') }) };
   }
 
   function showDrop(text) {
@@ -2091,10 +2096,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       what = { uris };
     }
     let checked;
-    try { checked = await api.dropSources(what, target.kind === 'trash' ? null : target.path); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { checked = await api.dropSources(what, target.kind === 'trash' ? null : target.path); } catch (error) { notice(errorText(error.code)); return; }
     if (target.kind === 'trash') {
       let results;
-      try { results = await api.dropTrash(checked.id); } catch (error) { notice(M.errorText(error.code)); return; }
+      try { results = await api.dropTrash(checked.id); } catch (error) { notice(errorText(error.code)); return; }
       trashed(results);
       for (const tab of tabs) void load(tab, { keep: true });
       return;
@@ -2120,7 +2125,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
   function viewDragOver(index, event) {
     const target = targetInView(index);
-    if (target?.kind === 'self') { if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'; showDrop('Not onto itself'); view.setDropTarget(null); return; }
+    if (target?.kind === 'self') { if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'; showDrop(t('Not onto itself')); view.setDropTarget(null); return; }
     dragOver(target, event);
     view.setDropTarget(target?.index ?? null);
   }
@@ -2144,7 +2149,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   window.addEventListener('keydown', event => { if (event.key === 'Escape' && hover) endHover(); }, true);
 
   async function bookmark(where, add = true) {
-    try { await (add ? api.bookmark(where) : api.unbookmark(where)); await loadPlaces(); notice(add ? 'Added to Places' : 'Removed from Places'); } catch (error) { notice(M.errorText(error.code)); }
+    try { await (add ? api.bookmark(where) : api.unbookmark(where)); await loadPlaces(); notice(add ? 'Added to Places' : 'Removed from Places'); } catch (error) { notice(errorText(error.code)); }
   }
   /** A folder's star: filled when it's in Places; none for the ones always there. */
   function starOf(where) {
@@ -2157,7 +2162,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // ── Menus ─────────────────────────────────────────────────────────────────
   // Atmos's menus size an icon by its class (context-menu.css .ctx-ico): without it, an SVG drew at full size.
   const menuIcon = svg => (svg ? svg.replace('<svg ', '<svg class="ctx-ico" ') : '');
-  const row = (label, icon, run, extra = {}) => ({ label, icon: menuIcon(icon), run, ...extra });
+  const row = (label, icon, run, extra = {}) => ({ label: t(label), icon: menuIcon(icon), run, ...extra });
   const separator = { type: 'separator' };
   /** An installed app in the drive's panel: Open, Show launcher file, Properties. */
   async function appMenu(app, event) {
@@ -2179,7 +2184,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     let rows;
     if (tab.location.kind === 'trash') {
       rows = [
-        row(items.length === 1 ? 'Restore' : `Restore ${M.countLabel(items.length)}`, UI.restore, () => restore(tab)),
+        row(items.length === 1 ? 'Restore' : t('Restore {count}', { count: countLabel(items.length) }), UI.restore, () => restore(tab)),
         row('Delete permanently\u2026', UI.trash, () => eraseItems(tab, items), { tone: 'danger' }),
         ...(one ? [separator, row('Properties', UI.info, () => properties(tab, one))] : []),
       ];
@@ -2197,7 +2202,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         ...(star ? [{ id: 'star', ...star }] : []),
       ];
       rows = [
-        { type: 'buttons', id: 'files-quick', buttons: quick },
+        { type: 'buttons', id: 'files-quick', buttons: quick.map(button => ({ ...button, label: t(button.label) })) },
         separator,
         row('Open', UI.open, () => openEntries(tab, items)),
         ...(one && tab.location.kind === 'search' ? [row('Show in folder', UI.showFolder, () => showInFolder(tab, one))] : []),
@@ -2221,13 +2226,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   function appProperties(info) {
     return dialog({
       title: info.name,
-      rows: [['Kind', info.generic || 'Application'], ['Runs', info.exec], ['Steam game', info.steam ? `App ${info.steam}` : null], ['Launcher', info.file]].filter(([, value]) => value),
+      rows: [['Kind', info.generic || t('Application')], ['Runs', info.exec], ['Steam game', info.steam ? t('App {id}', { id: info.steam }) : null], ['Launcher', info.file]].filter(([, value]) => value),
       buttons: [{ id: 'close', label: 'Close', primary: true }],
     });
   }
   /** The image or video as Atmos's wallpaper (the main process checks it, and Atmos's page shows it). */
   async function setWallpaper(tab, item) {
-    try { await api.wallpaper(pathOf(tab, item)); notice('Set as the wallpaper'); } catch (error) { notice(M.errorText(error.code)); }
+    try { await api.wallpaper(pathOf(tab, item)); notice('Set as the wallpaper'); } catch (error) { notice(errorText(error.code)); }
   }
   /** A search result in its folder, chosen there. */
   function showInFolder(tab, item) {
@@ -2237,7 +2242,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const tab = active;
     if (tab.location.kind === 'search') {
       openMenuAt(event, [
-        { type: 'toggle', label: 'Show hidden files', checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
+        { type: 'toggle', label: t('Show hidden files'), checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
         row('Search again', UI.refresh, () => load(tab, { keep: true })),
       ], { className: 'files-menu' });
       return;
@@ -2252,9 +2257,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const star = starOf(tab.location.path);
     openMenuAt(event, [
       ...(tab.writable ? [row('New folder', UI.newFolder, () => newFolder(tab)), row('New file', UI.newFile, () => newTextFile(tab))] : []),
-      ...((clip || otherClip) && tab.writable ? [row(`Paste ${M.countLabel((otherClip?.uris || clip.paths).length)}`, UI.paste, () => paste(tab))] : []),
+      ...((clip || otherClip) && tab.writable ? [row(t('Paste {count}', { count: countLabel((otherClip?.uris || clip.paths).length) }), UI.paste, () => paste(tab))] : []),
       ...(tab.writable || clip || otherClip ? [separator] : []),
-      { type: 'toggle', label: 'Show hidden files', checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
+      { type: 'toggle', label: t('Show hidden files'), checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
       ...(star ? [row(star.label, star.icon, star.run)] : []),
       row('Copy path', UI.copy, () => copyPaths([tab.location.path])),
       row('Refresh', UI.refresh, () => load(tab, { keep: true })),
@@ -2265,7 +2270,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       ...(writableFolder(active) ? [row('New file', UI.newFile, () => newTextFile(active))] : []),
       row('Undo', UI.undo, () => undo()),
       separator,
-      { type: 'toggle', label: 'Show hidden files', checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
+      { type: 'toggle', label: t('Show hidden files'), checked: prefs.hidden, run: on => setHidden(on), closeOnChange: true },
       ...indexRows(),
     ], { className: 'files-menu' });
   }
@@ -2278,18 +2283,18 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const on = !!indexState.on;
     return [
       separator,
-      { type: 'heading', label: 'File index' },
-      { type: 'toggle', label: 'Index my files', checked: on, run: value => changeIndex({ on: value }), closeOnChange: true },
+      { type: 'heading', label: t('File index') },
+      { type: 'toggle', label: t('Index my files'), checked: on, run: value => changeIndex({ on: value }), closeOnChange: true },
       ...(on ? [
-        { type: 'toggle', label: 'Fast name search', checked: !!indexState.fts, run: value => changeIndex({ fts: value }), closeOnChange: true },
-        { type: 'toggle', label: 'Include hidden folders', checked: !!indexState.hidden, run: value => changeIndex({ hidden: value }), closeOnChange: true },
-        { type: 'toggle', label: 'Include code projects', checked: !!indexState.includeRepos, run: value => changeIndex({ includeRepos: value }), closeOnChange: true },
+        { type: 'toggle', label: t('Fast name search'), checked: !!indexState.fts, run: value => changeIndex({ fts: value }), closeOnChange: true },
+        { type: 'toggle', label: t('Include hidden folders'), checked: !!indexState.hidden, run: value => changeIndex({ hidden: value }), closeOnChange: true },
+        { type: 'toggle', label: t('Include code projects'), checked: !!indexState.includeRepos, run: value => changeIndex({ includeRepos: value }), closeOnChange: true },
       ] : []),
     ];
   }
   async function changeIndex(change) {
     let status;
-    try { status = await api.setIndex(change); } catch (error) { notice(M.errorText(error.code)); return; }
+    try { status = await api.setIndex(change); } catch (error) { notice(errorText(error.code)); return; }
     if (!status) return;
     if (status.error) notice(status.error === 'EINVAL' ? 'Switch Atmos Files on first (Settings \u2192 Files)' : 'The file index didn\u2019t change: try again');
     else if (change.on === true) notice('Indexing your files\u2026');
@@ -2305,17 +2310,17 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (place.location.kind === 'trash' && !pickRequest) rows.push(separator, row('Empty Trash\u2026', UI.trash, () => emptyTrash(), { tone: 'danger' }));
     if (place.id === 'drive') rows.push(separator, ...(place.removable ? [row('Eject', UI.eject, () => ejectDrive(place))] : []), row('Unmount', UI.eject, () => unmountDrive(place)));
     if (place.bookmark) {
-      const move = step => async () => { try { await api.moveBookmark(place.bookmark.path, step); await loadPlaces(); } catch (error) { notice(M.errorText(error.code)); } };
+      const move = step => async () => { try { await api.moveBookmark(place.bookmark.path, step); await loadPlaces(); } catch (error) { notice(errorText(error.code)); } };
       rows.push(separator,
         row('Rename\u2026', UI.rename, async () => {
           const answer = await dialog({ title: 'Rename place', input: { value: place.label, label: 'Name' }, buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Rename', primary: true }] });
           if (answer?.id !== 'ok') return;
-          try { await api.renameBookmark(place.bookmark.path, answer.value.trim()); await loadPlaces(); } catch (error) { notice(M.errorText(error.code)); }
+          try { await api.renameBookmark(place.bookmark.path, answer.value.trim()); await loadPlaces(); } catch (error) { notice(errorText(error.code)); }
         }),
         ...(place.first ? [] : [row('Move up', UI.up, move(-1))]),
         ...(place.last ? [] : [row('Move down', UI.down, move(1))]),
         row('Remove from Places', UI.close, async () => {
-          try { await api.unbookmark(place.bookmark.path); await loadPlaces(); } catch (error) { notice(M.errorText(error.code)); }
+          try { await api.unbookmark(place.bookmark.path); await loadPlaces(); } catch (error) { notice(errorText(error.code)); }
         }));
     }
     openMenuAt(event, rows, { className: 'files-menu' });
@@ -2559,14 +2564,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (pickRequest.kind === 'open' && pickRequest.directory) {
       const one = chosen.length === 1 && M.isFolder(chosen[0]) ? chosen[0] : null;
       ready = !!one || tab.location.kind === 'folder';
-      said = one ? M.displayOf(one.name) : tab.location.kind === 'folder' ? `This folder: ${locationLabel(tab.location)}` : '';
+      said = one ? M.displayOf(one.name) : tab.location.kind === 'folder' ? t('This folder: {location}', { location: locationLabel(tab.location) }) : '';
     } else if (pickRequest.kind === 'open') {
       const files = chosen.filter(item => !M.isFolder(item));
       ready = files.length > 0 && (pickRequest.multiple || files.length === 1);
-      said = files.length > 1 ? `${files.length} files` : files.length ? M.displayOf(files[0].name) : '';
+      said = files.length > 1 ? t('{count} files', { count: files.length }) : files.length ? M.displayOf(files[0].name) : '';
     } else {
       ready = tab.location.kind === 'folder' && tab.writable !== false && (pickRequest.kind === 'save-files' || !!pickName.value.trim());
-      said = tab.location.kind === 'folder' ? `In ${locationLabel(tab.location)}` : 'Choose a folder to save in';
+      said = tab.location.kind === 'folder' ? t('In {location}', { location: locationLabel(tab.location) }) : t('Choose a folder to save in');
     }
     pickAcceptButton.disabled = !ready;
     pickChosen.textContent = said;
@@ -2595,7 +2600,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (pickRequest.kind === 'save' && here[0] && M.isFolder(here[0])) { go(tab, { kind: 'folder', path: pathOf(tab, here[0]) }); return; }
       if (here.length) {
         const choice = await dialog({
-          title: here.length === 1 ? `Replace \u201c${M.displayOf(here[0].name)}\u201d?` : `Replace ${here.length} files?`,
+          title: here.length === 1 ? t('Replace “{name}”?', { name: M.displayOf(here[0].name) }) : t('Replace {count} files?', { count: here.length }),
           text: here.length === 1 ? 'Something of that name is already here; saving replaces it.' : 'Files of those names are already here; saving replaces them.',
           buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'replace', label: 'Replace', primary: true }],
         });
@@ -2608,7 +2613,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (tab.location.kind === 'folder') remember(tab);
     await keepRemembered();
     // For this request (its nonce): never another's the window is shown again for.
-    try { await api.pickAnswer(pickRequest.nonce, chosen); } catch (error) { notice(M.errorText(error.code)); }
+    try { await api.pickAnswer(pickRequest.nonce, chosen); } catch (error) { notice(errorText(error.code)); }
   }
   function pickCancel() { void api.pickAnswer(pickRequest?.nonce, null).catch(() => closeWindow()); }
   async function startPick() {

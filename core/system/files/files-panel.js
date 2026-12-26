@@ -11,6 +11,7 @@
  */
 import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../../js/core/panel-registry.js';
 import { FILES_ICON } from './files-icon.mjs';
+import { t } from './i18n.js';
 
 export const FILES_PANEL_ID = 'files';
 
@@ -65,7 +66,7 @@ async function mountApp(el, { windowed, pick = false, titleBar = false }) {
     onTitle: (label, { whole = false } = {}) => {
       if (!windowed) return;
       const title = el.ownerDocument.querySelector('.panel-titlebar-label');
-      if (title) title.textContent = whole ? label : `${label} — Files`;
+      if (title) title.textContent = whole ? label : `${label} — ${t('Files')}`;
     },
     closeWindow: () => { void window.atmosCore?.panelWindow?.control('close'); },
     maximiseWindow: () => { void window.atmosCore?.panelWindow?.control('maximise'); },
@@ -99,7 +100,7 @@ export function registerFilesPanel() {
   void filesAvailable();
   let root = null;
   registerPanelPlugin(FILES_PANEL_ID, {
-    label: 'Files',
+    label: t('Files'),
     icon: FILES_ICON,
     mount(surfaceEl) {
       if (!root) {
@@ -107,7 +108,7 @@ export function registerFilesPanel() {
         root.className = 'files-panel-host';
         void filesAvailable().then(on => {
           if (on) { void mountApp(root, { windowed: false }); return; }
-          root.textContent = 'Atmos Files is switched off (Settings \u2192 Panels).';
+          root.textContent = t('Atmos Files is switched off (Settings → Panels).');
           root.classList.add('files-off');
         });
       }
