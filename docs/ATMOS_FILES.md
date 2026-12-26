@@ -20,6 +20,7 @@ view of them, so every other program keeps working.
 | Path | What |
 |---|---|
 | `core/system/files/` | The window: the list, the sidebar, the preview, the text and code views |
+| `core/system/files/i18n.js` | Interface strings: detects the desktop language; Turkish catalog, English fallback |
 | `core/system/files/host/` | The main process: everything that touches the disk |
 | `host/files-paths.cjs` | Where Files may read and write. Every path goes through it |
 | `host/files-host.cjs` | Listing, making, renaming, reading and saving |
@@ -39,6 +40,15 @@ Tests are beside the code. The end-to-end ones are `scripts/e2e/files*.cjs`.
   network and no home folder, given that one file.
 - The index reads names, sizes and dates, never contents. What it answers is
   checked again before anything is shown or opened.
+
+## Language
+
+Atmos Files follows the desktop language Chromium reports through
+`navigator.languages` / `navigator.language`. Turkish locales (`tr`, `tr_TR`,
+`tr-TR`) get the Turkish interface; every other locale gets English. The
+catalogs live in `core/system/files/i18n.js`: a missing key falls back to its
+English source text, so adding a new string never breaks another language.
+The `ATMOS_FILES_LANG=tr` / `en` override is there for testing and screenshots.
 
 ## Keys
 
