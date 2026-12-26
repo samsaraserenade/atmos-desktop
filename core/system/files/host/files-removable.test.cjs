@@ -2,6 +2,9 @@
 // Atmos Files' removable drives (files-removable.cjs): which are mounted as they're plugged in, never a stick's
 // small boot partition or an internal disk; each tried once until it's plugged in again; eject unmounting every
 // partition of the stick, then powering it off. udisksctl and lsblk stood in for (what they'd be asked, answered).
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const R = require('./files-removable.cjs');
@@ -123,8 +126,8 @@ test('offered to mount: a second disk\'s data partition and a stick\'s, not moun
   const devices = R.parseLsblk(machine());
   assert.ok(devices.find(device => device.path === '/dev/nvme0n1p3').system, 'Windows, beside the system on its disk, is the system\'s disk');
   assert.deepEqual(R.offerable(devices), [
-    { device: '/dev/sdb1', label: 'Data', size: 1.5e12, fsType: 'ext4', removable: false },
-    { device: '/dev/sdc1', label: 'STICK', size: 3.2e10, fsType: 'vfat', removable: true },
+    { device: '/dev/sdb1', label: 'Data', size: 1.5e12, fsType: 'ext4', removable: false, encrypted: null },
+    { device: '/dev/sdc1', label: 'STICK', size: 3.2e10, fsType: 'vfat', removable: true, encrypted: null },
   ]);
   // The same in lsblk's tree form (children), and a mounted one isn't offered.
   const tree = JSON.parse(lsblk({ mounted: true }));
@@ -208,4 +211,135 @@ test('mounts made elsewhere: findmnt --poll watched while started, Files told on
   removable.start();
   assert.equal(spawned.length, 3, 'started again with Files');
   removable.stop();
+});
+
+// A locked BitLocker partition on a second internal disk, as lsblk lists it; once unlocked its cleartext device is listed too.
+const bitlockerTree = ({ unlocked = false, mounted = false } = {}) => JSON.stringify({ blockdevices: [
+  { kname: 'sdb', path: '/dev/sdb', pkname: null, type: 'disk', size: 2e12, fstype: null, label: null, uuid: null, hotplug: false, mountpoints: [null] },
+  { kname: 'sdb1', path: '/dev/sdb1', pkname: 'sdb', type: 'part', size: 1e12, fstype: 'BitLocker', label: 'Windows', uuid: 'BITL-1', hotplug: false, mountpoints: [null], parttype: 'ebd0a0a2-b9e5-4433-87c0-68b6b72699c7' },
+  ...(unlocked ? [{ kname: 'dm-3', path: '/dev/mapper/bitlk-Windows', pkname: 'sdb1', type: 'crypt', size: 1e12, fstype: 'ntfs', label: null, uuid: null, hotplug: false, mountpoints: mounted ? ['/run/media/me/BitLocker'] : [null] }] : []),
+] });
+
+function bitlockerHarness({ wrong = false, declineAuth = false, already = false } = {}) {
+  const calls = [];
+  const state = { unlocked: false, mounted: false };
+  let keyAtCall = null;
+  const execFile = (file, args, _options, done) => {
+    calls.push([file.split('/').pop(), ...args]);
+    if (file.endsWith('lsblk')) return setImmediate(() => done(null, bitlockerTree(state), ''));
+    if (args[0] === 'unlock') {
+      const keyFile = args[args.indexOf('--key-file') + 1];
+      keyAtCall = {
+        keyFile,
+        mode: fs.statSync(keyFile).mode & 0o777,
+        dirMode: fs.statSync(path.dirname(keyFile)).mode & 0o777,
+        content: fs.readFileSync(keyFile, 'utf8'),
+      };
+      if (declineAuth) return setImmediate(() => done(new Error('1'), '', 'Error unlocking /dev/sdb1: GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorizedCanObtain: Not authorized to perform operation'));
+      if (wrong) return setImmediate(() => done(new Error('1'), '', 'Error unlocking /dev/sdb1: Failed to activate device: Incorrect passphrase'));
+      state.unlocked = true;
+      if (already) return setImmediate(() => done(new Error('1'), '', 'Error unlocking /dev/sdb1: Device /dev/sdb1 is already unlocked'));
+      return setImmediate(() => done(null, 'Unlocked /dev/sdb1 as /dev/dm-3\n', ''));
+    }
+    if (args[0] === 'mount') {
+      state.mounted = true;
+      return setImmediate(() => done(null, `Mounted ${args.at(-1)} at /run/media/me/BitLocker\n`, ''));
+    }
+    setImmediate(() => done(null, '', ''));
+  };
+  const fsShim = {
+    existsSync: () => true,
+    watch: () => ({ on() {}, close() {} }),
+    mkdtempSync: fs.mkdtempSync,
+    writeFileSync: fs.writeFileSync,
+    unlinkSync: fs.unlinkSync,
+    rmdirSync: fs.rmdirSync,
+  };
+  const removable = R.createRemovable({ execFile, fs: fsShim, onChange: () => {}, log: () => {} });
+  return { removable, calls, state, key: () => keyAtCall };
+}
+
+test('BitLocker: a locked volume is offered as encrypted and never auto-mounted; once unlocked only its cleartext device is offered', () => {
+  const locked = R.parseLsblk(bitlockerTree());
+  assert.deepEqual(R.mountable(locked), [], 'not mounted until a password is given');
+  assert.deepEqual(R.offerable(locked), [
+    { device: '/dev/sdb1', label: 'Windows', size: 1e12, fsType: 'BitLocker', removable: false, encrypted: 'bitlocker' },
+  ]);
+  const unlocked = R.parseLsblk(bitlockerTree({ unlocked: true }));
+  assert.deepEqual(R.offerable(unlocked), [
+    { device: '/dev/mapper/bitlk-Windows', label: null, size: 1e12, fsType: 'ntfs', removable: false, encrypted: null, cleartext: true },
+  ], 'the locked partition is hidden while its cleartext device is mapped');
+});
+
+test('BitLocker mount: the password goes through a 0600 key file, not argv; the cleartext device mounts interactively and the file is removed', async () => {
+  const h = bitlockerHarness();
+  try {
+    await h.removable.scan();
+    assert.deepEqual(h.removable.offers().map(offer => [offer.device, offer.encrypted]), [['/dev/sdb1', 'bitlocker']]);
+    h.calls.length = 0;
+
+    assert.deepEqual(await h.removable.mount('/dev/sdb1', 'the-password'), { path: '/run/media/me/BitLocker' });
+    const key = h.key();
+    assert.ok(key, 'unlock was called');
+    assert.equal(key.content, 'the-password');
+    assert.equal(key.mode, 0o600, 'key file is readable by the owner alone');
+    assert.equal(key.dirMode, 0o700, 'temp directory is private');
+    const udisks = h.calls.filter(call => call[0] === 'udisksctl').map(call => call.map(arg => arg === key.keyFile ? '<key>' : arg));
+    assert.deepEqual(udisks, [
+      ['udisksctl', 'unlock', '--key-file', '<key>', '-b', '/dev/sdb1'],
+      ['udisksctl', 'mount', '-b', '/dev/mapper/bitlk-Windows'],
+    ], 'unlock then mount the cleartext device without --no-user-interaction');
+    assert.ok(!h.calls.flat().join(' ').includes('the-password'), 'never in command arguments');
+    assert.equal(fs.existsSync(key.keyFile), false, 'key file removed');
+    assert.equal(fs.existsSync(path.dirname(key.keyFile)), false, 'temp directory removed');
+    assert.deepEqual(h.removable.offers(), [], 'mounted: no longer offered');
+  } finally {
+    const key = h.key();
+    if (key) fs.rmSync(path.dirname(key.keyFile), { recursive: true, force: true });
+  }
+});
+
+test('BitLocker mount: wrong key is EAUTH, declined authorization is EACCES, missing password is EINVAL before udisks; already unlocked proceeds', async () => {
+  const wrong = bitlockerHarness({ wrong: true });
+  try {
+    await wrong.removable.scan();
+    await assert.rejects(wrong.removable.mount('/dev/sdb1', 'nope'), { code: 'EAUTH' });
+    assert.equal(fs.existsSync(wrong.key().keyFile), false, 'key file removed on failure');
+  } finally {
+    const key = wrong.key();
+    if (key) fs.rmSync(path.dirname(key.keyFile), { recursive: true, force: true });
+  }
+
+  const denied = bitlockerHarness({ declineAuth: true });
+  try {
+    await denied.removable.scan();
+    await assert.rejects(denied.removable.mount('/dev/sdb1', 'pw'), { code: 'EACCES' });
+  } finally {
+    const key = denied.key();
+    if (key) fs.rmSync(path.dirname(key.keyFile), { recursive: true, force: true });
+  }
+
+  const missing = bitlockerHarness();
+  await missing.removable.scan();
+  await assert.rejects(missing.removable.mount('/dev/sdb1'), { code: 'EINVAL' });
+  assert.equal(missing.calls.filter(call => call[1] === 'unlock').length, 0, 'nothing unlocked without a password');
+
+  const already = bitlockerHarness({ already: true });
+  try {
+    await already.removable.scan();
+    assert.deepEqual(await already.removable.mount('/dev/sdb1', 'pw'), { path: '/run/media/me/BitLocker' });
+  } finally {
+    const key = already.key();
+    if (key) fs.rmSync(path.dirname(key.keyFile), { recursive: true, force: true });
+  }
+});
+
+test('an already unlocked cleartext device mounts through udisks interactively, with no password asked again', async () => {
+  const h = bitlockerHarness();
+  h.state.unlocked = true;
+  await h.removable.scan();
+  assert.deepEqual(h.removable.offers().map(offer => [offer.device, offer.cleartext]), [['/dev/mapper/bitlk-Windows', true]]);
+  h.calls.length = 0;
+  assert.deepEqual(await h.removable.mount('/dev/mapper/bitlk-Windows'), { path: '/run/media/me/BitLocker' });
+  assert.deepEqual(h.calls.filter(call => call[0] === 'udisksctl'), [['udisksctl', 'mount', '-b', '/dev/mapper/bitlk-Windows']]);
 });
