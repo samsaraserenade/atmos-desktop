@@ -28,7 +28,7 @@ npm run build:linux
 ```
 
 It carries Core: the shell, Files, the Terminal and the Wallpaper service.
-Clock and Now Playing come with it (`core/built-in-extensions.json`); any
+Clock, Now Playing and Device Monitor come with it (`core/built-in-extensions.json`); any
 other is installed from Settings → Extensions like any other.
 
 Build the compositor (into `compositor/build/prefix`; see

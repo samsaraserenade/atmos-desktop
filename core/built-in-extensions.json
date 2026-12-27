@@ -2,6 +2,7 @@
   "format": 1,
   "plugins": [
     "clock",
+    "device-monitor",
     "now-playing"
   ],
   "services": []

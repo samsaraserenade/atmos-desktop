@@ -76,7 +76,7 @@ export function registerPanelPlugin(id, config) {
   // Its window's opacity and tint, its own (surfaces.js): as the others' the first time it's seen.
   seePanel(id);
   // One built in (core/built-in-extensions.json; none since 28 Oct) over a manifest's "default": true over the first registered.
-  const next = nextDefault(_default, { id, builtIn: config.builtIn === true, declared: normalized.default === true });
+  const next = nextDefault(_default, { id, declared: normalized.default === true });
   if (next.ignored) console.warn(`[panel-registry] '${next.ignored}' asks to be the default panel, but '${next.id}' already is`);
   _default = { id: next.id, rank: next.rank };
   _defaultId = next.id;

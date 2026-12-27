@@ -173,7 +173,7 @@ function extensionsRoot() {
     const name = path.basename(file);
     return file === source || !(skipped.has(name) || name.startsWith('.'));
   } });
-  // Clock and Now Playing, which come with Atmos: this repository's own.
+  // Clock, Device Monitor and Now Playing, which come with Atmos: this repository's own.
   copy(path.join(__dirname, '..', '..', 'plugins'), path.join(root, 'plugins'));
   for (const repo of repos) {
     if (fs.existsSync(path.join(repo, 'extension.json'))) {

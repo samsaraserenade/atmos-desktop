@@ -23,7 +23,7 @@ pages inside them (`atmos.web`) may do.
 
 ## Extensions
 
-Clock and Now Playing come with Atmos, and you install the rest. There are
+Clock, Now Playing and Device Monitor come with Atmos, and you install the rest. There are
 two kinds:
 
 - **Plugins** are the apps, like Weather and Music. They can have a window,

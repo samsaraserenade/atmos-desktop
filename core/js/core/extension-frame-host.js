@@ -1335,8 +1335,6 @@ function _registerContribution(extension, surface) {
       label: surface.label,
       icon,
       default: surface.default,
-      // One Atmos ships with (core/built-in-extensions.json; none since 28 Oct): the panel Atmos opens on.
-      builtIn: extension.builtIn === true,
       // A panel with Core-drawn glass ("glass": true) follows the panels'
       // own blur and opacity (Glass in Settings → Appearance).
       panelAppearance: !!surface.glass,

@@ -68,7 +68,7 @@ test('a release build bundles only the built-in extensions; the rest are downloa
 test('what comes with Atmos is its taskbar\'s two slots (22 Dec) and no app (28 Oct), and release.json releases it', () => {
   const { readBuiltIn } = require('./after-pack.cjs');
   const builtIn = readBuiltIn();
-  assert.deepEqual([...builtIn.plugins], ['clock', 'now-playing']);
+  assert.deepEqual([...builtIn.plugins], ['clock', 'device-monitor', 'now-playing']);
   assert.deepEqual([...builtIn.services], []);
   const release = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'release.json'), 'utf8'));
   for (const id of builtIn.plugins) assert.ok(release.plugins.includes(id), `${id} is built in, so it must be released`);
@@ -121,6 +121,6 @@ test('a build without what comes with Atmos stops, saying so; with it, its integ
   fs.cpSync(path.join(__dirname, '..', '..', 'plugins'), path.join(dir, 'resources', 'extensions', 'plugins'), { recursive: true });
   await pack();
   const list = JSON.parse(fs.readFileSync(path.join(dir, 'resources', 'extensions', 'integrity.json'), 'utf8'));
-  assert.deepEqual(Object.keys(list.extensions).sort(), ['plugins/clock', 'plugins/now-playing']);
+  assert.deepEqual(Object.keys(list.extensions).sort(), ['plugins/clock', 'plugins/device-monitor', 'plugins/now-playing']);
 });
 
