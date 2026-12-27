@@ -1,0 +1,25 @@
+{
+  "apiVersion": 4,
+  "version": "1.0.0",
+  "publisher": "atmos",
+  "exports": {},
+  "displayName": "Device Monitor",
+  "description": "How busy your PC is, and what's using it: the processor, memory, graphics card, network and disk, and every app, which you can end.",
+  "icon": "icon.svg",
+  "contributes": {
+    "panel": {
+      "label": "Device Monitor",
+      "icon": "icon.svg",
+      "glass": true
+    }
+  },
+  "permissions": {
+    "node": [
+      "fs",
+      "path",
+      "child_process",
+      "worker_threads"
+    ],
+    "ipc": true
+  }
+}
