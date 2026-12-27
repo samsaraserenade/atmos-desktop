@@ -157,7 +157,8 @@ fi
 OWN=${ATMOS_OWN_COMPOSITOR:-/usr/lib/atmos/compositor}
 if [ -x "$OWN/bin/Hyprland" ]; then
   export XDG_CURRENT_DESKTOP=Hyprland
-  # Pictures and videos from any app open in Files' viewer (mimeapps.list there), unless you've chosen another.
+  # Folders, pictures and videos from any app open in Files (mimeapps.list there), and apps pick files with it
+  # (xdg-desktop-portal/hyprland-portals.conf there), unless you've chosen another.
   export XDG_CONFIG_DIRS="/usr/lib/atmos/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
   CONFIG=${ATMOS_HYPRLAND_CONFIG:-/usr/share/atmos/hyprland.lua}
   export PATH="$OWN/bin:$PATH"

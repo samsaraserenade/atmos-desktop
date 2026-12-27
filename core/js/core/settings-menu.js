@@ -55,7 +55,6 @@ import { listSettingsPanels, mountSettingsPanel, unmountSettingsPanel } from './
 import { renderExtensionManagerPage } from '../settings/extensions.js';
 import { renderDesktopSession, renderScreen, renderRecording } from '../settings/desktop.js';
 import { drawHotkeys } from '../settings/keyboard.js';
-import { drawFiles } from '../settings/files.js';
 import { renderSystemPage } from '../settings/system.js';
 
 // Asked for here by the rest of Atmos.
@@ -66,8 +65,6 @@ export { openExtensionCard, openExtensionSettings } from '../settings/manager.js
 // A static, non-registry page: the taskbar, the clipboard, the screen.
 const _DESKTOP_PAGE_ID = '__desktop__';
 
-// What other apps open and pick with Atmos Files (settings/files.js).
-const _PANELS_PAGE_ID = '__panels__';
 // Theme, fonts, glass, the wallpaper.
 const _APPEARANCE_PAGE_ID = '__appearance__';
 // Wi-Fi, Bluetooth, speakers, the microphone, power (settings/system.js, 18 Dec), in the Atmos session.
@@ -104,7 +101,6 @@ const _DESKTOP_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentC
 
 // Nav icon for the Panels page — a distinct bottom strip rather than a
 // left column, distinct from the workspace panel layout above.
-const _PANELS_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`;
 
 // Nav icon for the Appearance page -- a paint brush.
 const _SYSTEM_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10a11 11 0 0 1 15 0"/><path d="M7.5 13.2a6.6 6.6 0 0 1 9 0"/><path d="M10.5 16.4a2.2 2.2 0 0 1 3 0"/><path d="M12 19.5h.01" stroke-width="2.4"/></svg>`;
@@ -293,14 +289,12 @@ function _showInWindow(draw) {
 }
 
 // Every page: its name and its icon (data-tile names the page). Named for what's on them -- Desktop (the taskbar and the
-// clipboard: until then Sidebar, and Display's), Keyboard (Hotkeys), Files (Panels, in the session: Atmos Files is
-// all there is) -- and what's built in at the foot of Extensions (it was System, a page of two rows). Display's
+// clipboard: until then Sidebar, and Display's), Keyboard (Hotkeys) -- and what's built in at the foot of Extensions (it was System, a page of two rows). Display's
 // scale is Appearance's ("the entire display menu is legit just an appearance").
 const _PAGES = {
   [_APPEARANCE_PAGE_ID]: { label: 'Appearance', icon: _APPEARANCE_NAV_ICON, tile: 'appearance' },
   [_DESKTOP_PAGE_ID]: { label: 'Desktop', icon: _DESKTOP_NAV_ICON, tile: 'desktop' },
   [_SYSTEM_PAGE_ID]: { label: 'System', icon: _SYSTEM_NAV_ICON, tile: 'system' },
-  [_PANELS_PAGE_ID]: { label: 'Files', icon: _PANELS_NAV_ICON, tile: 'panels' },
   [_HOTKEYS_PAGE_ID]: { label: 'Keyboard & Mouse', icon: _HOTKEYS_NAV_ICON, tile: 'hotkeys' },
   [EXTENSIONS_PAGE_ID]: { label: 'Extensions', icon: _PACKAGE_NAV_ICON, tile: 'extensions' },
 };
@@ -312,7 +306,7 @@ function _renderNav() {
   _navEl.innerHTML = '';
 
   // Appearance if a stale session value no longer names a page.
-  const validPages = new Set([_APPEARANCE_PAGE_ID, _DESKTOP_PAGE_ID, _PANELS_PAGE_ID, _HOTKEYS_PAGE_ID, EXTENSIONS_PAGE_ID, _SYSTEM_PAGE_ID]);
+  const validPages = new Set([_APPEARANCE_PAGE_ID, _DESKTOP_PAGE_ID, _HOTKEYS_PAGE_ID, EXTENSIONS_PAGE_ID, _SYSTEM_PAGE_ID]);
   if (!view.page || !validPages.has(view.page)) {
     view.page = _APPEARANCE_PAGE_ID;
   }
@@ -341,7 +335,6 @@ function _renderNav() {
   item(_DESKTOP_PAGE_ID);
   item(_SYSTEM_PAGE_ID);
   item(_HOTKEYS_PAGE_ID);
-  item(_PANELS_PAGE_ID);
   divider();
   const attention = managerAttentionCount();
   item(EXTENSIONS_PAGE_ID, attention ? `<span class="sm-nav-count sm-nav-attention">${attention}</span>` : '');
@@ -420,7 +413,7 @@ function _renderList() {
 /**
  * The pages that are plain rows, each a .sm-page in #sm-pages, drawn once:
  * Appearance (the Theme and the wallpaper; Bars, Windows), Desktop (the taskbar,
- * the clipboard, the screen), Keyboard and Files.
+ * the clipboard, the screen) and Keyboard.
  */
 function _renderPages() {
   if (_pagesDrawn) return;
@@ -473,7 +466,6 @@ function _renderPages() {
   // Drawn once it's shown or searched (_drawSystem): it asks some 40 programs what's connected, and for updates.
   _systemBody = page(_SYSTEM_PAGE_ID);
   drawHotkeys(page(_HOTKEYS_PAGE_ID));
-  drawFiles(page(_PANELS_PAGE_ID));
 }
 
 function _unmountPages() {
@@ -601,8 +593,8 @@ export function openExtensionManager() {
 // "atmos" (it was a page, then a card) is Atmos's block at the top of the list.
 const _PAGES_BY_NAME = Object.freeze({
   appearance: _APPEARANCE_PAGE_ID, desktop: _DESKTOP_PAGE_ID, keyboard: _HOTKEYS_PAGE_ID,
-  files: _PANELS_PAGE_ID, extensions: EXTENSIONS_PAGE_ID, display: _DESKTOP_PAGE_ID, scale: _DESKTOP_PAGE_ID, screen: _DESKTOP_PAGE_ID, cursor: _DESKTOP_PAGE_ID,
-  taskbar: _DESKTOP_PAGE_ID, panels: _PANELS_PAGE_ID, hotkeys: _HOTKEYS_PAGE_ID,
+  extensions: EXTENSIONS_PAGE_ID, display: _DESKTOP_PAGE_ID, scale: _DESKTOP_PAGE_ID, screen: _DESKTOP_PAGE_ID, cursor: _DESKTOP_PAGE_ID,
+  taskbar: _DESKTOP_PAGE_ID, hotkeys: _HOTKEYS_PAGE_ID,
   system: _SYSTEM_PAGE_ID, wifi: _SYSTEM_PAGE_ID, network: _SYSTEM_PAGE_ID, bluetooth: _SYSTEM_PAGE_ID, battery: _SYSTEM_PAGE_ID,
   power: _SYSTEM_PAGE_ID, brightness: _SYSTEM_PAGE_ID, microphone: _SYSTEM_PAGE_ID, mic: _SYSTEM_PAGE_ID, speakers: _SYSTEM_PAGE_ID, headphones: _SYSTEM_PAGE_ID, about: _SYSTEM_PAGE_ID, storage: _SYSTEM_PAGE_ID, disk: _SYSTEM_PAGE_ID, defaults: _SYSTEM_PAGE_ID,
 });

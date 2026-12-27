@@ -336,7 +336,7 @@ function createWindow() {
         _command.run(asked.text).then(answer => writeReply(file, asked.id, answer.ok, answer.text));
         return;
       }
-      // A folder another app opens with Atmos Files (its desktop entry: files-handler.cjs).
+      // A folder another app opens with Atmos Files (atmos-viewer.desktop).
       const folder = openFolderOf(command);
       if (folder !== null) { void _filesMain.openFromApp(folder); return; }
       // A .atmos file opened from another app (atmos-extension-install.desktop).

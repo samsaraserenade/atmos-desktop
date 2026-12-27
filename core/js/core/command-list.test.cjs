@@ -192,7 +192,7 @@ test('rev/settings opens Settings, or a page of it', async () => {
   assert.deepEqual(appearance.rows[0].enter, { run: { command: 'settings', target: 'appearance' } });
   assert.deepEqual(titles(suggest('settings ext')), ['Settings → Extensions']);
   assert.deepEqual(titles(suggest('rev/settings nope')), ['note: Settings has no page called “nope”.']);
-  assert.deepEqual(SETTINGS_PAGES.map(page => page.id), ['atmos', 'appearance', 'desktop', 'system', 'keyboard', 'files', 'extensions']);
+  assert.deepEqual(SETTINGS_PAGES.map(page => page.id), ['atmos', 'appearance', 'desktop', 'system', 'keyboard', 'extensions']);
   // Their names until 28 Oct: where they went.
   assert.match(titles(suggest('rev/settings hotkeys'))[0], /Settings → Keyboard/);
   // Wiring went (27 Oct): where the look is changed now.
@@ -652,7 +652,7 @@ test('installed apps by name: Enter starts one (Core does), with its icon', asyn
   assert.deepEqual(titles(suggest('rev/steam', { apps: APPS })), ['Steam'], 'with the prefix too');
   assert.deepEqual(titles(suggest('momentum mod', { apps: APPS })), ['Momentum Mod Playtest'], 'by its whole name, spaces and all');
   assert.deepEqual(titles(suggest('games', { apps: APPS })), ['Steam'], 'by a keyword');
-  assert.deepEqual(titles(suggest('file', { apps: APPS })), ['Settings → Files', 'Dolphin'], 'by its generic name; Atmos\'s own first');
+  assert.deepEqual(titles(suggest('file', { apps: APPS })), ['Dolphin'], 'by its generic name');
   assert.equal('icon' in suggest('dolphin', { apps: APPS }).rows[0], false, 'an icon that isn\'t a data: image is left out');
   assert.deepEqual(titles(suggest('s', { apps: APPS })).filter(title => title === 'Steam'), [], 'not from one letter');
   // Atmos's own places stay first: "sett" is Settings, not an app called Settings Manager.

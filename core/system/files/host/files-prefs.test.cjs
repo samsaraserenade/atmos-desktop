@@ -16,9 +16,9 @@ const file = () => path.join(tempDir(path.join(os.tmpdir(), 'atmos-files-prefs-'
 test('Atmos Files\' settings: on, hidden files hidden, by name, until changed; kept in its file', () => {
   const where = file();
   const prefs = createFilesPrefs(where);
-  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, handler: { on: false, previous: null }, index: { on: false, includeRepos: false, fts: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
+  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, fts: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
   prefs.set({ hidden: true, sort: { key: 'size', descending: true } });
-  assert.deepEqual(createFilesPrefs(where).get(), { hidden: true, sort: { key: 'size', descending: true }, handler: { on: false, previous: null }, index: { on: false, includeRepos: false, fts: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
+  assert.deepEqual(createFilesPrefs(where).get(), { hidden: true, sort: { key: 'size', descending: true }, index: { on: false, includeRepos: false, fts: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
 });
 
 test('what isn\'t a setting is passed over, as it\'s set and as it\'s read back', () => {
@@ -26,8 +26,8 @@ test('what isn\'t a setting is passed over, as it\'s set and as it\'s read back'
   prefs.set({ hidden: 'yes', sort: { key: 'rm -rf' }, view: { path: '/x', view: 'grid' }, extra: 1 });
   prefs.set({ view: 'gallery', zoom: 9 });
   prefs.set({ zoom: 1.5 });
-  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, handler: { on: false, previous: null }, index: { on: false, includeRepos: false, fts: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
-  assert.deepEqual(cleanPrefs({ enabled: 'no', view: 'huge', plain: 'immersive', views: { '/a': 'grid' }, sort: null }), { hidden: false, sort: { key: 'name', descending: false }, handler: { on: false, previous: null }, index: { on: false, includeRepos: false, fts: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
+  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, fts: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
+  assert.deepEqual(cleanPrefs({ enabled: 'no', view: 'huge', plain: 'immersive', views: { '/a': 'grid' }, sort: null }), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, fts: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
 });
 
 test('the views and sizes from before Files had one view: left out, read or set', () => {

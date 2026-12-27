@@ -27,9 +27,7 @@
 //     from other apps: file:// only, Atmos's own data refused; a read-only
 //     folder said so. Box selection by the real pointer: from past a name
 //     (Ctrl too), from below the rows, no drag; a drag starts at the name.
-//     The folder handler: Settings' switch writes
-//     atmos-files.desktop and xdg-mime's default (this run's home), and
-//     gives the default back; atmos-control open-folder opens a tab there.
+//     A folder from another app: atmos-control open-folder opens a tab there.
 //   - 0e: search subfolders by name (the toggle, Ctrl+Shift+F) in a tree of
 //     6,000+ files: the right ones, with their Folder; a link loop not
 //     followed; a hidden folder skipped, then found with Ctrl+H; Atmos's
@@ -962,17 +960,7 @@ function removeTree(root) {
     const answers = await Promise.race([files.evaluate(() => window.atmosCore.files.places().then(() => 'answered')), sleep(5000).then(() => 'stuck')]);
     check('a real drag: the page\u2019s drag stopped (the system\u2019s file drag asked for instead); Files answers after it, the file where it was', drags.some(each => each.trusted && each.stopped) && answers === 'answered' && fs.existsSync(copyMe), { drags, answers });
 
-    current = 'the folder handler';
-    const handlerFile = path.join(xdg.XDG_DATA_HOME, 'applications', 'atmos-files.desktop');
-    const mimeapps = path.join(xdg.XDG_CONFIG_HOME, 'mimeapps.list');
-    // The file manager before: a stand-in (xdg-mime counts an app only if its program is there).
-    fs.mkdirSync(path.dirname(handlerFile), { recursive: true });
-    fs.writeFileSync(path.join(path.dirname(handlerFile), 'stand-in-files.desktop'), '[Desktop Entry]\nType=Application\nName=Stand-in\nExec=/usr/bin/true %U\nMimeType=inode/directory;\n');
-    fs.writeFileSync(mimeapps, '[Default Applications]\ninode/directory=stand-in-files.desktop\n');
-    const handlerBefore = await page.evaluate(() => window.atmosCore.files.handler());
-    const handlerOn = await page.evaluate(() => window.atmosCore.files.setHandler(true));
-    const entryText = fs.existsSync(handlerFile) ? fs.readFileSync(handlerFile, 'utf8') : '';
-    check('the folder handler, switched on: atmos-files.desktop (inode/directory, atmos-control open-folder %U) and xdg-mime\u2019s default, in this run\u2019s home', handlerBefore?.on === false && handlerOn?.on === true && /Exec=\S*atmos-control open-folder %U/.test(entryText) && /MimeType=inode\/directory;/.test(entryText) && /inode\/directory=atmos-files\.desktop/.test(fs.readFileSync(mimeapps, 'utf8')), { handlerBefore, handlerOn, entryText });
+    current = 'folders from other apps';
     // A folder opened by another app: its desktop entry runs atmos-control open-folder <URI>.
     const tabsBefore = await files.evaluate(() => document.querySelectorAll('.files-tab').length);
     execFileSync('bash', [path.join(repo, 'linux', 'programs', 'atmos-control'), 'open-folder', `file://${path.join(home, 'Documents', 'Taxes%202026')}`], { env: { ...env, XDG_RUNTIME_DIR: runtime }, timeout: 5000 });
@@ -1026,9 +1014,6 @@ function removeTree(root) {
       const notOne = await seen();
       check('\u2026a file only named as a picture: no viewer, its folder', notOne.viewers === 0 && notOne.here === 'From elsewhere', notOne);
     }
-    const handlerOff = await page.evaluate(() => window.atmosCore.files.setHandler(false));
-    check('switched off: the default before given back, only atmos-files.desktop removed', handlerOff?.on === false && !fs.existsSync(handlerFile) && fs.existsSync(path.join(path.dirname(handlerFile), 'stand-in-files.desktop')) && /inode\/directory=stand-in-files\.desktop/.test(fs.readFileSync(mimeapps, 'utf8')), { handlerOff, mimeapps: fs.readFileSync(mimeapps, 'utf8') });
-
     current = 'search';
     const countText = () => files.evaluate(() => document.querySelector('.files-count').textContent);
     const rows = () => files.evaluate(() => [...document.querySelectorAll('.files-item')].map(el => ({ name: el.querySelector('.files-name').textContent, folder: el.querySelector('.files-col-folder')?.textContent ?? null })));

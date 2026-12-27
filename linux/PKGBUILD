@@ -161,14 +161,15 @@ package() {
   install -Dm0644 "$l/README.md" "$pkgdir/usr/share/atmos/README"
   # "Atmos" at the login screen.
   install -Dm0644 "$l/system/atmos.desktop" "$pkgdir/usr/share/wayland-sessions/atmos.desktop"
-  # Atmos Files as the file chooser: unused until Settings names it.
+  # Atmos Files as the file chooser, in Atmos's session only (atmos-session).
   install -Dm0644 "$l/portal/atmos.portal" "$pkgdir/usr/share/xdg-desktop-portal/portals/atmos.portal"
   install -Dm0644 "$l/portal/org.freedesktop.impl.portal.desktop.atmos.service" \
     "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.atmos.service"
+  install -Dm0644 "$l/portal/portals.conf" "$pkgdir/usr/lib/atmos/xdg/xdg-desktop-portal/hyprland-portals.conf"
   # A .atmos file opened anywhere (Files, a browser's download) installs in Atmos.
   install -Dm0644 "$l/system/atmos-extension.xml" "$pkgdir/usr/share/mime/packages/atmos-extension.xml"
   install -Dm0644 "$l/system/atmos-extension-install.desktop" "$pkgdir/usr/share/applications/atmos-extension-install.desktop"
-  # Pictures and videos opened anywhere show in Files' viewer, in Atmos's session only (atmos-session).
+  # Folders, pictures and videos opened anywhere show in Files' viewer, in Atmos's session only (atmos-session).
   install -Dm0644 "$l/system/atmos-viewer.desktop" "$pkgdir/usr/share/applications/atmos-viewer.desktop"
   install -Dm0644 "$l/system/mimeapps.list" "$pkgdir/usr/lib/atmos/xdg/mimeapps.list"
   # Atmos to start from, copied to ~/.local/share/atmos at the first login.

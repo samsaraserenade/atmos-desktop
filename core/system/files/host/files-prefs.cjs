@@ -9,9 +9,6 @@
  *   view, 3 Dec 2026: left out as read, dropped at the next write)
  *   last         the folder you were last in (an absolute path, or null):
  *                where Files opens next time
- *   handler      "Open folders from other apps" (files-handler.cjs): { on,
- *                previous }, `previous` the default app for folders before
- *                (a desktop file's name), given back when it's switched off
  *   preview      the preview panel (preview.js), there until it's closed: { on, width } (240 px or more; the list keeps its 320, files.css)
  *   list         the list's look (view.js, 18 Dec): { row } its rows' height (Ctrl+wheel,
  *                24–96 px), { columns } widths the columns were dragged to ({ folder,
@@ -28,8 +25,6 @@ const { readJson, writeJson } = require('../../../js/core/json-files.cjs');
 const SORT_KEYS = Object.freeze(['name', 'modified', 'size', 'type']);
 const MAX_KEY = 4096;
 const DEFAULTS = Object.freeze({ hidden: false, sort: { key: 'name', descending: false } });
-const DESKTOP_ID = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.desktop$/;
-const cleanHandler = raw => ({ on: raw?.on === true, previous: typeof raw?.previous === 'string' && DESKTOP_ID.test(raw.previous) ? raw.previous : null });
 const cleanIndex = raw => ({ on: raw?.on === true, includeRepos: raw?.includeRepos === true, fts: raw?.fts === true, hidden: raw?.hidden === true });
 const cleanPreview = raw => ({ on: raw?.on !== false, width: Number.isInteger(raw?.width) && raw.width >= 240 && raw.width <= 20000 ? raw.width : 380 });
 const COLUMN_KEYS = Object.freeze(['folder', 'modified', 'size', 'type']);
@@ -42,12 +37,11 @@ const cleanList = raw => {
 const cleanLast = raw => (typeof raw === 'string' && raw.startsWith('/') && raw.length <= MAX_KEY && !/[\u0000-\u001f]/.test(raw) ? raw : null);
 
 function clean(raw) {
-  const out = { hidden: DEFAULTS.hidden, sort: { ...DEFAULTS.sort }, handler: cleanHandler(null), index: cleanIndex(null), preview: cleanPreview(null), list: cleanList(null), last: null };
+  const out = { hidden: DEFAULTS.hidden, sort: { ...DEFAULTS.sort }, index: cleanIndex(null), preview: cleanPreview(null), list: cleanList(null), last: null };
   if (!raw || typeof raw !== 'object') return out;
   out.preview = cleanPreview(raw.preview);
   out.list = cleanList(raw.list);
   out.last = cleanLast(raw.last);
-  out.handler = cleanHandler(raw.handler);
   out.index = cleanIndex(raw.index);
   if (typeof raw.hidden === 'boolean') out.hidden = raw.hidden;
   if (raw.sort && SORT_KEYS.includes(raw.sort.key)) out.sort = { key: raw.sort.key, descending: raw.sort.descending === true };
@@ -63,7 +57,6 @@ function createFilesPrefs(file) {
     set(change) {
       if (!change || typeof change !== 'object') return structuredClone(prefs);
       const next = clean({ ...prefs });
-      if (change.handler && typeof change.handler === 'object') next.handler = cleanHandler(change.handler);
       if (change.index && typeof change.index === 'object') next.index = cleanIndex(change.index);
       if (typeof change.hidden === 'boolean') next.hidden = change.hidden;
       if (change.preview && typeof change.preview === 'object') next.preview = cleanPreview({ ...next.preview, ...change.preview });

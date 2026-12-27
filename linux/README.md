@@ -71,12 +71,12 @@ What you choose in Settings is kept in `~/.config/atmos/display.conf`.
 | `hyprland.lua` | The compositor's config: keys, windows, mouse and screen. Changes apply at the next login |
 | `programs/atmos-lock`, `system/hyprlock.conf`, `system/atmos-lock.pam` | The lock screen, in your theme |
 | `programs/atmos-control` | Tells the running Atmos what a key was pressed for |
-| `portal/atmos-portal`, `portal/atmos.portal`, `portal/org.freedesktop.*` | Lets other apps pick files with Atmos Files |
+| `portal/atmos-portal`, `portal/atmos.portal`, `portal/portals.conf`, `portal/org.freedesktop.*` | Lets other apps pick files with Atmos Files |
 | `programs/atmos-record`, `programs/atmos-record-label` | The screen recorder |
 | `system/atmos-extension*` | Opens `.atmos` files with Atmos |
 | `system/atmos-coredump.conf`, `system/atmos-journald.conf` | Keep crash dumps and logs small |
 | `plymouth/`, `cursors/` | The boot splash and the cursor |
-| `system/atmos-viewer.desktop`, `system/mimeapps.list` | Opens pictures, videos and songs in Files |
+| `system/atmos-viewer.desktop`, `system/mimeapps.list` | Opens folders, pictures, videos and songs in Files |
 | `tests/` | What `npm run test:linux` runs |
 
 Atmos itself is `~/.local/share/atmos/Atmos.AppImage`. You own the file, so

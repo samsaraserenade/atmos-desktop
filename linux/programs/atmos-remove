@@ -96,7 +96,7 @@ main() {
   run sudo rm -rf /var/lib/atmos
   if command -v mkinitcpio >/dev/null; then run sudo mkinitcpio -P; fi
 
-  # What Settings wrote in your home for other apps, each only if it's marked as Atmos's.
+  # What Settings wrote in your home until 2.0.26 for other apps, each only if it's marked as Atmos's.
   for file in "${XDG_DATA_HOME:-$HOME/.local/share}/applications/atmos-files.desktop" "${XDG_CONFIG_HOME:-$HOME/.config}"/xdg-desktop-portal/*-portals.conf; do
     if grep -qsE '^(X-Atmos-Files=1|# X-Atmos-Chooser=1)$' "$file"; then run rm -f "$file"; fi
   done

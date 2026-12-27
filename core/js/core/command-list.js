@@ -186,7 +186,6 @@ export const SETTINGS_PAGES = Object.freeze([
   { id: 'desktop', label: 'Desktop', about: 'The taskbar, the clipboard, the screen' },
   { id: 'system', label: 'System', about: 'Wi-Fi, Bluetooth, sound, power, default apps, storage and this PC' },
   { id: 'keyboard', label: 'Keyboard & Mouse', about: 'Layout, shortcuts, mouse and cursor' },
-  { id: 'files', label: 'Files', about: 'Atmos Files' },
   { id: 'extensions', label: 'Extensions' },
 ].map(Object.freeze));
 
@@ -196,7 +195,6 @@ const SETTINGS_ELSEWHERE = Object.freeze([
   { id: 'wiring', label: 'Wiring', note: 'The look is changed where you see it: hold Super and right-click anything on the screen. Settings → Appearance lists what you’ve changed.' },
   // Their names until 28 Oct.
   { id: 'hotkeys', label: 'Hotkeys', note: 'Every shortcut is on Settings → Keyboard.' },
-  { id: 'panels', label: 'Panels', note: 'Atmos Files is on Settings → Files.' },
   { id: 'system', label: 'System', note: 'What’s built in is at the foot of Settings → Extensions.' },
   { id: 'display', label: 'Display', note: 'The screen’s scale is on Settings → Desktop.' },
 ].map(Object.freeze));

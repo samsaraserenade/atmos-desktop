@@ -585,13 +585,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
         folder: chosen?.folder ?? null, name: typeof chosen?.name === 'string' ? chosen.name : null,
         filter: Number.isInteger(chosen?.filter) ? chosen.filter : null,
       }),
-      // Settings' switch (the desktop window).
-      // "Open folders from other apps" (files-handler.cjs): { on, available, isDefault, previous, error? }.
-      handler: () => ipcRenderer.invoke('files:handler'),
-      setHandler: on => ipcRenderer.invoke('files:set-handler', on === true),
-      // The file chooser: Atmos Files for every app's Open and Save dialogs (files-chooser.cjs).
-      chooser: () => ipcRenderer.invoke('files:chooser'),
-      setChooser: on => ipcRenderer.invoke('files:set-chooser', on === true),
       // "Index my files" (files-index.cjs): the switch and its options (on the drive's page), its status and its progress.
       setIndex: change => call('files:set-index', {
         ...(typeof change?.on === 'boolean' ? { on: change.on } : {}),

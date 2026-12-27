@@ -23,7 +23,6 @@ const path = require('path');
 const { Readable } = require('stream');
 const { createFilesHost } = require('./files-host.cjs');
 const { createPickerServer } = require('./files-picker.cjs');
-const { createFileChooser } = require('./files-chooser.cjs');
 const { searchTestEnv } = require('./files-search.cjs');
 const { createFileIndex } = require('./files-index.cjs');
 const { parseQuery } = require('./files-search-query.cjs');
@@ -31,9 +30,7 @@ const { createRemovable } = require('./files-removable.cjs');
 const { createFilesPrefs } = require('./files-prefs.cjs');
 const { CLEAN_PACKAGES } = require('./files-clean.cjs');
 const { openTerminal } = require('./files-terminal.cjs');
-const { createFolderHandler } = require('./files-handler.cjs');
 const { pathOfUri } = require('./files-places.cjs');
-const { findSystemBin } = require('../../../js/core/system-bin.cjs');
 
 function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, panelWindows, appCatalog, launchApp, setWallpaper, runInTerminal, terminalIn = () => false, controlPath }) {
   const { app, BrowserWindow, clipboard, ClipboardItem, nativeImage, protocol, shell, utilityProcess, webContents } = electron;
@@ -457,63 +454,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
       return index.status();
     } catch (error) {
       return { ...index.status(), error: typeof error.code === 'string' ? error.code : 'EFAIL' };
-    }
-  });
-
-  // ── Atmos Files as the folder handler (files-handler.cjs) ──
-  // Settings → Panels → Atmos Files → "Open folders from other apps", off by
-  // default: $XDG_DATA_HOME/applications/atmos-files.desktop and xdg-mime's
-  // default for inode/directory; off, the default before is given back and
-  // that one file removed. A folder opened from another app comes through the
-  // control channel (atmos-control open-folder), checked here before Files
-  // goes there (_openFolderFromApp).
-  let _folderHandlerMade = null;
-  /** atmos-control's absolute path (the atmos-desktop package puts it in /usr/bin), from the system's folders, never PATH; or null. */
-  function _atmosControlPath() {
-    return findSystemBin('atmos-control', { own: true });
-  }
-  function _folderHandler() {
-    if (!_folderHandlerMade) {
-      // xdg-mime sees your home and XDG folders, and nothing else of Atmos's environment.
-      const env = { PATH: '/usr/bin:/bin' };
-      for (const name of ['HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_DIRS', 'XDG_DATA_DIRS', 'XDG_CURRENT_DESKTOP']) if (typeof process.env[name] === 'string') env[name] = process.env[name];
-      _folderHandlerMade = createFolderHandler({ fs, execFile: require('child_process').execFile, dataHome: _xdgDir('XDG_DATA_HOME', '.local', 'share'), env, control: _atmosControlPath() });
-    }
-    return _folderHandlerMade;
-  }
-  async function _folderHandlerState() {
-    const handler = _folderHandler();
-    const saved = _filesPrefs().get().handler;
-    const state = await handler.state();
-    return { on: saved.on && state.installed, available: !!_atmosControlPath(), file: handler.file, isDefault: state.isDefault, previous: saved.previous };
-  }
-  async function _setFolderHandler(on) {
-    const handler = _folderHandler();
-    if (on) {
-      const { previous } = await handler.install();
-      const kept = _filesPrefs().get().handler;
-      // Switched on again while on: the default noted the first time stays the one to give back.
-      _filesPrefs().set({ handler: { on: true, previous: kept.on && kept.previous ? kept.previous : previous } });
-    } else {
-      await handler.uninstall(_filesPrefs().get().handler.previous);
-      _filesPrefs().set({ handler: { on: false, previous: null } });
-    }
-    return _folderHandlerState();
-  }
-  _page.handle('files:handler', [ROLE.desktop], () => _folderHandlerState());
-  _page.handle('files:set-handler', [ROLE.desktop], async (_event, on) => {
-    try { return await _setFolderHandler(on === true); }
-    catch (error) { return { ...(await _folderHandlerState().catch(() => ({}))), error: typeof error.code === 'string' ? error.code : 'EFAIL', message: String(error.message).slice(0, 200) }; }
-  });
-  // Atmos Files as the desktop's file chooser (files-chooser.cjs: your portals.conf naming linux/portal/atmos-portal).
-  let _fileChooserMade = null;
-  const _fileChooser = () => (_fileChooserMade ??= createFileChooser({ fs, execFile: require('child_process').execFile, configHome: _xdgDir('XDG_CONFIG_HOME', '.config'), env: { ...process.env } }));
-  _page.handle('files:chooser', [ROLE.desktop], () => _fileChooser().state());
-  _page.handle('files:set-chooser', [ROLE.desktop], async (_event, on) => {
-    try {
-      return await _fileChooser().set(on === true);
-    } catch (error) {
-      return { ...(await _fileChooser().state().catch(() => ({}))), error: typeof error.code === 'string' ? error.code : 'EFAIL', message: String(error.message).slice(0, 200) };
     }
   });
 

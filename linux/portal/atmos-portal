@@ -6,8 +6,7 @@ by D-Bus when the portal first asks (its service file:
 /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.atmos.service;
 its portal file: /usr/share/xdg-desktop-portal/portals/atmos.portal). The
 portal sends it every app's "open a file", "save as" and "save these files"
-once your portals.conf names it (Settings -> Panels -> Atmos Files, "Pick and
-save files with Atmos Files": files-chooser.cjs writes that file).
+in Atmos's session (portals.conf beside this file names it).
 
 Each request goes to Atmos on its picker socket ($XDG_RUNTIME_DIR/atmos/
 picker.sock: files-picker.cjs) as one JSON line, and its one-line answer

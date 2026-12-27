@@ -26,12 +26,10 @@
 #        atmos-lock: the screen locked, and unlocked again (a video
 #        wallpaper is paused meanwhile)
 #   atmos-control open-folder <file:// URI or absolute path>...
-#        a folder another app opens with Atmos Files (its desktop entry,
-#        atmos-files.desktop, Exec=atmos-control open-folder %U; written when
-#        Settings → Panels → Atmos Files → "Open folders from other apps" is
-#        on): one line each, checked again by Atmos before Files goes there;
+#        a folder another app opens (atmos-viewer.desktop, the session's
+#        default: system/mimeapps.list): one line each, checked again by Atmos before Files goes there;
 #        or a file: its folder with it chosen, a picture or a video in the
-#        viewer (atmos-viewer.desktop)
+#        viewer
 #   atmos-control install <file.atmos>
 #        an extension's package another app opens with Atmos (its desktop
 #        entry, atmos-extension-install.desktop, Exec=atmos-control install
