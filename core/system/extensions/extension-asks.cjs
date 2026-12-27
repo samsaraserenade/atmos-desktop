@@ -18,13 +18,14 @@ const links = require('../../js/core/extension-links.cjs');
 const { refOf } = require('../../js/core/extension-dependencies.cjs');
 const { normalizePermissions } = require('../../js/core/extension-permissions.cjs');
 const { createExtensionFetch } = require('../../js/core/extension-fetch.cjs');
-const { createExtensionNotifications } = require('../../js/core/notifications.cjs');
+const { createExtensionNotifications, createClickListenerCounts } = require('../../js/core/notifications.cjs');
 
 function createExtensionAsks({
   electron, page: _page, roles: _roles, ROLE, mustActFor: _mustActFor, isAppUrl: _isAppUrl,
   catalog: _catalog, trust: _trust, isActive: _isActive, entryOf: _entryOf, web: _web, openExternally: _openExternally,
   desktopWindow: _desktopWindow, surfaceWindows: _surfaceWindows, surfacePress: _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
+  presentNotification: _presentNotification, dismissNotification: _dismissNotification, extensionPreferences: _extensionPreferences,
 }) {
   const { app, BrowserWindow, dialog, shell } = electron;
 
@@ -315,7 +316,8 @@ function createExtensionAsks({
     }
   });
 
-  const _notificationListeners = new Map();
+  // Who listens for a notification's click, by page (notifications.cjs): a page reloading takes its counts with it.
+  const _notificationListeners = createClickListenerCounts();
   const _raiseDesktop = () => {
     const win = _desktopWindow?.();
     if (!win || win.isDestroyed()) return;
@@ -324,13 +326,16 @@ function createExtensionAsks({
     win.focus();
   };
   const _notifications = createExtensionNotifications({
+    enabled: () => _extensionPreferences?.()?.notificationsEnabled() !== false,
     present: notification => {
-      for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'show', notification });
+      if (_presentNotification) _presentNotification(notification);
+      else for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'show', notification });
     },
     dismiss: notification => {
-      for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'dismiss', id: notification.id });
+      if (_dismissNotification) _dismissNotification(notification);
+      else for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'dismiss', id: notification.id });
     },
-    hasClickHandler: (kind, id) => (_notificationListeners.get(`${kind}:${id}`) || 0) > 0,
+    hasClickHandler: (kind, id) => _notificationListeners.has(`${kind}:${id}`),
     onClick: (kind, id, tag) => {
       _raiseDesktop();
       for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.background, ROLE.panel])) contents.send('extensions:notification-click', kind, id, tag);
@@ -346,9 +351,7 @@ function createExtensionAsks({
     if (!['plugin', 'service'].includes(kind) || typeof id !== 'string' || !id) return;
     const ref = `${kind}:${id}`;
     if (!_roles.actsFor(event, ref)) return;
-    const count = Math.max(0, (_notificationListeners.get(ref) || 0) + (listening === true ? 1 : -1));
-    if (count) _notificationListeners.set(ref, count);
-    else _notificationListeners.delete(ref);
+    _notificationListeners.set(event.sender, ref, listening === true);
   });
 
   _page.handle('extensions:notify', [ROLE.desktop, ROLE.background, ROLE.panel], (event, kind, id, options) => {
@@ -367,7 +370,7 @@ function createExtensionAsks({
     return _notifications.show(kind, id, options, browser);
   });
 
-  _page.handle('extensions:notification-click', [ROLE.desktop], (event, notificationId) => {
+  _page.handle('extensions:notification-click', [ROLE.desktop, ROLE.shell], (event, notificationId) => {
     if (!_isAppUrl(event.senderFrame?.url)) throw new Error('not allowed');
     return _notifications.click(notificationId);
   });

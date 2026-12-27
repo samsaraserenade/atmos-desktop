@@ -95,7 +95,23 @@ function createExtensionPreferences(filePath) {
     return true;
   }
 
-  return { disabledIds, isEnabled, setEnabled, standIns, setStandIn, clearStandIn };
+  /**
+   * Extension notifications (Settings → Desktop): on unless switched off.
+   * Kept beside enablement in the same file, as a single `notifications: false`.
+   */
+  function notificationsEnabled() {
+    return read().notifications !== false;
+  }
+
+  function setNotificationsEnabled(on) {
+    const state = read();
+    if (on === true) delete state.notifications;
+    else state.notifications = false;
+    write(state);
+    return on === true;
+  }
+
+  return { disabledIds, isEnabled, setEnabled, standIns, setStandIn, clearStandIn, notificationsEnabled, setNotificationsEnabled };
 }
 
 module.exports = { createExtensionPreferences };

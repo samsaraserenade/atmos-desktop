@@ -1,46 +1,38 @@
 /**
- * Extension notifications (atmos.notifications.show): one card at the
- * bottom right of the desktop, in the theme's surface and ink. Clicking it
- * asks the main process to route the click; the card leaves after a click
- * or when Core takes it away.
+ * Extension notifications (atmos.notifications.show) where there are no shell
+ * windows: the desktop page. toast.js's card, as the screenshot popup uses;
+ * clicking it asks the main process to route the click. In the shell's
+ * session the card stands above windows instead (js/shell/notification.js).
  */
-import { escapeHtml } from './escape-html.js';
+import { showToast } from './toast.js';
 
-let card = null;
 let currentId = null;
+let dismiss = null;
 
-function remove(id) {
-  if (!card || (id !== undefined && id !== currentId)) return;
-  const element = card;
-  card = null;
+function hide(id) {
+  if (id !== undefined && id !== currentId) return;
   currentId = null;
-  element.classList.remove('is-showing');
-  setTimeout(() => element.remove(), 200);
+  const done = dismiss;
+  dismiss = null;
+  done?.();
 }
 
 function show(notification) {
-  remove();
-  const element = document.createElement('button');
-  element.type = 'button';
-  element.className = 'atmos-notification';
-  element.setAttribute('role', 'status');
-  element.innerHTML = `
-    <span class="atmos-notification-title">${escapeHtml(notification.title)}</span>
-    ${notification.body ? `<span class="atmos-notification-body">${escapeHtml(notification.body)}</span>` : ''}`;
-  element.addEventListener('click', () => {
-    const id = currentId;
-    remove();
-    const clicked = window.atmosCore?.clickExtensionNotification?.(id);
-    clicked?.catch?.(() => {});
-  });
-  document.body.append(element);
-  card = element;
+  hide();
   currentId = notification.id;
-  requestAnimationFrame(() => element.classList.add('is-showing'));
+  dismiss = showToast({
+    title: notification.title,
+    detail: notification.body || '',
+    press: () => {
+      const id = currentId;
+      hide();
+      window.atmosCore?.clickExtensionNotification?.(id)?.catch?.(() => {});
+    },
+  });
 }
 
 window.atmosCore?.onExtensionNotification?.(message => {
   if (!message || typeof message !== 'object') return;
   if (message.type === 'show' && message.notification) show(message.notification);
-  else if (message.type === 'dismiss') remove(message.id);
+  else if (message.type === 'dismiss') hide(message.id);
 });

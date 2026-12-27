@@ -64,3 +64,21 @@ test('developer stand-ins: kept beside enablement, absolute folders only, cleare
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('extension notifications are on by default, and off stays off across reloads', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extension-preferences-'));
+  try {
+    const file = path.join(root, 'preferences.json');
+    const preferences = createExtensionPreferences(file);
+    assert.equal(preferences.notificationsEnabled(), true);
+    assert.equal(preferences.setNotificationsEnabled(false), false);
+    assert.equal(createExtensionPreferences(file).notificationsEnabled(), false);
+    preferences.setEnabled('plugin', 'example', false);
+    assert.equal(createExtensionPreferences(file).notificationsEnabled(), false);
+    assert.equal(preferences.setNotificationsEnabled(true), true);
+    assert.equal(createExtensionPreferences(file).notificationsEnabled(), true);
+    assert.equal('notifications' in JSON.parse(fs.readFileSync(file, 'utf8')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

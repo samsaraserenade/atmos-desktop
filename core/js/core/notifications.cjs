@@ -5,15 +5,17 @@
  * cleans what an extension wrote, keeps one extension from flooding the
  * screen, and shows one card at a time.
  *
- *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler })
+ *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled })
  *
  * present(notification)        puts the card up; the page calls click() on it
  * dismiss(notification)        takes that card away
  * onClick(kind, id, tag)       tells the extension's frames it was clicked
  * focusPanel(kind, id)         comes to the front instead, when none listens
  * hasClickHandler(kind, id)    whether any of its frames listens now
+ * enabled()                    whether notifications are on (Settings); off shows nothing
  *
- * Showing resolves true when the card is put up now or waits in the queue.
+ * Showing resolves true when the card is put up now or waits in the queue,
+ * and false while they are switched off.
  * Each card goes by itself after limits.durationMs; one extension may show
  * limits.perWindow cards per limits.windowMs, with limits.maxQueued waiting
  * (limits.maxQueuedTotal overall).
@@ -48,7 +50,7 @@ function cleanText(value, max) {
 
 function createExtensionNotifications({
   present = () => {}, dismiss = () => {}, onClick = () => {}, focusPanel = () => {},
-  hasClickHandler = () => false, now = () => Date.now(),
+  hasClickHandler = () => false, enabled = () => true, now = () => Date.now(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   limits: overrides = {},
 } = {}) {
@@ -81,6 +83,7 @@ function createExtensionNotifications({
       error.name = 'AtmosPermissionError';
       throw error;
     }
+    if (!enabled()) return false;
     const title = cleanText(options?.title, limits.maxTitleLength);
     if (!title) throw new TypeError('notifications.show({ title, body? }) needs a title');
     const body = cleanText(options?.body, limits.maxBodyLength);
@@ -131,4 +134,36 @@ function createExtensionNotifications({
   return { show, click, stop };
 }
 
-module.exports = { createExtensionNotifications, sanitizeText: cleanText, allowsNotifications, LIMITS };
+/**
+ * Who listens for a notification's click, by page (webContents id):
+ * set(contents, ref, listening) counts one more listener of `ref` in that
+ * page, or one fewer. A page that reloads or goes drops every listener it
+ * had without telling anyone, so its counts go with its page.
+ */
+function createClickListenerCounts() {
+  const pages = new Map(); // webContents id -> Map<ref, count>
+  const watched = new Set();
+  function pageOf(contents) {
+    if (!contents || typeof contents.id !== 'number') return null;
+    let counts = pages.get(contents.id);
+    if (!counts) { counts = new Map(); pages.set(contents.id, counts); }
+    if (!watched.has(contents.id)) {
+      watched.add(contents.id);
+      contents.on?.('did-start-navigation', details => { if (details?.isMainFrame && !details.isSameDocument) pages.delete(contents.id); });
+      contents.once?.('destroyed', () => { pages.delete(contents.id); watched.delete(contents.id); });
+    }
+    return counts;
+  }
+  return {
+    set(contents, ref, listening) {
+      const counts = pageOf(contents);
+      if (!counts) return;
+      const count = Math.max(0, (counts.get(ref) || 0) + (listening === true ? 1 : -1));
+      if (count) counts.set(ref, count);
+      else counts.delete(ref);
+    },
+    has(ref) { return [...pages.values()].some(counts => (counts.get(ref) || 0) > 0); },
+  };
+}
+
+module.exports = { createExtensionNotifications, createClickListenerCounts, sanitizeText: cleanText, allowsNotifications, LIMITS };

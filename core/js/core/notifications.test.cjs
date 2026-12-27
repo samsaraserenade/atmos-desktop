@@ -15,6 +15,7 @@ function harness(options = {}) {
     onClick: (kind, id, tag) => clicks.push({ kind, id, tag }),
     focusPanel: (kind, id) => focuses.push({ kind, id }),
     hasClickHandler: (kind, id) => listening(kind, id),
+    ...(options.enabled ? { enabled: options.enabled } : {}),
     now: () => clock,
     setTimer: (fn, ms) => { const id = serial++; timers.set(id, { fn, ms, cleared: false }); return id; },
     clearTimer: id => { const timer = timers.get(id); if (timer) timer.cleared = true; },
@@ -116,4 +117,35 @@ test('a click moves the queue on, and a forgotten card is not clicked twice', ()
   assert.deepEqual(h.shown.map(item => item.title), ['one', 'two']);
   assert.equal(h.notifications.click(first.id), false);
   assert.equal(h.liveTimers().length, 1);
+});
+
+test('switched off, show() returns false and puts no card up', () => {
+  let on = false;
+  const h = harness({ enabled: () => on });
+  assert.equal(h.notifications.show('plugin', 'quiet', { title: 'Hi' }, PLUGIN), false);
+  assert.equal(h.shown.length, 0);
+  assert.equal(h.liveTimers().length, 0);
+  on = true;
+  assert.equal(h.notifications.show('plugin', 'quiet', { title: 'Hi' }, PLUGIN), true);
+  assert.equal(h.shown.length, 1);
+});
+
+test('click listener counts go with the page when it reloads or is destroyed', () => {
+  const { createClickListenerCounts } = require('./notifications.cjs');
+  const counts = createClickListenerCounts();
+  const handlers = new Map();
+  const contents = { id: 7, on: (name, fn) => handlers.set(name, fn), once: (name, fn) => handlers.set(name, fn) };
+  counts.set(contents, 'plugin:chat', true);
+  counts.set(contents, 'plugin:chat', true);
+  assert.equal(counts.has('plugin:chat'), true);
+  counts.set(contents, 'plugin:chat', false);
+  assert.equal(counts.has('plugin:chat'), true);
+  counts.set(contents, 'plugin:chat', false);
+  assert.equal(counts.has('plugin:chat'), false);
+  counts.set(contents, 'plugin:chat', true);
+  handlers.get('did-start-navigation')({ isMainFrame: true, isSameDocument: false });
+  assert.equal(counts.has('plugin:chat'), false);
+  counts.set(contents, 'plugin:chat', true);
+  handlers.get('destroyed')();
+  assert.equal(counts.has('plugin:chat'), false);
 });

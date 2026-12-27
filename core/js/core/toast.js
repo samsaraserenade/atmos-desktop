@@ -4,10 +4,12 @@
  * the right. It goes by itself, or with ×;
  * hovering keeps it. Esc stays the page's.
  *
- *   showToast({ title, detail, image, open, actions: [{ label, run }], error, ms, stays, gone })
+ *   showToast({ title, detail, image, open, press, actions: [{ label, run }], error, ms, stays, gone })
  *
  * `open`: what clicking its picture does. The picture is then the whole card, `title` a small label in its corner,
  * and no ×: swiped to the right, it goes.
+ *
+ * `press`: what clicking the card itself does, in place of unfolding its text (an extension's notification).
  *
  * `gone`: called once it's off the page, however it went.
  *
@@ -56,7 +58,7 @@ function dismiss(toast = current) {
   if (current === toast) current = null;
 }
 
-export function showToast({ title, detail = '', image = null, open = null, actions = [], error = false, ms = SHOW_MS, stays = false, gone = null } = {}) {
+export function showToast({ title, detail = '', image = null, open = null, press = null, actions = [], error = false, ms = SHOW_MS, stays = false, gone = null } = {}) {
   dismiss();
   const element = document.createElement('div');
   element.className = `atmos-toast${error ? ' is-error' : ''}${stays ? ' is-staying is-expanded' : ''}${image && open ? ' is-picture' : ''}`;
@@ -82,7 +84,11 @@ export function showToast({ title, detail = '', image = null, open = null, actio
   element.addEventListener('click', event => {
     const button = event.target.closest('button');
     // The text clicked: all of it, unfolded (it's cut short to one line until then; hovering shows it too).
-    if (!button) { if (!stays && event.target.closest('.atmos-toast-text')) element.classList.toggle('is-expanded'); return; }
+    if (!button) {
+      if (press) { dismiss(toast); press(); return; }
+      if (!stays && event.target.closest('.atmos-toast-text')) element.classList.toggle('is-expanded');
+      return;
+    }
     if (button.classList.contains('atmos-toast-close')) { dismiss(toast); return; }
     if (button.classList.contains('atmos-toast-open')) { dismiss(toast); open(); return; }
     const action = actions[Number(button.dataset.action)];

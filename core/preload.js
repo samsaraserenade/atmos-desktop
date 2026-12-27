@@ -206,6 +206,14 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('snip:shot', listener);
     },
     shot: (id, what, width, height) => ipcRenderer.invoke('snip:shot', Number(id), String(what), Number(width) || 0, Number(height) || 0),
+    // An extension's notification card (js/shell/notification.js) above the windows, or away.
+    onNotification: callback => {
+      const listener = (_event, message) => callback(message);
+      ipcRenderer.on('snip:notification', listener);
+      return () => ipcRenderer.removeListener('snip:notification', listener);
+    },
+    // What its page says of the card: 'card' (drawn, its size).
+    notification: (id, what, width, height) => ipcRenderer.invoke('snip:notification', Number(id), String(what), Number(width) || 0, Number(height) || 0),
     image: id => ipcRenderer.invoke('snip:image', Number(id)),
     drawn: token => ipcRenderer.invoke('snip:drawn', Number(token)),
     pick: (token, rect) => ipcRenderer.invoke('snip:pick', Number(token), rect && typeof rect === 'object'
@@ -671,6 +679,11 @@ contextBridge.exposeInMainWorld('atmosCore', {
     stamp && typeof stamp === 'object' ? { caller: String(stamp.caller), frame: String(stamp.frame) } : String(stamp), ...args),
   frameClosed: frame => ipcRenderer.send('extensions:frame-closed', String(frame)),
   showExtensionNotification: (kind, id, options) => ipcRenderer.invoke('extensions:notify', kind, id, options),
+  // Settings → Desktop: whether extensions' notifications show (on by default).
+  notifications: {
+    state: () => ipcRenderer.invoke('notifications:state'),
+    setEnabled: on => ipcRenderer.invoke('notifications:set-enabled', on === true),
+  },
   notificationListening: (kind, id, listening) => ipcRenderer.send('extensions:notification-listening', kind, id, listening === true),
   clickExtensionNotification: id => ipcRenderer.invoke('extensions:notification-click', id),
   openExtensionLink: (kind, id, url, info) => ipcRenderer.invoke('extensions:open-link', kind, id, url, info),
