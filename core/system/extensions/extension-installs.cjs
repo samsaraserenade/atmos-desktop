@@ -102,8 +102,15 @@ function createExtensionInstalls({
     };
   }
 
+  function _savedDevFolders() {
+    const kept = _devFolders?.()?.saved?.() || {};
+    return [...(kept.plugins || []), ...(kept.services || [])];
+  }
+  function _managerPayload(status = _manager.status()) {
+    return { status, summary: _managerSummary(status), devFolders: _savedDevFolders() };
+  }
   function _broadcastManager(status = _manager.status()) {
-    const payload = { status, summary: _managerSummary(status) };
+    const payload = _managerPayload(status);
     for (const win of _atmosWindows()) win.webContents.send('extensions:manager-changed', payload);
     return payload;
   }
@@ -172,7 +179,12 @@ function createExtensionInstalls({
     _page.handle(`extensions:${name}`, [ROLE.desktop], async (_event, ...args) => fn(...args));
   }
 
-  _managerHandler('manager-status', () => ({ status: _manager.status(), summary: _managerSummary() }));
+  _managerHandler('manager-status', () => _managerPayload());
+  // Settings' Remove on a developer folder: stop developing it, now and at the next start.
+  _managerHandler('forget-develop-folder', folder => {
+    if (!_devFolders().forget(String(folder || ''))) throw new Error('That folder is not being developed');
+    return _broadcastManager();
+  });
   // The folders an extension was given (atmos.folders), for its page in Settings, and one taken back there.
   _managerHandler('given-folders', (kind, id) => _extensionAsks().folderGrants().list(`${kind === 'service' ? 'service' : 'plugin'}:${String(id)}`));
   _managerHandler('forget-given-folder', (kind, id, folder) => {

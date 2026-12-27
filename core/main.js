@@ -26,6 +26,7 @@ const { createExtensionServing } = require('./system/extensions/extension-servin
 const { createExtensionStandIns } = require('./system/extensions/extension-stand-ins.cjs');
 const { createExtensionInstalls } = require('./system/extensions/extension-installs.cjs');
 const { createDeveloperFolders } = require('./system/extensions/extension-developer.cjs');
+const { createDeveloperFolderStore } = require('./js/core/extension-developer-folders.cjs');
 const { createWallpaperMain } = require('./system/appearance/wallpaper-main.cjs');
 const { createFilesMain } = require('./system/files/host/files-main.cjs');
 const { createTaskbarMain } = require('./system/taskbar/taskbar-main.cjs');
@@ -580,11 +581,13 @@ const _extensionAsks = createExtensionAsks({
   desktopWindow: _desktopWindow, surfaceWindows: () => _surfaceWindows, surfacePress: () => _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
 });
+const _devFolderStore = createDeveloperFolderStore({ file: path.join(app.getPath('userData'), 'extension-developer-folders.json') });
 const _devFolders = createDeveloperFolders({
   electron: { BrowserWindow, dialog }, frames, catalog: _catalog, trust: () => _trust, dependencyState: () => _dependencyState, started: () => _started,
   extensionFiles: _extensionFiles, filesOf: _filesOf, listedFiles: _listedFiles, describeExtension: _describeExtension,
   activeEntries: _activeEntries, isUsableAlone: _isUsableAlone, installBrowserPermissions: _installBrowserPermissions,
   atmosWindows: _atmosWindows, freshPanelIcons: entry => _panels.freshIcons(entry), refreshPanelWindows: () => _panels.refresh(), broadcastManager: _broadcastManager,
+  store: _devFolderStore, stopDeveloperNow: _running.stopDeveloperNow,
 });
 
 // ── Atmos updating itself (atmos-update.cjs) ─────────────────────────────
@@ -2533,6 +2536,8 @@ if (_starts) app.whenReady().then(async () => {
   if (_backgroundExtensions().length) _startBackgroundHost();
   _started = true;
   _devFolders.watchAll();
+  // Developer folders kept from Settings, loaded again.
+  void _devFolders.restore().catch(error => console.warn('[extensions] developer folders:', error.message));
   // Handed over by a second start before this one had started: offered now.
   _devFolders.offerQueued();
   // Check the sources soon after start and twice a day. Extensions only

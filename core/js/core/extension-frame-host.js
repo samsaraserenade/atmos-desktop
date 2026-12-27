@@ -75,6 +75,7 @@ const _globalKeyCodes = new Set();
 const _withBootFrame = new Set();  // "kind:id" of framed extensions that have a boot.js
 const _stopped = new Set();        // "kind:id" stopped this session: its approval was removed, or you removed it (stopExtensions)
 const _removedStops = new Set();   // of those, the ones you removed (main.js _stopRemovedNow)
+const _forgottenStops = new Set(); // of those, developer folders you stopped developing (Settings)
 const _keyRemovers = new Map();    // "kind:id" -> takes its boot frame's keys off the document (_takeBootKeys)
 // Methods exposed by boot frames. Callers that arrive before a boot frame
 // has started wait for it (awaitService) instead of failing.
@@ -1282,9 +1283,11 @@ function _stoppedNote(extension, container) {
   note.className = 'atmos-extension-stopped';
   const name = document.createElement('strong');
   name.textContent = extension.manifest?.displayName || extension.id;
-  note.append(name, document.createTextNode(_removedStops.has(key(extension))
-    ? ' stopped: you removed it. It\u2019s deleted when Atmos restarts.'
-    : ' stopped: you removed its approval. It\u2019s gone at the next start, unless you approve it again.'));
+  note.append(name, document.createTextNode(_forgottenStops.has(key(extension))
+    ? ' stopped: you stopped developing it from that folder.'
+    : _removedStops.has(key(extension))
+      ? ' stopped: you removed it. It\u2019s deleted when Atmos restarts.'
+      : ' stopped: you removed its approval. It\u2019s gone at the next start, unless you approve it again.'));
   container.appendChild(note);
 }
 
@@ -1600,6 +1603,7 @@ export function stopExtensions(refs = [], { reason = 'approval' } = {}) {
     if (!extension || _stopped.has(ref)) continue;
     _stopped.add(ref);
     if (reason === 'removed') _removedStops.add(ref);
+    if (reason === 'forgot') _forgottenStops.add(ref);
     _midiListeners.delete(ref);
     count += 1;
     for (const record of [...(_frames.get(ref) || [])]) record.stop?.();

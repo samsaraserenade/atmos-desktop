@@ -697,7 +697,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   },
   // Sandboxed extensions whose approval was just removed, stopping now: ["kind:id"].
   onExtensionsStopped: callback => {
-    const listener = (_event, refs, info) => callback(refs, { reason: info?.reason === 'removed' ? 'removed' : 'approval' });
+    const listener = (_event, refs, info) => callback(refs, { reason: ['removed', 'forgot'].includes(info?.reason) ? info.reason : 'approval' });
     ipcRenderer.on('extensions:stopped', listener);
     return () => ipcRenderer.removeListener('extensions:stopped', listener);
   },
@@ -752,6 +752,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // answers each file's outcome ({ results, missing }).
     addFromFile:   ()                      => ipcRenderer.invoke('extensions:add-file'),
     developFolder: ()                      => ipcRenderer.invoke('extensions:develop-folder'),
+    forgetDevFolder: folder                => ipcRenderer.invoke('extensions:forget-develop-folder', String(folder)),
     takeDataCleanup: ()                    => ipcRenderer.invoke('extensions:take-data-cleanup'),
     frameFailed:   (kind, id, reason)      => ipcRenderer.invoke('extensions:frame-failed', kind, id, reason),
     upgradeDownloaded: ()                  => ipcRenderer.invoke('extensions:upgrade-is-downloaded'),
