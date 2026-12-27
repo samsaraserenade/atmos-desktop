@@ -1,6 +1,7 @@
 'use strict';
 /**
- * Notifications extensions show through atmos.notifications (SDK 1.10).
+ * Notifications extensions show through atmos.notifications (SDK 1.10), and
+ * other apps' (app-notifications.cjs), in one queue.
  * The page's bridge checks the declaration first; this checks it again,
  * cleans what an extension wrote, keeps one extension from flooding the
  * screen, and shows one card at a time.
@@ -11,8 +12,10 @@
  * dismiss(notification)        takes that card away
  * onClick(kind, id, tag)       tells the extension's frames it was clicked
  * focusPanel(kind, id)         comes to the front instead, when none listens
+ * onAppClick(item)             an app's card was clicked
+ * onAppGone(item, reason)      an app's card left: 'expired', 'dismissed' or 'closed'
  * hasClickHandler(kind, id)    whether any of its frames listens now
- * busy()                       whether a screenshot has the cards' window: they wait, till resume()
+ * busy()                       whether a screenshot is being taken: cards wait, till resume()
  * enabled()                    whether notifications are on (Settings); off shows nothing
  *
  * Showing resolves true when the card is put up now or waits in the queue,
@@ -48,7 +51,7 @@ function cleanText(value, max) {
 
 function createExtensionNotifications({
   present = () => {}, dismiss = () => {}, onClick = () => {}, focusPanel = () => {},
-  hasClickHandler = () => false, enabled = () => true, busy = () => false, now = () => Date.now(),
+  onAppClick = () => {}, onAppGone = () => {}, hasClickHandler = () => false, enabled = () => true, busy = () => false, now = () => Date.now(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   limits: overrides = {},
 } = {}) {
@@ -64,9 +67,14 @@ function createExtensionNotifications({
     startTimer();
   }
 
+  function resume() {
+    if (active) startTimer();
+    else flush();
+  }
+
   function startTimer() {
     if (timer !== null) clearTimer(timer);
-    timer = setTimer(() => finish(active.id), limits.durationMs);
+    timer = busy() ? null : setTimer(() => finish(active.id), limits.durationMs);
   }
 
   /** The pointer on the card keeps it; off it, its time starts again. */
@@ -77,7 +85,13 @@ function createExtensionNotifications({
     timer = null;
   }
 
-  /** A screenshot's overlay is coming: the card goes, and comes back first once it's over (resume). Whether there was one. */
+  /** A screenshot is being taken: the card stays, its time stopped until it's over (resume). */
+  function hold() {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  }
+
+  /** A screenshot's own picture is coming, where the card is: the card goes, and comes back first after it (resume). Whether there was one. */
   function pause() {
     if (!active) return false;
     if (timer !== null) clearTimer(timer);
@@ -89,14 +103,57 @@ function createExtensionNotifications({
     return true;
   }
 
-  function finish(id) {
+  function finish(id, reason = 'expired') {
     if (!active || active.id !== id) return;
     if (timer !== null) clearTimer(timer);
     timer = null;
     const item = active;
     active = null;
     dismiss({ ...item });
+    if (item.appId) onAppGone(item, reason);
     flush();
+  }
+
+  /** Why `ref` may not show another now, or null. */
+  function tooMany(ref) {
+    const at = now();
+    const recent = (shown.get(ref) || []).filter(when => at - when < limits.windowMs);
+    if (recent.length) shown.set(ref, recent);
+    else shown.delete(ref);
+    if (recent.length >= limits.perWindow || queue.filter(item => item.ref === ref).length >= limits.maxQueued) return 'quickly';
+    return queue.length >= limits.maxQueuedTotal ? 'waiting' : null;
+  }
+
+  function add(ref, item) {
+    shown.set(ref, [...(shown.get(ref) || []), now()]);
+    queue.push({ id: nextId++, ref, ...item });
+    flush();
+    return true;
+  }
+
+  /** An app's notification: { appId, pid, entry, from, title, body, silent }. False when it isn't shown (off, or too many). */
+  function showFromApp({ appId, pid, entry, from, title, body, silent }) {
+    const item = {
+      appId, pid, entry, silent: silent === true, tag: '',
+      from: cleanText(from, 80), title: cleanText(title, limits.maxTitleLength), body: cleanText(body, limits.maxBodyLength),
+    };
+    const waiting = queue.find(each => each.appId === appId);
+    if (enabled() && item.title) {
+      // The app changed what one says: in its place, and no second sound.
+      if (waiting) { Object.assign(waiting, item, { silent: waiting.silent }); return true; }
+      if (active?.appId === appId) { Object.assign(active, item, { silent: true }); present({ ...active }); startTimer(); return true; }
+      const ref = `app:${item.from}`;
+      if (!tooMany(ref)) return add(ref, item);
+    }
+    if (waiting) queue.splice(queue.indexOf(waiting), 1);
+    return false;
+  }
+
+  /** An app took its notification back. */
+  function withdraw(appId) {
+    if (active?.appId === appId) { finish(active.id, 'closed'); return; }
+    const at = queue.findIndex(item => item.appId === appId);
+    if (at >= 0) onAppGone(queue.splice(at, 1)[0], 'closed');
   }
 
   function show(kind, id, options, permissions, from = '') {
@@ -112,25 +169,14 @@ function createExtensionNotifications({
     const body = cleanText(options?.body, limits.maxBodyLength);
     const tag = cleanText(options?.tag, limits.maxTagLength);
     const ref = `${kind}:${id}`;
-    const at = now();
-    const recent = (shown.get(ref) || []).filter(when => at - when < limits.windowMs);
-    if (recent.length >= limits.perWindow) {
-      shown.set(ref, recent);
+    const why = tooMany(ref);
+    if (why === 'waiting') throw new Error('too many notifications are waiting');
+    if (why) {
       const error = new Error(`${kind} '${id}' is showing notifications too quickly`);
       error.name = 'AtmosRateLimitError';
       throw error;
     }
-    if (queue.filter(item => `${item.kind}:${item.extensionId}` === ref).length >= limits.maxQueued) {
-      const error = new Error(`${kind} '${id}' is showing notifications too quickly`);
-      error.name = 'AtmosRateLimitError';
-      throw error;
-    }
-    if (queue.length >= limits.maxQueuedTotal) throw new Error('too many notifications are waiting');
-    recent.push(at);
-    shown.set(ref, recent);
-    queue.push({ id: nextId++, kind, extensionId: id, from, title, body, tag, silent: options?.silent === true });
-    flush();
-    return true;
+    return add(ref, { kind, extensionId: id, from, title, body, tag, silent: options?.silent === true });
   }
 
   function click(notificationId) {
@@ -139,9 +185,11 @@ function createExtensionNotifications({
     timer = null;
     const item = active;
     active = null;
-    if (hasClickHandler(item.kind, item.extensionId)) onClick(item.kind, item.extensionId, item.tag);
+    if (item.appId) onAppClick(item);
+    else if (hasClickHandler(item.kind, item.extensionId)) onClick(item.kind, item.extensionId, item.tag);
     else focusPanel(item.kind, item.extensionId);
     dismiss({ ...item });
+    if (item.appId) onAppGone(item, 'dismissed');
     flush();
     return true;
   }
@@ -154,7 +202,7 @@ function createExtensionNotifications({
     shown.clear();
   }
 
-  return { show, click, hover, pause, resume: flush, stop };
+  return { show, showFromApp, withdraw, click, hover, hold, pause, resume, stop };
 }
 
 /**

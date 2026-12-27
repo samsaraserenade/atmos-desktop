@@ -10,6 +10,7 @@
  *   → { may(entry), stop() }
  */
 const fs = require('fs');
+const { windowOfProcess } = require('../../js/core/process-window.cjs');
 const { createNowPlaying } = require('../../js/core/now-playing.cjs');
 const { createExtensionFetch } = require('../../js/core/extension-fetch.cjs');
 const { refOf } = require('../../js/core/extension-dependencies.cjs');
@@ -88,12 +89,9 @@ function createNowPlayingMain({
     if (!pid) return false;
     if (pid === process.pid) return _ownPlayingWindow && _panelWindows() ? !!_panelWindows().open(_ownPlayingWindow.id) : _shell()?.raiseDesktop() ?? false;
     const list = (_windows()?.list() || []).filter(item => item.kind === 'native');
-    for (let at = pid, depth = 0; at > 1 && depth < 6; depth += 1) {
-      const window = list.find(item => item.pid === at);
-      if (window) return window.address === _windows().active() ? true : !!_shell()?.taskbarClick(window.address);
-      try { at = Number(/^PPid:\s*(\d+)/m.exec(fs.readFileSync(`/proc/${at}/status`, 'utf8'))?.[1]) || 0; } catch { return false; }
-    }
-    return false;
+    const window = windowOfProcess(list, pid);
+    if (!window) return false;
+    return window.address === _windows().active() ? true : !!_shell()?.taskbarClick(window.address);
   }
   _page.handle('extensions:now-playing', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, op, player, value) => {
     const entry = _askingExtension(event, kind, id);

@@ -72,6 +72,7 @@ What you choose in Settings is kept in `~/.config/atmos/display.conf`.
 | `programs/atmos-lock`, `system/hyprlock.conf`, `system/atmos-lock.pam` | The lock screen, in your theme |
 | `programs/atmos-control` | Tells the running Atmos what a key was pressed for |
 | `portal/atmos-portal`, `portal/atmos.portal`, `portal/portals.conf`, `portal/org.freedesktop.*` | Lets other apps pick files with Atmos Files |
+| `programs/atmos-notifications` | Hands other apps' notifications to Atmos, which shows them |
 | `programs/atmos-record`, `programs/atmos-record-label` | The screen recorder |
 | `system/atmos-extension*` | Opens `.atmos` files with Atmos |
 | `system/atmos-coredump.conf`, `system/atmos-journald.conf` | Keep crash dumps and logs small |

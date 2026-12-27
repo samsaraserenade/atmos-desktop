@@ -55,6 +55,7 @@ const { eventSocketPath, listenForEvents } = require('./js/core/hypr-events.cjs'
 const { createWindowModel } = require('./js/core/windows.cjs');
 const { createOwnWindows } = require('./js/core/own-windows.cjs');
 const { createAppCatalog } = require('./js/core/desktop-entries.cjs');
+const { createAppNotifications } = require('./system/shell/app-notifications.cjs');
 const { watchVideoDecode } = require('./js/core/video-decode.cjs');
 const { fitOnScreen } = require('./system/shell/panel-geometry.cjs');
 const { createAppearanceMain } = require('./system/appearance/appearance-main.cjs');
@@ -580,7 +581,7 @@ const _extensionAsks = createExtensionAsks({
   catalog: _catalog, trust: () => _trust, isActive: _isActive, entryOf: _entryOf, web: () => _web, openExternally: _openExternally,
   desktopWindow: _desktopWindow, surfaceWindows: () => _surfaceWindows, surfacePress: () => _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
-  presentNotification: _presentNotification, dismissNotification: _dismissNotification, notificationsBusy: () => _snipping || !!_shot, extensionPreferences: () => _extensionPreferences,
+  presentNotification: _presentNotification, dismissNotification: _dismissNotification, notificationsBusy: () => _snipping || !!_shot, appNotifications: () => _appNotifications, extensionPreferences: () => _extensionPreferences,
 });
 const _devFolderStore = createDeveloperFolderStore({ file: path.join(app.getPath('userData'), 'extension-developer-folders.json') });
 const _devFolders = createDeveloperFolders({
@@ -1782,7 +1783,7 @@ const _snipOverlay = {
   // Its window made with the first snip of a login, while the screen is being taken, and kept.
   open: () => void _shell?.openSnip(),
   pick: async ({ frame, rects, mode, scale }) => {
-    const contents = await _snipPageReady();
+    const contents = await _shellPageReady('snip');
     if (!contents) return null;
     return new Promise(resolve => {
       if (_snipPick) { clearTimeout(_snipPick.timer); _snipPick.resolve(null); }
@@ -1794,17 +1795,19 @@ const _snipOverlay = {
     });
   },
 };
-const _snipPages = new WeakSet();
-_page.handle('snip:ready', [ROLE.shell], event => { _snipPages.add(event.sender); return true; });
+const _readyPages = new WeakSet(); // the snip's and the notification's, once they listen
+_page.handle('snip:ready', [ROLE.shell], event => { _readyPages.add(event.sender); return true; });
+_page.handle('notification:ready', [ROLE.shell], event => { _readyPages.add(event.sender); return true; });
 // The picture just taken, above your windows (js/shell/shot.js), or null: { id }. Its page says once it's drawn, looked at, or gone.
 let _shot = null;
 let _snipping = false;        // one being taken: new notifications wait for it, and for its picture
-let _notificationCard = null; // { id }: the extension's notification card in that window
+let _notificationCard = null; // { id }: the notification card on the screen
 async function _showShot(shot) {
   if (!_shell?.openSnip) return false;
+  _extensionAsks.notifications.pause(); // its picture stands where a notification does
   _shot = { id: shot.id };
   _shell.openSnip();
-  const contents = await _snipPageReady();
+  const contents = await _shellPageReady('snip');
   if (_shot?.id !== shot.id) return true; // another snip meanwhile
   if (!contents) { _shot = null; return false; }
   contents.send('snip:shot', shot);
@@ -1818,36 +1821,44 @@ _page.handle('snip:shot', [ROLE.shell], (_event, id, what, width, height) => {
   if (what === 'gone') { _shot = null; _extensionAsks.notifications.resume(); }
   return hidden; // 'away': its viewer is coming
 });
-// Extension notification cards (atmos.notifications): toast.js's card in the snip's window between
-// snips, above every window (showShot); where the shell's windows aren't there, the desktop page's card.
+// Notification cards (extensions' atmos.notifications, and other apps'): toast.js's card in a window of its own,
+// above every window (shell-host.cjs notification); where the shell's windows aren't there, the desktop page's card.
 async function _presentNotification(asked) {
   const notification = { ...asked, sound: !asked.silent && _extensionPreferences?.notificationSound() === true };
   _notificationCard = { id: notification.id };
-  if (!_shell?.openSnip) {
+  if (!_shell?.notification) {
     for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'show', notification });
     return;
   }
-  _shell.openSnip();
-  const contents = await _snipPageReady();
+  _shell.notification.open();
+  const contents = await _shellPageReady('notification');
   if (!contents || _notificationCard?.id !== notification.id) return;
-  contents.send('snip:notification', { type: 'show', notification });
+  contents.send('notification:message', { type: 'show', notification });
 }
 function _dismissNotification(notification) {
   if (!_notificationCard || (notification?.id !== undefined && _notificationCard.id !== notification.id)) return;
   _notificationCard = null;
-  if (_shell?.snipContents) {
-    _shell.snipContents()?.send('snip:notification', { type: 'dismiss', id: notification.id });
-    _shell.hideShot();
+  if (_shell?.notification) {
+    _shell.notification.contents()?.send('notification:message', { type: 'dismiss', id: notification.id });
+    _shell.notification.hide();
   } else {
     for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'dismiss', id: notification.id });
   }
 }
-_page.handle('snip:notification', [ROLE.shell], (_event, id, what, width, height) => {
+_page.handle('notification:card', [ROLE.shell], (_event, id, what, width, height) => {
   if (!_notificationCard || _notificationCard.id !== id) return false;
-  if (what === 'card') return _shell?.showShot({ width, height, glass: true }) ?? false;
+  if (what === 'card') return _shell?.notification.show({ width, height }) ?? false;
   if (what === 'hover' || what === 'leave') _extensionAsks.notifications.hover(id, what === 'hover');
   return false;
 });
+/** Other apps' notifications (Discord's, a website's): the same cards. */
+const _appNotifications = createAppNotifications({
+  helper: app.isPackaged ? '/usr/lib/atmos/atmos-notifications' : path.join(__dirname, '../linux/programs/atmos-notifications'),
+  queue: () => _extensionAsks.notifications, appCatalog: () => _appCatalog(),
+  windows: () => (_windows?.list() || []).filter(item => item.kind === 'native'),
+  bringForward: address => _shell?.bringForward(address),
+});
+app.on('will-quit', () => _appNotifications.stop());
 /** The last picture's card away before the screen's taken again, and off it: a frame or two. */
 async function _endShot() {
   if (!_shot) return;
@@ -1855,13 +1866,13 @@ async function _endShot() {
   _shell?.snipContents()?.send('snip:shot', null);
   if (_shell?.hideShot()) await new Promise(resolve => setTimeout(resolve, 50));
 }
-// The overlay's page once it listens for a frame and Hyprland lists its window; null if that takes over 4 s.
-async function _snipPageReady() {
+// The snip's or the notification's page once it listens and Hyprland lists its window; null if that takes over 4 s.
+async function _shellPageReady(surface) {
   for (const until = Date.now() + 4000; Date.now() < until; await new Promise(resolve => setTimeout(resolve, 10))) {
-    const contents = _shell?.snipContents?.();
-    if (contents && _snipPages.has(contents) && _shell.snipReady()) return contents;
+    const contents = surface === 'snip' ? _shell?.snipContents() : _shell?.notification.contents();
+    if (contents && _readyPages.has(contents) && (surface === 'snip' ? _shell.snipReady() : _shell.notification.ready())) return contents;
   }
-  console.warn('[snip] its overlay wasn\u2019t ready in 4 s: nothing chosen');
+  console.warn(`[shell] the ${surface}\u2019s window wasn\u2019t ready in 4 s`);
   return null;
 }
 function _snipDone(token, rect) {
@@ -1869,9 +1880,10 @@ function _snipDone(token, rect) {
   const { resolve, timer } = _snipPick;
   _snipPick = null;
   clearTimeout(timer);
-  _shell?.hideSnip();
   const n = value => Number(value);
   const ok = rect && typeof rect === 'object' && [rect.x, rect.y, rect.width, rect.height].every(value => Number.isFinite(n(value)) && Math.abs(n(value)) < 100000) && n(rect.width) >= 1 && n(rect.height) >= 1;
+  if (ok) _extensionAsks.notifications.pause(); // under the overlay still: the picture's coming where a notification stands
+  _shell?.hideSnip();
   resolve(ok ? { x: n(rect.x), y: n(rect.y), width: n(rect.width), height: n(rect.height) } : null);
   return true;
 }
@@ -1908,8 +1920,7 @@ function _screenshotter() {
   const { spawn } = require('child_process');
   _snip = createSnip({
     // The session's own overlay: one capture, raw, chosen from on Atmos's window.
-    // A notification on screen is in the picture; its card is away before the overlay comes, which is in the same window.
-    grab: async () => { const frame = await _grabScreen(); _extensionAsks.notifications.pause(); return frame; },
+    grab: _grabScreen, // a notification on screen is in the picture, and stays: the overlay covers it with the same
     overlay: _snipOverlay,
     encodeCrop: _encodeCrop,
     write: (file, bytes) => fs.promises.writeFile(file, bytes),
@@ -1946,6 +1957,7 @@ async function _takeScreenshot(win, mode, { cursorHidden = false } = {}) {
   const began = performance.now();
   const first = !_snipping; // one asked for while another is chosen is refused (snip.cjs)
   _snipping = true;
+  _extensionAsks.notifications.hold();
   try {
     await _endShot();
     const result = await _screenshotter().capture(mode, { cursorHidden });
@@ -2047,7 +2059,7 @@ _page.handle('display:set-autohide', [ROLE.desktop], async (_event, on) => {
   _shell?.setAutohide(on === true);
   try { const done = { ok: true, ...(await _display().setAutohide(on === true)) }; _windowLook.autohideSaved(done.autohide); return done; } catch (error) { return { ok: false, error: error.message }; }
 });
-// Extension notifications on or off, and their sound (Settings → Desktop; extension-preferences.cjs). Off, their show() returns false.
+// Notifications on or off, and their sound (Settings → Desktop; extension-preferences.cjs). Off, their show() returns false.
 _page.handle('notifications:state', [ROLE.desktop], () => ({ enabled: _extensionPreferences?.notificationsEnabled() !== false, sound: _extensionPreferences?.notificationSound() === true }));
 _page.handle('notifications:set-sound', [ROLE.desktop], (_event, on) => ({ ok: true, sound: _extensionPreferences.setNotificationSound(on === true) }));
 _page.handle('notifications:set-enabled', [ROLE.desktop], (_event, on) => ({ ok: true, enabled: _extensionPreferences.setNotificationsEnabled(on === true) }));
@@ -2573,6 +2585,7 @@ if (_starts) app.whenReady().then(async () => {
   _startWindowModel();
   _startShell();
   if (_backgroundExtensions().length) _startBackgroundHost();
+  _appNotifications.start();
   _started = true;
   _devFolders.watchAll();
   // Developer folders kept from Settings, loaded again.

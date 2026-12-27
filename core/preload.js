@@ -206,18 +206,20 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('snip:shot', listener);
     },
     shot: (id, what, width, height) => ipcRenderer.invoke('snip:shot', Number(id), String(what), Number(width) || 0, Number(height) || 0),
-    // An extension's notification card (js/shell/notification.js) above the windows, or away.
-    onNotification: callback => {
-      const listener = (_event, message) => callback(message);
-      ipcRenderer.on('snip:notification', listener);
-      return () => ipcRenderer.removeListener('snip:notification', listener);
-    },
-    // What its page says of the card: 'card' (drawn, its size), 'hover' or 'leave' (the pointer).
-    notification: (id, what, width, height) => ipcRenderer.invoke('snip:notification', Number(id), String(what), Number(width) || 0, Number(height) || 0),
     image: id => ipcRenderer.invoke('snip:image', Number(id)),
     drawn: token => ipcRenderer.invoke('snip:drawn', Number(token)),
     pick: (token, rect) => ipcRenderer.invoke('snip:pick', Number(token), rect && typeof rect === 'object'
       ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
+  },
+  // A notification's card (js/shell/notification.js): one to show, or away. What its page says of it: 'card' (drawn, its size), 'hover' or 'leave' (the pointer).
+  notificationCard: {
+    ready: () => ipcRenderer.invoke('notification:ready'),
+    onMessage: callback => {
+      const listener = (_event, message) => callback(message);
+      ipcRenderer.on('notification:message', listener);
+      return () => ipcRenderer.removeListener('notification:message', listener);
+    },
+    tell: (id, what, width, height) => ipcRenderer.invoke('notification:card', Number(id), String(what), Number(width) || 0, Number(height) || 0),
   },
   // The Ctrl+Alt+Delete screen (js/shell/leave.js): its page listening, what was chosen ({ ok, error }), or none of it.
   leave: {

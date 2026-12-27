@@ -297,7 +297,7 @@ local ATMOS_CLASS = "^(atmos)$"
 local ATMOS_TITLE = "^(Atmos|ATMOS)$"
 -- The shell's own windows (shell-windows.cjs SHELL_TITLES).
 -- (The snipping tool's overlay, "Atmos Snip": the frozen screen to choose from, Atmos's own.)
-local SHELL_TITLE = "^(Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave)$"
+local SHELL_TITLE = "^(Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave|Atmos Notification)$"
 
 hl.window_rule({
     name       = "atmos-splash-fullscreen",
@@ -324,8 +324,8 @@ hl.window_rule({
     no_shadow        = true,
     rounding         = 0,
 })
--- The command bar's, Alt+Tab's and the taskbar's flyouts' windows: made
--- once, as Atmos starts, and kept below the screen until they're shown
+-- The command bar's, Alt+Tab's and the taskbar's flyouts' windows (and a
+-- notification's card's, made with the first): made once, as Atmos starts, and kept below the screen until they're shown
 -- (Atmos moves them in and out, each the size of what it draws). They map
 -- on the screen, drawing nothing, and are moved below it at once
 -- (atmosShell.opened): one mapped below every screen has no monitor to take
@@ -334,7 +334,7 @@ hl.window_rule({
 -- safe, as the shell spike found).
 hl.window_rule({
     name     = "atmos-overlays",
-    match    = { class = ATMOS_CLASS, title = "^(Atmos Command Bar|Atmos Switcher|Atmos Flyout)$" },
+    match    = { class = ATMOS_CLASS, title = "^(Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Notification)$" },
     -- Their corners as they draw them (css/shell.css), so no blur shows past them; until Atmos says every
     -- window's (atmosCorners), as they open.
     rounding = 10,
@@ -352,7 +352,7 @@ hl.window_rule({
 -- Which windows are Atmos's own, by address, and what each is: "desktop"
 -- (its own window, "ATMOS"), or one of the shell's: "taskbar", "bar" (the
 -- command bar), "switcher", "flyout"
--- "snip" or "leave". Atmos says so (hypr.cjs registerAtmos) once it knows a window
+-- "snip", "leave" or "notification". Atmos says so (hypr.cjs registerAtmos) once it knows a window
 -- is its own, by its process (windows.cjs), and again after a config reload
 -- (Hyprland starts Lua afresh). Never by class or title: any app chooses
 -- both, and one titled "Atmos Taskbar" with class atmos was pinned over
@@ -621,7 +621,7 @@ end
 -- (atmosCorners is a global so Atmos's `hyprctl eval` and
 -- linux/tests/hyprland.test.cjs can reach it.)
 atmosCorners = { px = 10 }
-local ROUND_ROLES = { bar = true, switcher = true, flyout = true }
+local ROUND_ROLES = { bar = true, switcher = true, flyout = true, notification = true }
 function atmosCorners.set(px)
     if type(px) ~= "number" or px ~= px then return end
     atmosCorners.px = math.max(0, math.min(24, math.floor(px + 0.5)))
@@ -1549,7 +1549,7 @@ end
 -- moment as Atmos starts. So that's all a title gets: moved below the screen
 -- as windows open, never kept, pinned or spared by Super+Shift+Q (an app
 -- titled so only sends itself away).
-local OVERLAY_TITLES = { ["Atmos Command Bar"] = true, ["Atmos Switcher"] = true, ["Atmos Flyout"] = true, ["Atmos Snip"] = true, ["Atmos Leave"] = true }
+local OVERLAY_TITLES = { ["Atmos Command Bar"] = true, ["Atmos Switcher"] = true, ["Atmos Flyout"] = true, ["Atmos Snip"] = true, ["Atmos Leave"] = true, ["Atmos Notification"] = true }
 function atmosShell.opened()
     for _, window in ipairs(hl.get_windows()) do
         if window.class == "atmos" and OVERLAY_TITLES[window.title] and window.address and not atmosShell.kept[window.address] and not roleOf(window) then
@@ -1739,7 +1739,7 @@ hl.window_rule({
     name     = "atmos-popups",
     -- Not the shell's own windows: later than their rule, its rounding won
     -- (8 October: the taskbar had round corners, and the resize cursor in them).
-    match    = { class = ATMOS_CLASS, title = "negative:^(Atmos|ATMOS|Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave)$" },
+    match    = { class = ATMOS_CLASS, title = "negative:^(Atmos|ATMOS|Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave|Atmos Notification)$" },
     -- Panels' own windows (panel.css): their corners as they draw them, so no blur shows past them.
     -- Until Atmos says every window's (atmosCorners), as they open.
     rounding = 10,

@@ -16,6 +16,7 @@ function harness(options = {}) {
     focusPanel: (kind, id) => focuses.push({ kind, id }),
     hasClickHandler: (kind, id) => listening(kind, id),
     ...(options.enabled ? { enabled: options.enabled } : {}),
+    ...(options.onAppClick ? { onAppClick: options.onAppClick, onAppGone: options.onAppGone } : {}),
     ...(options.busy ? { busy: options.busy } : {}),
     now: () => clock,
     setTimer: (fn, ms) => { const id = serial++; timers.set(id, { fn, ms, cleared: false }); return id; },
@@ -171,6 +172,19 @@ test('a screenshot: cards wait for it, and one already up comes back first after
   assert.deepEqual(h.shown.map(item => item.silent), [false, true], 'its sound once');
 });
 
+test('while a screenshot is chosen a card stays, its time stopped, the pointer or not; after it, its time starts again', () => {
+  let busy = false;
+  const h = harness({ busy: () => busy });
+  h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN);
+  busy = true;
+  h.notifications.hold();
+  h.notifications.hover(h.shown[0].id, false);
+  assert.deepEqual([h.liveTimers().length, h.dismissed.length], [0, 0]);
+  busy = false;
+  h.notifications.resume();
+  assert.deepEqual([h.liveTimers().length, h.shown.length], [1, 1], 'not put up again');
+});
+
 test('the pointer on a card keeps it; off it, its time starts again', () => {
   const h = harness();
   h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN);
@@ -186,4 +200,41 @@ test('a joined emoji stays one, and the card says whose it is', () => {
   assert.equal(h.shown[0].title, 'Hi 👩\u200d💻');
   assert.equal(h.shown[0].from, 'Chat');
   assert.equal(sanitizeText('👍👍👍', 2), '👍👍');
+});
+
+test('an app\'s notification: the same queue, its click and its leaving told', () => {
+  const clicked = [], gone = [];
+  const h = harness({ onAppClick: item => clicked.push(item.appId), onAppGone: (item, reason) => gone.push([item.appId, reason]) });
+  const app = (appId, title, more) => h.notifications.showFromApp({ appId, title, from: 'Chat', pid: 7, ...more });
+  assert.equal(app(1, 'one\nline'), true);
+  h.notifications.show('plugin', 'one', { title: 'an extension\'s' }, PLUGIN);
+  assert.equal(app(2, 'two'), true);
+  assert.deepEqual([h.shown[0].title, h.shown[0].from], ['one line', 'Chat']);
+  // Changed by its app, on screen or waiting: in its place, no second sound.
+  assert.equal(app(1, 'one, changed'), true);
+  assert.deepEqual([h.shown[1].title, h.shown[1].id === h.shown[0].id, h.shown[1].silent], ['one, changed', true, true]);
+  assert.equal(app(2, 'two, changed'), true);
+  assert.equal(h.shown.length, 2);
+  assert.equal(h.notifications.click(h.shown[0].id), true);
+  assert.deepEqual([clicked, gone], [[1], [[1, 'dismissed']]]);
+  assert.equal(h.shown.at(-1).title, 'an extension\'s');
+  h.fire(h.shown.length && [...h.timers.keys()].at(-1));
+  assert.equal(h.shown.at(-1).title, 'two, changed');
+  h.notifications.withdraw(2);
+  assert.deepEqual(gone.at(-1), [2, 'closed']);
+  app(3, 'three');
+  h.fire([...h.timers.keys()].at(-1));
+  assert.deepEqual(gone.at(-1), [3, 'expired']);
+  assert.deepEqual([h.clicks, h.focuses], [[], []]);
+});
+
+test('an app\'s notification isn\'t shown when they\'re off, it says nothing, or there are too many', () => {
+  let on = false;
+  const h = harness({ enabled: () => on });
+  const app = (appId, title) => h.notifications.showFromApp({ appId, title, from: 'Chat' });
+  assert.equal(app(1, 'x'), false);
+  on = true;
+  assert.equal(app(1, ' '), false);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(id => app(id, 'x')), [true, true, true, true, true, false]);
+  assert.equal(h.notifications.showFromApp({ appId: 9, title: 'x', from: 'Mail' }), true, 'another app has its own share');
 });

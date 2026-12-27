@@ -50,7 +50,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   let lingering = null;
   // The windows that cover the whole screen: the snipping tool's overlay and the Ctrl+Alt+Delete screen.
   const covers = { snip: { shown: false }, leave: { shown: false } };
-  let shot = null;     // the picture just taken, or a notification's card, in the snip's window: { width, height, glass }
+  let shot = null;     // the picture just taken, in the snip's window: { width, height }
+  // A notification's card, in a window of its own: a screenshot's overlay comes over it, the same picture, so nothing flashes.
+  const card = { shown: false, width: 342, height: 60 };
   let lastApp = null;  // the last window with the keyboard that isn't the shell's
   let screen = null;
   let quitting = false;
@@ -169,6 +171,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (surface === 'switcher') return switcherPlace(screen, { shown: switcherShown, ...switcherSize });
     if (surface === 'flyout') return flyout.kind === 'snap' ? snapLayoutsPlace(screen, { ...flyout, anchor: flyout.at }) : flyoutPlace(screen, { ...flyout, taskbarShown });
     if (surface === 'snip' && shot && !covers.snip.shown && !state.fullscreen) return shotPlace(screen, { ...shot, taskbarShown });
+    // Where the taskbar's menus stand, and exactly the card, as theirs.
+    if (surface === 'notification') return flyoutPlace(screen, { ...card, shown: card.shown && !state.fullscreen, anchor: screen.width, taskbarShown });
     if (covers[surface]) return snipPlace(screen, covers[surface]);
     return null;
   }
@@ -247,11 +251,12 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   const surfaceWindow = surface => model.list().find(window => ours(window) && surfaceOf(window) === surface) || null;
   const desktopWindow = () => model.list().find(window => ours(window) && window.title === DESKTOP_TITLE) || null;
 
-  const shotHasKeyboard = () => !covers.snip.shown && !!lastApp && surfaceWindow('snip')?.address === model.active();
+  /** Pressing the picture's (or a card's) window took the keyboard: the app it goes back to as the window goes. */
+  const appBehind = surface => (lastApp && surfaceWindow(surface)?.address === model.active() ? model.list().find(item => item.address === lastApp) : null);
   // Who has the keyboard of the shell's own, and the window it goes back to (keyboard-owner.cjs).
   const keyboard = createKeyboardOwner({
-    // The picture pressed has the keyboard: whose it was before.
-    active: () => (shotHasKeyboard() ? lastApp : model.active()),
+    // The picture or a card pressed has the keyboard: whose it was before.
+    active: () => ((!covers.snip.shown && appBehind('snip')) || appBehind('notification') ? lastApp : model.active()),
     find: address => model.list().find(window => window.address === address) || null,
     isShell: window => ours(window) && !!surfaceOf(window),
   });
@@ -652,25 +657,45 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     snipReady: () => cover('snip').ready(),
     /**
      * The picture just taken (js/shell/shot.js), `width`×`height`, above every window but a fullscreen one; not given the
-     * keyboard. `glass`: a notification's card, the menus' glass behind it and their corners, until hideShot.
+     * keyboard.
      */
-    showShot({ width, height, glass = false }) {
+    showShot({ width, height }) {
       const window = surfaceWindow('snip');
       if (!window || !screen || covers.snip.shown) return false;
-      shot = { width, height, glass };
-      placeNow(window, targetFor('snip'), `${glass ? `${lua.glassWindow(window.address, true)}; ` : ''}${lua.raiseWindow(window.address)}`);
+      shot = { width, height };
+      placeNow(window, targetFor('snip'), lua.raiseWindow(window.address));
       return true;
     },
     /** It, or its viewer, away; the keyboard back if pressing it took it. Whether there was one. */
     hideShot() {
-      const was = !!shot, glass = shot?.glass === true;
+      const was = !!shot;
       shot = null;
       if (covers.snip.shown) return cover('snip').hide();
       const window = was && surfaceWindow('snip');
       if (!window || !screen) return was;
-      const app = shotHasKeyboard() && model.list().find(item => item.address === lastApp);
-      placeNow(window, targetFor('snip'), [glass && lua.glassWindow(window.address, false), app && giveLua({ window: app })].filter(Boolean).join('; '));
+      const app = appBehind('snip');
+      placeNow(window, targetFor('snip'), app ? giveLua({ window: app }) : '');
       return true;
+    },
+    /** A notification's card (js/shell/notification.js): its window made with the first, above every window but a fullscreen one; not given the keyboard. */
+    notification: {
+      open: cover('notification').open,
+      ready: cover('notification').ready,
+      contents: cover('notification').contents,
+      show({ width, height }) {
+        const window = surfaceWindow('notification');
+        if (!window || !screen) return false;
+        Object.assign(card, { shown: true, width, height });
+        placeNow(window, targetFor('notification'), lua.raiseWindow(window.address));
+        return true;
+      },
+      hide() {
+        const window = card.shown && surfaceWindow('notification');
+        card.shown = false;
+        if (!window || !screen) return;
+        const app = appBehind('notification');
+        placeNow(window, targetFor('notification'), app ? giveLua({ window: app }) : '');
+      },
     },
     snipContents: () => cover('snip').contents(),
     /** The Ctrl+Alt+Delete screen (js/shell/leave.js): Hyprland told while it's open, so the key again logs out. */

@@ -178,4 +178,21 @@ test('a screenshot\'s picture: in the corner above your windows, off the screen 
   assert.equal(last().y, 0);
   host.hideShot();
   assert.ok(last().y > 1728 && focuses(last().text, '0xe'), 'closed: Notes has the keyboard');
+  // A notification's card: a window of its own, over which the overlay comes.
+  const NOTE = { ...shellWindow('notification', '0xd', 0), at: [2722, 5728], size: [342, 60] };
+  assert.equal(host.notification.show({ width: 342, height: 80 }), false, 'not made yet');
+  host.notification.open();
+  const both = (address, fullscreen = 0) => { active = address; list = [{ ...app, fullscreen, active: address === '0xe' }, { ...SNIP }, { ...NOTE, active: address === '0xd' }]; change(list); };
+  both('0xe');
+  const note = () => /move\(\{ x = (-?\d+), y = (-?\d+)/.exec(evals.filter(item => item.includes("'0xd'") && item.includes('window.move')).at(-1)).slice(1).map(Number);
+  assert.equal(host.notification.show({ width: 342, height: 80 }), true);
+  assert.deepEqual(note(), [3072 - 8 - 342, 1728 - 54 - 8 - 80], 'where a menu at the right of the taskbar stands');
+  host.showSnip();
+  assert.equal(note()[1], 1728 - 142, 'the overlay over it: it stays');
+  host.hideSnip();
+  both('0xe', 2);
+  assert.ok(note()[1] > 1728, 'fullscreen: away');
+  both('0xd');
+  host.notification.hide();
+  assert.ok(note()[1] > 1728 && focuses(evals.at(-1), '0xe'), 'pressed and gone: the keyboard back');
 });

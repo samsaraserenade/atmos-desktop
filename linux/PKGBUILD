@@ -72,6 +72,8 @@ depends=(
   greetd greetd-tuigreet gnome-keyring libsecret
   pipewire wireplumber pipewire-pulse libpulse
   networkmanager
+  # Loaded by Electron for a website's notifications (atmos-notifications shows them).
+  libnotify
   noto-fonts noto-fonts-emoji ttf-liberation
   # The Default font (font-list.js LINUX_DEFAULT_STACK): without it, sans-serif (Noto Sans).
   ttf-jetbrains-mono
@@ -144,6 +146,7 @@ package() {
   install -Dm0755 "$l/portal/atmos-portal" "$pkgdir/usr/bin/atmos-portal"
   # The compositor's config, the lock screen, and what the session's README says.
   install -Dm0755 "$l/programs/atmos-record-label" "$pkgdir/usr/lib/atmos/atmos-record-label"
+  install -Dm0755 "$l/programs/atmos-notifications" "$pkgdir/usr/lib/atmos/atmos-notifications"
   install -Dm0755 "$l/programs/atmos-clean-packages" "$pkgdir/usr/lib/atmos/clean-packages"
   install -Dm0644 "$l/hyprland.lua" "$pkgdir/usr/share/atmos/hyprland.lua"
   install -Dm0644 "$l/system/hyprlock.conf" "$pkgdir/usr/share/atmos/hyprlock.conf"

@@ -138,8 +138,8 @@ export async function renderDesktopSession(host) {
     <section class="sa-section">
       <div class="sa-heading">Notifications</div>
       <div class="sa-card">
-      <div class="sa-row sm-notify-on" title="Extensions' notifications show as a card when they ask to. Off, they show nothing."><span class="sa-label">Extension notifications</span>
-        <span class="sa-control">${toggleHtml(true, 'Show notifications from extensions')}</span></div>
+      <div class="sa-row sm-notify-on" title="A card in the corner when an app or extension has something to tell you. Off, they show nothing."><span class="sa-label">Show notifications</span>
+        <span class="sa-control">${toggleHtml(true, 'Show notifications')}</span></div>
       <div class="sa-row sm-notify-sound" title="Two soft notes with each notification, unless it asks to be silent."><span class="sa-label">Sound</span>
         <span class="sa-control">${toggleHtml(false, 'A sound with each notification')}</span></div>
       </div>
@@ -173,7 +173,7 @@ export async function renderDesktopSession(host) {
     else autohide.checked = !autohide.checked;
     autohide.disabled = false;
   });
-  // Extension notifications (extension-preferences.cjs): on unless switched off.
+  // Notifications (extension-preferences.cjs): on unless switched off.
   const notificationsApi = window.atmosCore?.notifications;
   const notifyToggle = host.querySelector('.sm-notify-on input');
   const soundToggle = host.querySelector('.sm-notify-sound input');

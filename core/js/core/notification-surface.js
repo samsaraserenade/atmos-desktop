@@ -1,5 +1,5 @@
 /**
- * Extension notifications (atmos.notifications.show) where there are no shell
+ * Notifications (extensions' and other apps') where there are no shell
  * windows: the desktop page. toast.js's card, as the screenshot popup uses;
  * clicking it asks the main process to route the click. In the shell's
  * session the card stands above windows instead (js/shell/notification.js).

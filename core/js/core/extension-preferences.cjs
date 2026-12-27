@@ -96,7 +96,7 @@ function createExtensionPreferences(filePath) {
   }
 
   /**
-   * Extension notifications (Settings → Desktop): on unless switched off.
+   * Notifications (Settings → Desktop): on unless switched off.
    * Kept beside enablement in the same file, as a single `notifications: false`.
    */
   function notificationsEnabled() {

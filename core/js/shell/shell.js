@@ -15,8 +15,6 @@ if (surface === 'taskbar') void import('./taskbar.js');
 else if (surface === 'bar') void import('./bar.js');
 else if (surface === 'switcher') void import('./switcher.js');
 else if (surface === 'flyout') void import('./flyout.js');
-else if (surface === 'snip') {
-  void import('./snip.js');
-  void import('./notification.js');
-}
+else if (surface === 'notification') void import('./notification.js');
+else if (surface === 'snip') void import('./snip.js');
 else if (surface === 'leave') void import('./leave.js');

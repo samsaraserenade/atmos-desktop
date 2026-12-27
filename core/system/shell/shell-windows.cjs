@@ -9,7 +9,7 @@
  */
 
 /** Each shell window's title: Atmos sets it, hyprland.lua's rules match it (floating, no border); nothing more is given by title (own-windows.cjs). */
-const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snip: 'Atmos Snip', leave: 'Atmos Leave' });
+const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snip: 'Atmos Snip', leave: 'Atmos Leave', notification: 'Atmos Notification' });
 /** All of them, each pinned: on every workspace, over every other window. */
 const SURFACES = Object.freeze(Object.keys(SHELL_TITLES));
 const DESKTOP_TITLE = 'ATMOS';
@@ -101,9 +101,7 @@ function flyoutPlace(screen, { shown = false, anchor = 0, align = 'right', width
 /** The picture just taken (js/shell/shot.js), in the snip's window between snips: at the bottom right, over the taskbar; the gap at its right is the window's, to be swiped into. */
 const SHOT_MAX = Object.freeze({ width: 400, height: 300 });
 const SHOT_GAP = 18;
-function shotPlace(screen, { width, height, glass = false, taskbarShown = true }) {
-  // A notification's card (`glass`): the window is exactly it, as a menu's is, where the taskbar's menus stand.
-  if (glass) return flyoutPlace(screen, { shown: true, anchor: screen.width, width, height, taskbarShown });
+function shotPlace(screen, { width, height, taskbarShown = true }) {
   const w = fit(width, 1, SHOT_MAX.width) + SHOT_GAP, h = fit(height, 1, SHOT_MAX.height);
   return { x: Math.round(screen.width) - w, y: Math.round(screen.height) - (taskbarShown ? TASKBAR_HEIGHT + 14 : SHOT_GAP) - h, width: w, height: h };
 }

@@ -25,7 +25,7 @@ function createExtensionAsks({
   catalog: _catalog, trust: _trust, isActive: _isActive, entryOf: _entryOf, web: _web, openExternally: _openExternally,
   desktopWindow: _desktopWindow, surfaceWindows: _surfaceWindows, surfacePress: _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
-  presentNotification: _presentNotification, dismissNotification: _dismissNotification, notificationsBusy: _notificationsBusy, extensionPreferences: _extensionPreferences,
+  presentNotification: _presentNotification, dismissNotification: _dismissNotification, notificationsBusy: _notificationsBusy, appNotifications: _appNotifications, extensionPreferences: _extensionPreferences,
 }) {
   const { app, BrowserWindow, dialog, shell } = electron;
 
@@ -336,6 +336,8 @@ function createExtensionAsks({
       if (_dismissNotification) _dismissNotification(notification);
       else for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'dismiss', id: notification.id });
     },
+    onAppClick: item => _appNotifications?.().clicked(item),
+    onAppGone: (item, reason) => _appNotifications?.().gone(item, reason),
     hasClickHandler: (kind, id) => _notificationListeners.has(`${kind}:${id}`),
     onClick: (kind, id, tag) => {
       _raiseDesktop();

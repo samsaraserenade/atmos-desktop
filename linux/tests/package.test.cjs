@@ -25,7 +25,7 @@ test('its version is Atmos\'s (package.json): raised together', () => {
 
 test('the session\'s files point at the package\'s places, never /usr/local', () => {
   const files = ['hyprland.lua', 'system/hyprlock.conf', 'system/atmos-lock.pam', 'plymouth/atmos.plymouth', 'system/atmos.desktop', 'portal/org.freedesktop.impl.portal.desktop.atmos.service',
-    'programs/atmos-session', 'programs/atmos-run', 'programs/atmos-lock', 'programs/atmos-control', 'programs/atmos-setup', 'programs/atmos-remove', 'programs/atmos-record', 'programs/atmos-record-label', 'atmos-desktop.install']
+    'programs/atmos-session', 'programs/atmos-run', 'programs/atmos-lock', 'programs/atmos-control', 'programs/atmos-setup', 'programs/atmos-remove', 'programs/atmos-record', 'programs/atmos-record-label', 'programs/atmos-notifications', 'atmos-desktop.install']
     .map(name => path.join(HERE, name))
     .concat(['hypr.cjs', 'power.cjs'].map(name => path.join(ROOT, 'core', 'js', 'core', name)));
   for (const file of files) {
@@ -70,6 +70,7 @@ test('built from this checkout as install.sh builds it: every file in its place,
       assert.equal(modes[`usr/bin/${name}`], '-rwxr-xr-x', name);
     }
     assert.equal(modes['usr/lib/atmos/atmos-record-label'], '-rwxr-xr-x', 'the recorder\'s label');
+    assert.equal(modes['usr/lib/atmos/atmos-notifications'], '-rwxr-xr-x', 'other apps\' notifications');
     assert.equal(modes['usr/lib/atmos/clean-packages'], '-rwxr-xr-x', 'Files\' clean-up of old packages');
     for (const file of ['usr/share/applications/atmos-viewer.desktop', 'usr/lib/atmos/xdg/mimeapps.list', 'usr/lib/atmos/xdg/xdg-desktop-portal/hyprland-portals.conf', 'usr/share/atmos/hyprland.lua', 'usr/share/atmos/hyprlock.conf', 'usr/share/atmos/README',
       'usr/share/wayland-sessions/atmos.desktop',

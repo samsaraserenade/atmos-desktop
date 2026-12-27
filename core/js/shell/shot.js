@@ -6,7 +6,6 @@
  */
 import { showToast } from '../core/toast.js';
 import { closeImageView, showImageView } from '../core/image-view.js';
-import { endNotification } from './notification.js';
 
 const api = window.atmosCore?.snipOverlay;
 const root = document.documentElement;
@@ -18,7 +17,6 @@ export function endShot() {
   shown = null;
   dismiss?.();
   dismiss = null;
-  endNotification();
   closeImageView();
   for (const element of document.querySelectorAll('.atmos-toast')) element.remove();
   delete root.dataset.shot;

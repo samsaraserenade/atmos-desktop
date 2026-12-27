@@ -135,11 +135,6 @@ function reserved(autohide) {
 const squareWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.set_prop({ prop = "rounding", value = "0", window = w }))');
 // A window that draws less than its rectangle (the launcher's rail): Hyprland blurs the whole rectangle otherwise.
 const noBlurWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.set_prop({ prop = "no_blur", value = "1", window = w }))');
-// A menu's glass for a window that has none by its rule (the snip's, while a notification's card is in it): the blur behind
-// it and the menus' corners (atmosCorners); given back after.
-const glassWindow = (addr, on) => withWindow(addr, on
-  ? 'hl.dispatch(hl.dsp.window.set_prop({ prop = "no_blur", value = "0", window = w })); hl.dispatch(hl.dsp.window.set_prop({ prop = "rounding", value = tostring(atmosCorners and atmosCorners.px or 10), window = w }))'
-  : 'hl.dispatch(hl.dsp.window.set_prop({ prop = "no_blur", value = "1", window = w })); hl.dispatch(hl.dsp.window.set_prop({ prop = "rounding", value = "0", window = w }))');
 const blurWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.set_prop({ prop = "no_blur", value = "0", window = w }))');
 
 /** The cursor shown or hidden (the snipping tool hides it for a capture). */
@@ -302,7 +297,7 @@ const pinWindow = addr => withWindow(addr, "hl.dispatch(hl.dsp.window.pin({ acti
  * from Atmos alone, by address (own-windows.cjs), never by a title or class,
  * which any app chooses.
  */
-const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snip', 'leave']);
+const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snip', 'leave', 'notification']);
 /** One of Atmos's own windows, with its role: only while it's there (Lua forgets it as it closes). */
 // …and its Backdrop Shadow as Settings has it for that role (hyprland.lua atmosShadow), as it becomes one.
 // The other roles cast none, even where "every window" gave them one as they opened, before Atmos could say whose
@@ -442,5 +437,5 @@ function windowGrid(points) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { squareWindow, noBlurWindow, blurWindow, glassWindow, snapWindow, scale, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };

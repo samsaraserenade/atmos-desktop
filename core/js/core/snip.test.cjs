@@ -36,10 +36,10 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
     .filter(file => /atmosCore\??\.snip/.test(read(file)));
   assert.deepEqual(users, ['js/core/screenshot.js']);
   const main = read('main.js');
-  const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(snip:[^']+)', (\[[^\]]*\])/g)].map(match => ({ how: match[0].split('(')[0], name: match[1], roles: match[2] }));
-  assert.ok(channels.length === 7 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');
+  const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('((?:snip|notification):[^']+)', (\[[^\]]*\])/g)].map(match => ({ how: match[0].split('(')[0], name: match[1], roles: match[2] }));
+  assert.ok(channels.length === 8 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');
   // The overlay's (its page listening; the frozen frame drawn; the choice; the picture after it; a notification's card): the shell's window alone, never a page or a frame.
-  for (const name of ['snip:ready', 'snip:drawn', 'snip:pick', 'snip:shot', 'snip:notification']) assert.equal(channels.find(channel => channel.name === name)?.roles, '[ROLE.shell]', name);
+  for (const name of ['snip:ready', 'snip:drawn', 'snip:pick', 'snip:shot', 'notification:ready', 'notification:card']) assert.equal(channels.find(channel => channel.name === name)?.roles, '[ROLE.shell]', name);
   assert.equal(channels.find(channel => channel.name === 'snip:image')?.roles, '[ROLE.desktop, ROLE.shell]', 'the picture itself: Atmos\'s viewers alone');
 });
 

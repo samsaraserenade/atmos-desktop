@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Other apps' notifications, handed to Atmos (org.freedesktop.Notifications).
+
+Linux apps ask the desktop to show their notifications by calling this name on
+the session bus. Atmos starts this program (app-notifications.cjs) and the two
+talk over its input and output, one JSON line each:
+
+  to Atmos    {"type": "notify", "id", "pid", "app", "entry", "title", "body", "silent"}
+              {"type": "close", "id"}              its app took it back
+  from Atmos  {"op": "click", "id"}                you clicked its card
+              {"op": "gone", "id", "reason"}       it left the screen (the spec's reasons)
+
+Nothing is kept, saved or sent anywhere, and pictures and buttons aren't read.
+It ends when Atmos does, or at once (exit code 3) when another program already
+shows notifications.
+"""
+import json
+import os
+import sys
+
+import gi
+gi.require_version('Gio', '2.0')
+from gi.repository import Gio, GLib  # noqa: E402
+
+NAME = 'org.freedesktop.Notifications'
+PATH = '/org/freedesktop/Notifications'
+TAKEN = 3
+XML = f'''<node><interface name="{NAME}">
+  <method name="GetCapabilities"><arg type="as" direction="out"/></method>
+  <method name="Notify">
+    <arg type="s" name="app_name" direction="in"/><arg type="u" name="replaces_id" direction="in"/>
+    <arg type="s" name="app_icon" direction="in"/><arg type="s" name="summary" direction="in"/>
+    <arg type="s" name="body" direction="in"/><arg type="as" name="actions" direction="in"/>
+    <arg type="a{{sv}}" name="hints" direction="in"/><arg type="i" name="expire_timeout" direction="in"/>
+    <arg type="u" direction="out"/>
+  </method>
+  <method name="CloseNotification"><arg type="u" name="id" direction="in"/></method>
+  <method name="GetServerInformation">
+    <arg type="s" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/>
+  </method>
+  <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
+  <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+</interface></node>'''
+
+
+class Notifications:
+    def __init__(self, connection, loop):
+        self.connection, self.loop = connection, loop
+        self.open = {}  # id -> (who sent it, whether a click means something to it)
+        self.last = 0
+        self.buffer = b''
+        connection.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], self.on_call, None, None)
+        GLib.io_add_watch(0, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_input)
+
+    def tell(self, message):
+        try:
+            os.write(1, json.dumps(message).encode() + b'\n')
+        except OSError:
+            self.loop.quit()
+
+    def on_call(self, connection, sender, _path, _interface, method, params, invocation):
+        if method == 'GetCapabilities':
+            # Plain text, and a click ("default"): the card has no buttons.
+            invocation.return_value(GLib.Variant('(as)', (['body', 'actions'],)))
+        elif method == 'GetServerInformation':
+            invocation.return_value(GLib.Variant('(ssss)', ('Atmos', 'Atmos', '1', '1.2')))
+        elif method == 'CloseNotification':
+            id_ = params.unpack()[0]
+            invocation.return_value(None)
+            if id_ in self.open:
+                self.tell({'type': 'close', 'id': id_})
+        elif method == 'Notify':
+            # The hints one by one, never unpacked whole: a picture among them is megabytes.
+            app, replaces, _icon, title, body, actions = (params.get_child_value(i).unpack() for i in range(6))
+            hints = params.get_child_value(6)
+            entry = hints.lookup_value('desktop-entry', GLib.VariantType.new('s'))
+            quiet = hints.lookup_value('suppress-sound', GLib.VariantType.new('b'))
+            id_ = replaces if replaces in self.open else self.take_id()
+            self.open[id_] = (sender, 'default' in actions[0::2])
+            invocation.return_value(GLib.Variant('(u)', (id_,)))
+            self.tell({
+                'type': 'notify', 'id': id_, 'pid': self.pid_of(sender), 'app': app[:200], 'title': title[:1000], 'body': body[:4000],
+                'entry': entry.get_string()[:200] if entry else '', 'silent': bool(quiet and quiet.get_boolean()),
+            })
+
+    def take_id(self):
+        while True:
+            self.last = self.last % 0xFFFFFFFF + 1
+            if self.last not in self.open:
+                return self.last
+
+    def pid_of(self, sender):
+        try:
+            return self.connection.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+                                             GLib.Variant('(s)', (sender,)), GLib.VariantType.new('(u)'), Gio.DBusCallFlags.NONE, 1000, None).unpack()[0]
+        except GLib.Error:
+            return 0  # gone already, as notify-send is
+
+    def on_input(self, _fd, _condition):
+        data = os.read(0, 65536)
+        if not data:
+            self.loop.quit()
+            return False
+        *lines, self.buffer = (self.buffer + data).split(b'\n')
+        for line in lines:
+            message = json.loads(line)
+            id_ = message['id']
+            if id_ not in self.open:
+                continue
+            sender, clickable = self.open[id_]
+            if message['op'] == 'click' and clickable:
+                self.signal(sender, 'ActionInvoked', GLib.Variant('(us)', (id_, 'default')))
+            elif message['op'] == 'gone':
+                del self.open[id_]
+                self.signal(sender, 'NotificationClosed', GLib.Variant('(uu)', (id_, message['reason'])))
+        return True
+
+    def signal(self, sender, name, value):
+        """To the app that sent it, and no other."""
+        try:
+            self.connection.emit_signal(sender, PATH, NAME, name, value)
+        except GLib.Error:
+            pass
+
+
+def main():
+    loop = GLib.MainLoop()
+    held, code = {}, [0]
+
+    def lost(_connection, _name):
+        code[0] = TAKEN
+        loop.quit()
+
+    Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.DO_NOT_QUEUE,
+                     lambda connection, _name: held.setdefault('it', Notifications(connection, loop)), None, lost)
+    loop.run()
+    return code[0]
+
+
+if __name__ == '__main__':
+    sys.exit(main())
