@@ -172,6 +172,11 @@ bool CScreenshareManager::isOutputBeingSSd(PHLMONITOR monitor) {
 }
 
 bool CScreenshareManager::isOutputDSBlocked(PHLMONITOR monitor) {
+    // Atmos: a capture that starts (or picks up again) while a fullscreen window goes straight to the screen is waiting
+    // for a frame that's only drawn once this says so; its session counts below only from its first frame.
+    if (outputNeedsCopyFB(monitor))
+        return true;
+
     return std::ranges::any_of(m_sessions, [monitor](const auto& s) {
         if (!s)
             return false;
