@@ -32,6 +32,7 @@ function createTaskbarMain({
     // A slot's own small panel asking for the player: it goes.
     closePopupOf: contents => { if (_slotPopup && contents === _slotPopup.view.webContents) _endSlotPopup(_slotPopup, 'none'); },
   });
+  app.on('will-quit', () => _nowPlaying.stop()); // its watcher would outlive Atmos
 
   // ── The taskbar's order (taskbar-apps.cjs) ───────────────────────────────────
   // Yours, as on Windows: an app's icon dragged along the taskbar. The taskbar

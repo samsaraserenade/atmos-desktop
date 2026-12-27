@@ -51,10 +51,10 @@ function pagesByProcess(pages, { isAppUrl, titleOf, nameOf }) {
 
 /** A window of Atmos's by its title: the desktop's is "ATMOS", the shell's "Atmos Taskbar" and so on. */
 const windowName = title => (title === 'ATMOS' ? 'Desktop' : `${String(title || 'Atmos').replace(/^Atmos (?=.)/, '')} (window)`);
-/** A process of an extension's own code, named as main.js forks it ("Atmos plugin music"): "Music (its own code)"; or null. */
+/** A process of an extension's own code, named as main.js forks it ("Atmos plugin music"): "Music (background)"; or null. */
 function backendName(name, nameOf) {
   const [, kind, id] = /^Atmos (plugin|service) ([a-z0-9-]+)$/.exec(name || '') || [];
-  return kind ? `${nameOf(`${kind}:${id}`) || id} (its own code)` : null;
+  return kind ? `${nameOf(`${kind}:${id}`) || id} (background)` : null;
 }
 
 /** metrics: app.getAppMetrics(); names: pagesByProcess; nameOf: as there; share(pid): KiB or null. */
@@ -65,7 +65,7 @@ function processLines({ metrics, names, nameOf, share = shareOf }) {
     const kib = share(pid);
     if (kib === null) continue;
     const known = names.get(pid);
-    rows.push({ pid, kib, name: plain(known ? [...known].join(', ') : KINDS[type] || SERVICES[name] || backendName(name, nameOf) || name || serviceName || type) });
+    rows.push({ pid, kib, name: plain(known ? [...known].join(', ') : KINDS[type] || SERVICES[name] || backendName(name, nameOf) || name?.replace(/^Atmos (?=.)/, '') || serviceName || type) });
   }
   rows.sort((a, b) => b.kib - a.kib || a.pid - b.pid);
   const mib = kib => Math.round(kib / 1024);

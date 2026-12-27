@@ -150,8 +150,14 @@ const keys = async bar => (await slots(bar)).map(item => item.key).join();
     check('…and a click pauses it', await until(() => page.evaluate(() => window.__tone.paused)));
 
     current = 'switched off';
-    const watching = () => { try { return require('child_process').execFileSync('pgrep', ['-P', String(app.process().pid), 'busctl'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean).length; } catch { return 0; } };
-    check('watched by one small process, while it runs', watching() === 1, watching());
+    const watching = () => { try { return require('child_process').execFileSync('pgrep', ['-P', String(app.process().pid), 'busctl'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean); } catch { return []; } };
+    // Started again: a player of Atmos's own closing would wake the watcher, which then ends by itself.
+    await stop(); await start('again');
+    await until(() => watching().length === 1);
+    const watchers = watching();
+    check('watched by one small process, while it runs', watchers.length === 1, watchers);
+    await stop(); app = null;
+    check('…and ended with Atmos', await until(() => watchers.every(pid => !fs.existsSync(`/proc/${pid}`)), 3000), watchers);
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

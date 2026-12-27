@@ -39,7 +39,7 @@ test('atmos processes: each by what it is, the most memory first; pages by their
     '     10     20 MiB  Weather (window)',
     '      3     10 MiB  Network',
     '     14      5 MiB  service:gone',
-    '      4      2 MiB  Music (its own code)',
+    '      4      2 MiB  Music (background)',
   ], 'one gone since (99) left out; a site’s name not told');
 });
 
