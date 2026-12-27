@@ -2,7 +2,7 @@
   "$schema": "./.atmos-sdk/extension.schema.json",
   "apiVersion": 4,
   "engines": { "atmos": ">=2.0.20" },
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "atmos",
   "displayName": "Device Monitor",
   "description": "System monitor for CPU, memory, GPU, network, disk and processes.",

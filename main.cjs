@@ -6,6 +6,7 @@ const { execFile } = require('child_process');
 const KB = 1024;
 const SECTOR = 512;
 const MIB = 1024 * 1024;
+const MAX_PROCESSES = 300;
 
 function round1(value) {
   return Math.round(value * 10) / 10;
@@ -199,6 +200,20 @@ function isAtmos(comm, cmdline) {
   return comm === 'atmos' || /(^|\s)\/usr\/(lib|share|bin)\/atmos(\/|-|\s|$)/.test(cmdline);
 }
 
+// The session a process belongs to (/proc/<pid>/stat, past the name, which may hold anything), or null.
+function parseSession(stat) {
+  const text = String(stat || '');
+  const session = Number(text.slice(text.lastIndexOf(')') + 2).split(' ')[3]);
+  return Number.isInteger(session) && session > 0 ? session : null;
+}
+
+// Which part of the list a process is in. Atmos's: its own programs, and the helpers it runs in its own session (an app it
+// opens gets one of its own). Background: what systemd runs as a service (sound, the tablet's driver). An app: the rest.
+function groupOf({ atmos, session, cgroup }, atmosSessions) {
+  if (atmos || atmosSessions.has(session)) return 'atmos';
+  return /\.service\s*$/.test(cgroup) ? 'background' : 'app';
+}
+
 function defaultReadFile(file) {
   try {
     return fs.readFileSync(file, 'utf8');
@@ -278,6 +293,7 @@ function createCollector({
   function scanProcesses(limit, names) {
     const pids = readDir(proc) || [];
     const all = [];
+    const atmosSessions = new Set();
     for (const entry of pids) {
       if (!/^\d+$/.test(entry)) continue;
       const rollup = readFile(`${proc}/${entry}/smaps_rollup`);
@@ -287,7 +303,11 @@ function createCollector({
       const comm = (readFile(`${proc}/${entry}/comm`) || '').trim();
       const cmdline = (readFile(`${proc}/${entry}/cmdline`) || '').replace(/\0+/g, ' ').trim();
       const atmos = names.has(Number(entry)) || isAtmos(comm, cmdline);
+      const session = parseSession(readFile(`${proc}/${entry}/stat`));
+      if (session && (names.has(Number(entry)) || (atmos && comm === 'Hyprland'))) atmosSessions.add(session);
       all.push({
+        session,
+        cgroup: readFile(`${proc}/${entry}/cgroup`) || '',
         pid: Number(entry),
         name: names.get(Number(entry)) || comm || cmdline.split(' ')[0] || entry,
         pss: parsed.pss,
@@ -296,7 +316,7 @@ function createCollector({
       });
     }
     all.sort((a, b) => b.pss - a.pss || a.pid - b.pid);
-    const shape = item => ({ pid: item.pid, name: item.name, pss: item.pss, atmos: item.atmos });
+    const shape = item => ({ pid: item.pid, name: item.name, pss: item.pss, atmos: item.atmos, group: groupOf(item, atmosSessions) });
     return {
       count: all.length,
       processes: all.slice(0, limit).map(shape),
@@ -308,7 +328,7 @@ function createCollector({
     const includeProcesses = options.includeProcesses !== false;
     const gpuEnabled = options.gpu !== false;
     const rawLimit = Number(options.processLimit);
-    const processLimit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(50, Math.round(rawLimit))) : 12;
+    const processLimit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(MAX_PROCESSES, Math.round(rawLimit))) : 12;
 
     let first = null;
     if (!previous) {
@@ -372,7 +392,7 @@ module.exports = async context => {
     return collector.snapshot({
       includeProcesses: input.includeProcesses !== false,
       gpu: input.gpu !== false,
-      processLimit: Number.isFinite(rawLimit) ? Math.max(1, Math.min(50, Math.round(rawLimit))) : 12,
+      processLimit: Number.isFinite(rawLimit) ? Math.max(1, Math.min(MAX_PROCESSES, Math.round(rawLimit))) : 12,
     });
   });
 };
@@ -387,4 +407,6 @@ module.exports.parseDiskStats = parseDiskStats;
 module.exports.parseSmapsRollup = parseSmapsRollup;
 module.exports.parseNvidiaSmi = parseNvidiaSmi;
 module.exports.isAtmos = isAtmos;
+module.exports.parseSession = parseSession;
+module.exports.groupOf = groupOf;
 module.exports.parseAtmosProcesses = parseAtmosProcesses;

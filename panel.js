@@ -38,16 +38,17 @@ body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-fami
 .table-wrap { flex: 1 0 200px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 8px; text-align: left; white-space: nowrap; }
-th { position: sticky; top: 0; background: rgba(var(--surface-rgb), .96); color: rgba(var(--ink-rgb), .55); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; user-select: none; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
+th { position: sticky; top: 0; z-index: 2; background: rgba(var(--surface-rgb), .96); color: rgba(var(--ink-rgb), .55); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; user-select: none; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
 th:hover { color: rgb(var(--ink-rgb)); }
 th.num, td.num { text-align: right; }
 th:first-child, td:first-child { padding-left: 28px; }
 th:last-child, td:last-child { padding-right: 28px; }
-tbody tr:nth-child(even) { background: rgba(var(--ink-rgb), .025); }
-tbody tr:hover { background: rgba(var(--ink-rgb), .06); }
+tbody tr.odd { background: rgba(var(--ink-rgb), .025); }
+tbody tr:not(.group):hover { background: rgba(var(--ink-rgb), .06); }
 td.name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 td.pid { color: rgba(var(--ink-rgb), .6); width: 80px; }
-.tag { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 5px; font-size: 9px; font-weight: 600; color: var(--color-positive); background: rgba(var(--ink-rgb), .07); }
+tr.group td { position: sticky; top: 22px; z-index: 1; padding-top: 12px; padding-bottom: 6px; background: rgba(var(--surface-rgb), .96); font-weight: 650; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
+tr.group small { margin-left: 6px; font-size: 10px; font-weight: 500; color: rgba(var(--ink-rgb), .5); }
 .empty { padding: 14px 8px; color: rgba(var(--ink-rgb), .5); }
 .flash { box-shadow: inset 0 0 0 1px var(--color-positive), 0 0 0 1px rgba(var(--ink-rgb), .05); transition: box-shadow .4s ease; }
 @media (max-width: 620px) { .meta { display: none; } }
@@ -184,6 +185,7 @@ function drawDualSpark(id, first, second) {
   lines[1].setAttribute('points', svgPoint(second, max));
 }
 
+const GROUPS = [['app', 'Apps'], ['atmos', 'Atmos'], ['background', 'Background']];
 let procSort = { key: 'pss', dir: 'desc' };
 
 function renderProcesses(processes, count) {
@@ -198,12 +200,17 @@ function renderProcesses(processes, count) {
     body.innerHTML = '<tr><td colspan="3" class="empty">Open the panel while the monitor is running to load processes.</td></tr>';
     return;
   }
-  body.innerHTML = rows.map(proc => `
-    <tr>
+  body.innerHTML = GROUPS.map(([group, label]) => {
+    const own = rows.filter(proc => proc.group === group);
+    if (!own.length) return '';
+    return `
+    <tr class="group"><td colspan="2">${label}<small>${own.length}</small></td><td class="num">${formatBytes(own.reduce((sum, proc) => sum + proc.pss, 0))}</td></tr>${own.map((proc, index) => `
+    <tr${index % 2 ? ' class="odd"' : ''}>
       <td class="pid num">${proc.pid}</td>
-      <td class="name">${escapeHtml(proc.name)}${proc.atmos ? '<span class="tag">atmos</span>' : ''}</td>
+      <td class="name">${escapeHtml(proc.name)}</td>
       <td class="num">${formatBytes(proc.pss)}</td>
-    </tr>`).join('');
+    </tr>`).join('')}`;
+  }).join('');
 }
 
 function escapeHtml(text) {

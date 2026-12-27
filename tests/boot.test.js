@@ -92,7 +92,7 @@ test('monitor scans processes only while a view is open and forces a scan for th
   });
 
   await monitor.tick();
-  assert.deepEqual(collectCalls.at(-1), { includeProcesses: false, gpu: true, processLimit: 50 });
+  assert.deepEqual(collectCalls.at(-1), { includeProcesses: false, gpu: true, processLimit: 300 });
 
   monitor.setView('popup-token', true);
   await monitor.tick();

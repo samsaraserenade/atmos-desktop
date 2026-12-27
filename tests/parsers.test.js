@@ -14,6 +14,8 @@ const {
   parseNvidiaSmi,
   createCollector,
   isAtmos,
+  parseSession,
+  groupOf,
 } = require('../main.cjs');
 
 const KB = 1024;
@@ -207,11 +209,11 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   assert.equal(second.disk.utilPercent, 50);
   assert.equal(second.processCount, 3);
   assert.deepEqual(second.processes, [
-    { pid: 2, name: 'firefox', pss: 5000 * KB, atmos: false },
-    { pid: 10, name: 'electron', pss: 2000 * KB, atmos: false },
+    { pid: 2, name: 'firefox', pss: 5000 * KB, atmos: false, group: 'app' },
+    { pid: 10, name: 'electron', pss: 2000 * KB, atmos: false, group: 'app' },
   ]);
   assert.deepEqual(second.atmosProcesses, [
-    { pid: 1, name: 'atmos', pss: 1000 * KB, atmos: true },
+    { pid: 1, name: 'atmos', pss: 1000 * KB, atmos: true, group: 'atmos' },
   ]);
 });
 
@@ -254,4 +256,15 @@ test('the atmos tag: Atmos\'s own programs, not another Electron app or a folder
   assert.equal(isAtmos('bash', 'bash /usr/bin/atmos-run'), true);
   assert.equal(isAtmos('electron', '/usr/lib/electron/electron /usr/lib/someapp'), false);
   assert.equal(isAtmos('node-MainThread', 'node /home/me/Atmos/thing/recorder.mjs'), false);
+});
+
+test('the list in three parts: apps, Atmos with its helpers, and what runs in the background', () => {
+  assert.equal(parseSession('12 (a) name)) S 1 12 900 0 -1'), 900);
+  assert.equal(parseSession(null), null);
+  const ours = new Set([900]);
+  assert.equal(groupOf({ atmos: true, session: 5, cgroup: '0::/app.slice/x.service\n' }, ours), 'atmos');
+  assert.equal(groupOf({ atmos: false, session: 900, cgroup: '0::/app.slice/app-atmos-1.scope\n' }, ours), 'atmos');
+  assert.equal(groupOf({ atmos: false, session: 6, cgroup: '0::/session.slice/pipewire.service\n' }, ours), 'background');
+  assert.equal(groupOf({ atmos: false, session: 7, cgroup: '0::/app.slice/app-atmos-1.scope\n' }, ours), 'app');
+  assert.equal(groupOf({ atmos: false, session: null, cgroup: '' }, ours), 'app');
 });
