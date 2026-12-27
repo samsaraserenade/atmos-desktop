@@ -125,7 +125,7 @@ export function createMonitor({ collect, setSlot, onSnapshot = () => {}, now = D
     const data = await collect({
       includeProcesses: forceProcesses || open,
       gpu: settings.gpuEnabled,
-      processLimit: 12,
+      processLimit: 50,
     });
     if (!data) return latest;
     latest = data;

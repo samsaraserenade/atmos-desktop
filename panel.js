@@ -11,9 +11,6 @@ document.head.append(Object.assign(document.createElement('style'), {
 html, body { height: 100%; }
 body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
 .btop { min-height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: transparent; }
-.topbar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 2px; }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; letter-spacing: .01em; }
-.brand svg { width: 18px; height: 18px; opacity: .85; }
 .meta { display: flex; gap: 12px; color: rgba(var(--ink-rgb), .58); font-size: 11px; font-variant-numeric: tabular-nums; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
 .card { padding: 12px 14px; border-radius: 14px; background: rgba(var(--surface-rgb), .5); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), .08); min-width: 0; }
@@ -37,7 +34,7 @@ body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-fami
 .gpu-off { color: rgba(var(--ink-rgb), .5); padding: 6px 0 2px; }
 .procs { flex: 1; min-height: 160px; display: flex; flex-direction: column; }
 .procs-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.table-wrap { overflow: auto; max-height: 300px; border-radius: 8px; }
+.table-wrap { flex: 1 0 200px; overflow: auto; border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 8px; text-align: left; white-space: nowrap; }
 th { position: sticky; top: 0; background: rgba(var(--surface-rgb), .96); color: rgba(var(--ink-rgb), .55); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; user-select: none; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
@@ -56,17 +53,6 @@ td.pid { color: rgba(var(--ink-rgb), .6); width: 60px; }
 
 document.body.innerHTML = `
 <main class="btop" data-atmos-glass="panel">
-  <header class="topbar">
-    <div class="brand">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18V10M9 18V6M14 18V13M19 18V8"/></svg>
-      <span>Device Monitor</span>
-    </div>
-    <div class="meta">
-      <span id="meta-load"></span>
-      <span id="meta-uptime"></span>
-    </div>
-  </header>
-
   <section class="grid">
     <article class="card" id="sec-cpu">
       <h2>CPU</h2>
@@ -119,6 +105,10 @@ document.body.innerHTML = `
   <section class="card procs" id="sec-processes">
     <div class="procs-head">
       <h2 style="margin:0">Processes <span id="proc-count" style="text-transform:none;letter-spacing:0;font-weight:500"></span></h2>
+      <div class="meta">
+        <span id="meta-load"></span>
+        <span id="meta-uptime"></span>
+      </div>
     </div>
     <div class="table-wrap">
       <table>
