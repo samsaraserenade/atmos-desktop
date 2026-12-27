@@ -194,6 +194,11 @@ function parseAtmosProcesses(text) {
   return names;
 }
 
+// Atmos's own, by the program itself: another app made with Electron, or a file in a folder called atmos, isn't.
+function isAtmos(comm, cmdline) {
+  return comm === 'atmos' || /(^|\s)\/usr\/(lib|share|bin)\/atmos(\/|-|\s|$)/.test(cmdline);
+}
+
 function defaultReadFile(file) {
   try {
     return fs.readFileSync(file, 'utf8');
@@ -281,7 +286,7 @@ function createCollector({
       if (!parsed) continue;
       const comm = (readFile(`${proc}/${entry}/comm`) || '').trim();
       const cmdline = (readFile(`${proc}/${entry}/cmdline`) || '').replace(/\0+/g, ' ').trim();
-      const atmos = /atmos|electron/i.test(comm) || /atmos|electron/i.test(cmdline);
+      const atmos = names.has(Number(entry)) || isAtmos(comm, cmdline);
       all.push({
         pid: Number(entry),
         name: names.get(Number(entry)) || comm || cmdline.split(' ')[0] || entry,
@@ -381,4 +386,5 @@ module.exports.parseNetDev = parseNetDev;
 module.exports.parseDiskStats = parseDiskStats;
 module.exports.parseSmapsRollup = parseSmapsRollup;
 module.exports.parseNvidiaSmi = parseNvidiaSmi;
+module.exports.isAtmos = isAtmos;
 module.exports.parseAtmosProcesses = parseAtmosProcesses;

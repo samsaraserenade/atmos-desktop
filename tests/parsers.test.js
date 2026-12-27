@@ -13,6 +13,7 @@ const {
   parseSmapsRollup,
   parseNvidiaSmi,
   createCollector,
+  isAtmos,
 } = require('../main.cjs');
 
 const KB = 1024;
@@ -151,8 +152,8 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     '/proc/loadavg': '0.50 0.40 0.30 1/200 1234\n',
     '/proc/uptime': '12345.67 9999.00\n',
     '/proc/1/smaps_rollup': 'Rss: 2000 kB\nPss: 1000 kB\n',
-    '/proc/1/comm': 'atmos-desktop\n',
-    '/proc/1/cmdline': '/opt/atmos/atmos-desktop\0',
+    '/proc/1/comm': 'atmos\n',
+    '/proc/1/cmdline': '/usr/lib/atmos/atmos\0',
     '/proc/2/smaps_rollup': 'Rss: 9000 kB\nPss: 5000 kB\n',
     '/proc/2/comm': 'firefox\n',
     '/proc/2/cmdline': '/usr/lib/firefox/firefox\0',
@@ -207,11 +208,10 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   assert.equal(second.processCount, 3);
   assert.deepEqual(second.processes, [
     { pid: 2, name: 'firefox', pss: 5000 * KB, atmos: false },
-    { pid: 10, name: 'electron', pss: 2000 * KB, atmos: true },
+    { pid: 10, name: 'electron', pss: 2000 * KB, atmos: false },
   ]);
   assert.deepEqual(second.atmosProcesses, [
-    { pid: 10, name: 'electron', pss: 2000 * KB, atmos: true },
-    { pid: 1, name: 'atmos-desktop', pss: 1000 * KB, atmos: true },
+    { pid: 1, name: 'atmos', pss: 1000 * KB, atmos: true },
   ]);
 });
 
@@ -245,4 +245,13 @@ test('Atmos\'s own processes are shown by the name Atmos gives them, asked every
   clock += 60000;
   await names(older);
   assert.equal(asked, 1, 'an Atmos without it isn\'t asked again');
+});
+
+test('the atmos tag: Atmos\'s own programs, not another Electron app or a folder called atmos', () => {
+  assert.equal(isAtmos('atmos', '/home/me/.local/share/atmos/unpacked/1/atmos --type=renderer'), true);
+  assert.equal(isAtmos('Hyprland', '/usr/lib/atmos/compositor/bin/Hyprland --config /usr/share/atmos/hyprland.lua'), true);
+  assert.equal(isAtmos('python3', '/usr/bin/python3 -I /usr/lib/atmos/atmos-notifications'), true);
+  assert.equal(isAtmos('bash', 'bash /usr/bin/atmos-run'), true);
+  assert.equal(isAtmos('electron', '/usr/lib/electron/electron /usr/lib/someapp'), false);
+  assert.equal(isAtmos('node-MainThread', 'node /home/me/Atmos/thing/recorder.mjs'), false);
 });

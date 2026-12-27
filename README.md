@@ -1,15 +1,18 @@
 # Device Monitor
 
 A system monitor for [Atmos](https://github.com/samsaraserenade/atmos-desktop).
-It runs a small pure Node collector in `main.cjs` and shows CPU, memory, GPU, network,
-disk and processes in a glass panel, a compact taskbar popup and a taskbar slot.
+It started as [Sifr-Dev's Device Monitor](https://github.com/Sifr-Dev/atmos-device-monitor), whose history it keeps.
+
+It shows CPU, memory, GPU, network,
+disk and processes in a glass panel, a compact taskbar popup and a taskbar slot. Atmos's own processes are shown by name.
+The reading is done by `main.cjs`, in a process of its own, so it never holds Atmos up.
 
 ## Files
 
 | File | |
 |---|---|
 | `extension.json` | Manifest: panel, settings, boot, taskbar slot with popup, launcher commands |
-| `main.cjs` | Main-process collector for /proc, smaps_rollup and nvidia-smi |
+| `main.cjs` | Collector, in its own process, for /proc, smaps_rollup and nvidia-smi |
 | `boot.js` | Poller, taskbar slot writer and launcher command handlers |
 | `panel.js` | Dashboard with per-core bars, sparklines and a sortable process table |
 | `popup.js` | Compact taskbar popup with live bars and top processes |
