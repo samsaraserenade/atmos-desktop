@@ -3,6 +3,8 @@
 Atmos runs extensions and shows web pages that other people wrote. This is
 how it limits what they can do.
 
+## What an extension can reach
+
 - **Sandboxed extensions.** Extensions run in sandboxed frames and reach
   Atmos only through the Atmos SDK. A sandboxed extension can't see Atmos,
   other extensions or your files, and can't run code outside its frames.
@@ -27,6 +29,18 @@ how it limits what they can do.
   an extension that doesn't declare `"webrtc"`, but one written to get around
   that can get it back, and send what it knows to a host it didn't list. It
   still can't reach your files or other extensions' data.
+- **Shared features.** An extension reaches another's features only where
+  that extension has chosen to share them, and Atmos checks every such call
+  again in its main process. Sandboxed extensions get only what is shared
+  with them explicitly.
+- **Separate storage.** Each extension's data (its settings and whatever
+  it stores in the browser) is kept apart from every other extension's, so
+  none can read or overwrite another's.
+- **Clipboard.** An extension writes it only right after you
+  click or type in it, or choose its menu's Copy, never in the background.
+
+## Installing one
+
 - **Approval.** Nothing you install runs until you approve it. If its
   files change afterwards, Atmos asks again, unless it's an update signed
   with the key you approved that asks for nothing more.
@@ -34,15 +48,13 @@ how it limits what they can do.
   whether it's signed, and whether it has full access. A name is only a name:
   one calling itself "Settings" still shows who made it, and only Atmos's own
   keys get to say Atmos.
-- **Clipboard.** An extension writes it only right after you
-  click or type in it, or choose its menu's Copy, never in the background.
-- **Separate storage.** Each extension's data (its settings and whatever
-  it stores in the browser) is kept apart from every other extension's, so
-  none can read or overwrite another's.
-- **Shared features.** An extension reaches another's features only where
-  that extension has chosen to share them, and Atmos checks every such call
-  again in its main process. Sandboxed extensions get only what is shared
-  with them explicitly.
+- **Integrity checks.** Each time Atmos starts it checks an
+  extension's files against what you approved and against its signature.
+  One that changed waits for your approval again; one whose signature
+  doesn't match its files doesn't load.
+
+## Web pages
+
 - **Web pages.** The web pages an extension shows (Atmos Browser's tabs, say) are sandboxed, in a
   browsing session of their own, where Atmos, its extensions and your
   files are out of reach, and Atmos itself, not the browser's interface,
@@ -55,10 +67,9 @@ how it limits what they can do.
 - **Images from sites.** Icons, artwork and a
   wallpaper set from a page are decoded in a sandbox and drawn again by
   Atmos; an animated one comes back as a video Atmos made.
-- **Integrity checks.** Each time Atmos starts it checks an
-  extension's files against what you approved and against its signature.
-  One that changed waits for your approval again; one whose signature
-  doesn't match its files doesn't load.
+
+## Atmos itself
+
 - **Signed updates.** Atmos takes a new version only if its size
   and SHA-256 match the release's signed index, so a file swapped on the
   download page is refused. Whoever hosts the files can hold an update
