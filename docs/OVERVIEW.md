@@ -1,41 +1,38 @@
 # Architecture
 
-Atmos is built in layers: its compositor at the bottom, Core on it, and
-extensions (plugins and services) on top.
+Atmos is built in layers, from the bottom up:
+
+## Arch Linux
+
+The system underneath: the kernel, drivers, sound, networking and packages.
+Atmos installs as an Arch package and leaves those to Arch.
 
 ## Compositor
 
-Atmos's own compositor (`compositor/`): Hyprland forked at 0.57.2, with
-the libraries it was released with, cut to what Atmos uses (every window
-floats). Atmos's window bars are its own code: the title bars, their glass,
-the edge light, and the canvas with its zoom. `linux/hyprland.lua` is its
-config. See [compositor/README.md](../compositor/README.md).
+Draws and moves your windows. It's a fork of Hyprland 0.57.2, cut down to
+what Atmos uses: every window floats. The title bars, their glass, the edge
+light and the canvas with its zoom are Atmos's own code. `linux/hyprland.lua`
+is its config. See [compositor/README.md](../compositor/README.md).
 
 ## Core
 
-The runtime that powers Atmos. It runs the shell (the taskbar, the
-launcher, Alt+Tab, Settings), manages windows, panels, appearance,
-permissions and the extension lifecycle, Files and the Terminal, and it
-hosts the web pages an extension shows (`atmos.web`) and decides what they
-may do.
+The desktop itself: the taskbar, launcher, Alt+Tab, Settings, wallpaper,
+Files and the Terminal. It also looks after
+panels, themes and permissions, runs the extensions, and decides what web
+pages inside them (`atmos.web`) may do.
 
-## Plugins
+## Extensions
 
-User experiences built on top of Atmos. Plugins can provide interfaces,
-background processes and custom functionality. Atmos's own apps
-(Weather and Music, say) are plugins too,
-released apart from the shell.
+Clock and Now Playing come with Atmos, and you install the rest. There are
+two kinds:
 
-## Services
+- **Plugins** are the apps, like Weather and Music. They can have a window,
+  work in the background, or both.
+- **Services** are parts that plugins share, so each one doesn't build its
+  own: your location (only for extensions you let read it), full-screen
+  viewing, charts, currencies and live market data. They install with
+  whatever uses them, and most run inside it.
 
-Reusable capabilities shared between extensions, so each one doesn't
-reimplement them. Wallpaper is part of Core itself; the others are
-extensions like any plugin, released on their own and installed with what
-uses them: Location (yours, set once, for the extensions you let read
-it), full-screen viewing, charting, currency conversion and live market
-data.
-
-Every plugin's interface runs in sandboxed frames and talks to Core through the
-Atmos SDK. A service is a library that runs inside the frames of the extensions
-that use it. A few plugins and services also have main-process code: those have
-full access to your computer, and Settings says so before you approve them.
+Extensions run in sandboxed frames and talk to Core through the Atmos SDK.
+A few also run code outside the sandbox, with full access to your computer.
+Settings says so before you approve them.
