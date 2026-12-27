@@ -1125,7 +1125,8 @@ const _command = createCommandMain({
   processes: () => {
     const nameOf = ref => { const entry = _entryOf(ref); return entry && _shownName(entry); };
     const titleOf = page => BrowserWindow.fromWebContents(page)?.getTitle();
-    return { metrics: app.getAppMetrics(), nameOf, names: pagesByProcess(webContents.getAllWebContents(), { isAppUrl: _isAppUrl, titleOf, nameOf }) };
+    const ownerOf = page => { const own = _roles.ofContents(page.hostWebContents || page); return own?.role === ROLE.panel ? [...own.extensions][0] || null : null; };
+    return { metrics: app.getAppMetrics(), nameOf, names: pagesByProcess(webContents.getAllWebContents(), { isAppUrl: _isAppUrl, titleOf, nameOf, ownerOf }) };
   },
 });
 

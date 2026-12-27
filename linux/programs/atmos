@@ -18,7 +18,7 @@
 #        the theme, the volume and your open windows: which, where, and the one
 #        you're in
 #   atmos processes
-#        what each of Atmos's processes is and the memory it holds, the most first
+#        what each of Atmos's processes is and the memory it holds: its own, then its extensions'
 #   atmos help
 #
 # Exits 0 when it ran, 1 when it didn't (said why), 2 for a bad call. Through

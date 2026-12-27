@@ -5,8 +5,8 @@
  *
  *   createCollector() → { snapshot(), end(id, force) }
  *
- * The processes come in three groups: `app`, `atmos` and `background`. An app is one row however many processes it runs, and
- * only an app can be ended: the rest is the desktop, or what systemd would start again.
+ * The processes come in four groups: `app`, `extension`, `atmos` and `background`. An app or an
+ * extension is one row however many processes it runs, and only an app can be ended: the rest is the desktop, or what systemd would start again.
  */
 
 const fs = require('fs');
@@ -193,14 +193,18 @@ function parseNvidiaSmi(text) {
   };
 }
 
-// `atmos processes`: "   1234    56 MiB  Terminal (window)" a line, after one that starts "Atmos: ". Null for anything else.
+// `atmos processes`: "   1234    56 MiB  Terminal (window)" a line, after one that starts "Atmos: "; its extensions' after one
+// that starts "Extensions: ". Map(pid → { name, extension }), the
+// extension being its name without what this one of its processes is: "Weather (window)" is Weather's. Null for anything else.
 function parseAtmosProcesses(text) {
   const lines = String(text || '').split('\n');
   if (!/^Atmos: \d+ MiB in \d+ process/.test(lines[0])) return null;
   const names = new Map();
+  let extension = false;
   for (const line of lines.slice(1)) {
+    if (line.startsWith('Extensions: ')) extension = true;
     const match = line.match(/^\s*(\d+)\s+\d+ MiB\s+(.+)$/);
-    if (match) names.set(Number(match[1]), match[2]);
+    if (match) names.set(Number(match[1]), { name: match[2], extension: extension ? match[2].replace(/ \([^()]*\)$/, '') : null });
   }
   return names;
 }
@@ -218,22 +222,25 @@ function parseStat(text) {
   return [parent, session, started].every(Number.isInteger) ? { parent, session, started } : null;
 }
 
-// A helper Atmos runs: in its session, and started by it (a terminal's shell has a session of its own; an app opened from the
-// launcher is in Atmos's, but the compositor lets go of it, so nothing of Atmos's is above it). One left running after what
-// started it ended is known by the systemd scope Atmos has to itself, which the compositor and what it opens aren't in.
-function isHelper(pid, all, parents, atmosSessions, atmosScopes = new Set()) {
+// Which of Atmos's processes one belongs to: itself, or what started it; null for none. A helper is in Atmos's session, and
+// started by it (a terminal's shell has a session of its own; an app opened from the launcher is in Atmos's, but the compositor
+// lets go of it, so nothing of Atmos's is above it). One left running after what started it ended is known by the systemd scope
+// Atmos has to itself, which the compositor and what it opens aren't in.
+function belongsTo(pid, all, parents, atmosSessions, atmosScopes = new Set()) {
+  let left = null;
   for (let at = pid, hops = 0; hops < 64; at = parents.get(at), hops++) {
     const item = all.get(at);
-    if (!item || !atmosSessions.has(item.session)) return false;
-    if (item.atmos || atmosScopes.has(item.cgroup)) return true;
+    if (item?.atmos) return item;
+    if (!item || !atmosSessions.has(item.session)) return left;
+    left = atmosScopes.has(item.cgroup) ? item : null;
   }
-  return false;
+  return null;
 }
 
-// Which part of the list a process is in. Atmos's: its own programs and helpers. Background: what systemd runs as a service
-// (sound, the tablet's driver). An app: the rest.
-function groupOf({ atmos, helper, cgroup }) {
-  if (atmos || helper) return 'atmos';
+// Which part of the list a process is in. Its extensions': theirs and their helpers. Atmos's: the rest of its own. Background:
+// what systemd runs as a service (sound, the tablet's driver). An app: anything else.
+function groupOf({ of, cgroup }) {
+  if (of) return of.extension ? 'extension' : 'atmos';
   return /\.service\s*$/.test(cgroup) ? 'background' : 'app';
 }
 
@@ -362,18 +369,22 @@ function createCollector({
       const atmos = names.has(pid) || isAtmos(comm, args.join(' '));
       if (names.has(pid) || (atmos && comm === 'Hyprland')) atmosSessions.add(stat.session);
       all.set(pid, {
-        ...stat, pid, comm, atmos, pss: memory.pss, name: names.get(pid) || nameOf(comm, args) || entry,
+        ...stat, pid, comm, atmos, pss: memory.pss, name: names.get(pid)?.name || nameOf(comm, args) || entry, extension: names.get(pid)?.extension || null,
         cgroup: readFile(`${proc}/${entry}/cgroup`) || '', program: programOf(comm, args, readLink(`${proc}/${entry}/exe`)),
       });
     }
     const atmosScopes = new Set([...all.values()].filter(item => names.has(item.pid)).map(item => item.cgroup));
     for (const item of all.values()) if (item.atmos && item.comm === 'Hyprland') atmosScopes.delete(item.cgroup);
     atmosScopes.delete('');
-    for (const item of all.values()) item.group = groupOf({ ...item, helper: isHelper(item.pid, all, parents, atmosSessions, atmosScopes) });
+    for (const item of all.values()) {
+      const of = belongsTo(item.pid, all, parents, atmosSessions, atmosScopes);
+      item.group = groupOf({ of, cgroup: item.cgroup });
+      if (item.group === 'extension') item.name = of.extension;
+    }
     return { all, parents };
   }
 
-  /** The rows: an app's processes together (the same program, started from the same place), every other by itself. */
+  /** The rows: an app's processes together (the same program, started from the same place), an extension's too, every other by itself. */
   function rowsOf({ all, parents }) {
     // Where an app's tree starts: the last above it that's still an app (or not ours to read), under Atmos or systemd.
     const rootOf = pid => {
@@ -387,7 +398,7 @@ function createCollector({
     };
     const rows = new Map();
     for (const item of all.values()) {
-      const key = item.group === 'app' ? `${rootOf(item.pid)} ${item.program}` : String(item.pid);
+      const key = item.group === 'app' ? `${rootOf(item.pid)} ${item.program}` : item.group === 'extension' ? `extension ${item.name}` : String(item.pid);
       if (!rows.has(key)) rows.set(key, []);
       rows.get(key).push(item);
     }
@@ -479,4 +490,4 @@ if (parentPort) {
   });
 }
 
-module.exports = { createCollector, parseProcStat, cpuDelta, parseMeminfo, parseSwaps, parseNetDev, parseDiskStats, parseSmapsRollup, parseNvidiaSmi, parseStat, parseAtmosProcesses, isAtmos, isHelper, nameOf, programOf, groupOf };
+module.exports = { createCollector, parseProcStat, cpuDelta, parseMeminfo, parseSwaps, parseNetDev, parseDiskStats, parseSmapsRollup, parseNvidiaSmi, parseStat, parseAtmosProcesses, isAtmos, belongsTo, nameOf, programOf, groupOf };

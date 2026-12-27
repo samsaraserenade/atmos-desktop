@@ -172,7 +172,7 @@ function say(id, big, sub, hot = false) {
 }
 
 const HOT = 90;
-const GROUPS = [['app', 'Apps'], ['atmos', 'Atmos'], ['background', 'Background']];
+const GROUPS = [['app', 'Apps'], ['extension', 'Extensions'], ['atmos', 'Atmos'], ['background', 'Background']];
 let procSort = { key: 'pss', dir: 'desc' };
 
 const rows = new Map();      // a row's id → { tr, pid, name, count, memory, end }

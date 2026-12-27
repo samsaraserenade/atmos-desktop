@@ -18,7 +18,7 @@ const {
   parseStat,
   programOf,
   groupOf,
-  isHelper,
+  belongsTo,
 } = require('../reader.cjs');
 
 const KB = 1024;
@@ -300,19 +300,28 @@ test('the atmos tag: Atmos\'s own programs, not another Electron app or a folder
 test('the list in three parts: apps, Atmos with its helpers, and what runs in the background', () => {
   assert.deepEqual(parseStat(stat(12, 1, 900, 77)), { parent: 1, session: 900, started: 77 });
   assert.equal(parseStat(null), null);
-  assert.equal(groupOf({ atmos: true, helper: false, cgroup: '0::/app.slice/x.service\n' }), 'atmos');
-  assert.equal(groupOf({ atmos: false, helper: true, cgroup: '0::/session-1.scope\n' }), 'atmos');
-  assert.equal(groupOf({ atmos: false, helper: false, cgroup: '0::/session.slice/pipewire.service\n' }), 'background');
-  assert.equal(groupOf({ atmos: false, helper: false, cgroup: '0::/session-1.scope\n' }), 'app');
+  assert.equal(groupOf({ of: { extension: null }, cgroup: '0::/app.slice/x.service\n' }), 'atmos');
+  assert.equal(groupOf({ of: { extension: 'Weather' }, cgroup: '0::/session-1.scope\n' }), 'extension');
+  assert.equal(groupOf({ of: null, cgroup: '0::/session.slice/pipewire.service\n' }), 'background');
+  assert.equal(groupOf({ of: null, cgroup: '0::/session-1.scope\n' }), 'app');
 });
 
 test('a helper is what Atmos started in its own session: not a terminal\'s shell, nor an app opened from the launcher', () => {
   const all = new Map([[10, { session: 900, atmos: true }], [11, { session: 900 }], [12, { session: 900 }], [20, { session: 20 }], [30, { session: 900 }], [31, { session: 900 }]]);
   const parents = new Map([[10, 1], [11, 10], [12, 11], [20, 10], [30, 1], [31, 30]]);
-  const helper = pid => isHelper(pid, all, parents, new Set([900]));
+  const helper = pid => belongsTo(pid, all, parents, new Set([900])) === all.get(10);
   assert.deepEqual([11, 12].map(helper), [true, true], 'a helper, and what it runs');
   assert.equal(helper(20), false, 'a shell in the terminal');
   assert.deepEqual([30, 31].map(helper), [false, false], 'an app the compositor started, and its own');
+});
+
+test('an extension is one row, its windows, web pages and helpers together, apart from Atmos', async () => {
+  const say = () => 'Atmos: 60 MiB in 1 process\n     10     60 MiB  Atmos\nExtensions: 90 MiB in 4 processes\n     11     30 MiB  Music\n     12     30 MiB  Music (web page)\n     13     20 MiB  Music (background)\n     15     10 MiB  Clock\n';
+  const atmosAt = pid => [pid, 10, 900, 'atmos', pid, '/usr/lib/atmos/app/atmos'];
+  const { collector } = world([[10, 1, 900, 'atmos', 10, '/usr/lib/atmos/app/atmos'], ...[11, 12, 13, 15].map(atmosAt), [14, 13, 900, 'ffmpeg', 14]], { say });
+  const { processes } = await collector.snapshot();
+  assert.deepEqual(processes.map(row => [row.name, row.group, row.count, row.pss / 1024]).sort(), [['Atmos', 'atmos', 1, 10], ['Clock', 'extension', 1, 15], ['Music', 'extension', 4, 50]]);
+  assert.equal((await collector.end(processes.find(row => row.name === 'Music').id)).ok, false, 'not ended from here');
 });
 
 test('a helper left running after what started it ended is Atmos\'s, by the scope Atmos has to itself', async () => {

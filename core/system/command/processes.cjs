@@ -1,11 +1,12 @@
 'use strict';
 /**
- * `atmos processes`: what each of Atmos's processes is, and the memory it holds, the most first. To everything outside
- * Atmos they're all "atmos"; only it knows which page is which.
+ * `atmos processes`: what each of Atmos's processes is, and the memory it holds, the most first: Atmos itself, then its
+ * extensions. To everything outside Atmos they're all "atmos"; only it knows which page is which.
  *
  *   Atmos: 812 MiB in 14 processes
  *   391869   220 MiB  Graphics
- *   392104   123 MiB  Terminal
+ *   392104   123 MiB  Terminal (window)
+ *   Extensions: 91 MiB in 1 process
  *   392057    91 MiB  Weather
  *
  * Read when it's asked for, never otherwise. The memory is what Linux says is its share (PSS): what several share is
@@ -30,19 +31,23 @@ function extensionOf(url) {
 }
 
 /**
- * The names of the pages in each process: Map(pid → Set). `pages`: every webContents; `isAppUrl`: whether an address is
- * Atmos's own page; `titleOf(page)`: its window's title; `nameOf(ref)`: an extension's name, or null.
+ * The names of the pages in each process: Map(pid → Map(name → whether it's an extension's)). `pages`: every webContents;
+ * `isAppUrl`: whether an address is Atmos's own page; `titleOf(page)`: its window's title; `nameOf(ref)`: an extension's
+ * name, or null; `ownerOf(page)`: the extension a window is there for, or a web page is in, or null. An extension's are
+ * all "its name (…)". A web page is always an extension's, known or not: Atmos opens none itself.
  */
-function pagesByProcess(pages, { isAppUrl, titleOf, nameOf }) {
+function pagesByProcess(pages, { isAppUrl, titleOf, nameOf, ownerOf }) {
   const names = new Map();
   for (const page of pages) {
     try {
       for (const frame of page.mainFrame.framesInSubtree) {
         const ref = extensionOf(frame.url);
-        const name = ref ? nameOf(ref) || ref : frame !== page.mainFrame ? null : isAppUrl(frame.url) ? windowName(titleOf(page)) : 'A web page';
+        const top = frame === page.mainFrame, own = isAppUrl(frame.url), owner = ref || (top ? ownerOf(page) : null);
+        const called = owner && (nameOf(owner) || owner);
+        const name = ref ? called : !top ? null : own ? (called ? `${called} (window)` : windowName(titleOf(page))) : called ? `${called} (web page)` : 'A web page';
         if (!name) continue;
-        if (!names.has(frame.osProcessId)) names.set(frame.osProcessId, new Set());
-        names.get(frame.osProcessId).add(name);
+        if (!names.has(frame.osProcessId)) names.set(frame.osProcessId, new Map());
+        names.get(frame.osProcessId).set(name, !!owner || !own);
       }
     } catch { /* closed meanwhile */ }
   }
@@ -65,12 +70,15 @@ function processLines({ metrics, names, nameOf, share = shareOf }) {
     const kib = share(pid);
     if (kib === null) continue;
     const known = names.get(pid);
-    rows.push({ pid, kib, name: plain(known ? [...known].join(', ') : KINDS[type] || SERVICES[name] || backendName(name, nameOf) || name?.replace(/^Atmos (?=.)/, '') || serviceName || type) });
+    const backend = backendName(name, nameOf);
+    rows.push({ pid, kib, extension: known ? [...known.values()].every(Boolean) : !!backend, name: plain(known ? [...known.keys()].join(', ') : KINDS[type] || SERVICES[name] || backend || name?.replace(/^Atmos (?=.)/, '') || serviceName || type) });
   }
   rows.sort((a, b) => b.kib - a.kib || a.pid - b.pid);
   const mib = kib => Math.round(kib / 1024);
-  return [`Atmos: ${mib(rows.reduce((sum, row) => sum + row.kib, 0))} MiB in ${rows.length} process${rows.length === 1 ? '' : 'es'}`,
-    ...rows.map(row => `${String(row.pid).padStart(7)} ${String(mib(row.kib)).padStart(6)} MiB  ${row.name}`)];
+  const part = (title, own) => [`${title}: ${mib(own.reduce((sum, row) => sum + row.kib, 0))} MiB in ${own.length} process${own.length === 1 ? '' : 'es'}`,
+    ...own.map(row => `${String(row.pid).padStart(7)} ${String(mib(row.kib)).padStart(6)} MiB  ${row.name}`)];
+  const extensions = rows.filter(row => row.extension);
+  return [...part('Atmos', rows.filter(row => !row.extension)), ...(extensions.length ? part('Extensions', extensions) : [])];
 }
 
 module.exports = { shareOf, pagesByProcess, processLines };
