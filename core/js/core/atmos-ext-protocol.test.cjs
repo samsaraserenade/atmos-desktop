@@ -191,6 +191,16 @@ test('every file an extension serves carries its policy, so its own pages and wo
   assert.match(library.headers.get('content-security-policy'), /default-src 'none'/);
 });
 
+test('every document and file says which hosts it may connect to, WebRTC only when declared (V6)', async () => {
+  for (const url of [`${W}/__atmos/frame.html?ext=plugin:weather`, `${W}/plugins/weather/page.html`, `${W}/plugins/weather/panel.js`, `${W}/plugins/weather/icon.SVG`]) {
+    const allowed = (await get(url)).headers.get('connection-allowlist');
+    assert.match(allowed, /^\(response-origin .*"https:\/\/api\.open-meteo\.com\/\*".*\); redirects=allow; webrtc=block$/, url);
+  }
+  for (const url of [`${CL}/__atmos/frame.html?ext=plugin:calls`, `${CL}/plugins/calls/page.html`]) {
+    assert.match((await get(url)).headers.get('connection-allowlist'), /; webrtc=allow$/, url);
+  }
+});
+
 test('without "webrtc", every document starts with Core’s guard, before any of the extension’s scripts (V6)', async () => {
   // frame.html: the guard is its first script, ahead of the import map and the SDK.
   const doc = (await get(`${W}/__atmos/frame.html?ext=plugin:weather`)).body;

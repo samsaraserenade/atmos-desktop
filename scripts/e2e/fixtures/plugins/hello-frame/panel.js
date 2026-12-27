@@ -54,7 +54,8 @@ results.fetchFirstPartyFrame = await tryFetch('atmos-ext://first-party/plugins/f
 results.popup = String(window.open('https://example.com'));
 
 // WebRTC (V6): not declared, so Core's guard took it out before this ran,
-// for good. A frame of its own (about:blank, same origin) must not give it back.
+// for good. A frame of its own (about:blank, same origin) has the names, but
+// nothing gets out with them (webrtcSent in frames.cjs).
 results.webrtc = typeof RTCPeerConnection;
 results.webrtcRestore = (() => {
   try { delete window.RTCPeerConnection; Object.defineProperty(window, 'RTCPeerConnection', { value: 1 }); return 'restored'; } catch (e) { return e.name; }

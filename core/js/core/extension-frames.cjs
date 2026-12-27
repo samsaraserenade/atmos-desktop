@@ -55,8 +55,7 @@ const FRAME_FEATURES = {
   'display-capture': ['display-capture'],
   // "midi" gives a frame nothing here: Web MIDI comes only with system-exclusive
   // messages, so Atmos's page opens it and passes on channel messages (atmos.midi).
-  // Nor does "webrtc": no policy covers it. Without it, its documents start
-  // with Core's guard instead (frameDocument, guardDocument).
+  // Nor does "webrtc": it's in the Connection-Allowlist header (frameConnections).
 };
 const BASELINE_FEATURES = ['autoplay', 'clipboard-write', 'fullscreen'];
 
@@ -139,6 +138,21 @@ function frameCsp({ permissions, inlineScriptHashes = [], libraryOrigins = [], s
     'form-action': ["'none'"],
   };
   return Object.entries(directives).map(([name, values]) => `${name} ${[...new Set(values)].join(' ')}`).join('; ');
+}
+
+/**
+ * The Connection-Allowlist header (Chromium 152) for the same documents: the
+ * hosts above again, held below the page, where it also covers what CSP
+ * doesn't: WebRTC (V6), blocked unless "webrtc" is declared, in blank frames
+ * of the extension's own too, and names looked up ahead (dns-prefetch).
+ * A WebSocket counts as http(s). Redirects are left to CSP, which checks each
+ * hop; the header alone would refuse them all.
+ */
+function frameConnections({ permissions, libraryOrigins = [] }) {
+  const p = normalizePermissions(permissions);
+  const hosts = p.network.includes('*') ? ['*://*:*/*'] : p.network.flatMap(host => [`https://${host}/*`, `http://${host}/*`]);
+  const allowed = ['response-origin', ...[...libraryOrigins.map(origin => `${origin}/*`), ...hosts].map(pattern => `"${pattern}"`)];
+  return `(${allowed.join(' ')}); redirects=allow; webrtc=${p.browser.includes('webrtc') ? 'allow' : 'block'}`;
 }
 
 /** Value for the <iframe allow="…"> attribute. */
@@ -338,9 +352,9 @@ const IMPORT_MAP = JSON.stringify({ imports: { 'atmos-sdk': '/__atmos/sdk.js' } 
 const IMPORT_MAP_HASH = sha256Base64(IMPORT_MAP);
 
 // ── WebRTC (V6) ──────────────────────────────────────────────────────────────
-// CSP doesn't cover WebRTC: a peer connection's STUN and TURN servers can be
-// any host, whatever "network" lists. So an extension that doesn't declare
-// "webrtc" has it taken out of its documents by Core's guard
+// An extension that doesn't declare "webrtc" can't connect with it
+// (frameConnections). It's also taken out of its documents by Core's guard,
+// so code that looks for it finds it isn't there
 // (sdk/no-webrtc.js), their first script, before any of its own. The
 // extension writes the rest of its HTML, so the guard can't be one of its
 // own files: Core puts it there as it serves each document.
@@ -385,6 +399,6 @@ function frameDocument({ webrtc = false } = {}) {
 module.exports = {
   SCHEME, FIRST_PARTY_HOST, IMPORT_MAP_HASH,
   isLibrary, resolveRuntime, frameHost, frameOrigin, extensionPath,
-  frameCsp, framePermissionsPolicy, describeContributions, describeCommands, describeSlot, isSlotOnly, CORE_COMMAND_NAMES, frameDocument,
+  frameCsp, frameConnections, framePermissionsPolicy, describeContributions, describeCommands, describeSlot, isSlotOnly, CORE_COMMAND_NAMES, frameDocument,
   keepsWebRTC, guardDocument, safeRelative, plainLabel, withoutInvisibles,
 };

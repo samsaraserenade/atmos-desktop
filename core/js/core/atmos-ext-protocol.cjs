@@ -3,7 +3,7 @@
  * atmos-ext://: what extension frames load. Each extension's files from its
  * own origin (frames.frameHost), Core's SDK files to origins that have an
  * extension, a frame's document and each of its files with that extension's
- * Content-Security-Policy, a library service's modules to the frames that declared it, and
+ * Content-Security-Policy and Connection-Allowlist, a library service's modules to the frames that declared it, and
  * Core's storage page only to the origin being cleared now. Moved out
  * of main.js so it can be unit-tested (atmos-ext-protocol.test.cjs); main.js
  * registers `handle` with protocol.handle and gives it what it reads:
@@ -88,6 +88,8 @@ function createAtmosExtHandler({
     libraryOrigins: libraryOriginsFor(entry),
     scripts,
   });
+  // Which hosts it may connect to, WebRTC included: on the same responses.
+  const connectionsFor = entry => frames.frameConnections({ permissions: trustOf(entry)?.permissions, libraryOrigins: libraryOriginsFor(entry) });
   // Without "webrtc", every document starts with Core's guard (V6). In the
   // shared first-party origin, frames can reach one another, so there, as
   // with the other browser permissions, what one declares the rest could use.
@@ -104,7 +106,7 @@ function createAtmosExtHandler({
       const entry = owners.find(candidate => candidate.kind === kind && candidate.id === id);
       if (!entry) return new Response('Forbidden', { status: 403 });
       return new Response(frames.frameDocument({ webrtc: keepsWebRTC(entry) }), {
-        headers: { ...noStore, 'Content-Type': MIME_BY_EXT['.html'], 'Content-Security-Policy': policyFor(entry) },
+        headers: { ...noStore, 'Content-Type': MIME_BY_EXT['.html'], 'Content-Security-Policy': policyFor(entry), 'Connection-Allowlist': connectionsFor(entry) },
       });
     }
     // Core's page that deletes what a removed extension kept in its origin, only while that's done (storage-page.cjs).
@@ -160,6 +162,7 @@ function createAtmosExtHandler({
     const guarded = !keepsWebRTC(entry);
     if (guarded && type.startsWith('text/html')) buf = frames.guardDocument(buf);
     headers['Content-Security-Policy'] = policyFor(entry, { scripts: !(guarded && type === 'image/svg+xml') });
+    headers['Connection-Allowlist'] = connectionsFor(entry);
     return new Response(buf, { headers: { ...headers, 'Content-Type': type } });
   }
 

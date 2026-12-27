@@ -23,12 +23,9 @@ how it limits what they can do.
   forgets its folders.
 - **Declared permissions.** Each extension lists what it needs (network
   hosts, browser permissions, other extensions it talks to) and Atmos
-  enforces that list, with one gap. Settings shows it in plain language.
-- **The gap: WebRTC.** The browser engine Atmos is built on has no way to hold
-  WebRTC (calls between browsers) to a list of hosts. Atmos takes it away from
-  an extension that doesn't declare `"webrtc"`, but one written to get around
-  that can get it back, and send what it knows to a host it didn't list. It
-  still can't reach your files or other extensions' data.
+  enforces that list. Settings shows it in plain language.
+- **WebRTC.** Calls between browsers can reach any computer, so an extension
+  that doesn't declare `"webrtc"` can't connect with them at all.
 - **Shared features.** An extension reaches another's features only where
   that extension has chosen to share them, and Atmos checks every such call
   again in its main process. Sandboxed extensions get only what is shared

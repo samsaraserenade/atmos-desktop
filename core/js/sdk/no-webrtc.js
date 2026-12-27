@@ -1,17 +1,12 @@
 /**
  * The first script of every document Atmos serves an extension that doesn't
  * declare "webrtc" (atmos-ext-protocol.cjs): its frame.html and any HTML
- * page of its own. CSP doesn't cover WebRTC, so a peer connection's STUN and
- * TURN servers could be any host, whatever "network" lists. These go before
+ * page of its own. What stops it connecting is the Connection-Allowlist header
+ * (extension-frames.cjs, frameConnections), a blank frame of its own included;
+ * this makes the names plainly not there, for code that looks. They go before
  * the extension's own code runs, as properties it can't delete, redefine or
  * write back. A classic script, so it runs as it is parsed, ahead of the
  * modules.
- *
- * Its limit: a blank frame the extension makes itself (an iframe with no
- * src, which frame-src 'none' doesn't stop) has a window of its own that
- * this never ran in, so WebRTC is there again (checked in Chromium 140).
- * Chromium has no switch to take WebRTC from one frame, so this stops an
- * extension using it in passing, not one set on getting it back.
  */
 'use strict';
 for (const name of [

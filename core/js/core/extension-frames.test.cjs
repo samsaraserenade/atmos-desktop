@@ -46,6 +46,13 @@ test('CSP allows only declared hosts and never other Atmos schemes', () => {
   assert.match(frames.frameCsp({ permissions: {}, libraryOrigins: ['atmos-ext://first-party'] }), /script-src 'self' atmos-ext:\/\/first-party/);
 });
 
+test('the connections header allows the declared hosts and libraries, and WebRTC only when declared (V6)', () => {
+  assert.equal(frames.frameConnections({ permissions: {} }), '(response-origin); redirects=allow; webrtc=block');
+  assert.equal(frames.frameConnections({ permissions: { network: ['api.example.com', '*.example.org'] }, libraryOrigins: ['atmos-ext://first-party'] }),
+    '(response-origin "atmos-ext://first-party/*" "https://*.example.org/*" "http://*.example.org/*" "https://api.example.com/*" "http://api.example.com/*"); redirects=allow; webrtc=block');
+  assert.equal(frames.frameConnections({ permissions: { network: ['*'], browser: ['webrtc'] } }), '(response-origin "*://*:*/*"); redirects=allow; webrtc=allow');
+});
+
 test('WebRTC: the guard comes first in a document, unless the extension declared "webrtc" (V6)', () => {
   const GUARD = '<script src="/__atmos/no-webrtc.js"></script>';
   const guarded = text => frames.guardDocument(Buffer.from(text, 'latin1')).toString('latin1');
