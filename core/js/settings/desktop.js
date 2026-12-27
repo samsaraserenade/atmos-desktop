@@ -135,6 +135,13 @@ export async function renderDesktopSession(host) {
       </div>
     </section>
     <section class="sa-section">
+      <div class="sa-heading">Notifications</div>
+      <div class="sa-card">
+      <div class="sa-row sm-notify-on" title="Extensions' notifications show as a card when they ask to. Off, they show nothing."><span class="sa-label">Extension notifications</span>
+        <span class="sa-control">${toggleHtml(true, 'Show notifications from extensions')}</span></div>
+      </div>
+    </section>
+    <section class="sa-section">
       <div class="sa-heading">Glass</div>
       <div class="sa-card">
       <div class="sa-row sm-display-edge-light" title="Windows&#39; edges catch light from the pointer, brightest where they face it. Drawn by Atmos&#39;s compositor."><span class="sa-label">Edge light</span>
@@ -162,6 +169,16 @@ export async function renderDesktopSession(host) {
     if (result.ok) applyTaskbarAutohide(result.autohide);
     else autohide.checked = !autohide.checked;
     autohide.disabled = false;
+  });
+  // Extension notifications (extension-preferences.cjs): on unless switched off.
+  const notificationsApi = window.atmosCore?.notifications;
+  const notifyToggle = host.querySelector('.sm-notify-on input');
+  void notificationsApi?.state().then(state => { if (notifyToggle && here()) notifyToggle.checked = state?.enabled !== false; }, () => {});
+  notifyToggle?.addEventListener('change', async () => {
+    notifyToggle.disabled = true;
+    const result = await notificationsApi?.setEnabled(notifyToggle.checked).catch(() => null);
+    if (!result?.ok) notifyToggle.checked = !notifyToggle.checked;
+    notifyToggle.disabled = false;
   });
   const gridButtons = [...host.querySelectorAll('[data-window-grid]')];
   for (const button of gridButtons) button.addEventListener('click', async () => {

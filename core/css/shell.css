@@ -339,10 +339,12 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .snip-box { position:fixed; box-sizing:border-box; border:2px solid rgba(255,255,255,.85); box-shadow:0 0 0 100vmax rgba(0,0,0,.35); pointer-events:none; }
 .snip-box[hidden], .snip-dim[hidden] { display:none; }
 /* What was just taken, or its viewer (js/shell/shot.js): the window is clear, the size of the card and the gap at its right. */
-html[data-shot], html[data-shot] body { background:transparent !important; cursor:default !important; }
-html[data-shot] :is(.snip-frame, .snip-dim, .snip-box) { display:none; }
-html[data-shot] body { font-family:var(--app-font-family, sans-serif); }
-html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shadow:none; }
+/* An extension's notification (js/shell/notification.js) is the same card, in the same window. */
+html[data-shot], html[data-shot] body, html[data-notification], html[data-notification] body { background:transparent !important; cursor:default !important; }
+html[data-shot] :is(.snip-frame, .snip-dim, .snip-box), html[data-notification] :is(.snip-frame, .snip-dim, .snip-box) { display:none; }
+html[data-shot] body, html[data-notification] body { font-family:var(--app-font-family, sans-serif); }
+html[data-shot] .atmos-toast, html[data-notification] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shadow:none; }
+html[data-notification] .atmos-toast-close { display:none; }
 
 /* ── The Ctrl+Alt+Delete screen (js/shell/leave.js) ──────────────────────── */
 /* The desktop is dark at once, and the choices come out from the middle, the nearest first: one movement. */

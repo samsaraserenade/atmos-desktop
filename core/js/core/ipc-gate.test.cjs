@@ -125,7 +125,7 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   for (const channel of [
     'app:version', 'appearance:color-scheme',
     'plugins:list', 'services:list', 'extension-state:load-all', 'extension-state:save', 'extension-state:save-sync', 'extensions:set-enabled',
-    'extensions:approve', 'extensions:revoke', 'extensions:restart', 'extensions:notify', 'extensions:open-link', 'extensions:fetch', 'extensions:fetch-abort',
+    'extensions:approve', 'extensions:revoke', 'extensions:restart', 'extensions:notify', 'extensions:notification-click', 'extensions:notification-listening', 'extensions:open-link', 'extensions:fetch', 'extensions:fetch-abort',
     'extensions:manager-status', 'extensions:install', 'location:allow-detect',
     'power:run', 'taskbar:slots', 'taskbar:slot-say', 'slot-popup:size', 'extensions:now-playing',
   ]) {

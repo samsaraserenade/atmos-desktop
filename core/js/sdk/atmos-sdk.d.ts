@@ -550,7 +550,7 @@ export interface MidiApi {
 /** SDK 1.10 */
 export declare const midi: MidiApi;
 
-/** @experimental None in the Atmos session, which shows no notifications. Needs "notifications" in "permissions.browser". */
+/** @experimental Shown as a toast in the Atmos window. Needs "notifications" in "permissions.browser". */
 export interface NotificationsApi {
   /** Resolves true once shown, false where the system has none. */
   show(options: { title: string; body?: string; tag?: string; silent?: boolean }): Promise<boolean>;

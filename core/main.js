@@ -580,6 +580,7 @@ const _extensionAsks = createExtensionAsks({
   catalog: _catalog, trust: () => _trust, isActive: _isActive, entryOf: _entryOf, web: () => _web, openExternally: _openExternally,
   desktopWindow: _desktopWindow, surfaceWindows: () => _surfaceWindows, surfacePress: () => _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
+  presentNotification: _presentNotification, dismissNotification: _dismissNotification, extensionPreferences: () => _extensionPreferences,
 });
 const _devFolderStore = createDeveloperFolderStore({ file: path.join(app.getPath('userData'), 'extension-developer-folders.json') });
 const _devFolders = createDeveloperFolders({
@@ -1801,9 +1802,11 @@ const _snipPages = new WeakSet();
 _page.handle('snip:ready', [ROLE.shell], event => { _snipPages.add(event.sender); return true; });
 // The picture just taken, above your windows (js/shell/shot.js), or null: { id }. Its page says once it's drawn, looked at, or gone.
 let _shot = null;
+let _notificationCard = null; // { id }: the extension's notification card in that window
 async function _showShot(shot) {
   if (!_shell?.openSnip) return false;
   _shot = { id: shot.id };
+  _notificationCard = null; // the shot's card takes the snip's window
   _shell.openSnip();
   const contents = await _snipPageReady();
   if (_shot?.id !== shot.id) return true; // another snip meanwhile
@@ -1816,6 +1819,34 @@ _page.handle('snip:shot', [ROLE.shell], (_event, id, what, width, height) => {
   if (what === 'card') return _shell?.showShot({ width, height }) ?? false;
   if (what === 'view') return _shell?.showSnip() ?? false;
   return _shell?.hideShot() ?? false;
+});
+// Extension notification cards (atmos.notifications): toast.js's card in the snip's window between
+// snips, above every window (showShot); where the shell's windows aren't there, the desktop page's card.
+async function _presentNotification(notification) {
+  _notificationCard = { id: notification.id };
+  if (!_shell?.openSnip) {
+    for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'show', notification });
+    return;
+  }
+  _shell.openSnip();
+  const contents = await _snipPageReady();
+  if (!contents || _notificationCard?.id !== notification.id) return;
+  contents.send('snip:notification', { type: 'show', notification });
+}
+function _dismissNotification(notification) {
+  if (!_notificationCard || (notification?.id !== undefined && _notificationCard.id !== notification.id)) return;
+  _notificationCard = null;
+  if (_shell?.snipContents) {
+    _shell.snipContents()?.send('snip:notification', { type: 'dismiss', id: notification.id });
+    _shell.hideShot();
+  } else {
+    for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'dismiss', id: notification.id });
+  }
+}
+_page.handle('snip:notification', [ROLE.shell], (_event, id, what, width, height) => {
+  if (!_notificationCard || _notificationCard.id !== id) return false;
+  if (what === 'card') return _shell?.showShot({ width, height }) ?? false;
+  return false;
 });
 /** Away before the screen's taken again, and off it: a frame or two. */
 async function _endShot() {
@@ -2012,6 +2043,9 @@ _page.handle('display:set-autohide', [ROLE.desktop], async (_event, on) => {
   _shell?.setAutohide(on === true);
   try { const done = { ok: true, ...(await _display().setAutohide(on === true)) }; _windowLook.autohideSaved(done.autohide); return done; } catch (error) { return { ok: false, error: error.message }; }
 });
+// Extension notifications on or off (Settings → Desktop; extension-preferences.cjs). Off, their show() returns false.
+_page.handle('notifications:state', [ROLE.desktop], () => ({ enabled: _extensionPreferences?.notificationsEnabled() !== false }));
+_page.handle('notifications:set-enabled', [ROLE.desktop], (_event, on) => ({ ok: true, enabled: _extensionPreferences.setNotificationsEnabled(on === true) }));
 
 // ── Every window put right (rev/restack) ─────────────────────────────────────
 // rev/restack: every Atmos window put right, so a stuck window state never

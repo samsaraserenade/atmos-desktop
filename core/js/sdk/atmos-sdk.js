@@ -1094,8 +1094,8 @@ export { commandsApi as commands };
 
 /**
  * System notifications (the Notification API doesn't work in frames).
- * Needs "notifications" in "permissions.browser". Experimental (none in
- * the Atmos session, which shows no notifications).
+ * Needs "notifications" in "permissions.browser". Experimental: shown as a
+ * toast in the Atmos window.
  *   show({ title, body?, tag?, silent? })  resolves true once shown, false
  *                                          where the system has none
  *   onClick(({ tag }) => ...)              the user clicked one of this
@@ -1105,7 +1105,18 @@ export { commandsApi as commands };
  */
 export const notifications = Object.freeze({
   show: options => ask('notifications.show', options),
-  onClick: fn => subscribe('notificationClick', fn),
+  onClick(fn) {
+    const listener = subscribe('notificationClick', fn);
+    // The first listener in this frame tells Atmos one listens, so a click
+    // comes here instead of opening the panel; the last to go tells it none.
+    if (topics.get('notificationClick')?.size === 1) ask('events.subscribe', 'notificationClick').catch(error => {
+      console.error('[atmos-sdk] cannot listen for notification clicks:', error.message);
+    });
+    return () => {
+      listener();
+      if (!topics.get('notificationClick')?.size) notify('events.unsubscribe', 'notificationClick');
+    };
+  },
 });
 
 // ── Full access ──────────────────────────────────────────────────────────────
