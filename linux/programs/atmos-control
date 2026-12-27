@@ -37,123 +37,10 @@
 #   atmos-control reload
 #        rev/reload: Atmos starts again if a newer AppImage has been put in
 #        place since it started (dev-install.sh), else reloads its page
-#   atmos-control weather
-#        read-only, and doesn't need Atmos running: the weather where the
-#        Location service says you are, as one line ("light rain, 12°C");
-#        below
 #
 # Exits 1, saying so, if Atmos isn't there to hear it (within a second).
 # Installed as /usr/bin/atmos-control by the atmos-desktop package (linux/PKGBUILD).
 set -u
-
-# ── weather ──────────────────────────────────────────────────────────────
-# The location is the Location service's (Settings → Appearance → Location),
-# read from its saved state; lat and lon must be plain numbers in range, or
-# nothing is asked. Open-Meteo's forecast API is asked for the current
-# temperature and weather code with those two numbers rounded to 2 decimals
-# (about 1 km), and nothing else: no User-Agent, no cookies, no ~/.curlrc.
-#
-# The answer is kept as one line ($XDG_CACHE_HOME/atmos/weather, yours
-# alone: the time, a hash of the rounded place, the line). Under 30 minutes
-# old it is printed as it is; up to 6 hours old it is printed at once and
-# fetched again in the background; older, from another place or none, the
-# background fetch is waited for a second at most. One fetch at a time,
-# whichever terminals ask (weather.lock, ignored once a minute old). Nothing
-# is logged. No location, no network or no answer: nothing printed, exit 1.
-WEATHER_FRESH=1800 WEATHER_STALE=21600 WEATHER_LOCK_STALE=60
-
-weather_place() { # "lat lon", rounded, or fails
-  local file=${XDG_CONFIG_HOME:-$HOME/.config}/atmos/extension-state/service-location.json json lat lon
-  json=$(head -c 65536 "$file" 2>/dev/null) || return 1
-  lat=$(grep -o '"lat":[^,}]*' <<<"$json") || return 1
-  lon=$(grep -o '"lon":[^,}]*' <<<"$json") || return 1
-  lat=${lat#\"lat\":} lon=${lon#\"lon\":}
-  local number='^-?[0-9]+(\.[0-9]+)?$'
-  [[ $lat =~ $number && $lon =~ $number ]] || return 1
-  local whole_lat=${lat%.*} whole_lon=${lon%.*}
-  whole_lat=${whole_lat#-} whole_lon=${whole_lon#-}
-  (( ${#whole_lat} <= 3 && ${#whole_lon} <= 3 && 10#$whole_lat <= 90 && 10#$whole_lon <= 180 )) || return 1
-  printf '%.2f %.2f\n' "$lat" "$lon"
-}
-
-weather_words() { # WMO weather code → words
-  case "$1" in
-    0) echo "clear sky" ;; 1) echo "mainly clear" ;; 2) echo "partly cloudy" ;; 3) echo "overcast" ;;
-    45) echo "fog" ;; 48) echo "freezing fog" ;;
-    51) echo "light drizzle" ;; 53) echo "drizzle" ;; 55) echo "heavy drizzle" ;;
-    56) echo "light freezing drizzle" ;; 57) echo "freezing drizzle" ;;
-    61) echo "light rain" ;; 63) echo "rain" ;; 65) echo "heavy rain" ;;
-    66) echo "light freezing rain" ;; 67) echo "freezing rain" ;;
-    71) echo "light snow" ;; 73) echo "snow" ;; 75) echo "heavy snow" ;; 77) echo "snow grains" ;;
-    80) echo "light showers" ;; 81) echo "showers" ;; 82) echo "heavy showers" ;;
-    85) echo "light snow showers" ;; 86) echo "snow showers" ;;
-    95) echo "thunderstorm" ;; 96) echo "thunderstorm with hail" ;; 99) echo "thunderstorm with heavy hail" ;;
-  esac
-}
-
-# The background fetch (atmos-control weather --refresh, started detached).
-weather_refresh() {
-  local dir=$1 lat=$2 lon=$3 key=$4 lock=$1/weather.lock answer current temp code words line
-  if ! mkdir "$lock" 2>/dev/null; then
-    local made
-    made=$(stat -c %Y "$lock" 2>/dev/null) || return 1
-    (( $(date +%s) - made > WEATHER_LOCK_STALE )) || return 0
-    rm -rf "$lock" && mkdir "$lock" 2>/dev/null || return 0
-  fi
-  WEATHER_LOCK=$lock # global: the trap runs after this function has returned
-  trap 'rm -rf "$WEATHER_LOCK"' EXIT
-  answer=$(curl -q -fsS --proto =https --max-time 10 --max-filesize 65536 -H 'User-Agent:' -H 'Accept:' \
-    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code" 2>/dev/null) || return 1
-  current=$(sed -n 's/.*"current":{\([^}]*\)}.*/\1/p' <<<"$answer")
-  temp=$(grep -oE '"temperature_2m":-?[0-9]+(\.[0-9]+)?' <<<"$current") || return 1
-  code=$(grep -oE '"weather_code":[0-9]+' <<<"$current")
-  temp=$(printf '%.0f' "${temp#*:}"); [ "$temp" = -0 ] && temp=0
-  words=$(weather_words "${code#*:}")
-  line="${words:+$words, }$temp°C"
-  printf '%s\t%s\t%s\n' "$(date +%s)" "$key" "$line" > "$dir/weather.$$" && mv -f "$dir/weather.$$" "$dir/weather"
-}
-
-atmos_weather() {
-  export LC_ALL=C
-  umask 077
-  local place lat lon key dir=${XDG_CACHE_HOME:-$HOME/.cache}/atmos stamp saved line age i
-  place=$(weather_place) || return 1
-  read -r lat lon <<<"$place"
-  key=$(printf '%s,%s' "$lat" "$lon" | sha256sum | cut -c1-16)
-  mkdir -p -m 700 "$dir" 2>/dev/null || return 1
-  if [ "${1:-}" = --refresh ]; then weather_refresh "$dir" "$lat" "$lon" "$key"; return; fi
-
-  if IFS=$'\t' read -r stamp saved line 2>/dev/null < "$dir/weather" && [[ $stamp =~ ^[0-9]+$ ]] && [ "$saved" = "$key" ] && [ -n "$line" ]; then
-    age=$(( $(date +%s) - stamp ))
-    if (( age >= 0 && age < WEATHER_FRESH )); then printf '%s\n' "$line"; return 0; fi
-    if (( age >= 0 && age < WEATHER_STALE )); then weather_detach; printf '%s\n' "$line"; return 0; fi
-  fi
-  # None worth showing: fetched in the background, waited for a second at most.
-  local before; before=$(date +%s)
-  weather_detach
-  for i in 1 2 3 4 5 6 7 8 9 10; do
-    sleep 0.1
-    if IFS=$'\t' read -r stamp saved line 2>/dev/null < "$dir/weather" && [[ $stamp =~ ^[0-9]+$ ]] && (( stamp >= before )) && [ "$saved" = "$key" ] && [ -n "$line" ]; then
-      printf '%s\n' "$line"; return 0
-    fi
-  done
-  return 1
-}
-
-weather_detach() { # this script again, as weather --refresh, in a session of its own
-  local self; self=$(readlink -f "${BASH_SOURCE[0]}")
-  if command -v setsid >/dev/null; then
-    setsid -f "$BASH" "$self" weather --refresh </dev/null >/dev/null 2>&1
-  else
-    nohup "$BASH" "$self" weather --refresh </dev/null >/dev/null 2>&1 &
-    disown
-  fi
-}
-
-if [ "${1:-}" = weather ]; then
-  atmos_weather "${2:-}"
-  exit
-fi
 
 if [ "${1:-}" = open-folder ]; then
   shift
@@ -191,7 +78,7 @@ fi
 
 case "${1:-}" in
   play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square|clipboard|leave) ;;
-  *) echo "usage: atmos-control play-pause|next|previous|reload|weather|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|leave|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square" >&2; exit 2 ;;
+  *) echo "usage: atmos-control play-pause|next|previous|reload|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|leave|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square" >&2; exit 2 ;;
 esac
 
 # The snipping tool's key, timed (Atmos's timeline of the snip that follows, in the same log).
