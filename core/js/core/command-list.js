@@ -53,8 +53,8 @@ export const POWER_COMMANDS = Object.freeze([
 /** The Ctrl+Alt+Delete screen, with all of those on it (js/shell/leave.js): where the shell's windows are, to draw it. */
 const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'power', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)' });
 
-/** What the bar shows with nothing typed, those of them listed here (power only in the Atmos session). */
-const AT_REST = Object.freeze(['terminal', 'files', 'settings', 'power']);
+/** What the bar shows with nothing typed: commands, and an app Atmos comes with by its panel; those of them that are here (power only in the Atmos session). */
+const AT_REST = Object.freeze(['terminal', 'files', 'device-monitor', 'settings', 'power']);
 
 /** rev/terminal: Atmos's Terminal panel, listed only where it is (Linux; `suggest`'s `terminal`). */
 const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', label: 'Terminal', glyph: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
@@ -580,7 +580,12 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     // the apps are, so it's found by typing and not listed.
     if (!parsed.name) {
       if (panels.length && !String(text || '').trim()) {
-        const first = AT_REST.map(name => commands.find(item => !item.source && item.name === name)).filter(Boolean).map(item => ownRow(item));
+        const first = AT_REST.map(name => {
+          const item = commands.find(each => !each.source && each.name === name);
+          if (item) return ownRow(item);
+          const panel = panels.find(each => each.id === name);
+          return panel ? panelRow(panel, activePanel) : null;
+        }).filter(Boolean);
         if (first.length) return railed(first);
       }
       return result(grouped(commands.filter(item => item.source || !(panels.length && item.name === 'switch') && !panels.some(panel => panel.label === item.label))));

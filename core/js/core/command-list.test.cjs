@@ -45,6 +45,9 @@ test('nothing typed: Atmos\'s own few, Power last, as a rail; the apps found by 
     assert.deepEqual(titles({ rows }), ['Terminal', 'Files', 'Settings', 'Power'], String(text));
     assert.ok(rows.every(row => !row.app), 'none of them an app');
   }
+  const monitor = suggest('', { panels: [...PANELS, { id: 'device-monitor', label: 'Device Monitor', icon: 'bars.svg' }], power: true, restack: true, terminal: true, files: true });
+  assert.deepEqual([titles(monitor), monitor.rail], [['Terminal', 'Files', 'Device Monitor', 'Settings', 'Power'], true], 'Device Monitor, unless it\'s turned off');
+  assert.deepEqual([monitor.rows[2].mark, monitor.rows[2].enter], ['bars.svg', { run: { command: 'switch', target: 'device-monitor' } }]);
   assert.deepEqual(titles(suggest('', { panels: PANELS })), ['Settings'], 'outside the session: what of them there is');
   assert.deepEqual(titles(suggest('', { panels: PANELS, power: true })), ['Settings'], 'without the shell\'s windows, no screen for it');
   const session = { panels: PANELS, power: true, restack: true };
