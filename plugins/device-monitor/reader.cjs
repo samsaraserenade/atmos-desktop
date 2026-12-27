@@ -219,12 +219,13 @@ function parseStat(text) {
 }
 
 // A helper Atmos runs: in its session, and started by it (a terminal's shell has a session of its own; an app opened from the
-// launcher is in Atmos's, but the compositor lets go of it, so nothing of Atmos's is above it).
-function isHelper(pid, all, parents, atmosSessions) {
+// launcher is in Atmos's, but the compositor lets go of it, so nothing of Atmos's is above it). One left running after what
+// started it ended is known by the systemd scope Atmos has to itself, which the compositor and what it opens aren't in.
+function isHelper(pid, all, parents, atmosSessions, atmosScopes = new Set()) {
   for (let at = pid, hops = 0; hops < 64; at = parents.get(at), hops++) {
     const item = all.get(at);
     if (!item || !atmosSessions.has(item.session)) return false;
-    if (item.atmos) return true;
+    if (item.atmos || atmosScopes.has(item.cgroup)) return true;
   }
   return false;
 }
@@ -365,7 +366,10 @@ function createCollector({
         cgroup: readFile(`${proc}/${entry}/cgroup`) || '', program: programOf(comm, args, readLink(`${proc}/${entry}/exe`)),
       });
     }
-    for (const item of all.values()) item.group = groupOf({ ...item, helper: isHelper(item.pid, all, parents, atmosSessions) });
+    const atmosScopes = new Set([...all.values()].filter(item => names.has(item.pid)).map(item => item.cgroup));
+    for (const item of all.values()) if (item.atmos && item.comm === 'Hyprland') atmosScopes.delete(item.cgroup);
+    atmosScopes.delete('');
+    for (const item of all.values()) item.group = groupOf({ ...item, helper: isHelper(item.pid, all, parents, atmosSessions, atmosScopes) });
     return { all, parents };
   }
 

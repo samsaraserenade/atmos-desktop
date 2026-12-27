@@ -315,6 +315,19 @@ test('a helper is what Atmos started in its own session: not a terminal\'s shell
   assert.deepEqual([30, 31].map(helper), [false, false], 'an app the compositor started, and its own');
 });
 
+test('a helper left running after what started it ended is Atmos\'s, by the scope Atmos has to itself', async () => {
+  const say = () => 'Atmos: 90 MiB in 2 processes\n     10     60 MiB  Atmos\n     11     30 MiB  Graphics\n';
+  const own = 'app.slice/app-atmos-10.scope', session = 'session-1.scope';
+  const list = scope => [
+    [5, 1, 900, 'Hyprland', 100, '/usr/lib/atmos/compositor/bin/Hyprland', undefined, session], [10, 5, 900, 'atmos', 90, '/usr/lib/atmos/app/atmos', undefined, scope],
+    [11, 10, 900, 'atmos', 80, '/usr/lib/atmos/app/atmos', undefined, session], [12, 1, 900, 'left-behind', 70, undefined, undefined, scope],
+    [13, 1, 900, 'opened', 60, undefined, undefined, session], [14, 10, 14, 'shell', 50, undefined, undefined, scope],
+  ];
+  const group = async (scope, name) => (await world(list(scope), { say }).rows()).find(row => row[0] === name)[1];
+  assert.deepEqual([await group(own, 'left-behind'), await group(own, 'opened'), await group(own, 'shell')], ['atmos', 'app', 'app']);
+  assert.equal(await group(session, 'opened'), 'app', 'no scope of its own: an app opened is still an app');
+});
+
 test('a script goes by its own name, and a name cut at 15 letters is shown in full', () => {
   assert.equal(nameOf('python3', ['/usr/bin/python3', '-I', '/usr/lib/atmos/atmos-notifications']), 'atmos-notifications');
   assert.equal(nameOf('node-MainThread', ['/usr/bin/node', '/home/me/Atmos Lab/recorder.mjs', '/x']), 'recorder.mjs');
