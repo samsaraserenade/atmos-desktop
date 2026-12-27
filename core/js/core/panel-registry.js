@@ -116,6 +116,16 @@ export function registerPanelPlugin(id, config) {
   _defaultId = next.id;
 }
 
+/** `id`'s panel gone, off the screen too, as if never registered. Whether it was the one shown. */
+export function unregisterPanelPlugin(id) {
+  for (const [sectionId, mounted] of [..._sectionMounts]) if (mounted.pluginId === id) _unmountSection(sectionId);
+  const shown = _activeId === id;
+  if (shown) { _unmountPrimary(); _activeId = null; }
+  _plugins.delete(id);
+  if (_defaultId === id) { _default = null; _defaultId = _plugins.keys().next().value ?? null; }
+  return shown;
+}
+
 /**
  * Switch the panel to plugin `id`. Idempotent — calling with the already-
  * active id is a no-op.

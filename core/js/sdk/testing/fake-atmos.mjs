@@ -382,7 +382,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     popupOpened: 0,
     /** SDK 1.27: a click on the slot: opens its popup, or reaches atmos.taskbar.onClick ("click": true). */
     clickSlot() {
-      if (slotPopup && !slotClick) { fake.openSlotPopup(); return; }
+      if (slotPopup) { fake.openSlotPopup(); return; }
       for (const fn of [...slotClicks]) fn();
     },
     /** SDK 1.27: the slot opens its popup, as a click does: false when it has none. */

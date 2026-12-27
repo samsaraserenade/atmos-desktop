@@ -114,7 +114,7 @@ function createExtensionRunning({
    * stopped. The reverse of _loadApprovedNow; approving it again this
    * session takes a restart.
    */
-  function _stopNow(entry, { removed = false } = {}) {
+  function _stopNow(entry, { removed = false, why = removed ? 'removing' : 'approval removed for' } = {}) {
     const all = [..._catalog.list('plugins'), ..._catalog.list('services')];
     const before = new Set(all.filter(_isActive).map(refOf));
     if (!before.has(refOf(entry))) return [];
@@ -123,7 +123,7 @@ function createExtensionRunning({
     _resolveDependencyState();
     const stopped = all.filter(item => before.has(refOf(item)) && !_isActive(item)).map(refOf);
     _installBrowserPermissions(_activeEntries());
-    console.log(`[extensions] ${removed ? 'removing' : 'approval removed for'} ${refOf(entry)}; stopped ${stopped.join(', ')}`);
+    console.log(`[extensions] ${why} ${refOf(entry)}; stopped ${stopped.join(', ')}`);
     return stopped;
   }
 
@@ -148,11 +148,16 @@ function createExtensionRunning({
     return stopped;
   }
 
-  /** A developer folder forgotten in Settings: stops now, as a removed extension does. */
+  /**
+   * A developer folder forgotten in Settings: stops now, as a removed
+   * extension does. It leaves the catalog next (extension-developer.cjs), so
+   * nothing is kept against its id: the folder can be added again at once.
+   */
   function _stopDeveloperNow(kind, id) {
     const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
     if (!entry || entry.source !== 'developer') return [];
-    const stopped = _stopNow(entry);
+    const stopped = _stopNow(entry, { why: 'no longer developing' });
+    _stoppedNow.delete(refOf(entry));
     if (stopped.length) {
       for (const win of _atmosWindows()) win.webContents.send('extensions:stopped', stopped, { reason: 'forgot' });
       _refreshPanelWindows();

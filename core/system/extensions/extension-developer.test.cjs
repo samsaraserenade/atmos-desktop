@@ -23,6 +23,11 @@ function setup(t, { answer = 0, started = true } = {}) {
         if (add) plugins.push(entry);
         return { entry };
       },
+      removeDeveloperFolder(kind, where) {
+        const at = plugins.findIndex(item => item.path === where);
+        if (at >= 0) plugins.splice(at, 1);
+        return at >= 0;
+      },
     },
     trust: () => ({ assess: () => ({ loadable: true, permissionSummary: ['Reads the web'] }), reassess: () => ({ loadable: state.loadable, reason: 'no' }), get: () => ({ loadable: true }) }),
     dependencyState: () => dependencies, started: () => state.started,
@@ -68,11 +73,15 @@ test('before Atmos has started: kept, then offered, asked about as it would have
 });
 
 test('a relative path, or one that may not load, isn\'t', async t => {
-  const { host, folder, state, said } = setup(t);
+  const { host, folder, state, said, plugins } = setup(t);
   assert.deepEqual(await host.offer({ plugins: ['probe', 4] }), { loaded: [], refused: [], declined: false });
   state.loadable = false;
   const { loaded, refused } = await host.offer({ plugins: [folder] }, { ask: false });
   assert.deepEqual(loaded, []);
   assert.match(refused[0].problem, /can't load \(no\)/);
   assert.equal(said.sent.length, 0);
+  // Off the list again, so once it's put right it can be added.
+  assert.equal(plugins.length, 0);
+  state.loadable = true;
+  assert.equal((await host.offer({ plugins: [folder] }, { ask: false })).loaded.length, 1);
 });

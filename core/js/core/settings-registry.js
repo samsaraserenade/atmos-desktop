@@ -20,6 +20,8 @@ export function registerSettingsPanel(id, def) {
   _entries.set(id, def);
 }
 
+export function unregisterSettingsPanel(id) { _entries.delete(id); }
+
 /** For the plugin manager's row list — id + display metadata only. */
 export function listSettingsPanels() {
   return [..._entries.entries()]

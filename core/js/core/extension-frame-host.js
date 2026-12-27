@@ -26,12 +26,12 @@ import { readSavedNamespace, forgetStateNamespaces } from '../persist.js';
 import { emit, on } from './events.js';
 import { openMenu, closeOpenMenu, openMenuOwner } from './context-menu.js';
 import {
-  registerPanelPlugin, activatePanelPlugin, isPanelPluginRegistered, listPanelPlugins, ensureDefaultPanelPlugin, restorePanelWorkspace,
+  registerPanelPlugin, unregisterPanelPlugin, activatePanelPlugin, isPanelPluginRegistered, listPanelPlugins, ensureDefaultPanelPlugin, restorePanelWorkspace,
 } from './panel-registry.js';
 import { channelMessage } from '../sdk/midi-filter.mjs';
 import { surfaceDocument } from './surface-document.js';
-import { registerSettingsPanel } from './settings-registry.js';
-import { registerBootHook, runBootHooks } from './boot-registry.js';
+import { registerSettingsPanel, unregisterSettingsPanel } from './settings-registry.js';
+import { registerBootHook, runBootHooks, unregisterBootHook } from './boot-registry.js';
 import { onAppearanceChange, appearanceState, getAppFont, importedFontData } from './appearance.js';
 import { onSemanticColorChange } from './semantic-colors.js';
 import { checkExtensionCompatibility } from './capabilities.js';
@@ -1532,6 +1532,7 @@ export function mountSettingsWindow({ plugins = [], services = [], ref, containe
  * background frames. Resolves how many were loaded.
  */
 export async function loadApprovedExtensions(list = []) {
+  const shown = list.flatMap(extension => _forgetStopped(key(extension)));
   const plugins = list.filter(item => item.kind === 'plugin' && !_framed.has(key(item)));
   const services = list.filter(item => item.kind === 'service' && !_framed.has(key(item)));
   const hadPanels = listPanelPlugins().length > 0;
@@ -1543,8 +1544,26 @@ export async function loadApprovedExtensions(list = []) {
     ensureDefaultPanelPlugin();
     restorePanelWorkspace();
   }
+  for (const id of shown) if (isPanelPluginRegistered(id)) activatePanelPlugin(id);
+  ensureDefaultPanelPlugin(); // its panel was shown and it has none now
   await runBootHooks(); // only the new ones: the rest have run
   return count;
+}
+
+/** A developer folder you removed and are adding again: what it registered goes, so it registers as a new one. Its panels that were shown. */
+function _forgetStopped(ref) {
+  if (!_forgottenStops.delete(ref)) return [];
+  const shown = [];
+  for (const surface of _framed.get(ref)?.frame?.contributions || []) {
+    if (surface.surface === 'panel') { if (unregisterPanelPlugin(surface.id)) shown.push(surface.id); }
+    else if (surface.surface === 'settings') unregisterSettingsPanel(surface.id);
+    else if (surface.surface === 'boot') unregisterBootHook(ref);
+  }
+  _bootFrames.delete(ref);
+  _elsewhere.delete(ref);
+  _framed.delete(ref);
+  _stopped.delete(ref);
+  return shown;
 }
 
 // The web engine's side in this page (its web-layer.js webFor), where the main process plugged one in.

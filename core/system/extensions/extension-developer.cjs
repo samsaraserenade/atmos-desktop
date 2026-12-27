@@ -236,7 +236,11 @@ function createDeveloperFolders({
       const added = _catalog.addDeveloperFolder(kind, folder);
       if (added.problem) { refused.push({ path: folder, problem: added.problem }); continue; }
       const result = _loadDeveloperNow(added.entry);
-      if (result.problem) { refused.push({ path: folder, problem: result.problem }); continue; }
+      if (result.problem) {
+        _catalog.removeDeveloperFolder(kind, folder); // off the list again: it can be tried again
+        refused.push({ path: folder, problem: result.problem });
+        continue;
+      }
       _watchDeveloperFolder(added.entry);
       loaded.push({ kind: added.entry.kind, id: added.entry.id, path: folder });
       described.push(result.description);
@@ -271,14 +275,14 @@ function createDeveloperFolders({
     if (!state?.ok) return { problem: state?.problems?.join('; ') || 'what it needs isn\u2019t loading' };
     _dependencyState().set(refOf(entry), state);
     _installBrowserPermissions(_activeEntries());
-    console.log(`[extensions] developing ${entry.kind} '${entry.id}' from ${entry.path} (handed over while Atmos runs; until it restarts)`);
+    console.log(`[extensions] developing ${entry.kind} '${entry.id}' from ${entry.path} (handed over while Atmos runs)`);
     return { description: _describeExtension(entry, _listedFiles(entry), new Set()) };
   }
 
   /**
-   * Developer folders kept from Settings, offered at the next start. A folder
-   * that is gone (or no longer a folder) is skipped with a line in the log
-   * and forgotten, so it doesn't stop anything.
+   * Developer folders kept from Settings, loaded as Atmos starts. One that
+   * isn't there is skipped with a line in the log and stays on the list: its
+   * drive may only be unplugged. Settings' Remove is what forgets it.
    */
   async function _restoreDeveloperFolders() {
     if (!_store) return { loaded: [], refused: [], missing: [] };
@@ -291,8 +295,7 @@ function createDeveloperFolders({
         try { isFolder = fs.statSync(folder).isDirectory(); } catch { isFolder = false; }
         if (!isFolder) {
           missing.push(folder);
-          _store.forget(folder);
-          console.warn(`[extensions] developer folder ${folder} is missing; skipping it`);
+          console.warn(`[extensions] developer folder ${folder} is missing; not loaded this time`);
           continue;
         }
         wanted[kind].push(folder);

@@ -21,6 +21,14 @@ export function registerBootHook(id, def) {
   _hooks.set(id, def);
 }
 
+/** `id`'s hook gone, as if never registered: registered again, it runs again. */
+export function unregisterBootHook(id) {
+  _hooks.delete(id);
+  _started.delete(id);
+  _scopes.get(id)?.dispose();
+  _scopes.delete(id);
+}
+
 /**
  * Run every registered boot hook once, sequentially, in ascending `order`
  * (ties broken by registration order — Map preserves insertion order, and
