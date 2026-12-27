@@ -47,7 +47,7 @@ th:last-child { width: 116px; }
 tr.group td { position: sticky; top: 22px; z-index: 1; padding-top: 12px; padding-bottom: 6px; background: rgba(var(--surface-rgb), .96); font-weight: 650; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
 tr.group small { margin-left: 6px; font-size: 10px; font-weight: 500; color: rgba(var(--ink-rgb), .5); }
 tr.app td.num:last-child { position: relative; }
-.end { position: absolute; top: 2px; bottom: 2px; right: 20px; width: 64px; padding: 0; border: 0; border-radius: 6px; font: inherit; font-size: 11px; font-weight: 600; color: rgb(var(--ink-rgb)); background: linear-gradient(rgba(var(--ink-rgb), .3), rgba(var(--ink-rgb), .3)) left / var(--held, 0%) 100% no-repeat, rgb(var(--surface-rgb)); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), .2); opacity: 0; cursor: pointer; touch-action: none; }
+.end { position: absolute; top: 2px; bottom: 2px; right: 20px; width: 64px; padding: 0; border: 0; border-radius: 6px; font: inherit; font-size: 11px; font-weight: 600; color: var(--color-negative); background: linear-gradient(color-mix(in srgb, var(--color-negative) 26%, transparent), color-mix(in srgb, var(--color-negative) 26%, transparent)) left / var(--held, 0%) 100% no-repeat, rgb(var(--surface-rgb)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-negative) 40%, transparent); opacity: 0; cursor: pointer; touch-action: none; }
 tr.app:hover .end, .end:focus-visible, tr.asked .end { opacity: 1; }
 tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 @property --held { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
