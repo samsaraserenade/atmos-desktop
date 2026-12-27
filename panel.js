@@ -32,18 +32,21 @@ body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-fami
 .spark polyline { fill: none; stroke: var(--color-positive); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .spark polyline.secondary { stroke: rgba(var(--ink-rgb), .45); }
 .gpu-off { color: rgba(var(--ink-rgb), .5); padding: 6px 0 2px; }
-.procs { flex: 1; min-height: 160px; display: flex; flex-direction: column; }
-.procs-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.table-wrap { flex: 1 0 200px; overflow: auto; border-radius: 8px; }
+.procs { flex: 1; min-height: 160px; margin: 6px -14px -14px; display: flex; flex-direction: column; }
+.procs h2 { margin: 0; font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
+.procs-head { display: flex; justify-content: space-between; align-items: center; padding: 0 28px; margin-bottom: 6px; }
+.table-wrap { flex: 1 0 200px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 8px; text-align: left; white-space: nowrap; }
 th { position: sticky; top: 0; background: rgba(var(--surface-rgb), .96); color: rgba(var(--ink-rgb), .55); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; user-select: none; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
 th:hover { color: rgb(var(--ink-rgb)); }
 th.num, td.num { text-align: right; }
+th:first-child, td:first-child { padding-left: 28px; }
+th:last-child, td:last-child { padding-right: 28px; }
 tbody tr:nth-child(even) { background: rgba(var(--ink-rgb), .025); }
 tbody tr:hover { background: rgba(var(--ink-rgb), .06); }
 td.name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-td.pid { color: rgba(var(--ink-rgb), .6); width: 60px; }
+td.pid { color: rgba(var(--ink-rgb), .6); width: 80px; }
 .tag { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 5px; font-size: 9px; font-weight: 600; color: var(--color-positive); background: rgba(var(--ink-rgb), .07); }
 .empty { padding: 14px 8px; color: rgba(var(--ink-rgb), .5); }
 .flash { box-shadow: inset 0 0 0 1px var(--color-positive), 0 0 0 1px rgba(var(--ink-rgb), .05); transition: box-shadow .4s ease; }
@@ -102,9 +105,9 @@ document.body.innerHTML = `
     </article>
   </section>
 
-  <section class="card procs" id="sec-processes">
+  <section class="procs" id="sec-processes">
     <div class="procs-head">
-      <h2 style="margin:0">Processes <span id="proc-count" style="text-transform:none;letter-spacing:0;font-weight:500"></span></h2>
+      <h2>Processes <span id="proc-count" style="text-transform:none;letter-spacing:0;font-weight:500"></span></h2>
       <div class="meta">
         <span id="meta-load"></span>
         <span id="meta-uptime"></span>
