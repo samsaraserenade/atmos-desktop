@@ -56,6 +56,7 @@ function createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: _shell, w
     // Closed: a commit that crossed its step (above), unless it's the second word for one just chosen (Alt up seen twice).
     if (command === 'switcher-commit') { if (open) _switcher.commit(); else if (Date.now() - _switcherClosedAt > 500) _lateCommitAt = Date.now(); }
     else if (command === 'switcher-cancel') _switcher.cancel();
+    else if (open && command === 'switcher-close') _closeEntry(_switcher.state().index);
     else if (open && (command === 'switcher-left' || command === 'switcher-up')) _switcher.move(-1);
     else if (open && (command === 'switcher-right' || command === 'switcher-down')) _switcher.move(1);
   }
@@ -64,16 +65,16 @@ function createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: _shell, w
   _page.handle('switcher:cancel', [ROLE.shell], () => { _switcher?.cancel(); return true; });
   // Tab there with it open to stay (nothing held): on, or back.
   _page.handle('switcher:step', [ROLE.shell], (_event, back) => (_switcher?.move(back === true ? -1 : 1) ? true : null));
-  // A tile middle-clicked, as on the taskbar: its window asked to close as its own close button would (an app may ask to
+  // A tile closed (a middle click, or Delete on the lit one): its window asked to close as its own close button would (an app may ask to
   // save first), or its panel in Atmos's window closed. The tile goes; the switcher stays open, and goes with the last.
-  _page.handle('switcher:close', [ROLE.shell], (_event, index) => {
-    const at = Number(index);
+  function _closeEntry(at) {
     const gone = _switcher?.remove(at);
     if (!gone) return null;
     if (gone.kind === 'window') _shell()?.closeApp(gone.address);
     else if (gone.kind === 'panel') for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', 'panel-close', { id: gone.id });
     return true;
-  });
+  }
+  _page.handle('switcher:close', [ROLE.shell], (_event, index) => _closeEntry(Number(index)));
   // Alt+` in Atmos's own window (window-keys.js), with the shell's windows: Alt+Tab's
   // switcher, held (on, or back with Shift), and Alt coming up there chooses.
   _page.handle('switcher:hold', [ROLE.desktop, ROLE.panel, ROLE.shell], (_event, back) => {
@@ -109,7 +110,7 @@ function createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: _shell, w
       restOn(entries[index]);
       if (!fresh) return;
       const mine = opening;
-      // By the entry, not where it was: one closed meanwhile (a middle click) moves the rest along.
+      // By the entry, not where it was: one closed meanwhile moves the rest along.
       const asked = [...entries];
       previews.open(asked.map(entry => (entry.kind === 'window' ? entry.stableId : null)), (at, jpeg) => {
         const now = entries.indexOf(asked[at]);

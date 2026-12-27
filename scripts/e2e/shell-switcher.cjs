@@ -251,6 +251,19 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     await waitDrawn(value => value.mode === null);
     await sleep(300);
 
+    current = 'Delete';
+    say('switcher-next');
+    state = await waitDrawn(value => value.mode === 'hold' && value.labels.includes('Viewer'));
+    for (let i = 0; i < 12 && state.labels[state.lit] !== 'Viewer'; i++) { const from = state.lit; say('switcher-next'); state = await waitDrawn(value => value.lit !== from); }
+    mark = hypr.evals.length;
+    say('switcher-close');
+    const deleteAsked = await told(lua.closeWindow('0xd4'), mark);
+    state = await waitDrawn(value => !value.labels.includes('Viewer'));
+    check('Delete: the lit one\'s window asked to close, another lit, still open', deleteAsked && state.mode === 'hold' && state.lit >= 0, { state, evals: hypr.evals.slice(mark) });
+    say('switcher-cancel');
+    await waitDrawn(value => value.mode === null);
+    await sleep(300);
+
     current = 'by the keyboard alone: Alt+Tab, Tab, Alt up';
     keysStart();
     const lit = async () => { const now = await drawn(); return now.labels[now.lit]; };

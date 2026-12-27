@@ -2347,19 +2347,19 @@ for _, keys in ipairs({ "ALT + Alt_L", "ALT + Alt_R", "ALT + SHIFT + Alt_L", "AL
 end
 -- While Alt+Tab is open, its keys wherever the keyboard is (a
 -- web page that kept it, say), with Alt held or not: Esc lets go, Enter
--- chooses, the arrows move. Binds of their own, on only while it's open:
+-- chooses, the arrows move, Delete closes the lit one's window. Binds of their own, on only while it's open:
 -- Atmos turns them on and off with it (hypr.cjs switcherKeys), and off as it
 -- starts (one left on by an Atmos that ended); they go off too as Atmos's
 -- switcher or desktop window closes (window.close, above), and with
 -- rev/restack.
 local SWITCHER_KEYS = {
-    { "Escape", "cancel" }, { "Return", "commit" }, { "KP_Enter", "commit" },
+    { "Escape", "cancel" }, { "Return", "commit" }, { "KP_Enter", "commit" }, { "Delete", "close" },
     { "Left", "left" }, { "Right", "right" }, { "Up", "up" }, { "Down", "down" },
 }
 for _, entry in ipairs(SWITCHER_KEYS) do
     local key, verb = entry[1], entry[2]
     for _, mods in ipairs({ "", "ALT + ", "SHIFT + ", "ALT + SHIFT + " }) do
-        local bind = hl.bind(mods .. key, function() switcherSays(verb) end, { repeating = verb ~= "cancel" and verb ~= "commit" })
+        local bind = hl.bind(mods .. key, function() switcherSays(verb) end, { repeating = verb ~= "cancel" and verb ~= "commit" and verb ~= "close" })
         table.insert(atmosSwitcher.binds, bind)
     end
 end

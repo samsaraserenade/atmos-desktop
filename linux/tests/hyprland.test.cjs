@@ -438,6 +438,7 @@ test('Alt+Tab\'s keys (Esc, Enter, the arrows), with Alt held or not: on only wh
     ['switcher-next', 'switcher-right', 'switcher-left', 'switcher-right', 'switcher-commit'], 'held: the arrows move, Enter chooses');
   assert.deepEqual(keysSay('ALT + Tab,atmos:hold,ALT + Escape,atmos:off,key:-64').said, ['switcher-next', 'switcher-cancel'], 'Esc lets go; Alt up then chooses nothing');
   // 8 October: Alt up missed, the switcher stayed with Alt up; Enter and Esc did nothing.
+  assert.deepEqual(keysSay('ALT + Tab,atmos:hold,ALT + Delete,atmos:off,Delete').said, ['switcher-next', 'switcher-close'], 'Delete closes the lit one, held; off, it is the app\'s');
   assert.deepEqual(keysSay('ALT + Tab,atmos:hold,Return').said, ['switcher-next', 'switcher-commit'], 'Enter without Alt');
   assert.deepEqual(keysSay('ALT + Tab,atmos:hold,Escape').said, ['switcher-next', 'switcher-cancel'], 'Esc without Alt');
   assert.deepEqual(keysSay('atmos:view,Down,Right,KP_Enter,atmos:off,Return').said, ['switcher-down', 'switcher-right', 'switcher-commit'], 'opened to stay: the arrows and Enter, then off');

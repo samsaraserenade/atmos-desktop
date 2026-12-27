@@ -17,7 +17,7 @@
  * an entry with no window of its own (a panel in Atmos's window) shows its
  * icon there. One ring marks the lit tile and glides to the next as Tab
  * steps, rather than each tile lighting in turn. A middle click closes a
- * tile's window, as on the taskbar.
+ * tile's window, as on the taskbar; Delete the lit one's.
  */
 import { escapeHtml } from '../core/escape-html.js';
 import { taskbarIcon } from '../core/taskbar-icons.js';
@@ -119,7 +119,7 @@ async function paint(index, jpeg) {
 }
 
 /**
- * A tile closed (a middle click: main.js asked its window to close): out of the list at once, so the numbers that
+ * A tile closed (main.js asked its window to close): out of the list at once, so the numbers that
  * follow (a picture, a click) are the rest's; it shrinks away, and the rest close up after it. `next`: the one lit now
  * (Alt+Tab says).
  */

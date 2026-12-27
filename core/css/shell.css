@@ -263,7 +263,7 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 .switcher-entry-frame.has-shot .switcher-entry-glyph { visibility:hidden; }
 .switcher-entry-shot { display:block; border-radius:4px; animation:switcher-shot-in .14s ease-out; }
 @keyframes switcher-shot-in { from { opacity:0; } }
-/* Closed (a middle click): shrinks away where it was, then the rest close up (switcher.js drop). */
+/* Closed: shrinks away where it was, then the rest close up (switcher.js drop). */
 .switcher-entry.is-closing { pointer-events:none; animation:switcher-entry-out .16s cubic-bezier(.4,0,1,1) forwards; }
 @keyframes switcher-entry-out { to { opacity:0; transform:scale(.9); } }
 /* Minimised: there, but put away. */

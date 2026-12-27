@@ -2,7 +2,7 @@
 /**
  * Alt+Tab, as on Windows: hold Alt, Tab
  * moves on (Shift+Tab back) as do the arrows, Alt coming up or Enter
- * chooses, Esc lets go. Hyprland's binds say each (hyprland.lua →
+ * chooses, Delete closes, Esc lets go. Hyprland's binds say each (hyprland.lua →
  * atmos-control → main.js), wherever the keyboard is. The keyboard never
  * moves: it stays with the window you're in until you choose. Alt+` in
  * Atmos's window holds the same one (window-keys.js).
@@ -141,7 +141,7 @@ function createSwitcher({ list, show, hide, choose, drop = () => {}, idleMs = 30
       return this.commit();
     },
     /**
-     * One closed with the middle button (main.js closes it): out of the list, the rest still open with the same one
+     * One closed (switcher-main.cjs closes it): out of the list, the rest still open with the same one
      * lit (the next, if it was that one), `drop({ at, entries, index })`; gone with the last. The one taken out.
      */
     remove(at) {

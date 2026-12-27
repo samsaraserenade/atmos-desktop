@@ -27,7 +27,7 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   'snip-ready', 'snip-window-ready', 'snip-screen-ready',
   // Alt+Tab (hyprland.lua): on, back, chosen (Alt up, Enter), let go (Esc);
   // the arrows, while it's open.
-  'switcher-next', 'switcher-previous', 'switcher-commit', 'switcher-cancel',
+  'switcher-next', 'switcher-previous', 'switcher-commit', 'switcher-cancel', 'switcher-close',
   // Alt+Tab's switcher opened to stay, nothing held (a mouse button of yours), or let go.
   'switcher-open',
   'switcher-left', 'switcher-right', 'switcher-up', 'switcher-down',
