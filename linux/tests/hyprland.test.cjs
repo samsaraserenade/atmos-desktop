@@ -1995,6 +1995,12 @@ local function both() put(files, 300, 300, 640, 640); drag(files, 100, 100); put
 both(); key(64, 1, 1); resize(files, -13, -9, 0, 0); key(64, 2, 0); lines('after an Alt resize')
 both(); put(files, 0, 0, 1536, 1674); lines('after one snapped')
 both(); put(foot, 407, 330, 300, 600); put(files, 760, 400, 640, 640); resize(files, -21, 0, 0, 0); put(foot, 1900, 330, 800, 600); lines('after one pulled to another off them')
+-- The desktop let go with an edge at the screen's: a gap, as for one dropped there; the lines go with them.
+atmosGrid.size = 32; atmosGrid.off = { x = 0, y = 0 }; put(files, 976, 624, 752, 1040); put(foot, 1744, 1102, 1328, 562)
+lock(3, -4); say('edges', files); say('edges, the other', foot)
+lock(-300, -200); say('away again', files)
+lock(296, 184); say('and back', foot)
+put(files, 16, 16, 400, 1640); put(foot, 432, 46, 2624, 1610); lock(5, 5); say('all round', files); say('all round, the other', foot)
 `;
   const file = path.join(path.dirname(harness), 'window-grid.lua');
   fs.writeFileSync(file, script);
@@ -2032,6 +2038,12 @@ both(); put(foot, 407, 330, 300, 600); put(files, 760, 400, 640, 640); resize(fi
   assert.equal(lines.clicked, '52', 'and a click on it, not moved, changes nothing');
   assert.equal(lines.locked, '32,32 0,0', 'without it: on the screen\'s lines, nothing moved among the rest');
   for (const name of ['after an Alt resize', 'after one snapped', 'after one pulled to another off them']) assert.equal(lines[name], '32,32', name);
+  assert.equal(lines.edges, '960,620 752x1040', 'moved with it');
+  assert.equal(lines['edges, the other'], '1728,1098 1328x562', '16 from the screen\'s right, 14 from the taskbar (whole pixels)');
+  assert.equal(lines['away again'], '656,432 752x1040', 'off the edges: on the screen\'s lines');
+  assert.equal(lines['and back'], '1728,1098 1328x562');
+  assert.equal(lines['all round'], '16,16 400x1640', 'a gap on every side already: as they were');
+  assert.equal(lines['all round, the other'], '432,46 2624x1610');
   assert.equal(lines['none on them, yours'], '1504,318 800x600', 'none on the lines: the one you\'re in goes to one');
   assert.match(lines['none on them, the rest'], /^30\d,(28|27)\d 640x640$/, 'the rest with it');
   assert.equal(lines['at 133'], '9', 'a whole number of whole-pixel steps: 15 at 133%, its gap 9');

@@ -1303,7 +1303,9 @@ function atmosGrid.dropped(address, left, top, width, height)
     atmosGrid.settle(window, left and { x = left, y = top - bar, width = width, height = height + bar }, left == nil, true)
 end
 -- The desktop let go: everything together, the little it takes to stand on the screen's lines again. No window on a line:
--- the one you're in goes to one, and the rest with it. Alt held: left there, on whole pixels, the lines with it.
+-- the one you're in goes to one, and the rest with it. An edge that comes to the screen's or the taskbar keeps its gap
+-- from it, as one dropped there does, the lines with it (27 Dec: a right edge's line is the screen's edge itself). Alt
+-- held: left there, on whole pixels, the lines with it.
 function atmosGrid.pan()
     local windows, moved = atmosCanvas.windows(), nil
     for _, window in ipairs(windows) do
@@ -1318,20 +1320,34 @@ function atmosGrid.pan()
     local active, first = hl.get_active_window(), windows[1]
     for _, window in ipairs(windows) do if active and window.address == active.address then first = window end end
     -- How much further it goes.
+    local area = atmosMax.area
     local function rest(axis, origin)
         local lines = atmosGrid.off[axis] + moved[axis]
         if atmosGrid.free then
             atmosGrid.off[axis] = onGrid(lines, 0, fine) % step
             return onGrid(lines, 0, fine) - lines
         end
-        atmosGrid.off[axis] = 0
         local on = false
         for _, window in ipairs(windows) do
             local now = rectOf(window)
             on = on or now and math.abs(now[axis] - onGrid(now[axis], origin + half + lines, step)) < 1
         end
         local at = on and lines or rectOf(first)[axis] - origin - half
-        return onGrid(at, 0, step) - at
+        local further, edge = onGrid(at, 0, step) - at, nil
+        local size, across, breadth = "width", "y", "height"
+        if axis == "y" then size, across, breadth = "height", "x", "width" end
+        for _, window in ipairs(area and windows or {}) do
+            local now = rectOf(window)
+            if now and now[across] < area[across] + area[breadth] and area[across] < now[across] + now[breadth] then
+                local from = now[axis] + further
+                local near, far = atmosGrid.gaps(from, from + now[size], area[axis], area[size], step, fine)
+                for _, by in ipairs({ near and near - from or false, far and far - from - now[size] or false }) do
+                    if by and (not edge or math.abs(by) < math.abs(edge)) then edge = by end
+                end
+            end
+        end
+        atmosGrid.off[axis] = onGrid(edge or 0, 0, fine) % step
+        return further + (edge or 0)
     end
     local dx, dy = rest("x", originX), rest("y", originY)
     for _, window in ipairs(windows) do
