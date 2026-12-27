@@ -303,6 +303,12 @@ To make a settings page look like Atmos's own:
 @import url("/__atmos/ui.css");
 ```
 
+Or, with no stylesheet of your own, from the script that builds the page:
+
+```js
+document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/__atmos/ui.css' }));
+```
+
 ```html
 <section class="atmos-section">
   <div class="atmos-row">
@@ -423,7 +429,8 @@ atmos.taskbar.set({ text: '4°', sub: 'Rain', title: 'Rain until six' });
   png, jpeg or webp, 96 KB at most.
 - A click opens its popup, else your panel. With neither, it does nothing. To
   take the click yourself (SDK 1.27), declare `"click": true` and say what it does
-  in boot.js: `atmos.taskbar.onClick(() => { … })`.
+  in boot.js: `atmos.taskbar.onClick(() => { … })`. The click is all yours then: a
+  popup declared beside it never opens.
 - The clock is an extension like yours (`plugins/clock`), so one of your own can
   replace it:
 
@@ -589,6 +596,12 @@ access when it's approved.
 Only for what a frame can't do, such as running a program. An extension with a
 `main.cjs` has **full access**: it isn't sandboxed, and the approval says so
 first. Most extensions don't need one.
+
+To answer your frames it needs `"ipc": true`, in `extension.json`:
+
+```json
+"permissions": { "ipc": true }
+```
 
 ```js
 module.exports = async context => {
