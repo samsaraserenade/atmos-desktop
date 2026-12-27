@@ -39,7 +39,12 @@ let current = 'starting';
 setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [`finished (stalled at: ${current})`]: false } })); process.exit(3); }, 300000).unref();
 const waitFor = async (fn, test, tries = 60, every = 100) => { let value; for (let i = 0; i < tries; i++) { value = await fn().catch(error => ({ error: String(error.message) })); if (test(value)) return value; await sleep(every); } return value; };
 
-const { home, env } = isolatedEnv('atmos-shell-snip-');
+const { home, env, installRoot } = isolatedEnv('atmos-shell-snip-');
+// An extension that shows a notification when it's told to.
+const noter = path.join(installRoot, 'plugins', 'noter');
+fs.mkdirSync(noter, { recursive: true });
+fs.writeFileSync(path.join(noter, 'extension.json'), JSON.stringify({ apiVersion: 4, displayName: 'Noter', contributes: { panel: { label: 'Noter' } }, permissions: { browser: ['notifications'] } }));
+fs.writeFileSync(path.join(noter, 'panel.js'), "import atmos from 'atmos-sdk';\nwindow.__note = (title, body) => atmos.notifications.show({ title, body });\n");
 const runtime = path.join(home, 'run');
 const hyprDir = path.join(runtime, 'hypr', 'E2E');
 fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });
@@ -199,6 +204,52 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     await waitFor(async () => placesOfSnip(from).at(-1), place => place?.y > 1728, 40, 50);
     check('snip (rev/screenshot, an older hyprland.lua): the pointer hidden here and waited for (~0.6 s), then the same overlay',
       !!hid && late && late.at - hid.at >= 550, { hidAt: hid?.at, shownAt: late?.at });
+
+    current = 'a notification on screen';
+    await sleep(400);
+    await page.evaluate(async () => {
+      const entry = (await window.atmosCore.listPlugins()).find(item => item.id === 'noter');
+      await window.atmosCore.approveExtension('plugin', 'noter', entry.fingerprint);
+      const registry = await import('atmos-core/core/panel-registry.js');
+      for (let i = 0; i < 50 && !registry.isWindowedPanel('noter'); i++) await new Promise(resolve => setTimeout(resolve, 100));
+      registry.activatePanelPlugin('noter');
+    });
+    const frame = await waitFor(async () => {
+      const found = app.windows().flatMap(w => (w.isClosed() ? [] : w.frames())).find(item => item.url().includes('plugin%3Anoter'));
+      return found && await found.evaluate(() => typeof window.__note === 'function') ? found : null;
+    }, found => !!found && !found.error, 80, 100);
+    from = Date.now();
+    const noteFrom = from;
+    await frame.evaluate(() => window.__note('Tea is ready'));
+    const cardText = () => snipPage.evaluate(() => (document.documentElement.dataset.notification === undefined ? null : document.querySelector('.atmos-toast')?.textContent ?? null));
+    const noteUp = await waitFor(async () => placesOfSnip(from).at(-1), inCorner, 60, 50);
+    const said = await cardText();
+    await sleep(300);
+    from = Date.now();
+    say('snip-ready');
+    const overNote = await waitFor(async () => placesOfSnip(from).find(place => place.y === 0) || null, Boolean, 80, 50);
+    const pictureAt = hypr.evals.find(item => item.at >= from && item.text.includes('invisible = false'))?.at;
+    const noteAwayAt = placesOfSnip(from).find(place => place.y > 1728)?.at;
+    const during = await cardText();
+    const glassOf = () => hypr.evals.filter(item => item.at >= noteFrom && item.text.includes("'0xc9'")).flatMap(item => [...item.text.matchAll(/prop = "no_blur", value = "(\d)"/g)].map(match => match[1])).join('');
+    check('…its window its own size, a menu\'s glass behind it, given back before the overlay', noteUp.width === 342 && noteUp.x + noteUp.width === 3072 - 8 && glassOf() === '01', { noteUp, glass: glassOf() });
+    check('a notification on screen is in the picture: its card stays until the screen is taken, and is away before the overlay',
+      !!noteUp && /Tea is ready/.test(said || '') && pictureAt && noteAwayAt >= pictureAt - 5 && overNote?.at >= noteAwayAt && during === null, { noteUp, said, pictureAt, noteAwayAt, overAt: overNote?.at, during });
+    await snipPage.keyboard.press('Escape');
+    const noteBack = await waitFor(cardText, text => /Tea is ready/.test(text || ''), 40, 100);
+    check('…and back once the snip is over', /Tea is ready/.test(noteBack || ''), { noteBack });
+
+    current = 'a long notification';
+    const cards = {};
+    for (const [name, body] of [['one', 'Milk is in the fridge.'], ['two', 'Click me, or put your mouse on me and I\'ll stay right here.'], ['cut', 'It has been brewing a while. '.repeat(12)], ['with a much longer title than most have', 'Still tidy.']]) {
+      await frame.evaluate(text => window.__note(text[0], text[1]), [`Card ${name}`, body]);
+      await waitFor(cardText, text => (text || '').includes(`Card ${name}`), 100, 100);
+      await sleep(400);
+      cards[name] = await snipPage.evaluate(() => { const detail = document.querySelector('.atmos-toast-detail'); return { height: document.querySelector('.atmos-toast').offsetHeight, lines: Math.round(detail.clientHeight / parseFloat(getComputedStyle(detail).lineHeight)), cut: detail.scrollHeight > detail.clientHeight + 1, header: (() => { const title = document.querySelector('.atmos-toast-title').getBoundingClientRect(), from = document.querySelector('.atmos-toast-from').getBoundingClientRect(); return title.right <= from.left && from.top < title.bottom && title.top < from.bottom; })() }; });
+      await snipPage.screenshot({ path: path.join(out, `notification-${name}.png`) }).catch(() => {});
+    }
+    check('what a notification says: one line, two when it needs them (its card taller), cut after that', cards.one.lines === 1 && cards.two.lines === 2 && !cards.two.cut && cards.two.height > cards.one.height && cards.cut.lines === 2 && cards.cut.cut, cards);
+    check('…its title on top, whose it is on the right of the same line', Object.values(cards).every(card => card.header), cards);
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

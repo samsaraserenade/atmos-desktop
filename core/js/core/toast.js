@@ -9,7 +9,7 @@
  * `open`: what clicking its picture does. The picture is then the whole card, `title` a small label in its corner,
  * and no ×: swiped to the right, it goes.
  *
- * `from`: whose it is, small above the title (the extension's name).
+ * `from`: whose it is, small, across from the title (the extension's name).
  *
  * `press`: what clicking the card itself does, in place of unfolding its text (an extension's notification).
  *

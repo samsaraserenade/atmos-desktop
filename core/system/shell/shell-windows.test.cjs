@@ -131,6 +131,9 @@ test('a flyout: above the taskbar, by its button\'s edge, within the screen, the
   assert.deepEqual(shotPlace(SCREEN, { width: 340, height: 191 }), { x: 3072 - 358, y: 1728 - 68 - 191, width: 358, height: 191 }, 'a screenshot\'s picture: 18 from the right, 14 over the taskbar');
   assert.equal(shotPlace(SCREEN, { width: 340, height: 191, taskbarShown: false }).y, 1728 - 18 - 191);
   assert.equal(shotPlace(SCREEN, { width: 9999, height: 9999 }).height, 300);
+  // A notification: exactly its card, where a menu at the right of the taskbar stands.
+  assert.deepEqual(shotPlace(SCREEN, { width: 340, height: 80, glass: true }), flyoutPlace(SCREEN, { shown: true, anchor: 3072, width: 340, height: 80 }));
+  assert.equal(shotPlace(SCREEN, { width: 340, height: 80, glass: true }).width, 340);
 });
 
 test('a flyout asked for: only its kinds, a number for where, an app\'s windows as data', () => {

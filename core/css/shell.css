@@ -343,7 +343,10 @@ html[data-shot], html[data-shot] body, html[data-notification], html[data-notifi
 html[data-shot] :is(.snip-frame, .snip-dim, .snip-box), html[data-notification] :is(.snip-frame, .snip-dim, .snip-box) { display:none; }
 html[data-shot] body, html[data-notification] body { font-family:var(--app-font-family, sans-serif); }
 html[data-shot] .atmos-toast, html[data-notification] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shadow:none; }
-html[data-notification] .atmos-toast-close { display:none; }
+html[data-notification] .atmos-toast-actions { display:none; }
+html[data-notification] .atmos-toast-body { padding-right:14px; }
+/* A notification's glass and corners, a taskbar menu's (.taskbar-popover, .flyout-window), Hyprland's blur behind it; there at once, as they are. */
+html[data-notification] .atmos-toast { border-color:rgba(var(--ink-rgb),.1); border-radius:var(--window-radius, 10px); background:rgba(var(--surface-rgb),var(--shell-opacity, .9)); transition:none; }
 
 /* ── The Ctrl+Alt+Delete screen (js/shell/leave.js) ──────────────────────── */
 /* The desktop is dark at once, and the choices come out from the middle, the nearest first: one movement. */

@@ -77,7 +77,7 @@ function createExtensionNotifications({
     timer = null;
   }
 
-  /** A screenshot starts: the card goes, and comes back first once it's over (resume). Whether there was one. */
+  /** A screenshot's overlay is coming: the card goes, and comes back first once it's over (resume). Whether there was one. */
   function pause() {
     if (!active) return false;
     if (timer !== null) clearTimer(timer);

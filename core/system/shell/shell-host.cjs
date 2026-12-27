@@ -50,7 +50,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   let lingering = null;
   // The windows that cover the whole screen: the snipping tool's overlay and the Ctrl+Alt+Delete screen.
   const covers = { snip: { shown: false }, leave: { shown: false } };
-  let shot = null;     // the picture just taken, in the snip's window: { width, height }
+  let shot = null;     // the picture just taken, or a notification's card, in the snip's window: { width, height, glass }
   let lastApp = null;  // the last window with the keyboard that isn't the shell's
   let screen = null;
   let quitting = false;
@@ -650,23 +650,26 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     showSnip: () => cover('snip').show(),
     hideSnip: () => cover('snip').hide(),
     snipReady: () => cover('snip').ready(),
-    /** The picture just taken (js/shell/shot.js), `width`×`height`, above every window but a fullscreen one; not given the keyboard. */
-    showShot({ width, height }) {
+    /**
+     * The picture just taken (js/shell/shot.js), `width`×`height`, above every window but a fullscreen one; not given the
+     * keyboard. `glass`: a notification's card, the menus' glass behind it and their corners, until hideShot.
+     */
+    showShot({ width, height, glass = false }) {
       const window = surfaceWindow('snip');
       if (!window || !screen || covers.snip.shown) return false;
-      shot = { width, height };
-      placeNow(window, targetFor('snip'), lua.raiseWindow(window.address));
+      shot = { width, height, glass };
+      placeNow(window, targetFor('snip'), `${glass ? `${lua.glassWindow(window.address, true)}; ` : ''}${lua.raiseWindow(window.address)}`);
       return true;
     },
     /** It, or its viewer, away; the keyboard back if pressing it took it. Whether there was one. */
     hideShot() {
-      const was = !!shot;
+      const was = !!shot, glass = shot?.glass === true;
       shot = null;
       if (covers.snip.shown) return cover('snip').hide();
       const window = was && surfaceWindow('snip');
       if (!window || !screen) return was;
       const app = shotHasKeyboard() && model.list().find(item => item.address === lastApp);
-      placeNow(window, targetFor('snip'), app ? giveLua({ window: app }) : '');
+      placeNow(window, targetFor('snip'), [glass && lua.glassWindow(window.address, false), app && giveLua({ window: app })].filter(Boolean).join('; '));
       return true;
     },
     snipContents: () => cover('snip').contents(),

@@ -1798,7 +1798,7 @@ const _snipPages = new WeakSet();
 _page.handle('snip:ready', [ROLE.shell], event => { _snipPages.add(event.sender); return true; });
 // The picture just taken, above your windows (js/shell/shot.js), or null: { id }. Its page says once it's drawn, looked at, or gone.
 let _shot = null;
-let _snipping = false;        // one being taken: notifications wait for it, and for its picture
+let _snipping = false;        // one being taken: new notifications wait for it, and for its picture
 let _notificationCard = null; // { id }: the extension's notification card in that window
 async function _showShot(shot) {
   if (!_shell?.openSnip) return false;
@@ -1843,13 +1843,12 @@ function _dismissNotification(notification) {
 }
 _page.handle('snip:notification', [ROLE.shell], (_event, id, what, width, height) => {
   if (!_notificationCard || _notificationCard.id !== id) return false;
-  if (what === 'card') return _shell?.showShot({ width, height }) ?? false;
+  if (what === 'card') return _shell?.showShot({ width, height, glass: true }) ?? false;
   if (what === 'hover' || what === 'leave') _extensionAsks.notifications.hover(id, what === 'hover');
   return false;
 });
-/** Away before the screen's taken again, and off it: a frame or two. */
+/** The last picture's card away before the screen's taken again, and off it: a frame or two. */
 async function _endShot() {
-  if (_extensionAsks.notifications.pause()) await new Promise(resolve => setTimeout(resolve, 50));
   if (!_shot) return;
   _shot = null;
   _shell?.snipContents()?.send('snip:shot', null);
@@ -1908,7 +1907,8 @@ function _screenshotter() {
   const { spawn } = require('child_process');
   _snip = createSnip({
     // The session's own overlay: one capture, raw, chosen from on Atmos's window.
-    grab: _grabScreen,
+    // A notification on screen is in the picture; its card is away before the overlay comes, which is in the same window.
+    grab: async () => { const frame = await _grabScreen(); _extensionAsks.notifications.pause(); return frame; },
     overlay: _snipOverlay,
     encodeCrop: _encodeCrop,
     write: (file, bytes) => fs.promises.writeFile(file, bytes),
