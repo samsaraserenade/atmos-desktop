@@ -1,65 +1,100 @@
 # Installing Atmos
 
-The short version is in the [README](../README.md#install). This page has the details.
-
-## What the installer does
-
-The installer goes through five stages, and changes nothing before the
-fourth:
-
-| Stage | What happens |
-|---|---|
-| **Check** | It looks at the computer: Arch, your account and sudo, your language and keyboard, the network, the release, room on the disk, the graphics card and its driver, sound, the login screen there now, Chromium's sandbox. Each is ticked; anything in the way stops it here, with what to do. |
-| **Choose** | With the arrow keys, a web browser to install beside Atmos (Firefox, Chromium or none; Atmos has none of its own). |
-| **Ready** | What it is about to do, in short; `d` shows every step with its commands. Enter installs; `q` leaves with nothing changed. |
-| **Install** | The `atmos-desktop` package, downloaded and checked against Atmos's signature (it stops if it can't check, or if it isn't Atmos's); then `sudo pacman -Syu --noconfirm` with that package in it, so Arch and Atmos are updated together or not at all (it brings Atmos's own compositor, greetd, PipeWire, the keyring, the portals and fonts; and the sound card's firmware, where it needs one); `atmos-setup` (greetd as the login screen, your keyring unlocked when you log in, NVIDIA's settings, the boot splash). Each step shows as it runs; all of it is written to `~/.local/state/atmos/install.log`. |
-| **Done** | A few keys to know, what to do if something is wrong, and Enter to restart. |
-
-Two limits come with the package, for the whole system: logs keep at most
-500 MB, and a crash dump at most 256 MB (2 GB of them in all). They are
-`/usr/lib/systemd/journald.conf.d/` and `coredump.conf.d/` files; your own in
-`/etc/systemd/` win.
-
-It never touches disks, partitions, the bootloader or your files, and each
-system file it replaces is kept beside it as `<file>.atmos-backup`. Run it
-again any time to update or repair: what is done is skipped, and a file you
-changed since is kept as `<file>.atmos-edited`.
-
-`bash install.sh --dry-run` checks, asks and shows the plan, and stops
-there. `bash install.sh --demo` plays the whole of it on a made-up
-computer, without the network or your password. `--yes` asks nothing
-(`--login-screen`, `--browser <firefox|chromium|none>` give the answers);
-`--help` lists the rest.
+The short version is in the [README](../README.md#install). This page has the
+details.
 
 ## Don't have Arch yet?
 
-Atmos's installer never touches a disk, so Arch goes on first, with Arch's
-own installer. About fifteen minutes:
+Atmos needs Arch Linux first. It takes about fifteen minutes:
 
-1. Download the ISO from [archlinux.org/download](https://archlinux.org/download/)
-   and write it to a USB stick (on Windows, Rufus or balenaEtcher; on
-   Linux, `dd` or GNOME Disks).
-2. Start the computer from the stick. For Wi-Fi, `iwctl` connects
-   (`station wlan0 connect <your network>`); a cable needs nothing.
-3. Run `archinstall` and set these, leaving the rest as it is offered:
+1. Download the [Arch ISO](https://archlinux.org/download/) and write it to a
+   USB stick, with Rufus or balenaEtcher on Windows, or GNOME Disks on Linux.
+2. Start the computer from the stick. On Wi-Fi, connect with
+   `iwctl station wlan0 connect <your network>`.
+3. Run `archinstall`, set these and leave the rest:
 
    | In archinstall | Choose |
    |---|---|
-   | Disk configuration | The disk Arch is to have. **This erases it**: copy anything you want to keep off it first. |
-   | Profile | Minimal (no desktop: Atmos is the desktop) |
-   | Graphics driver | NVIDIA's open driver with an NVIDIA card; otherwise as offered |
+   | Disk configuration | The disk for Arch. **This erases it**, so copy off anything you want to keep. |
+   | Profile | Minimal |
+   | Graphics driver | NVIDIA's open driver if you have an NVIDIA card, otherwise what it offers |
    | Network configuration | NetworkManager |
    | User account | Yourself, as a superuser (sudo) |
-   | Locales, Timezone | Your keyboard layout, language and time zone: Atmos takes them from here |
+   | Locales, Timezone | Your keyboard layout, language and time zone, which Atmos uses too |
 
-4. Install, restart without the stick, and sign in at the text console.
-   That is where Atmos's installer runs (step 2 in the [README](../README.md#install)). On Wi-Fi, `nmtui`
-   connects first.
+4. Restart without the stick and sign in. On Wi-Fi, `nmtui` connects. Then run
+   Atmos's installer (step 2 in the [README](../README.md#install)).
+
+## What the installer does
+
+Nothing changes until you press Enter at **Ready**.
+
+| Stage | What happens |
+|---|---|
+| **Check** | Looks at your computer: Arch, your account, network, disk space, graphics, sound and login screen. If something is in the way, it stops and says what to do. |
+| **Choose** | Asks which web browser you want: Firefox, Chromium or none. Atmos doesn't come with one. |
+| **Ready** | Says what it will do. `d` shows every command, Enter installs and `q` leaves. |
+| **Install** | Downloads Atmos and checks its signature, updates Arch and installs Atmos in one go, then sets up the login screen, keyring, NVIDIA and boot splash. |
+| **Done** | Shows a few keys to know. Enter restarts. |
+
+It never touches your disks, partitions, bootloader or files. A system file it
+replaces is kept beside it as `<file>.atmos-backup`, and one you changed since
+as `<file>.atmos-edited`. The log is `~/.local/state/atmos/install.log`.
+
+Run it again any time to update or repair. It also takes:
+
+| Option | What it does |
+|---|---|
+| `--dry-run` | Checks, asks and shows the plan, then stops |
+| `--demo` | Plays the whole thing on a made-up computer |
+| `--yes` | Asks nothing |
+| `--browser <name>` | `firefox`, `chromium` or `none` |
+| `--login-screen` | Starts at the login screen instead of Atmos's lock screen |
+| `--help` | Lists the rest |
+
+Atmos also limits system logs to 500 MB and crash dumps to 256 MB each, 2 GB in
+all. Your own settings in `/etc/systemd/` win.
+
+## Updates
+
+**Atmos** updates itself. It downloads a new version in the background, checks
+its signature, and switches to it when you quit Atmos or press "Restart to
+update" in Settings. Turn off "Update Atmos automatically" there and it only
+tells you.
+
+**The compositor and login session** change less often. When a release says they
+did, run the installer again.
+
+**Arch** updates with the installer, in Settings → System → Updates, or with
+`sudo pacman -Syu`. Sometimes pacman refuses with "breaks dependency … required
+by atmos-desktop". Arch has moved on a library the compositor needs, and
+refusing keeps your desktop working. Arch's updates wait until there's an Atmos
+built for it, then the installer updates both.
+
+## Removing Atmos
+
+```sh
+atmos-remove
+```
+
+It lists what will go and asks first (`--dry-run` only lists). Your old login
+screen and system files come back, and the packages that came only for Atmos go.
+NVIDIA's stay, as your screen needs them. Restart to finish. If you had no other
+login screen, the computer starts at a text console.
+
+Your files stay, and so do Atmos's settings and extensions. To delete those too,
+remove `~/.config/atmos`, `~/.local/share/atmos`, `~/.local/state/atmos` and
+`~/.cache/atmos`.
+
+## If something goes wrong
+
+Ctrl+Alt+F2 is always a text console. Fixes are in
+[linux/README.md](../linux/README.md#when-something-goes-wrong).
 
 ## By hand
 
-For a first install (to update, use the installer). The two checks say `Signature Verified
-Successfully` and `OK`; a failed one stops before anything is installed.
+For a first install without the installer. The two checks should say `Signature
+Verified Successfully` and `OK`. If either fails, nothing is installed.
 
 ```sh
 sudo pacman -Syu
@@ -71,54 +106,10 @@ openssl pkeyutl -verify -pubin -inkey atmos.pem -rawin -in SHA256SUMS -sigfile S
 atmos-setup          # atmos-setup --dry-run says what it will do first
 ```
 
-For the boot splash, add `splash` to the kernel's command line; the installer
-and `atmos-setup` say so when it isn't there. With GRUB, add it to
-`GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then run
-`sudo grub-mkconfig -o /boot/grub/grub.cfg` (or wherever your `grub.cfg` is).
-`GRUB_TIMEOUT_STYLE=hidden` and `GRUB_TIMEOUT=1` hide GRUB's menu too.
+For the boot splash, add `splash` to the kernel's command line. With GRUB, that's
+`GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then
+`sudo grub-mkconfig -o /boot/grub/grub.cfg`. `GRUB_TIMEOUT_STYLE=hidden` and
+`GRUB_TIMEOUT=1` there hide GRUB's menu too.
 
-(The AUR's `atmos-desktop` is coming: the AUR isn't taking new accounts
-just now.)
-
-## If something goes wrong
-
-See [linux/README.md](../linux/README.md#when-something-goes-wrong).
-Ctrl+Alt+F2 is always a text console. From a clone of this
-repository, `linux/install.sh` does the same as the package.
-
-## Removing Atmos
-
-```sh
-atmos-remove
-```
-
-It says what it does, lists the packages that go, and asks first (`--dry-run` only says). Your old login
-screen is switched back on, each system file Atmos replaced is put back
-(`<file>.atmos-backup`), and Atmos goes with the packages that came only for
-it. NVIDIA's packages stay, as your screen needs them. Restart to finish. With no other login screen installed, the computer
-starts at a text console.
-
-Your files stay, and Arch's updates. So do your Atmos settings and extensions,
-until you delete them: `~/.config/atmos`, `~/.local/share/atmos`,
-`~/.local/state/atmos` and `~/.cache/atmos`.
-
-## Updates
-
-Atmos updates itself: when a newer Atmos is out, it downloads it in the
-background, checks it against the release's signed index, and puts it in
-place when you quit Atmos (or at once, from "Restart to update" at the foot
-of Settings' pages). Your settings and extensions stay, in `~/.config/atmos`.
-"Update Atmos automatically" there turns it off; Atmos then only says a new
-version is available. The session's own files (`atmos-desktop`: the
-login session, the compositor and its config, the helpers) change less often; when a
-release says they did, run the installer again.
-
-The installer updates Arch with it. Arch can also be updated by itself:
-Settings → System → Updates, or `sudo pacman -Syu`.
-
-Atmos's compositor is built against a few of Arch's libraries. When Arch moves
-one of them on, `pacman -Syu` refuses the whole update ("breaks dependency …
-required by atmos-desktop") rather than leave you without a desktop. Run
-Atmos's installer again once there is an Atmos built for the new library: it
-updates both in one step. Until then Arch's updates wait, so keep that in mind
-if you need one the day it comes out.
+From a clone of this repository, `linux/install.sh <Atmos AppImage>` does the
+same. Atmos isn't in the AUR yet, as it isn't taking new accounts.
