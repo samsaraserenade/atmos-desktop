@@ -1887,7 +1887,7 @@ step('in the tick', function() finance.at = { x = 3, y = 3 }; atmosShell.tick();
   assert.equal(lines['in the tick'], 'window.move 0xb1 4,4', 'part of the 50 ms tick');
 });
 
-test('the window grid (23 Dec): what you drag or resize comes to a line as you let go; Alt, off and the rest left be; the lines go with the canvas, and Alt locks it to the screen', options, () => {
+test('the window grid (23 Dec): what you drag or resize comes to a line as you let go; Alt, off and the rest left be; the canvas comes back to the screen\'s lines as you let go of it, Alt leaving it too', options, () => {
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 local screen = { width = 3840, height = 2160, x = 0, y = 0, scale = 1.25 }
@@ -1978,7 +1978,7 @@ atmosGrid.placed = {}; put(files, 300, 300, 640, 640); put(foot, -1500, 330, 800
 atmosGrid.dropped('0xb2'); ticks(3); say('zoomed, moved', foot)
 put(foot, 20, 330, 837, 600); atmosGrid.dropped('0xb2', 20, 330, 800, 600); ticks(3); say('zoomed, right edge', foot)
 atmosGrid.dropped('0xgone')
--- The desktop dragged and let go with Alt: the lines from the screen's corner again, all by the same amount.
+-- The desktop dragged and let go: the lines from the screen's corner again, all by the same amount.
 hl.atmos.follow = function() return true end
 local function lock(dx, dy, alt)
   ticks(1); atmosSnap.press(); atmosCanvas.grab(); ticks(1)
@@ -1988,11 +1988,12 @@ local function lock(dx, dy, alt)
 end
 atmosGrid.placed = {}; put(files, 300, 300, 640, 640); drag(files, 100, 100); put(foot, 1500, 330, 800, 600); drag(foot, 10, 10)
 local wasX, wasY = foot.at.x - files.at.x, foot.at.y - files.at.y
-lock(20, -9); print('freely:' .. files.at.x % 64)
-lock(5.4, 220.3, true); print(string.format('locked:%g,%g %g,%g', files.at.x % 64, files.at.y % 64, foot.at.x - files.at.x - wasX, foot.at.y - files.at.y - wasY))
+lock(20, -9, true); print('freely:' .. files.at.x % 64)
+lock(0, 0); print('clicked:' .. files.at.x % 64)
+lock(5.4, 220.3); print(string.format('locked:%g,%g %g,%g', files.at.x % 64, files.at.y % 64, foot.at.x - files.at.x - wasX, foot.at.y - files.at.y - wasY))
 atmosGrid.placed = {}; hl.get_active_window = function() return foot end
 put(files, 301, 303, 640, 640); put(foot, 1500, 340, 800, 600)
-lock(8, 8, true); say('none on them, the rest', files); say('none on them, yours', foot)
+lock(8, 8); say('none on them, the rest', files); say('none on them, yours', foot)
 `;
   const file = path.join(path.dirname(harness), 'window-grid.lua');
   fs.writeFileSync(file, script);
@@ -2026,8 +2027,9 @@ lock(8, 8, true); say('none on them, the rest', files); say('none on them, yours
   assert.equal(lines['edge near'], '1500,330 1540x600', 'a resize: the edge you moved');
   assert.equal(lines['zoomed, moved'], '-1504,318 800x600', 'dropped while zoomed out: onto the lines, off the screen too');
   assert.equal(lines['zoomed, right edge'], '20,330 812x600', 'its edge pulled while zoomed out: that edge alone');
-  assert.notEqual(Number(lines.freely), 32, 'the desktop dragged without Alt: left where it is');
-  assert.equal(lines.locked, '32,32 0,0', 'with it: on the screen\'s lines, nothing moved among the rest');
+  assert.equal(lines.freely, '52', 'the desktop dragged with Alt: left where it is');
+  assert.equal(lines.clicked, '52', 'and a click on it, not moved, changes nothing');
+  assert.equal(lines.locked, '32,32 0,0', 'without it: on the screen\'s lines, nothing moved among the rest');
   assert.equal(lines['none on them, yours'], '1504,318 800x600', 'none on the lines: the one you\'re in goes to one');
   assert.match(lines['none on them, the rest'], /^30\d,(28|27)\d 640x640$/, 'the rest with it');
   assert.equal(lines['at 133'], '9', 'a whole number of whole-pixel steps: 15 at 133%, its gap 9');

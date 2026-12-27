@@ -128,7 +128,7 @@ export async function renderDesktopSession(host) {
     <section class="sa-section">
       <div class="sa-heading">Windows</div>
       <div class="sa-card">
-      <div class="sa-row sm-display-window-grid" title="A window you drag or resize lines up as you let go. Hold Alt to leave it where it is."><span class="sa-label">Snap to grid</span>
+      <div class="sa-row sm-display-window-grid" title="A window you drag or resize lines up as you let go, and so does the desktop. Hold Alt to leave it where it is."><span class="sa-label">Snap to grid</span>
         <span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Snap to grid">${[[0, 'Off'], [16, '16'], [32, '32'], [64, '64'], [128, '128']].map(([points, label]) => {
           const on = points === (state.windowGrid || 0);
           return `<button type="button" role="radio" data-window-grid="${points}" aria-checked="${on}"${on ? ' class="active"' : ''}>${label}</button>`;
