@@ -18,23 +18,25 @@ test('atmos processes: each by what it is, the most memory first; pages by their
     page('Atmos Background', 'atmos://app/index.html', 12, [[frame('plugin:music'), 13], [frame('plugin:finance'), 13], [frame('plugin:music'), 13], [frame('service:gone'), 14]]),
     page('Someone’s site', 'https://example.org/', 15),
     page('In Music', 'https://example.com/', 17, [['https://ads.example/', 17]]),
+    page('', 'about:blank', 18),
     { get mainFrame() { throw new Error('closed'); } },
   ], { isAppUrl: url => url.startsWith('atmos://app/'), titleOf: page => page.title, nameOf, ownerOf: page => ({ 'My weather': 'plugin:weather', 'In Music': 'plugin:music' })[page.title] || null });
-  const memory = { 1: 204800, 2: 225280, 3: 10240, 4: 2048, 10: 20480, 11: 92160, 12: 21504, 13: 122880, 14: 5120, 15: 51200, 16: 30720, 17: 40960 };
+  const memory = { 1: 204800, 2: 225280, 3: 10240, 4: 2048, 10: 20480, 11: 92160, 12: 21504, 13: 122880, 14: 5120, 15: 51200, 16: 30720, 17: 40960, 18: 8192 };
   assert.deepEqual(processLines({
     names, nameOf, share: pid => memory[pid] ?? null,
     metrics: [
       { pid: 1, type: 'Browser' }, { pid: 2, type: 'GPU' }, { pid: 3, type: 'Utility', name: 'Network Service', serviceName: 'network.mojom.NetworkService' },
       { pid: 4, type: 'Utility', name: 'Atmos plugin music', serviceName: 'node.mojom.NodeService' }, { pid: 99, type: 'Tab' },
-      ...[10, 11, 12, 13, 14, 15, 16, 17].map(pid => ({ pid, type: 'Tab' })),
+      ...[10, 11, 12, 13, 14, 15, 16, 17, 18].map(pid => ({ pid, type: 'Tab' })),
     ],
   }), [
-    'Atmos: 481 MiB in 5 processes',
+    'Atmos: 489 MiB in 6 processes',
     '      2    220 MiB  Graphics',
     '      1    200 MiB  Atmos',
     '     16     30 MiB  Desktop',
     '     12     21 MiB  Background (window)',
     '      3     10 MiB  Network',
+    '     18      8 MiB  A page',
     'Extensions: 327 MiB in 7 processes',
     '     13    120 MiB  Music, Sable',
     '     11     90 MiB  Weather',

@@ -34,7 +34,8 @@ function extensionOf(url) {
  * The names of the pages in each process: Map(pid → Map(name → whether it's an extension's)). `pages`: every webContents;
  * `isAppUrl`: whether an address is Atmos's own page; `titleOf(page)`: its window's title; `nameOf(ref)`: an extension's
  * name, or null; `ownerOf(page)`: the extension a window is there for, or a web page is in, or null. An extension's are
- * all "its name (…)". A web page is always an extension's, known or not: Atmos opens none itself.
+ * all "its name (…)". A web page is always an extension's, known or not: Atmos opens none itself. An empty page
+ * that's nobody's is Atmos's (the one the clipboard's pictures are drawn in).
  */
 function pagesByProcess(pages, { isAppUrl, titleOf, nameOf, ownerOf }) {
   const names = new Map();
@@ -44,7 +45,7 @@ function pagesByProcess(pages, { isAppUrl, titleOf, nameOf, ownerOf }) {
         const ref = extensionOf(frame.url);
         const top = frame === page.mainFrame, own = isAppUrl(frame.url), owner = ref || (top ? ownerOf(page) : null);
         const called = owner && (nameOf(owner) || owner);
-        const name = ref ? called : !top ? null : own ? (called ? `${called} (window)` : windowName(titleOf(page))) : called ? `${called} (web page)` : 'A web page';
+        const name = ref ? called : !top ? null : own ? (called ? `${called} (window)` : windowName(titleOf(page))) : called ? `${called} (web page)` : /^https?:/i.test(frame.url) ? 'A web page' : null;
         if (!name) continue;
         if (!names.has(frame.osProcessId)) names.set(frame.osProcessId, new Map());
         names.get(frame.osProcessId).set(name, !!owner || !own);
