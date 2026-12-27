@@ -12,31 +12,24 @@ html, body { height: 100%; }
 body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
 .btop { min-height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: transparent; }
 .meta { display: flex; gap: 12px; color: rgba(var(--ink-rgb), .58); font-size: 11px; font-variant-numeric: tabular-nums; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-.card { padding: 12px 14px; border-radius: 14px; background: rgba(var(--surface-rgb), .5); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), .08); min-width: 0; }
-.card h2 { margin: 0 0 8px; font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
-.big { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
-.big strong { font-size: 26px; font-weight: 650; line-height: 1; }
-.big span { font-size: 11px; color: rgba(var(--ink-rgb), .55); }
-.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.row .label { color: rgba(var(--ink-rgb), .62); }
-.row .value { font-weight: 550; }
-.bar { height: 5px; border-radius: 99px; background: rgba(var(--ink-rgb), .1); overflow: hidden; margin-top: 3px; }
-.bar > i { display: block; height: 100%; border-radius: inherit; background: var(--color-positive); transition: width .25s ease; }
-.bar > i.hot { background: var(--color-negative); }
-.cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 5px 8px; margin-top: 9px; }
-.core { min-width: 0; }
-.core .cap { display: flex; justify-content: space-between; font-size: 9px; color: rgba(var(--ink-rgb), .5); font-variant-numeric: tabular-nums; }
-.core .bar { height: 4px; margin-top: 2px; }
-.spark { display: block; width: 100%; height: 34px; margin-top: 8px; overflow: visible; }
-.spark polyline { fill: none; stroke: var(--color-positive); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
-.spark polyline.secondary { stroke: rgba(var(--ink-rgb), .45); }
-.gpu-off { color: rgba(var(--ink-rgb), .5); padding: 6px 0 2px; }
-.procs { flex: 1; min-height: 160px; margin: 6px -14px -14px; display: flex; flex-direction: column; }
+.metrics { display: flex; flex-wrap: wrap; gap: 24px 28px; padding: 6px 14px 0; }
+.metric[hidden] { display: none; }
+.metric { position: relative; flex: 1 1 170px; min-width: 0; font-variant-numeric: tabular-nums; }
+.metric h2 { margin: 0 0 8px; font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
+.metric strong { display: block; font-size: 26px; font-weight: 650; line-height: 1; white-space: nowrap; }
+.metric strong.hot { color: var(--color-negative); }
+.metric p { margin: 7px 0 0; font-size: 11px; color: rgba(var(--ink-rgb), .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cores { position: absolute; top: 18px; right: 0; display: flex; align-items: flex-end; gap: 2px; width: 46%; max-width: 96px; height: 26px; }
+.cores i { flex: 1; min-width: 0; height: 100%; background: linear-gradient(rgba(var(--ink-rgb), .8), rgba(var(--ink-rgb), .8)) bottom / 100% max(2px, var(--busy, 0%)) no-repeat rgba(var(--ink-rgb), .08); border-radius: 1px; }
+.graph { display: block; width: 100%; height: 44px; margin-top: 12px; border-bottom: 1px solid rgba(var(--ink-rgb), .12); }
+.graph polyline { fill: none; stroke: rgba(var(--ink-rgb), .85); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.graph polyline.second { stroke: rgba(var(--ink-rgb), .3); }
+.graph polygon { fill: rgba(var(--ink-rgb), .07); }
+.procs { flex: 1; min-height: 160px; margin: 14px -14px -14px; display: flex; flex-direction: column; }
 .procs h2 { margin: 0; font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
 .procs-head { display: flex; justify-content: space-between; align-items: center; padding: 0 28px; margin-bottom: 6px; }
 .table-wrap { flex: 1 0 200px; overflow: auto; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 8px; text-align: left; white-space: nowrap; }
 th { position: sticky; top: 0; z-index: 2; background: rgba(var(--surface-rgb), .96); color: rgba(var(--ink-rgb), .55); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; user-select: none; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
 th:hover { color: rgb(var(--ink-rgb)); }
@@ -45,64 +38,51 @@ th:first-child, td:first-child { padding-left: 28px; }
 th:last-child, td:last-child { padding-right: 28px; }
 tbody tr.odd { background: rgba(var(--ink-rgb), .025); }
 tbody tr:not(.group):hover { background: rgba(var(--ink-rgb), .06); }
-td.name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-td.pid { color: rgba(var(--ink-rgb), .6); width: 80px; }
+td.name { overflow: hidden; text-overflow: ellipsis; }
+td.pid { color: rgba(var(--ink-rgb), .6); }
+th:first-child { width: 88px; }
+th:last-child { width: 116px; }
 tr.group td { position: sticky; top: 22px; z-index: 1; padding-top: 12px; padding-bottom: 6px; background: rgba(var(--surface-rgb), .96); font-weight: 650; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
 tr.group small { margin-left: 6px; font-size: 10px; font-weight: 500; color: rgba(var(--ink-rgb), .5); }
 .empty { padding: 14px 8px; color: rgba(var(--ink-rgb), .5); }
-.flash { box-shadow: inset 0 0 0 1px var(--color-positive), 0 0 0 1px rgba(var(--ink-rgb), .05); transition: box-shadow .4s ease; }
+.flash { background: rgba(var(--ink-rgb), .06); }
 @media (max-width: 620px) { .meta { display: none; } }
 `,
 }));
 
 document.body.innerHTML = `
 <main class="btop" data-atmos-glass="panel">
-  <section class="grid">
-    <article class="card" id="sec-cpu">
+  <section class="metrics">
+    <article class="metric" id="sec-cpu">
       <h2>CPU</h2>
-      <div class="big"><strong id="cpu-big">0%</strong><span id="cpu-sub"></span></div>
-      <svg class="spark" id="cpu-spark" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline points=""></polyline></svg>
+      <strong id="cpu-big">–</strong>
       <div class="cores" id="cores"></div>
+      <p id="cpu-sub">&nbsp;</p>
+      <svg class="graph" id="cpu-graph" viewBox="0 0 120 32" preserveAspectRatio="none"><polygon></polygon><polyline class="second"></polyline><polyline class="first"></polyline></svg>
     </article>
-
-    <article class="card" id="sec-mem">
+    <article class="metric" id="sec-mem">
       <h2>Memory</h2>
-      <div class="big"><strong id="mem-big">0%</strong><span id="mem-sub"></span></div>
-      <div class="bar"><i id="mem-bar"></i></div>
-      <div class="row"><span class="label">Swap</span><span class="value" id="swap-text">0 B / 0 B</span></div>
-      <div class="bar"><i id="swap-bar"></i></div>
-      <div class="row" id="zram-row" hidden><span class="label">Zram</span><span class="value" id="zram-text">0 B / 0 B</span></div>
-      <div class="bar" id="zram-bar-wrap" hidden><i id="zram-bar"></i></div>
-      <svg class="spark" id="mem-spark" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline points=""></polyline></svg>
+      <strong id="mem-big">–</strong>
+      <p id="mem-sub">&nbsp;</p>
+      <svg class="graph" id="mem-graph" viewBox="0 0 120 32" preserveAspectRatio="none"><polygon></polygon><polyline class="second"></polyline><polyline class="first"></polyline></svg>
     </article>
-
-    <article class="card" id="sec-gpu">
+    <article class="metric" id="sec-gpu">
       <h2>GPU</h2>
-      <div id="gpu-on">
-        <div class="big"><strong id="gpu-big">0%</strong><span id="gpu-sub"></span></div>
-        <div class="bar"><i id="gpu-bar"></i></div>
-        <div class="row"><span class="label">VRAM</span><span class="value" id="vram-text">0 B / 0 B</span></div>
-        <div class="bar"><i id="vram-bar"></i></div>
-        <div class="row"><span class="label">Temperature</span><span class="value" id="gpu-temp">--</span></div>
-        <svg class="spark" id="gpu-spark" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline points=""></polyline></svg>
-      </div>
-      <div class="gpu-off" id="gpu-off" hidden>No NVIDIA GPU detected</div>
+      <strong id="gpu-big">–</strong>
+      <p id="gpu-sub">&nbsp;</p>
+      <svg class="graph" id="gpu-graph" viewBox="0 0 120 32" preserveAspectRatio="none"><polygon></polygon><polyline class="second"></polyline><polyline class="first"></polyline></svg>
     </article>
-
-    <article class="card" id="sec-net">
+    <article class="metric" id="sec-net">
       <h2>Network</h2>
-      <div class="row"><span class="label">Download</span><span class="value" id="net-rx">0 B/s</span></div>
-      <div class="row"><span class="label">Upload</span><span class="value" id="net-tx">0 B/s</span></div>
-      <svg class="spark" id="net-spark" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline points=""></polyline><polyline class="secondary" points=""></polyline></svg>
+      <strong id="net-big">–</strong>
+      <p id="net-sub">&nbsp;</p>
+      <svg class="graph" id="net-graph" viewBox="0 0 120 32" preserveAspectRatio="none"><polygon></polygon><polyline class="second"></polyline><polyline class="first"></polyline></svg>
     </article>
-
-    <article class="card" id="sec-disk">
+    <article class="metric" id="sec-disk">
       <h2>Disk</h2>
-      <div class="row"><span class="label">Read</span><span class="value" id="disk-read">0 B/s</span></div>
-      <div class="row"><span class="label">Write</span><span class="value" id="disk-write">0 B/s</span></div>
-      <div class="row"><span class="label">Busy</span><span class="value" id="disk-util">0%</span></div>
-      <div class="bar"><i id="disk-bar"></i></div>
-      <svg class="spark" id="disk-spark" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline points=""></polyline><polyline class="secondary" points=""></polyline></svg>
+      <strong id="disk-big">–</strong>
+      <p id="disk-sub">&nbsp;</p>
+      <svg class="graph" id="disk-graph" viewBox="0 0 120 32" preserveAspectRatio="none"><polygon></polygon><polyline class="second"></polyline><polyline class="first"></polyline></svg>
     </article>
   </section>
 
@@ -120,7 +100,7 @@ document.body.innerHTML = `
           <tr>
             <th data-sort="pid" class="num">PID</th>
             <th data-sort="name">Process</th>
-            <th data-sort="pss" class="num">PSS</th>
+            <th data-sort="pss" class="num">Memory</th>
           </tr>
         </thead>
         <tbody id="proc-body"></tbody>
@@ -160,31 +140,31 @@ function formatUptime(seconds) {
   return `up ${minutes}m`;
 }
 
-function setBar(element, percent) {
-  const value = Math.max(0, Math.min(100, Number(percent) || 0));
-  element.style.width = `${value}%`;
-  element.classList.toggle('hot', value >= 85);
+const history = {};
+
+/** A metric's graph, one more reading on it: `first` in white, `second` faint behind it; both against `max`, or the most seen. */
+function draw(id, first, second = null, max = 0) {
+  const seen = history[id] ||= { first: [], second: [] };
+  for (const [name, value] of [['first', first], ['second', second]]) {
+    if (value === null) continue;
+    seen[name].push(value);
+    if (seen[name].length > HISTORY) seen[name].shift();
+  }
+  const top = max || Math.max(1024, ...seen.first, ...seen.second) * 1.15;
+  const graph = $(`${id}-graph`);
+  const line = svgPoint(seen.first, top);
+  graph.querySelector('.first').setAttribute('points', line);
+  graph.querySelector('.second').setAttribute('points', svgPoint(seen.second, top));
+  graph.querySelector('polygon').setAttribute('points', `${line.split(',')[0]},32 ${line} 120,32`);
 }
 
-const cpuHistory = [];
-const memHistory = [];
-const gpuHistory = [];
-const netRxHistory = [];
-const netTxHistory = [];
-const diskReadHistory = [];
-const diskWriteHistory = [];
-
-function drawSpark(id, history) {
-  document.querySelector(`#${id} polyline`).setAttribute('points', svgPoint(history, 100));
+function say(id, big, sub, hot = false) {
+  $(`${id}-big`).textContent = big;
+  $(`${id}-big`).classList.toggle('hot', hot);
+  $(`${id}-sub`).textContent = sub || '\u00a0';
 }
 
-function drawDualSpark(id, first, second) {
-  const lines = document.querySelectorAll(`#${id} polyline`);
-  const max = Math.max(1, ...first, ...second) * 1.15;
-  lines[0].setAttribute('points', svgPoint(first, max));
-  lines[1].setAttribute('points', svgPoint(second, max));
-}
-
+const HOT = 90;
 const GROUPS = [['app', 'Apps'], ['atmos', 'Atmos'], ['background', 'Background']];
 let procSort = { key: 'pss', dir: 'desc' };
 
@@ -219,86 +199,38 @@ function escapeHtml(text) {
 
 function renderCores(cores) {
   const host = $('cores');
-  if (host.children.length !== cores.length) {
-    host.innerHTML = cores.map(core => `
-      <div class="core">
-        <div class="cap"><span>c${core.index}</span><span data-core="${core.index}">0%</span></div>
-        <div class="bar"><i data-core-bar="${core.index}"></i></div>
-      </div>`).join('');
-  }
-  for (const core of cores) {
-    const label = host.querySelector(`[data-core="${core.index}"]`);
-    const bar = host.querySelector(`[data-core-bar="${core.index}"]`);
-    if (label) label.textContent = `${Math.round(core.percent)}%`;
-    if (bar) setBar(bar, core.percent);
-  }
+  while (host.children.length > cores.length) host.lastChild.remove();
+  while (host.children.length < cores.length) host.append(document.createElement('i'));
+  cores.forEach((core, index) => {
+    host.children[index].style.setProperty('--busy', `${Math.round(core.percent)}%`);
+    host.children[index].title = `Core ${core.index}: ${Math.round(core.percent)}%`;
+  });
 }
 
 function render(snapshot) {
   if (!snapshot) return;
-  const cpu = snapshot.cpu || { percent: 0, cores: [] };
-  const memory = snapshot.memory || { total: 0, used: 0, swap: { total: 0, used: 0 }, zram: null };
-  const net = snapshot.net || { rxRate: 0, txRate: 0 };
-  const disk = snapshot.disk || { readRate: 0, writeRate: 0, utilPercent: 0 };
+  const { cpu, memory, gpu, net, disk } = snapshot;
 
-  cpuHistory.push(cpu.percent);
-  if (cpuHistory.length > HISTORY) cpuHistory.shift();
-  memHistory.push(memory.percent);
-  if (memHistory.length > HISTORY) memHistory.shift();
-  netRxHistory.push(net.rxRate);
-  if (netRxHistory.length > HISTORY) netRxHistory.shift();
-  netTxHistory.push(net.txRate);
-  if (netTxHistory.length > HISTORY) netTxHistory.shift();
-  diskReadHistory.push(disk.readRate);
-  if (diskReadHistory.length > HISTORY) diskReadHistory.shift();
-  diskWriteHistory.push(disk.writeRate);
-  if (diskWriteHistory.length > HISTORY) diskWriteHistory.shift();
+  say('cpu', `${Math.round(cpu.percent)}%`, `${cpu.count} threads`, cpu.percent >= HOT);
+  renderCores(cpu.cores);
+  draw('cpu', cpu.percent, null, 100);
 
-  $('cpu-big').textContent = `${Math.round(cpu.percent)}%`;
-  $('cpu-sub').textContent = cpu.count ? `${cpu.count} threads` : '';
-  renderCores(cpu.cores || []);
-  drawSpark('cpu-spark', cpuHistory);
+  const swapped = memory.swap.used >= 1024 ** 2 ? `, ${formatBytes(memory.swap.used)} swapped` : '';
+  say('mem', `${Math.round(memory.percent)}%`, `${formatBytes(memory.used)} of ${formatBytes(memory.total)}${swapped}`, memory.percent >= HOT);
+  draw('mem', memory.percent, null, 100);
 
-  $('mem-big').textContent = `${Math.round(memory.percent)}%`;
-  $('mem-sub').textContent = `${formatBytes(memory.used)} / ${formatBytes(memory.total)}`;
-  setBar($('mem-bar'), memory.percent);
-  $('swap-text').textContent = `${formatBytes(memory.swap?.used || 0)} / ${formatBytes(memory.swap?.total || 0)}`;
-  setBar($('swap-bar'), memory.swapPercent ?? 0);
-  if (memory.zram) {
-    $('zram-row').hidden = false;
-    $('zram-bar-wrap').hidden = false;
-    $('zram-text').textContent = `${formatBytes(memory.zram.used)} / ${formatBytes(memory.zram.total)}`;
-    setBar($('zram-bar'), memory.zram.percent);
-  } else {
-    $('zram-row').hidden = true;
-    $('zram-bar-wrap').hidden = true;
-  }
-  drawSpark('mem-spark', memHistory);
-
-  const gpu = snapshot.gpu;
-  $('gpu-on').hidden = !gpu;
-  $('gpu-off').hidden = !!gpu;
+  // Only NVIDIA's says (nvidia-smi).
+  $('sec-gpu').hidden = !gpu;
   if (gpu) {
-    $('gpu-big').textContent = `${Math.round(gpu.utilPercent)}%`;
-    $('gpu-sub').textContent = `VRAM ${Math.round(gpu.memPercent)}%`;
-    setBar($('gpu-bar'), gpu.utilPercent);
-    $('vram-text').textContent = `${formatBytes(gpu.memUsed)} / ${formatBytes(gpu.memTotal)}`;
-    setBar($('vram-bar'), gpu.memPercent);
-    $('gpu-temp').textContent = `${Math.round(gpu.tempC)} C`;
-    gpuHistory.push(gpu.utilPercent);
-    if (gpuHistory.length > HISTORY) gpuHistory.shift();
-    drawSpark('gpu-spark', gpuHistory);
+    say('gpu', `${Math.round(gpu.utilPercent)}%`, `${formatBytes(gpu.memUsed)} of ${formatBytes(gpu.memTotal)}, ${Math.round(gpu.tempC)}°C`);
+    draw('gpu', gpu.utilPercent, gpu.memPercent, 100);
   }
 
-  $('net-rx').textContent = formatRate(net.rxRate);
-  $('net-tx').textContent = formatRate(net.txRate);
-  drawDualSpark('net-spark', netRxHistory, netTxHistory);
+  say('net', formatRate(net.rxRate), `${formatRate(net.txRate)} up`);
+  draw('net', net.rxRate, net.txRate);
 
-  $('disk-read').textContent = formatRate(disk.readRate);
-  $('disk-write').textContent = formatRate(disk.writeRate);
-  $('disk-util').textContent = `${Math.round(disk.utilPercent)}%`;
-  setBar($('disk-bar'), disk.utilPercent);
-  drawDualSpark('disk-spark', diskReadHistory, diskWriteHistory);
+  say('disk', formatRate(disk.readRate), `${formatRate(disk.writeRate)} written, ${Math.round(disk.utilPercent)}% busy`);
+  draw('disk', disk.readRate, disk.writeRate);
 
   if (snapshot.loadavg?.length) $('meta-load').textContent = `load ${snapshot.loadavg.map(value => value.toFixed(2)).join(' ')}`;
   $('meta-uptime').textContent = formatUptime(snapshot.uptime);

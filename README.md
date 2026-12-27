@@ -14,7 +14,7 @@ The reading is done by `main.cjs`, in a process of its own, so it never holds At
 | `extension.json` | Manifest: panel, settings, boot, taskbar slot with popup, launcher commands |
 | `main.cjs` | Collector, in its own process, for /proc, smaps_rollup and nvidia-smi |
 | `boot.js` | Poller, taskbar slot writer and launcher command handlers |
-| `panel.js` | Dashboard with per-core bars, sparklines and a sortable process table |
+| `panel.js` | The window: five readings with their graphs, and the processes in three parts |
 | `popup.js` | Compact taskbar popup with live bars and top processes |
 | `settings.js` | Poll interval, taskbar metric mode and GPU polling toggle |
 | `tests/` | Node test runner tests for the parsers, boot poller and taskbar slot |

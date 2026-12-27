@@ -15,7 +15,7 @@ body { margin: 0; padding: 12px 14px 14px; background: transparent; color: rgb(v
 .metric .label { font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
 .metric .value { color: rgba(var(--ink-rgb), .75); font-size: 11px; }
 .bar { height: 5px; border-radius: 99px; background: rgba(var(--ink-rgb), .1); overflow: hidden; margin-top: 3px; }
-.bar > i { display: block; height: 100%; border-radius: inherit; background: var(--color-positive); transition: width .25s ease; }
+.bar > i { display: block; height: 100%; border-radius: inherit; background: rgba(var(--ink-rgb), .85); transition: width .25s ease; }
 .bar > i.hot { background: var(--color-negative); }
 .procs { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(var(--ink-rgb), .08); }
 .procs .title { font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); margin-bottom: 6px; }
@@ -51,10 +51,10 @@ document.body.innerHTML = `
   <div class="bar"><i id="vram-bar"></i></div>
 </div>
 <section class="procs">
-  <div class="title">Top processes by PSS</div>
+  <div class="title">Most memory</div>
   <div id="proc-list"><div class="empty">Loading processes...</div></div>
 </section>
-<button type="button" class="open" id="open-panel">Open dashboard</button>`;
+<button type="button" class="open" id="open-panel">Open</button>`;
 
 const $ = id => document.getElementById(id);
 
@@ -69,7 +69,7 @@ function formatBytes(bytes) {
 function setBar(element, percent) {
   const value = Math.max(0, Math.min(100, Number(percent) || 0));
   element.style.width = `${value}%`;
-  element.classList.toggle('hot', value >= 85);
+  element.classList.toggle('hot', value >= 90);
 }
 
 function escapeHtml(text) {
@@ -88,7 +88,7 @@ function render(snapshot) {
   setBar($('mem-bar'), memory.percent);
 
   if (gpu) {
-    $('gpu-value').textContent = `${Math.round(gpu.utilPercent)}%${Number.isFinite(gpu.tempC) ? ` | ${Math.round(gpu.tempC)} C` : ''}`;
+    $('gpu-value').textContent = `${Math.round(gpu.utilPercent)}%${Number.isFinite(gpu.tempC) ? `, ${Math.round(gpu.tempC)}°C` : ''}`;
     $('vram-value').textContent = `${formatBytes(gpu.memUsed)} / ${formatBytes(gpu.memTotal)}`;
     setBar($('gpu-bar'), gpu.utilPercent);
     setBar($('vram-bar'), gpu.memPercent);

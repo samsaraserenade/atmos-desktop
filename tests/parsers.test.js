@@ -14,6 +14,7 @@ const {
   parseNvidiaSmi,
   createCollector,
   isAtmos,
+  nameOf,
   parseSession,
   groupOf,
 } = require('../main.cjs');
@@ -267,4 +268,15 @@ test('the list in three parts: apps, Atmos with its helpers, and what runs in th
   assert.equal(groupOf({ atmos: false, session: 6, cgroup: '0::/session.slice/pipewire.service\n' }, ours), 'background');
   assert.equal(groupOf({ atmos: false, session: 7, cgroup: '0::/app.slice/app-atmos-1.scope\n' }, ours), 'app');
   assert.equal(groupOf({ atmos: false, session: null, cgroup: '' }, ours), 'app');
+});
+
+test('a script goes by its own name, and a name cut at 15 letters is shown in full', () => {
+  assert.equal(nameOf('python3', ['/usr/bin/python3', '-I', '/usr/lib/atmos/atmos-notifications']), 'atmos-notifications');
+  assert.equal(nameOf('node-MainThread', ['/usr/bin/node', '/home/me/Atmos Lab/recorder.mjs', '/x']), 'recorder.mjs');
+  assert.equal(nameOf('bash', ['bash', '-c', 'source /a/b']), 'bash');
+  assert.equal(nameOf('bash', ['/usr/bin/bash', '-l']), 'bash');
+  assert.equal(nameOf('xdg-desktop-por', ['/usr/lib/xdg-desktop-portal-gtk']), 'xdg-desktop-portal-gtk');
+  assert.equal(nameOf('atmos', ['/x/atmos --type=zygote --no-sandbox']), 'Page starter');
+  assert.equal(nameOf('firefox', ['/usr/lib/firefox/firefox']), 'firefox');
+  assert.equal(nameOf('', []), '');
 });

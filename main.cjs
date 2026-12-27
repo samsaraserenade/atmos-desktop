@@ -214,6 +214,20 @@ function groupOf({ atmos, session, cgroup }, atmosSessions) {
   return /\.service\s*$/.test(cgroup) ? 'background' : 'app';
 }
 
+const RUNS_FILES = /^(python[\d.]*|(ba|z|da|fi)?sh|node(-MainThread)?|perl|ruby)$/;
+
+// What to call a process: a script by its own name, not what runs it, and a name Linux cut at 15 letters in full.
+function nameOf(comm, args) {
+  const last = path => path.slice(path.lastIndexOf('/') + 1);
+  if (comm === 'atmos' && args.join(' ').includes('--type=zygote')) return 'Page starter';
+  if (RUNS_FILES.test(comm)) {
+    const next = args.slice(1).find(arg => !arg.startsWith('-') || /^-[a-z]*[cemp]$/.test(arg));
+    if (next?.includes('/') && !next.startsWith('-')) return last(next);
+  }
+  const program = last(args[0] || '');
+  return comm.length === 15 && program.startsWith(comm) ? program : comm || program;
+}
+
 function defaultReadFile(file) {
   try {
     return fs.readFileSync(file, 'utf8');
@@ -301,7 +315,8 @@ function createCollector({
       const parsed = parseSmapsRollup(rollup);
       if (!parsed) continue;
       const comm = (readFile(`${proc}/${entry}/comm`) || '').trim();
-      const cmdline = (readFile(`${proc}/${entry}/cmdline`) || '').replace(/\0+/g, ' ').trim();
+      const args = (readFile(`${proc}/${entry}/cmdline`) || '').split('\0').filter(Boolean);
+      const cmdline = args.join(' ');
       const atmos = names.has(Number(entry)) || isAtmos(comm, cmdline);
       const session = parseSession(readFile(`${proc}/${entry}/stat`));
       if (session && (names.has(Number(entry)) || (atmos && comm === 'Hyprland'))) atmosSessions.add(session);
@@ -309,7 +324,7 @@ function createCollector({
         session,
         cgroup: readFile(`${proc}/${entry}/cgroup`) || '',
         pid: Number(entry),
-        name: names.get(Number(entry)) || comm || cmdline.split(' ')[0] || entry,
+        name: names.get(Number(entry)) || nameOf(comm, args) || entry,
         pss: parsed.pss,
         rss: parsed.rss,
         atmos,
@@ -407,6 +422,7 @@ module.exports.parseDiskStats = parseDiskStats;
 module.exports.parseSmapsRollup = parseSmapsRollup;
 module.exports.parseNvidiaSmi = parseNvidiaSmi;
 module.exports.isAtmos = isAtmos;
+module.exports.nameOf = nameOf;
 module.exports.parseSession = parseSession;
 module.exports.groupOf = groupOf;
 module.exports.parseAtmosProcesses = parseAtmosProcesses;
