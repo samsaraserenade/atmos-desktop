@@ -30,6 +30,9 @@
 #      The other files (atmos-lock, atmos-control, hyprlock.conf) are used
 #      fresh each time, so they need neither.
 #
+# It prints a line for each step; what the commands said goes to
+# ~/.local/state/atmos/dev-install.log, and its end is shown if one fails.
+#
 # For trying changes on your own PC; a release goes through
 # npm run publish:prepare (scripts/release/publish-release.cjs).
 set -euo pipefail
@@ -37,9 +40,24 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 
-say()  { printf '\033[1m==> %s\033[0m\n' "$*"; }
-note() { printf '    %s\n' "$*"; }
-die()  { printf '\033[31mxx %s\033[0m\n' "$*" >&2; exit 1; }
+LOG="$HOME/.local/state/atmos/dev-install.log"
+WIPE=; [ -t 1 ] && WIPE=$'\r\033[2K'
+# A step's line: "now" while it runs (on a terminal), "row" once it's done.
+now()  { [ -z "$WIPE" ] || printf '%s%-13s%s' "$WIPE" "$1" "$2"; }
+row()  { printf '%s%-13s%s\n' "$WIPE" "$1" "$2"; }
+note() { printf '%-13s%s\n' '' "$*"; }
+say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
+die()  { printf '%s\033[31m%s\033[0m\n' "$WIPE" "$*" >&2; exit 1; }
+# logged "what failed" command…: its output to the log, the end of it here if it fails.
+logged() {
+  local failed=$1; shift
+  printf '\n$ %s\n' "$*" >>"$LOG"
+  "$@" >>"$LOG" 2>&1 && return
+  printf '%s' "$WIPE" >&2
+  tail -n 30 "$LOG" >&2
+  printf '\n' >&2
+  die "$failed All of it: $LOG"
+}
 
 [ "$(id -u)" != 0 ] || die "Run it as yourself, not root: it asks for your password where it needs it."
 FORCE=0
@@ -49,6 +67,9 @@ for arg in "$@"; do
     *) die "usage: ./linux/dev-install.sh [--build]" ;;
   esac
 done
+
+mkdir -p "$(dirname "$LOG")"
+printf 'dev-install.sh, %s\n' "$(date '+%F %T')" >"$LOG"
 
 VERSION=$(node -p 'require("./package.json").version')
 APPIMAGE="dist/Atmos-$VERSION.AppImage"
@@ -63,7 +84,7 @@ newest_source() {
 # ── 0. The session's config, checked ─────────────────────────────────────
 # By Atmos's compositor, the one it's for: the one built here when it's
 # current, so before anything is built; else once it's built (step 2).
-say "0. Checking hyprland.lua"
+now Checking 'the session'\''s files…'
 COMPOSITOR_PREFIX="$ROOT/compositor/build/prefix"
 verify_config() {
   "$1" --verify-config -c "$ROOT/linux/hyprland.lua" 2>&1 | grep -q '^config ok$' \
@@ -78,6 +99,7 @@ fi
 # Every linux/tests/*.test.cjs in one run, which node runs side by side (18 Nov: 3.8 s; one file at a time, 9.7 s), the
 # failing ones named.
 if ! tests_out=$(node --test --test-reporter=spec "$ROOT"/linux/tests/*.test.cjs 2>&1); then
+  printf '%s' "$WIPE" >&2
   printf '%s\n' "$tests_out" | grep -E '^\s*✖' | awk '!seen[$0]++' | head -20 >&2 || true
   die "linux/'s tests fail (above): node --test linux/tests/*.test.cjs"
 fi
@@ -85,21 +107,20 @@ if command -v g++ >/dev/null && command -v make >/dev/null; then
   make -s -C "$ROOT/compositor/atmos-tests" test >/dev/null 2>&1 \
     || die "the window bars' tests fail: make -C compositor/atmos-tests test"
 fi
-if [ "$verified" = 1 ]; then note "the compositor accepts it; its Super tap and binds pass their tests, and atmos-run's, atmos-session's, the package's, atmos-portal's and the window bars'"
-else note "its Super tap and binds pass their tests, and atmos-run's, atmos-session's, the package's, atmos-portal's and the window bars' (the compositor checks it at step 2)"; fi
+row Checking ok
 
 # ── 1. The AppImage ──────────────────────────────────────────────────────
-say "1. The AppImage ($APPIMAGE)"
 if [ "$FORCE" = 1 ]; then reason="--build"
 elif [ ! -f "$APPIMAGE" ]; then reason="there's none for $VERSION"
 elif [ "$(newest_source)" -gt "$(stat -c %Y "$APPIMAGE")" ]; then reason="the source changed since it was built"
 else reason=""
 fi
 if [ -n "$reason" ]; then
-  note "building: $reason (a few minutes)"
-  npm run build:linux
+  now Atmos "building: $reason…"
+  logged "Atmos didn't build." npm run build:linux
+  row Atmos built
 else
-  note "current: nothing it's made from changed since it was built"
+  row Atmos "no changes"
 fi
 
 # ── 2. Atmos's compositor ────────────────────────────────────────────────
@@ -114,7 +135,6 @@ fi
 compositor_sum() {
   "$ROOT/compositor/build.sh" --source-sum # the compositor's identity, as it's built with it
 }
-say "2. Atmos's compositor (compositor/)"
 ATMOS_COMPOSITOR_PREFIX=none
 built=0
 if [ ! -x "$ROOT/compositor/build.sh" ]; then
@@ -122,18 +142,18 @@ if [ ! -x "$ROOT/compositor/build.sh" ]; then
 elif ! command -v cmake >/dev/null || ! command -v ninja >/dev/null; then
   if [ -x "$COMPOSITOR_PREFIX/bin/Hyprland" ]; then
     ATMOS_COMPOSITOR_PREFIX=$COMPOSITOR_PREFIX
-    note "not built again: that needs cmake and ninja (sudo pacman -S --needed cmake ninja); the last one built is carried"
+    row Compositor "the last one built: a new one needs cmake and ninja (sudo pacman -S --needed cmake ninja)"
   else
     die "Atmos's compositor needs cmake and ninja to build (sudo pacman -S --needed cmake ninja)"
   fi
 else
   sum=$(compositor_sum)
   if [ -x "$COMPOSITOR_PREFIX/bin/Hyprland" ] && [ "$(cat "$COMPOSITOR_PREFIX/.atmos-source" 2>/dev/null)" = "$sum" ]; then
-    note "current: nothing it's made from changed since it was built"
+    row Compositor "no changes"
   else
-    if [ -x "$COMPOSITOR_PREFIX/bin/Hyprland" ]; then note "building: its source changed since it was built"
-    else note "building Atmos's compositor: a few minutes the first time"; fi
-    "$ROOT/compositor/build.sh" "$COMPOSITOR_PREFIX" || die "Atmos's compositor didn't build (above): compositor/build.sh"
+    now Compositor "building: a few minutes the first time…"
+    logged "Atmos's compositor didn't build." "$ROOT/compositor/build.sh" "$COMPOSITOR_PREFIX"
+    row Compositor built
     printf '%s\n' "$sum" >"$COMPOSITOR_PREFIX/.atmos-source"
     built=1
   fi
@@ -143,7 +163,7 @@ fi
 # one built), else the one installed, if step 0 didn't.
 if [ "$verified" = 0 ] || [ "$built" = 1 ]; then
   for compositor in "$ATMOS_COMPOSITOR_PREFIX/bin/Hyprland" /usr/lib/atmos/compositor/bin/Hyprland; do
-    if [ -x "$compositor" ]; then verify_config "$compositor"; note "$compositor accepts linux/hyprland.lua"; break; fi
+    if [ -x "$compositor" ]; then verify_config "$compositor"; break; fi
   done
 fi
 export ATMOS_COMPOSITOR_PREFIX
@@ -161,21 +181,24 @@ done
 
 own_before=$(cat /usr/lib/atmos/compositor/.atmos-source 2>/dev/null || echo none)
 
-say "3. Installing (install.sh)"
 sudo -v || die "sudo is needed to install the session files"
-ATMOS_DEV_INSTALL=1 "$ROOT/linux/install.sh" "$ROOT/$APPIMAGE"
+now Installing …
+logged "It didn't install." env ATMOS_DEV_INSTALL=1 "$ROOT/linux/install.sh" "$ROOT/$APPIMAGE"
+row Installing done
+# atmos-setup's warnings, and what waits for a restart: worth seeing, not only in the log.
+sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E '^!! |takes effect after a restart' | sed -E 's/^(!!)? *//' | while read -r line; do note "$line"; done || true
 [ "$(cat /usr/lib/atmos/compositor/.atmos-source 2>/dev/null || echo none)" != "$own_before" ] && session_changed+=("compositor")
 
 # ── 4. What's next ───────────────────────────────────────────────────────
 if [ "${#session_changed[@]}" -gt 0 ]; then
-  say "Installed. Log out (Ctrl+Alt+Delete) and sign in again: the session changed (${session_changed[*]})."
-  note "If the session doesn't start: Ctrl+Alt+F2 is a text console."
+  say "Log out (Ctrl+Alt+Delete) and back in to finish: ${session_changed[*]} changed."
+  printf '%s\n' "If it doesn't start: Ctrl+Alt+F2 is a text console."
 elif [ "$appimage_changed" = 1 ]; then
-  if "$ROOT/linux/programs/atmos-control" reload; then
-    say "Installed. Atmos is starting again from the new AppImage."
+  if "$ROOT/linux/programs/atmos-control" reload >>"$LOG" 2>&1; then
+    say "Atmos is starting again with it."
   else
-    say "Installed. Atmos isn't running here: the new one starts at your next login."
+    say "Atmos isn't running here: the new one starts at your next login."
   fi
 else
-  say "Nothing changed: Atmos and the session are up to date."
+  say "Nothing changed: you're up to date."
 fi
