@@ -41,6 +41,7 @@ const { requestSocketPath, createHyprRequest } = require('./js/core/hypr-request
 const { createShellState } = require('./js/core/shell-state.cjs');
 const { createLockMain } = require('./system/lock/lock-main.cjs');
 const { createCommandMain } = require('./system/command/command-main.cjs');
+const { pagesByProcess } = require('./system/command/processes.cjs');
 const { BASELINE_BROWSER } = require('./js/core/extension-permissions.cjs');
 const { createLocationGate } = require('./js/core/location-gate.cjs');
 const frames = require('./js/core/extension-frames.cjs');
@@ -1121,6 +1122,11 @@ const { files: _files, open: _openFiles, PICK_WINDOW: _PICK_WINDOW } = _filesMai
 const _command = createCommandMain({
   page: _page, roles: _roles, ROLE,
   theme: () => _shellCache.get('appearance')?.theme ?? null, volume: () => _devices.volume(), windows: () => (_windows ? _withIcons(_windows.list()) : []),
+  processes: () => {
+    const nameOf = ref => { const entry = _entryOf(ref); return entry && _shownName(entry); };
+    const titleOf = page => BrowserWindow.fromWebContents(page)?.getTitle();
+    return { metrics: app.getAppMetrics(), nameOf, names: pagesByProcess(webContents.getAllWebContents(), { isAppUrl: _isAppUrl, titleOf, nameOf }) };
+  },
 });
 
 // The snipping tool (snip.cjs), in the Atmos session on Linux: the
