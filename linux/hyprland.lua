@@ -1130,7 +1130,7 @@ end
 -- left be: their edge is the compositor's (src/atmos/bar.hpp CAtmosEdge), drawn on the
 -- screen's pixels. Maximised and snapped windows fill the work area as it is.
 -- (atmosGrid is a global so linux/tests/hyprland.test.cjs can drive it.)
-atmosGrid = { seen = {}, tried = {}, size = DISPLAY.windowGrid or 0, rest = {}, placed = {}, least = {}, dragged = nil, free = false, glide = nil }
+atmosGrid = { seen = {}, tried = {}, size = DISPLAY.windowGrid or 0, rest = {}, off = { x = 0, y = 0 }, least = {}, dragged = nil, free = false, glide = nil }
 -- The points that make whole pixels at `scale`: 4 at 1.25 (5 pixels), 2 at 1.5, 1 at 1 or 2.
 function atmosGrid.step(scale)
     if type(scale) ~= "number" or scale ~= scale or scale <= 0 then return 1 end
@@ -1145,8 +1145,9 @@ local function onGrid(value, origin, step) return origin + math.floor((value - o
 -- Windows): a window you drag or resize comes to the nearest line as you let go, not while you drag. Off (size 0) unless
 -- chosen. Every app's windows, but only what you moved yourself: one that opens, or is snapped, isn't touched. Only the
 -- edges you moved go to a line; an app's size is left as it is by a drag. Beside another window, the gap from it instead. Alt held as you let go: left where it is.
--- The lines belong to the canvas: dragging the desktop moves them with the windows on them (atmosGrid.phase), and they
--- come back to the screen's as you let go of it (atmosGrid.lock), unless Alt is held.
+-- The lines stand from the screen's corner: the desktop dragged comes back to them as you let go of it (atmosGrid.pan).
+-- With Alt held it's left there and they go with it (atmosGrid.off, how far). Never worked out from where the windows
+-- are: one resized with Alt, or snapped, took the lines with it (27 Dec).
 -- One gap everywhere, half a step: from the screen's edges and the taskbar, and between windows. So a left or top edge
 -- stands on a line, and a right or bottom one a gap before a line; near the screen's edge, a gap from that.
 local GLIDE_MS, GLIDE_STEP = 110, 8
@@ -1155,20 +1156,6 @@ function atmosGrid.fine(window)
     if not object(monitor) then monitor = hl.get_active_monitor() end
     if not object(monitor) or type(monitor.scale) ~= "number" then return 1, 0, 0 end
     return atmosGrid.step(monitor.scale), tonumber(monitor.x) or 0, tonumber(monitor.y) or 0
-end
--- Where the lines are now: where most of the windows on them stand (never `except`), else the screen's corner.
-function atmosGrid.phase(axis, step, windows, except, origin)
-    local count, best, most = {}, origin, 0
-    for _, window in ipairs(windows) do
-        local placed = window.address ~= except and atmosGrid.placed[window.address]
-        local rect = placed and placed[axis] and rectOf(window)
-        if rect then
-            local at = math.floor(rect[axis] - origin + 0.5) % step
-            count[at] = (count[at] or 0) + 1
-            if count[at] > most then best, most = origin + at, count[at] end
-        end
-    end
-    return best
 end
 -- The grid's step in points at `fine`: a whole number of what makes whole pixels (16 is 16 points at 125%, 15 at 133%).
 function atmosGrid.lines(fine) return math.max(fine, math.floor(atmosGrid.size / fine + 0.5) * fine) end
@@ -1235,34 +1222,21 @@ function atmosGrid.settle(window, before, moved, zoomed, among)
     local windows = among or atmosCanvas.windows()
     local area = not zoomed and atmosMax.area
     local half = math.max(fine, math.floor(step / 2 / fine + 0.5) * fine)
-    local phaseX = atmosGrid.phase("x", step, windows, window.address, originX + half)
-    local phaseY = atmosGrid.phase("y", step, windows, window.address, originY + half)
+    local phaseX, phaseY = originX + half + atmosGrid.off.x, originY + half + atmosGrid.off.y
     local nearLeft, nearRight, nearTop, nearBottom
     if area then
         nearLeft, nearRight = atmosGrid.gaps(now.x, now.x + now.width, area.x, area.width, step, fine)
         nearTop, nearBottom = atmosGrid.gaps(now.y, now.y + now.height, area.y, area.height, step, fine)
     end
-    local besides = {}
     local function beside(axis, first, last, origin)
         if first or last and moved then return first, last end
         local one, other, near, far = atmosGrid.beside(axis, now, windows, window.address, step, fine, origin)
         -- Moved between two: the nearer one's gap.
         if moved and one and other then if near <= far then other = nil else one = nil end end
-        besides[axis] = one ~= nil or other ~= nil
         return one, last or other
     end
     nearLeft, nearRight = beside("x", nearLeft, nearRight, originX)
     nearTop, nearBottom = beside("y", nearTop, nearBottom, originY)
-    -- One set from the right or the bottom doesn't say where the lines are; nor, resized, one whose left or top edge
-    -- wasn't what moved (it stood anywhere, and the lines went to it: 25 Dec), unless it was on them already.
-    local was = atmosGrid.placed[window.address]
-    local function placed(axis, first, last)
-        -- Beside another: on a line only if that one's edge was.
-        if besides[axis] and moved then return first ~= nil and (first - (axis == "x" and phaseX or phaseY)) % step == 0 end
-        if moved then return first ~= nil or last == nil end
-        return math.abs(now[axis] - before[axis]) >= 1 or (was ~= nil and was[axis] == true)
-    end
-    atmosGrid.placed[window.address] = { x = placed("x", nearLeft, nearRight), y = placed("y", nearTop, nearBottom) }
     if moved then
         -- Moved, never resized (25 Dec; Atmos's own took a size to match until then).
         local x = nearLeft or nearRight and nearRight - now.width or onGrid(now.x, phaseX, step)
@@ -1318,39 +1292,48 @@ function atmosGrid.press()
         end
     end
     atmosGrid.rest = rest
-    for address in pairs(atmosGrid.placed) do if not rest[address] then atmosGrid.placed[address] = nil end end
 end
 -- One dragged while zoomed out, where the pointer is the compositor's (zoom.cpp says so as it's let go); or resized, from
 -- the place and size given (without Atmos's bar).
 function atmosGrid.dropped(address, left, top, width, height)
     local window = windowByAddress(address)
     if atmosGrid.size <= 0 or not snappable(window) or atmosMax.max[address] or atmosSnap.state(window) then return end
-    if atmosGrid.free then atmosGrid.placed[address] = nil return end
+    if atmosGrid.free then return end
     local bar = atmosBars and atmosBars.height(window) or 0
     atmosGrid.settle(window, left and { x = left, y = top - bar, width = width, height = height + bar }, left == nil, true)
 end
--- The desktop let go (Alt held: left where it is, as a window): everything glides,
--- together, the little it takes for the lines to stand from the screen's corner again. None on the lines yet: the window
--- you're in goes to one, and the rest with it.
-function atmosGrid.lock()
-    local windows = atmosCanvas.windows()
-    if #windows == 0 then return end
+-- The desktop let go: everything together, the little it takes to stand on the screen's lines again. No window on a line:
+-- the one you're in goes to one, and the rest with it. Alt held: left there, on whole pixels, the lines with it.
+function atmosGrid.pan()
+    local windows, moved = atmosCanvas.windows(), nil
+    for _, window in ipairs(windows) do
+        local before, now = atmosGrid.rest[window.address], rectOf(window)
+        if before and now and not moved then moved = { x = now.x - before.x, y = now.y - before.y } end
+    end
+    -- Only if it went anywhere: a click on it leaves what Alt left.
+    if not moved or math.abs(moved.x) < 2 and math.abs(moved.y) < 2 then return end
     local fine, originX, originY = atmosGrid.fine(windows[1])
     local step = atmosGrid.lines(fine)
     local half = math.max(fine, math.floor(step / 2 / fine + 0.5) * fine)
     local active, first = hl.get_active_window(), windows[1]
     for _, window in ipairs(windows) do if active and window.address == active.address then first = window end end
-    local function off(axis, origin)
+    -- How much further it goes.
+    local function rest(axis, origin)
+        local lines = atmosGrid.off[axis] + moved[axis]
+        if atmosGrid.free then
+            atmosGrid.off[axis] = onGrid(lines, 0, fine) % step
+            return onGrid(lines, 0, fine) - lines
+        end
+        atmosGrid.off[axis] = 0
         local on = false
         for _, window in ipairs(windows) do
-            local placed = atmosGrid.placed[window.address]
-            on = on or placed and placed[axis]
+            local now = rectOf(window)
+            on = on or now and math.abs(now[axis] - onGrid(now[axis], origin + half + lines, step)) < 1
         end
-        local rect = rectOf(first)
-        local at = on and atmosGrid.phase(axis, step, windows, nil, origin + half) or rect and rect[axis] or origin + half
-        return onGrid(at, origin + half, step) - at
+        local at = on and lines or rectOf(first)[axis] - origin - half
+        return onGrid(at, 0, step) - at
     end
-    local dx, dy = off("x", originX), off("y", originY)
+    local dx, dy = rest("x", originX), rest("y", originY)
     for _, window in ipairs(windows) do
         local now = rectOf(window)
         if now then
@@ -1372,14 +1355,7 @@ function atmosGrid.watch()
     atmosGrid.held, atmosGrid.dragged = false, nil
     local panned = atmosCanvas.grabbed
     atmosCanvas.grabbed = false
-    if panned and not atmosGrid.free then
-        -- Only if it went anywhere: a click on it leaves what Alt left.
-        for _, window in ipairs(atmosCanvas.windows()) do
-            local before, now = atmosGrid.rest[window.address], rectOf(window)
-            if before and now and (math.abs(now.x - before.x) >= 2 or math.abs(now.y - before.y) >= 2) then atmosGrid.lock() return end
-        end
-        return
-    end
+    if panned then atmosGrid.pan() return end
     if not atmosGrid.free then
         local resizes, settled = {}, {}
         for _, window in ipairs(atmosCanvas.windows()) do
@@ -1402,19 +1378,6 @@ function atmosGrid.watch()
         end
         atmosGrid.line(line, settled)
         atmosGrid.least = {}
-    elseif dragged then
-        atmosGrid.placed[dragged] = nil
-    end
-    -- The desktop dragged: Atmos's own go to whole pixels after it (tick, below), and an app's on the grid with them.
-    if not dragged then
-        for _, window in ipairs(atmosCanvas.windows()) do
-            local now = window.class ~= "atmos" and atmosGrid.placed[window.address] and rectOf(window)
-            if now then
-                local fine, originX, originY = atmosGrid.fine(window)
-                local x, y = onGrid(now.x, originX, fine), onGrid(now.y, originY, fine)
-                if x ~= now.x or y ~= now.y then placeAt(window, { x = x, y = y, width = now.width, height = now.height }) end
-            end
-        end
     end
 end
 function atmosGrid.tick()
@@ -2095,13 +2058,13 @@ function atmosOrder.go(places, again)
         local window = windowByAddress(address)
         local from = snappable(window) and (window.fullscreen or 0) == 0 and rectOf(window)
         if from then
-            before[address] = { rect = from, max = atmosMax.max[address], snapped = atmosSnap.snapped[address], placed = atmosGrid.placed[address] }
+            before[address] = { rect = from, max = atmosMax.max[address], snapped = atmosSnap.snapped[address] }
             atmosMax.max[address], atmosSnap.snapped[address] = nil, nil
-            atmosGrid.placed[address] = { x = true, y = true }
             moves[#moves + 1] = { address = address, from = from, to = { x = place[2], y = place[3], width = place[4], height = place[5] } }
         end
     end
-    if not again then atmosOrder.before = before end
+    if not again then atmosOrder.before, atmosOrder.off = before, atmosGrid.off end
+    atmosGrid.off = { x = 0, y = 0 }
     atmosOrder.move(moves)
 end
 function atmosOrder.undo()
@@ -2112,11 +2075,12 @@ function atmosOrder.undo()
         local from = snappable(window) and (window.fullscreen or 0) == 0 and rectOf(window)
         if from then
             -- Maximised or snapped from here on, not once it's there: until it is, its size would be put on whole pixels (atmosGrid.tick).
-            atmosMax.max[address], atmosSnap.snapped[address], atmosGrid.placed[address] = was.max, was.snapped, was.placed
+            atmosMax.max[address], atmosSnap.snapped[address] = was.max, was.snapped
             moves[#moves + 1] = { address = address, from = from, to = was.rect }
         end
     end
     if #moves == 0 then return "atmos-order none" end
+    atmosGrid.off = atmosOrder.off
     atmosOrder.move(moves)
     return "atmos-order back"
 end

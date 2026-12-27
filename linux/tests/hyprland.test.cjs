@@ -1925,10 +1925,12 @@ local function resize(w, l, t, r, b)
   w.at = { x = w.at.x + l, y = w.at.y + t }; w.size = { x = w.size.x - l + r, y = w.size.y - t + b }
   ticks(1); atmosSnap.release(); ticks(3)
 end
-local function pan(dx, dy)
-  ticks(1); atmosSnap.press(); ticks(1)
+hl.atmos.follow = function() return true end
+local function lock(dx, dy, alt)
+  ticks(1); atmosSnap.press(); atmosCanvas.grab(); ticks(1)
   for _, w in ipairs(all) do w.at = { x = w.at.x + dx, y = w.at.y + dy } end
-  ticks(1); atmosSnap.release(); ticks(3)
+  if alt then recorded.events['input.keyboard.key'](64, 1, 1) end
+  ticks(1); atmosSnap.release(); ticks(3); recorded.events['input.keyboard.key'](64, 2, 0)
 end
 local function say(name, w) print(string.format('%s:%g,%g %gx%g', name, w.at.x, w.at.y, w.size.x, w.size.y)) end
 atmosGrid.size = 0
@@ -1943,12 +1945,12 @@ resize(files, -21, 0, 0, 30); say('two edges', files)
 local key = recorded.events['input.keyboard.key']
 key(64, 1, 1); drag(files, 5, 5); key(64, 2, 0); say('alt', files)
 drag(files, 1, 1); drag(files, 20, 0)
-pan(9, 5); local gapX, gapY = (foot.at.x - files.at.x) % 16, (foot.at.y - 30 - files.at.y) % 16
+lock(9, 5, true); local gapX, gapY = (foot.at.x - files.at.x) % 16, (foot.at.y - 30 - files.at.y) % 16
 print('panned:' .. gapX .. ',' .. gapY .. ' ' .. files.at.x % 4)
 drag(files, 37, 41); print('same lines:' .. (foot.at.x - files.at.x) % 16 .. ',' .. (foot.at.y - 30 - files.at.y) % 16)
-screen.scale = 1.333333; atmosGrid.placed = {}; drag(files, 40, 0); print('at 133:' .. files.at.x % 15)
+screen.scale = 1.333333; atmosGrid.off = { x = 0, y = 0 }; drag(files, 40, 0); print('at 133:' .. files.at.x % 15)
 -- Near the screen's edges.
-screen.scale = 1.25; atmosGrid.placed = {}; atmosGrid.size = 64
+screen.scale = 1.25; atmosGrid.off = { x = 0, y = 0 }; atmosGrid.size = 64
 atmosMax.area = { x = 0, y = 0, width = 3072, height = 1674 }
 local function put(w, x, y, width, height) w.at, w.size = { x = x, y = y }, { x = width, y = height }; ticks(3) end
 put(files, 300, 300, 640, 640); put(foot, 1500, 300, 803, 607)
@@ -1956,7 +1958,7 @@ drag(files, -290, -250); say('corner', files)
 drag(foot, 3072 - 803 - 50 - 1500, 1674 - 607 - 20 - 300); say('far corner', foot)
 put(files, 60, 60, 2960, 1580); drag(files, -10, -10); say('all sides', files)
 put(files, 300, 300, 640, 640); drag(files, 100, 100); print('between:' .. files.at.x % 64 .. ',' .. files.at.y % 64)
-atmosGrid.placed = {}; put(files, 300, 300, 1504, 640); put(foot, 1500, 1900, 800, 600)
+atmosGrid.off = { x = 0, y = 0 }; put(files, 300, 300, 1504, 640); put(foot, 1500, 1900, 800, 600)
 drag(files, -280, -280); say('left', files)
 local other = window({ address = '0xb3', class = 'atmos', title = 'Browser', at = { x = 1700, y = 200 }, size = { x = 1300, y = 1200 } })
 all[3] = other; drag(other, 30, -160); say('right', other)
@@ -1968,32 +1970,31 @@ put(other, 1568, 1500, 1000, 1200); drag(other, -20, 0); print('not beside:' .. 
 put(files, 1700, 200, 300, 300); put(other, 700, 100, 900, 700); drag(other, 45, 0); print('its left:' .. files.at.x - other.at.x - other.size.x)
 put(files, 864, 32, 640, 600); put(other, 1000, 700, 900, 700); drag(other, 0, -30); print('under it:' .. other.at.y - files.at.y - files.size.y)
 put(files, 864, 100, 640, 600); put(other, 1590, 100, 900, 700); resize(other, -40, 0, 0, 0); say('pulled to it', other)
-table.remove(all, 3); atmosGrid.placed = {}
+table.remove(all, 3); atmosGrid.off = { x = 0, y = 0 }
 -- One that never stood on a line, pulled by its right edge: the lines don't go to it.
 put(files, 311, 317, 640, 640); put(foot, 1500, 700, 800, 600); resize(files, 0, 0, 40, 0); drag(foot, 9, 9); print('its own lines:' .. foot.at.x % 64 .. ',' .. (foot.at.y - 30) % 64)
-atmosGrid.placed = {}
+atmosGrid.off = { x = 0, y = 0 }
 put(foot, 1500, 330, 800, 600); resize(foot, 0, 0, 750, 0); say('edge near', foot)
 -- Zoomed out: the compositor says what was let go; the screen's edges aren't the canvas's.
-atmosGrid.placed = {}; put(files, 300, 300, 640, 640); put(foot, -1500, 330, 800, 600)
+atmosGrid.off = { x = 0, y = 0 }; put(files, 300, 300, 640, 640); put(foot, -1500, 330, 800, 600)
 atmosGrid.dropped('0xb2'); ticks(3); say('zoomed, moved', foot)
 put(foot, 20, 330, 837, 600); atmosGrid.dropped('0xb2', 20, 330, 800, 600); ticks(3); say('zoomed, right edge', foot)
 atmosGrid.dropped('0xgone')
 -- The desktop dragged and let go: the lines from the screen's corner again, all by the same amount.
-hl.atmos.follow = function() return true end
-local function lock(dx, dy, alt)
-  ticks(1); atmosSnap.press(); atmosCanvas.grab(); ticks(1)
-  for _, w in ipairs(all) do w.at = { x = w.at.x + dx, y = w.at.y + dy } end
-  if alt then key(64, 1, 1) end
-  ticks(1); atmosSnap.release(); ticks(3); key(64, 2, 0)
-end
-atmosGrid.placed = {}; put(files, 300, 300, 640, 640); drag(files, 100, 100); put(foot, 1500, 330, 800, 600); drag(foot, 10, 10)
+atmosGrid.off = { x = 0, y = 0 }; put(files, 300, 300, 640, 640); drag(files, 100, 100); put(foot, 1500, 330, 800, 600); drag(foot, 10, 10)
 local wasX, wasY = foot.at.x - files.at.x, foot.at.y - files.at.y
 lock(20, -9, true); print('freely:' .. files.at.x % 64)
 lock(0, 0); print('clicked:' .. files.at.x % 64)
 lock(5.4, 220.3); print(string.format('locked:%g,%g %g,%g', files.at.x % 64, files.at.y % 64, foot.at.x - files.at.x - wasX, foot.at.y - files.at.y - wasY))
-atmosGrid.placed = {}; hl.get_active_window = function() return foot end
+atmosGrid.off = { x = 0, y = 0 }; hl.get_active_window = function() return foot end
 put(files, 301, 303, 640, 640); put(foot, 1500, 340, 800, 600)
 lock(8, 8); say('none on them, the rest', files); say('none on them, yours', foot)
+-- The lines stay where they are, whatever's done to a window on them.
+local function lines(name) drag(foot, 13, 7); print(name .. ':' .. foot.at.x % 64 .. ',' .. (foot.at.y - 30) % 64) end
+local function both() put(files, 300, 300, 640, 640); drag(files, 100, 100); put(foot, 1500, 330, 800, 600) end
+both(); key(64, 1, 1); resize(files, -13, -9, 0, 0); key(64, 2, 0); lines('after an Alt resize')
+both(); put(files, 0, 0, 1536, 1674); lines('after one snapped')
+both(); put(foot, 407, 330, 300, 600); put(files, 760, 400, 640, 640); resize(files, -21, 0, 0, 0); put(foot, 1900, 330, 800, 600); lines('after one pulled to another off them')
 `;
   const file = path.join(path.dirname(harness), 'window-grid.lua');
   fs.writeFileSync(file, script);
@@ -2030,6 +2031,7 @@ lock(8, 8); say('none on them, the rest', files); say('none on them, yours', foo
   assert.equal(lines.freely, '52', 'the desktop dragged with Alt: left where it is');
   assert.equal(lines.clicked, '52', 'and a click on it, not moved, changes nothing');
   assert.equal(lines.locked, '32,32 0,0', 'without it: on the screen\'s lines, nothing moved among the rest');
+  for (const name of ['after an Alt resize', 'after one snapped', 'after one pulled to another off them']) assert.equal(lines[name], '32,32', name);
   assert.equal(lines['none on them, yours'], '1504,318 800x600', 'none on the lines: the one you\'re in goes to one');
   assert.match(lines['none on them, the rest'], /^30\d,(28|27)\d 640x640$/, 'the rest with it');
   assert.equal(lines['at 133'], '9', 'a whole number of whole-pixel steps: 15 at 133%, its gap 9');
