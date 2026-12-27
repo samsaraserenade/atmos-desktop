@@ -182,6 +182,18 @@ function parseNvidiaSmi(text) {
   };
 }
 
+// `atmos processes`: "   1234    56 MiB  Terminal (window)" a line, after one that starts "Atmos: ". Null for anything else.
+function parseAtmosProcesses(text) {
+  const lines = String(text || '').split('\n');
+  if (!/^Atmos: \d+ MiB in \d+ process/.test(lines[0])) return null;
+  const names = new Map();
+  for (const line of lines.slice(1)) {
+    const match = line.match(/^\s*(\d+)\s+\d+ MiB\s+(.+)$/);
+    if (match) names.set(Number(match[1]), match[2]);
+  }
+  return names;
+}
+
 function defaultReadFile(file) {
   try {
     return fs.readFileSync(file, 'utf8');
@@ -217,6 +229,21 @@ function createCollector({
 } = {}) {
   let previous = null;
   let gpuCache = { value: null, until: 0 };
+  let atmosNames = { value: new Map(), until: 0 };
+
+  // Atmos's own processes are all called "atmos"; it says which is which, asked every 5 s while the list is shown.
+  // By its full path: inside Atmos, plain "atmos" is the app itself.
+  async function readAtmosNames() {
+    if (now() < atmosNames.until) return atmosNames.value;
+    atmosNames.until = now() + 5000;
+    try {
+      const names = parseAtmosProcesses(await exec('/usr/bin/atmos', ['processes']));
+      atmosNames = names ? { value: names, until: now() + 5000 } : { value: new Map(), until: Infinity };
+    } catch {
+      atmosNames = { value: atmosNames.value, until: now() + 30000 };
+    }
+    return atmosNames.value;
+  }
 
   async function readGpu() {
     if (now() < gpuCache.until) return gpuCache.value;
@@ -243,7 +270,7 @@ function createCollector({
     };
   }
 
-  function scanProcesses(limit) {
+  function scanProcesses(limit, names) {
     const pids = readDir(proc) || [];
     const all = [];
     for (const entry of pids) {
@@ -257,7 +284,7 @@ function createCollector({
       const atmos = /atmos|electron/i.test(comm) || /atmos|electron/i.test(cmdline);
       all.push({
         pid: Number(entry),
-        name: comm || cmdline.split(' ')[0] || entry,
+        name: names.get(Number(entry)) || comm || cmdline.split(' ')[0] || entry,
         pss: parsed.pss,
         rss: parsed.rss,
         atmos,
@@ -293,7 +320,7 @@ function createCollector({
     const loadavg = (readFile(`${proc}/loadavg`) || '').trim().split(/\s+/).slice(0, 3).map(Number).filter(Number.isFinite);
     const uptime = Number((readFile(`${proc}/uptime`) || '').trim().split(/\s+/)[0]) || 0;
     const gpu = gpuEnabled ? await readGpu() : null;
-    const procs = includeProcesses ? scanProcesses(processLimit) : null;
+    const procs = includeProcesses ? scanProcesses(processLimit, await readAtmosNames()) : null;
 
     return {
       timestamp: current.at,
@@ -354,3 +381,4 @@ module.exports.parseNetDev = parseNetDev;
 module.exports.parseDiskStats = parseDiskStats;
 module.exports.parseSmapsRollup = parseSmapsRollup;
 module.exports.parseNvidiaSmi = parseNvidiaSmi;
+module.exports.parseAtmosProcesses = parseAtmosProcesses;

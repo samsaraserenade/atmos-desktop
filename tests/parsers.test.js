@@ -214,3 +214,35 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     { pid: 1, name: 'atmos-desktop', pss: 1000 * KB, atmos: true },
   ]);
 });
+
+test('Atmos\'s own processes are shown by the name Atmos gives them, asked every 5 s and only for the list', async () => {
+  let clock = 1000;
+  let asked = 0;
+  let answer = 'Atmos: 90 MiB in 2 processes\n      7     60 MiB  Graphics\n      8     30 MiB  Terminal (window)\n';
+  const files = { '/proc/stat': STAT_A };
+  for (const [pid, comm, kb] of [[7, 'atmos', 300], [8, 'atmos', 200], [9, 'bash', 100]]) {
+    files[`/proc/${pid}/smaps_rollup`] = `Rss: ${kb} kB\nPss: ${kb} kB\n`;
+    files[`/proc/${pid}/comm`] = `${comm}\n`;
+  }
+  const make = () => createCollector({
+    readFile: path => files[path] ?? null, readDir: () => ['7', '8', '9'], now: () => clock, delay: async () => {},
+    exec: async (file, args) => { assert.deepEqual([file, ...args], ['/usr/bin/atmos', 'processes']); asked += 1; if (!answer) throw new Error('no'); return answer; },
+  });
+  const collector = make();
+  const names = async from => (await from.snapshot({ gpu: false })).processes.map(item => item.name);
+  await collector.snapshot({ gpu: false, includeProcesses: false });
+  assert.equal(asked, 0);
+  assert.deepEqual(await names(collector), ['Graphics', 'Terminal (window)', 'bash']);
+  await names(collector);
+  assert.equal(asked, 1);
+  clock += 5001;
+  answer = null;
+  assert.deepEqual(await names(collector), ['Graphics', 'Terminal (window)', 'bash'], 'kept when it can\'t be asked');
+  answer = 'Opened something else';
+  const older = make();
+  asked = 0;
+  assert.deepEqual(await names(older), ['atmos', 'atmos', 'bash']);
+  clock += 60000;
+  await names(older);
+  assert.equal(asked, 1, 'an Atmos without it isn\'t asked again');
+});
