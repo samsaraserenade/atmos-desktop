@@ -16,6 +16,7 @@ function harness(options = {}) {
     focusPanel: (kind, id) => focuses.push({ kind, id }),
     hasClickHandler: (kind, id) => listening(kind, id),
     ...(options.enabled ? { enabled: options.enabled } : {}),
+    ...(options.busy ? { busy: options.busy } : {}),
     now: () => clock,
     setTimer: (fn, ms) => { const id = serial++; timers.set(id, { fn, ms, cleared: false }); return id; },
     clearTimer: id => { const timer = timers.get(id); if (timer) timer.cleared = true; },
@@ -148,4 +149,40 @@ test('click listener counts go with the page when it reloads or is destroyed', (
   counts.set(contents, 'plugin:chat', true);
   handlers.get('destroyed')();
   assert.equal(counts.has('plugin:chat'), false);
+});
+
+test('a screenshot: cards wait for it, and one already up comes back first after it', () => {
+  let busy = true;
+  const h = harness({ busy: () => busy });
+  assert.equal(h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN), true);
+  assert.equal(h.shown.length, 0);
+  busy = false;
+  h.notifications.resume();
+  assert.deepEqual(h.shown.map(item => item.title), ['one']);
+  h.notifications.show('plugin', 'a', { title: 'two' }, PLUGIN);
+  busy = true;
+  assert.equal(h.notifications.pause(), true);
+  assert.equal(h.dismissed.length, 1);
+  assert.equal(h.liveTimers().length, 0);
+  assert.equal(h.notifications.pause(), false);
+  busy = false;
+  h.notifications.resume();
+  assert.deepEqual(h.shown.map(item => item.title), ['one', 'one']);
+});
+
+test('the pointer on a card keeps it; off it, its time starts again', () => {
+  const h = harness();
+  h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN);
+  h.notifications.hover(h.shown[0].id, true);
+  assert.equal(h.liveTimers().length, 0);
+  h.notifications.hover(h.shown[0].id, false);
+  assert.equal(h.liveTimers().length, 1);
+});
+
+test('a joined emoji stays one, and the card says whose it is', () => {
+  const h = harness();
+  h.notifications.show('plugin', 'a', { title: 'Hi 👩\u200d💻', body: 'x' }, PLUGIN, 'Chat');
+  assert.equal(h.shown[0].title, 'Hi 👩\u200d💻');
+  assert.equal(h.shown[0].from, 'Chat');
+  assert.equal(sanitizeText('👍👍👍', 2), '👍👍');
 });

@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('events');
-const { createPanelWindowHost, ownWindowTitle, readsAsAtmos } = require('./panel-window-host.cjs');
+const { createPanelWindowHost, ownWindowTitle, ownWindowName, readsAsAtmos } = require('./panel-window-host.cjs');
 
 // Every temporary folder made here, removed once the tests are done.
 const temps = [];
@@ -282,6 +282,18 @@ function rolesHost(specs) {
   const mapped = (address, title) => { list.push({ address, title, kind: 'panel', panel: panelHost.panelOf(title), workspace: { id: 1, name: '1' }, at: [5, 5], size: [800, 600] }); listener(list); };
   return { panelHost, made, roles, places, warnings, mapped };
 }
+
+test('a label a window can\'t have is told apart by the panel\'s id: every panel has a window', () => {
+  const taken = ['Terminal', 'Files', 'Sable', 'Settings'];
+  assert.equal(ownWindowName('Reckon', 'reckon', taken), 'Reckon');
+  assert.equal(ownWindowName('Sable', 'my-charts', taken), 'Sable (my-charts)');
+  assert.equal(ownWindowName('terminal', 'shell-two', taken), 'terminal (shell-two)');
+  assert.equal(ownWindowName('Atmos Wallet', 'atmos-wallet', taken), 'App (atmos-wallet)', 'never one that reads as Atmos\'s own');
+  for (const label of ['', '   ', '\u0007', null, undefined]) assert.ok(ownWindowName(label, 'blank', taken).endsWith('(blank)'), String(label));
+  const long = ownWindowName('Files', 'x'.repeat(64), taken);
+  assert.ok(long && long.length <= 60, 'the longest id there is');
+  assert.equal(ownWindowName('S'.repeat(80), 'long-one', [...taken, 'S'.repeat(60)]), `${'S'.repeat(49)} (long-one)`);
+});
 
 test('V15: a community window\'s id: its panel\'s in a namespace of its own, as long as a panel id can be', () => {
   assert.equal(ownWindowId('reckon'), 'community:reckon');

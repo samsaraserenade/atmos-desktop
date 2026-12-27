@@ -28,11 +28,11 @@ const painted = () => new Promise(resolve => requestAnimationFrame(() => request
 
 async function view({ id, name }) {
   dismiss = null;
-  void api.shot(id, 'gone'); // off the screen, and the screen's size again, before it's shown there
+  void api.shot(id, 'away'); // off the screen, and the screen's size again, before it's shown there
   document.querySelector('.atmos-toast')?.remove();
   const bytes = await api.image(id);
   if (shown !== id) return;
-  if (!bytes) { endShot(); return; }
+  if (!bytes) { over(id); return; }
   await showImageView(bytes, name, () => over(id));
   await painted();
   if (shown === id) void api.shot(id, 'view');

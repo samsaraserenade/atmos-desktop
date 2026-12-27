@@ -58,7 +58,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
 const waitFor = async (fn, test, tries = 60, every = 150) => { let value; for (let i = 0; i < tries; i++) { value = await fn().catch(error => ({ error: String(error.message) })); if (test(value)) return value; await sleep(every); } return value; };
 
 const { home, env, installRoot } = isolatedEnv('atmos-shell-community-');
-installCommunityPanel(installRoot, { ownWindow: true });
+installCommunityPanel(installRoot);
 // A community panel called what Finance's window is called ("Sable").
 const clash = path.join(installRoot, 'plugins', 'clash-panel');
 fs.mkdirSync(clash, { recursive: true });
@@ -184,7 +184,6 @@ const panelPage = async (app, id, tries = 100) => {
 const shellPage = (app, surface) => app.windows().find(w => !w.isClosed() && w.url().startsWith(`atmos-app://local/shell.html?surface=${surface}`));
 const frameIn = (page, ref) => page.frames().find(frame => frame.url().includes(`ext=${encodeURIComponent(ref)}`) && frame.url().includes('surface=panel'));
 const show = (page, id) => page.evaluate(async panel => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin(panel), id);
-const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boolean, 60);
 
 (async () => {
   try {
@@ -224,8 +223,8 @@ const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boole
     current = 'started again';
     await withAtmos('second', async (app, page) => {
       const windowed = await page.evaluate(() => window.atmosCore.panelWindow.list());
-      check('started again: Hello Frame\'s panel is one with a window of its own; the one called "Sable" isn\'t (Finance\'s window has that title)',
-        windowed.includes('hello-frame') && !windowed.includes('clash-panel') && windowed.includes('portfolio-tracker'), { windowed });
+      check('started again: every panel has a window of its own, the one called "Sable" too (as Finance\'s is)',
+        windowed.includes('hello-frame') && windowed.includes('clash-panel') && windowed.includes('portfolio-tracker'), { windowed });
 
       await show(page, 'hello-frame');
       const win = await panelPage(app, 'hello-frame');
@@ -286,8 +285,10 @@ const inDesktop = (page, ref) => waitFor(async () => !!frameIn(page, ref), Boole
         !!fill && fill.body > 200 && fill.frame === fill.body && Math.abs(fill.top + fill.body - fill.inner) <= 1 && fill.glass > 0, { fill });
 
       await show(page, 'clash-panel');
-      const clashInDesktop = await inDesktop(page, 'plugin:clash-panel');
-      check('the one called "Sable" opens in the desktop window', clashInDesktop === true && !(await panelPage(app, 'clash-panel', 10)), { clashInDesktop });
+      const clashWin = await panelPage(app, 'clash-panel');
+      const clashTitle = clashWin ? await clashWin.evaluate(() => document.querySelector('.panel-titlebar-label')?.textContent) : null;
+      check('the one called "Sable" opens in a window told apart by its id; nothing is ever on the desktop',
+        clashTitle === 'Sable (clash-panel)' && !frameIn(page, 'plugin:clash-panel') && await page.evaluate(() => !document.getElementById('panel-content').firstChild), { clashTitle });
 
       current = 'added from a file';
       const fromFile = await page.evaluate(async () => {

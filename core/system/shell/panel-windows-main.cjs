@@ -13,7 +13,7 @@
  *   → { start, specs, panelFor, runs, surfaceOf, panelOf, panelIconOf, iconData, freshIcons, refresh }
  */
 const path = require('path');
-const { ownWindowTitle, ownWindowId, createPanelWindowHost } = require('./panel-window-host.cjs');
+const { ownWindowTitle, ownWindowName, ownWindowId, createPanelWindowHost } = require('./panel-window-host.cjs');
 const { createPanelGeometry } = require('./panel-geometry.cjs');
 const { refOf } = require('../../js/core/extension-dependencies.cjs');
 const { resolveContainedPath } = require('../../js/core/path-security.cjs');
@@ -113,8 +113,8 @@ function createPanelWindowsMain({
     // an app's does. One started while Atmos runs (approved, or a developer
     // folder handed over) gets its window then (_refreshPanelWindows); its
     // boot frame is the desktop window's until the next start.
-    // A title that would be Atmos's own or another window's keeps its panel
-    // in the desktop window (ownWindowTitle), as does a panel id one of
+    // A title that would be Atmos's own or another window's is told apart
+    // (ownWindowName). None for a panel id one of
     // Core's panels has, or one longer than a window's can be. Their windows'
     // ids are in a namespace of their own (ownWindowId), so never one of
     // Core's windows' (Settings', or the Terminal's and Files', which the gate
@@ -135,14 +135,10 @@ function createPanelWindowsMain({
       if (!panel || specs.has(panel.id) || [...specs.values()].some(spec => spec.panel === panel.id)) continue;
       const id = ownWindowId(panel.id);
       if (!id) {
-        console.warn(`[panel-windows] ${refOf(entry)}: its panel stays in Atmos's window (its id is longer than a window's can be)`);
+        console.warn(`[panel-windows] ${refOf(entry)}: its panel has no window (its id is longer than a window's can be)`);
         continue;
       }
-      const label = ownWindowTitle(panel.label || entry.id, titles);
-      if (!label) {
-        console.warn(`[panel-windows] ${refOf(entry)}: its panel stays in Atmos's window (its title, "${String(panel.label || entry.id).slice(0, 60)}", is Atmos's own or another window's)`);
-        continue;
-      }
+      const label = ownWindowName(panel.label || entry.id, panel.id, titles);
       titles.push(label);
       specs.set(id, { label, ref: refOf(entry), icon: iconOf(entry, panel), resident: false, keepsRunning: false, web: false, titleBar: panel.titleBar, community: true, panel: panel.id });
     }
@@ -170,8 +166,8 @@ function createPanelWindowsMain({
   /**
    * The panel windows again, once a sandboxed extension has started or
    * stopped while Atmos runs: one that started gets a window as it would have
-   * at the start; one that stopped loses its window (closed) and shows in the
-   * desktop window, as a stopped panel does. The desktop window is told.
+   * at the start; one that stopped loses its window (closed). The desktop
+   * window is told.
    */
   function _refreshPanelWindows() {
     _slotsChanged();

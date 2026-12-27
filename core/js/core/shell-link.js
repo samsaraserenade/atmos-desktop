@@ -4,14 +4,11 @@
  * own, so this page tells it what to show and does what it asks, through the
  * main process (shell-windows.cjs says which messages, in which shapes).
  *
- *   tells     the open panels (taskbar-panels.js), the theme as drawn here,
- *             Settings' dot (an approval, a failure, a newer Atmos)
- *   does      show a panel, close one, open Settings, the command bar
+ *   tells     the theme as drawn here, Settings' dot (an approval, a failure, a newer Atmos)
+ *   does      show an extension's panel (its slot clicked), open Settings, the command bar
  */
 import { onAtmosDot } from './atmos-status.js';
 import { inShell } from './taskbar.js';
-import { activatePanelPlugin, isPanelPluginRegistered } from './panel-registry.js';
-import { closePanel } from './taskbar-panels.js';
 import { toggleCommandBar } from './command-bar.js';
 import { onAppearanceChange, shownShadowTargets, panelGlasses, surfaceGlass, getBlur, getWindowCorners } from './appearance.js';
 import { getSemanticColors, onSemanticColorChange } from './semantic-colors.js';
@@ -87,9 +84,7 @@ function sendAppearance() {
 
 if (inShell && link) {
   link.onMessage((topic, payload) => {
-    if (topic === 'panel-activate' && isPanelPluginRegistered(payload?.id)) activatePanelPlugin(payload.id);
-    else if (topic === 'slot-open') void import('./extension-frame-host.js').then(host => host.showExtensionPanel(payload.key));
-    else if (topic === 'panel-close') closePanel(payload?.id);
+    if (topic === 'slot-open') void import('./extension-frame-host.js').then(host => host.showExtensionPanel(payload.key));
     else if (topic === 'open-settings') {
       void import('./settings-menu.js').then(menu => (payload?.page ? menu.openSettingsPage(payload.page) : menu.openSettingsMenu()));
     } else if (topic === 'command-bar') toggleCommandBar();

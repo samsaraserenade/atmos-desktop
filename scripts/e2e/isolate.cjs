@@ -128,38 +128,9 @@ function pageTaskbar(installRoot) {
   fs.writeFileSync(path.join(installRoot, 'display.conf'), 'shell-windows 0\n');
 }
 
-/**
- * A panel in Atmos's own window, for a check that needs one: in the session
- * with the shell's windows every bundled panel has a window of its own
- * (step 6c), so the community fixture Hello Frame (fixtures/plugins) is
- * installed before launch (`installCommunityPanel`), then approved and shown
- * once Atmos is up (`showCommunityPanel`, which resolves its panel id).
- * A community panel gets a window of its own, even one approved while Atmos
- * runs, unless its title is one of Atmos's own: the copy's is ("Atmos Hello
- * Frame"), so it stays in Atmos's window. `ownWindow`: its own title, and a
- * window (shell-community.cjs).
- */
-function installCommunityPanel(installRoot, { ownWindow = false } = {}) {
-  const target = path.join(installRoot, 'plugins', 'hello-frame');
-  fs.cpSync(path.join(__dirname, 'fixtures', 'plugins', 'hello-frame'), target, { recursive: true });
-  if (ownWindow) return;
-  // A community panel gets a window of its own, unless its title is one of
-  // Atmos's own (main.js _panelWindowSpecs, ownWindowTitle): this one's
-  // is, so it stays in Atmos's window for the checks that need one there.
-  const manifestFile = path.join(target, 'extension.json');
-  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-  manifest.contributes.panel.label = 'Atmos Hello Frame';
-  fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
-}
-async function showCommunityPanel(page) {
-  return page.evaluate(async () => {
-    const entry = (await window.atmosCore.listPlugins()).find(item => item.id === 'hello-frame');
-    if (entry && entry.status !== 'active') await window.atmosCore.approveExtension('plugin', 'hello-frame', entry.fingerprint);
-    const registry = await import('atmos-core/core/panel-registry.js');
-    for (let i = 0; i < 100 && !registry.listPanelPlugins().some(panel => panel.id === 'hello-frame'); i++) await new Promise(resolve => setTimeout(resolve, 100));
-    registry.activatePanelPlugin('hello-frame');
-    return registry.listPanelPlugins().some(panel => panel.id === 'hello-frame') ? 'hello-frame' : null;
-  });
+/** The community fixture Hello Frame (fixtures/plugins), installed before launch: approved and shown, it has a window. */
+function installCommunityPanel(installRoot) {
+  fs.cpSync(path.join(__dirname, 'fixtures', 'plugins', 'hello-frame'), path.join(installRoot, 'plugins', 'hello-frame'), { recursive: true });
 }
 
 /**
@@ -228,4 +199,4 @@ function optionalExtensionsRoot() {
   return path.join(__dirname, '..', '..'); // what comes with Atmos alone
 }
 
-module.exports = { extensionsRoot, optionalExtensionsRoot, requireScreenAt100, requireScreen, settingsPage, installCommunityPanel, showCommunityPanel, pageTaskbar, editSavedState, isolatedEnv, savedFrameState, forgetFrameState, atmosWindow };
+module.exports = { extensionsRoot, optionalExtensionsRoot, requireScreenAt100, requireScreen, settingsPage, installCommunityPanel, pageTaskbar, editSavedState, isolatedEnv, savedFrameState, forgetFrameState, atmosWindow };

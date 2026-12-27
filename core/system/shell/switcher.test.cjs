@@ -6,7 +6,7 @@ const { switcherEntries, shownEntries, createSwitcher } = require('./switcher.cj
 const SELF = 100;
 const win = (address, extra) => ({ address, kind: 'native', mapped: true, pid: 1, class: 'foot', title: address, workspace: { id: 1, name: '1' }, focusHistoryID: 9, ...extra });
 
-test('Alt+Tab lists every window (a game\'s on its own workspace too) and the minimised ones, most recent first; Atmos as its panels, the one showing first', () => {
+test('Alt+Tab lists every window (a game\'s on its own workspace too) and the minimised ones, most recent first; never the desktop', () => {
   const windows = [
     win('0xa1', { kind: 'atmos', pid: SELF, title: 'ATMOS', class: 'atmos', focusHistoryID: 1 }),
     win('0xa2', { kind: 'atmos', pid: SELF, title: 'Atmos Taskbar', class: 'atmos', focusHistoryID: 3 }),
@@ -15,16 +15,14 @@ test('Alt+Tab lists every window (a game\'s on its own workspace too) and the mi
     win('0xd4', { title: 'Notes', workspace: { id: -98, name: 'special:atmos-minimised' }, focusHistoryID: 4 }),
     win('0xe5', { kind: 'atmos', pid: SELF, title: 'Sign in', class: 'atmos', focusHistoryID: 5 }),
   ];
-  const panels = [{ id: 'plugin:finance', label: 'Finance', icon: '<svg></svg>', active: false }, { id: 'plugin:browser', label: 'Atmos Browser', icon: '', active: true }];
-  const entries = switcherEntries({ windows, panels, selfPid: SELF });
-  assert.deepEqual(entries.map(entry => entry.label), ['Steam', 'Atmos Browser', 'Finance', 'Game', 'Notes'], 'the shell\'s windows left out; Atmos\'s pop-up too');
-  assert.equal(entries[4].minimised, true);
+  const entries = switcherEntries({ windows, selfPid: SELF });
+  assert.deepEqual(entries.map(entry => entry.label), ['Steam', 'Game', 'Notes'], 'the desktop and the shell\'s windows left out; Atmos\'s pop-up too');
+  assert.equal(entries[2].minimised, true);
   assert.equal(entries[0].icon, 'data:image/png;base64,AA==');
-  assert.deepEqual(switcherEntries({ windows, panels: [], selfPid: SELF }).map(entry => entry.label), ['Steam', 'Game', 'Notes'], 'no panels open in it: Atmos\'s desktop isn\'t listed (no "Atmos" entry)');
-  assert.deepEqual(switcherEntries({ windows: [], panels, selfPid: SELF }), []);
+  assert.deepEqual(switcherEntries({ windows: [], selfPid: SELF }), []);
   // An Atmos app's own window: its icon is Atmos's monochrome one, drawn in the text colour (mono); a native app's as it is.
   const music = win('0xf6', { kind: 'panel', pid: SELF, title: 'Music', class: 'atmos', panel: 'audio-player', focusHistoryID: 0, icon: 'data:image/svg+xml;base64,AA==' });
-  const shown = switcherEntries({ windows: [music, windows[2]], panels: [], selfPid: SELF });
+  const shown = switcherEntries({ windows: [music, windows[2]], selfPid: SELF });
   assert.deepEqual(shown.map(entry => [entry.label, entry.mono]), [['Music', true], ['Steam', false]]);
   // Sent to the switcher's window with the flag (12 Oct: dropped there, Music's icon was drawn black on a dark theme); no address.
   assert.deepEqual(shownEntries(shown).map(entry => [entry.label, entry.mono, 'address' in entry]), [['Music', true, false], ['Steam', false, false]]);
@@ -95,17 +93,16 @@ test('opened to stay (a mouse button): no idle end; the arrows keep it so; the s
   assert.deepEqual(hidden, [true, true, false, false, false], 'never had the keyboard: none to give back');
 });
 
-test('Q22: a community extension\'s tile is marked (its panel, or its panel\'s window); a native window never, whatever it says', () => {
+test('Q22: a community extension\'s tile is marked; a native window never, whatever it says', () => {
   const windows = [
     win('0xa1', { kind: 'atmos', pid: SELF, title: 'ATMOS', class: 'atmos', focusHistoryID: 0 }),
     win('0xb2', { kind: 'panel', pid: SELF, title: 'Wallet', class: 'atmos', panel: 'community:wallet', community: true, focusHistoryID: 1 }),
     win('0xc3', { kind: 'panel', pid: SELF, title: 'Finance', class: 'atmos', panel: 'finance', focusHistoryID: 2 }),
     win('0xd4', { title: 'Settings', community: true, focusHistoryID: 3 }),
   ];
-  const panels = [{ id: 'atmos-wallet', label: 'Atmos Wallet', icon: '', active: true, community: true }, { id: 'browser', label: 'Atmos Browser', icon: '', active: false }];
-  const entries = switcherEntries({ windows, panels, selfPid: SELF });
-  assert.deepEqual(entries.map(entry => [entry.label, entry.community]), [['Atmos Wallet', true], ['Atmos Browser', false], ['Wallet', true], ['Finance', false], ['Settings', false]]);
-  assert.deepEqual(shownEntries(entries).map(entry => entry.community), [true, false, true, false, false], 'sent to the switcher\'s window with it');
+  const entries = switcherEntries({ windows, selfPid: SELF });
+  assert.deepEqual(entries.map(entry => [entry.label, entry.community]), [['Wallet', true], ['Finance', false], ['Settings', false]]);
+  assert.deepEqual(shownEntries(entries).map(entry => entry.community), [true, false, false], 'sent to the switcher\'s window with it');
   assert.deepEqual(shownEntries([{ kind: 'window', label: 'x', community: 'yes' }]).map(entry => entry.community), [false], 'only true');
 });
 

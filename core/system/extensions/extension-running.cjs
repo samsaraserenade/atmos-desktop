@@ -85,8 +85,8 @@ function createExtensionRunning({
   /** Extensions started just now (_loadApprovedNow's, or null): the pages register them, and their panels get windows. */
   function _tellLoaded(loaded) {
     if (!loaded) return;
+    _refreshPanelWindows(); // first: a panel the desktop doesn't know has a window, it shows on itself
     for (const win of _atmosWindows()) win.webContents.send('extensions:loaded', loaded);
-    _refreshPanelWindows();
   }
 
   // Third-party approval: the renderer passes the fingerprint it showed the

@@ -26,7 +26,7 @@ import { readSavedNamespace, forgetStateNamespaces } from '../persist.js';
 import { emit, on } from './events.js';
 import { openMenu, closeOpenMenu, openMenuOwner } from './context-menu.js';
 import {
-  registerPanelPlugin, unregisterPanelPlugin, activatePanelPlugin, isPanelPluginRegistered, listPanelPlugins, ensureDefaultPanelPlugin, restorePanelWorkspace,
+  registerPanelPlugin, unregisterPanelPlugin, activatePanelPlugin, isPanelPluginRegistered, ensureDefaultPanelPlugin,
 } from './panel-registry.js';
 import { channelMessage } from '../sdk/midi-filter.mjs';
 import { surfaceDocument } from './surface-document.js';
@@ -1541,17 +1541,9 @@ export async function loadApprovedExtensions(list = []) {
   const shown = list.flatMap(extension => _forgetStopped(key(extension)));
   const plugins = list.filter(item => item.kind === 'plugin' && !_framed.has(key(item)));
   const services = list.filter(item => item.kind === 'service' && !_framed.has(key(item)));
-  const hadPanels = listPanelPlugins().length > 0;
   const count = _registerFramed({ plugins, services });
-  // The first panel there is: out of the empty state onto it, as startup
-  // does when there are panels (core/app.js).
-  if (!hadPanels && listPanelPlugins().length) {
-    document.getElementById('media-fullscreen')?.classList.remove('panel-host-empty');
-    ensureDefaultPanelPlugin();
-    restorePanelWorkspace();
-  }
   for (const id of shown) if (isPanelPluginRegistered(id)) activatePanelPlugin(id);
-  ensureDefaultPanelPlugin(); // its panel was shown and it has none now
+  ensureDefaultPanelPlugin(); // without the shell's windows: the first there is, or its panel was shown and it has none now
   await runBootHooks(); // only the new ones: the rest have run
   return count;
 }

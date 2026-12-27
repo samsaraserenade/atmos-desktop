@@ -225,20 +225,12 @@ const byType = table => payload => !!payload && typeof payload === 'object' && t
   && Object.prototype.hasOwnProperty.call(table, payload.type) && table[payload.type](payload);
 
 const TO_DESKTOP = Object.freeze({
-  'panel-activate': payload => plainId(payload?.id),
-  'panel-close': payload => plainId(payload?.id),
   'open-settings': payload => payload === null || payload === undefined || plainId(payload?.page),
   'command-bar': () => true,
   // A click on an extension's slot (taskbar-slots.cjs): its panel shown.
   'slot-open': payload => isSlotKey(payload?.key),
   'bar-input': byType(BAR_INPUT),
 });
-/**
- * Topics for the desktop that bring it to the front: a panel shown in it (the
- * taskbar sends panel-activate only for those). Not Settings (its own window,
- * step 7b) nor the command bar's (its own window has the keyboard).
- */
-const RAISES_DESKTOP = Object.freeze(['panel-activate']);
 // What Backdrop Shadow can go on (surfaces.js targets, hyprland.lua atmosShadow): the shell's windows by role, and
 // every other window (Windows, 29 Oct).
 const SHADOW_ROLES = Object.freeze(['taskbar', 'windows']);
@@ -249,9 +241,6 @@ const APP_CLASS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 const TO_SHELL = Object.freeze({
   bar: byType(BAR),
-  // The open panels, for the taskbar and Alt+Tab: [{ id, label, icon (Core's own markup), active, community (a sandboxed extension's: marked) }].
-  panels: payload => Array.isArray(payload?.list) && payload.list.length <= 64
-    && payload.list.every(item => plainId(item?.id) && typeof item.label === 'string' && item.label.length <= 120 && typeof item.icon === 'string' && item.icon.length <= 8192 && bool(item.community)),
   // Settings' dot: an approval or failure ('attention'), a newer Atmos ('update'), or none.
   // The wallpaper's average colour (core/system/wallpaper/tone.js); none with no wallpaper.
   // …and (`grid`, optional) its colours across the screen as lights, for the ambient edge light (edge-light-presets.cjs isToneGrid).
@@ -339,5 +328,5 @@ function checkMessage(table, topic, payload) {
 
 module.exports = {
   SHELL_TITLES, SURFACES, snipPlace, shotPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
-  checkFlyout, taskbarPlace, barPlace, switcherPlace, flyoutPlace, taskbarClick, TO_DESKTOP, TO_SHELL, RAISES_DESKTOP, checkMessage,
+  checkFlyout, taskbarPlace, barPlace, switcherPlace, flyoutPlace, taskbarClick, TO_DESKTOP, TO_SHELL, checkMessage,
 };

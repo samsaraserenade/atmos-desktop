@@ -4,10 +4,12 @@
  * the right. It goes by itself, or with ×;
  * hovering keeps it. Esc stays the page's.
  *
- *   showToast({ title, detail, image, open, press, actions: [{ label, run }], error, ms, stays, gone })
+ *   showToast({ title, detail, from, image, open, press, actions: [{ label, run }], error, ms, stays, gone })
  *
  * `open`: what clicking its picture does. The picture is then the whole card, `title` a small label in its corner,
  * and no ×: swiped to the right, it goes.
+ *
+ * `from`: whose it is, small above the title (the extension's name).
  *
  * `press`: what clicking the card itself does, in place of unfolding its text (an extension's notification).
  *
@@ -58,7 +60,7 @@ function dismiss(toast = current) {
   if (current === toast) current = null;
 }
 
-export function showToast({ title, detail = '', image = null, open = null, press = null, actions = [], error = false, ms = SHOW_MS, stays = false, gone = null } = {}) {
+export function showToast({ title, detail = '', from = '', image = null, open = null, press = null, actions = [], error = false, ms = SHOW_MS, stays = false, gone = null } = {}) {
   dismiss();
   const element = document.createElement('div');
   element.className = `atmos-toast${error ? ' is-error' : ''}${stays ? ' is-staying is-expanded' : ''}${image && open ? ' is-picture' : ''}`;
@@ -68,6 +70,7 @@ export function showToast({ title, detail = '', image = null, open = null, press
     ${!image ? '' : open ? '<button type="button" class="atmos-toast-open" aria-label="Open the picture"><img class="atmos-toast-image" alt=""></button>' : '<img class="atmos-toast-image" alt="">'}
     <div class="atmos-toast-body">
       <div class="atmos-toast-text">
+        ${from ? `<div class="atmos-toast-from">${escapeHtml(from)}</div>` : ''}
         <div class="atmos-toast-title">${escapeHtml(title)}</div>
         ${detail ? `<div class="atmos-toast-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>` : ''}
       </div>

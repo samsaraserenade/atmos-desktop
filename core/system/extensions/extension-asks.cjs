@@ -25,7 +25,7 @@ function createExtensionAsks({
   catalog: _catalog, trust: _trust, isActive: _isActive, entryOf: _entryOf, web: _web, openExternally: _openExternally,
   desktopWindow: _desktopWindow, surfaceWindows: _surfaceWindows, surfacePress: _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
-  presentNotification: _presentNotification, dismissNotification: _dismissNotification, extensionPreferences: _extensionPreferences,
+  presentNotification: _presentNotification, dismissNotification: _dismissNotification, notificationsBusy: _notificationsBusy, extensionPreferences: _extensionPreferences,
 }) {
   const { app, BrowserWindow, dialog, shell } = electron;
 
@@ -327,6 +327,7 @@ function createExtensionAsks({
   };
   const _notifications = createExtensionNotifications({
     enabled: () => _extensionPreferences?.()?.notificationsEnabled() !== false,
+    busy: () => _notificationsBusy?.() === true,
     present: notification => {
       if (_presentNotification) _presentNotification(notification);
       else for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'show', notification });
@@ -367,7 +368,7 @@ function createExtensionAsks({
       error.name = 'AtmosPermissionError';
       throw error;
     }
-    return _notifications.show(kind, id, options, browser);
+    return _notifications.show(kind, id, options, browser, _shownName(entry));
   });
 
   _page.handle('extensions:notification-click', [ROLE.desktop, ROLE.shell], (event, notificationId) => {
@@ -423,6 +424,7 @@ function createExtensionAsks({
 
   return {
     folderGrants: _folderGrants,
+    notifications: _notifications,
     /** Whether a window just had a click, key or tap of yours. */
     actedJustNow: contents => actedWithin(_windowActedAt, contents, links.CLICK_MS),
   };

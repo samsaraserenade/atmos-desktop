@@ -6,9 +6,9 @@
 // real Hyprland is reached.
 //   - the window is made once and kept below the screen;
 //   - Alt+Tab: shown in the middle without the keyboard; every window (a
-//     game's on its own workspace too) and the minimised ones, most recent first, Atmos as its
-//     panels; the one before lit; Tab on, Shift+Tab back; Alt up chooses
-//     (a window, a panel, a minimised one put back); Alt+Esc lets go;
+//     game's on its own workspace too) and the minimised ones, most recent first, never the
+//     desktop; the one before lit; Tab on, Shift+Tab back; Alt up chooses
+//     (a window, a minimised one put back); Alt+Esc lets go;
 //   - by the keyboard alone, through linux/hyprland.lua itself (run by Lua
 //     with a stand-in for Hyprland's keys, hypr-keys.lua; its release binds
 //     never run, as on Hyprland on 8 October): Alt+Tab, Tab, Alt up switches;
@@ -19,7 +19,7 @@ const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const readline = require('readline');
 const { spawn } = require('child_process');
-const { isolatedEnv, atmosWindow, installCommunityPanel, showCommunityPanel } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 const { lua } = require('../../core/js/core/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
@@ -30,7 +30,6 @@ fs.mkdirSync(out, { recursive: true });
 if (!process.env.WAYLAND_DISPLAY) { console.error('shell-switcher.cjs: needs a Wayland display'); process.exit(2); }
 const { home, env, installRoot } = isolatedEnv('atmos-shell-switcher-');
 // A panel in Atmos's own window (every bundled one has a window of its own since step 6c).
-installCommunityPanel(installRoot);
 const runtime = path.join(home, 'run');
 const hyprDir = path.join(runtime, 'hypr', 'E2E');
 fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });
@@ -128,7 +127,6 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     ];
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
-    await showCommunityPanel(page);
     send('activewindowv2>>b2');
 
     current = 'the window';
@@ -137,9 +135,6 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     await view?.waitForSelector('.switcher-window', { state: 'attached', timeout: 15000 });
     check('Alt+Tab\'s window is made once, as Atmos starts', !!view);
     check('…and kept below the screen', await placed('0xa4', isHidden), hypr.evals);
-    // The desktop's panels, as the taskbar has them.
-    let panels = [];
-    for (let i = 0; i < 50 && !panels.length; i++) { panels = await page.evaluate(() => [...document.querySelectorAll('#media-fullscreen [data-panel-plugin]')].map(element => element.dataset.panelPlugin)); await sleep(200); }
     await sleep(1500);
 
     const drawn = () => view.evaluate(() => ({
@@ -153,12 +148,11 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     let mark = hypr.evals.length;
     say('switcher-next');
     let state = await waitDrawn(value => value.mode === 'hold' && value.labels.length > 0);
-    const panelCount = state.labels.length - 4;
     check('Alt+Tab: shown in the middle, the keyboard left where it is; its keys on, held', await placed('0xa4', isCentred, `${lua.raiseWindow('0xa4')}; ${lua.switcherKeys(true, { holding: true })}`, mark)
       && !hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xa4'))), hypr.evals.slice(mark));
     // Every workspace's (8 October 2026: games on a workspace of their own, and Alt+Tab from one must reach the rest).
-    check('…every window and the minimised ones, most recent first, Atmos as its panels',
-      state.labels[0] === 'Steam' && state.labels.at(-3) === 'Terminal' && state.labels.at(-2) === 'Viewer' && state.labels.at(-1) === 'Notes' && panelCount >= 1, state);
+    check('…every window and the minimised ones, most recent first, never the desktop',
+      state.labels.join() === 'Steam,Terminal,Viewer,Notes', state);
     check('…the one before lit', state.lit === 1, state);
     const row = await view.evaluate(() => { const box = document.querySelector('.switcher-window').getBoundingClientRect(); return { width: Math.ceil(box.width), height: Math.ceil(box.height) }; });
     check('…the window exactly its row, in the middle (nothing empty to blur)', await placed('0xa4', place => isCentred(place) && Math.abs(place.width - row.width) <= 1 && Math.abs(place.height - row.height) <= 1, '', mark),
@@ -173,21 +167,6 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     say('switcher-commit');
     check('Alt up: the window chosen comes to the front with the keyboard; Alt+Tab goes', await told(`${lua.focusWindow('0xc3')}; ${lua.raiseWindow('0xc3')}`, mark) && await placed('0xa4', isHidden, '', mark), hypr.evals.slice(mark));
     check('…its window never had the keyboard', !hypr.evals.some(text => text.includes(lua.focusWindow('0xa4'))));
-
-    current = 'Alt+Tab to a panel';
-    say('switcher-next');
-    state = await waitDrawn(value => value.mode === 'hold' && value.labels.length > 0);
-    const panelLabel = state.labels[1];
-    mark = hypr.evals.length;
-    say('switcher-commit');
-    const desktopUp = await told(lua.focusWindow('0xa1'), mark);
-    await sleep(500);
-    const showing = await page.evaluate(async () => {
-      const registry = await import('atmos-core/core/panel-registry.js');
-      const id = registry.getActivePanelPluginId();
-      return registry.listPanelPlugins().find(panel => panel.id === id)?.label || id;
-    });
-    check('a panel chosen: Atmos\'s window to the front, that panel shown', desktopUp && panelCount >= 1 && showing === panelLabel, { panelLabel, showing, evals: hypr.evals.slice(mark) });
 
     current = 'a minimised one';
     say('switcher-next');
@@ -329,8 +308,8 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     const heldFromPage = await keysOn('hold');
     mark = hypr.evals.length;
     await page.keyboard.up('Alt');
-    const expected = target === 'Terminal' ? lua.focusWindow('0xc3') : target === 'Notes' ? lua.focusWindow('0xe5') : target === 'Steam' ? lua.focusWindow('0xb2') : lua.focusWindow('0xa1');
-    check('Alt+` in Atmos\'s own window is the shell\'s Alt+Tab (with its panels): held, ` moves on, Alt up there switches',
+    const expected = lua.focusWindow({ Steam: '0xb2', Terminal: '0xc3', Viewer: '0xd4', Notes: '0xe5' }[target]);
+    check('Alt+` in Atmos\'s own window is the shell\'s Alt+Tab: held, ` moves on, Alt up there switches',
       state.mode === 'hold' && heldFromPage && await told(expected, mark) && await placed('0xa4', isHidden, '', mark), { firstLit, state, target, evals: hypr.evals.slice(mark) });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));

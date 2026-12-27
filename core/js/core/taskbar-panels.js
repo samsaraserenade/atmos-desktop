@@ -1,14 +1,12 @@
 /**
- * The taskbar's middle (taskbar.js): the panels shown this session, in the
+ * The taskbar's middle while it's in this window (taskbar.js; without the
+ * shell's windows): the panels shown this session, in the
  * order first opened (open-panels.js), so they stay where they are as you
  * switch. A click shows one; a middle- or right-click closes it (off the
  * bar and the switcher; the most recent other one shows if it was
  * showing). The last one open can't be closed.
  *
- * Entries are { kind, id, label, icon, active }: 'panel' now; native windows
- * join as 'window' entries later (phase 3), drawn the same way. A community
- * extension's panel (`community`, the panel registry's record from its tier)
- * says so in its tooltip and has Core's ring on its icon (Q22).
+ * Entries are { kind, id, label, icon, active }.
  */
 import { activatePanelPlugin, getActivePanelPluginId, listPanelPlugins } from './panel-registry.js';
 import { createOpenPanels } from './open-panels.js';
@@ -43,11 +41,6 @@ export function closePanel(id) {
  * showing. A panel's own icon (its extension's), else the set's.
  */
 function render() {
-  // With the shell's windows, the taskbar is a window of its own: it's told (shell-link.js).
-  if (inShell) {
-    window.atmosCore?.shellLink?.send('panels', { list: taskbarEntries().map(entry => ({ id: entry.id, label: entry.label, icon: entry.icon || '', active: entry.active, community: entry.community })) });
-    return;
-  }
   const host = document.querySelector('#sidebar-footer .taskbar-panels');
   if (!host) return;
   host.innerHTML = taskbarEntries().map(entry => `
@@ -66,7 +59,7 @@ function noteShown() {
   render();
 }
 
-if (onDesktop) {
+if (onDesktop && !inShell) {
   const host = document.querySelector('#sidebar-footer .taskbar-panels');
   host?.addEventListener('click', event => {
     const entry = event.target.closest('.taskbar-entry');

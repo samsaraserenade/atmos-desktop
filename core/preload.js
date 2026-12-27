@@ -212,7 +212,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       ipcRenderer.on('snip:notification', listener);
       return () => ipcRenderer.removeListener('snip:notification', listener);
     },
-    // What its page says of the card: 'card' (drawn, its size).
+    // What its page says of the card: 'card' (drawn, its size), 'hover' or 'leave' (the pointer).
     notification: (id, what, width, height) => ipcRenderer.invoke('snip:notification', Number(id), String(what), Number(width) || 0, Number(height) || 0),
     image: id => ipcRenderer.invoke('snip:image', Number(id)),
     drawn: token => ipcRenderer.invoke('snip:drawn', Number(token)),

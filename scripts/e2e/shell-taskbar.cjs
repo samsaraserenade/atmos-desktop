@@ -35,7 +35,7 @@
 // Usage: node scripts/e2e/shell-taskbar.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
-const { isolatedEnv, atmosWindow, installCommunityPanel, showCommunityPanel } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 const { lua } = require('../../core/js/core/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
@@ -51,7 +51,6 @@ fs.mkdirSync(dotProbe, { recursive: true });
 fs.writeFileSync(path.join(dotProbe, 'extension.json'), JSON.stringify({ apiVersion: 4, version: '1.0.0', publisher: 'someone', displayName: 'Dot Probe', contributes: { panel: { label: 'Dot Probe' } } }));
 fs.writeFileSync(path.join(dotProbe, 'panel.js'), "document.body.textContent = 'Dot Probe';\n");
 // A panel in Atmos's own window (every bundled one has a window of its own since step 6c).
-installCommunityPanel(installRoot);
 const runtime = path.join(home, 'run');
 const hyprDir = path.join(runtime, 'hypr', 'E2E');
 fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });
@@ -120,7 +119,6 @@ const told = async (text, from = 0, timeout = 4000) => {
     ];
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
-    await showCommunityPanel(page);
     send('openwindow>>a2,1,atmos,Atmos Taskbar');
 
     current = 'the taskbar window';
@@ -173,15 +171,6 @@ const told = async (text, from = 0, timeout = 4000) => {
     await sleep(1200);
     check('Hyprland is sent only Lua built by hypr.cjs (by address, no titles)', hypr.evals.every(text => !/Atmos Taskbar|ATMOS/.test(text)), hypr.evals);
 
-    current = 'panels';
-    const panelEntries = () => shell.evaluate(() => [...document.querySelectorAll('.taskbar-entry[data-kind="panel"]')].map(entry => ({ id: entry.dataset.id, label: entry.title, active: entry.classList.contains('active') })));
-    let panels = [];
-    for (let i = 0; i < 50 && !panels.length; i++) { panels = await panelEntries(); if (!panels.length) await sleep(200); }
-    check('the desktop\'s open panels are on the taskbar window', panels.length >= 1 && panels.every(panel => panel.id && panel.label), panels);
-    const from = hypr.evals.length;
-    await shell.evaluate(id => document.querySelector(`.taskbar-entry[data-kind="panel"][data-id="${CSS.escape(id)}"]`).click(), panels[0].id);
-    check('a click on a panel brings the desktop window to the front', await told(lua.focusWindow('0xa1'), from) && await told(lua.raiseWindow('0xa1'), from), hypr.evals.slice(from));
-
     current = 'native windows';
     hypr.clients = [...hypr.clients,
       client('0xb2', { title: 'Viewer', class: 'e2eviewer', pid: 777, focusHistoryID: 2 }),
@@ -194,7 +183,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     })));
     let natives = [];
     for (let i = 0; i < 50 && natives.length < 2; i++) { natives = await windowEntries(); if (natives.length < 2) await sleep(100); }
-    check('other apps are on it, after the panels, in the order they opened', natives.map(entry => entry.id).join(' ') === 'class:e2eviewer class:foot', natives);
+    check('apps are on it, in the order they opened', natives.map(entry => entry.id).join(' ') === 'class:e2eviewer class:foot', natives);
     check('…each with its app\'s icon (StartupWMClass), a stand-in without one', /^data:image\/png;base64,/.test(natives[0]?.icon || '') && natives[1]?.icon === null, natives);
     const hostile = await shell.evaluate(() => ({ pwned: window.__pwned === 1, imgs: document.querySelectorAll('.taskbar-entry img:not([src^="data:"])').length }));
     check('…a title meant to break out shown as text', natives[1]?.title === HOSTILE && !hostile.pwned && hostile.imgs === 0, { natives, hostile });
@@ -411,8 +400,8 @@ const told = async (text, from = 0, timeout = 4000) => {
     await page.evaluate(() => { window.__heard = []; window.atmosCore.shellLink.onMessage((topic, payload) => window.__heard.push([topic, payload])); });
     await shell.evaluate(() => {
       const link = window.atmosCore.shellLink;
-      link.send('panels', { list: [] });                       // a desktop's message, not the shell's
-      link.send('panel-activate', { id: '"><img src=x>' });     // not an id
+      link.send('settings-dot', { state: null });              // a desktop's message, not the shell's
+      link.send('slot-open', { key: '"><img src=x>' });         // not a slot
       link.send('run-command', { name: 'shutdown' });           // no such topic
       link.send('open-settings', { page: 'display' });         // fine
     });

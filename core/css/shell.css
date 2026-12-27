@@ -137,7 +137,6 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 .taskbar-window-item.is-minimised { opacity:.6; }
 .taskbar-window-item .taskbar-entry-icon :is(img, svg) { width:20px; height:20px; object-fit:contain; stroke-width:1.75; }
 .taskbar-window-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.taskbar-entries-gap { width:1px; height:22px; margin:0 4px; background:rgba(var(--ink-rgb),.12); flex:0 0 auto; }
 #sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:-3px; right:-4px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:#f87171; }

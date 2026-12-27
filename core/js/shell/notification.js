@@ -26,9 +26,11 @@ function hide(id) {
 
 function show(notification) {
   endNotification();
+  for (const element of document.querySelectorAll('.atmos-toast')) element.remove(); // the last one, still fading
   currentId = notification.id;
   document.documentElement.dataset.notification = '';
   dismiss = showToast({
+    from: notification.from,
     title: notification.title,
     detail: notification.body || '',
     press: () => {
@@ -39,6 +41,7 @@ function show(notification) {
   });
   const card = document.querySelector('.atmos-toast');
   if (!card) return;
+  for (const [event, what] of [['mouseenter', 'hover'], ['mouseleave', 'leave']]) card.addEventListener(event, () => void api?.notification(notification.id, what));
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (currentId !== notification.id) return;
     void api?.notification(notification.id, 'card', card.offsetWidth, card.offsetHeight);

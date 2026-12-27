@@ -10,18 +10,9 @@
  *   startCanvasPan({ core, root }) → stop()
  */
 
-// The panel host over the desktop (index.html #media-fullscreen): its sections, there (and the size of the screen) in
-// the session even with no panel in them.
-const HOST_PARTS = '#media-fullscreen, .panel-section, .panel-section-content';
-const NOT_HOST = ':scope *:not(.panel-section):not(.panel-section-content)';
-
-/**
- * A press on `target` is on the bare desktop: the page itself, or a part of its panel host with nothing in it (a panel
- * shown in the desktop window fills it, and isn't).
- */
+/** A press on `target` is on the bare desktop: the page itself. */
 export function bareDesktop(target, root = document) {
-  if (target === root.documentElement || target === root.body) return true;
-  return !!target?.matches?.(HOST_PARTS) && !!target.closest('#media-fullscreen') && !target.querySelector(NOT_HOST);
+  return target === root.documentElement || target === root.body;
 }
 
 export function startCanvasPan({ core = globalThis.atmosCore, root = document } = {}) {

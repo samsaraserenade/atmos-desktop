@@ -5,13 +5,14 @@
  * cleans what an extension wrote, keeps one extension from flooding the
  * screen, and shows one card at a time.
  *
- *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled })
+ *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled, busy })
  *
  * present(notification)        puts the card up; the page calls click() on it
  * dismiss(notification)        takes that card away
  * onClick(kind, id, tag)       tells the extension's frames it was clicked
  * focusPanel(kind, id)         comes to the front instead, when none listens
  * hasClickHandler(kind, id)    whether any of its frames listens now
+ * busy()                       whether a screenshot has the cards' window: they wait, till resume()
  * enabled()                    whether notifications are on (Settings); off shows nothing
  *
  * Showing resolves true when the card is put up now or waits in the queue,
@@ -20,6 +21,8 @@
  * limits.perWindow cards per limits.windowMs, with limits.maxQueued waiting
  * (limits.maxQueuedTotal overall).
  */
+const { withoutInvisibles } = require('./extension-frames.cjs');
+
 const LIMITS = Object.freeze({
   maxTitleLength: 120,
   maxBodyLength: 500,
@@ -32,7 +35,6 @@ const LIMITS = Object.freeze({
 });
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
-const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
 
 function allowsNotifications(permissions) {
   const browser = Array.isArray(permissions) ? permissions : permissions?.browser;
@@ -40,17 +42,13 @@ function allowsNotifications(permissions) {
 }
 
 function cleanText(value, max) {
-  return String(value ?? '')
-    .replace(CONTROL, ' ')
-    .replace(INVISIBLE, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max);
+  const text = withoutInvisibles(String(value ?? '').replace(CONTROL, ' ')).replace(/\s+/g, ' ').trim();
+  return [...text].slice(0, max).join(''); // by character: never half an emoji's code
 }
 
 function createExtensionNotifications({
   present = () => {}, dismiss = () => {}, onClick = () => {}, focusPanel = () => {},
-  hasClickHandler = () => false, enabled = () => true, now = () => Date.now(),
+  hasClickHandler = () => false, enabled = () => true, busy = () => false, now = () => Date.now(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   limits: overrides = {},
 } = {}) {
@@ -60,10 +58,35 @@ function createExtensionNotifications({
   let active = null, timer = null, nextId = 1;
 
   function flush() {
-    if (active || !queue.length) return;
+    if (active || !queue.length || busy()) return;
     active = queue.shift();
     present({ ...active });
+    startTimer();
+  }
+
+  function startTimer() {
+    if (timer !== null) clearTimer(timer);
     timer = setTimer(() => finish(active.id), limits.durationMs);
+  }
+
+  /** The pointer on the card keeps it; off it, its time starts again. */
+  function hover(id, on) {
+    if (!active || active.id !== id) return;
+    if (!on) { startTimer(); return; }
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  }
+
+  /** A screenshot starts: the card goes, and comes back first once it's over (resume). Whether there was one. */
+  function pause() {
+    if (!active) return false;
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+    const item = active;
+    active = null;
+    queue.unshift(item);
+    dismiss({ ...item });
+    return true;
   }
 
   function finish(id) {
@@ -76,7 +99,7 @@ function createExtensionNotifications({
     flush();
   }
 
-  function show(kind, id, options, permissions) {
+  function show(kind, id, options, permissions, from = '') {
     if (typeof kind !== 'string' || typeof id !== 'string' || !kind || !id) throw new TypeError('notifications need an extension');
     if (!allowsNotifications(permissions)) {
       const error = new Error(`${kind} '${id}' may not show notifications; declare "notifications" in extension.json "permissions.browser"`);
@@ -105,7 +128,7 @@ function createExtensionNotifications({
     if (queue.length >= limits.maxQueuedTotal) throw new Error('too many notifications are waiting');
     recent.push(at);
     shown.set(ref, recent);
-    queue.push({ id: nextId++, kind, extensionId: id, title, body, tag, silent: options?.silent === true });
+    queue.push({ id: nextId++, kind, extensionId: id, from, title, body, tag, silent: options?.silent === true });
     flush();
     return true;
   }
@@ -131,7 +154,7 @@ function createExtensionNotifications({
     shown.clear();
   }
 
-  return { show, click, stop };
+  return { show, click, hover, pause, resume: flush, stop };
 }
 
 /**

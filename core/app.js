@@ -19,14 +19,7 @@ import { loadSystemState,
          loadSystemBoot }                  from './js/core/system-services.js';
 import { listInstalledPlugins,
          listInstalledServices }           from './js/core/extension-list.js';
-import { ensureDefaultPanelPlugin,
-         setWindowedPanels,
-         isWindowedPanel,
-         activatePanelPlugin,
-         getPersistedPanelPluginId,
-         isPanelPluginRegistered,
-         listPanelPlugins,
-         restorePanelWorkspace }            from './js/core/panel-registry.js';
+import { ensureDefaultPanelPlugin, setWindowedPanels } from './js/core/panel-registry.js';
 import { holdSwitcherHere }                 from './js/core/window-keys.js';
 import { startCanvasPan }                   from './js/core/canvas-pan.js';
 import { startDesktopMenu }                 from './js/core/desktop-menu.js';
@@ -64,9 +57,7 @@ loadFramedExtensions({ plugins: _plugins, services: await listInstalledServices(
 registerTerminalPanel();
 registerFilesPanel();
 
-// With the shell's windows, some panels are windows of their own (step 5):
-// showing one opens its window. Never at start: one shown when Atmos last
-// stopped stays shut (the panel before it shows).
+// With the shell's windows, every panel is a window of its own: showing one opens it. None at start.
 if (document.documentElement.dataset.shell !== undefined) {
   const windowed = await window.atmosCore?.panelWindow?.list?.().catch(() => []) ?? [];
   const openWindow = id => { void window.atmosCore?.panelWindow?.open(id); };
@@ -75,17 +66,8 @@ if (document.documentElement.dataset.shell !== undefined) {
   window.atmosCore?.panelWindow?.onChanged?.(ids => setWindowedPanels(ids, openWindow));
 }
 
-// Preserve the restored selection before mounting the registry default.
-const _savedPanelId = getPersistedPanelPluginId();
-
-if (listPanelPlugins().length > 0) {
-  document.getElementById('media-fullscreen')?.classList.remove('panel-host-empty');
-  ensureDefaultPanelPlugin();
-  if (_savedPanelId && isPanelPluginRegistered(_savedPanelId) && !isWindowedPanel(_savedPanelId)) {
-    activatePanelPlugin(_savedPanelId);
-  }
-  restorePanelWorkspace();
-}
+// Without them, one is shown here.
+ensureDefaultPanelPlugin();
 holdSwitcherHere();
 
 // The desktop as a canvas: a press on the bare desktop, held, moves the apps' windows with the pointer (in the session).

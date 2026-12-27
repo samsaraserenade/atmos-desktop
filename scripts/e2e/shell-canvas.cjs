@@ -68,9 +68,8 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
       const skeleton = el => `<${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}${el.hidden ? ' hidden' : ''}>${[...el.children].map(skeleton).join('')}`;
       return { tag: found?.tagName ?? null, id: found?.id || null, chain, host: host ? skeleton(host).slice(0, 1500) : null };
     }, middle);
-    // In the session the panel host covers the screen with nothing in it (index.html #media-fullscreen): bare too.
     const bare = await page.evaluate(async ({ x, y }) => (await import('atmos-core/core/canvas-pan.js')).bareDesktop(document.elementFromPoint(x, y)), middle);
-    check('the middle of the desktop is the bare desktop (the page, or its empty panel host)', bare === true, under);
+    check('the middle of the desktop is the bare desktop (the page)', bare === true, under);
 
     current = 'a press there';
     const before = grabs();
@@ -110,25 +109,11 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
     await page.mouse.up();
     await sleep(400);
     await page.evaluate(() => document.getElementById('canvas-e2e-thing')?.remove());
-    // A panel in the desktop window: something in the host, a press beside it on the host asks nothing either.
-    await page.evaluate(() => {
-      const panel = document.createElement('div');
-      panel.className = 'panel-plugin-viewport';
-      Object.assign(panel.style, { position: 'absolute', left: '0', top: '0', width: '80px', height: '80px' });
-      document.getElementById('panel-content')?.append(panel);
-    });
-    await page.mouse.move(middle.x, middle.y);
-    await page.mouse.down();
-    await page.mouse.up();
-    await sleep(400);
-    await page.mouse.wheel(0, 120);
-    await sleep(400);
-    check('the right button, a press on something of the page\'s, or on the panel host with a panel in it, asks nothing (nor the wheel there)', grabs() === was && zooms(1) === 1, { was, now: grabs(), zooms: zooms(1) });
+    check('the right button, a press on something of the page\'s asks nothing (nor the wheel there)', grabs() === was && zooms(1) === 1, { was, now: grabs(), zooms: zooms(1) });
     await page.screenshot({ path: path.join(out, 'desktop.png') }).catch(() => {});
 
     current = 'the desktop\'s menu';
     // Its Snap to grid, as Settings' (23 Dec): read as the menu opens, on at 64 until you say otherwise.
-    await page.evaluate(() => document.querySelectorAll('#panel-content > .panel-plugin-viewport').forEach(panel => panel.remove()));
     const snap = page.locator('#ctx-menu [data-context-menu-item="desktop.grid"]');
     const openMenu = async () => { await page.mouse.click(middle.x, middle.y, { button: 'right' }); await snap.waitFor({ state: 'visible', timeout: 5000 }); return /On$/.test(await snap.innerText()); };
     const gridSaid = () => hypr.requests.filter(request => request.startsWith('/eval atmosGrid.size')).at(-1);

@@ -28,26 +28,18 @@ test('a click on a native window\'s entry, as on Windows: focus, minimise when f
 });
 
 test('only the messages each side takes, each in its shape', () => {
-  assert.deepEqual(checkMessage(TO_DESKTOP, 'panel-activate', { id: 'browser' }), { topic: 'panel-activate', payload: { id: 'browser' } });
+  assert.deepEqual(checkMessage(TO_DESKTOP, 'slot-open', { key: 'plugin:weather' }), { topic: 'slot-open', payload: { key: 'plugin:weather' } });
   assert.deepEqual(checkMessage(TO_DESKTOP, 'command-bar'), { topic: 'command-bar', payload: null });
   assert.deepEqual(checkMessage(TO_DESKTOP, 'open-settings', { page: 'extensions' }).payload, { page: 'extensions' });
   for (const [topic, payload] of [
-    ['panel-activate', { id: "x'><img src=x onerror=alert(1)>" }], ['panel-activate', {}], ['panel-activate', { id: 42 }],
-    ['run-command', { name: 'shutdown' }], ['__proto__', {}], ['constructor', {}], [42, {}], ['panels', { list: [] }],
+    ['slot-open', { key: "x'><img src=x onerror=alert(1)>" }], ['slot-open', {}], ['slot-open', { key: 42 }],
+    ['run-command', { name: 'shutdown' }], ['__proto__', {}], ['constructor', {}], [42, {}], ['panel-activate', { id: 'browser' }],
     ['open-settings', { page: '../x y' }],
   ]) assert.equal(checkMessage(TO_DESKTOP, topic, payload), null, `${topic} ${JSON.stringify(payload)}`);
-  const list = [{ id: 'browser', label: 'Atmos Browser', icon: '<span class="atmos-extension-icon"></span>', active: true }];
-  assert.deepEqual(checkMessage(TO_SHELL, 'panels', { list }).payload.list, list);
-  assert.equal(checkMessage(TO_SHELL, 'panels', { list: Array.from({ length: 65 }, (_, i) => ({ id: `p${i}`, label: 'x', icon: '' })) }), null, 'at most 64');
-  assert.equal(checkMessage(TO_SHELL, 'panels', { list: [{ id: 'x', label: 'x', icon: 'y'.repeat(9000) }] }), null, 'an icon too big');
-  assert.equal(checkMessage(TO_SHELL, 'panel-activate', { id: 'x' }), null, 'a desktop topic isn\'t a shell one');
+  assert.equal(checkMessage(TO_SHELL, 'slot-open', { key: 'plugin:weather' }), null, 'a desktop topic isn\'t a shell one');
   assert.deepEqual(checkMessage(TO_SHELL, 'wallpaper-tone', { rgb: [59, 66, 78] }).payload.rgb, [59, 66, 78]);
   assert.equal(checkMessage(TO_SHELL, 'wallpaper-tone', { rgb: null }).payload.rgb, null, 'no wallpaper');
   for (const rgb of [[1, 2], [1, 2, 3, 4], [1, 2, 256], [-1, 2, 3], [1.5, 2, 3], ['1', '2', '3'], 'red', undefined]) assert.equal(checkMessage(TO_SHELL, 'wallpaper-tone', { rgb }), null, JSON.stringify(rgb));
-  // A community extension's panel (Q22): marked by a boolean, nothing else.
-  const marked = [{ ...list[0], id: 'wallet', label: 'Atmos Wallet', community: true }];
-  assert.deepEqual(checkMessage(TO_SHELL, 'panels', { list: marked }).payload.list, marked);
-  for (const community of ['true', 1, null, {}]) assert.equal(checkMessage(TO_SHELL, 'panels', { list: [{ ...marked[0], community }] }), null, JSON.stringify(community));
   assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention' }).payload.state, 'attention');
   assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'pwned' }), null);
   assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention', said: 'Extensions: Dice didn\'t load' }).payload.said, 'Extensions: Dice didn\'t load');
@@ -105,7 +97,6 @@ test('the command bar\'s messages, each way, in their shapes', () => {
   ]) assert.equal(checkMessage(TO_DESKTOP, 'bar-input', bad), null, JSON.stringify(bad));
   const state = { rows: [{ title: 'Theme', sub: 'Light', icon: null, glyph: 'theme', mark: '<svg></svg>', danger: false }], activeIndex: 0, status: null, busy: false, options: [], userOptions: {} };
   assert.ok(ok(TO_SHELL, 'bar', { type: 'list', state }));
-  // A row or heading of a community extension's (Q22): marked by a boolean only.
   assert.ok(ok(TO_SHELL, 'bar', { type: 'list', state: { ...state, rows: [{ heading: 'Wallet', community: true }, { title: 'rev/pay', source: 'Wallet', community: true }] } }));
   assert.equal(checkMessage(TO_SHELL, 'bar', { type: 'list', state: { ...state, rows: [{ title: 'rev/pay', community: 'Community' }] } }), null);
   assert.ok(ok(TO_SHELL, 'bar', { type: 'open', value: 'rev/', caret: 4 }));
@@ -116,7 +107,7 @@ test('the command bar\'s messages, each way, in their shapes', () => {
   ]) assert.equal(checkMessage(TO_SHELL, 'bar', bad), null, JSON.stringify(bad).slice(0, 80));
   const icons = { ...state, rows: Array.from({ length: 6 }, () => ({ title: 'App', icon: `data:image/png;base64,${'A'.repeat(200 * 1024)}` })) };
   assert.ok(ok(TO_SHELL, 'bar', { type: 'list', state: icons }), 'a list of apps with their icons (over 256 KB)');
-  assert.equal(checkMessage(TO_SHELL, 'panels', { list: Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, label: 'x', icon: 'y'.repeat(8000) })) }), null, 'other topics keep their limit');
+  assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: null, extra: 'y'.repeat(300 * 1024) }), null, 'other topics keep their limit');
 });
 
 test('Alt+Tab\'s window: centred while shown, below the screen otherwise', () => {

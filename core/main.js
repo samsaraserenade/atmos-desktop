@@ -68,7 +68,7 @@ const { createShellGuard } = require('./system/shell/shell-guard.cjs');
 const { createOpenApps } = require('./js/core/open-apps.cjs');
 const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions, asksAsSurface } = require('./js/core/surface-windows.cjs');
 const { createFrameRelay } = require('./js/core/frame-relay.cjs');
-const { TO_DESKTOP, TO_SHELL, checkMessage, RAISES_DESKTOP, checkFlyout, SNAP_LAYOUTS, SHELL_TITLES } = require('./system/shell/shell-windows.cjs');
+const { TO_DESKTOP, TO_SHELL, checkMessage, checkFlyout, SNAP_LAYOUTS, SHELL_TITLES } = require('./system/shell/shell-windows.cjs');
 const { createClipboardHistory, createPictureDecoder, pasteKeys, FORGET_CHOICES } = require('./js/core/clipboard-history.cjs');
 const { mimeFor: _mimeFor } = require('./js/core/protocol-files.cjs');
 const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl, originOf: _originOf, mayOpenExternally, guardContents } = require('./js/core/app-navigation.cjs');
@@ -580,7 +580,7 @@ const _extensionAsks = createExtensionAsks({
   catalog: _catalog, trust: () => _trust, isActive: _isActive, entryOf: _entryOf, web: () => _web, openExternally: _openExternally,
   desktopWindow: _desktopWindow, surfaceWindows: () => _surfaceWindows, surfacePress: () => _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
-  presentNotification: _presentNotification, dismissNotification: _dismissNotification, extensionPreferences: () => _extensionPreferences,
+  presentNotification: _presentNotification, dismissNotification: _dismissNotification, notificationsBusy: () => _snipping || !!_shot, extensionPreferences: () => _extensionPreferences,
 });
 const _devFolderStore = createDeveloperFolderStore({ file: path.join(app.getPath('userData'), 'extension-developer-folders.json') });
 const _devFolders = createDeveloperFolders({
@@ -1240,7 +1240,7 @@ const _panels = createPanelWindowsMain({
 });
 const { specs: _panelWindowSpecs, runs: _panelWindowRuns, surfaceOf: _surfaceOf } = _panels;
 const _intro = createIntroMain({ page: _page, ROLE, shell: () => _shell, shellCache: _shellCache, toShell: (topic, payload) => _toShell(topic, payload) });
-const _switcher = createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: () => _shell, windows: () => _windows, withIcons: _withIcons, shellCache: _shellCache });
+const _switcher = createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: () => _shell, windows: () => _windows, withIcons: _withIcons });
 const { start: _startShell } = createShellMain({
   electron: { app, BrowserWindow }, roles: _roles, ROLE, coreDir: __dirname, shellMode: () => _shellMode, windows: () => _windows, shellGuard: _shellGuard,
   shellCache: _shellCache, toShell: (topic, payload) => _toShell(topic, payload), relaunchAtmos: _relaunchAtmos,
@@ -1325,8 +1325,8 @@ _page.handle('session:update-pending', [ROLE.desktop], () => _updatePending);
 _page.handle('session:install-package', [ROLE.desktop], () => !!_updatePending?.package && _runInTerminal('curl -fsSL https://atmos.you/install | bash'));
 // Between the desktop window and the shell's windows, only the messages each
 // side takes (shell-windows.cjs), in their shapes: the desktop tells the
-// shell what to show (its panels, Settings' dot, the theme); the shell asks
-// the desktop to do things (show a panel, open Settings, the command bar).
+// shell what to show (Settings' dot, the theme); the shell asks
+// the desktop to do things (open Settings, the command bar).
 _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
   if (_roles.of(event)?.role === ROLE.desktop) {
     const message = checkMessage(TO_SHELL, topic, payload);
@@ -1353,11 +1353,7 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
   }
   const message = checkMessage(TO_DESKTOP, topic, payload);
   if (!message) return;
-  // A panel shown in the desktop window brings it to the front; nothing else
-  // does (Settings and the apps with windows of their own come forward
-  // themselves, over the other apps: 12 Oct, raising the desktop window,
-  // which covers the screen, hid them all).
-  if (RAISES_DESKTOP.includes(message.topic)) _shell?.raiseDesktop();
+  // None of them brings the desktop window to the front: it covers the screen, and would hide every app.
   for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', message.topic, message.payload);
 });
 // The desktop as a canvas: the desktop page's press on
@@ -1802,11 +1798,11 @@ const _snipPages = new WeakSet();
 _page.handle('snip:ready', [ROLE.shell], event => { _snipPages.add(event.sender); return true; });
 // The picture just taken, above your windows (js/shell/shot.js), or null: { id }. Its page says once it's drawn, looked at, or gone.
 let _shot = null;
+let _snipping = false;        // one being taken: notifications wait for it, and for its picture
 let _notificationCard = null; // { id }: the extension's notification card in that window
 async function _showShot(shot) {
   if (!_shell?.openSnip) return false;
   _shot = { id: shot.id };
-  _notificationCard = null; // the shot's card takes the snip's window
   _shell.openSnip();
   const contents = await _snipPageReady();
   if (_shot?.id !== shot.id) return true; // another snip meanwhile
@@ -1818,7 +1814,9 @@ _page.handle('snip:shot', [ROLE.shell], (_event, id, what, width, height) => {
   if (!_shot || _shot.id !== id) return false;
   if (what === 'card') return _shell?.showShot({ width, height }) ?? false;
   if (what === 'view') return _shell?.showSnip() ?? false;
-  return _shell?.hideShot() ?? false;
+  const hidden = _shell?.hideShot() ?? false;
+  if (what === 'gone') { _shot = null; _extensionAsks.notifications.resume(); }
+  return hidden; // 'away': its viewer is coming
 });
 // Extension notification cards (atmos.notifications): toast.js's card in the snip's window between
 // snips, above every window (showShot); where the shell's windows aren't there, the desktop page's card.
@@ -1846,10 +1844,12 @@ function _dismissNotification(notification) {
 _page.handle('snip:notification', [ROLE.shell], (_event, id, what, width, height) => {
   if (!_notificationCard || _notificationCard.id !== id) return false;
   if (what === 'card') return _shell?.showShot({ width, height }) ?? false;
+  if (what === 'hover' || what === 'leave') _extensionAsks.notifications.hover(id, what === 'hover');
   return false;
 });
 /** Away before the screen's taken again, and off it: a frame or two. */
 async function _endShot() {
+  if (_extensionAsks.notifications.pause()) await new Promise(resolve => setTimeout(resolve, 50));
   if (!_shot) return;
   _shot = null;
   _shell?.snipContents()?.send('snip:shot', null);
@@ -1943,6 +1943,8 @@ function _screenshotter() {
 async function _takeScreenshot(win, mode, { cursorHidden = false } = {}) {
   const send = (...args) => { if (!win.isDestroyed()) win.webContents.send(...args); };
   const began = performance.now();
+  const first = !_snipping; // one asked for while another is chosen is refused (snip.cjs)
+  _snipping = true;
   try {
     await _endShot();
     const result = await _screenshotter().capture(mode, { cursorHidden });
@@ -1961,6 +1963,7 @@ async function _takeScreenshot(win, mode, { cursorHidden = false } = {}) {
     send('snip:error', String(error?.message || error));
     return { ok: false, error: String(error?.message || error) };
   } finally {
+    if (first) { _snipping = false; _extensionAsks.notifications.resume(); }
     console.log(`[snip] ${mode} over in ${Math.round(performance.now() - began)} ms`);
   }
 }

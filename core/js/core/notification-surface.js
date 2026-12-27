@@ -21,6 +21,7 @@ function show(notification) {
   hide();
   currentId = notification.id;
   dismiss = showToast({
+    from: notification.from,
     title: notification.title,
     detail: notification.body || '',
     press: () => {

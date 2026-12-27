@@ -24,7 +24,8 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
-const { isolatedEnv, atmosWindow, installCommunityPanel, showCommunityPanel } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
+const { lua } = require('../../core/js/core/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
@@ -55,7 +56,6 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
 (async () => {
   const { home, env, installRoot } = isolatedEnv('atmos-shell-stacking-');
   // A panel in Atmos's own window (every bundled one has a window of its own since step 6c).
-  installCommunityPanel(installRoot);
   const runtime = path.join(home, 'run');
   const hyprDir = path.join(runtime, 'hypr', 'E2E');
   fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });
@@ -91,7 +91,6 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     await ask(`map 0xa1 ${pid} 0 0 3072 1728 1 1 atmos ATMOS`);
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
-    await showCommunityPanel(page);
     send('activewindowv2>>a1');
     lastFocus = '0xa1';
     const desktop = fn => page.evaluate(fn);
@@ -132,7 +131,7 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
 
     current = 'the desktop forward, Finance back from the taskbar';
     const taskbar = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar'));
-    await taskbar.evaluate(() => document.querySelector('.taskbar-entry[data-kind="panel"]')?.click());
+    await ask(`eval ${lua.focusWindow('0xa1')}; ${lua.raiseWindow('0xa1')}`);
     await sleep(800);
     const desktopFront = await ask('top 1000 500');
     await waitFor(() => taskbar.evaluate(id => !!document.querySelector(`.taskbar-entry[data-id="panel:${id}"]`), financeId), Boolean);
@@ -141,11 +140,11 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     const onTop = await ask('top 1000 500');
     const clicked = await ask('click 1000 500');
     await afterwards();
-    check('the desktop window brought forward (the taskbar), then Finance from the taskbar: Finance on top and taking the click',
+    check('the desktop window brought forward, then Finance from the taskbar: Finance on top and taking the click',
       desktopFront === '0xa1' && onTop === '0xb1' && clicked === '0xb1', { desktopFront, onTop, clicked });
 
     current = 'the same with Alt+Tab';
-    await taskbar.evaluate(() => document.querySelector('.taskbar-entry[data-kind="panel"]')?.click());
+    await ask(`eval ${lua.focusWindow('0xa1')}; ${lua.raiseWindow('0xa1')}`);
     await sleep(800);
     const desktopAgain = await ask('top 1000 500');
     fs.writeFileSync(path.join(runtime, 'atmos', 'control'), 'switcher-next\n');

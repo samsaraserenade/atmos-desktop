@@ -4,16 +4,14 @@
  * desktop page's own taskbar was (taskbar.js), now for every window:
  *
  *   left     ATMOS: the command bar (as Super tapped alone)
- *   middle   Atmos's open panels (the desktop window says which:
- *            shell-link.js), then the other apps (the window model:
- *            windows.cjs), one entry per app with its icon, in the order
+ *   middle   the open apps (the window model: windows.cjs), one entry per app with its icon, in the order
  *            its first window opened (taskbar-model.js groupWindows); lit
  *            while one of its windows has the keyboard, dim while all are
- *            minimised. A click on a panel shows it. A click on an app with
+ *            minimised. A click on an app with
  *            one window, as on Windows: focus it, minimise it if it has the
  *            keyboard, put it back if minimised (the main process does it);
  *            with several, a list of them above it (a flyout), each
- *            clicked the same way. A middle or right click closes a panel.
+ *            clicked the same way. A middle click closes it.
  *            An app's own window (Atmos Browser's, a panel's; step 6):
  *            right-click for its menu (Quit; what closing it does); closed
  *            but kept running, its entry stays, marked as running in the
@@ -41,13 +39,12 @@ import { tabDrag } from '../sdk/tab-drag.js';
 import { TRAY_ORDER } from '../core/session-flags.js';
 import { taskbarIcon } from '../core/taskbar-icons.js';
 import { escapeHtml } from '../core/escape-html.js';
-import { safeIcon, imageIcon, ICON_DATA } from './icons.js';
+import { imageIcon, ICON_DATA } from './icons.js';
 
 const core = window.atmosCore;
 const link = core?.shellLink;
 const MINIMISED = 'special:atmos-minimised';
 
-let panels = [];          // [{ id, label, icon, active }] (the desktop's)
 let windows = [];         // the window model's list
 let order = [];           // the native windows' addresses, in the order they opened
 let apps = [];            // the apps with windows of their own: [{ id, label, icon, hidden, closes, app }] (the main process's)
@@ -110,14 +107,7 @@ function takeAsks(payload) { asks = new Set(Array.isArray(payload?.keys) ? paylo
 function render() {
   // A drag along the bar: drawn again once it's dropped.
   if (drag?.dragging) return;
-  const desktopActive = windows.some(window => window.kind === 'atmos' && window.title === 'ATMOS' && window.active);
   ({ order, groups } = groupWindows(windows, order, MINIMISED));
-  const panelHtml = panels.map(panel => `
-    <button type="button" class="taskbar-entry${panel.active && desktopActive ? ' active' : ''}" role="tab" aria-selected="${!!(panel.active && desktopActive)}"
-      data-kind="panel" data-id="${escapeHtml(panel.id)}" ${named(panel.label)}
-      aria-description="Middle-click or right-click to close">
-      <span class="taskbar-entry-icon" aria-hidden="true">${safeIcon(panel.icon) || taskbarIcon('panel')}</span>
-    </button>`).join('');
   const entries = groups.map(group => {
     const many = group.windows.length > 1;
     return { key: group.key, label: group.label, html: `
@@ -141,11 +131,10 @@ function render() {
   const arranged = arrangeEntries(entries, yours);
   // Your order is what's drawn, once all that's open is known: an app gone leaves it (back at the end later).
   if (known) yours = arranged.map(entry => entry.key);
-  const others = arranged.map(entry => entry.html).join('');
+  const html = arranged.map(entry => entry.html).join('');
   // Most window changes (a title ticking, focus moving inside an app)
   // draw the same entries: then the ones there stay, and only their names are set
   // (drawn again under a press, a click on an app whose title ticks was lost).
-  const html = `${panelHtml}${panels.length && others.trim() ? '<span class="taskbar-entries-gap" aria-hidden="true"></span>' : ''}${others}`;
   if (html !== drawn) { entriesHost.innerHTML = html; drawn = html; }
   const elements = entriesHost.querySelectorAll('.taskbar-entry[data-key]');
   for (const [index, { label }] of arranged.entries()) {
@@ -158,7 +147,6 @@ function render() {
 entriesHost.addEventListener('click', event => {
   const entry = event.target.closest('.taskbar-entry');
   if (!entry) return;
-  if (entry.dataset.kind === 'panel') { link?.send('panel-activate', { id: entry.dataset.id }); return; }
   if (entry.dataset.kind === 'background-app') { void core?.appWindows?.show(entry.dataset.id); return; }
   const group = groups.find(item => item.key === entry.dataset.id);
   if (!group) return;
@@ -172,13 +160,12 @@ entriesHost.addEventListener('click', event => {
   };
   toggleFlyout(entry, { kind: 'windows', data, align: 'left', key: group.key });
 });
-// A middle click closes: a panel; an app's windows (each asked to close, as its own close button does: an app
+// A middle click closes: an app's windows (each asked to close, as its own close button does: an app
 // may ask to save first; Atmos's own hide or quit as you chose); an app kept running in the background, quit.
 entriesHost.addEventListener('auxclick', event => {
   const entry = event.target.closest('.taskbar-entry');
   if (event.button !== 1 || !entry) return;
   event.preventDefault();
-  if (entry.dataset.kind === 'panel') { link?.send('panel-close', { id: entry.dataset.id }); return; }
   if (entry.dataset.kind === 'background-app') { void core?.appWindows?.quit(entry.dataset.id); return; }
   const group = groups.find(item => item.key === entry.dataset.id);
   if (!group) return;
@@ -188,7 +175,6 @@ entriesHost.addEventListener('mousedown', event => { if (event.button === 1) eve
 document.addEventListener('contextmenu', event => {
   event.preventDefault();
   const entry = event.target.closest?.('.taskbar-entry');
-  if (entry?.dataset.kind === 'panel') { link?.send('panel-close', { id: entry.dataset.id }); return; }
   // An app's menu: Close window; an Atmos app's, Quit and what closing it does. The main
   // process says what's in it (nothing: no menu; a window with no class is no app it knows).
   const key = entry?.dataset.key;
@@ -264,7 +250,6 @@ link?.onMessage((topic, payload) => {
   if (topic === 'bar-join') joinBar(payload?.join);
   if (topic === 'intro') introSays(payload);
   if (topic === 'wallpaper-tone') wallpaperTone = payload?.rgb ?? null;
-  if (topic === 'panels') { panels = payload.list; render(); }
   if (topic === 'apps') { apps = Array.isArray(payload?.list) ? payload.list : []; render(); }
   if (topic === 'taskbar-apps') takeTaskbarApps(payload);
   if (topic === 'asks') takeAsks(payload);
@@ -274,7 +259,6 @@ void link?.state().then(state => {
   if (state?.['bar-join']) joinBar(state['bar-join'].join);
   if (state?.['wallpaper-tone']) wallpaperTone = state['wallpaper-tone'].rgb ?? null;
   if (state?.intro) introSays(state.intro);
-  if (state?.panels) { panels = state.panels.list; render(); }
   if (Array.isArray(state?.apps?.list)) { apps = state.apps.list; render(); }
   if (state?.asks) takeAsks(state.asks);
   if (state?.['taskbar-apps']) takeTaskbarApps(state['taskbar-apps']);

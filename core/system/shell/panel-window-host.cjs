@@ -90,7 +90,7 @@ function readsAsAtmos(title) {
  * does, and what else can't be seen; spaces folded; 60 characters at most).
  * Null when it can't be one: empty, one that reads as Atmos's own
  * (readsAsAtmos), or one `taken` already (another window's, in any case).
- * Its panel stays in the desktop window then.
+ * It has another then (ownWindowName).
  */
 function ownWindowTitle(label, taken = []) {
   const title = withoutInvisibles(label)
@@ -100,6 +100,15 @@ function ownWindowTitle(label, taken = []) {
   if (!title || readsAsAtmos(title)) return null;
   const lower = title.toLowerCase();
   return [...taken].some(other => String(other).toLowerCase() === lower) ? null : title;
+}
+
+/**
+ * The title such a window has whatever its label: that label; one it can't have, with its panel's id after it
+ * ("Sable (my-panel)"); one that reads as Atmos's own, "App (my-panel)".
+ */
+function ownWindowName(label, id, taken = []) {
+  const short = String(label ?? '').slice(0, Math.max(0, 57 - id.length));
+  return ownWindowTitle(label, taken) || (short.trim() && ownWindowTitle(`${short} (${id})`, taken)) || ownWindowTitle(`App (${id})`, taken);
 }
 
 /** A sandboxed extension's panel window's id, for its panel's id; null when no window can have it (too long). */
@@ -499,4 +508,4 @@ function createPanelWindowHost({
   };
 }
 
-module.exports = { createPanelWindowHost, ownWindowTitle, ownWindowId, readsAsAtmos };
+module.exports = { createPanelWindowHost, ownWindowTitle, ownWindowName, ownWindowId, readsAsAtmos };

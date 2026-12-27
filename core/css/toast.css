@@ -13,6 +13,7 @@
 .atmos-toast-body { display:flex; align-items:center; gap:10px; padding:11px 10px 11px 14px; }
 .atmos-toast-text { flex:1; min-width:0; }
 .atmos-toast-title { font-size:.78rem; font-weight:600; }
+.atmos-toast-from { margin-bottom:4px; font-size:.64rem; color:rgba(var(--ink-rgb),.45); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .atmos-toast.is-error .atmos-toast-title { color:var(--color-negative, #f87171); }
 .atmos-toast-detail { margin-top:3px; font-size:.68rem; color:rgba(var(--ink-rgb),.55); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .atmos-toast-text { cursor:default; }
