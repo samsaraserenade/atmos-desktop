@@ -676,6 +676,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   notifications: {
     state: () => ipcRenderer.invoke('notifications:state'),
     setEnabled: on => ipcRenderer.invoke('notifications:set-enabled', on === true),
+    setSound: on => ipcRenderer.invoke('notifications:set-sound', on === true),
   },
   notificationListening: (kind, id, listening) => ipcRenderer.send('extensions:notification-listening', kind, id, listening === true),
   clickExtensionNotification: id => ipcRenderer.invoke('extensions:notification-click', id),

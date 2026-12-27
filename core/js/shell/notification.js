@@ -5,6 +5,7 @@
  * card asks it to route the click to the extension.
  */
 import { showToast } from '../core/toast.js';
+import { playNotificationSound } from '../core/notification-sound.js';
 
 const api = window.atmosCore?.snipOverlay;
 let currentId = null;
@@ -28,6 +29,7 @@ function show(notification) {
   endNotification();
   for (const element of document.querySelectorAll('.atmos-toast')) element.remove(); // the last one, still fading
   currentId = notification.id;
+  if (notification.sound) playNotificationSound();
   document.documentElement.dataset.notification = '';
   dismiss = showToast({
     from: notification.from,

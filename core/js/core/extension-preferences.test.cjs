@@ -65,6 +65,22 @@ test('developer stand-ins: kept beside enablement, absolute folders only, cleare
   }
 });
 
+test('a notification\'s sound is off by default, and on stays on across reloads', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extension-preferences-'));
+  try {
+    const file = path.join(root, 'preferences.json');
+    const preferences = createExtensionPreferences(file);
+    assert.equal(preferences.notificationSound(), false);
+    assert.equal(preferences.setNotificationSound(true), true);
+    assert.equal(createExtensionPreferences(file).notificationSound(), true);
+    assert.equal(createExtensionPreferences(file).notificationsEnabled(), true, 'the switch beside it left alone');
+    assert.equal(preferences.setNotificationSound(false), false);
+    assert.equal('notificationSound' in JSON.parse(fs.readFileSync(file, 'utf8')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('extension notifications are on by default, and off stays off across reloads', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extension-preferences-'));
   try {

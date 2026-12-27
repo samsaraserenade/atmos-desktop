@@ -1820,7 +1820,8 @@ _page.handle('snip:shot', [ROLE.shell], (_event, id, what, width, height) => {
 });
 // Extension notification cards (atmos.notifications): toast.js's card in the snip's window between
 // snips, above every window (showShot); where the shell's windows aren't there, the desktop page's card.
-async function _presentNotification(notification) {
+async function _presentNotification(asked) {
+  const notification = { ...asked, sound: !asked.silent && _extensionPreferences?.notificationSound() === true };
   _notificationCard = { id: notification.id };
   if (!_shell?.openSnip) {
     for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'show', notification });
@@ -2046,8 +2047,9 @@ _page.handle('display:set-autohide', [ROLE.desktop], async (_event, on) => {
   _shell?.setAutohide(on === true);
   try { const done = { ok: true, ...(await _display().setAutohide(on === true)) }; _windowLook.autohideSaved(done.autohide); return done; } catch (error) { return { ok: false, error: error.message }; }
 });
-// Extension notifications on or off (Settings → Desktop; extension-preferences.cjs). Off, their show() returns false.
-_page.handle('notifications:state', [ROLE.desktop], () => ({ enabled: _extensionPreferences?.notificationsEnabled() !== false }));
+// Extension notifications on or off, and their sound (Settings → Desktop; extension-preferences.cjs). Off, their show() returns false.
+_page.handle('notifications:state', [ROLE.desktop], () => ({ enabled: _extensionPreferences?.notificationsEnabled() !== false, sound: _extensionPreferences?.notificationSound() === true }));
+_page.handle('notifications:set-sound', [ROLE.desktop], (_event, on) => ({ ok: true, sound: _extensionPreferences.setNotificationSound(on === true) }));
 _page.handle('notifications:set-enabled', [ROLE.desktop], (_event, on) => ({ ok: true, enabled: _extensionPreferences.setNotificationsEnabled(on === true) }));
 
 // ── Every window put right (rev/restack) ─────────────────────────────────────

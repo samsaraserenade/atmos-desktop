@@ -84,7 +84,7 @@ function createExtensionNotifications({
     timer = null;
     const item = active;
     active = null;
-    queue.unshift(item);
+    queue.unshift({ ...item, silent: true }); // it has made its sound
     dismiss({ ...item });
     return true;
   }

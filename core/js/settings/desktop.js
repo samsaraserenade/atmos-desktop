@@ -4,6 +4,7 @@
 import { escapeHtml } from '../core/escape-html.js';
 import { keysHtml, toggleHtml } from './controls.js';
 import { applyTaskbarAutohide } from '../core/taskbar.js';
+import { playNotificationSound } from '../core/notification-sound.js';
 
 // Settings → Desktop → Recording, in the Atmos session (7 Dec): the screen recorder's size, bitrate and limit
 // (recording.cjs, read by linux/programs/atmos-record at each start). Super+Shift+R or `record` starts and stops it.
@@ -139,6 +140,8 @@ export async function renderDesktopSession(host) {
       <div class="sa-card">
       <div class="sa-row sm-notify-on" title="Extensions' notifications show as a card when they ask to. Off, they show nothing."><span class="sa-label">Extension notifications</span>
         <span class="sa-control">${toggleHtml(true, 'Show notifications from extensions')}</span></div>
+      <div class="sa-row sm-notify-sound" title="Two soft notes with each notification, unless it asks to be silent."><span class="sa-label">Sound</span>
+        <span class="sa-control">${toggleHtml(false, 'A sound with each notification')}</span></div>
       </div>
     </section>
     <section class="sa-section">
@@ -173,12 +176,24 @@ export async function renderDesktopSession(host) {
   // Extension notifications (extension-preferences.cjs): on unless switched off.
   const notificationsApi = window.atmosCore?.notifications;
   const notifyToggle = host.querySelector('.sm-notify-on input');
-  void notificationsApi?.state().then(state => { if (notifyToggle && here()) notifyToggle.checked = state?.enabled !== false; }, () => {});
+  const soundToggle = host.querySelector('.sm-notify-sound input');
+  void notificationsApi?.state().then(state => {
+    if (!notifyToggle || !here()) return;
+    notifyToggle.checked = state?.enabled !== false;
+    soundToggle.checked = state?.sound === true;
+  }, () => {});
   notifyToggle?.addEventListener('change', async () => {
     notifyToggle.disabled = true;
     const result = await notificationsApi?.setEnabled(notifyToggle.checked).catch(() => null);
     if (!result?.ok) notifyToggle.checked = !notifyToggle.checked;
     notifyToggle.disabled = false;
+  });
+  soundToggle?.addEventListener('change', async () => {
+    soundToggle.disabled = true;
+    const result = await notificationsApi?.setSound(soundToggle.checked).catch(() => null);
+    if (!result?.ok) soundToggle.checked = !soundToggle.checked;
+    else if (result.sound) playNotificationSound(); // what it is, heard as it's turned on
+    soundToggle.disabled = false;
   });
   const gridButtons = [...host.querySelectorAll('[data-window-grid]')];
   for (const button of gridButtons) button.addEventListener('click', async () => {

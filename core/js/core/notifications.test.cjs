@@ -168,6 +168,7 @@ test('a screenshot: cards wait for it, and one already up comes back first after
   busy = false;
   h.notifications.resume();
   assert.deepEqual(h.shown.map(item => item.title), ['one', 'one']);
+  assert.deepEqual(h.shown.map(item => item.silent), [false, true], 'its sound once');
 });
 
 test('the pointer on a card keeps it; off it, its time starts again', () => {

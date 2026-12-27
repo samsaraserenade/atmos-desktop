@@ -5,6 +5,7 @@
  * session the card stands above windows instead (js/shell/notification.js).
  */
 import { showToast } from './toast.js';
+import { playNotificationSound } from './notification-sound.js';
 
 let currentId = null;
 let dismiss = null;
@@ -20,6 +21,7 @@ function hide(id) {
 function show(notification) {
   hide();
   currentId = notification.id;
+  if (notification.sound) playNotificationSound();
   dismiss = showToast({
     from: notification.from,
     title: notification.title,

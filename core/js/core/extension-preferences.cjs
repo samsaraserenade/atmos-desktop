@@ -111,7 +111,20 @@ function createExtensionPreferences(filePath) {
     return on === true;
   }
 
-  return { disabledIds, isEnabled, setEnabled, standIns, setStandIn, clearStandIn, notificationsEnabled, setNotificationsEnabled };
+  /** Whether a notification makes a sound (Settings → Desktop): off unless switched on. */
+  function notificationSound() {
+    return read().notificationSound === true;
+  }
+
+  function setNotificationSound(on) {
+    const state = read();
+    if (on === true) state.notificationSound = true;
+    else delete state.notificationSound;
+    write(state);
+    return on === true;
+  }
+
+  return { disabledIds, isEnabled, setEnabled, standIns, setStandIn, clearStandIn, notificationsEnabled, setNotificationsEnabled, notificationSound, setNotificationSound };
 }
 
 module.exports = { createExtensionPreferences };

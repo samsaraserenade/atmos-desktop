@@ -44,7 +44,7 @@ const { home, env, installRoot } = isolatedEnv('atmos-shell-snip-');
 const noter = path.join(installRoot, 'plugins', 'noter');
 fs.mkdirSync(noter, { recursive: true });
 fs.writeFileSync(path.join(noter, 'extension.json'), JSON.stringify({ apiVersion: 4, displayName: 'Noter', contributes: { panel: { label: 'Noter' } }, permissions: { browser: ['notifications'] } }));
-fs.writeFileSync(path.join(noter, 'panel.js'), "import atmos from 'atmos-sdk';\nwindow.__note = (title, body) => atmos.notifications.show({ title, body });\n");
+fs.writeFileSync(path.join(noter, 'panel.js'), "import atmos from 'atmos-sdk';\nwindow.__note = (title, body, silent) => atmos.notifications.show({ title, body, silent });\n");
 const runtime = path.join(home, 'run');
 const hyprDir = path.join(runtime, 'hypr', 'E2E');
 fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });
@@ -238,6 +238,18 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     await snipPage.keyboard.press('Escape');
     const noteBack = await waitFor(cardText, text => /Tea is ready/.test(text || ''), 40, 100);
     check('…and back once the snip is over', /Tea is ready/.test(noteBack || ''), { noteBack });
+
+    current = 'its sound';
+    await snipPage.evaluate(() => { window.__sounds = []; const Real = AudioContext; window.AudioContext = class extends Real { constructor() { super(); window.__sounds.push(this); } }; });
+    const sounds = () => snipPage.evaluate(() => window.__sounds.map(context => context.state));
+    const noteNow = async (title, silent = false) => { await frame.evaluate(text => window.__note(text[0], 'x', text[1]), [title, silent]); await waitFor(cardText, text => (text || '').includes(title), 100, 100); await sleep(200); return (await sounds()).length; };
+    const byDefault = { on: (await page.evaluate(() => window.atmosCore.notifications.state())).sound, made: await noteNow('Quiet') };
+    await page.evaluate(() => window.atmosCore.notifications.setSound(true));
+    const loud = await noteNow('Loud');
+    const letGo = await waitFor(sounds, list => list[0] === 'closed', 40, 100);
+    const asked = await noteNow('Hush', true);
+    check('no sound unless it\'s turned on; then one with each notification, the audio let go after, and none with a silent one',
+      byDefault.on === false && byDefault.made === 0 && loud === 1 && letGo[0] === 'closed' && asked === 1, { byDefault, loud, letGo, asked });
 
     current = 'a long notification';
     const cards = {};
