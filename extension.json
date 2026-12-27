@@ -1,31 +1,25 @@
 {
-  "$schema": "./.atmos-sdk/extension.schema.json",
   "apiVersion": 4,
-  "engines": { "atmos": ">=2.0.20" },
-  "version": "0.4.0",
+  "version": "1.0.0",
   "publisher": "atmos",
+  "exports": {},
   "displayName": "Device Monitor",
-  "description": "System monitor for CPU, memory, GPU, network, disk and processes.",
-  "backend": "process",
+  "description": "How busy your PC is, and what's using it: the processor, memory, graphics card, network and disk, and every app, which you can end.",
+  "icon": "icon.svg",
   "contributes": {
-    "panel": { "label": "Device Monitor", "icon": "icon.svg", "glass": true },
-    "settings": { "label": "Device Monitor" },
-    "boot": true,
-    "taskbar": {
+    "panel": {
       "label": "Device Monitor",
       "icon": "icon.svg",
-      "popup": "popup.js",
-      "popupWidth": 340,
-      "click": true
-    },
-    "commands": [
-      { "name": "sys", "about": "Open the Device Monitor dashboard" },
-      { "name": "top", "about": "Show the top processes by memory" },
-      { "name": "gpu", "about": "Show GPU utilization and VRAM" }
-    ]
+      "glass": true
+    }
   },
   "permissions": {
-    "node": ["fs", "child_process"],
+    "node": [
+      "fs",
+      "path",
+      "child_process",
+      "worker_threads"
+    ],
     "ipc": true
   }
 }

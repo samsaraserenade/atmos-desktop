@@ -15,11 +15,13 @@ const {
   createCollector,
   isAtmos,
   nameOf,
-  parseSession,
+  parseStat,
+  programOf,
   groupOf,
-} = require('../main.cjs');
+} = require('../reader.cjs');
 
 const KB = 1024;
+const stat = (pid, parent, session, started) => `${pid} (a) b) S ${parent} ${pid} ${session}${' 0'.repeat(15)} ${started} 0\n`;
 const MIB = 1024 * 1024;
 
 const STAT_A = `cpu  100 0 50 850 0 0 0 0 0 0
@@ -155,6 +157,9 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     '/proc/loadavg': '0.50 0.40 0.30 1/200 1234\n',
     '/proc/uptime': '12345.67 9999.00\n',
     '/proc/1/smaps_rollup': 'Rss: 2000 kB\nPss: 1000 kB\n',
+    '/proc/1/stat': stat(1, 0, 1, 50),
+    '/proc/2/stat': stat(2, 1, 2, 51),
+    '/proc/10/stat': stat(10, 1, 10, 52),
     '/proc/1/comm': 'atmos\n',
     '/proc/1/cmdline': '/usr/lib/atmos/atmos\0',
     '/proc/2/smaps_rollup': 'Rss: 9000 kB\nPss: 5000 kB\n',
@@ -177,13 +182,11 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     delay: async () => {},
   });
 
-  const first = await collector.snapshot({ includeProcesses: false });
-  assert.equal(first.processes, null);
-  assert.equal(first.atmosProcesses, null);
+  const first = await collector.snapshot();
   assert.equal(first.memory.percent, 47.7);
   assert.equal(first.memory.zram.percent, 25);
   assert.equal(first.gpu.tempC, 35.8);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.equal(calls[0][0], 'nvidia-smi');
   assert.equal(calls[0][1], '--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu');
 
@@ -197,7 +200,7 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     .replace('247257', '247757');
   clock += 1000;
 
-  const second = await collector.snapshot({ includeProcesses: true, gpu: true, processLimit: 2 });
+  const second = await collector.snapshot();
   assert.equal(second.cpu.percent, 40);
   assert.deepEqual(second.cpu.cores, [
     { index: 0, percent: 30 },
@@ -210,44 +213,78 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   assert.equal(second.disk.utilPercent, 50);
   assert.equal(second.processCount, 3);
   assert.deepEqual(second.processes, [
-    { pid: 2, name: 'firefox', pss: 5000 * KB, atmos: false, group: 'app' },
-    { pid: 10, name: 'electron', pss: 2000 * KB, atmos: false, group: 'app' },
-  ]);
-  assert.deepEqual(second.atmosProcesses, [
-    { pid: 1, name: 'atmos', pss: 1000 * KB, atmos: true, group: 'atmos' },
+    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB },
+    { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB },
+    { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB },
   ]);
 });
 
-test('Atmos\'s own processes are shown by the name Atmos gives them, asked every 5 s and only for the list', async () => {
-  let clock = 1000;
-  let asked = 0;
-  let answer = 'Atmos: 90 MiB in 2 processes\n      7     60 MiB  Graphics\n      8     30 MiB  Terminal (window)\n';
-  const files = { '/proc/stat': STAT_A };
-  for (const [pid, comm, kb] of [[7, 'atmos', 300], [8, 'atmos', 200], [9, 'bash', 100]]) {
-    files[`/proc/${pid}/smaps_rollup`] = `Rss: ${kb} kB\nPss: ${kb} kB\n`;
+/** A pretend /proc: [pid, parent, session, name, memory in KiB, its file, its arguments, its unit]. */
+function world(list, { say = () => { throw new Error('no'); }, clock = () => 1000 } = {}) {
+  const files = { '/proc/stat': STAT_A }, links = {}, killed = [];
+  const set = ([pid, parent, session, comm, kb, file = `/usr/bin/${comm}`, args = [file], unit = 'app-atmos-1.scope']) => {
+    files[`/proc/${pid}/stat`] = stat(pid, parent, session, pid * 10);
+    if (kb) files[`/proc/${pid}/smaps_rollup`] = `Pss: ${kb} kB\n`;
     files[`/proc/${pid}/comm`] = `${comm}\n`;
-  }
-  const make = () => createCollector({
-    readFile: path => files[path] ?? null, readDir: () => ['7', '8', '9'], now: () => clock, delay: async () => {},
-    exec: async (file, args) => { assert.deepEqual([file, ...args], ['/usr/bin/atmos', 'processes']); asked += 1; if (!answer) throw new Error('no'); return answer; },
+    files[`/proc/${pid}/cmdline`] = args.join('\0');
+    files[`/proc/${pid}/cgroup`] = `0::/${unit}\n`;
+    links[`/proc/${pid}/exe`] = file;
+  };
+  list.forEach(set);
+  const collector = createCollector({
+    readFile: path => files[path] ?? null, readLink: path => links[path] || '', readDir: () => list.map(([pid]) => String(pid)), now: clock, delay: async () => {},
+    exec: async file => { if (file === 'nvidia-smi') throw new Error('none'); return say(); }, kill: (pid, signal) => killed.push([pid, signal]),
   });
-  const collector = make();
-  const names = async from => (await from.snapshot({ gpu: false })).processes.map(item => item.name);
-  await collector.snapshot({ gpu: false, includeProcesses: false });
-  assert.equal(asked, 0);
-  assert.deepEqual(await names(collector), ['Graphics', 'Terminal (window)', 'bash']);
-  await names(collector);
+  return { collector, killed, rows: async () => (await collector.snapshot()).processes.map(row => [row.name, row.group, row.count]) };
+}
+
+test('Atmos\'s own processes go by the name Atmos gives them, asked every 5 s', async () => {
+  let clock = 1000, asked = 0, answer = 'Atmos: 90 MiB in 2 processes\n      7     60 MiB  Graphics\n      8     30 MiB  Terminal (window)\n';
+  const { rows } = world([[7, 1, 7, 'atmos', 300], [8, 7, 7, 'atmos', 200], [9, 7, 9, 'gimp', 100]], { clock: () => clock, say: () => { asked += 1; if (!answer) throw new Error('no'); return answer; } });
+  const expected = [['Graphics', 'atmos', 1], ['Terminal (window)', 'atmos', 1], ['gimp', 'app', 1]];
+  assert.deepEqual(await rows(), expected);
+  await rows();
   assert.equal(asked, 1);
   clock += 5001;
   answer = null;
-  assert.deepEqual(await names(collector), ['Graphics', 'Terminal (window)', 'bash'], 'kept when it can\'t be asked');
-  answer = 'Opened something else';
-  const older = make();
-  asked = 0;
-  assert.deepEqual(await names(older), ['atmos', 'atmos', 'bash']);
-  clock += 60000;
-  await names(older);
-  assert.equal(asked, 1, 'an Atmos without it isn\'t asked again');
+  assert.deepEqual(await rows(), expected, 'kept when it can\'t be asked');
+  assert.equal(asked, 2);
+});
+
+const DESK = [
+  [100, 50, 100, 'Hyprland', 900, '/usr/lib/atmos/compositor/bin/Hyprland'], [101, 100, 100, 'busctl', 1],
+  [200, 100, 200, 'steam', 200, '/s/steam'], [201, 200, 200, 'steamwebhelper', 300, '/s/helper'], [202, 201, 200, 'steamwebhelper', 100, '/s/helper'],
+  [203, 200, 200, 'bwrap', 0], [204, 203, 200, 'momentum', 1600, '/s/momentum'],
+  [300, 100, 300, 'bash', 2], [301, 300, 300, 'vim', 9],
+  [400, 60, 400, 'pipewire', 7, '/usr/bin/pipewire', undefined, 'pipewire.service'], [60, 1, 60, 'systemd', 0],
+];
+
+test('an app is one row, its helpers another, and a game beside the shop that started it', async () => {
+  assert.deepEqual(await world(DESK).rows(), [
+    ['Hyprland', 'atmos', 1], ['busctl', 'atmos', 1], ['steam', 'app', 1], ['steamwebhelper', 'app', 2], ['momentum', 'app', 1],
+    ['bash', 'app', 1], ['vim', 'app', 1], ['pipewire', 'background', 1],
+  ]);
+});
+
+test('ending: an app is asked, by its first process; forced, all of it; nothing else is ever ended', async () => {
+  const { collector, killed } = world(DESK);
+  assert.deepEqual(await collector.end('201:2010'), { ok: true });
+  assert.deepEqual(killed.splice(0), [[201, 'SIGTERM']]);
+  assert.deepEqual(await collector.end('201:2010', true), { ok: true });
+  assert.deepEqual(killed.splice(0), [[201, 'SIGKILL'], [202, 'SIGKILL']]);
+  await collector.end('300:3000');
+  assert.deepEqual(killed.splice(0), [[300, 'SIGHUP']], 'a shell: as its terminal closing');
+  assert.equal((await collector.end('100:1000', true)).ok, false);
+  assert.equal((await collector.end('400:4000')).ok, false);
+  assert.deepEqual(await collector.end('204:9999', true), { ok: true, gone: true }, 'another process with its number since');
+  assert.deepEqual(await collector.end('nonsense', true), { ok: true, gone: true });
+  assert.deepEqual(killed, []);
+});
+
+test('the program a process is: its file; a script or a Windows program by its own name too', () => {
+  assert.equal(programOf('firefox', [], '/usr/lib/firefox/firefox (deleted)'), '/usr/lib/firefox/firefox');
+  assert.notEqual(programOf('python3', ['python3', '/a/one.py'], '/usr/bin/python3'), programOf('python3', ['python3', '/a/two.py'], '/usr/bin/python3'));
+  assert.notEqual(programOf('Game.exe', ['Game.exe'], '/usr/bin/wine64-preloader'), programOf('Shop.exe', ['Shop.exe'], '/usr/bin/wine64-preloader'));
 });
 
 test('the atmos tag: Atmos\'s own programs, not another Electron app or a folder called atmos', () => {
@@ -260,8 +297,8 @@ test('the atmos tag: Atmos\'s own programs, not another Electron app or a folder
 });
 
 test('the list in three parts: apps, Atmos with its helpers, and what runs in the background', () => {
-  assert.equal(parseSession('12 (a) name)) S 1 12 900 0 -1'), 900);
-  assert.equal(parseSession(null), null);
+  assert.deepEqual(parseStat(stat(12, 1, 900, 77)), { parent: 1, session: 900, started: 77 });
+  assert.equal(parseStat(null), null);
   const ours = new Set([900]);
   assert.equal(groupOf({ atmos: true, session: 5, cgroup: '0::/app.slice/x.service\n' }, ours), 'atmos');
   assert.equal(groupOf({ atmos: false, session: 900, cgroup: '0::/app.slice/app-atmos-1.scope\n' }, ours), 'atmos');
