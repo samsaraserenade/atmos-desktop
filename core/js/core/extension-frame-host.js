@@ -790,8 +790,13 @@ const _deps = {
   libraryBase: id => _libraryBases.get(id) || null,
   closeMenus: () => closeOpenMenu(),
   // atmos.fetch(): made by the main process for the frame (the bridge has
-  // checked the host; the main process checks everything again).
-  fetch: (caller, requestId, request) => window.atmosCore.extensionFetch(caller, requestId, request),
+  // checked the host; the main process checks everything again). While a
+  // request is pending its frame stays awake.
+  fetch: (caller, requestId, request) => {
+    const reason = `fetch:${requestId}`;
+    controller?.setBusy(reason, true);
+    return Promise.resolve(window.atmosCore.extensionFetch(caller, requestId, request)).finally(() => controller?.setBusy(reason, false));
+  },
   fetchAbort: (caller, requestId) => window.atmosCore.abortExtensionFetch?.(caller, requestId),
   // atmos.location: what the Location service (services/location) last
   // published; the bridge checks who may read it, and that only the
@@ -1236,7 +1241,22 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
     },
     // Web pages (Atmos Browser), for an extension with full access declaring "web"
     // (the bridge checks both again): the side in this page of the engine it brings (web-seat.cjs).
-    web: extension.access !== 'sandboxed' && extension.permissions?.web === true ? _webFor?.(extension, iframe, surface.type) ?? null : null,
+    // A download started through it keeps the frame awake while it is pending.
+    web: (() => {
+      if (extension.access === 'sandboxed' || extension.permissions?.web !== true || !_webFor) return null;
+      const web = _webFor(extension, iframe, surface.type) ?? null;
+      if (!web || typeof web.do !== 'function') return web;
+      const wrapped = Object.assign(Object.create(Object.getPrototypeOf(web)), web);
+      let downloads = 0;
+      wrapped.do = (tabId, name, ...args) => {
+        if (name !== 'download') return web.do(tabId, name, ...args);
+        const reason = `download:${++downloads}`;
+        controller?.setBusy(reason, true);
+        return Promise.resolve(web.do(tabId, name, ...args)).finally(() => controller?.setBusy(reason, false));
+      };
+      return wrapped;
+    })(),
+    frameBusy: (reason, busy) => controller?.setBusy(reason, busy),
   };
 
   let glassLayer = null;
@@ -1267,14 +1287,10 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
       post: message => channel.port1.postMessage(message),
       deps,
     });
-    controller?.touch();
+    if (controller?.surfaceType === 'boot') controller.touch();
     channel.port1.onmessage = messageEvent => {
-      controller?.touch();
-      const message = messageEvent.data;
-      const request = message?.id !== undefined;
-      if (request) controller?.beginRequest();
-      const pending = record.bridge.receive(message);
-      if (request) Promise.resolve(pending).finally(() => controller?.endRequest());
+      if (controller?.surfaceType === 'boot') controller.touch();
+      record.bridge.receive(messageEvent.data);
     };
     // From its parent window, as its SDK requires: this page's, or one of this page's child windows (surface-window.js).
     const parentWindow = iframe.ownerDocument.defaultView;

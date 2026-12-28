@@ -865,6 +865,15 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
 
     // Notifications (no reply expected).
     'surface.resize': height => deps.resize?.(Math.max(0, Math.min(4000, Number(height) || 0))),
+    // A frame declares why it must stay awake (an open menu, a download,
+    // unsaved input), so the sleep policy never puts it to sleep meanwhile.
+    'frame.busy': (reason, busy) => {
+      if (typeof reason !== 'string' || !/^[a-z][a-z0-9-]{0,29}$/.test(reason)) {
+        throw new BridgeError('frame busy reason must be lowercase letters, digits or hyphens', 'TypeError');
+      }
+      if (typeof busy !== 'boolean') throw new BridgeError('frame busy flag must be true or false', 'TypeError');
+      deps.frameBusy?.(reason, busy);
+    },
     'ui.key': init => deps.dispatchKey?.(init),
     // Alt came up in the frame (a held switcher, Alt+`, switches).
     'ui.altup': () => deps.altUp?.(),

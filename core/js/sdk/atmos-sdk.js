@@ -469,6 +469,20 @@ export const surface = {
    */
   closeWindow: () => ask('surface.closeWindow'),
   /**
+   * Tells Atmos this frame must stay awake while something is in progress
+   * (a download, unsaved input in a field, a long task): setBusy(reason,
+   * true) when it starts and setBusy(reason, false) when it ends. Reason is
+   * lowercase letters, digits or hyphens. The frame is never put to sleep
+   * while any reason is set.
+   */
+  setBusy(reason, busy = true) {
+    if (typeof reason !== 'string' || !/^[a-z][a-z0-9-]{0,29}$/.test(reason)) {
+      throw new TypeError('atmos.surface.setBusy(reason, busy): reason must be lowercase letters, digits or hyphens');
+    }
+    if (typeof busy !== 'boolean') throw new TypeError('atmos.surface.setBusy(reason, busy): busy must be true or false');
+    return ask('frame.busy', reason, busy);
+  },
+  /**
    * The same, kept up to date for you: every element with a
    * data-atmos-glass="panel|shell" attribute (optionally
    * data-atmos-glass-inset="top right bottom left", in px, and its CSS

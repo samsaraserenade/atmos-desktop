@@ -866,3 +866,15 @@ test('what\'s playing: only with "nowPlaying", a player\'s id and the four contr
   assert.match((await without.request('nowPlaying.players')).error.message, /may not see what/);
   assert.equal(asked.length, 4);
 });
+
+test('a frame declares busy reasons for the sleep policy; bad shapes are refused', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const calls = [];
+  const { request } = harness(createExtensionBridge, { deps: { frameBusy: (reason, busy) => calls.push([reason, busy]) } });
+  assert.equal((await request('frame.busy', 'unsaved-input', true)).error, undefined);
+  assert.equal((await request('frame.busy', 'unsaved-input', false)).error, undefined);
+  assert.equal((await request('frame.busy', 'download', true)).error, undefined);
+  assert.equal((await request('frame.busy', 'Not Valid', true)).error.name, 'TypeError');
+  assert.equal((await request('frame.busy', 'menu', 'yes')).error.name, 'TypeError');
+  assert.deepEqual(calls, [['unsaved-input', true], ['unsaved-input', false], ['download', true]]);
+});
