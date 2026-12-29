@@ -493,7 +493,7 @@ test('an unreadable subfolder makes the measured bytes a lower bound', async () 
   assert.equal(info.capped, true);
 });
 
-test('Space on a folder: items, files, folders and bytes, links not followed; capped at 20,000 entries', async () => {
+test('Space on a folder: items, files, folders and bytes, links not followed; a big one whole, a slow one stopped after 2 s', async t => {
   const { home, host } = setup();
   const dir = path.join(home, 'Documents', 'project');
   fs.mkdirSync(path.join(dir, 'sub', 'deeper'), { recursive: true });
@@ -505,9 +505,13 @@ test('Space on a folder: items, files, folders and bytes, links not followed; ca
   const many = path.join(home, 'many');
   fs.mkdirSync(many);
   for (let n = 0; n < 20010; n++) fs.writeFileSync(path.join(many, String(n)), '');
+  assert.deepEqual(await host.folderInfo(many), { items: 20010, files: 20010, folders: 0, bytes: 0, capped: false });
+  let clock = 0;
+  const slow = t.mock.method(Date, 'now', () => (clock += 500));
   const info = await host.folderInfo(many);
+  slow.mock.restore();
   assert.equal(info.capped, true);
-  assert.equal(info.items, 20010);
+  assert.ok(info.files > 0 && info.files < 1000, `${info.files} counted`);
   await assert.rejects(host.folderInfo('/proc'), { code: 'EACCES' });
 });
 

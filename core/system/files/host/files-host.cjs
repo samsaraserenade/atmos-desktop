@@ -88,8 +88,8 @@ const MAX_COVER_BYTES = 10 * 1024 * 1024;
 const MAX_COVER_SCAN = 10000; // names looked at in a song's folder for one
 const MAX_INFOS = 500;         // entries looked up at once (a watch's changes)
 const MAX_THUMBS = 400;        // thumbnails asked for at once (what a tab shows)
-const FOLDER_ENTRIES = 20000;  // a folder's size: entries walked at most…
-const FOLDER_MS = 2000;        // …and for at most this long
+const FOLDER_MS = 2000;        // a folder's size: counted for at most this long…
+const FOLDER_AT_ONCE = 32;     // …this many entries looked at together
 const REFRESH_MS = 5000;
 const MAX_TOOL_ITEMS = 500;      // files converted, or items zipped, at once
 const TOOL_MS = 6 * 60 * 60 * 1000; // a tool's run at most (a long video)
@@ -815,7 +815,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
 
     /**
      * Space on a folder: { items, files, folders, bytes, capped } walked
-     * without following a link, at most FOLDER_ENTRIES entries and FOLDER_MS.
+     * without following a link, for at most FOLDER_MS (`capped`: not all of it was counted).
      */
     async folderInfo(value) {
       await current();
@@ -823,19 +823,22 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       const started = Date.now();
       const out = { items: 0, files: 0, folders: 0, bytes: 0, capped: false };
       const stack = [real];
-      let walked = 0, first = true;
+      const late = () => Date.now() - started > FOLDER_MS;
+      let first = true;
       while (stack.length) {
-        if (walked >= FOLDER_ENTRIES || Date.now() - started > FOLDER_MS) { out.capped = true; break; }
+        if (late()) { out.capped = true; break; }
         const dir = stack.pop();
         let names = [];
         try { names = await fsp.readdir(P.fsPath(dir), { encoding: 'buffer' }); } catch { out.capped = true; continue; }
         if (first) { out.items = names.length; first = false; }
-        for (const raw of names) {
-          if (++walked > FOLDER_ENTRIES) { out.capped = true; break; }
-          const full = posix.join(dir, P.fromBuffer(raw));
-          let stat;
-          try { stat = await fsp.lstat(P.fsPath(full)); } catch { out.capped = true; continue; }
-          if (stat.isDirectory()) { out.folders++; stack.push(full); } else { out.files++; if (stat.isFile()) out.bytes += stat.size; }
+        for (let at = 0; at < names.length; at += FOLDER_AT_ONCE) {
+          if (at && late()) { out.capped = true; break; }
+          await Promise.all(names.slice(at, at + FOLDER_AT_ONCE).map(async raw => {
+            const full = posix.join(dir, P.fromBuffer(raw));
+            let stat;
+            try { stat = await fsp.lstat(P.fsPath(full)); } catch { out.capped = true; return; }
+            if (stat.isDirectory()) { out.folders++; stack.push(full); } else { out.files++; if (stat.isFile()) out.bytes += stat.size; }
+          }));
         }
       }
       return out;
