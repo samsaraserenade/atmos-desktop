@@ -814,13 +814,13 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         if (walked >= FOLDER_ENTRIES || Date.now() - started > FOLDER_MS) { out.capped = true; break; }
         const dir = stack.pop();
         let names = [];
-        try { names = await fsp.readdir(P.fsPath(dir), { encoding: 'buffer' }); } catch { continue; }
+        try { names = await fsp.readdir(P.fsPath(dir), { encoding: 'buffer' }); } catch { out.capped = true; continue; }
         if (first) { out.items = names.length; first = false; }
         for (const raw of names) {
           if (++walked > FOLDER_ENTRIES) { out.capped = true; break; }
           const full = posix.join(dir, P.fromBuffer(raw));
           let stat;
-          try { stat = await fsp.lstat(P.fsPath(full)); } catch { continue; }
+          try { stat = await fsp.lstat(P.fsPath(full)); } catch { out.capped = true; continue; }
           if (stat.isDirectory()) { out.folders++; stack.push(full); } else { out.files++; if (stat.isFile()) out.bytes += stat.size; }
         }
       }

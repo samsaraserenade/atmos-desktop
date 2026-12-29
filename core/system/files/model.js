@@ -324,6 +324,40 @@ export function visibleEntries(entries, { hidden = false, filter = '', sort } = 
   return kept.sort(factsComparator(sort)).map(facts => facts.entry);
 }
 
+// Share the preview's walks with the status bar. Keep only entries still selected;
+// a refreshed listing supplies new entries even if their names haven't changed.
+export function selectionSizes(measure) {
+  let current, previous = [], walks = new Map();
+  return items => {
+    if (current && items.length === previous.length && items.every((item, i) => item === previous[i])) return current;
+    previous = items;
+    const kept = new Map();
+    for (const item of items) if (walks.has(item)) kept.set(item, walks.get(item));
+    walks = kept;
+    function info(item) {
+      if (!kept.has(item)) kept.set(item, measure(item).catch(() => null));
+      return kept.get(item);
+    }
+    async function total() {
+      if (current !== selection) return null;
+      let bytes = 0, partial = false;
+      for (const item of items) {
+        if (!isFolder(item)) { bytes += item.size || 0; continue; }
+        if (item.kind === 'link') continue;
+        const result = await info(item);
+        if (current !== selection) return null;
+        bytes += result?.bytes || 0;
+        if (!result || result.capped) partial = true;
+      }
+      return `${partial ? 'at least ' : ''}${formatSize(bytes)}`;
+    }
+    let pending;
+    const selection = { info, size: () => pending ??= total() };
+    current = selection;
+    return selection;
+  };
+}
+
 // ── Words ───────────────────────────────────────────────────────────────────
 /** 1 KB is 1024 bytes, as Windows says it. */
 export function formatSize(bytes) {
