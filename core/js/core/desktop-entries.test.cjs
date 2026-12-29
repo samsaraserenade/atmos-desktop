@@ -187,3 +187,17 @@ test('execFor: an app\'s Exec as written (unescaped), whatever else it says; non
   assert.equal(catalog.execFor('no-exec.desktop'), null);
   assert.equal(catalog.execFor('../evil.desktop'), null);
 });
+
+test('the webcam test tools ffmpeg brings aren\'t listed, unless the user has their own file for one', () => {
+  const { catalog, sys2, user } = setup();
+  const text = '[Desktop Entry]\nType=Application\nName=Qt V4L2\nExec=qv4l2\n';
+  const later = new Date(Date.now() + 5000);
+  for (const id of ['qv4l2.desktop', 'qvidcap.desktop']) fs.writeFileSync(path.join(sys2, 'applications', id), text);
+  fs.utimesSync(path.join(sys2, 'applications'), later, later);
+  assert.equal(catalog.has('qv4l2.desktop'), false);
+  assert.equal(catalog.has('qvidcap.desktop'), false);
+  fs.writeFileSync(path.join(user, 'applications', 'qv4l2.desktop'), text);
+  fs.utimesSync(path.join(user, 'applications'), later, later);
+  assert.equal(catalog.has('qv4l2.desktop'), true);
+  assert.equal(catalog.has('qvidcap.desktop'), false);
+});

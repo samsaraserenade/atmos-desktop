@@ -33,6 +33,8 @@ const MAX_ONLY_ICON = 1024 * 1024; // …or this, for an app with no smaller one
 const MAX_TEXT = 120;
 const DEPTH = 3;
 const ICON_SIZES = ['scalable', '256x256', '192x192', '128x128', '96x96', '64x64', '48x48', '32x32', '24x24', '16x16'];
+// Webcam test tools of v4l-utils, on every PC with Atmos (its ffmpeg brings them): not listed, unless the user has a file of their own for one.
+const PULLED_IN = new Set(['qv4l2.desktop', 'qvidcap.desktop']);
 const ICON_TYPES = Object.freeze({ '.png': 'image/png', '.svg': 'image/svg+xml' });
 /** What gtk-launch is given: hypr.cjs launchApp's own rule (no quotes, no shell or Lua characters). */
 const { DESKTOP_ID } = require('./hypr.cjs');
@@ -178,11 +180,11 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
   function build() {
     const seen = new Set();
     const apps = [];
-    for (const dir of applicationDirs(env)) {
+    for (const [at, dir] of applicationDirs(env).entries()) {
       for (const { id, file } of filesIn(dir)) {
         if (seen.has(id) || apps.length >= MAX_ENTRIES) continue;
         seen.add(id); // the first of an id wins, a Hidden one included
-        if (!DESKTOP_ID.test(id)) continue;
+        if (!DESKTOP_ID.test(id) || (at > 0 && PULLED_IN.has(id))) continue;
         let text;
         try {
           const stat = fsImpl.statSync(file);
