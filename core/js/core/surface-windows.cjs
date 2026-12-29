@@ -3,7 +3,7 @@
  * The desktop page's own child windows (js/core/surface-window.js),
  * as the main process makes them: each
  * one's title (what Hyprland and the window model know it by), its first
- * size, and its options. See main.js for when one is allowed.
+ * size, and its options. See system/shell/surface-main.cjs for when one is allowed.
  *
  *   settings  Settings, an app's window (7b): Core's title bar, the glass
  *             of a panel's window, resized at its edges; on the taskbar
