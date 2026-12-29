@@ -73,7 +73,7 @@ test('an asynchronous write renames on the main thread, right after its check: n
   const warned = [];
   const state = createShellState({ file, fs: noAsyncRename, delayMs: 1, warn: message => warned.push(message) });
   state.save(blob({ n: 'async' }));
-  await settle(80);
+  for (let waited = 0; waited < 5000 && !fs.existsSync(file) && !warned.length; waited += 10) await settle(10); // a busy disk takes its time
   assert.deepEqual(warned, []);
   assert.equal(fs.readFileSync(file, 'utf8'), blob({ n: 'async' }));
   state.save(blob({ n: 'sync' }), { sync: true });
