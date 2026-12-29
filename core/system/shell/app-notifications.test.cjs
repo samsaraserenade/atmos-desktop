@@ -42,6 +42,8 @@ test('a website\'s in Atmos\'s own browser says Browser; a click brings the brow
   h.hear(line({ id: 1, pid: 1000, app: 'atmos' }));
   h.hear(line({ id: 2, app: 'atmos' }));
   assert.deepEqual(h.asked.map(each => [each.from, each.icon, each.panel, each.picture]), [['Browser', 'globe', 'browser', null], ['atmos', null, null, null]]);
+  h.hear(line({ id: 3, pid: 1000, app: 'atmos', picture: 'AAAA' }));
+  assert.deepEqual([h.asked[2].icon, h.asked[2].picture], [null, 'data:image/png;base64,AAAA'], 'its own picture: no icon beside it');
   item = h.asked[0];
   h.it.clicked(item);
   assert.deepEqual([h.opened, h.raised, h.said], [['browser'], [], [{ op: 'click', id: 1 }]]);

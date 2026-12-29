@@ -43,7 +43,8 @@ function createAppNotifications({
     const own = message.pid === ownPid ? browser() : null;
     const shown = queue().showFromApp({
       appId: message.id, pid: message.pid, entry: message.entry, silent: message.silent === true,
-      panel: own?.panel ?? null, icon: own?.icon ?? null, from: own?.name || known?.name || message.app, title: message.title || message.body, body: message.title ? message.body : '',
+      panel: own?.panel ?? null, icon: message.picture ? null : own?.icon ?? null, // one or the other, never both
+      from: own?.name || known?.name || message.app, title: message.title || message.body, body: message.title ? message.body : '',
       picture: message.picture ? `data:image/png;base64,${message.picture}` : own ? null : known?.icon || null,
     });
     if (!shown) send({ op: 'gone', id: message.id, reason: REASON.expired });
