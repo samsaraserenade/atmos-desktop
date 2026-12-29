@@ -117,8 +117,8 @@ test('the shells are Atmos\'s own: no extension, frame or web page reaches them'
   const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
     .filter(file => /atmosCore\??\.terminal/.test(read(file)));
   assert.deepEqual(users, ['system/terminal/terminal-panel.js']);
-  // main.js: every terminal channel through the gate (Atmos's page only), node-pty only in main.
-  const main = read('main.js');
+  // main.js, and terminal-main.cjs, moved out of it: every terminal channel through the gate (Atmos's page only), node-pty only in main.
+  const main = read('main.js') + read('system/terminal/terminal-main.cjs');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(terminal:[^']+)'/g)].map(match => match[0]);
   assert.ok(channels.length >= 7);
   for (const channel of channels) assert.match(channel, /^_page\./, channel);

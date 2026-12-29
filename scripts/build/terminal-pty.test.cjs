@@ -14,6 +14,6 @@ test('node-pty is the one native module', () => {
 });
 
 test('Atmos loads it in one place', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', 'core', 'main.js'), 'utf8');
+  const main = ['main.js', 'system/terminal/terminal-main.cjs'].map(file => fs.readFileSync(path.join(__dirname, '..', '..', 'core', file), 'utf8')).join('\n');
   assert.equal([...main.matchAll(/require\('node-pty'\)/g)].length, 1);
 });
