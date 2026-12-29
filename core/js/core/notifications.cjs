@@ -111,10 +111,10 @@ function createExtensionNotifications({
     return true;
   }
 
-  /** An app's notification: { appId, pid, entry, from, title, body, silent, picture }. False when it isn't shown (off, or too many). */
-  function showFromApp({ appId, pid, entry, from, title, body, silent, picture = null }) {
+  /** An app's notification: { appId, pid, entry, from, title, body, silent, picture, icon, panel }. False when it isn't shown (off, or too many). */
+  function showFromApp({ appId, pid, entry, from, title, body, silent, picture = null, icon = null, panel = null }) {
     const item = {
-      appId, pid, entry, picture, silent: silent === true, tag: '',
+      appId, pid, entry, picture, icon, panel, silent: silent === true, tag: '',
       from: cleanText(from, 80), title: cleanText(title, limits.maxTitleLength), body: cleanText(body, limits.maxBodyLength),
     };
     const waiting = queue.find(each => each.appId === appId);

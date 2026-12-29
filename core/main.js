@@ -1713,11 +1713,11 @@ _page.handle('snip:shot', [ROLE.shell], (_event, id, what, width, height) => {
 });
 // Notifications (extensions' atmos.notifications, and other apps') are on the taskbar (taskbar-slots.cjs NOTICE): a small
 // picture, its title and whose it is; what it says once you click it. One whose time is up rests there, faint.
-function _presentNotification({ title, from, picture, kind, extensionId, silent, resting, body, read }) {
+function _presentNotification({ title, from, picture, kind, extensionId, silent, resting, body, read, icon = null }) {
   const entry = kind && _catalog.find(kind === 'plugin' ? 'plugins' : 'services', extensionId);
   _taskbarSlots().notify({
     text: title, sub: read ? body : from, read: read === true, title: [title, from].filter(Boolean).join(' \u00b7 '), dim: resting === true,
-    image: picture, icon: entry ? _panels.panelIconOf(entry, _panels.panelOf(entry)) : null,
+    image: picture, icon: entry ? _panels.panelIconOf(entry, _panels.panelOf(entry)) : icon,
   });
   if (silent || resting || read || _extensionPreferences?.notificationSound() !== true) return;
   for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'notification-sound', null); // the page with the taskbar plays it
@@ -1729,6 +1729,8 @@ const _appNotifications = createAppNotifications({
   queue: () => _extensionAsks.notifications, appCatalog: () => _appCatalog(),
   windows: () => (_windows?.list() || []).filter(item => item.kind === 'native'),
   bringForward: address => _shell?.bringForward(address),
+  browser: () => { for (const [panel, spec] of _panelWindowSpecs()) if (spec.web) return { panel, name: spec.label, icon: spec.icon }; return null; },
+  openPanel: id => void _panelWindows?.open(id),
 });
 app.on('will-quit', () => _appNotifications.stop());
 /** The last picture's card away before the screen's taken again, and off it: a frame or two. */

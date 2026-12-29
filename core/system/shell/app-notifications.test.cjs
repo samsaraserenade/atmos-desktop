@@ -6,12 +6,12 @@ const { createAppNotifications } = require('./app-notifications.cjs');
 const { windowOfProcess } = require('../../js/core/process-window.cjs');
 
 function harness({ shows = true, windows = [], names = {}, current = () => null } = {}) {
-  const said = [], asked = [], sentAway = [], withdrawn = [], raised = [], children = [], timers = [];
+  const said = [], asked = [], sentAway = [], withdrawn = [], raised = [], opened = [], children = [], timers = [];
   const it = createAppNotifications({
     helper: '/helper', ownPid: 1000, warn: () => {},
     queue: () => ({ showFromApp: item => { asked.push(item); return shows; }, withdraw: id => withdrawn.push(id), current, dismissCurrent: () => sentAway.push(current().appId ?? current().extensionId) }),
     appCatalog: () => ({ appFor: id => (names[id] ? { name: names[id], icon: `icon of ${names[id]}` } : null) }),
-    windows: () => windows, bringForward: address => raised.push(address),
+    windows: () => windows, bringForward: address => raised.push(address), browser: () => ({ panel: 'browser', name: 'Browser', icon: 'globe' }), openPanel: id => opened.push(id),
     spawn: (...args) => {
       const child = Object.assign(new EventEmitter(), { args, stdin: Object.assign(new EventEmitter(), { writable: true, write: line => said.push(JSON.parse(line)), end: () => { child.ended = true; } }), stdout: Object.assign(new EventEmitter(), { setEncoding() {} }) });
       children.push(child);
@@ -20,7 +20,7 @@ function harness({ shows = true, windows = [], names = {}, current = () => null 
     timers: { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {} },
   });
   it.start();
-  return { it, said, asked, sentAway, withdrawn, raised, children, timers, hear: text => children.at(-1).stdout.emit('data', text) };
+  return { it, said, asked, sentAway, withdrawn, raised, opened, children, timers, hear: text => children.at(-1).stdout.emit('data', text) };
 }
 const line = message => `${JSON.stringify({ type: 'notify', pid: 5, app: 'chat', entry: '', title: 'T', body: 'B', silent: false, ...message })}\n`;
 
@@ -34,6 +34,19 @@ test('what the helper says reaches the queue, under the app\'s own name; nonsens
   assert.deepEqual(h.asked.map(item => item.picture), ['icon of Chat', null, 'data:image/png;base64,AAAA'], 'the picture it came with, else its app\'s icon');
   h.hear('{"type":"close","id":2}\n');
   assert.deepEqual(h.withdrawn, [2]);
+});
+
+test('a website\'s in Atmos\'s own browser says Browser; a click brings the browser, and coming to it yourself sends it away', () => {
+  let item = null;
+  const h = harness({ current: () => item });
+  h.hear(line({ id: 1, pid: 1000, app: 'atmos' }));
+  h.hear(line({ id: 2, app: 'atmos' }));
+  assert.deepEqual(h.asked.map(each => [each.from, each.icon, each.panel, each.picture]), [['Browser', 'globe', 'browser', null], ['atmos', null, null, null]]);
+  item = h.asked[0];
+  h.it.clicked(item);
+  assert.deepEqual([h.opened, h.raised, h.said], [['browser'], [], [{ op: 'click', id: 1 }]]);
+  h.it.cameTo([{ address: '0xc', kind: 'panel', pid: 1000, panel: 'browser', active: true }]);
+  assert.deepEqual(h.sentAway, [1]);
 });
 
 test('one that isn\'t shown is over for its app too', () => {

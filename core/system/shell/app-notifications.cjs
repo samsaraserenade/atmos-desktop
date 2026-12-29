@@ -5,7 +5,8 @@
  * hands each over (its messages are listed in it). They wait in the same queue
  * as extensions' (notifications.cjs), under the same switch and sound.
  *
- *   createAppNotifications({ helper, queue, appCatalog, windows, bringForward })
+ *   createAppNotifications({ helper, queue, appCatalog, windows, bringForward, browser, openPanel })
+ *     browser()   Atmos's own browser, whose websites' come from Atmos's process: { panel, name, icon }, or null
  *     start(), stop()
  *     clicked(item), gone(item, reason)   what the queue says of an app's
  *     cameTo(windows)                     the windows now: the one you came to has its notification read
@@ -19,7 +20,7 @@ const MAX_LINE = 128 * 1024;
 const REASON = Object.freeze({ expired: 1, dismissed: 2, closed: 3 });
 
 function createAppNotifications({
-  helper, queue, appCatalog = () => null, windows = () => [], bringForward = () => {}, ownPid = process.pid,
+  helper, queue, appCatalog = () => null, windows = () => [], bringForward = () => {}, browser = () => null, openPanel = () => {}, ownPid = process.pid,
   spawn = spawnProcess, timers = { setTimeout, clearTimeout }, warn = console.warn,
 }) {
   let child = null, again = null, failures = 0, on = false, front = null;
@@ -39,10 +40,11 @@ function createAppNotifications({
     if (message.type === 'close') { queue().withdraw(message.id); return; }
     if (message.type !== 'notify') return;
     const known = message.entry || message.app ? appCatalog()?.appFor(message.entry || message.app) : null;
+    const own = message.pid === ownPid ? browser() : null;
     const shown = queue().showFromApp({
       appId: message.id, pid: message.pid, entry: message.entry, silent: message.silent === true,
-      from: known?.name || message.app, title: message.title || message.body, body: message.title ? message.body : '',
-      picture: message.picture ? `data:image/png;base64,${message.picture}` : known?.icon || null,
+      panel: own?.panel ?? null, icon: own?.icon ?? null, from: own?.name || known?.name || message.app, title: message.title || message.body, body: message.title ? message.body : '',
+      picture: message.picture ? `data:image/png;base64,${message.picture}` : own ? null : known?.icon || null,
     });
     if (!shown) send({ op: 'gone', id: message.id, reason: REASON.expired });
   }
@@ -82,7 +84,8 @@ function createAppNotifications({
     /** The app told, then its window brought forward: not every app raises itself. */
     clicked(item) {
       send({ op: 'click', id: item.appId });
-      if (item.pid === ownPid) return; // a page in Atmos: its own click opens it
+      if (item.panel) openPanel(item.panel); // a website's: it hears of the click too, and shows what it's about
+      if (item.pid === ownPid) return;
       const window = windowOf(item, windows());
       if (window) bringForward(window.address);
     },
@@ -92,7 +95,7 @@ function createAppNotifications({
       front = window?.address ?? null;
       const item = window && queue().current();
       if (!item) return;
-      const its = item.appId ? item.pid !== ownPid && windowOf(item, list.filter(each => each.kind === 'native'))?.address === front : window.panel === item.extensionId;
+      const its = item.panel ? window.panel === item.panel : item.appId ? item.pid !== ownPid && windowOf(item, list.filter(each => each.kind === 'native'))?.address === front : window.panel === item.extensionId;
       if (its) queue().dismissCurrent();
     },
     gone(item, reason) { send({ op: 'gone', id: item.appId, reason: REASON[reason] }); },
