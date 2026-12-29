@@ -57,7 +57,7 @@ const { eventSocketPath, listenForEvents } = require('./js/core/hypr-events.cjs'
 const { createWindowModel } = require('./js/core/windows.cjs');
 const { createOwnWindows } = require('./js/core/own-windows.cjs');
 const { createAppsMain } = require('./system/apps/apps-main.cjs');
-const { createAppNotifications } = require('./system/shell/app-notifications.cjs');
+const { createNotificationsMain } = require('./system/shell/notifications-main.cjs');
 const { watchVideoDecode } = require('./js/core/video-decode.cjs');
 const { fitOnScreen } = require('./system/shell/panel-geometry.cjs');
 const { createAppearanceMain } = require('./system/appearance/appearance-main.cjs');
@@ -588,7 +588,7 @@ const _extensionAsks = createExtensionAsks({
   catalog: _catalog, trust: () => _trust, isActive: _isActive, entryOf: _entryOf, web: () => _web, openExternally: _openExternally,
   desktopWindow: _desktopWindow, surfaceWindows: () => _surfaceWindows, surfacePress: () => _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
-  presentNotification: _presentNotification, dismissNotification: _dismissNotification, appNotifications: () => _appNotifications, extensionPreferences: () => _extensionPreferences,
+  presentNotification: notice => _presentNotification(notice), dismissNotification: () => _dismissNotification(), appNotifications: () => _appNotifications, extensionPreferences: () => _extensionPreferences,
 });
 const _devFolderStore = createDeveloperFolderStore({ file: path.join(app.getPath('userData'), 'extension-developer-folders.json') });
 const _devFolders = createDeveloperFolders({
@@ -1444,28 +1444,14 @@ const { takeScreenshot: _takeScreenshot } = createSnipMain({
   electron: { app, BrowserWindow, nativeImage }, page: _page, ROLE, shell: () => _shell, runProgram: _runProgram, hyprEval: _hyprEval,
 });
 
-// Notifications (extensions' atmos.notifications, and other apps') are on the taskbar (taskbar-slots.cjs NOTICE): a small
-// picture, its title and whose it is; what it says once you click it. One whose time is up rests there, faint.
-function _presentNotification({ title, from, picture, kind, extensionId, silent, resting, body, read, icon = null }) {
-  const entry = kind && _catalog.find(kind === 'plugin' ? 'plugins' : 'services', extensionId);
-  _taskbarSlots().notify({
-    text: title, sub: read ? body : from, read: read === true, title: [title, from].filter(Boolean).join(' \u00b7 '), dim: resting === true,
-    image: picture, icon: entry ? _panels.panelIconOf(entry, _panels.panelOf(entry)) : icon,
-  });
-  if (silent || resting || read || _extensionPreferences?.notificationSound() !== true) return;
-  for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'notification-sound', null); // the page with the taskbar plays it
-}
-function _dismissNotification() { _taskbarSlots().notify(null); }
-/** Other apps' notifications (Discord's, a website's): in the same place. */
-const _appNotifications = createAppNotifications({
-  helper: app.isPackaged ? '/usr/lib/atmos/atmos-notifications' : path.join(__dirname, '../linux/programs/atmos-notifications'),
-  queue: () => _extensionAsks.notifications, appCatalog: () => _appCatalog(),
-  windows: () => (_windows?.list() || []).filter(item => item.kind === 'native'),
-  bringForward: address => _shell?.bringForward(address),
-  browser: () => { for (const [panel, spec] of _panelWindowSpecs()) if (spec.web) return { panel, name: spec.label, icon: spec.icon }; return null; },
-  openPanel: id => void _panelWindows?.open(id),
+// ── Notifications (system/shell/notifications-main.cjs) ──────────────────────
+// Shown on the taskbar: extensions' and other apps'.
+const { present: _presentNotification, dismiss: _dismissNotification, appNotifications: _appNotifications } = createNotificationsMain({
+  electron: { app }, roles: _roles, ROLE, coreDir: __dirname, catalog: _catalog, extensionAsks: _extensionAsks, extensionPreferences: () => _extensionPreferences,
+  taskbarSlots: _taskbarSlots, panels: _panels, panelWindowSpecs: _panelWindowSpecs, panelWindows: () => _panelWindows,
+  appCatalog: _appCatalog, shell: () => _shell, windows: () => _windows,
 });
-app.on('will-quit', () => _appNotifications.stop());
+
 // ── The screen recorder (system/snip/recording-main.cjs) ─────────────────────
 // Its settings, starting and stopping it, and one running told to the taskbar.
 createRecordingMain({ electron: { app }, page: _page, roles: _roles, ROLE, runProgram: _runProgram });

@@ -107,7 +107,7 @@ test("Atmos's own files: read to the end with nothing left open, pieces in order
   assert.ok(outline.filter(e => e.kind === 'section').length > 20);
   // Its functions, with those of the parts moved out of it on 29 Dec.
   let functions = outline.filter(e => e.kind === 'function').length;
-  for (const name of ['apps/apps-main.cjs', 'snip/snip-main.cjs', 'snip/recording-main.cjs']) {
+  for (const name of ['apps/apps-main.cjs', 'snip/snip-main.cjs', 'snip/recording-main.cjs', 'shell/notifications-main.cjs']) {
     const found = (await read(name, fs.readFileSync(path.join(core, 'system', name), 'utf8'))).outline.filter(e => e.kind === 'function').length;
     assert.ok(found > 0, name);
     functions += found;
