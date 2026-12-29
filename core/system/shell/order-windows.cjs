@@ -8,7 +8,7 @@
  *
  *   parseWindows(answer)   hyprland.lua atmosOrder.windows()'s line, as { area, gap, step, fine, windows }, or null
  *   planSettled(desk)      → { places: [{ address, x, y, width, height }], aside: how many beside the screen, settled }
- *   createOrder({ hyprEval, wait }) → { order, undo }, each resolving { ok, text }
+ *   createOrder({ hyprEval, wait }) → { order, undo, toggle }, each resolving { ok, text }; toggle (Super+O): ordered, or in order already, undone
  *
  * Places and sizes include a window's title bar. hyprland.lua (atmosOrder) reads them and glides them there.
  */
@@ -175,36 +175,39 @@ function createOrder({ hyprEval, wait = ms => new Promise(done => setTimeout(don
     busy = true;
     try { return await work(); } finally { busy = false; }
   };
-  return {
-    order: alone(async () => {
-      const desk = await read();
-      if (!desk) return NOT_YET;
-      if (!desk.windows.length) return { ok: false, text: desk.text ?? 'No windows to order.' };
-      let plan = planSettled(desk);
-      if (plan.settled) return { ok: true, text: 'Your windows are in order already.' };
-      await hyprEval(hyprLua.orderGo(plan.places));
-      await wait(GLIDE_MS + 150);
-      // An app that wouldn't go so small lies over its neighbour: ordered again round the size it took.
-      const now = new Map(((await read())?.windows ?? []).map(window => [window.address, window]));
-      const least = new Map();
-      for (const place of plan.places) {
-        const window = now.get(place.address);
-        if (window && (window.width > place.width + REFUSED || window.height > place.height + REFUSED)) {
-          least.set(place.address, { width: window.width > place.width + REFUSED ? window.width : SMALLEST.width, height: window.height > place.height + REFUSED ? window.height : SMALLEST.height });
-        }
+  const order = async () => {
+    const desk = await read();
+    if (!desk) return NOT_YET;
+    if (!desk.windows.length) return { ok: false, text: desk.text ?? 'No windows to order.' };
+    let plan = planSettled(desk);
+    if (plan.settled) return { ok: true, settled: true, text: 'Your windows are in order already.' };
+    await hyprEval(hyprLua.orderGo(plan.places));
+    await wait(GLIDE_MS + 150);
+    // An app that wouldn't go so small lies over its neighbour: ordered again round the size it took.
+    const now = new Map(((await read())?.windows ?? []).map(window => [window.address, window]));
+    const least = new Map();
+    for (const place of plan.places) {
+      const window = now.get(place.address);
+      if (window && (window.width > place.width + REFUSED || window.height > place.height + REFUSED)) {
+        least.set(place.address, { width: window.width > place.width + REFUSED ? window.width : SMALLEST.width, height: window.height > place.height + REFUSED ? window.height : SMALLEST.height });
       }
-      if (least.size) {
-        plan = planSettled({ ...desk, windows: desk.windows.filter(window => now.has(window.address)) }, least);
-        await hyprEval(hyprLua.orderGo(plan.places, { again: true }));
-      }
-      return { ok: true, text: plan.aside ? `Windows in order, ${plan.aside} beside the screen.` : 'Windows in order.' };
-    }),
-    undo: alone(async () => {
-      const answer = await hyprEval(hyprLua.orderUndo());
-      if (/atmos-order back/.test(answer)) return { ok: true, text: 'Windows back where they were.' };
-      return /atmos-order none/.test(answer) ? { ok: false, text: 'Nothing to undo.' } : NOT_YET;
-    }),
+    }
+    if (least.size) {
+      plan = planSettled({ ...desk, windows: desk.windows.filter(window => now.has(window.address)) }, least);
+      await hyprEval(hyprLua.orderGo(plan.places, { again: true }));
+    }
+    return { ok: true, text: plan.aside ? `Windows in order, ${plan.aside} beside the screen.` : 'Windows in order.' };
   };
+  const undo = async () => {
+    const answer = await hyprEval(hyprLua.orderUndo());
+    if (/atmos-order back/.test(answer)) return { ok: true, text: 'Windows back where they were.' };
+    return /atmos-order none/.test(answer) ? { ok: false, text: 'Nothing to undo.' } : NOT_YET;
+  };
+  const toggle = async () => {
+    const done = await order();
+    return done.settled ? undo() : done;
+  };
+  return { order: alone(order), undo: alone(undo), toggle: alone(toggle) };
 }
 
 module.exports = { createOrder, planSettled, parseWindows };

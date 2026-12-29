@@ -362,6 +362,8 @@ function createWindow() {
       else if (command === 'square') void _windows?.resync();
       // Super+V: clipboard history, opened or closed (with the shell's windows only: it's drawn in one).
       else if (command === 'clipboard') _toggleClipboard();
+      // Super+O: Order Windows, or back as they were.
+      else if (command === 'order') _order.toggle().catch(error => console.warn('[order]', error.message));
       // Ctrl+Alt+Delete: lock, sleep, restart, shut down or log out.
       else if (command === 'leave') void _openLeave();
       else if (command === 'launcher') {

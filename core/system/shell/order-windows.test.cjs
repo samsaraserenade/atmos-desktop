@@ -100,6 +100,19 @@ test('order, then undo: what Hyprland is told, and what\u2019s said', async () =
   const goes = told.filter(lua => lua.includes('atmosOrder.go'));
   assert.match(goes[0], /\{ '0xa1', \d+, \d+, \d+, \d+ \}.*, false\) end$/);
   assert.equal((await order.undo()).text, 'Windows back where they were.');
+  // Super+O: ordered, and once they are, back.
+  let rects = { '0xa1': [0, 0, 1500, 900], '0xa2': [200, 100, 1500, 900] };
+  const said = [];
+  const key = createOrder({ wait: async () => {}, hyprEval: async lua => {
+    if (lua.includes('atmosOrder.windows')) return ['atmos-order 0 0 3072 1674 32 64 4', ...Object.entries(rects).map(([address, rect]) => `${address} ${rect.join(' ')} 0`)].join(';');
+    if (lua.includes('undo')) { said.push('undo'); return 'atmos-order back'; }
+    said.push('go');
+    for (const [, address, ...rect] of lua.matchAll(/'(0x\w+)', (\d+), (\d+), (\d+), (\d+)/g)) rects[address] = rect.map(Number);
+    return 'ok';
+  } });
+  await key.toggle();
+  await key.toggle();
+  assert.deepEqual(said, ['go', 'undo']);
   const old = createOrder({ wait: async () => {}, hyprEval: async () => 'ok' });
   assert.match((await old.order()).text, /next time you log in/, 'an older hyprland.lua still running');
   assert.equal((await old.undo()).ok, false);

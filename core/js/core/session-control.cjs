@@ -37,6 +37,8 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   'square',
   // Super+V (hyprland.lua): clipboard history (clipboard-history.cjs), opened or closed.
   'clipboard',
+  // Super+O (hyprland.lua): Order Windows (order-windows.cjs); again, back as they were.
+  'order',
   // Ctrl+Alt+Delete (hyprland.lua atmosLeave): the screen to lock, sleep, restart, shut down or log out.
   'leave']);
 

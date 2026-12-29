@@ -2162,6 +2162,8 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("/usr/bin/atmos-lock"))
 -- the compositor (atmosTell), as the switcher's keys are: atmos-control only
 -- where it couldn't (18 Nov: three processes a press until then).
 hl.bind("SUPER + V", function() atmosTell("clipboard") end)
+-- Order Windows (atmosOrder); again, back as they were.
+hl.bind("SUPER + O", function() atmosTell("order") end)
 -- The volume keys (PipeWire's wpctl, up to 100%), on the lock screen too and
 -- held down; Atmos shows the volume on its taskbar (taskbar-tray.js).
 local VOLUME = "/usr/bin/wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ "
