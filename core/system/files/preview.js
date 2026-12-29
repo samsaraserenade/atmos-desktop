@@ -138,7 +138,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
 
   /**
    * What to show: { key, kind: 'none' | 'drive' | 'many' | 'text' | 'image' | 'video' | 'audio' | 'folder' | 'info',
-   * name, path, sub, icon, rows (its details), count, bytes }. The same key again does nothing.
+   * name, path, sub, icon, rows (its details), count, size, folderInfo }. The same key again does nothing.
    */
   async function show(subject) {
     if (!open) return;
@@ -163,9 +163,13 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
         cleanup = createCleanup({ api, path: subject.path, ...drive });
         body.append(cleanup.element);
         return;
-      case 'many':
-        body.append(note(`${M.countLabel(subject.count)} chosen`, 'files-preview-big'), facts([['Size together', subject.bytes ? M.formatSize(subject.bytes) : null]]), ...conversion());
+      case 'many': {
+        const pending = note('Counting…');
+        body.append(note(`${M.countLabel(subject.count)} chosen`, 'files-preview-big'), pending, ...conversion());
+        const size = await subject.size();
+        if (still() && size) pending.replaceWith(facts([['Size together', size]]));
         return;
+      }
       case 'text': {
         let read;
         try { read = await api.readText(subject.path); } catch (error) {
@@ -226,7 +230,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
       }
       case 'folder': {
         body.append(note('Counting…'));
-        const info = await api.folderInfo(subject.path).catch(() => null);
+        const info = await subject.folderInfo;
         if (!still()) return;
         body.replaceChildren();
         body.append(facts([

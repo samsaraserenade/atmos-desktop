@@ -409,6 +409,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     setPreview(true, { keep: false });
     previewLent = true;
   }
+  const selectionSizes = M.selectionSizes(item => api.folderInfo(pathOf(active, item)));
   /** What the panel shows for what's chosen in `tab` (preview.js show). */
   function subjectOf(tab) {
     const items = tab ? selectedEntries(tab) : [];
@@ -419,8 +420,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       return { key: `none:${tab?.id}:${title}`, kind: 'none', title, icon: tab ? tabIcon(tab.location) : '' };
     }
     if (items.length > 1) {
-      const bytes = items.reduce((sum, item) => sum + (M.isFolder(item) ? 0 : item.size || 0), 0);
-      return { key: `many:${items.map(M.itemKey).join('\0')}`, kind: 'many', title: `${M.countLabel(items.length)}`, sub: '', icon: UI.copy, count: items.length, bytes, convert: convertOf(tab, items) };
+      const sizes = selectionSizes(items);
+      return { key: sizes, kind: 'many', title: `${M.countLabel(items.length)}`, sub: '', icon: UI.copy, count: items.length, size: sizes.size, convert: convertOf(tab, items) };
     }
     const item = items[0];
     const kind = M.isFolder(item) ? 'folder' : M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' ? (M.kindOf(item) === 'video' ? 'video' : 'image')
@@ -430,6 +431,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
       sub: [M.typeLabel(item), M.isFolder(item) ? null : M.formatSize(item.size), M.formatDate(item.mtime)].filter(Boolean).join(' \u00b7 '),
       icon: kindIcon(M.kindOf(item)), thumb: thumb || null,
+      folderInfo: kind === 'folder' ? selectionSizes(items).info(item) : null,
       convert: convertOf(tab, items),
       program: !!item.exec, // a script is shown as text; one that isn't text, its details
       rows: kind === 'image' || kind === 'video' ? [] : propertyRows(tab, item).filter(([label]) => label !== 'Name'),
@@ -1018,11 +1020,15 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
   // (Said again only when it's different: the same words set again are drawn again.)
   const sayCount = text => { if (countEl.textContent !== text) countEl.textContent = text; };
+  let countTimer, countTurn = 0;
   function drawCount() {
     drawPick();
     schedulePreview();
     const tab = active;
     const chosen = selectedEntries(tab);
+    const sizes = selectionSizes(itemsHere(tab) ? chosen : []);
+    const turn = ++countTurn;
+    clearTimeout(countTimer);
     let text = M.countLabel(tab.visible.length);
     if (tab.location.kind === 'search' && tab.location.fast) {
       const done = tab.loading ? null : tab.lastFast;
@@ -1055,7 +1061,13 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       return;
     }
     if (tab.visible.length !== tab.entries.length && !tab.loading) text += ` (${(tab.entries.length - tab.visible.length).toLocaleString()} hidden)`;
-    if (chosen.length) {
+    if (chosen.length > 1 && itemsHere(tab) && chosen.some(M.isFolder)) {
+      text = `${chosen.length.toLocaleString()} of ${M.countLabel(tab.visible.length)} selected`;
+      countTimer = setTimeout(async () => {
+        const size = await sizes.size();
+        if (size && turn === countTurn && active === tab && countEl.textContent === text) sayCount(`${text} · ${size}`);
+      }, 90);
+    } else if (chosen.length) {
       const bytes = chosen.reduce((sum, item) => sum + (M.isFolder(item) ? 0 : item.size || 0), 0);
       text = `${chosen.length.toLocaleString()} of ${M.countLabel(tab.visible.length)} selected${bytes ? ` · ${M.formatSize(bytes)}` : ''}`;
     }
