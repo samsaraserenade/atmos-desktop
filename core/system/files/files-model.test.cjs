@@ -24,7 +24,9 @@ test('selection totals reuse the preview measurement and skip folder links', asy
     entry('link', { kind: 'link', target: 'folder' })];
   const total = choose(items);
   assert.equal(choose([...items]), total);
+  assert.equal(total.known, null);
   assert.equal(await total.size(), '456 B');
+  assert.equal(choose([...items]).known, '456 B', 'drawn again at once');
   assert.deepEqual(calls, ['a', 'empty', 'b']);
   assert.equal(await choose([folder('empty', 0)]).size(), '0 B');
 });

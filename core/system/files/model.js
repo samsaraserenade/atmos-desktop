@@ -349,10 +349,12 @@ export function selectionSizes(measure) {
         bytes += result?.bytes || 0;
         if (!result || result.capped) partial = true;
       }
-      return `${partial ? 'at least ' : ''}${formatSize(bytes)}`;
+      selection.known = `${partial ? 'at least ' : ''}${formatSize(bytes)}`;
+      return selection.known;
     }
     let pending;
-    const selection = { info, size: () => pending ??= total() };
+    // `known`: the total once it's measured, for a line drawn again with the same things chosen.
+    const selection = { info, known: null, size: () => pending ??= total() };
     current = selection;
     return selection;
   };

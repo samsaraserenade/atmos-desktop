@@ -1063,7 +1063,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (tab.visible.length !== tab.entries.length && !tab.loading) text += ` (${(tab.entries.length - tab.visible.length).toLocaleString()} hidden)`;
     if (chosen.length > 1 && itemsHere(tab) && chosen.some(M.isFolder)) {
       text = `${chosen.length.toLocaleString()} of ${M.countLabel(tab.visible.length)} selected`;
-      countTimer = setTimeout(async () => {
+      if (sizes.known) text += ` · ${sizes.known}`;
+      else countTimer = setTimeout(async () => {
         const size = await sizes.size();
         if (size && turn === countTurn && active === tab && countEl.textContent === text) sayCount(`${text} · ${size}`);
       }, 90);
