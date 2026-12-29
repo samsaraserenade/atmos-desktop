@@ -26,10 +26,12 @@ test('system messages and malformed ones never pass', async () => {
 
 // The Atmos page opens MIDI for its frames, so only a window holding a frame
 // of an extension declaring "midi" gets it: not the whole atmos-app origin
-// (every window of Atmos's). main.js's permission handler, which has no
+// (every window of Atmos's). permissions-main.cjs's handler, which has no
 // seam of its own: the window's role (window-roles.cjs) says whom it holds.
 test('MIDI is granted to the windows that hold a frame of an extension declaring it, never the whole page origin', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', 'system', 'web', 'permissions-main.cjs'), 'utf8');
+  // The one place that answers for Atmos's own session: main.js sets no permission handler beside it.
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8'), /setPermission(?:Request|Check)Handler|\.add\('midi(?:Sysex)?'\)/);
   assert.doesNotMatch(main, /\.add\('midi'\)|\.add\('midiSysex'\)/, 'never in the page origin\'s permissions');
   assert.ok(main.includes("if (name === 'midi') { midiRefs.add(refOf(entry)); continue; }"), 'its frame\'s origin doesn\'t get it either');
   assert.ok(main.includes("const record = midiRefs.size ? _roles.ofContents(contents, _isAppUrl) : null;"));

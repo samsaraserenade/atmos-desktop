@@ -31,6 +31,7 @@ const { createWallpaperMain } = require('./system/appearance/wallpaper-main.cjs'
 const { createFilesMain } = require('./system/files/host/files-main.cjs');
 const { createTaskbarMain } = require('./system/taskbar/taskbar-main.cjs');
 const { createWebMain } = require('./system/web/web-main.cjs');
+const { createPermissionsMain } = require('./system/web/permissions-main.cjs');
 const _mediaKeys = require('./js/core/media-keys.cjs').createMediaKeys();
 const { appEnv: filesAppEnv } = require('./system/files/host/files-open.cjs');
 const { createDisplayScale, readDisplayConf } = require('./js/core/display-scale.cjs');
@@ -44,8 +45,6 @@ const { createShellState } = require('./js/core/shell-state.cjs');
 const { createLockMain } = require('./system/lock/lock-main.cjs');
 const { createCommandMain } = require('./system/command/command-main.cjs');
 const { pagesByProcess } = require('./system/command/processes.cjs');
-const { BASELINE_BROWSER } = require('./js/core/extension-permissions.cjs');
-const { createLocationGate } = require('./js/core/location-gate.cjs');
 const frames = require('./js/core/extension-frames.cjs');
 const { resolveContainedPath } = require('./js/core/path-security.cjs');
 const { WEB_SCHEME } = require('./js/core/web-seat.cjs');
@@ -75,10 +74,9 @@ const { createOrder } = require('./system/shell/order-windows.cjs');
 const { createWindowIcons } = require('./js/core/window-icons.cjs');
 const { createShellGuard } = require('./system/shell/shell-guard.cjs');
 const { createOpenApps } = require('./js/core/open-apps.cjs');
-const { asksAsSurface } = require('./js/core/surface-windows.cjs');
 const { TO_DESKTOP, TO_SHELL, checkMessage } = require('./system/shell/shell-windows.cjs');
 const { mimeFor: _mimeFor } = require('./js/core/protocol-files.cjs');
-const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl, originOf: _originOf } = require('./js/core/app-navigation.cjs');
+const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl } = require('./js/core/app-navigation.cjs');
 
 let _extensionPreferences = null;
 let _startupDisabled = { plugin: new Set(), service: new Set() };
@@ -567,7 +565,7 @@ const { activeEntries: _activeEntries, framedEntries: _framedEntries, registerPr
   electron: { protocol }, coreDir: __dirname, catalog: _catalog, trust: () => _trust, isActive: _isActive, storageClearing: () => _extensionData.storageClearing(),
 });
 // Its windows and what's told of them, for starting, stopping and installing.
-const _extensionWindows = { atmosWindows: _atmosWindows, refreshPanelWindows: () => _panels.refresh(), activeEntries: _activeEntries, installBrowserPermissions: _installBrowserPermissions };
+const _extensionWindows = { atmosWindows: _atmosWindows, refreshPanelWindows: () => _panels.refresh(), activeEntries: _activeEntries, installBrowserPermissions: entries => _installBrowserPermissions(entries) };
 const _running = createExtensionRunning({
   ..._extensionState, ..._extensionWindows, ..._described, page: _page, ROLE, startupDisabled: () => _startupDisabled, resolveDependencyState: _resolveDependencyState,
   isUsableAlone: _isUsableAlone, slotsChanged: () => _slotsChanged(), broadcastManager: _broadcastManager,
@@ -597,7 +595,7 @@ const _devFolderStore = createDeveloperFolderStore({ file: path.join(app.getPath
 const _devFolders = createDeveloperFolders({
   electron: { BrowserWindow, dialog }, frames, catalog: _catalog, trust: () => _trust, dependencyState: () => _dependencyState, started: () => _started,
   extensionFiles: _extensionFiles, filesOf: _filesOf, listedFiles: _listedFiles, describeExtension: _describeExtension,
-  activeEntries: _activeEntries, isUsableAlone: _isUsableAlone, installBrowserPermissions: _installBrowserPermissions,
+  activeEntries: _activeEntries, isUsableAlone: _isUsableAlone, installBrowserPermissions: entries => _installBrowserPermissions(entries),
   atmosWindows: _atmosWindows, freshPanelIcons: entry => _panels.freshIcons(entry), refreshPanelWindows: () => _panels.refresh(), broadcastManager: _broadcastManager,
   store: _devFolderStore, stopDeveloperNow: _running.stopDeveloperNow,
 });
@@ -1216,81 +1214,10 @@ const {
   webRefusal: _webRefusal, wallpaper: _wallpaper, surfaceChild: _surfaceChild, adoptSurface: _adoptSurface,
 });
 
-// Location stays off until you press Detect (see location-gate.cjs): the
-// Location service's frame, and the Atmos page itself.
-let _locationOrigins = new Set([_APP_ORIGIN]);
-const _locationGate = createLocationGate({ gated: origin => _locationOrigins.has(origin) });
-_page.handle('location:allow-detect', [ROLE.desktop], event => {
-  // Only the Atmos page itself (not a frame inside it) opens the gate; it
-  // does so for the Location service after a click on its Detect button.
-  if (event.senderFrame !== event.sender.mainFrame || !_isAppUrl(event.senderFrame?.url)) return false;
-  _locationGate.open();
-  return true;
+// What Atmos's own pages and frames may use: location, MIDI, devices (system/web/permissions-main.cjs).
+const { installBrowserPermissions: _installBrowserPermissions } = createPermissionsMain({
+  electron: { session }, page: _page, roles: _roles, ROLE, frames, trust: () => _trust, surfaceWindows: _surfaceWindows,
 });
-
-// Atmos's own pages and frames never get a USB, HID or serial device, nor
-// pair over Bluetooth: no extension declares one, and a chooser left
-// unanswered could hand over the first device found. As the web engine does
-// for its sessions. Once, on the default session.
-let _devicesRefused = false;
-function _refuseDevices() {
-  if (_devicesRefused) return;
-  _devicesRefused = true;
-  const ses = session.defaultSession;
-  ses.setDevicePermissionHandler(() => false);
-  ses.setBluetoothPairingHandler?.((_details, callback) => callback({ confirmed: false }));
-  ses.on('select-hid-device', (event, _details, callback) => { event.preventDefault(); callback(); });
-  ses.on('select-serial-port', (event, _ports, _contents, callback) => { event.preventDefault(); callback(''); });
-  ses.on('select-usb-device', (event, _details, callback) => { event.preventDefault(); callback(); });
-}
-
-function _installBrowserPermissions(activeEntries) {
-  _refuseDevices();
-  // The Atmos page gets what page-runtime extensions declare; each frame
-  // origin gets what its own extension(s) declare.
-  const byOrigin = new Map([[_APP_ORIGIN, new Set(BASELINE_BROWSER)]]);
-  const midiRefs = new Set(); // the extensions declaring "midi"
-  _locationOrigins = new Set([_APP_ORIGIN]);
-  for (const entry of activeEntries) {
-    if (entry.kind === 'service' && entry.id === 'location' && entry.access !== 'sandboxed' && frames.resolveRuntime(entry) === 'frame') {
-      _locationOrigins.add(frames.frameOrigin(entry));
-    }
-    const origin = frames.resolveRuntime(entry) === 'frame' ? frames.frameOrigin(entry) : _APP_ORIGIN;
-    if (!byOrigin.has(origin)) byOrigin.set(origin, new Set(BASELINE_BROWSER));
-    for (const name of _trust.get(entry)?.permissions.browser || []) {
-      // atmos.midi: Atmos's own page opens MIDI (Chromium asks "midiSysex" whatever is
-      // asked for) and passes on channel messages; the frame never gets Web MIDI.
-      if (name === 'midi') { midiRefs.add(refOf(entry)); continue; }
-      byOrigin.get(origin).add(name);
-    }
-  }
-  // And only the page of a window that holds a frame of one: the desktop
-  // window (any extension's widgets, settings pages and panels), or a
-  // panel's or the background window speaking for one. Never the shell's
-  // windows, Files', the Terminal's or another extension's.
-  const midiWindow = contents => {
-    const record = midiRefs.size ? _roles.ofContents(contents, _isAppUrl) : null;
-    return !!record && (record.extensions === '*' || [...record.extensions].some(ref => midiRefs.has(ref)));
-  };
-  const allowedFor = url => byOrigin.get(_originOf(url)) || null;
-  const granted = (permission, url, contents) => (permission === 'midi' || permission === 'midiSysex'
-    ? _originOf(url) === _APP_ORIGIN && midiWindow(contents)
-    : allowedFor(url)?.has(permission) === true && _locationGate.allows(permission, _originOf(url)));
-  // The desktop page's own child windows (Settings') are
-  // about:blank in its origin: they ask as the page (surface-windows.cjs).
-  const asking = (contents, details, url) => (asksAsSurface(contents, details, _surfaceWindows.values()) ? `${_APP_ORIGIN}/` : url);
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
-    const url = asking(contents, details, details?.requestingUrl || contents?.getURL?.());
-    const ok = granted(permission, url, contents);
-    if (!ok) console.warn(`[main] denied browser permission '${permission}' for ${_originOf(url)} (not declared)`);
-    callback(ok);
-  });
-  session.defaultSession.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => (
-    granted(permission, asking(contents, details, requestingOrigin || contents?.getURL?.()), contents)
-  ));
-  for (const [origin, allowed] of byOrigin) console.log(`[main] browser permissions for ${origin}:`, [...allowed].join(', '));
-  if (midiRefs.size) console.log('[main] MIDI for the windows holding', [...midiRefs].join(', '));
-}
 
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 /**
