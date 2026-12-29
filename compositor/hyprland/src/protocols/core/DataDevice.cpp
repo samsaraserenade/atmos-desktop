@@ -805,8 +805,13 @@ void CWLDataDeviceProtocol::dropDrag() {
         m_dnd.currentOffer->m_dropped = true;
         m_dnd.currentOffer->m_inAsk   = m_dnd.currentOffer->m_action == WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK;
     }
-    m_dnd.currentSource->sendDndDropPerformed();
+    // Atmos: the drop first, the source told after (as wlroots does). Chromium, dragging within one program (Files into
+    // the browser, a picture within its page), takes the source's event as the drag's end and ignores a drop after it:
+    // nothing lands, and the page swallows every click from then on.
+    const auto SOURCE = m_dnd.currentSource;
     m_dnd.focusedDevice->sendDrop();
+    if (SOURCE)
+        SOURCE->sendDndDropPerformed();
 
     m_dnd.focusedDevice->sendLeave();
     // end the input drag, the offer can still be used after drop
