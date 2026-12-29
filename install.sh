@@ -3,7 +3,8 @@
 #
 #   curl -fsSL https://atmos.you/install | bash
 #
-# (atmos.you/install is a copy of this file. Options after `bash -s --`:
+# (atmos.you/install is a copy of this file, and so is /usr/lib/atmos/install.sh,
+# which Update in Settings runs. Options after `bash -s --`:
 # curl -fsSL https://atmos.you/install | bash -s -- --dry-run. Or save it
 # first: curl -fsSL https://atmos.you/install -o install.sh, then the
 # commands below.)
@@ -118,6 +119,17 @@ stopped() {
   printf '\n\n  Stopped.%s\n' "${STOPPED_NOTE:- Nothing was changed.}"; exit 130
 }
 trap stopped INT TERM
+# The terminal closed (its window, or Atmos itself): before anything is changed, that's leaving. Once pacman has
+# begun, the install goes on without it, unasked, what it says going to the log, and nothing restarts.
+CHANGING=0 HUNG=0
+hung() {
+  trap '' HUP
+  [ "$CHANGING" = 1 ] || { [ -n "$DOWNLOADING" ] && kill "$DOWNLOADING" 2>/dev/null; exit 129; }
+  HUNG=1 YES=1 PLAIN=1 SCREEN=0
+  exec >>"$LOG" 2>&1
+  printf '\nThe terminal was closed; carrying on without it.\n'
+}
+trap hung HUP
 
 # ── Drawing ──────────────────────────────────────────────────────────────
 repeat() { local out= i; for ((i = 0; i < $2; i++)); do out+=$1; done; printf '%s' "$out"; }
@@ -366,17 +378,20 @@ step() {
   local doing=$1 done=$2; shift 2
   local began=$SECONDS i=0 pid rc from at=
   printf '\n$ %s\n' "$*" >>"$LOG"; from=$(( $(stat -c %s "$LOG") + 1 ))
-  ( "$@" ) >>"$LOG" 2>&1 </dev/null &
-  pid=$!; STEP=$pid
+  # In a process group of its own: a terminal that closes sends its hangup to the one in front, and pacman or sudo,
+  # which answer it themselves, would stop half way.
+  set -m; ( trap '' HUP; "$@" ) >>"$LOG" 2>&1 </dev/null &
+  pid=$!; STEP=$pid; set +m
   if [ "$PLAIN" = 1 ]; then say "..  $doing"
   else
-    while kill -0 "$pid" 2>/dev/null; do
+    while [ "$HUNG" = 0 ] && kill -0 "$pid" 2>/dev/null; do
       [ $((i % 8)) = 0 ] && at=$(moving "$from" 2>/dev/null)
       printf '%s%s%s%s%s  %s  %s%s%s' "$WIPE" "$IN" "$C_ACCENT" "${SPIN[$((i % ${#SPIN[@]}))]}" "$C_RESET" "$(pad "$doing$at" $(( COLS - 16 )))" "$C_DIM" "$(clock $((SECONDS - began)))" "$C_RESET"
       i=$((i + 1)); nap 0.09
     done
   fi
-  wait "$pid"; rc=$?; STEP=
+  # (A signal ends a wait early: until the step itself is done.)
+  while wait "$pid"; rc=$?; kill -0 "$pid" 2>/dev/null; do :; done; STEP=
   if [ "$rc" = 0 ]; then
     printf '%s%s%s%s%s  %s  %s%s%s\n' "$WIPE" "$IN" "$C_OK" "$G_OK" "$C_RESET" "$(pad "$done" $(( COLS - 16 )))" "$C_DIM" "$(clock $((SECONDS - began)))" "$C_RESET"
   else
@@ -563,6 +578,7 @@ else
   fi
 
   STOPPED_NOTE=" Some of the install may be done; running it again carries on from there. The log: $LOG"
+  CHANGING=1
   step "Updating Arch with Atmos" "Atmos installed" together "$package" \
     || failed "pacman installs all of it or nothing, so neither Arch nor Atmos is half updated." "The log above says what pacman refused. If it's a library atmos-desktop needs, Arch is a step ahead of Atmos: wait for the next Atmos, and run this again. If it's something else, put it right and run this again."
 

@@ -187,3 +187,30 @@ test('the long step says where pacman has got to', () => {
   const last = at(`${begun} a-1-any downloading...\ninstalling a...\nupgrading mesa...\n`);
   assert.deepEqual([last.stdout, last.stderr], [': 2 of 12, mesa', '']);
 });
+
+test('the terminal closed: before anything is changed it leaves; once pacman is at work the step is finished, and what follows runs', t => {
+  if (spawnSync('sh', ['-c', 'command -v python3']).status !== 0) return t.skip('needs python3, for a terminal to close');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-hangup-'));
+  try {
+    const text = fs.readFileSync(script, 'utf8');
+    const part = pattern => pattern.exec(text)[0];
+    const run = changing => {
+      const at = fs.mkdtempSync(path.join(dir, 'run-'));
+      // The step's own command dies of a hangup, as pacman does, whatever it was started with.
+      fs.writeFileSync(path.join(at, 'work.py'), `import signal, time, sys\nsignal.signal(signal.SIGHUP, lambda *a: sys.exit(9))\nopen('${at}/began', 'w').close()\ntime.sleep(1)\nopen('${at}/done', 'w').close()\n`);
+      fs.writeFileSync(path.join(at, 'part.sh'), `set -uo pipefail
+PLAIN=0 YES=0 SCREEN=0 COLS=76 IN= WIPE= C_ACCENT= C_RESET= C_DIM= C_OK= C_BAD= G_OK=+ G_BAD=x SPIN=(1 2) DOWNLOADING= STEP= LOG=${at}/log
+: >"$LOG"; pad() { printf %s "$1"; }; clock() { :; }; moving() { :; }; nap() { sleep "$1"; }
+${part(/^CHANGING=0[\s\S]*?^trap hung HUP$/m)}
+${part(/^step\(\) \{[\s\S]*?^\}/m)}
+CHANGING=${changing}
+step Doing Done python3 ${at}/work.py && echo "$YES" >${at}/after
+`);
+      fs.writeFileSync(path.join(at, 'term.py'), `import os, pty, time\npid, fd = pty.fork()\nif pid == 0: os.execvp('bash', ['bash', '${at}/part.sh'])\nwhile not os.path.exists('${at}/began'): time.sleep(.02)\nos.close(fd); time.sleep(2)\n`);
+      assert.strictEqual(spawnSync('python3', [path.join(at, 'term.py')], { timeout: 20000 }).status, 0);
+      return { done: fs.existsSync(path.join(at, 'done')), after: fs.existsSync(path.join(at, 'after')) && fs.readFileSync(path.join(at, 'after'), 'utf8').trim() };
+    };
+    assert.deepStrictEqual(run(1), { done: true, after: '1' }, 'finished, and nothing asked after');
+    assert.strictEqual(run(0).after, false, 'nothing begun: left');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
