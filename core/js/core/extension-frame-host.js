@@ -62,7 +62,7 @@ const THEME_VARS = Object.freeze([
 ]);
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/js/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.28.0';
+export const SDK_VERSION = '1.29.0';
 
 const _states = new Map();   // "kind:id" -> { extension, value }: each extension's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
@@ -165,14 +165,24 @@ const key = extension => `${extension.kind}:${extension.id}`;
 // ── Sleeping idle frames ──────────────────────────────────────────────────
 // Each frame has a controller that can dispose its bridge and iframe and
 // later build them again from the same surface, with atmos.state still in
-// Core. Boot frames and hidden or unfocused panel frames sleep after the
-// idle threshold (extension-frame-sleep.js decides); a visible or focused
-// frame, a busy one or one whose extension has a request in flight stays.
+// Core. Hidden panel frames, and boot frames that say they may ("sleeps"),
+// sleep after the idle threshold (extension-frame-sleep.js decides); a
+// visible or focused frame, a busy one, one whose extension has a request in
+// flight, and every one in a page that's playing sound stays.
 const _frameControllers = new Map(); // sleep key -> controller
 let _frameSerial = 0;
 const _sleepPolicy = createFrameSleepPolicy({
   onSleep: sleepKey => _frameControllers.get(sleepKey)?.sleep(),
 });
+
+let _sounding = false; // this page plays sound (Chromium can't say which frame)
+window.atmosCore?.onSound?.(on => {
+  _sounding = on === true;
+  for (const controller of _frameControllers.values()) controller.setBusy('sound', _sounding);
+});
+
+let _windowAway = false; // this panel's window is minimised: Chromium still calls its page visible
+window.atmosCore?.panelWindow?.onAway?.(away => { _windowAway = away; _refreshFrameVisibility(); });
 
 /** The threshold for idle frames to sleep, in milliseconds (tests and diagnostics). */
 export function setExtensionFrameSleepThreshold(ms) {
@@ -186,7 +196,7 @@ export function listExtensionFrameSleep() {
 
 function _frameContainerVisible(controller) {
   if (controller.surfaceType === 'boot') return false;
-  if (document.visibilityState === 'hidden') return false;
+  if (_windowAway || document.visibilityState === 'hidden') return false;
   const element = controller.container;
   if (!element || !element.isConnected || element.closest('[hidden]')) return false;
   const rect = element.getBoundingClientRect();
@@ -195,7 +205,7 @@ function _frameContainerVisible(controller) {
 
 function _frameContainerFocused(controller) {
   const iframe = controller.record?.iframe;
-  return !!iframe && document.hasFocus() && document.activeElement === iframe;
+  return !!iframe && !_windowAway && document.hasFocus() && document.activeElement === iframe;
 }
 
 function _refreshFrameVisibility() {
@@ -1482,6 +1492,8 @@ function _createFrame(extension, surface, container, options = {}) {
     if (surface.type === 'panel' || surface.type === 'settings') _stoppedNote(extension, container);
   };
   _sleepPolicy.register({ key: sleepKey, extension: extensionKey, surface: surface.type, visible: controller.isVisible(), focused: controller.isFocused() });
+  if (surface.sleeps === false) controller.setBusy('stays', true);
+  if (_sounding) controller.setBusy('sound', true);
   _refreshFrameVisibility();
   return controller;
 }

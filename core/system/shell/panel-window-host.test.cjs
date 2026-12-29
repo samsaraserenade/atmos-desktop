@@ -39,7 +39,8 @@ function host() {
     warn: () => {},
   });
   const mapped = (address, title) => { list.push({ address, title, kind: 'panel', panel: panelHost.panelOf(title), workspace: { id: 1, name: '1' }, at: [0, 0], size: [800, 600] }); listener(list); };
-  return { panelHost, said, mapped };
+  const moved = (address, name) => { list.find(item => item.address === address).workspace = { id: 1, name }; listener(list); };
+  return { panelHost, said, mapped, moved };
 }
 
 test('a window the desktop page made (Settings\'): kept as a panel\'s, placed once mapped, on the taskbar (always quits), its buttons said by the page', () => {
@@ -126,6 +127,19 @@ test('a page with something not saved keeps its window open and in front when it
   close();
   panelHost.quitting();
   assert.equal(unload(), true, 'Atmos quitting: never held up');
+});
+
+test('minimised, and back: its page is told, once each', () => {
+  const { panelHost, mapped, moved } = host();
+  const win = fakeWindow(), heard = [];
+  const send = win.webContents.send;
+  win.webContents.send = (channel, value) => { if (channel === 'panel-window:away') heard.push(value); else send?.(channel, value); };
+  panelHost.adopt('atmos-settings', win, { label: 'Settings', ref: null, icon: null });
+  mapped('0xc5', 'Settings');
+  moved('0xc5', 'special:atmos-minimised');
+  moved('0xc5', 'special:atmos-minimised');
+  moved('0xc5', '1');
+  assert.deepEqual(heard, [true, false]);
 });
 
 test('fullscreen: said to the page; maximise in it, back to a window; maximise in a window, Hyprland\'s toggle', () => {

@@ -2124,6 +2124,8 @@ app.on('web-contents-created', (_, contents) => {
     attachWebview: (...args) => _web.attachWebview(...args),
     openChild: _surfaceChild,
   });
+  // Its hidden extensions aren't put to sleep while it plays sound (extension-frame-host.js).
+  contents.on('audio-state-changed', event => { if (!contents.isDestroyed()) contents.send('page:sound', event.audible === true); });
   // No Bluetooth device for Atmos's own pages and frames: unanswered,
   // Electron would pick the first one it finds (the browser's pages are
   // answered by its engine).

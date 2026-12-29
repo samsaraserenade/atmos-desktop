@@ -234,6 +234,9 @@ function describeContributions(entry, files) {
       // Its panel is its window's title bar; where its boot frame runs (extension-windows.cjs).
       titleBar: surface === 'panel' && wishes.titleBar,
       runsIn: surface === 'boot' ? wishes.runsIn : null,
+      // Whether it may be put to sleep when idle (extension-frame-sleep.js): a boot frame, whose work is out of
+      // sight, only if it says so; any other hidden one, but an app's, whose engine works with it.
+      sleeps: surface === 'boot' ? def?.sleeps === true && !wishes.runsIn : !wishes.runsIn,
       // Keys a boot frame hears wherever they are pressed in Atmos (outside
       // text fields): KeyboardEvent.code values such as "Space". Full access.
       keys: surface === 'boot' && entry.access !== 'sandboxed' && Array.isArray(def?.keys)

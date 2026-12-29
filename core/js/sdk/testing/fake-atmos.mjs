@@ -488,7 +488,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.28.0',
+    SDK_VERSION: '1.29.0',
     ready: Promise.resolve({ extension }),
     extension,
     surface: {
@@ -499,6 +499,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       trackGlass: () => () => {},
       setDragRegions: async regions => { fake.dragRegions = regions; },
       closeWindow: async () => { fake.windowClosed = true; },
+      setBusy: async (reason, busy = true) => { fake.busy ??= new Set(); fake.busy[busy ? 'add' : 'delete'](reason); },
       onKey: fn => on('key', fn),
     },
     state: {

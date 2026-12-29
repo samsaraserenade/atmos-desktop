@@ -5,7 +5,8 @@
  * popup). After `idleMs` with no activity it may sleep, unless it is visible
  * or focused, has declared itself busy (a command running, a menu open, a
  * download in flight, unsaved input), or another frame of the same extension
- * is showing or has a request in flight.
+ * is showing or has a request in flight. The host keeps some busy for good:
+ * boot frames that don't say "sleeps", and apps' (extension-frames.cjs).
  *
  * The module is pure: no DOM, no real timers unless the defaults are used.
  * The host (extension-frame-host.js) gives each frame a key, passes its

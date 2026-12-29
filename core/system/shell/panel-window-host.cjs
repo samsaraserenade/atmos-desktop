@@ -318,6 +318,12 @@ function createPanelWindowHost({
     for (const [id, entry] of open) {
       const window = list.find(item => item.kind === 'panel' && item.panel === id);
       if (!window) continue;
+      // Minimised, or back: its page is told (on a hidden workspace it still counts as visible to Chromium), and an idle extension there may sleep.
+      const away = window.workspace?.name?.startsWith('special:') === true;
+      if (away !== (entry.away === true)) {
+        entry.away = away;
+        if (!entry.contents.isDestroyed()) entry.contents.send('panel-window:away', away);
+      }
       if (!entry.placed) {
         entry.placed = true;
         const { x, y, width, height, maximized } = entry.place;

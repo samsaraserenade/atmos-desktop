@@ -24,7 +24,7 @@ const atmos = new Proxy({}, {
 });
 export default atmos;
 
-export const SDK_VERSION = '1.28.0';
+export const SDK_VERSION = '1.29.0';
 export const extension = namespace('extension');
 export const surface = namespace('surface');
 export const state = namespace('state');

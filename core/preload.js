@@ -167,6 +167,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
       ipcRenderer.on('panel-window:chrome', listener);
       return () => ipcRenderer.removeListener('panel-window:chrome', listener);
     },
+    // Minimised (true), or back.
+    onAway: callback => { ipcRenderer.on('panel-window:away', (_event, away) => callback(away === true)); },
     onNewTab: callback => {
       const listener = () => callback();
       ipcRenderer.on('panel-window:new-tab', listener);
@@ -304,6 +306,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // A shell window as it starts: what the desktop last said.
     state: () => ipcRenderer.invoke('shell:state'),
   },
+  /** Whether this page plays sound, as it changes: its frames aren't put to sleep then. */
+  onSound: fn => { ipcRenderer.on('page:sound', (_event, on) => fn(on === true)); },
   // The shell's taskbar window: the pointer at its edge (auto-hide), a popover's height; your order of
   // the apps (taskbar-apps.cjs: by their keys, 'panel:<id>' or 'class:<class>').
   taskbar: {

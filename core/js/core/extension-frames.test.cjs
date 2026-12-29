@@ -129,6 +129,16 @@ test('settings show on the Appearance page, every extension\'s (Atmos Browser\'s
   assert.equal(category('sandboxed', {}), 'Appearance');
 });
 
+test('which frames may be put to sleep: a boot frame only when it says so, a panel but not an app\'s', () => {
+  const files = ['panel.js', 'boot.js', 'settings.js'];
+  const sleeps = boot => Object.fromEntries(frames.describeContributions(entry('full', { manifest: { contributes: { panel: true, settings: true, boot } } }), files).map(item => [item.surface, item.sleeps]));
+  assert.deepEqual(sleeps(true), { panel: true, settings: true, boot: false });
+  assert.deepEqual(sleeps({ sleeps: 'yes' }), { panel: true, settings: true, boot: false });
+  assert.deepEqual(sleeps({ sleeps: true }), { panel: true, settings: true, boot: true });
+  assert.deepEqual(sleeps({ runsIn: 'window', sleeps: true }), { panel: false, settings: false, boot: false });
+  assert.deepEqual(sleeps({ runsIn: 'background' }), { panel: false, settings: false, boot: false });
+});
+
 test('boot keys are first-party; panel keys and drawers are ignored', () => {
   const files = ['panel.js', 'boot.js'];
   const make = (access, panel) => frames.describeContributions(entry(access, { manifest: { contributes: { panel, boot: { keys: ['Space'] } } } }), files);
