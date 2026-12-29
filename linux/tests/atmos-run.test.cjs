@@ -32,7 +32,7 @@ function machine(name, drivers, installed = true) {
 }
 
 function dry(extra) {
-  const env = { PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, 'state'), ATMOS_RUN_DRY: '1', ...extra };
+  const env = { PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, 'state'), ATMOS_RUN_DRY: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', ...extra };
   const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env });
   assert.equal(result.status, 0, result.stderr);
   const lines = result.stdout.trim().split('\n');
@@ -58,7 +58,8 @@ test('your own LIBVA_DRIVER_NAME and NVD_BACKEND are kept', () => {
 });
 
 test('nothing asked: ATMOS_VAAPI=0, the driver not installed, or no NVIDIA card', () => {
-  for (const [why, extra] of [['off', { ...machine('off', ['nvidia']), ATMOS_VAAPI: '0' }], ['not installed', machine('bare', ['nvidia'], false)], ['AMD alone', machine('amd', ['amdgpu'])]]) {
+  for (const [why, extra] of [['off', { ...machine('off', ['nvidia']), ATMOS_VAAPI: '0' }], ['not installed', machine('bare', ['nvidia'], false)], ['AMD alone', machine('amd', ['amdgpu'])],
+    ['a laptop whose screen is on the other GPU', { ...machine('hybrid', ['i915', 'nvidia']), __GLX_VENDOR_LIBRARY_NAME: '' }]]) {
     const run = dry(extra);
     assert.deepEqual(run.args, ['--password-store=gnome-libsecret', '--ozone-platform=wayland'], why);
     assert.deepEqual(run.env, { LIBVA_DRIVER_NAME: '', NVD_BACKEND: '' }, why);

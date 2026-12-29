@@ -53,6 +53,8 @@ fi
 # video it takes the CPU's part from over a core to under a tenth of one.
 # Atmos alone gets these (not Hyprland, games or Steam); your own
 # LIBVA_DRIVER_NAME / NVD_BACKEND are kept. ATMOS_VAAPI=0 turns it off.
+# Only where NVIDIA draws every screen (atmos-session then names its GLX):
+# on a laptop whose screen is on the other GPU, that one decodes.
 # (Each NVIDIA render node, by driver: the first one found.)
 nvidia_render_node() {
   local sys=${ATMOS_SYS:-/sys} node driver
@@ -64,7 +66,7 @@ nvidia_render_node() {
   return 1
 }
 video_note="video decoding: software"
-if [ "${ATMOS_VAAPI:-1}" != 0 ] && [ -e "${ATMOS_VAAPI_DRIVER:-/usr/lib/dri/nvidia_drv_video.so}" ] && video_node=$(nvidia_render_node); then
+if [ "${ATMOS_VAAPI:-1}" != 0 ] && [ "${__GLX_VENDOR_LIBRARY_NAME:-}" = nvidia ] && [ -e "${ATMOS_VAAPI_DRIVER:-/usr/lib/dri/nvidia_drv_video.so}" ] && video_node=$(nvidia_render_node); then
   export LIBVA_DRIVER_NAME=${LIBVA_DRIVER_NAME:-nvidia}
   export NVD_BACKEND=${NVD_BACKEND:-direct}
   args+=(--enable-features=VaapiOnNvidiaGPUs "--hardware-video-device-path=$video_node")
