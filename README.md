@@ -16,6 +16,8 @@ on Hyprland.
 
 ## Install
 
+Atmos is made for one monitor for now.
+
 **Step 1:** Boot the latest [Arch ISO](https://archlinux.org/download/), run
 archinstall and set:
 
