@@ -2,8 +2,8 @@
  * The Ctrl+Alt+Delete screen (22 Dec 2026): the windows give way to
  * the wallpaper, darkened, and five things to do with the session are left. Its window covers the screen
  * (shell-host.cjs `leave`), made the first time it's asked for and kept
- * below the screen after. The main process says when it's shown (main.js
- * _openLeave) and does what's chosen, as the launcher's power commands do.
+ * below the screen after. The main process says when it's shown
+ * (leave-main.cjs _openLeave) and does what's chosen, as the launcher's power commands do.
  *
  * Lock is lit first, not Shut down: Enter pressed by habit should never cost
  * anyone their work (Alt+F4 on the desktop lights Shut down: it asked for that,
