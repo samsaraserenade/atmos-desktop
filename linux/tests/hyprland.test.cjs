@@ -1958,6 +1958,15 @@ drag(files, -290, -250); say('corner', files)
 drag(foot, 3072 - 803 - 50 - 1500, 1674 - 607 - 20 - 300); say('far corner', foot)
 put(files, 60, 60, 2960, 1580); drag(files, -10, -10); say('all sides', files)
 put(files, 300, 300, 640, 640); drag(files, 100, 100); print('between:' .. files.at.x % 64 .. ',' .. files.at.y % 64)
+-- Clicked anywhere while it's still gliding there: it's put there at once, not left on the way.
+put(files, 300, 300, 640, 640); ticks(1); atmosSnap.press()
+atmosSnap.began(files.address, 350, 310, 300, 300, 640, 640)
+ticks(1); files.at = { x = 400, y = 400 }; ticks(1)
+atmosSnap.release(); atmosSnap.ended(450, 410)
+atmosGrid.tick(); table.remove(timers, 1)(); table.remove(timers, 1)()
+print('on the way:' .. tostring(files.at.x % 64 ~= 32))
+atmosSnap.press(); ticks(1); atmosSnap.release(); ticks(3)
+print('clicked meanwhile:' .. files.at.x % 64 .. ',' .. files.at.y % 64)
 atmosGrid.off = { x = 0, y = 0 }; put(files, 300, 300, 1504, 640); put(foot, 1500, 1900, 800, 600)
 drag(files, -280, -280); say('left', files)
 local other = window({ address = '0xb3', class = 'atmos', title = 'Browser', at = { x = 1700, y = 200 }, size = { x = 1300, y = 1200 } })
@@ -2020,6 +2029,8 @@ put(files, 16, 16, 400, 1640); put(foot, 432, 46, 2624, 1610); lock(5, 5); say('
   assert.equal(lines.corner, '32,32 640x640', 'half a step from both edges');
   assert.equal(lines['far corner'], `${3040 - 803},${1644 - 607} 803x607`, 'an app from the right and the taskbar, its size its own');
   assert.equal(lines['all sides'], '32,32 2960x1580', 'near all of them: a gap from the left and top');
+  assert.equal(lines['on the way'], 'true');
+  assert.equal(lines['clicked meanwhile'], lines.between, 'a click during the glide doesn\'t leave it off the lines');
   assert.equal(lines.between, '32,32', 'further in: lines that agree with the gaps');
   assert.equal(lines.left, '32,32 1504x640');
   assert.equal(lines.right, '1740,32 1300x1200', 'its right a gap from the screen');
