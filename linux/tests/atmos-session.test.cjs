@@ -176,7 +176,7 @@ test('the session is Atmos\'s compositor ("Atmos", and greetd\'s --locked login)
 });
 
 /** The GPUs the compositor is told to open on a stand-in /sys: cards as { name: [connector statuses] }. */
-function gpus(cards, { battery = false, env = {}, drivers = {}, egl = ['10_nvidia.json', '50_mesa.json'], key = 'AQ_DRM_DEVICES' } = {}) {
+function gpus(cards, { battery = false, env = {}, drivers = {}, egl = ['10_nvidia.json', '50_mesa.json'], module = false, key = 'AQ_DRM_DEVICES' } = {}) {
   const sys = path.join(root, `sys-${++machines}`);
   const vendors = path.join(sys, 'egl_vendor.d');
   fs.mkdirSync(vendors, { recursive: true });
@@ -192,6 +192,7 @@ function gpus(cards, { battery = false, env = {}, drivers = {}, egl = ['10_nvidi
     });
   }
   fs.mkdirSync(path.join(sys, 'class/power_supply', battery ? 'BAT0' : 'AC'), { recursive: true });
+  if (module) fs.mkdirSync(path.join(sys, 'module/nvidia_drm'), { recursive: true });
   const result = spawnSync('bash', [SCRIPT], {
     encoding: 'utf8',
     env: { PATH: process.env.PATH, HOME: root, ATMOS_SESSION_DRY: '1', ATMOS_ETC: root, ATMOS_KBD_MODEL_MAP: path.join(root, 'none'), ATMOS_SYS: sys, ATMOS_EGL_VENDORS: vendors, ...env },
@@ -223,4 +224,16 @@ test('every screen on NVIDIA: EGL asks only NVIDIA\'s library (Mesa\'s would loa
   assert.equal(egl({ card2: ['connected'] }, { drivers: nvidia, battery: true }), '', 'a laptop: left as it is');
   assert.equal(egl({ card2: ['connected'] }, { drivers: nvidia, env: { ATMOS_ALL_GPUS: '1' } }), '', 'ATMOS_ALL_GPUS=1: left as it is');
   assert.equal(egl({ card2: ['connected'] }, { drivers: nvidia, env: { __EGL_VENDOR_LIBRARY_FILENAMES: '/x/mine.json' } }), 'mine.json', 'yours kept');
+});
+
+test('apps are sent to NVIDIA only when it draws every screen, not on a laptop whose screen is on the other GPU', () => {
+  const glx = (cards, options = {}) => gpus(cards, { key: 'GLX_VENDOR', module: true, ...options });
+  const drivers = { card1: 'nvidia' };
+  assert.equal(glx({ card0: ['connected'], card1: ['disconnected'] }, { drivers, battery: true }), '', 'a hybrid laptop');
+  assert.equal(glx({ card0: ['connected'], card1: ['connected'] }, { drivers, battery: true }), '', 'its external screen on NVIDIA');
+  assert.equal(glx({ card0: ['disconnected'], card1: ['connected'] }, { drivers }), 'nvidia', 'the iGPU idle');
+  assert.equal(glx({ card1: ['connected'] }, { drivers, battery: true }), 'nvidia', 'a laptop with NVIDIA alone');
+  assert.equal(glx({ card1: ['disconnected'] }, { drivers }), 'nvidia', 'no screen seen, NVIDIA alone');
+  assert.equal(glx({ card0: ['disconnected'], card1: ['disconnected'] }, { drivers }), '', 'no screen seen, two GPUs');
+  assert.equal(glx({ card1: ['connected'] }, { drivers, module: false }), '', 'its driver not loaded');
 });

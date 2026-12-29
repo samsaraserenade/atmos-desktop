@@ -15,7 +15,8 @@
 #                            you've typed it there
 #
 # NVIDIA: the variables Hyprland's wiki lists for NVIDIA cards ("Nvidia"
-# page), set only when NVIDIA's driver is loaded. Check that page when
+# page), set only when NVIDIA draws every screen: on a laptop whose screen is
+# on Intel or AMD they'd send every app to the other card. Check that page when
 # something looks wrong: these move between driver versions.
 set -u
 
@@ -28,7 +29,22 @@ esac
 export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=atmos
 
-if [ -d /sys/module/nvidia_drm ]; then
+nvidia_screens() {
+  local sys=${ATMOS_SYS:-/sys} card status driver lit=0 lit_other=0 other=0
+  [ -d "$sys/module/nvidia_drm" ] || return 1
+  for card in "$sys"/class/drm/card*; do
+    [[ ${card##*/} =~ ^card[0-9]+$ ]] || continue
+    driver=$(basename "$(readlink -f "$card/device/driver")")
+    [ "$driver" = nvidia ] || other=1
+    for status in "$card-"*/status; do
+      [ "$(cat "$status" 2>/dev/null)" = connected ] || continue
+      lit=1; [ "$driver" = nvidia ] || lit_other=1
+    done
+  done
+  # No screen seen (switched off): NVIDIA's if it's the only card.
+  if [ "$lit" = 1 ]; then [ "$lit_other" = 0 ]; else [ "$other" = 0 ]; fi
+}
+if nvidia_screens; then
   export LIBVA_DRIVER_NAME=nvidia
   export __GLX_VENDOR_LIBRARY_NAME=nvidia
   export NVD_BACKEND=direct
@@ -125,6 +141,7 @@ if [ -n "${ATMOS_SESSION_DRY:-}" ]; then
   printf 'XKB_DEFAULT_LAYOUT=%s\nXKB_DEFAULT_VARIANT=%s\nXKB_DEFAULT_OPTIONS=%s\n' "$XKB_DEFAULT_LAYOUT" "${XKB_DEFAULT_VARIANT:-}" "${XKB_DEFAULT_OPTIONS:-}"
   printf 'ATMOS_START_LOCKED=%s\n' "${ATMOS_START_LOCKED:-}"
   printf 'AQ_DRM_DEVICES=%s\n' "${AQ_DRM_DEVICES:-}"
+  printf 'GLX_VENDOR=%s\n' "${__GLX_VENDOR_LIBRARY_NAME:-}"
   printf 'EGL_VENDOR=%s\n' "${__EGL_VENDOR_LIBRARY_FILENAMES:-}"
   exit 0
 fi
