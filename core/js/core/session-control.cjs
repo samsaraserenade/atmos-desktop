@@ -40,7 +40,9 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   // Super+O (hyprland.lua): Order Windows (order-windows.cjs); again, back as they were.
   'order',
   // Ctrl+Alt+Delete (hyprland.lua atmosLeave): the screen to lock, sleep, restart, shut down or log out.
-  'leave']);
+  'leave',
+  // Alt+F4 with no window left: the same, Shut down lit.
+  'leave-shutdown']);
 
 /** Where the pipe is: $XDG_RUNTIME_DIR/atmos/control, or /run/user/<uid>/atmos/control. */
 function controlPath(env = process.env, uid = process.getuid?.()) {

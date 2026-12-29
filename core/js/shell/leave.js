@@ -6,7 +6,8 @@
  * _openLeave) and does what's chosen, as the launcher's power commands do.
  *
  * Lock is lit first, not Shut down: Enter pressed by habit should never cost
- * anyone their work. The one lit is always in the middle: ← → and Tab move
+ * anyone their work (Alt+F4 on the desktop lights Shut down: it asked for that,
+ * and Enter is still held). The one lit is always in the middle: ← → and Tab move
  * the row, which goes round, so there are two on each side of it. The mouse
  * never moves it (what you point at would run away). Enter or the mouse, held
  * till its circle has filled, chooses; let go before, it drains. Esc or a
@@ -157,7 +158,7 @@ async function show(payload) {
   delete root.dataset.chosen;
   for (const choice of choices) choice.classList.remove('is-chosen');
   empty();
-  light(0);
+  light(Math.max(0, ACTIONS.findIndex(([action]) => action === payload.lit)));
   settle();
   if ('still' in payload) still = payload.still ? new Blob([payload.still], { type: 'image/jpeg' }) : null;
   await drawWallpaper();

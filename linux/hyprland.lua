@@ -2439,6 +2439,17 @@ hl.bind("SUPER + SHIFT + Q", function()
     if window == nil or isAtmos(window) then return end
     hl.dispatch(hl.dsp.window.close({ window = window }))
 end)
+-- Alt+F4, as Windows': the same, and with no window left (the desktop or the
+-- taskbar has the keyboard) the shutdown screen, Shut down lit; it's still held
+-- to choose. Never atmosLeave.press: pressed again and again to close
+-- everything, it must not log out. Not while Alt+Tab is open.
+hl.bind("ALT + F4", function()
+    if atmosSwitcher.active then return end
+    local window = hl.get_active_window()
+    local role = window and roleOf(window)
+    if window and not role then hl.dispatch(hl.dsp.window.close({ window = window })) return end
+    if (window == nil or role == "desktop" or role == "taskbar") and not atmosLeave.open then atmosTell("leave-shutdown") end
+end)
 
 -- Your own config: ~/.config/hypr/atmos-local.lua (or under
 -- $XDG_CONFIG_HOME), if you made one, run last, as Hyprland's Lua like this

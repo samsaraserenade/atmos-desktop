@@ -15,7 +15,7 @@
 #        Super+V (hyprland.lua): clipboard history, opened or closed
 #   atmos-control order
 #        Super+O (hyprland.lua): Order Windows; in order already, back as they were
-#   atmos-control leave
+#   atmos-control leave | leave-shutdown
 #        Ctrl+Alt+Delete (hyprland.lua): the screen to lock, sleep, restart, shut down or log out
 #   atmos-control switcher-next | switcher-previous | switcher-commit | switcher-cancel | switcher-close | switcher-open
 #        Alt+Tab, Alt+Shift+Tab, Alt let go or Enter, Esc (hyprland.lua):
@@ -79,8 +79,8 @@ if [ "${1:-}" = install ]; then
 fi
 
 case "${1:-}" in
-  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square|clipboard|order|leave) ;;
-  *) echo "usage: atmos-control play-pause|next|previous|reload|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|order|leave|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square" >&2; exit 2 ;;
+  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square|clipboard|order|leave|leave-shutdown) ;;
+  *) echo "usage: atmos-control play-pause|next|previous|reload|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|order|leave|leave-shutdown|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square" >&2; exit 2 ;;
 esac
 
 # The snipping tool's key, timed (Atmos's timeline of the snip that follows, in the same log).

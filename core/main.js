@@ -366,6 +366,8 @@ function createWindow() {
       else if (command === 'order') _order.toggle().catch(error => console.warn('[order]', error.message));
       // Ctrl+Alt+Delete: lock, sleep, restart, shut down or log out.
       else if (command === 'leave') void _openLeave();
+      // Alt+F4 on the desktop: the same screen, Shut down lit.
+      else if (command === 'leave-shutdown') { if (_shell) void _openLeave('shutdown'); }
       else if (command === 'launcher') {
         // Super tapped alone: the command bar, over whatever has the
         // keyboard (a pop-up window gives it back to Atmos first). With the
@@ -841,7 +843,7 @@ async function _leaveWallpaper(contents) {
 let _leaveOpening = false;
 const _toLeave = payload => { const contents = _shell?.leave.contents(); if (contents) contents.send('shell:message', 'leave', payload); };
 _page.handle('leave:ready', [ROLE.shell], event => { _leavePages.add(event.sender); return true; });
-async function _openLeave() {
+async function _openLeave(lit = 'lock') {
   // Without the shell's windows there's nowhere to draw it: what the key always did.
   if (!_shell) { void _power('logout'); return; }
   if (_leaveOpening || _shell.leave.shown()) return;
@@ -853,7 +855,7 @@ async function _openLeave() {
       if (!contents || !_leavePages.has(contents) || !_shell.leave.ready()) continue;
       _switcher.cancel();
       const wallpaper = await _leaveWallpaper(contents);
-      if (_shell?.leave.show()) _toLeave({ type: 'show', ...wallpaper });
+      if (_shell?.leave.show()) _toLeave({ type: 'show', lit, ...wallpaper });
       return;
     }
     console.warn('[leave] its window wasn\u2019t ready in 4 s: Ctrl+Alt+Delete again logs out');

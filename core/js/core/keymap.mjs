@@ -146,7 +146,7 @@ export const SESSION_ROWS = Object.freeze([
   { id: 'order', label: 'Order Windows, and back', display: 'Super+O' },
   { id: 'lock', label: 'Lock', display: 'Super+L' },
   { id: 'switch-windows', label: 'Switch windows', display: 'Alt+Tab' },
-  { id: 'close-window', label: 'Close a pop-up', display: 'Super+Shift+Q' },
+  { id: 'close-window', label: 'Close the window, or shut down from the desktop', display: 'Alt+F4' },
   { id: 'canvas-pan', label: 'Move the canvas', display: 'Super+Drag, a drag of the desktop' },
   { id: 'canvas-zoom', label: 'Zoom the canvas', display: 'Super+Wheel, Super+-, Super+=' },
   { id: 'canvas-fit', label: 'Every window in view', display: 'Super+Tab, Super+A' },

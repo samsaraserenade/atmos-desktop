@@ -162,7 +162,7 @@ const options = { skip: !lua && 'lua is not installed (pacman -S lua)' };
 
 test('the config loads, with its binds', options, () => {
   const { binds } = run('');
-  for (const keys of ['CTRL + ALT + Delete', 'SUPER + L', 'SUPER + V', 'SUPER + SHIFT + S', 'Print', 'SUPER + SHIFT + F', 'SHIFT + Print', 'SUPER + Super_L (release)', 'SUPER + SHIFT + Q', 'XF86AudioPlay', 'XF86AudioRaiseVolume']) {
+  for (const keys of ['CTRL + ALT + Delete', 'SUPER + L', 'SUPER + V', 'SUPER + SHIFT + S', 'Print', 'SUPER + SHIFT + F', 'SHIFT + Print', 'SUPER + Super_L (release)', 'SUPER + SHIFT + Q', 'ALT + F4', 'XF86AudioPlay', 'XF86AudioRaiseVolume']) {
     assert.ok(binds.includes(keys), keys);
   }
   assert.ok(!binds.some(keys => /Super_R/.test(keys)), 'Super_R left alone');
@@ -2220,6 +2220,44 @@ test('the shell\'s windows and the desktop are those the compositor never resize
   const { SHELL_TITLES, DESKTOP_TITLE } = require('../../core/system/shell/shell-windows.cjs');
   assert.deepEqual(fixed.sort(), [DESKTOP_TITLE, ...Object.values(SHELL_TITLES)].sort());
   assert.match(source, new RegExp(`array<std::string_view, ${fixed.length}>`));
+});
+
+test('Alt+F4 closes the window; on the desktop it asks for the shutdown screen, and never logs out however often', options, () => {
+  const steps = `
+local told, exits, closed, active = {}, 0, {}, nil
+atmosTell = function(word) table.insert(told, word) end
+hl.dsp.window.close = function(what) return { closes = what.window.address } end
+hl.dispatch = function(what)
+    if type(what) ~= 'table' then return end
+    if what.dispatcher == 'exit' then exits = exits + 1 end
+    if what.closes then table.insert(closed, what.closes) end
+end
+hl.get_active_window = function() return active end
+local press
+for _, b in ipairs(recorded.binds) do if b.keys == 'ALT + F4' then press = b.action end end
+assert(type(press) == 'function')
+local clock = 0
+local function now(name, times)
+    for _ = 1, times or 1 do clock = clock + 100; superTap.lastAt = clock; press() end
+    print(name .. ' ' .. #closed .. ' ' .. #told .. ' ' .. exits)
+end
+local function window(address, role) if role then atmosWindows[address] = role end return { address = address, class = role and 'atmos' or 'foot', title = 'x' } end
+active = window('0xb1'); now('app')
+active = window('0xf1', 'leave'); now('leave-window')
+active = window('0xf2', 'bar'); now('launcher')
+active = window('0xa1', 'desktop'); now('desktop')
+active = window('0xa2', 'taskbar'); now('taskbar')
+active = nil; now('none', 20)
+assert(atmosLeave.asked == nil, 'Ctrl+Alt+Delete after it only asks')
+atmosLeave.set(true); now('open', 20); atmosLeave.set(false)
+active = window('0xb1'); atmosSwitcher.active = true; now('switcher'); atmosSwitcher.active = false
+for _, word in ipairs(told) do assert(word == 'leave-shutdown') end`;
+  const file = path.join(path.dirname(harness), 'alt-f4.lua');
+  fs.writeFileSync(file, `${HARNESS.slice(0, HARNESS.indexOf('local summary = {}'))}\n${steps}`);
+  const result = spawnSync('lua', [file, CONFIG, ''], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n').filter(line => /^[a-z-]+ \d+ \d+ \d+$/.test(line)),
+    ['app 1 0 0', 'leave-window 1 0 0', 'launcher 1 0 0', 'desktop 1 1 0', 'taskbar 1 2 0', 'none 1 22 0', 'open 1 22 0', 'switcher 1 22 0']);
 });
 
 test('Ctrl+Alt+Delete asks Atmos for its screen; again, with it open or Atmos stuck, logs out here', options, () => {
