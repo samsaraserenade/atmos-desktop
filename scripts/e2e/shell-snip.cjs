@@ -251,13 +251,17 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     const dragged = await waitFor(box, now => now?.side === 'centre', 40, 100);
     await bar.click('[data-tray="notice"]', { button: 'right' });
     const away = await waitFor(async () => (await box()) === null, Boolean, 60, 50);
-    await note('Eggs');
+    await note('Eggs', 'Are you coming over tonight? I\'m making the good pasta, and there\'s far too much of it for one person to eat');
     const eggs = await says('Eggs');
     check('dragged to the middle, it\'s where the next one comes too; a right click sends it away', dragged?.side === 'centre' && away === true && eggs?.side === 'centre', { dragged, away, eggs });
+    await bar.click('[data-tray="notice"]');
+    const read = await waitFor(box, now => now?.sub.startsWith('Are you coming') && now.moving === 0, 40, 50);
+    await bar.screenshot({ path: path.join(out, 'notification-long.png') }).catch(() => {});
+    check('a click shows what it says, in its place, as wide as it needs', read?.text === 'Eggs' && read.sub.endsWith('…') && read.width > eggs.width * 3 && read.width <= 640, { read, eggs });
     await page.evaluate(() => window.atmosCore.notifications.tryOne());
     await bar.click('[data-tray="notice"]');
     const tried = await says('Drag me anywhere');
-    check('a click opens it and the next one comes; Settings\' Try it shows one', tried?.sub === 'Atmos', tried);
+    check('a second click opens it and the next one comes; Settings\' Try it shows one', tried?.sub === 'Atmos', tried);
     await bar.click('[data-tray="notice"]', { button: 'right' });
 
     current = 'its sound';
@@ -283,8 +287,13 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
       await bar.screenshot({ path: path.join(out, 'notification-app.png') }).catch(() => {});
       await waitFor(box, now => now?.dim, 100, 100);
       await bar.click('[data-tray="notice"]').catch(() => {});
+      const words = await waitFor(box, now => now?.sub === 'At eight' && !now.dim && now.moving === 0, 40, 50);
+      await bar.screenshot({ path: path.join(out, 'notification-read.png') }).catch(() => {});
+      await sleep(200);
+      const early = answer.trim();
+      await bar.click('[data-tray="notice"]').catch(() => {});
       await waitFor(async () => sender.exitCode, code => code !== null, 40, 100);
-      check('another app\'s (org.freedesktop.Notifications): the same, with its picture; clicked, even once it rests, its app is told', dinner?.sub === 'Chat' && dinner.picture > 0 && dinner.picture <= 64 && !/eight/.test(dinner.all) && answer.trim() === 'default', { dinner, answer, code: sender.exitCode });
+      check('another app\'s (org.freedesktop.Notifications): the same, with its picture; read with one click even once it rests, and its app told at the second', words?.sub === 'At eight' && early === '' && dinner?.sub === 'Chat' && dinner.picture > 0 && dinner.picture <= 64 && !/eight/.test(dinner.all) && answer.trim() === 'default', { dinner, words, early, answer, code: sender.exitCode });
       sender.kill();
       const sent = await app.evaluate(({ Notification }) => { new Notification({ title: 'From a page', body: 'x' }).show(); return Notification.isSupported(); });
       const page2 = await says('From a page');

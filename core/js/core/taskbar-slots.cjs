@@ -29,7 +29,7 @@ const SLOT_KEY = /^(plugin|service):[a-z0-9][a-z0-9-]{0,63}$/;
 const SIDES = Object.freeze(['left', 'centre', 'right']);
 const MAX_ON = 32;
 const TELL_MS = 250;
-const LIMITS = Object.freeze({ text: 32, sub: 32, title: 200 });
+const LIMITS = Object.freeze({ text: 32, sub: 32, title: 200, read: 90 });
 
 const IMAGE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MAX_IMAGE = 96 * 1024;
 const imageOf = value => (typeof value === 'string' && value.length <= MAX_IMAGE && IMAGE.test(value) ? value : null);
@@ -143,11 +143,11 @@ function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl =
       if (on.includes(key) && timer === null) timer = timers.setTimeout(refresh, Math.max(0, Math.min(TELL_MS, TELL_MS - (now() - toldAt))));
       return true;
     },
-    /** The notification there is now, or null: { text, sub, title, image, icon, dim } (`image` a picture, else `icon`, an extension's own in one colour). */
+    /** The notification there is now, or null: { text, sub, title, image, icon, dim, read } (`read`: `sub` is what it says, and longer; `image` a picture, else `icon`, an extension's own in one colour). */
     notify(value) {
       notice = value && {
         icon: iconOf(value.icon),
-        shows: { text: line(value.text, LIMITS.text), sub: line(value.sub, LIMITS.sub), title: line(value.title, LIMITS.title), image: iconOf(value.image), dim: value.dim === true },
+        shows: { text: line(value.text, LIMITS.text), sub: line(value.sub, value.read ? LIMITS.read : LIMITS.sub), title: line(value.title, LIMITS.title), read: value.read === true, image: iconOf(value.image), dim: value.dim === true },
       };
       refresh();
     },

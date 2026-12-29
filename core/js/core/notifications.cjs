@@ -8,7 +8,8 @@
  *
  *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled })
  *
- * present(notification)        shows it, and again as it changes: `resting`, once its time is up
+ * present(notification)        shows it, and again as it changes: `read`, once you clicked it to see what it
+ *                              says; `resting`, once its time is up
  * dismiss(notification)        takes it away
  * onClick(kind, id, tag)       tells the extension's frames it was clicked
  * focusPanel(kind, id)         comes to the front instead, when none listens
@@ -32,6 +33,7 @@ const LIMITS = Object.freeze({
   maxBodyLength: 500,
   maxTagLength: 200,
   durationMs: 6000,
+  readMs: 12000,
   windowMs: 10000,
   perWindow: 5,
   maxQueued: 5,
@@ -68,15 +70,15 @@ function createExtensionNotifications({
     startTimer();
   }
 
-  function startTimer() {
+  function startTimer(ms = limits.durationMs) {
     if (timer !== null) clearTimer(timer);
-    timer = setTimer(timeUp, limits.durationMs);
+    timer = setTimer(timeUp, ms);
   }
 
   function timeUp() {
     timer = null;
     if (queue.length) { finish(active.id); return; }
-    active.resting = true;
+    Object.assign(active, { resting: true, read: false });
     present({ ...active });
   }
 
@@ -157,8 +159,15 @@ function createExtensionNotifications({
     return add(ref, { kind, extensionId: id, from, title, body, tag, silent: options?.silent === true });
   }
 
+  /** The first click shows what it says, the second (or the first, where it says nothing more) opens it. */
   function click() {
     if (!active) return false;
+    if (active.body && !active.read) {
+      Object.assign(active, { read: true, resting: false });
+      present({ ...active });
+      startTimer(limits.readMs);
+      return true;
+    }
     if (timer !== null) clearTimer(timer);
     timer = null;
     const item = active;

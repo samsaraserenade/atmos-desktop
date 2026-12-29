@@ -138,7 +138,7 @@ export async function renderDesktopSession(host) {
     <section class="sa-section">
       <div class="sa-heading">Notifications</div>
       <div class="sa-card">
-      <div class="sa-row sm-notify-on" title="On the taskbar, when an app or extension has something to tell you. Click it to open it, right-click it away, drag it where you like. Off, they show nothing."><span class="sa-label">Show notifications</span>
+      <div class="sa-row sm-notify-on" title="On the taskbar, when an app or extension has something to tell you. Click it to read it and again to open it, right-click it away, drag it where you like. Off, they show nothing."><span class="sa-label">Show notifications</span>
         <span class="sa-control"><button type="button" class="sa-btn sm-notify-try" title="Show one, to see where they go and drag it where you like">Try it</button>${toggleHtml(true, 'Show notifications')}</span></div>
       <div class="sa-row sm-notify-sound" title="Two soft notes with each notification, unless it asks to be silent."><span class="sa-label">Sound</span>
         <span class="sa-control">${toggleHtml(false, 'A sound with each notification')}</span></div>

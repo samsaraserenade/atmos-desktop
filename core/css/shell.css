@@ -154,6 +154,9 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 /* A notification (taskbar-tray.js): it opens out of its picture, which stays put; faint once its time is up. */
 #sidebar-footer.is-taskbar .taskbar-slot[data-tray="notice"] { overflow:clip; justify-content:flex-end; }
 .taskbar-slot[data-tray="notice"] > * { flex:none; transition:opacity .6s ease; }
+/* Clicked once: what it says, on its second line. */
+#sidebar-footer.is-taskbar .taskbar-slot[data-tray="notice"].is-read { max-width:min(640px, 45vw); }
+.taskbar-slot[data-tray="notice"].is-read > .taskbar-slot-lines { flex:0 1 auto; }
 .taskbar-slot[data-tray="notice"] .atmos-extension-icon { order:1; }
 #sidebar-footer.is-taskbar .taskbar-tray[data-side="left"] .taskbar-slot[data-tray="notice"] { justify-content:flex-start; }
 .taskbar-tray[data-side="left"] .taskbar-slot[data-tray="notice"] .atmos-extension-icon { order:-1; }

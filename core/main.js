@@ -1712,14 +1712,14 @@ _page.handle('snip:shot', [ROLE.shell], (_event, id, what, width, height) => {
   return hidden; // 'away': its viewer is coming
 });
 // Notifications (extensions' atmos.notifications, and other apps') are on the taskbar (taskbar-slots.cjs NOTICE): a small
-// picture, its title and whose it is, never what it says. One whose time is up rests there, faint.
-function _presentNotification({ title, from, picture, kind, extensionId, silent, resting }) {
+// picture, its title and whose it is; what it says once you click it. One whose time is up rests there, faint.
+function _presentNotification({ title, from, picture, kind, extensionId, silent, resting, body, read }) {
   const entry = kind && _catalog.find(kind === 'plugin' ? 'plugins' : 'services', extensionId);
   _taskbarSlots().notify({
-    text: title, sub: from, title: [title, from].filter(Boolean).join(' \u00b7 '), dim: resting === true,
+    text: title, sub: read ? body : from, read: read === true, title: [title, from].filter(Boolean).join(' \u00b7 '), dim: resting === true,
     image: picture, icon: entry ? _panels.panelIconOf(entry, _panels.panelOf(entry)) : null,
   });
-  if (silent || resting || _extensionPreferences?.notificationSound() !== true) return;
+  if (silent || resting || read || _extensionPreferences?.notificationSound() !== true) return;
   for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'notification-sound', null); // the page with the taskbar plays it
 }
 function _dismissNotification() { _taskbarSlots().notify(null); }
@@ -1930,7 +1930,7 @@ _page.handle('display:set-autohide', [ROLE.desktop], async (_event, on) => {
 _page.handle('notifications:state', [ROLE.desktop], () => ({ enabled: _extensionPreferences?.notificationsEnabled() !== false, sound: _extensionPreferences?.notificationSound() === true }));
 _page.handle('notifications:set-sound', [ROLE.desktop], (_event, on) => ({ ok: true, sound: _extensionPreferences.setNotificationSound(on === true) }));
 // One of Atmos's own, to see where they go and drag it where you like.
-_page.handle('notifications:try', [ROLE.desktop], () => _extensionAsks.notifications.showFromApp({ appId: 'atmos', pid: process.pid, from: 'Atmos', title: 'Drag me anywhere' }));
+_page.handle('notifications:try', [ROLE.desktop], () => _extensionAsks.notifications.showFromApp({ appId: 'atmos', pid: process.pid, from: 'Atmos', title: 'Drag me anywhere', body: 'Click once to read a message, again to open it' }));
 _page.handle('notifications:set-enabled', [ROLE.desktop], (_event, on) => ({ ok: true, enabled: _extensionPreferences.setNotificationsEnabled(on === true) }));
 
 // ── Every window put right (rev/restack) ─────────────────────────────────────

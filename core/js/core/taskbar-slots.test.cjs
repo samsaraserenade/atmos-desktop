@@ -155,7 +155,9 @@ test('a notification: at the right, first there, until you move it; drawn only w
   assert.equal(w.all().filter(item => item.side === 'right')[0].key, 'notice');
   const picture = 'data:image/svg+xml;base64,AAAA';
   w.slots.notify({ text: 'Banana', sub: 'Discord', title: 'Banana \u00b7 Discord', image: picture, icon: 'https://example.com/x.svg' });
-  assert.deepEqual(notice(w), { key: 'notice', label: 'Notification', icon: null, opens: true, popup: false, click: true, side: 'right', shows: { text: 'Banana', sub: 'Discord', title: 'Banana \u00b7 Discord', image: picture, dim: false } });
+  assert.deepEqual(notice(w), { key: 'notice', label: 'Notification', icon: null, opens: true, popup: false, click: true, side: 'right', shows: { text: 'Banana', sub: 'Discord', title: 'Banana \u00b7 Discord', read: false, image: picture, dim: false } });
+  w.slots.notify({ text: 'Banana', sub: 'word '.repeat(40), read: true });
+  assert.equal([...notice(w).shows.sub].length, 90, 'what it says, once it\'s read: longer');
   assert.equal(w.slots.say('notice', { text: 'x' }), false, 'no extension\'s');
   assert.equal(w.slots.arrange(['plugin:clock', 'notice'], { notice: 'centre' }), true);
   w.slots.notify(null);

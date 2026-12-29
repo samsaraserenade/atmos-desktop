@@ -70,12 +70,13 @@ function drawSlot(element, { key, label, icon, opens, shows }) {
   element.title = shows.title || label;
   element.classList.toggle('opens', opens);
   element.classList.toggle('is-dim', shows.dim === true);
+  element.classList.toggle('is-read', shows.read === true);
   if (opens) { element.setAttribute('role', 'button'); element.tabIndex = 0; element.setAttribute('aria-label', `${label}: ${[shows.text, shows.sub].filter(Boolean).join(', ')}`); }
 }
 
 /** A notification comes, goes, or gives its place to the next: it opens out to its width, what's beside it making way. */
 const NOTICE_MOVE = { duration: 340, easing: 'cubic-bezier(.2, .7, .2, 1)' };
-let noticeSaid = null; // what it said last, or null
+let noticeSaid = null, noticeWide = 0; // what it said last, or null, and how wide it was
 function moveNotice(element, shows) {
   const said = shows && `${shows.text}\n${shows.sub}`;
   if (said === noticeSaid) return;
@@ -83,12 +84,13 @@ function moveNotice(element, shows) {
   noticeSaid = said;
   if (shows) element.hidden = false;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const from = was ? element.getBoundingClientRect().width : 0;
+  const from = was ? noticeWide : 0;
   for (const animation of element.getAnimations()) if (animation.id === 'notice') animation.cancel();
   if (still) { element.hidden = !shows; return; }
-  if (shows && was) { element.animate([{ opacity: .2 }, { opacity: 1 }], { ...NOTICE_MOVE, id: 'notice' }); return; }
+  if (shows) noticeWide = element.offsetWidth;
+  if (shows && was) { element.animate([{ width: `${from}px`, opacity: .3 }, { width: `${noticeWide}px`, opacity: 1 }], { ...NOTICE_MOVE, id: 'notice' }); return; }
   const shut = { width: '0px', paddingInline: '0px', marginRight: '-4px', opacity: 0 }; // the gap beside it too
-  const open = { width: `${shows ? element.offsetWidth : from}px`, paddingInline: '10px', marginRight: '0px', opacity: 1 };
+  const open = { width: `${shows ? noticeWide : from}px`, paddingInline: '10px', marginRight: '0px', opacity: 1 };
   const moving = element.animate(shows ? [shut, open] : [open, shut], { ...NOTICE_MOVE, id: 'notice' });
   if (!shows) moving.onfinish = () => { element.hidden = true; };
 }

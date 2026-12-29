@@ -146,6 +146,20 @@ test('click listener counts go with the page when it reloads or is destroyed', (
   assert.equal(counts.has('plugin:chat'), false);
 });
 
+test('one that says more: the first click shows it, longer; the second opens it; left alone it rests, and is read again', () => {
+  const h = harness();
+  h.notifications.show('plugin', 'a', { title: 'one', body: 'the words' }, PLUGIN);
+  assert.equal(h.notifications.click(), true);
+  assert.deepEqual([h.shown.at(-1).read, h.shown.length, h.dismissed.length, h.focuses.length], [true, 2, 0, 0]);
+  assert.deepEqual(h.liveTimers().map(timer => timer.ms), [12000]);
+  h.fire([...h.timers.keys()].at(-1));
+  assert.deepEqual([h.shown.at(-1).read, h.shown.at(-1).resting], [false, true]);
+  h.notifications.click();
+  assert.deepEqual([h.shown.at(-1).read, h.shown.at(-1).resting], [true, false]);
+  h.notifications.click();
+  assert.deepEqual([h.dismissed.length, h.focuses, h.notifications.current()], [1, [{ kind: 'plugin', id: 'a' }], null]);
+});
+
 test('its time up with none waiting, it rests there; the next takes its place at once; it can be sent away', () => {
   const h = harness();
   const show = title => h.notifications.show('plugin', 'a', { title }, PLUGIN);
