@@ -65,6 +65,7 @@ const { createShellMain } = require('./system/shell/shell-main.cjs');
 const { createPanelWindowsMain } = require('./system/shell/panel-windows-main.cjs');
 const { createSwitcherMain } = require('./system/shell/switcher-main.cjs');
 const { createSurfaceMain } = require('./system/shell/surface-main.cjs');
+const { createCanvasMain } = require('./system/shell/canvas-main.cjs');
 const { createIntroMain } = require('./system/shell/intro-main.cjs');
 const { createLeaveMain } = require('./system/shell/leave-main.cjs');
 const { createOrder } = require('./system/shell/order-windows.cjs');
@@ -1018,31 +1019,11 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
   // None of them brings the desktop window to the front: it covers the screen, and would hide every app.
   for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', message.topic, message.payload);
 });
-// The desktop as a canvas: the desktop page's press on
-// its bare background, still held. On Hyprland's request socket, not a hyprctl process: the sooner the compositor has it,
-// the less of the drag it misses. Fixed text; nothing of the page's goes in. _hyprEval, not _hyprEvalOften (18 Nov):
-// a zoom step or Show desktop (a toggle) Hyprland was sent and was slow to answer is never run a second time by hyprctl.
-// Its wheel there: zoomed out (down) or back in (up), around the pointer (the compositor's src/atmos/zoom.cpp takes the wheel from then on).
-_page.handle('canvas:zoom', [ROLE.desktop], async (_event, steps) => {
-  if (!_shellMode || !Number.isFinite(Number(steps)) || Number(steps) === 0) return false;
-  try { await _hyprEval(hyprLua.canvasZoom(Number(steps))); return true; } catch { return false; }
-});
-_page.handle('canvas:grab', [ROLE.desktop], async () => {
-  if (!_shellMode) return false;
-  try { await _hyprEval(hyprLua.canvasGrab()); return true; } catch { return false; }
-});
-// The desktop's right-click menu (js/core/desktop-menu.js): what its keys do, asked by a word of a few. "available": whether this is the session
-// (elsewhere the menu has none of them). Fixed text to Hyprland; nothing of the page's goes in.
-// The taskbar's Show desktop strip (taskbar.js) asks the same, as Super+D does.
-_page.handle('desktop:do', [ROLE.desktop, ROLE.shell], async (_event, word) => {
-  if (!_shellMode) return false;
-  if (word === 'available') return true;
-  if (word === 'grid') return _display().windowGrid() > 0;
-  if (word === 'grid-on' || word === 'grid-off') { await _display().setWindowGrid(word === 'grid-on' ? true : 0); return true; }
-  const lua = word === 'fit' ? hyprLua.canvasFit() : word === 'show-desktop' ? hyprLua.showDesktop() : null;
-  if (!lua) return false;
-  try { await _hyprEval(lua); return true; } catch { return false; }
-});
+
+// ── The desktop as a canvas (system/shell/canvas-main.cjs) ────────────────────
+// Moved, zoomed, its right-click menu and Show desktop.
+createCanvasMain({ page: _page, ROLE, shellMode: () => _shellMode, hyprEval: _hyprEval, display: () => _display() });
+
 // Each shell window the size of what it draws (Hyprland blurs a window's
 // whole rectangle): its page says, the window follows.
 const _drawnSize = value => Number.isFinite(value) && value > 0 && value < 100000;

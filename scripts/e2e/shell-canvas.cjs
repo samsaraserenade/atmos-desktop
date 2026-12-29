@@ -1,4 +1,4 @@
-// The desktop as a canvas, from the desktop page's side (js/core/canvas-pan.js; main.js canvas:grab), in the Atmos
+// The desktop as a canvas, from the desktop page's side (js/core/canvas-pan.js; system/shell/canvas-main.cjs canvas:grab), in the Atmos
 // session on a Wayland display (headless sway will do), against a stand-in Hyprland in this run's own runtime folder
 // that records what it's sent, with the extensions as you have them (so the desktop page's panel host is there too):
 //   - the bare desktop is what's under the pointer in the middle of the screen (nothing of the page's in the way);
