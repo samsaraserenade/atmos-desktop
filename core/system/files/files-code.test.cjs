@@ -105,7 +105,14 @@ test("Atmos's own files: read to the end with nothing left open, pieces in order
   }
   const { outline } = await read('main.js', fs.readFileSync(path.join(core, 'main.js'), 'utf8'));
   assert.ok(outline.filter(e => e.kind === 'section').length > 20);
-  assert.ok(outline.filter(e => e.kind === 'function').length > 100);
+  // Its functions, with those of the parts moved out of it on 29 Dec.
+  let functions = outline.filter(e => e.kind === 'function').length;
+  for (const name of ['apps/apps-main.cjs', 'snip/snip-main.cjs', 'snip/recording-main.cjs']) {
+    const found = (await read(name, fs.readFileSync(path.join(core, 'system', name), 'utf8'))).outline.filter(e => e.kind === 'function').length;
+    assert.ok(found > 0, name);
+    functions += found;
+  }
+  assert.ok(functions > 100, String(functions));
 });
 
 test("Files' scrollbars are Atmos's: scrollbar-width would bring back Chromium's grey ones (none hides them, which is fine)", () => {
