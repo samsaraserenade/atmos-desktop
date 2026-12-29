@@ -76,3 +76,32 @@ test('NVIDIA\'s packages only beside its driver: nvidia-utils blocks nouveau, an
   assert.equal(found('dkms', ['modules/6.1/updates/dkms/nvidia.ko.zst']), 'driver', 'an older one, from the AUR');
   assert.equal(found('loaded', ['sys/module/nvidia/version']), 'driver');
 });
+
+test('an update started by 2.0.27\'s installer leaves your own login screen; a new install, one cut short, or a screen asked for goes on', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'programs', 'atmos-setup'), 'utf8');
+  const screens = /^login_screens\(\) \{\n[\s\S]*?^\}/m.exec(text)[0];
+  const part = /^KEPT=\n[\s\S]*?^if \[ -n "\$KEPT" \][\s\S]*?^fi$/m.exec(text)[0];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-kept-'));
+  try {
+    const link = path.join(dir, 'display-manager.service'), log = path.join(dir, 'pacman.log'), state = path.join(dir, '.local/state/atmos');
+    fs.mkdirSync(state, { recursive: true });
+    const stays = ({ dm = 'gdm', last = ['installed', 'upgraded'], from = '1', boot = '', due = false, greetd = false }) => {
+      for (const file of [link, path.join(state, 'setup-due')]) fs.rmSync(file, { force: true });
+      if (dm) fs.symlinkSync(`/usr/lib/systemd/system/${dm}.service`, link);
+      if (due) fs.writeFileSync(path.join(state, 'setup-due'), '');
+      fs.writeFileSync(log, last.map(what => `[2026-12-29T18:00:00+0000] [ALPM] ${what} atmos-desktop (2.0.27-1)\n[2026-12-29T18:00:00+0000] [ALPM] upgraded linux (1 -> 2)\n`).join(''));
+      const body = `${screens}\n${part}`.replaceAll('/etc/systemd/system', dir).replaceAll('/var/log/pacman.log', log);
+      const result = spawnSync('bash', ['-c', `set -euo pipefail\nwarn() { :; }\nsystemctl() { ${greetd ? 'true' : 'false'}; }\nBOOT=${boot}\n${body}\necho "goes on"`], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, ATMOS_FROM_INSTALL: from } });
+      assert.strictEqual(result.stderr, ''); assert.strictEqual(result.status, 0);
+      return result.stdout !== 'goes on\n';
+    };
+    assert.strictEqual(stays({}), true, 'GDM kept, Atmos updated (issue #10)');
+    assert.strictEqual(stays({ last: ['installed'] }), false, 'a new install beside GDM');
+    assert.strictEqual(stays({ last: [] }), false, 'nothing in pacman\'s log');
+    assert.strictEqual(stays({ due: true }), false, 'an install cut short');
+    assert.strictEqual(stays({ boot: 'lock' }), false, 'asked for');
+    assert.strictEqual(stays({ from: '' }), false, 'atmos-setup run by you');
+    assert.strictEqual(stays({ dm: 'greetd', greetd: true }), false, 'Atmos\'s own');
+    assert.strictEqual(stays({ dm: '' }), false, 'no login screen');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
