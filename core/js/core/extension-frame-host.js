@@ -15,7 +15,7 @@
  * In the Atmos session with the shell's windows this module runs in more than
  * one window: the desktop window, with the panels, widgets and settings
  * pages; the hidden background window, with the boot frames the main process
- * gave it (main.js _bootFrameHome); and (step 5) a panel's own window
+ * gave it (system/extensions/background-main.cjs _bootFrameHome); and (step 5) a panel's own window
  * (panel.html), with that one panel. They reach each other through the relay
  * (frame-relay.js): a service call, a command or a key goes to the window
  * holding the boot frame; every extension's state stays the desktop window's,

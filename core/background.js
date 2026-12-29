@@ -1,7 +1,7 @@
 /**
  * The hidden background window's page (background.html). It holds the boot
  * frames the main process gave it (4c: Location, Finance, and
- * sandboxed extensions'; main.js _bootFrameHome), and the
+ * sandboxed extensions'; system/extensions/background-main.cjs _bootFrameHome), and the
  * hubs (4b: Location's),
  * through the same frame host as the desktop window (extension-frame-host.js,
  * which answers the relay for them). Each hub's change is told to the other

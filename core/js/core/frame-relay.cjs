@@ -21,7 +21,7 @@
  *     gone fails at once.
  *
  * 4c moves the boot frames of some extensions to the background window
- * (main.js _bootFrameHome): their service calls, commands and keys go there;
+ * (system/extensions/background-main.cjs _bootFrameHome): their service calls, commands and keys go there;
  * every extension's state stays in the desktop window (its one working
  * copy), and the background window's frames read and write it through here.
  * What one window tells the others (frames:push) is checked the same way:
