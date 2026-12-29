@@ -2243,7 +2243,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     return [
       { label: 'Show hidden files', checked: prefs.hidden, run: value => setHidden(value) },
       ...(indexState && api.setIndex ? [option('Index my files', 'on')] : []),
-      ...(on ? [option('Fast name search', 'fts'), option('Index hidden folders', 'hidden'), option('Index code projects', 'includeRepos')] : []),
+      ...(on ? [option('Index hidden folders', 'hidden'), option('Index code projects', 'includeRepos')] : []),
     ];
   }
   async function changeIndex(change) {

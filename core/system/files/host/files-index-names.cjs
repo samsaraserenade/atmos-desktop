@@ -8,9 +8,10 @@
  * of file, size, mtime, project). Made from the index's store as it starts,
  * kept current from what each pass changed (apply), made again when too
  * much of it is left over from changes. The strings are chunks of at most
- * `chunkChars` characters (a name never split): one string can't pass
- * V8's limit (about 2^29 characters), which 2.1 million names of 255
- * bytes would.
+ * `chunkChars` characters (a name never split): a character past Latin-1
+ * makes its whole string twice the size, so only its chunk. Each name in its
+ * own case is in a second set of strings laid out the same (a string of its
+ * own for each cost 40 MB at 390,000 names, 29 Dec 2026).
  *
  *   createNames(store, { chunkChars })
  *     .rebuild()                 everything again, from the store
@@ -28,8 +29,8 @@ const { textOf } = require('./files-index-store.cjs');
 const KIND_FOLDER = 1;
 const TYPE_CODES = Object.freeze(Object.fromEntries(Q.TYPES.map((type, code) => [type, code])));
 const MAX_DEPTH = 64;
-const CHUNK_CHARS = 1 << 26;
-const MAX_CHUNKS = 0xffff; // (a slot's chunk is a Uint16; 5,000,000 names of 255 bytes need under 100)
+const CHUNK_CHARS = 1 << 18;
+const MAX_CHUNKS = 0xffff; // (a slot's chunk is a Uint16; 5,000,000 names of 255 bytes need under 5,000)
 // Extensions seen, each a number (0: none, or past 65,535 different ones).
 const EXT_CODES = new Map();
 function extCode(lower) {
@@ -44,6 +45,8 @@ function extCode(lower) {
 function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
   const { db } = store;
   let chunks = [''];              // '\n' + name + '\n' + name …, lower case, a chunk at most chunkChars
+  let cased = [''];               // the same names in their own case, each at the same place
+  const oddCase = new Map();      // slot → its name, where lower case changed its length
   let firsts = [0];               // each chunk's first slot
   let chunkOf = new Uint16Array(0); // each slot's chunk
   let starts = new Int32Array(0); // where each slot's name begins in its chunk
@@ -57,11 +60,13 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
   let depthsStale = false;
   let totals = new Float64Array(0); // each folder's files' bytes, everything indexed under it (worked out when asked)
   let totalsStale = true;
-  let originals = [];             // each name in its own case (for word starts in camelCase), as text
   let slotOf = new Int32Array(0); // entry id → slot + 1 (0: none)
   let count = 0, dead = 0;
   let rootId = 0, rootPath = '';
   let projects = new Map();       // repo id → { rel, name } (lower case)
+
+  /** The name in a slot, in its own case (for word starts in camelCase). */
+  const textAt = slot => oddCase.get(slot) ?? cased[chunkOf[slot]].substr(starts[slot], lengths[slot]);
 
   const grow = (array, size) => { const next = new array.constructor(size); next.set(array.subarray(0, Math.min(array.length, size))); return next; };
   function ensure(capacity) {
@@ -89,7 +94,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       for (let i = chain.length - 1; i >= 0; i--) {
         const each = chain[i];
         depths[each] = Math.min(254, ++depth);
-        hidden = hidden || (ids[each] !== rootId && originals[each].startsWith('.') ? 1 : 0);
+        hidden = hidden || (ids[each] !== rootId && textAt(each).startsWith('.') ? 1 : 0);
         hiddens[each] = hidden;
       }
     }
@@ -139,18 +144,23 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
    * as it comes, the text joined onto its chunk once, at end().
    */
   function writer() {
-    let last = chunks.length - 1, length = chunks[last].length, parts = [];
-    const flush = () => { if (parts.length) chunks[last] += parts.join(''); parts = []; };
+    let last = chunks.length - 1, length = chunks[last].length, parts = [], own = [];
+    const flush = () => {
+      if (parts.length) { chunks[last] += parts.join(''); cased[last] += own.join(''); }
+      parts = []; own = [];
+    };
     return {
-      add(slot, lower) {
+      add(slot, lower, text) {
         const part = `\n${lower}`;
         if (length > 0 && length + part.length > chunkChars && chunks.length < MAX_CHUNKS) {
           flush();
-          chunks.push(''); firsts.push(slot); last++; length = 0;
+          chunks.push(''); cased.push(''); firsts.push(slot); last++; length = 0;
         }
         chunkOf[slot] = last;
         starts[slot] = length + 1;
         parts.push(part);
+        if (text.length === lower.length) own.push(`\n${text}`);
+        else { own.push(part); oddCase.set(slot, text); }
         length += part.length;
       },
       end: flush,
@@ -161,11 +171,11 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
 
   /** A row of the store, appended (its name through `write`, a writer()). */
   function append(row, write) {
-    const text = textOf(row.name);
+    const text = typeof row.name === 'string' ? row.name : textOf(row.name);
     const lower = text.toLowerCase();
     ensure(count + 1);
     const slot = count++;
-    write.add(slot, lower);
+    write.add(slot, lower, text);
     lengths[slot] = lower.length;
     ids[slot] = row.id;
     parents[slot] = row.parent ?? 0;
@@ -176,7 +186,6 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
     mtimes[slot] = row.mtime;
     extCodes[slot] = extCode(lower);
     alive[slot] = row.parent == null ? 0 : 1; // the root itself is never a result
-    originals[slot] = text;
     mapId(row.id, slot);
     totalsStale = true;
   }
@@ -184,13 +193,19 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
   const self = {
     /** Everything again, from the store. */
     rebuild() {
-      count = 0; dead = 0; originals = [];
+      count = 0; dead = 0;
       slotOf = new Int32Array(0);
-      chunks = ['']; firsts = [0];
+      chunks = ['']; cased = ['']; firsts = [0];
+      oddCase.clear();
+      // Room for what's there, not half as much again.
+      const { n, top } = db.prepare('SELECT count(*) AS n, max(id) AS top FROM entries').get();
+      ensure(n);
+      if (n) mapId(top, -1);
       const write = writer();
-      for (const row of db.prepare('SELECT id, parent, name, kind, size, mtime, repo FROM entries ORDER BY id').iterate()) {
+      // (The names as text: a buffer for each left 20 MB of holes behind.)
+      for (const row of db.prepare('SELECT id, parent, CAST(name AS TEXT) AS name, kind, size, mtime, repo FROM entries ORDER BY id').iterate()) {
         append(row, write);
-        if (row.parent == null) { rootId = row.id; rootPath = textOf(row.name); }
+        if (row.parent == null) { rootId = row.id; rootPath = row.name; }
       }
       write.end();
       readProjects();
@@ -233,7 +248,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
         const slot = slotFor(id);
         if (row.kind === KIND_FOLDER) projectsChanged = true;
         const text = textOf(row.name);
-        if (slot >= 0 && originals[slot] === text) {
+        if (slot >= 0 && textAt(slot) === text) {
           // The same name: what it is, where it is, changed in place.
           if (parents[slot] !== (row.parent ?? 0)) depthsStale = true;
           parents[slot] = row.parent ?? 0; repos[slot] = row.repo ?? 0; kinds[slot] = row.kind;
@@ -296,12 +311,12 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
     },
     /** A slot's path under the root, as text ("Pictures/a.png"), or null (deeper than MAX_DEPTH: never a path cut short). */
     relOf(slot) {
-      const names = [originals[slot]];
+      const names = [textAt(slot)];
       let parent = parents[slot];
       for (let hops = 0; parent && parent !== rootId; hops++) {
         const at = hops < MAX_DEPTH ? slotFor(parent) : -1;
         if (at < 0) return null;
-        names.push(originals[at]);
+        names.push(textAt(at));
         parent = parents[at];
       }
       return names.reverse().join('/');
@@ -375,7 +390,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       };
       // The tier of a slot's name (files-search-query.cjs tierOf: its own case for camelCase word starts).
       const words = spec.terms || [];
-      const tierAt = slot => Q.tierOf(spec, nameAt(slot), originals[slot]);
+      const tierAt = slot => Q.tierOf(spec, nameAt(slot), textAt(slot));
       // The best `limit`, kept in a heap whose top is the worst of them.
       const byTime = !words.length;
       const ordered = by === 'size' ? (a, b) => sign * (sizeAt(a) - sizeAt(b))
@@ -452,7 +467,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       return { slots: sorted.map(i => heapSlots[i]), tiers: sorted.map(i => heapTiers[i]), matched, capped };
     },
     /** What a slot is: { id, name (lower), text, kind }. */
-    row: slot => ({ id: ids[slot], name: nameAt(slot), text: originals[slot], kind: kinds[slot] }),
+    row: slot => ({ id: ids[slot], name: nameAt(slot), text: textAt(slot), kind: kinds[slot] }),
     /** A slot's size: a file's own, a folder's total (everything indexed under it). */
     sizeOf(slot) { if (totalsStale) computeTotals(); return sizeAt(slot); },
     /** The slot of an entry id, or -1. */
@@ -461,12 +476,13 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
     stats() {
       const typed = ids.length * (4 * 6 + 2 + 1 * 4 + 8 * 2) + slotOf.byteLength;
       let chars = 0, bytes = 0;
-      for (const chunk of chunks) {
+      for (const chunk of [...chunks, ...cased]) {
         let one = true;
         for (let i = 0; i < chunk.length && one; i += 997) if (chunk.charCodeAt(i) > 255) one = false;
-        chars += chunk.length; bytes += chunk.length * (one ? 1 : 2);
+        bytes += chunk.length * (one ? 1 : 2);
       }
-      return { names: count - dead, slots: count, blobChars: chars, chunks: chunks.length, approxBytes: typed + bytes + count * 40 };
+      for (const chunk of chunks) chars += chunk.length;
+      return { names: count - dead, slots: count, blobChars: chars, chunks: chunks.length, approxBytes: typed + bytes };
     },
   };
   return self;

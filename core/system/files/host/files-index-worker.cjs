@@ -9,10 +9,10 @@
  *
  * Messages from the main process (files-index.cjs):
  *   { type: 'start', spec }      spec: root (real path, byte string), file
- *                                (the index), exclude (real paths), fts,
+ *                                (the index), exclude (real paths),
  *                                includeRepos, hidden, pruneAbove, rescanMs,
  *                                watchBudget, namesBatch, caps
- *   { type: 'options', fts?, includeRepos?, hidden? }   hidden: hidden files
+ *   { type: 'options', includeRepos?, hidden? }   hidden: hidden files
  *                                and folders indexed (files-index-scan.cjs);
  *                                changed, a whole pass at once (none pruned)
  *   { type: 'rescan' }           a pass now
@@ -87,7 +87,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   let hidden = options.hidden === true;
   // The index made with hidden names in or out (kept in it): the other way now, the first pass walks everything.
   let walkAll = store.meta('hidden') !== String(hidden);
-  store.setFts(options.fts === true);
   // Fast search's names list (files-index-names.cjs): made now, kept current from each pass's changes.
   const names = makeNames(store);
   names.rebuild();
@@ -114,7 +113,7 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   // The rings, kept until the index changes (or a minute passes: "recent" moves on).
 
   const status = {
-    fts: store.hasFts(), state: 'starting', pass: null, lastPass: null, rss: 0,
+    state: 'starting', pass: null, lastPass: null, rss: 0,
     // The list kept from last time, usable at once: the pass at start only checks it (Files says "Indexing…" with no totals yet).
     stats: store.meta('lastPassAt') ? store.stats({ includeRepos, counts: false }) : null,
     watch: { mode: 'starting', watches: 0, budget: options.watchBudget, reason: null },
@@ -137,7 +136,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   const dirty = new Map(); // folder id a watch said changed -> the names it said (a Set of byte strings), or null: all of it
   let settleTimer = null, settleSince = 0;
   let stopped = false;
-  let wantFts = null;     // the name index to make or drop when no pass is running
 
   // A pass stopped part way (the time cap, Atmos quit): where it was, to resume from, with hidden names
   // in or out as it walked them; only resumed the same way (else from the root). An index from before
@@ -222,7 +220,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
 
   function next() {
     if (stopped || running) return;
-    if (wantFts !== null) { store.setFts(wantFts); wantFts = null; status.fts = store.hasFts(); status.stats = store.stats({ includeRepos, counts: false }); report(true); }
     if (wantFull) { wantFull = false; startPass('full'); return; }
     if (dirty.size && !settleTimer) startPass('changes');
   }
@@ -264,7 +261,9 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     if (watchers.size + folders.filter(id => !watchers.has(id)).length > options.watchBudget) { giveUpWatches('too-many-folders'); return; }
     for (const id of folders) {
       if (watchers.has(id)) continue;
-      const path = store.pathOf(id);
+      // From the names list, as a search's results are: asked of the store, 32,000 folders left 20 MB of holes behind.
+      const slot = namesStale ? -1 : names.slotOf(id);
+      const path = (slot >= 0 && names.pathOf(slot)) || store.pathOf(id);
       if (path == null) continue;
       try {
         const watcher = watch(path, (type, name) => changed(id, name));
@@ -353,8 +352,7 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   return {
     message(message) {
       if (message?.type === 'options') {
-        // The name index made or dropped between passes (next()); the counts again at once.
-        if (typeof message.fts === 'boolean') wantFts = message.fts;
+        // The counts again at once.
         if (typeof message.includeRepos === 'boolean') includeRepos = message.includeRepos;
         // Hidden names in or out: a whole pass (after the one running, if any).
         if (typeof message.hidden === 'boolean' && message.hidden !== hidden) { hidden = message.hidden; walkAll = true; wantFull = true; }

@@ -602,7 +602,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       setIndex: change => call('files:set-index', {
         ...(typeof change?.on === 'boolean' ? { on: change.on } : {}),
         ...(typeof change?.includeRepos === 'boolean' ? { includeRepos: change.includeRepos } : {}),
-        ...(typeof change?.fts === 'boolean' ? { fts: change.fts } : {}),
         ...(typeof change?.hidden === 'boolean' ? { hidden: change.hidden } : {}),
       }),
       indexStatus: () => call('files:index-status'),

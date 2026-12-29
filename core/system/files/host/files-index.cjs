@@ -12,7 +12,7 @@
  *     root      the folder indexed (your home's real path, a byte string)
  *     exclude   () → real paths never walked into (Atmos's own data and
  *               caches; `dir` is added)
- *     prefs     { get() → { on, includeRepos, fts, hidden }, set(change) }
+ *     prefs     { get() → { on, includeRepos, hidden }, set(change) }
  *     fork()    the process: { pid, post, onMessage, onExit, kill }
  *     lowerIo(pid)   its I/O at the idle class (ionice), best effort
  *
@@ -61,7 +61,7 @@ function createFileIndex({ fs, fork, lowerIo = () => {}, dir, root, exclude = ()
   function start() {
     if (child || !prefs.get().on) return false;
     ensureDir();
-    const { includeRepos, fts, hidden } = prefs.get();
+    const { includeRepos, hidden } = prefs.get();
     const made = fork();
     child = made;
     startedAt = now();
@@ -88,7 +88,7 @@ function createFileIndex({ fs, fork, lowerIo = () => {}, dir, root, exclude = ()
     });
     if (made.pid) lowerIo(made.pid);
     last = { state: 'starting' };
-    made.post({ type: 'start', spec: { ...extra, root, file: path.join(dir, FILE), exclude: [...exclude(), Buffer.from(dir, 'utf8').toString('latin1')], includeRepos: includeRepos === true, fts: fts === true, hidden: hidden === true } });
+    made.post({ type: 'start', spec: { ...extra, root, file: path.join(dir, FILE), exclude: [...exclude(), Buffer.from(dir, 'utf8').toString('latin1')], includeRepos: includeRepos === true, hidden: hidden === true } });
     onStatus(status());
     return true;
   }
@@ -141,8 +141,8 @@ function createFileIndex({ fs, fork, lowerIo = () => {}, dir, root, exclude = ()
   }
 
   function status() {
-    const { on, includeRepos, fts, hidden } = prefs.get();
-    return { on, includeRepos, fts, hidden, running: !!child, pid: child?.pid ?? null, ...(on ? last || { state: 'stopped' } : { state: 'off' }) };
+    const { on, includeRepos, hidden } = prefs.get();
+    return { on, includeRepos, hidden, running: !!child, pid: child?.pid ?? null, ...(on ? last || { state: 'stopped' } : { state: 'off' }) };
   }
 
   return {
@@ -158,15 +158,14 @@ function createFileIndex({ fs, fork, lowerIo = () => {}, dir, root, exclude = ()
       else { await stop(); remove(); last = null; onStatus(status()); }
       return status();
     },
-    /** Count files in projects; the name index (FTS); hidden files and folders indexed too. */
+    /** Count files in projects; hidden files and folders indexed too. */
     setOptions(change) {
       const now = prefs.get();
       const next = { ...now };
       if (typeof change?.includeRepos === 'boolean') next.includeRepos = change.includeRepos;
-      if (typeof change?.fts === 'boolean') next.fts = change.fts;
       if (typeof change?.hidden === 'boolean') next.hidden = change.hidden;
       prefs.set({ index: next });
-      child?.post({ type: 'options', includeRepos: next.includeRepos, fts: next.fts, hidden: next.hidden === true });
+      child?.post({ type: 'options', includeRepos: next.includeRepos, hidden: next.hidden === true });
       return status();
     },
     rescan() { child?.post({ type: 'rescan' }); },

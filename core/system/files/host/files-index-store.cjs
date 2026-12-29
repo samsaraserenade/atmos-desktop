@@ -12,8 +12,7 @@
  *   facts    (file, key, value, source): vals holds each key:value once,
  *            facts links a file to it
  *
- * Optional: names_fts, a trigram full-text index of names (off unless
- * asked for; setFts). Nothing here reads a file's contents.
+ * Nothing here reads a file's contents.
  */
 const { DatabaseSync } = require('node:sqlite');
 const F = require('./files-index-facts.cjs');
@@ -58,20 +57,6 @@ CREATE TABLE IF NOT EXISTS facts (
 CREATE INDEX IF NOT EXISTS facts_entry ON facts(entry);
 `;
 
-const FTS = `
-CREATE VIRTUAL TABLE IF NOT EXISTS names_fts USING fts5(name, content='', contentless_delete=1, tokenize='trigram');
-CREATE TRIGGER IF NOT EXISTS names_fts_add AFTER INSERT ON entries BEGIN
-  INSERT INTO names_fts(rowid, name) VALUES (new.id, CAST(new.name AS TEXT));
-END;
-CREATE TRIGGER IF NOT EXISTS names_fts_drop AFTER DELETE ON entries BEGIN
-  DELETE FROM names_fts WHERE rowid = old.id;
-END;
-CREATE TRIGGER IF NOT EXISTS names_fts_rename AFTER UPDATE OF name ON entries BEGIN
-  DELETE FROM names_fts WHERE rowid = old.id;
-  INSERT INTO names_fts(rowid, name) VALUES (new.id, CAST(new.name AS TEXT));
-END;
-`;
-
 const utf8 = new TextDecoder('utf-8');
 /** A name's bytes (Uint8Array from SQLite, or a byte string) as text, U+FFFD where they aren't UTF-8. */
 const textOf = name => (typeof name === 'string' ? Buffer.from(name, 'latin1').toString('utf8') : utf8.decode(name));
@@ -94,6 +79,11 @@ function openStore(file) {
   }
   db.exec(SCHEMA);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  // An index from before 2.0.28 may have a second list of its names in it, which nothing read: gone, its space given back.
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'names_fts'").get()) {
+    db.exec('DROP TRIGGER IF EXISTS names_fts_add; DROP TRIGGER IF EXISTS names_fts_drop; DROP TRIGGER IF EXISTS names_fts_rename; DROP TABLE names_fts;');
+    db.exec('VACUUM');
+  }
 
   const q = {
     meta: db.prepare('SELECT value FROM meta WHERE key = ?'),
@@ -237,20 +227,6 @@ function openStore(file) {
       db.exec('DELETE FROM vals WHERE id NOT IN (SELECT DISTINCT val FROM facts)');
       valIds.clear();
     },
-
-    /** The trigram name index on or off (off: dropped, and its space given back). */
-    setFts(on) {
-      const has = !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'names_fts'").get();
-      if (on && !has) {
-        db.exec(FTS);
-        db.exec('INSERT INTO names_fts(rowid, name) SELECT id, CAST(name AS TEXT) FROM entries');
-      } else if (!on && has) {
-        db.exec('DROP TRIGGER IF EXISTS names_fts_add; DROP TRIGGER IF EXISTS names_fts_drop; DROP TRIGGER IF EXISTS names_fts_rename; DROP TABLE names_fts;');
-        db.exec('VACUUM');
-      }
-      return on;
-    },
-    hasFts: () => !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'names_fts'").get(),
 
     /**
      * Totals: entries by kind, files in projects and not, projects (and

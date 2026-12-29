@@ -11,6 +11,7 @@ const { fork } = require('node:child_process');
 const F = require('./files-index-facts.cjs');
 const { openStore, textOf } = require('./files-index-store.cjs');
 const { createPass } = require('./files-index-scan.cjs');
+const { createNames } = require('./files-index-names.cjs');
 const { run, watchBudgetOf, codeOf } = require('./files-index-worker.cjs');
 const { createFileIndex, FILES } = require('./files-index.cjs');
 const { EXTENSIONS: SEARCH_KINDS } = require('./files-search-worker.cjs');
@@ -499,27 +500,42 @@ test('a deleted file\'s name is zeroed in the index file (secure_delete), never 
   assert.ok(!fs.readFileSync(file).includes('zz-private-diary-2026'), 'not a byte of it left');
 });
 
-test('the name index (trigram FTS) only when asked: made, kept current, dropped', t => {
+test('an index with the old second list of names (names_fts): dropped as it opens, everything else kept', t => {
   const tree = tempTree(t);
-  tree.file('Music/Sunset Drive.flac'); tree.file('Documents/tax-2025.pdf');
+  const data = tempTree(t);
+  tree.file('Music/Sunset Drive.flac');
+  const file = path.join(data.dir, 'index.sqlite');
+  let store = openStore(file);
+  scan(store, tree.dir);
+  store.db.exec("CREATE VIRTUAL TABLE names_fts USING fts5(name, content='', contentless_delete=1, tokenize='trigram'); CREATE TRIGGER names_fts_add AFTER INSERT ON entries BEGIN INSERT INTO names_fts(rowid, name) VALUES (new.id, CAST(new.name AS TEXT)); END;");
+  const was = store.count();
+  store.close();
+  store = openStore(file);
+  t.after(() => store.close());
+  assert.deepEqual(store.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'names_fts%'").all(), []);
+  assert.equal(store.count(), was);
+  tree.file('Music/after.mp3');
+  scan(store, tree.dir); // no trigger left behind
+  assert.equal(store.count(), was + 1);
+});
+
+test('the names list: each in its own case, also where lower case is longer, past Latin-1, and over many chunks', t => {
+  const tree = tempTree(t);
+  const all = ['IMG_Beach.PNG', '\u0130stanbul Trip.txt', '\u65e5\u8a18.md', 'plain.txt', 'camelCaseName.js', 'Caf\u00e9.TXT'];
+  for (const name of all) tree.file(name);
   const store = openStore(':memory:');
   t.after(() => store.close());
   scan(store, tree.dir);
-  assert.equal(store.hasFts(), false, 'off by default');
-  assert.throws(() => store.db.prepare("SELECT rowid FROM names_fts WHERE names_fts MATCH 'unse'").all());
-  store.setFts(true);
-  const find = text => store.db.prepare('SELECT rowid FROM names_fts WHERE names_fts MATCH ?').all(`"${text}"`).map(row => row.rowid);
-  assert.deepEqual(find('unset'), [idOf(store, tree.dir, 'Music/Sunset Drive.flac')]);
-  tree.file('Music/sunsets.mp3');
-  scan(store, tree.dir);
-  assert.equal(find('unset').length, 2, 'new names indexed as they come');
-  fs.rmSync(path.join(tree.dir, 'Documents', 'tax-2025.pdf'));
-  scan(store, tree.dir);
-  assert.deepEqual(find('tax-'), [], 'gone names leave it');
-  store.setFts(false);
-  assert.equal(store.hasFts(), false);
-  tree.file('Music/after.mp3');
-  scan(store, tree.dir); // no triggers left behind
+  for (const chunkChars of [16, 1 << 18]) {
+    const names = createNames(store, { chunkChars });
+    names.rebuild();
+    for (const name of all) {
+      const slot = names.slotOf(idOf(store, tree.dir, name));
+      assert.equal(names.row(slot).text, name);
+      assert.equal(names.row(slot).name, name.toLowerCase());
+      assert.equal(names.pathOf(slot), store.pathOf(names.row(slot).id));
+    }
+  }
 });
 
 test('a name that isn\'t UTF-8 is indexed by its bytes', t => {
@@ -540,7 +556,7 @@ const until = async (check, ms = 5000) => {
   return false;
 };
 
-test('the index running: a first pass, then a watch\'s change seen; switching the name index on between passes', async t => {
+test('the index running: a first pass, then a watch\'s change seen', async t => {
   const tree = tempTree(t);
   const data = tempTree(t);
   tree.file('Pictures/a.png');
@@ -562,8 +578,7 @@ test('the index running: a first pass, then a watch\'s change seen; switching th
   const madeIn = index.status.lastPass;
   tree.file('Pictures/new/c.png');
   assert.ok(await until(() => index.status.lastPass !== madeIn && index.status.lastPass.added === 1), 'a file in the new folder, through its own watch');
-  index.message({ type: 'options', fts: true });
-  assert.ok(await until(() => index.status.fts === true));
+  index.message({ type: 'options', includeRepos: true }); // the counts again at once
   assert.equal(index.status.stats.files, 3);
   assert.ok(statuses.length >= 3);
 });
@@ -641,7 +656,7 @@ test('as a process: its files 0600; the switch off stops it and deletes the inde
   tree.file('Documents/a.txt');
   const dir = path.join(data.dir, 'atmos', 'files-index');
   fs.mkdirSync(path.dirname(dir), { mode: 0o700 });
-  let prefs = { on: false, includeRepos: false, fts: false };
+  let prefs = { on: false, includeRepos: false };
   const statuses = [];
   const lowered = [];
   const children = [];

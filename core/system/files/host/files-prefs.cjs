@@ -15,7 +15,7 @@
  *                modified, size, type }: 60–600 px each, or left out)
  *   index        Settings' "Index my files" (files-index.cjs; off by
  *                default): { on, includeRepos (files in git projects
- *                counted with the rest), fts (the name index), hidden
+ *                counted with the rest), hidden
  *                (hidden files and folders indexed too) }
  *
  * Every value is checked as it's set and as it's read back.
@@ -25,7 +25,7 @@ const { readJson, writeJson } = require('../../../js/core/json-files.cjs');
 const SORT_KEYS = Object.freeze(['name', 'modified', 'size', 'type']);
 const MAX_KEY = 4096;
 const DEFAULTS = Object.freeze({ hidden: false, sort: { key: 'name', descending: false } });
-const cleanIndex = raw => ({ on: raw?.on === true, includeRepos: raw?.includeRepos === true, fts: raw?.fts === true, hidden: raw?.hidden === true });
+const cleanIndex = raw => ({ on: raw?.on === true, includeRepos: raw?.includeRepos === true, hidden: raw?.hidden === true });
 const cleanPreview = raw => ({ on: raw?.on !== false, width: Number.isInteger(raw?.width) && raw.width >= 240 && raw.width <= 20000 ? raw.width : 380 });
 const COLUMN_KEYS = Object.freeze(['folder', 'modified', 'size', 'type']);
 const cleanList = raw => {

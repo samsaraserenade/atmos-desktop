@@ -450,7 +450,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
       if (typeof change.on === 'boolean') {
         await index.setOn(change.on);
       }
-      if (typeof change.includeRepos === 'boolean' || typeof change.fts === 'boolean' || typeof change.hidden === 'boolean') index.setOptions({ includeRepos: change.includeRepos, fts: change.fts, hidden: change.hidden });
+      if (typeof change.includeRepos === 'boolean' || typeof change.hidden === 'boolean') index.setOptions({ includeRepos: change.includeRepos, hidden: change.hidden });
       return index.status();
     } catch (error) {
       return { ...index.status(), error: typeof error.code === 'string' ? error.code : 'EFAIL' };
