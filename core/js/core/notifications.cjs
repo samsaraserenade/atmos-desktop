@@ -4,24 +4,25 @@
  * other apps' (app-notifications.cjs), in one queue.
  * The page's bridge checks the declaration first; this checks it again,
  * cleans what an extension wrote, keeps one extension from flooding the
- * screen, and shows one card at a time.
+ * taskbar, and shows one at a time: on the taskbar (taskbar-slots.cjs NOTICE).
  *
- *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled, busy })
+ *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled })
  *
- * present(notification)        puts the card up; the page calls click() on it
- * dismiss(notification)        takes that card away
+ * present(notification)        shows it, and again as it changes: `resting`, once its time is up
+ * dismiss(notification)        takes it away
  * onClick(kind, id, tag)       tells the extension's frames it was clicked
  * focusPanel(kind, id)         comes to the front instead, when none listens
- * onAppClick(item)             an app's card was clicked
- * onAppGone(item, reason)      an app's card left: 'expired', 'dismissed' or 'closed'
+ * onAppClick(item)             an app's was clicked
+ * onAppGone(item, reason)      an app's left: 'expired', 'dismissed' or 'closed'
  * hasClickHandler(kind, id)    whether any of its frames listens now
- * busy()                       whether a screenshot is being taken: cards wait, till resume()
  * enabled()                    whether notifications are on (Settings); off shows nothing
  *
- * Showing resolves true when the card is put up now or waits in the queue,
+ * Showing resolves true when it's put up now or waits in the queue,
  * and false while they are switched off.
- * Each card goes by itself after limits.durationMs; one extension may show
- * limits.perWindow cards per limits.windowMs, with limits.maxQueued waiting
+ * After limits.durationMs the next one takes its place; with none waiting it
+ * rests there, faint, until you click it, dismiss it, come to its app, or
+ * another comes. One extension may show
+ * limits.perWindow per limits.windowMs, with limits.maxQueued waiting
  * (limits.maxQueuedTotal overall).
  */
 const { withoutInvisibles } = require('./extension-frames.cjs');
@@ -51,7 +52,7 @@ function cleanText(value, max) {
 
 function createExtensionNotifications({
   present = () => {}, dismiss = () => {}, onClick = () => {}, focusPanel = () => {},
-  onAppClick = () => {}, onAppGone = () => {}, hasClickHandler = () => false, enabled = () => true, busy = () => false, now = () => Date.now(),
+  onAppClick = () => {}, onAppGone = () => {}, hasClickHandler = () => false, enabled = () => true, now = () => Date.now(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   limits: overrides = {},
 } = {}) {
@@ -61,46 +62,22 @@ function createExtensionNotifications({
   let active = null, timer = null, nextId = 1;
 
   function flush() {
-    if (active || !queue.length || busy()) return;
+    if (active || !queue.length) return;
     active = queue.shift();
     present({ ...active });
     startTimer();
   }
 
-  function resume() {
-    if (active) startTimer();
-    else flush();
-  }
-
   function startTimer() {
     if (timer !== null) clearTimer(timer);
-    timer = busy() ? null : setTimer(() => finish(active.id), limits.durationMs);
+    timer = setTimer(timeUp, limits.durationMs);
   }
 
-  /** The pointer on the card keeps it; off it, its time starts again. */
-  function hover(id, on) {
-    if (!active || active.id !== id) return;
-    if (!on) { startTimer(); return; }
-    if (timer !== null) clearTimer(timer);
+  function timeUp() {
     timer = null;
-  }
-
-  /** A screenshot is being taken: the card stays, its time stopped until it's over (resume). */
-  function hold() {
-    if (timer !== null) clearTimer(timer);
-    timer = null;
-  }
-
-  /** A screenshot's own picture is coming, where the card is: the card goes, and comes back first after it (resume). Whether there was one. */
-  function pause() {
-    if (!active) return false;
-    if (timer !== null) clearTimer(timer);
-    timer = null;
-    const item = active;
-    active = null;
-    queue.unshift({ ...item, silent: true }); // it has made its sound
-    dismiss({ ...item });
-    return true;
+    if (queue.length) { finish(active.id); return; }
+    active.resting = true;
+    present({ ...active });
   }
 
   function finish(id, reason = 'expired') {
@@ -127,21 +104,22 @@ function createExtensionNotifications({
   function add(ref, item) {
     shown.set(ref, [...(shown.get(ref) || []), now()]);
     queue.push({ id: nextId++, ref, ...item });
-    flush();
+    if (active?.resting) finish(active.id);
+    else flush();
     return true;
   }
 
-  /** An app's notification: { appId, pid, entry, from, title, body, silent }. False when it isn't shown (off, or too many). */
-  function showFromApp({ appId, pid, entry, from, title, body, silent }) {
+  /** An app's notification: { appId, pid, entry, from, title, body, silent, picture }. False when it isn't shown (off, or too many). */
+  function showFromApp({ appId, pid, entry, from, title, body, silent, picture = null }) {
     const item = {
-      appId, pid, entry, silent: silent === true, tag: '',
+      appId, pid, entry, picture, silent: silent === true, tag: '',
       from: cleanText(from, 80), title: cleanText(title, limits.maxTitleLength), body: cleanText(body, limits.maxBodyLength),
     };
     const waiting = queue.find(each => each.appId === appId);
     if (enabled() && item.title) {
       // The app changed what one says: in its place, and no second sound.
       if (waiting) { Object.assign(waiting, item, { silent: waiting.silent }); return true; }
-      if (active?.appId === appId) { Object.assign(active, item, { silent: true }); present({ ...active }); startTimer(); return true; }
+      if (active?.appId === appId) { Object.assign(active, item, { silent: true, resting: false }); present({ ...active }); startTimer(); return true; }
       const ref = `app:${item.from}`;
       if (!tooMany(ref)) return add(ref, item);
     }
@@ -179,8 +157,8 @@ function createExtensionNotifications({
     return add(ref, { kind, extensionId: id, from, title, body, tag, silent: options?.silent === true });
   }
 
-  function click(notificationId) {
-    if (!active || active.id !== Number(notificationId)) return false;
+  function click() {
+    if (!active) return false;
     if (timer !== null) clearTimer(timer);
     timer = null;
     const item = active;
@@ -202,7 +180,13 @@ function createExtensionNotifications({
     shown.clear();
   }
 
-  return { show, showFromApp, withdraw, click, hover, hold, pause, resume, stop };
+  return {
+    show, showFromApp, withdraw, click, stop,
+    /** The one on the taskbar, or null. */
+    current: () => (active ? { ...active } : null),
+    /** Away without opening it. */
+    dismissCurrent() { if (!active) return false; finish(active.id, 'dismissed'); return true; },
+  };
 }
 
 /**

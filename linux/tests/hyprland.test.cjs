@@ -1081,7 +1081,7 @@ test('the taskbar\'s corners are square, the overlays\' and panels\' round: no l
     return rounding;
   };
   assert.equal(roundingFor('atmos', 'Atmos Taskbar'), 0, 'the taskbar');
-  for (const title of ['Atmos Command Bar', 'Atmos Switcher', 'Atmos Flyout', 'Atmos Notification']) assert.equal(roundingFor('atmos', title), 10, title);
+  for (const title of ['Atmos Command Bar', 'Atmos Switcher', 'Atmos Flyout']) assert.equal(roundingFor('atmos', title), 10, title);
   for (const title of ['Browser', 'Terminal', 'Music', 'Chat', 'Finance']) assert.equal(roundingFor('atmos', title), 10, `${title}'s window`);
 });
 

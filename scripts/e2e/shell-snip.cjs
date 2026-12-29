@@ -225,41 +225,46 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
       const found = app.windows().flatMap(w => (w.isClosed() ? [] : w.frames())).find(item => item.url().includes('plugin%3Anoter'));
       return found && await found.evaluate(() => typeof window.__note === 'function') ? found : null;
     }, found => !!found && !found.error, 80, 100);
-    from = Date.now();
-    await frame.evaluate(() => window.__note('Tea is ready'));
-    const notePage = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().includes('surface=notification')) || null, Boolean, 80, 50);
-    hypr.clients.push(client('0xca', 'Atmos Notification', { at: [2722, 1728 + 4000], size: [342, 60], pinned: true, focusHistoryID: 10 }));
-    send('openwindow>>ca,1,atmos,Atmos Notification');
-    const cardText = () => notePage.evaluate(() => document.querySelector('.atmos-toast')?.textContent ?? null);
-    const noteUp = await waitFor(async () => placesOf('0xca', from).at(-1), inCorner, 60, 50);
-    const said = await cardText();
-    check('a notification: a window of its own, exactly its card, where a menu at the right stands', /Tea is ready/.test(said || '') && noteUp?.width === 342 && noteUp.x + noteUp.width === 3072 - 8 && noteUp.y + noteUp.height === 1728 - 54 - 8, { noteUp, said });
-    await sleep(300);
-    from = Date.now();
-    say('snip-ready');
-    const overNote = await waitFor(async () => placesOfSnip(from).find(place => place.y === 0) || null, Boolean, 80, 50);
-    await sleep(6500); // longer than a card stays
-    check('a screenshot\'s overlay comes over it: the card never goes, however long you choose (so nothing flashes)', !!overNote && !placesOf('0xca', from).some(place => place.y > 1728) && /Tea is ready/.test(await cardText() || ''), { overNote, moved: placesOf('0xca', from) });
-    await snipPage.keyboard.press('Escape');
-    await sleep(500);
-    check('…let go of, it\'s still there; its time starts again, and it goes', !placesOf('0xca', from).some(place => place.y > 1728) && !!(await waitFor(async () => placesOf('0xca', from).at(-1), place => place?.y > 1728, 80, 100)), placesOf('0xca', from));
-    from = Date.now();
-    await frame.evaluate(() => window.__note('Milk'));
-    await waitFor(async () => placesOf('0xca', from).at(-1), inCorner, 60, 50);
-    from = Date.now();
-    say('snip-ready');
-    await waitFor(async () => placesOfSnip(from).find(place => place.y === 0) || null, Boolean, 80, 50);
-    await snipPage.mouse.move(100, 100); await snipPage.mouse.down(); await snipPage.mouse.move(500, 400, { steps: 4 }); await snipPage.mouse.up();
-    const pictureUp = await waitFor(async () => placesOfSnip(from).filter(inCorner).at(-1), Boolean, 80, 50);
-    const wentAt = placesOf('0xca', from).find(place => place.y > 1728)?.at, overlayWentAt = placesOfSnip(from).find(place => place.y > 1728)?.at;
-    check('one taken: the card goes under the overlay, its picture comes in the corner', !!pictureUp && wentAt <= overlayWentAt && placesOf('0xca', from).at(-1).y > 1728, { pictureUp, wentAt, overlayWentAt });
-    const backAgain = await waitFor(async () => placesOf('0xca', wentAt + 1).filter(inCorner).at(-1), Boolean, 150, 100);
-    check('…and is back once the picture is gone', !!backAgain && /Milk/.test(await cardText() || ''), { backAgain });
+    const bar = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().includes('surface=taskbar')) || null, Boolean, 80, 50);
+    await bar.setViewportSize({ width: 1536, height: 54 }).catch(() => {});
+    const box = () => bar.evaluate(() => {
+      const element = document.querySelector('#sidebar-footer [data-tray="notice"]');
+      if (!element || element.hidden) return null;
+      const said = name => element.querySelector(`.taskbar-slot-${name}`)?.textContent, rect = element.getBoundingClientRect();
+      return { text: said('text'), sub: said('sub'), all: element.textContent, dim: element.classList.contains('is-dim'), width: rect.width, side: element.parentElement.dataset.side, picture: element.querySelector('img')?.naturalWidth ?? null, moving: element.getAnimations().length };
+    });
+    const says = (text, more = () => true) => waitFor(box, now => now?.text === text && now.moving === 0 && more(now), 100, 100);
+    const windowsBefore = app.windows().length;
+    const note = (title, body = 'x', silent = false) => frame.evaluate(text => window.__note(...text), [title, body, silent]);
+    await note('Tea is ready', 'Two sugars');
+    const tea = await says('Tea is ready');
+    check('a notification: on the taskbar, at the right, its title and whose it is, never what it says; no window of its own',
+      tea?.sub === 'Noter' && tea.side === 'right' && !tea.dim && tea.width > 60 && !/sugars/.test(tea.all) && app.windows().length === windowsBefore, { tea, windows: [windowsBefore, app.windows().length] });
+    await bar.screenshot({ path: path.join(out, 'notification.png') }).catch(() => {});
+    const rests = await waitFor(box, now => now?.dim, 100, 100);
+    check('…its time up, it rests there, faint', rests?.text === 'Tea is ready' && rests.dim, rests);
+    await note('Milk');
+    const milk = await says('Milk');
+    check('…and the next takes its place at once', milk && !milk.dim, milk);
+    const at = await bar.evaluate(() => { const rect = document.querySelector('[data-tray="notice"]').getBoundingClientRect(); return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, middle: innerWidth / 2 }; });
+    await bar.mouse.move(at.x, at.y); await bar.mouse.down(); await bar.mouse.move(at.x - 60, at.y, { steps: 4 }); await bar.mouse.move(at.middle, at.y, { steps: 10 }); await bar.mouse.up();
+    const dragged = await waitFor(box, now => now?.side === 'centre', 40, 100);
+    await bar.click('[data-tray="notice"]', { button: 'right' });
+    const away = await waitFor(async () => (await box()) === null, Boolean, 60, 50);
+    await note('Eggs');
+    const eggs = await says('Eggs');
+    check('dragged to the middle, it\'s where the next one comes too; a right click sends it away', dragged?.side === 'centre' && away === true && eggs?.side === 'centre', { dragged, away, eggs });
+    await page.evaluate(() => window.atmosCore.notifications.tryOne());
+    await bar.click('[data-tray="notice"]');
+    const tried = await says('Drag me anywhere');
+    check('a click opens it and the next one comes; Settings\' Try it shows one', tried?.sub === 'Atmos', tried);
+    await bar.click('[data-tray="notice"]', { button: 'right' });
 
     current = 'its sound';
-    await notePage.evaluate(() => { window.__sounds = []; const Real = AudioContext; window.AudioContext = class extends Real { constructor() { super(); window.__sounds.push(this); } }; });
-    const sounds = () => notePage.evaluate(() => window.__sounds.map(context => context.state));
-    const noteNow = async (title, silent = false) => { await frame.evaluate(text => window.__note(text[0], 'x', text[1]), [title, silent]); await waitFor(cardText, text => (text || '').includes(title), 100, 100); await sleep(200); return (await sounds()).length; };
+    await bar.evaluate(() => { window.__sounds = []; const Real = AudioContext; window.AudioContext = class extends Real { constructor() { super(); window.__sounds.push(this); } }; });
+    const sounds = () => bar.evaluate(() => window.__sounds.map(context => context.state));
+    const noteNow = async (title, silent = false) => { await note(title, 'x', silent); await says(title); await sleep(200); const made = (await sounds()).length; await bar.click('[data-tray="notice"]', { button: 'right' }); return made; };
+    await sleep(6000); // its share of notifications (notifications.cjs) back
     const byDefault = { on: (await page.evaluate(() => window.atmosCore.notifications.state())).sound, made: await noteNow('Quiet') };
     await page.evaluate(() => window.atmosCore.notifications.setSound(true));
     const loud = await noteNow('Loud');
@@ -271,33 +276,20 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     current = 'another app\'s notification';
     if (fs.existsSync('/usr/bin/notify-send')) {
       const { spawn } = require('child_process');
-      const sender = spawn('/usr/bin/notify-send', ['-a', 'Chat', '--wait', '--action=default=Open', 'Dinner?', 'At eight'], { env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: address }, stdio: ['ignore', 'pipe', 'ignore'] });
+      const sender = spawn('/usr/bin/notify-send', ['-a', 'Chat', '-i', path.join(repo, 'core/assets/atmos-mark-large.png'), '--wait', '--action=default=Open', 'Dinner?', 'At eight'], { env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: address }, stdio: ['ignore', 'pipe', 'ignore'] });
       let answer = '';
       sender.stdout.on('data', chunk => { answer += chunk; });
-      const appCard = await waitFor(cardText, text => /Dinner\?/.test(text || ''), 100, 100);
-      await sleep(400);
-      await notePage.screenshot({ path: path.join(out, 'notification-app.png') }).catch(() => {});
-      await notePage.click('.atmos-toast').catch(() => {});
-      await notePage.mouse.move(0, 0); // left on it, the pointer would keep the next one
+      const dinner = await says('Dinner?', now => now.picture > 0);
+      await bar.screenshot({ path: path.join(out, 'notification-app.png') }).catch(() => {});
+      await waitFor(box, now => now?.dim, 100, 100);
+      await bar.click('[data-tray="notice"]').catch(() => {});
       await waitFor(async () => sender.exitCode, code => code !== null, 40, 100);
-      check('another app\'s notification (org.freedesktop.Notifications) shows in the same card, and is told of its click', /Dinner\?/.test(appCard || '') && /Chat/.test(appCard) && /At eight/.test(appCard) && answer.trim() === 'default', { appCard, answer, code: sender.exitCode });
+      check('another app\'s (org.freedesktop.Notifications): the same, with its picture; clicked, even once it rests, its app is told', dinner?.sub === 'Chat' && dinner.picture > 0 && dinner.picture <= 64 && !/eight/.test(dinner.all) && answer.trim() === 'default', { dinner, answer, code: sender.exitCode });
       sender.kill();
       const sent = await app.evaluate(({ Notification }) => { new Notification({ title: 'From a page', body: 'x' }).show(); return Notification.isSupported(); });
-      const ownCard = await waitFor(cardText, text => /From a page/.test(text || ''), 100, 100);
-      check('…and so does one Electron sends, as a website\'s are', sent && /From a page/.test(ownCard || ''), { sent, ownCard });
+      const page2 = await says('From a page');
+      check('…and so does one Electron sends, as a website\'s are', sent && !!page2, { sent, page2 });
     }
-
-    current = 'a long notification';
-    const cards = {};
-    for (const [name, body] of [['one', 'Milk is in the fridge.'], ['two', 'Click me, or put your mouse on me and I\'ll stay right here.'], ['cut', 'It has been brewing a while. '.repeat(12)], ['with a much longer title than most have', 'Still tidy.']]) {
-      await frame.evaluate(text => window.__note(text[0], text[1]), [`Card ${name}`, body]);
-      await waitFor(cardText, text => (text || '').includes(`Card ${name}`), 100, 100);
-      await sleep(400);
-      cards[name] = await notePage.evaluate(() => { const detail = document.querySelector('.atmos-toast-detail'); return { height: document.querySelector('.atmos-toast').offsetHeight, lines: Math.round(detail.clientHeight / parseFloat(getComputedStyle(detail).lineHeight)), cut: detail.scrollHeight > detail.clientHeight + 1, header: (() => { const title = document.querySelector('.atmos-toast-title').getBoundingClientRect(), from = document.querySelector('.atmos-toast-from').getBoundingClientRect(); return title.right <= from.left && from.top < title.bottom && title.top < from.bottom; })() }; });
-      await notePage.screenshot({ path: path.join(out, `notification-${name}.png`) }).catch(() => {});
-    }
-    check('what a notification says: one line, two when it needs them (its card taller), cut after that', cards.one.lines === 1 && cards.two.lines === 2 && !cards.two.cut && cards.two.height > cards.one.height && cards.cut.lines === 2 && cards.cut.cut, cards);
-    check('…its title on top, whose it is on the right of the same line', Object.values(cards).every(card => card.header), cards);
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

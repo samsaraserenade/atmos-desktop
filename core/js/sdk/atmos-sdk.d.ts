@@ -555,7 +555,7 @@ export interface MidiApi {
 /** SDK 1.10 */
 export declare const midi: MidiApi;
 
-/** @experimental Shown as a toast in the Atmos window. Needs "notifications" in "permissions.browser". */
+/** @experimental Shown on the taskbar: the title, your extension's name and icon; not the body. Needs "notifications" in "permissions.browser". */
 export interface NotificationsApi {
   /** Resolves true once shown, false where the system has none. */
   show(options: { title: string; body?: string; tag?: string; silent?: boolean }): Promise<boolean>;

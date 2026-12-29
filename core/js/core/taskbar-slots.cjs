@@ -22,8 +22,9 @@ const path = require('path');
 
 const RECORDER = 'record'; // Atmos's own mark while the screen is recorded (taskbar-tray.js): placed as the slots are, never turned off
 const APPS = 'apps'; // the open apps' icons, together: a place as the slots have, never turned off
-const OWN = Object.freeze([APPS, RECORDER]);
-const FROM_THE_START = Object.freeze([RECORDER, 'plugin:now-playing', 'plugin:clock']); // their order
+const NOTICE = 'notice'; // a notification, while there is one (notifications.cjs): placed as the slots are, switched off in Settings → Desktop
+const OWN = Object.freeze([APPS, RECORDER, NOTICE]);
+const FROM_THE_START = Object.freeze([NOTICE, RECORDER, 'plugin:now-playing', 'plugin:clock']); // their order
 const SLOT_KEY = /^(plugin|service):[a-z0-9][a-z0-9-]{0,63}$/;
 const SIDES = Object.freeze(['left', 'centre', 'right']);
 const MAX_ON = 32;
@@ -32,6 +33,9 @@ const LIMITS = Object.freeze({ text: 32, sub: 32, title: 200 });
 
 const IMAGE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MAX_IMAGE = 96 * 1024;
 const imageOf = value => (typeof value === 'string' && value.length <= MAX_IMAGE && IMAGE.test(value) ? value : null);
+
+const ICON = /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/, MAX_ICON = 512 * 1024;
+const iconOf = value => (typeof value === 'string' && value.length <= MAX_ICON && ICON.test(value) ? value : null);
 
 const isSlotKey = key => typeof key === 'string' && SLOT_KEY.test(key);
 
@@ -69,11 +73,12 @@ function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl =
     const saved = JSON.parse(fsImpl.readFileSync(file, 'utf8'));
     if (saved?.format === 2 && Array.isArray(saved.on)) {
       on = keysOf(saved.on);
-      if (!on.includes(RECORDER)) on.unshift(RECORDER);
+      for (const key of [RECORDER, NOTICE]) if (!on.includes(key)) on.unshift(key);
       for (const key of on) if (saved.sides && Object.hasOwn(saved.sides, key)) put(key, saved.sides[key]);
     }
   } catch { /* none kept: Atmos's own */ }
   const said = new Map(); // key -> what it shows
+  let notice = null; // the notification there is: { icon, shows }
   let timer = null, last = null, toldAt = -Infinity;
 
   function save() {
@@ -102,13 +107,14 @@ function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl =
 
   /**
    * What the taskbar draws, in order: [{ key, label, icon, opens, popup, click, side, shows }]
-   * (`shows` null: nothing to show now; Atmos's own two among them, their places alone). An extension that isn't running, or is off, is passed over, its place kept.
+   * (`shows` null: nothing to show now; Atmos's own among them, the apps' and the recorder's their places alone). An extension that isn't running, or is off, is passed over, its place kept.
    */
   function drawn() {
     adopt();
     const slots = new Map(known().filter(slot => !slot.own || slot.on).map(({ own, on: _on, ...slot }) => [slot.key, slot]));
     for (const key of OWN) slots.set(key, { key });
-    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), side: sides.get(key) ?? 'right', shows: said.get(key) ?? null }));
+    if (notice) slots.set(NOTICE, { key: NOTICE, label: 'Notification', icon: notice.icon, opens: true, popup: false, click: true });
+    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), side: sides.get(key) ?? 'right', shows: (key === NOTICE ? notice?.shows : said.get(key)) ?? null }));
   }
 
   /** The taskbar told now, if what it draws changed. */
@@ -137,6 +143,14 @@ function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl =
       if (on.includes(key) && timer === null) timer = timers.setTimeout(refresh, Math.max(0, Math.min(TELL_MS, TELL_MS - (now() - toldAt))));
       return true;
     },
+    /** The notification there is now, or null: { text, sub, title, image, icon, dim } (`image` a picture, else `icon`, an extension's own in one colour). */
+    notify(value) {
+      notice = value && {
+        icon: iconOf(value.icon),
+        shows: { text: line(value.text, LIMITS.text), sub: line(value.sub, LIMITS.sub), title: line(value.title, LIMITS.title), image: iconOf(value.image), dim: value.dim === true },
+      };
+      refresh();
+    },
     /** An app's: on (at the left of the others, so the clock stays at the end) or off. */
     turn(key, wanted) {
       if (!isSlotKey(key) || !known().some(slot => slot.key === key && !slot.own)) return false;
@@ -162,4 +176,4 @@ function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl =
   };
 }
 
-module.exports = { createTaskbarSlots, cleanSlot, isSlotKey, TELL_MS };
+module.exports = { createTaskbarSlots, cleanSlot, isSlotKey, NOTICE, TELL_MS };

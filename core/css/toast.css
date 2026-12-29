@@ -13,15 +13,8 @@
 .atmos-toast-body { display:flex; align-items:center; gap:10px; padding:11px 10px 11px 14px; }
 .atmos-toast-text { flex:1; min-width:0; }
 .atmos-toast-title { font-size:.78rem; font-weight:600; }
-.atmos-toast-text:has(> .atmos-toast-from) { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:14px; align-items:baseline; }
-.atmos-toast-from ~ .atmos-toast-title { grid-area:1 / 1; overflow-wrap:anywhere; }
-.atmos-toast-from ~ .atmos-toast-detail { grid-column:1 / -1; }
-/* Whose it is, across from its title. */
-.atmos-toast-from { grid-area:1 / 2; max-width:130px; font-size:.64rem; color:rgba(var(--ink-rgb),.45); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .atmos-toast.is-error .atmos-toast-title { color:var(--color-negative, #f87171); }
 .atmos-toast-detail { margin-top:3px; font-size:.68rem; color:rgba(var(--ink-rgb),.55); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-/* An extension's notification: two lines of what it says, then cut. */
-.atmos-toast-from ~ .atmos-toast-detail { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; line-height:1.4; }
 .atmos-toast-text { cursor:default; }
 .atmos-toast.is-expanded .atmos-toast-detail { white-space:normal; overflow-wrap:anywhere; }
 .atmos-toast-actions { display:flex; align-items:center; gap:4px; }

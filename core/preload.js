@@ -212,16 +212,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     pick: (token, rect) => ipcRenderer.invoke('snip:pick', Number(token), rect && typeof rect === 'object'
       ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
   },
-  // A notification's card (js/shell/notification.js): one to show, or away. What its page says of it: 'card' (drawn, its size), 'hover' or 'leave' (the pointer).
-  notificationCard: {
-    ready: () => ipcRenderer.invoke('notification:ready'),
-    onMessage: callback => {
-      const listener = (_event, message) => callback(message);
-      ipcRenderer.on('notification:message', listener);
-      return () => ipcRenderer.removeListener('notification:message', listener);
-    },
-    tell: (id, what, width, height) => ipcRenderer.invoke('notification:card', Number(id), String(what), Number(width) || 0, Number(height) || 0),
-  },
   // The Ctrl+Alt+Delete screen (js/shell/leave.js): its page listening, what was chosen ({ ok, error }), or none of it.
   leave: {
     ready: () => ipcRenderer.invoke('leave:ready'),
@@ -318,6 +308,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // The slots by its right end (taskbar-slots.cjs): the ones drawn, in order (changes: shellLink's 'slots'); their
     // order and places after a drag; all there are, and one turned on or off (Settings); what an extension's shows.
     slots: () => ipcRenderer.invoke('taskbar:slots'),
+    dismissNotice: () => ipcRenderer.invoke('taskbar:dismiss-notice'),
     clickSlot: key => ipcRenderer.invoke('taskbar:slot-click', String(key)),
     onSlotClick: fn => { ipcRenderer.on('taskbar:slot-clicked', (_event, key) => fn(key)); },
     arrangeSlots: (keys, places) => ipcRenderer.invoke('taskbar:arrange-slots', Array.isArray(keys) ? keys.map(String) : [],
@@ -681,9 +672,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
     state: () => ipcRenderer.invoke('notifications:state'),
     setEnabled: on => ipcRenderer.invoke('notifications:set-enabled', on === true),
     setSound: on => ipcRenderer.invoke('notifications:set-sound', on === true),
+    tryOne: () => ipcRenderer.invoke('notifications:try'),
   },
   notificationListening: (kind, id, listening) => ipcRenderer.send('extensions:notification-listening', kind, id, listening === true),
-  clickExtensionNotification: id => ipcRenderer.invoke('extensions:notification-click', id),
   openExtensionLink: (kind, id, url, info) => ipcRenderer.invoke('extensions:open-link', kind, id, url, info),
   // atmos.files.save (SDK 1.10): Atmos's save dialog for a frame, then its bytes for the file chosen.
   saveExtensionFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:save-file', kind, id, options, info),
@@ -713,11 +704,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     const listener = (_event, refs, info) => callback(refs, { reason: ['removed', 'forgot'].includes(info?.reason) ? info.reason : 'approval' });
     ipcRenderer.on('extensions:stopped', listener);
     return () => ipcRenderer.removeListener('extensions:stopped', listener);
-  },
-  onExtensionNotification: callback => {
-    const listener = (_event, message) => callback(message);
-    ipcRenderer.on('extensions:notification', listener);
-    return () => ipcRenderer.removeListener('extensions:notification', listener);
   },
   onExtensionNotificationClick: callback => {
     const listener = (_event, kind, id, tag) => callback(kind, id, tag);

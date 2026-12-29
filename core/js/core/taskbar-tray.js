@@ -2,13 +2,15 @@
  * The taskbar's tray (taskbar.js): the slots, which are extensions'
  * (taskbar-slots.cjs; the clock is one), and before them, while the screen
  * is being recorded, a red dot with how long and how big (a click stops it):
- * Atmos's own, which no extension can take away. And what opens above the
+ * Atmos's own, which no extension can take away. A notification is one of
+ * the slots while there is one, Atmos's own too. And what opens above the
  * taskbar: an app's windows and its menu.
  */
 import { inShell, onDesktop } from './session-flags.js';
 import { slotDrag as dragSlots, MOVABLE } from './slot-drag.js';
 import { imageIcon } from '../shell/icons.js';
 import { tabDrag } from '../sdk/tab-drag.js';
+import { playNotificationSound } from './notification-sound.js';
 
 const slot = name => document.querySelector(`#sidebar-footer .taskbar-tray [data-tray="${name}"]`);
 
@@ -53,8 +55,7 @@ let slots = [];        // the main process's list
 let slotDrag = null;
 
 function drawSlot(element, { key, label, icon, opens, shows }) {
-  element.hidden = !shows;
-  if (!shows) return;
+  if (key === 'notice' ? !shows : (element.hidden = !shows)) return; // a notification shows and hides itself (moveNotice)
   const mark = imageIcon(icon, { mono: true });
   if (element.dataset.icon !== (icon || '')) {
     element.dataset.icon = icon || '';
@@ -70,6 +71,26 @@ function drawSlot(element, { key, label, icon, opens, shows }) {
   element.classList.toggle('opens', opens);
   element.classList.toggle('is-dim', shows.dim === true);
   if (opens) { element.setAttribute('role', 'button'); element.tabIndex = 0; element.setAttribute('aria-label', `${label}: ${[shows.text, shows.sub].filter(Boolean).join(', ')}`); }
+}
+
+/** A notification comes, goes, or gives its place to the next: it opens out to its width, what's beside it making way. */
+const NOTICE_MOVE = { duration: 340, easing: 'cubic-bezier(.2, .7, .2, 1)' };
+let noticeSaid = null; // what it said last, or null
+function moveNotice(element, shows) {
+  const said = shows && `${shows.text}\n${shows.sub}`;
+  if (said === noticeSaid) return;
+  const was = noticeSaid !== null;
+  noticeSaid = said;
+  if (shows) element.hidden = false;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const from = was ? element.getBoundingClientRect().width : 0;
+  for (const animation of element.getAnimations()) if (animation.id === 'notice') animation.cancel();
+  if (still) { element.hidden = !shows; return; }
+  if (shows && was) { element.animate([{ opacity: .2 }, { opacity: 1 }], { ...NOTICE_MOVE, id: 'notice' }); return; }
+  const shut = { width: '0px', paddingInline: '0px', marginRight: '-4px', opacity: 0 }; // the gap beside it too
+  const open = { width: `${shows ? element.offsetWidth : from}px`, paddingInline: '10px', marginRight: '0px', opacity: 1 };
+  const moving = element.animate(shows ? [shut, open] : [open, shut], { ...NOTICE_MOVE, id: 'notice' });
+  if (!shows) moving.onfinish = () => { element.hidden = true; };
 }
 
 // The trays by place: the shell's taskbar has three; the desktop page's own, in its backup window, the right one alone.
@@ -88,6 +109,7 @@ function drawSlots() {
       element = document.createElement('span');
       element.className = 'taskbar-tray-item taskbar-slot';
       element.dataset.tray = item.key;
+      element.hidden = item.key === 'notice';
     }
     there.delete(item.key);
     drawSlot(element, item);
@@ -99,6 +121,8 @@ function drawSlots() {
     const elements = drawn.filter(item => item.tray === tray).map(item => item.element), now = [...tray.children].filter(element => slots.length && element.dataset.tray);
     if (now.length !== elements.length || now.some((element, index) => element !== elements[index])) tray.append(...elements);
   }
+  const notice = slots.find(item => item.key === 'notice'), box = slot('notice');
+  if (notice && box) moveNotice(box, notice.shows);
 }
 
 /** The slots as they stand on the bar after a drag, kept. */
@@ -127,12 +151,17 @@ function setupSlots() {
   if (!tray) return;
   const take = list => { slots = Array.isArray(list) ? list : []; drawSlots(); };
   let told = false;
-  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } });
+  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } else if (topic === 'notification-sound') playNotificationSound(); });
   void Promise.resolve(api?.slots?.()).then(list => { if (!told) take(list); }, () => {});
   const keyOf = event => event.target.closest?.('.taskbar-slot')?.dataset.tray;
   bar.addEventListener('click', event => { const key = keyOf(event); if (key) openSlot(key); });
+  // A notification: away without opening it.
+  const away = event => { if (keyOf(event) === 'notice') { event.preventDefault(); void api?.dismissNotice?.(); } };
+  bar.addEventListener('contextmenu', away);
+  bar.addEventListener('auxclick', event => { if (event.button === 1) away(event); });
   bar.addEventListener('keydown', event => {
     const key = keyOf(event);
+    if (key === 'notice' && event.key === 'Delete') { away(event); return; }
     if (key && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openSlot(key); }
   });
   if (tray.dataset.side) { slotDrag = dragSlots(bar, { onDrop: keepSlots, onCancel: drawSlots }); return; }

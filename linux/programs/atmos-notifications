@@ -5,22 +5,60 @@ Linux apps ask the desktop to show their notifications by calling this name on
 the session bus. Atmos starts this program (app-notifications.cjs) and the two
 talk over its input and output, one JSON line each:
 
-  to Atmos    {"type": "notify", "id", "pid", "app", "entry", "title", "body", "silent"}
+  to Atmos    {"type": "notify", "id", "pid", "app", "entry", "title", "body", "silent", "picture"}
               {"type": "close", "id"}              its app took it back
-  from Atmos  {"op": "click", "id"}                you clicked its card
+  from Atmos  {"op": "click", "id"}                you clicked it
               {"op": "gone", "id", "reason"}       it left the screen (the spec's reasons)
 
-Nothing is kept, saved or sent anywhere, and pictures and buttons aren't read.
+`picture` is a small PNG of the one it came with (base64), or ''. Nothing is
+kept, saved or sent anywhere, and buttons aren't read.
 It ends when Atmos does, or at once (exit code 3) when another program already
 shows notifications.
 """
+import base64
 import json
 import os
+import stat
 import sys
+from urllib.parse import unquote, urlsplit
 
 import gi
 gi.require_version('Gio', '2.0')
 from gi.repository import Gio, GLib  # noqa: E402
+
+PICTURE = 64  # pixels, its longer side
+BIGGEST = 4096  # the largest side of one read
+
+
+def small_picture(icon, hints):
+    """The picture a notification came with (who wrote, a cover), small, as the spec orders them; '' without one."""
+    raw = next((found for found in (hints.lookup_value(name, GLib.VariantType.new('(iiibiiay)')) for name in ('image-data', 'image_data', 'icon_data')) if found), None)
+    named = next((found.get_string() for found in (hints.lookup_value(name, GLib.VariantType.new('s')) for name in ('image-path', 'image_path')) if found), icon)
+    path = unquote(urlsplit(named).path) if named.startswith('file://') else named
+    if not raw and not path.startswith('/'):
+        return ''  # an icon's name: Atmos knows its app's
+    try:
+        gi.require_version('GdkPixbuf', '2.0')
+        from gi.repository import GdkPixbuf  # only once one comes with a picture
+        if raw:
+            width, height, stride, alpha, bits, channels = (raw.get_child_value(i).unpack() for i in range(6))
+            data = raw.get_child_value(6).get_data_as_bytes()
+            fits = 0 < width <= BIGGEST and 0 < height <= BIGGEST and bits == 8 and channels == (4 if alpha else 3) and stride >= width * channels
+            if not fits or data.get_size() < stride * (height - 1) + width * channels:
+                return ''
+            whole = GdkPixbuf.Pixbuf.new_from_bytes(data, GdkPixbuf.Colorspace.RGB, alpha, 8, width, height, stride)
+            by = min(1, PICTURE / max(width, height))
+            picture = whole.scale_simple(max(1, round(width * by)), max(1, round(height * by)), GdkPixbuf.InterpType.BILINEAR)
+        else:
+            about = os.stat(path)
+            if not stat.S_ISREG(about.st_mode) or about.st_size > 8 * 1024 * 1024:
+                return ''
+            picture = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, PICTURE, PICTURE, True)
+        done, png = picture.save_to_bufferv('png', [], [])
+        return base64.b64encode(png).decode() if done else ''
+    except (GLib.Error, OSError, ValueError, TypeError, ImportError):
+        return ''
+
 
 NAME = 'org.freedesktop.Notifications'
 PATH = '/org/freedesktop/Notifications'
@@ -60,7 +98,7 @@ class Notifications:
 
     def on_call(self, connection, sender, _path, _interface, method, params, invocation):
         if method == 'GetCapabilities':
-            # Plain text, and a click ("default"): the card has no buttons.
+            # Plain text, and a click ("default"): there are no buttons.
             invocation.return_value(GLib.Variant('(as)', (['body', 'actions'],)))
         elif method == 'GetServerInformation':
             invocation.return_value(GLib.Variant('(ssss)', ('Atmos', 'Atmos', '1', '1.2')))
@@ -71,7 +109,7 @@ class Notifications:
                 self.tell({'type': 'close', 'id': id_})
         elif method == 'Notify':
             # The hints one by one, never unpacked whole: a picture among them is megabytes.
-            app, replaces, _icon, title, body, actions = (params.get_child_value(i).unpack() for i in range(6))
+            app, replaces, icon, title, body, actions = (params.get_child_value(i).unpack() for i in range(6))
             hints = params.get_child_value(6)
             entry = hints.lookup_value('desktop-entry', GLib.VariantType.new('s'))
             quiet = hints.lookup_value('suppress-sound', GLib.VariantType.new('b'))
@@ -81,6 +119,7 @@ class Notifications:
             self.tell({
                 'type': 'notify', 'id': id_, 'pid': self.pid_of(sender), 'app': app[:200], 'title': title[:1000], 'body': body[:4000],
                 'entry': entry.get_string()[:200] if entry else '', 'silent': bool(quiet and quiet.get_boolean()),
+                'picture': small_picture(icon, hints),
             })
 
     def take_id(self):

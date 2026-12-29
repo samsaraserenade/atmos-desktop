@@ -151,6 +151,12 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 .taskbar-slot-text:has(+ .taskbar-slot-sub:empty) { font-size:1.12rem; }
 .taskbar-slot-sub { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
 .taskbar-slot.is-dim > * { opacity:.5; }
+/* A notification (taskbar-tray.js): it opens out of its picture, which stays put; faint once its time is up. */
+#sidebar-footer.is-taskbar .taskbar-slot[data-tray="notice"] { overflow:clip; justify-content:flex-end; }
+.taskbar-slot[data-tray="notice"] > * { flex:none; transition:opacity .6s ease; }
+.taskbar-slot[data-tray="notice"] .atmos-extension-icon { order:1; }
+#sidebar-footer.is-taskbar .taskbar-tray[data-side="left"] .taskbar-slot[data-tray="notice"] { justify-content:flex-start; }
+.taskbar-tray[data-side="left"] .taskbar-slot[data-tray="notice"] .atmos-extension-icon { order:-1; }
 #sidebar-footer.is-taskbar .taskbar-slot .atmos-extension-icon { opacity:.8; }
 #sidebar-footer.is-taskbar .taskbar-slot:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 :is(.taskbar-slot, .taskbar-record, .taskbar-panels).is-dragging { z-index:1; background:rgba(var(--ink-rgb),.08); }
@@ -338,15 +344,10 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .snip-box { position:fixed; box-sizing:border-box; border:2px solid rgba(255,255,255,.85); box-shadow:0 0 0 100vmax rgba(0,0,0,.35); pointer-events:none; }
 .snip-box[hidden], .snip-dim[hidden] { display:none; }
 /* What was just taken, or its viewer (js/shell/shot.js): the window is clear, the size of the card and the gap at its right. */
-/* A notification (js/shell/notification.js) is the same card, in a window of its own. */
-html[data-shot], html[data-shot] body, html[data-surface="notification"], html[data-surface="notification"] body { background:transparent !important; cursor:default !important; }
+html[data-shot], html[data-shot] body { background:transparent !important; cursor:default !important; }
 html[data-shot] :is(.snip-frame, .snip-dim, .snip-box) { display:none; }
-html[data-shot] body, html[data-surface="notification"] body { font-family:var(--app-font-family, sans-serif); }
-html[data-shot] .atmos-toast, html[data-surface="notification"] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shadow:none; }
-html[data-surface="notification"] .atmos-toast-actions { display:none; }
-html[data-surface="notification"] .atmos-toast-body { padding-right:14px; }
-/* A notification's glass and corners, a taskbar menu's (.taskbar-popover, .flyout-window), Hyprland's blur behind it; there at once, as they are. */
-html[data-surface="notification"] .atmos-toast { border-color:rgba(var(--ink-rgb),.1); border-radius:var(--window-radius, 10px); background:rgba(var(--surface-rgb),var(--shell-opacity, .9)); transition:none; }
+html[data-shot] body { font-family:var(--app-font-family, sans-serif); }
+html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shadow:none; }
 
 /* ── The Ctrl+Alt+Delete screen (js/shell/leave.js) ──────────────────────── */
 /* The desktop is dark at once, and the choices come out from the middle, the nearest first: one movement. */

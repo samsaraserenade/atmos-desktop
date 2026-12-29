@@ -297,7 +297,7 @@ const pinWindow = addr => withWindow(addr, "hl.dispatch(hl.dsp.window.pin({ acti
  * from Atmos alone, by address (own-windows.cjs), never by a title or class,
  * which any app chooses.
  */
-const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snip', 'leave', 'notification']);
+const ATMOS_ROLES = Object.freeze(['desktop', 'taskbar', 'bar', 'switcher', 'flyout', 'snip', 'leave']);
 /** One of Atmos's own windows, with its role: only while it's there (Lua forgets it as it closes). */
 // …and its Backdrop Shadow as Settings has it for that role (hyprland.lua atmosShadow), as it becomes one.
 // The other roles cast none, even where "every window" gave them one as they opened, before Atmos could say whose

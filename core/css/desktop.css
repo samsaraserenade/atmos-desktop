@@ -136,6 +136,12 @@ html[data-desktop] .atmos-toast.is-staying { right:0; bottom:var(--taskbar-heigh
 .taskbar-slot-text { font-size:.76rem; font-weight:500; color:rgb(var(--ink-rgb)); }
 .taskbar-slot-sub { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
 .taskbar-slot.is-dim > * { opacity:.5; }
+/* A notification (taskbar-tray.js): it opens out of its picture, which stays put; faint once its time is up. */
+#sidebar-footer.is-taskbar .taskbar-slot[data-tray="notice"] { overflow:clip; justify-content:flex-end; }
+.taskbar-slot[data-tray="notice"] > * { flex:none; transition:opacity .6s ease; }
+.taskbar-slot[data-tray="notice"] .atmos-extension-icon { order:1; }
+#sidebar-footer.is-taskbar .taskbar-tray[data-side="left"] .taskbar-slot[data-tray="notice"] { justify-content:flex-start; }
+.taskbar-tray[data-side="left"] .taskbar-slot[data-tray="notice"] .atmos-extension-icon { order:-1; }
 /* Auto-hide: the workspace takes the bar's space; the bottom edge brings it back. */
 html[data-taskbar-autohide] #media-fullscreen { bottom:0; }
 html[data-taskbar-autohide] .atmos-toast { bottom:18px; }

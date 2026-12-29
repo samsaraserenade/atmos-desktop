@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const { createTaskbarApps } = require('../../js/core/taskbar-apps.cjs');
-const { createTaskbarSlots } = require('../../js/core/taskbar-slots.cjs');
+const { createTaskbarSlots, NOTICE } = require('../../js/core/taskbar-slots.cjs');
 const { refOf } = require('../../js/core/extension-dependencies.cjs');
 const { createNowPlayingMain } = require('./now-playing-main.cjs');
 
@@ -24,6 +24,7 @@ function createTaskbarMain({
   shell: _shell, windows: _windows, panelWindows, shellMode: _shellMode, extensionPreferences: _extensionPreferences, fontDefaults: _fontDefaults,
   shellCache: _shellCache, toShell: _toShell, appCatalog: _appCatalog, panelWindowSpecs: _panelWindowSpecs, panelWindowRuns: _panelWindowRuns,
   framedEntries: _framedEntries, filesOf: _filesOf, panelIconOf: _panelIconOf, panelOf: _panelOf, askingExtension: _askingExtension,
+  notifications: _notifications,
 }) {
   const { app, WebContentsView } = electron;
   const _nowPlaying = createNowPlayingMain({
@@ -90,9 +91,11 @@ function createTaskbarMain({
   // A click on one that takes it itself ("click" in contributes.taskbar): to its frames (extension-frame-host.js).
   _page.handle('taskbar:slot-click', [ROLE.shell, ROLE.desktop], (_event, key) => {
     if (!_taskbarSlots().drawn().some(slot => slot.key === key && slot.click && slot.shows)) return false;
+    if (key === NOTICE) return _notifications().click();
     for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.background])) contents.send('taskbar:slot-clicked', key);
     return true;
   });
+  _page.handle('taskbar:dismiss-notice', [ROLE.shell, ROLE.desktop], () => _notifications().dismissCurrent());
   // An app's shown or not (its page in Settings → Extensions).
   _page.handle('taskbar:slot-turn', [ROLE.desktop], (_event, key, on) => _taskbarSlots().turn(key, on === true));
   // What an extension's slot shows: from the page that hosts its frame, which knows whose it is (extension-bridge.js).

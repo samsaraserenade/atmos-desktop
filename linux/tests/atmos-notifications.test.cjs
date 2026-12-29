@@ -38,10 +38,20 @@ def settle():
         while GLib.MainContext.default().iteration(False): pass
         GLib.usleep(10000)
 out = {'can': call('GetCapabilities')[0], 'who': call('GetServerInformation')[0]}
-picture = GLib.Variant('(iiibiiay)', (512, 512, 2048, True, 8, 4, bytes(512 * 2048)))
+picture = GLib.Variant('(iiibiiay)', (512, 256, 2048, True, 8, 4, bytes(256 * 2048)))
 first = notify('One', 0, ['default', 'Open'], {'image-data': picture, 'desktop-entry': GLib.Variant('s', 'org.chat'), 'suppress-sound': GLib.Variant('b', True)})
 out['first'] = read()
 import os
+import base64, struct, tempfile
+def size(png):
+    return list(struct.unpack('>II', base64.b64decode(png)[16:24])) if png else None
+pictures = [out['first'].pop('picture')]
+folder = tempfile.mkdtemp(); svg = folder + '/a picture.svg'
+open(svg, 'w').write('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="red"/></svg>')
+short = GLib.Variant('(iiibiiay)', (512, 256, 2048, True, 8, 4, bytes(100)))
+for hints in ({'image-path': GLib.Variant('s', 'file://' + svg.replace(' ', '%20'))}, {'image-data': short}, {'image-path': GLib.Variant('s', 'mail-unread')}, {'image-path': GLib.Variant('s', '/dev/zero')}):
+    notify('P', 0, [], hints); pictures.append(read()['picture'])
+out['pictures'] = [size(png) for png in pictures]
 out['pid'] = out['first'].pop('pid') == os.getpid()
 out['same'] = notify('One again', first, ['default', 'Open']) == first and read()['title'] == 'One again'
 second = notify('Two', 999); out['second'] = [second, read()['silent']]
@@ -64,10 +74,11 @@ test('an app\'s notification handed over, its click and its end told to that app
   }));
   assert.deepEqual([out.can, out.who], [['body', 'actions'], 'Atmos']);
   assert.deepEqual(out.first, { type: 'notify', id: 1, app: 'Chat', entry: 'org.chat', title: 'One', body: 'Body', silent: true });
+  assert.deepEqual(out.pictures, [[64, 32], [64, 64], null, null, null], 'small: the pixels it came with, a file; not a short one, a name, or what isn\'t a picture');
   assert.equal(out.pid, true);
   assert.equal(out.same, true);
-  assert.deepEqual(out.second, [2, false]);
-  assert.deepEqual(out.close, { type: 'close', id: 2 });
-  assert.deepEqual(out.heard, { app: [['ActionInvoked', 1, 'default'], ['NotificationClosed', 1, 2], ['NotificationClosed', 2, 3]], another: [] });
+  assert.deepEqual(out.second, [6, false]);
+  assert.deepEqual(out.close, { type: 'close', id: 6 });
+  assert.deepEqual(out.heard, { app: [['ActionInvoked', 1, 'default'], ['NotificationClosed', 1, 2], ['NotificationClosed', 6, 3]], another: [] });
   assert.deepEqual([out.rival, out.ends], [3, 0], 'another has the name: left to it; Atmos gone: it ends');
 });

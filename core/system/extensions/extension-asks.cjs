@@ -25,7 +25,7 @@ function createExtensionAsks({
   catalog: _catalog, trust: _trust, isActive: _isActive, entryOf: _entryOf, web: _web, openExternally: _openExternally,
   desktopWindow: _desktopWindow, surfaceWindows: _surfaceWindows, surfacePress: _surfacePress,
   dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
-  presentNotification: _presentNotification, dismissNotification: _dismissNotification, notificationsBusy: _notificationsBusy, appNotifications: _appNotifications, extensionPreferences: _extensionPreferences,
+  presentNotification: _presentNotification, dismissNotification: _dismissNotification, appNotifications: _appNotifications, extensionPreferences: _extensionPreferences,
 }) {
   const { app, BrowserWindow, dialog, shell } = electron;
 
@@ -327,15 +327,8 @@ function createExtensionAsks({
   };
   const _notifications = createExtensionNotifications({
     enabled: () => _extensionPreferences?.()?.notificationsEnabled() !== false,
-    busy: () => _notificationsBusy?.() === true,
-    present: notification => {
-      if (_presentNotification) _presentNotification(notification);
-      else for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'show', notification });
-    },
-    dismiss: notification => {
-      if (_dismissNotification) _dismissNotification(notification);
-      else for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('extensions:notification', { type: 'dismiss', id: notification.id });
-    },
+    present: _presentNotification,
+    dismiss: _dismissNotification,
     onAppClick: item => _appNotifications?.().clicked(item),
     onAppGone: (item, reason) => _appNotifications?.().gone(item, reason),
     hasClickHandler: (kind, id) => _notificationListeners.has(`${kind}:${id}`),
@@ -371,11 +364,6 @@ function createExtensionAsks({
       throw error;
     }
     return _notifications.show(kind, id, options, browser, _shownName(entry));
-  });
-
-  _page.handle('extensions:notification-click', [ROLE.desktop, ROLE.shell], (event, notificationId) => {
-    if (!_isAppUrl(event.senderFrame?.url)) throw new Error('not allowed');
-    return _notifications.click(notificationId);
   });
 
   // atmos.fetch(): a framed extension's HTTP request, made here for it (no

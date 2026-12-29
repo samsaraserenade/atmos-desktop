@@ -17,7 +17,6 @@ function harness(options = {}) {
     hasClickHandler: (kind, id) => listening(kind, id),
     ...(options.enabled ? { enabled: options.enabled } : {}),
     ...(options.onAppClick ? { onAppClick: options.onAppClick, onAppGone: options.onAppGone } : {}),
-    ...(options.busy ? { busy: options.busy } : {}),
     now: () => clock,
     setTimer: (fn, ms) => { const id = serial++; timers.set(id, { fn, ms, cleared: false }); return id; },
     clearTimer: id => { const timer = timers.get(id); if (timer) timer.cleared = true; },
@@ -76,7 +75,7 @@ test('one extension cannot show more than its share in the window', () => {
   h.notifications.show('plugin', 'loud', { title: 'next window' }, PLUGIN);
 });
 
-test('cards queue, auto-dismiss, and move on', () => {
+test('they queue, and each gives its place to the next', () => {
   const h = harness();
   h.notifications.show('plugin', 'one', { title: 'first' }, PLUGIN);
   h.notifications.show('plugin', 'one', { title: 'second' }, PLUGIN);
@@ -94,9 +93,7 @@ test('a click goes to the extension listeners, or its panel when it has none', (
   let hasListener = true;
   const h = harness({ listening: () => hasListener });
   h.notifications.show('plugin', 'chat', { title: 'Message', tag: 'room-1' }, PLUGIN);
-  const first = h.shown[0];
-  assert.equal(h.notifications.click(first.id + 99), false);
-  assert.equal(h.notifications.click(first.id), true);
+  assert.equal(h.notifications.click(), true);
   assert.deepEqual(h.clicks, [{ kind: 'plugin', id: 'chat', tag: 'room-1' }]);
   assert.deepEqual(h.focuses, []);
   assert.equal(h.dismissed.length, 1);
@@ -104,24 +101,21 @@ test('a click goes to the extension listeners, or its panel when it has none', (
 
   hasListener = false;
   h.notifications.show('plugin', 'chat', { title: 'Again', tag: 'room-2' }, PLUGIN);
-  const second = h.shown[1];
-  assert.equal(h.notifications.click(second.id), true);
+  assert.equal(h.notifications.click(), true);
   assert.deepEqual(h.focuses, [{ kind: 'plugin', id: 'chat' }]);
   assert.equal(h.clicks.length, 1);
 });
 
-test('a click moves the queue on, and a forgotten card is not clicked twice', () => {
+test('a click moves the queue on', () => {
   const h = harness();
   h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN);
   h.notifications.show('plugin', 'a', { title: 'two' }, PLUGIN);
-  const first = h.shown[0];
-  h.notifications.click(first.id);
+  h.notifications.click();
   assert.deepEqual(h.shown.map(item => item.title), ['one', 'two']);
-  assert.equal(h.notifications.click(first.id), false);
   assert.equal(h.liveTimers().length, 1);
 });
 
-test('switched off, show() returns false and puts no card up', () => {
+test('switched off, show() returns false and shows nothing', () => {
   let on = false;
   const h = harness({ enabled: () => on });
   assert.equal(h.notifications.show('plugin', 'quiet', { title: 'Hi' }, PLUGIN), false);
@@ -152,46 +146,18 @@ test('click listener counts go with the page when it reloads or is destroyed', (
   assert.equal(counts.has('plugin:chat'), false);
 });
 
-test('a screenshot: cards wait for it, and one already up comes back first after it', () => {
-  let busy = true;
-  const h = harness({ busy: () => busy });
-  assert.equal(h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN), true);
-  assert.equal(h.shown.length, 0);
-  busy = false;
-  h.notifications.resume();
-  assert.deepEqual(h.shown.map(item => item.title), ['one']);
-  h.notifications.show('plugin', 'a', { title: 'two' }, PLUGIN);
-  busy = true;
-  assert.equal(h.notifications.pause(), true);
-  assert.equal(h.dismissed.length, 1);
-  assert.equal(h.liveTimers().length, 0);
-  assert.equal(h.notifications.pause(), false);
-  busy = false;
-  h.notifications.resume();
-  assert.deepEqual(h.shown.map(item => item.title), ['one', 'one']);
-  assert.deepEqual(h.shown.map(item => item.silent), [false, true], 'its sound once');
-});
-
-test('while a screenshot is chosen a card stays, its time stopped, the pointer or not; after it, its time starts again', () => {
-  let busy = false;
-  const h = harness({ busy: () => busy });
-  h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN);
-  busy = true;
-  h.notifications.hold();
-  h.notifications.hover(h.shown[0].id, false);
-  assert.deepEqual([h.liveTimers().length, h.dismissed.length], [0, 0]);
-  busy = false;
-  h.notifications.resume();
-  assert.deepEqual([h.liveTimers().length, h.shown.length], [1, 1], 'not put up again');
-});
-
-test('the pointer on a card keeps it; off it, its time starts again', () => {
+test('its time up with none waiting, it rests there; the next takes its place at once; it can be sent away', () => {
   const h = harness();
-  h.notifications.show('plugin', 'a', { title: 'one' }, PLUGIN);
-  h.notifications.hover(h.shown[0].id, true);
-  assert.equal(h.liveTimers().length, 0);
-  h.notifications.hover(h.shown[0].id, false);
-  assert.equal(h.liveTimers().length, 1);
+  const show = title => h.notifications.show('plugin', 'a', { title }, PLUGIN);
+  show('one');
+  h.fire([...h.timers.keys()].at(-1));
+  assert.deepEqual(h.shown.map(item => [item.title, item.resting === true]), [['one', false], ['one', true]]);
+  assert.deepEqual([h.dismissed.length, h.liveTimers().length, h.notifications.current().title], [0, 0, 'one']);
+  show('two');
+  assert.deepEqual([h.dismissed.map(item => item.title), h.shown.at(-1).title, h.shown.at(-1).resting === true], [['one'], 'two', false]);
+  assert.equal(h.notifications.dismissCurrent(), true);
+  assert.deepEqual([h.notifications.current(), h.liveTimers().length, h.clicks, h.focuses], [null, 0, [], []]);
+  assert.deepEqual([h.notifications.dismissCurrent(), h.notifications.click()], [false, false]);
 });
 
 test('a joined emoji stays one, and the card says whose it is', () => {
@@ -215,7 +181,7 @@ test('an app\'s notification: the same queue, its click and its leaving told', (
   assert.deepEqual([h.shown[1].title, h.shown[1].id === h.shown[0].id, h.shown[1].silent], ['one, changed', true, true]);
   assert.equal(app(2, 'two, changed'), true);
   assert.equal(h.shown.length, 2);
-  assert.equal(h.notifications.click(h.shown[0].id), true);
+  assert.equal(h.notifications.click(), true);
   assert.deepEqual([clicked, gone], [[1], [[1, 'dismissed']]]);
   assert.equal(h.shown.at(-1).title, 'an extension\'s');
   h.fire(h.shown.length && [...h.timers.keys()].at(-1));
@@ -224,6 +190,8 @@ test('an app\'s notification: the same queue, its click and its leaving told', (
   assert.deepEqual(gone.at(-1), [2, 'closed']);
   app(3, 'three');
   h.fire([...h.timers.keys()].at(-1));
+  assert.deepEqual(gone.at(-1), [2, 'closed'], 'resting: still its app\'s to be told of');
+  app(4, 'four');
   assert.deepEqual(gone.at(-1), [3, 'expired']);
   assert.deepEqual([h.clicks, h.focuses], [[], []]);
 });

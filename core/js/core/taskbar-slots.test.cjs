@@ -8,7 +8,7 @@ const { createTaskbarSlots, cleanSlot, isSlotKey } = require('./taskbar-slots.cj
 
 const slot = (key, label = key) => ({ key, label, icon: null, opens: false, own: false, on: true });
 const own = (key, label) => ({ ...slot(key, label), own: true });
-const OWN = ['apps', 'record'];
+const OWN = ['apps', 'record', 'notice'];
 function made({ centred, file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-slots-')), 'taskbar-slots.json'), known = [own('plugin:clock', 'Clock'), slot('plugin:weather', 'Weather'), slot('plugin:words', 'Word Clock')] } = {}) {
   const told = [], queue = [];
   const world = { known, told, file };
@@ -99,7 +99,7 @@ test('its place: at the right till it\'s dragged to the left or the centre; kept
 });
 
 test('the recorder\'s mark: placed as the slots are, first until you move it, never turned off', () => {
-  const w = made(), all = world => world.all().filter(item => item.key !== 'apps').map(item => `${item.key.replace('plugin:', '')} ${item.side}`);
+  const w = made(), all = world => world.all().filter(item => !['apps', 'notice'].includes(item.key)).map(item => `${item.key.replace('plugin:', '')} ${item.side}`);
   assert.deepEqual(all(w), ['record right', 'clock right']);
   w.slots.turn('plugin:weather', true);
   assert.deepEqual(all(w), ['record right', 'weather right', 'clock right'], 'a new one goes after it');
@@ -118,7 +118,7 @@ test('the apps\' icons: one of the places too, at the left until you move them, 
   w.slots.turn('plugin:weather', true);
   assert.equal(apps(w), '0 left', 'a new one goes after them');
   assert.equal(w.slots.arrange(['record', 'plugin:weather', 'plugin:clock', 'apps'], { apps: 'right' }), true);
-  assert.equal(apps(made({ file: w.file, centred: () => true })), '3 right', 'kept, whatever display.conf still says');
+  assert.equal(apps(made({ file: w.file, centred: () => true })), '4 right', 'kept, whatever display.conf still says');
   assert.equal(w.slots.turn('apps', false), false);
   fs.writeFileSync(w.file, JSON.stringify({ format: 2, on: ['plugin:clock', 'record'], sides: { 'plugin:clock': 'left' } }));
   assert.equal(apps(made({ file: w.file, centred: () => true })), '0 centre', 'centred before 23 Dec');
@@ -147,4 +147,19 @@ test('a picture: a small data: URL of a picture, or none', () => {
   const image = value => cleanSlot({ text: 'a', image: value }).image;
   assert.equal(image('data:image/jpeg;base64,AAAA'), 'data:image/jpeg;base64,AAAA');
   for (const bad of ['https://x/y.jpg', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,A"A', `data:image/png;base64,${'A'.repeat(97 * 1024)}`, 7, undefined]) assert.equal(image(bad), null);
+});
+
+test('a notification: at the right, first there, until you move it; drawn only while there is one; a saved order from before has it too', () => {
+  const w = made(), notice = world => world.all().find(item => item.key === 'notice');
+  assert.deepEqual(notice(w), { key: 'notice', side: 'right', shows: null });
+  assert.equal(w.all().filter(item => item.side === 'right')[0].key, 'notice');
+  const picture = 'data:image/svg+xml;base64,AAAA';
+  w.slots.notify({ text: 'Banana', sub: 'Discord', title: 'Banana \u00b7 Discord', image: picture, icon: 'https://example.com/x.svg' });
+  assert.deepEqual(notice(w), { key: 'notice', label: 'Notification', icon: null, opens: true, popup: false, click: true, side: 'right', shows: { text: 'Banana', sub: 'Discord', title: 'Banana \u00b7 Discord', image: picture, dim: false } });
+  assert.equal(w.slots.say('notice', { text: 'x' }), false, 'no extension\'s');
+  assert.equal(w.slots.arrange(['plugin:clock', 'notice'], { notice: 'centre' }), true);
+  w.slots.notify(null);
+  assert.deepEqual([notice(w).side, notice(w).shows, notice(made({ file: w.file })).side], ['centre', null, 'centre']);
+  fs.writeFileSync(w.file, JSON.stringify({ format: 2, on: ['plugin:clock', 'record', 'apps'], sides: { apps: 'right', 'plugin:clock': 'left' } }));
+  assert.deepEqual(made({ file: w.file }).all().filter(item => item.side === 'right').map(item => item.key), ['notice', 'record', 'apps']);
 });
