@@ -13,7 +13,7 @@ const { createExtensionCatalog } = require('./js/core/extension-catalog.cjs');
 const { createExtensionTrust } = require('./js/core/extension-trust.cjs');
 const links = require('./js/core/extension-links.cjs');
 const { resolveDependencies, dependentsOf, refOf } = require('./js/core/extension-dependencies.cjs');
-const { POWER_ACTIONS, runPower } = require('./js/core/power.cjs');
+const { POWER_ACTIONS } = require('./js/core/power.cjs');
 const { controlPath, listenForControl, stampFile, fileReplaced, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./js/core/session-control.cjs');
 const { terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./system/terminal/terminal-host.cjs');
 const { createSnip, parsePpm } = require('./js/core/snip.cjs');
@@ -37,6 +37,7 @@ const { createDisplayScale, readDisplayConf } = require('./js/core/display-scale
 const { createRecording, watchRecording } = require('./js/core/recording.cjs');
 const { createDevicesMain } = require('./system/devices/devices-main.cjs');
 const { createComputerMain } = require('./system/computer/computer-main.cjs');
+const { createPowerMain } = require('./system/computer/power-main.cjs');
 const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
 const { requestSocketPath, createHyprRequest } = require('./js/core/hypr-request.cjs');
 const { createShellState } = require('./js/core/shell-state.cjs');
@@ -783,42 +784,11 @@ const _lock = createLockMain({
   electron: { app }, page: _page, ROLE, hyprEval: _hyprEvalOften, runProgram: _runProgram, onChange: () => _wallpaper.visibility(),
 });
 
-// ── Restarting, and the power commands (power.cjs) ───────────────────────────
-_page.handle('extensions:restart', [ROLE.desktop], () => {
-  // quit() (not exit()) closes windows normally, so the renderer's unload
-  // handlers flush pending saves and the window state is written.
-  _relaunchAtmos();
-  app.quit();
+// ── Restarting, and the power commands (system/computer/power-main.cjs) ──────
+// Restarting Atmos, and lock, sleep, log out, restart and shut down.
+const { power: _power } = createPowerMain({
+  electron: { app }, page: _page, ROLE, relaunchAtmos: _relaunchAtmos, noRestart: () => { _sessionRestart = false; }, intro: () => _intro,
 });
-
-// The power commands (rev/lock, rev/sleep, rev/logout, rev/reboot,
-// rev/shutdown), in the Atmos session on Linux only (power.cjs). Log out is
-// quitting with 0, which ends the session; the others start a program and
-// leave the rest to the system (reboot and shutdown stop Atmos as they go).
-_page.handle('app:version', [ROLE.desktop], () => app.getVersion());
-const _power = action => runPower(action, {
-  before: () => _intro.beforePower(),
-  after: started => _intro.afterPower(started),
-  exists: file => { try { return fs.statSync(file).isFile(); } catch { return false; } },
-  spawn: (file, args) => {
-    const child = require('child_process').spawn(file, args, { detached: true, stdio: 'ignore' });
-    child.on('error', error => console.warn(`[power] ${file}: ${error.message}`));
-    if (child.pid === undefined) throw new Error(`${path.basename(file)} couldn’t be started`);
-    child.unref();
-  },
-  run: (file, args, { timeoutMs }) => new Promise(resolve => {
-    let child, stderr = '', done = false;
-    const finish = result => { if (!done) { done = true; clearTimeout(timer); resolve(result); } };
-    const timer = setTimeout(() => { child?.stderr?.destroy(); child?.unref(); finish({ code: null, stderr, timedOut: true }); }, timeoutMs);
-    try { child = require('child_process').spawn(file, args, { stdio: ['ignore', 'ignore', 'pipe'] }); }
-    catch (error) { finish({ code: -1, stderr: error.message }); return; }
-    child.stderr.setEncoding('utf8').on('data', chunk => { if (stderr.length < 4096) stderr += chunk; });
-    child.on('error', error => finish({ code: -1, stderr: error.message }));
-    child.on('close', code => finish({ code, stderr }));
-  }),
-  quit: () => { _sessionRestart = false; app.quit(); },
-});
-_page.handle('power:run', [ROLE.desktop], (_event, action) => _power(action));
 
 // The Ctrl+Alt+Delete screen (js/shell/leave.js; hyprland.lua atmosLeave), a window of the shell's over everything.
 // Made the first time it's asked for. Pressed again while it's open, or when nothing came of the first, the
