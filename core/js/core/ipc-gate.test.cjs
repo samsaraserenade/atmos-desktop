@@ -86,8 +86,10 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   assert.doesNotMatch(filesMain, /ipcMain/, 'Files has only the gate it was given');
   assert.match(main, /createFilesMain\(\{[^;]*\n  page: _page, roles: _roles, ROLE,/, 'Files is given the gate itself');
   assert.doesNotMatch(main, /_filesHandle\(|'files:/, 'every Files channel is in files-main.cjs');
-  // What moved out of main.js: every main-process file in core/system, but the system services' own, and the browser's (system/web: a gate of its own, checked below).
-  const moved = ['appearance', 'command', 'computer', 'devices', 'extensions', 'lock', 'shell', 'taskbar', 'terminal', 'wallpaper'].flatMap(dir => {
+  // What moved out of main.js: every main-process file in core/system's folders (Files' own is read above).
+  const folders = fs.readdirSync(path.join(__dirname, '..', '..', 'system'), { withFileTypes: true }).filter(item => item.isDirectory() && item.name !== 'files').map(item => item.name);
+  assert.ok(folders.includes('terminal') && folders.includes('shell'), folders.join());
+  const moved = folders.flatMap(dir => {
     const folder = path.join(__dirname, '..', '..', 'system', dir);
     return fs.readdirSync(folder).filter(name => name.endsWith('.cjs') && !name.endsWith('.test.cjs')).map(name => ({ name, text: fs.readFileSync(path.join(folder, name), 'utf8') }));
   });

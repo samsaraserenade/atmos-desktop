@@ -103,15 +103,16 @@ test("Atmos's own files: read to the end with nothing left open, pieces in order
     assert.deepEqual(open, [], `${name} left something open`);
     assert.ok(Number(process.hrtime.bigint() - from) / 1e6 < 3000, name);
   }
-  const { outline } = await read('main.js', fs.readFileSync(path.join(core, 'main.js'), 'utf8'));
-  assert.ok(outline.filter(e => e.kind === 'section').length > 20);
-  // Its functions, with those of the parts moved out of it on 29 Dec.
-  let functions = outline.filter(e => e.kind === 'function').length;
-  for (const name of ['apps/apps-main.cjs', 'snip/snip-main.cjs', 'snip/recording-main.cjs', 'shell/notifications-main.cjs']) {
-    const found = (await read(name, fs.readFileSync(path.join(core, 'system', name), 'utf8'))).outline.filter(e => e.kind === 'function').length;
+  // main.js and the parts moved out of it: their sections and functions found.
+  let sections = 0, functions = 0;
+  for (const name of ['main.js', ...fs.readdirSync(path.join(core, 'system'), { recursive: true }).filter(name => name.endsWith('-main.cjs')).map(name => `system/${name}`)]) {
+    const { outline } = await read(name, fs.readFileSync(path.join(core, name), 'utf8'));
+    sections += outline.filter(e => e.kind === 'section').length;
+    const found = outline.filter(e => e.kind === 'function').length;
     assert.ok(found > 0, name);
     functions += found;
   }
+  assert.ok(sections > 20, String(sections));
   assert.ok(functions > 100, String(functions));
 });
 

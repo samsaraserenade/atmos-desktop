@@ -32,10 +32,13 @@ test('copies made before SDK 1.23 stay as they were; one that says is taken at i
   assert.deepEqual(windowWishes({ ...entry({}, { id: 'music' }), kind: 'service' }), { titleBar: false, runsIn: null });
 });
 
-test('main.js (and the taskbar\'s, the power commands\' and the Terminal\'s, moved out of it) knows no extension by name', () => {
+test('main.js, and every part moved out of it, knows no extension by name', () => {
   const main = fs.readFileSync(path.join(__dirname, '../../main.js'), 'utf8');
   assert.deepEqual(main.match(/['"`](plugin|service):[a-z][a-z0-9-]*['"`]/g), null);
-  for (const name of ['taskbar/taskbar-main.cjs', 'taskbar/now-playing-main.cjs', 'computer/power-main.cjs', 'shell/leave-main.cjs', 'terminal/terminal-main.cjs']) {
-    assert.deepEqual(fs.readFileSync(path.join(__dirname, '../../system', name), 'utf8').match(/['"`](plugin|service):[a-z][a-z0-9-]*['"`]/g), null, name);
+  const system = path.join(__dirname, '../../system');
+  const parts = fs.readdirSync(system, { recursive: true }).filter(name => name.endsWith('-main.cjs'));
+  assert.ok(parts.length > 15, String(parts.length));
+  for (const name of parts) {
+    assert.deepEqual(fs.readFileSync(path.join(system, name), 'utf8').match(/['"`](plugin|service):[a-z][a-z0-9-]*['"`]/g), null, name);
   }
 });
