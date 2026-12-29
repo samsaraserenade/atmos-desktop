@@ -50,3 +50,29 @@ test('extensions in repositories of their own: refused unless export.public name
   write(path.join(out, 'c.txt'), 'built in /home/someone/atmos\n');
   assert.deepEqual(scanTree(out, terms).map(hit => `${hit.file}:${hit.term}`).sort(), ['a.md:=Hush', 'c.txt:/home/someone']);
 });
+
+test('the push check: a private email is refused, a contributor\'s already in the public history isn\'t', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { execFileSync, spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-push-guard-'));
+  try {
+    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir } }).trim();
+    const NOREPLY = '1+me@users.noreply.github.com';
+    const commit = (author, committer = NOREPLY) => {
+      execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'x'], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir,
+        GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: author, GIT_COMMITTER_NAME: 'c', GIT_COMMITTER_EMAIL: committer } });
+      return git('rev-parse', 'HEAD');
+    };
+    git('init', '-q');
+    fs.writeFileSync(path.join(dir, '.git', 'atmos-guard.json'), '{"terms":[]}');
+    const push = (local, remote) => spawnSync(process.execPath, [path.join(__dirname, 'pre-push-guard.cjs')], { cwd: dir, encoding: 'utf8', input: `refs/heads/x ${local} refs/heads/x ${remote}\n` }).status;
+    const none = '0'.repeat(40);
+    const first = commit(NOREPLY), theirs = commit('them@example.com', 'them@example.com');
+    assert.equal(push(theirs, first), 1, 'new here');
+    git('reset', '-q', '--hard', theirs);
+    assert.equal(push(commit('them@example.com'), theirs), 0, 'in the public history already');
+    assert.equal(push(git('rev-parse', 'HEAD'), none), 1, 'a new branch: nothing is public yet');
+    assert.equal(push(commit(NOREPLY, 'them@example.com'), theirs), 1, 'yours, committed with a private address');
+    assert.equal(push(commit('me@example.com'), theirs), 1, 'yours');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -3,7 +3,8 @@
  * pre-push hook for the public repo, installed by `npm run publish:prepare`
  * (scripts/release/publish-release.cjs) as .git/hooks/pre-push. Refuses the push when
  * a commit being pushed has an author or committer email that is not a
- * GitHub no-reply address, or when its message or any file in it contains a
+ * GitHub no-reply address (an author's already in the branch's public
+ * history is fine: a contributor's), or when its message or any file in it contains a
  * term from .git/atmos-guard.json (unreleased extension names, your own
  * email, release.json "export.forbid").
  */
@@ -32,10 +33,12 @@ for (const line of input ? input.split('\n') : []) {
   let commits = [];
   try { commits = git('rev-list', ...range).split('\n').filter(Boolean); }
   catch { commits = git('rev-list', localSha).split('\n').filter(Boolean); }
+  let known = new Set();
+  try { if (!ZERO.test(remoteSha)) known = new Set(git('log', '--format=%ae', remoteSha).split('\n').map(email => email.toLowerCase())); } catch { /* not fetched: none known */ }
   for (const commit of commits) {
     const [author, committer, ...message] = git('show', '-s', '--format=%ae%n%ce%n%B', commit).split('\n');
     for (const email of [author, committer]) {
-      if (!/@users\.noreply\.github\.com$/i.test(email)) problems.push(`${commit.slice(0, 7)}: email ${email} is not a GitHub no-reply address`);
+      if (!/@users\.noreply\.github\.com$/i.test(email) && !(email === author && known.has(email.toLowerCase()))) problems.push(`${commit.slice(0, 7)}: email ${email} is not a GitHub no-reply address`);
     }
     const body = message.join('\n');
     for (const term of terms) if (mentions(body, term)) problems.push(`${commit.slice(0, 7)}: commit message mentions "${term}"`);
