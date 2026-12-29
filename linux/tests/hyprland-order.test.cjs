@@ -64,3 +64,13 @@ test('only checked addresses and whole numbers go in', () => {
   assert.equal(hyprLua.orderGo([place], { again: true }), "if atmosOrder then atmosOrder.go({ { '0xa1', 1, 2, 3, 4 } }, true) end");
   for (const bad of [{ address: "0xa1' }) os.exit(" }, { x: 1.5 }, { width: 0 }, { height: 'os.exit()' }]) assert.throws(() => hyprLua.orderGo([{ ...place, ...bad }]));
 });
+
+test('a window dragged to the taskbar ends where an ordered one does, whatever whole pixels ask (125 %: 1658 is on none)', options, () => {
+  for (const [scale, fine] of [[1, 1], [1.25, 4], [1.5, 2]]) for (const height of [1674, 1386, 1026]) {
+    const desk = { area: { x: 0, y: 0, width: 3072, height }, gap: 16, step: 32, fine, windows: [{ address: '0xa1', x: 16, y: 16, width: 3000, height, playing: false }] };
+    const [place] = planSettled(desk).places;
+    const answer = run([...SETUP, `eval error(string.format("%d", select(2, atmosGrid.gaps(0, ${height - 10}, 0, ${height}, 32, ${fine}))), 0)`]).at(-1);
+    assert.equal(Number(/(\d+)\s*$/.exec(answer)?.[1]), Math.floor((height - 16) / fine) * fine, `${scale}: ${answer}`);
+    assert.ok(place.y + place.height <= height - 16, `${scale}: ordered, never past the gap`);
+  }
+});

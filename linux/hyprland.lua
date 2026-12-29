@@ -1163,7 +1163,8 @@ function atmosGrid.gaps(from, to, start, length, step, fine)
     local gap = math.max(fine, math.floor(step / 2 / fine + 0.5) * fine)
     local function close(distance) return distance > -gap and distance <= step end
     return close(from - start) and start + gap or nil,
-        close(start + length - to) and start + onGrid(length - gap, 0, fine) or nil
+        -- Down, never up, to whole pixels, as Order Windows does (order-windows.cjs): both end on the same one.
+        close(start + length - to) and start + math.floor((length - gap) / fine) * fine or nil
 end
 -- The same beside another window: the gap from it, whatever its
 -- size left its edge at, before any line. The nearest one's, among those beside `now` (sharing some of its other axis).

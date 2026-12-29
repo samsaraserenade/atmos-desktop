@@ -2027,7 +2027,7 @@ put(files, 16, 16, 400, 1640); put(foot, 432, 46, 2624, 1610); lock(5, 5); say('
   assert.equal(lines.panned, '0,0 0', 'the desktop dragged: still on the same lines as each other, on whole pixels');
   assert.equal(lines['same lines'], '0,0', 'the lines went with it');
   assert.equal(lines.corner, '32,32 640x640', 'half a step from both edges');
-  assert.equal(lines['far corner'], `${3040 - 803},${1644 - 607} 803x607`, 'an app from the right and the taskbar, its size its own');
+  assert.equal(lines['far corner'], `${3040 - 803},${1640 - 607} 803x607`, 'an app from the right and the taskbar, its size its own');
   assert.equal(lines['all sides'], '32,32 2960x1580', 'near all of them: a gap from the left and top');
   assert.equal(lines['on the way'], 'true');
   assert.equal(lines['clicked meanwhile'], lines.between, 'a click during the glide doesn\'t leave it off the lines');
@@ -2049,10 +2049,10 @@ put(files, 16, 16, 400, 1640); put(foot, 432, 46, 2624, 1610); lock(5, 5); say('
   assert.equal(lines.clicked, '52', 'and a click on it, not moved, changes nothing');
   assert.equal(lines.locked, '32,32 0,0', 'without it: on the screen\'s lines, nothing moved among the rest');
   for (const name of ['after an Alt resize', 'after one snapped', 'after one pulled to another off them']) assert.equal(lines[name], '32,32', name);
-  assert.equal(lines.edges, '960,620 752x1040', 'moved with it');
-  assert.equal(lines['edges, the other'], '1728,1098 1328x562', '16 from the screen\'s right, 14 from the taskbar (whole pixels)');
+  assert.equal(lines.edges, '960,616 752x1040', 'moved with it');
+  assert.equal(lines['edges, the other'], '1728,1094 1328x562', '16 from the screen\'s right, 18 from the taskbar (whole pixels)');
   assert.equal(lines['away again'], '656,432 752x1040', 'off the edges: on the screen\'s lines');
-  assert.equal(lines['and back'], '1728,1098 1328x562');
+  assert.equal(lines['and back'], '1728,1094 1328x562');
   assert.equal(lines['all round'], '16,16 400x1640', 'a gap on every side already: as they were');
   assert.equal(lines['all round, the other'], '432,46 2624x1610');
   assert.equal(lines['none on them, yours'], '1504,318 800x600', 'none on the lines: the one you\'re in goes to one');
