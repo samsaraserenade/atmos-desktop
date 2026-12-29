@@ -75,6 +75,40 @@ test('a sound card that needs its own firmware is given it, in pacman\'s one ste
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('an update leaves a login screen that isn\'t Atmos\'s alone, and sets up nothing; a new install, one cut short, or one asked for, sets it up', () => {
+  const text = fs.readFileSync(script, 'utf8');
+  const look = /^  checking "Login screen"\n([\s\S]*?)^  checking "Sandbox"/m.exec(text)[1];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-greets-'));
+  try {
+    const atmos = '# greetd, set up by atmos-setup: tuigreet asks who you are and remembers the\n';
+    const said = ({ here = true, dm = '', greetd = null, on = greetd !== null, due = false, boot = '' }) => {
+      const config = path.join(dir, 'config.toml'), link = path.join(dir, 'display-manager.service'), waits = path.join(dir, 'setup-due');
+      for (const file of [config, link, waits]) fs.rmSync(file, { force: true });
+      if (greetd !== null) fs.writeFileSync(config, greetd);
+      if (dm) fs.symlinkSync(`/usr/lib/systemd/system/${dm}.service`, link);
+      if (due) fs.writeFileSync(waits, '');
+      const part = look.replaceAll('/etc/greetd/config.toml', config).replaceAll('/etc/systemd/system/display-manager.service', link).replaceAll('/etc/systemd/system/multi-user', `${dir}/multi-user`);
+      const result = spawnSync('bash', ['-uc', `result() { echo "$3"; }\npacman() { ${here ? 'echo "atmos-desktop 2.0.27-1"' : 'return 1'}; }\nsystemctl() { ${on ? 'true' : 'false'}; }\nOLD_DM= UPDATING= KEEP=0 BOOT=${boot} SETUP_DUE=${waits}\n${part}\necho "$KEEP"`], { encoding: 'utf8' });
+      assert.strictEqual(result.stderr, '');
+      return result.stdout.trim().split('\n');
+    };
+    assert.deepStrictEqual(said({ dm: 'gdm' }), ['yours, gdm: it stays', '1'], 'the package alone, beside GNOME (issue #10)');
+    assert.deepStrictEqual(said({ dm: 'sddm', greetd: atmos, on: false }), ['yours, sddm: it stays', '1'], 'gone back to their own since');
+    assert.deepStrictEqual(said({ greetd: '[terminal]\nvt = 1\n' }), ['yours: it stays', '1'], 'a greetd of their own');
+    assert.deepStrictEqual(said({}), ['yours: it stays', '1'], 'none: the console, on purpose');
+    assert.deepStrictEqual(said({ greetd: atmos }), ['Atmos\'s, already', '0'], 'Atmos\'s: kept up to date');
+    assert.deepStrictEqual(said({ here: false, dm: 'gdm' }), ['Atmos\'s, in place of gdm (kept, switched off)', '0'], 'a new install');
+    assert.deepStrictEqual(said({ here: false }), ['comes with Atmos', '0']);
+    assert.strictEqual(said({ dm: 'gdm', due: true })[1], '0', 'an install cut short is finished');
+    assert.strictEqual(said({ dm: 'gdm', boot: 'lock' })[1], '0', 'asked for');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // Written before pacman begins, gone only as setup ends.
+  assert.match(text, /\[ "\$KEEP" = 1 \] \|\| : >"\$SETUP_DUE"\n  step "Updating Arch with Atmos"/);
+  assert.match(text, /\[ "\$KEEP" = 1 \] \|\| step "Setting up the desktop"/);
+  const setup = fs.readFileSync(path.join(__dirname, '..', 'programs', 'atmos-setup'), 'utf8');
+  assert.ok(setup.indexOf('rm -f "$HOME/.local/state/atmos/setup-due"') > setup.indexOf('── 5. The boot splash'));
+});
+
 test('another program called atmos: said before anything is changed, with how to remove it; Atmos\'s own, or none, says nothing', () => {
   const text = fs.readFileSync(script, 'utf8');
   const look = /^  checking "Name"\n([\s\S]*?^  fi)$/m.exec(text)[1];

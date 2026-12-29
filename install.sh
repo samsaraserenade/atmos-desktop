@@ -13,7 +13,9 @@
 # (d shows all of it), and does it only once you press Enter. It never touches disks,
 # partitions, the bootloader or your files; each system file it replaces is
 # kept beside it as <file>.atmos-backup (atmos-setup). Run it again to
-# update or repair: what is already done is skipped.
+# update or repair: what is already done is skipped. An update sets up nothing
+# where Atmos isn't what the computer starts with (you put in the package
+# alone, or went back to your own login screen): it changes the package only.
 #
 #   bash install.sh              check, choose, install
 #   bash install.sh --dry-run    check, choose, and show all of it; change nothing
@@ -223,9 +225,12 @@ choose() {
   printf -v "$var" %s "$value"
 }
 
+# There from before Atmos goes in until atmos-setup is through (which deletes it).
+SETUP_DUE="$HOME/.local/state/atmos/setup-due"
+
 # ── 1. Check ─────────────────────────────────────────────────────────────
 BLOCKED=0 WARNED=0
-VERSION= SIZE_BYTES=0 OLD_DM= HAS_BROWSER= UPDATING= NVIDIA=0 SOUND_FIRMWARE=
+VERSION= SIZE_BYTES=0 OLD_DM= HAS_BROWSER= UPDATING= KEEP=0 NVIDIA=0 SOUND_FIRMWARE=
 checking() { [ "$PLAIN" = 1 ] || printf '%s%s%s%s%s  %s' "$WIPE" "$IN" "$C_ACCENT" "${SPIN[0]}" "$C_RESET" "$1"; pause 0.12; }
 SAID=   # what the one screen said of them, to say again once it's gone
 told() { row "$1" "$2" "$3"; local line; for line in "${@:4}"; do hint "$line"; done; }
@@ -326,7 +331,13 @@ check_all() {
     dm=${dm##*/}; dm=${dm%.service}
     case "$dm" in ''|greetd|'ly@*') ;; *) OLD_DM=$dm ;; esac
   done
-  if [ -n "$OLD_DM" ]; then result ok "Login screen" "Atmos's, in place of $OLD_DM (kept, switched off)"
+  pacman -Qq atmos-desktop >/dev/null 2>&1 && UPDATING=$(pacman -Q atmos-desktop | awk '{ print $2 }')
+  # Atmos is here, but the login screen isn't its own: it was left so on purpose, unless setup is still due (an
+  # install cut short) or you ask for it (--lock-screen, --login-screen).
+  if [ -n "$UPDATING" ] && [ -z "$BOOT" ] && [ ! -e "$SETUP_DUE" ] \
+    && ! { systemctl is-enabled greetd.service >/dev/null 2>&1 && grep -qs '^# greetd, set up by atmos-setup' /etc/greetd/config.toml; }; then KEEP=1; fi
+  if [ "$KEEP" = 1 ]; then result ok "Login screen" "yours${OLD_DM:+, $OLD_DM}: it stays"
+  elif [ -n "$OLD_DM" ]; then result ok "Login screen" "Atmos's, in place of $OLD_DM (kept, switched off)"
   elif systemctl is-enabled greetd.service >/dev/null 2>&1; then result ok "Login screen" "Atmos's, already"
   else result ok "Login screen" "comes with Atmos"; fi
 
@@ -334,10 +345,7 @@ check_all() {
   if unshare -Ur true >/dev/null 2>&1; then result ok "Chromium's sandbox" "can run"
   else result warn "Chromium's sandbox" "can't start here" "Unprivileged user namespaces are off (as on linux-hardened), so Atmos would run without Chromium's sandbox and open no web pages. Atmos's setup says how to turn them on; nothing is changed for you."; fi
 
-  if pacman -Qq atmos-desktop >/dev/null 2>&1; then
-    UPDATING=$(pacman -Q atmos-desktop | awk '{ print $2 }')
-    result info "Atmos" "${UPDATING%-*} is here: this updates or repairs it"
-  fi
+  [ -n "$UPDATING" ] && result info "Atmos" "${UPDATING%-*} is here: this updates or repairs it"
   for v in firefox chromium brave-bin google-chrome librewolf zen-browser-bin vivaldi; do pacman -Qq "$v" >/dev/null 2>&1 && HAS_BROWSER=$v && break; done
   return 0
 }
@@ -513,8 +521,10 @@ plan "Download Atmos ${VERSION}" \
 plan "Update Arch and install Atmos" \
   "sudo pacman -Syu --noconfirm, with Atmos in it: both together, or neither. What it changes is in the log." \
   "With it come Atmos's own compositor, greetd, PipeWire, the keyring, the portals and fonts${SOUND_FIRMWARE:+, and firmware for this sound card ($SOUND_FIRMWARE)}. It limits the system's logs to 500 MB and its crash dumps to 2 GB."
-plan "Make Atmos the desktop" \
+if [ "$KEEP" = 1 ]; then plan "Nothing else" "Your login screen and the rest of the system stay as they are. To make Atmos what the computer starts with: atmos-setup."
+else plan "Make Atmos the desktop" \
   "atmos-setup: greetd as the login screen$([ -n "$OLD_DM" ] && echo " ($OLD_DM switched off, not removed)"), starting on $([ "$BOOT" = lock ] && echo "Atmos's lock screen" || echo "the login screen"); your keyring unlocked by your password$([ "$NVIDIA" = 1 ] && echo "; NVIDIA's packages for Wayland"); the boot splash, in the initramfs."
+fi
 [ "$BROWSER" != none ] && plan "Install ${BROWSER^}" "sudo pacman -S --needed --noconfirm $BROWSER"
 wrap '' "It never touches disks, partitions, the bootloader or your files. Each system file it replaces is kept beside it as <file>.atmos-backup, and every command and its output goes to ~/.local/state/atmos/install.log."
 }
@@ -527,7 +537,7 @@ while [ "$YES" = 0 ]; do
     page "Ready to install"
     say "Atmos $VERSION, $((SIZE_BYTES / 1048576)) MB"
     say "Arch's updates, with it"
-    [ -n "$OLD_DM" ] && say "Its login screen, not $OLD_DM's"
+    if [ "$KEEP" = 1 ]; then say "Your login screen stays"; elif [ -n "$OLD_DM" ]; then say "Its login screen, not $OLD_DM's"; fi
     [ "$BROWSER" != none ] && say "${BROWSER^}"
     printf '\n'; wrap "$C_DIM" "Your files, disks and bootloader aren't touched."; printf '%s' "$C_RESET"
     say "Don't like it? atmos-remove puts back what you had."
@@ -579,10 +589,11 @@ else
 
   STOPPED_NOTE=" Some of the install may be done; running it again carries on from there. The log: $LOG"
   CHANGING=1
+  [ "$KEEP" = 1 ] || : >"$SETUP_DUE"
   step "Updating Arch with Atmos" "Atmos installed" together "$package" \
     || failed "pacman installs all of it or nothing, so neither Arch nor Atmos is half updated." "The log above says what pacman refused. If it's a library atmos-desktop needs, Arch is a step ahead of Atmos: wait for the next Atmos, and run this again. If it's something else, put it right and run this again."
 
-  step "Setting up the desktop" "Desktop set up" env ATMOS_FROM_INSTALL=1 /usr/bin/atmos-setup "${setup_args[@]}" \
+  [ "$KEEP" = 1 ] || step "Setting up the desktop" "Desktop set up" env ATMOS_FROM_INSTALL=1 /usr/bin/atmos-setup "${setup_args[@]}" \
     || failed "Atmos is installed, but its setup stopped part way: the login screen may not be set up yet. Before restarting, run it again; Ctrl+Alt+F2 is a text console either way." "Run atmos-setup to see where it stops; it skips what is done."
 
   if [ "$BROWSER" != none ]; then
@@ -592,8 +603,8 @@ else
 
   # What the steps left behind, looked at rather than assumed.
   [ -x /usr/lib/atmos/compositor/bin/Hyprland ] || { row warn "Compositor" "missing: the session can't start"; hint "Reinstall atmos-desktop, and say so at $REPO/issues."; }
-  systemctl is-enabled greetd.service >/dev/null 2>&1 || { row warn "Login screen" "greetd isn't on"; hint "sudo systemctl enable greetd"; }
-  if ! grep -qw splash /proc/cmdline; then
+  [ "$KEEP" = 1 ] || systemctl is-enabled greetd.service >/dev/null 2>&1 || { row warn "Login screen" "greetd isn't on"; hint "sudo systemctl enable greetd"; }
+  if [ "$KEEP" = 0 ] && ! grep -qw splash /proc/cmdline; then
     row info "Boot splash" "one line to add, if you want it"
     if [ -f /etc/default/grub ]; then hint "GRUB: add splash to GRUB_CMDLINE_LINUX_DEFAULT in /etc/default/grub, then sudo grub-mkconfig -o /boot/grub/grub.cfg"
     elif [ -d /boot/loader/entries ]; then hint "systemd-boot: add splash to the options line of your entry in /boot/loader/entries/"
@@ -605,7 +616,8 @@ else
 fi
 
 page "Atmos is installed."
-if [ "$BOOT" = lock ]; then wrap '' "Restart, and your password opens the desktop."
+if [ "$KEEP" = 1 ]; then wrap '' "Log out and back in, or restart, and choose Atmos where you sign in."
+elif [ "$BOOT" = lock ]; then wrap '' "Restart, and your password opens the desktop."
 else wrap '' "Restart, and sign in. The session is Atmos."; fi
 keys "Super|apps, files, commands" "Alt+Tab|the next window" "Super+drag|move the whole desktop"
 printf '\n'; wrap "$C_DIM" "If something's wrong: Ctrl+Alt+F2 is a text console, atmos-setup sets it up again."; printf '%s' "$C_RESET"

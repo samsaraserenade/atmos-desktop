@@ -59,6 +59,9 @@ all. Your own settings in `/etc/systemd/` win.
 
 **Atmos** tells you in Settings when there's a new version. Press Update, or
 run the installer again: it checks the signature, and asks for your password.
+If your login screen isn't Atmos's (you installed the package by itself, or
+went back to your own), an update leaves it alone. `atmos-setup` makes Atmos
+what the computer starts with.
 
 **Arch** updates with the installer, in Settings → System → Updates, or with
 `sudo pacman -Syu`. Sometimes pacman refuses with "breaks dependency … required

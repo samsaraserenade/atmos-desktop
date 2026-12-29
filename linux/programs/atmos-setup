@@ -288,6 +288,8 @@ CONF
   fi
 fi
 
+# Through: an update no longer has this to finish (install.sh SETUP_DUE).
+[ "$DRY" = 1 ] || rm -f "$HOME/.local/state/atmos/setup-due"
 # install.sh and dev-install.sh say what's next themselves.
 [ -n "${ATMOS_FROM_INSTALL:-}" ] && exit 0
 say "Done."
