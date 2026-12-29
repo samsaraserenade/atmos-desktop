@@ -35,7 +35,7 @@ test('screen capture is Atmos\'s own: no extension, frame or web page reaches it
   const users = ['js/core', 'system/files', 'system/terminal'].flatMap(dir => fs.readdirSync(path.join(core, dir)).map(file => `${dir}/${file}`)).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.'))
     .filter(file => /atmosCore\??\.snip/.test(read(file)));
   assert.deepEqual(users, ['js/core/screenshot.js']);
-  const main = read('main.js');
+  const main = `${read('main.js')}\n${read('system/snip/snip-main.cjs')}`;
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(snip:[^']+)', (\[[^\]]*\])/g)].map(match => ({ how: match[0].split('(')[0], name: match[1], roles: match[2] }));
   assert.ok(channels.length === 6 && channels.every(channel => channel.how === '_page.handle'), 'every one through the gate');
   // The overlay's (its page listening; the frozen frame drawn; the choice; the picture after it): the shell's window alone, never a page or a frame.
