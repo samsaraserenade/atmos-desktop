@@ -183,7 +183,7 @@ const waitShell = async app => { for (let i = 0; i < 100; i++) { const found = s
       await page.evaluate(() => window.atmosCore.extensionManager.updateAtmos());
       let lines = [];
       for (let i = 0; i < 50 && !lines.length; i++) { lines = await app.evaluate(() => globalThis.__typed); await sleep(100); }
-      check('Update runs the installer in the Terminal', lines.length === 1 && lines[0] === 'curl -fsSL https://atmos.you/install | bash\r', lines);
+      check('Update runs the installer in the Terminal', lines.length === 1 && lines[0] === 'bash /usr/lib/atmos/install.sh\r', lines);
     });
     current = 'an update since login: the file changed';
     const rules = path.join(home, 'hyprland.lua');

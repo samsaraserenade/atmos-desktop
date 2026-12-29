@@ -67,12 +67,13 @@ how it limits what they can do.
 
 ## Atmos itself
 
-- **Signed updates.** Atmos takes a new version only if its size
-  and SHA-256 match the release's signed index, so a file swapped on the
-  download page is refused. Whoever hosts the files can hold an update
-  back, not change one. The installer checks the package it downloads the
-  same way, with the key written in it, so it's as safe as where you got the
-  installer from.
+- **Signed updates.** Update runs the installer that came with your Atmos
+  (`/usr/lib/atmos/install.sh`), not one from a website. It takes a new
+  version only if its SHA-256 is in the release's list, that list is signed
+  with Atmos's key, written in the installer, and it isn't older than yours.
+  So a file swapped on the download page is refused: whoever hosts the files
+  can hold an update back, not change one. The first install is as safe as
+  where you got the installer from.
 - **Atmos's own pages.** Atmos's own pages run only Atmos's own code and
   never navigate away from Atmos: their Content-Security-Policy refuses
   injected scripts, they are sandboxed, and developer tools are off in

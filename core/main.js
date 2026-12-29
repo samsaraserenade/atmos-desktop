@@ -571,7 +571,8 @@ const _installs = createExtensionInstalls({
   page: _page, ROLE, mustActFor: _mustActFor, manager: _manager, extensionAsks: () => _extensionAsks, extensionData: () => _extensionData, devFolders: () => _devFolders,
   refusedForSandbox: _refusedForSandbox, communityRefusal: _communityRefusal, webRefusal: _webRefusal,
   settingsParent: _settingsParent, choose: _choose, freshPanelIcons: entry => _panels.freshIcons(entry),
-  updateAtmos: () => _runInTerminal('curl -fsSL https://atmos.you/install | bash'),
+  // The installer the package carries, not the website's: an update trusts Atmos's key alone.
+  updateAtmos: () => _runInTerminal('bash /usr/lib/atmos/install.sh'),
 });
 /** Settings and the footer icon told what's installed, waiting and wrong. */
 function _broadcastManager(status) { return _installs.broadcastManager(status); }
@@ -1213,7 +1214,6 @@ _page.handle('session:open-again', [ROLE.desktop], async () => {
 });
 // An update waiting for you to log out (the rules Hyprland runs aren't this Atmos's): why, or null.
 _page.handle('session:update-pending', [ROLE.desktop], () => _updatePending);
-// "Update" there: the installer from the README, run where you see it and type your password. One fixed line.
 // Between the desktop window and the shell's windows, only the messages each
 // side takes (shell-windows.cjs), in their shapes: the desktop tells the
 // shell what to show (Settings' dot, the theme); the shell asks
