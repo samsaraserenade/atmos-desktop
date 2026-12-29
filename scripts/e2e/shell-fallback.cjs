@@ -174,32 +174,16 @@ const waitShell = async app => { for (let i = 0; i < 100; i++) { const found = s
         seen.surfaces.length === 0 && !seen.desktop.shell && seen.desktop.taskbar && seen.desktop.taskbarClickable, seen);
       check('…and says "log out to finish updating", with why', seen.desktop.toast.some(text => /Log out to finish updating/.test(text) && /from before this update/.test(text)) && /from before this update/.test(seen.pending?.why), seen);
     });
-    current = 'the AppImage updated without its package';
-    const old = path.join(home, 'old-hyprland.lua');
-    fs.writeFileSync(old, `atmosLua = { contract = ${HYPRLAND_LUA_CONTRACT - 1} }\n`);
-    luaAnswer = `error: atmos-lua ${HYPRLAND_LUA_CONTRACT - 1} ${fnv1a(fs.readFileSync(old))} ${old}`;
+    current = 'Update, for a newer Atmos';
     await run(async (app, page) => {
-      const seen = await pendingLook(app, page);
-      check('the AppImage updated without its package (the rules installed are old too): its own window, and "finish updating" by the package, not only logging out', seen.surfaces.length === 0 && seen.desktop.taskbarClickable
-        && seen.pending?.package === true && seen.desktop.toast.some(text => /Finish updating Atmos/.test(text) && /atmos\.you\/install/.test(text) && !/Log out to finish/.test(text)), seen);
-      await page.screenshot({ path: path.join(out, 'one-more-step.png') }).catch(() => {});
-      check('…the clock on it, an extension or not', await page.evaluate(() => /^\d/.test(document.querySelector('[data-tray="plugin:clock"]:not([hidden]) .taskbar-slot-text')?.textContent || '')));
       // Never pressed unless the stand-in shell is what every Terminal here gets: the line would run for real.
       const stood = await app.evaluate((_electronModule, where) => Array.isArray(globalThis.__typed) && process.mainModule.require(where).spawn.standIn === true, PTY);
-      check('…(the stand-in shell is in place)', stood);
-      const typed = async () => { for (let i = 0; i < 50; i++) { const lines = await app.evaluate(() => globalThis.__typed); if (lines.length) return lines; await sleep(100); } return []; };
-      const line = 'curl -fsSL https://atmos.you/install | bash\r';
-      if (stood) {
-        const press = () => page.evaluate(() => window.atmosCore.installPackage());
-        await page.locator('.atmos-toast button', { hasText: 'Update' }).click();
-        let lines = await typed();
-        check('…Update runs the installer in the Terminal, in Atmos\'s own window', lines.length === 1 && lines[0] === line, lines);
-        const tabs = await page.evaluate(() => document.querySelectorAll('.terminal-view').length);
-        await app.evaluate(() => { globalThis.__typed = []; });
-        const again = await press();
-        lines = await typed();
-        check('…and in a tab of its own with the Terminal already open', again === true && lines.length === 1 && lines[0] === line && await page.evaluate(() => document.querySelectorAll('.terminal-view').length) === tabs + 1, { again, lines });
-      }
+      check('(the stand-in shell is in place)', stood);
+      if (!stood) return;
+      await page.evaluate(() => window.atmosCore.extensionManager.updateAtmos());
+      let lines = [];
+      for (let i = 0; i < 50 && !lines.length; i++) { lines = await app.evaluate(() => globalThis.__typed); await sleep(100); }
+      check('Update runs the installer in the Terminal', lines.length === 1 && lines[0] === 'curl -fsSL https://atmos.you/install | bash\r', lines);
     });
     current = 'an update since login: the file changed';
     const rules = path.join(home, 'hyprland.lua');

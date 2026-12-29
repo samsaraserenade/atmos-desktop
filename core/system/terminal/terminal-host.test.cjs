@@ -4,19 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { MAX_SESSIONS, MAX_WRITE, terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./terminal-host.cjs');
 
-test('a shell\'s environment: the AppImage\'s taken out, the terminal\'s put in', () => {
+test('a shell\'s environment: what\'s Atmos\'s alone taken out, the terminal\'s put in', () => {
   const env = terminalEnv({
-    APPDIR: '/tmp/.mount_Atmos.x', APPIMAGE: '/home/r/.local/share/atmos/Atmos.AppImage', ARGV0: 'x', OWD: '/home/r',
-    PATH: '/tmp/.mount_Atmos.x:/tmp/.mount_Atmos.x/usr/sbin:/usr/local/bin:/usr/bin',
-    LD_LIBRARY_PATH: '/tmp/.mount_Atmos.x/usr/lib',
-    XDG_DATA_DIRS: '/tmp/.mount_Atmos.x/usr/share/::/usr/share/gnome:/usr/local/share/:/usr/share/',
+    PATH: '/usr/local/bin:/usr/bin',
     ATMOS_SESSION: '1', ELECTRON_RUN_AS_NODE: '1', ELECTRON_OZONE_PLATFORM_HINT: 'wayland', CHROME_DESKTOP: 'atmos.desktop',
     HOME: '/home/r', SHELL: '/bin/bash', WAYLAND_DISPLAY: 'wayland-1', TERM: 'dumb',
   }, { version: '0.24.0' });
   assert.equal(env.PATH, '/usr/local/bin:/usr/bin');
-  assert.equal('LD_LIBRARY_PATH' in env, false, 'only the AppImage\'s: gone');
-  assert.equal(env.XDG_DATA_DIRS, '/usr/share/gnome:/usr/local/share/:/usr/share/');
-  for (const key of ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD', 'ATMOS_SESSION', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_OZONE_PLATFORM_HINT', 'CHROME_DESKTOP']) {
+  for (const key of ['ATMOS_SESSION', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_OZONE_PLATFORM_HINT', 'CHROME_DESKTOP']) {
     assert.equal(key in env, false, key);
   }
   assert.equal(env.HOME, '/home/r');
@@ -25,8 +20,6 @@ test('a shell\'s environment: the AppImage\'s taken out, the terminal\'s put in'
   assert.equal(env.COLORTERM, 'truecolor');
   assert.equal(env.TERM_PROGRAM, 'Atmos');
   assert.equal(env.TERM_PROGRAM_VERSION, '0.24.0');
-  // Not from an AppImage (from source): the lists as they are.
-  assert.equal(terminalEnv({ PATH: '/a:/b', LD_LIBRARY_PATH: '/x' }).LD_LIBRARY_PATH, '/x');
 });
 
 test('the login shell', () => {

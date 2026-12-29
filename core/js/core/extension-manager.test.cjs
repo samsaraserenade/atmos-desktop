@@ -909,32 +909,19 @@ test('a signed index naming a newer Atmos offers it; an older, equal or malforme
 
   // No "core" entry (an index from before this was added): nothing offered.
   let status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
-  assert.deepEqual(status.core, { current: '0.12.0', available: null, offer: null, seen: false });
+  assert.deepEqual(status.core, { current: '0.12.0', available: null, seen: false });
 
   w.resignWith({ core: { version: '0.13.0' } });
   status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
   assert.deepEqual(status.core, {
     current: '0.12.0', available: '0.13.0', seen: true,
-    offer: { version: '0.13.0', installers: [], source: w.source },
   });
   assert.equal(status.packages.length, 1, 'the packages are read as before');
-
-  // The AppImage an index names comes with the offer, from that source: "installers", only their known fields
-  // (atmos-update.cjs checks them), at most 8. "installer" (the Windows one Atmos 0.19 to 0.23 read) isn't read.
-  const appImage = { file: 'Atmos-0.13.0.AppImage', size: 4321, sha256: 'b'.repeat(64), platform: 'linux', arch: 'x64', url: 'https://elsewhere.example/x', extra: true };
-  const windows = { file: 'Atmos.Setup.0.13.0.exe', size: 1234, sha256: 'a'.repeat(64), platform: 'win32', arch: 'x64' };
-  w.resignWith({ core: { version: '0.13.0', installer: windows, installers: [appImage, 'junk', ...Array(10).fill(appImage)] } });
-  status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
-  const { url: _ignored, extra: _extra, ...linux } = appImage;
-  assert.deepEqual(status.core.offer.installers[0], linux);
-  assert.equal(status.core.offer.installers.length, 7, 'at most 8 looked at; one not an entry');
-  assert.equal('installer' in status.core.offer, false, 'the Windows one not passed on');
 
   for (const [version, app] of [['0.12.0', '0.12.0'], ['0.11.0', '0.12.0'], ['not a version', '0.12.0'], ['0.13.0', null]]) {
     w.resignWith({ core: { version } });
     status = await w.start({ appVersion: app }).manager.checkForUpdates();
     assert.equal(status.core.available, null, `index ${version}, Atmos ${app}`);
-    assert.equal(status.core.offer, null, `index ${version}, Atmos ${app}`);
   }
   // A source that answered with an older "core" counts as seen: nothing newer.
   w.resignWith({ core: { version: '0.11.0' } });
@@ -955,15 +942,3 @@ test('"core" is covered by the index signature', async t => {
   assert.equal(status.sources[0].ok, false);
 });
 
-test('the AppImage\'s hash is covered by the index signature', async t => {
-  const w = world(t);
-  w.publish('plugin', 'chimes', '1.0.0');
-  w.resignWith({ core: { version: '0.13.0', installers: [{ file: 'Atmos-0.13.0.AppImage', size: 10, sha256: 'a'.repeat(64), platform: 'linux', arch: 'x64' }] } });
-  const indexFile = path.join(w.source, 'index.json');
-  const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
-  index.core.installers[0].sha256 = 'b'.repeat(64);
-  fs.writeFileSync(indexFile, JSON.stringify(index));
-  const status = await w.start({ appVersion: '0.12.0' }).manager.checkForUpdates();
-  assert.equal(status.core.offer, null);
-  assert.equal(status.sources[0].ok, false);
-});

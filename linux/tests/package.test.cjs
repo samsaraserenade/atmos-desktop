@@ -15,7 +15,7 @@ const HERE = path.dirname(__dirname);
 const ROOT = path.dirname(HERE);
 const PKGBUILD = fs.readFileSync(path.join(HERE, 'PKGBUILD'), 'utf8');
 
-test('never stripped: strip cuts an AppImage down to its runtime (125 MB to 188 KB)', () => {
+test('never stripped: Electron\'s own files, as they were released', () => {
   assert.match(PKGBUILD, /^options=\([^)]*'!strip'[^)]*\)$/m);
 });
 
@@ -83,7 +83,7 @@ test('built from this checkout as install.sh builds it: every file in its place,
       assert.equal(modes[file], '-rw-r--r--', file);
     }
     assert.ok(!modes['usr/share/plymouth/themes/atmos/atmos-mark.png'], 'not the pictures\' source');
-    assert.ok(!Object.keys(modes).some(name => /AppImage|^usr\/local|atmos-bars|libalpm/.test(name)), 'no Atmos, nothing in /usr/local, no plugin or its hook');
+    assert.ok(!Object.keys(modes).some(name => /^usr\/lib\/atmos\/app|^usr\/local|atmos-bars|libalpm/.test(name)), 'no Atmos, nothing in /usr/local, no plugin or its hook');
     assert.ok(!Object.keys(modes).some(name => /^usr\/lib\/atmos\/compositor|atmos-own\.desktop/.test(name)), 'no compositor carried (none), and no login entry of its own');
     const info = spawnSync('bsdtar', ['-xOf', path.join(dir, pkg), '.PKGINFO'], { encoding: 'utf8' }).stdout;
     for (const dep of ['xorg-xwayland', 'hyprland-guiutils', 'greetd', 'gnome-keyring', 'python-gobject', 'plymouth']) assert.match(info, new RegExp(`^depend = ${dep}$`, 'm'), dep);
@@ -95,20 +95,26 @@ test('built from this checkout as install.sh builds it: every file in its place,
   }
 });
 
-test('the package a release carries (ATMOS_APPIMAGE, scripts/build/build-package.sh): the AppImage in it, for the first login to copy', { skip: !makepkg && 'makepkg, fakeroot or bsdtar missing (base-devel)' }, () => {
+test('Atmos itself (ATMOS_APP_DIR, what npm run build:linux made): carried once, in /usr/lib/atmos/app, root\'s to change and everyone\'s to read', { skip: !makepkg && 'makepkg, fakeroot or bsdtar missing (base-devel)' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-package-'));
   try {
     for (const name of ['PKGBUILD', 'atmos-desktop.install']) fs.copyFileSync(path.join(HERE, name), path.join(dir, name));
-    const appimage = path.join(dir, 'Atmos-test.AppImage');
-    fs.writeFileSync(appimage, '#!/bin/sh\nexit 0\n');
+    // Built with a umask that keeps others out: the package opens it, or only root could start Atmos.
+    const app = path.join(dir, 'linux-unpacked');
+    fs.mkdirSync(path.join(app, 'resources', 'app'), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(app, 'atmos'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+    fs.writeFileSync(path.join(app, 'resources', 'app', 'package.json'), '{}', { mode: 0o600 });
     const built = spawnSync('makepkg', ['--force', '--nodeps', '--noconfirm'], {
       cwd: dir, encoding: 'utf8',
-      env: { PATH: process.env.PATH, HOME: dir, ATMOS_SOURCE_DIR: ROOT, ATMOS_APPIMAGE: appimage, ATMOS_COMPOSITOR_PREFIX: 'none', PKGDEST: dir, SRCDEST: dir, BUILDDIR: path.join(dir, 'build') },
+      env: { PATH: process.env.PATH, HOME: dir, ATMOS_SOURCE_DIR: ROOT, ATMOS_APP_DIR: app, ATMOS_COMPOSITOR_PREFIX: 'none', PKGDEST: dir, SRCDEST: dir, BUILDDIR: path.join(dir, 'build') },
     });
     assert.equal(built.status, 0, built.stderr + built.stdout);
     const pkg = fs.readdirSync(dir).find(name => /^atmos-desktop-.+\.pkg\.tar\./.test(name));
     const listed = spawnSync('bsdtar', ['-tvf', path.join(dir, pkg)], { encoding: 'utf8' }).stdout;
-    assert.match(listed, /^-rwxr-xr-x .* usr\/lib\/atmos\/Atmos\.AppImage$/m, 'carried, executable, where atmos-run looks (ATMOS_APPIMAGE_SEED)');
+    assert.match(listed, /^-rwxr-xr-x .*root +root .* usr\/lib\/atmos\/app\/atmos$/m, 'where atmos-run starts it');
+    assert.match(listed, /^drwxr-xr-x .* usr\/lib\/atmos\/app\/resources\/app\/$/m);
+    assert.match(listed, /^-rw-r--r-- .* usr\/lib\/atmos\/app\/resources\/app\/package\.json$/m);
+    assert.doesNotMatch(listed, /AppImage/, 'one copy, and no other');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

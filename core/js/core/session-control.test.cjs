@@ -43,11 +43,11 @@ test('listens on a real named pipe, made 0600, replacing a plain file', { skip: 
   }
 });
 
-test('a replaced AppImage is told from the one Atmos started from', () => {
+test('a replaced Atmos is told from the one Atmos started from', () => {
   const stat = { ino: 7, mtimeMs: 1000, size: 50 };
-  const before = stampFile('/a.AppImage', () => stat);
+  const before = stampFile('/usr/lib/atmos/app/resources/app/core/main.js', () => stat);
   assert.deepEqual(before, { ino: 7, mtimeMs: 1000, size: 50 });
-  assert.equal(stampFile(null), null, 'not an AppImage (from source)');
+  assert.equal(stampFile(null), null, 'from source: none');
   assert.equal(stampFile('/gone', () => { throw new Error('ENOENT'); }), null);
   assert.equal(fileReplaced(before, { ...stat }), false);
   assert.equal(fileReplaced(before, { ...stat, ino: 8 }), true, 'install puts a new file in place');

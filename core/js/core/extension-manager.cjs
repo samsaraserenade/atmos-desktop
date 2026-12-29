@@ -164,18 +164,6 @@ function parseGitHub(input) {
   return { repo: name, location: `https://github.com/${name}/releases/latest/download/` };
 }
 
-/** An installer's fields in an index's "core" entry (atmos-update.cjs checks them), or null. */
-function installerFields(installer) {
-  if (!installer || typeof installer !== 'object' || Array.isArray(installer)) return null;
-  const { file, size, sha256: hash, platform, arch } = installer;
-  return { file, size, sha256: hash, platform, arch };
-}
-
-/** "installers" (one per platform: Linux's AppImage), their fields; at most 8. ("installer", the Windows one, isn't read.) */
-function installersFields(installers) {
-  return Array.isArray(installers) ? installers.slice(0, 8).map(installerFields).filter(Boolean) : [];
-}
-
 /**
  * @param {object} options
  * @param {string} options.userData            Atmos's user-data folder
@@ -379,14 +367,9 @@ function createExtensionManager({
     const packages = index.packages.map(readIndexEntry).filter(Boolean)
       .map(item => ({ ...item, source: source.location }));
     rememberOfficialIds(source.location, packages);
-    // The newest Atmos, as the signed index states it ("core": { "version",
-    // "installers" }). The download page "Atmos X is available" opens is
-    // Core's own setting, never a URL from a source; the AppImage Atmos
-    // updates itself with comes from this source, checked against the
-    // index's hash (atmos-update.cjs).
-    const core = isValidVersion(index.core?.version)
-      ? { version: index.core.version, installers: installersFields(index.core.installers), source: source.location }
-      : null;
+    // The newest Atmos, as the signed index states it ("core": { "version" }):
+    // only that there is one, never where to get it.
+    const core = isValidVersion(index.core?.version) ? { version: index.core.version } : null;
     const featured = Array.isArray(index.featured) ? index.featured.filter(id => typeof id === 'string' && VALID_ID.test(id)).slice(0, 8) : [];
     return { name: typeof index.name === 'string' ? index.name : null, packages, core, featured };
   }
@@ -636,8 +619,7 @@ function createExtensionManager({
       applied: appliedRecords(),
       updates: packages.filter(item => item.action === 'update' && !item.pending).length,
       // "Atmos X is available": the newest version a source's signed index
-      // names, when it is newer than this one. `offer` is that entry with
-      // its AppImage and source, for Atmos to update itself; `seen` says a
+      // names, when it is newer than this one. `seen` says a
       // source answered with a "core" entry at all (offline, nothing is
       // known either way).
       core: (() => {
@@ -645,7 +627,6 @@ function createExtensionManager({
         return {
           current: appVersion,
           available: newer ? lastCheck.core.version : null,
-          offer: newer ? lastCheck.core : null,
           seen: lastCheck.coreSeen === true,
         };
       })(),

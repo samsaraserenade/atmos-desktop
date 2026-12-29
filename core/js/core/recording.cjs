@@ -20,7 +20,7 @@ const LIMITS = Object.freeze(['5', '10', '20', 'off']);
 const BITRATES = Object.freeze(['auto', '8', '12', '20', '30', '50']);
 const DEFAULTS = Object.freeze({ size: '1440', bitrate: 'auto', limit: '10' });
 const PROGRAM = '/usr/bin/atmos-record';
-// What to do when it isn't there: an Atmos updated by itself (the AppImage) on session files from before 2.0.10.
+// What to do when it isn't there: an Atmos on session files from before 2.0.10.
 const NOT_INSTALLED = 'The recorder comes with Atmos’s session files: run Atmos’s installer again';
 
 /** recording.conf's text as { size, bitrate, limit }; anything else in it, or missing, is the default. */

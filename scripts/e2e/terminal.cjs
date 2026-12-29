@@ -71,7 +71,7 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
       executablePath: ELECTRON,
       args: [repo, `--extensions-root=${noBundled}`, '--no-sandbox', '--disable-gpu', ...(process.env.WAYLAND_DISPLAY && !process.env.DISPLAY ? ['--ozone-platform=wayland'] : [])],
       cwd: repo,
-      env: { ...env, SHELL: '/bin/bash', PS1: '$ ', HISTFILE: path.join(home, '.bash_history'), APPDIR: '/tmp/.mount_Atmos.e2e', PATH: `/tmp/.mount_Atmos.e2e:${process.env.PATH}` },
+      env: { ...env, SHELL: '/bin/bash', PS1: '$ ', HISTFILE: path.join(home, '.bash_history'), ATMOS_SESSION: '1' },
     });
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
@@ -81,13 +81,13 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     await page.waitForSelector('.terminal-panel .terminal-view .xterm', { timeout: 15000 });
     check('Atmos opens on the Terminal panel (the only one) with one tab', (await tabCount(page)) === 1);
     check('the shell gives a prompt', !!(await waitForText(page, /\$[\s\u00a0]*$/m)));
-    await page.keyboard.type('echo "sum=$((6*7)) dir=$PWD term=$TERM app=${APPDIR:-none} path=${PATH%%:*}"\n');
-    const answered = await waitForText(page, /sum=42 dir=\S+ term=\S+ app=\S+ path=\S+/);
-    const fields = Object.fromEntries((answered?.match(/sum=42 (dir=\S+ term=\S+ app=\S+ path=\S+)/)?.[1] || '').split(' ').map(pair => pair.split('=')));
+    await page.keyboard.type('echo "sum=$((6*7)) dir=$PWD term=$TERM session=${ATMOS_SESSION:-none}"\n');
+    const answered = await waitForText(page, /sum=42 dir=\S+ term=\S+ session=\S+/);
+    const fields = Object.fromEntries((answered?.match(/sum=42 (dir=\S+ term=\S+ session=\S+)/)?.[1] || '').split(' ').map(pair => pair.split('=')));
     check('typed in, answered by the shell', !!answered, answered);
     check('in the home folder', fields.dir === home, fields);
     check('TERM is xterm-256color', fields.term === 'xterm-256color', fields);
-    check('the AppImage\'s environment left out (APPDIR, its folder in PATH)', fields.app === 'none' && fields.path !== '/tmp/.mount_Atmos.e2e', fields);
+    check('what tells Atmos it\'s in its session left out', fields.session === 'none', fields);
     await page.screenshot({ path: path.join(out, '1-shell.png') });
 
     // ── Ctrl+R is the shell's, not Atmos's reload ──

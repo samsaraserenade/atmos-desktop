@@ -182,7 +182,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
   openAgain: () => ipcRenderer.invoke('session:open-again'),
   // An update waiting for a log-out: the rules Hyprland runs aren't this Atmos's (hyprland-lua-check.cjs). Why, or null.
   updatePending: () => ipcRenderer.invoke('session:update-pending'),
-  installPackage: () => ipcRenderer.invoke('session:install-package'),
   // The command bar's window (js/shell/bar.js): away once a flash has been shown.
   commandBarWindow: {
     hide: () => ipcRenderer.invoke('bar:hide'),
@@ -777,12 +776,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     takeDataCleanup: ()                    => ipcRenderer.invoke('extensions:take-data-cleanup'),
     frameFailed:   (kind, id, reason)      => ipcRenderer.invoke('extensions:frame-failed', kind, id, reason),
     upgradeDownloaded: ()                  => ipcRenderer.invoke('extensions:upgrade-is-downloaded'),
-    openAtmosDownload: ()                  => ipcRenderer.invoke('extensions:open-atmos-download'),
-    // Atmos updating itself: download (automatic updates off), install now
-    // (Atmos quits and starts again), and the setting.
-    downloadAtmosUpdate: ()                => ipcRenderer.invoke('extensions:atmos-update-download'),
-    installAtmosUpdate: ()                 => ipcRenderer.invoke('extensions:atmos-update-install'),
-    setAtmosAutoUpdate: on                 => ipcRenderer.invoke('extensions:atmos-update-auto', on === true),
+    updateAtmos: ()                        => ipcRenderer.invoke('extensions:update-atmos'),
     // Atmos asks for Settings → Extensions (a reminder about an update was clicked).
     onShowManager: callback => {
       const listener = () => callback();

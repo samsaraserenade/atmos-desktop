@@ -206,15 +206,15 @@ else
 fi
 
 # ── 4. Chromium's sandbox ────────────────────────────────────────────────
-# The sandbox needs unprivileged user namespaces. Where they're off, the
-# AppImage's launcher starts Atmos with --no-sandbox rather than not at all;
+# The sandbox needs unprivileged user namespaces. Where they're off,
+# atmos-run starts Atmos with --no-sandbox rather than not at all;
 # Atmos then opens no web pages, and says why (chromium-sandbox.cjs). The
 # kernel's settings are yours, so this only checks.
 say "4. Chromium's sandbox (unprivileged user namespaces)"
 if unshare -Ur true >/dev/null 2>&1; then
   note "available: Atmos runs sandboxed"
 else
-  warn "Chromium's sandbox can't start here (unshare -Ur true fails), so the AppImage would start Atmos WITHOUT it (--no-sandbox)."
+  warn "Chromium's sandbox can't start here (unshare -Ur true fails), so Atmos would start WITHOUT it (--no-sandbox)."
   warn "A web page that gets past a bug in Chromium could then run programs as you, so Atmos Browser would open no web pages."
   if [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ]; then
     note "To turn user namespaces on, now and at every start (kernel.unprivileged_userns_clone is 0, as on linux-hardened):"

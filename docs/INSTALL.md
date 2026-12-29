@@ -57,13 +57,8 @@ all. Your own settings in `/etc/systemd/` win.
 
 ## Updates
 
-**Atmos** updates itself. It downloads a new version in the background, checks
-its signature, and switches to it when you quit Atmos or press "Restart to
-update" in Settings. Turn off "Update Atmos automatically" there and it only
-tells you.
-
-**The compositor and login session** change less often. When a release says they
-did, run the installer again.
+**Atmos** tells you in Settings when there's a new version. Press Update, or
+run the installer again: it checks the signature, and asks for your password.
 
 **Arch** updates with the installer, in Settings → System → Updates, or with
 `sudo pacman -Syu`. Sometimes pacman refuses with "breaks dependency … required
@@ -111,5 +106,5 @@ For the boot splash, add `splash` to the kernel's command line. With GRUB, that'
 `sudo grub-mkconfig -o /boot/grub/grub.cfg`. `GRUB_TIMEOUT_STYLE=hidden` and
 `GRUB_TIMEOUT=1` there hide GRUB's menu too.
 
-From a clone of this repository, `linux/install.sh <Atmos AppImage>` does the
-same. Atmos isn't in the AUR yet, as it isn't taking new accounts.
+From a clone of this repository, `npm ci && npm run build:linux`, then
+`linux/install.sh`, does the same. Atmos isn't in the AUR yet, as it isn't taking new accounts.

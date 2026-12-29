@@ -46,9 +46,6 @@ export function onAtmosDot(fn) {
 function describeAtmosUpdate(summary) {
   if (!summary?.atmosUpdate) return null;
   const { version } = summary.atmosUpdate;
-  const self = summary.atmos?.version === version ? summary.atmos : null;
-  if (self?.phase === 'ready') return { short: `${version} ready`, long: `Atmos ${version} is ready: restart to update` };
-  if (self?.phase === 'downloading') return { short: `downloading ${version}`, long: `Downloading Atmos ${version}` };
   return { short: `${version} available`, long: `Atmos ${version} is available` };
 }
 

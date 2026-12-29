@@ -23,9 +23,9 @@ function createExtensionInstalls({
   extensionFiles: _extensionFiles, filesOf: _filesOf, listedFiles: _listedFiles, describeExtension: _describeExtension, describeStandIn: _describeStandIn,
   loadApprovedNow: _loadApprovedNow, stopRemovedNow: _stopRemovedNow, activeEntries: _activeEntries, installBrowserPermissions: _installBrowserPermissions,
   atmosWindows: _atmosWindows, settingsParent: _settingsParent, choose: _choose, freshPanelIcons: _freshPanelIcons, refreshPanelWindows: _refreshPanelWindows,
-  updater: _updater, quitToInstall: _quitToInstall, atmosDownloadUrl: _atmosDownloadUrl,
+  updateAtmos: _updateAtmos,
 }) {
-  const { app, BrowserWindow, dialog, safeStorage, session, shell } = electron;
+  const { app, BrowserWindow, dialog, safeStorage, session } = electron;
 
   // ── Extension manager (Settings → Extensions, the footer icon) ───────────
 
@@ -84,15 +84,10 @@ function createExtensionInstalls({
         problems.push({ kind: entry.kind, id: entry.id, name, reason: `its developer folder didn't stand in: ${entry.standInRefused.reason}` });
       }
     }
-    // A newer Atmos: the updater's offer (it outlasts a check that couldn't
-    // reach the source), else what the last check found.
-    const update = _updater().state();
-    const newer = update.version || status.core?.available || null;
+    const newer = status.core?.available || null;
     return {
       updates: status.updates, pending: status.pending.length, problems, approvals, checkedAt: status.checkedAt,
-      atmosUpdate: newer ? { version: newer, current: app.getVersion(), download: _atmosDownloadUrl() !== null } : null,
-      // Atmos updating itself: the setting, and where a newer version is.
-      atmos: update,
+      atmosUpdate: newer ? { version: newer, current: app.getVersion() } : null,
       // Whether the last check heard from a source that names Atmos versions
       // (a folder of packages alone doesn't say whether Atmos is current).
       reached: !status.checkedAt || status.core?.seen === true,
@@ -161,11 +156,6 @@ function createExtensionInstalls({
           status = _manager.status();
         }
       }
-      // What the sources name (with "Update Atmos automatically", downloaded
-      // at once). An offer stands until its own source answers without it,
-      // so being offline changes nothing.
-      void _updater().consider(status.core?.offer || null, { answered: (status.sources || []).filter(source => source.ok).map(source => source.location) })
-        .catch(() => {});
       return _broadcastManager(status);
     } catch (error) {
       console.warn('[extensions] update check failed:', error.message);
@@ -444,24 +434,9 @@ function createExtensionInstalls({
     return failed;
   });
   _managerHandler('take-data-cleanup', () => _extensionData().takeCleanup());
-  // Atmos updating itself: download when asked (automatic updates off), install
-  // now, and the setting.
-  _managerHandler('atmos-update-download', async () => {
-    await _updater().download();
-    return _broadcastManager();
-  });
-  _managerHandler('atmos-update-install', () => {
-    _quitToInstall();
-    return _broadcastManager();
-  });
-  _managerHandler('atmos-update-auto', on => {
-    _updater().setAuto(on === true);
-    return _broadcastManager();
-  });
-  _managerHandler('open-atmos-download', async () => {
-    const url = _atmosDownloadUrl();
-    if (!url) throw new Error('No download page is set for Atmos');
-    await shell.openExternal(url);
+  // A newer Atmos is a newer package: its installer, in the Terminal, where you see what it does and type your password.
+  _managerHandler('update-atmos', () => {
+    if (!_updateAtmos()) throw new Error('The Terminal couldn’t open');
     return true;
   });
   // An upgrade's extensions downloaded already, for a page that starts after they were.

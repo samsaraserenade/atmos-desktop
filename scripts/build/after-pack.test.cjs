@@ -75,24 +75,9 @@ test('what comes with Atmos is its taskbar\'s two slots (22 Dec) and no app (28 
   for (const id of builtIn.services) assert.ok(release.services.includes(id), `${id} is built in, so it must be released`);
 });
 
-// electron-builder's own code, given package.json's settings: what it would
-// write into the AppImage.
-test('the AppImage\'s own .desktop starts Atmos with Chromium\'s sandbox on', () => {
-  const pkg = require('../../package.json');
-  const AppImageTarget = require('app-builder-lib/out/targets/appimage/AppImageTarget').default;
-  const execOf = linux => new AppImageTarget(null, {
-    platformSpecificBuildOptions: linux, config: pkg.build, appInfo: { buildVersion: pkg.version },
-  }, { computeDesktopEntry: (options, exec) => exec }, os.tmpdir()).desktopEntry.value;
-  assert.equal(execOf(pkg.build.linux), 'AppRun %U');
-  // Without "executableArgs" it adds --no-sandbox (no appimage toolset set).
-  const { executableArgs, ...unset } = pkg.build.linux;
-  assert.deepEqual(executableArgs, []);
-  assert.equal(execOf(unset), 'AppRun --no-sandbox %U');
-});
-
 test('the packed Electron\'s fuses: cookies encrypted; Node\'s ways in, and file:\'s extra privileges, off', async () => {
   const pkg = require('../../package.json');
-  const { PlatformPackager } = require('app-builder-lib/out/platformPackager');
+  const { PlatformPackager } = require('app-builder-lib');
   const { FuseV1Options } = require('@electron/fuses');
   // What electron-builder flips after afterPack, read as it reads package.json
   // (a misspelt key would be left out). Nothing in Atmos runs Electron as

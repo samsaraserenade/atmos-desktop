@@ -153,7 +153,7 @@ function listenForControl({ file, onCommand, mkfifo, warn = () => {} }) {
 
 /**
  * A file as it is now: { ino, mtimeMs, size }, or null when it isn't there.
- * The AppImage Atmos started from, stamped at start, tells whether a newer
+ * A file of Atmos's, stamped at start, tells whether a newer
  * one has been put in its place since (dev-install.sh, install.sh: a new
  * file, so a new inode), which rev/reload then starts instead.
  */

@@ -2,8 +2,8 @@
 /**
  * Is the Electron a release ships the newest of its line? Chromium's
  * security fixes reach Atmos Browser only through Electron, which backports
- * them to each supported line about weekly, and installed copies update
- * themselves to each Atmos release (core/js/core/atmos-update.cjs): a
+ * them to each supported line about weekly, and everyone who updates
+ * gets the Electron of Atmos's release: a
  * release on an older patch ships known holes to everyone.
  * publish:prepare stops on one (--allow-old-electron to go ahead).
  */

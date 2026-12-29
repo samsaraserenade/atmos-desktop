@@ -114,10 +114,10 @@ test('atmos-run ends the session with the system\'s hyprctl, never one on PATH',
   fs.mkdirSync(yours);
   const ran = path.join(root, 'ran');
   fs.writeFileSync(path.join(yours, 'hyprctl'), `#!/bin/sh\necho "$@" >> '${ran}'\n`, { mode: 0o755 });
-  const appImage = put(root, 'Atmos.AppImage'); // exits 0: you quit Atmos
+  const atmos = put(root, 'Atmos'); // exits 0: you quit Atmos
   const result = spawnSync('bash', [path.join(LINUX, 'atmos-run')], {
     encoding: 'utf8', timeout: 10000,
-    env: { PATH: `${yours}:/usr/bin:/bin`, HOME: root, XDG_STATE_HOME: path.join(root, 'state'), ATMOS_APPIMAGE: appImage, HYPRLAND_INSTANCE_SIGNATURE: 'atmos-test-no-such-instance' },
+    env: { PATH: `${yours}:/usr/bin:/bin`, HOME: root, XDG_STATE_HOME: path.join(root, 'state'), ATMOS_APP: atmos, HYPRLAND_INSTANCE_SIGNATURE: 'atmos-test-no-such-instance' },
   });
   assert.notEqual(result.status, null, 'it ended');
   assert.equal(fs.existsSync(ran), false, 'the stand-in hyprctl never ran');

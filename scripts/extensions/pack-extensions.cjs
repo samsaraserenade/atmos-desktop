@@ -13,16 +13,13 @@
  * same key: <out> is a source Atmos can install from (a folder, or the same
  * files on a web server). The index also names the Atmos version of the
  * tree it packed ("core": { "version" }, from its package.json), so an
- * older Atmos reading it says "Atmos X is available", and that version's
- * AppImage ("core": { "installers": [ { file, size, sha256, platform, arch } ] }),
- * copied into <out>, so an installed Atmos updates itself with it
- * (core/js/core/atmos-update.cjs) after checking it against this signed
- * hash. (No "installer": the Windows one, which Atmos 0.19 to 0.23 read,
- * isn't built any more; those copies say "Atmos X is available".)
+ * older Atmos reading it says "Atmos X is available". (No "installers": an
+ * Atmos up to 2.0.26 updated itself with the AppImage named there; without
+ * one it says the version is available, and opens the release's page.)
  *
  *   ids      plugin or service ids; default: the released ones in release.json
  *            (none since 28 Oct: the shell is released alone, and index.json
- *            then lists no packages, only Atmos itself and its AppImage).
+ *            then lists no packages, only Atmos itself).
  *            --all packs every extension except system ones (they are part of Core).
  *   --from   the tree to pack (default: this repo). Point it at an export
  *            (scripts/release/export-release.cjs) to sign exactly what is published.
@@ -43,20 +40,12 @@
  *   --featured  ids, comma-separated, that Settings → Extensions shows first
  *            (Discover's wide card); ids this index doesn't list are dropped.
  *
- *   --appimage  the AppImage to name in the index (default: --from's
- *            dist/Atmos-<version>.AppImage, as npm run build:linux writes
- *            it). It is copied into <out> under that name: attach everything
- *            in <out> to the release. With --from another folder (a
- *            release), a missing AppImage stops the run, before anything is
- *            cleared or packed, and so does one older than --from's last
- *            commit (built before publish:prepare wrote it; --any-appimage
- *            allows it); --no-appimage packs without one (installed copies
- *            then can't update themselves to this version).
- *
  * The Arch package in <out> (scripts/build/build-package.sh, run first) is
  * signed with the same key: SHA256SUMS lists it, SHA256SUMS.sig is that
  * file's Ed25519 signature, and install.sh takes nothing else. A release
- * needs it, as it does the AppImage; --no-appimage goes without both.
+ * (--from another folder) needs it, built after --from's last commit
+ * (--any-package allows an older one): missing, the run stops before
+ * anything is cleared or packed; --no-package goes without it.
  *
  * Extensions with uncommitted changes in --from (a git checkout) are
  * refused, so what is signed is what was pushed; --allow-dirty allows it.
@@ -76,16 +65,13 @@ const { signExtension, verifyExtension, loadTrustedKeys, signIndex, SIGNATURE_FI
 const { packFolder, readPackage, PACKAGE_EXTENSION } = require('../../core/js/core/extension-package.cjs');
 
 const fail = message => { console.error(`pack: ${message}`); process.exit(1); };
-const { spawn, spawnSync } = require('child_process');
+const { spawnSync } = require('child_process');
 const { compareVersions } = require('../../core/js/core/extension-version.cjs');
 const { notReady } = require('../release/ci-green.cjs');
 const { storeForIndex } = require('../../core/js/sdk/store.cjs');
 // The pictures buildIndex puts beside each package (store.cjs): "quill-0.8.0.banner.webp".
 const STORE_MEDIA = /^[a-z0-9-]+-\d[^/]*\.(banner|icon|screenshot-\d)\.(png|jpe?g|webp|gif|svg)$/;
-const FLAGS = { '--all': 'all', '--keep': 'keep', '--untrusted': 'untrusted', '--same-version': 'sameVersion', '--allow-dirty': 'allowDirty', '--no-appimage': 'noAppImage', '--any-appimage': 'anyAppImage', '--any-tests': 'anyTests', '--offline': 'offline' };
-// The AppImage (package.json "build.appImage"): the same name as a release asset.
-const appImageName = version => `Atmos-${version}.AppImage`;
-const APPIMAGE_ASSET = /^Atmos-.+\.AppImage$/;
+const FLAGS = { '--all': 'all', '--keep': 'keep', '--untrusted': 'untrusted', '--same-version': 'sameVersion', '--allow-dirty': 'allowDirty', '--no-package': 'noPackage', '--any-package': 'anyPackage', '--any-tests': 'anyTests', '--offline': 'offline' };
 
 /** electron-builder style glob (relative to the kind folder) → RegExp. */
 function globToRegExp(glob) {
@@ -129,7 +115,7 @@ function copyBundled(root, kind, id, dest, filters) {
 
 function parseArgs(argv) {
   const args = {
-    ids: [], all: false, keep: false, untrusted: false, sameVersion: false, allowDirty: false, noAppImage: false, anyAppImage: false, anyTests: false, offline: false, previous: null, appimage: null, featured: null,
+    ids: [], all: false, keep: false, untrusted: false, sameVersion: false, allowDirty: false, noPackage: false, anyPackage: false, anyTests: false, offline: false, previous: null, featured: null,
     key: process.env.ATMOS_SIGNING_KEY || null, out: path.join(repo, 'dist', 'packages'), from: repo,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -138,7 +124,7 @@ function parseArgs(argv) {
     else if (arg === '--featured') {
       if (!argv[i + 1]) fail(`${arg} needs a value`);
       args.featured = argv[i += 1].split(',').map(id => id.trim()).filter(Boolean);
-    } else if (['--key', '--out', '--from', '--previous', '--appimage'].includes(arg)) {
+    } else if (['--key', '--out', '--from', '--previous'].includes(arg)) {
       if (!argv[i + 1]) fail(`${arg} needs a value`);
       const value = argv[i += 1];
       args[arg.slice(2)] = /^https:\/\//i.test(value) ? value : path.resolve(value);
@@ -193,7 +179,7 @@ async function main() {
     const dirty = uncommitted(args.from, selected);
     if (dirty.length) fail(`uncommitted changes in ${dirty.join(', ')} (commit them, or --allow-dirty)`);
   }
-  // The AppImage, found (or refused) before anything is cleared or packed.
+  // The Arch package, found (or refused) before anything is cleared or packed.
   const core = coreOf(args.from);
   // A release is another folder's (Atmos Public); this repository's own is a try, never published.
   if (args.anyTests || path.resolve(args.from) === path.resolve(repo)) console.log("  not for release: GitHub's tests weren't asked about");
@@ -201,7 +187,6 @@ async function main() {
     const reason = await notReady(args.from);
     if (reason) fail(`not ready to release: ${reason} (--any-tests to pack anyway)`);
   }
-  const appImageFrom = core ? findAppImage(args, core.version) : null;
   const archPackages = core ? findArchPackages(args, core.version) : [];
   // What the source published last, read (or refused) before anything is cleared.
   const previous = await previousIndex(args);
@@ -219,7 +204,7 @@ async function main() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-pack-'));
   fs.mkdirSync(args.out, { recursive: true });
   if (!args.keep) {
-    const old = fs.readdirSync(args.out).filter(file => file.endsWith(PACKAGE_EXTENSION) || ['index.json', 'SHA256SUMS', 'SHA256SUMS.sig'].includes(file) || APPIMAGE_ASSET.test(file) || STORE_MEDIA.test(file));
+    const old = fs.readdirSync(args.out).filter(file => file.endsWith(PACKAGE_EXTENSION) || ['index.json', 'SHA256SUMS', 'SHA256SUMS.sig'].includes(file) || STORE_MEDIA.test(file));
     for (const file of old) fs.rmSync(path.join(args.out, file));
     if (old.length) console.log(`  cleared ${old.length} file${old.length === 1 ? '' : 's'} from ${path.relative(process.cwd(), args.out) || '.'}`);
   }
@@ -249,90 +234,43 @@ async function main() {
     for (const { out } of written) fs.rmSync(out, { force: true });
     fail(`${problems.join('; ')}. Existing installs only update to a higher version: bump "version" in extension.json (or --same-version). Nothing was written.`);
   }
-  const appImage = appImageFrom ? await copyAppImage(args, appImageFrom, core.version) : null;
-  const index = buildIndex(args.out, privateKey, 'Atmos', {
-    core: core && appImage ? { ...core, installers: [appImage] } : core,
-    featured: args.featured,
-  });
-  console.log(`  ${path.relative(process.cwd(), path.join(args.out, 'index.json'))}  ${index.packages.length} packages${appImage ? ' and the AppImage' : ''}, signed`);
-  if (archPackages.length) await signPackages(args.out, archPackages, privateKey, appImage.sha256);
+  const index = buildIndex(args.out, privateKey, 'Atmos', { core, featured: args.featured });
+  console.log(`  ${path.relative(process.cwd(), path.join(args.out, 'index.json'))}  ${index.packages.length} packages, signed`);
+  if (archPackages.length) signPackages(args.out, archPackages, privateKey);
   if (untrusted) console.log('pack: packed with --untrusted: Atmos will refuse these packages unless it trusts the key (--trusted-keys, unpackaged).');
 }
 
-/** Stops the run if `file` was built before --from's last commit (unless --any-appimage). */
+/** Stops the run if `file` was built before --from's last commit (unless --any-package). */
 function checkBuiltAfterCommit(args, file, how) {
   const commit = spawnSync('git', ['log', '-1', '--format=%ct'], { cwd: args.from, encoding: 'utf8' });
   const committedAt = commit.status === 0 ? Number(commit.stdout.trim()) * 1000 : NaN;
-  if (!args.anyAppImage && Number.isFinite(committedAt) && fs.statSync(file).mtimeMs < committedAt) {
-    fail(`${file} is older than the last commit in ${args.from}, so it may not be what was published: build it again (${how} there), or --any-appimage`);
+  if (!args.anyPackage && Number.isFinite(committedAt) && fs.statSync(file).mtimeMs < committedAt) {
+    fail(`${file} is older than the last commit in ${args.from}, so it may not be what was published: build it again (${how} there), or --any-package`);
   }
-}
-
-/**
- * The AppImage for `version`: --appimage, or --from's dist/ (as npm run
- * build:linux writes it); null without one. A release (--from another
- * folder) needs it, built after --from's last commit; --no-appimage leaves
- * it out.
- */
-function findAppImage(args, version) {
-  if (args.noAppImage) return null;
-  const from = args.appimage || path.join(args.from, 'dist', appImageName(version));
-  if (!fs.existsSync(from)) {
-    if (args.appimage || path.resolve(args.from) !== path.resolve(repo)) {
-      fail(`no AppImage at ${from}: build it first (npm run build:linux in ${args.from}), or --no-appimage (installed copies then can't update themselves to ${version})`);
-    }
-    return null;
-  }
-  checkBuiltAfterCommit(args, from, 'npm run build:linux');
-  return from;
 }
 
 /** The Arch package of `version` in <out>, under both its names; [] without one, which a release can't be. */
 function findArchPackages(args, version) {
-  if (args.noAppImage) return [];
+  if (args.noPackage) return [];
   const newest = 'atmos-desktop-x86_64.pkg.tar.zst';
   const there = fs.existsSync(args.out) ? fs.readdirSync(args.out).filter(file => /^atmos-desktop-.*\.pkg\.tar\.zst$/.test(file)) : [];
   if (!there.length && path.resolve(args.from) === path.resolve(repo)) return [];
   const named = there.filter(file => file !== newest);
   if (named.length !== 1 || !named[0].startsWith(`atmos-desktop-${version}-`) || !there.includes(newest)) {
-    fail(`${args.out} needs the Arch package of ${version}, alone and under both its names: scripts/build/build-package.sh ${args.out} first (in ${args.from}), or --no-appimage`);
+    fail(`${args.out} needs the Arch package of ${version}, alone and under both its names: scripts/build/build-package.sh ${args.out} first (in ${args.from}), or --no-package`);
   }
   for (const file of there) checkBuiltAfterCommit(args, path.join(args.out, file), 'scripts/build/build-package.sh');
   return [named[0], newest];
 }
 
 /** SHA256SUMS for `files` in `dir`, and SHA256SUMS.sig: what install.sh checks a package against. */
-async function signPackages(dir, files, privateKey, appImageSum) {
-  const sums = await Promise.all(files.map(async file => (await installerEntry(path.join(dir, file))).sha256));
+function signPackages(dir, files, privateKey) {
+  const sums = files.map(file => crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, file))).digest('hex'));
   if (new Set(sums).size !== 1) fail(`${files.join(' and ')} aren't the same package: scripts/build/build-package.sh again`);
-  // The app in the package is the AppImage in the index, not one built before it.
-  const inside = crypto.createHash('sha256');
-  const tar = spawn('bsdtar', ['-xOf', path.join(dir, files[0]), 'usr/lib/atmos/Atmos.AppImage'], { stdio: ['ignore', 'pipe', 'ignore'] });
-  for await (const chunk of tar.stdout) inside.update(chunk);
-  if (inside.digest('hex') !== appImageSum) fail(`${files[0]} doesn't carry the AppImage being signed: scripts/build/build-package.sh again`);
   const list = Buffer.from(files.map((file, i) => `${sums[i]}  ${file}\n`).join(''));
   fs.writeFileSync(path.join(dir, 'SHA256SUMS'), list);
   fs.writeFileSync(path.join(dir, 'SHA256SUMS.sig'), crypto.sign(null, list, privateKey));
   console.log(`  ${path.relative(process.cwd(), path.join(dir, 'SHA256SUMS'))}  the Arch package, signed`);
-}
-
-/** The AppImage copied into <out>, as an entry of the index's "core.installers". */
-async function copyAppImage(args, from, version) {
-  const to = path.join(args.out, appImageName(version));
-  if (path.resolve(from) !== path.resolve(to)) fs.copyFileSync(from, to);
-  const entry = await installerEntry(to, { platform: 'linux', arch: 'x64' });
-  console.log(`  ${path.relative(process.cwd(), to)}  the AppImage, ${(entry.size / 1024 / 1024).toFixed(1)} MB`);
-  return entry;
-}
-
-/**
- * An entry of the index's "core.installers" for a file: its name, size and
- * SHA-256, and the platform it runs on (npm run build:linux makes an x64 AppImage).
- */
-async function installerEntry(file, { platform = 'linux', arch = 'x64' } = {}) {
-  const hash = crypto.createHash('sha256');
-  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
-  return { file: path.basename(file), size: fs.statSync(file).size, sha256: hash.digest('hex'), platform, arch };
 }
 
 /** Selected extensions (as "plugins/<id>") with uncommitted changes in `root`, if it is a git checkout. */
@@ -487,6 +425,6 @@ function buildIndex(dir, privateKey, name = 'Atmos', { core = null, featured = n
   return index;
 }
 
-module.exports = { bundleFilters, copyBundled, buildIndex, installerEntry, coreOf };
+module.exports = { bundleFilters, copyBundled, buildIndex, coreOf };
 
 if (require.main === module) main().catch(error => fail(error.message));

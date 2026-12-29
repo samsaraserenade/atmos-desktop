@@ -4,7 +4,7 @@
 # /usr/bin/atmos-run by the atmos-desktop package (linux/PKGBUILD).
 #
 #   exit 0    you quit Atmos: the session ends (back to the login screen)
-#   exit 75   Atmos restarts itself (an update, Restart to apply): again at once
+#   exit 75   Atmos restarts itself (Restart to apply, a new one installed): again at once
 #   other     it crashed: again after a second; five crashes inside a minute
 #             and it stops, saying so (Ctrl+Alt+Delete logs out)
 #
@@ -16,7 +16,8 @@
 # exits with 75 rather than starting a second copy itself.
 set -u
 
-APPIMAGE=${ATMOS_APPIMAGE:-$HOME/.local/share/atmos/Atmos.AppImage}
+# Atmos, as the package installs it: the only copy, root's, replaced by an update of the package. (ATMOS_APP: the tests'.)
+APP=${ATMOS_APP:-/usr/lib/atmos/app/atmos}
 export ATMOS_SESSION=1
 
 # Started at boot without a password asked (atmos-session --locked: greetd's
@@ -26,17 +27,6 @@ export ATMOS_SESSION=1
 start_locked=0
 [ "${ATMOS_START_LOCKED:-}" = 1 ] && start_locked=1
 unset ATMOS_START_LOCKED
-
-# The first login after the atmos-desktop package is installed: Atmos copied
-# from the one the package carries to your own folder, a file you own, so it
-# can update itself from then on. Never over one that's there.
-SEED=${ATMOS_APPIMAGE_SEED:-/usr/lib/atmos/Atmos.AppImage}
-seed_note=
-if [ ! -e "$APPIMAGE" ] && [ -f "$SEED" ]; then
-  if [ "${ATMOS_RUN_DRY:-0}" = 1 ]; then seed_note="would copy $SEED"
-  elif mkdir -p "$(dirname "$APPIMAGE")" && install -m 0755 "$SEED" "$APPIMAGE.new" && mv -f "$APPIMAGE.new" "$APPIMAGE"; then seed_note="copied $SEED"
-  else seed_note="couldn't copy $SEED"; fi
-fi
 
 args=(--password-store=gnome-libsecret)
 hold_display=0
@@ -48,8 +38,7 @@ else
   # lazily). Chromium's GPU process opens DISPLAY as it starts (its GPU info,
   # NVIDIA's Vulkan driver), which would start XWayland at every login for
   # nothing: Atmos starts without DISPLAY, is handed it as ATMOS_DISPLAY, and
-  # main.js gives it back to everything Atmos launches (start_atmos: only an
-  # Atmos whose main.js does, or apps it launched couldn't reach X).
+  # main.js gives it back to everything Atmos launches.
   [ -n "${DISPLAY:-}" ] && hold_display=1
 fi
 
@@ -88,15 +77,11 @@ fi
 if [[ ${__EGL_VENDOR_LIBRARY_FILENAMES:-} == *nvidia* ]] && render_node=$(nvidia_render_node); then
   args+=("--render-node-override=$render_node")
 fi
-# Whether the unpacked Atmos in $1 gives DISPLAY back to what it launches (main.js, 2.0.4 on).
-gives_display_back() { grep -qs 'process.env.ATMOS_DISPLAY' "$1/resources/app/core/main.js"; }
 # ATMOS_RUN_DRY=1: what Atmos would be started with, and nothing started (linux/tests/atmos-run.test.cjs).
 if [ "${ATMOS_RUN_DRY:-0}" = 1 ]; then
   printf 'arg %s\n' "${args[@]}"
   printf 'env LIBVA_DRIVER_NAME=%s\nenv NVD_BACKEND=%s\nnote %s\n' "${LIBVA_DRIVER_NAME:-}" "${NVD_BACKEND:-}" "$video_note"
   printf 'display %s\n' "$([ "$hold_display" = 1 ] && echo held || echo kept)"
-  [ -n "${ATMOS_RUN_DRY_APP:-}" ] && printf 'app %s\n' "$(gives_display_back "$ATMOS_RUN_DRY_APP" && echo gives-back || echo doesnt)"
-  [ -n "$seed_note" ] && printf 'seed %s\n' "$seed_note"
   [ "$start_locked" = 1 ] && printf 'locked first\n'
   exit 0
 fi
@@ -166,50 +151,18 @@ if [ "$start_locked" = 1 ]; then
   fi
 fi
 
-# Atmos unpacked once beside its AppImage, and started from there: from the
-# AppImage itself, every start waits on its FUSE mount, and every file read
-# later goes through it (3 November, a warm start to the first window: 1,060 ms
-# from the AppImage, 234 ms unpacked; unpacking, once for each new AppImage, took
-# 0.84 s). The AppImage stays what's installed, and what an update replaces:
-# a new one is unpacked at its first start and the old copy goes. Anything not
-# as expected (not an AppImage, no room, a crash) starts the AppImage, as it
-# always did. ATMOS_UNPACK=0 turns it off.
-UNPACK_ROOT=${ATMOS_UNPACK_ROOT:-$(dirname "$APPIMAGE")/unpacked}
-unpacked= unpack_note=
-unpack_atmos() {
-  unpacked=
-  [ "${ATMOS_UNPACK:-1}" != 0 ] || return 0
-  # An AppImage says so at byte 8 ("AI", type 2): only one is run to unpack itself.
-  [ "$(od -An -tx1 -j8 -N3 "$APPIMAGE" 2>/dev/null | tr -d ' ')" = 414902 ] || return 0
-  local stamp dir work old
-  stamp=$(stat -c '%Y-%s-%i' "$APPIMAGE" 2>/dev/null) || return 0
-  dir=$UNPACK_ROOT/$stamp
-  if [ ! -x "$dir/AppRun" ]; then
-    mkdir -p -m 700 "$UNPACK_ROOT" 2>/dev/null || return 0
-    work=$(mktemp -d "$UNPACK_ROOT/.new.XXXXXX" 2>/dev/null) || return 0
-    # Whole or not at all: moved into place only once it's all there.
-    if (cd "$work" && "$APPIMAGE" --appimage-extract >/dev/null 2>&1) && [ -x "$work/squashfs-root/AppRun" ] && mv "$work/squashfs-root" "$dir"; then
-      unpack_note="unpacked into $dir"
-    fi
-    rm -rf "$work"
-    [ -x "$dir/AppRun" ] || return 0
-    # The copies before it, and any cut short: nothing's running from them (Atmos has exited, or never started).
-    for old in "$UNPACK_ROOT"/* "$UNPACK_ROOT"/.new.*; do
-      [ -e "$old" ] && [ "$old" != "$dir" ] && rm -rf "$old"
-    done
-  fi
-  unpacked=$dir
-}
-# As the AppImage's own runtime starts it, so Atmos sees what it always has
-# (main.js: APPIMAGE names the file it updates; terminal-host.cjs: APPDIR is left out of what a terminal gets).
+# Until 2.0.27 Atmos lived in your home: an AppImage that updated itself, and an unpacked copy it ran from. The one
+# started now is the package's, so they go, with what an update had downloaded.
+if [ -x "$APP" ]; then
+  rm -rf "$HOME/.local/share/atmos/Atmos.AppImage" "$HOME/.local/share/atmos/unpacked" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}"/atmos/{atmos-updates,atmos-update.json}
+fi
+# Without user namespaces Chromium has no sandbox and wouldn't start: Atmos starts all the same, and opens no web pages
+# (chromium-sandbox.cjs; atmos-setup says how to turn them on).
+unshare -Ur true 2>/dev/null || args+=(--no-sandbox)
 start_atmos() {
-  if [ -n "$unpacked" ] && [ "$hold_display" = 1 ] && gives_display_back "$unpacked"; then
-    env -u DISPLAY ATMOS_DISPLAY="$DISPLAY" APPIMAGE="$APPIMAGE" APPDIR="$unpacked" ARGV0="$APPIMAGE" OWD="$PWD" "$unpacked/AppRun" "$@"
-  elif [ -n "$unpacked" ]; then
-    APPIMAGE=$APPIMAGE APPDIR=$unpacked ARGV0=$APPIMAGE OWD=$PWD "$unpacked/AppRun" "$@"
-  else
-    "$APPIMAGE" "$@"
-  fi
+  if [ "$hold_display" = 1 ]; then env -u DISPLAY ATMOS_DISPLAY="$DISPLAY" "$APP" "$@"
+  else "$APP" "$@"; fi
 }
 
 # The compositor crashed and came back (start-hyprland's ATMOS_CRASHED): Atmos says so once, and starts only when
@@ -231,10 +184,8 @@ compositor_gone() {
 crashes=()
 while :; do
   [ -f "$log" ] && mv -f "$log" "$log.1" 2>/dev/null
-  unpack_note=
-  unpack_atmos
-  if (umask 077; echo "atmos-run: starting Atmos $(date -Is); $video_note${unpacked:+; from $unpacked}${unpack_note:+; $unpack_note}${seed_note:+; $seed_note}${lock_note:+; $lock_note}" >"$log") 2>/dev/null; then :; else log=/dev/null; fi
-  seed_note= lock_note=
+  if (umask 077; echo "atmos-run: starting Atmos $(date -Is); $video_note${lock_note:+; $lock_note}" >"$log") 2>/dev/null; then :; else log=/dev/null; fi
+  lock_note=
   watcher=
   if [ "$log" != /dev/null ]; then
     # Its sleep waited on, so the kill below ends both (none left holding atmos-run's output).
@@ -252,9 +203,8 @@ while :; do
     0) end_session ;;
     75) continue ;;
   esac
-  # It crashed: the next one says so (ATMOS_CAME_BACK), from the AppImage for the rest of this login, in case it's the unpacked copy.
+  # It crashed: the next one says so (ATMOS_CAME_BACK).
   came_back=atmos
-  ATMOS_UNPACK=0
   now=$(date +%s)
   recent=()
   for at in "${crashes[@]}"; do (( now - at < 60 )) && recent+=("$at"); done

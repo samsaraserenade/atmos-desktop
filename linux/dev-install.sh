@@ -2,10 +2,10 @@
 # Puts this working tree into your Atmos session, after each change:
 #
 #   ./linux/dev-install.sh           build if needed, install, say what's next
-#   ./linux/dev-install.sh --build   build even if the AppImage looks current
+#   ./linux/dev-install.sh --build   build even if Atmos looks current
 #
-#   1. Builds the AppImage (npm run build:linux) when there's none for this
-#      version in dist/, or something it's made from (core/, plugins/,
+#   1. Builds Atmos (npm run build:linux, into dist/linux-unpacked) when it
+#      isn't there, or something it's made from (core/, plugins/,
 #      package.json) changed since it was built.
 #   2. Builds Atmos's compositor (compositor/: Hyprland forked at 0.57.2,
 #      with its libraries and Atmos's window bars) as you into
@@ -14,17 +14,16 @@
 #      since it was built: a few minutes the first time. Without cmake and
 #      ninja, the last one built is carried (none, the first time: it stops).
 #   3. Runs install.sh with it: the atmos-desktop package built from this
-#      checkout and installed (the session files: atmos-session,
-#      hyprland.lua, atmos-lock…; the compositor in /usr/lib/atmos/compositor,
-#      which "Atmos" at the login screen runs), Atmos at
-#      ~/.local/share/atmos/Atmos.AppImage if it changed, and atmos-setup
+#      checkout and installed (Atmos in /usr/lib/atmos/app; the session files:
+#      atmos-session, hyprland.lua, atmos-lock…; the compositor in
+#      /usr/lib/atmos/compositor, which "Atmos" at the login screen runs), and atmos-setup
 #      (which skips what's done). sudo asks for your password once.
 #   4. What changed decides what's next:
 #      - the session's own files (hyprland.lua, atmos-session, atmos-run)
 #        or Atmos's compositor: log out (Ctrl+Alt+Delete) and
 #        back in, which is when they start (nothing is reloaded while
 #        you're logged in);
-#      - only Atmos (the AppImage): the running Atmos is told to reload
+#      - only Atmos (the app): the running Atmos is told to reload
 #        (atmos-control), and starts again from the new one by itself;
 #      - nothing: it says so.
 #      The other files (atmos-lock, atmos-control, hyprlock.conf) are used
@@ -71,10 +70,10 @@ done
 mkdir -p "$(dirname "$LOG")"
 printf 'dev-install.sh, %s\n' "$(date '+%F %T')" >"$LOG"
 
-VERSION=$(node -p 'require("./package.json").version')
-APPIMAGE="dist/Atmos-$VERSION.AppImage"
+APP="$ROOT/dist/linux-unpacked"
+BUILT="$APP/resources/extensions/integrity.json" # the last thing a build writes (after-pack.cjs)
 
-# When the newest of the files the AppImage is made from changed (tracked,
+# When the newest of the files Atmos is made from changed (tracked,
 # or new and not ignored: not node_modules, data, logs).
 newest_source() {
   git ls-files -z -co --exclude-standard -- core plugins package.json package-lock.json \
@@ -109,10 +108,10 @@ if command -v g++ >/dev/null && command -v make >/dev/null; then
 fi
 row Checking ok
 
-# ── 1. The AppImage ──────────────────────────────────────────────────────
+# ── 1. Atmos ─────────────────────────────────────────────────────────────
 if [ "$FORCE" = 1 ]; then reason="--build"
-elif [ ! -f "$APPIMAGE" ]; then reason="there's none for $VERSION"
-elif [ "$(newest_source)" -gt "$(stat -c %Y "$APPIMAGE")" ]; then reason="the source changed since it was built"
+elif [ ! -f "$BUILT" ]; then reason="there's none yet"
+elif [ "$(newest_source)" -gt "$(stat -c %Y "$BUILT")" ]; then reason="the source changed since it was built"
 else reason=""
 fi
 if [ -n "$reason" ]; then
@@ -171,8 +170,8 @@ export ATMOS_COMPOSITOR_PREFIX
 # ── 3. Install ───────────────────────────────────────────────────────────
 # What's about to change, before install.sh puts it in place.
 differs() { ! cmp -s "$1" "$2" 2>/dev/null; }
-appimage_changed=0
-differs "$ROOT/$APPIMAGE" "$HOME/.local/share/atmos/Atmos.AppImage" && appimage_changed=1
+app_changed=0
+diff -rq "$APP" /usr/lib/atmos/app >/dev/null 2>&1 || app_changed=1
 session_changed=()
 for pair in hyprland.lua:/usr/share/atmos/hyprland.lua \
             programs/atmos-session:/usr/bin/atmos-session programs/atmos-run:/usr/bin/atmos-run; do
@@ -183,7 +182,7 @@ own_before=$(cat /usr/lib/atmos/compositor/.atmos-source 2>/dev/null || echo non
 
 sudo -v || die "sudo is needed to install the session files"
 now Installing …
-logged "It didn't install." env ATMOS_DEV_INSTALL=1 "$ROOT/linux/install.sh" "$ROOT/$APPIMAGE"
+logged "It didn't install." env ATMOS_DEV_INSTALL=1 "$ROOT/linux/install.sh"
 row Installing done
 # atmos-setup's warnings, and what waits for a restart: worth seeing, not only in the log.
 sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E '^!! |takes effect after a restart' | sed -E 's/^(!!)? *//' | while read -r line; do note "$line"; done || true
@@ -193,7 +192,7 @@ sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E '^!! |takes effect after a restart' |
 if [ "${#session_changed[@]}" -gt 0 ]; then
   say "Log out (Ctrl+Alt+Delete) and back in to finish: ${session_changed[*]} changed."
   printf '%s\n' "If it doesn't start: Ctrl+Alt+F2 is a text console."
-elif [ "$appimage_changed" = 1 ]; then
+elif [ "$app_changed" = 1 ]; then
   if "$ROOT/linux/programs/atmos-control" reload >>"$LOG" 2>&1; then
     say "Atmos is starting again with it."
   else

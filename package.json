@@ -17,7 +17,7 @@
     "test:compositor": "make -s -C compositor/atmos-tests test",
     "test:all": "node scripts/tests/test-all.cjs",
     "new:extension": "node scripts/extensions/new-extension.cjs",
-    "build:linux": "electron-builder --linux AppImage --x64",
+    "build:linux": "electron-builder --linux dir --x64",
     "publish:prepare": "node scripts/release/publish-release.cjs",
     "keys:create": "node scripts/extensions/extension-keys.cjs create",
     "keys:show": "node scripts/extensions/extension-keys.cjs show",
@@ -30,7 +30,7 @@
     "asar": false,
     "afterPack": "scripts/build/after-pack.cjs",
     "linux": {
-      "target": "AppImage",
+      "target": "dir",
       "icon": "core/assets/icon-linux.png",
       "executableName": "atmos",
       "executableArgs": [],
@@ -38,9 +38,6 @@
       "synopsis": "A desktop for Arch Linux",
       "description": "Atmos: a desktop environment you extend.",
       "syncDesktopName": true
-    },
-    "appImage": {
-      "artifactName": "Atmos-${version}.${ext}"
     },
     "files": [
       "core/**/*",

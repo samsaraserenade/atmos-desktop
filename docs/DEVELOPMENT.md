@@ -21,7 +21,7 @@ taskbar: enough to try a change to a page, not the desktop. Atmos runs one copy 
 change with `linux/dev-install.sh` instead, which builds what changed and
 installs it (see `linux/README.md`).
 
-Build the AppImage (`dist/Atmos-<version>.AppImage`):
+Build Atmos (into `dist/linux-unpacked`):
 
 ```bash
 npm run build:linux

@@ -71,7 +71,6 @@
 .sm-atmos-update-detail { font-size: .58rem; line-height: 1.45; color: rgba(var(--ink-rgb),.55); }
 .sm-atmos-update .sm-manager-actions { margin-top: 5px; flex-wrap: wrap; }
 .sm-atmos-update .sm-trust-error { margin: 2px 0 0; font-size: .6rem; }
-.sm-atmos-auto { display: flex; align-items: center; }
 .sm-atmos-updates > .sm-trust-error { order: 1; flex-basis: 100%; margin: 0; font-size: .6rem; }
 
 /* ── Hotkeys page: every keyboard shortcut (keymap.mjs) ───────────────── */

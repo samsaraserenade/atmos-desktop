@@ -17,7 +17,7 @@ test('a normal start is never off: no switch, or only switches that leave render
   assert.deepEqual(OFF_SWITCHES, ['no-sandbox', 'single-process']);
 });
 
-test('--no-sandbox (as the AppImage\'s launcher adds it), --single-process and ELECTRON_DISABLE_SANDBOX: off, and web pages refused', () => {
+test('--no-sandbox (as atmos-run adds it), --single-process and ELECTRON_DISABLE_SANDBOX: off, and web pages refused', () => {
   assert.deepEqual(sandboxState({ hasSwitch: switches('no-sandbox'), argv: ['/tmp/.mount_Atmos/atmos', '--no-sandbox'] }), { off: true, why: '--no-sandbox', refuseWeb: true });
   assert.deepEqual(sandboxState({ hasSwitch: switches('single-process'), argv: ['atmos', '--single-process'] }), { off: true, why: '--single-process', refuseWeb: true });
   // Electron turns the variable into the switch (any value): the switch is what's read, the variable only names it.

@@ -226,10 +226,7 @@ export function onManagerAction(event, button) {
   if (action === 'restart') return window.atmosCore?.restartAtmos?.();
   if (action === 'review') return openExtensionCard(kind, id);
   if (action === 'check') return managerRequest('check', api => api.checkForUpdates());
-  if (action === 'download-atmos') return managerRequest('atmos', api => api.openAtmosDownload());
-  if (action === 'atmos-page') return managerRequest('atmos-page', api => api.openAtmosDownload());
-  if (action === 'get-atmos') return managerRequest('atmos', api => api.downloadAtmosUpdate());
-  if (action === 'install-atmos') return managerRequest('atmos', api => api.installAtmosUpdate());
+  if (action === 'update-atmos') return managerRequest('atmos', api => api.updateAtmos());
   if (action === 'install') return managerRequest(key, api => api.install(kind, id));
   if (action === 'install-optional') {
     const target = button.closest('[data-target]')?.dataset.target || '';

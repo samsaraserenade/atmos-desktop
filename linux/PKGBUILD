@@ -1,21 +1,18 @@
 # The Atmos session as an Arch package: everything in this folder that
 # makes Atmos the desktop (the session, its compositor's config,
 # the lock screen, the file chooser's portal, the helpers) and Atmos's
-# compositor itself. Atmos is the AppImage in ~/.local/share/atmos, which
-# updates itself; the package carries one to start from (atmos-run copies it
-# there the first time). The login screen, the keyring and NVIDIA's settings
+# compositor itself, and Atmos (/usr/lib/atmos/app). A new Atmos is a new
+# package, and nothing of it is in your home. The login screen, the keyring and NVIDIA's settings
 # are yours: `atmos-setup` sets them up once, after the package is in.
 #
 # Three ways to build it:
 #   - From this checkout (install.sh and dev-install.sh): ATMOS_SOURCE_DIR is
-#     the repo's root; the files are taken from there, and no AppImage is
-#     carried (install.sh puts yours in place itself).
+#     the repo's root and ATMOS_APP_DIR the app built there (npm run
+#     build:linux: dist/linux-unpacked); without it, none is carried.
 #   - The package a release carries (scripts/build/build-package.sh, in the public
-#     checkout): the same, with ATMOS_APPIMAGE naming the AppImage built
-#     there, which the package carries. People install it with
-#     `sudo pacman -U <its address>`.
-#   - The AUR's: the public repo's tagged source and the release's AppImage,
-#     both checked against the sums below, filled in at release; until then
+#     checkout): the same. People install it with `sudo pacman -U <its address>`.
+#   - The AUR's: the public repo's tagged source, and the app out of the
+#     release's package, both checked against the sums below, filled in at release; until then
 #     the build fails, as it should.
 #
 # Atmos's compositor (compositor/: Hyprland forked at 0.57.2, with the
@@ -77,7 +74,9 @@ depends=(
   noto-fonts noto-fonts-emoji ttf-liberation
   # The Default font (font-list.js LINUX_DEFAULT_STACK): without it, sans-serif (Noto Sans).
   ttf-jetbrains-mono
-  fuse2 gtk3 nss alsa-lib
+  gtk3 nss alsa-lib
+  # Other apps' AppImages, opened in Atmos Files.
+  fuse2
   python python-gobject
   curl util-linux xkeyboard-config
   # Atmos Files: USB sticks mounted as they're plugged in and ejected from its sidebar, as you (files-removable.cjs).
@@ -104,24 +103,22 @@ optdepends=(
 install=atmos-desktop.install
 # The lock screen's PAM service: kept as you change it.
 backup=('etc/pam.d/atmos-lock')
-# Never stripped: the AppImage is an ELF with its files appended, which strip
-# cuts off (125 MB down to 188 KB, a program that can't start).
+# Never stripped: Electron's own files, as they were released.
 options=('!strip' '!debug')
 
 if [ -n "${ATMOS_SOURCE_DIR:-}" ]; then
   source=()
   sha256sums=()
   _linux="$ATMOS_SOURCE_DIR/linux"
-  _appimage=${ATMOS_APPIMAGE:-}
+  _app=${ATMOS_APP_DIR:-}
 else
   source=(
     "$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
-    "Atmos-$pkgver.AppImage::$url/releases/download/v$pkgver/Atmos-$pkgver.AppImage"
+    "$url/releases/download/v$pkgver/$pkgname-$pkgver-$pkgrel-x86_64.pkg.tar.zst"
   )
   sha256sums=('FILLED-IN-AT-RELEASE' 'FILLED-IN-AT-RELEASE')
-  noextract=("Atmos-$pkgver.AppImage")
   _linux="$pkgname-$pkgver/linux"
-  _appimage="Atmos-$pkgver.AppImage"
+  _app=usr/lib/atmos/app
 fi
 
 build() {
@@ -175,9 +172,11 @@ package() {
   # Folders, pictures and videos opened anywhere show in Files' viewer, in Atmos's session only (atmos-session).
   install -Dm0644 "$l/system/atmos-viewer.desktop" "$pkgdir/usr/share/applications/atmos-viewer.desktop"
   install -Dm0644 "$l/system/mimeapps.list" "$pkgdir/usr/lib/atmos/xdg/mimeapps.list"
-  # Atmos to start from, copied to ~/.local/share/atmos at the first login.
-  if [ -n "$_appimage" ]; then
-    install -Dm0755 "$_appimage" "$pkgdir/usr/lib/atmos/Atmos.AppImage"
+  # Atmos itself, readable by everyone and written by no one but pacman.
+  if [ -n "$_app" ]; then
+    install -d "$pkgdir/usr/lib/atmos/app"
+    cp -r --no-preserve=ownership "$_app/." "$pkgdir/usr/lib/atmos/app/"
+    chmod -R u=rwX,go=rX "$pkgdir/usr/lib/atmos/app"
   fi
   # Atmos's compositor (its programs, the libraries beside them and its data):
   # what the "Atmos" session runs. What only building it takes (headers,

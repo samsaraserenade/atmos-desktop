@@ -244,16 +244,8 @@ export async function renderDesktopSession(host) {
   void Promise.all([window.atmosCore?.updatePending?.().catch(() => null), window.atmosCore?.shellFellBack?.()]).then(([pending, why]) => {
     const restart = host?.querySelector('.sm-display-shell-restart');
     if (pending && restart) {
-      if (pending.package) {
-        // A button of its own: the one drawn restarts Atmos, which wouldn't help.
-        restart.querySelector('.sa-label').textContent = 'Install the new window manager to finish updating, then log out and back in.';
-        const button = Object.assign(document.createElement('button'), { type: 'button', className: 'sa-btn', textContent: 'Update' });
-        button.addEventListener('click', () => void window.atmosCore?.installPackage?.());
-        restart.querySelector('.sa-control').replaceChildren(button);
-      } else {
-        restart.querySelector('.sa-label').textContent = `Log out to finish updating (${pending.why}).`;
-        restart.querySelector('.sa-control').hidden = true;
-      }
+      restart.querySelector('.sa-label').textContent = `Log out to finish updating (${pending.why}).`;
+      restart.querySelector('.sa-control').hidden = true;
       restart.hidden = false;
       return;
     }

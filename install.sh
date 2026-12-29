@@ -566,15 +566,6 @@ else
   step "Updating Arch with Atmos" "Atmos installed" together "$package" \
     || failed "pacman installs all of it or nothing, so neither Arch nor Atmos is half updated." "The log above says what pacman refused. If it's a library atmos-desktop needs, Arch is a step ahead of Atmos: wait for the next Atmos, and run this again. If it's something else, put it right and run this again."
 
-  # Your own copy of Atmos (atmos-run seeds it once, then it updates itself) made the one just installed: run again to
-  # update, the package's app is newer than yours, and it isn't replaced at login (2 Dec 2026: updated from 2.0.0,
-  # the old app went on running, its defaults with it).
-  mine="$HOME/.local/share/atmos/Atmos.AppImage" seed=/usr/lib/atmos/Atmos.AppImage
-  if [ -f "$mine" ] && [ -f "$seed" ] && ! cmp -s "$seed" "$mine"; then
-    install -m 0755 "$seed" "$mine.new" && mv -f "$mine.new" "$mine" && row ok "Atmos" "your copy is ${VERSION} now: it starts at your next login" \
-      || row warn "Atmos" "your copy in ~/.local/share/atmos couldn't be replaced: it updates itself from Settings"
-  fi
-
   step "Setting up the desktop" "Desktop set up" env ATMOS_FROM_INSTALL=1 /usr/bin/atmos-setup "${setup_args[@]}" \
     || failed "Atmos is installed, but its setup stopped part way: the login screen may not be set up yet. Before restarting, run it again; Ctrl+Alt+F2 is a text console either way." "Run atmos-setup to see where it stops; it skips what is done."
 

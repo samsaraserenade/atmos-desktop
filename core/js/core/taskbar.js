@@ -125,15 +125,6 @@ if (onDesktop) window.atmosCore?.cameBack?.().then(async back => {
 if (ownTaskbar) {
   void Promise.all([window.atmosCore?.updatePending?.().catch(() => null), window.atmosCore?.shellFellBack?.()]).then(([pending, why]) => {
     // An update waiting for a log-out: Atmos keeps to this window until then (main.js _checkHyprlandLua).
-    if (pending?.package) {
-      void import('./toast.js').then(({ showToast }) => showToast({
-        title: 'Finish updating Atmos',
-        detail: 'Press Update, then log out. This version comes with a new window manager, which Update installs in the Terminal. Until then, the taskbar is in Atmos\'s window. By hand: curl -fsSL https://atmos.you/install | bash',
-        actions: [{ label: 'Update', run: () => void window.atmosCore?.installPackage?.() }],
-        error: true, ms: 10 * 60 * 1000,
-      }));
-      return;
-    }
     if (pending) {
       void import('./toast.js').then(({ showToast }) => showToast({
         title: 'Log out to finish updating',

@@ -80,5 +80,5 @@ What you choose in Settings is kept in `~/.config/atmos/display.conf`.
 | `system/atmos-viewer.desktop`, `system/mimeapps.list` | Opens folders, pictures, videos and songs in Files |
 | `tests/` | What `npm run test:linux` runs |
 
-Atmos itself is `~/.local/share/atmos/Atmos.AppImage`. You own the file, so
-Atmos can update itself.
+Atmos itself is `/usr/lib/atmos/app`. Like the rest of the package, only an
+update of the package changes it.
