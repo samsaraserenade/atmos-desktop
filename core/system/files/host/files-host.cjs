@@ -1407,10 +1407,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     async renameBookmark(value, label) {
       await writeBookmarks(places.renameBookmark(await bookmarksNow(), P.pathFromIpc(value), label));
     },
-    /** A bookmark one up (`step` -1) or down (+1) in the sidebar's Places. */
-    async moveBookmark(value, step) {
-      await writeBookmarks(places.moveBookmark(await bookmarksNow(), P.pathFromIpc(value), step < 0 ? -1 : 1));
-    },
 
     /** Its window closed or reloaded: its watches, undo and plans go, its transfers stop. */
     /**

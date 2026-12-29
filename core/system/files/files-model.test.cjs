@@ -479,3 +479,14 @@ test('a new text file\'s name: not one taken (case aside)', async () => {
   assert.equal(M.newFileName([]), 'New file.txt');
   assert.equal(M.newFileName(['new file.TXT', 'New file (2).txt']), 'New file (3).txt');
 });
+
+test('Places in your order: one it doesn\'t have yet goes last, above the Trash if that\'s last', async () => {
+  const M = await load();
+  const rows = ['home', 'downloads', 'a', 'b', 'trash'].map(key => ({ key }));
+  const keys = order => M.inOrder(rows, order).map(row => row.key).join(' ');
+  assert.equal(keys([]), 'home downloads a b trash', 'nothing moved yet');
+  assert.equal(keys(['b', 'home', 'downloads', 'a', 'trash']), 'b home downloads a trash');
+  assert.equal(keys(['downloads', 'a', 'home', 'trash']), 'downloads a home b trash', 'b is new');
+  assert.equal(keys(['trash', 'gone', 'a', 'home', 'downloads']), 'trash a home downloads b', 'one no longer there passed over');
+  assert.equal(M.inOrder([...rows, { ...rows[2] }], ['a', 'home']).length, 6, 'never one lost');
+});

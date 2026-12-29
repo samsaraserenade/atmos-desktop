@@ -190,16 +190,34 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // An added place's icon: Documents, Pictures… their own when it's that folder, else a folder's.
   const placeIdOf = where => (places?.folders || []).find(folder => M.samePath(folder.path, where))?.id || 'folder';
 
-  function drawSidebar() {
-    if (!places) return;
-    // Home and Downloads always, then the folders you added (GTK's bookmarks file, in its order: renamed,
-    // moved, removed from their menu), then the Trash. Documents, Pictures and the rest only if added.
+  // Home and Downloads always, then the folders you added (GTK's bookmarks file: renamed and removed from
+  // their menu), then the Trash, until you move them. Documents, Pictures and the rest only if added.
+  function placeRows() {
     const rows = [
       { id: 'home', label: 'Home', location: { kind: 'folder', path: places.home } },
       ...places.folders.filter(folder => folder.id === 'downloads').map(folder => ({ id: folder.id, label: folder.label, location: { kind: 'folder', path: folder.path } })),
-      ...places.bookmarks.map((mark, index, all) => ({ id: placeIdOf(mark.path), label: mark.label, bookmark: mark, first: index === 0, last: index === all.length - 1, location: { kind: 'folder', path: mark.path } })),
+      ...places.bookmarks.map(mark => ({ id: placeIdOf(mark.path), label: mark.label, bookmark: mark, location: { kind: 'folder', path: mark.path } })),
       { id: 'trash', label: 'Trash', location: { kind: 'trash' } },
     ];
+    return M.inOrder(rows.map(row => ({ ...row, key: row.bookmark ? M.keyOf(row.bookmark.path) : row.id })), prefs.places || []);
+  }
+  function movePlace(key, to) {
+    const keys = placeRows().map(row => row.key), from = keys.indexOf(key);
+    if (from >= 0 && to !== from) {
+      prefs.places = keys.toSpliced(from, 1).toSpliced(to, 0, key);
+      api.setPrefs({ places: prefs.places }).catch(() => {});
+    }
+    drawSidebar(key);
+  }
+  const placeDrag = tabDrag(sidebar, {
+    items: '.files-place[data-place]', key: el => el.dataset.place, axis: 'y',
+    onDrop(el, from, to) { movePlace(el.dataset.place, to); },
+  });
+
+  /** `held`: the place that keeps the keyboard, or no key would reach Files once its row is drawn again. */
+  function drawSidebar(held = document.activeElement?.dataset.place) {
+    if (!places || placeDrag.dragging) return; // one held: drawn again once it's let go
+    const rows = placeRows();
     const group = document.createElement('div');
     group.className = 'files-place-group';
     group.append(Object.assign(document.createElement('div'), { className: 'files-place-heading', textContent: 'Places' }));
@@ -208,6 +226,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       button.type = 'button';
       button.className = 'files-place';
       button.innerHTML = `${row.icon || placeIcon(row.id)}<span></span>`;
+      button.dataset.place = row.key;
       button.querySelector('span').textContent = row.label;
       button.title = pathless(row.location) ? locationLabel(row.location) : M.displayOf(row.location.path);
       button._place = row;
@@ -220,6 +239,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     sidebar.replaceChildren(group);
     sidebar.append(drawDrives());
+    if (held) [...group.children].find(el => el.dataset.place === held)?.focus({ preventScroll: true });
     markPlace();
   }
   /**
@@ -2281,15 +2301,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (place.location.kind === 'trash' && !pickRequest) rows.push(separator, row('Empty Trash\u2026', UI.trash, () => emptyTrash(), { tone: 'danger' }));
     if (place.id === 'drive') rows.push(separator, ...(place.removable ? [row('Eject', UI.eject, () => ejectDrive(place))] : []), row('Unmount', UI.eject, () => unmountDrive(place)));
     if (place.bookmark) {
-      const move = step => async () => { try { await api.moveBookmark(place.bookmark.path, step); await loadPlaces(); } catch (error) { notice(M.errorText(error.code)); } };
       rows.push(separator,
         row('Rename\u2026', UI.rename, async () => {
           const answer = await dialog({ title: 'Rename place', input: { value: place.label, label: 'Name' }, buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Rename', primary: true }] });
           if (answer?.id !== 'ok') return;
           try { await api.renameBookmark(place.bookmark.path, answer.value.trim()); await loadPlaces(); } catch (error) { notice(M.errorText(error.code)); }
         }),
-        ...(place.first ? [] : [row('Move up', UI.up, move(-1))]),
-        ...(place.last ? [] : [row('Move down', UI.down, move(1))]),
         row('Remove from Places', UI.close, async () => {
           try { await api.unbookmark(place.bookmark.path); await loadPlaces(); } catch (error) { notice(M.errorText(error.code)); }
         }));

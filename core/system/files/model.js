@@ -34,6 +34,12 @@ function fromBytes(bytes) {
 /** A key for a path or name (equal bytes, equal keys). */
 export const keyOf = value => (typeof value === 'string' ? `s:${value}` : `b:${value?.bytes || ''}`);
 export const samePath = (a, b) => keyOf(a) === keyOf(b);
+/** The sidebar's Places (`rows`, each with its `key`) in your order, `keys`. One it doesn't have yet: last, above the Trash if that's last. */
+export function inOrder(rows, keys) {
+  const known = keys.map(key => rows.find(row => row.key === key)).filter(Boolean);
+  const end = known.at(-1)?.key === 'trash' ? known.length - 1 : known.length;
+  return known.length ? known.toSpliced(end, 0, ...rows.filter(row => !known.includes(row))) : rows;
+}
 /** Seconds as a song's time: 0:07, 12:30, 1:02:03. */
 export function clockOf(seconds) {
   const whole = Math.max(0, Math.floor(Number(seconds) || 0));

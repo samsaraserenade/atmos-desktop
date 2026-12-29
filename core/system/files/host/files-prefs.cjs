@@ -9,6 +9,8 @@
  *   view, 3 Dec 2026: left out as read, dropped at the next write)
  *   last         the folder you were last in (an absolute path, or null):
  *                where Files opens next time
+ *   places       the sidebar's Places in your order: 'home', 'downloads', 'trash' and
+ *                your folders' keys (model.js inOrder); none until you move one
  *   preview      the preview panel (preview.js), there until it's closed: { on, width } (240 px or more; the list keeps its 320, files.css)
  *   list         the list's look (view.js, 18 Dec): { row } its rows' height (Ctrl+wheel,
  *                24–96 px), { columns } widths the columns were dragged to ({ folder,
@@ -35,13 +37,16 @@ const cleanList = raw => {
   return { row, columns };
 };
 const cleanLast = raw => (typeof raw === 'string' && raw.startsWith('/') && raw.length <= MAX_KEY && !/[\u0000-\u001f]/.test(raw) ? raw : null);
+const MAX_PLACES = 1000;
+const cleanPlaces = raw => (Array.isArray(raw) ? [...new Set(raw.filter(key => typeof key === 'string' && key && key.length <= 2 * MAX_KEY))].slice(0, MAX_PLACES) : []);
 
 function clean(raw) {
-  const out = { hidden: DEFAULTS.hidden, sort: { ...DEFAULTS.sort }, index: cleanIndex(null), preview: cleanPreview(null), list: cleanList(null), last: null };
+  const out = { hidden: DEFAULTS.hidden, sort: { ...DEFAULTS.sort }, index: cleanIndex(null), preview: cleanPreview(null), list: cleanList(null), last: null, places: [] };
   if (!raw || typeof raw !== 'object') return out;
   out.preview = cleanPreview(raw.preview);
   out.list = cleanList(raw.list);
   out.last = cleanLast(raw.last);
+  out.places = cleanPlaces(raw.places);
   out.index = cleanIndex(raw.index);
   if (typeof raw.hidden === 'boolean') out.hidden = raw.hidden;
   if (raw.sort && SORT_KEYS.includes(raw.sort.key)) out.sort = { key: raw.sort.key, descending: raw.sort.descending === true };
@@ -61,6 +66,7 @@ function createFilesPrefs(file) {
       if (typeof change.hidden === 'boolean') next.hidden = change.hidden;
       if (change.preview && typeof change.preview === 'object') next.preview = cleanPreview({ ...next.preview, ...change.preview });
       if (change.list && typeof change.list === 'object') next.list = cleanList({ ...next.list, ...change.list });
+      if (Array.isArray(change.places)) next.places = cleanPlaces(change.places);
       if (change.last === null || cleanLast(change.last)) next.last = cleanLast(change.last);
       if (change.sort && SORT_KEYS.includes(change.sort.key)) next.sort = { key: change.sort.key, descending: change.sort.descending === true };
       prefs = next;

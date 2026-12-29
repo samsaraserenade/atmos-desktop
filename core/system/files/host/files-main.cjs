@@ -302,10 +302,9 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:bookmark', (_owner, where, label) => _files().bookmark(where, typeof label === 'string' ? label : ''));
   _filesHandle('files:unbookmark', (_owner, where) => _files().unbookmark(where));
   _filesHandle('files:rename-bookmark', (_owner, where, label) => _files().renameBookmark(where, typeof label === 'string' ? label : ''));
-  _filesHandle('files:move-bookmark', (_owner, where, step) => _files().moveBookmark(where, step === -1 ? -1 : 1));
   _filesHandle('files:prefs', () => _filesPrefs().get());
   // The window's own choices (hidden files, sort, a folder's view); never the switch, which is Settings'.
-  _filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, last: change?.last, preview: change?.preview, list: change?.list }));
+  _filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, last: change?.last, places: change?.places, preview: change?.preview, list: change?.list }));
   _filesHandle('files:copy-text', (_owner, text) => {
     if (typeof text !== 'string' || text.length > 1024 * 1024) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
     clipboard.writeText(text);

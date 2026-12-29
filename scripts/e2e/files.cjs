@@ -292,6 +292,34 @@ function removeTree(root) {
     await files.screenshot({ path: path.join(out, 'home-list.png') });
 
     current = 'Pictures';
+    // Places dragged into your own order (public issue #14); a click, and a drag let go where it was, change nothing.
+    {
+      const order = () => files.evaluate(() => [...document.querySelectorAll('.files-place[data-place]')].map(el => el.textContent).join(' '));
+      const where = () => files.evaluate(() => document.querySelector('.files-place.active')?.textContent);
+      const middle = name => files.evaluate(name => { const box = [...document.querySelectorAll('.files-place[data-place]')].find(el => el.textContent === name).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; }, name);
+      const drag = async (name, onto, { escape = false } = {}) => {
+        const from = await middle(name), to = await middle(onto);
+        await files.mouse.move(from.x, from.y); await files.mouse.down();
+        await files.mouse.move(to.x, (from.y + to.y) / 2, { steps: 4 }); await files.mouse.move(to.x, to.y, { steps: 4 });
+        if (escape) await files.keyboard.press('Escape');
+        await files.mouse.up(); await files.waitForTimeout(250);
+      };
+      const first = await order(), at = await where();
+      await drag('Music', 'Home');
+      const moved = await order();
+      check('a folder of yours dragged to the top of Places, and nothing opened', moved === 'Music Home Downloads Documents Pictures Videos Trash' && await where() === at, { first, moved, at, now: await where() });
+      await drag('Trash', 'Downloads');
+      const trash = await order();
+      check('the Trash and Home move too', trash === 'Music Home Trash Downloads Documents Pictures Videos', trash);
+      await drag('Videos', 'Music', { escape: true });
+      check('Escape puts it back, nothing opened', await order() === trash && await where() === at, { now: await order(), at: await where() });
+      const kept = await waitFor(async () => { try { return JSON.parse(fs.readFileSync(path.join(xdg.XDG_CONFIG_HOME, 'atmos', 'files-prefs.json'), 'utf8')).places; } catch { return null; } }, Boolean, 20, 100);
+      const marks = fs.readFileSync(path.join(xdg.XDG_CONFIG_HOME, 'gtk-3.0', 'bookmarks'), 'utf8');
+      check('kept for next time, GTK\'s own list as it was', kept?.[0]?.endsWith('/Music') && kept[2] === 'trash' && /Documents\n.*Pictures\n.*Videos\n.*Music\n$/.test(marks), { kept, marks });
+      // Back as they were, by dragging.
+      await drag('Music', 'Videos'); await drag('Trash', 'Music');
+      check('back as they were', await order() === first, { now: await order(), first });
+    }
     await files.evaluate(() => [...document.querySelectorAll('.files-place')].find(el => el.textContent === 'Pictures').click());
     await waitFor(names, list => list.includes('photo-12.jpg'));
     const pictures = await files.evaluate(() => ({ rows: document.querySelectorAll('.files-item').length, crumbs: [...document.querySelectorAll('.files-crumb')].map(el => el.textContent) }));

@@ -47,6 +47,8 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-place:hover { background:rgba(var(--ink-rgb),.06); color:rgb(var(--ink-rgb)); }
 .files-place.active { background:rgba(var(--ink-rgb),.11); color:rgb(var(--ink-rgb)); font-weight:500; }
 .files-place.active svg { opacity:1; color:var(--files-accent); }
+.files-sidebar.is-dragging .files-place[data-place]:not(.dragging) { transition:transform .16s cubic-bezier(.2, .7, .2, 1); }
+.files-place.dragging { position:relative; z-index:1; background:rgba(var(--ink-rgb),.11); color:rgb(var(--ink-rgb)); }
 
 /* The main column: tabs, toolbar, the view, the status line. */
 .files-main { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; }

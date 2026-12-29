@@ -16,9 +16,9 @@ const file = () => path.join(tempDir(path.join(os.tmpdir(), 'atmos-files-prefs-'
 test('Atmos Files\' settings: on, hidden files hidden, by name, until changed; kept in its file', () => {
   const where = file();
   const prefs = createFilesPrefs(where);
-  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
+  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null, places: [] });
   prefs.set({ hidden: true, sort: { key: 'size', descending: true } });
-  assert.deepEqual(createFilesPrefs(where).get(), { hidden: true, sort: { key: 'size', descending: true }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
+  assert.deepEqual(createFilesPrefs(where).get(), { hidden: true, sort: { key: 'size', descending: true }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null, places: [] });
 });
 
 test('what isn\'t a setting is passed over, as it\'s set and as it\'s read back', () => {
@@ -26,8 +26,8 @@ test('what isn\'t a setting is passed over, as it\'s set and as it\'s read back'
   prefs.set({ hidden: 'yes', sort: { key: 'rm -rf' }, view: { path: '/x', view: 'grid' }, extra: 1 });
   prefs.set({ view: 'gallery', zoom: 9 });
   prefs.set({ zoom: 1.5 });
-  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
-  assert.deepEqual(cleanPrefs({ enabled: 'no', view: 'huge', plain: 'immersive', views: { '/a': 'grid' }, sort: null }), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null });
+  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null, places: [] });
+  assert.deepEqual(cleanPrefs({ enabled: 'no', view: 'huge', plain: 'immersive', views: { '/a': 'grid' }, sort: null }), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null, places: [] });
 });
 
 test('the views and sizes from before Files had one view: left out, read or set', () => {
@@ -48,7 +48,7 @@ test('the folder you were last in: kept for next time; nothing that isn\'t an ab
     prefs.set({ last: bad });
     assert.equal(prefs.get().last, '/home/me/Projects/atmos', JSON.stringify(bad).slice(0, 20));
   }
-  prefs.set({ last: null });
+  prefs.set({ last: null, places: [] });
   assert.equal(prefs.get().last, null, 'forgotten');
   assert.equal(cleanPrefs({ last: '../etc' }).last, null);
 });
@@ -76,4 +76,12 @@ test('the list: its row height and dragged column widths kept, anything out of r
   prefs.set({ list: { row: 500 } });
   assert.equal(prefs.get().list.row, 30);
   assert.deepEqual(createFilesPrefs(path.join(dir, 'files.json')).get().list.columns, { modified: 200, folder: 120 });
+});
+
+test('Places in your order: kept, each once, only words', () => {
+  const where = file();
+  const prefs = createFilesPrefs(where);
+  assert.deepEqual(prefs.set({ places: ['trash', 's:/home/me/Work', 7, '', 'trash', 'home'] }).places, ['trash', 's:/home/me/Work', 'home']);
+  assert.deepEqual(createFilesPrefs(where).get().places, ['trash', 's:/home/me/Work', 'home'], 'after a restart');
+  assert.deepEqual(prefs.set({ hidden: true, places: 'home' }).places, ['trash', 's:/home/me/Work', 'home'], 'not a list: as it was');
 });
