@@ -1,5 +1,5 @@
 // Clipboard history, Super+V (clipboard-history.cjs; js/shell/flyout.js kind
-// 'clipboard'; main.js), in the Atmos session on a Wayland display (headless
+// 'clipboard'; system/clipboard/clipboard-main.cjs), in the Atmos session on a Wayland display (headless
 // sway: its clipboard, through wl-copy and wl-paste, is the one watched),
 // against a stand-in Hyprland in this run's own runtime folder (clients,
 // monitors at 3840×2160 ×1.25, eval recorded). No real Hyprland is reached,

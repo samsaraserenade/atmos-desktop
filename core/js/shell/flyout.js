@@ -17,7 +17,7 @@
  *              each part a zone a click snaps that window to; it never takes
  *              the keyboard, and goes once the pointer has left it and the
  *              button (shell-host.cjs)
- *   clipboard  clipboard history (Super+V; main.js, clipboard-history.cjs),
+ *   clipboard  clipboard history (Super+V; clipboard-main.cjs, clipboard-history.cjs),
  *              above the taskbar's right end: what was copied, newest
  *              first; Enter or a click pastes one in the window that had
  *              the keyboard, Delete removes it, the pin keeps it; sent
