@@ -75,6 +75,23 @@ test('the command line: limits, every namespace, nothing writable from outside, 
   assert.ok(!line.includes('/home') && !line.includes(os.homedir()), 'nothing of a home');
 });
 
+test('no file Atmos has open comes into the sandbox with it, a tool\'s own do', { skip: !real && 'bwrap, prlimit or python3 missing (or not x86_64)' }, () => {
+  // An Atmos holding two files a program it starts would be given (bash's `exec 23<`: open across an exec).
+  const script = `
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const { createSandbox } = require(${JSON.stringify(require.resolve('./files-sandbox.cjs'))});
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-box-'));
+    const input = fs.openSync('/etc/hostname', 'r'), out = fs.openSync(dir, 'r');
+    createSandbox({ spawn: require('child_process').spawn }).run(input, ['sh', '-c', 'cat /in/input > /out/copy; ls -l /proc/$$/fd'], { binds: [{ fd: out, dest: '/out', write: true }] }).then(result => {
+      console.log(JSON.stringify({ ok: result.ok, open: String(result.stdout), copied: fs.readFileSync(path.join(dir, 'copy'), 'utf8') === fs.readFileSync('/etc/hostname', 'utf8') }));
+      fs.rmSync(dir, { recursive: true });
+    });`;
+  const run = require('node:child_process').spawnSync('/bin/bash', ['-c', 'exec 23</etc/passwd 140</etc/passwd; exec "$0" -e "$1"', process.execPath, script], { encoding: 'utf8', timeout: 20000 });
+  const result = JSON.parse(run.stdout);
+  assert.deepEqual([result.ok, result.copied], [true, true], run.stderr);
+  assert.ok(!result.open.includes('/etc/passwd'), result.open);
+});
+
 test('inside the real bwrap: no home, no socket, no ptrace, the root read-only, only its own loopback; the input readable', { skip: !real && 'bwrap, prlimit or python3 missing (or not x86_64)' }, async () => {
   const dir = tempDir(path.join(os.tmpdir(), 'atmos-sandbox-'));
   const probe = path.join(dir, 'probe.py');

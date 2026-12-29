@@ -1,6 +1,8 @@
 // Started without DISPLAY (linux/programs/atmos-run: so Chromium's GPU process doesn't wake XWayland), given back here
 // for the apps, terminals and tools Atmos launches.
 if (process.env.ATMOS_DISPLAY) { process.env.DISPLAY = process.env.ATMOS_DISPLAY; delete process.env.ATMOS_DISPLAY; }
+// Nothing Atmos starts holds the files it has open: before anything takes child_process's spawn.
+require('./system/clean-start.cjs').startProgramsClean();
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell, screen, protocol, session, net, webContents, WebContentsView, nativeImage, utilityProcess, nativeTheme, systemPreferences, safeStorage, clipboard, ClipboardItem } = require('electron');
 const fs   = require('fs');
 const path = require('path');

@@ -29,6 +29,7 @@
  * so does Atmos stopping (--die-with-parent).
  */
 const os = require('os');
+const { cleanStart } = require('../../clean-start.cjs');
 
 // x86_64 system call numbers (arch/x86/entry/syscalls/syscall_64.tbl).
 const DENIED = Object.freeze({
@@ -149,7 +150,9 @@ function createSandbox({ spawn, setPriority = os.setPriority, onStart = () => {}
         if (!sandboxSupported()) { resolve({ ok: false, error: 'EUNSUPPORTED' }); return; }
         let child;
         try {
-          child = spawn('prlimit', sandboxArgs(command, { limits, binds }), { stdio: ['ignore', 'pipe', 'pipe', fd, 'pipe', ...binds.map(bind => bind.fd)], env: { PATH: '/usr/bin:/bin' } });
+          // Nothing else Atmos has open comes in with it: bwrap passes on what it's given (clean-start.cjs).
+          const [file, args] = cleanStart('/usr/bin/prlimit', sandboxArgs(command, { limits, binds }), { own: FIRST_BIND_FD + binds.length });
+          child = spawn(file, args, { stdio: ['ignore', 'pipe', 'pipe', fd, 'pipe', ...binds.map(bind => bind.fd)], env: { PATH: '/usr/bin:/bin' } });
         } catch {
           resolve({ ok: false, error: 'ESPAWN' });
           return;

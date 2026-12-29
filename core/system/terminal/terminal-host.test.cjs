@@ -60,7 +60,7 @@ test('a shell: a login shell in the home folder, its output gathered, its end sa
   const { host, ptys, page, runTimers } = harness();
   const atmos = page(1);
   assert.deepEqual(host.open(atmos, { cols: 120, rows: 40 }), { id: 1, shell: '/bin/bash' });
-  assert.deepEqual(ptys[0].args.slice(-2), ['/bin/bash', '-l']);
+  assert.deepEqual([ptys[0].args.at(3), ptys[0].args.at(-1)], ['/bin/bash', '-l']);
   assert.equal(ptys[0].options.cwd, '/home/r');
   assert.deepEqual([ptys[0].options.cols, ptys[0].options.rows], [120, 40]);
   ptys[0].data('hel');

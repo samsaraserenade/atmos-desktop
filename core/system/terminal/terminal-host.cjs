@@ -20,6 +20,7 @@
 
 const fsp = require('fs').promises;
 const { posix } = require('path');
+const { cleanStart } = require('../clean-start.cjs');
 
 const MAX_LOCATE = 16;          // paths looked for in one go (terminal-model.js linksIn)
 const MAX_PATH = 4096;
@@ -58,14 +59,6 @@ function loginShell(env, exists) {
   const shell = env.SHELL;
   return typeof shell === 'string' && shell.startsWith('/') && exists(shell) ? shell : '/bin/bash';
 }
-
-/**
- * The command that starts `shell` with nothing open but its terminal. Neither node-pty nor Chromium closes the files Atmos
- * has open, and a program started from the shell would hold them too. In the same process (exec), so its pid is the shell's.
- * -p: bash reads no BASH_ENV first.
- */
-const CLOSE_REST = 'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] 2>/dev/null && exec {n}>&-; done; unset f n; exec "$0" "$@"';
-const cleanStart = (shell, args) => ['/bin/bash', ['-p', '-c', CLOSE_REST, shell, ...args]];
 
 const size = (value, max, fallback) => (Number.isInteger(value) && value >= 1 ? Math.min(value, max) : fallback);
 
@@ -143,7 +136,7 @@ function createTerminalHost({
     open(owner, { cols, rows, typed = null, folder = null } = {}) {
       if (sessions.size >= MAX_SESSIONS) throw new Error(`At most ${MAX_SESSIONS} terminals at once`);
       const id = next++;
-      // A login shell (-l), as a console's: your profile, your PATH.
+      // A login shell (-l), as a console's: your profile, your PATH. Only its terminal open (clean-start.cjs).
       const pty = spawn(...cleanStart(shell, ['-l']), { name: 'xterm-256color', cols: size(cols, MAX_COLS, 80), rows: size(rows, MAX_ROWS, 24), cwd: folder || cwd, env });
       const session = { owner, pty, pending: '', timer: null, unacked: 0, paused: false, typedAt: 0 };
       sessions.set(id, session);
