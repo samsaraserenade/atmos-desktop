@@ -17,7 +17,7 @@ Atmos needs Arch Linux first. It takes about fifteen minutes:
    |---|---|
    | Disk configuration | The disk for Arch. **This erases it**, so copy off anything you want to keep. |
    | Profile | Minimal |
-   | Graphics driver | NVIDIA's open driver if you have an NVIDIA card, otherwise what it offers |
+   | Graphics driver | NVIDIA's open driver for a GTX 16, RTX 20 or newer. An older NVIDIA card needs another driver: see [Arch's NVIDIA page](https://wiki.archlinux.org/title/NVIDIA). Otherwise what it offers |
    | Network configuration | NetworkManager |
    | User account | Yourself, as a superuser (sudo) |
    | Locales, Timezone | Your keyboard layout, language and time zone, which Atmos uses too |

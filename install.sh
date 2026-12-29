@@ -279,8 +279,8 @@ check_all() {
     result warn "Graphics" "a virtual machine ($virt)" "Atmos's compositor needs 3D acceleration: in the machine's settings choose virtio graphics with OpenGL (3D) on. Without it the desktop may not start; Ctrl+Alt+F2 is still a console."
   elif [ "$NVIDIA" = 1 ]; then
     if [ -d /sys/module/nvidia ]; then result ok "Graphics" "${model:-NVIDIA}, NVIDIA's driver"
-    elif pacman -Qq nvidia-open nvidia-open-dkms nvidia nvidia-dkms 2>/dev/null | grep -q .; then result ok "Graphics" "${model:-NVIDIA}, driver installed (loads at restart)"
-    else result warn "Graphics" "${model:-NVIDIA}, without NVIDIA's driver" "Install it first: sudo pacman -S nvidia-open (RTX 20 and GTX 16 on; older cards, see the Arch wiki's NVIDIA page). Atmos's setup then adds what Wayland needs."; fi
+    elif [ -n "$(find /usr/lib/modules -name 'nvidia.ko*' -print -quit 2>/dev/null)" ]; then result ok "Graphics" "${model:-NVIDIA}, driver installed (loads at restart)"
+    else NVIDIA=0; result warn "Graphics" "${model:-NVIDIA}, without NVIDIA's driver" "Best installed first. GTX 16 and RTX 20 on: sudo pacman -S nvidia-open. Older cards need another one: wiki.archlinux.org/title/NVIDIA. Without it your card stays on the driver it has."; fi
   elif [ -n "$vendors" ]; then result ok "Graphics" "${model:-a card the compositor drives itself}"
   else result warn "Graphics" "no card found" "Nothing in /sys/class/drm. If this computer has a screen, carry on; the compositor says so if it can't start."; fi
 

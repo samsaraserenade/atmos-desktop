@@ -129,6 +129,14 @@ chosen_before() { if [ -r "$1" ] && grep -qxF "$LOGIN_CHOSEN" "$1"; then echo lo
 me=$(id -un)
 name_ok() { [[ $me =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; }
 
+# NVIDIA's packages (step 3) go in only beside NVIDIA's driver, the kernel's part of it (any version, Arch's or
+# the AUR's): nvidia-utils keeps nouveau from loading, so put in without the
+# driver it would leave the card with none, and the screen black.
+nvidia_driver() {
+  [ -d "${ATMOS_SYS:-/sys}/module/nvidia" ] || [ -n "$(find "${ATMOS_MODULES:-/usr/lib/modules}" -name 'nvidia.ko*' -print -quit 2>/dev/null)" ]
+}
+if [ -n "${ATMOS_SETUP_NVIDIA:-}" ]; then nvidia_driver && echo driver || echo none; exit 0; fi # for atmos-setup.test.cjs
+
 # ATMOS_SETUP_GREETD=<a config>: the config written over it, printed, nothing
 # else done (atmos-setup.test.cjs).
 if [ -n "${ATMOS_SETUP_GREETD:-}" ]; then
@@ -187,10 +195,13 @@ fi
 # ── 3. NVIDIA ────────────────────────────────────────────────────────────
 NVIDIA=0
 if lspci 2>/dev/null | grep -qi 'vga.*nvidia\|3d.*nvidia' || [ -d /sys/module/nvidia ]; then NVIDIA=1; fi
-if [ "$NVIDIA" = 1 ]; then
+if [ "$NVIDIA" = 1 ] && ! nvidia_driver; then
+  say "3. NVIDIA: a card without NVIDIA's driver, left as it is"
+  note "For NVIDIA's own: sudo pacman -S nvidia-open (GTX 16 and RTX 20 on; older cards: wiki.archlinux.org/title/NVIDIA), then atmos-setup again."
+elif [ "$NVIDIA" = 1 ]; then
   say "3. NVIDIA: Wayland, hardware video, DRM modesetting"
-  missing=()
-  for p in nvidia-utils egl-wayland libva-nvidia-driver; do pacman -Qi "$p" >/dev/null 2>&1 || missing+=("$p"); done
+  # pacman -T: an older driver's own (nvidia-580xx-utils) counts as nvidia-utils.
+  mapfile -t missing < <(pacman -T nvidia-utils egl-wayland libva-nvidia-driver)
   if [ "${#missing[@]}" -eq 0 ]; then note "packages: all installed"
   else run sudo pacman -S --needed --noconfirm "${missing[@]}"; fi
   if [ "$(cat /sys/module/nvidia_drm/parameters/modeset 2>/dev/null || echo ?)" = Y ]; then

@@ -62,3 +62,17 @@ test('only that line, whole, is the choice: a comment that mentions --login-scre
     assert.equal(atBoot(written(`${OLD}\n${line}\n`)), 'lock', line);
   }
 });
+
+test('NVIDIA\'s packages only beside its driver: nvidia-utils blocks nouveau, and alone it would leave the card with none', () => {
+  const found = (name, files) => {
+    const dir = path.join(root, name);
+    for (const file of files) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), ''); }
+    const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: root, ATMOS_SETUP_NVIDIA: '1', ATMOS_SYS: path.join(dir, 'sys'), ATMOS_MODULES: path.join(dir, 'modules') } });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim().split('\n').pop();
+  };
+  assert.equal(found('nouveau', ['modules/6.1/kernel/drivers/gpu/drm/nouveau/nouveau.ko.zst', 'modules/6.1/kernel/drivers/video/fbdev/nvidia/nvidiafb.ko.zst']), 'none');
+  assert.equal(found('open', ['modules/6.1/extramodules/nvidia.ko.zst']), 'driver', 'nvidia-open');
+  assert.equal(found('dkms', ['modules/6.1/updates/dkms/nvidia.ko.zst']), 'driver', 'an older one, from the AUR');
+  assert.equal(found('loaded', ['sys/module/nvidia/version']), 'driver');
+});
