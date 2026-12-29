@@ -1,43 +1,23 @@
+# Built or downloaded
 node_modules/
 dist/
-release-repo/
-*.log
-.DS_Store
-.tmp/
-_archive/
-.charting-migration/
-
-# Build output and toolchains inside extensions
-.gradle/
-.android-sdk/
-.manual-build/
-.signing/
-*.apk
-*.keystore
-**/mobile-android/build/
-**/mobile-android/app/build/
-**/android-client/build/
-**/android-client/app/build/
+compositor/build/
 __pycache__/
+.tmp/
+*.log
 
-# Local snapshots — keep history in git instead
-backups/
-.rollback-*/
+# Kept on this computer only
+_archive/
 _to_delete/
-
-# Private runtime data — never commit
+backups/
+*.bak
 *.docx
-.sync-test-marker.txt
 .release-guard.local
 
-# Package signing keys live outside the repo; never commit one
+# Keys, secrets and signed packages: never committed
+.signing/
+*.keystore
 *.pem
+*.env
+.env*
 *.atmos
-
-# Backups and local secrets: never committed (the Finance backend's example stays)
-*.bak
-.env
-!.env.example
-
-# compositor/build.sh output
-compositor/build/
