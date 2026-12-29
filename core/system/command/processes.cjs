@@ -14,7 +14,7 @@
  */
 const fs = require('fs');
 
-const KINDS = { Browser: 'Atmos', GPU: 'Graphics', Zygote: 'Starts the others', Tab: 'A page' };
+const KINDS = { Browser: 'Atmos', GPU: 'Graphics', Zygote: 'Starts the others', Tab: 'Spare page' }; // a page's process with no page in it: Chromium keeps one ready for the next
 const SERVICES = { 'Network Service': 'Network', 'Audio Service': 'Audio' };
 
 /** Its share of the memory in KiB, or null (gone since, or not ours to read). */
@@ -34,8 +34,9 @@ function extensionOf(url) {
  * The names of the pages in each process: Map(pid → Map(name → whether it's an extension's)). `pages`: every webContents;
  * `isAppUrl`: whether an address is Atmos's own page; `titleOf(page)`: its window's title; `nameOf(ref)`: an extension's
  * name, or null; `ownerOf(page)`: the extension a window is there for, or a web page is in, or null. An extension's are
- * all "its name (…)". A web page is always an extension's, known or not: Atmos opens none itself. An empty page
- * that's nobody's is Atmos's (the one the clipboard's pictures are drawn in).
+ * all "its name (…)". A web page is always an extension's, known or not: Atmos opens none itself. What a site
+ * embeds from another (a player, a sign-in) has a process of its own, and is that web page's. An empty page that's nobody's is
+ * Atmos's (the one the clipboard's pictures are drawn in).
  */
 function pagesByProcess(pages, { isAppUrl, titleOf, nameOf, ownerOf }) {
   const names = new Map();
@@ -43,12 +44,12 @@ function pagesByProcess(pages, { isAppUrl, titleOf, nameOf, ownerOf }) {
     try {
       for (const frame of page.mainFrame.framesInSubtree) {
         const ref = extensionOf(frame.url);
-        const top = frame === page.mainFrame, own = isAppUrl(frame.url), owner = ref || (top ? ownerOf(page) : null);
+        const top = frame === page.mainFrame || !isAppUrl(page.mainFrame.url), own = isAppUrl(frame.url), owner = ref || (top ? ownerOf(page) : null);
         const called = owner && (nameOf(owner) || owner);
-        const name = ref ? called : !top ? null : own ? (called ? `${called} (window)` : windowName(titleOf(page))) : called ? `${called} (web page)` : /^https?:/i.test(frame.url) ? 'A web page' : null;
+        const name = ref ? called : !top ? null : own ? (called ? `${called} (window)` : windowName(titleOf(page))) : called ? `${called} (web page)` : /^https?:/i.test(page.mainFrame.url) ? 'A web page' : 'Blank page';
         if (!name) continue;
         if (!names.has(frame.osProcessId)) names.set(frame.osProcessId, new Map());
-        names.get(frame.osProcessId).set(name, !!owner || !own);
+        names.get(frame.osProcessId).set(name, !!owner || name === 'A web page');
       }
     } catch { /* closed meanwhile */ }
   }
