@@ -1,5 +1,5 @@
 // Atmos Files: programs (an AppImage, a jar) shown with their own icon, name and version, read in the sandbox and
-// never run (files-programs.cjs). Its own home (isolate.cjs); ATMOS_E2E_PROGRAMS=<folder> adds yours, hard-linked.
+// never run (files-programs.cjs); an AppImage opened: asked about once, then run (files-appimages.cjs). Its own home (isolate.cjs); ATMOS_E2E_PROGRAMS=<folder> adds yours, hard-linked.
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { execFileSync } = require('child_process');
@@ -47,6 +47,12 @@ function plantHome(home) {
   fs.copyFileSync(icon, path.join(work, 'jar', 'logo.png'));
   execFileSync('bsdtar', ['--format', 'zip', '-cf', path.join(apps, 'thing-9.9.jar'), '-C', path.join(work, 'jar'), 'META-INF', 'logo.png']);
   fs.writeFileSync(path.join(apps, 'readme.txt'), 'not a program');
+  // One that does run: a real ELF that leaves STARTED beside it, marked as an AppImage, the same image after it. No executable bit, as downloaded.
+  fs.writeFileSync(path.join(work, 'real.c'), '#include <stdio.h>\nint main(void) { FILE *f = fopen("STARTED", "a"); if (f) { fputs("x", f); fclose(f); } return 0; }\n');
+  execFileSync('cc', ['-o', path.join(work, 'real'), path.join(work, 'real.c')]);
+  const elf = fs.readFileSync(path.join(work, 'real'));
+  elf[8] = 0x41; elf[9] = 0x49; elf[10] = 2;
+  fs.writeFileSync(path.join(apps, 'Real.AppImage'), Buffer.concat([elf, fs.readFileSync(path.join(work, 'image'))]), { mode: 0o644 });
   fs.rmSync(work, { recursive: true, force: true });
   const own = process.env.ATMOS_E2E_PROGRAMS;
   if (own) for (const name of fs.readdirSync(own)) { try { fs.linkSync(path.join(own, name), path.join(apps, name)); } catch { /* another file system: left out */ } }
@@ -108,11 +114,38 @@ function plantHome(home) {
     }))), list => Array.isArray(list) && list.length > 1 && list.every(row => row.thumb || row.name === 'readme.txt'), 100, 150);
     await sleep(300);
     await files.screenshot({ path: path.join(out, '10-applications.png') });
-    const appRow = rows.find(row => row.name === 'Test App'), jar = rows.find(row => row.name === 'Jar Thing');
+    const appRow = rows.find(row => row.name === 'Test App' && row.sub.startsWith('Test.')), jar = rows.find(row => row.name === 'Jar Thing');
     check('an AppImage shows its own icon and name, its file and version after it', appRow?.thumb && appRow.sub === 'Test.AppImage · 1.2.3', rows);
     check('a jar shows its own icon and its manifest\'s name, its version once (its file\'s name says it)', jar?.thumb && jar.sub === 'thing-9.9.jar', rows);
     check('a plain file keeps its name and icon', rows.some(row => row.name === 'readme.txt' && !row.thumb && !row.sub), rows);
     check('nothing inside a program ran', !fs.existsSync(path.join(home, 'RAN')));
+
+    current = 'running one';
+    const started = path.join(home, 'Applications', 'STARTED');
+    const times = () => { try { return fs.readFileSync(started, 'utf8').length; } catch { return 0; } };
+    const real = () => files.locator('.files-item', { hasText: 'Real.AppImage' }).first();
+    const box = files.locator('.files-dialog');
+    await real().dblclick();
+    await box.waitFor({ timeout: 8000 }).catch(() => {});
+    await sleep(200);
+    await files.screenshot({ path: path.join(out, '20-run.png') });
+    const title = await box.locator('h2').textContent().catch(() => null);
+    check('opening an AppImage asks first, by its own name', title === 'Run \u201cTest App\u201d?', title);
+    await box.locator('button', { hasText: 'Cancel' }).click().catch(() => {});
+    await sleep(500);
+    check('Cancel runs nothing, and makes nothing executable', times() === 0 && !(fs.statSync(path.join(home, 'Applications', 'Real.AppImage')).mode & 0o111));
+    check('the window can\'t run one you haven\'t said yes to', await files.evaluate(async where => { try { await window.atmosCore.files.runAppImage(where, false); return 'ran'; } catch (error) { return error.code || 'refused'; } }, path.join(home, 'Applications', 'Real.AppImage')) !== 'ran' && times() === 0);
+    await real().dblclick();
+    await box.locator('button', { hasText: 'Run' }).click();
+    check('Run runs it', await waitFor(async () => times(), count => count === 1, 40, 100) === 1, times());
+    await sleep(600);
+    await real().dblclick();
+    check('the same one again just runs, unasked', await waitFor(async () => times(), count => count === 2, 40, 100) === 2 && await box.count() === 0, times());
+    fs.appendFileSync(path.join(home, 'Applications', 'Real.AppImage'), 'changed');
+    await sleep(1200);
+    await real().dblclick();
+    await box.waitFor({ timeout: 8000 }).catch(() => {});
+    check('one that changed is asked about again', await box.count() === 1 && times() === 2, times());
     // Your own programs too, when the run is pointed at them (ATMOS_E2E_PROGRAMS): only looked at, in the picture.
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, String(error.stack || error));

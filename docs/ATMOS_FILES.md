@@ -13,10 +13,9 @@ view of them, so every other program keeps working.
   and it asks first.
 - Nothing is overwritten without asking, and Ctrl+Z undoes a rename, move, copy
   or delete.
-- Opening a program or a script never runs it. AppImage packages are the
-  exception only in that a registered package installer (for example CachyOS
-  Package Installer) is offered to open them; Files never executes the
-  AppImage itself.
+- Opening a program or a script never runs it. An AppImage opens in your
+  package installer if you have one (CachyOS's, say); if not, Files asks
+  before it runs it.
 
 ## Where the code is
 
@@ -71,7 +70,8 @@ typing `/` in the bar does: Atmos's Terminal in that folder, or outside Atmos
 the computer's own.
 
 Only files on this computer can be opened; `gio open` hands documents,
-audio and videos to the registered app. Programs and scripts are never run.
+audio and videos to the registered app. Programs and scripts are never run,
+but for an AppImage you say yes to.
 
 ## AppImage packages
 
@@ -80,6 +80,10 @@ audio and videos to the registered app. Programs and scripts are never run.
 programs. **Open with…** lists the apps `gio` has registered for them (CachyOS
 Package Installer, for instance), and double-clicking hands the file to the
 registered handler. Other programs, launchers and scripts stay refused.
+
+With no app registered, Files asks **Run it?**, once: the same file runs at
+once after that, and is asked about again if it has changed. A download is made
+executable then. An executable bit alone is never taken for a yes.
 
 ## Limits
 

@@ -421,6 +421,7 @@ const ERRORS = {
   ENOSANDBOX: 'Atmos Files’ sandbox can’t start here (bubblewrap), so nothing was read',
   ETIMEDOUT: 'It took too long, so it was stopped',
   ENOWINE: 'Wine isn’t installed',
+  ENOEXEC: 'It can’t be run from where it is: copy it to your home folder first',
 };
 // ── Drag and drop ──────────────────────────────────────────────────────────
 /**

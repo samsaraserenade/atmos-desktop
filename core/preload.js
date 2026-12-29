@@ -540,6 +540,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       cancelTool: () => call('files:tool-cancel'),
       onToolProgress: on('files:tool-progress', progress => [progress && typeof progress === 'object' ? progress : {}]),
       // Wine: whether it's installed; a Windows program run with it (its dialog's button).
+      runAppImage: (where, asked) => call('files:run-appimage', where, asked === true),
       wine: () => call('files:wine'),
       runWithWine: where => call('files:run-wine', where),
       // Move to… / Copy to…: a folder chosen in Files' picker ({ title, acceptLabel, from }), or null.

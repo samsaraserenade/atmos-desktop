@@ -279,6 +279,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:extract', (owner, where) => _files().extract(owner, where, _toolProgress(owner)));
   _filesHandle('files:tool-cancel', owner => _files().cancelTool(owner));
   // A Windows program with Wine: offered only when it's installed, run only from its dialog's button.
+  _filesHandle('files:run-appimage', (_owner, where, asked) => _files().runAppImage(where, asked === true));
   _filesHandle('files:wine', () => _files().wine());
   _filesHandle('files:run-wine', (_owner, where) => _files().runWithWine(where));
   // Move to… / Copy to…: Files' own picker asked for a folder by Files' window (never by the picker itself);

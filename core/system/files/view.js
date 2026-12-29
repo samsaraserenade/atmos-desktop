@@ -443,6 +443,8 @@ export function createView(host, handlers) {
     setFolders(on) { if ((root.dataset.folders === '1') !== !!on) { if (on) root.dataset.folders = '1'; else delete root.dataset.folders; for (const element of drawn.values()) element._item = null; schedule(); } },
     /** Thumbnails by item key (model.js itemKey): drawn in place of the icons. */
     setThumbs(next, nextPrograms = programs) { thumbs = next; programs = nextPrograms; schedule(); },
+    /** A program's own { name, version } (an AppImage's, a jar's), once read; else null. */
+    programOf: item => programs.get(itemKey(item)) || null,
     /** The song playing, by its item's key here (or null): its row its player. */
     setSong(next) {
       const same = song && next && song.key === next.key && song.playing === next.playing && song.bar === next.bar;

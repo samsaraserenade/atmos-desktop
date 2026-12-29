@@ -86,6 +86,13 @@ test('Open with on an AppImage lists its registered installer', async () => {
   });
 });
 
+test('an AppImage with no installer of its own is asked about, never handed to an app for any program', async () => {
+  const execFile = (cmd, args, options, done) => done(null, args[0] === 'info' ? '  standard::content-type: application/vnd.appimage\n' : 'No default applications for \u201capplication/vnd.appimage\u201d\n');
+  const opener = O.createOpener({ execFile, spawn: () => { throw new Error('never'); }, env: {}, entryFor: () => null, hierarchy: () => hierarchy });
+  assert.deepEqual(await opener.open('/home/me/game.AppImage', file()), { ok: false, type: 'application/vnd.appimage', why: 'appimage' });
+  assert.deepEqual(await opener.appsFor('/home/me/game.AppImage', file()), { type: 'application/vnd.appimage', apps: [], blocked: 'appimage' });
+});
+
 // shared-mime-info's files, as update-mime-database writes them (lines from /usr/share/mime).
 const SUBCLASSES = [
   'application/x-dosexec application/x-msdownload', 'application/x-msdownload application/x-executable',

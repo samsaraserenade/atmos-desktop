@@ -1347,6 +1347,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     try { result = await api.open(pathOf(tab, item)); } catch (error) { notice(M.errorText(error.code)); return false; }
     if (result.folder) { go(tab, { kind: 'folder', path: result.folder }); return true; }
     if (result.ok) return true;
+    if (result.why === 'appimage') return runAppImage(tab, item, result);
     if (result.why === 'program' || result.why === 'script') await programDialog(tab, item, result);
     else if (result.why === 'not-a-file') notice(`\u201c${M.displayOf(item.name)}\u201d isn\u2019t a file an app can open`);
     else if (result.code === 'ENOAPP' || result.why === 'unknown') {
@@ -1357,6 +1358,20 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     else notice(M.errorText(result.code));
     return false;
+  }
+
+  /** An AppImage, asked about once; the same file again just runs. Resolves whether it was started. */
+  async function runAppImage(tab, item, { trusted }) {
+    const file = M.displayOf(item.name), name = `\u201c${M.programTitle(file, view.programOf(item)) || file}\u201d`;
+    if (!trusted && await dialog({
+      title: `Run ${name}?`,
+      text: 'It\u2019s a program, and it can do anything you can on this computer. Run it only if you trust where you got it.',
+      rows: propertyRows(tab, item),
+      buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'run', label: 'Run', primary: true }],
+    }) !== 'run') return false;
+    try { await api.runAppImage(pathOf(tab, item), !trusted); } catch (error) { notice(M.errorText(error.code)); return false; }
+    notice(`Starting ${name}\u2026`);
+    return true;
   }
 
   async function programDialog(tab, item, result) {
@@ -1524,6 +1539,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const path = pathOf(tab, item);
     const list = found || await api.appsFor(path).catch(error => ({ apps: [], error: error.code }));
     if (list.blocked === 'program' || list.blocked === 'script') { await programDialog(tab, item, { why: list.blocked, type: list.type }); return; }
+    if (list.blocked === 'appimage') { await openWithApp(tab, item); return; }
     const rows = [];
     if (M.openRoute(item) === 'viewer') rows.push(row(list.apps?.some(app => app.default) ? 'Atmos Viewer' : 'Atmos Viewer (default)', UI.eye, () => openInViewer(tab, item).then(shown => { if (!shown) notice('That isn\u2019t an image or a video Atmos can show'); })));
     if (lookable(item)) rows.push(row('Atmos Files (as text)', UI.eye, () => lookInside(tab, item)));

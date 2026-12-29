@@ -34,6 +34,8 @@
  *                               format, items into a .zip, an archive into a
  *                               folder; one at a time per window, each result
  *                               beside what it came from, undoable
+ *   runAppImage                  an AppImage, run once you've said so
+ *                               (files-appimages.cjs)
  *   wine / runWithWine          a Windows program run with Wine, when it's
  *                               installed and only when you ask (its dialog's button)
  *   undo(owner)                 the window's last action taken back
@@ -57,6 +59,7 @@ const { PICTURES, MAX_PICTURE_BYTES } = require('./files-clip.cjs');
 const { createSearches, searchTestEnv } = require('./files-search.cjs');
 const { createWatch } = require('./files-watch.cjs');
 const { createOpener } = require('./files-open.cjs');
+const { createAppImages } = require('./files-appimages.cjs');
 const { gateFs } = require('./files-gate.cjs');
 const { createMediaTokens, serveMedia, sniff, sniffAudio, SNIFF_BYTES } = require('./files-media.cjs');
 const { createSandbox, TOOL_LIMITS } = require('./files-sandbox.cjs');
@@ -186,6 +189,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
   });
   const watcher = createWatch({ fs });
   const history = execFile ? createHistory({ run: execFile, home }) : null;
+  const appImages = createAppImages({ fsp, spawn, env: appEnv || { PATH: '/usr/bin:/bin' }, file: path.join(userData, 'files-appimages.json') });
   const opener = execFile ? createOpener({ execFile, spawn, env: appEnv || {}, entryFor, execFor }) : null;
   const media = createMediaTokens();
   // Thumbnails (files-thumbs.cjs): made in the sandbox only, served by tokens of their own (a tab's, let go as it leaves its folder).
@@ -499,7 +503,9 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     /**
      * Opens what's at `value`: { folder: path } for a folder (or a link to
      * one: the window goes there), else the file with its default app:
-     * { ok, type, why?, code? } (files-open.cjs). Never runs anything.
+     * { ok, type, why?, code? } (files-open.cjs). Never runs anything:
+     * an AppImage no installer opens is `why: 'appimage'`, with `trusted`,
+     * whether you've said yes to it before (runAppImage).
      */
     async open(value) {
       await current();
@@ -507,7 +513,15 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       const stat = await fsp.stat(P.fsPath(real));
       if (stat.isDirectory()) return { folder: P.toIpc(asked) };
       if (!opener) throw fail('ENOSYS', 'Opening files isn\u2019t available');
-      return opener.open(real, stat);
+      const result = await opener.open(real, stat);
+      if (result.why !== 'appimage') return result;
+      const found = await appImages.check(real);
+      return found ? { ...result, trusted: found.trusted } : { ...result, why: 'program' };
+    },
+    /** An AppImage run: `asked`, you just said yes to it; else only one you've said yes to before. { ok }. */
+    async runAppImage(value, asked) {
+      await current();
+      return appImages.run((await P.resolveRead(fsp, live, value)).real, asked === true);
     },
 
     /**
