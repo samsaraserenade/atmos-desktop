@@ -1,4 +1,4 @@
-// Idle extension frames put to sleep, in a real Atmos: a hidden panel sleeps and comes back when it's shown, its
+// Idle plugin frames put to sleep, in a real Atmos: a hidden panel sleeps and comes back when it's shown, its
 // saved state kept; a boot frame sleeps only if its extension.json says it may ("sleeps"), and wakes for a command;
 // one playing sound stays, and so does one that says it's busy.
 // Usage: node scripts/e2e/frame-sleep.cjs [outDir]   (see scripts/e2e/README.md)

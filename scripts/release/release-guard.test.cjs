@@ -20,7 +20,7 @@ test('a term is a whole word: case-insensitive, or as written for "=Term"', () =
   assert.equal(mentions('a.b+c@example.com wrote', 'a.b+c@example.com'), true, 'regex characters taken as they are');
 });
 
-test('extensions in repositories of their own: refused unless export.public names them; their place and their name', (t) => {
+test('plugins in repositories of their own: refused unless export.public names them; their place and their name', (t) => {
   const root = temp();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, 'atmos');

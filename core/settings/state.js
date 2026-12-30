@@ -8,7 +8,7 @@ export const EXTENSIONS_PAGE_ID = '__extensions__';
 export const view = {
   overlay: null,         // all of Settings, built once
   window: null,          // { win, doc } while it's a window of its own
-  listEl: null,          // where Extensions is drawn, again as it changes
+  listEl: null,          // where Plugins is drawn, again as it changes
   scrollEl: null,        // the page, heading and all, scrolls as one
   headerActionsEl: null, // that page's own buttons
   searchEl: null,
@@ -26,7 +26,7 @@ export const view = {
   renderAtmos: null,
 };
 
-/** Settings → Extensions: what the extension manager last said, and where you are on the page. */
+/** Settings → Extensions: what the plugin manager last said, and where you are on the page. */
 export const manager = {
   latest: null,          // { status, summary } (extensions:manager-*)
   busy: new Set(),       // "kind:id" or 'check'/'source' while a request runs
@@ -40,7 +40,7 @@ export const manager = {
   detail: null,          // "kind:id" whose page is open
 };
 
-// "kind:id" of sandboxed extensions approved and loaded this session.
+// "kind:id" of sandboxed plugins approved and loaded this session.
 export const approvedThisSession = new Set();
 
 /** Whether the search box's text is in its name or id. */

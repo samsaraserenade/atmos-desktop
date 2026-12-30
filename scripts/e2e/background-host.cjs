@@ -4,9 +4,9 @@
 // against a stand-in Hyprland in this run's own runtime folder. No
 // compositor is started and no real Hyprland is reached.
 //   - the background window: made once something is asked of it (or as Atmos
-//     starts, with an extension in it), never shown, on background.html;
+//     starts, with a plugin in it), never shown, on background.html;
 //   - a ping each way through the main process, answered by the other window;
-//   - the background window speaks for no extension yet, and calls none of
+//   - the background window speaks for no plugin yet, and calls none of
 //     the desktop's channels (settings, apps, the shell's messages);
 //   - gone (a crash): another as it's next asked, and the relay works again;
 //   - with the shell's windows off: no background window.
@@ -84,7 +84,7 @@ const ping = (from, target, payload) => from.evaluate(async ({ target, payload }
     current = 'the shell\'s windows on';
     await withAtmos({ shellWindows: true }, async (app, page) => {
       await sleep(1500);
-      check('no background window while no extension lives there and nothing asked it anything', !app.windows().some(w => !w.isClosed() && w.url().endsWith('/background.html')));
+      check('no background window while no plugin lives there and nothing asked it anything', !app.windows().some(w => !w.isClosed() && w.url().endsWith('/background.html')));
       const first = await ping(page, 'window:background', 'first');
       check('asked something, it\'s made, and answers', first?.pong === 'first', first);
       const background = await backgroundPage(app);
@@ -113,7 +113,7 @@ const ping = (from, target, payload) => from.evaluate(async ({ target, payload }
           savedState: await attempt(() => core.shellState.load()),
         };
       });
-      check('the background window speaks for no extension yet', /may not speak for plugin:finance/.test(refused.speakForFinance), refused);
+      check('the background window speaks for no plugin yet', /may not speak for plugin:finance/.test(refused.speakForFinance), refused);
       check('…and calls none of the desktop\'s channels (settings, apps, windows, saved state)', ['setAutohide', 'appsList', 'windowsList', 'savedState'].every(name => /^refused/.test(refused[name])), refused);
       await page.evaluate(() => { window.__shellHeard = []; window.atmosCore.shellLink.onMessage((topic, payload) => window.__shellHeard.push(topic)); });
       await background.evaluate(() => window.atmosCore.shellLink.send('open-settings', null));

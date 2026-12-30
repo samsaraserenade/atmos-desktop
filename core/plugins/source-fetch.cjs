@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Downloads from an extension source (its index.json and packages, and the
+ * Downloads from a plugin source (its index.json and packages, and the
  * Atmos installer an index names), over Electron's net.request:
  *
  * - Atmos's own protocol handlers are bypassed, so a source can't point

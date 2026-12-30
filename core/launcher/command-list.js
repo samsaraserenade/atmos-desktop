@@ -1,6 +1,6 @@
 /**
  * rev/ commands: what Atmos's command bar (command-bar.js) offers for what's
- * typed. Pure: parsing, matching and cleaning what extensions send, so it can
+ * typed. Pure: parsing, matching and cleaning what plugins send, so it can
  * be tested on its own.
  *
  * In Atmos's own bar everything typed is a command, so the prefix is
@@ -8,10 +8,10 @@
  * (Matrix Chat's) needs it to tell the two apart ("rev/switch finance").
  * After a command's name, "/" and a space are the same: rev/switch/finance.
  *
- * Commands are Atmos's own (CORE_COMMANDS) and those extensions declare in
+ * Commands are Atmos's own (CORE_COMMANDS) and those plugins declare in
  * "contributes.commands" (SDK 1.3), all listed, by what's showing: the
  * panel the bar is for, other panels, widgets, Atmos's own, then
- * extensions with nothing showing (by name), each under a heading. Nothing
+ * plugins with nothing showing (by name), each under a heading. Nothing
  * typed lists the apps alone; "rev/" or "/" alone, those commands.
  */
 import { sumAnswer } from './sum.js';
@@ -27,8 +27,8 @@ export const CORE_COMMANDS = Object.freeze([
   { name: 'plugins', label: 'Plugins', glyph: 'package', about: 'Install, update and remove plugins', aliases: ['extensions'] },
   { name: 'switch', label: 'Switch to a panel', glyph: 'panel', args: 'panel', about: 'Show another panel', takesArgs: true },
   // These change a setting (Settings' own setters, saved as Settings saves
-  // them): `settings` rows are never chosen for you from an extension's text
-  // or in a bar an extension opened (choosableForUser).
+  // them): `settings` rows are never chosen for you from a plugin's text
+  // or in a bar a plugin opened (choosableForUser).
   // Enter on a name lists its choices (takesArgs): nothing changes without one.
   { name: 'theme', label: 'Theme', glyph: 'theme', args: 'theme|dark|light', about: 'Switch the theme', takesArgs: true, settings: true },
   { name: 'font', label: 'Font', glyph: 'font', args: 'font', about: 'Switch the font (type part of its name)', takesArgs: true, settings: true },
@@ -115,7 +115,7 @@ const SCALE_COMMAND = Object.freeze({ name: 'scale', label: 'Display scale', gly
 /**
  * rev/output and rev/volume: the system's sound, in the launcher (3 Nov 2026:
  * there's no volume on the taskbar), where it can be set (the Atmos session on
- * Linux; `suggest`'s `audio`). Both change a setting, so an extension can't
+ * Linux; `suggest`'s `audio`). Both change a setting, so a plugin can't
  * line one up for your next Enter (choosableForUser).
  */
 const OUTPUT_COMMAND = Object.freeze({ name: 'output', label: 'Sound output', glyph: 'volume2', args: 'device', about: 'Play sound through another device (speakers, headphones\u2026)', takesArgs: true, settings: true, aliases: ['audio', 'sound'] });
@@ -151,25 +151,25 @@ function appRow(app) {
   return {
     title: app.name, sub: app.generic || '', action: 'Open', app: true,
     ...(typeof app.icon === 'string' && ICON_DATA.test(app.icon) ? { icon: app.icon } : { glyph: 'window' }),
-    // Started by Core only (apps:launch); never chosen for you from an extension's text.
+    // Started by Core only (apps:launch); never chosen for you from a plugin's text.
     enter: runs('launch', app.id), tab: null, launch: true,
   };
 }
 
 /**
  * Whether the bar may choose `row` for the user (the default row, or by
- * Tab); ↑↓ and a click choose any. `typedBy`: { extension, text } when text
- * an extension put there is in the bar; `opener`: { extension } when an
- * extension opened it. Never then: another extension's row while a command
+ * Tab); ↑↓ and a click choose any. `typedBy`: { plugin, text } when text
+ * a plugin put there is in the bar; `opener`: { plugin } when an
+ * plugin opened it. Never then: another plugin's row while a command
  * name it typed is in the bar; a destructive row; and a row that changes a
- * setting (rev/theme, rev/font, rev/scale, rev/wallpaper, rev/output, rev/volume), so an extension
+ * setting (rev/theme, rev/font, rev/scale, rev/wallpaper, rev/output, rev/volume), so a plugin
  * can't line one up for your next Enter; nor a row found only by its words
  * ("next" in what Wallpaper says it does): that's no command it named.
  */
 export function choosableForUser(row, { typedBy = null, opener = null } = {}) {
   if (typedBy && parseCommand(typedBy.text).name && fromAnotherExtension(row, typedBy.extension)) return false;
   if (row?.danger && [opener, typedBy].some(by => by && fromAnotherExtension(row, by.extension))) return false;
-  // Atmos's own destructive rows (Shut down now) likewise: any extension's text or bar.
+  // Atmos's own destructive rows (Shut down now) likewise: any plugin's text or bar.
   if (row?.danger && !row.enter?.run?.source && (opener || typedBy)) return false;
   if ((row?.settings || row?.launch || row?.loose) && (opener || typedBy)) return false;
   return true;
@@ -199,7 +199,7 @@ const SETTINGS_ELSEWHERE = Object.freeze([
   { id: 'display', label: 'Display', note: 'The screen’s scale is on Settings → Desktop.' },
 ].map(Object.freeze));
 
-// Where Atmos's own commands sit among extensions' (see commandList()).
+// Where Atmos's own commands sit among plugins' (see commandList()).
 const CORE_RANK = 3;
 
 /** Whether a message bar holds a command (text starting with rev/). */
@@ -236,7 +236,7 @@ function matchCommands(name, commands = CORE_COMMANDS) {
 
 const words = value => lower(value).split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Whether every word typed starts a word of one of `fields`: "atmos reload", "install extensions". */
+/** Whether every word typed starts a word of one of `fields`: "atmos reload", "install plugins". */
 function wordsMatch(query, fields) {
   const typed = words(query);
   if (!typed.length) return false;
@@ -285,15 +285,15 @@ function targetMatches(query, targets) {
 
 /**
  * Every command in the order the bar lists them, each with `source` (the
- * extension's "plugin:<id>", or null for Atmos's own), `sourceLabel`,
+ * plugin's "plugin:<id>", or null for Atmos's own), `sourceLabel`,
  * * `rank`. `sources` is what extension-frame-host.js extensionCommandSources()
- * gives: [{ extension, label, rank, commands }]; `power`, `terminal` and
+ * gives: [{ plugin, label, rank, commands }]; `power`, `terminal` and
  * `screenshot`, whether the power commands (POWER_COMMANDS), rev/terminal
  * and rev/screenshot are listed.
  */
 export function commandList(sources = [], { power = false, terminal = false, files = false, screenshot = false, scale = false, restack = false, audio = false } = {}) {
   const of = source => (source.commands || []).map(command => ({ ...command, source: source.extension, sourceLabel: source.label, rank: source.rank }));
-  // By what's showing; extensions equally far away by name.
+  // By what's showing; plugins equally far away by name.
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
@@ -385,7 +385,7 @@ function pageRow(page) {
 }
 
 /**
- * Every command, under a heading for each extension (Atmos's under
+ * Every command, under a heading for each plugin (Atmos's under
  * "Atmos"), when they come from more than one; rows under a heading don't
  * repeat whose they are.
  */
@@ -426,7 +426,7 @@ function commandRow(item, typed = '') {
   };
 }
 
-/** The list with `prefer` (a name and its extension) first among those of its name, so the text resolves to it. */
+/** The list with `prefer` (a name and its plugin) first among those of its name, so the text resolves to it. */
 function preferring(commands, prefer) {
   if (!prefer) return commands;
   const chosen = item => item.name === prefer.name && item.source === prefer.source;
@@ -438,23 +438,23 @@ function preferring(commands, prefer) {
  *   { parsed, rows, ask, options }
  *   rows     { title, hint, sub, source, action, danger, stale, enter, tab }
  *            where enter and tab are { run: { command, target } } (Atmos's),
- *            { run: { command, source, args, value } } (an extension's) or
+ *            { run: { command, source, args, value } } (a plugin's) or
  *            { complete: text, prefer? }, and tab may be null (nothing to
- *            complete: Tab moves on); stale: an extension's row answering
+ *            complete: Tab moves on); stale: a plugin's row answering
  *            what was typed before (Enter waits for the answer to this);
  *            or { heading } / { note }
- *   ask      { source, name, args }: the extension to ask what to list
+ *   ask      { source, name, args }: the plugin to ask what to list
  *            (its command declares "suggests"), or null
- *   options  the options that extension offers, as it last said
+ *   options  the options that plugin offers, as it last said
  *
  *   panels        [{ id, label }] the panels there are (panel-registry.js)
  *   activePanel   the id of the one showing
  *   pages         Settings' pages (SETTINGS_PAGES)
- *   sources       extensions' commands (commandList())
- *   fetched       the extension's last answer for its command:
+ *   sources       plugins' commands (commandList())
+ *   fetched       the plugin's last answer for its command:
  *                 { source, name, args, rows, options } (cleanSuggestions())
  *   prefer        { name, source }: which command the text means when two
- *                 extensions declare its name (the row that completed it)
+ *                 plugins declare its name (the row that completed it)
  *   power         whether the power commands are listed (the Atmos session on Linux)
  *   terminal      whether rev/terminal is listed (Linux)
  *   files         whether rev/files is listed (Linux, Atmos Files switched on)
@@ -576,7 +576,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
   if (parsed.typingName) {
     // Nothing typed: Atmos's own few, a rail of
     // icons, the computer's own last; typing finds the rest, apps among them. "rev/" or "/" alone: every command, by
-    // what's showing (the panel the bar is for first), each extension's under its name. Switching to a panel is what
+    // what's showing (the panel the bar is for first), each plugin's under its name. Switching to a panel is what
     // the apps are, so it's found by typing and not listed.
     if (!parsed.name) {
       if (panels.length && !String(text || '').trim()) {
@@ -592,10 +592,10 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     }
     // A name: Atmos's command of that name; a panel whose name starts so
     // (finance); Atmos's other commands that start so; a page of Settings that
-    // does (appearance); an extension's command called that; a panel or page
+    // does (appearance); a plugin's command called that; a panel or page
     // with a word that starts so ("chat" finds matrix-chat); then
-    // extensions' commands that start so; lastly anything that says it in so
-    // many words (install: Extensions). An extension can't take Enter from
+    // plugins' commands that start so; lastly anything that says it in so
+    // many words (install: Plugins). A plugin can't take Enter from
     // Atmos's command of that name by naming a panel after it, nor push Atmos's
     // own places down by naming a command after one.
     const found = matchCommands(parsed.name, commands);
@@ -653,7 +653,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     if (!answer) return { parsed, rows: [{ note: `Asking ${command.sourceLabel || 'the plugin'}…` }], ask, options: [] };
     // An answer for what was typed before shows until this one's comes; Enter waits for it.
     const stale = answer.args !== args;
-    // Whose these are, when another extension has a command of this name too.
+    // Whose these are, when another plugin has a command of this name too.
     const shared = commands.filter(item => item.name === command.name).length > 1;
     const rows = answer.rows.map(row => (row.heading !== undefined || row.note !== undefined ? row : {
       title: row.title, sub: row.sub, source: shared ? command.sourceLabel || '' : '', action: row.action || 'Run', danger: row.danger === true, stale,
@@ -751,10 +751,10 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
 }
 
 /**
- * Text an extension puts in the bar (atmos.commands.open or .field, or a
+ * Text a plugin puts in the bar (atmos.commands.open or .field, or a
  * result's `fill`): one line, at most 200 characters, a command (rev/…),
  * else just rev/. What the bar then chooses for the user is limited
- * (`fromAnotherExtension`): never another extension's command.
+ * (`fromAnotherExtension`): never another plugin's command.
  */
 export function textFromExtension(text) {
   const value = String(text ?? '').replace(/[\r\n]+/g, ' ').trimStart().slice(0, 200);
@@ -762,7 +762,7 @@ export function textFromExtension(text) {
 }
 
 /**
- * Keys typed in an extension's field before the bar had the keyboard
+ * Keys typed in a plugin's field before the bar had the keyboard
  * (atmos.commands.field) follow it as `next`: the field's text so far (what
  * was handed over, then what came after). They can arrive after keys typed
  * straight into the bar, since the frame's message comes the long way round,
@@ -787,9 +787,9 @@ export function mergeFollow({ handed, value, next, caret = String(value ?? '').l
 }
 
 /**
- * Whether a row runs (or completes into) a command of an extension other
- * than `source`. While the bar holds part of a command name an extension
- * typed there (and, if it's destructive, in a bar an extension opened or
+ * Whether a row runs (or completes into) a command of a plugin other
+ * than `source`. While the bar holds part of a command name a plugin
+ * typed there (and, if it's destructive, in a bar a plugin opened or
  * put any text in), such a row is never chosen for the user: they pick it
  * themselves.
  */
@@ -804,7 +804,7 @@ export function ownCommand(name, source, sources = []) {
   return declares ? { name, source } : null;
 }
 
-// ── What extensions send back (frames are not trusted) ─────────────────────
+// ── What plugins send back (frames are not trusted) ─────────────────────
 
 /** One line of text, at most `max` long: what a frame sends is only ever shown as text. */
 function line(value, max) {
@@ -840,7 +840,7 @@ function cleanOption(option) {
 }
 
 /**
- * An extension's suggestions, as the bar may draw them: rows (at most 50)
+ * A plugin's suggestions, as the bar may draw them: rows (at most 50)
  * of { title, sub, action, value, complete, danger }, { heading } or
  * { note }, and
  * options (at most 8) of { id, type, label, value, options, style, prefix,
@@ -880,7 +880,7 @@ export function cleanOptionValues(options) {
 }
 
 /**
- * What running an extension's command came back with:
+ * What running a plugin's command came back with:
  *   { done, keep, fill, options }   done: a line to show; keep: the bar stays
  *   open; fill: text for the bar (null for none); options: values to preset.
  */

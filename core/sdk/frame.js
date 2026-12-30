@@ -1,5 +1,5 @@
 /**
- * Every extension frame starts here (see /__atmos/frame.html): connect to
+ * Every plugin frame starts here (see /__atmos/frame.html): connect to
  * Atmos, then load the surface's entry file (panel.js, …).
  */
 import { __connect, __loadFailed } from 'atmos-sdk';

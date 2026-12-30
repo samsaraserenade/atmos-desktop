@@ -1,12 +1,12 @@
 // The taskbar's slots (taskbar-slots.cjs, taskbar-tray.js), in the Atmos
 // session with the shell's windows, against a stand-in for Hyprland (as
-// shell-taskbar.cjs's), with two sandboxed extensions made here: Word Clock,
+// shell-taskbar.cjs's), with two sandboxed plugins made here: Word Clock,
 // a slot and nothing else, and Sky, a panel with a slot and an icon.
 //   - at first the clock alone; Word Clock, only a slot, there once approved,
 //     kept fresh from its background frame, markup in its words shown as text;
-//   - Settings → Extensions → Clock: its one switch takes it off the taskbar
+//   - Settings → Plugins → Clock: its one switch takes it off the taskbar
 //     and back at once; Sky's page has a second, "Show on the taskbar", off;
-//   - Sky's: its icon and text, a click opens its panel; an extension that
+//   - Sky's: its icon and text, a click opens its panel; a plugin that
 //     declares no slot is refused; Word Clock's opens its small panel, a page
 //     that speaks for it alone and goes with Esc or a second click;
 //   - dragged past the clock: the order kept in taskbar-slots.json, and
@@ -130,7 +130,7 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     check('said again and again from its background frame: kept fresh, at most four times a second', changes >= 2 && changes <= 13, { from, last, changes });
 
     current = 'Settings';
-    // An extension's own page on Settings → Extensions, wherever Settings is drawn.
+    // A plugin's own page on Settings → Plugins, wherever Settings is drawn.
     const card = async id => {
       await page.evaluate(async name => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', name), id);
       return until(async () => { for (const candidate of app.windows()) if (await candidate.evaluate(name => !!document.querySelector(`.sm-extension-card[data-key="plugin:${name}"] input`), id).catch(() => false)) return candidate; return null; });

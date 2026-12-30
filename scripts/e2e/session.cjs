@@ -1,6 +1,6 @@
 // Atmos in the Atmos session on Linux (linux/programs/atmos-run sets ATMOS_SESSION=1):
 // the session starts Atmos again when it exits with 75, and ends when it
-// exits with 0. So Restart to apply (the extensions' restart) exits with 75
+// exits with 0. So Restart to apply (the plugins' restart) exits with 75
 // and starts no second Atmos itself; quitting exits with 0. Without
 // ATMOS_SESSION it says it's a desktop, and opens nothing of its own.
 // Usage: node scripts/e2e/session.cjs [outDir]   (see scripts/e2e/README.md)

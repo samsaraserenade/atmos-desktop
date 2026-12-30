@@ -2,12 +2,12 @@
 /**
  * What Atmos's own pages and frames may use of the browser: location, MIDI,
  * notifications, devices (moved out of main.js 29 Dec 2026, as it was). Only
- * what an extension declares (extension-permissions.cjs); location only once
+ * what a plugin declares (extension-permissions.cjs); location only once
  * you press Detect (location-gate.cjs). Web pages have their engine's rules.
  *
  *   createPermissionsMain({ electron, page, roles, ROLE, frames, trust(), surfaceWindows })
  *     page, roles, ROLE   the gate every channel is registered through
- *   → { installBrowserPermissions(activeEntries) }   once Electron is ready, and again when the running extensions change
+ *   → { installBrowserPermissions(activeEntries) }   once Electron is ready, and again when the running plugins change
  */
 const { refOf } = require('../../plugins/extension-dependencies.cjs');
 const { BASELINE_BROWSER } = require('../../plugins/extension-permissions.cjs');
@@ -31,7 +31,7 @@ function createPermissionsMain({ electron, page: _page, roles: _roles, ROLE, fra
   });
 
   // Atmos's own pages and frames never get a USB, HID or serial device, nor
-  // pair over Bluetooth: no extension declares one, and a chooser left
+  // pair over Bluetooth: no plugin declares one, and a chooser left
   // unanswered could hand over the first device found. As the web engine does
   // for its sessions. Once, on the default session.
   let _devicesRefused = false;
@@ -48,10 +48,10 @@ function createPermissionsMain({ electron, page: _page, roles: _roles, ROLE, fra
 
   function _installBrowserPermissions(activeEntries) {
     _refuseDevices();
-    // The Atmos page gets what page-runtime extensions declare; each frame
+    // The Atmos page gets what page-runtime plugins declare; each frame
     // origin gets what its own extension(s) declare.
     const byOrigin = new Map([[_APP_ORIGIN, new Set(BASELINE_BROWSER)]]);
-    const midiRefs = new Set(); // the extensions declaring "midi"
+    const midiRefs = new Set(); // the plugins declaring "midi"
     _locationOrigins = new Set([_APP_ORIGIN]);
     for (const entry of activeEntries) {
       if (entry.kind === 'service' && entry.id === 'location' && entry.access !== 'sandboxed' && frames.resolveRuntime(entry) === 'frame') {
@@ -67,9 +67,9 @@ function createPermissionsMain({ electron, page: _page, roles: _roles, ROLE, fra
       }
     }
     // And only the page of a window that holds a frame of one: the desktop
-    // window (any extension's widgets, settings pages and panels), or a
+    // window (any plugin's widgets, settings pages and panels), or a
     // panel's or the background window speaking for one. Never the shell's
-    // windows, Files', the Terminal's or another extension's.
+    // windows, Files', the Terminal's or another plugin's.
     const midiWindow = contents => {
       const record = midiRefs.size ? _roles.ofContents(contents, _isAppUrl) : null;
       return !!record && (record.extensions === '*' || [...record.extensions].some(ref => midiRefs.has(ref)));

@@ -1,5 +1,5 @@
 /**
- * The apps Atmos knows (its Terminal and Files, the extensions' panels) and showing one.
+ * The apps Atmos knows (its Terminal and Files, the plugins' panels) and showing one.
  *
  * With the shell's windows each opens as a window of its own (setWindowedPanels: which, and how to open one), and
  * nothing is ever shown on the desktop. Without them (they failed this login: shell-guard.cjs) this window shows
@@ -94,7 +94,7 @@ export function unregisterPanelPlugin(id) {
 /**
  * Show panel `id`: its window opened or brought forward; without the shell's
  * windows, here, in place of the one shown (the active one again is a no-op).
- * With them, one with no window (its extension stopped) shows nowhere.
+ * With them, one with no window (its plugin stopped) shows nowhere.
  *
  * A panel's mount()/unmount() throwing is caught and logged. `id` still
  * becomes the active one if mount() throws: its markup is already gone, and a

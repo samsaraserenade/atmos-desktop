@@ -2,7 +2,7 @@
    Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
 * { margin:0; padding:0; box-sizing:border-box; }
 html { height:100%; width:100%; overflow:hidden; background:transparent; font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); --ink-rgb:255,255,255; --surface-rgb:22,22,24; --workspace-rgb:5,5,6; --panel-tint-rgb:0,0,0; }
-/* Atmos's scrollbar, everywhere on this page (as extension
+/* Atmos's scrollbar, everywhere on this page (as plugin
    frames get it from /__atmos/frame.css): thin, no track, no arrows. A more
    specific ::-webkit-scrollbar rule (Settings' list) wins, and an element
    with scrollbar-width set keeps Chromium's standard one. */
@@ -127,7 +127,7 @@ html[data-desktop] .atmos-toast.is-staying { right:0; bottom:var(--taskbar-heigh
 #sidebar-footer.is-taskbar .taskbar-entry.active { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); }
 .taskbar-entry.active::after { content:''; position:absolute; left:50%; bottom:2px; width:14px; height:3px; margin-left:-7px; border-radius:2px; background:rgba(var(--ink-rgb),.85); }
 /* The wider ones: as tall, their width their own. */
-/* A slot (system/taskbar/taskbar-slots.cjs): the clock, or an extension's; as css/shell.css draws it. */
+/* A slot (system/taskbar/taskbar-slots.cjs): the clock, or a plugin's; as css/shell.css draws it. */
 #sidebar-footer.is-taskbar .taskbar-slot { width:auto; max-width:300px; padding:0 10px; display:flex; align-items:center; gap:8px; }
 .taskbar-slot-lines { min-width:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .taskbar-slot-lines > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }

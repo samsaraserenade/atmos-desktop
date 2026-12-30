@@ -1,7 +1,7 @@
 'use strict';
 /**
  * `atmos processes`: what each of Atmos's processes is, and the memory it holds, the most first: Atmos itself, then its
- * extensions. To everything outside Atmos they're all "atmos"; only it knows which page is which.
+ * plugins. To everything outside Atmos they're all "atmos"; only it knows which page is which.
  *
  *   Atmos: 812 MiB in 14 processes
  *   391869   220 MiB  Graphics
@@ -10,7 +10,7 @@
  *   392057    91 MiB  Weather
  *
  * Read when it's asked for, never otherwise. The memory is what Linux says is its share (PSS): what several share is
- * counted once between them, so the lines add up to the total. Extensions with full access share a process.
+ * counted once between them, so the lines add up to the total. Plugins with full access share a process.
  */
 const fs = require('fs');
 
@@ -22,7 +22,7 @@ function shareOf(pid, read = fs.readFileSync) {
   try { return Number(/^Pss:\s+(\d+) kB$/m.exec(read(`/proc/${pid}/smaps_rollup`, 'utf8'))[1]); } catch { return null; }
 }
 
-/** Which extension a frame is: "plugin:<id>" (extension-frame-host.js puts it in its address), or null. */
+/** Which plugin a frame is: "plugin:<id>" (extension-frame-host.js puts it in its address), or null. */
 function extensionOf(url) {
   try {
     const address = new URL(url);
@@ -31,10 +31,10 @@ function extensionOf(url) {
 }
 
 /**
- * The names of the pages in each process: Map(pid → Map(name → whether it's an extension's)). `pages`: every webContents;
- * `isAppUrl`: whether an address is Atmos's own page; `titleOf(page)`: its window's title; `nameOf(ref)`: an extension's
- * name, or null; `ownerOf(page)`: the extension a window is there for, or a web page is in, or null. An extension's are
- * all "its name (…)". A web page is always an extension's, known or not: Atmos opens none itself. What a site
+ * The names of the pages in each process: Map(pid → Map(name → whether it's a plugin's)). `pages`: every webContents;
+ * `isAppUrl`: whether an address is Atmos's own page; `titleOf(page)`: its window's title; `nameOf(ref)`: a plugin's
+ * name, or null; `ownerOf(page)`: the plugin a window is there for, or a web page is in, or null. A plugin's are
+ * all "its name (…)". A web page is always a plugin's, known or not: Atmos opens none itself. What a site
  * embeds from another (a player, a sign-in) has a process of its own, and is that web page's. An empty page that's nobody's is
  * Atmos's (the one the clipboard's pictures are drawn in).
  */
@@ -58,7 +58,7 @@ function pagesByProcess(pages, { isAppUrl, titleOf, nameOf, ownerOf }) {
 
 /** A window of Atmos's by its title: the desktop's is "ATMOS", the shell's "Atmos Taskbar" and so on. */
 const windowName = title => (title === 'ATMOS' ? 'Desktop' : `${String(title || 'Atmos').replace(/^Atmos (?=.)/, '')} (window)`);
-/** A process of an extension's own code, named as main.js forks it ("Atmos plugin music"): "Music (background)"; or null. */
+/** A process of a plugin's own code, named as main.js forks it ("Atmos plugin music"): "Music (background)"; or null. */
 function backendName(name, nameOf) {
   const [, kind, id] = /^Atmos (plugin|service) ([a-z0-9-]+)$/.exec(name || '') || [];
   return kind ? `${nameOf(`${kind}:${id}`) || id} (background)` : null;

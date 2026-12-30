@@ -51,7 +51,7 @@ More in [docs/INSTALL.md](docs/INSTALL.md), and how to
 - Terminal
 
 Everything on the taskbar after the Atmos button can be dragged to the left,
-centre or right. The clock and Now Playing are extensions: turn them off, or
+centre or right. The clock and Now Playing are plugins: turn them off, or
 make your own.
 
 ### Canvas
@@ -78,16 +78,16 @@ Select something and the sidebar shows it, without opening another app:
 It also converts media, zips and unzips, and searches your home folder
 instantly once you turn its index on.
 
-## Extensions
+## Plugins
 
-Apps in Atmos are extensions: plain HTML, CSS and JavaScript that share one
+Apps in Atmos are plugins: plain HTML, CSS and JavaScript that share one
 Electron runtime, instead of each shipping their own.
 
 They can have windows, taskbar boxes, launcher commands and background work, and
 follow your theme without any code of their own. They run sandboxed and can only
 use what they declare; one that needs full access says so before you approve it.
 
-- [Build an extension](docs/DEVELOPMENT.md#build-an-extension)
+- [Build a plugin](docs/DEVELOPMENT.md#build-a-plugin)
 - [API guide](ATMOS_CORE_INTEGRATION.md)
 - [Security model](docs/SECURITY-MODEL.md)
 - [What Atmos connects to](docs/CONNECTIONS.md)
@@ -107,8 +107,8 @@ use or contribute to Atmos: [more about Rev and $REV](docs/REV.md).
 
 ## License
 
-[GPL-3.0](LICENSE), with the [Atmos Extension Exception](EXTENSION-EXCEPTION.md).
+[GPL-3.0](LICENSE), with the [Atmos Plugin Exception](EXTENSION-EXCEPTION.md).
 Copyright 2026 samsaraserenade; see [NOTICE](NOTICE).
 
-Extensions that use Atmos only through its SDK (MIT) can have any licence,
+Plugins that use Atmos only through its SDK (MIT) can have any licence,
 including a paid, closed one.

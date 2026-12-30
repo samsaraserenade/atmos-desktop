@@ -1,5 +1,5 @@
 /**
- * What an extension hears from MIDI keyboards and controllers
+ * What a plugin hears from MIDI keyboards and controllers
  * (atmos.midi, SDK 1.10): channel messages alone (notes, polyphonic and
  * channel pressure, controls, program changes, pitch bend), input only.
  * Never system messages (0xF0 and up: system-exclusive, which can rewrite a

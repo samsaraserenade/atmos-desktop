@@ -6,7 +6,7 @@
  * beneath them, so native apps stack with it and its wallpaper shows through
  * the taskbar.
  *
- * The main process makes them (role `shell`: they speak for no extension and
+ * The main process makes them (role `shell`: they speak for no plugin and
  * call only the channels the shell needs), and keeps them where they belong
  * by following the window model (windows.cjs): each shell window floating,
  * pinned and at its place; the desktop window floating over the whole

@@ -1,15 +1,15 @@
 'use strict';
 /**
  * electron-builder afterPack hook: record a SHA-256 hash of every bundled
- * extension file in resources/extensions/integrity.json. At startup Core
- * refuses to load a bundled extension whose files no longer match (see
+ * plugin file in resources/extensions/integrity.json. At startup Core
+ * refuses to load a bundled plugin whose files no longer match (see
  * core/plugins/extension-trust.cjs).
  *
  * This makes changes to an installed copy of Atmos visible; it does not
  * stop someone who can also rewrite integrity.json. That needs a signed
  * installer and app, which is planned separately.
  *
- * Which extensions a build bundles: the built-in ones
+ * Which plugins a build bundles: the built-in ones
  * (core/built-in-extensions.json: Atmos Browser) always; every other
  * released one is dropped (downloaded instead).
  */
@@ -19,7 +19,7 @@ const { writeIntegrityList } = require('../../core/plugins/extension-integrity.c
 const { manifestFile } = require('../../core/plugins/manifest-file.cjs');
 
 /**
- * Keep only the released extensions (release.json) in a packed build, so an
+ * Keep only the released plugins (release.json) in a packed build, so an
  * installer carries what is released and nothing else. Resolves the ids removed.
  */
 function pruneUnreleased(extensionsRoot, release = readRelease()) {
@@ -45,7 +45,7 @@ function readRelease() {
 }
 
 /**
- * The extensions Atmos itself ships with (core/built-in-extensions.json):
+ * The plugins Atmos itself ships with (core/built-in-extensions.json):
  * Atmos Browser. An installer carries them as they are, verified by
  * integrity.json like Core's own files, rather than as packages to choose
  * and download; they can be switched off, not removed, and a newer signed
@@ -60,8 +60,8 @@ function readBuiltIn(file = path.join(__dirname, '..', '..', 'core', 'built-in-e
 }
 
 /**
- * Every bundled extension leaves the built-in folders (the system services
- * are part of Core, in core/system, not extensions a build bundles): each
+ * Every bundled plugin leaves the built-in folders (the system services
+ * are part of Core, in core/system, not plugins a build bundles): each
  * is signed with the package key and packed into
  * resources/extensions/packages/<id>-<version>.atmos, with a signed
  * index.json. Atmos installs them like any other
@@ -91,7 +91,7 @@ async function packOptionalExtensions(extensionsRoot, { privateKey = null, trust
   }
   if (!chosen.length) return [];
   privateKey ||= await loadSigningKey(process.env.ATMOS_SIGNING_KEY).catch(error => {
-    throw new Error(`after-pack: extensions are packed as signed packages, so the build needs the signing key (${error.message})`);
+    throw new Error(`after-pack: plugins are packed as signed packages, so the build needs the signing key (${error.message})`);
   });
   trustedKeys ||= loadTrustedKeys([path.join(repo, 'core', 'trusted-keys.json')], () => {});
   const out = path.join(extensionsRoot, 'packages');
@@ -116,9 +116,9 @@ async function packOptionalExtensions(extensionsRoot, { privateKey = null, trust
 }
 
 /**
- * Remove every bundled extension from a build but the built-in ones (a
+ * Remove every bundled plugin from a build but the built-in ones (a
  * release installer downloads the rest). Returns the ids removed. A built-in
- * extension missing from the build stops it: release.json must release it.
+ * plugin missing from the build stops it: release.json must release it.
  */
 function dropOptionalExtensions(extensionsRoot, builtIn = readBuiltIn()) {
   const dropped = [];
@@ -141,7 +141,7 @@ function dropOptionalExtensions(extensionsRoot, builtIn = readBuiltIn()) {
 module.exports = async function afterPack(context) {
   const resources = path.join(context.appOutDir, 'resources');
   const extensionsRoot = path.join(resources, 'extensions');
-  // No extension is in this repository (3 November 2026), so electron-builder has none to copy here: a build
+  // No plugin is in this repository (3 November 2026), so electron-builder has none to copy here: a build
   // with none is what's made. Atmos reads this folder, its integrity list included, whatever it holds.
   fs.mkdirSync(extensionsRoot, { recursive: true });
   const removed = pruneUnreleased(extensionsRoot);
@@ -151,11 +151,11 @@ module.exports = async function afterPack(context) {
   // the rest from the Atmos's own source (core/extension-sources.json, the
   // GitHub release).
   const dropped = dropOptionalExtensions(extensionsRoot, builtIn);
-  console.log(`  • extensions downloaded, not bundled: ${dropped.join(', ') || 'none'}`);
+  console.log(`  • plugins downloaded, not bundled: ${dropped.join(', ') || 'none'}`);
   console.log(`  • built in: ${[...builtIn.plugins, ...builtIn.services].join(', ') || 'none'}`);
   const list = writeIntegrityList(extensionsRoot);
   const files = Object.values(list.extensions).reduce((sum, entries) => sum + Object.keys(entries).length, 0);
-  console.log(`  • integrity.json: ${Object.keys(list.extensions).length} extensions, ${files} files`);
+  console.log(`  • integrity.json: ${Object.keys(list.extensions).length} plugins, ${files} files`);
 };
 
 module.exports.packOptionalExtensions = packOptionalExtensions;

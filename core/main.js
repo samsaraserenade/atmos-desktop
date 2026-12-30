@@ -89,7 +89,7 @@ let _startupDisabled = { plugin: new Set(), service: new Set() };
 // says why: at the top of Settings, under the version, and once in the log.
 const _sandbox = sandboxState({ hasSwitch: name => app.commandLine.hasSwitch(name), argv: process.argv, env: process.env, isPackaged: app.isPackaged });
 const _webRefusal = webRefusal(_sandbox);
-// Nor do sandboxed extensions load then (their frames are someone else's code).
+// Nor do sandboxed plugins load then (their frames are someone else's code).
 const _communityRefusal = communityRefusal(_sandbox);
 
 // A middle click scrolls, as on Windows (blink-features.cjs: Chromium has
@@ -145,12 +145,12 @@ protocol.registerSchemesAsPrivileged([
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true },
   },
   {
-    // atmos-ext://<host>/ serves framed extensions (see
+    // atmos-ext://<host>/ serves framed plugins (see
     // plugins/extension-frames.cjs). Each host is its own origin, so its own
     // storage partition, and nothing on it can reach the Atmos page.
     // None of the atmos-* schemes bypass CSP, so a frame's policy also
     // decides which Atmos resources it may load.
-    // codeCache as for atmos-app (an extension's update changes the source,
+    // codeCache as for atmos-app (a plugin's update changes the source,
     // so its old cache is not used).
     scheme: 'atmos-ext',
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true },
@@ -162,7 +162,7 @@ protocol.registerSchemesAsPrivileged([
 
 /**
  * The Atmos page's Content-Security-Policy. The page holds the preload
- * bridges and checks every extension's SDK calls, so it runs only Atmos's
+ * bridges and checks every plugin's SDK calls, so it runs only Atmos's
  * own files: no inline scripts (only the import map, by its hash), no
  * eval, no plugins. Frames are atmos-ext://; images and media also come
  * from blobs and data URLs; the network reaches only
@@ -221,7 +221,7 @@ function _registerAtmosAppProtocol() {
       let rel = decodeURIComponent(url.pathname || '/');
       if (rel === '' || rel === '/') rel = '/index.html';
       // Core's hidden storage page (storage-page.cjs): empty; its frames
-      // see the storage extensions' frames use in the Atmos window.
+      // see the storage plugins' frames use in the Atmos window.
       if (rel === '/__atmos/storage.html') {
         return new Response('<!doctype html><title></title><body></body>', {
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -244,7 +244,7 @@ function _registerAtmosAppProtocol() {
       const page = path.relative(__dirname, filePath).split(path.sep).join('/');
       if (page === 'index.html' || page === 'background.html' || page === 'panel.html' || page === 'slot.html') headers['Content-Security-Policy'] = _appPageCsp();
       // The shell's windows (shell-host.cjs): Atmos's own scripts and styles,
-      // images as data: (apps' icons) or from extensions' folders (panels'
+      // images as data: (apps' icons) or from plugins' folders (panels'
       // icons); no frames, no web pages, nothing fetched.
       else if (page === 'shell.html') headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: atmos-ext:; media-src atmos-wallpaper:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
       else if (/^(text\/html|application\/xhtml\+xml|image\/svg\+xml)\b/.test(headers['Content-Type'])) headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
@@ -399,7 +399,7 @@ function createWindow() {
         ? win.webContents.closeDevTools()
         : win.webContents.openDevTools({ mode: 'detach' });
     }
-    // Ctrl+R reloads what has the keyboard: an extension's frame (its
+    // Ctrl+R reloads what has the keyboard: a plugin's frame (its
     // panel, widget or settings page) by itself; Atmos Browser's panel
     // reloads its tab (the browser takes the key); Atmos's own page, all of
     // Atmos (as rev/reload does).
@@ -451,7 +451,7 @@ app.on('select-client-certificate', (event, _contents, _url, _list, callback) =>
   callback();
 });
 
-// ── Extensions (plugins) ─────────────────────────────────────────────────────
+// ── Plugins (plugins) ─────────────────────────────────────────────────────
 // Which there are, and which may run: kept here, since most of Atmos reads it. What's done with them is in that folder,
 // each file of it given what it needs below.
 const {
@@ -463,18 +463,18 @@ const {
 // core/system/<id>, loaded by Core like the rest of its code.
 const _SYSTEM_ROOT = path.join(__dirname, 'system');
 
-// Extensions being written: --dev-extension=<folder> (a plugin) and
-// --dev-service=<folder>, each as often as needed. Loaded from where they
-// are, as sandboxed extensions without asking for approval, and reloaded
+// Plugins being written: --dev-plugin=<folder> (--dev-extension= before 2.0.30, and --dev-service= for the
+// services there were), as often as needed. Loaded from where they
+// are, as sandboxed plugins without asking for approval, and reloaded
 // when their files change (extension-developer.cjs). Packaged builds accept
 // them too: they grant nothing a folder in ~/.config/atmos/plugins and an
 // approval wouldn't.
 function _developerFolders(kind) {
-  const flag = kind === 'plugins' ? '--dev-extension=' : '--dev-service=';
-  return process.argv.filter(arg => arg.startsWith(flag)).map(arg => path.resolve(arg.slice(flag.length)));
+  const flags = kind === 'plugins' ? ['--dev-plugin=', '--dev-extension='] : ['--dev-service='];
+  return process.argv.filter(arg => flags.some(flag => arg.startsWith(flag))).map(arg => path.resolve(arg.slice(arg.indexOf('=') + 1)));
 }
 
-// Core's own extension settings: what's switched off, and (21 October 2026)
+// Core's own plugin settings: what's switched off, and (21 October 2026)
 // the developer folders the user let stand in for a plugin.
 const _PREFERENCES_FILE = path.join(app.getPath('userData'), 'extension-preferences.json');
 
@@ -496,12 +496,12 @@ const _catalog = createExtensionCatalog({
 
 let _trust = null;
 
-/** Whether an extension is switched off for this session. System extensions never are. */
+/** Whether a plugin is switched off for this session. System plugins never are. */
 function _isStartupDisabled(entry) {
   return entry.access !== 'system' && _startupDisabled[entry.kind].has(entry.id);
 }
 
-/** A sandboxed extension kept from loading while Chromium's sandbox is off (chromium-sandbox.cjs). */
+/** A sandboxed plugin kept from loading while Chromium's sandbox is off (chromium-sandbox.cjs). */
 function _refusedForSandbox(entry) {
   return !!_communityRefusal && entry.access === 'sandboxed';
 }
@@ -512,7 +512,7 @@ function _isUsableAlone(entry) {
     && !_stoppedNow.has(refOf(entry)) && !_refusedForSandbox(entry);
 }
 
-// Sandboxed extensions whose approval was removed this session, or that you
+// Sandboxed plugins whose approval was removed this session, or that you
 // removed: stopped at once (_stopNow) and not running again until the next start.
 const _stoppedNow = new Set();
 // Of those, the ones stopped because you removed them (extensions:remove).
@@ -524,7 +524,7 @@ const _removedNow = new Set();
 const _activationFailures = new Map();
 
 // Decided once at startup, after trust (see extension-dependencies.cjs):
-// an extension whose required dependency can't load doesn't load either.
+// a plugin whose required dependency can't load doesn't load either.
 let _dependencyState = null;
 let _dependents = new Map();
 
@@ -544,7 +544,7 @@ function _resolveDependencyState() {
   }
 }
 
-/** Whether an extension loads this session: switched on, trusted, and its required dependencies load. */
+/** Whether a plugin loads this session: switched on, trusted, and its required dependencies load. */
 function _isActive(entry) {
   return _isUsableAlone(entry) && _dependencyState?.get(refOf(entry))?.ok !== false;
 }
@@ -661,7 +661,7 @@ const _startedFrom = _installed();
  */
 function _relaunchAtmos() { _sessionRestart = true; }
 
-// ── Which window, and who may speak for an extension ─────────────────────────
+// ── Which window, and who may speak for a plugin ─────────────────────────
 /** Atmos's desktop window (role desktop), not whichever window came first. */
 function _desktopWindow() {
   const contents = _roles.contentsOf([ROLE.desktop])[0];
@@ -671,7 +671,7 @@ function _desktopWindow() {
 /**
  * The Atmos window, to send the page what changed. Not every BrowserWindow:
  * a sign-in pop-up a web page opened in Atmos Browser is one too, and what
- * Atmos tells its page (the extensions, their folders, what's waiting) is
+ * Atmos tells its page (the plugins, their folders, what's waiting) is
  * none of that page's business.
  */
 function _atmosWindows() {
@@ -683,9 +683,9 @@ function _fromAtmosPage(event) {
   return fromAtmosPage(event, { isWebSession: candidate => _web.isWebSession(candidate) });
 }
 /**
- * A call naming an extension ("plugin:<id>") goes through only from a window
+ * A call naming a plugin ("plugin:<id>") goes through only from a window
  * that may speak for it (window-roles.cjs): a panel window for its own
- * extension; Atmos's one window (`desktop`) for any.
+ * plugin; Atmos's one window (`desktop`) for any.
  */
 function _mustActFor(event, ref) {
   if (!_roles.actsFor(event, ref)) throw new Error('Not allowed');
@@ -708,7 +708,7 @@ function _dialogOwner(event) {
   return win && !win.isDestroyed() && win.isVisible() ? win : null;
 }
 function _showOpen(owner, options) { return owner ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options); }
-/** The running extension `kind`/`id` asking from the page, after the page's own checks; null if it isn't running. */
+/** The running plugin `kind`/`id` asking from the page, after the page's own checks; null if it isn't running. */
 function _askingExtension(event, kind, id) {
   if (!_isAppUrl(event.senderFrame?.url) || event.senderFrame !== event.sender.mainFrame) throw new Error('not allowed');
   _mustActFor(event, `${kind}:${id}`);
@@ -928,7 +928,7 @@ function _appOfWindow(window) {
   if (!_appsLooked) { _appsLooked = true; queueMicrotask(() => { _appsLooked = false; }); }
   return app;
 }
-/** The apps of `list`'s windows, as open-apps.cjs keeps them: not Settings, an extension's settings or the file chooser. */
+/** The apps of `list`'s windows, as open-apps.cjs keeps them: not Settings, a plugin's settings or the file chooser. */
 function _appsOf(list) {
   return list.map(window => {
     if (window.kind === 'native') { const app = _appOfWindow(window); return app?.id && app.name ? { app: app.id, name: app.name } : null; }
@@ -1114,7 +1114,7 @@ _page.handle('taskbar:place', [ROLE.shell], (_event, patch) => _shell?.taskbar({
 }, _event.sender) ?? null);
 
 // ── The background window and the relay (plugins/background-main.cjs) ──
-// The hidden window that runs extensions' boot frames, and what one window's frames ask of another.
+// The hidden window that runs plugins' boot frames, and what one window's frames ask of another.
 const { backgroundExtensions: _backgroundExtensions, startBackgroundHost: _startBackgroundHost, relay: _relay } = createBackgroundMain({
   electron: { app, BrowserWindow }, page: _page, roles: _roles, ROLE, coreDir: __dirname, frames,
   shellMode: () => _shellMode, trust: () => _trust, panelWindows: () => _panelWindows, fontDefaults: () => _fontDefaults(),
@@ -1148,7 +1148,7 @@ const { takeScreenshot: _takeScreenshot } = createSnipMain({
 });
 
 // ── Notifications (system/shell/notifications-main.cjs) ──────────────────────
-// Shown on the taskbar: extensions' and other apps'.
+// Shown on the taskbar: plugins' and other apps'.
 const { present: _presentNotification, dismiss: _dismissNotification, appNotifications: _appNotifications } = createNotificationsMain({
   electron: { app }, roles: _roles, ROLE, coreDir: __dirname, catalog: _catalog, extensionAsks: _extensionAsks, extensionPreferences: () => _extensionPreferences,
   taskbarSlots: _taskbarSlots, panels: _panels, panelWindowSpecs: _panelWindowSpecs, panelWindows: () => _panelWindows,
@@ -1281,7 +1281,7 @@ function _makeDownloads() {
 
 /**
  * Whether this user data has been used before (an Atmos that bundled its
- * extensions is being upgraded), as opposed to a first start.
+ * plugins is being upgraded), as opposed to a first start.
  */
 function _usedBefore(userData) {
   return ['Local Storage', 'extension-preferences.json', 'extension-approvals.json', 'window-state.json']
@@ -1369,7 +1369,7 @@ if (_starts) app.whenReady().then(async () => {
   // is installed from the packages that come with this one, at once, so
   // nothing disappears (settings and data are kept by id). A first start
   // asks nothing and opens nothing (until 25 Dec Settings opened on a choice of
-  // extensions; one left unmade, setupPending, counts as a first start).
+  // plugins; one left unmade, setupPending, counts as a first start).
   // With packages of its own (a personal build) that happens here, offline;
   // otherwise they are downloaded once the window is up (below) and applied
   // at the next restart.
@@ -1405,14 +1405,14 @@ if (_starts) app.whenReady().then(async () => {
     // "engines.atmos", apiVersion and capabilities, against this Atmos.
     compatibility: manifest => checkCompatibility(manifest, { appVersion: app.getVersion() }),
   });
-  // A removed sandboxed extension's approval goes with it: installed again
+  // A removed sandboxed plugin's approval goes with it: installed again
   // (from anywhere), it's asked for again. So does one whose id another
   // publisher's copy now has.
   for (const entry of removedNow) _trust.revoke(entry);
   // And the folders you gave it (atmos.folders): installed again, it asks for them again.
   for (const entry of removedNow) _extensionAsks.folderGrants().forgetAll(`${entry.kind}:${entry.id}`);
   const trustStart = Date.now();
-  // What was running as official before there was one rule for every extension keeps running.
+  // What was running as official before there was one rule for every plugin keeps running.
   const adopted = _trust.adoptOnce(_catalog);
   if (adopted) console.log(`[extensions] ${adopted} installed plugin${adopted === 1 ? '' : 's'} signed with Atmos's key approved as they are, once`);
   // An update that failed to start last time falls back to the version it replaced.
@@ -1435,7 +1435,7 @@ if (_starts) app.whenReady().then(async () => {
   });
   app.on('before-quit', () => extensions.tellProcesses('before-quit'));
   app.on('will-quit', () => extensions.stopProcesses());
-  // An extension frame that called a main.cjs went (its handlers' event.callerFrame).
+  // A plugin frame that called a main.cjs went (its handlers' event.callerFrame).
   _page.on('extensions:frame-closed', [ROLE.desktop, ROLE.background, ROLE.panel], (event, frame) => extensions.frameClosed(event.sender, String(frame)));
   const activePlugins = _catalog.list('plugins').filter(_isActive);
   const browser = activePlugins.find(entry => _isWebExtension(`plugin:${entry.id}`));

@@ -1,11 +1,11 @@
 'use strict';
 /**
- * Extension permissions: the `permissions` block of plugin.json.
+ * Plugin permissions: the `permissions` block of plugin.json.
  *
  *   "permissions": {
  *     "network":   ["api.example.com", "*.example.org"] | ["*"],
  *     "browser":   ["geolocation", "clipboard-read", "notifications", "media", "display-capture", "midi", "webrtc"],
- *     "invokes":   ["plugin:example"],     // other extensions it talks to
+ *     "invokes":   ["plugin:example"],     // other plugins it talks to
  *     "node":      ["fs", "path", "child_process"],  // modules main.cjs requires
  *     "electron":  ["dialog", "shell", "app", "BrowserWindow", "clipboard", "nativeImage", "net"],
  *     "ipc":       true,                              // main.cjs registers IPC handlers
@@ -36,20 +36,20 @@ const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provi
 const FOLDER_LEVELS = ['read', 'write'];
 // Keys Atmos once read and no longer does (SDK 1.19 deleted resource
 // providers and receiving opened files; 1.23 the local AI model, which an
-// extension now reaches from its own process; 1.24 effects drawn over
+// plugin now reaches from its own process; 1.24 effects drawn over
 // your windows; 1.28 changing Atmos and reading your files, atmos.control):
 // a package made before still
 // installs, and the key means nothing. It never grants anything: it's left
 // out of the normalised permissions, so nothing reads it, no prompt shows
 // it and no check compares it.
 const LEGACY_KEYS = ['resources', 'opens', 'ai', 'overlay', 'control'];
-// "wasm" is not a Chromium permission: it lets the extension's frames
+// "wasm" is not a Chromium permission: it lets the plugin's frames
 // compile WebAssembly (their CSP gets 'wasm-unsafe-eval'). "midi" is
 // atmos.midi: what MIDI keyboards and controllers play, channel messages
 // only, input only (the Atmos page opens MIDI; a frame never gets Web MIDI,
 // which Chromium gives only with system-exclusive messages). "webrtc" isn't
 // one either: it reaches any host, whatever "network" lists. Without it, the
-// extension's frames can't connect with WebRTC (extension-frames.cjs).
+// plugin's frames can't connect with WebRTC (extension-frames.cjs).
 const BROWSER_PERMISSIONS = ['geolocation', 'clipboard-read', 'notifications', 'media', 'display-capture', 'wasm', 'midi', 'webrtc'];
 // Electron objects Core can hand to a main.cjs through its context.
 const CONTEXT_ELECTRON = ['app', 'BrowserWindow', 'dialog', 'shell'];
@@ -155,7 +155,7 @@ const ELECTRON_TEXT = {
   net: 'Make network requests from the main process',
   safeStorage: 'Encrypt data with your system\u2019s secure storage',
 };
-// The services an extension reaches through the SDK, in plain words.
+// The services a plugin reaches through the SDK, in plain words.
 const SYSTEM_INVOKES = {
   'service:wallpaper': 'See and change your wallpaper',
   'service:location': 'Know your location, as set in Atmos',
@@ -236,7 +236,7 @@ function permissionsAdded(current, approved) {
   return Object.keys(added).length ? added : null;
 }
 
-// ── What an extension shares with others ("exports") ─────────────────────
+// ── What a plugin shares with others ("exports") ─────────────────────
 //
 //   "exports": {
 //     "ipc":       { "read-tags": "full" },   // main.cjs handlers (invoke)
@@ -249,15 +249,15 @@ function permissionsAdded(current, approved) {
 //
 //     "methods":   { "palette": { "with": "all", "description": "The sky's colours now, without your location" } }
 //
-// Everything an extension offers is its own until it is listed here. The
-// level says who else may use it: "full" (extensions with full access, and
+// Everything a plugin offers is its own until it is listed here. The
+// level says who else may use it: "full" (plugins with full access, and
 // Atmos's own) or "all" (sandboxed ones too). "official" is the old name of
-// "full", still read: packages made before 2 November 2026 say it. Another extension also
-// has to declare the target in "permissions.invokes". An extension always
+// "full", still read: packages made before 2 November 2026 say it. Another plugin also
+// has to declare the target in "permissions.invokes". A plugin always
 // reaches everything of its own; the Atmos page never invokes handlers itself.
 //
-// An extension with no "exports" block at all (made before Atmos 0.12)
-// shares everything with extensions that have full access, as before, and
+// A plugin with no "exports" block at all (made before Atmos 0.12)
+// shares everything with plugins that have full access, as before, and
 // nothing with sandboxed ones: one that hasn't been updated yet keeps working
 // with the others. Its reach lists are then ["*"].
 
@@ -323,9 +323,9 @@ const joinWords = words => (words.length < 2 ? words.join('') : `${words.slice(0
 const exportLabel = (kind, name) => (kind === 'methods' ? `${name}()` : kind === 'events' ? `${name} events` : `its ${name} handler`);
 
 /**
- * Plain-language lines for an extension's own card and approval prompt:
+ * Plain-language lines for a plugin's own card and approval prompt:
  * what it shares, with whom, and (when it says) what that gives. `null`
- * for no "exports" block (it shares everything with extensions that have full access
+ * for no "exports" block (it shares everything with plugins that have full access
  * only); [] when the block shares nothing.
  */
 function describeExports(exportsBlock) {
@@ -345,7 +345,7 @@ function describeExports(exportsBlock) {
   return lines;
 }
 
-// What an extension may hold that it could pass on to others through what
+// What a plugin may hold that it could pass on to others through what
 // it shares: the location, the camera, the clipboard, the screen.
 const SENSITIVE = {
   invokes: { 'service:location': 'know your location' },
@@ -353,9 +353,9 @@ const SENSITIVE = {
 };
 
 /**
- * A warning for Settings when an extension can reach something sensitive
- * and shares anything with every extension, which could pass it on to
- * extensions that were never allowed it themselves. Null otherwise.
+ * A warning for Settings when a plugin can reach something sensitive
+ * and shares anything with every plugin, which could pass it on to
+ * plugins that were never allowed it themselves. Null otherwise.
  */
 function sharingRisk(permissions, exportsBlock) {
   let p;
@@ -371,7 +371,7 @@ function sharingRisk(permissions, exportsBlock) {
   return `It can ${joinWords([...new Set(holds)])}, and shares ${joinWords(shared)} with any plugin, so what it shares could pass that on.`;
 }
 
-/** Whether an extension of `access` may use something exported at `level`. */
+/** Whether a plugin of `access` may use something exported at `level`. */
 function levelAllows(level, access) {
   if (level === 'all') return true;
   if (level === 'full') return access === 'system' || access === 'full';

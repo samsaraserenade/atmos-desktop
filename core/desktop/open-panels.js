@@ -25,7 +25,7 @@ export function createOpenPanels() {
       const next = recent.find(other => other !== id && ids.includes(other)) || ids[ids.length - 1];
       return { closed: true, next };
     },
-    /** Forget ids no longer registered (an extension removed). */
+    /** Forget ids no longer registered (a plugin removed). */
     keep(registered) {
       ids = ids.filter(id => registered.includes(id));
     },

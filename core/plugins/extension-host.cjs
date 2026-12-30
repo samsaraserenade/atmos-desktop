@@ -50,7 +50,7 @@ function readCompatibleManifest(extensionRoot, options) {
 }
 
 /**
- * Whether this Core can run an extension with this manifest: { compatible,
+ * Whether this Core can run a plugin with this manifest: { compatible,
  * reason, manifest }. "engines.atmos" against `appVersion` (this Atmos's
  * version), then the older apiVersion and capability requirements.
  */
@@ -89,11 +89,11 @@ function checkCompatibility(manifest, { appVersion = null } = {}) {
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 
 /**
- * Orders extensions of one kind so each one starts after its dependencies
+ * Orders plugins of one kind so each one starts after its dependencies
  * of the same kind ("dependencies", see extension-dependencies.cjs) and
  * the ids its manifest lists in the older `after`. Ones that are not
  * present here (not installed, disabled or incompatible) are ignored; the
- * dependency check decides separately whether that stops an extension
+ * dependency check decides separately whether that stops a plugin
  * loading. Ties keep alphabetical order, and a cycle is reported and
  * broken alphabetically rather than blocking startup.
  *
@@ -127,7 +127,7 @@ function orderExtensions(entries, warn = message => console.warn(message)) {
 
 function createExtensionHost(dependencies) {
   const ipcChannels = new Set();
-  // What each extension registered, so a failed one can be withdrawn:
+  // What each plugin registered, so a failed one can be withdrawn:
   // ref → { channels, revoked }.
   const registrations = new Map();
   const registrationsOf = (kind, id) => {
@@ -140,7 +140,7 @@ function createExtensionHost(dependencies) {
   // extension-process.cjs): ref → { stop(), tell(name) }.
   const processes = new Map();
 
-  // The extension frames that called a main.cjs (R17): every call comes
+  // The plugin frames that called a main.cjs (R17): every call comes
   // through the Atmos page, so event.sender is the page, which outlives
   // them. "senderId frameId" -> { sender, emitter, destroyed, view }.
   const callerFrames = new Map();
@@ -187,7 +187,7 @@ function createExtensionHost(dependencies) {
     entry.emitter.removeAllListeners();
   }
 
-  /** The Atmos page says one of its extension frames went. */
+  /** The Atmos page says one of its plugin frames went. */
   function frameClosed(sender, id) {
     const key = `${sender?.id} ${id}`;
     const entry = callerFrames.get(key);
@@ -202,7 +202,7 @@ function createExtensionHost(dependencies) {
   }
 
   /**
-   * The context handed to a main.cjs. It only carries what the extension's
+   * The context handed to a main.cjs. It only carries what the plugin's
    * `permissions` declare: the listed Electron objects (never ipcMain or
    * protocol) and IPC when "ipc" is true.
    * Anything else throws, so undeclared use fails loudly.
@@ -229,10 +229,10 @@ function createExtensionHost(dependencies) {
         if (typeof handler !== 'function') throw new Error('Plugin IPC handler must be a function');
         const channel = scopedChannel(kind, id, name);
         if (ipcChannels.has(channel)) throw new Error(`Plugin IPC handler already registered: ${name}`);
-        // Every call arrives with the extension making it ("plugin:<id>",
+        // Every call arrives with the plugin making it ("plugin:<id>",
         // stamped by Core's frame bridge, or null for the Atmos page
         // itself) and its frame ({ caller, frame }) ahead of its arguments.
-        // Another extension gets through only if this one shares the
+        // Another plugin gets through only if this one shares the
         // handler with it ("exports.ipc"). The handler's event says which
         // frame called (callerFrame, null for the page): event.sender is
         // the page, whichever frame it was.
@@ -280,7 +280,7 @@ function createExtensionHost(dependencies) {
     return activateEntries(kind, _foldersIn(root), options);
   }
 
-  /** Withdraw what a failed extension registered, and refuse anything later. */
+  /** Withdraw what a failed plugin registered, and refuse anything later. */
   function withdraw(kind, id) {
     const own = registrationsOf(kind, id);
     own.revoked = true;

@@ -4,7 +4,7 @@
  * tests and the end-to-end checks of atmos.fetch()), made afresh each time a
  * test loads this: the key lives only in that test's memory, never in the
  * repo. It names api.test.example, other.test.example, elsewhere.example,
- * api.github.com (so the extension template can be run against it) and
+ * api.github.com (so the plugin template can be run against it) and
  * geocoding-api.open-meteo.com (the Location service's search), is its own
  * CA, is valid for a day, and is trusted only where a test passes it as a
  * CA.

@@ -1,6 +1,6 @@
 'use strict';
 // The taskbar tray's pure parts (taskbar-model.js), and that the taskbar is
-// Atmos's own: an extension reaches its slot there and nothing else, a web page nothing.
+// Atmos's own: a plugin reaches its slot there and nothing else, a web page nothing.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

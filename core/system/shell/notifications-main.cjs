@@ -21,7 +21,7 @@ function createNotificationsMain({
 }) {
   const { app } = electron;
 
-  // Notifications (extensions' atmos.notifications, and other apps') are on the taskbar (taskbar-slots.cjs NOTICE): a small
+  // Notifications (plugins' atmos.notifications, and other apps') are on the taskbar (taskbar-slots.cjs NOTICE): a small
   // picture, its title and whose it is; what it says once you click it. One whose time is up rests there, faint.
   function _presentNotification({ title, from, picture, kind, extensionId, silent, resting, body, read, icon = null }) {
     const entry = kind && _catalog.find(kind === 'plugin' ? 'plugins' : 'services', extensionId);

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Developer folders chosen in Settings -> Extensions -> Sources -> Develop
+ * Developer folders chosen in Settings -> Plugins -> Sources -> Develop
  * from a folder: kept across restarts, so the folders are watched and loaded
  * again at the next start.
  *

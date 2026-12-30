@@ -4,7 +4,7 @@
  * services/location; Core keeps only what hands it to readers.) Core loads their modules directly, in the same phases
  * as the rest of the page starts: their state before the saved state is
  * read, their Appearance settings once it is, and their boot hooks (the
- * background layer) with Core's own. They are listed with the extensions
+ * background layer) with Core's own. They are listed with the plugins
  * (Settings → System) and declare their permissions like them, but are not
  * discovered or switched off.
  */

@@ -219,7 +219,7 @@ const BAR_INPUT = Object.freeze({
 });
 // What the bar's logic tells its window: open, the text it set, the list (as
 // data: the window draws it, command-bar-view.js), keys typed in an
-// extension's field before the window had the keyboard, close, a flash.
+// plugin's field before the window had the keyboard, close, a flash.
 const BAR_ROW = row => !!row && typeof row === 'object'
   && ['heading', 'note', 'title', 'hint', 'sub', 'source', 'action', 'glyph'].every(key => row[key] === undefined || row[key] === null || text(row[key], 600))
   && (row.icon === undefined || row.icon === null || text(row.icon, 300 * 1024)) && (row.mark === undefined || row.mark === null || text(row.mark, 64 * 1024)) && bool(row.danger) && bool(row.stale) && bool(row.community);
@@ -244,7 +244,7 @@ const byType = table => payload => !!payload && typeof payload === 'object' && t
 const TO_DESKTOP = Object.freeze({
   'open-settings': payload => payload === null || payload === undefined || plainId(payload?.page),
   'command-bar': () => true,
-  // A click on an extension's slot (taskbar-slots.cjs): its panel shown.
+  // A click on a plugin's slot (taskbar-slots.cjs): its panel shown.
   'slot-open': payload => isSlotKey(payload?.key),
   'bar-input': byType(BAR_INPUT),
 });
@@ -321,7 +321,7 @@ function checkFlyout(payload) {
     if (!['left', 'right'].includes(copy.align ?? 'right')) return null;
     // An app's menu (step 6): which app, by its key (taskbar-apps.cjs); what it shows, the main process says.
     if (copy.kind === 'app') return isEntryKey(copy.data?.key) ? { kind: 'app', anchor: copy.anchor, align: copy.align ?? 'right', data: { key: copy.data.key } } : null;
-    // A slot's small panel (SDK 1.27): whose, by its key; its page is the extension's own (main.js _openSlotPopup).
+    // A slot's small panel (SDK 1.27): whose, by its key; its page is the plugin's own (main.js _openSlotPopup).
     if (copy.kind === 'slot') return isSlotKey(copy.data?.key) ? { kind: 'slot', anchor: copy.anchor, align: copy.align ?? 'right', data: { key: copy.data.key } } : null;
     const data = copy.data;
     const window = item => !!item && ADDRESS.test(item.address) && text(item.label, 200) && (item.icon === null || text(item.icon, 300 * 1024)) && bool(item.active) && bool(item.minimised) && bool(item.mono);

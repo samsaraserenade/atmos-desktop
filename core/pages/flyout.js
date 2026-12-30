@@ -8,7 +8,7 @@
  *              clicked as its own entry would be
  *   app        an app's menu (a window of its own: Atmos Browser's, a
  *              panel's; step 6): Quit, and what closing its window does
- *   slot       a taskbar slot's small panel: the extension's own page, which
+ *   slot       a taskbar slot's small panel: the plugin's own page, which
  *              the main process puts over this one (main.js _openSlotPopup);
  *              this draws the glass under it, its size, and leaves the
  *              keyboard and closing to the main process

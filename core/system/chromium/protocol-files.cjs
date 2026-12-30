@@ -49,10 +49,10 @@ function mimeFor(filename) {
 /**
  * A file's bytes, or null when it's missing or not a file. With `root`,
  * only a file that really is inside it: a symbolic link (or junction)
- * pointing out of an extension's folder would otherwise serve whatever it
+ * pointing out of a plugin's folder would otherwise serve whatever it
  * points at, which no fingerprint covers. One that stays inside is served
  * (a developer folder's node_modules may be links), and the fingerprint a
- * sandboxed extension is approved on hashes it as what it points to, under
+ * sandboxed plugin is approved on hashes it as what it points to, under
  * its own name (extension-integrity.cjs listFiles).
  */
 async function readServableFile(filePath, root = null) {

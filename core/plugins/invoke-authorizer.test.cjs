@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createInvokeAuthorizer } = require('./invoke-authorizer.cjs');
 
 // A small catalog: Finance (official) and Audio Player (official) and a
-// community extension, with what each declares and shares.
+// community plugin, with what each declares and shares.
 function setup(overrides = {}) {
   const entries = {
     'plugin:finance': { kind: 'plugin', id: 'finance', access: 'full' },
@@ -23,8 +23,8 @@ function setup(overrides = {}) {
   };
   const pageEvent = { fromPage: true };
   const authorizer = createInvokeAuthorizer({
-    // A window of Atmos's page; `only` narrows the extensions it may speak for
-    // (window-roles.cjs: a panel window, its own extension).
+    // A window of Atmos's page; `only` narrows the plugins it may speak for
+    // (window-roles.cjs: a panel window, its own plugin).
     actsFor: (event, ref) => event?.fromPage === true && (!event.only || event.only.includes(ref)),
     entryOf: ref => entries[ref] || null,
     isActive: entry => entry.id !== 'stopped',
@@ -73,7 +73,7 @@ test('an unknown or stopped caller is refused', () => {
 test('a target the caller didn’t declare in "invokes" is refused', () => {
   const { authorize, pageEvent } = setup();
   assert.match(authorize(pageEvent, 'plugin:finance', { kind: 'plugin', id: 'weather', name: 'x' }), /not permitted to invoke plugin:weather/);
-  // A declared id of the other kind is not the same extension.
+  // A declared id of the other kind is not the same plugin.
   assert.match(authorize(pageEvent, 'plugin:finance', { kind: 'plugin', id: 'media-metadata', name: 'read-tags' }), /not permitted/);
 });
 

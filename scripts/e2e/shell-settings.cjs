@@ -2,7 +2,7 @@
 // panel-window-host.cjs adopt), in the Atmos
 // session with the shell's windows, on a Wayland display (headless sway will
 // do), against a stand-in Hyprland in this run's own runtime folder, with the
-// bundled extensions. No compositor is started and no real Hyprland is reached.
+// bundled plugins. No compositor is started and no real Hyprland is reached.
 //   - opened, Settings is a window of its own ("Settings", a child window of
 //     Atmos's page): Core's title bar (its name and icon, minimise, maximise,
 //     close), the glass, resizable down to 760×440; not over the desktop;
@@ -16,7 +16,7 @@
 //   - Appearance there: the Theme and the wallpaper, then Bars, Headers and
 //     Windows (each Opacity and Tint); what one thing has otherwise (a shadow
 //     made on the taskbar, on an app) told to Hyprland, not listed there;
-//   - an extension's settings page works in it (its frame connected);
+//   - a plugin's settings page works in it (its frame connected);
 //   - Esc in Atmos's window leaves it open; the command bar leaves it open;
 //   - closed: it quits (its window and taskbar entry gone), opened again fine;
 //   - with the shell's windows off: over Atmos's one window, as before.
@@ -198,8 +198,8 @@ const mapSettings = hypr => {
         before.every(value => Number(value) < 1) && was.windows === '90' && was.bars === '50' && !!solid && !!glassAgain, { before, solid, glassAgain, was });
 
       if (LOCATION) {
-        current = 'an extension\'s settings page';
-        // An extension's
+        current = 'a plugin\'s settings page';
+        // A plugin's
         // settings are its own window's. Location has no panel: its card's Settings (on its page in the store,
         // 6 Dec) opens a window for them alone.
         await settingsCall(page, 'openExtensionCard', 'service', 'location');
@@ -212,7 +212,7 @@ const mapSettings = hypr => {
         }, length => length > 0, 80, 200);
         const windowSeen = await locationWindow()?.evaluate(() => ({ title: document.title, gear: !!document.querySelector('[data-settings]'), sheet: !!document.querySelector('.panel-settings') })).catch(() => null);
         const inSettings = await own.evaluate(() => !!document.querySelector('#sm-pages iframe[src*="ext=service%3Alocation"], .sm-extension-settings iframe'));
-        check('an extension with no window: its card\'s Settings opens a window for its settings alone ("Location settings", its frame drawn there, no ⚙), never in Settings',
+        check('a plugin with no window: its card\'s Settings opens a window for its settings alone ("Location settings", its frame drawn there, no ⚙), never in Settings',
           settingsButton && frame > 0 && windowSeen?.title === 'Location settings' && windowSeen.sheet && !windowSeen.gear && !inSettings, { settingsButton, frame, windowSeen, inSettings });
         await locationWindow()?.screenshot({ path: path.join(out, 'location-settings.png') }).catch(() => {});
         await settingsCall(page, 'openSettingsPage', 'appearance');
@@ -221,7 +221,7 @@ const mapSettings = hypr => {
       current = 'Appearance in its window';
       // 29 Oct: its heading; on the left the Theme and the wallpaper's; on the right Bars and Windows, each Opacity
       // and Tint (Windows its Corners too); nothing listed of what one thing has otherwise (its inspector's), no
-      // extension's, no board, no Display page.
+      // plugin's, no board, no Display page.
       const appearanceSeen = await own.evaluate(() => {
         const page = document.querySelector('#sm-pages [data-page="__appearance__"]');
         const headings = column => [...column.querySelectorAll(':scope > .sa-section > .sa-heading')].map(heading => heading.textContent.trim());

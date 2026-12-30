@@ -1,5 +1,5 @@
-// Sandboxed extensions from a GitHub repository, through Settings →
-// Extensions (GitHub's releases served from a folder: --github-releases):
+// Sandboxed plugins from a GitHub repository, through Settings →
+// Plugins (GitHub's releases served from a folder: --github-releases):
 //
 //  1. Sources: Add a source with github.com/someone/weather. Its card names
 //     the repository, says Community and how many packages.

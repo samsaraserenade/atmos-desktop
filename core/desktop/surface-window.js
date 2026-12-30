@@ -8,7 +8,7 @@
  * and the theme's attributes, mirrored.
  *
  * The main process allows only these, by names it makes up each run and
- * gives this page alone (surface-window:name): no extension frame can open
+ * gives this page alone (surface-window:name): no plugin frame can open
  * one. A child window has no rights of its own (no role); what its elements
  * do goes through this page.
  */

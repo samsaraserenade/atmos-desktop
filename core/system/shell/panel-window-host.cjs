@@ -31,14 +31,14 @@
  * Where each goes is Hyprland's to do (a client can't place itself on
  * Wayland): placed once it has mapped, where it was last (panel-geometry.cjs),
  * and followed as it's moved, resized or maximised, so the next opening is
- * there. Role `panel`: it speaks for its own extension alone, and the
+ * there. Role `panel`: it speaks for its own plugin alone, and the
  * Terminal's window alone has the shells.
  *
- * An extension's settings page with no window of its own to open it in (a
+ * A plugin's settings page with no window of its own to open it in (a
  * service's: Location's) has a window for it (`spec.settingsOnly`; its id
  * "settings:<kind>-<its id>"), its page showing that alone (28 Oct).
  *
- * A sandboxed extension's window has an id of its own (ownWindowId:
+ * A sandboxed plugin's window has an id of its own (ownWindowId:
  * "community:<its panel's id>"), never one of Core's windows' ("terminal",
  * "files", Settings'), which the gate and main.js know them by; `spec.panel`
  * is its panel's id, which its page shows, and by which its place and what
@@ -84,7 +84,7 @@ function readsAsAtmos(title) {
 }
 
 /**
- * The title a sandboxed extension's panel window has (a window is known by
+ * The title a sandboxed plugin's panel window has (a window is known by
  * its title: the window model's `panelOf`): its label as Hyprland will
  * report it (control and bidi characters out, as hypr-events.cjs cleanText
  * does, and what else can't be seen; spaces folded; 60 characters at most).
@@ -111,7 +111,7 @@ function ownWindowName(label, id, taken = []) {
   return ownWindowTitle(label, taken) || (short.trim() && ownWindowTitle(`${short} (${id})`, taken)) || ownWindowTitle(`App (${id})`, taken);
 }
 
-/** A sandboxed extension's panel window's id, for its panel's id; null when no window can have it (too long). */
+/** A sandboxed plugin's panel window's id, for its panel's id; null when no window can have it (too long). */
 function ownWindowId(panelId) {
   const id = `community:${panelId}`;
   return typeof panelId === 'string' && PANEL_ID.test(id) ? id : null;
@@ -174,7 +174,7 @@ function createPanelWindowHost({
       frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, show,
       webPreferences: {
         preload, sandbox: true, contextIsolation: true, nodeIntegration: false,
-        // Web pages only in the window of the extension that shows them (Atmos Browser's); its engine checks the role again (mayHostWeb).
+        // Web pages only in the window of the plugin that shows them (Atmos Browser's); its engine checks the role again (mayHostWeb).
         webviewTag: spec.web === true, spellcheck: false, defaultFontFamily: fontDefaults(),
         // A web page's fullscreen fills this window and leaves the window as it was.
         disableHtmlFullscreenWindowResize: spec.web === true,
@@ -182,7 +182,7 @@ function createPanelWindowHost({
         backgroundThrottling: spec.resident !== true,
       },
     });
-    // Its role before its page can send anything: this panel, and its extension alone.
+    // Its role before its page can send anything: this panel, and its plugin alone.
     // `spec.role`: the panel it is to the gate, when that isn't its id (Files' picker: Files').
     // One it can't have: the window goes at once, never left shown and untracked.
     try {
@@ -320,7 +320,7 @@ function createPanelWindowHost({
     for (const [id, entry] of open) {
       const window = list.find(item => item.kind === 'panel' && item.panel === id);
       if (!window) continue;
-      // Minimised, or back: its page is told (on a hidden workspace it still counts as visible to Chromium), and an idle extension there may sleep.
+      // Minimised, or back: its page is told (on a hidden workspace it still counts as visible to Chromium), and an idle plugin there may sleep.
       const away = window.workspace?.name?.startsWith('special:') === true;
       if (away !== (entry.away === true)) {
         entry.away = away;
@@ -490,7 +490,7 @@ function createPanelWindowHost({
         return { id, label: spec.label || id, icon: spec.icon || null, hidden: entry.hidden === true, closes: entry.adopted ? null : closeChoice(id, spec), app: spec.resident === true };
       });
     },
-    /** The window holding an extension's app (its boot frame there), for the relay. */
+    /** The window holding a plugin's app (its boot frame there), for the relay. */
     contentsFor(ref) {
       for (const [, entry] of open) if (entry.spec?.ref === ref && !entry.spec.settingsOnly && !entry.contents.isDestroyed()) return entry.contents;
       return null;

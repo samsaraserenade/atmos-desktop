@@ -1,6 +1,6 @@
 'use strict';
 /**
- * An extension's main.cjs in a process of its own ("backend": "process" in
+ * A plugin's main.cjs in a process of its own ("backend": "process" in
  * its plugin.json), instead of inside Atmos's main process: what it does
  * on its thread (a long synchronous read, a loop that never ends, a crash)
  * stops there, and the desktop carries on.
@@ -66,7 +66,7 @@ const errorText = error => (error && typeof error.message === 'string' ? error.m
  *
  * @param {object} options
  * @param {() => { post(message): void, onMessage(fn): void, onExit(fn): void, kill(): void }} options.fork
- * @param {object} options.context   the extension's ordinary context (extension-host.cjs context())
+ * @param {object} options.context   the plugin's ordinary context (extension-host.cjs context())
  * @param {string} options.entryPath its main.cjs
  * @param {object} options.electron  { app, safeStorage, dialog, shell, webContents }: the main process's own
  * @param {(code: number) => void} [options.onStopped]  the process ended after it had started
@@ -87,7 +87,7 @@ function startProcessBackend({ fork, context, entryPath, electron, onStopped = (
 
   const post = message => { if (!ended) { try { child.post(message); } catch (error) { warn(`[extensions] ${label}: its process didn't take a message:`, errorText(error)); } } };
 
-  /** A call to one of its handlers, from a page or another extension, answered by the child. */
+  /** A call to one of its handlers, from a page or another plugin, answered by the child. */
   function forward(name, event, args) {
     if (ended) return Promise.reject(new Error(`${label} isn't running`));
     const sender = event?.sender?.id ?? null;
@@ -101,7 +101,7 @@ function startProcessBackend({ fork, context, entryPath, electron, onStopped = (
       event.callerFrame.once('destroyed', () => { watched.delete(`${sender} ${frame}`); post({ t: 'gone', sender, frame }); });
     }
     // The calling page's address, as Electron knows it here (a child can't learn or forge it otherwise):
-    // what an extension checks to tell Atmos's own pages from a web page (event.senderFrame.url).
+    // what a plugin checks to tell Atmos's own pages from a web page (event.senderFrame.url).
     let url = null;
     try { url = String(event?.senderFrame?.url || event?.sender?.getURL?.() || '') || null; } catch { url = null; }
     const n = ++next;

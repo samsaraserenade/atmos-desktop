@@ -4,7 +4,7 @@
  * own input to that window (its page and the frames in it), as the main
  * process sees it, so no page or frame can make one up. What a frame may do
  * only just after you used it goes by its own window's: a panel's window
- * full screen, a sandboxed extension's link opened without asking, a save
+ * full screen, a sandboxed plugin's link opened without asking, a save
  * dialog. A click in the Terminal doesn't count for a frame in another
  * window.
  *
@@ -53,7 +53,7 @@ function followInput(contents, clock, now = () => Date.now(), inputs = null) {
  * frame, in the last `ms`: a button pressed inside `rect` (the frame's box
  * in that window's page, as the page measures it, CSS pixels; scaled by
  * `zoom`, the window's zoom factor), or a key Chromium gave a frame of
- * `origin` (the asking extension's). Never what the frame says of itself.
+ * `origin` (the asking plugin's). Never what the frame says of itself.
  */
 function actedInFrame(inputs, contents, { origin = null, rect = null, zoom = 1 } = {}, ms, now = Date.now()) {
   const noted = inputs.get(contents?.id);

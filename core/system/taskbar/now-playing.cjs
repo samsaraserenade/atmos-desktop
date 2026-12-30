@@ -1,13 +1,13 @@
 'use strict';
 /**
  * What's playing on the computer, and its controls (atmos.nowPlaying, SDK
- * 1.27, for an extension declaring "nowPlaying"): every player on the session
+ * 1.27, for a plugin declaring "nowPlaying"): every player on the session
  * bus under MPRIS, the standard Linux players share (Spotify, VLC, a page in
  * Firefox or Chrome; Atmos's own among them: Chromium puts Music and
  * Browser's pages there).
  *
  *   setOn(on)              watch the players, or let go of them. Nothing runs
- *                          while no extension asks: watching is one `busctl
+ *                          while no plugin asks: watching is one `busctl
  *                          monitor`, and a read when it says something changed.
  *   players()              resolves [player], the one playing first
  *   control(id, action, value)   'toggle', 'next', 'previous' or 'seek' (seconds)
@@ -16,7 +16,7 @@
  * A player: { id, app, title, artist, album, cover, playing, position,
  * duration, rate, at, can }: seconds, `position` as it was `at` (Date.now()),
  * `can` the controls that work now. `id` means nothing outside Atmos: no bus
- * name, path or address reaches an extension.
+ * name, path or address reaches a plugin.
  */
 const { PLAYER, OBJECT, INTERFACE, BUSCTL } = require('./media-keys.cjs');
 

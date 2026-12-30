@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Package an extension for a GitHub release (Atmos SDK).
+ * Package a plugin for a GitHub release (Atmos SDK).
  *
  *   node .atmos-sdk/pack.cjs                    unsigned
  *   node .atmos-sdk/pack.cjs --key <file>       signed with your key
  *   node .atmos-sdk/pack.cjs --new-key <file>   make a key (once), then sign with it
  *
- * Run it in the extension's folder (npm run pack does). It writes, in
+ * Run it in the plugin's folder (npm run pack does). It writes, in
  * dist/ (--out to change):
  *
  *   <id>-<version>.atmos   the extension: a zip of its files, and
@@ -19,11 +19,11 @@
  *                          Settings shows them before it's installed
  *
  * Attach them all to a GitHub release (the latest release is the one Atmos
- * reads). People add your repository in Settings → Extensions → sources
+ * reads). People add your repository in Settings → Plugins → sources
  * (github.com/you/repo), install it, and approve what it asks for; every
  * new version asks them again.
  *
- * Signing is optional. A signed extension shows as "Signed" with your key's
+ * Signing is optional. A signed plugin shows as "Signed" with your key's
  * id, and Atmos points it out if a later version is signed with another key
  * (or none), so people can tell an update still comes from you. Keep the key
  * file out of the repository, and keep a copy: a new key looks like someone
@@ -84,7 +84,7 @@ function canonicalJson(value) {
 const sha256 = buffer => crypto.createHash('sha256').update(buffer).digest('hex');
 const keyIdFor = publicKey => sha256(publicKey.export({ type: 'spki', format: 'der' })).slice(0, 16);
 
-/** The extension's files: [relative path with forward slashes], sorted. */
+/** The plugin's files: [relative path with forward slashes], sorted. */
 function packageFiles(root, outDir, extraLeftOut = []) {
   const out = [];
   const walk = dir => {

@@ -166,7 +166,7 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs, now = Dat
 
   /**
    * The image or video the wallpaper came from (a path), or null (pasted,
-   * an extension's): forgotten then. Returns whether it is kept. Anything
+   * a plugin's): forgotten then. Returns whether it is kept. Anything
    * but a kept video deletes the kept ones (pruneKept): none is the
    * wallpaper now.
    */

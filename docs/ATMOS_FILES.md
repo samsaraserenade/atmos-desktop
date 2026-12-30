@@ -7,7 +7,7 @@ view of them, so every other program keeps working.
 
 - Nothing is uploaded. The search index stays on your computer, and is off
   until you turn on "Index my files" on your drive's page.
-- Extensions can't use any of this. One that declares `"folders"` reads only
+- Plugins can't use any of this. One that declares `"folders"` reads only
   the folders you pick for it.
 - Deleting goes to the Trash. Only what's in the Trash can be deleted for good,
   and it asks first.

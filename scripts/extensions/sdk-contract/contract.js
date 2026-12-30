@@ -7,11 +7,11 @@
  * state without `id`, a call the fake allows and Atmos refuses.
  *
  * It records shapes (key → type) and the values that matter, never timing.
- * `declared` says which extension it runs as:
+ * `declared` says which plugin it runs as:
  *   'all'   declares service:wallpaper, service:location,
  *           "notifications" and "midi"
  *   'none'  declares nothing
- * Neither declares a network host, another extension or a library.
+ * Neither declares a network host, another plugin or a library.
  *
  * Plain JavaScript with no imports, so a frame can load it as it is.
  */
@@ -57,7 +57,7 @@ export async function runContract(atmos, { declared }) {
   report.extension = members(atmos.extension);
   report.surface = members(atmos.surface).filter(name => typeof atmos.surface[name] !== 'function');
 
-  // State and events: the extension's own, always allowed.
+  // State and events: the plugin's own, always allowed.
   await atmos.state.set({ a: 1 });
   await atmos.state.update({ b: 2 });
   report.state = await atmos.state.get();
@@ -104,25 +104,25 @@ export async function runContract(atmos, { declared }) {
   // SDK 1.10: a save dialog only just after a click or key in the frame (none here), whatever is declared.
   report.filesSaveNoClick = await outcome(() => atmos.files.save({ name: 'contract.txt', type: 'text/plain', data: 'contract' }));
   report.filesSaveBad = await outcome(() => atmos.files.save({ name: 42 }));
-  // SDK 1.20: an open dialog only just after a click or key, as a save; folders only for an extension declaring "folders" (neither does here).
+  // SDK 1.20: an open dialog only just after a click or key, as a save; folders only for a plugin declaring "folders" (neither does here).
   report.filesOpenNoClick = await outcome(() => atmos.files.open({ types: ['image/*'] }));
   report.foldersUndeclared = await outcome(() => atmos.folders.list());
   // SDK 1.11: the clipboard only just after a click or key in the frame, or a choice in its menu (none here).
   report.clipboardNoClick = await outcome(() => atmos.clipboard.writeText('contract'));
-  // SDK 1.10: MIDI devices, for an extension declaring "midi" (none plugged in here); a frame has no Web MIDI of its own.
+  // SDK 1.10: MIDI devices, for a plugin declaring "midi" (none plugged in here); a frame has no Web MIDI of its own.
   report.midiInputs = await outcome(() => atmos.midi.inputs());
   report.midiOnMessage = await outcome(() => { const stop = atmos.midi.onMessage(() => {}); const kind = typeof stop; stop(); return kind; });
 
   // Notifications: whether one was shown depends on the system, not the SDK.
   report.notifications = await outcome(() => atmos.notifications.show({ title: 'Contract', silent: true }));
 
-  // What it didn't declare: a host, another extension, a library.
+  // What it didn't declare: a host, another plugin, a library.
   report.fetchUndeclared = await outcome(() => atmos.fetch('https://undeclared.example/'));
   report.fetchHttp = await outcome(() => atmos.fetch('http://undeclared.example/'));
   report.invokeUndeclared = await outcome(() => atmos.invoke('service:somebody', 'thing'));
   report.callUndeclared = await outcome(() => atmos.call('service:somebody', 'thing'));
   report.libraryUndeclared = await outcome(() => atmos.library('service:somebody', 'index.js'));
-  // Full access (SDK 1.2): web pages are for extensions with full access declaring "web".
+  // Full access (SDK 1.2): web pages are for plugins with full access declaring "web".
   report.webRefused = await outcome(() => atmos.web.open('contract', { url: 'https://example.com/' }));
 
   return report;

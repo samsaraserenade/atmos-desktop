@@ -1,4 +1,4 @@
-// Links from a sandboxed extension (the A5 fix), with a probe extension
+// Links from a sandboxed plugin (the A5 fix), with a probe plugin
 // approved like any sandboxed one:
 //
 //  1. window.open from the frame with no click: Atmos asks ("Link Probe

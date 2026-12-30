@@ -1,5 +1,5 @@
 /* A panel's own window (panel.html): Core's
-   title bar over one panel (an extension's frame), or that panel's own top row as the title bar (Atmos Browser's tabs, the Terminal's). The
+   title bar over one panel (a plugin's frame), or that panel's own top row as the title bar (Atmos Browser's tabs, the Terminal's). The
    window is see-through; Hyprland blurs what's behind it, as the taskbar's.
    The Terminal's rules are terminal.css's; the frames' are as extension-frames.css has them. */
 * { margin:0; padding:0; box-sizing:border-box; }
@@ -98,7 +98,7 @@ html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
 .atmos-frame-glass-host { position:relative; }
 .atmos-frame-glass-host > .atmos-extension-frame { position:relative; z-index:1; }
 .atmos-frame-glass-layer { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
-/* A glass panel straight in the window's body (a community extension's): the body keeps its place under the title
+/* A glass panel straight in the window's body (a community plugin's): the body keeps its place under the title
    bar (the glass host's position:relative would size it to its frame, 150 pixels), and its frame fills it. */
 .panel-body.atmos-frame-glass-host { position:absolute; }
 .panel-body.atmos-frame-glass-host > .atmos-extension-frame { position:absolute; inset:0; }
@@ -117,7 +117,7 @@ html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
 html[data-app-theme="amoled"] .atmos-frame-glass { backdrop-filter:none; -webkit-backdrop-filter:none; }
 
 
-/* Its extension's settings (28 Oct), over the panel: the ⚙ in the title bar, a sheet of the window's glass, its frame
+/* Its plugin's settings (28 Oct), over the panel: the ⚙ in the title bar, a sheet of the window's glass, its frame
    as tall as its page (a settings page measures its own body), scrolling past the window's height. */
 .panel-settings { position:absolute; inset:var(--titlebar-height) 0 0; z-index:5; overflow:auto; background:rgba(var(--surface-rgb), .94); }
 html[data-settings-window] .panel-settings { position:absolute; }

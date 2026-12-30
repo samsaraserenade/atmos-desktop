@@ -1,6 +1,6 @@
 /**
  * The user's location, on its way from the Location service to the
- * extensions that read it (atmos.location, "invokes": ["service:location"]).
+ * plugins that read it (atmos.location, "invokes": ["service:location"]).
  *
  * Location is an service (services/location, Atmos 0.21): it keeps
  * the location, and its Settings page sets it. Core keeps only this: what

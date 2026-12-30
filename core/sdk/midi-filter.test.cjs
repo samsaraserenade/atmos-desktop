@@ -1,5 +1,5 @@
 'use strict';
-// What extensions hear from MIDI devices (atmos.midi, SDK 1.10): channel messages, never system ones.
+// What plugins hear from MIDI devices (atmos.midi, SDK 1.10): channel messages, never system ones.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -25,7 +25,7 @@ test('system messages and malformed ones never pass', async () => {
 });
 
 // The Atmos page opens MIDI for its frames, so only a window holding a frame
-// of an extension declaring "midi" gets it: not the whole atmos-app origin
+// of a plugin declaring "midi" gets it: not the whole atmos-app origin
 // (every window of Atmos's). permissions-main.cjs's handler, which has no
 // seam of its own: the window's role (window-roles.cjs) says whom it holds.
 test('MIDI is granted to the windows that hold a frame of a plugin declaring it, never the whole page origin', () => {

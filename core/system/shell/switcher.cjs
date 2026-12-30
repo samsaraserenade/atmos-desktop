@@ -18,7 +18,7 @@ const SHELL = new Set(Object.values(SHELL_TITLES));
 
 /**
  * The entries for `windows` (the window model's list): [{ kind: 'window', address, label, icon, minimised, community }].
- * `community`: a sandboxed extension's panel's window (Core's record of it: main.js _withIcons), marked
+ * `community`: a sandboxed plugin's panel's window (Core's record of it: main.js _withIcons), marked
  * on its tile (Q22); never a native app's window.
  */
 /** A window's width over its height, within what a tile can show (a sliver of a window as wide as the screen, or as tall). */
@@ -53,7 +53,7 @@ function switcherEntries({ windows = [], selfPid }) {
  * What the switcher's window is sent of each entry (it draws them; addresses
  * and ids stay here): its kind, label, icon, whether that icon is Atmos's
  * monochrome one (drawn in the text colour), minimised, whether it's a
- * sandboxed extension's (its tile marked), and the
+ * sandboxed plugin's (its tile marked), and the
  * window's shape (its picture's tile).
  */
 function shownEntries(entries) {

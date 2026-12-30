@@ -1,6 +1,6 @@
 'use strict';
-// The extension template and the developer kit: what `npm run new:extension`
-// makes is a valid extension Atmos would load, its own tests pass against the
+// The plugin template and the developer kit: what `npm run new:plugin`
+// makes is a valid plugin Atmos would load, its own tests pass against the
 // fake Atmos, and the typings describe the SDK Atmos actually serves.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -23,7 +23,7 @@ function scaffold(t, name = 'hello-there', options = {}) {
   return createExtension(path.join(root, name), options);
 }
 
-test('a new extension is one this Atmos loads, declaring exactly what it uses', t => {
+test('a new plugin is one this Atmos loads, declaring exactly what it uses', t => {
   const { id, folder, files } = scaffold(t, 'hello-there', { name: 'Hello "There"', publisher: 'someone' });
   assert.equal(id, 'hello-there');
   assert.ok(files.includes('plugin.json') && files.includes('panel.js') && !files.includes('sidebar.js'));
@@ -40,12 +40,12 @@ test('a new extension is one this Atmos loads, declaring exactly what it uses', 
   const surfaces = describeContributions({ id, kind: 'plugin', access: 'sandboxed', manifest }, files);
   assert.deepEqual(surfaces.map(surface => [surface.surface, surface.entry, surface.glass]), [['panel', 'panel.js', true]]);
   assert.match(fs.readFileSync(path.join(folder, 'panel.js'), 'utf8'), /'Hello from Hello "There"'/);
-  assert.match(fs.readFileSync(path.join(folder, 'README.md'), 'utf8'), new RegExp(`--dev-extension="${folder.replace(/\\/g, '\\\\')}"`));
+  assert.match(fs.readFileSync(path.join(folder, 'README.md'), 'utf8'), new RegExp(`--dev-plugin="${folder.replace(/\\/g, '\\\\')}"`));
   assert.throws(() => createExtension(folder), /isn't empty/);
   assert.throws(() => createExtension(path.join(path.dirname(folder), 'Bad_Name')), /lowercase/);
 });
 
-test('a new extension\'s own tests pass, with the fake Atmos standing in', t => {
+test('a new plugin\'s own tests pass, with the fake Atmos standing in', t => {
   const { folder } = scaffold(t);
   // Its own `npm test`, as a separate run (not a child of this test runner).
   const env = { ...process.env };

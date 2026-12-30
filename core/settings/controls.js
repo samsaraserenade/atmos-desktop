@@ -31,9 +31,9 @@ export function toggleHtml(checked, label) {
 }
 
 /**
- * An extension's own icon (its panel's, else its first surface's), drawn as
+ * A plugin's own icon (its panel's, else its first surface's), drawn as
  * a mask in the text colour like everywhere else in Atmos. Only for one that
- * is running: Atmos serves nothing of an extension that isn't (one waiting
+ * is running: Atmos serves nothing of a plugin that isn't (one waiting
  * for approval, say), so those keep the puzzle piece.
  */
 export function extensionIconHtml(extension) {

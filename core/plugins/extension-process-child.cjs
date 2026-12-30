@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The other half of extension-process.cjs: this file is what the process of
- * an extension's own runs. It waits for `init`, loads the extension's
+ * a plugin's own runs. It waits for `init`, loads the plugin's
  * main.cjs and calls its activate() with a context of the same shape the
  * main process gives (see extension-process.cjs for what differs).
  *

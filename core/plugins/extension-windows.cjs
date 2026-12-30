@@ -1,6 +1,6 @@
 'use strict';
 /**
- * How an extension's panel and boot frame ask to be shown (SDK 1.23), from
+ * How a plugin's panel and boot frame ask to be shown (SDK 1.23), from
  * its plugin.json; extension-frames.cjs describeContributions gives what
  * this answers, main.js makes the windows from it.
  *

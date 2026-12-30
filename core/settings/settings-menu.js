@@ -3,20 +3,20 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * CORE — modal overlay ("Settings" in the ctx menu). Structured as a real
  * settings app for Core-owned controls. Plugin and service pages are built
- * from discovery metadata, so Atmos never needs to import an extension's
- * settings module merely to let the user disable that extension.
+ * from discovery metadata, so Atmos never needs to import a plugin's
+ * settings module merely to let the user disable that plugin.
  *
  * Plain pages (27 Oct; it had been
  * the only view since 19 Oct): a list of them on the left under a search, with
  * Atmos's name, version and updates at its foot (renderAtmos), the search
  * finds a setting on any page; Appearance, Desktop, Panels, Display, Hotkeys,
- * Extensions (the extension manager: approvals, updates, what's available and
+ * Plugins (the plugin manager: approvals, updates, what's available and
  * the sources at the top, then the installed plugins and services, each
  * by name) and System, each plain rows. Appearance is the look (29 Oct: the mode, the
  * accent, the font and Blur, then the three things Atmos draws -- Bars,
  * Windows -- each its opacity and tint): no board, no wires (27 Oct).
  * Settings is Atmos's alone:
- * an extension's
+ * a plugin's
  * settings page is in its own window (panel-window.js: ⚙), or a window for
  * it alone, opened from its card's Settings; Atmos as one window shows it
  * under the card. Atmos Browser's settings are on its own new-tab page.
@@ -26,7 +26,7 @@
  * settings overlay, and reusing it would stretch "panel" to mean two
  * unrelated things.
  *
- * Crucially, this file reads installed extensions through the Core bridge;
+ * Crucially, this file reads installed plugins through the Core bridge;
  * it never imports their renderer modules to construct the management UI.
  *
  * This file is the window: its page list, the search, which page shows. Each page is a file of its own in
@@ -78,7 +78,7 @@ let _pageHeaderEl = null; // the page's icon, name and a line on it (_renderPage
 let _headerEl   = null;
 
 // The pages that are plain rows, drawn once (each a .sm-page in #sm-pages; the one showing not hidden), their
-// controls listening until Settings' window goes. The extension manager is drawn
+// controls listening until Settings' window goes. The plugin manager is drawn
 // again as it changes, in #settings-menu-list (_renderList).
 let _pagesEl = null;
 let _systemBody = null;     // the System page's, until it's drawn
@@ -90,7 +90,7 @@ const _pagesContext = {
 };
 
 const _HOTKEYS_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`;
-// Extensions (17 Dec; a box until then): three apps' tiles and a plus where the
+// Plugins (17 Dec; a box until then): three apps' tiles and a plus where the
 // fourth goes -- something added to Atmos.
 const _PACKAGE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><path d="M17 13.5v7M13.5 17h7"/></svg>`;
 
@@ -289,7 +289,7 @@ function _showInWindow(draw) {
 }
 
 // Every page: its name and its icon (data-tile names the page). Named for what's on them -- Desktop (the taskbar and the
-// clipboard: until then Sidebar, and Display's), Keyboard (Hotkeys) -- and what's built in at the foot of Extensions (it was System, a page of two rows). Display's
+// clipboard: until then Sidebar, and Display's), Keyboard (Hotkeys) -- and what's built in at the foot of Plugins (it was System, a page of two rows). Display's
 // scale is Appearance's ("the entire display menu is legit just an appearance").
 const _PAGES = {
   [_APPEARANCE_PAGE_ID]: { label: 'Appearance', icon: _APPEARANCE_NAV_ICON, tile: 'appearance' },
@@ -346,7 +346,7 @@ function _pageHeaderHtml(id) {
   return _PAGES[id] ? `<h1 class="sm-page-title">${escapeHtml(_pageLabel(id))}</h1>` : '';
 }
 
-/** The heading of the page drawn in #settings-menu-list (the extension manager). */
+/** The heading of the page drawn in #settings-menu-list (the plugin manager). */
 function _renderPageHeader() {
   _pageHeaderEl.innerHTML = _pageHeaderHtml(view.searchTerm ? EXTENSIONS_PAGE_ID : view.page);
 }
@@ -373,7 +373,7 @@ function _makeNavKeyboardFriendly() {
 function _buildAppearance(page, context, cleanups) {
   mountLookControls(page, context);
 
-  // Atmos's own (the wallpaper's); an extension's are in its window (28 Oct).
+  // Atmos's own (the wallpaper's); a plugin's are in its window (28 Oct).
   const contributions = listSettingsPanels().filter(panel => panel.category === 'Appearance' && !panel.extension);
   for (const contribution of contributions) {
     const section = document.createElement('section');
@@ -395,8 +395,8 @@ function _buildAppearance(page, context, cleanups) {
 }
 
 /**
- * The page drawn again as it changes (#settings-menu-list): the extension manager, and
- * while there's a search, the extensions whose names have it.
+ * The page drawn again as it changes (#settings-menu-list): the plugin manager, and
+ * while there's a search, the plugins whose names have it.
  */
 function _renderList() {
   const page = view.searchTerm ? EXTENSIONS_PAGE_ID : view.page;
@@ -498,7 +498,7 @@ function _showPage() {
 
 /**
  * The search: every page's settings whose names (or their section's) have its text, page by page, the rest of each
- * page hidden; the extensions whose names have it too. None: the page you were on.
+ * page hidden; the plugins whose names have it too. None: the page you were on.
  */
 function _applySearch() {
   if (!view.overlay) return;
@@ -540,7 +540,7 @@ function _render() {
 
 /**
  * Redraw the current page for a change that came from elsewhere (a
- * background update check, an extension list refresh) without losing what
+ * background update check, a plugin list refresh) without losing what
  * the user was doing: typed text, focus, open Details and scroll position.
  */
 function _redrawKeepingState() {
@@ -584,7 +584,7 @@ export function openAtmosSettings() {
   if (!light()) setTimeout(light, 400);
 }
 
-/** Settings, opened on the extension manager (the footer's Extensions button). */
+/** Settings, opened on the plugin manager (the footer's Plugins button). */
 export function openExtensionManager() {
   openSettingsPage('extensions');
 }

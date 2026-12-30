@@ -2,13 +2,13 @@
 /**
  * What must never reach the public repo, and a scan for it.
  *
- * Terms come from this repo at a commit: the id of every extension folder
+ * Terms come from this repo at a commit: the id of every plugin folder
  * that release.json does not release (and the same id with spaces, and its
  * displayName) unless release.json "export.public" names it (released
  * before, or to be released on its own: its name is no secret; 28 Oct, the
- * shell is released alone); the same for every extension in the folders
+ * shell is released alone); the same for every plugin in the folders
  * release.json "export.extensions" names, relative to the repo (since 3 Nov
- * each extension is a repository of its own there: ../atmos-extensions/<repo>,
+ * each plugin is a repository of its own there: ../atmos-extensions/<repo>,
  * its manifest at the top or under plugins/<id> and services/<id>; a
  * repository's own id is its folder's name less "atmos-"): there, its place
  * ("atmos-weather", "services/charting") and its displayName as it's written
@@ -68,10 +68,10 @@ function forbiddenTerms(repo, ref = 'HEAD') {
 }
 
 /**
- * The extensions in `dir`, a folder of their repositories: [{ id, name, place }], each repository's own (plugin.json
+ * The plugins in `dir`, a folder of their repositories: [{ id, name, place }], each repository's own (plugin.json
  * at its top; its id the folder's name less "atmos-", its place the folder's name) and those under its plugins/<id> and
  * services/<id> (their place "plugins/<id>", "services/<id>"). None when there's no such folder (a checkout without
- * the extensions beside it).
+ * the plugins beside it).
  */
 function extensionsIn(dir) {
   const found = [];

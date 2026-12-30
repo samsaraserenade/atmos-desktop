@@ -1,14 +1,14 @@
 'use strict';
 /**
- * Files extensions save (atmos.files.save, SDK 1.10), once you've chosen
+ * Files plugins save (atmos.files.save, SDK 1.10), once you've chosen
  * where in Atmos's save dialog (main.js extensions:save-file): each is a
- * token for the extension that asked, to write once, within TARGET_MS (a
+ * token for the plugin that asked, to write once, within TARGET_MS (a
  * song renders after its file is chosen).
  *
  * Its bytes come in two steps (extensions:write-file), so none cross into
  * the Atmos page or the main process for a token nobody was given, nor more
  * than MAX_BYTES: first their size, checked with the token (this
- * extension's, still fresh) before the page reads the frame's Blob; then
+ * plugin's, still fresh) before the page reads the frame's Blob; then
  * the bytes, that many. One write in flight for each extension: the next is
  * answered once that one is written, or WRITE_MS after it was let through
  * if its bytes never came (its frame went).

@@ -1,5 +1,5 @@
 /**
- * An installed extension's card in Settings → Extensions: what it is, who made it, its trust and approval, its switch.
+ * An installed plugin's card in Settings → Extensions: what it is, who made it, its trust and approval, its switch.
  */
 import { markHtml, CODE_ICON, extensionLabel, RELOAD_ICON, extensionIconHtml, toggleHtml } from './controls.js';
 import { view, approvedThisSession } from './state.js';
@@ -7,10 +7,10 @@ import { escapeHtml } from '../shared/escape-html.js';
 import { managerErrorHtml, refreshExtensions } from './manager.js';
 import { unmountSettingsPanel, mountSettingsPanel } from './settings-registry.js';
 
-// Trust states that keep an extension from loading (see extension-trust.cjs).
+// Trust states that keep a plugin from loading (see extension-trust.cjs).
 export const UNTRUSTED = new Set(['pending', 'changed', 'blocked', 'tampered', 'incompatible']);
 
-/** Whether a restart would load or unload this extension. */
+/** Whether a restart would load or unload this plugin. */
 /** A slot on the taskbar and nothing else (a clock): its switch is its place there, at once. */
 export const isSlotOnly = extension => extension.frame?.slot?.only === true;
 
@@ -37,7 +37,7 @@ function _standInPending(extension) {
 }
 
 /**
- * A developer folder in place of this extension's own copy (21 October
+ * A developer folder in place of this plugin's own copy (21 October
  * 2026): an icon beside its name, the tooltip saying which folder and that
  * it's unsigned, one click stopping it. Dim while it waits for a restart,
  * red if it couldn't load.
@@ -128,7 +128,7 @@ function _signatureBadge(extension) {
   return ` <span class="sm-tier-badge" data-tier="${signed ? 'signed' : 'unsigned'}" title="${escapeHtml(title)}">${signed ? 'Signed' : 'Unsigned'}</span>`;
 }
 
-/** Where an installed extension came from and whether it is signed, as lines (HTML). */
+/** Where an installed plugin came from and whether it is signed, as lines (HTML). */
 function _originLines(extension) {
   if (extension.source !== 'installed') return [];
   const lines = [];
@@ -152,14 +152,14 @@ function _keyChangedHtml(extension, tag = 'div') {
   return `<${tag} class="sm-trust-note sm-trust-caution">${what} If you didn’t expect that, the repository may have changed hands.</${tag}>`;
 }
 
-/** What it can use of the other extensions it declares (their "exports"). */
+/** What it can use of the other plugins it declares (their "exports"). */
 function _sharingHtml(extension) {
   const lines = extension.sharing || [];
   if (!lines.length) return '';
   return `<div class="sm-sharing-heading">From other plugins</div>${_permissionList(lines)}`;
 }
 
-/** What it shares with other extensions (its own "exports"), and with whom. */
+/** What it shares with other plugins (its own "exports"), and with whom. */
 function _sharesHtml(extension) {
   const lines = extension.shares || [];
   if (!lines.length) return '';
@@ -192,7 +192,7 @@ function _packageDetailsHtml(extension, { inDetail = false } = {}) {
   return lines.length ? `<ul class="sm-permission-list sm-package-details">${lines.map(line => `<li>${line}</li>`).join('')}</ul>` : '';
 }
 
-/** Approval, status and permissions shown under an extension's row. */
+/** Approval, status and permissions shown under a plugin's row. */
 function _extensionTrustHtml(extension, { inDetail = false } = {}) {
   const summary = extension.permissionSummary || [];
   const status = extension.status;
@@ -292,7 +292,7 @@ function _cardDetail(extension, { stateOnly = false } = {}) {
 }
 
 /**
- * An installed extension's card: its switch, Remove where it can be
+ * An installed plugin's card: its switch, Remove where it can be
  * removed (`remove`), and its approval, problems and Details below.
  * `below` goes under the card (Remove's confirmation, optional extras).
  */
@@ -336,7 +336,7 @@ export function installedCardHtml(extension, { remove = '', below = '', removing
 }
 
 /**
- * The card of an extension removed at the next start (`change`, its pending
+ * The card of a plugin removed at the next start (`change`, its pending
  * removal): dimmed, saying so and whether it still runs until then, with
  * Undo (`undo`). No switch, settings or approval: none of them matter now.
  */
@@ -363,7 +363,7 @@ function _removingCardHtml(extension, change, undo, { inDetail = false } = {}) {
     </div>`;
 }
 
-/** An extension's settings page (its frame's), while it runs: { id } or null. */
+/** A plugin's settings page (its frame's), while it runs: { id } or null. */
 function _settingsSurfaceOf(extension) {
   if (!extension?.enabled || extension.active === false || !Array.isArray(extension.frame?.contributions)) return null;
   return extension.frame.contributions.find(item => item.surface === 'settings') || null;

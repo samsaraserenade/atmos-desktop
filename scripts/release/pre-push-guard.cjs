@@ -5,7 +5,7 @@
  * a commit being pushed has an author or committer email that is not a
  * GitHub no-reply address (an author's already in the branch's public
  * history is fine: a contributor's), or when its message or any file in it contains a
- * term from .git/atmos-guard.json (unreleased extension names, your own
+ * term from .git/atmos-guard.json (unreleased plugin names, your own
  * email, release.json "export.forbid").
  */
 const fs = require('fs');

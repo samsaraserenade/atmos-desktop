@@ -1,5 +1,5 @@
 /**
- * Settings → Extensions → Sources: where packages come from.
+ * Settings → Plugins → Sources: where packages come from.
  */
 import { escapeHtml } from '../shared/escape-html.js';
 import { matchesSearch, view, manager } from './state.js';
@@ -80,7 +80,7 @@ export const MODE_SOURCES_ICON = `<svg viewBox="0 0 24 24" width="14" height="14
 const _FILE_ADD_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15h6"/></svg>`;
 const _FOLDER_DEVELOP_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m10 11-2 2 2 2M14 11l2 2-2 2"/></svg>`;
 
-/** Settings → Extensions switched to its sources: where packages come from, and adding one. */
+/** Settings → Plugins switched to its sources: where packages come from, and adding one. */
 export function renderSourcesList(status, sections) {
   const shown = status.sources.filter(source => matchesSearch(source.name || '', source.location));
   const devFolders = (manager.latest?.devFolders || []).filter(folder => matchesSearch(folder.split(/[\\/]/).filter(Boolean).pop() || '', folder));

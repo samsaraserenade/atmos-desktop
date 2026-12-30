@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The files of an extension's folder, as main.js tells the renderer of them
+ * The files of a plugin's folder, as main.js tells the renderer of them
  * (plugins:list, services:list) and reads its surfaces from
  * (describeContributions). Walked once per catalog entry: installed and
  * bundled folders don't change while Atmos runs, a catalog refresh makes

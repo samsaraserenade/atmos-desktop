@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Start a new Atmos extension from the template (templates/extension).
+ * Start a new Atmos plugin from the template (templates/extension).
  *
- *   npm run new:extension -- <folder> [--name "Display Name"] [--publisher you]
- *   npm run new:extension -- <folder> --update-sdk
+ *   npm run new:plugin -- <folder> [--name "Display Name"] [--publisher you]
+ *   npm run new:plugin -- <folder> --update-sdk
  *
- * The folder's name is the extension's id (lowercase letters, numbers and
+ * The folder's name is the plugin's id (lowercase letters, numbers and
  * hyphens). It gets a panel, tests and, in .atmos-sdk/,
  * what an editor and the tests need from Atmos: the SDK's typings, the
  * manifest's JSON schema and the fake Atmos for tests (all MIT). With
@@ -21,7 +21,7 @@ const TEMPLATE = path.join(repo, 'templates', 'extension');
 const SDK = path.join(repo, 'core', 'sdk');
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 
-/** What an extension's .atmos-sdk/ holds, from Atmos's core/sdk. */
+/** What a plugin's .atmos-sdk/ holds, from Atmos's core/sdk. */
 const SDK_FILES = [
   'atmos-sdk.d.ts',
   'plugin.schema.json',
@@ -65,7 +65,7 @@ function writeSdk(dir, atmosVersion) {
     '- `pack.cjs`: packages the plugin for a GitHub release (`npm run pack`;',
     '  `-- --key <file>` to sign it, `-- --kind service` for a service). Its comment says how.',
     '',
-    'Refresh from a newer Atmos: `npm run new:extension -- <this folder> --update-sdk`',
+    'Refresh from a newer Atmos: `npm run new:plugin -- <this folder> --update-sdk`',
     'in the Atmos repository.',
     '',
   ].join('\n'));
@@ -86,7 +86,7 @@ function templateFiles(dir = TEMPLATE, out = []) {
 }
 
 /**
- * Make a new extension in `dir` from the template. Returns its id and the
+ * Make a new plugin in `dir` from the template. Returns its id and the
  * files written.
  */
 function createExtension(dir, { name = null, publisher = null } = {}) {
@@ -123,12 +123,12 @@ function main() {
   const publisher = option('--publisher');
   const dir = args[0];
   if (!dir) {
-    console.error('usage: npm run new:extension -- <folder> [--name "Display Name"] [--publisher you] | <folder> --update-sdk');
+    console.error('usage: npm run new:plugin -- <folder> [--name "Display Name"] [--publisher you] | <folder> --update-sdk');
     process.exit(1);
   }
   try {
     if (updateSdk) {
-      // An extension's folder, or a repository of several that keeps one copy at its top.
+      // A plugin's folder, or a repository of several that keeps one copy at its top.
       if (!fs.existsSync(manifestFile(dir)) && !fs.existsSync(path.join(dir, '.atmos-sdk'))) throw new Error(`${path.resolve(dir)} has no plugin.json`);
       writeSdk(path.resolve(dir), JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version);
       console.log(`updated ${path.join(path.resolve(dir), '.atmos-sdk')} to SDK ${sdkVersion()}`);

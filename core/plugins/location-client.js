@@ -21,7 +21,7 @@ export function createLocationClient({ running, request, onPush }) {
   });
 
   return {
-    /** The location, as the hub has it; null if it can't be reached. `caller`: the extension reading it. */
+    /** The location, as the hub has it; null if it can't be reached. `caller`: the plugin reading it. */
     get: (caller = 'service:location') => send('get', caller, { running: running() }).catch(() => null),
     publish(value) {
       published = value ?? null;

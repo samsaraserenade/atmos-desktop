@@ -1,5 +1,5 @@
 'use strict';
-// What extensions share with each other ("exports" in extension.json).
+// What plugins share with each other ("exports" in extension.json).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { normalizeExports, exportDetails, describeExports, sharingRisk, levelAllows, reachOf, describePermissions } = require('./extension-permissions.cjs');
@@ -52,7 +52,7 @@ test('exports: holding something sensitive and sharing with every plugin is flag
   assert.equal(sharingRisk({ invokes: ['service:location'] }, shares),
     'It can know your location, and shares sky events and snapshot() with any plugin, so what it shares could pass that on.');
   assert.match(sharingRisk({ browser: ['media', 'clipboard-read'] }, { methods: { a: 'all' } }), /^It can read the clipboard and use your camera or microphone, and shares a\(\)/);
-  // Nothing sensitive, shared with official extensions only, or nothing shared: no flag.
+  // Nothing sensitive, shared with official plugins only, or nothing shared: no flag.
   assert.equal(sharingRisk({ network: ['api.example.com'] }, shares), null);
   assert.equal(sharingRisk({ invokes: ['service:location'] }, { methods: { snapshot: 'full' } }), null);
   assert.equal(sharingRisk({ invokes: ['service:location'] }, undefined), null);
@@ -101,7 +101,7 @@ test('reach: an official plugin with no "exports" yet shares everything with off
   assert.deepEqual(all.ipc, ['*']);
   assert.equal(reaches(all.ipc, 'subscribe'), true);
   assert.deepEqual(reachOf(community, legacy), { ipc: [], events: [], methods: [] });
-  // An empty block is a choice: nothing shared, even with official extensions.
+  // An empty block is a choice: nothing shared, even with official plugins.
   assert.deepEqual(reachOf(finance, { ...legacy, exports: {} }).ipc, []);
   assert.equal(reaches([], 'subscribe'), false);
 });

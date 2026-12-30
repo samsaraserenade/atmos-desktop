@@ -1,7 +1,7 @@
 /**
  * preload.js
  * Runs in the renderer process with Node.js access.
- * Exposes the narrow Core and extension bridges via contextBridge.
+ * Exposes the narrow Core and plugin bridges via contextBridge.
  */
 console.log('[preload] loading...');
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
@@ -95,7 +95,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     list: () => ipcRenderer.invoke('apps:list'),
     launch: id => ipcRenderer.invoke('apps:launch', String(id)),
   },
-  // Between Atmos's page windows for extension frames (frame-relay.cjs,
+  // Between Atmos's page windows for plugin frames (frame-relay.cjs,
   // plugins/frame-relay.js): a request to the window holding its target,
   // and this window's replies to requests for what it holds.
   frameRelay: {
@@ -108,9 +108,9 @@ contextBridge.exposeInMainWorld('atmosCore', {
     reply: (id, ok, value = null) => ipcRenderer.send('frames:relay-reply', ok
       ? { id: Number(id), ok: true, result: value }
       : { id: Number(id), ok: false, error: String(value ?? 'failed').slice(0, 300) }),
-    // The desktop window: the extensions whose boot frames the background window holds (4c).
+    // The desktop window: the plugins whose boot frames the background window holds (4c).
     elsewhere: () => ipcRenderer.invoke('frames:elsewhere'),
-    // Telling the other windows (a hub's value, an extension's state or event); and hearing it.
+    // Telling the other windows (a hub's value, a plugin's state or event); and hearing it.
     push: (topic, payload = null) => ipcRenderer.send('frames:push', { topic: String(topic), payload }),
     onPush: callback => {
       const listener = (_event, message) => callback(message?.topic, message?.payload);
@@ -144,7 +144,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // Panels as windows of their own (step 5): the desktop opens them; a panel's window has its title bar.
   panelWindow: {
     list: () => ipcRenderer.invoke('panel-window:list'),
-    // The list again, as a sandboxed extension starts or stops while Atmos runs: [panel id].
+    // The list again, as a sandboxed plugin starts or stops while Atmos runs: [panel id].
     onChanged: callback => {
       const listener = (_event, ids) => callback(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []);
       ipcRenderer.on('panel-window:changed', listener);
@@ -175,7 +175,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('panel-window:new-tab', listener);
     },
   },
-  // An extension's settings, from its card: 'window' (a window for them alone), or 'here' (Settings shows them).
+  // A plugin's settings, from its card: 'window' (a window for them alone), or 'here' (Settings shows them).
   openExtensionSettings: (kind, id) => ipcRenderer.invoke('extensions:open-settings', kind === 'service' ? 'service' : 'plugin', String(id)),
   // Why the shell's windows gave way to the taskbar in this window this login (shell-guard.cjs), or null.
   shellFellBack: () => ipcRenderer.invoke('shell:fell-back'),
@@ -233,7 +233,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   },
   // A slot's small panel (slot.html): how tall what it draws is.
   slotPopup: { size: height => ipcRenderer.invoke('slot-popup:size', Number(height)) },
-  // atmos.nowPlaying (now-playing.cjs), for an extension with "nowPlaying": the main process checks it.
+  // atmos.nowPlaying (now-playing.cjs), for a plugin with "nowPlaying": the main process checks it.
   nowPlaying: {
     ask: (kind, id, op, player, value) => ipcRenderer.invoke('extensions:now-playing', String(kind), String(id), String(op), player == null ? null : String(player), value == null ? null : Number(value)),
     onChange: callback => {
@@ -242,7 +242,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('now-playing', listener);
     },
   },
-  // Text an extension copies just after you ran one of its commands (extension-bridge.js commandCopyAllowed).
+  // Text a plugin copies just after you ran one of its commands (extension-bridge.js commandCopyAllowed).
   commandCopy: text => ipcRenderer.invoke('clipboard:command-copy', String(text)),
   // Clipboard history (Super+V; clipboard-history.cjs): the flyout's (pages/flyout.js) choices, Settings → Desktop's switch.
   clipboardHistory: {
@@ -304,7 +304,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // Another program's windows under a taskbar key asked to close (its menu's Close window / Close all windows).
     closeWindows: key => ipcRenderer.invoke('taskbar:close-windows', String(key)),
     // The slots by its right end (taskbar-slots.cjs): the ones drawn, in order (changes: shellLink's 'slots'); their
-    // order and places after a drag; all there are, and one turned on or off (Settings); what an extension's shows.
+    // order and places after a drag; all there are, and one turned on or off (Settings); what a plugin's shows.
     slots: () => ipcRenderer.invoke('taskbar:slots'),
     dismissNotice: () => ipcRenderer.invoke('taskbar:dismiss-notice'),
     clickSlot: key => ipcRenderer.invoke('taskbar:slot-click', String(key)),
@@ -666,7 +666,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // The lock screen's look (system/lock/lock-look.js): { ink, surface, workspace, tint, negative, font,
   // corners, still? (a JPEG's bytes, or null) }; true once kept.
   lockLook:         look                 => ipcRenderer.invoke('lock:look', look),
-  // A framed extension's invoke(), made by Core's bridge on its behalf:
+  // A framed plugin's invoke(), made by Core's bridge on its behalf:
   // `stamp.caller` ("plugin:<id>") is who asked, which the main process
   // checks against what the target shares ("exports.ipc"); `stamp.frame`
   // the frame, which frameClosed() says went (a handler's
@@ -675,7 +675,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     stamp && typeof stamp === 'object' ? { caller: String(stamp.caller), frame: String(stamp.frame) } : String(stamp), ...args),
   frameClosed: frame => ipcRenderer.send('extensions:frame-closed', String(frame)),
   showExtensionNotification: (kind, id, options) => ipcRenderer.invoke('extensions:notify', kind, id, options),
-  // Settings → Desktop: whether extensions' notifications show (on by default).
+  // Settings → Desktop: whether plugins' notifications show (on by default).
   notifications: {
     state: () => ipcRenderer.invoke('notifications:state'),
     setEnabled: on => ipcRenderer.invoke('notifications:set-enabled', on === true),
@@ -691,23 +691,23 @@ contextBridge.exposeInMainWorld('atmosCore', {
   extensionFolders: (kind, id, op, args, info) => ipcRenderer.invoke('extensions:folders', kind, id, op, args, info),
   // { x, y, ago }: the Atmos window's last mouse-button press (Location's Detect).
   lastClick: () => ipcRenderer.invoke('atmos:last-click'),
-  // A framed extension's atmos.fetch(), made by the main process on its
+  // A framed plugin's atmos.fetch(), made by the main process on its
   // behalf (stamped with `caller`, like invokeExtensionAs).
   extensionFetch: (caller, requestId, request) => ipcRenderer.invoke('extensions:fetch', String(caller), String(requestId), request),
   abortExtensionFetch: (caller, requestId) => ipcRenderer.send('extensions:fetch-abort', String(caller), String(requestId)),
-  // A developer folder changed (--dev-extension): { kind, id, restart, extension }.
+  // A developer folder changed (--dev-plugin): { kind, id, restart, plugin }.
   onDeveloperChange: callback => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('extensions:developer-changed', listener);
     return () => ipcRenderer.removeListener('extensions:developer-changed', listener);
   },
-  // Sandboxed extensions approved while Atmos runs, loading now: [description].
+  // Sandboxed plugins approved while Atmos runs, loading now: [description].
   onExtensionsLoaded: callback => {
     const listener = (_event, list) => callback(list);
     ipcRenderer.on('extensions:loaded', listener);
     return () => ipcRenderer.removeListener('extensions:loaded', listener);
   },
-  // Sandboxed extensions whose approval was just removed, stopping now: ["kind:id"].
+  // Sandboxed plugins whose approval was just removed, stopping now: ["kind:id"].
   onExtensionsStopped: callback => {
     const listener = (_event, refs, info) => callback(refs, { reason: ['removed', 'forgot'].includes(info?.reason) ? info.reason : 'approval' });
     ipcRenderer.on('extensions:stopped', listener);
@@ -723,7 +723,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     ipcRenderer.on('extensions:notification-focus-panel', listener);
     return () => ipcRenderer.removeListener('extensions:notification-focus-panel', listener);
   },
-  // Web pages: the engine an extension brings (web-seat.cjs), its side in
+  // Web pages: the engine a plugin brings (web-seat.cjs), its side in
   // this page and its side in the main process. Pages are addressed by their contents' id.
   web: {
     command:           (id, name, ...args) => ipcRenderer.invoke('web:do', id, name, ...args),
@@ -746,13 +746,13 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('web:event', listener);
     },
   },
-  // Each extension's atmos.state, one file each (extension-state.cjs).
+  // Each plugin's atmos.state, one file each (extension-state.cjs).
   extensionState: {
     loadAll:  ()               => ipcRenderer.invoke('extension-state:load-all'),
     save:     (kind, id, data) => ipcRenderer.invoke('extension-state:save', kind, id, data),
     saveSync: (kind, id, data) => ipcRenderer.sendSync('extension-state:save-sync', kind, id, data),
   },
-  // The extension manager (Settings → Extensions).
+  // The plugin manager (Settings → Plugins).
   extensionManager: {
     status:        ()                      => ipcRenderer.invoke('extensions:manager-status'),
     checkForUpdates: ()                    => ipcRenderer.invoke('extensions:check-updates'),
@@ -774,7 +774,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     frameFailed:   (kind, id, reason)      => ipcRenderer.invoke('extensions:frame-failed', kind, id, reason),
     upgradeDownloaded: ()                  => ipcRenderer.invoke('extensions:upgrade-is-downloaded'),
     updateAtmos: ()                        => ipcRenderer.invoke('extensions:update-atmos'),
-    // Atmos asks for Settings → Extensions (a reminder about an update was clicked).
+    // Atmos asks for Settings → Plugins (a reminder about an update was clicked).
     onShowManager: callback => {
       const listener = () => callback();
       ipcRenderer.on('extensions:show-manager', listener);

@@ -2,7 +2,7 @@
 /**
  * Who may call the main process. Every channel main.js registers answers
  * the Atmos page itself (atmos-app://local/, the window's own page) and
- * nothing else: not extensions' frames, which reach the main process only
+ * nothing else: not plugins' frames, which reach the main process only
  * through the page's bridge, and not web pages.
  *
  * Electron takes IPC from any renderer in the window, and a renderer
@@ -26,7 +26,7 @@ const APP_PREFIX = 'atmos-app://local/';
  * Whether an IPC message comes from the Atmos page: a sender outside the
  * browser's sessions (`isWebSession`) whose frame is at atmos-app://local/.
  * A message whose frame is already gone is refused: the window's address
- * says nothing of which of its frames sent it (an extension's frame is in
+ * says nothing of which of its frames sent it (a plugin's frame is in
  * the same window, and could send and then remove itself). Atmos's pages
  * send nothing that comes without its frame: their saves as they go are
  * synchronous, and in Electron 44 every message sent from beforeunload,

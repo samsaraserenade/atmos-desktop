@@ -1,4 +1,4 @@
-// An extension's atmos.state that couldn't be written is written later
+// A plugin's atmos.state that couldn't be written is written later
 // (R43): a developer-folder probe sets a value while its state file can't be
 // written (a directory where its temporary file goes), then Atmos quits once
 // it can be: the value is on disk after the quit. Before, the failed write

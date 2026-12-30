@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Puts an extension into the developer folder that stands in for its installed copy (Settings → Extensions → the
-# extension → "Let a developer folder stand in…", chosen once): its tests first, then its files synced in one go
+# Puts a plugin into the developer folder that stands in for its installed copy (Settings → Plugins → the
+# plugin → "Let a developer folder stand in…", chosen once): its tests first, then its files synced in one go
 # (rsync --delay-updates: its frames reload on the change, never on half a copy). A change to main.cjs runs from
 # Atmos's next start.
 #   bash .atmos-sdk/deploy-dev.sh [folder]        default: this folder; e.g. plugins/finance in a repo of several

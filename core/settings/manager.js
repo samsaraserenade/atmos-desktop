@@ -1,5 +1,5 @@
 /**
- * The extension manager as Settings sees it (extension-manager.cjs, in the main process): what it last said, asking
+ * The plugin manager as Settings sees it (extension-manager.cjs, in the main process): what it last said, asking
  * it for something, and the rows and buttons that do.
  */
 import { view, manager, EXTENSIONS_PAGE_ID } from './state.js';
@@ -25,14 +25,14 @@ export function managerAttentionCount() {
   return summary ? (summary.updates || 0) + (summary.pending || 0) + (summary.problems?.length || 0) + (summary.approvals?.length || 0) : 0;
 }
 
-/** Settings on an extension's own card (from "Review" on the Extensions page, or elsewhere). */
+/** Settings on a plugin's own card (from "Review" on the Plugins page, or elsewhere). */
 export function openExtensionCard(kind, id) {
   manager.mode = 'installed';
   // Its own page in the store (6 Dec): its switch, approval and details are there.
   manager.tab = 'installed';
   manager.detail = `${kind}:${id}`;
   manager.confirmRemove = null;
-  // Every one is on Extensions (the extension manager), what's built in at its foot (28 Oct).
+  // Every one is on Plugins (the plugin manager), what's built in at its foot (28 Oct).
   const page = EXTENSIONS_PAGE_ID;
   if (!view.overlay?.classList.contains('open') && !view.window) { view.page = page; view.searchTerm = ''; view.open(); }
   else view.goTo(page);
@@ -49,7 +49,7 @@ export function openExtensionCard(kind, id) {
 }
 
 /**
- * An extension's settings (28 Oct): Settings on its card, and its Settings pressed: its window shows them (its panel's,
+ * A plugin's settings (28 Oct): Settings on its card, and its Settings pressed: its window shows them (its panel's,
  * or one for them alone), or with Atmos as one window, its card. Resolves once asked (false: it has none here).
  */
 export async function openExtensionSettings(kind, id) {
@@ -114,7 +114,7 @@ export function managerErrorHtml(key) {
 }
 
 /**
- * What an extension needs, as chips: its required dependencies ("Needs"),
+ * What a plugin needs, as chips: its required dependencies ("Needs"),
  * its optional ones ("Optional"), and for a service what uses it ("Used by").
  * `dependencies` is [{ name, optional }]; `usedBy` is [{ name }].
  */
@@ -154,10 +154,10 @@ export function managerButton(action, label, { key, primary = false, busyLabel =
 }
 
 /**
- * Optional extensions a row's extension can use (its optional dependencies
+ * Optional plugins a row's plugin can use (its optional dependencies
  * that a source has and that aren't installed), each with its own Install.
  */
-/** What an extension waiting for a restart needs and nothing brings (status.missing): said at once. */
+/** What a plugin waiting for a restart needs and nothing brings (status.missing): said at once. */
 export function missingHtml(key) {
   const item = (manager.latest?.status?.missing || []).find(entry => `${entry.kind}:${entry.id}` === key);
   if (!item) return '';
@@ -186,7 +186,7 @@ export function optionalOffersHtml(key) {
   }).join('');
 }
 
-/** The manager's buttons, switches and forms on the page just drawn (Extensions, or Atmos's own). */
+/** The manager's buttons, switches and forms on the page just drawn (Plugins, or Atmos's own). */
 export function wireManagerActions() {
   view.headerActionsEl.querySelectorAll('[data-extensions-mode]').forEach(button => button.addEventListener('click', () => {
     if (manager.mode === button.dataset.extensionsMode) return;
@@ -228,7 +228,7 @@ export function onManagerAction(event, button) {
   if (action === 'remove') {
     const deleteData = row.querySelector('input[value="delete"]')?.checked === true;
     const also = [...row.querySelectorAll('input[data-also-remove]:checked')].map(input => input.dataset.alsoRemove.split(':'));
-    // The extension first, so what only it needed is free to go.
+    // The plugin first, so what only it needed is free to go.
     return managerRequest(key, async api => {
       let payload = await api.remove(kind, id, { deleteData });
       for (const [alsoKind, alsoId] of also) payload = await api.remove(alsoKind, alsoId, { deleteData: false }); // The choice was about this one: a plugin's keys never go with Sable.

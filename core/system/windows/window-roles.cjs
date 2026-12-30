@@ -3,8 +3,8 @@
  * Which Atmos window is which. The main process gives every window of
  * Atmos's own page a role when it makes the window, and asks the role, never
  * the page, what a message from that window may do: which IPC channels it
- * may call (ipc-gate.cjs `gated`) and which extensions it may speak for (the
- * caller its frame bridge stamps on an extension's calls).
+ * may call (ipc-gate.cjs `gated`) and which plugins it may speak for (the
+ * caller its frame bridge stamps on a plugin's calls).
  *
  * `desktop` is Atmos's main window, with every right. The shell adds the
  * taskbar, overlays, the sidebar, panel windows, Settings and the hidden
@@ -19,18 +19,18 @@
 const ROLE = Object.freeze({
   /** Atmos's one window (Windows, macOS, Atmos as an app on Linux), and its desktop window in the shell. */
   desktop: 'desktop',
-  /** The shell's own windows in the Atmos session on Hyprland: the taskbar, the command bar, Alt+Tab (shell-host.cjs). They speak for no extension. */
+  /** The shell's own windows in the Atmos session on Hyprland: the taskbar, the command bar, Alt+Tab (shell-host.cjs). They speak for no plugin. */
   shell: 'shell',
-  /** The hidden window holding the boot frames and the hubs in the Atmos session with the shell's windows. It speaks for the extensions whose boot frames it holds. */
+  /** The hidden window holding the boot frames and the hubs in the Atmos session with the shell's windows. It speaks for the plugins whose boot frames it holds. */
   background: 'background',
-  /** A panel's own window in the Atmos session with the shell's windows: Core's title bar and one panel, Core's Terminal or an extension's. It speaks for that extension alone. */
+  /** A panel's own window in the Atmos session with the shell's windows: Core's title bar and one panel, Core's Terminal or a plugin's. It speaks for that plugin alone. */
   panel: 'panel',
 });
 /**
- * A panel's id (panel-registry.js; an extension's panel is its surface id).
- * A sandboxed extension's panel window is "community:<its panel's id>", a
+ * A panel's id (panel-registry.js; a plugin's panel is its surface id).
+ * A sandboxed plugin's panel window is "community:<its panel's id>", a
  * namespace of its own: never one of Core's windows ("terminal", "files"…).
- * A taskbar slot's small panel is "slot:<its extension's id>".
+ * A taskbar slot's small panel is "slot:<its plugin's id>".
  */
 const PANEL_ID = /^(community:|settings:|slot:)?[a-z0-9][a-z0-9-]{0,63}$/;
 const ROLES = new Set(Object.values(ROLE));
@@ -95,7 +95,7 @@ function createWindowRoles({ fromAtmosPage }) {
     return !!record && roles.includes(record.role);
   }
 
-  /** Whether a message's sender may speak for the extension `ref`. */
+  /** Whether a message's sender may speak for the plugin `ref`. */
   function actsFor(event, ref) {
     const record = of(event);
     if (!record || typeof ref !== 'string' || !EXTENSION_REF.test(ref)) return false;

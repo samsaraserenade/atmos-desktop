@@ -3,7 +3,7 @@
  * Other apps' notifications, where Atmos shows its own. Linux apps send them to one
  * name on the session bus; linux/programs/atmos-notifications answers there and
  * hands each over (its messages are listed in it). They wait in the same queue
- * as extensions' (notifications.cjs), under the same switch and sound.
+ * as plugins' (notifications.cjs), under the same switch and sound.
  *
  *   createAppNotifications({ helper, queue, appCatalog, windows, bringForward, browser, openPanel })
  *     browser()   Atmos's own browser, whose websites' come from Atmos's process: { panel, name, icon }, or null

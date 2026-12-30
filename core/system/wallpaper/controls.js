@@ -37,7 +37,7 @@ export function mountControls(body, context) {
   // Image
   const renderImage = () => {
     const kind = imageKind();
-    // An extension's image: say whose, and offer what it replaced.
+    // A plugin's image: say whose, and offer what it replaced.
     const setBy = wallpaperState.setBy ? wallpaperState.setByName || wallpaperState.setBy : null;
     const video = videoName();
     say(setBy ? `Set by ${setBy}`

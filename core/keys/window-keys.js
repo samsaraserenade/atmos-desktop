@@ -3,7 +3,7 @@
  * session with the shell's windows: a panel's window (panel.html) or one
  * of the shell's (shell.html). Whichever window has the keyboard, they do
  * what they do in the desktop window (keymap.mjs; Settings → Keyboard
- * shortcuts): the command bar (Alt+\), and the keys full-access extensions' boot frames declare (none now),
+ * shortcuts): the command bar (Alt+\), and the keys full-access plugins' boot frames declare (none now),
  * outside a field. The main process passes each to the desktop window
  * (main.js shell:shortcut), which acts as if it had been pressed there.
  * Keys a frame here hands over (its SDK) arrive as keydowns on this

@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * Extension discovery for the main process.
+ * Plugin discovery for the main process.
  *
- * Extensions come from three places:
+ * Plugins come from three places:
  *
  *   core      — the system services, part of Atmos itself (core/system/<id>:
  *               Wallpaper, Audio). Core loads their code directly.
@@ -17,21 +17,21 @@
  * installed needs your approval, what ships in Atmos's own files doesn't.
  *
  * When several copies of an id exist:
- *   - a system extension always wins;
+ *   - a system plugin always wins;
  *   - otherwise the highest version wins; on a tie the bundled one does. The
  *     next one down is kept as `fallback`, used if the winner can't load;
  *   - an installed copy whose signature is broken loses to any other copy,
  *     and otherwise shows as not loadable.
  *
- * Developer folders (`developerFolders`, from --dev-extension and
- * --dev-service) are extensions being written: loaded straight from where
+ * Developer folders (`developerFolders`, from --dev-plugin and
+ * --dev-service) are plugins being written: loaded straight from where
  * they are. One never stands in for an installed copy of the same id (it would
  * take that copy's storage and saved state without an approval): the installed
  * copy loads, and the developer folder is ignored, marked on it as
  * `developerIgnored`.
  *
  * The exception is a stand-in (21 October 2026): a developer folder the
- * user let stand in for a plugin (Settings → Extensions, on that plugin's row;
+ * user let stand in for a plugin (Settings → Plugins, on that plugin's row;
  * `standIns`, from extension-preferences.cjs). That approval is what the rule
  * above asks for, so the folder loads in that copy's place, with its id,
  * access, origin, storage and state. Only for plugins, never services (a
@@ -48,7 +48,7 @@
  * 0.11 (when Audio, Location and Wallpaper were packages, their manifests
  * saying "tier": "system") are ignored: Core has those, or they are services
  * of their own again (Location, 0.21), whose package replaces the folder when
- * installed. Listed, the old copy showed as an extension that can't load, and
+ * installed. Listed, the old copy showed as a plugin that can't load, and
  * stood in the real one's way.
  *
  * A third place, `previousRoot`, holds the version an update replaced
@@ -74,7 +74,7 @@ const FORMER_SYSTEM_PACKAGES = new Set(['audio', 'location', 'wallpaper']);
 
 function readManifest(extensionPath) {
   const manifestPath = manifestFile(extensionPath);
-  if (!fs.existsSync(manifestPath)) return null; // legacy extension
+  if (!fs.existsSync(manifestPath)) return null; // legacy plugin
   try {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
@@ -165,7 +165,7 @@ function compareCandidates(a, b) {
  * @param {(kind: 'plugins'|'services') => string|null} options.installedRoot
  * @param {(kind: 'plugins'|'services') => string|null} [options.previousRoot]
  * @param {(kind: 'plugins'|'services') => string[]} [options.developerFolders]
- *        extension folders being developed (each folder's name is its id)
+ *        plugin folders being developed (each folder's name is its id)
  * @param {() => Object<string, string>} [options.standIns]
  *        { pluginId: folder }: developer folders the user let stand in for
  *        a plugin (never asked for services)
@@ -181,7 +181,7 @@ function createExtensionCatalog({
   function candidateFor(kind, id, source, extensionPath) {
     const manifest = readManifest(extensionPath);
     if (manifest?.invalid) warn(`[extensions] ${KINDS[kind]} '${id}' has invalid plugin.json: ${manifest.error}`);
-    // "system" is where an extension lives (core/system), not a claim a manifest can make.
+    // "system" is where a plugin lives (core/system), not a claim a manifest can make.
     const access = source === 'core' ? 'system'
       : declaresFullAccess({ kind: KINDS[kind], id, manifest, hasMain: fs.existsSync(path.join(extensionPath, 'main.cjs')) }) ? 'full' : 'sandboxed';
     const base = { id, kind: KINDS[kind], path: extensionPath, source, manifest, version: versionOf(manifest), signature: null, access };
@@ -295,7 +295,7 @@ function createExtensionCatalog({
       if (!byId.has(id)) byId.set(id, []);
       byId.get(id).push(candidateFor(kind, id, 'developer', path.resolve(folder)));
     }
-    // A previous version on its own (the extension was removed since) never loads.
+    // A previous version on its own (the plugin was removed since) never loads.
     for (const [id, candidates] of byId) {
       if (candidates.every(item => item.source === 'previous')) byId.delete(id);
     }
@@ -319,7 +319,7 @@ function createExtensionCatalog({
   }
 
   /**
-   * Replace an extension with its fallback copy (the next version down),
+   * Replace a plugin with its fallback copy (the next version down),
    * for when the chosen one can't load. Returns the new entry, or null.
    */
   function useFallback(kind, id) {
@@ -336,9 +336,9 @@ function createExtensionCatalog({
 
   /**
    * A developer folder handed over while Atmos runs (a second start with
-   * --dev-extension, or Settings' Develop from a folder): added to the list
+   * --dev-plugin, or Settings' Develop from a folder): added to the list
    * as one given at the start would be. Returns { entry }, or { problem }
-   * when it can't be: not a folder named by an id, an plugin.json that
+   * when it can't be: not a folder named by an id, a plugin.json that
    * can't be read, or an id already here in either kind (installed, Atmos's,
    * or another folder: a developer folder only loads on its own, as at the
    * start; and an installed copy's data, at its id's origin, stays its own).
@@ -364,7 +364,7 @@ function createExtensionCatalog({
     const entry = candidateFor(kind, id, 'developer', resolved);
     if (!entry.manifest || entry.manifest.invalid) return { problem: `its plugin.json can't be read (${entry.manifest?.error || 'missing'})` };
     // Its main-process code would have to start with Atmos: at the next start, it isn't on the list.
-    if (entry.access === 'full') return { problem: 'it has full access, which only starts with Atmos: start Atmos with --dev-extension, or install it and let this folder stand in for it' };
+    if (entry.access === 'full') return { problem: 'it has full access, which only starts with Atmos: start Atmos with --dev-plugin, or install it and let this folder stand in for it' };
     if (add) list(kind).push(entry);
     return { entry };
   }

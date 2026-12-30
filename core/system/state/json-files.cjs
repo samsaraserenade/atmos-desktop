@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Small JSON files in user data (extension approvals and bindings, the
+ * Small JSON files in user data (plugin approvals and bindings, the
  * newest index times, update and browser settings): read with a fallback,
  * written so a crash leaves the old copy or the new one, never a torn one.
  *
@@ -14,7 +14,7 @@
  * can't be read or parsed is said once, and, if it has a backup, set aside
  * and the backup put back in its place. Backups are for what protects you
  * when it's there (the newest index time each source served, a community
- * extension's binding to its repository, the ids Atmos's own sources list):
+ * plugin's binding to its repository, the ids Atmos's own sources list):
  * lost, they come back as they were one write ago rather than empty, and
  * with no backup they are re-established as before, from the next signed
  * index and install. Never for what grants something (approvals, a site's

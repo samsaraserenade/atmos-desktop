@@ -1,4 +1,4 @@
-/* Settings → Extensions as a store (6 Dec 2026; settings-menu.js, "The store"): tabs, banner cards, an extension's own
+/* Settings → Plugins as a store (6 Dec 2026; settings-menu.js, "The store"): tabs, banner cards, a plugin's own
    page. The theme's ink only (white on dark, black on light): banners without a picture are patterns in it. */
 
 /* ── Header: the tabs, check, sources ─────────────────────────────────── */
@@ -78,7 +78,7 @@
 
 .sx-empty { margin: 22px 2px; font-size: .7rem; color: rgba(var(--ink-rgb),.5); }
 
-/* ── An extension's own page ──────────────────────────────────────────── */
+/* ── A plugin's own page ──────────────────────────────────────────── */
 .sx-detail { margin-top: 4px; }
 .sx-hero { position: relative; margin-bottom: 44px; }
 .sx-hero-banner { height: 210px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb),.08); }
@@ -159,7 +159,7 @@
 .sx-access svg { width: 15px; height: 15px; flex-shrink: 0; color: rgba(var(--ink-rgb),.45); }
 .sx-access .sx-access-full { color: rgb(var(--ink-rgb)); }
 .sx-access .sx-access-full svg { color: rgba(var(--ink-rgb),.8); }
-/* The folders an extension was given, each with Take back. */
+/* The folders a plugin was given, each with Take back. */
 .sx-given { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: .66rem; color: rgba(var(--ink-rgb),.78); }
 .sx-given li { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .sx-given-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, monospace); }

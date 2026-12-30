@@ -5,7 +5,7 @@ const { createFrameRelay, MAX_PAYLOAD, MAX_LARGE, CORE_KINDS } = require('./fram
 const { createWindowRoles, ROLE } = require('../system/windows/window-roles.cjs');
 const { createInvokeAuthorizer } = require('./invoke-authorizer.cjs');
 
-/** Two page windows (desktop: any extension; background: Location only), and what each was sent. */
+/** Two page windows (desktop: any plugin; background: Location only), and what each was sent. */
 function setup({ timeoutMs = 1000 } = {}) {
   const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false, getURL: () => 'atmos-app://local/index.html' });
   const desktop = contents(1);
@@ -18,7 +18,7 @@ function setup({ timeoutMs = 1000 } = {}) {
   const timers = [];
   const relay = createFrameRelay({
     roles, timeoutMs,
-    // 4c: every extension's state, and its panel, in the desktop window.
+    // 4c: every plugin's state, and its panel, in the desktop window.
     homeOf: (target, kind) => ((kind === 'state' || kind === 'panel') && /^(plugin|service):/.test(target) ? desktop : homes[target] || null),
     send: (to, message) => to.sent.push(message),
     setTimer: (fn, ms) => { const timer = { fn, ms }; timers.push(timer); return timer; },
@@ -305,7 +305,7 @@ test('a service call\'s answer and an event may be large (Finance\'s snapshot, s
  * The shell's windows as they run the official extensions: the desktop
  * window; the background window with the boot frames (Finance's, Matrix
  * Chat's, Audio Player's, Location's); and a window of
- * each app or panel. Each extension's "invokes", "exports" and old
+ * each app or panel. Each plugin's "invokes", "exports" and old
  * namespaces as they ship, checked by the real invoke-authorizer.cjs.
  */
 function shipped() {
@@ -353,7 +353,7 @@ function shipped() {
 test('V5: a call to another plugin is only one its window\'s bridge would make: running, declared, and a method shared with it', async () => {
   const { ask, stopped, background, browser, music, finance, hearth } = shipped();
   const call = (sender, caller, target, method) => ask(sender, 'call', caller, target, { method, args: [] });
-  // What the official extensions do: each app's window to its own boot frame.
+  // What the official plugins do: each app's window to its own boot frame.
   void call(finance, 'plugin:finance', 'plugin:finance', 'snapshot');
   void call(browser, 'plugin:browser', 'plugin:browser', 'engineSnapshot');
   void call(music, 'plugin:audio-player', 'plugin:audio-player', 'play');
@@ -379,7 +379,7 @@ test('V5: the location is read only by a plugin that declares the Location servi
   assert.deepEqual(background.sent.map(message => message.caller), ['plugin:weather', 'service:location'], 'the Location service may ask too');
   await assert.rejects(get(browser, 'plugin:browser'), /plugin:browser doesn't invoke service:location/);
   await assert.rejects(get(hearth, 'plugin:hearth'), /doesn't invoke service:location/);
-  // Where you are, from the hub: the desktop window (every extension), and Weather's.
+  // Where you are, from the hub: the desktop window (every plugin), and Weather's.
   assert.equal(relay.push(from(background), { topic: 'hub:location', payload: { lat: 51.5, lon: -0.1, label: 'London', mode: 'manual' } }), 2);
   assert.equal(desktop.sent.at(-1).topic, 'hub:location');
   assert.equal(weather.sent.at(-1).topic, 'hub:location');

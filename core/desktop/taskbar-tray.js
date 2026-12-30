@@ -1,8 +1,8 @@
 /**
- * The taskbar's tray (taskbar.js): the slots, which are extensions'
+ * The taskbar's tray (taskbar.js): the slots, which are plugins'
  * (taskbar-slots.cjs; the clock is one), and before them, while the screen
  * is being recorded, a red dot with how long and how big (a click stops it):
- * Atmos's own, which no extension can take away. A notification is one of
+ * Atmos's own, which no plugin can take away. A notification is one of
  * the slots while there is one, Atmos's own too. And what opens above the
  * taskbar: an app's windows and its menu.
  */
@@ -44,12 +44,12 @@ export function toggleFlyout(owner, { kind, data = null, align = 'right', key = 
   void window.atmosCore?.flyout?.open({ kind, data, align, anchor: Math.round(align === 'left' ? rect.left : rect.right) });
 }
 
-// ── The slots: extensions' (taskbar-slots.cjs) ─────────────────────
+// ── The slots: plugins' (taskbar-slots.cjs) ─────────────────────
 // Each drawn the same way from the same few words ({ text, sub, title, image }), so
 // they look like one taskbar. Which there are, and their order, the main
 // process says; dragged along the bar, to its left, centre or right, a slot stays where it's let go. A
-// click is its extension's own where it says so (Now Playing's pauses), else
-// opens its small panel above it, else its extension's panel, if it has either.
+// click is its plugin's own where it says so (Now Playing's pauses), else
+// opens its small panel above it, else its plugin's panel, if it has either.
 const link = window.atmosCore?.shellLink;
 let every = [];        // the main process's list
 let slots = [];        // this screen's of them, and the apps' place

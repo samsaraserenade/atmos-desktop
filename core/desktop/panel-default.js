@@ -6,7 +6,7 @@
  *
  * A higher rank takes over. Two claims of the same rank keep the first
  * registered, and the other is reported, not refused: before 0.18 a second
- * "default": true threw, and the second extension's panel was lost.
+ * "default": true threw, and the second plugin's panel was lost.
  *
  * @param {{ id: string, rank: number } | null} current  the default so far
  * @param {{ id: string, declared?: boolean }} panel  the panel registering

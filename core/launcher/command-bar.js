@@ -1,7 +1,7 @@
 /**
  * Atmos's launcher and command bar: apps and commands, by typing what you
  * want (rev/ in front is taken, not needed). Alt+\ (from anywhere: Atmos's
- * page, an extension's frame, a web page in Atmos Browser) opens it; Alt+\
+ * page, a plugin's frame, a web page in Atmos Browser) opens it; Alt+\
  * or Esc closes it. Where it opens:
  *
  *   panel (the default)  over the bottom bar of the panel you're in, when
@@ -14,20 +14,20 @@
  *       hideBar). This page keeps the logic; the window has the field and
  *       draws the list (command-bar-view.js) from what it's sent.
  *
- * Commands are Atmos's own and those extensions declare (SDK 1.3), listed
+ * Commands are Atmos's own and those plugins declare (SDK 1.3), listed
  * by what's showing; what's offered for what's typed is command-list.js.
- * An extension's command runs in its own frame (extension-frame-host.js
+ * A plugin's command runs in its own frame (extension-frame-host.js
  * requestExtensionCommand): what's typed after its name goes to it alone,
  * and what it sends back is cleaned and shown as text. ↑↓ choose, Enter
  * runs (or completes a command that needs more), Tab completes, Esc clears
- * and then closes. Shift+Enter runs an extension's command and goes to its
+ * and then closes. Shift+Enter runs a plugin's command and goes to its
  * panel; Alt+Enter runs it where you are (runExtensionCommand).
  *
  * A frame can open the bar with text (rev/ typed in a field of its own),
  * and keys typed there before the bar had the keyboard follow while nothing
  * has been typed in the bar. While part of a command's name in the bar came
- * from an extension, the bar chooses no row of another extension for the
- * user (as the default, or by Tab), and in a bar an extension opened or put
+ * from a plugin, the bar chooses no row of another plugin for the
+ * user (as the default, or by Tab), and in a bar a plugin opened or put
  * text in, no destructive row of another's at all: the user picks those
  * themselves (↑↓, a click). What a command answers belongs to the opening it was asked in:
  * an answer arriving after the bar closed, or for what was typed before,
@@ -74,7 +74,7 @@ let listEl = null;
 let flashEl = null;
 let flashTimer = null;
 let rows = [];
-let options = [];        // what the extension offers for its command (cleanSuggestions)
+let options = [];        // what the plugin offers for its command (cleanSuggestions)
 let activeIndex = -1;
 let railRows = false;  // suggest() says these are a rail (its window draws them so, the best match next to the typing)
 let chosenKey = null;    // the row the user chose (↑↓, a click), kept while answers arrive; not a default
@@ -84,8 +84,8 @@ let open = false;
 let session = 0;         // each opening; what's answered for an earlier one is dropped
 let mode = 'taskbar'; // 'taskbar' (this page's) | 'window' (its own)
 let previousFocus = null;
-let opener = null;       // the frame that opened it with text: { iframe, extension, at, text }
-let typedBy = null;      // { extension, text }: what's in the bar came from this extension (its start, and the command's name in it)
+let opener = null;       // the frame that opened it with text: { iframe, plugin, at, text }
+let typedBy = null;      // { plugin, text }: what's in the bar came from this plugin (its start, and the command's name in it)
 // rev/font's list (the installed fonts and the imported ones) and rev/scale's
 // choices (Settings → Appearance's, in the Atmos session on Hyprland): read as
 // the bar opens, the list repainted when they come.
@@ -140,7 +140,7 @@ function scheduleFind(query) {
 }
 let status = null;       // { text, error }
 let busy = false;
-// An extension's suggestions: the last answer, what's being asked, the
+// A plugin's suggestions: the last answer, what's being asked, the
 // options the user changed (sent back with each ask and the run), and
 // options a frame preset for its own command.
 let fetched = null;      // { source, name, args, key, rows, options }
@@ -151,8 +151,8 @@ let userOptions = {};
 let optionsFor = '';
 let presetOptions = null;
 let presetSource = null; // whose presets they are: they apply to its commands only
-let preferred = null;    // { name, source }: what the text means when two extensions share a name
-let currentAsk = null;   // the extension command being typed: { source, name, args }
+let preferred = null;    // { name, source }: what the text means when two plugins share a name
+let currentAsk = null;   // the plugin command being typed: { source, name, args }
 let enterWhenFresh = false; // Enter came before the answer for what's typed: run its first row then
 let enterGo;                // …with the key it was: true Shift+Enter (and go there), false Alt+Enter (stay here)
 
@@ -205,7 +205,7 @@ function typed(element) {
   activeIndex = 0;
   chosenKey = null;
   enterWhenFresh = false;
-  // Typed over what an extension put there: what's left of it is still
+  // Typed over what a plugin put there: what's left of it is still
   // its, until no part of a command's name is.
   if (typedBy && !element.value.startsWith(typedBy.text)) {
     const kept = sharedStart(typedBy.text, element.value);
@@ -246,10 +246,10 @@ function rowKey(row) {
 
 /**
  * Whether the bar may choose this row for the user (as the default, or by
- * Tab); ↑↓ and a click choose any. Not another extension's row while a
- * command name an extension typed is in the bar (it could line one up for
- * the user's next Enter), nor another extension's destructive row whoever
- * typed its name, in a bar an extension opened or while text one put there
+ * Tab); ↑↓ and a click choose any. Not another plugin's row while a
+ * command name a plugin typed is in the bar (it could line one up for
+ * the user's next Enter), nor another plugin's destructive row whoever
+ * typed its name, in a bar a plugin opened or while text one put there
  * is in it (a bare rev/ handed over, or filled in by a result, just as you
  * were about to type "leave now").
  */
@@ -272,7 +272,7 @@ function sharedStart(a, b) {
   return a.slice(0, index);
 }
 
-/** What a key or click with Shift or Alt asks of an extension's command: go there, stay here, or as it does. */
+/** What a key or click with Shift or Alt asks of a plugin's command: go there, stay here, or as it does. */
 const goFrom = event => (event?.shiftKey ? true : event?.altKey ? false : undefined);
 
 const optionValue = option => (Object.hasOwn(userOptions, option.id) ? userOptions[option.id] : option.value);
@@ -312,7 +312,7 @@ function paint() {
   currentAsk = result.ask;
   if (result.ask) {
     // Options belong to one command: another resets them. A frame's presets
-    // are for its own command only, never another extension's.
+    // are for its own command only, never another plugin's.
     const owner = `${result.ask.source} ${result.ask.name}`;
     if (owner !== optionsFor) {
       optionsFor = owner;
@@ -373,7 +373,7 @@ function paint() {
 }
 
 /**
- * Ask the extension what to list (a moment after typing stops), unless it's
+ * Ask the plugin what to list (a moment after typing stops), unless it's
  * what it last answered or is answering. Only the newest ask's answer counts.
  */
 function scheduleFetch(ask, { force = false } = {}) {
@@ -408,7 +408,7 @@ function scheduleFetch(ask, { force = false } = {}) {
   }, force ? 60 : quick ? 0 : 120);
 }
 
-/** Whether what's listed for the extension's command isn't yet its answer for what's typed now. */
+/** Whether what's listed for the plugin's command isn't yet its answer for what's typed now. */
 function awaitingAnswer() {
   return !!currentAsk && (!fetched || fetched.source !== currentAsk.source || fetched.name !== currentAsk.name || fetched.args !== currentAsk.args);
 }
@@ -455,7 +455,7 @@ function choose(index, key, go) {
   else if (step.run) run(step.run, go);
 }
 
-/** One of an extension's commands, in its frame; what it answers decides what the bar does next. */
+/** One of a plugin's commands, in its frame; what it answers decides what the bar does next. */
 async function runExtension({ command, source, args, value }, index, go) {
   const mine = session;
   activeIndex = index;
@@ -789,7 +789,7 @@ function onOptionKeydown(event) {
 export function isCommandBarOpen() { return open; }
 
 /**
- * Open the bar with `text`. `from` is where the keyboard was (an extension's
+ * Open the bar with `text`. `from` is where the keyboard was (a plugin's
  * frame that asked, say), which decides the panel it's for; `options`, a
  * frame's preset option values, for `source`'s commands only.
  */
@@ -898,7 +898,7 @@ async function orderWindows(target) {
 
 /**
  * A line from the `atmos` command (linux/programs/atmos): what's typed, matched as the bar matches it (suggest), and the best
- * row run as Enter runs it, without the bar. Atmos's own commands and installed apps; not extensions' commands (they
+ * row run as Enter runs it, without the bar. Atmos's own commands and installed apps; not plugins' commands (they
  * answer in the bar), and a row that wants a choice first ("theme" alone) says what it offers instead.
  * Answers { ok, text }: what ran, or why nothing did.
  */
@@ -949,7 +949,7 @@ window.atmosCore?.onCli?.((id, text) => {
   runTyped(text).then(answer => window.atmosCore.cliReply(id, answer.ok, answer.text),
     error => window.atmosCore.cliReply(id, false, error?.message || 'That didn’t work'));
 });
-// rev/ typed into an extension's field (atmos.commands.open, .field): the
+// rev/ typed into a plugin's field (atmos.commands.open, .field): the
 // bar takes over there, with the text (what it may then choose is limited:
 // choosableForUser).
 window.addEventListener('atmos:command-bar-open', event => {
@@ -992,7 +992,7 @@ link?.onMessage((topic, payload) => {
     remote.value = payload.value;
     remote.setSelectionRange(payload.caret, payload.caret);
     remote.rev = payload.rev;
-    // Keys from an extension's field put together with what was typed here (bar.js mergeFollow).
+    // Keys from a plugin's field put together with what was typed here (bar.js mergeFollow).
     if (typeof payload.handed === 'string' && opener) {
       opener.text = payload.handed;
       typedBy = { extension: opener.extension, text: payload.handed };
@@ -1030,7 +1030,7 @@ link?.onMessage((topic, payload) => {
     closeBar({ restoreFocus: false, focus: 'none' });
   }
 });
-// An extension's suggestions changed (atmos.commands.refresh), or it began
+// A plugin's suggestions changed (atmos.commands.refresh), or it began
 // handling a command (its background frame started): ask again about what's typed.
 window.addEventListener('atmos:command-bar-refresh', event => {
   if (!open || !currentAsk || currentAsk.source !== event.detail?.extension) return;

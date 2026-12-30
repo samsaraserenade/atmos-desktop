@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Where a web engine plugs in. Atmos has none of its own: an extension with full access and "web": true (Atmos
+ * Where a web engine plugs in. Atmos has none of its own: a plugin with full access and "web": true (Atmos
  * Browser) brings one in its web/ folder, checked file by file with the rest of it, and it's plugged in once, as Atmos
  * starts. Without one no page is shown, no <webview> attaches, and links go to the system's browser.
  *
@@ -17,7 +17,7 @@ const fs = require('fs');
 // privileged before the app is ready, so before any extension: nothing answers it without an engine.
 const WEB_SCHEME = Object.freeze({ scheme: 'atmos-decoder', privileges: Object.freeze({ standard: true, secure: true }) });
 const PAGE_FILE = '/system/web/web-layer.js';
-// What an engine keeps in Atmos's data, and whose it is (owner.json's `ref`). An extension removed with its data takes
+// What an engine keeps in Atmos's data, and whose it is (owner.json's `ref`). A plugin removed with its data takes
 // its engine with it, so that's cleared here.
 const WEB_DATA = Object.freeze({ owner: 'browser/owner.json', folders: Object.freeze(['Partitions/atmos-browser', 'browser']) });
 

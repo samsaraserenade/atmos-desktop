@@ -1,6 +1,6 @@
 /**
  * Icons in the shell's windows: only what Core makes, checked again here.
- * A panel's icon is markup (an extension's mask image, or Core's own SVG);
+ * A panel's icon is markup (a plugin's mask image, or Core's own SVG);
  * an app's is a data: URL of a PNG or SVG image.
  */
 export const ICON_DATA = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/]+=*$/;
@@ -23,7 +23,7 @@ export function imageIcon(url, { mono = false, fallback = '' } = {}) {
 // every window change, and each check parses the SVG.
 const checked = new Map();
 
-/** A panel's icon as markup: an extension's (its mask image) or Core's own SVG, else none. */
+/** A panel's icon as markup: a plugin's (its mask image) or Core's own SVG, else none. */
 export function safeIcon(markup) {
   if (typeof markup !== 'string' || !markup) return '';
   if (checked.has(markup)) return checked.get(markup);

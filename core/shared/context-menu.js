@@ -347,7 +347,7 @@ document.addEventListener('click', event => {
 //   markup and listeners entirely; openMenu only positions and hosts it.
 // opts.className: extra class(es) on the menu surface, for a plugin that
 //   needs a wider/narrower menu than the 250–260px default.
-// opts.owner: what opened it (an extension's <iframe>), see openMenuOwner().
+// opts.owner: what opened it (a plugin's <iframe>), see openMenuOwner().
 // opts.doc: the document it opens in (default this one): Settings' or
 //   Settings' window, which this page draws (surface-window.js); x, y are
 //   in that window. For a right-click, openMenuAt(event, …) says both.
@@ -375,7 +375,7 @@ export function openMenuAt(event, items, opts = {}) {
   return openMenu(event.clientX, event.clientY, items, { ...opts, doc });
 }
 
-/** What opened the current menu (opts.owner), e.g. an extension's frame. */
+/** What opened the current menu (opts.owner), e.g. a plugin's frame. */
 export function openMenuOwner() {
   return _openMenu?.owner ?? null;
 }

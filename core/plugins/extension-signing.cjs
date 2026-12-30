@@ -1,8 +1,8 @@
 'use strict';
 /**
- * Signed extensions.
+ * Signed plugins.
  *
- * A signed extension carries signature.json beside its files:
+ * A signed plugin carries signature.json beside its files:
  *
  *   {
  *     "format": 1,
@@ -20,7 +20,7 @@
  * the public key ("publicKey", base64 SPKI), so Atmos can check that the files
  * are exactly what that key signed (verifyAuthorSignature). It proves who the
  * files came from, as far as that key goes, and that an update comes from the
- * same key as before; it grants nothing (every extension is approved the same
+ * same key as before; it grants nothing (every plugin is approved the same
  * way, and what it can do comes from what it declares: sdk/extension-access.mjs).
  *
  * The keys in core/trusted-keys.json are Atmos's own. They sign the index that
@@ -106,7 +106,7 @@ function loadTrustedKeys(files, warn = message => console.warn(message)) {
   return keys;
 }
 
-/** Hashes of every file an extension's signature covers (all but signature.json). */
+/** Hashes of every file a plugin's signature covers (all but signature.json). */
 function signedFiles(dir, hasher) {
   const { files } = hasher.hashTree(dir);
   delete files[SIGNATURE_FILE];
@@ -114,7 +114,7 @@ function signedFiles(dir, hasher) {
 }
 
 /**
- * Sign the extension folder `dir` and write its signature.json.
+ * Sign the plugin folder `dir` and write its signature.json.
  * `privateKey` is a crypto KeyObject (Ed25519).
  */
 function signExtension(dir, { kind, id, privateKey, hasher, embedPublicKey = false }) {
@@ -153,13 +153,13 @@ function readSignature(dir) {
 
 /**
  * Check the signature itself, not the files: who signed it, for which
- * extension and version. Cheap, so the catalog can use it to classify
- * extensions before the files are hashed.
+ * plugin and version. Cheap, so the catalog can use it to classify
+ * plugins before the files are hashed.
  *
  * Returns { signed: false } when there is no signature.json, otherwise
  * { signed: true, status, reason, keyId, publisher, known, version }
  * where status is 'valid', 'untrusted' (unknown or revoked key) or
- * 'invalid' (unreadable, bad signature, or signed for another extension).
+ * 'invalid' (unreadable, bad signature, or signed for another plugin).
  */
 function checkSignature(dir, { kind, id, manifest, trustedKeys }) {
   const document = readSignature(dir);

@@ -1,8 +1,8 @@
 'use strict';
 /**
- * Links an extension asks Atmos to open (the Fable review's A5).
+ * Links a plugin asks Atmos to open (the Fable review's A5).
  *
- * A sandboxed extension's frames can't open windows themselves: their
+ * A sandboxed plugin's frames can't open windows themselves: their
  * iframes have no `allow-popups` (extension-frame-host.js). The SDK in
  * every frame sends link clicks and window.open to Atmos instead
  * (`links.open`), and Atmos decides here:
@@ -61,7 +61,7 @@ function externalLink(url) {
 }
 
 /**
- * 'open', 'ask' or 'refuse' for a link from an extension.
+ * 'open', 'ask' or 'refuse' for a link from a plugin.
  * `focused`: its frame had the keyboard (the Atmos page says); `actedAt`:
  * the last click or key in the window it's in (ms).
  */

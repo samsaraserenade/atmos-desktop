@@ -2,7 +2,7 @@
 /**
  * What's playing, in the main process (moved out of main.js 25 Dec 2026, as
  * it was): the players on the session bus (core/system/taskbar/now-playing.cjs),
- * their covers and windows, for extensions that declare "nowPlaying".
+ * their covers and windows, for plugins that declare "nowPlaying".
  *
  *   createNowPlayingMain({ electron, page, roles, ROLE, shell, windows, ... })
  *     shell(), windows(), panelWindows()   main.js's own, as they are now
@@ -23,7 +23,7 @@ function createNowPlayingMain({
   const { BrowserWindow, nativeImage, webContents } = electron;
 
   // ── What's playing (now-playing.cjs; atmos.nowPlaying, SDK 1.27) ─────────────
-  // For extensions declaring "nowPlaying", and watched only while one runs.
+  // For plugins declaring "nowPlaying", and watched only while one runs.
   const _mayNowPlaying = entry => { try { return normalizePermissions(entry.manifest?.permissions).nowPlaying === true; } catch { return false; } };
   let _nowPlayingStore = null;
   /** The window of Atmos's that's playing (its own pages all say "Atmos" on the bus): its panel's window id and label. */

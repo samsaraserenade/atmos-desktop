@@ -9,7 +9,7 @@ document.body.innerHTML = `
     <div id="visits"></div>
   </main>`;
 
-// State shared by this extension's frames and saved by Atmos.
+// State shared by this plugin's frames and saved by Atmos.
 const saved = await atmos.state.get();
 const visits = (saved.visits ?? 0) + 1;
 await atmos.state.update({ visits });

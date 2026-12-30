@@ -1,5 +1,5 @@
 /**
- * Deletes everything a removed extension kept in this origin, when Core's
+ * Deletes everything a removed plugin kept in this origin, when Core's
  * hidden storage page asks (storage-page.cjs). Served at
  * /__atmos/storage-clear.js only while that origin is being cleared.
  */

@@ -57,7 +57,7 @@ test('what a frame is given matches as the table does', async () => {
   assert.deepEqual(JSON.parse(JSON.stringify(forFrames)), forFrames, 'plain data (posted to the frame)');
 });
 
-// A frame's SDK hands Atmos the keys its extension didn't use (any with Ctrl
+// A frame's SDK hands Atmos the keys its plugin didn't use (any with Ctrl
 // or Alt, F-keys, Esc, a background frame's declared key), and a frame's
 // script can make them up: Atmos's page takes only those a handler of its
 // own takes (shortcuts.js, window-keys.js, panel-window.js).
@@ -86,7 +86,7 @@ test('the keys Atmos\'s page takes from a frame: every one a handler takes, no o
   assert.match(host, /dispatchKey\(init\) \{\n\s+if \(_hasKeyboard\(iframe\) && takenFromFrames\(init, _globalKeyCodes\)\) _dispatchKey\(init\);/);
 });
 
-// Atmos Browser is an extension of its own (28 Oct: the shell is released alone): compared where it's here.
+// Atmos Browser is a plugin of its own (28 Oct: the shell is released alone): compared where it's here.
 const withBrowser = fs.existsSync(path.join(__dirname, '..', '..', '..', 'plugins', 'browser', 'src', 'shortcuts.js')) ? {} : { skip: 'Atmos Browser isn\u2019t here' };
 
 test('Atmos Browser\'s own table (its panel\'s keys) agrees with Core\'s (its pages\' keys)', withBrowser, async () => {

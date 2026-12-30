@@ -7,7 +7,7 @@ const path = require('path');
 const frames = require('./extension-frames.cjs');
 const { createAtmosExtHandler, createFrameAccess, SDK_FILES } = require('./atmos-ext-protocol.cjs');
 
-// Extensions on disk: a community plugin, a first-party one in the shared
+// Plugins on disk: a community plugin, a first-party one in the shared
 // origin, an isolated first-party one, a first-party library service, and
 // a community plugin that declares "webrtc".
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-ext-'));
@@ -214,10 +214,10 @@ test('without "webrtc", every document starts with Core’s guard, before any of
   assert.match((await get(`${W}/plugins/weather/icon.SVG`)).headers.get('content-security-policy'), /script-src 'none'/);
   // Its scripts and other files are as they are.
   assert.equal((await get(`${W}/plugins/weather/panel.js`)).body, 'export const weather = 1;');
-  // First-party extensions too, in the shared origin and in their own.
+  // First-party plugins too, in the shared origin and in their own.
   assert.ok((await get(`${FP}/__atmos/frame.html?ext=plugin:finance`)).body.includes(GUARD));
   assert.ok((await get(`${MX}/__atmos/frame.html?ext=plugin:matrix`)).body.includes(GUARD));
-  // The guard is served to every origin that has an extension, as Core’s other files.
+  // The guard is served to every origin that has a plugin, as Core’s other files.
   const guard = await get(`${W}/__atmos/no-webrtc.js`);
   assert.equal(guard.body, '// no webrtc');
   assert.equal(guard.headers.get('content-type'), 'text/javascript; charset=utf-8');
@@ -279,7 +279,7 @@ test('the page that clears a removed plugin’s storage exists only for the orig
   assert.match(page.body, /<script src="\/__atmos\/storage-clear\.js">/);
   assert.equal(page.headers.get('content-security-policy'), "default-src 'none'; script-src 'self'");
   assert.equal((await get(`${W}/__atmos/storage-clear.js`, { clearing: 'plugin-weather' })).body, '// clear');
-  // One already gone from the catalog: its origin has no extension left.
+  // One already gone from the catalog: its origin has no plugin left.
   assert.equal((await get('atmos-ext://plugin-gone/__atmos/storage-clear.html', { clearing: 'plugin-gone' })).status, 200);
   // Anyone else: nothing, even meanwhile.
   for (const origin of [MX, FP]) assert.equal((await get(`${origin}/__atmos/storage-clear.html`, { clearing: 'plugin-weather' })).status, 404, origin);
@@ -305,7 +305,7 @@ test('frame access: libraries, as main.js decides them', () => {
   assert.deepEqual(rules.libraryOriginsFor(weather), [FP]);
   assert.deepEqual(rules.libraryOriginsFor(finance), []); // same origin as the library
   assert.deepEqual(rules.libraryOriginsFor(matrix), []); // didn't declare it
-  // CORS: only an origin whose running extension declared that library.
+  // CORS: only an origin whose running plugin declared that library.
   assert.equal(rules.originMayUseLibrary(W, charting), true);
   assert.equal(rules.originMayUseLibrary(MX, charting), false);
   assert.equal(rules.originMayUseLibrary('atmos-ext://plugin-nobody', charting), false);

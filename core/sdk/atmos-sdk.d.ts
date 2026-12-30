@@ -1,13 +1,13 @@
 /**
  * Types for the Atmos SDK (`import atmos from 'atmos-sdk'`).
  *
- * The SDK is what a framed extension uses to talk to Atmos; Atmos serves it
+ * The SDK is what a framed plugin uses to talk to Atmos; Atmos serves it
  * to every frame. These typings let an editor check and complete calls; point
- * `atmos-sdk` at this file (a new extension's jsconfig.json already does).
+ * `atmos-sdk` at this file (a new plugin's jsconfig.json already does).
  *
  * Stability: everything here is stable in SDK 1.x unless marked
  * `@experimental` (may change in a minor version) or `@firstParty` (official
- * extensions only: Atmos refuses it to sandboxed ones).
+ * plugins only: Atmos refuses it to sandboxed ones).
  *
  * MIT licence, like the SDK itself.
  */
@@ -34,13 +34,13 @@ export interface ExtensionInfo {
   readonly version: string | null;
   /**
    * (New, unreleased.) True when this is a developer folder the user let
-   * stand in for the plugin (Settings → Extensions): unsigned,
+   * stand in for the plugin (Settings → Plugins): unsigned,
    * running as it, with its storage and state. Absent in SDK 1.12.2 and older.
    */
   readonly standIn?: boolean;
 }
 
-/** Which extension this frame belongs to. */
+/** Which plugin this frame belongs to. */
 export declare const plugin: ExtensionInfo;
 /** `plugin`, as it was called before SDK 1.30. */
 export declare const extension: ExtensionInfo;
@@ -109,23 +109,23 @@ export type Json = string | number | boolean | null | Json[] | { [key: string]: 
 export type StateObject = { [key: string]: any };
 
 export interface StateApi {
-  /** The extension's saved state ({} at first). */
+  /** The plugin's saved state ({} at first). */
   get<T extends StateObject = StateObject>(): Promise<T>;
   /** Replace it (at most 1 MB of JSON). */
   set(value: StateObject): Promise<void>;
   /** Merge top-level keys in one step, so two frames' updates to different keys don't undo each other. */
   update(patch: StateObject): Promise<void>;
-  /** Another frame of this extension changed it. */
+  /** Another frame of this plugin changed it. */
   onChange<T extends StateObject = StateObject>(fn: (state: T) => void): Unsubscribe;
 }
 
-/** Persisted JSON state shared by the extension's frames, in a file of its own. */
+/** Persisted JSON state shared by the plugin's frames, in a file of its own. */
 export declare const state: StateApi;
 
 export interface EventsApi {
-  /** One of this extension's own events (no "<id>:" prefix). */
+  /** One of this plugin's own events (no "<id>:" prefix). */
   emit(name: string, payload?: unknown): Promise<void>;
-  /** Its own events by name, or "<id>:<name>" for another extension's that it shares ("exports.events"). */
+  /** Its own events by name, or "<id>:<name>" for another plugin's that it shares ("exports.events"). */
   on(name: string, fn: (payload: any) => void): Unsubscribe;
 }
 
@@ -207,7 +207,7 @@ export interface ClipboardApi {
 export declare const clipboard: ClipboardApi;
 
 export interface PanelApi {
-  /** Switch Atmos to this extension's panel. */
+  /** Switch Atmos to this plugin's panel. */
   show(): Promise<void>;
 }
 export declare const panel: PanelApi;
@@ -234,13 +234,13 @@ export interface TaskbarApi {
 /** SDK 1.26 */
 export declare const taskbar: TaskbarApi;
 
-// ── Other extensions ────────────────────────────────────────────────────────
+// ── Other plugins ────────────────────────────────────────────────────────
 
-/** An extension with full access's main-process IPC handler: its own, or one another shares ("exports.ipc"). Needs "invokes". */
+/** A plugin with full access's main-process IPC handler: its own, or one another shares ("exports.ipc"). Needs "invokes". */
 export declare function invoke<T = unknown>(target: ExtensionRef, channel: string, ...args: unknown[]): Promise<T>;
-/** Events a main.cjs sends with context.send(). Needs "invokes" for another extension's. */
+/** Events a main.cjs sends with context.send(). Needs "invokes" for another plugin's. */
 export declare function listen(target: ExtensionRef, channel: string, fn: (...args: any[]) => void): Unsubscribe;
-/** A method an extension exposes from its boot frame (waits up to 15 s for it to start). */
+/** A method a plugin exposes from its boot frame (waits up to 15 s for it to start). */
 export declare function call<T = unknown>(target: ExtensionRef, method: string, ...args: unknown[]): Promise<T>;
 /** From boot.js: offer methods to call(). Arguments and results must be structured-cloneable. */
 export declare function expose(methods: Record<string, (...args: any[]) => unknown>): Promise<void>;
@@ -260,13 +260,13 @@ export interface WallpaperSummary {
   opacity: number;
   /** A small JPEG data URL of the current image, or null. */
   thumbnail: string | null;
-  /** SDK 1.1: this extension set the image showing, and restore() would put back the one before. */
+  /** SDK 1.1: this plugin set the image showing, and restore() would put back the one before. */
   canRestore: boolean;
 }
 export interface WallpaperApi {
   /** Make an image Atmos's wallpaper. Atmos keeps the one it replaces, and Settings says whose it is. */
   set(file: Blob): Promise<void>;
-  /** SDK 1.1: put back the wallpaper this extension's image replaced. False when the image showing isn't this extension's. */
+  /** SDK 1.1: put back the wallpaper this plugin's image replaced. False when the image showing isn't this plugin's. */
   restore(): Promise<boolean>;
   get(): Promise<WallpaperSummary | null>;
   onChange(fn: (wallpaper: WallpaperSummary | null) => void): Unsubscribe;
@@ -299,7 +299,7 @@ export interface LocationApi {
  * The user's location as set in Atmos (Settings → Appearance → Location),
  * read-only. Needs "invokes": ["service:location"], and the Location
  * service (official, Atmos 0.21): declare it as a dependency so it comes
- * with your extension.
+ * with your plugin.
  */
 export declare const location: LocationApi;
 
@@ -401,10 +401,10 @@ export interface CommandsApi {
   /**
    * Open the command bar with text (rev/go general). Only while this frame has
    * focus and the user just did something. While a command name you typed is
-   * in the bar, no other extension's row is chosen for the user.
+   * in the bar, no other plugin's row is chosen for the user.
    */
   open(text?: string, options?: Record<string, string | boolean>): Promise<void>;
-  /** Ask Atmos to list this extension's suggestions again. */
+  /** Ask Atmos to list this plugin's suggestions again. */
   refresh(): void;
 }
 /** SDK 1.3 */
@@ -433,12 +433,12 @@ export interface ShortcutsApi {
 /** SDK 1.8 */
 export declare const shortcuts: ShortcutsApi;
 
-/** SDK 1.10: files the user saves from your extension. */
+/** SDK 1.10: files the user saves from your plugin. */
 export interface FilesApi {
   /**
    * SDK 1.10: a file the user names in Atmos's save dialog, which opens only
    * right after a click or a key in this frame (else a NotAllowedError; any
-   * extension, nothing to declare; never from a background frame). Null if
+   * plugin, nothing to declare; never from a background frame). Null if
    * they cancel. Without `data`: `write` it once, within ten minutes
    * (choose where a song goes, then render it). With `data`: written at
    * once. `name` is the name they gave it; where it went isn't told.
@@ -453,12 +453,12 @@ export interface FilesApi {
    */
   open(options?: { types?: string[] }): Promise<{ readonly name: string; readonly type: string; readonly bytes: Uint8Array } | null>;
 }
-/** A folder the user gave this extension (SDK 1.20). */
+/** A folder the user gave this plugin (SDK 1.20). */
 export interface GivenFolder { readonly path: string; readonly name: string }
 /** A file in one (SDK 1.20). */
 export interface FolderFile { readonly path: string; readonly size: number; readonly modified: number }
 /**
- * SDK 1.20: folders the user chooses for this extension, which declares
+ * SDK 1.20: folders the user chooses for this plugin, which declares
  * "folders": "read" or "write" in plugin.json "permissions". Nothing else
  * on the computer, and nothing hidden in them (names starting with "."), is
  * reachable; links leading outside aren't followed.
@@ -557,11 +557,11 @@ export interface MidiApi {
 /** SDK 1.10 */
 export declare const midi: MidiApi;
 
-/** @experimental Shown on the taskbar: the title, your extension's name and icon; the body once it's clicked. Needs "notifications" in "permissions.browser". */
+/** @experimental Shown on the taskbar: the title, your plugin's name and icon; the body once it's clicked. Needs "notifications" in "permissions.browser". */
 export interface NotificationsApi {
   /** Resolves true once shown, false where the system has none. */
   show(options: { title: string; body?: string; tag?: string; silent?: boolean }): Promise<boolean>;
-  /** The user clicked one of this extension's notifications (Atmos comes to the front first). */
+  /** The user clicked one of this plugin's notifications (Atmos comes to the front first). */
   onClick(fn: (event: { tag: string }) => void): Unsubscribe;
 }
 /** @experimental */
@@ -569,7 +569,7 @@ export declare const notifications: NotificationsApi;
 
 // ── Full access ─────────────────────────────────────────────────────────────
 
-/** @firstParty One-off reads of what an extension with full access kept in the Atmos page before it moved into frames. */
+/** @firstParty One-off reads of what a plugin with full access kept in the Atmos page before it moved into frames. */
 export interface LegacyApi {
   readIndexedDB(name: string): Promise<{ version: number; stores: Record<string, [unknown, unknown][]> } | null>;
   readState(namespace: string): Promise<unknown>;
@@ -579,7 +579,7 @@ export interface LegacyApi {
 /** @firstParty */
 export declare const legacy: LegacyApi;
 
-/** @firstParty The window of this extension's own boot frame, once it has started. */
+/** @firstParty The window of this plugin's own boot frame, once it has started. */
 export declare function background(options?: { timeout?: number }): Promise<Window>;
 
 /** @firstParty SDK 1.2: what Atmos knows of a tab's page. */
@@ -670,10 +670,10 @@ export interface WebMedia {
   actions: ('toggle' | 'next' | 'previous' | 'seek')[];
 }
 /**
- * @firstParty SDK 1.2: web pages, for an extension with full access declaring
+ * @firstParty SDK 1.2: web pages, for a plugin with full access declaring
  * "web": true in its permissions (Atmos Browser). Core shows each open tab's
- * page in the extension's panel, in the browser's own session and under
- * Core's policy; a tab id is the extension's own name for a tab.
+ * page in the plugin's panel, in the browser's own session and under
+ * Core's policy; a tab id is the plugin's own name for a tab.
  */
 export interface WebApi {
   open(tabId: string, options?: { url?: string; private?: boolean }): Promise<WebTabState>;

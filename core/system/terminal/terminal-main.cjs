@@ -26,7 +26,7 @@ function createTerminalMain({
 
   // The terminal panel's shells (terminal-host.cjs; the panel is
   // terminal-panel.js), on Linux: Atmos's own page only, through the gate, so
-  // no extension, frame or web page can start one. node-pty is loaded the
+  // no plugin, frame or web page can start one. node-pty is loaded the
   // first time a terminal opens. Each page's shells end when it reloads or
   // its window goes.
   let _terminalHost = null;

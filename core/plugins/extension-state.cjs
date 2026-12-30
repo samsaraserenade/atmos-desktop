@@ -1,15 +1,15 @@
 'use strict';
 /**
- * Each extension's `atmos.state`, in a file of its own:
+ * Each plugin's `atmos.state`, in a file of its own:
  * userData/extension-state/<kind>-<id>.json.
  *
- * Until Atmos 0.12 every extension's state was one namespace in the Atmos
- * page's single saved blob, rewritten whole on each change: one extension's
+ * Until Atmos 0.12 every plugin's state was one namespace in the Atmos
+ * page's single saved blob, rewritten whole on each change: one plugin's
  * save rewrote everyone's, and they shared one browser storage quota. Now
  * each is written on its own, atomically (a temporary file, flushed, then
- * renamed over the old one), and removing an extension with its data
+ * renamed over the old one), and removing a plugin with its data
  * deletes its file. The page keeps the working copy and sends changes here
- * (extension-frame-host.js); the first time an extension's state is used,
+ * (extension-frame-host.js); the first time a plugin's state is used,
  * the page copies it from the old blob, and forgets the blob's copy at a
  * later start, once this file exists.
  */

@@ -3,7 +3,7 @@
 // shortcuts lists, pressed from inside a panel's own window, in the Atmos
 // session with the shell's windows, on a Wayland display (headless sway will
 // do), against a stand-in Hyprland in this run's own runtime folder, with the
-// bundled extensions. No compositor is started and no real Hyprland is reached.
+// bundled plugins. No compositor is started and no real Hyprland is reached.
 //   from inside Finance's panel (its frame has the keyboard):
 //   - Alt+\ opens the command bar, and again closes it;
 //   - Ctrl+` opens nothing: Settings has no key;

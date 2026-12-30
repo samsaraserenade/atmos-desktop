@@ -1,7 +1,7 @@
 'use strict';
 /**
  * What of Chromium's own input is you using a page or a frame, and which keys are Atmos's before they're the page's:
- * for its windows (input-clocks.cjs), and for web pages (the engine an extension brings: web-seat.cjs).
+ * for its windows (input-clocks.cjs), and for web pages (the engine a plugin brings: web-seat.cjs).
  */
 const keymap = require('../../keys/keymap.mjs');
 

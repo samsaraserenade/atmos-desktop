@@ -1,6 +1,6 @@
 'use strict';
-// Community extensions from GitHub repositories: added as a source,
-// checked before they're staged, installed as community extensions that
+// Community plugins from GitHub repositories: added as a source,
+// checked before they're staged, installed as community plugins that
 // load once approved (and again after every update), bound to their repo.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -102,7 +102,7 @@ function world(t) {
     const trust = createExtensionTrust({ approvalsFile: path.join(userData, 'approvals.json'), bundledRoot: kind => root('bundled', kind), trustedKeys, warn() {} });
     trust.assessAll(catalog);
     entries = [...catalog.list('plugins'), ...catalog.list('services')].map(entry => ({ ...entry, loadable: trust.get(entry).loadable }));
-    // As main.js does: a community extension waiting for approval hasn't failed to update.
+    // As main.js does: a community plugin waiting for approval hasn't failed to update.
     manager.confirmApplied((kind, id) => {
       const entry = catalog.find(`${kind}s`, id);
       const result = entry ? trust.get(entry) : null;
@@ -266,7 +266,7 @@ test('an id that isn\'t the repository\'s to use is refused, and one installed s
   const charting = status.packages.find(p => p.id === 'charting');
   assert.equal(charting.version, '1.0.0', 'the official one');
   assert.equal(charting.community, undefined);
-  // An official extension never pulls in a community one.
+  // An official plugin never pulls in a community one.
   assert.throws(() => s.manager.plan('plugin', 'finance'), /needs only-community, which none of your sources has/);
 
   await s.manager.install('plugin', 'notes');
@@ -751,7 +751,7 @@ test('added from a file: a service is a service (its signature, its shape, or wh
   const alone = await s.manager.installFromFile(packed(w.build('plugin', 'rain', '1.0.0', { dependencies: { 'service:drops': '^2.0.0', 'plugin:wind': { version: '*', optional: true } } }), 'rain-1.0.0.atmos'));
   assert.deepEqual(alone.missing, [{ kind: 'plugin', id: 'rain', name: 'rain', needs: [{ kind: 'service', id: 'drops', name: 'Drops', range: '^2.0.0' }] }]);
   assert.deepEqual(s.manager.status().missing.map(item => item.id), ['rain']);
-  // Added after it, alone and unsigned: the waiting extension names it as a service, so it is one.
+  // Added after it, alone and unsigned: the waiting plugin names it as a service, so it is one.
   const drops = await s.manager.installFromFile(packed(w.build('plugin', 'drops', '2.1.0'), 'drops-2.1.0.atmos'));
   assert.deepEqual(drops.changes.map(change => `${change.kind}:${change.id}`), ['service:drops']);
   assert.deepEqual(drops.status.missing, []);

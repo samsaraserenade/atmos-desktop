@@ -40,14 +40,14 @@ function createWebMain({
 
   // ── Web hardening ─────────────────────────────────────────────────────────────
   // The Atmos window's page is always atmos-app://local/: it never navigates
-  // away. Links and window.open() to the web from it and from extension frames
+  // away. Links and window.open() to the web from it and from plugin frames
   // open in the user's browser (or in Atmos Browser, when the user turned that
   // on); everything else is refused. Browser permissions (location,
   // notifications, camera...) are granted only to the Atmos page and frame
-  // origins, and only those some active extension declares in plugin.json
+  // origins, and only those some active plugin declares in plugin.json
   // "permissions.browser".
   //
-  // The one exception is the web engine an extension brings (web-seat.cjs): web
+  // The one exception is the web engine a plugin brings (web-seat.cjs): web
   // pages in <webview>s that only its layer in the Atmos page attaches, in
   // sessions of their own (never Atmos's), under its policy instead of this one.
   // The guard itself (what may navigate where): app-navigation.cjs.
@@ -64,7 +64,7 @@ function createWebMain({
     }
   }
 
-  /** An active extension with full access declaring "web": true ("plugin:<id>"). */
+  /** An active plugin with full access declaring "web": true ("plugin:<id>"). */
   function _isWebExtension(ref) {
     const entry = typeof ref === 'string' ? _entryOf(ref) : null;
     return !!entry && entry.access !== 'sandboxed' && _isActive(entry) && _trust()?.get(entry)?.permissions.web === true;
@@ -72,7 +72,7 @@ function createWebMain({
 
   /**
    * The frame directly inside the Atmos page that `frame` is in (an
-   * extension's frame, whatever frame of its own has the keyboard), or null
+   * plugin's frame, whatever frame of its own has the keyboard), or null
    * when it's the Atmos page itself.
    */
   function _topFrameOf(frame, mainFrame) {
@@ -99,7 +99,7 @@ function createWebMain({
   }
 
   // Atmos's theme is light or dark everywhere: web pages (prefers-color-scheme),
-  // extension frames and the system's own dialogs follow it (appearance.js sends it whenever the theme changes). With it, the
+  // plugin frames and the system's own dialogs follow it (appearance.js sends it whenever the theme changes). With it, the
   // theme's workspace colour ("r,g,b") becomes the window's own background,
   // what shows before the page paints and at its edges while it resizes.
   _page.on('appearance:color-scheme', [ROLE.desktop], (event, scheme, workspace) => {
@@ -117,7 +117,7 @@ function createWebMain({
     if (win && !win.isDestroyed()) _reloadAtmos(win);
   });
 
-  /** Whether a frame of the Atmos window is one of a web extension's (its panel, say). */
+  /** Whether a frame of the Atmos window is one of a web plugin's (its panel, say). */
   function _isWebExtensionFrame(frame) {
     const origin = frame?.origin;
     if (!origin || !origin.startsWith('atmos-ext://')) return false;
@@ -134,7 +134,7 @@ function createWebMain({
     return _downloadOpener.open(real, stat);
   }
 
-  // Web pages: none of Atmos's own. The engine is an extension's (Atmos Browser's), plugged in as Atmos starts
+  // Web pages: none of Atmos's own. The engine is a plugin's (Atmos Browser's), plugged in as Atmos starts
   // (web-seat.cjs), with what it needs of Atmos here. Once in, every shell.openExternal in the main process (Core's and
   // main.cjs) gives it the link first, when the user asked for that.
   const _web = createWebSeat({ requireCore: name => require(path.join(coreDir, MOVED[name] ?? name)), options: {
@@ -184,7 +184,7 @@ function createWebMain({
       attachWebview: (...args) => _web.attachWebview(...args),
       openChild: _surfaceChild,
     });
-    // Its hidden extensions aren't put to sleep while it plays sound (extension-frame-host.js).
+    // Its hidden plugins aren't put to sleep while it plays sound (extension-frame-host.js).
     contents.on('audio-state-changed', event => { if (!contents.isDestroyed()) contents.send('page:sound', event.audible === true); });
     // No Bluetooth device for Atmos's own pages and frames: unanswered,
     // Electron would pick the first one it finds (the browser's pages are

@@ -1,7 +1,7 @@
 /**
- * A taskbar slot's small panel (slot.html): the extension's popup.js in its
+ * A taskbar slot's small panel (slot.html): the plugin's popup.js in its
  * frame, as wide as it asked and as tall as what it draws. The main process
- * lists that extension alone, and closes this page with the flyout.
+ * lists that plugin alone, and closes this page with the flyout.
  */
 import { followLook } from './look.js';
 

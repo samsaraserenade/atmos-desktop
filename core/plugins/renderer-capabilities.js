@@ -1,4 +1,4 @@
-/** Runtime capability exchange for independently installed renderer extensions. */
+/** Runtime capability exchange for independently installed renderer plugins. */
 
 const providers = new Map(); // name -> { owner, value }
 const listeners = new Map(); // name -> Set<fn>

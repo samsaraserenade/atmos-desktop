@@ -9,7 +9,7 @@ const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 /**
  * Core-owned enablement state. This intentionally lives outside renderer
  * localStorage so the main process can make the decision before requiring an
- * extension's privileged entry point.
+ * plugin's privileged entry point.
  */
 function createExtensionPreferences(filePath) {
   function read() {
@@ -60,7 +60,7 @@ function createExtensionPreferences(filePath) {
    * Developer folders the user let stand in for a plugin
    * (21 October 2026): { pluginId: absolute folder }. Set only from
    * Settings, through main.js's own folder picker and confirmation
-   * (extensions:choose-stand-in); no extension and no command-line flag
+   * (extensions:choose-stand-in); no plugin and no command-line flag
    * can. The catalog decides whether each may load (extension-catalog.cjs).
    */
   function standIns() {

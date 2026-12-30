@@ -231,7 +231,7 @@ test('the queue is bounded: a full one refuses at once, and an aborted wait leav
   assert.deepEqual(results.map(result => result.status), ['fulfilled', 'fulfilled', 'fulfilled']);
   assert.deepEqual(results.map(result => text(result.value)), ['ok', 'ok', 'ok']);
 
-  // What waits is bounded in bytes too, per extension.
+  // What waits is bounded in bytes too, per plugin.
   const first = send('plugin:bodies', {}, new Uint8Array(10));
   await arrived(1);
   const second = send('plugin:bodies', {}, new Uint8Array(1000));

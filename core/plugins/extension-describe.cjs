@@ -1,6 +1,6 @@
 'use strict';
 /**
- * What Atmos's pages are told of each extension (moved out of main.js 25 Dec
+ * What Atmos's pages are told of each plugin (moved out of main.js 25 Dec
  * 2026, as it was): the lists they load from, and for Settings what it may do,
  * what it shares with the others and who made it. And who may call whom
  * (invoke-authorizer.cjs), since both read the same declarations.
@@ -19,12 +19,12 @@ function createExtensionDescribe({
   extensionPreferences: _extensionPreferences, devFolders: _devFolders, activationFailures: _activationFailures, stoppedNow: _stoppedNow, removedNow: _removedNow,
   entryOf: _entryOf, isActive: _isActive, isBuiltIn: _isBuiltIn, standInBase: _standInBase, taskbarSlots: _taskbarSlots, backgroundExtensions: _backgroundExtensions,
 }) {
-  // ── What extensions share with each other ("exports") ───────────────────
-  // An extension reaches another's IPC handlers, events and exposed methods
+  // ── What plugins share with each other ("exports") ───────────────────
+  // A plugin reaches another's IPC handlers, events and exposed methods
   // only when it declares it in "permissions.invokes" and
   // the other lists them in "exports" for its tier (extension-permissions.cjs).
 
-  // Who may call main.cjs IPC handlers, and what each extension may use of
+  // Who may call main.cjs IPC handlers, and what each plugin may use of
   // another's: invoke-authorizer.cjs.
   const _invokes = createInvokeAuthorizer({
     actsFor: (event, ref) => _roles.actsFor(event, ref),
@@ -33,12 +33,12 @@ function createExtensionDescribe({
     trustOf: entry => _trust()?.get(entry) || null,
   });
 
-  /** What `entry` may use of the extension `targetRef`: { ipc, events, methods }, or null for itself. */
+  /** What `entry` may use of the plugin `targetRef`: { ipc, events, methods }, or null for itself. */
   function _reachOf(entry, targetRef) {
     return _invokes.reachOf(entry, targetRef);
   }
 
-  /** For each extension a framed one declares: what it may use of it. */
+  /** For each plugin a framed one declares: what it may use of it. */
   function _reachFor(entry) {
     const out = {};
     for (const target of _trust()?.get(entry)?.permissions.invokes || []) {
@@ -49,19 +49,19 @@ function createExtensionDescribe({
     return out;
   }
 
-  /** Plain-language lines for Settings: what it can use of each extension it declares. */
+  /** Plain-language lines for Settings: what it can use of each plugin it declares. */
   function _describeSharing(entry) {
     const lines = [];
     for (const target of _trust()?.get(entry)?.permissions.invokes || []) {
       if (target === `${entry.kind}:${entry.id}`) continue;
       // Atmos's own calls (atmos.wallpaper, atmos.location…): Core in between,
-      // nothing the other extension shares. The permissions list says them.
+      // nothing the other plugin shares. The permissions list says them.
       if (Object.hasOwn(SYSTEM_INVOKES, target)) continue;
       const owner = _entryOf(target);
       const name = owner?.manifest?.displayName || target.split(':')[1];
       if (!owner) { lines.push(`${name}: not installed`); continue; }
       // The Wallpaper and Audio system services are Atmos's own SDK calls, and
-      // a library without a main.cjs is only code the extension imports:
+      // a library without a main.cjs is only code the plugin imports:
       // nothing to share.
       if (owner.access === 'system' || (owner.manifest?.library === true && !_trust()?.get(owner)?.hasMain)) continue;
       const reach = _reachOf(entry, target);
@@ -93,13 +93,13 @@ function createExtensionDescribe({
   /**
    * What it shares with others, for its own card and approval prompt (null:
    * no "exports" block), and a warning when it holds something sensitive and
-   * shares anything with every extension.
+   * shares anything with every plugin.
    */
   function _describeOwnExports(entry) {
     const declared = entry.manifest && !entry.manifest.invalid ? entry.manifest.exports : undefined;
     let shares = null;
     try { shares = describeExports(declared); } catch { shares = []; }
-    // A sandboxed extension without a block shares with extensions with full access only.
+    // A sandboxed plugin without a block shares with plugins with full access only.
     if (shares === null && entry.access !== 'system') {
       let offers = !!_trust()?.get(entry)?.hasMain;
       try { offers ||= frames.describeContributions(entry, _filesOf(entry)).some(item => item.surface === 'boot'); } catch { /* no surfaces to speak of */ }
@@ -144,7 +144,7 @@ function createExtensionDescribe({
     return entry.source === 'bundled' || entry.source === 'core' || trust?.authorSignature?.known === true ? said : null;
   }
 
-  /** The repository a sandboxed extension came from: { repo, keyId, keyChanged }, or null (added by hand). */
+  /** The repository a sandboxed plugin came from: { repo, keyId, keyChanged }, or null (added by hand). */
   function _repoOrigin(entry) {
     const origin = _manager.repoOrigin(entry.kind, entry.id);
     // Only while what's installed is what came from it (not a copy put over it by hand).
@@ -175,7 +175,7 @@ function createExtensionDescribe({
       commands: frames.describeCommands(entry),
       // Its slot on the taskbar ("contributes.taskbar"), or null.
       slot: _describeSlot(entry),
-      // What the extensions it declares share with it (the bridge checks these).
+      // What the plugins it declares share with it (the bridge checks these).
       reach: _reachFor(entry),
     };
     return out;
@@ -187,7 +187,7 @@ function createExtensionDescribe({
       manifest: entry.manifest,
       access: entry.access,
       source: entry.source,
-      // One of the extensions Atmos ships with: its panel is the default.
+      // One of the plugins Atmos ships with: its panel is the default.
       builtIn: _isBuiltIn(entry),
       developerRestart: _devFolders().restartNeeded(refOf(entry)),
       developerMainChanged: _devFolders().mainChanged(refOf(entry)),
@@ -222,9 +222,9 @@ function createExtensionDescribe({
     };
   }
 
-  // The background window (4c) is told only of the extensions whose boot
+  // The background window (4c) is told only of the plugins whose boot
   // frames it holds, and the libraries they may load.
-  // A panel's window (step 5): its own extension, and the libraries.
+  // A panel's window (step 5): its own plugin, and the libraries.
   const _forWindow = (event, entries) => {
     const record = _roles.of(event);
     const library = entry => entry.kind === 'service' && entry.manifest?.library === true;
@@ -244,12 +244,12 @@ function createExtensionDescribe({
     }
   });
 
-  // An extension's files, walked once (extension-files.cjs).
+  // A plugin's files, walked once (extension-files.cjs).
   const _extensionFiles = createExtensionFiles();
   const _filesOf = entry => _extensionFiles.filesOf(entry);
   const _listedFiles = entry => _extensionFiles.listedFiles(entry);
 
-  /** Each extension described (_describeExtension), one that can't be left out and said, not the whole list. */
+  /** Each plugin described (_describeExtension), one that can't be left out and said, not the whole list. */
   function _describeEach(entries, disabled, channel) {
     const out = [];
     for (const entry of entries) {

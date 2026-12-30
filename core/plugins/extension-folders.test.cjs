@@ -1,5 +1,5 @@
 'use strict';
-// Folders you choose for an extension (extension-folders.cjs, atmos.folders):
+// Folders you choose for a plugin (extension-folders.cjs, atmos.folders):
 // only inside what was picked, nothing hidden, no way out through a link,
 // no system or Atmos folder given, writes whole or not at all.
 const test = require('node:test');
@@ -45,7 +45,7 @@ test('a picked folder is listed, read and kept across restarts; nothing else is 
     assert.equal(whole.size, 3);
     assert.equal((await g.read(MUSIC, path.join(t.music, 'Album', 'one.mp3'), { offset: -2 })).bytes.toString(), 'ne');
     assert.equal((await g.read(MUSIC, path.join(t.music, 'Album', 'one.mp3'), { offset: 1, length: 1 })).bytes.toString(), 'n');
-    // Another extension wasn't given it; a file beside it wasn't either.
+    // Another plugin wasn't given it; a file beside it wasn't either.
     await assert.rejects(g.read(OTHER, path.join(t.music, 'Album', 'one.mp3')), /isn’t in a folder/);
     await assert.rejects(g.read(MUSIC, path.join(t.home, 'secret.txt')), /isn’t in a folder/);
     await assert.rejects(g.read(MUSIC, path.join(t.music, '..', 'secret.txt')), /isn’t in a folder/);

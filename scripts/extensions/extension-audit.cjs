@@ -1,15 +1,15 @@
 'use strict';
 /**
- * Static permission audit for extensions.
+ * Static permission audit for plugins.
  *
- * scanExtension(dir) reads an extension's source and reports what it
+ * scanExtension(dir) reads a plugin's source and reports what it
  * actually uses: Node modules and Electron APIs in main-process code, IPC,
  * shared capabilities, browser permissions, the
- * network hosts it names, and other extensions' IPC it calls.
+ * network hosts it names, and other plugins' IPC it calls.
  * auditExtension(dir) compares that with the `permissions` declared in
  * plugin.json and returns the problems. The test in
  * scripts/extensions/extension-permissions.test.cjs runs it over every bundled
- * extension, whatever its tier.
+ * plugin, whatever its tier.
  *
  * This is a static check: it catches regressions and undeclared use in
  * first-party code, it is not a sandbox.
@@ -54,7 +54,7 @@ function stripComments(source) {
 function scanExtension(dir) {
   const manifest = JSON.parse(fs.readFileSync(manifestFile(dir), 'utf8'));
   const id = path.basename(dir);
-  // Itself, as another extension would name it: a service is one by its manifest or its folder (services/).
+  // Itself, as another plugin would name it: a service is one by its manifest or its folder (services/).
   const self = `${manifest.kind === 'service' || path.basename(path.dirname(dir)) === 'services' ? 'service' : 'plugin'}:${id}`;
   const exclude = Array.isArray(manifest.auditExclude) ? manifest.auditExclude : [];
   const used = {
@@ -104,7 +104,7 @@ function scanExtension(dir) {
         [/getUserMedia\(/, 'media'],
         [/getDisplayMedia\(/, 'display-capture'],
         [/requestMIDIAccess\(|\batmos\.midi\.|\bmidi\.onMessage\(/, 'midi'],
-        // Without "webrtc", Core takes it out of the extension's frames (V6).
+        // Without "webrtc", Core takes it out of the plugin's frames (V6).
         [/\b(?:webkit)?RTCPeerConnection\b/, 'webrtc'],
       ];
       for (const [pattern, permission] of browser) {
@@ -116,7 +116,7 @@ function scanExtension(dir) {
     // Compiling WebAssembly (often inside a vendored library) needs "wasm".
     if (!main && /\bWebAssembly\.(?:instantiate|compile)|\.wasm['"`]/.test(source)) { used.browser.add('wasm'); note('browser', 'wasm', rel); }
     if (!vendor) {
-      // Another extension reached by name (the SDK's invoke, listen, call and library, which the gate checks against
+      // Another plugin reached by name (the SDK's invoke, listen, call and library, which the gate checks against
       // "invokes"); its own needs nothing. Only names written out: one built at run time isn't seen here.
       for (const [, ref] of source.matchAll(/\b(?:invoke|listen|call|library)\(\s*['"`]((?:plugin|service):[a-z0-9][a-z0-9-]*)['"`]/g)) {
         if (ref === self || keptRef(ref) === self) continue;
@@ -177,7 +177,7 @@ function auditExtension(dir) {
   if (declared.ipc && !used.ipc) problems.push(`${id}: declares "ipc": true but registers no IPC handlers`);
   if (declared.web && !used.web) problems.push(`${id}: declares "web": true but never uses atmos.web`);
 
-  // What it shares with other extensions must exist: the IPC handlers it
+  // What it shares with other plugins must exist: the IPC handlers it
   // registers.
   let shared = null;
   try { shared = normalizeExports(manifest.exports); } catch (error) { problems.push(`${id}: ${error.message}`); }
@@ -236,7 +236,7 @@ function auditLibrary(dir, { allowStorage = [] } = {}) {
 module.exports = { auditExtension, auditLibrary };
 
 if (require.main === module) {
-  // `node scripts/extensions/extension-audit.cjs <dir>...` prints what each extension uses.
+  // `node scripts/extensions/extension-audit.cjs <dir>...` prints what each plugin uses.
   for (const dir of process.argv.slice(2)) {
     const { id, used } = scanExtension(path.resolve(dir));
     const plain = Object.fromEntries(Object.entries(used).map(([key, value]) => [key, value instanceof Set ? [...value].sort() : value]));

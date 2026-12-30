@@ -8,7 +8,7 @@ import { ADJUSTMENTS } from './adjustments.js';
 const events = createEventScope('wallpaper');
 const temporary = new Map();
 const ASSET_KEY = 'wallpaper:image';
-// The image an extension replaced, kept so it can be put back (restorePrevious).
+// The image a plugin replaced, kept so it can be put back (restorePrevious).
 const PREVIOUS_KEY = 'wallpaper:previous';
 // Where the image was kept before: as the Background plugin, and before that.
 const LEGACY_ASSET_KEYS = ['background:wallpaper', 'background'];
@@ -34,7 +34,7 @@ const isVideoFile = file => file instanceof Blob && (String(file.type).startsWit
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
 /**
- * What shows: yours, saved, then what an extension
+ * What shows: yours, saved, then what a plugin
  * shows for a while (setTemporaryEffects) over it; `forAWhile` false leaves that out (your own).
  */
 function effective({ forAWhile = true } = {}) {
@@ -100,7 +100,7 @@ function showVideo(video) {
 /** The <video> as the wallpaper says: made, given its address and place, or taken away. */
 function syncVideo(value) {
   if (!imageEl) return;
-  // A temporary image (an extension's preview) shows instead, while it's set.
+  // A temporary image (a plugin's preview) shows instead, while it's set.
   const url = persistentVideo && !temporaryImage() ? persistentVideo.url : null;
   if (!url) {
     if (videoEl) { videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load(); videoEl.remove(); videoEl = null; }
@@ -231,7 +231,7 @@ function checkImage(file) {
   if (file.type && !file.type.startsWith('image/')) throw new TypeError('wallpaper: wallpaper must be an image');
 }
 
-/** The user chose something themselves: what an extension replaced is theirs to lose. */
+/** The user chose something themselves: what a plugin replaced is theirs to lose. */
 async function forgetPrevious() {
   if (!wallpaperState.setBy && !wallpaperState.previous) return;
   await deleteAsset(PREVIOUS_KEY);
@@ -300,8 +300,8 @@ export async function useFromMain(reply) {
 }
 
 /**
- * An extension's image (atmos.wallpaper.set). What it replaces is kept,
- * once: after several extensions in a row, the one kept is still what the
+ * A plugin's image (atmos.wallpaper.set). What it replaces is kept,
+ * once: after several plugins in a row, the one kept is still what the
  * user had. `owner` is "plugin:<id>", `name` what Settings calls it.
  */
 async function setWallpaperFor(owner, name, file) {
@@ -324,8 +324,8 @@ async function setWallpaperFor(owner, name, file) {
 }
 
 /**
- * Put back what an extension's wallpaper replaced. `owner` given (a frame
- * asking): only if that extension set the current one. Resolves whether
+ * Put back what a plugin's wallpaper replaced. `owner` given (a frame
+ * asking): only if that plugin set the current one. Resolves whether
  * anything was put back.
  */
 export async function restorePrevious(owner = null) {
@@ -371,7 +371,7 @@ export async function removeWallpaper() {
   paint();
 }
 
-/** Which wallpaper is showing: 'own' (an image or a video of yours, or an extension's) or 'none'. */
+/** Which wallpaper is showing: 'own' (an image or a video of yours, or a plugin's) or 'none'. */
 export function imageKind() {
   return persistentVideo || persistentImage ? 'own' : 'none';
 }
@@ -393,7 +393,7 @@ export function subscribe(listener, options = {}) {
 }
 
 // A small copy of the current image, for code that samples its colours
-// without being able to load the page's own blob: URL (framed extensions).
+// without being able to load the page's own blob: URL (framed plugins).
 const thumbnails = new Map(); // image URL -> Promise<data URL | null>
 export function getThumbnail(width = 320) {
   const size = Math.max(16, Math.min(640, Math.round(Number(width) || 320)));
@@ -461,7 +461,7 @@ function videoThumbnail(size) {
 
 /**
  * What the lock screen's still is drawn from (lock-look.js), as text: drawn again only when this changes. Your own
- * wallpaper, not what an extension shows over it for a while.
+ * wallpaper, not what a plugin shows over it for a while.
  */
 export function stillKey() {
   const value = effective({ forAWhile: false });

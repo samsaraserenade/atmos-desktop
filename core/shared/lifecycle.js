@@ -19,7 +19,7 @@ export function createLifecycleScope(id, surface, additions = {}) {
   };
 
   // Registry-specific additions stay convenient, but the core-owned fields
-  // below always win so extensions cannot replace cancellation or cleanup.
+  // below always win so plugins cannot replace cancellation or cleanup.
   const context = Object.freeze({
     ...additions,
     id,

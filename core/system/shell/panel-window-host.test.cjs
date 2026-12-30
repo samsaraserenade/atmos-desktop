@@ -337,7 +337,7 @@ test('V15: a window that can\'t have its role is never made, or goes at once: no
   // An id too long for a panel window (as main.js passed one before): no window at all, each time.
   for (let i = 0; i < 3; i++) assert.equal(panelHost.open('x'.repeat(70)), false);
   assert.equal(made.length, 0, 'no window made');
-  // Its role refused for another reason (here, its extension): the window made goes at once.
+  // Its role refused for another reason (here, its plugin): the window made goes at once.
   assert.equal(panelHost.open('community:bad-ref'), false);
   assert.equal(made.length, 1);
   assert.equal(made[0].destroyed, true, 'destroyed, not left shown');
@@ -374,7 +374,7 @@ test('V42: a community panel called atmos-settings (or terminal) gets a window o
   assert.deepEqual(panelHost.apps().map(app => [app.id, app.label]), [['community:atmos-settings', 'Sly Settings'], ['atmos-settings', 'Settings']], 'the taskbar marks the plugin\'s, never Settings\'');
   assert.equal(panelHost.pageOf('atmos-settings').adopted, true, 'Settings\' page is the desktop page\'s, not the plugin\'s');
   assert.equal(panelHost.panelOf('Sly Settings'), 'community:atmos-settings');
-  // Where each was is its own: Settings' place isn't the extension's.
+  // Where each was is its own: Settings' place isn't the plugin's.
   mapped('0xa1', 'Sly Settings');
   mapped('0xa2', 'Settings');
   mapped('0xa1', 'Sly Settings');

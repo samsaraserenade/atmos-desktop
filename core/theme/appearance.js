@@ -43,7 +43,7 @@
  * in for. AMOLED also uses a root theme attribute for opaque surfaces.
  *
  * Imported fonts apply to the whole app: font-face registration happens
- * once, here, and framed extensions are told the active font and load it
+ * once, here, and framed plugins are told the active font and load it
  * themselves. This is for ordinary UI text (accordion labels, rows,
  * buttons -- everything using `inherit`).
  * ─────────────────────────────────────────────────────────────────────────────

@@ -31,7 +31,7 @@ function channel() {
   };
 }
 
-/** An extension's ordinary context, as extension-host.cjs gives it: what it registers and sends is recorded. */
+/** A plugin's ordinary context, as extension-host.cjs gives it: what it registers and sends is recorded. */
 function fakeContext(permissions = {}) {
   const handlers = new Map(), sent = [];
   return {

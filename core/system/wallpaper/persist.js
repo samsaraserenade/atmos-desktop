@@ -16,7 +16,7 @@ export const wallpaperState = registerStateNamespace('wallpaper', {
     // A video is the wallpaper (MP4 or WebM): it plays from its own place,
     // which the main process remembers (wallpaper-source.json), never a copy here.
     videoWallpaper: false,
-    // Set by an extension (atmos.wallpaper.set): which one ("plugin:<id>"),
+    // Set by a plugin (atmos.wallpaper.set): which one ("plugin:<id>"),
     // its name for Settings, and what it replaced ('own', 'video' or 'none';
     // an own image is kept as the 'wallpaper:previous' asset).
     setBy: null,

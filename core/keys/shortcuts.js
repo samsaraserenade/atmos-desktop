@@ -4,7 +4,7 @@
  * Atmos's own keys (keymap.mjs, group 'atmos') are taken here, in the
  * capture phase, before anything else on the page sees them: pressed on
  * Atmos's page, handed over by a frame (its SDK takes them before the
- * extension's code and posts them as `ui.key`, which the frame host
+ * plugin's code and posts them as `ui.key`, which the frame host
  * dispatches on `document`), or taken from a web page by Core
  * (user-input.cjs, the web engine, runShortcut). Whoever owns one
  * registers with onShortcut().

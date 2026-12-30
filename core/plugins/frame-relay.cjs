@@ -1,6 +1,6 @@
 'use strict';
 /**
- * What crosses between Atmos's page windows for extension frames, in the
+ * What crosses between Atmos's page windows for plugin frames, in the
  * Atmos session with the shell's windows:
  * the desktop window, with the panels, and the hidden background window,
  * with the boot frames and the hubs. A frame's request for something
@@ -9,31 +9,31 @@
  *
  *   - only the kinds listed here, each payload checked for its shape and
  *     size;
- *   - `caller` is an extension the sending window's role may speak for
+ *   - `caller` is a plugin the sending window's role may speak for
  *     (window-roles.cjs actsFor), never just what the page says;
- *   - what it asks of another extension is what that window's bridge
+ *   - what it asks of another plugin is what that window's bridge
  *     checks for its frames (a method shared with it, a service it
  *     declares, its own old namespaces), checked again here: a window taken
  *     over skips its bridge;
- *   - `target` (an extension, or one of Core's hubs) goes to the one window
+ *   - `target` (a plugin, or one of Core's hubs) goes to the one window
  *     that holds it, and the reply is taken from that window only;
  *   - an unanswered request fails after a while, and one whose window has
  *     gone fails at once.
  *
- * 4c moves the boot frames of some extensions to the background window
+ * 4c moves the boot frames of some plugins to the background window
  * (plugins/background-main.cjs _bootFrameHome): their service calls, commands and keys go there;
- * every extension's state stays in the desktop window (its one working
+ * every plugin's state stays in the desktop window (its one working
  * copy), and the background window's frames read and write it through here.
  * What one window tells the others (frames:push) is checked the same way:
  * only its topics, each from the roles that may say it, in its shape.
  *
  * Pure: main.js passes the roles, where each target lives (`homeOf`: an
- * extension, a hub, or for a ping a window by role) and a way to send; frame-relay.test.cjs drives it with fakes.
+ * plugin, a hub, or for a ping a window by role) and a way to send; frame-relay.test.cjs drives it with fakes.
  */
 const { EXTENSION_REF } = require('../system/windows/window-roles.cjs');
 
 const HUBS = Object.freeze(['hub:location', 'hub:wallpaper']);
-// JSON characters, each way: an extension's whole state (1 MB, extension-state.cjs) and a little.
+// JSON characters, each way: a plugin's whole state (1 MB, extension-state.cjs) and a little.
 const MAX_PAYLOAD = 1024 * 1024 + 64 * 1024;
 // A service call's arguments and answer, and an event, can be much more: Finance's snapshot
 // (your portfolio's whole history) is several MB (8 October: past 1 MB, refused, the charts empty).
@@ -47,7 +47,7 @@ const TIMEOUT_BY_KIND = Object.freeze({ call: 120000, command: 20000 });
 
 // A hub's requests (kind "hub", 4b): each hub's operations, the arguments
 // each takes, and who may ask: `callers`, only those; `invokes`, only an
-// extension that declares that service, or the service itself (the main
+// plugin that declares that service, or the service itself (the main
 // process checks, as the bridge does).
 const plainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const shortString = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max;
@@ -64,7 +64,7 @@ const HUB_OPS = Object.freeze({
   // Step 6b: an app in its own window (Matrix Chat's "set as wallpaper")
   // setting an image, as base64, through the desktop window's Wallpaper
   // service (which checks the image; the desktop window, that the
-  // extension invokes the service); and putting back what it replaced.
+  // plugin invokes the service); and putting back what it replaced.
   'hub:wallpaper': Object.freeze({
     set: {
       args: args => onlyKeys(args, ['name', 'type', 'data']) && shortString(args.name, 200) && typeof args.type === 'string' && /^image\/[a-z0-9.+-]{1,60}$/i.test(args.type)
@@ -80,14 +80,14 @@ const HUB_OPS = Object.freeze({
 const COMMAND_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const KEY_CODE = /^[A-Za-z0-9]{1,30}$/;
 const NAMESPACE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
-// What a frame does with its extension's own state (atmos.state), and the
+// What a frame does with its plugin's own state (atmos.state), and the
 // Location service's with the location Atmos kept before it (location-legacy.js).
-// `legacy`: only an extension with full access, for a namespace it declares (the main process checks).
+// `legacy`: only a plugin with full access, for a namespace it declares (the main process checks).
 const STATE_OPS = Object.freeze({
   get: payload => onlyKeys(payload, ['op']),
   set: payload => onlyKeys(payload, ['op', 'value', 'tag']) && plainObject(payload.value) && (payload.tag == null || shortString(payload.tag, 40)),
   update: payload => onlyKeys(payload, ['op', 'patch', 'tag']) && plainObject(payload.patch) && (payload.tag == null || shortString(payload.tag, 40)),
-  // What Atmos's page saved under a namespace before the extension had state of its own (atmos.legacy.readState).
+  // What Atmos's page saved under a namespace before the plugin had state of its own (atmos.legacy.readState).
   legacy: payload => onlyKeys(payload, ['op', 'namespace']) && typeof payload.namespace === 'string' && NAMESPACE.test(payload.namespace),
   'take-earlier': (payload, caller) => onlyKeys(payload, ['op']) && caller === 'service:location',
   'forget-earlier': (payload, caller) => onlyKeys(payload, ['op']) && caller === 'service:location',
@@ -106,14 +106,14 @@ const KINDS = Object.freeze({
     const op = typeof payload.op === 'string' && Object.prototype.hasOwnProperty.call(ops, payload.op) ? ops[payload.op] : null;
     return !!op && op.args(payload.args ?? null) && (!op.callers || op.callers.includes(caller));
   },
-  // A method an extension exposed (atmos.call): { method, args }. Another
-  // extension's only if it shares it with the caller (the main process checks).
+  // A method a plugin exposed (atmos.call): { method, args }. Another
+  // plugin's only if it shares it with the caller (the main process checks).
   call: (payload, target) => EXTENSION_REF.test(target) && onlyKeys(payload, ['method', 'args'])
     && shortString(payload.method, 100) && Array.isArray(payload.args),
-  // The calling extension's own state, which the desktop window keeps.
+  // The calling plugin's own state, which the desktop window keeps.
   state: (payload, target, caller) => target === caller && plainObject(payload) && typeof payload.op === 'string'
     && Object.prototype.hasOwnProperty.call(STATE_OPS, payload.op) && STATE_OPS[payload.op](payload, caller),
-  // One of an extension's rev/ commands, from Atmos's command bar (caller "core").
+  // One of a plugin's rev/ commands, from Atmos's command bar (caller "core").
   command: (payload, target, caller) => caller === 'core' && EXTENSION_REF.test(target) && onlyKeys(payload, ['action', 'name', 'input'])
     && (payload.action === 'run' || payload.action === 'suggest') && typeof payload.name === 'string' && COMMAND_NAME.test(payload.name),
   // A key its boot frame declared ("keys": ["Space"]), pressed in Atmos (caller "core").
@@ -124,26 +124,26 @@ const KINDS = Object.freeze({
 
 // What the window holding the hubs tells the others (frames:push): a hub's
 // value changed, or it (re)started and wants what it should know again.
-// `roles`: who may say it; `refs`: the extensions it's about, so it goes
+// `roles`: who may say it; `refs`: the plugins it's about, so it goes
 // only to windows that speak for one of them (`own`: and the window saying
 // it must speak for one too); `readers`: a service, so it goes only to
-// windows that speak for the service or an extension that declares it.
+// windows that speak for the service or a plugin that declares it.
 const EVENT_NAME = /^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9:._-]*$/i;
 const PUSH_TOPICS = Object.freeze({
   'hub:location': { roles: ['background'], check: payload => payload === null || plainObject(payload), readers: 'service:location' },
   'host:ready': { roles: ['background'], check: payload => payload === null },
   // The wallpaper changed (the Wallpaper service is the desktop window's): read it again.
   'hub:wallpaper': { roles: ['desktop'], check: payload => payload === null },
-  // An extension's state changed (the desktop window keeps it): { ref, value, tag }.
+  // A plugin's state changed (the desktop window keeps it): { ref, value, tag }.
   state: {
     roles: ['desktop'],
     check: payload => onlyKeys(payload, ['ref', 'value', 'tag']) && EXTENSION_REF.test(payload.ref) && plainObject(payload.value)
       && (payload.tag == null || shortString(payload.tag, 40)),
     refs: payload => [payload.ref],
   },
-  // An extension's event (atmos.events.emit), heard by its frames in the
+  // A plugin's event (atmos.events.emit), heard by its frames in the
   // other windows: { name, payload }. Its owner is the name's first part (an
-  // extension's id, either kind); a frame emits only its own, so the window
+  // plugin's id, either kind); a frame emits only its own, so the window
   // saying it speaks for the owner.
   event: {
     roles: ['desktop', 'background', 'panel'],
@@ -178,9 +178,9 @@ function plain(value, max = MAX_PAYLOAD) {
 class RelayError extends Error {}
 
 /**
- * `mayUse(caller, service)`: whether the extension declares that service in
+ * `mayUse(caller, service)`: whether the plugin declares that service in
  * "invokes" (a hub op that names one, a hub's readers); `authorizeCall(caller,
- * target, method)`: null if the extension may call that method of another's
+ * target, method)`: null if the plugin may call that method of another's
  * (invoke-authorizer.cjs), else why not; `mayReadLegacy(caller, namespace)`:
  * whether it may read that namespace Atmos's page saved before it had state
  * of its own. All from the main process, never the asking window.
@@ -265,7 +265,7 @@ function createFrameRelay({
   /**
    * A window telling the others something (frames:push): only its topics,
    * each from the roles that may say it, in its shape; one about an
-   * extension only to the windows that speak for it; an extension's event
+   * plugin only to the windows that speak for it; a plugin's event
    * only from a window that speaks for it. Returns how many windows it went
    * to.
    */

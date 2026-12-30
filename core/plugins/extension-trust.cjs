@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Whether each extension may load (2 November 2026: one rule, whoever made it;
+ * Whether each plugin may load (2 November 2026: one rule, whoever made it;
  * what it may do once it does is its access, sdk/extension-access.mjs):
  *
  *   core/system: part of Atmos
@@ -8,7 +8,7 @@
  *
  *   bundled: in Atmos's own files
  *     verified    files match the build's integrity.json, or the
- *                 extension's own signature when there is no integrity.json
+ *                 plugin's own signature when there is no integrity.json
  *     unverified  neither (running from source, or an unpacked dev build)
  *     tampered    files differ from integrity.json or the signature — not loaded
  *
@@ -29,12 +29,12 @@
  *     pending     its own copy is installed and isn't approved (never, or it
  *                 changed since): not loaded, approve that first
  *
- *   a developer folder (--dev-extension)
+ *   a developer folder (--dev-plugin)
  *     developer   loads without approval: whoever started Atmos chose it
  *
  *   any but core/system
  *     incompatible  made for another Atmos: "engines.atmos" doesn't include
- *                 this version, or it needs a newer extension API or a
+ *                 this version, or it needs a newer plugin API or a
  *                 capability this Atmos lacks — not loaded
  *
  *   Each installed one also says whether its author signed it (`authorSignature`:
@@ -42,7 +42,7 @@
  *   as far as the key goes; it's never a reason to trust it with more.
  *
  * Approval is consent plus tamper detection. Containment comes from the
- * runtime: a sandboxed extension runs only in sandboxed frames
+ * runtime: a sandboxed plugin runs only in sandboxed frames
  * (extension-frames.cjs, extension-frame-host.js), where its declared
  * permissions are enforced. One with full access has none: its approval says so.
  */
@@ -80,8 +80,8 @@ function isLoadable(status) {
 }
 
 /**
- * Why an extension can never be approved, or null: no plugin.json, or
- * invalid permissions. The extension manager checks a downloaded package with
+ * Why a plugin can never be approved, or null: no plugin.json, or
+ * invalid permissions. The plugin manager checks a downloaded package with
  * this before it is staged, so nothing that would be blocked is ever offered
  * for approval.
  */
@@ -119,7 +119,7 @@ function createExtensionTrust({
 }) {
   const fileHasher = createHasher(hashCacheFile);
   // While assessAll runs, each folder's hashes are worked out once: a
-  // sandboxed extension's author signature and its approval fingerprint
+  // sandboxed plugin's author signature and its approval fingerprint
   // hash the same files. Each caller gets its own copy of the list (one
   // takes signature.json out of it). Nothing is remembered past the call.
   let trees = null;
@@ -163,7 +163,7 @@ function createExtensionTrust({
   function assessBundled(entry, kind) {
     const list = integrityFor(kind);
     if (!list) {
-      // No integrity.json: a signed extension is checked against its own
+      // No integrity.json: a signed plugin is checked against its own
       // signature; otherwise it is running from source.
       if (fs.existsSync(path.join(entry.path, SIGNATURE_FILE))) {
         const signature = signatureOf(entry);
@@ -192,7 +192,7 @@ function createExtensionTrust({
   function assessInstalled(entry, permissions, { developer = false } = {}) {
     const problem = installProblem({ manifest: entry.manifest, permissionError: permissions ? null : entry.permissionError });
     if (problem) return { status: 'blocked', reason: problem };
-    // Chosen by whoever started Atmos with --dev-extension: that is the
+    // Chosen by whoever started Atmos with --dev-plugin: that is the
     // consent, and its files change all the time.
     if (developer) return { status: 'developer', reason: null };
     // Signed by its author, or not: shown, never a reason to trust it more.
@@ -261,11 +261,11 @@ function createExtensionTrust({
     } catch (error) {
       result = { status: entry.source === 'bundled' ? 'tampered' : 'blocked', reason: `Could not check its files: ${error.message}` };
     }
-    // A bundled extension with a bad permissions block still loads if its
+    // A bundled plugin with a bad permissions block still loads if its
     // files are intact (the audit test keeps that from shipping), but it gets
     // no gated main-process access.
     const hasMain = fs.existsSync(path.join(entry.path, 'main.cjs'));
-    // What it shares with other extensions; a malformed block shares
+    // What it shares with other plugins; a malformed block shares
     // nothing, and no block at all is null (see reachOf()).
     const declared = entry.manifest && !entry.manifest.invalid ? entry.manifest.exports : undefined;
     let shared = declared === undefined || declared === null ? null : normalizeExports(undefined);
@@ -310,7 +310,7 @@ function createExtensionTrust({
   }
 
   /**
-   * Assess every extension the catalog lists. `refuse(entry)` may give a
+   * Assess every plugin the catalog lists. `refuse(entry)` may give a
    * reason a loadable copy mustn't run (an update that failed to start, the
    * manager's failedUpdate): it falls back as one that can't load does.
    */
@@ -352,7 +352,7 @@ function createExtensionTrust({
   }
 
   /**
-   * Approve an installed extension. `fingerprint` is the one the user was
+   * Approve an installed plugin. `fingerprint` is the one the user was
    * shown; if the files changed since, approval is refused so the user
    * never approves something they have not seen. Takes effect on restart.
    * The key it's signed with, and its access, are what an update is held to.
@@ -384,7 +384,7 @@ function createExtensionTrust({
   }
 
   /**
-   * Once, the first start with one rule for every extension (2 November 2026):
+   * Once, the first start with one rule for every plugin (2 November 2026):
    * what was running as official (installed, signed with one of Atmos's keys,
    * its files intact) is approved as it is, so nothing you have stops at that
    * restart. Never again: from then on a package signed with one of those keys
@@ -420,7 +420,7 @@ function createExtensionTrust({
     return count;
   }
 
-  /** Forget an approval; the extension goes back to pending on the next launch. */
+  /** Forget an approval; the plugin goes back to pending on the next launch. */
   function revoke(entry) {
     const stored = approvals();
     if (!Object.hasOwn(stored, `${entry.kind}:${entry.id}`)) return;
@@ -430,7 +430,7 @@ function createExtensionTrust({
     if (startup) startup.approvalChanged = startup.status === 'approved';
   }
 
-  /** Assess one extension again (a developer folder's manifest changed) and keep the result. */
+  /** Assess one plugin again (a developer folder's manifest changed) and keep the result. */
   function reassess(kind, entry) {
     const result = assess(kind, entry);
     results.set(`${entry.kind}:${entry.id}`, result);

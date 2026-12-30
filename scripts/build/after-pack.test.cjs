@@ -9,7 +9,7 @@ const { packOptionalExtensions } = require('./after-pack.cjs');
 const { trustedKeyEntry, loadTrustedKeys, checkIndexSignature } = require('../../core/plugins/extension-signing.cjs');
 const { readPackage } = require('../../core/plugins/extension-package.cjs');
 
-test('packages that come with a build: every bundled extension but the built-in ones, signed', async t => {
+test('packages that come with a build: every bundled plugin but the built-in ones, signed', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-afterpack-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const add = (kind, id, manifest) => {
@@ -41,13 +41,13 @@ test('packages that come with a build: every bundled extension but the built-in 
   // A key that isn't official stops the build rather than shipping community packages.
   add('plugins', 'notes', {});
   await assert.rejects(packOptionalExtensions(root, { privateKey: crypto.generateKeyPairSync('ed25519').privateKey, trustedKeys, builtIn }), /official key/);
-  // System services are part of Core (core/system), never bundled extensions.
+  // System services are part of Core (core/system), never bundled plugins.
   fs.rmSync(path.join(root, 'plugins', 'notes'), { recursive: true });
   add('services', 'wallpaper', { tier: 'system' });
   await assert.rejects(packOptionalExtensions(root, { privateKey: key.privateKey, trustedKeys, builtIn }), /system services live in core\/system/);
 });
 
-test('a release build bundles only the built-in extensions; the rest are downloaded', t => {
+test('a release build bundles only the built-in plugins; the rest are downloaded', t => {
   const { dropOptionalExtensions } = require('./after-pack.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-afterpack-release-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -60,7 +60,7 @@ test('a release build bundles only the built-in extensions; the rest are downloa
   assert.deepEqual(fs.readdirSync(path.join(root, 'services')), []);
   assert.deepEqual(fs.readdirSync(path.join(root, 'plugins')), ['browser']);
   assert.equal(fs.existsSync(path.join(root, 'packages')), false);
-  // A built-in extension that isn't released (not in the build) stops it.
+  // A built-in plugin that isn't released (not in the build) stops it.
   fs.rmSync(path.join(root, 'plugins', 'browser'), { recursive: true });
   assert.throws(() => dropOptionalExtensions(root, builtIn), /built in .* but not in the build/);
 });

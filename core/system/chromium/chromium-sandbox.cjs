@@ -11,8 +11,8 @@
  * it's the whole desktop: not starting would leave a black screen at login),
  * but opens no web pages (its engine's `refuseWeb`), and says why: at the
  * top of Settings, under the version, once in the log, and where a page
- * would show. Extensions with full access keep working; sandboxed
- * extensions don't load (communityRefusal): their frames are someone else's
+ * would show. Plugins with full access keep working; sandboxed
+ * plugins don't load (communityRefusal): their frames are someone else's
  * code with the network and wasm, as a web page's, so a renderer bug in one
  * would be code execution as you too.
  *
@@ -75,9 +75,9 @@ function webRefusal(state, platform = process.platform) {
 }
 
 /**
- * Why a sandboxed extension doesn't load this session, or null: while web
+ * Why a sandboxed plugin doesn't load this session, or null: while web
  * pages are refused for the sandbox (the same test override lets both run),
- * nor do sandboxed extensions' frames. Atmos's own extensions still load.
+ * nor do sandboxed plugins' frames. Atmos's own plugins still load.
  */
 function communityRefusal(state) {
   return state?.off && state.refuseWeb ? 'Chromium’s sandbox isn’t running, so sandboxed plugins don’t load' : null;

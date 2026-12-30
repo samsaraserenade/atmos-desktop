@@ -4,7 +4,7 @@
    demand. z-index sits above the context menus (1150) so it can be reached
    regardless of what else is open.
    Every page is owned by Atmos Core. Plugins and Services are lifecycle
-   controls populated from extension discovery metadata. ───────────────── */
+   controls populated from plugin discovery metadata. ───────────────── */
 #settings-menu {
   position: fixed; inset: 0; z-index: 1200;
   display: flex; align-items: center; justify-content: center;
@@ -85,12 +85,12 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
   flex-shrink: 0; padding: 4px 0 6px;
   display: flex; align-items: center;
 }
-/* A page's own buttons beside the search box (Settings → Extensions). */
+/* A page's own buttons beside the search box (Settings → Plugins). */
 .sm-main-header { gap: 8px; }
 .sm-header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .sm-header-actions:empty { display: none; }
 .sm-header-actions .sm-trust-secondary, .sm-header-actions .sm-restart-button { height: 30px; padding: 0 11px; margin: 0; }
-/* Uses the same 12px content gutter as the extension list below. */
+/* Uses the same 12px content gutter as the plugin list below. */
 .sm-search {
   flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 7px;
@@ -125,7 +125,7 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
 #settings-menu-list .sa-section, #settings-menu-list .sm-card-group { break-inside: avoid; }
 /* Spaced below, not above: the first in each column starts level with the others. */
 #settings-menu-list .sa-section { margin: 0 0 22px; }
-/* Lists of their own (Extensions): one column, as wide as a few. */
+/* Lists of their own (Plugins): one column, as wide as a few. */
 #settings-menu-list[data-page="__extensions__"] { max-width: 1120px; }
 .sm-main-header { max-width: 1120px; }
 #settings-menu-scroll::-webkit-scrollbar { width: 8px; }
@@ -173,7 +173,7 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
 }
 .sm-extension-card.disabled .sm-icon,
 .sm-extension-card.disabled .sm-card-name { opacity: .5; }
-/* Removed at the next start (Settings → Extensions): dimmed, its Undo and note as they are. */
+/* Removed at the next start (Settings → Plugins): dimmed, its Undo and note as they are. */
 .sm-extension-card.sm-removing .sm-icon,
 .sm-extension-card.sm-removing .sm-card-text { opacity: .45; }
 .sm-tier-badge { display:inline-block; margin-left:8px; font-size:.58rem; font-weight:500; letter-spacing:.04em; vertical-align:1px; color:rgba(var(--ink-rgb),.55); }
@@ -189,7 +189,7 @@ button.sm-mark:disabled { cursor:default; background:transparent; }
 .sm-card-name .sm-mark { margin-left:6px; vertical-align:-4px; color:rgba(251,191,36,.95); }
 .sm-card-name .sm-mark[data-state="waiting"] { color:rgba(var(--ink-rgb),.45); }
 .sm-card-name .sm-mark[data-state="alert"] { color:rgb(248,113,113); }
-/* Settings → Appearance: an extension's section heading. */
+/* Settings → Appearance: a plugin's section heading. */
 .sa-heading-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .atmos-extension-stopped { position:absolute; inset:0; margin:auto; width:fit-content; height:fit-content; max-width:min(420px, 80%); padding:14px 18px; border-radius:10px; background:rgba(var(--surface-rgb),.82); backdrop-filter:blur(14px); border:1px solid rgba(var(--ink-rgb),.08); text-align:center; font-size:.78rem; line-height:1.6; color:rgba(var(--ink-rgb),.6); }
 .atmos-extension-stopped strong { color:rgba(var(--ink-rgb),.85); font-weight:600; margin-right:.25em; }

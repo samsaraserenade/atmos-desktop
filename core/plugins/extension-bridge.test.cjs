@@ -95,7 +95,7 @@ test('wallpaper: needs the Wallpaper service declared, and an image to set', asy
   const listeners = [];
   const owners = [];
   const deps = { wallpaper: {
-    // Each call names the extension making it: its image is its own, and only it can restore.
+    // Each call names the plugin making it: its image is its own, and only it can restore.
     set: (file, owner) => { set.push(file.type); owners.push(['set', owner]); },
     restore: async owner => { owners.push(['restore', owner]); return owner === 'plugin:probe'; },
     get: async owner => ({ mode: 'wallpaper', opacity: 100, thumbnail: 'data:image/jpeg;base64,x', canRestore: owner === 'plugin:probe' }),
@@ -245,7 +245,7 @@ test('clipboard (V7): refused unless just after a choice in this frame\'s own me
   assert.equal((await copy('no click'))?.name, 'NotAllowedError', 'its window\'s click or key gone (or never real)');
   active = true;
 
-  // Another frame's choice, even its own extension's, lends this one nothing.
+  // Another frame's choice, even its own plugin's, lends this one nothing.
   now += MENU_COPY_MS;
   const other = harness(createExtensionBridge, { extension: community, deps });
   choice = 'copy';
@@ -259,7 +259,7 @@ test('clipboard (V7): refused unless just after a choice in this frame\'s own me
   assert.deepEqual([fromBoot.name, fromBoot.message], ['NotAllowedError', 'a background frame can’t write the clipboard: copy from a panel, widget or settings page']);
   assert.equal(written.length, 3);
 
-  // An extension with no display name is named by its id.
+  // A plugin with no display name is named by its id.
   const plain = harness(createExtensionBridge, { extension: { access: 'sandboxed', id: 'notes' }, deps });
   assert.equal((await plain.request('clipboard.write', { text: 'x' })).error.message, 'the clipboard is written only after you click or type in notes');
 });

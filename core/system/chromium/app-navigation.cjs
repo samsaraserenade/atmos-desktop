@@ -5,12 +5,12 @@
  * unit-tested (app-navigation.test.cjs).
  *
  * The Atmos window's page is always atmos-app://local/: it never navigates
- * away. Links and window.open() to the web from it and from extension
+ * away. Links and window.open() to the web from it and from plugin
  * frames open in the user's browser (or in Atmos Browser, when the user
  * turned that on: main.js's openExternally); everything else is refused.
- * Frames only ever show extension documents. Core creates them; an
- * extension frame may reload or move within its own origin, never to the
- * web, to another extension's origin, or to Atmos itself.
+ * Frames only ever show plugin documents. Core creates them; an
+ * plugin frame may reload or move within its own origin, never to the
+ * web, to another plugin's origin, or to Atmos itself.
  */
 
 const APP_ORIGIN = 'atmos-app://local';
@@ -66,9 +66,9 @@ function isWithin(frame, ancestor) {
  * details.initiator): none, or the page's main frame, is Core itself.
  * `target` is the frame that would navigate (details.frame). A frame moves
  * only within its own origin, and only itself, a frame inside it, or a frame
- * of its own origin: never another extension's frame, even to its own
- * pages (that would show its page in that extension's place, under that
- * extension's name and without the Community mark).
+ * of its own origin: never another plugin's frame, even to its own
+ * pages (that would show its page in that plugin's place, under that
+ * plugin's name and without the Community mark).
  */
 function frameNavigationAllowed(url, initiator, mainFrame, target) {
   const fromCore = !initiator || initiator === mainFrame;

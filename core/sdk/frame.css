@@ -1,4 +1,4 @@
-/* Base styles for every extension frame. Theme variables are set on :root
+/* Base styles for every plugin frame. Theme variables are set on :root
    by the SDK from Atmos's current appearance. */
 :root {
   color-scheme: dark;
@@ -25,7 +25,7 @@ html[data-atmos-surface="popup"] body { overflow: hidden; }
 
 /* Atmos's scrollbar: thin, no track, no arrows, a faint
    thumb in the theme's ink. Every frame has it unless it styles its own;
-   a more specific ::-webkit-scrollbar rule of the extension's wins, and an
+   a more specific ::-webkit-scrollbar rule of the plugin's wins, and an
    element with `scrollbar-width` or `scrollbar-color` set gets Chromium's
    standard scrollbar instead. Tune it per element with the variables, or
    hide it with class="atmos-scrollbar-none". */

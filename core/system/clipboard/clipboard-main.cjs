@@ -76,7 +76,7 @@ function createClipboardMain({ electron, page: _page, ROLE, shell: _shell, windo
     if (target) setTimeout(() => { void _hyprEval(hyprLua.paste(target.address, target.keys)).catch(() => {}); }, _PASTE_DELAY_MS);
     return true;
   });
-  // Text an extension copies just after you ran one of its commands (the command bar's Enter, a media
+  // Text a plugin copies just after you ran one of its commands (the command bar's Enter, a media
   // key): the page that hosts its frame asks, having checked the command was just run (extension-bridge.js
   // commandCopyAllowed). Atmos's own pages only (a frame never reaches ipc); text only, at most 1 MB.
   _page.handle('clipboard:command-copy', [ROLE.desktop, ROLE.background, ROLE.panel], (_event, text) => {

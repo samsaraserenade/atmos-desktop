@@ -62,7 +62,7 @@ test('the old system services Atmos 0.11 installed as packages are ignored, so L
     const bundled = path.join(dir, 'bundled', 'services');
     makeExtension(installed, 'location', { apiVersion: 2, tier: 'system', version: '1.0.0', publisher: 'atmos' });
     makeExtension(installed, 'wallpaper', { apiVersion: 2, tier: 'system', version: '1.0.0' });
-    makeExtension(installed, 'clock', { tier: 'system' }); // anything else claiming it: an extension like any other
+    makeExtension(installed, 'clock', { tier: 'system' }); // anything else claiming it: a plugin like any other
     const warnings = [];
     let catalog = createExtensionCatalog({ bundledRoot: () => null, installedRoot: kind => (kind === 'services' ? installed : null), warn: message => warnings.push(message) });
     assert.deepEqual(catalog.list('services').map(entry => `${entry.id}:${entry.access}`), ['clock:sandboxed']);

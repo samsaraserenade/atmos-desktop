@@ -1,6 +1,6 @@
 'use strict';
 // The terminal panel's pure parts (terminal-model.js), and that its shells
-// are Atmos's own: no extension can reach them.
+// are Atmos's own: no plugin can reach them.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

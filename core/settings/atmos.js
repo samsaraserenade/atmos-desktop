@@ -8,7 +8,7 @@ import { formatWhen, markHtml, RELOAD_ICON } from './controls.js';
 
 // Atmos's version and updates, at the foot of the page list on every page (29 Oct; until then a fold under the
 // wordmark): one line (2 Nov), the version, an icon that checks, said by
-// its tooltip; under it a newer version and what to do about it, no sandbox or no keyring if there's none. Drawn again as the version arrives and as the extension
+// its tooltip; under it a newer version and what to do about it, no sandbox or no keyring if there's none. Drawn again as the version arrives and as the plugin
 // manager says what changed (_setManager, managerRequest); what had the keyboard keeps it.
 
 /** What shouldn't wait: 'sandbox', 'update', 'keyring', 'check' (couldn't), or null (the version in the accent). */
@@ -62,7 +62,7 @@ function _sandboxHtml() {
 
 /**
  * Linux without a keyring Chromium can use (main.js _keyringMissing):
- * cookies and what extensions seal are kept under a fixed key, so say so,
+ * cookies and what plugins seal are kept under a fixed key, so say so,
  * once, under the version.
  */
 function _keyringHtml() {

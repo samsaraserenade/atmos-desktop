@@ -1,5 +1,5 @@
 /**
- * The Terminal panel: a shell in Atmos, Atmos's own (not an extension's),
+ * The Terminal panel: a shell in Atmos, Atmos's own (not a plugin's),
  * on Linux. xterm.js draws it in the Atmos page (core/system/terminal/xterm); the
  * shells run in the main process (terminal-host.cjs), reached through
  * window.atmosCore.terminal, which only this page has.

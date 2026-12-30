@@ -6,7 +6,7 @@
  *   createCollector() → { snapshot(), end(id, force) }
  *
  * The processes come in four groups: `app`, `extension`, `atmos` and `background`. An app or an
- * extension is one row however many processes it runs, and only an app can be ended: the rest is the desktop, or what systemd would start again.
+ * plugin is one row however many processes it runs, and only an app can be ended: the rest is the desktop, or what systemd would start again.
  */
 
 const fs = require('fs');
@@ -193,9 +193,9 @@ function parseNvidiaSmi(text) {
   };
 }
 
-// `atmos processes`: "   1234    56 MiB  Terminal (window)" a line, after one that starts "Atmos: "; its extensions' after one
-// that starts "Extensions: ". Map(pid → { name, extension }), the
-// extension being its name without what this one of its processes is: "Weather (window)" is Weather's. Null for anything else.
+// `atmos processes`: "   1234    56 MiB  Terminal (window)" a line, after one that starts "Atmos: "; its plugins' after one
+// that starts "Extensions: ". Map(pid → { name, plugin }), the
+// plugin being its name without what this one of its processes is: "Weather (window)" is Weather's. Null for anything else.
 function parseAtmosProcesses(text) {
   const lines = String(text || '').split('\n');
   if (!/^Atmos: \d+ MiB in \d+ process/.test(lines[0])) return null;
@@ -237,7 +237,7 @@ function belongsTo(pid, all, parents, atmosSessions, atmosScopes = new Set()) {
   return null;
 }
 
-// Which part of the list a process is in. Its extensions': theirs and their helpers. Atmos's: the rest of its own. Background:
+// Which part of the list a process is in. Its plugins': theirs and their helpers. Atmos's: the rest of its own. Background:
 // what systemd runs as a service (sound, the tablet's driver). An app: anything else.
 function groupOf({ of, cgroup }) {
   if (of) return of.extension ? 'extension' : 'atmos';
@@ -384,7 +384,7 @@ function createCollector({
     return { all, parents };
   }
 
-  /** The rows: an app's processes together (the same program, started from the same place), an extension's too, every other by itself. */
+  /** The rows: an app's processes together (the same program, started from the same place), a plugin's too, every other by itself. */
   function rowsOf({ all, parents }) {
     // Where an app's tree starts: the last above it that's still an app (or not ours to read), under Atmos or systemd.
     const rootOf = pid => {

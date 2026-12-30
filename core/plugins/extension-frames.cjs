@@ -11,10 +11,10 @@
  *   frame   — every other extension: each surface (panel,
  *             settings, boot) runs in its own sandboxed <iframe> and talks
  *             to Core only through the Atmos SDK bridge. "runtime": "frame"
- *             in a manifest is what every extension gets now, and ignored.
+ *             in a manifest is what every plugin gets now, and ignored.
  *
  * Origins
- *   atmos-ext://first-party         shared by framed extensions with full access
+ *   atmos-ext://first-party         shared by framed plugins with full access
  *   atmos-ext://first-party-plugin-<id>
  *                                   one with full access and "isolation":
  *                                   "origin" (one that keeps secrets, such as
@@ -26,9 +26,9 @@
  * there was such a thing: changing it would lose it.)
  *
  * An origin is a storage partition (localStorage, IndexedDB) and a process:
- * frames of one extension share both, different sandboxed extensions
+ * frames of one plugin share both, different sandboxed plugins
  * never do, and none can reach the Atmos page. Each frame document carries
- * a Content-Security-Policy built from the extension's declared network
+ * a Content-Security-Policy built from the plugin's declared network
  * permissions, so undeclared hosts are refused by the browser itself.
  */
 
@@ -42,7 +42,7 @@ const SCHEME = 'atmos-ext';
 const FIRST_PARTY_HOST = 'first-party';
 const SURFACES = ['panel', 'settings', 'boot'];
 const CONVENTIONAL_ENTRY = { panel: 'panel.js', settings: 'settings.js', boot: 'boot.js' };
-// Folders that are never served to a frame, whatever the extension.
+// Folders that are never served to a frame, whatever the plugin.
 const UNSERVED_DIRS = new Set(['data', 'tests', 'backups', '_to_delete', '.git']);
 // Names the integrity list passes over (extension-integrity.cjs): never
 // hashed, so never served either. Any case, as the list is read.
@@ -76,7 +76,7 @@ function resolveRuntime(entry) {
 }
 
 /**
- * An extension with full access that keeps secrets in its frames' storage
+ * A plugin with full access that keeps secrets in its frames' storage
  * (keys, tokens) asks for an origin of its own with "isolation": "origin", so
  * the others with full access — which share one origin, and so one storage
  * partition and one set of windows — can't read its storage or script its
@@ -95,7 +95,7 @@ function frameOrigin(entry) {
   return `${SCHEME}://${frameHost(entry)}`;
 }
 
-/** URL path of an extension file inside its frame origin. */
+/** URL path of a plugin file inside its frame origin. */
 function extensionPath(entry, file = '') {
   return `/${entry.kind}s/${entry.id}/${file}`;
 }
@@ -115,7 +115,7 @@ function sha256Base64(text) {
 }
 
 /**
- * The Content-Security-Policy for one extension's frame documents.
+ * The Content-Security-Policy for one plugin's frame documents.
  * `libraryOrigins` are other frame origins whose library modules it may
  * import (declared with "invokes": ["service:<id>"]).
  */
@@ -144,7 +144,7 @@ function frameCsp({ permissions, inlineScriptHashes = [], libraryOrigins = [], s
  * The Connection-Allowlist header (Chromium 152) for the same documents: the
  * hosts above again, held below the page, where it also covers what CSP
  * doesn't: WebRTC (V6), blocked unless "webrtc" is declared, in blank frames
- * of the extension's own too, and names looked up ahead (dns-prefetch).
+ * of the plugin's own too, and names looked up ahead (dns-prefetch).
  * A WebSocket counts as http(s). Redirects are left to CSP, which checks each
  * hop; the header alone would refuse them all.
  */
@@ -166,7 +166,7 @@ function framePermissionsPolicy(permissions) {
 // What can't be seen and has no use in a name (Unicode's default-ignorable
 // characters): zero-width spaces, the soft hyphen, word joiners, invisible
 // operators, fillers, the bidi controls, tags (but for a flag's, 🏴 and its
-// tags). An extension's name with them can pass for another's, or Atmos's
+// tags). A plugin's name with them can pass for another's, or Atmos's
 // ("\u200bAtmos Browser"). Kept: the zero-width joiner and non-joiner
 // (Persian, Indic scripts and emoji need them), the left-to-right and
 // right-to-left marks, and variation selectors (an emoji's look, a
@@ -189,7 +189,7 @@ function titleCase(id) {
   return id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 
-/** A relative, forward-slash path inside the extension, or null. */
+/** A relative, forward-slash path inside the plugin, or null. */
 function safeRelative(value) {
   if (typeof value !== 'string' || !value || value.length > 200) return null;
   const normalized = path.posix.normalize(value.replace(/\\/g, '/'));
@@ -199,9 +199,9 @@ function safeRelative(value) {
 }
 
 /**
- * What a framed extension contributes, from manifest "contributes" or, when
+ * What a framed plugin contributes, from manifest "contributes" or, when
  * absent, the conventional entry files. Every label is plain text and every
- * icon is a file inside the extension, so nothing an extension declares is
+ * icon is a file inside the plugin, so nothing a plugin declares is
  * ever inserted into the Atmos page as markup.
  */
 function describeContributions(entry, files) {
@@ -216,7 +216,7 @@ function describeContributions(entry, files) {
     const entryFile = safeRelative(def?.entry ?? CONVENTIONAL_ENTRY[surface]);
     if (!entryFile || !has(entryFile)) return;
     const icon = safeRelative(def?.icon);
-    // An extension with full access that moved into frames may keep the id a panel
+    // A plugin with full access that moved into frames may keep the id a panel
     // had before ("legacyId"), so saved layouts still find it.
     const legacyId = entry.access !== 'sandboxed' && typeof def?.legacyId === 'string'
       && /^[a-z0-9][a-z0-9-]{0,59}$/.test(def.legacyId) ? def.legacyId : null;
@@ -243,7 +243,7 @@ function describeContributions(entry, files) {
         ? def.keys.filter(code => typeof code === 'string' && /^[A-Za-z0-9]{1,20}$/.test(code)).slice(0, 8)
         : [],
       // Where Settings shows a settings contribution: the Appearance page,
-      // every extension's. (Settings → Browser, for Atmos Browser's, went
+      // every plugin's. (Settings → Browser, for Atmos Browser's, went
       // when its settings moved to its new tab, Atmos Browser 1.4.0; an
       // older copy's show on Appearance.)
       category: surface !== 'settings' ? '' : 'Appearance',
@@ -258,9 +258,9 @@ function describeContributions(entry, files) {
 }
 
 // ── Commands (SDK 1.3) ───────────────────────────────────────────────────────
-// rev/ commands an extension adds to Atmos's command bar, declared in
-// "contributes.commands" so Atmos can list them while the extension's frames
-// are away and show them before a sandboxed extension is approved. Core's
+// rev/ commands a plugin adds to Atmos's command bar, declared in
+// "contributes.commands" so Atmos can list them while the plugin's frames
+// are away and show them before a sandboxed plugin is approved. Core's
 // own names can't be taken.
 // command-list.js CORE_COMMANDS' names (command-list.test.cjs checks they agree).
 const CORE_COMMAND_NAMES = Object.freeze(['settings', 'plugins', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload']);
@@ -273,13 +273,13 @@ function commandText(value, max) {
 }
 
 /**
- * An extension's commands as the bar uses them:
+ * A plugin's commands as the bar uses them:
  *   [{ name, args, about, takesArgs, suggests }]
  *   name       what follows rev/ (lowercase letters, digits, -; not one of Atmos's)
  *   args       a hint for what it takes ("room or person")
  *   about      a line saying what it does
  *   takesArgs  Enter on the command waits for something typed after it
- *   suggests   the extension lists choices as you type (atmos.commands.handle's suggest)
+ *   suggests   the plugin lists choices as you type (atmos.commands.handle's suggest)
  *   aliases    other names typed for it (SDK 1.6: rev/pause for rev/play), at most 3,
  *              never Atmos's names nor another of its own commands' names
  */
@@ -322,7 +322,7 @@ function describeCommands(entry) {
 }
 
 /**
- * An extension's slot on the taskbar ("contributes.taskbar", SDK 1.26: true,
+ * A plugin's slot on the taskbar ("contributes.taskbar", SDK 1.26: true,
  * or { label, icon, click, popup, popupWidth }), or null: { label, icon, click, popup }.
  * What it shows, its frame says (atmos.taskbar.set); whether it's there, the
  * user (taskbar-slots.cjs). `popup` (SDK 1.27): { entry, width }, the script
@@ -355,16 +355,16 @@ const IMPORT_MAP = JSON.stringify({ imports: { 'atmos-sdk': '/__atmos/sdk.js' } 
 const IMPORT_MAP_HASH = sha256Base64(IMPORT_MAP);
 
 // ── WebRTC (V6) ──────────────────────────────────────────────────────────────
-// An extension that doesn't declare "webrtc" can't connect with it
+// A plugin that doesn't declare "webrtc" can't connect with it
 // (frameConnections). It's also taken out of its documents by Core's guard,
 // so code that looks for it finds it isn't there
 // (sdk/no-webrtc.js), their first script, before any of its own. The
-// extension writes the rest of its HTML, so the guard can't be one of its
+// plugin writes the rest of its HTML, so the guard can't be one of its
 // own files: Core puts it there as it serves each document.
 const NO_WEBRTC = '<script src="/__atmos/no-webrtc.js"></script>';
 
 /**
- * Whether an extension keeps WebRTC in its frames: it declared "webrtc".
+ * Whether a plugin keeps WebRTC in its frames: it declared "webrtc".
  * Anything that can't be read keeps the guard.
  */
 function keepsWebRTC(permissions) {
@@ -372,7 +372,7 @@ function keepsWebRTC(permissions) {
 }
 
 /**
- * An HTML file of the extension's own, with the guard as its first script:
+ * An HTML file of the plugin's own, with the guard as its first script:
  * after a doctype at its start (so the page keeps its mode), else before
  * everything. Before everything also means no byte-order mark is read: a
  * UTF-16 one would otherwise turn the guard into other characters. The
@@ -388,7 +388,7 @@ function guardDocument(bytes) {
 
 /**
  * The HTML document every frame starts from; the SDK loads the entry.
- * `webrtc`: the extension declared it, so no guard.
+ * `webrtc`: the plugin declared it, so no guard.
  */
 function frameDocument({ webrtc = false } = {}) {
   return '<!doctype html>\n<html><head><meta charset="utf-8">'

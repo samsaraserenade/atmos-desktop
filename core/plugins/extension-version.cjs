@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Extension versions and version ranges: the small part of semver Atmos
+ * Plugin versions and version ranges: the small part of semver Atmos
  * needs to compare packages and check dependencies.
  *
  * Versions are MAJOR.MINOR.PATCH with an optional pre-release
@@ -130,7 +130,7 @@ function fullEngineRange(range) {
 
 /**
  * Whether this Atmos (`appVersion`) is one the manifest says it runs on:
- * "engines": { "atmos": "<range>" }, as npm and VS Code extensions do.
+ * "engines": { "atmos": "<range>" }, as npm and VS Code plugins do.
  * { ok, reason }. No "engines" (or no "atmos" in it) is ok; a malformed one
  * never is. An Atmos whose own version isn't known (a test) passes.
  */

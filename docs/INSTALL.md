@@ -80,7 +80,7 @@ screen and system files come back, and the packages that came only for Atmos go.
 NVIDIA's stay, as your screen needs them. Restart to finish. If you had no other
 login screen, the computer starts at a text console.
 
-Your files stay, and so do Atmos's settings and extensions. To delete those too,
+Your files stay, and so do Atmos's settings and plugins. To delete those too,
 remove `~/.config/atmos`, `~/.local/share/atmos`, `~/.local/state/atmos` and
 `~/.cache/atmos`.
 

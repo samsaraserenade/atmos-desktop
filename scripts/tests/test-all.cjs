@@ -3,7 +3,7 @@
 /**
  * Every automated test in the repo, in one run (npm run test:all).
  *
- * The npm test:* scripts, linux/'s and the compositor's own (compositor/atmos-tests: C++, make and g++) included. Extensions have their own repositories, and their own
+ * The npm test:* scripts, linux/'s and the compositor's own (compositor/atmos-tests: C++, make and g++) included. Plugins have their own repositories, and their own
  * `npm test`. The end-to-end scripts (scripts/e2e) are not included: they need
  * Electron and a display.
  *
@@ -35,7 +35,7 @@ function finish() {
   process.exit(failed ? 1 : 0);
 }
 
-// Core, permissions, the build hook, the extension template and SDK kit,
+// Core, permissions, the build hook, the plugin template and SDK kit,
 // and the session's own files (linux/: the Hyprland rules, the session scripts, the package).
 const packageJson = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
 for (const script of ['test:core', 'test:permissions', 'test:build', 'test:sdk', 'test:linux', 'test:compositor']) {

@@ -1,11 +1,11 @@
 /**
- * What an extension may do: one rule for every gate that asks, so they can't
+ * What a plugin may do: one rule for every gate that asks, so they can't
  * disagree. The catalog (extension-catalog.cjs) uses it.
  *
- * Access comes from what an extension declares, which you saw and approved
+ * Access comes from what a plugin declares, which you saw and approved
  * (extension-trust.cjs), never from who made it. A signature says who made
  * it and grants nothing (2 November 2026: there are no official and community
- * extensions any more):
+ * plugins any more):
  *
  *   system     part of Atmos itself (core/system)
  *   full       outside the sandbox (declaresFullAccess)
@@ -21,7 +21,7 @@ export const ACCESS_LEVELS = Object.freeze(['system', 'full', 'sandboxed']);
  */
 export const FULL_ACCESS_KEYS = Object.freeze(['node', 'electron', 'ipc', 'provides', 'web']);
 
-// Core gives these services what no other extension gets, by id (where
+// Core gives these services what no other plugin gets, by id (where
 // you are): whichever copy has the id has full access.
 const CORE_PROVIDERS = Object.freeze(['service:location']);
 
@@ -32,7 +32,7 @@ function fullAccessKeysAsked(permissions) {
 }
 
 /**
- * Why an extension is outside the sandbox: 'main' (it has main-process
+ * Why a plugin is outside the sandbox: 'main' (it has main-process
  * code), 'provider' (one of Core's providers), 'library' (its code runs in
  * the frames of whatever imports it, with their access), and each
  * permission on FULL_ACCESS_KEYS it asks for. Empty: it's sandboxed.
@@ -47,7 +47,7 @@ export function fullAccessReasons({ kind, id, manifest, hasMain = false }) {
 }
 
 /**
- * Whether an extension is outside the sandbox (fullAccessReasons). Its
+ * Whether a plugin is outside the sandbox (fullAccessReasons). Its
  * approval says so (extension-trust.cjs).
  */
 export function declaresFullAccess(options) {
@@ -55,7 +55,7 @@ export function declaresFullAccess(options) {
 }
 
 /**
- * Whether an extension has full access only to show web pages: "web": true is
+ * Whether a plugin has full access only to show web pages: "web": true is
  * its one reason, its frames have an origin of their own ("isolation":
  * "origin", so they can't read the storage of the others with full access),
  * and it reads nothing Atmos's page kept ("legacyStorage"). Its code then
@@ -63,7 +63,7 @@ export function declaresFullAccess(options) {
  * the web pages it shows run in Core's web host, in a session of their own.
  * What full access still gives its frames: web pages; links and windows
  * opened without asking; up to 8 keys heard anywhere in Atmos (a boot
- * frame's); what other extensions share with extensions that have full
+ * frame's); what other plugins share with plugins that have full
  * access, for those it names in "invokes". Approval says this instead of
  * "full access to your computer" (Settings, extension-trust.cjs).
  */
@@ -73,5 +73,5 @@ export function fullAccessForWebOnly({ kind, id, manifest, hasMain = false }) {
     && manifest.isolation === 'origin' && manifest.legacyStorage === undefined;
 }
 
-/** Whether an extension of `access` is held to its sandbox: everything Atmos doesn't know otherwise is. */
+/** Whether a plugin of `access` is held to its sandbox: everything Atmos doesn't know otherwise is. */
 export const isSandboxed = access => access !== 'system' && access !== 'full';

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * What a framed extension asks Atmos to do for it, since its frame can't
+ * What a framed plugin asks Atmos to do for it, since its frame can't
  * (moved out of main.js 25 Dec 2026, as it was): save a file you name, open
  * one you pick, reach the folders you chose for it, open a link, show a
  * notification, fetch from the hosts it declares. Each channel checks who
@@ -29,20 +29,20 @@ function createExtensionAsks({
 }) {
   const { app, BrowserWindow, dialog, shell } = electron;
 
-  // ── Extensions' notifications and links ──────────────────────────────────────
-  // System notifications for framed extensions, which can't use the
+  // ── Plugins' notifications and links ──────────────────────────────────────
+  // System notifications for framed plugins, which can't use the
   // Notification API themselves. The bridge in the page has checked the
-  // extension declares "notifications"; this checks again against its trust
-  // record. A click brings Atmos forward and tells the extension's frames,
+  // plugin declares "notifications"; this checks again against its trust
+  // record. A click brings Atmos forward and tells the plugin's frames,
   // or shows its panel when no frame of it listens for the click.
-  // A link an extension's frame asks Atmos to open (atmos-sdk.js routes link
+  // A link a plugin's frame asks Atmos to open (atmos-sdk.js routes link
   // clicks and window.open here; community frames can't open windows
   // themselves). Official ones open; a sandboxed one opens after a click in
   // its own frame, and otherwise asks (extension-links.cjs, the A5 fix).
   const _linkQuestions = new Set();  // "kind:id" with a question up
   const _linksBlocked = new Set();   // "kind:id" blocked until Atmos restarts
   // Where the Atmos window last had a mouse button pressed, and how long ago:
-  // whether you just clicked in an extension (extension-frame-host.js
+  // whether you just clicked in a plugin (extension-frame-host.js
   // _clickedJustNow: Location's Detect). From Chromium's
   // own input, so no frame can make one up.
   _page.handle('atmos:last-click', [ROLE.desktop], () => {
@@ -52,11 +52,11 @@ function createExtensionAsks({
     return latest ? { x: latest.x, y: latest.y, ago: Date.now() - latest.at, surface: latest.kind || null } : null;
   });
 
-  // ── Files an extension saves (atmos.files.save, SDK 1.10) ────────────────────
-  // A file you name in Atmos's save dialog, for an extension that asks right
+  // ── Files a plugin saves (atmos.files.save, SDK 1.10) ────────────────────
+  // A file you name in Atmos's save dialog, for a plugin that asks right
   // after a click or a key in its frame (that frame has the keyboard, and its
   // window had the click or key within links.CLICK_MS): never a dialog out of
-  // nowhere, nor from a background frame. The extension hands over the bytes
+  // nowhere, nor from a background frame. The plugin hands over the bytes
   // and gets the file's name back, never where it went; what it may write is
   // that one file, once, within ten minutes of your choosing it (a song takes
   // a while to render), its size asked about before any bytes cross
@@ -142,7 +142,7 @@ function createExtensionAsks({
     _mustActFor(event, `${kind}:${id}`);
     const ref = `${kind}:${id}`;
     // First its size (a number), before the page reads the frame's Blob: the
-    // token must be this extension's and fresh, the size within the cap, and
+    // token must be this plugin's and fresh, the size within the cap, and
     // the answer waits for its write in flight. Then the bytes, that many, once.
     if (typeof data === 'number') return _saveTargets.ready(ref, token, data);
     const target = _saveTargets.take(ref, token, data);
@@ -163,7 +163,7 @@ function createExtensionAsks({
   });
 
   // ── Files you open and folders you choose (atmos.files.open, atmos.folders; SDK 1.20) ─────────────
-  // A sandboxed extension reaches your files only through these: a file you
+  // A sandboxed plugin reaches your files only through these: a file you
   // pick, once, or the folders you picked for it ("folders": "read" | "write"
   // in its permissions), never anything hidden or outside them
   // (extension-folders.cjs). 7 Dec 2026: Music had full access only for this.
@@ -366,7 +366,7 @@ function createExtensionAsks({
     return _notifications.show(kind, id, options, browser, _shownName(entry));
   });
 
-  // atmos.fetch(): a framed extension's HTTP request, made here for it (no
+  // atmos.fetch(): a framed plugin's HTTP request, made here for it (no
   // CORS, no cookies, only its declared hosts, never a local address; see
   // extension-fetch.cjs). The page's bridge stamps the caller, as for invoke().
   // Unpackaged, --fetch-test=<file> ({ "hosts": { "name": { "address",

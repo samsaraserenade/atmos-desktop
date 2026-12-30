@@ -1,23 +1,23 @@
-// Sandboxed extensions' panels as windows of their own (main.js
+// Sandboxed plugins' panels as windows of their own (main.js
 // _panelWindowSpecs, panel-window-host.cjs ownWindowTitle, panel.html),
 // in the Atmos session with the
 // shell's windows, on a Wayland display (headless sway will do), against a
 // stand-in Hyprland in this run's own runtime folder, with the bundled
-// extensions and three sandboxed ones: the Hello Frame fixture
+// plugins and three sandboxed ones: the Hello Frame fixture
 // (fixtures/plugins), a glass panel ("glass": true), and one whose panel is
 // called "Sable", as Finance's window is (its display name since 10 Nov). No compositor is
 // started and no real Hyprland is reached; Atmos's dialogs are answered by
 // the test (main's dialog stubbed). Atmos starts twice, with the same profile:
 //   1. approved while Atmos runs: Hello Frame's panel gets a window at once
 //      (_refreshPanelWindows); Settings' Add from a file stages a packed
-//      extension for the next start;
+//      plugin for the next start;
 //   2. started again:
 //      - Hello Frame's panel opens in a window of its own, not in the
 //        desktop window: Core's title bar with its name and icon, its frame
 //        under it, presented as a window;
 //      - in it, the frame is as sandboxed as in the desktop window (no
 //        parent, no atmosCore, Atmos's own schemes and undeclared hosts
-//        blocked, undeclared extensions refused), and its state and events
+//        blocked, undeclared plugins refused), and its state and events
 //        work through Atmos (a visit counted from each start);
 //      - the window speaks for Hello Frame alone;
 //      - its title bar has its name alone;
@@ -29,7 +29,7 @@
 //      - a second start with --dev-extension hands its folder over: it says
 //        so where it was started, Atmos asks (naming the folder), loads it
 //        for this session and gives its panel a window; a folder with an
-//        installed extension's id is refused (said, not asked); the question
+//        installed plugin's id is refused (said, not asked); the question
 //        is attached only to an Atmos window that has the focus (else it's a
 //        window of its own: on the desktop window it could open out of
 //        sight); Settings' Develop from a folder loads one without asking,
@@ -250,7 +250,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
         fetchUndeclared: results.fetchUndeclared, fetchAppShell: results.fetchAppShell, fetchPluginScheme: results.fetchPluginScheme,
         fetchFirstPartyFrame: results.fetchFirstPartyFrame, popup: results.popup, invokeUndeclared: results.invokeUndeclared, invokeUnshared: results.invokeUnshared,
       };
-      check('…as sandboxed as in the desktop window: no parent or atmosCore, Atmos\'s schemes and undeclared hosts blocked, undeclared and unshared extensions refused',
+      check('…as sandboxed as in the desktop window: no parent or atmosCore, Atmos\'s schemes and undeclared hosts blocked, undeclared and unshared plugins refused',
         sandbox?.parent === 'blocked' && sandbox.windowAtmos === 'undefined' && sandbox.windowAtmosCore === 'undefined'
           && ['fetchUndeclared', 'fetchAppShell', 'fetchPluginScheme', 'fetchFirstPartyFrame'].every(key => sandbox[key] === 'blocked')
           && sandbox.popup === 'null' && /Error/.test(String(sandbox.invokeUndeclared)) && /Error/.test(String(sandbox.invokeUnshared)), { sandbox });
@@ -336,7 +336,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
       const saved = devFrame ? await waitFor(() => devFrame.evaluate(() => window.__saved), Boolean, 60) : null;
       const onDisk = fs.existsSync(savePath) ? [...fs.readFileSync(savePath)] : null;
       const saveAsked = (await asked(app)).find(item => item.type === 'save');
-      check('atmos.files.save in a panel window: refused without a click; after one, Atmos\'s save dialog (naming the extension) and the file written',
+      check('atmos.files.save in a panel window: refused without a click; after one, Atmos\'s save dialog (naming the plugin) and the file written',
         noClick?.error === 'NotAllowedError' && saved?.ok?.name === 'Dev beat.wav' && JSON.stringify(onDisk) === '[82,73,70,70]'
           && /Save a file from Dev Panel/.test(saveAsked?.title || '') && /Dev beat\.wav$/.test(saveAsked?.defaultPath || ''), { noClick, saved, onDisk, saveAsked });
       const twoFrame = fileWindow ? await waitFor(async () => frameIn(fileWindow, 'plugin:file-panel') || null, Boolean, 60) : null;
@@ -346,7 +346,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
         return sdk ? await sdk.default.midi.inputs().then(() => 'listed', error => error.name) : 'no sdk';
       }) : null;
       const allow = devWindow ? await devWindow.evaluate(() => document.querySelector('iframe')?.getAttribute('allow')) : null;
-      check('atmos.midi: for the extension that declares "midi" (Atmos opens MIDI; the frame gets no Web MIDI of its own), refused to one that doesn\'t',
+      check('atmos.midi: for the plugin that declares "midi" (Atmos opens MIDI; the frame gets no Web MIDI of its own), refused to one that doesn\'t',
         !/midi/.test(allow || '') && midiDeclared?.inputs === 'array' && midiDeclared.listens === 'function' && ['SecurityError', 'NotAllowedError'].includes(midiDeclared.direct)
           && midiUndeclared === 'AtmosPermissionError', { allow, midiDeclared, midiUndeclared });
 
@@ -369,9 +369,9 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
       const refusedStart = await secondStart([`--dev-extension=${devClash}`]);
       const told = await waitFor(() => asked(app), list => Array.isArray(list) && list.length > 0, 80, 150);
       const helloPath = await page.evaluate(async () => (await window.atmosCore.listPlugins()).find(item => item.id === 'hello-frame')?.path);
-      check('…a folder with an installed extension\'s id is refused, said rather than asked',
+      check('…a folder with an installed plugin\'s id is refused, said rather than asked',
         refusedStart.code === 0 && Array.isArray(told) && told.length === 1 && told[0].type === 'info'
-          && /an installed extension has the id 'hello-frame'/.test(told[0].detail || '') && helloPath && !helloPath.startsWith(devClash), { told, helloPath });
+          && /an installed plugin has the id 'hello-frame'/.test(told[0].detail || '') && helloPath && !helloPath.startsWith(devClash), { told, helloPath });
 
       // A question left open (out of sight, unanswered) doesn't hold up Settings.
       await app.evaluate(() => { globalThis.__asked = []; globalThis.__hold = true; });

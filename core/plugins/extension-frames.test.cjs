@@ -26,7 +26,7 @@ test('isolation: a first-party plugin may ask for an origin of its own', () => {
   const isolated = entry('full', { manifest: { runtime: 'frame', isolation: 'origin' } });
   assert.equal(frames.frameOrigin(isolated), 'atmos-ext://first-party-plugin-hello');
   assert.equal(frames.frameOrigin(entry('full', { kind: 'service', manifest: { isolation: 'origin' } })), 'atmos-ext://first-party-service-hello');
-  // Only first-party: a third-party extension is isolated already, and can't pick a first-party host.
+  // Only first-party: a third-party plugin is isolated already, and can't pick a first-party host.
   assert.equal(frames.frameOrigin(entry('sandboxed', { manifest: { isolation: 'origin' } })), 'atmos-ext://plugin-hello');
   assert.equal(frames.frameOrigin(entry('full', { manifest: { isolation: 'yes' } })), 'atmos-ext://first-party');
 });
@@ -73,7 +73,7 @@ test('WebRTC: the guard comes first in a document, unless the plugin declared "w
   for (const permissions of [undefined, {}, { browser: ['media'] }, { browser: ['nonsense'] }]) {
     assert.equal(frames.keepsWebRTC(permissions), false, JSON.stringify(permissions));
   }
-  // A document that mustn't run scripts (an SVG of an extension without it).
+  // A document that mustn't run scripts (an SVG of a plugin without it).
   assert.match(frames.frameCsp({ permissions: { browser: ['wasm'] }, scripts: false }), /script-src 'none';/);
 });
 
@@ -243,7 +243,7 @@ test('bridge: state, events and permission checks', async () => {
   await assert.rejects(call('invoke', 'plugin:notes', 'x'), /not permitted to invoke plugin:notes/);
   assert.deepEqual(await call('invoke', 'plugin:hello', 'own', 1), { caller: 'plugin:hello', kind: 'plugin', id: 'hello', channel: 'own', args: [1] });
   await assert.rejects(call('invoke', 'notes', 'x'), /is not a plugin/);
-  // Another extension's handlers: only those it shares, and the call says who's asking.
+  // Another plugin's handlers: only those it shares, and the call says who's asking.
   assert.deepEqual(await call('invoke', 'service:helper', 'lookup', 2), { caller: 'plugin:hello', kind: 'service', id: 'helper', channel: 'lookup', args: [2] });
   await assert.rejects(call('invoke', 'service:helper', 'read-any-file', '/etc/passwd'), /doesn't share its 'read-any-file' handler with sandboxed plugins/);
   await assert.rejects(call('invoke', 'service:plotting', 'x'), /doesn't share/);

@@ -1,5 +1,5 @@
 'use strict';
-// The idle policy for extension frames (extension-frame-sleep.js).
+// The idle policy for plugin frames (extension-frame-sleep.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

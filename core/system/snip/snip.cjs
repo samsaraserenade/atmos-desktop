@@ -1,7 +1,7 @@
 /**
  * Atmos's snipping tool, in the Atmos session on Linux: Super+Shift+S or
  * Print (the compositor's keys, through atmos-control) and rev/screenshot.
- * Atmos's own, in the main process: no extension, frame or web page can
+ * Atmos's own, in the main process: no plugin, frame or web page can
  * start a capture or read one.
  *
  *   region   drag an area, or click a window to take it (the default)

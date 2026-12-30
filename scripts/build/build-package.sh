@@ -8,7 +8,7 @@
 #
 # Writes atmos-desktop-<version>-<rel>-x86_64.pkg.tar.zst there, and the same
 # as atmos-desktop-x86_64.pkg.tar.zst, the name the desktop-latest release
-# keeps for the newest. Before pack:extensions, with the same <out>: that signs
+# keeps for the newest. Before pack:plugins, with the same <out>: that signs
 # their checksums, which the installer checks. Needs makepkg (base-devel). Run as yourself. Only from a commit GitHub's tests passed for
 # (scripts/release/ci-green.cjs); ATMOS_ANY_TESTS=1 for one to try, not to release.
 set -euo pipefail
@@ -26,4 +26,4 @@ mkdir -p "$OUT"
 rm -f "$OUT"/atmos-desktop-*.pkg.tar.zst "$OUT"/SHA256SUMS{,.sig} # an older release's
 cp "$pkg" "$OUT/"
 cp "$pkg" "$OUT/atmos-desktop-x86_64.pkg.tar.zst"
-echo "build-package: $OUT/$(basename "$pkg") (and atmos-desktop-x86_64.pkg.tar.zst); pack:extensions signs them"
+echo "build-package: $OUT/$(basename "$pkg") (and atmos-desktop-x86_64.pkg.tar.zst); pack:plugins signs them"

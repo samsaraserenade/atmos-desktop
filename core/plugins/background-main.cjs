@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The hidden window that runs extensions' boot frames, and the relay between
+ * The hidden window that runs plugins' boot frames, and the relay between
  * Atmos's windows (moved out of main.js 29 Dec 2026, as it was). What the
  * relay lets through is decided in frame-relay.cjs.
  *
@@ -23,17 +23,17 @@ function createBackgroundMain({
 
   // ── The background window and the relay (frame-relay.cjs) ─────────────────────
   // In the Atmos session with the shell's windows, a hidden window holds the
-  // boot frames of services and sandboxed extensions, and Location's hub.
+  // boot frames of services and sandboxed plugins, and Location's hub.
   // What one window's frames ask of another goes through the relay: only its
   // kinds, a caller the sending window may speak for, to the window holding
   // the target, the reply from that window only.
   let _background = null;
   let _backgroundQuitting = false;
-  // Which extensions' boot frames the background window holds (4c): in the
+  // Which plugins' boot frames the background window holds (4c): in the
   // Atmos session with the shell's windows, every service's and every
   // sandboxed one's, and those that say so ("runsIn": "background"). Wallpaper reaches
   // the other windows as plain data (6b). A sandboxed
-  // extension can't use background(). Decided once, at start: one approved
+  // plugin can't use background(). Decided once, at start: one approved
   // later runs in the desktop window until the next start.
   let _backgroundRefs = null;
   function _bootFrameHome(entry) {
@@ -59,7 +59,7 @@ function createBackgroundMain({
   // The desktop window asks which boot frames are another window's (it starts the others).
   _page.handle('frames:elsewhere', [ROLE.desktop], () => [..._backgroundExtensions(), ..._appExtensions()]);
 
-  // Made as Atmos starts when an extension's boot frame lives there, else only once something is asked of it.
+  // Made as Atmos starts when a plugin's boot frame lives there, else only once something is asked of it.
   function _startBackgroundHost() {
     if (!_shellMode() || _background || _backgroundQuitting) return;
     const win = new BrowserWindow({
@@ -69,7 +69,7 @@ function createBackgroundMain({
         webviewTag: false, spellcheck: false, backgroundThrottling: false, defaultFontFamily: _fontDefaults(),
       },
     });
-    // It speaks for the extensions whose boot frames it holds, and no other.
+    // It speaks for the plugins whose boot frames it holds, and no other.
     _roles.assign(win.webContents, { role: ROLE.background, extensions: _backgroundExtensions() });
     win.on('page-title-updated', event => event.preventDefault());
     // What its page and boot frames say, in the session's log (atmos-run).
@@ -133,23 +133,23 @@ function createBackgroundMain({
     roles: _roles,
     // Where each target lives: the Location hub in the background window
     // (4b), with the boot frames it holds (4c): their services, commands and
-    // keys. Every extension's state and panel, and the other hubs, are the
+    // keys. Every plugin's state and panel, and the other hubs, are the
     // desktop window's. A ping may name either window.
     // An app's own window (step 6: Atmos Browser's) holds its boot frame: its
     // services, commands and keys go there.
     homeOf: (target, kind) => {
       const desktop = _roles.contentsOf([ROLE.desktop])[0] || null;
       if (target === 'window:background' || target === 'hub:location') return _backgroundContents();
-      // An extension's state is the desktop window's.
+      // A plugin's state is the desktop window's.
       if (target === 'window:desktop' || kind === 'state' || kind === 'panel' || kind === 'hub') return desktop;
       if (_appExtensions().includes(target)) return _panelWindows()?.contentsFor(target) ?? null;
       return _backgroundExtensions().includes(target) ? _backgroundContents() : desktop;
     },
     send: (contents, message, how = 'request') => _whenLoaded(contents, () => contents.send(how === 'push' ? 'frames:push' : 'frames:relay', message)),
-    // The windows that hold extension frames.
+    // The windows that hold plugin frames.
     pushTargets: () => _roles.contentsOf([ROLE.desktop, ROLE.background, ROLE.panel]),
     // A hub op that needs a service (Wallpaper, Location's
-    // reads), and a hub's value (Location's): only for an extension that
+    // reads), and a hub's value (Location's): only for a plugin that
     // declares it.
     mayUse: (ref, service) => {
       const entry = _framedEntries().find(item => refOf(item) === ref);
@@ -157,9 +157,9 @@ function createBackgroundMain({
       const invokes = _trust()?.get(entry)?.permissions.invokes || entry.manifest?.permissions?.invokes || [];
       return invokes.includes(service);
     },
-    // A method another extension exposed: running, declared and shared with it, as its bridge checks.
+    // A method another plugin exposed: running, declared and shared with it, as its bridge checks.
     authorizeCall: (ref, target, method) => _described.invokes.authorizeCall(ref, target, method),
-    // What Atmos's page saved before the extension had state of its own: an
+    // What Atmos's page saved before the plugin had state of its own: an
     // one with full access's, for the namespaces it declares, as its bridge checks.
     mayReadLegacy: (ref, namespace) => {
       const entry = _framedEntries().find(item => refOf(item) === ref);

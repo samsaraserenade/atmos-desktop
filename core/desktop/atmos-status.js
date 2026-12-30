@@ -1,8 +1,8 @@
 /**
  * What Atmos has to say while Settings is shut, and what the desktop's menu and
- * the mouse's back button do. The taskbar has no Settings or Extensions button,
+ * the mouse's back button do. The taskbar has no Settings or Plugins button,
  * so what they'd say is a dot on the Atmos button: a newer Atmos, or in the
- * negative colour an extension that needs you (an approval, an update, a
+ * negative colour a plugin that needs you (an approval, an update, a
  * failure), said on hover. With the shell's windows the taskbar is a window of
  * its own, told by shell-link.js (onAtmosDot); otherwise it's in this page.
  */
@@ -19,7 +19,7 @@ document.getElementById('acc-plugin-settings')?.addEventListener('click', event 
 }, true);
 
 let atmosUpdate = null;      // what's said about a newer Atmos, if any
-let extensionAttention = []; // what needs you of the extensions (describeExtensionAttention)
+let extensionAttention = []; // what needs you of the plugins (describeExtensionAttention)
 
 let atmosDot = { state: null, said: '' };
 const atmosDotListeners = new Set();
@@ -52,7 +52,7 @@ function describeAtmosUpdate(summary) {
 
 function describeExtensionAttention(summary) {
   const lines = [];
-  // A sandboxed extension copied in by hand shows nothing until approved.
+  // A sandboxed plugin copied in by hand shows nothing until approved.
   const approvals = summary?.approvals || [];
   if (approvals.length) {
     lines.push(approvals.length === 1

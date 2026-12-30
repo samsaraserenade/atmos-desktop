@@ -1,14 +1,14 @@
 'use strict';
 /**
  * The taskbar's slots, by its right end or where you drag them (22 December 2026): each an
- * extension's. It declares one ("contributes.taskbar", SDK 1.26) and its
+ * plugin's. It declares one ("contributes.taskbar", SDK 1.26) and its
  * frame says what it shows (atmos.taskbar.set); Atmos draws it
  * (taskbar-tray.js drawSlot). Two come with Atmos (plugins/clock and
  * plugins/now-playing). One that's a slot and nothing else (`own`) is there
- * while its extension is switched on; an app's, once you turn on "Show on
- * the taskbar" on its page in Settings → Extensions.
+ * while its plugin is switched on; an app's, once you turn on "Show on
+ * the taskbar" on its page in Settings → Plugins.
  *
- * A slot is known by its extension's ref ('plugin:weather'). What's on, in
+ * A slot is known by its plugin's ref ('plugin:weather'). What's on, in
  * order, is kept in `file` (taskbar-slots.json in Atmos's data folder):
  * { format: 2, on: [key], sides: { key: 'left' | 'centre' }, screens: { key: name } } (not in `sides`: at the right;
  * not in `screens`, or that one unplugged: on the main screen's taskbar)
@@ -63,7 +63,7 @@ function keysOf(list) {
 
 /**
  * `known()`: the slots there are now, [{ key, label, icon, opens, popup, click, own, on }]
- * (those of the extensions running; `on`, for an `own` one: switched on); `tell(list)`: the taskbar's
+ * (those of the plugins running; `on`, for an `own` one: switched on); `tell(list)`: the taskbar's
  * new list; `screens()`: the other screens with a taskbar, by name; `centred()`: whether the apps were centred before their place was kept here (display.conf's, until 23 Dec 2026).
  */
 function createTaskbarSlots({ file, known, tell, screens = () => [], centred = () => false, fsImpl = fs, timers = { setTimeout, clearTimeout }, now = Date.now } = {}) {
@@ -103,7 +103,7 @@ function createTaskbarSlots({ file, known, tell, screens = () => [], centred = (
   /** New ones, at the left of the others (Atmos's own, where they're first, stay so). */
   const add = keys => { let at = 0; while (OWN.includes(on[at])) at++; on = [...on.slice(0, at), ...keys, ...on.slice(at)]; };
 
-  /** An extension that's a slot and nothing else is on the taskbar while it's switched on: new, at the left. */
+  /** A plugin that's a slot and nothing else is on the taskbar while it's switched on: new, at the left. */
   function adopt() {
     const fresh = known().filter(slot => slot.own && slot.on && !on.includes(slot.key)).map(slot => slot.key);
     if (fresh.length) add(fresh.slice(0, Math.max(0, MAX_ON - on.length)));
@@ -111,7 +111,7 @@ function createTaskbarSlots({ file, known, tell, screens = () => [], centred = (
 
   /**
    * What the taskbar draws, in order: [{ key, label, icon, opens, popup, click, side, screen, shows }]
-   * (`screen`: another than the main one, where it's there; `shows` null: nothing to show now; Atmos's own among them, the apps' and the recorder's their places alone). An extension that isn't running, or is off, is passed over, its place kept.
+   * (`screen`: another than the main one, where it's there; `shows` null: nothing to show now; Atmos's own among them, the apps' and the recorder's their places alone). A plugin that isn't running, or is off, is passed over, its place kept.
    */
   function drawn() {
     adopt();
@@ -140,7 +140,7 @@ function createTaskbarSlots({ file, known, tell, screens = () => [], centred = (
     refresh,
     /** Whether an app's is on the taskbar (its own page in Settings). */
     isOn: key => on.includes(key),
-    /** What an extension's slot shows from now on (null: nothing). False if it has no slot. */
+    /** What a plugin's slot shows from now on (null: nothing). False if it has no slot. */
     say(key, value) {
       if (!known().some(slot => slot.key === key)) return false;
       const shows = cleanSlot(value);
@@ -148,7 +148,7 @@ function createTaskbarSlots({ file, known, tell, screens = () => [], centred = (
       if (on.includes(key) && timer === null) timer = timers.setTimeout(refresh, Math.max(0, Math.min(TELL_MS, TELL_MS - (now() - toldAt))));
       return true;
     },
-    /** The notification there is now, or null: { text, sub, title, image, icon, dim, read } (`read`: `sub` is what it says, and longer; `image` a picture, else `icon`, an extension's own in one colour). */
+    /** The notification there is now, or null: { text, sub, title, image, icon, dim, read } (`read`: `sub` is what it says, and longer; `image` a picture, else `icon`, a plugin's own in one colour). */
     notify(value) {
       notice = value && {
         icon: iconOf(value.icon),

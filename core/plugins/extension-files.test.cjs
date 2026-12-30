@@ -1,5 +1,5 @@
 'use strict';
-// An extension's files as main.js lists them (extension-files.cjs): walked once, unreadable subfolders passed over.
+// A plugin's files as main.js lists them (extension-files.cjs): walked once, unreadable subfolders passed over.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

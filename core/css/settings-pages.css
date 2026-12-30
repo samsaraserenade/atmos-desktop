@@ -107,7 +107,7 @@
 }
 /* A row said only sometimes ("Needs a restart"): its display: grid outweighed [hidden] until 29 Oct. */
 .sa-row[hidden] { display: none; }
-/* A row's own icon only where it tells rows apart (the widgets, from their extensions). */
+/* A row's own icon only where it tells rows apart (the widgets, from their plugins). */
 .sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.9); letter-spacing: .01em; min-width: 0; }
 .sa-label small {
   display: block; margin-top: 3px; font-size: .6rem; line-height: 1.45; letter-spacing: .01em;
@@ -211,12 +211,12 @@ select[data-picker] { display: none !important; }
 .sa-label small:has(> .wallpaper-image-status:not(.is-error)) { display: none; }
 .wallpaper-image-status.is-error { color: var(--color-negative, #f87171); }
 
-/* A list of cards (Extensions, System, Panels) as a card of rows, as the other pages' rows are; a grid stays tiles. */
+/* A list of cards (Plugins, System, Panels) as a card of rows, as the other pages' rows are; a grid stays tiles. */
 #settings-menu-list .sm-card-group { border-top: 1px solid rgba(var(--ink-rgb),.08); }
 #settings-menu-list .sm-manager-heading + .sm-card-group { border-top: 0; }
 #settings-menu-list .sm-card-group .sm-card-main { padding: 0 4px; }
 .sm-card-main .sm-toggle { cursor: pointer; }
-/* An extension card shows its details when clicked (anywhere but its switch and buttons). */
+/* A plugin card shows its details when clicked (anywhere but its switch and buttons). */
 .sm-extension-card > .sm-card-main[role="button"] { cursor: pointer; }
 .sm-extension-card > .sm-card-main:not([role="button"]) { cursor: default; }
 .sm-extension-card > .sm-card-main:focus-visible { outline: 1px solid rgba(var(--ink-rgb),.35); outline-offset: -1px; border-radius: 8px; }
@@ -364,7 +364,7 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 .sa-colour-dropper[hidden] { display: none; }
 .sa-colour-dropper:hover { color: rgb(var(--ink-rgb)); }
 .sa-colour-dropper svg { width: 14px; height: 14px; }
-/* The Extensions page's view switch: the same sunken strip */
+/* The Plugins page's view switch: the same sunken strip */
 .sm-header-actions .sm-trust-secondary, .sm-header-actions .sm-restart-button { height: var(--sm-control); }
 /* Keys, drawn as keys */
 .sm-keys kbd { padding: 4px 7px; border-radius: 5px; border: 1px solid rgba(var(--ink-rgb),.12); border-bottom-width: 2px; background: var(--sm-fill); font-size: .62rem; }

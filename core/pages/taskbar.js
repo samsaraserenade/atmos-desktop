@@ -20,7 +20,7 @@
  *            along the bar and it stays there. One that opens again later
  *            goes at the end.
  *   right    the tray (taskbar-tray.js, the same as the desktop's was):
- *            the slots, each an extension's (Clock's, Now Playing's). Settings and the sound are in the launcher.
+ *            the slots, each a plugin's (Clock's, Now Playing's). Settings and the sound are in the launcher.
  *            Drag one to the left or the centre and it stays there
  *            (slot-drag.js); the apps' icons too, all together, by one of
  *            them pulled past their end. With many open at the left, the
@@ -82,7 +82,7 @@ document.body.append(bar);
 const entriesHost = bar.querySelector('.taskbar-panels');
 const wordmark = bar.querySelector('.sidebar-footer-name');
 wordmark.addEventListener('click', () => link?.send('command-bar'));
-/** What Settings has to say (a newer Atmos, an extension that needs you): a dot on the Atmos button, said on hover. */
+/** What Settings has to say (a newer Atmos, a plugin that needs you): a dot on the Atmos button, said on hover. */
 function showDot({ state = null, said = '' } = {}) {
   const brand = bar.querySelector('.sidebar-footer-brand');
   brand.classList.toggle('has-attention', state === 'attention');

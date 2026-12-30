@@ -5,7 +5,7 @@
  * main process (shell-windows.cjs says which messages, in which shapes).
  *
  *   tells     the theme as drawn here, Settings' dot (an approval, a failure, a newer Atmos)
- *   does      show an extension's panel (its slot clicked), open Settings, the command bar
+ *   does      show a plugin's panel (its slot clicked), open Settings, the command bar
  */
 import { onAtmosDot } from './atmos-status.js';
 import { inShell } from './taskbar.js';

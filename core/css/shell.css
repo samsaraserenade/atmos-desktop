@@ -138,7 +138,7 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 #sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:-3px; right:-4px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:#f87171; }
-/* A slot (taskbar-slots.cjs): the clock, or an extension's. A line and a smaller one under it, after its icon if it has one. */
+/* A slot (taskbar-slots.cjs): the clock, or a plugin's. A line and a smaller one under it, after its icon if it has one. */
 #sidebar-footer.is-taskbar .taskbar-slot { width:auto; max-width:300px; padding:0 10px; display:flex; align-items:center; gap:8px; }
 .taskbar-slot-lines { min-width:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .taskbar-slot-lines > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
@@ -171,7 +171,7 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
   box-shadow:0 12px 40px rgba(0,0,0,.5); color:rgb(var(--ink-rgb)); font:500 .74rem var(--app-font-family, sans-serif);
 }
 .taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
-/* An app's menu of a community extension's window: its name gives way to the mark. */
+/* An app's menu of a community plugin's window: its name gives way to the mark. */
 
 /* ── The command bar's window (launcher/bar.js) ────────────────────────────
    Its field along the bottom, the list rising above it; the rest of the

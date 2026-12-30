@@ -1,5 +1,5 @@
 /**
- * Settings → Extensions: the page itself (Discover, Installed, Updates, and one extension's own page).
+ * Settings → Extensions: the page itself (Discover, Installed, Updates, and one plugin's own page).
  */
 import { manager, view, matchesSearch } from './state.js';
 import {
@@ -15,7 +15,7 @@ import {
 
 /**
  * What removing `extension` would leave unused: installed, removable
- * extensions it depends on (and so on down) that nothing else installed
+ * plugins it depends on (and so on down) that nothing else installed
  * uses, and that aren't already being removed.
  */
 function _leftUnused(extension, installed, pendingByKey) {
@@ -128,7 +128,7 @@ export function renderExtensionManagerPage() {
     return;
   }
 
-  // Remove, and its confirmation, as each installed extension's page shows them.
+  // Remove, and its confirmation, as each installed plugin's page shows them.
   const controls = extension => {
     const key = `${extension.kind}:${extension.id}`;
     const change = pendingByKey.get(key);
@@ -154,7 +154,7 @@ export function renderExtensionManagerPage() {
     };
   };
 
-  // An extension's own page.
+  // A plugin's own page.
   const detail = manager.detail ? storeItem(manager.detail) : null;
   if (manager.detail && !detail) manager.detail = null;
   if (detail) {
@@ -166,7 +166,7 @@ export function renderExtensionManagerPage() {
     return;
   }
 
-  // What needs you, on every tab: approvals (extensions copied in by hand wait without showing anything), problems,
+  // What needs you, on every tab: approvals (plugins copied in by hand wait without showing anything), problems,
   // updates that failed, the last Add from a file, and what waits for a restart.
   if (summary.approvals?.length) {
     sections.push(`<div class="sm-manager-heading">Waiting for your approval</div><div class="sm-card-group">`);

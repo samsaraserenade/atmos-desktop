@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Developer folders in the main process (moved out of main.js 25 Dec 2026,
- * as it was): watched while Atmos runs, a change reloading the extension's
+ * as it was): watched while Atmos runs, a change reloading the plugin's
  * frames, and folders handed over by a second start, or chosen in Settings,
  * loaded for this session. What they may do is the catalog's and the trust
  * check's to say (extension-catalog.cjs, extension-trust.cjs), never this.
@@ -25,8 +25,8 @@ function createDeveloperFolders({
 }) {
   const { BrowserWindow, dialog } = electron;
 
-  // ── Developer folders (--dev-extension) and stand-ins ───────────────────────
-  // A change to a file reloads the extension's frames; a changed plugin.json
+  // ── Developer folders (--dev-plugin) and stand-ins ───────────────────────
+  // A change to a file reloads the plugin's frames; a changed plugin.json
   // is read again first (permissions, network hosts). New or removed surfaces
   // need a restart, which Settings says. So does a change to a stand-in's
   // main-process code (21 October 2026): its main.cjs, and every file of the
@@ -142,7 +142,7 @@ function createDeveloperFolders({
   }
 
   // ── Developer folders handed over while Atmos runs ──────────────────────────
-  // Atmos runs once per profile. A second start (`npm start -- --dev-extension=
+  // Atmos runs once per profile. A second start (`npm start -- --dev-plugin=
   // <folder>` while Atmos is open, as in the Atmos session, where it always
   // is) hands its folders to this one and quits (app.requestSingleInstanceLock
   // below). They load for this session only, as the flag's folders do, and

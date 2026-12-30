@@ -22,6 +22,6 @@ test('a declared default, else the first registered', async () => {
 });
 
 test('a second claim of the same rank is reported and passed over, never refused', async () => {
-  // Before 0.18 the second "default": true threw, and that extension's panel was lost.
+  // Before 0.18 the second "default": true threw, and that plugin's panel was lost.
   assert.deepEqual(await register([{ id: 'a', declared: true }, { id: 'b', declared: true }]), { id: 'a', ignored: ['b'] });
 });

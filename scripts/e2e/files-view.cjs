@@ -396,7 +396,7 @@ function plantHome(home) {
     await files.keyboard.press('Enter');
     const renamed = await waitFor(async () => fs.existsSync(path.join(home, 'Pictures', 'Trip', 'ideas.txt')), Boolean, 40, 100);
     details.rename = { chosen, rename: await files.evaluate(() => !!document.querySelector('.files-rename')) };
-    check('F2 renames in place, the name before its extension chosen first', chosen === 5 && renamed, details.rename);
+    check('F2 renames in place, the name before its plugin chosen first', chosen === 5 && renamed, details.rename);
 
     current = 'sizes';
     // "fil": 251 match; the best 200 by name are the file-NNN ones. Sorted by Size, the index sorts all 251.

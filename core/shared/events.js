@@ -51,7 +51,7 @@ export function emit(event, payload) {
 }
 
 /**
- * Create a collision-free event facade for one extension or subsystem.
+ * Create a collision-free event facade for one plugin or subsystem.
  * Names are stored as `<namespace>:<event>`; consumers never construct the
  * prefix themselves, and lifecycle scopes can supply a shared signal.
  */

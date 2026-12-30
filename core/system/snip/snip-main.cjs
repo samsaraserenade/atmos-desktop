@@ -23,7 +23,7 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
   // compositor's keys (atmos-control snip…) and rev/screenshot. Atmos's own:
   // the page gets a thumbnail to show and, for its viewer, the picture of a
   // screenshot it was just told about, by id; never a path, and nothing for
-  // extensions, frames or web pages.
+  // plugins, frames or web pages.
   let _snip = null;
   const _screenshots = new Map(); // id -> file, the last 20
   let _screenshotId = 0;

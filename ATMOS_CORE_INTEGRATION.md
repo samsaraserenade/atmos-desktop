@@ -1,31 +1,31 @@
-# Atmos extension guide
+# Atmos plugin guide
 
-How to build an extension for Atmos.
+How to build a plugin for Atmos.
 
-An extension is a folder with an `extension.json` and some JavaScript. It can
+A plugin is a folder with an `plugin.json` and some JavaScript. It can
 have:
 
 - An app window, on the taskbar and in Alt+Tab
 - Background work that lasts the session
 - Commands in the launcher
 - A settings window
-- Services and libraries for other extensions
+- Something it does for other plugins
 
 Each part runs in a sandboxed frame and talks to Atmos through one import,
 the **Atmos SDK**. If you've made a web page, you know most of this already.
 
 1. [Start here](#1-start-here)
-2. [How an extension works](#2-how-an-extension-works)
+2. [How a plugin works](#2-how-a-plugin-works)
 3. [The manifest](#3-the-manifest)
 4. [The Atmos SDK](#4-the-atmos-sdk)
-5. [Services and libraries](#5-services-and-libraries)
+5. [Plugins for other plugins](#5-plugins-for-other-plugins)
 6. [Main-process code](#6-main-process-code)
 7. [Permissions and security](#7-permissions-and-security)
 8. [Tools](#8-tools)
 9. [Checklist](#9-checklist)
 10. [Compatibility](#10-compatibility)
 
-Most extensions only need 1 to 4.
+Most plugins only need 1 to 4.
 
 ## 1. Start here
 
@@ -34,13 +34,13 @@ Most extensions only need 1 to 4.
 ```sh
 git clone --depth 1 https://github.com/samsaraserenade/atmos-desktop
 cd atmos-desktop
-npm run new:extension -- ../weather --name "Weather" --publisher you
+npm run new:plugin -- ../weather --name "Weather" --publisher you
 ```
 
-The folder's name is the extension's id: lowercase letters, numbers and
+The folder's name is the plugin's id: lowercase letters, numbers and
 hyphens. It needs git and Node 22 or later, and nothing else. You get a panel with a counter, tests, and typings for your editor.
 
-**Step 2:** Run it. In Settings → Extensions → Sources, choose **Develop from
+**Step 2:** Run it. In Settings → Plugins → Sources, choose **Develop from
 a folder** and pick yours.
 
 It reloads every time you save. Adding or removing a surface (a new
@@ -48,16 +48,16 @@ It reloads every time you save. Adding or removing a surface (a new
 
 Atmos forgets the folder when it restarts, so pick it again then.
 
-It takes sandboxed extensions only. For one with [full access](#6-main-process-code)
+It takes sandboxed plugins only. For one with [full access](#6-main-process-code)
 (a `main.cjs`, say), start Atmos from its source as below.
 
 From Atmos's source (run `npm install` there first), this does the same, and F12 opens the developer tools:
 
 ```sh
-npm start -- --dev-extension="/path/to/weather" --devtools
+npm start -- --dev-plugin="/path/to/weather" --devtools
 ```
 
-Use `--dev-service=` for a service. If you already have an installed copy with
+If you already have an installed copy with
 the same id, remove it first.
 
 **Step 3:** Test it:
@@ -74,12 +74,12 @@ npm run pack
 ```
 
 Attach everything in `dist/` to a GitHub release. Anyone can add
-`github.com/you/repo` in Settings → Extensions → Sources and install it.
+`github.com/you/repo` in Settings → Plugins → Sources and install it.
 [Publishing](#publishing) has the details.
 
-### The smallest extension
+### The smallest plugin
 
-Two files. `extension.json`:
+Two files. `plugin.json`:
 
 ```json
 {
@@ -103,7 +103,7 @@ await atmos.state.update({ visits });
 document.body.textContent = `Hello, visit ${visits}`;
 ```
 
-## 2. How an extension works
+## 2. How a plugin works
 
 ### Files and surfaces
 
@@ -112,7 +112,7 @@ Atmos makes a frame for each of these files, if it's there:
 | File | What it is |
 |---|---|
 | `panel.js` | The app, in a window |
-| `settings.js` | Its settings, opened from its card in Settings → Extensions |
+| `settings.js` | Its settings, opened from its card in Settings → Plugins |
 | `boot.js` | Hidden, running for the whole session |
 | `main.cjs` | Main-process code. Full access only ([section 6](#6-main-process-code)) |
 
@@ -140,7 +140,7 @@ Frames load ES modules, stylesheets, fonts and images from your own folder.
 Relative imports and `new URL('./x.css', import.meta.url)` work as on the web.
 
 - Network requests reach only the hosts you declare.
-- Scripts come only from your extension and the libraries it declares. No CDNs.
+- Scripts come only from your plugin and the libraries it declares. No CDNs.
 - WebAssembly and WebRTC each need declaring.
 - Folders called `data`, `tests`, `backups` or `_to_delete`, and anything
   starting with `.`, are never served.
@@ -160,7 +160,7 @@ What's inside the frame is yours. Give your app its own look.
 
 ### What a frame can't do
 
-- See Atmos, other extensions, or the user's files.
+- See Atmos, other plugins, or the user's files.
 - Reach a host it didn't declare.
 - Use `alert`, `confirm` or `prompt`, open windows, or embed other pages.
 - Listen for keys pressed outside it.
@@ -176,7 +176,7 @@ sees every other key first, and shortcuts you don't handle
 
 ```json
 {
-  "$schema": "./.atmos-sdk/extension.schema.json",
+  "$schema": "./.atmos-sdk/plugin.schema.json",
   "apiVersion": 4,
   "engines": { "atmos": ">=2.0.0" },
   "version": "1.0.0",
@@ -203,9 +203,8 @@ sees every other key first, and shortcuts you don't handle
 | `displayName`, `description` | Its name, and one line about it |
 | `contributes` | Its surfaces and commands (below) |
 | `permissions` | Everything it uses ([section 7](#7-permissions-and-security)) |
-| `dependencies` | Other extensions it needs (below) |
-| `exports` | What it shares with other extensions ([section 7](#sharing-with-other-extensions)) |
-| `library` | `true` for a library ([section 5](#5-services-and-libraries)) |
+| `dependencies` | Other plugins it needs (below) |
+| `exports` | What it shares with other plugins ([section 7](#sharing-with-other-plugins)) |
 | `banner`, `icon`, `screenshots`, `about`, `links` | Its store page (below) |
 
 ### Surfaces
@@ -234,8 +233,7 @@ text colour, so use a single-colour SVG.
 }
 ```
 
-A bare id is a service; write `"plugin:<id>"` for a plugin. Ranges work as in
-npm. Anything you list in `permissions.invokes` should be here too.
+The name is the plugin's id. Ranges work as in npm. Anything you list in `permissions.invokes` should be here too.
 
 Required ones are installed with yours, and yours won't load without them.
 Optional ones are offered. Add `"recommended": true` to an optional one to
@@ -268,7 +266,7 @@ every option and limit, and your editor shows them as you type.
 
 | Call | What it gives |
 |---|---|
-| `atmos.extension` | `{ id, kind, access, version }` |
+| `atmos.plugin` | `{ id, kind, access, version }` |
 | `atmos.surface` | `{ type, id, presentation }`. `type` is `'panel'`, `'settings'`, `'boot'` or `'popup'` |
 | `atmos.panel.show()` | Brings your panel to the front |
 
@@ -283,7 +281,7 @@ every option and limit, and your editor shows them as you type.
 | `atmos.events.emit(name, payload)` / `on(name, fn)` | Messages between your frames |
 
 State is JSON, up to 1 MB, and shared by all your frames. For more, use
-IndexedDB: your extension has an origin of its own, so nobody else can touch
+IndexedDB: your plugin has an origin of its own, so nobody else can touch
 it.
 
 Give each setting its own top-level key. Two frames changing different keys
@@ -370,7 +368,7 @@ row can have an `icon`, a tick (`checked`), a danger colour
 
 ### Commands in the launcher
 
-Declare them in `extension.json`, 30 at most:
+Declare them in `plugin.json`, 30 at most:
 
 ```json
 "contributes": {
@@ -415,7 +413,7 @@ Commands can also be typed inside your own app:
 
 ### A slot on the taskbar
 
-A few words by the clock, SDK 1.26. Declare it in `extension.json`:
+A few words by the clock, SDK 1.26. Declare it in `plugin.json`:
 
 ```json
 "contributes": {
@@ -430,8 +428,8 @@ Then say what it shows, from `boot.js` so it's there with your panel closed:
 atmos.taskbar.set({ text: '4°', sub: 'Rain', title: 'Rain until six' });
 ```
 
-- If a slot is all your extension is (no panel, no commands), it's on the taskbar
-  once it's approved, and its switch in Settings → Extensions takes it off and
+- If a slot is all your plugin is (no panel, no commands), it's on the taskbar
+  once it's approved, and its switch in Settings → Plugins takes it off and
   brings it back at once. If it has a panel too, its page there has "Show on the
   taskbar", off until the user turns it on. They drag slots into the order they like.
 - Atmos draws it: `text` (32 characters), a smaller `sub` under it (32), and
@@ -442,7 +440,7 @@ atmos.taskbar.set({ text: '4°', sub: 'Rain', title: 'Rain until six' });
   take the click yourself (SDK 1.27), declare `"click": true` and say what it does
   in boot.js: `atmos.taskbar.onClick(() => { … })`. The click is all yours then: a
   popup declared beside it never opens.
-- The clock is an extension like yours (`plugins/clock`), so one of your own can
+- The clock is a plugin like yours (`plugins/clock`), so one of your own can
   replace it:
 
 ```js
@@ -500,29 +498,28 @@ after a click or key:
 
 | Call | What it does | Needs |
 |---|---|---|
-| `atmos.location.get()` / `onChange(fn)` | The location set in the Location extension, or `null`. It isn't in Atmos's own source yet, so don't require it | `service:location` in `invokes`, and in `dependencies` as optional |
-| `atmos.wallpaper.set(blob)` / `get()` / `onChange(fn)` | The wallpaper | `service:wallpaper` in `invokes` |
+| `atmos.location.get()` / `onChange(fn)` | The location set in the Location plugin, or `null`. It isn't in Atmos's own source yet, so don't require it | `plugin:location` in `invokes`, and in `dependencies` as optional |
+| `atmos.wallpaper.set(blob)` / `get()` / `onChange(fn)` | The wallpaper | `plugin:wallpaper` in `invokes` |
 | `atmos.wallpaper.restore()` | Puts back the one yours replaced | Same |
 | `atmos.clipboard.writeText(text)` / `writeImage(png)` | Copies, just after a click or key | Nothing |
 | `atmos.shortcuts.list()` | Atmos's keyboard shortcuts, to show | Nothing |
 | `atmos.midi.onMessage(fn)` / `inputs()` / `onInputsChange(fn)` | What MIDI keyboards play | `"midi"` in `browser` |
-| `atmos.notifications.show({ title, body, silent })` | Experimental. Shows `title` on the taskbar with your extension's name and icon (`body` once it's clicked, and a second click opens it), with a sound if the user turned that on (never with `silent: true`): clicking it calls `onClick`, or shows the extension's panel when it has no click listener. Resolves `true` once shown | `"notifications"` in `browser` |
+| `atmos.notifications.show({ title, body, silent })` | Experimental. Shows `title` on the taskbar with your plugin's name and icon (`body` once it's clicked, and a second click opens it), with a sound if the user turned that on (never with `silent: true`): clicking it calls `onClick`, or shows the plugin's panel when it has no click listener. Resolves `true` once shown | `"notifications"` in `browser` |
 
 For sound, use an `<audio>` element. In `boot.js` it keeps playing whatever
 opens and closes.
 
-### Other extensions
+### Other plugins
 
 | Call | What it does |
 |---|---|
 | `atmos.expose({ method() {} })` | From `boot.js`: methods others can call |
-| `atmos.call('service:x', 'method', ...args)` | Calls one |
-| `atmos.library('service:x', 'file.js')` | A library's address, to `import()` |
-| `atmos.invoke('service:x', 'channel', ...args)` | Calls a handler in its `main.cjs` |
-| `atmos.listen('service:x', 'channel', fn)` | Hears what its `main.cjs` sends |
+| `atmos.call('plugin:x', 'method', ...args)` | Calls one |
+| `atmos.invoke('plugin:x', 'channel', ...args)` | Calls a handler in its `main.cjs` |
+| `atmos.listen('plugin:x', 'channel', fn)` | Hears what its `main.cjs` sends |
 
-Declare the other extension in `invokes`. It also has to share what you're
-calling ([section 7](#sharing-with-other-extensions)). Your own frames can call
+Declare the other plugin in `invokes`. It also has to share what you're
+calling ([section 7](#sharing-with-other-plugins)). Your own frames can call
 each other without either.
 
 ### Cleaning up
@@ -556,9 +553,9 @@ them. A `Blob` or a live object doesn't.
 Give each run of the engine a random id and send it with every event. If a
 panel sees a new id, the engine restarted, and it takes a new snapshot.
 
-### Extensions with full access
+### Plugins with full access
 
-A few calls are only for extensions outside the sandbox, and may change in a
+A few calls are only for plugins outside the sandbox, and may change in a
 minor version. They're marked `@firstParty` in the typings:
 
 - `atmos.web`: web pages in a panel. This is Atmos Browser.
@@ -568,47 +565,28 @@ minor version. They're marked `@firstParty` in the typings:
   apart from it.
 - `atmos.surface.windowControls` and `setDragRegions()`: for a panel with
   `"titleBar": true`, whose own top row is its window's title bar.
-- `atmos.legacy`: data from before extensions had frames.
+- `atmos.legacy`: data from before plugins had frames.
 
 `"isolation": "origin"` gives one storage of its own, which sandboxed
-extensions always have.
+plugins always have.
 
-## 5. Services and libraries
+## 5. Plugins for other plugins
 
-- A **plugin** is something people use. Most extensions are this.
-- A **service** does something for other extensions: one socket, one cache, one
-  poller for everyone.
-- A **library** is code other extensions import: conversion, parsing, charts.
+A plugin can do something for others: one socket, one cache or one poller for
+everyone, so it happens once. Do the work in `boot.js`, offer it with
+`atmos.expose()` and events, and list it in `exports`
+([section 7](#sharing-with-other-plugins)). It needs no window of its own.
 
-If it needs to exist once, make it a service. If it's just functions, make it a
-library.
-
-| | Service | Library |
-|---|---|---|
-| Runs | Once, in its own `boot.js` | In every frame that imports it |
-| Permissions and storage | Its own | Those of whoever imports it |
-| Reached with | `atmos.call()`, events | `import(await atmos.library(...))` |
-
-A library is a service with `"library": true`. It has a few rules:
-
-- It imports only its own files.
-- No `boot.js`, `panel.js` or `settings.js`, and no `contributes`.
-- No Atmos globals and no saved state. Whoever imports it passes in what it
-  needs.
-
-Packaging either takes `--kind service`: `npm run pack -- --kind service`. While
-you work on one, `npm start -- --dev-service="/path/to/it"` from Atmos's source.
-
-Because its code runs inside other extensions, a library counts as full
-access when it's approved.
+Until 2.0.30 these were called services. `service:<id>` still works where you
+wrote it.
 
 ## 6. Main-process code
 
-Only for what a frame can't do, such as running a program. An extension with a
+Only for what a frame can't do, such as running a program. A plugin with a
 `main.cjs` has **full access**: it isn't sandboxed, and the approval says so
-first. Most extensions don't need one.
+first. Most plugins don't need one.
 
-To answer your frames it needs `"ipc": true`, in `extension.json`:
+To answer your frames it needs `"ipc": true`, in `plugin.json`:
 
 ```json
 "permissions": { "ipc": true }
@@ -622,12 +600,12 @@ module.exports = async context => {
 
 ```js
 // In a frame:
-const value = await atmos.invoke('plugin:my-extension', 'read:value', 'key');
+const value = await atmos.invoke('plugin:my-plugin', 'read:value', 'key');
 ```
 
 - It has 10 seconds to start. Register your handlers and return; do slow work
   after.
-- If it throws, the extension is off for the session and Settings says why.
+- If it throws, the plugin is off for the session and Settings says why.
 - `context` has `handle()`, `send()`, `id`, `root`, and the Electron objects you
   declared.
 - `event.callerFrame` is the frame that asked. End what it started when it's
@@ -639,14 +617,14 @@ It starts with Atmos, so changes need a restart.
 
 ## 7. Permissions and security
 
-Everything an extension uses goes in `permissions`, and the user sees it in
+Everything a plugin uses goes in `permissions`, and the user sees it in
 plain words before anything runs. `{}` means it needs nothing.
 
 ```json
 "permissions": {
   "network": ["api.example.com", "*.example.org"],
   "browser": ["midi"],
-  "invokes": ["service:tides"],
+  "invokes": ["plugin:tides"],
   "folders": "read"
 }
 ```
@@ -655,28 +633,28 @@ plain words before anything runs. `{}` means it needs nothing.
 |---|---|
 | `network` | Hosts it can reach. `*.example.com` covers subdomains, `*` is any public host. No ports, paths, IP addresses or local names |
 | `browser` | `geolocation`, `clipboard-read`, `notifications`, `media` (camera and microphone), `display-capture`, `midi`, `wasm`, `webrtc` |
-| `invokes` | Other extensions it talks to: `service:<id>` or `plugin:<id>` |
+| `invokes` | Other plugins it talks to: `plugin:<id>` |
 | `folders` | `"read"` or `"write"`: folders the user picks |
 | `node`, `electron`, `ipc`, `web` | Full access: what its `main.cjs` uses, and web pages |
 
 A mistake here (an unknown key, a bad host) makes the block invalid and the
-extension won't load. Settings says why.
+plugin won't load. Settings says why.
 
 Copying, saving a file, fullscreen, pointer lock and playing sound need
 nothing.
 
 ### Approval
 
-Nothing installed runs until the user approves it in Settings → Extensions.
+Nothing installed runs until the user approves it in Settings → Plugins.
 
 If any file changes, it's off until they approve it again. The exception is an
 update signed with the same key that asks for nothing new, so **sign your
 packages** and your users aren't asked every time.
 
-Settings shows who made an extension and whether it's signed. Only Atmos's
+Settings shows who made a plugin and whether it's signed. Only Atmos's
 own keys can say it's Atmos.
 
-### Sharing with other extensions
+### Sharing with other plugins
 
 Nothing you make is reachable by others until you list it:
 
@@ -690,13 +668,13 @@ Nothing you make is reachable by others until you list it:
 }
 ```
 
-- `"all"` is every extension. `"full"` is only those with full access.
+- `"all"` is every plugin. `"full"` is only those with full access.
 - The description is shown to the user.
-- With no `exports` at all, extensions with full access can reach everything.
+- With no `exports` at all, plugins with full access can reach everything.
   Add one, even `{}`, to keep things private.
 
 Be careful with what you pass on. If you can read the location and share a
-method that returns it, every extension can now read the location. Settings
+method that returns it, every plugin can now read the location. Settings
 warns the user about this.
 
 ### Publishing
@@ -705,7 +683,6 @@ warns the user about this.
 npm run pack                          # unsigned
 npm run pack -- --new-key ../my.pem   # the first time you sign: makes your key
 npm run pack -- --key ../my.pem       # every time after
-npm run pack -- --kind service        # a service or a library, with either of those
 ```
 
 This writes `<id>-<version>.atmos`, `index.json` and your store pictures to
@@ -721,21 +698,21 @@ You can also send someone the `.atmos` file. They open it, and Atmos asks.
 
 ### How far the sandbox goes
 
-It covers what an extension can reach, not how much it uses. A frame can still
+It covers what a plugin can reach, not how much it uses. A frame can still
 use a lot of CPU, and what it draws inside its own window is up to it.
 
-An extension with full access can do anything you can. Its declarations catch
+A plugin with full access can do anything you can. Its declarations catch
 mistakes, not bad intentions.
 
 More in [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md).
 
 ## 8. Tools
 
-`.atmos-sdk/` in your extension has the typings, the manifest's schema, the
+`.atmos-sdk/` in your plugin has the typings, the manifest's schema, the
 packer and a fake Atmos for tests. To update it from a newer Atmos:
 
 ```sh
-npm run new:extension -- ../weather --update-sdk
+npm run new:plugin -- ../weather --update-sdk
 ```
 
 ### Testing with a fake Atmos
@@ -746,7 +723,7 @@ The fake has the same calls as the real one, and refuses the same things:
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeAtmos } from '../.atmos-sdk/testing/fake-atmos.mjs';
-import manifest from '../extension.json' with { type: 'json' };
+import manifest from '../plugin.json' with { type: 'json' };
 
 test('shows the stars', async () => {
   const atmos = installFakeAtmos({
@@ -759,9 +736,9 @@ test('shows the stars', async () => {
 });
 ```
 
-`manifest` is your `extension.json`: its permissions, commands and taskbar slot.
+`manifest` is your `plugin.json`: its permissions, commands and taskbar slot.
 Without it, the fake has none of them. You can also start it with `state`, `fetch`, `location`,
-`appearance`, `wallpaper`, `extension` and `surface`. Then `atmos.fake` lets a
+`appearance`, `wallpaper`, `plugin` and `surface`. Then `atmos.fake` lets a
 test act as the user or as Atmos:
 
 | | |
@@ -770,7 +747,7 @@ test act as the user or as Atmos:
 | `chooseFromMenu(id)` | What the next menu picks |
 | `runCommand(name, { args, value })` | Runs one of your commands |
 | `setState()`, `setLocation()`, `emit()`, `send()` | Changes from outside |
-| `handle()`, `exposeFor()` | Stands in for another extension |
+| `handle()`, `exposeFor()` | Stands in for another plugin |
 | `playMidi([0x90, 60, 100])` | Plays a note |
 | `unload()` | The frame goes |
 | `state`, `emitted`, `requests`, `menus`, `clipboard`, `saved`, `taskbarSlot` | What your code did |
@@ -779,7 +756,7 @@ If the fake and the real Atmos disagree, that's a bug in Atmos.
 
 ### Licence
 
-The SDK is MIT, so your extension can use any licence, closed and paid
+The SDK is MIT, so your plugin can use any licence, closed and paid
 included. Atmos itself is GPL-3.0: code you copy from it, other than the SDK
 and the examples here, stays under that. See `EXTENSION-EXCEPTION.md`.
 
@@ -799,16 +776,17 @@ Before you share one:
 ## 10. Compatibility
 
 A new SDK 1.x normally only adds. `atmos.SDK_VERSION` says which one is running,
-and `engines.atmos` keeps your extension off an Atmos that's too old. If you
+and `engines.atmos` keeps your plugin off an Atmos that's too old. If you
 use something new, ask for the Atmos that has it:
 
 | Atmos | SDK | New in it |
 |---|---|---|
+| 2.0.30 | 1.30 | `plugin.json` (`extension.json` still works), `atmos.plugin` (`atmos.extension` still works), `plugin:<id>` for every plugin |
 | 2.0.28 | 1.29 | Idle panels sleep; `atmos.surface.setBusy`, `"sleeps"` for `boot.js` |
 | 2.0.20 | 1.27 | Taskbar slots with popups, pictures and clicks; `atmos.nowPlaying` |
 | 2.0.15 | 1.24 | |
 
-These have gone. An extension that still asks for one installs, and the rest
+These have gone. A plugin that still asks for one installs, and the rest
 of it runs:
 
 | Gone | In SDK |

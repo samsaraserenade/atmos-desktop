@@ -1,11 +1,11 @@
 'use strict';
 /**
- * File fingerprints for extensions.
+ * File fingerprints for plugins.
  *
  * - Bundled extensions: the build writes resources/extensions/integrity.json
- *   (scripts/build/after-pack.cjs) and Core checks every bundled extension against
+ *   (scripts/build/after-pack.cjs) and Core checks every bundled plugin against
  *   it at startup. A mismatch means the installed files were changed after
- *   the build, and the extension is not loaded. Without a signed installer
+ *   the build, and the plugin is not loaded. Without a signed installer
  *   this is tamper-evident, not tamper-proof: someone who can rewrite the
  *   files can also rewrite integrity.json.
  * - Third-party extensions: approving one records a fingerprint of all of
@@ -29,7 +29,7 @@ function sha256(buffer) {
 // Files the OS or version control adds on its own; they are never served.
 const IGNORED_NAMES = new Set(['.git', '.DS_Store', 'Thumbs.db', 'desktop.ini']);
 // What can be reached through symbolic links, at most: a folder of links to
-// folders of links names more paths than any extension has files.
+// folders of links names more paths than any plugin has files.
 const MAX_LINKED = 20000;
 
 /**
@@ -124,7 +124,7 @@ function createHasher(cacheFile = null, { known = null } = {}) {
 
   /**
    * Write the cache if it changed. `prune`: after a pass over every
-   * extension, files this hasher never saw (removed, updated away) are
+   * plugin, files this hasher never saw (removed, updated away) are
    * dropped from it.
    */
   function save({ prune = false } = {}) {
@@ -148,7 +148,7 @@ function createHasher(cacheFile = null, { known = null } = {}) {
   return { hashTree, save };
 }
 
-/** Write integrity.json for a bundled extensions folder (plugins/ and services/ inside). */
+/** Write integrity.json for a bundled plugins folder (plugins/ and services/ inside). */
 function writeIntegrityList(extensionsRoot) {
   const hasher = createHasher(null);
   const extensions = {};

@@ -45,7 +45,7 @@ const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
 if (!process.env.WAYLAND_DISPLAY) { console.error('shell-taskbar.cjs: needs a Wayland display'); process.exit(2); }
 const { home, env, installRoot } = isolatedEnv('atmos-shell-taskbar-');
-// An extension waiting for approval: what Settings has to say, on the Atmos button.
+// A plugin waiting for approval: what Settings has to say, on the Atmos button.
 const dotProbe = path.join(installRoot, 'plugins', 'dot-probe');
 fs.mkdirSync(dotProbe, { recursive: true });
 fs.writeFileSync(path.join(dotProbe, 'extension.json'), JSON.stringify({ apiVersion: 4, version: '1.0.0', publisher: 'someone', displayName: 'Dot Probe', contributes: { panel: { label: 'Dot Probe' } } }));
@@ -141,7 +141,7 @@ const told = async (text, from = 0, timeout = 4000) => {
       dot = await shell?.evaluate(() => (document.querySelector('.sidebar-footer-brand').classList.contains('has-attention') ? document.querySelector('.sidebar-footer-name').title : null));
       if (!dot) await sleep(150);
     }
-    check('what Settings has to say is a dot on the Atmos button, said on hover (an extension waiting for approval)', /Dot Probe needs your approval/.test(dot || ''), dot);
+    check('what Settings has to say is a dot on the Atmos button, said on hover (a plugin waiting for approval)', /Dot Probe needs your approval/.test(dot || ''), dot);
     await shell?.screenshot({ path: path.join(out, 'taskbar-dot.png') }).catch(() => {});
 
     current = 'Hyprland told where';

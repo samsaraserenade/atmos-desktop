@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Folders you choose for an extension (atmos.folders, SDK 1.20): a
- * sandboxed extension declaring "folders": "read" or "write" in
+ * Folders you choose for a plugin (atmos.folders, SDK 1.20): a
+ * sandboxed plugin declaring "folders": "read" or "write" in
  * plugin.json "permissions" asks for a folder, you pick it in the
  * system's folder dialog (main.js extensions:folders-pick), and from then on
  * it can list and read the files in it, and with "write" change them; nothing
@@ -10,7 +10,7 @@
  *
  * Kept in userData/extension-folders.json, by extension ("plugin:music": [
  * "/home/you/Music" ]), so a folder stays given across restarts until you
- * forget it in the extension or Settings, or remove the extension.
+ * forget it in the plugin or Settings, or remove the plugin.
  *
  * What is never reachable, whatever was picked:
  *   - anything hidden: a file or folder whose name starts with "." at any
@@ -31,7 +31,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-const MAX_FOLDERS = 32;                    // per extension
+const MAX_FOLDERS = 32;                    // per plugin
 const MAX_LISTED = 200000;                 // files one walk returns
 const MAX_READ = 1024 * 1024 * 1024;       // bytes one read returns
 const MAX_WRITE = 1024 * 1024 * 1024;      // bytes one write takes
@@ -70,7 +70,7 @@ function createFolderGrants({ file, atmosDir, fsImpl = fs, home = os.homedir() }
     try { return fsImpl.realpathSync.native ? fsImpl.realpathSync.native(target) : fsImpl.realpathSync(target); } catch { return null; }
   };
 
-  /** Why `folder` can't be given to an extension, or null. */
+  /** Why `folder` can't be given to a plugin, or null. */
   function pickProblem(folder) {
     if (typeof folder !== 'string' || !path.isAbsolute(folder)) return 'that isn’t a folder';
     const where = real(folder);

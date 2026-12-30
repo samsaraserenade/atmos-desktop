@@ -1,5 +1,5 @@
 // The Atmos session's desktop (boot/session.js, taskbar.js), on a Wayland
-// display, with the bundled extensions (Atmos Browser opens): in the
+// display, with the bundled plugins (Atmos Browser opens): in the
 // session no window header (no #titlebar, nothing with
 // -webkit-app-region: drag, the top strip a panel's own) and Atmos
 // Browser's room for one gone (--br-top 0); outside it, as an app, the
@@ -27,7 +27,7 @@ setTimeout(() => {
   process.exit(3);
 }, 240000).unref();
 
-/** Start Atmos, with the bundled extensions; `act(page, app)`, then quit. */
+/** Start Atmos, with the bundled plugins; `act(page, app)`, then quit. */
 async function withAtmos(act) {
   const { home, env, installRoot } = isolatedEnv('atmos-taskbar-');
   pageTaskbar(installRoot); // the page's taskbar (scripts/e2e/shell-taskbar.cjs drives the shell's)
@@ -99,7 +99,7 @@ async function header(page) {
       check('the taskbar: along the bottom, 54 px', layout.isTaskbar && layout.bar.bottom === H && layout.bar.height === 54 && layout.bar.left === 0 && layout.bar.right === layout.window.width, layout);
       check('…with ATMOS on its left', layout.brand === 'ATMOS', layout.brand);
       check('panels stop above it', layout.panels.bottom === H - 54, layout.panels);
-      check('the tray: the clock alone (Settings, Extensions and the sound are in the launcher)',
+      check('the tray: the clock alone (Settings, Plugins and the sound are in the launcher)',
         JSON.stringify(layout.tray) === JSON.stringify(['plugin:clock']), layout.tray);
       await page.screenshot({ path: path.join(out, 'taskbar.png') });
 

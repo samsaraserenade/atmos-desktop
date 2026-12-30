@@ -1,11 +1,11 @@
 // Atmos's keyboard shortcuts end to end (keymap.mjs, shortcuts.js, the SDK,
-// window-keys.js), with a developer-folder extension that tries to keep every
+// window-keys.js), with a developer-folder plugin that tries to keep every
 // key for itself:
-//   - from inside the extension's text field (which calls preventDefault on
+//   - from inside the plugin's text field (which calls preventDefault on
 //     every key): Alt+\ (the command bar) is still Atmos's, and
-//     the extension never sees them; Tab, Ctrl+Tab and Ctrl+Shift+V are left alone;
+//     the plugin never sees them; Tab, Ctrl+Tab and Ctrl+Shift+V are left alone;
 //   - Escape closes what's on top only (a menu over Settings);
-//   - Ctrl+R in an extension's frame reloads that frame, not Atmos;
+//   - Ctrl+R in a plugin's frame reloads that frame, not Atmos;
 //   - Settings → Keyboard listing the shortcuts (and no commands).
 // Usage: node scripts/e2e/keys.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
@@ -29,7 +29,7 @@ async function until(check, { timeout = 8000, every = 100 } = {}) {
   }
 }
 
-// A sandboxed extension whose field keeps every key it can.
+// A sandboxed plugin whose field keeps every key it can.
 const probe = path.join(home, 'key-probe');
 fs.mkdirSync(probe, { recursive: true });
 fs.writeFileSync(path.join(probe, 'extension.json'), JSON.stringify({
@@ -135,12 +135,12 @@ const check = (name, ok, detail) => {
     await intoField();
     await probeKeys();
     await x.type('ab');
-    check('the extension gets ordinary typing', JSON.stringify(await probeKeys()) === JSON.stringify(['a', 'b']));
+    check('the plugin gets ordinary typing', JSON.stringify(await probeKeys()) === JSON.stringify(['a', 'b']));
 
     // Escape: a menu over Settings closes first, then Settings.
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsMenu());
     await wait(500);
-    // The keyboard in Settings (it was in the extension's field, where Esc is the field's).
+    // The keyboard in Settings (it was in the plugin's field, where Esc is the field's).
     await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item.active')?.focus());
     await page.evaluate(async () => (await import('atmos-core/shared/context-menu.js')).openMenu(300, 300, [{ label: 'One', run() {} }]));
     await wait(200);
@@ -172,11 +172,11 @@ const check = (name, ok, detail) => {
     await x.key('alt+\\');
     await wait(500);
     const barOpen = (await ui()).bar;
-    check('Alt+\\ in its field opens the command bar; the extension never saw it', barOpen && (await probeKeys()).length === 0, { barOpen });
+    check('Alt+\\ in its field opens the command bar; the plugin never saw it', barOpen && (await probeKeys()).length === 0, { barOpen });
     await x.key('Escape');
     await wait(300);
 
-    // Keys that aren't Atmos's stay the extension's.
+    // Keys that aren't Atmos's stay the plugin's.
     await show('key-probe');
     await wait(500);
     await intoField();
@@ -187,7 +187,7 @@ const check = (name, ok, detail) => {
     await wait(300);
     const kept = await probeKeys();
     const noise = await ui();
-    check('Tab, Ctrl+Tab and Ctrl+Shift+V are the extension\'s ', kept.includes('Tab') && kept.includes('Ctrl+Tab') && kept.includes('Ctrl+Shift+V'), { kept, noise });
+    check('Tab, Ctrl+Tab and Ctrl+Shift+V are the plugin\'s ', kept.includes('Tab') && kept.includes('Ctrl+Tab') && kept.includes('Ctrl+Shift+V'), { kept, noise });
     // ── Ctrl+R reloads what has the keyboard ──
     await page.evaluate(() => { window.__notReloaded = true; });
     const loadedAt = await probeFrame().evaluate(() => window.__probe.loadedAt);
@@ -198,7 +198,7 @@ const check = (name, ok, detail) => {
       return at && at !== loadedAt ? at : null;
     });
     const pageKept = await page.evaluate(() => window.__notReloaded === true).catch(() => false);
-    check('Ctrl+R in an extension\'s frame reloads that frame, not Atmos', !!reloaded && pageKept, { reloaded, pageKept });
+    check('Ctrl+R in a plugin\'s frame reloads that frame, not Atmos', !!reloaded && pageKept, { reloaded, pageKept });
     await wait(800);
     await intoField();
     await x.key('alt+\\');

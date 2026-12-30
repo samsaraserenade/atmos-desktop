@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Runs an extension's tests against the SDK's fake Atmos, from a repository of
+ * Runs a plugin's tests against the SDK's fake Atmos, from a repository of
  * its own (MIT, like the rest of the SDK).
  *
  *   node .atmos-sdk/run-tests.cjs [folder ...]     default: this folder
@@ -36,7 +36,7 @@ for (const folder of folders.length ? folders : ['.']) {
     ? spawnSync('npm', ['test', '--silent'], { cwd: folder, stdio: 'inherit' })
     : spawnSync(process.execPath, [
       '--experimental-vm-modules',
-      // The fake Atmos ('atmos-sdk' imports), as `npm test` loads it in a template-made extension.
+      // The fake Atmos ('atmos-sdk' imports), as `npm test` loads it in a template-made plugin.
       ...(fs.existsSync(path.join(folder, '.atmos-sdk', 'testing', 'register.mjs'))
         ? ['--import', './' + path.join(path.relative(process.cwd(), folder) || '.', '.atmos-sdk', 'testing', 'register.mjs')] : []),
       // A timer a failed test left running mustn't keep the run from ending.

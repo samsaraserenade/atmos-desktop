@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Extension dependencies (plugin.json "dependencies").
+ * Plugin dependencies (plugin.json "dependencies").
  *
  *   "dependencies": {
  *     "charting":    "^1.2.0",
@@ -10,11 +10,11 @@
  *
  * A bare id names a service; "plugin:<id>" or "service:<id>" names either
  * kind explicitly. A required dependency has to be present, switched on,
- * trusted and inside the version range, or the extension that needs it
+ * trusted and inside the version range, or the plugin that needs it
  * does not load this session (and Settings says why). An optional one only
- * orders startup; the extension checks for it itself and hides what needs it.
+ * orders startup; the plugin checks for it itself and hides what needs it.
  * An optional one marked "recommended": true is installed together with the
- * extension by the extension manager (when a source has it), but can still
+ * plugin by the plugin manager (when a source has it), but can still
  * be removed or switched off without stopping the extension:
  *
  *     "market-data": { "version": "^0.4.0", "optional": true, "recommended": true }
@@ -70,12 +70,12 @@ function labelOf(entry, fallbackId) {
 }
 
 /**
- * Decide which extensions can load once dependencies are taken into
+ * Decide which plugins can load once dependencies are taken into
  * account. `entries` are catalog entries of both kinds ({ kind, id,
  * manifest }); `isUsable(entry)` says whether it is switched on and
  * trusted on its own, and `whyNotUsable(entry)` finishes the sentence
  * "Needs X, which …" when it isn't ("is switched off"). Returns a Map of ref → { ok, problems, optionalMissing }
- * for every entry. An extension whose required dependency can't load can't
+ * for every entry. A plugin whose required dependency can't load can't
  * load either, and so on down the chain.
  */
 function resolveDependencies(entries, isUsable, whyNotUsable = () => 'is not loading') {
@@ -123,7 +123,7 @@ function resolveDependencies(entries, isUsable, whyNotUsable = () => 'is not loa
   return result;
 }
 
-/** ref → refs of the extensions that declare it as a dependency ("Used by"). */
+/** ref → refs of the plugins that declare it as a dependency ("Used by"). */
 function dependentsOf(entries) {
   const out = new Map();
   for (const entry of entries) {

@@ -149,7 +149,7 @@ async function main() {
     const tests = [
       { cmd: 'npm', args: ['run', '-s', 'test:core'], cwd: dest },
       { cmd: 'npm', args: ['run', '-s', 'test:permissions'], cwd: dest },
-      // The session's files and the extension kit are released too (18 Nov: only core and permissions were tested).
+      // The session's files and the plugin kit are released too (18 Nov: only core and permissions were tested).
       { cmd: 'npm', args: ['run', '-s', 'test:linux'], cwd: dest },
       { cmd: 'npm', args: ['run', '-s', 'test:sdk'], cwd: dest },
       ...release.plugins.map(id => pluginTestRun(dest, id)).filter(Boolean),
@@ -249,7 +249,7 @@ function pluginTestRun(dest, id, kind = 'plugins') {
   return files.length ? { cmd: 'node', args: ['--experimental-vm-modules', '--test', ...files], cwd: dest } : null;
 }
 
-/** A released extension's test files: tests/*.test.{cjs,mjs} and <folder>/tests/*.test.{cjs,mjs} (Finance's markets/tests). */
+/** A released plugin's test files: tests/*.test.{cjs,mjs} and <folder>/tests/*.test.{cjs,mjs} (Finance's markets/tests). */
 function pluginTests(dest, id, kind = 'plugins') {
   const root = path.join(dest, kind, id);
   const dirs = ['tests'];

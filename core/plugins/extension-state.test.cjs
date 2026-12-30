@@ -1,5 +1,5 @@
 'use strict';
-// Each extension's atmos.state in a file of its own.
+// Each plugin's atmos.state in a file of its own.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

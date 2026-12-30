@@ -16,12 +16,14 @@
     "test:linux": "node --test linux/tests/*.test.cjs",
     "test:compositor": "make -s -C compositor/atmos-tests test",
     "test:all": "node scripts/tests/test-all.cjs",
-    "new:extension": "node scripts/extensions/new-extension.cjs",
+    "new:plugin": "node scripts/extensions/new-extension.cjs",
+    "new:extension": "npm run -s new:plugin --",
     "build:linux": "electron-builder --linux dir --x64",
     "publish:prepare": "node scripts/release/publish-release.cjs",
     "keys:create": "node scripts/extensions/extension-keys.cjs create",
     "keys:show": "node scripts/extensions/extension-keys.cjs show",
-    "pack:extensions": "node scripts/extensions/pack-extensions.cjs",
+    "pack:plugins": "node scripts/extensions/pack-extensions.cjs",
+    "pack:extensions": "npm run -s pack:plugins --",
     "vendor:xterm": "node scripts/build/vendor-xterm.cjs"
   },
   "build": {

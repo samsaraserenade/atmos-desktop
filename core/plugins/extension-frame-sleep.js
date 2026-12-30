@@ -1,10 +1,10 @@
 /**
- * When an extension frame may go to sleep, and when it must not.
+ * When a plugin frame may go to sleep, and when it must not.
  *
- * A frame is tracked by its extension and surface (boot, panel, settings,
+ * A frame is tracked by its plugin and surface (boot, panel, settings,
  * popup). After `idleMs` with no activity it may sleep, unless it is visible
  * or focused, has declared itself busy (a command running, a menu open, a
- * download in flight, unsaved input), or another frame of the same extension
+ * download in flight, unsaved input), or another frame of the same plugin
  * is showing or has a request in flight. The host keeps some busy for good:
  * boot frames that don't say "sleeps", and apps' (extension-frames.cjs).
  *

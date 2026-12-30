@@ -63,7 +63,7 @@ const { DEFAULT_SIZE } = require('../../core/system/shell/panel-geometry.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
-// Extensions, where they're here (not in the public repo): some checks use them (the relay's refusals).
+// Plugins, where they're here (not in the public repo): some checks use them (the relay's refusals).
 const EXTENSIONS = optionalExtensionsRoot();
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'files'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
@@ -365,7 +365,7 @@ function removeTree(root) {
     // (A move is the new name linked, then the old one taken away: for a moment both are there.)
     const movedOver = (from, to) => waitFor(async () => fs.existsSync(to) && !fs.existsSync(from), Boolean);
     const renamed = await movedOver(path.join(home, 'Documents', 'notes.txt'), path.join(home, 'Documents', 'ideas.txt'));
-    check('F2 renames in place, the name before its extension chosen first', renamed && !fs.existsSync(path.join(home, 'Documents', 'notes.txt')));
+    check('F2 renames in place, the name before its plugin chosen first', renamed && !fs.existsSync(path.join(home, 'Documents', 'notes.txt')));
 
     current = 'a rename not typed in';
     const spaced = path.join(home, 'Documents', 'spaced ');

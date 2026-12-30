@@ -38,7 +38,7 @@ export function closePanel(id) {
 
 /**
  * Icons only, as Windows' taskbar: the name on hover, a pill under the one
- * showing. A panel's own icon (its extension's), else the set's.
+ * showing. A panel's own icon (its plugin's), else the set's.
  */
 function render() {
   const host = document.querySelector('#sidebar-footer .taskbar-panels');

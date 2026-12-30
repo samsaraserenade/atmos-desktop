@@ -32,7 +32,7 @@ Logging out brings you to the login screen (tuigreet).
 - **Your keyring still asks for a password:** it isn't the same as your login
   password, or `/etc/pam.d/atmos-lock` changed (`pacman -Qkk atmos-desktop`).
 - **Atmos says the sandbox is off:** Chromium's sandbox needs unprivileged user
-  namespaces. `atmos-setup` says how to turn them on. Until then, extensions
+  namespaces. `atmos-setup` says how to turn them on. Until then, plugins
   can't open web pages.
 
 To remove Atmos: [docs/INSTALL.md](../docs/INSTALL.md#removing-atmos).

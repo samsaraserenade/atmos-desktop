@@ -1,5 +1,5 @@
 // A throwaway home for an end-to-end run, so the checks never touch your real
-// Atmos settings, approvals or installed extensions.
+// Atmos settings, approvals or installed plugins.
 //
 // Atmos finds its install folder from HOME / XDG_CONFIG_HOME on Linux and
 // HOME on macOS, and Electron's user-data folder follows the same variables.
@@ -35,7 +35,7 @@ function isolatedEnv(prefix, { keepDisplay = false } = {}) {
   // lets them load, for these tests only (Atmos from source; a packaged one
   // ignores it). browser-no-sandbox.cjs takes it out to check the refusal.
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), GSETTINGS_BACKEND: 'memory', DBUS_SESSION_BUS_ADDRESS: `unix:path=${path.join(home, 'no-session-bus')}`, ATMOS_ALLOW_NO_SANDBOX: '1', ATMOS_SESSION: '1' };
-  // The extensions it had when they were in this repository (a check's --extensions-root= overrides it).
+  // The plugins it had when they were in this repository (a check's --extensions-root= overrides it).
   env.ATMOS_EXTENSIONS_ROOT = optionalExtensionsRoot();
   const onX = keepDisplay && !!process.env.DISPLAY;
   for (const name of ['HYPRLAND_INSTANCE_SIGNATURE', ...(keepDisplay ? [] : ['DISPLAY']), ...(onX ? ['WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'ELECTRON_OZONE_PLATFORM_HINT'] : []), 'SWAYSOCK', 'I3SOCK', 'XCURSOR_THEME', 'XCURSOR_SIZE']) delete env[name];
@@ -44,14 +44,14 @@ function isolatedEnv(prefix, { keepDisplay = false } = {}) {
 
 /**
  * Stop, saying why, unless the screen is at 100%: under Playwright at another
- * scale, Atmos's page is put at a pixel ratio of 1 while an extension's frame
+ * scale, Atmos's page is put at a pixel ratio of 1 while a plugin's frame
  * (a process of its own) isn't, and mouse input never reaches the frame.
  * The single-window e2e run on a 100% display (scripts/e2e/README.md).
  */
 async function requireScreenAt100(app, name) {
   const scale = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor);
   if (Math.abs(scale - 1) < 0.001) return;
-  console.error(`${name}: needs a display at 100% (this one is at ${Math.round(scale * 100)}%): Playwright's clicks don't reach extensions' frames at other scales`);
+  console.error(`${name}: needs a display at 100% (this one is at ${Math.round(scale * 100)}%): Playwright's clicks don't reach plugins' frames at other scales`);
   console.log(JSON.stringify({ passed: 0, total: 1, checks: { [`a display at 100% (found ${Math.round(scale * 100)}%)`]: false } }));
   process.exit(2);
 }
@@ -73,7 +73,7 @@ async function requireScreen(app, name, { width, height, scale }) {
 }
 
 /**
- * An extension's saved atmos.state (Atmos 0.12 keeps each in a file of its
+ * A plugin's saved atmos.state (Atmos 0.12 keeps each in a file of its
  * own in user data, which is the install folder here), or null.
  */
 function savedFrameState(installRoot, kind, id) {
@@ -81,7 +81,7 @@ function savedFrameState(installRoot, kind, id) {
   catch { return null; }
 }
 
-/** Forget an extension's saved atmos.state, as if it had never run in frames. */
+/** Forget a plugin's saved atmos.state, as if it had never run in frames. */
 function forgetFrameState(installRoot, kind, id) {
   fs.rmSync(path.join(installRoot, 'extension-state', `${kind}-${id}.json`), { force: true });
 }
@@ -90,7 +90,7 @@ function forgetFrameState(installRoot, kind, id) {
  * Atmos's own saved state (persist.js's blob), which the main process keeps in
  * <install root>/shell-state.json (shell-state.cjs): changed as `edit(blob)`
  * says, with Atmos closed, for a run that leaves state as an older Atmos (or
- * an older in-page extension) would have. Until after 0.24.0 this was the page's
+ * an older in-page plugin) would have. Until after 0.24.0 this was the page's
  * localStorage 'samsara_v4'; Atmos still reads that once, when the file isn't
  * there yet.
  */
@@ -104,7 +104,7 @@ function editSavedState(installRoot, edit) {
 
 /**
  * The Atmos window's page. Not app.firstWindow(): Atmos also opens hidden
- * pages of its own at startup (moving or cleaning up extension storage),
+ * pages of its own at startup (moving or cleaning up plugin storage),
  * which Playwright lists as windows too, and they close again.
  */
 async function atmosWindow(app, { timeout = 30000 } = {}) {
@@ -152,10 +152,10 @@ async function settingsPage(app, page, { timeout = 15000 } = {}) {
 }
 
 /**
- * For the checks that need real extensions (a few of Core's, and the extensions' own, in their repositories):
+ * For the checks that need real plugins (a few of Core's, and the plugins' own, in their repositories):
  * `--extensions-root=` this, a throwaway folder with plugins/ and services/ copied from the repositories in
  * $ATMOS_EXTENSIONS_DIR (default ~/Atmos/atmos-extensions), as Atmos from source once found them in its own. A repository
- * has them in plugins/<id> and services/<id>, or is one extension (package.json's "name" and "atmos.kind").
+ * has them in plugins/<id> and services/<id>, or is one plugin (package.json's "name" and "atmos.kind").
  * Without any, the check stops here, exit 2, saying why: nothing it could say would mean anything.
  */
 let assembled = null;
@@ -164,7 +164,7 @@ function extensionsRoot() {
   const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'Atmos', 'atmos-extensions');
   const repos = fs.existsSync(from) ? fs.readdirSync(from).map(name => path.join(from, name)).filter(dir => fs.existsSync(path.join(dir, '.git'))) : [];
   if (!repos.length) {
-    console.error(`scripts/e2e: this check needs the extensions, and there are none in ${from} (ATMOS_EXTENSIONS_DIR): skipped.`);
+    console.error(`scripts/e2e: this check needs the plugins, and there are none in ${from} (ATMOS_EXTENSIONS_DIR): skipped.`);
     process.exit(2);
   }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extensions-'));

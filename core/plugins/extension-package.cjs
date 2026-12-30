@@ -1,6 +1,6 @@
 'use strict';
 /**
- * .atmos packages: an extension folder (with its signature.json) as a zip.
+ * .atmos packages: a plugin folder (with its signature.json) as a zip.
  *
  * Only what Atmos needs of the zip format: stored or deflated entries, no
  * zip64, no encryption. Reading checks every name (no absolute paths, no
@@ -37,12 +37,12 @@ function crc32(buffer) {
 }
 
 // A part Windows would read as something else: a reserved device name (with
-// any extension), or one ending in a dot or space (Windows drops them, so
+// any plugin), or one ending in a dot or space (Windows drops them, so
 // "a.js." would be written as "a.js", beside or over a hashed file).
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i;
 // A file called after what every JavaScript object has: a list of files
 // keyed by name can't hold it as a plain key (one called "__proto__"
-// wasn't hashed, so wasn't approved). No extension needs one.
+// wasn't hashed, so wasn't approved). No plugin needs one.
 const OBJECT_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**

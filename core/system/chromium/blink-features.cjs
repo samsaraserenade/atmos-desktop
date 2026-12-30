@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Blink's own features Atmos turns on for every page it shows: its own
- * (the desktop page, panels, extension frames) and Atmos Browser's alike.
+ * (the desktop page, panels, plugin frames) and Atmos Browser's alike.
  * Given to Chromium as --enable-blink-features before the app is ready
  * (main.js), added to whatever the command line already asks for, never in
  * place of it.

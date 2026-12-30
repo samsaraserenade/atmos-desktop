@@ -1,6 +1,6 @@
 // Loaded by index.html before the first paint (a file: the page's CSP allows
 // no inline scripts). html[data-desktop]: the desktop's page, not a panel's
-// window or the hidden one extensions run in. html[data-shell]: the taskbar and the rest of the shell
+// window or the hidden one plugins run in. html[data-shell]: the taskbar and the rest of the shell
 // are windows of their own (shell-host.cjs), not this page's.
 (function () {
   document.documentElement.dataset.desktop = '';

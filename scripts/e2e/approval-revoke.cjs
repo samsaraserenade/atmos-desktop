@@ -1,4 +1,4 @@
-// Removing a sandboxed extension's approval stops it at once:
+// Removing a sandboxed plugin's approval stops it at once:
 //
 //  1. Approved, it loads without a restart: its panel and its background
 //     frame are running (a counter the background frame keeps ticking proves

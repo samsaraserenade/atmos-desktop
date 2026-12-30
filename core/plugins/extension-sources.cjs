@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Where extensions come from (moved out of main.js 25 Dec 2026, as it was):
+ * Where plugins come from (moved out of main.js 25 Dec 2026, as it was):
  * the folders they're bundled and installed in, the keys trusted, the sources
  * asked, and the manager over them all (extension-manager.cjs), which installs,
  * updates and removes. The flags for tests count only unpackaged.
@@ -18,25 +18,25 @@ const { ACTIVATION_TIMEOUT_MS } = require('./extension-host.cjs');
 function createExtensionSources({ electron, coreDir, catalog: _catalog, trust: _trust, isActive: _isActive }) {
   const { app, net } = electron;
 
-  // ── Extension discovery ──────────────────────────────────────────────────
-  // Bundled extensions ship with Atmos: resources/extensions/{plugins,services}
+  // ── Plugin discovery ──────────────────────────────────────────────────
+  // Bundled plugins ship with Atmos: resources/extensions/{plugins,services}
   // in a build, or the repo's plugins/ and services/ when running from source.
   // Unpackaged, launching with --extensions-root=<dir> bundles <dir>/plugins
   // and <dir>/services instead (development and the end-to-end checks). The
   // system services are not bundled extensions: they are part of Core
   // (core/system).
   //
-  // Installed extensions live in ~/.config/atmos/{plugins,services}. The highest version of an id wins;
+  // Installed plugins live in ~/.config/atmos/{plugins,services}. The highest version of an id wins;
   // what's installed needs your approval. See
   // extension-catalog.cjs and extension-signing.cjs. The handlers below only
-  // list what is present; frames load extensions' files over atmos-ext://.
+  // list what is present; frames load plugins' files over atmos-ext://.
   const _installedRoots = {};
 
   function _bundledRoot(kind) {
-    // A packaged Atmos never takes its bundled extensions from elsewhere.
+    // A packaged Atmos never takes its bundled plugins from elsewhere.
     const flag = app.isPackaged ? null : process.argv.find(arg => arg.startsWith('--extensions-root='));
     if (flag) return path.join(path.resolve(flag.slice('--extensions-root='.length)), kind);
-    // Extensions have repositories of their own: a folder of them, for Atmos from source (scripts/e2e/isolate.cjs sets it).
+    // Plugins have repositories of their own: a folder of them, for Atmos from source (scripts/e2e/isolate.cjs sets it).
     if (!app.isPackaged && process.env.ATMOS_EXTENSIONS_ROOT) return path.join(path.resolve(process.env.ATMOS_EXTENSIONS_ROOT), kind);
     return app.isPackaged
       ? path.join(process.resourcesPath, 'extensions', kind)
@@ -72,7 +72,7 @@ function createExtensionSources({ electron, coreDir, catalog: _catalog, trust: _
     }
   }
 
-  /** ~/.config/atmos/<kind> — where installed extensions go. */
+  /** ~/.config/atmos/<kind> — where installed plugins go. */
   function _installedRoot(kind) {
     if (_installedRoots[kind]) return _installedRoots[kind];
     const base = _installBase();
@@ -96,7 +96,7 @@ function createExtensionSources({ electron, coreDir, catalog: _catalog, trust: _
   }
   const _trustedKeys = loadTrustedKeys(_trustedKeyFiles());
 
-  // The extension manager (extension-manager.cjs): sources, and install /
+  // The plugin manager (extension-manager.cjs): sources, and install /
   // update / remove applied at the next start. Unpackaged, --extension-source=
   // (or ATMOS_EXTENSION_SOURCE) adds a source for this session.
   function _sessionSources() {
@@ -115,7 +115,7 @@ function createExtensionSources({ electron, coreDir, catalog: _catalog, trust: _
   }
 
   // A build carries Core and the system services built in; every other
-  // extension is a package. A release build downloads them from Atmos's own
+  // plugin is a package. A release build downloads them from Atmos's own
   // source (core/extension-sources.json, the GitHub releases); a personal
   // build also carries its own as signed packages in
   // resources/extensions/packages (scripts/build/after-pack.cjs), "Comes with
@@ -133,11 +133,11 @@ function createExtensionSources({ electron, coreDir, catalog: _catalog, trust: _
 
   const _BUILT_IN_SOURCES_FILE = path.join(coreDir, 'extension-sources.json');
 
-  // The extensions Atmos itself ships with (core/built-in-extensions.json):
+  // The plugins Atmos itself ships with (core/built-in-extensions.json):
   // Clock, Device Monitor and Now Playing. A build carries them (scripts/build/after-pack.cjs), so they
   // are there from the first start, switched off
   // rather than removed, and the built-in panel is the one Atmos opens on. Only
-  // Atmos's own copy counts: a sandboxed extension can't take the id.
+  // Atmos's own copy counts: a sandboxed plugin can't take the id.
   function _loadBuiltIn() {
     const out = { plugin: new Set(), service: new Set() };
     try {
@@ -151,7 +151,7 @@ function createExtensionSources({ electron, coreDir, catalog: _catalog, trust: _
   }
   const _BUILT_IN = _loadBuiltIn();
 
-  /** Whether this catalog entry is one of the extensions Atmos ships with (Atmos's own copy of it). */
+  /** Whether this catalog entry is one of the plugins Atmos ships with (Atmos's own copy of it). */
   function _isBuiltIn(entry) {
     return !!entry && (entry.source === 'bundled' || entry.signature?.known === true) && _BUILT_IN[entry.kind]?.has(entry.id) === true;
   }

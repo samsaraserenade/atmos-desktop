@@ -1,6 +1,6 @@
 /*
- * Atmos UI for extension frames (SDK 1.1): the rows and controls of Atmos's
- * own Settings → Appearance page, so an extension's settings page looks like
+ * Atmos UI for plugin frames (SDK 1.1): the rows and controls of Atmos's
+ * own Settings → Appearance page, so a plugin's settings page looks like
  * the sections around it, and (1.3) a panel's bottom bar. Opt in from a
  * stylesheet or a module:
  *

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The extension manager: installs, updates and removes packages from
+ * The plugin manager: installs, updates and removes packages from
  * sources, with every change applied on the next start.
  *
  * Sources. A source is a folder or an https:// URL holding index.json and
@@ -38,7 +38,7 @@
  *   - its index needn't be signed;
  *   - an id Atmos's own sources have, or Atmos's own copy installed here has,
  *     or one Atmos ships with, is never taken from a repository (what an
- *     extension keeps is named by its id);
+ *     plugin keeps is named by its id);
  *   - the first install binds the id to its repository
  *     (extension-community.json in user data), so the same id from another
  *     repository is refused until it is removed. The key the author signed
@@ -102,7 +102,7 @@ function moveFolder(from, to) {
 const ref = (kind, id) => `${kind}:${id}`;
 
 // Services that were part of Atmos before they were packages, with the
-// versions that do what Atmos did: an extension written then, which uses
+// versions that do what Atmos did: a plugin written then, which uses
 // one (its "invokes") without naming it as a dependency, brings it
 // (installBuiltInRecommendations). Readers talk to Core, not to the
 // service, so any version from the first will do.
@@ -185,7 +185,7 @@ function parseGitHub(input) {
  * @param {string} [options.appVersion]  this Atmos's version: a signed index's
  *        "core" entry newer than it is offered as "Atmos X is available"
  * @param {(kind: 'plugin'|'service', id: string) => boolean} [options.builtIn]
- *        the extensions Atmos ships with (core/built-in-extensions.json): an
+ *        the plugins Atmos ships with (core/built-in-extensions.json): an
  *        own copy already there is never installed over by the
  *        upgrade's install
  */
@@ -220,7 +220,7 @@ function createExtensionManager({
     return Array.isArray(list) ? list.filter(item => typeof item?.location === 'string') : [];
   }
 
-  /** "kind:id" → { source, repo, keyId, version } for sandboxed extensions installed from a repository. */
+  /** "kind:id" → { source, repo, keyId, version } for sandboxed plugins installed from a repository. */
   function repoBindings() {
     const stored = readJson(files.community, null)?.extensions;
     return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
@@ -233,7 +233,7 @@ function createExtensionManager({
   /**
    * Whose each id's data is: { official: true }, or { source, repo, keyId }
    * of the repository (or file) a repository's copy came from. Recorded at
-   * every install and kept when an extension is removed with its data left,
+   * every install and kept when a plugin is removed with its data left,
    * so that an id installed later from someone else doesn't inherit what
    * the first one kept (its state, storage and origin are named by id).
    */
@@ -298,7 +298,7 @@ function createExtensionManager({
     const expanded = value === '~' || value.startsWith('~/') ? path.join(os.homedir(), value.slice(1)) : value;
     if (!path.isAbsolute(expanded)) throw new Error('Enter the full path of a folder, from / (or ~/)');
     const folder = path.resolve(expanded);
-    // An extension's own folder holds no packages: it's run with Develop from
+    // A plugin's own folder holds no packages: it's run with Develop from
     // a folder, which is what was meant (13 October: it was tried here).
     if (fs.existsSync(manifestFile(folder))) {
       throw new Error('That folder is a plugin, not a source of them: to run it, use Develop from a folder…');
@@ -356,7 +356,7 @@ function createExtensionManager({
     if (index?.format !== 1 || !Array.isArray(index.packages)) throw new Error('index.json has an unsupported format');
     if (source.community) {
       // Unsigned is fine: each package is checked when it's downloaded, and
-      // installs only as a sandboxed extension you approve. No freshness
+      // installs only as a sandboxed plugin you approve. No freshness
       // check: an unsigned time proves nothing, and a far-future one would
       // stop every later index.
       const packages = index.packages.map(readIndexEntry).filter(Boolean)
@@ -543,7 +543,7 @@ function createExtensionManager({
 
   /**
    * Optional dependencies worth offering: for each package on a source, each
-   * change waiting for a restart and each installed extension, the optional
+   * change waiting for a restart and each installed plugin, the optional
    * dependencies a source has that are neither installed (in range) nor
    * about to be. "plugin:finance" → [{ kind, id, version, displayName, description, size }].
    * Installing one is the user's choice; install() pulls in only those marked
@@ -638,9 +638,9 @@ function createExtensionManager({
   // ── Install and update ─────────────────────────────────────────────────
 
   /**
-   * Extensions the user removed, or whose install they cancelled
+   * Plugins the user removed, or whose install they cancelled
    * ("service:location"): a recommended dependency never brings one back,
-   * whichever extension recommends it; installing it by hand does.
+   * whichever plugin recommends it; installing it by hand does.
    */
   function declined() {
     const list = readJson(files.declined, null)?.declined;
@@ -691,7 +691,7 @@ function createExtensionManager({
         // A recommended optional dependency comes too on a first install,
         // or with the update that first recommends it, when a source has it; not with a later
         // update, and never one the user removed or cancelled (declined()).
-        // Without it the extension still installs.
+        // Without it the plugin still installs.
         else if (dep.recommended && !removedByYou.has(ref(dep.kind, dep.id)) && (!have || isNew(dep))) {
           const offered = best.get(ref(dep.kind, dep.id));
           if (offered && satisfies(offered.version, dep.range) && (item.community || !offered.community)) visit(dep.kind, dep.id, dep.range, item.displayName || item.id, true, !item.community);
@@ -700,8 +700,8 @@ function createExtensionManager({
       visiting.delete(key);
       steps.push({ ...item, reason: neededBy ? (recommended ? 'recommended' : 'dependency') : (have ? 'update' : 'install') });
     };
-    // A built-in extension's recommendation (installBuiltInRecommendations):
-    // that extension's range, and said to come with it.
+    // A built-in plugin's recommendation (installBuiltInRecommendations):
+    // that plugin's range, and said to come with it.
     if (recommendedBy) visit(kind, id, recommendedBy.range, recommendedBy.name, true, true);
     else visit(kind, id, null, null);
     return steps;
@@ -800,7 +800,7 @@ function createExtensionManager({
   }
 
   /**
-   * A package from a file you chose (Settings → Extensions → Add from file),
+   * A package from a file you chose (Settings → Plugins → Add from file),
    * installed at the next start, as every install is. Checked as any package
    * is (checkPackage: nothing that could never be approved, the author's
    * signature) and its id as a repository's: never Atmos's own, nor one installed from a
@@ -824,7 +824,7 @@ function createExtensionManager({
    * and what one needs another brings. Returns { results: [{ file, changes }
    * or { file, error }] in the order given, changes (every file's and the
    * dependencies the sources brought), missing (what still isn't there, for
-   * this batch's extensions), status }. `sha256`: the file you looked at, so another in its place is refused.
+   * this batch's plugins), status }. `sha256`: the file you looked at, so another in its place is refused.
    */
   async function installFromFiles(filePaths, { sha256 = null } = {}) {
     const list = Array.isArray(filePaths) ? filePaths : [filePaths];
@@ -916,7 +916,7 @@ function createExtensionManager({
    * what its author signed it as (verifyAuthorSignature checks that the
    * signature is good, and refuses the package otherwise); unsigned, a
    * service when it's shaped as one (a library, a service's contract) or
-   * when another extension (installed, waiting, or in the same batch) names
+   * when another plugin (installed, waiting, or in the same batch) names
    * its id as a service; else a plugin.
    */
   function kindOfFile(temp, manifest, id, wanted) {
@@ -927,7 +927,7 @@ function createExtensionManager({
     return { kind: 'plugin', signedId: null };
   }
 
-  /** Which extension an opened package is, and whether it may be installed from a file: { item, own }. Throws why not. */
+  /** Which plugin an opened package is, and whether it may be installed from a file: { item, own }. Throws why not. */
   function identify({ filePath, file, temp, unpacked, manifest }, wanted = new Set()) {
     const hash = unpacked.sha256;
     const listed = (readJson(path.join(path.dirname(filePath), 'index.json'), null)?.packages || [])
@@ -986,7 +986,7 @@ function createExtensionManager({
   }
 
   /**
-   * What the extensions just added from files need and don't have: each
+   * What the plugins just added from files need and don't have: each
    * required dependency neither installed nor waiting (in its range), from
    * the sources when one has it (as install() brings one). Whatever no
    * source has stays missing (status().missing). Returns the changes made.
@@ -1022,7 +1022,7 @@ function createExtensionManager({
   }
 
   /**
-   * For each extension waiting to be installed, the required dependencies
+   * For each plugin waiting to be installed, the required dependencies
    * that are neither installed nor waiting: [{ kind, id, name, needs: [{
    * kind, id, name, range }] }]. One added from a file whose dependency no
    * source has says so at once, not after the restart.
@@ -1048,7 +1048,7 @@ function createExtensionManager({
   /**
    * Install or update kind:id (and what it needs) at the next start.
    * Returns { changes, status }. `recommendedBy` ({ name, range }): one a
-   * built-in extension recommends, not installed by hand. `packages`: what
+   * built-in plugin recommends, not installed by hand. `packages`: what
    * to plan from instead of the last check's (the setup sources').
    */
   async function install(kind, id, { recommendedBy = null, packages = null } = {}) {
@@ -1079,12 +1079,12 @@ function createExtensionManager({
   /**
    * What Atmos itself brings, the first time each is due: installed as an
    * update that first recommends one brings it (plan()).
-   *  - What the extensions Atmos comes with (Atmos Browser) recommend:
+   *  - What the plugins Atmos comes with (Atmos Browser) recommend:
    *    Atmos ships them inside its own updates, so the manager never plans
    *    one; this is that step for them. Not after a first start that chose
    *    "Just Atmos Browser": that choice stands (Settings offers them instead).
    *  - A service that was part of Atmos before it was a package (Location,
-   *    0.21), for an installed extension that runs and uses it (its
+   *    0.21), for an installed plugin that runs and uses it (its
    *    "invokes") without naming it as a dependency: one written when Atmos
    *    had it, which would find nothing there. One that names it chose
    *    already (a required one came with it; an optional one is its call).
@@ -1160,7 +1160,7 @@ function createExtensionManager({
   // ── Remove ────────────────────────────────────────────────────────────
 
   /**
-   * Remove an installed extension at the next start. Only what is in the
+   * Remove an installed plugin at the next start. Only what is in the
    * installed folder can be removed; one bundled with Atmos can be
    * switched off instead. Refused while something installed needs it.
    */
@@ -1214,7 +1214,7 @@ function createExtensionManager({
   }
 
   /**
-   * An extension's own data folder in user data (userData/<id>), if one
+   * A plugin's own data folder in user data (userData/<id>), if one
    * exists with exactly that name. Chromium's and Atmos's own folders have
    * capitals or dots, and are listed here too in case a case-insensitive
    * file system would match anyway.
@@ -1222,7 +1222,7 @@ function createExtensionManager({
   const OWN_FILES = new Set(['cache', 'code cache', 'gpucache', 'dawncache', 'dawngraphitecache', 'dawnwebgpucache', 'indexeddb', 'local storage',
     'session storage', 'network', 'blob_storage', 'shared dictionary', 'shared_proto_db', 'crashpad', 'extension-staging', 'extension-previous',
     'sharedstorage', 'webstorage', 'service worker', 'databases', 'backups',
-    // User data also holds the installed extensions (~/.config/atmos/plugins, services).
+    // User data also holds the installed plugins (~/.config/atmos/plugins, services).
     'plugins', 'services', 'service', '_archive']);
   function dataFolder(id) {
     if (OWN_FILES.has(id.toLowerCase())) return null;
@@ -1237,7 +1237,7 @@ function createExtensionManager({
    */
   /**
    * `only`: refs ("plugin:notes") to apply now, while Atmos runs (a new
-   * extension opened from its file); every other change waits, as it was.
+   * plugin opened from its file); every other change waits, as it was.
    */
   function applyPending({ only = null } = {}) {
     const changes = pendingChanges();
@@ -1252,7 +1252,7 @@ function createExtensionManager({
     // is deleted at this start, as for a removal with its data.
     // `aside`: nobody asked for it to go (the id is someone else's now), so its folder is put in _archive, not deleted.
     const deleteDataOf = (kind, id, { aside = false } = {}) => {
-      // userData/<id> is named by id alone: while an extension of the
+      // userData/<id> is named by id alone: while a plugin of the
       // other kind has this id (installed, bundled or listed), or was
       // removed and its data kept (its keys, say), it stays.
       const other = kind === 'plugin' ? 'service' : 'plugin';
@@ -1380,7 +1380,7 @@ function createExtensionManager({
    * needs it. One that didn't load or start stays on record as failed, for
    * Settings, and the next start runs the version it replaced
    * (failedUpdate). `lookup(kind, id)` returns { entry, loadable,
-   * awaitingApproval, problem }: a sandboxed extension waiting for approval
+   * awaitingApproval, problem }: a sandboxed plugin waiting for approval
    * (as each one does after it's installed or updated) hasn't failed.
    */
   function confirmApplied(lookup) {
@@ -1393,7 +1393,7 @@ function createExtensionManager({
         keep.push(record);
       } else if (!record.failed && isIt && (loadable || awaitingApproval)) {
         // (Nothing to wait for when nothing was kept, or for an unsigned
-        // extension, whose kept copy never runs in its place.)
+        // plugin, whose kept copy never runs in its place.)
         if (record.startedAt || !record.previous || !entry.signature) fs.rmSync(previousFolder(record.kind, record.id), { recursive: true, force: true });
         else keep.push({ ...record, startedAt: new Date().toISOString() });
       } else if (isIt && !entry.fallback) {
@@ -1463,7 +1463,7 @@ function createExtensionManager({
   }
 
   /**
-   * Extensions removed with their data whose data is still to be deleted
+   * Plugins removed with their data whose data is still to be deleted
    * (state file, storage, the page's namespaces). Listed at every start
    * until finishDataCleanup() says it's done, so a delete that fails is
    * tried again.
@@ -1473,7 +1473,7 @@ function createExtensionManager({
   }
 
   /**
-   * A try to delete an extension's data failed: counted, and after three
+   * A try to delete a plugin's data failed: counted, and after three
    * (each can cost a minute before the window opens) given up. Returns
    * whether it was given up.
    */
@@ -1490,7 +1490,7 @@ function createExtensionManager({
     return false;
   }
 
-  /** An extension's data is deleted: no longer listed. */
+  /** A plugin's data is deleted: no longer listed. */
   function finishDataCleanup(kind, id) {
     const left = dataCleanup().filter(item => !(item.kind === kind && item.id === id));
     if (left.length) writeJson(files.cleanup, { format: 1, extensions: left });
@@ -1534,7 +1534,7 @@ function createExtensionManager({
     return [...best.values()].filter(item => !builtInPresent(present, item));
   }
 
-  /** An own copy of a built-in extension (core/built-in-extensions.json) is already here. */
+  /** An own copy of a built-in plugin (core/built-in-extensions.json) is already here. */
   function builtInPresent(present, item) {
     const have = present.get(ref(item.kind, item.id));
     return builtIn(item.kind, item.id) && !!have && atmosOwn(have);
@@ -1566,12 +1566,12 @@ function createExtensionManager({
         warn(`[extensions] could not install ${item.kind} '${item.id}' for setup: ${error.message}`);
       }
     }
-    // And what the extensions Atmos comes with recommend, with the same restart.
+    // And what the plugins Atmos comes with recommend, with the same restart.
     changes.push(...await installBuiltInRecommendations(packages));
     return changes;
   }
 
-  /** Where a sandboxed extension was installed from: { source, repo, keyId, keyChanged, version }, or null. */
+  /** Where a sandboxed plugin was installed from: { source, repo, keyId, keyChanged, version }, or null. */
   function repoOrigin(kind, id) {
     return repoBindings()[ref(kind, id)] || null;
   }

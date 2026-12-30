@@ -14,7 +14,7 @@ const { lua: hyprLua } = require('../windows/hypr.cjs');
 
 function createAppsMain({ page: _page, ROLE, hyprEval: _hyprEval }) {
   // The installed apps, for the command bar: typed by name, started by Core
-  // only (no extension reaches these). On Hyprland, Hyprland starts them
+  // only (no plugin reaches these). On Hyprland, Hyprland starts them
   // (gtk-launch, hypr.cjs launchApp): Hyprland's child, so it outlives Atmos,
   // placed by its rules (floating; a game on workspace 3). Elsewhere on Linux, a
   // detached gtk-launch.

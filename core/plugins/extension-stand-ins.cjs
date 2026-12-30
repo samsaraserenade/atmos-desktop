@@ -19,10 +19,10 @@ function createExtensionStandIns({
 
   // ── Developer stand-ins (21 October 2026) ────────────────────────────────────
   // A developer folder may run in a plugin's place, as it, with its
-  // storage and saved state, once the user lets it: Settings → Extensions, on
+  // storage and saved state, once the user lets it: Settings → Plugins, on
   // that plugin's row. The folder is chosen and the risk confirmed here, in
   // the system's own dialogs, so the page asks only for the plugin's id and
-  // a click in each dialog is what sets it; extension frames can't reach this
+  // a click in each dialog is what sets it; plugin frames can't reach this
   // channel at all (ipc-gate.cjs), and no flag sets it. It applies at the
   // next start (the catalog decides then whether the folder may load).
   // Clearing it is one click, no question.

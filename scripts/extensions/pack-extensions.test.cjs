@@ -1,5 +1,5 @@
 'use strict';
-// pack:extensions: the signed index names the version, a release can't forget
+// pack:plugins: the signed index names the version, a release can't forget
 // its Arch package, and an installed Atmos reads what it writes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -89,7 +89,7 @@ test('a package older than the last commit in --from is refused (built before pu
   assert.equal(w.pack('--any-package').status, 0);
 });
 
-test('a file git ignores inside an extension stops the run (a .env or a key never signed into a package); one a build filter leaves out doesn\'t', t => {
+test('a file git ignores inside a plugin stops the run (a .env or a key never signed into a package); one a build filter leaves out doesn\'t', t => {
   const w = world(t);
   const git = (...args) => spawnSync('git', args, { cwd: w.from, encoding: 'utf8' });
   if (git('init', '-q').status !== 0) return t.skip('no git');
@@ -148,7 +148,7 @@ test('the shell released alone (28 Oct): no packages, yet the signed index names
   w.archPackage();
   const run = w.pack();
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /no extensions released/);
+  assert.match(run.stdout, /no plugins released/);
   const index = w.index();
   assert.deepEqual(index.packages, []);
   assert.equal(index.core.version, '1.2.3');

@@ -500,7 +500,7 @@ test('keys: Atmos\'s are taken before the plugin sees them, even typing; a decla
     keys: { atmosKeys: keymap.atmosKeysForFrames(), globalKeys: ['Space'] },
   });
   const seen = [];
-  // The extension's own listener (its code loads after the SDK connected).
+  // The plugin's own listener (its code loads after the SDK connected).
   env.window.addEventListener('keydown', event => seen.push(event.key));
   const press = (init, type = 'keydown') => {
     const event = new Event(type, { cancelable: true });
@@ -522,7 +522,7 @@ test('keys: Atmos\'s are taken before the plugin sees them, even typing; a decla
   const space = press({ key: ' ', code: 'Space' });
   assert.ok(space.defaultPrevented);
   assert.equal((await next(message => message.method === 'ui.key')).args[0].code, 'Space');
-  // A key the extension took itself stays its own.
+  // A key the plugin took itself stays its own.
   const own = new Event('keydown', { cancelable: true });
   Object.assign(own, { key: ' ', code: 'Space', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false });
   own.preventDefault();
@@ -537,7 +537,7 @@ test('keys: Atmos\'s are taken before the plugin sees them, even typing; a decla
 
 
 // The first atmos.notifications.onClick listener in a frame tells Core one
-// listens (extension-bridge.js marks the extension on events.subscribe
+// listens (extension-bridge.js marks the plugin on events.subscribe
 // notificationClick), so a click on the toast comes here instead of opening
 // the panel; the last listener to go tells Core none does.
 test('atmos.notifications.onClick: Core hears the first listener and the last to go', async t => {

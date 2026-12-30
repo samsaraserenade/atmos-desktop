@@ -11,7 +11,7 @@
  * asks Core, which checks the click landed on its frame); at any other time
  * the permission is refused.
  *
- * Sandboxed extensions' frames that declared "geolocation" are not
+ * Sandboxed plugins' frames that declared "geolocation" are not
  * affected: you approved that permission for them.
  */
 

@@ -60,7 +60,7 @@ test('bundled plugins are unverified without integrity.json, verified with it, t
   assert.equal(alpha.status, 'tampered');
   assert.match(alpha.reason, /changed boot\.js/);
   assert.equal(alpha.loadable, false);
-  // System extensions are not exempt.
+  // System plugins are not exempt.
   const beta = trust.get(catalog.find('services', 'beta'));
   assert.equal(beta.status, 'tampered');
   assert.match(beta.reason, /added extra\.js/);
@@ -315,7 +315,7 @@ test('what ran as official is approved once, at the first start with one rule; a
   trust.assessAll(catalog);
   assert.equal(trust.get(catalog.find('plugins', 'later')).status, 'pending');
   assert.equal(trust.get(catalog.find('plugins', 'finance')).status, 'approved', 'and what was adopted stays');
-  // It updates as any approved extension does: its key, nothing more.
+  // It updates as any approved plugin does: its key, nothing more.
   write('installed/plugins/finance/extension.json', { version: '1.1.0', publisher: 'atmos', permissions: { ipc: true } });
   sign('installed/plugins/finance');
   ({ catalog, trust } = setup({ adoptedFile }));

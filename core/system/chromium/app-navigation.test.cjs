@@ -42,7 +42,7 @@ test('frameNavigationAllowed: Core moves frames anywhere in atmos-ext; a frame o
   assert.equal(nav.frameNavigationAllowed('atmos-ext://service-x/a', main, main), true);
   // The frame itself, within its origin.
   assert.equal(nav.frameNavigationAllowed(target, frame, main, frame), true);
-  // …but not to another extension's origin, the web or Atmos itself.
+  // …but not to another plugin's origin, the web or Atmos itself.
   assert.equal(nav.frameNavigationAllowed('atmos-ext://plugin-weather/plugins/weather/panel.html', frame, main, frame), false);
   assert.equal(nav.frameNavigationAllowed('atmos-ext://plugin-finance.evil/x', frame, main, frame), false);
   assert.equal(nav.frameNavigationAllowed('https://example.com/', frame, main, frame), false);
@@ -140,7 +140,7 @@ test('guardContents: frame navigations are checked; the main frame\u2019s are le
   assert.equal(frameNavigate('atmos-ext://plugin-weather/a', finance), true);
   assert.equal(frameNavigate('https://example.com/', undefined), true);
   assert.equal(frameNavigate('https://example.com/', undefined, true), false);
-  // The frame that would navigate is checked: another extension's, refused.
+  // The frame that would navigate is checked: another plugin's, refused.
   assert.equal(frameNavigate('atmos-ext://plugin-x/fake.html', { origin: 'atmos-ext://plugin-x' }, false, finance), true);
   assert.equal(warned.length, 3);
   assert.match(warned[0], /blocked frame navigation to atmos-ext:\/\/plugin-weather/);

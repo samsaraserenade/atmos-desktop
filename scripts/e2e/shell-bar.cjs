@@ -15,7 +15,7 @@
 //   - the keyboard gone elsewhere (a click on another window): the bar goes,
 //     nothing taken back;
 //   - text the desktop sets is taken only over what it was set for;
-//   - keys typed in an extension's field before the bar had the keyboard go
+//   - keys typed in a plugin's field before the bar had the keyboard go
 //     before what was typed in the bar since (mergeFollow, in the window);
 //   - a flash of what a command did: shown without the keyboard, then away;
 //   - typing never brings Atmos's window forward.
@@ -225,7 +225,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await bar.keyboard.press('Escape'); await bar.keyboard.press('Escape');
     await sleep(300);
 
-    current = 'typed fast in an extension\'s field';
+    current = 'typed fast in a plugin\'s field';
     await page.evaluate(() => {
       window.__opener = document.createElement('div');
       window.dispatchEvent(new CustomEvent('atmos:command-bar-open', { detail: { text: 'rev/the', from: window.__opener, extension: 'plugin:finance' } }));
@@ -240,7 +240,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     });
     await sleep(300);
     state = await barState();
-    check('keys typed in an extension\'s field go before what was typed in the bar since', accepted && state.value === 'rev/themeX', { accepted, state });
+    check('keys typed in a plugin\'s field go before what was typed in the bar since', accepted && state.value === 'rev/themeX', { accepted, state });
     await bar.keyboard.press('Escape'); await bar.keyboard.press('Escape');
     await sleep(300);
 

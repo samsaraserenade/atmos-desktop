@@ -46,7 +46,7 @@ fs.writeFileSync(path.join(home, 'bus.conf'), `<!DOCTYPE busconfig PUBLIC "-//fr
 const address = `unix:path=${home}/bus`;
 const daemon = require('child_process').spawn('dbus-daemon', [`--config-file=${home}/bus.conf`, '--nofork'], { stdio: 'ignore' });
 process.on('exit', () => daemon.kill());
-// An extension that shows a notification when it's told to.
+// A plugin that shows a notification when it's told to.
 const noter = path.join(installRoot, 'plugins', 'noter');
 fs.mkdirSync(noter, { recursive: true });
 fs.writeFileSync(path.join(noter, 'extension.json'), JSON.stringify({ apiVersion: 4, displayName: 'Noter', contributes: { panel: { label: 'Noter' } }, permissions: { browser: ['notifications'] } }));

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * What an extension shows in Settings → Extensions beyond its name and one
+ * What a plugin shows in Settings → Plugins beyond its name and one
  * line (6 Dec 2026, the store): a banner, an icon, up to four screenshots, a
  * longer About and links to its creator. All optional, in plugin.json:
  *
@@ -14,9 +14,9 @@
  * The packers (the SDK's pack.cjs, Atmos's pack-extensions.cjs) copy each
  * picture out of the package and put it beside it, named after it
  * (quill-0.8.0.banner.webp), with its size and SHA-256 in the index, so
- * Settings can show an extension before it's installed and check every
+ * Settings can show a plugin before it's installed and check every
  * picture it downloads. Node's own modules only: this file goes into every
- * extension's .atmos-sdk folder.
+ * plugin's .atmos-sdk folder.
  */
 const crypto = require('node:crypto');
 const path = require('node:path');
@@ -53,7 +53,7 @@ function readLink(value) {
 
 /**
  * plugin.json's store fields: { banner, icon, screenshots, about, links }
- * (pictures as paths inside the extension) and what's wrong with them, as
+ * (pictures as paths inside the plugin) and what's wrong with them, as
  * sentences. A packer stops on a problem; Atmos leaves that field out.
  */
 function readStoreManifest(manifest) {
@@ -106,7 +106,7 @@ function hasStore(fields) {
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 
 /**
- * For a packer: an index entry's "store" block, or null when the extension
+ * For a packer: an index entry's "store" block, or null when the plugin
  * has none. `files` maps each file's name in the package to its bytes;
  * `stem` names the package without .atmos ("quill-0.8.0"); `write(name,
  * data)` puts a picture beside the package. Throws on a problem (a field

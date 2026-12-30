@@ -1,15 +1,15 @@
 /**
- * Runs every extension (the system services aside, which are part of Core)
+ * Runs every plugin (the system services aside, which are part of Core)
  * inside sandboxed iframes and plugs their surfaces
  * into Core's ordinary registries, so layouts, tiles, windows
- * and Settings treat them like any other extension.
+ * and Settings treat them like any other plugin.
  *
  *   panel     registerPanelPlugin → a frame filling the panel surface
  *   settings  registerSettingsPanel → a frame in the settings body
  *   boot      registerBootHook    → a hidden frame that lives all session
  *
  * Each frame gets a private MessagePort on connect; its requests go through
- * extension-bridge.js. Frames of one extension share one origin (storage and
+ * extension-bridge.js. Frames of one plugin share one origin (storage and
  * process); see core/plugins/extension-frames.cjs for origins and CSP.
  *
  * In the Atmos session with the shell's windows this module runs in more than
@@ -18,8 +18,8 @@
  * gave it (plugins/background-main.cjs _bootFrameHome); and (step 5) a panel's own window
  * (panel.html), with that one panel. They reach each other through the relay
  * (frame-relay.js): a service call, a command or a key goes to the window
- * holding the boot frame; every extension's state stays the desktop window's,
- * and its changes and the extensions' events are told to the other window.
+ * holding the boot frame; every plugin's state stays the desktop window's,
+ * and its changes and the plugins' events are told to the other window.
  */
 
 import { readSavedNamespace, forgetStateNamespaces } from '../shared/persist.js';
@@ -50,7 +50,7 @@ import { createFrameSleepPolicy } from './extension-frame-sleep.js';
 // allow-pointer-lock: a frame may capture the mouse (a game's mouse look) after a click in it; Esc always
 // lets go, and Chromium says so over the page. Granted to every frame, as fullscreen is (BASELINE_BROWSER).
 const FULL_ACCESS_FRAME = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups';
-// A sandboxed extension's frames can't open windows themselves: their links
+// A sandboxed plugin's frames can't open windows themselves: their links
 // and window.open reach Atmos through the SDK (links.open), which asks you
 // first unless you just clicked in that frame (main.js, extension-links.cjs).
 const SANDBOXED_FRAME = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock';
@@ -64,16 +64,16 @@ const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
 export const SDK_VERSION = '1.30.0';
 
-const _states = new Map();   // "kind:id" -> { extension, value }: each extension's atmos.state
+const _states = new Map();   // "kind:id" -> { plugin, value }: each plugin's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
-const _framed = new Map();   // "kind:id" -> the extension, as loadFramedExtensions() got it
+const _framed = new Map();   // "kind:id" -> the plugin, as loadFramedExtensions() got it
 const _incompatible = new Set(); // "kind:id" of those made for another Atmos (never run here)
 const SERVICE_WAIT_MS = 15000;
 const _exposed = new Map();        // "kind:id" -> { methods, call, owner }
 const _serviceWaiters = new Map(); // "kind:id" -> [resolve]
 // Keys background frames declared ("keys": ["Space"]): theirs anywhere outside a field.
 const _globalKeyCodes = new Set();
-const _withBootFrame = new Set();  // "kind:id" of framed extensions that have a boot.js
+const _withBootFrame = new Set();  // "kind:id" of framed plugins that have a boot.js
 const _stopped = new Set();        // "kind:id" stopped this session: its approval was removed, or you removed it (stopExtensions)
 const _removedStops = new Set();   // of those, the ones you removed (main.js _stopRemovedNow)
 const _forgottenStops = new Set(); // of those, developer folders you stopped developing (Settings)
@@ -167,7 +167,7 @@ const key = extension => `${extension.kind}:${extension.id}`;
 // later build them again from the same surface, with atmos.state still in
 // Core. Hidden panel frames, and boot frames that say they may ("sleeps"),
 // sleep after the idle threshold (extension-frame-sleep.js decides); a
-// visible or focused frame, a busy one, one whose extension has a request in
+// visible or focused frame, a busy one, one whose plugin has a request in
 // flight, and every one in a page that's playing sound stays.
 const _frameControllers = new Map(); // sleep key -> controller
 let _frameSerial = 0;
@@ -253,7 +253,7 @@ const _awayFromDesktop = _inBackground || _inPanelWindow;
 const _relayed = _awayFromDesktop || _inShellDesktop;
 let _elsewhere = new Set();       // desktop: "kind:id" whose boot frame the background window holds
 const _bootFrames = new Map();    // background: "kind:id" -> its boot frame
-let _registered;                  // resolves once the extensions are registered (relay handlers wait for it)
+let _registered;                  // resolves once the plugins are registered (relay handlers wait for it)
 const _registeredNow = new Promise(resolve => { _registered = resolve; });
 const _plainCopy = value => {
   try {
@@ -408,13 +408,13 @@ function _broadcastAll(topic, payload) {
 // Chromium gives Web MIDI only with system-exclusive messages, so frames
 // never get it (their permissions policy has no "midi"). This page opens
 // MIDI itself, once something listens, and hands the frames here of each
-// extension declaring "midi" what keyboards and controllers send: channel
+// plugin declaring "midi" what keyboards and controllers send: channel
 // messages alone, input only (sdk/midi-filter.mjs). Main grants this page MIDI
-// only while an extension declaring it runs, and only in a window that holds
+// only while a plugin declaring it runs, and only in a window that holds
 // a frame of one (the desktop window, its panel's, or the background window
 // with its boot frame).
 let _midiAccess = null;            // Promise<MIDIAccess | null>
-const _midiListeners = new Set();  // "kind:id" of the extensions listening here
+const _midiListeners = new Set();  // "kind:id" of the plugins listening here
 const _midiInputs = access => [...access.inputs.values()].map(input => ({
   id: String(input.id ?? '').slice(0, 80), name: String(input.name || 'MIDI input').slice(0, 80),
   manufacturer: String(input.manufacturer || '').slice(0, 80), state: input.state === 'connected' ? 'connected' : 'disconnected',
@@ -466,7 +466,7 @@ onAppearanceChange(_queueAppearanceBroadcast);
 // In a panel's own window the look comes from the desktop page (pages/look.js), not this
 // page's Appearance: its frames hear each change too (the theme, the glass), as the Terminal does.
 window.addEventListener('atmos:look-changed', _queueAppearanceBroadcast);
-// A developer folder changed (--dev-extension): take its new permissions
+// A developer folder changed (--dev-plugin): take its new permissions
 // and reload its frames. Surfaces added or removed need a restart
 // (Settings says so).
 let _reloads = 0;
@@ -503,7 +503,7 @@ window.atmosCore?.onDeveloperChange?.(({ kind, id, restart, extension: fresh }) 
   reload(background);
 });
 
-// Sandboxed extensions approved while Atmos runs (main.js _loadApprovedNow):
+// Sandboxed plugins approved while Atmos runs (main.js _loadApprovedNow):
 // start them now rather than at the next start.
 window.atmosCore?.onExtensionsLoaded?.(list => {
   // One approved while Atmos runs runs in the desktop window until the next start (main.js _backgroundExtensions).
@@ -514,14 +514,14 @@ window.atmosCore?.onExtensionsLoaded?.(list => {
     .catch(error => console.error('[extension-frames] approved plugins failed to load:', error));
 });
 
-// Sandboxed extensions whose approval was just removed (main.js _stopNow).
+// Sandboxed plugins whose approval was just removed (main.js _stopNow).
 window.atmosCore?.onExtensionsStopped?.((refs, info) => {
   import('./extension-list.js').then(module => module.forgetInstalledLists()).catch(() => {});
   const count = stopExtensions(Array.isArray(refs) ? refs : [], { reason: info?.reason });
   console.log(`[extension-frames] ${count} plugin${count === 1 ? '' : 's'} stopped`);
 });
 
-// A click on a notification a frame showed goes to every frame of its extension.
+// A click on a notification a frame showed goes to every frame of its plugin.
 window.atmosCore?.onExtensionNotificationClick?.((kind, id, tag) => {
   _broadcast(`${kind}:${id}`, 'notificationClick', { tag });
 });
@@ -541,10 +541,10 @@ window.addEventListener('blur', () => {
   if (focused?.tagName === 'IFRAME' && openMenuOwner() !== focused) closeOpenMenu();
 });
 
-// ── atmos.state: one file per extension (core/plugins/extension-state.cjs) ──
-// The page keeps the working copy of each extension's state; changes are
+// ── atmos.state: one file per plugin (core/plugins/extension-state.cjs) ──
+// The page keeps the working copy of each plugin's state; changes are
 // written to its own file shortly after they happen, and at once as the page
-// unloads. Nothing is shared between extensions, so one can't overwrite
+// unloads. Nothing is shared between plugins, so one can't overwrite
 // another's settings.
 const STATE_WRITE_DELAY_MS = 250;
 // The desktop window's alone (the background window's frames reach it through the relay, step 4c).
@@ -616,7 +616,7 @@ function _writeState(k, delay = STATE_WRITE_DELAY_MS) {
   }, delay));
 }
 
-/** Write an extension's state now, if a change is unsaved; resolves once it's on disk. */
+/** Write a plugin's state now, if a change is unsaved; resolves once it's on disk. */
 async function _saveStateNow(k) {
   if (!_stateUnsaved.has(k)) return;
   clearTimeout(_stateTimers.get(k));
@@ -663,7 +663,7 @@ function _checkStateSize(value) {
 }
 
 // The background window's state calls (step 4c): the desktop window keeps
-// every extension's state; a change made here comes back as a push, which
+// every plugin's state; a change made here comes back as a push, which
 // this window's frames hear (but the one that made it).
 const _stateTags = new Map(); // tag -> the bridge whose change it was
 let _nextTag = 1;
@@ -688,7 +688,7 @@ if (_awayFromDesktop) {
   });
 }
 
-// An extension's events (atmos.events) reach its frames in the other window
+// A plugin's events (atmos.events) reach its frames in the other window
 // too: told there as plain data; one that isn't (a Blob) stays in its window.
 function _emitEvent(name, payload) {
   emit(name, payload);
@@ -719,7 +719,7 @@ const _deps = {
   events: { emit: _emitEvent, on },
   appearance: _appearance,
   appFontData: _appFontData,
-  // `owner` is the calling extension ("plugin:<id>"): the image it sets is
+  // `owner` is the calling plugin ("plugin:<id>"): the image it sets is
   // recorded as its own, so Atmos keeps what it replaced and only it (or
   // the user, in Settings) can put that back.
   // In a window other than the desktop (an app's own: Matrix Chat's "set
@@ -785,7 +785,7 @@ const _deps = {
       return () => { alive = false; stopWaiting(); off?.(); };
     },
   },
-  // Stamped with the calling extension, which the main process checks
+  // Stamped with the calling plugin, which the main process checks
   // again, and its frame ({ caller, frame }); then that the frame went.
   invokeMain: (stamp, kind, id, channel, ...args) => window.atmosCore.invokeExtensionAs(stamp, kind, id, channel, ...args),
   frameClosed: frame => window.atmosCore.frameClosed?.(frame),
@@ -888,7 +888,7 @@ async function _wallpaperSummary(owner = null) {
     mode: state.mode,
     opacity: state.opacity,
     thumbnail: await wallpaper.getThumbnail?.(320) ?? null,
-    // This extension set the image showing, and Atmos kept the one before.
+    // This plugin set the image showing, and Atmos kept the one before.
     canRestore: owner !== null && state.setBy === owner && !!state.previous,
   };
 }
@@ -896,7 +896,7 @@ async function _wallpaperSummary(owner = null) {
 /**
  * Whose a command is, as the command bar says: the name cleaned of
  * characters that don't show (a blank name is its id in words). A community
- * extension's is marked as one beside it (its source's `community`; the
+ * plugin's is marked as one beside it (its source's `community`; the
  * bar draws Core's mark, Q22), so none passes for Atmos or another.
  */
 function _commandLabel(ref) {
@@ -922,7 +922,7 @@ async function _clickedJustNow(ref) {
   return hit instanceof HTMLIFrameElement && [...(_frames.get(ref) || [])].some(record => record.iframe === hit);
 }
 
-/** What Settings calls an extension ("plugin:<id>"): its displayName, else its id in words. */
+/** What Settings calls a plugin ("plugin:<id>"): its displayName, else its id in words. */
 function _displayName(ref) {
   const extension = _framed.get(ref);
   const declared = extension?.manifest?.displayName;
@@ -1049,7 +1049,7 @@ function _dispatchKey(init) {
 }
 
 /**
- * Create one frame for a surface of an extension inside `container`.
+ * Create one frame for a surface of a plugin inside `container`.
  * Returns { element, ready, dispose }.
  */
 function _mountFrame(extension, surface, container, { presentation = null, hidden = false } = {}, controller = null) {
@@ -1078,7 +1078,7 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
 
   const deps = {
     ..._deps,
-    // A service another extension exposed, here or (step 4c) in the other window, called as this extension.
+    // A service another plugin exposed, here or (step 4c) in the other window, called as this plugin.
     awaitService: target => _serviceFor(target, key(extension)),
     // Atmos's page's saved blob is the desktop window's.
     readLegacyState: namespace => (_awayFromDesktop
@@ -1243,7 +1243,7 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
       if (surface.type !== 'panel' || !_closeWindow) throw new Error('this panel has no window of its own');
       _closeWindow();
     },
-    // Web pages (Atmos Browser), for an extension with full access declaring "web"
+    // Web pages (Atmos Browser), for a plugin with full access declaring "web"
     // (the bridge checks both again): the side in this page of the engine it brings (web-seat.cjs).
     // A download started through it keeps the frame awake while it is pending.
     web: (() => {
@@ -1325,15 +1325,15 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
         entry: `${base}${surface.entry}`,
         appearance: _appearance(),
         // Atmos's own keys (keymap.mjs), which the SDK takes before the
-        // extension's code sees them, even while typing; and the keys an
-        // extension's background frame declared ("keys": ["Space"]), which
+        // plugin's code sees them, even while typing; and the keys an
+        // plugin's background frame declared ("keys": ["Space"]), which
         // it hands over outside fields and buttons unless the frame took
         // the key itself (never both).
         atmosKeys: atmosKeysForFrames(),
         globalKeys: [..._globalKeyCodes],
         // The shortcuts to show, as Settings → Keyboard & Mouse lists them (SDK 1.8
         // atmos.shortcuts): labels and keys as text, read only, the same for
-        // every extension.
+        // every plugin.
         shortcuts: shortcutsForFrames(),
       },
     }, origin, [channel.port2]);
@@ -1400,7 +1400,7 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
       container.classList.remove('atmos-frame-glass-host');
     }
   }
-  // Its extension stopped (stopExtensions): the frame goes, and a panel or
+  // Its plugin stopped (stopExtensions): the frame goes, and a panel or
   // settings page says why where it was.
   record.stop = () => {
     dispose();
@@ -1498,7 +1498,7 @@ function _createFrame(extension, surface, container, options = {}) {
   return controller;
 }
 
-/** Where a stopped extension's panel or settings page was. */
+/** Where a stopped plugin's panel or settings page was. */
 function _stoppedNote(extension, container) {
   if (!container || container.querySelector(':scope > .atmos-extension-stopped')) return;
   const note = document.createElement('div');
@@ -1535,7 +1535,7 @@ function _paintGlass(layer, regions) {
   layer.style.setProperty('--atmos-glass-holes', `path(evenodd, "M-99999 -99999H99999V99999H-99999Z${shell.map(hole).join('')}")`);
 }
 
-/** Icons are files in the extension, drawn as a mask in the current text
+/** Icons are files in the plugin, drawn as a mask in the current text
  *  colour so they follow the theme like Core's own icons. */
 function _iconHtml(extension, icon) {
   if (!icon) return undefined;
@@ -1565,7 +1565,7 @@ function _registerContribution(extension, surface) {
     registerSettingsPanel(surface.id, {
       label: surface.label,
       icon,
-      // An extension's: shown in its own window (panel-window.js), or on its card on Settings → Extensions, not
+      // A plugin's: shown in its own window (panel-window.js), or on its card on Settings → Plugins, not
       // among Atmos's own settings (28 Oct).
       extension: true,
       category: surface.category || undefined,
@@ -1618,8 +1618,8 @@ function _registerContribution(extension, surface) {
 
 /**
  * The keys a boot frame declared ("keys": ["Space"]), pressed anywhere in Atmos outside a text field, given to
- * `send` (and kept from the page); one listener an extension, taken off when it stops (28 Oct: a stopped
- * extension's listener stayed, still keeping its keys from you until Atmos restarted).
+ * `send` (and kept from the page); one listener a plugin, taken off when it stops (28 Oct: a stopped
+ * plugin's listener stayed, still keeping its keys from you until Atmos restarted).
  */
 function _takeBootKeys(extension, keys, send) {
   const ref = key(extension);
@@ -1638,7 +1638,7 @@ function _takeBootKeys(extension, keys, send) {
 }
 
 /**
- * Register every surface of every active framed extension. Call after
+ * Register every surface of every active framed plugin. Call after
  * persistence has loaded and before panels are restored and boot hooks run.
  */
 export function loadFramedExtensions({ plugins = [], services = [], elsewhere = [] } = {}) {
@@ -1653,9 +1653,9 @@ export function loadFramedExtensions({ plugins = [], services = [], elsewhere = 
 }
 
 /**
- * A panel's own window (panel.html; step 5): its extension's panel, in
+ * A panel's own window (panel.html; step 5): its plugin's panel, in
  * `container`, filling the window. The main process lists only that
- * extension and the libraries. Returns the frame, or null.
+ * plugin and the libraries. Returns the frame, or null.
  */
 export function mountPanelWindow({ plugins = [], services = [], panel, container, globalKeys = [], boot = false, windowControls = null, onDragRegions = null, closeWindow = null }) {
   _closeWindow = closeWindow;
@@ -1712,16 +1712,16 @@ export function mountSlotPopup({ plugins = [], services = [], ref, container, on
   return null;
 }
 
-// A click on a slot that takes it itself, to its extension's frames here.
+// A click on a slot that takes it itself, to its plugin's frames here.
 window.atmosCore?.taskbar?.onSlotClick?.(ref => { if (_framed.has(ref)) _broadcast(ref, 'taskbar.click', null); });
 // What's playing (now-playing.cjs), to the frames here that may know.
 window.atmosCore?.nowPlaying?.onChange?.(players => {
   for (const [ref, extension] of _framed) if (extension.permissions?.nowPlaying === true) _broadcast(ref, 'nowPlaying', players);
 });
 
-// The extension a window for its settings alone is for (mountSettingsWindow).
+// The plugin a window for its settings alone is for (mountSettingsWindow).
 let _windowExtension = null;
-/** This window's extension's settings page, a frame in `container` (dispose() takes it away); null without one. */
+/** This window's plugin's settings page, a frame in `container` (dispose() takes it away); null without one. */
 export function mountWindowSettings(container) {
   const extension = _windowExtension;
   const surface = extension?.frame?.contributions.find(item => item.surface === 'settings');
@@ -1730,8 +1730,8 @@ export function mountWindowSettings(container) {
 }
 
 /**
- * A window for an extension's settings alone (panel-window-host.cjs `settingsOnly`): the
- * main process lists that extension alone, and the libraries; its settings page in `container`.
+ * A window for a plugin's settings alone (panel-window-host.cjs `settingsOnly`): the
+ * main process lists that plugin alone, and the libraries; its settings page in `container`.
  */
 export function mountSettingsWindow({ plugins = [], services = [], ref, container }) {
   _libraryBases = new Map();
@@ -1749,7 +1749,7 @@ export function mountSettingsWindow({ plugins = [], services = [], ref, containe
 }
 
 /**
- * Sandboxed extensions the user approved while Atmos runs (the main
+ * Sandboxed plugins the user approved while Atmos runs (the main
  * process's _loadApprovedNow() decided which, and made their files
  * servable): register their surfaces as startup would, then start their
  * background frames. Resolves how many were loaded.
@@ -1784,7 +1784,7 @@ function _forgetStopped(ref) {
 
 // The web engine's side in this page (its web-layer.js webFor), where the main process plugged one in.
 let _webFor = null;
-/** Before an extension that shows web pages is loaded: its engine's side in this page. */
+/** Before a plugin that shows web pages is loaded: its engine's side in this page. */
 export async function readyWeb(plugins = []) {
   if (_webFor || !plugins.some(item => item.access !== 'sandboxed' && item.permissions?.web === true && item.active !== false && item.enabled !== false)) return;
   try { ({ webFor: _webFor } = await import('../system/web/web-layer.js')); } catch (error) { console.warn('[extension-frames] no web engine here:', error.message); }
@@ -1822,12 +1822,12 @@ function _registerFramed({ plugins = [], services = [] }) {
 }
 
 /**
- * Sandboxed extensions whose approval was just removed, or that you just
+ * Sandboxed plugins whose approval was just removed, or that you just
  * removed (`reason` 'removed'; the main process's _stopNow decided which,
  * and stopped serving their files): every frame of
  * theirs goes now (panel, widgets, settings page, background frame), their
  * what they play stops, what they offered other
- * extensions is withdrawn, and a panel or settings page left showing says
+ * plugins is withdrawn, and a panel or settings page left showing says
  * they stopped.
  * Resolves how many stopped.
  */
@@ -1856,7 +1856,7 @@ export function stopExtensions(refs = [], { reason = 'approval' } = {}) {
   return count;
 }
 
-// ── The command bar's view of extensions (command-bar.js) ──────────────────
+// ── The command bar's view of plugins (command-bar.js) ──────────────────
 
 /**
  * Whether a frame is on screen: in the page, not hidden, with a size.
@@ -1908,7 +1908,7 @@ export function giveKeyboardBack(iframe) {
 }
 
 /**
- * The rev/ commands extensions declare, with how much of each is showing:
+ * The rev/ commands plugins declare, with how much of each is showing:
  *   [{ extension: "plugin:<id>", label, rank, commands: [{ name, args, about, takesArgs, suggests }] }]
  * rank: 0 the panel the bar is for, 1 another panel showing, 2 a widget
  * showing, 4 nothing showing (Atmos's own commands sit at 3).
@@ -1930,13 +1930,13 @@ export function extensionCommandSources(focused = null) {
 
 // Frames whose atmos.panel.show() does nothing while they run a command
 // "here" (Alt+Enter in the command bar): frame record -> how many such runs.
-// Only that frame's: a widget of the same extension clicked meanwhile still
+// Only that frame's: a widget of the same plugin clicked meanwhile still
 // opens its panel.
 const _panelHolds = new Map();
 // A frame that didn't answer in time may still be at it: held this much longer.
 const HOLD_AFTER_TIMEOUT_MS = 15_000;
 
-/** Show an extension's panel (atmos.panel.show()); false if it has none. Not while `record` runs a command "here". */
+/** Show a plugin's panel (atmos.panel.show()); false if it has none. Not while `record` runs a command "here". */
 function _showPanel(extension, record = null) {
   const panel = extension?.frame?.contributions?.find(item => item.surface === 'panel');
   if (!panel || !isPanelPluginRegistered(panel.id)) return false;
@@ -1944,18 +1944,18 @@ function _showPanel(extension, record = null) {
   return true;
 }
 
-/** Show an extension's panel for the command bar (Shift+Enter, once the command is done and the bar closed). */
+/** Show a plugin's panel for the command bar (Shift+Enter, once the command is done and the bar closed). */
 export function showExtensionPanel(ref) {
   const extension = _framed.get(ref);
   return extension ? _showPanel(extension) : false;
 }
 
-/** An extension's panel's id, or null (the command bar: whether that panel opens as a window of its own). */
+/** A plugin's panel's id, or null (the command bar: whether that panel opens as a window of its own). */
 export function extensionPanelId(ref) {
   return _framed.get(ref)?.frame?.contributions?.find(item => item.surface === 'panel')?.id || null;
 }
 
-/** The frame that runs or lists an extension's command: a panel or widget showing, else its background frame, else any. */
+/** The frame that runs or lists a plugin's command: a panel or widget showing, else its background frame, else any. */
 function _commandFrame(ref, name) {
   const records = [..._frames.get(ref) || []].filter(record => record.bridge && record.commands.has(name));
   const order = record => (_showing(record) ? (record.type === 'panel' ? 0 : 2) : record.type === 'boot' ? 2 : 3);
@@ -1963,7 +1963,7 @@ function _commandFrame(ref, name) {
 }
 
 /**
- * Run one of an extension's commands as the command bar's key said. With
+ * Run one of a plugin's commands as the command bar's key said. With
  * `go` false (Alt+Enter), the frame running it can't show its panel while
  * it runs; true (Shift+Enter) the bar shows the panel itself once it's done
  * (showExtensionPanel). The command hears `go` either way; left out, a
@@ -1999,7 +1999,7 @@ export async function runExtensionCommand(ref, name, input, { go } = {}) {
   }
 }
 
-// Extensions whose boot frame in the background window runs a command "here" now: ref -> how many.
+// Plugins whose boot frame in the background window runs a command "here" now: ref -> how many.
 const _elsewhereHolds = new Map();
 
 /** A command for a boot frame in the background window: as requestCommand does, within `timeout`. */
@@ -2016,10 +2016,10 @@ function _commandElsewhere(ref, name, action, input, timeout) {
 }
 
 /**
- * Ask the extension to run one of its commands, or what to list for it
+ * Ask the plugin to run one of its commands, or what to list for it
  * ('run' | 'suggest'). The frame that handles it: a panel or widget
  * showing, else its background frame, else any. Rejects when none does
- * (the extension isn't running, or handles it only in a surface that's away).
+ * (the plugin isn't running, or handles it only in a surface that's away).
  */
 export async function requestExtensionCommand(ref, name, action, input, { timeout = action === 'suggest' ? 2000 : 15000 } = {}) {
   let record = _commandFrame(ref, name);
@@ -2055,7 +2055,7 @@ export function listExtensionFrames() {
 }
 
 // ── The relay's requests this window answers (step 4c) ────────────────────
-// Each waits until the extensions are registered here. The main process has
+// Each waits until the plugins are registered here. The main process has
 // checked who asks and the shape of what it sends.
 if (_relayed) {
   // A method a boot frame exposed, held here.
@@ -2098,7 +2098,7 @@ if (_inBackground) {
   });
 }
 if (_inShellDesktop) {
-  // Every extension's state, kept here, for its frames in the background window.
+  // Every plugin's state, kept here, for its frames in the background window.
   onRelay('state', async ({ caller, payload }) => {
     await _registeredNow;
     const extension = _framed.get(caller);

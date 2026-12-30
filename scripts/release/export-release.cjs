@@ -3,8 +3,8 @@
 /**
  * Export the released part of this repo (release.json) into another folder,
  * for the public repository: Core, the released plugins and services, and
- * the tests, scripts and docs that go with them. Unreleased extensions, this
- * repo's working notes and the end-to-end checks of unreleased extensions
+ * the tests, scripts and docs that go with them. Unreleased plugins, this
+ * repo's working notes and the end-to-end checks of unreleased plugins
  * stay behind. Reads a commit (default HEAD), never uncommitted changes.
  *
  *   node scripts/release/export-release.cjs <dest> [--ref <commit>] [--commit "message"]
@@ -121,7 +121,7 @@ function planExport(files, release) {
   const dropped = new Set();
   const keep = files.filter(file => {
     const parts = file.split('/');
-    // Anything inside an extension's folder goes only if it is released.
+    // Anything inside a plugin's folder goes only if it is released.
     if ((parts[0] === 'plugins' || parts[0] === 'services') && parts.length > 2) {
       const id = `${parts[0]}/${parts[1]}`;
       if (!released.has(id)) { dropped.add(id); return false; }
@@ -143,7 +143,7 @@ function planExport(files, release) {
     const { export: _unused, ...rest } = JSON.parse(text);
     return `${JSON.stringify(rest, null, 2)}\n`;
   });
-  // .gitignore without the lines that name a left-out extension.
+  // .gitignore without the lines that name a left-out plugin.
   const leftOut = [...dropped].filter(id => /^(plugins|services)\//.test(id)).map(id => id.split('/')[1]);
   if (keep.includes('.gitignore')) rewrite.set('.gitignore', text => pruneGitignore(text, leftOut));
   // The end-to-end README without the checks that stayed behind.
@@ -172,7 +172,7 @@ function stripPrivate(text) {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '\n');
 }
 
-/** Drop ignore rules that name a left-out extension, and comments left heading nothing. */
+/** Drop ignore rules that name a left-out plugin, and comments left heading nothing. */
 function pruneGitignore(text, ids) {
   if (!ids.length) return text;
   const lines = text.split('\n').filter(line => line.startsWith('#') || !ids.some(id => line.includes(id)));

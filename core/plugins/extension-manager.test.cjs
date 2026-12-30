@@ -597,7 +597,7 @@ test('a recommended optional dependency comes with a first install or the update
   result = await s.manager.install('plugin', 'finance');
   assert.deepEqual(result.changes.map(c => `${c.id}:${c.reason}`), ['visualizer:recommended', 'finance:update'], 'Market Data, removed before, stays removed');
 
-  // Its install cancelled: no other extension's recommendation brings it
+  // Its install cancelled: no other plugin's recommendation brings it
   // back (nor Market Data, removed), and planning Finance again doesn't either.
   s.manager.cancel('service', 'visualizer');
   w.publish('plugin', 'audio-player', '1.2.0', { dependencies: {

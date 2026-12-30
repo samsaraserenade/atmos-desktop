@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The windows of Atmos's own apps and the extensions' panels, in the main
+ * The windows of Atmos's own apps and the plugins' panels, in the main
  * process (moved out of main.js 25 Dec 2026, as it was): which there are and
  * what each is called, opening one, its title bar's buttons, the keys it hands
  * on, and the apps told to the taskbar. The windows themselves are
@@ -38,7 +38,7 @@ function createPanelWindowsMain({
     return `data:image/svg+xml;base64,${Buffer.from(coloured).toString('base64')}`;
   }
   let _panelSpecs = null;
-  /** One of an extension's surfaces (its manifest's), or null. */
+  /** One of a plugin's surfaces (its manifest's), or null. */
   function _surfaceOf(entry, surface) {
     try { return frames.describeContributions(entry, _filesOf(entry)).find(item => item.surface === surface) || null; } catch { return null; }
   }
@@ -47,7 +47,7 @@ function createPanelWindowsMain({
   // most: a bigger file, or one that isn't a file, is never read, and no
   // more than that of one that grows meanwhile.
   const _ICON_BYTES = 3 * 64 * 1024;
-  /** A panel's icon, read from its extension's folder now, as a data: URL (or null). */
+  /** A panel's icon, read from its plugin's folder now, as a data: URL (or null). */
   function _panelIconOf(entry, panel) {
     try {
       const file = panel?.icon ? resolveContainedPath(entry.path, `/${panel.icon}`) : null;
@@ -79,8 +79,8 @@ function createPanelWindowsMain({
     if (_windows()) _sendWindows(_windows().list());
   }
   /**
-   * window id -> { label, ref (its extension, or null for Core's Terminal), icon, resident (an app: made hidden at start, its engine there), web (its web pages there) }.
-   * A window's id is its panel's, but a sandboxed extension's: "community:<its panel's id>" (ownWindowId), with `panel`, its panel's id.
+   * window id -> { label, ref (its plugin, or null for Core's Terminal), icon, resident (an app: made hidden at start, its engine there), web (its web pages there) }.
+   * A window's id is its panel's, but a sandboxed plugin's: "community:<its panel's id>" (ownWindowId), with `panel`, its panel's id.
    */
   function _panelWindowSpecs({ previous = null } = {}) {
     if (_panelSpecs) return _panelSpecs;
@@ -101,13 +101,13 @@ function createPanelWindowsMain({
       const panel = runsIn ? panelOf(entry) : null;
       if (!panel) continue;
       const label = String(panel.label || entry.id).slice(0, 60);
-      // An id or a title that's another window's: as any other extension's, below.
+      // An id or a title that's another window's: as any other plugin's, below.
       if (specs.has(panel.id) || panel.id === _SETTINGS_WINDOW || titles.some(title => title.toLowerCase() === label.toLowerCase())) continue;
       const app = runsIn === 'window';
       titles.push(label);
       specs.set(panel.id, { label, ref, icon: iconOf(entry, panel), resident: app, keepsRunning: app, web: app && _isWebExtension(ref), titleBar: panel.titleBar });
     }
-    // Every other extension's panel: a window each, with Core's title bar
+    // Every other plugin's panel: a window each, with Core's title bar
     // unless the panel is it ("titleBar"). Never an app's: their boot frames stay where
     // _bootFrameHome puts them, and their panels reach them through main as
     // an app's does. One started while Atmos runs (approved, or a developer
@@ -142,8 +142,8 @@ function createPanelWindowsMain({
       titles.push(label);
       specs.set(id, { label, ref: refOf(entry), icon: iconOf(entry, panel), resident: false, keepsRunning: false, web: false, titleBar: panel.titleBar, community: true, panel: panel.id });
     }
-    // An extension's settings page: a window of its own for it ("<its name> settings"), opened from its card on
-    // Settings → Extensions (extensions:open-settings), never on the taskbar's list of panels to open
+    // A plugin's settings page: a window of its own for it ("<its name> settings"), opened from its card on
+    // Settings → Plugins (extensions:open-settings), never on the taskbar's list of panels to open
     // (_panelWindowPanels). A sandboxed one's title as its panel's would be.
     for (const entry of framed) {
       const ref = refOf(entry);
@@ -164,7 +164,7 @@ function createPanelWindowsMain({
   }
 
   /**
-   * The panel windows again, once a sandboxed extension has started or
+   * The panel windows again, once a sandboxed plugin has started or
    * stopped while Atmos runs: one that started gets a window as it would have
    * at the start; one that stopped loses its window (closed). The desktop
    * window is told.
@@ -180,7 +180,7 @@ function createPanelWindowsMain({
     for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('panel-window:changed', ids);
   }
 
-  /** A sandboxed extension updated while Atmos runs, its title bar its own now (or Atmos's again): its window, if open, opens again with it. */
+  /** A sandboxed plugin updated while Atmos runs, its title bar its own now (or Atmos's again): its window, if open, opens again with it. */
   function _reshapePanel(entry) {
     const found = _panelSpecs && [..._panelSpecs].find(([, spec]) => spec.community && !spec.settingsOnly && spec.ref === refOf(entry));
     const panel = found && _panelOf(entry);
@@ -193,7 +193,7 @@ function createPanelWindowsMain({
     const again = () => { if (!_panelWindows.isOpen(id)) _panelWindows.open(id); else if (Date.now() < until) setTimeout(again, 50); };
     again();
   }
-  /** The window of an extension's panel (its ref), or null: opened, or only whether there's one. */
+  /** The window of a plugin's panel (its ref), or null: opened, or only whether there's one. */
   const _windowOfRef = ref => { const found = _panelWindows && [..._panelWindowSpecs()].find(([, spec]) => spec.ref === ref && !spec.settingsOnly); return found && _panelWindowRuns(found[1]) ? found[0] : null; };
 
   // The desktop window knows a panel's window by its panel's id (a sandboxed one's window id isn't it).
@@ -203,7 +203,7 @@ function createPanelWindowsMain({
     return null;
   }
 
-  /** A sandboxed extension's panel window, while its extension runs (its approval can be removed meanwhile: _stopNow). */
+  /** A sandboxed plugin's panel window, while its plugin runs (its approval can be removed meanwhile: _stopNow). */
   function _panelWindowRuns(spec) {
     if (!spec?.community) return true;
     const entry = _framedEntries().find(item => refOf(item) === spec.ref);
@@ -223,7 +223,7 @@ function createPanelWindowsMain({
     const info = _panelWindows?.infoFor(event) ?? null;
     return info ? { ...info, bootKeys: _bootKeys() } : null;
   });
-  // An extension's settings,
+  // A plugin's settings,
   // from its card on Settings → Extensions: the window for its settings alone (opened, or brought forward).
   // 'here' where Atmos has no windows of its own for them (Atmos as one window): Settings shows them on its card.
   _page.handle('extensions:open-settings', [ROLE.desktop], (_event, kind, id) => {
@@ -246,7 +246,7 @@ function createPanelWindowsMain({
     if (!message) return;
     for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', ...message);
   });
-  // The keys extensions' boot frames declared ("keys": ["Space"]), which a panel's window hands on too.
+  // The keys plugins' boot frames declared ("keys": ["Space"]), which a panel's window hands on too.
   let _bootKeyCodes = null;
   function _bootKeys() {
     if (_bootKeyCodes) return _bootKeyCodes;

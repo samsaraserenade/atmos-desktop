@@ -8,7 +8,7 @@
 //     this run's own runtime folder; no compositor is started);
 //   - rev/wallpaper: the picker; the file chosen remembered (wallpaper-source.json);
 //     rev/wallpaper next: the next image of that folder saved as the wallpaper;
-//   - a bar an extension opened with "rev/theme amoled": Enter changes nothing;
+//   - a bar a plugin opened with "rev/theme amoled": Enter changes nothing;
 //   - Settings lists no commands (it did, on its Atmos page, until 0.25): each
 //     is in the command bar, with what it does.
 // Usage: node scripts/e2e/settings-commands.cjs [outDir]
@@ -135,14 +135,14 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     await command('wallpaper next');
     check('…then sky 10', await until(() => source() === path.join(wallpapers, 'sky 10.png')), source());
 
-    current = 'from an extension';
+    current = 'from a plugin';
     const before = saved().theme;
     await page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).openCommandBar('rev/theme light', { source: 'plugin:dice' }));
     await sleep(500);
     const chosen = await page.evaluate(() => document.querySelector('.command-bar-item.active, .command-bar-item[aria-selected="true"]')?.textContent || null);
     await page.keyboard.press('Enter');
     await sleep(800);
-    check('a bar an extension opened with "rev/theme light": Enter changes nothing', saved().theme === before, { before, after: saved().theme, chosen });
+    check('a bar a plugin opened with "rev/theme light": Enter changes nothing', saved().theme === before, { before, after: saved().theme, chosen });
     await closeBar();
 
     current = 'the commands, in the command bar';

@@ -1,5 +1,5 @@
 /**
- * Settings → Extensions as a store: cards, an extension's page, their pictures.
+ * Settings → Plugins as a store: cards, a plugin's page, their pictures.
  */
 import { view, manager } from './state.js';
 import { extensionLabel, extensionIconHtml, FALLBACK_ICON, formatSize } from './controls.js';
@@ -63,7 +63,7 @@ function _storeTier(installed, pkg) {
     : { tier: 'unsigned', title: 'Not signed: Atmos can’t tell who made it' };
 }
 
-/** One extension as the store shows it, from the copy installed here and what a source offers. */
+/** One plugin as the store shows it, from the copy installed here and what a source offers. */
 export function storeItem(key) {
   const installed = _installedOf(key);
   const pkg = _packageOf(key);
@@ -219,7 +219,7 @@ function _accessHtml(lines) {
   return `<ul class="sx-access">${rows.join('')}</ul>`;
 }
 
-/** An extension's own page. `controls(extension)`: its Remove button and confirmation (as on its card before). */
+/** A plugin's own page. `controls(plugin)`: its Remove button and confirmation (as on its card before). */
 export function storeDetailHtml(item, pendingByKey, controls) {
   const ext = item.installed;
   const pkg = item.pkg;
@@ -335,7 +335,7 @@ export function loadStoreMedia() {
   });
 }
 
-/** The folders an installed extension was given (atmos.folders), each with Take back. */
+/** The folders an installed plugin was given (atmos.folders), each with Take back. */
 export function loadGivenFolders() {
   const api = window.atmosCore?.extensionManager;
   const list = view.listEl?.querySelector('[data-store-folders]');

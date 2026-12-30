@@ -1,9 +1,9 @@
-// Sandboxed extensions copied in by hand, as someone sharing one would:
-// the Atmos button's dot and Settings → Extensions say they wait for approval; Review
+// Sandboxed plugins copied in by hand, as someone sharing one would:
+// the Atmos button's dot and Settings → Plugins say they wait for approval; Review
 // opens each one's card, which says what it shares and flags that it can
-// read the location and shares with every extension; approving loads it at
+// read the location and shares with every plugin; approving loads it at
 // once (and one approved earlier that needed it), with no restart;
-// what another extension may use of it names what that gives; its icon is
+// what another plugin may use of it names what that gives; its icon is
 // in Settings; after a restart both load as usual. One with full access only
 // to show web pages is warned about as that, not as full access to your computer.
 // Usage: node scripts/e2e/approval.cjs [outDir]   (see scripts/e2e/README.md)
@@ -34,7 +34,7 @@ function write(folder, files) {
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), typeof text === 'string' ? text : JSON.stringify(text, null, 2));
 }
 
-// Skyloom: reads the location, shares a snapshot and its events with every extension.
+// Skyloom: reads the location, shares a snapshot and its events with every plugin.
 write(path.join(installRoot, 'plugins', 'skyloom'), {
   'extension.json': {
     apiVersion: 4, engines: { atmos: '>=0.16.0' }, version: '0.1.0', displayName: 'Skyloom',
@@ -95,7 +95,7 @@ const dot = page => page.evaluate(async () => {
   (await import('atmos-core/desktop/atmos-status.js')).onAtmosDot(value => { now = value; });
   return now;
 });
-// An extension's own page in the store (6 Dec): one card at a time.
+// A plugin's own page in the store (6 Dec): one card at a time.
 async function card(page, id) {
   const key = `plugin:${id}`;
   await page.evaluate(async name => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', name), id);
@@ -110,7 +110,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   r.before = await list(s.page);
   r.dotBefore = await until(async () => { const value = await dot(s.page); return value.state === 'attention' ? value : null; }, { timeout: 5000 }) || await dot(s.page);
 
-  // Settings → Extensions lists both with Review.
+  // Settings → Plugins lists both with Review.
   await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionManager());
   r.managerWaiting = await until(() => s.page.evaluate(() => {
     const heading = [...document.querySelectorAll('.sm-manager-heading')].find(item => /Waiting for your approval/.test(item.textContent));
@@ -166,7 +166,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   r.errors1 = s.errors;
   await s.app.close();
 
-  // 2. Restart: both load as any approved extension does.
+  // 2. Restart: both load as any approved plugin does.
   s = await launch();
   r.afterRestart = await list(s.page);
   r.dotAfterRestart = await dot(s.page);
@@ -178,7 +178,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
     'copied in by hand, both are off and wait for approval': r.before.skyloom === 'pending/off' && r.before['sky-reader'] === 'pending/off',
     'the Atmos button and Settings say so': r.dotBefore?.state === 'attention' && /Skyloom/.test(r.managerWaiting || '') && /Sky Reader/.test(r.managerWaiting || ''),
     'Review opens its page': r.reviewOpened?.highlighted === true && r.reviewOpened.page === 'Plugins',
-    'it says it can know the location, and shares with any extension': /Know your location/.test(r.skyloomPrompt || '') && /Any plugin can call snapshot\(\)/.test(r.skyloomPrompt || '') && /could pass that on/.test(r.skyloomCaution || ''),
+    'it says it can know the location, and shares with any plugin': /Know your location/.test(r.skyloomPrompt || '') && /Any plugin can call snapshot\(\)/.test(r.skyloomPrompt || '') && /could pass that on/.test(r.skyloomCaution || ''),
     'web pages only is warned about as that, full access as full access': r.webWarningsRight,
     'one approved before what it needs stays off': /Approved/.test(r.readerAlone || '') && /off$/.test(r.afterReaderAlone?.['sky-reader'] || ''),
     'approving Skyloom starts it at once, and Sky Reader with it': both(r.afterSkyloom) && !!r.panels && r.bootFrame,

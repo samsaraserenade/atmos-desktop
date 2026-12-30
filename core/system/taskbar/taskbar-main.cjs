@@ -65,10 +65,10 @@ function createTaskbarMain({
     _toShell('taskbar-apps', payload);
   }
   // ── The taskbar's slots (taskbar-slots.cjs) ──────────────────────────────────
-  // Each an extension's (Clock and Now Playing come with Atmos). The shell's taskbar window draws
+  // Each a plugin's (Clock and Now Playing come with Atmos). The shell's taskbar window draws
   // them, or the desktop window where it has the taskbar itself.
   let _slotsStore = null;
-  let _slotsKnown = null; // the slots there are, till an extension starts, stops or changes
+  let _slotsKnown = null; // the slots there are, till a plugin starts, stops or changes
   function _knownSlots() {
     return (_slotsKnown ??= _framedEntries().flatMap(entry => {
       const slot = frames.describeSlot(entry, _filesOf(entry));
@@ -104,19 +104,19 @@ function createTaskbarMain({
     return true;
   });
   _page.handle('taskbar:dismiss-notice', [ROLE.shell, ROLE.desktop], () => _notifications().dismissCurrent());
-  // An app's shown or not (its page in Settings → Extensions).
+  // An app's shown or not (its page in Settings → Plugins).
   _page.handle('taskbar:slot-turn', [ROLE.desktop], (_event, key, on) => _taskbarSlots().turn(key, on === true));
-  // What an extension's slot shows: from the page that hosts its frame, which knows whose it is (extension-bridge.js).
+  // What a plugin's slot shows: from the page that hosts its frame, which knows whose it is (extension-bridge.js).
   _page.handle('taskbar:slot-say', [ROLE.desktop, ROLE.background, ROLE.panel], (event, kind, id, value) => {
     const entry = _askingExtension(event, kind, id);
     return entry ? _taskbarSlots().say(refOf(entry), value) : false;
   });
 
   // ── A slot's small panel (SDK 1.27, "popup" in contributes.taskbar) ──────────
-  // The extension's own page over the shell's flyout window, which draws the
+  // The plugin's own page over the shell's flyout window, which draws the
   // glass and has the place and the keyboard as any flyout's. The page is made
   // as it opens and goes as it closes (nothing kept while it's away), and
-  // speaks for that extension alone (role `panel`).
+  // speaks for that plugin alone (role `panel`).
   let _slotPopup = null; // { key, view, win, width, height, shown, takenBack, blurred, late }
   function _closeSlotPopup() {
     const popup = _slotPopup;

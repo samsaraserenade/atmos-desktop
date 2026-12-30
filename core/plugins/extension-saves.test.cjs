@@ -1,7 +1,7 @@
 'use strict';
-// Files extensions save (extension-saves.cjs, atmos.files.save): a token for
-// the extension that chose the file, its size asked about before any bytes
-// cross, and one write in flight for each extension.
+// Files plugins save (extension-saves.cjs, atmos.files.save): a token for
+// the plugin that chose the file, its size asked about before any bytes
+// cross, and one write in flight for each plugin.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createSaveTargets, TARGET_MS, MAX_BYTES } = require('./extension-saves.cjs');

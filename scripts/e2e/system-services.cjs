@@ -1,5 +1,5 @@
 // SDK 1.1's system-service and surface changes, from a developer folder:
-// a wallpaper set by the extension, shown in Settings as its own and
+// a wallpaper set by the plugin, shown in Settings as its own and
 // restored there; a settings page with an html, body { height: 100% } reset
 // that still sizes to its content (and shrinks); a settings page whose
 // content is all out of the flow warning in its console; and /__atmos/ui.css
@@ -96,11 +96,11 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
   const frameFor = (surface, extra = '') => page.frames().find(f => f.url().includes('ext=plugin%3Asky-probe') && f.url().includes(`surface=${surface}`) && f.url().includes(extra));
   const r = { home };
 
-  // 1. Its panel, the extension's calls below made from it.
+  // 1. Its panel, the plugin's calls below made from it.
   await page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('sky-probe'));
   const panel = await until(async () => { const frame = frameFor('panel'); return frame && await frame.evaluate(() => window.__ready) ? frame : null; });
 
-  // 2. Wallpaper: set by the extension, Settings says whose, Restore puts back what it replaced (none).
+  // 2. Wallpaper: set by the plugin, Settings says whose, Restore puts back what it replaced (none).
   r.wallpaperBefore = await page.evaluate(async () => (await import('/system/wallpaper/engine.js')).imageKind());
   r.wallpaperSet = await panel.evaluate(async () => {
     const canvas = new OffscreenCanvas(64, 36);
@@ -118,7 +118,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
   }));
 
   // 3. The settings page, with the height: 100% reset: sized to its content (since 28 Oct under its card on
-  // Settings → Extensions, with Atmos as one window).
+  // Settings → Plugins, with Atmos as one window).
   await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionSettings('plugin', 'sky-probe'));
   const settingsFrame = await until(async () => frameFor('settings'));
   r.settingsHeight = await until(() => page.evaluate(() => {
@@ -165,7 +165,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
   await app.close();
   console.log(JSON.stringify(r, null, 2));
   verdict({
-    'an extension sets the wallpaper, Settings says whose, and it can be put back': r.wallpaperSet?.canRestore === true && r.wallpaperRow?.status === 'Set by Sky Probe' && r.wallpaperRow.restoreShown && r.afterRestore?.kind === 'none' && r.canRestoreAfter === false,
+    'a plugin sets the wallpaper, Settings says whose, and it can be put back': r.wallpaperSet?.canRestore === true && r.wallpaperRow?.status === 'Set by Sky Probe' && r.wallpaperRow.restoreShown && r.afterRestore?.kind === 'none' && r.canRestoreAfter === false,
     'its settings page has the shared look': r.uiCss?.rowDisplay === 'grid' && r.uiCss.switchAppearance === 'none' && r.uiCss.bodyHeight === true,
     'the page is as tall as what it says, and follows it': r.settingsTall > r.settingsStart && r.settingsShrunk <= r.settingsStart,
     'one that is 0 px tall says so': r.ghostFrame && /measures 0 px tall/.test(r.ghostWarning),

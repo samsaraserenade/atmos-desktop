@@ -1,7 +1,7 @@
 /**
  * Every keyboard shortcut Atmos and Atmos Browser answer, in one table: what
  * Atmos's page listens for (window-keys.js, command-bar.js),
- * what a frame hands over before its extension's own code sees it (the SDK,
+ * what a frame hands over before its plugin's own code sees it (the SDK,
  * from `atmosKeys` in its init) and which of a frame's keys the page takes
  * at all (takenFromFrames), what Core takes before a web page sees it
  * (user-input.cjs shortcutFor, which requires this file), what Settings →
@@ -18,7 +18,7 @@
  *
  * Groups:
  *   atmos    Atmos's own, from anywhere: its page, any frame (even while
- *            typing; an extension never sees them), any web page.
+ *            typing; a plugin never sees them), any web page.
  *   browser  Atmos Browser's, in its panel and its pages.
  */
 
@@ -106,7 +106,7 @@ export function atmosKeysForFrames() {
 /**
  * Whether Atmos's page takes a key a frame hands over (its SDK's `ui.key`,
  * which the frame host dispatches on the page): Atmos's own keys; Esc;
- * F11 (a panel's window full screen, or back); and the keys full-access extensions'
+ * F11 (a panel's window full screen, or back); and the keys full-access plugins'
  * background frames declare (`globalCodes`), without Ctrl or Alt. Nothing
  * on the page takes any other, so no other is passed on: a frame's script
  * can make keys up.
@@ -184,11 +184,11 @@ export function displayKeys(display) {
 }
 
 /**
- * The shortcuts as an extension's frame may read them (its init's
+ * The shortcuts as a plugin's frame may read them (its init's
  * `shortcuts`; the SDK's atmos.shortcuts.list): Atmos's and Atmos Browser's
  * rows, to show and nothing more. Only
  * what's drawn (a label, the keys as text), never a binding's match rules,
- * and nothing of any extension's: the same for every frame.
+ * and nothing of any plugin's: the same for every frame.
  * [{ group, title, rows: [{ id, label, display, keys: [['Ctrl', 'L'], ['F6']] }] }]
  */
 export function shortcutsForFrames() {

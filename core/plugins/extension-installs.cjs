@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Settings → Extensions in the main process (moved out of main.js 25 Dec 2026,
+ * Settings → Plugins in the main process (moved out of main.js 25 Dec 2026,
  * as it was): installing, updating and removing, from the sources or a .atmos
  * file, what's waiting and what's wrong, and the look for updates, Atmos's own
  * among them. The page never names a file: Atmos's own dialogs ask.
@@ -27,11 +27,11 @@ function createExtensionInstalls({
 }) {
   const { app, BrowserWindow, dialog, safeStorage, session } = electron;
 
-  // ── Extension manager (Settings → Extensions, the footer icon) ───────────
+  // ── Plugin manager (Settings → Plugins, the footer icon) ───────────
 
   let _keyringWarned = false;
   /**
-   * Linux: Chromium keeps cookies, and safeStorage what extensions seal
+   * Linux: Chromium keeps cookies, and safeStorage what plugins seal
    * (Finance's connection, Matrix Chat's vault key), with a key from the
    * desktop's keyring (gnome-keyring, KWallet). With none it can reach (none
    * running or unlocked, or a desktop it doesn't know, such as Hyprland,
@@ -66,7 +66,7 @@ function createExtensionInstalls({
       if (_isStartupDisabled(entry)) continue;
       const trust = _trust()?.get(entry);
       const name = entry.manifest?.displayName || entry.id;
-      // Extensions waiting for you (switched off since: no).
+      // Plugins waiting for you (switched off since: no).
       if (['pending', 'changed'].includes(trust?.status)
         && !trust.approvalChanged && !switchedOff[entry.kind].has(entry.id)) {
         approvals.push({ kind: entry.kind, id: entry.id, name, status: trust.status });
@@ -111,9 +111,9 @@ function createExtensionInstalls({
   }
 
   /**
-   * Upgrading from an Atmos that bundled every extension, without packages of
+   * Upgrading from an Atmos that bundled every plugin, without packages of
    * its own: download what it had from the Atmos's own source, stage it, and
-   * ask for a restart (Settings → Extensions opens on "Waiting for a
+   * ask for a restart (Settings → Plugins opens on "Waiting for a
    * restart"). Offline, nothing is marked done, so the next start tries again.
    */
   let _upgradeDownloaded = false;
@@ -142,8 +142,8 @@ function createExtensionInstalls({
       const seen = status.core?.seen === true;
       if (seen) _lastUpdateCheck = Date.now();
       _updateRetry.afterCheck(seen);
-      // What an extension Atmos comes with recommends, the first time it does,
-      // and Location for an extension that reads the location (it was part
+      // What a plugin Atmos comes with recommends, the first time it does,
+      // and Location for a plugin that reads the location (it was part
       // of Atmos before 0.21): staged for the next restart, as an update that
       // first recommends one brings it. Not before an upgrade's own install.
       if (_manager.setupDone()) {
@@ -175,7 +175,7 @@ function createExtensionInstalls({
     if (!_devFolders().forget(String(folder || ''))) throw new Error('That folder is not being developed');
     return _broadcastManager();
   });
-  // The folders an extension was given (atmos.folders), for its page in Settings, and one taken back there.
+  // The folders a plugin was given (atmos.folders), for its page in Settings, and one taken back there.
   _managerHandler('given-folders', (kind, id) => _extensionAsks().folderGrants().list(`${kind === 'service' ? 'service' : 'plugin'}:${String(id)}`));
   _managerHandler('forget-given-folder', (kind, id, folder) => {
     const ref = `${kind === 'service' ? 'service' : 'plugin'}:${String(id)}`;
@@ -195,7 +195,7 @@ function createExtensionInstalls({
     return _broadcastManager(status);
   });
   _managerHandler('cancel', (kind, id) => _broadcastManager(_manager.cancel(kind, id)));
-  // A picture of an extension's for Settings → Extensions (store.cjs: 'banner', 'icon', 'screenshot' n), as a data:
+  // A picture of a plugin's for Settings → Plugins (store.cjs: 'banner', 'icon', 'screenshot' n), as a data:
   // address: from the copy installed here when it has one (its own files, named by its plugin.json), else from the
   // source that offers it, checked against that source's index. Null when it has none.
   _managerHandler('media', async (kind, id, role, n) => {
@@ -222,7 +222,7 @@ function createExtensionInstalls({
   _managerHandler('add-source', async location => { _manager.addSource(location); return _checkForUpdates(); });
   _managerHandler('remove-source', async location => { _manager.removeSource(location); return _checkForUpdates(); });
 
-  // Settings → Extensions → Add from file: main asks which files, so the page
+  // Settings → Plugins → Add from file: main asks which files, so the page
   // never names a path. Each is checked as a repository's package is, installed
   // at the next start, then reviewed; one failing doesn't stop the others, and
   // what one needs another can bring (extension-manager.cjs installFromFiles).
@@ -253,7 +253,7 @@ function createExtensionInstalls({
   });
 
   /**
-   * Staged installs of extensions this Atmos doesn't have yet, put in place
+   * Staged installs of plugins this Atmos doesn't have yet, put in place
    * now rather than at the next start: listed and assessed as the start
    * would have (waiting for approval). An update, or a removal, still waits
    * for the next start (the copy running now stays until then). Returns the
@@ -297,7 +297,7 @@ function createExtensionInstalls({
   }
 
   /**
-   * An update of a running extension, put in place now (from a .atmos file):
+   * An update of a running plugin, put in place now (from a .atmos file):
    * asked first with what it asks for, then its files replaced and its
    * frames reloaded. False when it has to wait for the next start (said why
    * in the log), or you said not now.
@@ -334,7 +334,7 @@ function createExtensionInstalls({
     const fresh = _catalog.peek(kindFolder, entry.id, entry.path);
     Object.assign(entry, { manifest: fresh.manifest, version: fresh.version, signature: fresh.signature, access: fresh.access });
     _extensionFiles.forget(entry);
-    // Copies of the old files cached before extension files were served no-store: gone, so the reload runs the new code.
+    // Copies of the old files cached before plugin files were served no-store: gone, so the reload runs the new code.
     try { await session.defaultSession.clearCache(); } catch { /* the reload still fetches what isn't cached */ }
     let trust = _trust().reassess(kindFolder, entry);
     if (['pending', 'changed'].includes(trust.status)) {
@@ -351,7 +351,7 @@ function createExtensionInstalls({
     return true;
   }
 
-  /** An extension's package file as Files' preview shows it: what it is, what it asks for, and what's here already. Nothing is installed. */
+  /** A plugin's package file as Files' preview shows it: what it is, what it asks for, and what's here already. Nothing is installed. */
   async function _lookAtPackage(file) {
     try {
       return await _manager.withPackage(file, pkg => {
@@ -415,7 +415,7 @@ function createExtensionInstalls({
     }
   }
   // … → Develop from a folder: a developer folder for this session, as
-  // --dev-extension's. You chose it here, so nothing asks again.
+  // --dev-plugin's. You chose it here, so nothing asks again.
   _page.handle('extensions:develop-folder', [ROLE.desktop], async event => {
     const { canceled, filePaths } = await _choose(event, { title: 'Develop a plugin from a folder', buttonLabel: 'Develop', properties: ['openDirectory'] });
     if (canceled || !filePaths?.length) return { canceled: true };
@@ -423,9 +423,9 @@ function createExtensionInstalls({
     if (!result.loaded.length && result.refused.length) throw new Error(`${path.basename(filePaths[0])}: ${result.refused[0].problem}`);
     return { loaded: result.loaded, ..._broadcastManager() };
   });
-  // A frame of an extension didn't load: if that's an update in its first
+  // A frame of a plugin didn't load: if that's an update in its first
   // session, the version it replaced runs from the next start (R4).
-  // From the background window too (its boot frames), for the extensions it speaks for.
+  // From the background window too (its boot frames), for the plugins it speaks for.
   _page.handle('extensions:frame-failed', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, reason) => {
     _mustActFor(event, `${kind}:${id}`);
     // A stand-in's frame isn't the update's (its record stays as it is).
@@ -440,7 +440,7 @@ function createExtensionInstalls({
     if (!_updateAtmos()) throw new Error('The Terminal couldn’t open');
     return true;
   });
-  // An upgrade's extensions downloaded already, for a page that starts after they were.
+  // An upgrade's plugins downloaded already, for a page that starts after they were.
   _managerHandler('upgrade-is-downloaded', () => _upgradeDownloaded);
 
   return {

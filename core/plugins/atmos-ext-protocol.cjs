@@ -1,14 +1,14 @@
 'use strict';
 /**
- * atmos-ext://: what extension frames load. Each extension's files from its
+ * atmos-ext://: what plugin frames load. Each plugin's files from its
  * own origin (frames.frameHost), Core's SDK files to origins that have an
- * extension, a frame's document and each of its files with that extension's
+ * plugin, a frame's document and each of its files with that plugin's
  * Content-Security-Policy and Connection-Allowlist, a library service's modules to the frames that declared it, and
  * Core's storage page only to the origin being cleared now. Moved out
  * of main.js so it can be unit-tested (atmos-ext-protocol.test.cjs); main.js
  * registers `handle` with protocol.handle and gives it what it reads:
  *
- *   framedEntries()                   active extensions that run in frames
+ *   framedEntries()                   active plugins that run in frames
  *   trustOf(entry)                    its trust record ({ permissions }), or null
  *   libraryService, libraryOriginsFor,
  *   originMayUseLibrary               from createFrameAccess (below)
@@ -23,7 +23,7 @@ const { MIME_BY_EXT, mimeFor, readServableFile } = require('../system/chromium/p
 
 // ui.css: Atmos's Settings rows and controls, for frames that opt in (SDK 1.1).
 // tab-drag.js: tabs dragged along a strip as Atmos's own are (Atmos 2.0.14).
-// no-webrtc.js: the guard at the top of the documents of an extension that
+// no-webrtc.js: the guard at the top of the documents of a plugin that
 // doesn't declare "webrtc" (extension-frames.cjs, guardDocument).
 const SDK_FILES = Object.freeze({
   '/__atmos/sdk.js': 'atmos-sdk.js', '/__atmos/frame.js': 'frame.js', '/__atmos/frame.css': 'frame.css', '/__atmos/ui.css': 'ui.css',
@@ -34,7 +34,7 @@ const SDK_FILES = Object.freeze({
  * Which frame origins may use what of other extensions: a library service's
  * modules (imported cross-origin).
  *
- *   framedEntries()     active extensions that run in frames
+ *   framedEntries()     active plugins that run in frames
  *   trustOf(entry)      its trust record ({ permissions }), or null
  *   findService(id)     the catalog's service of that id, or null
  *   isActive(entry)     whether it loads this session
@@ -42,13 +42,13 @@ const SDK_FILES = Object.freeze({
 function createFrameAccess({ framedEntries, trustOf, findService, isActive }) {
   const invokes = entry => trustOf(entry)?.permissions.invokes || [];
 
-  /** An active service whose files other extensions' frames may import, or null. */
+  /** An active service whose files other plugins' frames may import, or null. */
   function libraryService(id) {
     const entry = findService(id);
     return entry && isActive(entry) && entry.manifest?.library === true ? entry : null;
   }
 
-  /** Origins of the libraries a framed extension declared (invokes service:<id>), its own left out. */
+  /** Origins of the libraries a framed plugin declared (invokes service:<id>), its own left out. */
   function libraryOriginsFor(entry) {
     const origins = new Set();
     for (const target of invokes(entry)) {
@@ -60,7 +60,7 @@ function createFrameAccess({ framedEntries, trustOf, findService, isActive }) {
     return [...origins];
   }
 
-  /** Whether a frame origin belongs to an extension that declared this library. */
+  /** Whether a frame origin belongs to a plugin that declared this library. */
   function originMayUseLibrary(origin, library) {
     return framedEntries().some(entry => frames.frameOrigin(entry) === origin && invokes(entry).includes(`service:${library.id}`));
   }
@@ -77,7 +77,7 @@ function createAtmosExtHandler({
   const coreFile = { ...noStore, 'Content-Security-Policy': "default-src 'none'" };
 
   /**
-   * An extension's Content-Security-Policy, built from its permissions. Sent
+   * A plugin's Content-Security-Policy, built from its permissions. Sent
    * with its frame document and with every file of its own, since a frame
    * may navigate within its origin: its own HTML page, an SVG or a worker's
    * script would otherwise run with no network limits.
@@ -109,7 +109,7 @@ function createAtmosExtHandler({
         headers: { ...noStore, 'Content-Type': MIME_BY_EXT['.html'], 'Content-Security-Policy': policyFor(entry), 'Connection-Allowlist': connectionsFor(entry) },
       });
     }
-    // Core's page that deletes what a removed extension kept in its origin, only while that's done (storage-page.cjs).
+    // Core's page that deletes what a removed plugin kept in its origin, only while that's done (storage-page.cjs).
     if (host === storageClearing()) {
       if (rel === '/__atmos/storage-clear.html') {
         return new Response('<!doctype html><title></title><script src="/__atmos/storage-clear.js"></script>', {
@@ -137,7 +137,7 @@ function createAtmosExtHandler({
     let entry = owners.find(candidate => candidate.kind === kind && candidate.id === match[2]);
     const headers = { 'X-Content-Type-Options': 'nosniff' };
     if (!entry && kind === 'service') {
-      // Another extension's frame importing a library service's modules.
+      // Another plugin's frame importing a library service's modules.
       const library = libraryService(match[2]);
       if (library && frames.frameHost(library) === host) {
         entry = library;
@@ -152,11 +152,11 @@ function createAtmosExtHandler({
     const filePath = resolveContainedPath(entry.path, file);
     let buf = filePath ? await readServableFile(filePath, entry.path) : null;
     if (!buf) return new Response('Not found', { status: 404 });
-    // Never a stale copy: a developer folder changes under Atmos, and an installed extension updates live (its
+    // Never a stale copy: a developer folder changes under Atmos, and an installed plugin updates live (its
     // frames reload, and a cached module would run the old code beside the new). Files on this disk: cheap to reread.
     headers['Cache-Control'] = 'no-store';
     const type = mimeFor(filePath);
-    // A frame may navigate to its extension's own pages. Without "webrtc",
+    // A frame may navigate to its plugin's own pages. Without "webrtc",
     // an HTML one gets the guard first, and an SVG one (which could run a
     // script of its own, with WebRTC) runs none; as an image it runs none anyway.
     const guarded = !keepsWebRTC(entry);

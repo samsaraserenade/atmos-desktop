@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Extensions switched on and off, approved, and stopped while Atmos runs
+ * Plugins switched on and off, approved, and stopped while Atmos runs
  * (moved out of main.js 25 Dec 2026, as it was). Whether one may run is the
  * trust check's to say (extension-trust.cjs); this acts on it.
  *
@@ -34,14 +34,14 @@ function createExtensionRunning({
   });
 
   /**
-   * A sandboxed extension approved while Atmos runs loads at once, with any
-   * sandboxed extension that was waiting only for it (a plugin that needs a
+   * A sandboxed plugin approved while Atmos runs loads at once, with any
+   * sandboxed plugin that was waiting only for it (a plugin that needs a
    * service just approved). They run only in frames, so there is no main.cjs
    * to start: what a start does for them is trust (reassessed here), their
    * dependencies (resolved again), their files served and browser
    * permissions granted (both follow _isActive), and their surfaces, which
    * the page registers from the descriptions this returns. One with full access
-   * extension that could now load too waits for a restart. Returns null,
+   * plugin that could now load too waits for a restart. Returns null,
    * and changes nothing, when the approved one can't load this session
    * (switched off at startup, or a dependency that isn't loading).
    */
@@ -82,7 +82,7 @@ function createExtensionRunning({
     return order.filter(item => loading.includes(item)).map(item => _describeExtension(item, _listedFiles(item), disabled[item.kind]));
   }
 
-  /** Extensions started just now (_loadApprovedNow's, or null): the pages register them, and their panels get windows. */
+  /** Plugins started just now (_loadApprovedNow's, or null): the pages register them, and their panels get windows. */
   function _tellLoaded(loaded) {
     if (!loaded) return;
     _refreshPanelWindows(); // first: a panel the desktop doesn't know has a window, it shows on itself
@@ -107,7 +107,7 @@ function createExtensionRunning({
   });
 
   /**
-   * A sandboxed extension whose approval was just removed stops now, with
+   * A sandboxed plugin whose approval was just removed stops now, with
    * whatever needed it: it no longer counts as running (every channel to
    * Core, its files and its browser permissions follow _isActive), and the
    * page tears down its frames (extensions:stopped). Returns the refs that
@@ -128,7 +128,7 @@ function createExtensionRunning({
   }
 
   /**
-   * An extension you just removed (deleted at the next start) stops now when
+   * A plugin you just removed (deleted at the next start) stops now when
    * that is safe: a sandboxed one installed here, its frames only, with no
    * copy bundled with Atmos to take its place at the restart and no developer
    * folder standing in for it. Main-process code (full access) can't be
@@ -150,7 +150,7 @@ function createExtensionRunning({
 
   /**
    * A developer folder forgotten in Settings: stops now, as a removed
-   * extension does. It leaves the catalog next (extension-developer.cjs), so
+   * plugin does. It leaves the catalog next (extension-developer.cjs), so
    * nothing is kept against its id: the folder can be added again at once.
    */
   function _stopDeveloperNow(kind, id) {
@@ -177,7 +177,7 @@ function createExtensionRunning({
     const stopped = _stopNow(entry);
     if (stopped.length) {
       for (const win of _atmosWindows()) win.webContents.send('extensions:stopped', stopped);
-      // Their panels' windows go with them (a window of a stopped extension would be empty).
+      // Their panels' windows go with them (a window of a stopped plugin would be empty).
       _refreshPanelWindows();
     }
     _broadcastManager();

@@ -1,10 +1,10 @@
 /**
- * The Core side of the Atmos SDK: one bridge per extension frame.
+ * The Core side of the Atmos SDK: one bridge per plugin frame.
  *
  * A frame's only route to Atmos is the MessagePort Core hands it when it
  * starts (see extension-frame-host.js). Core, not the frame, decides which
- * extension a port belongs to, so a frame cannot claim to be someone else.
- * Every request is checked here against that extension's declared
+ * plugin a port belongs to, so a frame cannot claim to be someone else.
+ * Every request is checked here against that plugin's declared
  * permissions before anything happens.
  *
  * Kept free of DOM and registry imports so it can be tested on its own:
@@ -110,7 +110,7 @@ function hostAllowed(host, network) {
 }
 const FETCH_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 const MAX_FETCH_BODY = 5 * 1024 * 1024;
-// In flight from one frame at once (the main process runs 6 per extension
+// In flight from one frame at once (the main process runs 6 per plugin
 // and queues 24 more); beyond this a frame is refused before its request
 // is copied any further.
 const MAX_FETCHES_PER_FRAME = 32;
@@ -148,9 +148,9 @@ function cleanBarRect(rect) {
 // (Matrix Chat's full-size image) still copies.
 export const MENU_COPY_MS = 5000;
 
-// How long another extension's call to a service's method may wait for its
+// How long another plugin's call to a service's method may wait for its
 // answer: a service that never answers can't hang its callers for ever
-// (each call waiting is kept until then). An extension's calls to its own
+// (each call waiting is kept until then). A plugin's calls to its own
 // background frame wait as long as they take (Finance's lab runs long ones).
 export const SERVICE_CALL_MS = 120_000;
 
@@ -180,7 +180,7 @@ export function clipboardRefusal({ surface, name, menuChosenAt = null, userActiv
  * Core asking the frame to run it (`commandRunAt`), as a menu's choice
  * counts. Only Core asks a frame to run a command (requestCommand), so no
  * frame's script can make one count. A background frame too, since that's
- * where an extension's commands usually run; the main process writes it
+ * where a plugin's commands usually run; the main process writes it
  * then, as the background window never has the keyboard. Text only: a
  * picture would be decoded in the main process.
  */
@@ -231,7 +231,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     }
   };
 
-  /** Web pages: an extension that declares "web": true, and Core's web layer to show them. */
+  /** Web pages: a plugin that declares "web": true, and Core's web layer to show them. */
   const requireWeb = () => {
     if (extension.access === 'sandboxed' || extension.permissions?.web !== true) {
       throw new BridgeError(`${self} may not show web pages; that takes "web": true in its permissions`);
@@ -247,7 +247,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     }
   };
   // Folders you choose (atmos.folders, SDK 1.20): "folders": "read" or "write" declared. The main process
-  // checks it again, and that every path is inside a folder you picked for this extension (extension-folders.cjs).
+  // checks it again, and that every path is inside a folder you picked for this plugin (extension-folders.cjs).
   const requireFolders = (write = false) => {
     const level = extension.permissions?.folders;
     if (level !== 'read' && level !== 'write') {
@@ -281,8 +281,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     }
     return { ...parsed, target };
   };
-  // What another extension shares with this one (its "exports", filtered
-  // by this extension's access in the main process): { ipc, events, methods,
+  // What another plugin shares with this one (its "exports", filtered
+  // by this plugin's access in the main process): { ipc, events, methods,
   // resources }. Everything of its own is open to it.
   const reach = extension.frame?.reach || {};
   // ["*"]: everything (an official target that doesn't list its exports yet).
@@ -378,7 +378,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       deps.closeWindow();
     },
     // The background layer's Wallpaper service lives in the page; talking
-    // to it is declared like any other extension ("invokes": ["service:wallpaper"]).
+    // to it is declared like any other plugin ("invokes": ["service:wallpaper"]).
     'wallpaper.set': file => {
       requireTarget(WALLPAPER, 'set the wallpaper through');
       if (!(typeof Blob !== 'undefined' && file instanceof Blob) || !/^image\//.test(file.type || '')) {
@@ -386,8 +386,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       }
       return deps.wallpaper.set(file, self);
     },
-    // Put back what this extension's wallpaper replaced; false when the
-    // wallpaper showing isn't its own (the user or another extension changed it).
+    // Put back what this plugin's wallpaper replaced; false when the
+    // wallpaper showing isn't its own (the user or another plugin changed it).
     'wallpaper.restore': () => {
       requireTarget(WALLPAPER, 'restore the wallpaper through');
       return deps.wallpaper.restore(self);
@@ -491,8 +491,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // Close a menu this frame opened (one it didn't open stays).
     'contextMenu.close': () => { deps.closeOwnMenu?.(); },
 
-    // Events a main.cjs sends with context.send(): the extension's own, or
-    // those of an extension it declares in "invokes".
+    // Events a main.cjs sends with context.send(): the plugin's own, or
+    // those of a plugin it declares in "invokes".
     'main.subscribe': (named, channel) => {
       const { kind, id, target } = requireTarget(named, 'listen to');
       if (typeof channel !== 'string' || !/^[a-z0-9][a-z0-9:._-]*$/i.test(channel)) throw new BridgeError('listen(target, channel, fn)', 'TypeError');
@@ -512,7 +512,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       const { kind, id, target } = requireTarget(named, 'invoke');
       if (typeof channel !== 'string') throw new BridgeError('invoke(target, channel, ...args)', 'TypeError');
       requireShared(target, 'ipc', channel);
-      // Stamped with this extension, so the main process can check it too,
+      // Stamped with this plugin, so the main process can check it too,
       // and this frame, which it hears about again when the frame goes:
       // every call comes through the page, so the page is all it sees.
       calledMain = true;
@@ -536,7 +536,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (disposed) throw new BridgeError(`${self}'s frame went away`, 'Error');
       if (!service) throw new BridgeError(`${target} is not running or exposes nothing`, 'Error');
       if (!service.methods.includes(method)) throw new BridgeError(`${target} does not expose '${method}'`, 'Error');
-      // Who calls, as Atmos knows it (this frame's extension): the method reads it as this.caller.
+      // Who calls, as Atmos knows it (this frame's plugin): the method reads it as this.caller.
       return service.call(method, args, self);
     },
 
@@ -582,7 +582,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
 
     // A link to open (the SDK sends link clicks and window.open here):
-    // http(s) or mailto only. Extensions with full access' open; a sandboxed one's
+    // http(s) or mailto only. Plugins with full access' open; a sandboxed one's
     // opens after a click in its frame and otherwise asks (main.js).
     'links.open': url => {
       if (typeof url !== 'string' || !url || url.length > MAX_WEB_URL) throw new BridgeError('links.open(url): url must be text', 'TypeError');
@@ -592,7 +592,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
 
     // What MIDI keyboards and controllers play (atmos.midi, SDK 1.10): channel
-    // messages only, input only, for an extension declaring "midi" in
+    // messages only, input only, for a plugin declaring "midi" in
     // "permissions.browser". The page opens MIDI; the frame never does.
     'midi.listen': () => { requireMidi(); return deps.midi ? deps.midi.listen() : false; },
     'midi.inputs': () => { requireMidi(); return deps.midi ? deps.midi.inputs() : []; },
@@ -612,8 +612,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return chosen ? { token: String(chosen.token), name: String(chosen.name) } : null;
     },
     // Its bytes, in two steps: their size first, which the main process
-    // checks with the token (this extension's, still fresh) and its cap, and
-    // answers once no other write of this extension's is in flight; only
+    // checks with the token (this plugin's, still fresh) and its cap, and
+    // answers once no other write of this plugin's is in flight; only
     // then is the Blob read and its bytes sent. So no bytes leave the frame
     // for a token nobody was given, or for too big a Blob.
     'files.write': async (token, data) => {
@@ -629,7 +629,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
 
     // A file you pick to open (atmos.files.open, SDK 1.20): the system's open
     // dialog, right after a click or key in this frame, like a save; its
-    // bytes come back, the frame never learns where it was. Any extension.
+    // bytes come back, the frame never learns where it was. Any plugin.
     'files.open': async options => {
       if (surface.type === 'boot') throw new BridgeError('only a panel, widget or settings page can open a file dialog', 'NotAllowedError');
       const { types } = options == null ? {} : plainObject(options, 'files.open options');
@@ -704,7 +704,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       if (!deps.showPanel?.(extension)) throw new BridgeError(`${self} has no panel`, 'Error');
     },
 
-    // Web pages (Atmos Browser): extensions with full access declaring "web": true.
+    // Web pages (Atmos Browser): plugins with full access declaring "web": true.
     // Core's web layer and the main process decide what a page may do; these
     // only check who asks and the shape of what they send.
     'web.open': (tabId, options) => {
@@ -777,7 +777,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return requireWeb().clearData({ cookies: cookies === true, cache: cache === true, siteSettings: siteSettings === true });
     },
 
-    // One-off copy of data an extension with full access stored in the Atmos page
+    // One-off copy of data a plugin with full access stored in the Atmos page
     // before it moved into a frame. Only databases its manifest lists.
     // An entry is a database name (all of it), or { name, keys } for only
     // the records whose (string) keys match: exact, or "prefix*".
@@ -793,7 +793,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return deps.readLegacyIndexedDB(name, keys);
     },
 
-    // Delete databases an extension with full access left in the Atmos page when
+    // Delete databases a plugin with full access left in the Atmos page when
     // it moved into a frame and starts afresh there, listed in
     // "legacyStorage.deleteIndexedDB" (a name, or "prefix*" of at least 4
     // characters). Resolves the names deleted.
@@ -808,7 +808,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return deps.deleteLegacyIndexedDB(patterns);
     },
 
-    // A state namespace the extension (or its old in-page ids) kept in the
+    // A state namespace the plugin (or its old in-page ids) kept in the
     // Atmos page, listed in "legacyStorage.state". Resolves its saved data or null.
     'legacy.readState': namespace => {
       const declared = extension.manifest?.legacyStorage?.state;
@@ -832,7 +832,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return deps.readLegacyLocalStorage(wanted);
     },
 
-    // rev/ commands (SDK 1.3): only those the extension declares in
+    // rev/ commands (SDK 1.3): only those the plugin declares in
     // "contributes.commands"; Core asks the frame to run them (requestCommand).
     'commands.handle': (name, meta) => {
       if (typeof name !== 'string' || !(extension.frame?.commands || []).some(command => command.name === name)) {

@@ -1,5 +1,5 @@
 /**
- * A stand-in for the Atmos SDK, for testing an extension's code in Node
+ * A stand-in for the Atmos SDK, for testing a plugin's code in Node
  * without Atmos. It has the SDK's shape (the same calls, the same
  * refusals for undeclared hosts and targets), keeps everything in memory,
  * and lets the test see and steer what happens through `atmos.fake`.
@@ -113,7 +113,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   const isLocationService = () => extension.kind === 'service' && extension.id === 'location' && extension.access !== 'sandboxed';
   const notLocationService = () => new AtmosPermissionError("only Atmos's Location service sets the location");
 
-  // The wallpaper as a frame sees it; `mine` is whether this extension set it.
+  // The wallpaper as a frame sees it; `mine` is whether this plugin set it.
   // Its mode and opacity are always 'wallpaper' and 100 (SDK 1.7: no
   // see-through window); 'transparent' is taken and changes nothing.
   const asSeen = next => ({ thumbnail: null, ...clone(next || {}), mode: 'wallpaper', opacity: 100 });
@@ -147,7 +147,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   const mayPlay = () => { if (permissions.nowPlaying !== true) throw new AtmosPermissionError(`${self} may not see what\u2019s playing; declare it in plugin.json "permissions" ("nowPlaying": true)`); };
 
   // Web pages (full access, SDK 1.2): refused as Atmos refuses them; for an
-  // extension with full access declaring "web": true, recorded in fake.web.
+  // plugin with full access declaring "web": true, recorded in fake.web.
   const webPages = new Map(); // tabId -> { url, title, private, zoom, muted, back: [], forward: [], blocked }
   const webRecord = { calls: [], surface: null, shown: null, options: { openLinks: false, askWhereToSave: true, blockAds: true }, adsAllowed: [] };
   const webAllowed = () => extension.access !== 'sandboxed' && permissions.web === true;
@@ -279,7 +279,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   let saveAnswer;           // what the save dialog gives back (undefined: the name suggested)
   let folderAnswer;         // what the folder dialog gives back (SDK 1.20; undefined or null: Cancel)
   let openAnswer;           // what the open dialog gives back (SDK 1.20): a path in options.files, or null
-  // The fake computer's files (SDK 1.20), by absolute path, as bytes; and the folders this extension was given.
+  // The fake computer's files (SDK 1.20), by absolute path, as bytes; and the folders this plugin was given.
   const disk = new Map(Object.entries(options.files || {}).map(([file, data]) => [file, typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data)]));
   const given = new Set(options.givenFolders || []);
   const foldersLevel = () => permissions.folders ?? null;
@@ -315,7 +315,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     get state() { return clone(saved); },
     /** Web pages (full access): { pages, surface, shown, calls, options, adsAllowed }. */
     get web() { return { ...clone(webRecord), pages: Object.fromEntries([...webPages].map(([tabId, value]) => [tabId, webState(tabId, value)])) }; },
-    /** What Atmos would tell the extension's frames about its pages (atmos.web.onEvent listeners hear it). */
+    /** What Atmos would tell the plugin's frames about its pages (atmos.web.onEvent listeners hear it). */
     webEvent(event) { deliver('web', event); },
     /** Putting a tab's page to sleep takes until the returned function is called (its page unloading). */
     webHoldSleep(tabId) {
@@ -372,7 +372,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     click({ answer, folder, open } = {}) { lastClick = usedAt = Date.now(); saveAnswer = answer; folderAnswer = folder; openAnswer = open; },
     /** SDK 1.20: the fake computer's files now (written ones too), by path, as bytes. */
     get files() { return new Map([...disk].map(([file, bytes]) => [file, bytes.slice()])); },
-    /** SDK 1.20: the folders this extension was given. */
+    /** SDK 1.20: the folders this plugin was given. */
     get givenFolders() { return [...given]; },
     /** Times atmos.panel.show() was called. */
     panelShown: 0,
@@ -400,7 +400,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       popupOpen = false;
       return true;
     },
-    /** A click on one of this extension's notifications, as atmos.notifications.onClick hears it. */
+    /** A click on one of this plugin's notifications, as atmos.notifications.onClick hears it. */
     clickNotification(tag = '') { deliver('notificationClick', { tag: String(tag ?? '') }); },
     /** SDK 1.27: what's playing from now on (atmos.nowPlaying.onChange hears it). */
     play(players) { options.players = players; for (const fn of [...playingListeners]) fn(players); },
@@ -439,7 +439,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     setState(next) { saved = clone(next); deliver('state', saved); },
     /** A key a background frame declared ("keys": ["Space"]), pressed in Atmos: surface.onKey hears { code }. */
     pressKey(code) { deliver('key', { code }); },
-    /** Deliver an event, as another frame (or extension) emitting it would. */
+    /** Deliver an event, as another frame (or plugin) emitting it would. */
     emit(name, payload) { deliver(`event:${name}`, payload); },
     /** Change the location as the user would in Settings. */
     setLocation(next) { location = clone(next); deliver('location', location); },
@@ -453,9 +453,9 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     chooseFromMenu(choice) { menuChoices.push(choice); },
     /** A handler for invoke(target, channel, ...args). */
     handle(target, channel, fn) { handlers.set(`${keptRef(target)} ${channel}`, fn); },
-    /** Methods of another extension's boot frame, for call(). */
+    /** Methods of another plugin's boot frame, for call(). */
     exposeFor(target, methods) { handlers.set(`call:${keptRef(target)}`, methods); },
-    /** The methods this extension's boot.js exposed. */
+    /** The methods this plugin's boot.js exposed. */
     get exposed() { return exposed; },
     /** The frame goes away: lifecycle cleanups run and its signal aborts. */
     unload() {

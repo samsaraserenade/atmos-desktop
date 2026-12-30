@@ -1,8 +1,8 @@
-// The extension manager with Sample (an official-style fixture,
+// The plugin manager with Sample (an official-style fixture,
 // scripts/e2e/fixtures/official), through Settings → Extensions:
 //
 //  1. A local source (a folder with a signed index.json and .atmos packages,
-//     as pack:extensions writes them). Settings → Extensions has Sample
+//     as pack:extensions writes them). Settings → Plugins has Sample
 //     Available; Install stages it, and the Atmos button's dot turns the
 //     attention colour and asks for a restart.
 //  2. After the restart it loads as Official from the installed folder. A
@@ -61,7 +61,7 @@ function publish(version, { broken = false } = {}) {
 }
 publish('0.9.0');
 
-// Bundled extensions as in the repo (Sample isn't one).
+// Bundled plugins as in the repo (Sample isn't one).
 const bundled = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-bundled-'));
 for (const kind of ['plugins', 'services']) {
   if (!fs.existsSync(path.join(repo, kind))) continue;
@@ -97,7 +97,7 @@ const dot = page => page.evaluate(async () => {
   (await import('atmos-core/desktop/atmos-status.js')).onAtmosDot(value => { now = value; });
   return now;
 });
-/** Open Settings → Extensions. */
+/** Open Settings → Plugins. */
 async function openManager(page, shot) {
   await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionManager());
   await page.waitForSelector('#sm-header-actions .sx-tabs', { timeout: 10000 });
@@ -106,7 +106,7 @@ async function openManager(page, shot) {
 }
 const rows = page => page.evaluate(() => [...document.querySelectorAll('#settings-menu-list .sm-manager-heading, #settings-menu-list .sm-manager-row, #settings-menu-list .sm-manager-source, #settings-menu-list .sm-manager-problem')]
   .map(el => el.innerText.replace(/\s+/g, ' ').trim()));
-/** A button on an extension's own page (the store, 6 Dec): opened first when it isn't. */
+/** A button on a plugin's own page (the store, 6 Dec): opened first when it isn't. */
 async function press(page, key, action) {
   const selector = `.sx-detail [data-key="${key}"] [data-manager-action="${action}"]`;
   if (!(await page.$(selector))) {
@@ -153,7 +153,7 @@ const r = { home };
   let s = await launch();
   r['1-before'] = await sample(s.page);
   await openManager(s.page);
-  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Plugins page's own
   await waitFor(s.page, () => [...document.querySelectorAll('.sx-card')].some(card => /Sample/.test(card.textContent)));
   // The store (6 Dec): featured, its banner from the source (checked against the signed index), and its page.
   await waitFor(s.page, () => document.querySelector('.sx-featured .sx-banner.sx-has-media'));
@@ -191,7 +191,7 @@ const r = { home };
   publish('0.9.1');
   s = await launch();
   await openManager(s.page);
-  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Plugins page's own
   await waitFor(s.page, updateOffered);
   await s.page.screenshot({ path: path.join(out, '30-update.png') });
   // Its own page while installed (7 Dec): the switch, Details, Access.
@@ -244,7 +244,7 @@ const r = { home };
   r['4-afterRemove'] = await sample(s.page);
   r['4-folderGone'] = !fs.existsSync(path.join(cfg, 'plugins', 'sample'));
   await openManager(s.page);
-  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Plugins page's own
   await installable(s.page);
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => /Waiting for a restart|when Atmos restarts/.test(document.getElementById('settings-menu-list').textContent));
@@ -264,7 +264,7 @@ const r = { home };
   r['5-afterRemove'] = await sample(s.page);
   await s.page.waitForTimeout(500);
   await openManager(s.page);
-  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Plugins page's own
   await installable(s.page);
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => /Waiting for a restart|when Atmos restarts/.test(document.getElementById('settings-menu-list').textContent));
@@ -277,7 +277,7 @@ const r = { home };
   publish('0.9.2');
   fs.appendFileSync(path.join(source, 'sample-0.9.2.atmos'), 'x');
   await openManager(s.page);
-  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Plugins page's own
   await waitFor(s.page, updateOffered);
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => document.querySelector('[data-key="plugin:sample"] .sm-trust-error:not([hidden])'));
@@ -290,7 +290,7 @@ const r = { home };
   //    with an Update button (not pressed: it runs the installer).
   fs.rmSync(path.join(source, 'sample-0.9.2.atmos'));
   buildIndex(source, key.privateKey, 'Test source', { core: { version: '99.0.0' } });
-  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Plugins page's own
   await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openAtmosSettings());
   await waitFor(s.page, () => /Atmos 99\.0\.0 is available/.test(document.getElementById('sm-atmos').textContent));
   await s.page.screenshot({ path: path.join(out, '70-atmos-update.png') });
@@ -305,7 +305,7 @@ const r = { home };
   buildIndex(source, key.privateKey, 'Test source');
   publish('0.9.4', { broken: true });
   await openManager(s.page);
-  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
+  await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Plugins page's own
   await waitFor(s.page, updateOffered);
   await press(s.page, 'plugin:sample', 'install');
   await waitFor(s.page, () => /Updates to 0\.9\.4 when Atmos restarts/.test(document.getElementById('settings-menu-list').textContent));

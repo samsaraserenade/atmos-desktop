@@ -1,11 +1,11 @@
 'use strict';
 /**
- * atmos.fetch(): HTTP requests a framed extension makes through Atmos's main
+ * atmos.fetch(): HTTP requests a framed plugin makes through Atmos's main
  * process, for APIs a frame can't read itself (no CORS headers).
  *
  * The frame's own fetch() is limited by its Content-Security-Policy and by
  * CORS. This relay replaces CORS with Atmos's own rules, so it must not add
- * anything the extension couldn't otherwise reach:
+ * anything the plugin couldn't otherwise reach:
  *
  *   - https only, on the default port, to hosts in "permissions.network"
  *     (the same list the frame's CSP is built from); every redirect is
@@ -14,9 +14,9 @@
  *     checked on the address actually connected to, so a name that
  *     resolves somewhere else a second time (DNS rebinding) gains nothing;
  *   - no cookies, no HTTP cache, no credentials of the user's: the relay
- *     has no ambient authority, only what the extension sends itself;
+ *     has no ambient authority, only what the plugin sends itself;
  *   - bounded: 30 s per request, 5 MB up, 10 MB down (after decompression),
- *     at most 6 requests at once per extension; up to 24 more (32 MB of
+ *     at most 6 requests at once per plugin; up to 24 more (32 MB of
  *     bodies) wait their turn, and anything beyond that is refused at once.
  *
  * Node's https module is used rather than Electron's net: it lets the
@@ -48,7 +48,7 @@ const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIO
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 // Request headers the relay sets itself, or that would make it something
-// other than one plain request from the extension.
+// other than one plain request from the plugin.
 const DROPPED_REQUEST_HEADERS = new Set([
   'host', 'cookie', 'cookie2', 'connection', 'keep-alive', 'proxy-authorization', 'proxy-connection',
   'te', 'trailer', 'transfer-encoding', 'upgrade', 'content-length', 'origin', 'referer', 'expect',
@@ -56,7 +56,7 @@ const DROPPED_REQUEST_HEADERS = new Set([
 ]);
 const DROPPED_RESPONSE_HEADERS = new Set(['set-cookie', 'set-cookie2', 'content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive']);
 
-// Addresses no extension may reach: this computer, the local network,
+// Addresses no plugin may reach: this computer, the local network,
 // carrier-grade NAT (Tailscale among it), link-local, multicast, reserved.
 const BLOCKED = new net.BlockList();
 for (const [address, prefix] of [
@@ -106,7 +106,7 @@ function embeddedIPv4(address) {
   return null;
 }
 
-/** Whether an IP address is one extensions may never reach. */
+/** Whether an IP address is one plugins may never reach. */
 function isBlockedAddress(address) {
   const text = String(address || '').replace(/^\[|\]$/g, '').replace(/%.*$/, '');
   const family = net.isIP(text);
@@ -162,7 +162,7 @@ function createExtensionFetch({
   // Test hosts come from a file; only its own names count (never "constructor").
   const testHost = name => (Object.hasOwn(testHosts, name) ? testHosts[name] : null);
 
-  /** net.connect's lookup: only addresses extensions may reach. */
+  /** net.connect's lookup: only addresses plugins may reach. */
   function safeLookup(hostname, options, callback) {
     if (typeof options === 'function') { callback = options; options = {}; }
     const test = testHost(hostname);

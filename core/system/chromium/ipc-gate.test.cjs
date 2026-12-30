@@ -19,7 +19,7 @@ function event({ url = ATMOS, frameUrl = url, session = atmosSession, noFrame = 
 test('only the Atmos page itself: not a plugin\'s frame, not a web page, whatever it claims', () => {
   const allowed = e => fromAtmosPage(e, { isWebSession });
   assert.equal(allowed(event()), true);
-  // The frame already gone: refused, whatever the window's address (an extension's frame shares it).
+  // The frame already gone: refused, whatever the window's address (a plugin's frame shares it).
   assert.equal(allowed(event({ noFrame: true })), false);
   assert.equal(allowed(event({ frameUrl: 'atmos-ext://first-party-plugin-browser/__atmos/frame.html' })), false, 'a plugin\'s frame');
   assert.equal(allowed(event({ frameUrl: 'about:blank' })), false, 'a blank frame of the page');
@@ -134,8 +134,8 @@ test('main.js, and all that moved out of it into core/system, registers every ch
     assert.ok(channels.has(channel), `${channel} goes through the gate`);
   }
   // Every channel the Atmos page's preload uses is one of them, or the web
-  // engine's (web:…: a gate of its own, in the extension that brings it), or
-  // an extension's (extension-host.cjs).
+  // engine's (web:…: a gate of its own, in the plugin that brings it), or
+  // a plugin's (extension-host.cjs).
   const preload = fs.readFileSync(path.join(__dirname, '..', '..', 'preload.js'), 'utf8');
   const used = [...preload.matchAll(/ipcRenderer\.(?:invoke|send|sendSync)\('([^']+)'/g)].map(match => match[1]);
   for (const channel of used) assert.ok(channels.has(channel) || channel.startsWith('web:'), `${channel} (used by the page) is gated`);
@@ -156,7 +156,7 @@ test('a developer stand-in is set only by the user: the page asks, main shows th
   const core = path.join(__dirname, '..', '..');
   const source = fs.readFileSync(path.join(core, 'main.js'), 'utf8');
   const standIns = fs.readFileSync(path.join(core, 'plugins', 'extension-stand-ins.cjs'), 'utf8');
-  // Both channels answer the Atmos page only (an extension's frame is refused: the first test).
+  // Both channels answer the Atmos page only (a plugin's frame is refused: the first test).
   const handler = name => {
     const start = standIns.indexOf(`_page.handle('extensions:${name}', [ROLE.desktop], `);
     assert.ok(start >= 0, `extensions:${name} goes through the gate, for the desktop window only (no background or panel window, where plugins' frames are)`);
@@ -190,7 +190,7 @@ test('a developer stand-in is set only by the user: the page asks, main shows th
   walk(core);
   assert.deepEqual(writers.sort(), ['plugins/extension-preferences.cjs', 'plugins/extension-stand-ins.cjs']);
   assert.equal(standIns.match(/setStandIn\(/g).length, 1, 'stored in one place');
-  // What extensions reach (their frames' bridge and SDK, a main.cjs's
+  // What plugins reach (their frames' bridge and SDK, a main.cjs's
   // context, their own IPC channels, the files Core serves them) has no
   // way to it.
   for (const file of ['plugins/extension-bridge.js', 'sdk/atmos-sdk.js', 'sdk/frame.js', 'plugins/extension-host.cjs', 'plugins/atmos-ext-protocol.cjs', 'plugins/invoke-authorizer.cjs']) {

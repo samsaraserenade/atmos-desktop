@@ -1,5 +1,5 @@
 /**
- * Atmos SDK — the only way a framed extension talks to Atmos.
+ * Atmos SDK — the only way a framed plugin talks to Atmos.
  *
  *   import atmos from 'atmos-sdk';
  *
@@ -8,14 +8,14 @@
  *   await atmos.state.update({ visits: (saved.visits ?? 0) + 1 });
  *
  * Every call goes through a message port to Atmos Core, which checks it
- * against the permissions in the extension's plugin.json. The frame has
- * no other route to Atmos: it cannot see the Atmos page, other extensions'
+ * against the permissions in the plugin's plugin.json. The frame has
+ * no other route to Atmos: it cannot see the Atmos page, other plugins'
  * frames or Electron. See ATMOS_CORE_INTEGRATION.md, section 4, and the
  * typings beside this file (atmos-sdk.d.ts).
  *
  * What SDK 1.x promises (semver: a later 1.x only adds):
  *
- *   stable        extension, surface (type, id, presentation, setGlass,
+ *   stable        plugin, surface (type, id, presentation, setGlass,
  *                 trackGlass), state, events, appearance,
  *                 contextMenu, clipboard, panel, invoke, listen, call,
  *                 expose, library, wallpaper, fetch, location,
@@ -26,7 +26,7 @@
  *   full access   surface.onKey, background(), legacy.*, web,
  *                 location.publish/takeEarlier/forgetEarlier/allowDetect
  *                 (the Location service's) — for
- *                 extensions with full access; Atmos refuses them to community
+ *                 plugins with full access; Atmos refuses them to community
  *                 ones, and they may change in a minor version
  *
  * The SDK itself is MIT-licensed (LICENSE beside this file).
@@ -94,7 +94,7 @@ async function answerCall(message) {
   try {
     const method = exposed && Object.hasOwn(exposed, message.method) ? exposed[message.method] : null;
     if (typeof method !== 'function') throw new Error(`'${message.method}' is not exposed`);
-    // `this.caller`: the extension calling, as Atmos checked it ('plugin:<id>' or 'service:<id>').
+    // `this.caller`: the plugin calling, as Atmos checked it ('plugin:<id>' or 'service:<id>').
     const context = Object.freeze({ caller: typeof message.caller === 'string' ? message.caller : null });
     send({ callReply: message.call, result: await method.apply(context, message.args || []) });
   } catch (error) {
@@ -279,8 +279,8 @@ const sendKey = event => notify('ui.key', {
 
 function forwardKeys() {
   // Atmos's own keys (Alt+\ the command bar) are taken first, before anything of
-  // the extension's sees them (this runs before its code loads, and the
-  // window's capture phase comes first), even while typing: an extension
+  // the plugin's sees them (this runs before its code loads, and the
+  // window's capture phase comes first), even while typing: a plugin
   // can't take them, and none of them types anything.
   window.addEventListener('keydown', event => {
     if (event.isComposing || !isAtmosKey(event)) return;
@@ -296,7 +296,7 @@ function forwardKeys() {
     const typing = event.target?.closest?.('input, textarea, select, [contenteditable]');
     const control = event.target?.closest?.('button, a[href], [role="button"], summary');
     const shortcut = event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key);
-    // A key an extension with full access's background frame declared (none now),
+    // A key a plugin with full access's background frame declared (none now),
     // outside fields and buttons: Atmos's then, not the frame's (it doesn't
     // also scroll), unless the frame's own code took it above.
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
@@ -350,7 +350,7 @@ function keyboardBack() {
 /**
  * Links leave through Atmos: a click on a link to an http(s) or mailto
  * address, and window.open with one, become links.open, so Atmos opens
- * them (in Atmos Browser or the system browser). A sandboxed extension's
+ * them (in Atmos Browser or the system browser). A sandboxed plugin's
  * frames can't open windows themselves; a link that didn't come from a
  * click in this frame asks the user first. A handler that already called
  * preventDefault() keeps the click.
@@ -407,7 +407,7 @@ export function __connect() {
       applyAppearance(init.appearance);
       for (const message of queue.splice(0)) port.postMessage(message);
       if (surface.type === 'boot') {
-        // Lets this extension's own views find this frame (see background()).
+        // Lets this plugin's own views find this frame (see background()).
         Object.defineProperty(window, '__atmosBackground', { value: `${extension.kind}:${extension.id}` });
       }
       if (surface.type === 'settings' || surface.type === 'popup') watchSize(surface.type);
@@ -583,7 +583,7 @@ export const surface = {
 };
 
 /**
- * Persisted state for this extension, shared by all of its frames and saved
+ * Persisted state for this plugin, shared by all of its frames and saved
  * in a file of its own. Keep it small (under 1 MB); use IndexedDB in the
  * frame for larger data.
  */
@@ -595,10 +595,10 @@ export const state = Object.freeze({
 });
 
 /**
- * Events. Plain names are this extension's own (`<id>:<name>` for others);
- * listening to another extension's events requires declaring it in
+ * Events. Plain names are this plugin's own (`<id>:<name>` for others);
+ * listening to another plugin's events requires declaring it in
  * "invokes", and it sharing them ("exports.events"). Emitting is only
- * possible in the extension's own namespace.
+ * possible in the plugin's own namespace.
  */
 export const events = Object.freeze({
   emit: (name, payload) => ask('events.emit', name, payload),
@@ -679,15 +679,15 @@ export const clipboard = Object.freeze({
   writeImage: (png, text) => writeClipboard(text == null ? { image: png } : { image: png, text: String(text) }),
 });
 
-/** This extension's panel. */
+/** This plugin's panel. */
 export const panel = Object.freeze({
   show: () => ask('panel.show'),
 });
 
 /**
- * This extension's slot on the taskbar (SDK 1.26), by the clock: declared in
+ * This plugin's slot on the taskbar (SDK 1.26), by the clock: declared in
  * plugin.json ("contributes": { "taskbar": { "label": "Weather" } }),
- * and there once the user turns it on (Settings → Extensions). Say what it shows from boot.js, so
+ * and there once the user turns it on (Settings → Plugins). Say what it shows from boot.js, so
  * it's there with your panel closed: set({ text: '4°', sub: 'Rain', title:
  * 'Rain until six' }), or set(null) for nothing. Atmos draws it; `dim: true`
  * for something resting (a paused song), `image` a small picture (a data: URL).
@@ -704,14 +704,14 @@ export const taskbar = Object.freeze({
   },
 });
 
-/** Call another extension's main-process IPC handler: invoke('service:x', 'channel', ...args). */
+/** Call another plugin's main-process IPC handler: invoke('service:x', 'channel', ...args). */
 export function invoke(target, channel, ...args) {
   return ask('invoke', target, channel, ...args);
 }
 
 /**
  * Listen to events a main.cjs sends with context.send(target, channel, ...):
- * listen('plugin:<own id>', 'channel', (...args) => {}). Another extension's
+ * listen('plugin:<own id>', 'channel', (...args) => {}). Another plugin's
  * events need it in "permissions.invokes". Returns an unsubscribe function.
  */
 export function listen(target, channel, fn) {
@@ -735,8 +735,8 @@ export function call(target, method, ...args) {
 }
 
 /**
- * From boot.js: offer methods to call(). The extension's own panel and
- * widgets can always call them ('plugin:<own id>'); other extensions need
+ * From boot.js: offer methods to call(). The plugin's own panel and
+ * widgets can always call them ('plugin:<own id>'); other plugins need
  * the target in "permissions.invokes", and the method in "exports.methods".
  * A method declared with `function` reads who calls as `this.caller`
  * ('plugin:<id>', as Atmos checked it).
@@ -756,7 +756,7 @@ export function library(target, file) {
  * The background layer's Wallpaper service. Needs "invokes": ["service:wallpaper"].
  *   set(file)      an image File/Blob becomes Atmos's wallpaper; Atmos keeps
  *                  the one it replaced, and Settings says whose it is
- *   restore()      put back the one this extension's image replaced;
+ *   restore()      put back the one this plugin's image replaced;
  *                  resolves false when the image showing isn't its own
  *   get()          { thumbnail, canRestore, mode, opacity }: thumbnail is a
  *                  small JPEG data URL of the current image (null when there
@@ -935,7 +935,7 @@ export const lifecycle = Object.freeze({
  *
  * The bar lists the commands of what's showing (your panel, your widgets)
  * first, and the rest as they're typed. What's typed after a command's name
- * goes to your extension only.
+ * goes to your plugin only.
  *
  *   handle(name, run, { suggest })   run({ args, value, options }) when it's
  *       chosen: args is what follows the name; value, the suggestion
@@ -967,7 +967,7 @@ export const lifecycle = Object.freeze({
  *   open(text, options)   open the command bar with text (rev/go general):
  *       only while your frame has focus and the user just did something.
  *       While a command's name you typed is in the bar, Atmos chooses none
- *       of another extension's rows for the user.
+ *       of another plugin's rows for the user.
  *   refresh()      ask for your suggestions again (results arrived late).
  */
 const FOLLOW_MS = 1000; // field(): how long keys typed after the hand-over still follow it
@@ -1113,9 +1113,9 @@ export { commandsApi as commands };
  *   show({ title, body?, tag?, silent? })  resolves true once shown, false
  *                                          where the system has none
  *   onClick(({ tag }) => ...)              the user clicked one of this
- *                                          extension's notifications; Atmos
+ *                                          plugin's notifications; Atmos
  *                                          comes to the front first. Every
- *                                          frame of the extension hears it.
+ *                                          frame of the plugin hears it.
  */
 export const notifications = Object.freeze({
   show: options => ask('notifications.show', options),
@@ -1134,12 +1134,12 @@ export const notifications = Object.freeze({
 });
 
 // ── Full access ──────────────────────────────────────────────────────────────
-// For extensions with full access. Atmos refuses them to sandboxed ones (boot
+// For plugins with full access. Atmos refuses them to sandboxed ones (boot
 // keys aren't given to them; background() and legacy.* are refused),
 // and they may change in a minor version.
 
 /**
- * One-off migration for extensions with full access that moved into a frame:
+ * One-off migration for plugins with full access that moved into a frame:
  * read a database they stored in the Atmos page, listed in the manifest's
  * "legacyStorage": { "indexedDB": [...] }. Resolves with
  * { version, stores: { name: [[key, value], ...] } } or null.
@@ -1155,10 +1155,10 @@ export const legacy = Object.freeze({
 });
 
 /**
- * Full access extensions only: the `window` of this extension's own boot
+ * Full access plugins only: the `window` of this plugin's own boot
  * frame, so a panel or widget can use live objects the boot frame holds
  * (a network client, say) instead of copying them through call(). An
- * extension's frames share one origin, so this is a same-origin window in
+ * plugin's frames share one origin, so this is a same-origin window in
  * the same process. Anything read from it belongs to that realm, where
  * `instanceof` checks against this frame's classes fail.
  * Resolves once the boot frame is up (waiting up to `timeout` ms), or
@@ -1191,15 +1191,15 @@ export async function background({ timeout = 15000 } = {}) {
 }
 
 /**
- * Full access (SDK 1.2): web pages, for an extension with full access declaring
+ * Full access (SDK 1.2): web pages, for a plugin with full access declaring
  * "web": true in its permissions (Atmos Browser). Core shows each open tab's
- * page in the extension's panel, where the panel says (setSurface), in the
+ * page in the plugin's panel, where the panel says (setSurface), in the
  * browser's own session and under Core's policy: navigation, pop-ups,
  * permissions and downloads are Core's to decide. A tab id is the
- * extension's own name for a tab (1–64 letters, digits, - or _).
+ * plugin's own name for a tab (1–64 letters, digits, - or _).
  *
  *   open(tabId, { url, private })   a page for the tab (loads url)
- *   close(tabId, { sleep })         its page goes (the tab is the extension's to keep);
+ *   close(tabId, { sleep })         its page goes (the tab is the plugin's to keep);
  *                                   sleep: only if the page lets go (resolves false
  *                                   and keeps it when it objects: unsaved changes)
  *   show(tabId | null)              which tab's page the panel shows
@@ -1290,9 +1290,9 @@ export const web = Object.freeze({
 
 /**
  * atmos.shortcuts (1.8): Atmos's keyboard shortcuts as Settings → Keyboard & Mouse
- * lists them, to show in an extension's own page (Atmos Browser's new tab
+ * lists them, to show in a plugin's own page (Atmos Browser's new tab
  * shows its own). Read only: what's drawn, nothing that changes a key or
- * says anything about other extensions; Atmos sends the same rows to every
+ * says anything about other plugins; Atmos sends the same rows to every
  * frame as it connects, so nothing is asked.
  *
  *   list(group?)   [{ group, title, rows: [{ id, label, display, keys }] }]:
@@ -1381,7 +1381,7 @@ function toBytes(value) {
 }
 
 /**
- * atmos.folders (1.20): folders you choose for this extension, for one
+ * atmos.folders (1.20): folders you choose for this plugin, for one
  * declaring "folders": "read" or "write" in plugin.json "permissions".
  * Nothing else on the computer is reachable, nor anything hidden (a name
  * starting with ".") in them; a link leading outside isn't followed. Paths
@@ -1449,7 +1449,7 @@ export { nowPlayingApi as nowPlaying };
 
 /**
  * atmos.midi (1.10): what MIDI keyboards and controllers play, for an
- * extension declaring "midi" in plugin.json "permissions.browser".
+ * plugin declaring "midi" in plugin.json "permissions.browser".
  * Channel messages only (notes, pressure, controls, program changes, pitch
  * bend), input only: never system-exclusive or other system messages. Atmos
  * opens MIDI itself; a frame gets no Web MIDI of its own.

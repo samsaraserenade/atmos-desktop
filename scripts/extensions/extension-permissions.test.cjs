@@ -1,5 +1,5 @@
 'use strict';
-// Every bundled extension, whatever its access, must
+// Every bundled plugin, whatever its access, must
 // declare exactly the permissions its code uses. A new require('child_process')
 // or an unlisted API host fails here instead of slipping in unnoticed.
 const test = require('node:test');
@@ -20,7 +20,7 @@ const refOf = relative => {
   return `${parts[0] === 'plugins' ? 'plugin' : 'service'}:${parts.at(-1)}`;
 };
 
-test('bundled extensions say nothing of their own access, and declare their permissions', () => {
+test('bundled plugins say nothing of their own access, and declare their permissions', () => {
   for (const relative of extensions) {
     const manifest = JSON.parse(fs.readFileSync(path.join(repo, relative, 'extension.json'), 'utf8'));
     const inCore = relative.startsWith(path.join('core', 'system'));
@@ -29,11 +29,11 @@ test('bundled extensions say nothing of their own access, and declare their perm
   }
 });
 
-// A manifest without "exports" shares everything with official extensions
-// (so packages from before 0.12 kept working). A bundled extension that has
+// A manifest without "exports" shares everything with official plugins
+// (so packages from before 0.12 kept working). A bundled plugin that has
 // anything to share (main-process code or a boot frame) says what,
 // even if it's nothing ("exports": {}).
-test('bundled extensions with main-process code or a boot frame declare "exports"', () => {
+test('bundled plugins with main-process code or a boot frame declare "exports"', () => {
   const problems = [];
   for (const relative of extensions) {
     if (relative.startsWith(path.join('core', 'system'))) continue;
@@ -48,10 +48,10 @@ test('bundled extensions with main-process code or a boot frame declare "exports
   assert.deepEqual(problems, []);
 });
 
-// Every bundled extension is a package: a version, a publisher, and every
+// Every bundled plugin is a package: a version, a publisher, and every
 // service it calls listed as a dependency whose range the repo's copy meets.
-// A released extension's required dependencies are released too.
-test('bundled extensions have a version, a publisher and complete dependencies', () => {
+// A released plugin's required dependencies are released too.
+test('bundled plugins have a version, a publisher and complete dependencies', () => {
   const { isValidVersion, satisfies, checkEngines } = require('../../core/plugins/extension-version.cjs');
   const atmosVersion = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version;
   const { normalizeDependencies } = require('../../core/plugins/extension-dependencies.cjs');
@@ -132,7 +132,7 @@ test('the library audit catches entry points, foreign imports, Atmos globals and
   assert.deepEqual(auditLibrary(lib, { allowStorage: ['api.js'] }).filter(p => /persists/.test(p)), []);
 });
 
-test('the audit asks for "webrtc" where an extension makes a peer connection, and only there (V6)', t => {
+test('the audit asks for "webrtc" where a plugin makes a peer connection, and only there (V6)', t => {
   const os = require('node:os');
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-webrtc-')), 'caller');
   t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));
@@ -153,7 +153,7 @@ test('the audit asks for "webrtc" where an extension makes a peer connection, an
   assert.deepEqual(auditExtension(dir), []);
 });
 
-test('the audit asks for "invokes" where an extension reaches another by name, never for its own (28 Oct: it never asked)', t => {
+test('the audit asks for "invokes" where a plugin reaches another by name, never for its own (28 Oct: it never asked)', t => {
   const os = require('node:os');
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-invokes-')), 'caller');
   t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));
@@ -171,7 +171,7 @@ test('the audit asks for "invokes" where an extension reaches another by name, n
   assert.deepEqual(auditExtension(dir), []);
 });
 
-test('the audit checks that what an extension shares exists', t => {
+test('the audit checks that what a plugin shares exists', t => {
   const os = require('node:os');
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-exports-')), 'sharer');
   t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));

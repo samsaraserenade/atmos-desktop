@@ -169,7 +169,7 @@ const waitPaused = (page, paused) => waitFor(() => drawn(page), value => value.p
       for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
       return { kind: url.slice(0, 23), width: img.width, height: img.height, brightness: Math.round(sum / (d.length / 4) / 3) };
     });
-    check('its thumbnail (what extensions get) is a frame of the video: a JPEG at the video\'s shape, not black',
+    check('its thumbnail (what plugins get) is a frame of the video: a JPEG at the video\'s shape, not black',
       thumb.kind === 'data:image/jpeg;base64,' && thumb.width === 160 && thumb.height === 90 && thumb.brightness > 20, thumb);
 
     current = 'a fullscreen window';

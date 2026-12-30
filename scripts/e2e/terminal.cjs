@@ -1,5 +1,5 @@
 // The Terminal panel (terminal-panel.js, terminal-host.cjs), on Linux, with
-// no extensions (so it's the only panel and Atmos opens on it): a login
+// no plugins (so it's the only panel and Atmos opens on it): a login
 // shell in the home folder answering what's typed, without the AppImage's
 // environment; Ctrl+R the shell's (history search), not a reload of Atmos;
 // Atmos's own keys (Alt+`, Alt+\) still Atmos's while it has the

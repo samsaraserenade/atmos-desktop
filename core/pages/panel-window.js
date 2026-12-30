@@ -3,7 +3,7 @@
  * session with the shell's windows: Core's title bar, drawn with the theme
  * the desktop window sends (pages/look.js), and one panel under it: the
  * Terminal (terminal-panel.js), Atmos Files (files-panel.js), or an
- * extension's panel in its frame (extension-frame-host.js mountPanelWindow),
+ * plugin's panel in its frame (extension-frame-host.js mountPanelWindow),
  * whose state, calls and events reach the other windows through the main
  * process. An app's window (Atmos Browser's, step 6) holds its engine and its
  * web pages too, from the start, hidden until shown.
@@ -15,8 +15,8 @@
  * do in the desktop window (window-keys.js); Ctrl+R reloads the panel's
  * frame (main's, as in the desktop window).
  *
- * An extension's settings page has a window for it alone (`info.settings`:
- * Music's, Location's), opened from its card on Settings → Extensions, that
+ * A plugin's settings page has a window for it alone (`info.settings`:
+ * Music's, Location's), opened from its card on Settings → Plugins, that
  * page all there is. Nothing of them is drawn on a panel's own window.
  */
 import { followLook } from './look.js';
@@ -104,7 +104,7 @@ document.querySelector('.panel-titlebar').addEventListener('dblclick', event => 
 forwardAtmosKeys({ bootKeys: Array.isArray(info?.bootKeys) ? info.bootKeys : [] });
 
 if (info?.settings) {
-  // A window for an extension's settings alone: the main process lists that extension alone.
+  // A window for a plugin's settings alone: the main process lists that plugin alone.
   document.documentElement.dataset.settingsWindow = '';
   const [{ mountSettingsWindow }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
     import('../plugins/extension-frame-host.js'), import('../plugins/extension-list.js'),
@@ -179,7 +179,7 @@ if (info?.settings) {
     container.className = 'panel-section';
     body.append(container);
   }
-  // The main process lists this panel's extension alone, and the libraries.
+  // The main process lists this panel's plugin alone, and the libraries.
   const plugins = await listInstalledPlugins();
   await readyWeb(plugins);
   mountPanelWindow({ plugins, services: await listInstalledServices(), panel: info.id, container, globalKeys: info.bootKeys, boot: info.app === true, windowControls, onDragRegions, closeWindow: () => { void api?.control('close'); } });

@@ -7,7 +7,7 @@ it.
 Say what someone could do with it, how to make it happen, and your Atmos
 version. Only the newest version gets fixes.
 
-How Atmos keeps extensions and web pages in their place is in
-[docs/SECURITY-MODEL.md](../docs/SECURITY-MODEL.md). An extension with full access can
+How Atmos keeps plugins and web pages in their place is in
+[docs/SECURITY-MODEL.md](../docs/SECURITY-MODEL.md). A plugin with full access can
 do anything you can: that's by design, and Settings says so before you approve
 one.

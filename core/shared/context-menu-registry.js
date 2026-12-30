@@ -1,4 +1,4 @@
-/** Extension contribution registry for Core's workspace context menu. */
+/** Plugin contribution registry for Core's workspace context menu. */
 
 const entries = new Map();
 

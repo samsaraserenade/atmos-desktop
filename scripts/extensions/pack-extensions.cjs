@@ -3,7 +3,7 @@
 /**
  * Build signed .atmos packages.
  *
- *   npm run pack:extensions -- [--key <file>] [--out <dir>] [--from <folder>] [--all] [id ...]
+ *   npm run pack:plugins -- [--key <file>] [--out <dir>] [--from <folder>] [--all] [id ...]
  *
  * For each extension: copy the files a build would bundle (the same
  * filters as package.json "build.extraResources"), sign the copy with the
@@ -20,7 +20,7 @@
  *   ids      plugin or service ids; default: the released ones in release.json
  *            (none since 28 Oct: the shell is released alone, and index.json
  *            then lists no packages, only Atmos itself).
- *            --all packs every extension except system ones (they are part of Core).
+ *            --all packs every plugin except system ones (they are part of Core).
  *   --from   the tree to pack (default: this repo). Point it at an export
  *            (scripts/release/export-release.cjs) to sign exactly what is published.
  *   --out    default: dist/packages. Packages and index.json already there
@@ -30,14 +30,14 @@
  *            core/trusted-keys.json (--untrusted allows another, for tests).
  *   --previous  a folder or https:// source to compare with (default: the
  *            Atmos's own source in the tree's core/extension-sources.json). An
- *            extension whose files changed while its version didn't, or
+ *            plugin whose files changed while its version didn't, or
  *            whose version went down, stops the run: existing installs would
  *            never see the change. --same-version allows it. Unreachable,
  *            it stops the run before anything is cleared or packed (versions
  *            unchecked could ship a change no install would ever get);
  *            --offline carries on without comparing.
  *
- *   --featured  ids, comma-separated, that Settings → Extensions shows first
+ *   --featured  ids, comma-separated, that Settings → Plugins shows first
  *            (Discover's wide card); ids this index doesn't list are dropped.
  *
  * The Arch package in <out> (scripts/build/build-package.sh, run first) is
@@ -47,7 +47,7 @@
  * (--any-package allows an older one): missing, the run stops before
  * anything is cleared or packed; --no-package goes without it.
  *
- * Extensions with uncommitted changes in --from (a git checkout) are
+ * Plugins with uncommitted changes in --from (a git checkout) are
  * refused, so what is signed is what was pushed; --allow-dirty allows it.
  * A release (--from another folder) is signed only from a clean checkout whose
  * commit GitHub's tests passed for (scripts/release/ci-green.cjs);
@@ -149,7 +149,7 @@ function selectExtensions(root, { ids, all }) {
   if (ids.length) {
     chosen = ids.map(id => {
       const kinds = ['plugins', 'services'].filter(kind => present(kind).includes(id));
-      if (!kinds.length) fail(`no extension called '${id}' in ${root}`);
+      if (!kinds.length) fail(`no plugin called '${id}' in ${root}`);
       if (kinds.length > 1) fail(`'${id}' is both a plugin and a service; rename one`);
       return { kind: kinds[0], id };
     });
@@ -162,7 +162,7 @@ function selectExtensions(root, { ids, all }) {
   return chosen.filter(({ kind, id }) => {
     const manifest = manifestOf(kind, id);
     if (manifest.tier === 'system') {
-      if (ids.includes(id)) console.log(`  skipping ${id}: system extensions are part of Core, not packages`);
+      if (ids.includes(id)) console.log(`  skipping ${id}: system plugins are part of Core, not packages`);
       return false;
     }
     return true;
@@ -174,7 +174,7 @@ async function main() {
   const selected = selectExtensions(args.from, args);
   // Named or --all and none there: a mistake. Released, none: the shell alone, its index still written.
   if (!selected.length && (args.ids.length || args.all)) fail('nothing to pack');
-  if (!selected.length) console.log('  no extensions released (release.json): index.json names Atmos alone');
+  if (!selected.length) console.log('  no plugins released (release.json): index.json names Atmos alone');
   for (const { kind, id, manifest } of selected) {
     if (!/^\d+\.\d+\.\d+/.test(manifest.version || '')) fail(`${kind}/${id} has no "version" in plugin.json`);
     if (manifest.publisher !== 'atmos') fail(`${kind}/${id} must have "publisher": "atmos"`);
@@ -277,7 +277,7 @@ function signPackages(dir, files, privateKey) {
   console.log(`  ${path.relative(process.cwd(), path.join(dir, 'SHA256SUMS'))}  the Arch package, signed`);
 }
 
-/** Selected extensions (as "plugins/<id>") with uncommitted changes in `root`, if it is a git checkout. */
+/** Selected plugins (as "plugins/<id>") with uncommitted changes in `root`, if it is a git checkout. */
 function uncommitted(root, selected) {
   const paths = selected.map(({ kind, id }) => `${kind}/${id}`);
   const status = spawnSync('git', ['status', '--porcelain', '--', ...paths], { cwd: root, encoding: 'utf8' });
@@ -287,14 +287,14 @@ function uncommitted(root, selected) {
 }
 
 /**
- * Files git ignores under the selected extensions that would still be packed
+ * Files git ignores under the selected plugins that would still be packed
  * (no build filter leaves them out): a .env, a key, a cache, signed into a
  * public package otherwise. `git status` doesn't list ignored files, so the
  * check above can't see them. Empty if `root` isn't a git checkout.
  */
 function ignoredPacked(root, selected, filters) {
   const paths = selected.map(({ kind, id }) => `${kind}/${id}`);
-  // No extensions (the shell released alone): nothing of theirs packed. Without
+  // No plugins (the shell released alone): nothing of theirs packed. Without
   // paths git would list every ignored file in the checkout (dist/ and all).
   if (!paths.length) return [];
   const listed = spawnSync('git', ['ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...paths], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -422,7 +422,7 @@ function buildIndex(dir, privateKey, name = 'Atmos', { core = null, featured = n
     for (const key of Object.keys(item)) if (item[key] === null || item[key] === undefined) delete item[key];
     packages.push(item);
   }
-  // The extensions Settings → Extensions shows first (Discover's wide card), those this index lists.
+  // The plugins Settings → Plugins shows first (Discover's wide card), those this index lists.
   const shown = (featured || []).filter(id => packages.some(item => item.id === id));
   const index = signIndex({ format: 1, name, generated: new Date().toISOString(), ...(core ? { core } : {}), ...(shown.length ? { featured: shown } : {}), packages }, privateKey);
   fs.writeFileSync(path.join(dir, 'index.json'), `${JSON.stringify(index, null, 1)}\n`);

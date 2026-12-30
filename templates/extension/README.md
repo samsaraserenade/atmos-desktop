@@ -18,7 +18,7 @@ From a copy of Atmos's source (after `npm install` there), this does the same,
 and F12 opens the developer tools:
 
 ```sh
-npm start -- --dev-extension="{{path}}" --devtools
+npm start -- --dev-plugin="{{path}}" --devtools
 ```
 
 ## Test it

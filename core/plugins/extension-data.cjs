@@ -1,6 +1,6 @@
 'use strict';
 /**
- * What each extension saves (atmos.state, a file each: extension-state.cjs)
+ * What each plugin saves (atmos.state, a file each: extension-state.cjs)
  * and what a removed one leaves, deleted (moved out of main.js 25 Dec 2026,
  * as it was).
  *
@@ -15,10 +15,10 @@ const { createStoragePage } = require('./storage-page.cjs');
 function createExtensionData({ electron, page: _page, ROLE, mustActFor: _mustActFor, catalog: _catalog, manager: _manager, web: _web, appOrigin: _APP_ORIGIN }) {
   const { app, session, WebContentsView } = electron;
 
-  // ── Each extension's atmos.state, in a file of its own (extension-state.cjs) ─
+  // ── Each plugin's atmos.state, in a file of its own (extension-state.cjs) ─
   const _stateStore = createExtensionStateStore({ dir: path.join(app.getPath('userData'), 'extension-state') });
 
-  /** kind:id of a listed extension, or an error. */
+  /** kind:id of a listed plugin, or an error. */
   function _checkedExtension(kind, id) {
     if (!['plugin', 'service'].includes(kind) || typeof id !== 'string' || !_catalog.find(`${kind}s`, id)) {
       throw new Error(`not a plugin: ${kind}:${id}`);
@@ -26,7 +26,7 @@ function createExtensionData({ electron, page: _page, ROLE, mustActFor: _mustAct
     return { kind, id };
   }
 
-  // ── Extensions' saved data, and what a removed one leaves ────────────────────
+  // ── Plugins' saved data, and what a removed one leaves ────────────────────
   _page.handle('extension-state:load-all', [ROLE.desktop], () => _stateStore.loadAll());
   _page.handle('extension-state:save', [ROLE.desktop], (event, kind, id, data) => {
     _checkedExtension(kind, id);
@@ -48,7 +48,7 @@ function createExtensionData({ electron, page: _page, ROLE, mustActFor: _mustAct
     }
   }, { refused: false });
 
-  // Extensions removed with their data: the page forgets their state
+  // Plugins removed with their data: the page forgets their state
   // namespaces (it asks once, at boot), and origins of their own lose their
   // storage (_clearRemovedStorage, once the schemes are registered). The
   // manager lists them until every delete has worked, so a failed one is
@@ -66,7 +66,7 @@ function createExtensionData({ electron, page: _page, ROLE, mustActFor: _mustAct
   }
 
   /**
-   * The IndexedDB databases and localStorage of extensions removed with their
+   * The IndexedDB databases and localStorage of plugins removed with their
    * data, in origins of their own. Chromium keys a frame's storage by the page
    * it's in as well as its own origin, so clearStorageData({ origin }) doesn't
    * reach what frames in the Atmos window stored: it's deleted from frames in

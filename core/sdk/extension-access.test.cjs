@@ -1,5 +1,5 @@
 'use strict';
-// What an extension may do comes from what it declares (core/sdk/
+// What a plugin may do comes from what it declares (core/sdk/
 // extension-access.mjs), and every gate asks that one rule, so they give the
 // same answer.
 const test = require('node:test');

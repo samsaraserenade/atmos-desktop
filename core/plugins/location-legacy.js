@@ -7,7 +7,7 @@
  * is on disk), so a crash in between loses nothing. Without the service it
  * waits here, for when one is installed. The frame host doesn't copy this
  * namespace into the service's state on its first use, as it does other
- * namespaces for the extension of their name (extension-frame-host.js
+ * namespaces for the plugin of their name (extension-frame-host.js
  * _stateFor).
  */
 import { registerPersist, registerStateNamespace, save } from 'atmos-core/shared/persist.js';

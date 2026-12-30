@@ -1,4 +1,4 @@
-/** Core renderer entry point. Extension contributions are discovered at runtime. */
+/** Core renderer entry point. Plugin contributions are discovered at runtime. */
 
 import { load, forgetStateNamespaces }    from './shared/persist.js';
 import './shared/context-menu.js';
@@ -27,7 +27,7 @@ import { loadFramedExtensions, readyWeb }           from './plugins/extension-fr
 // Register the system services' state before loading the shared state blob.
 await loadSystemState();
 load();
-// Extensions removed with their data at this start (extension-manager.cjs):
+// Plugins removed with their data at this start (extension-manager.cjs):
 // forget their state namespaces (a plugin and a service may use kind-id).
 try {
   const removed = await window.atmosCore?.extensionManager?.takeDataCleanup?.() || [];
@@ -41,7 +41,7 @@ try {
 await loadSystemSettings();
 await loadSystemBoot();
 
-// Every extension runs in sandboxed frames; register their surfaces with
+// Every plugin runs in sandboxed frames; register their surfaces with
 // Core's registries.
 // With the shell's windows, some boot frames are the background window's: the
 // main process says which.
@@ -51,7 +51,7 @@ const _elsewhere = document.documentElement.dataset.shell !== undefined
 const _plugins = await listInstalledPlugins();
 await readyWeb(_plugins);
 loadFramedExtensions({ plugins: _plugins, services: await listInstalledServices(), elsewhere: _elsewhere });
-// Atmos's own panels, after the extensions' (on Linux): the Terminal, Atmos Files.
+// Atmos's own panels, after the plugins' (on Linux): the Terminal, Atmos Files.
 registerTerminalPanel();
 registerFilesPanel();
 
@@ -60,7 +60,7 @@ if (document.documentElement.dataset.shell !== undefined) {
   const windowed = await window.atmosCore?.panelWindow?.list?.().catch(() => []) ?? [];
   const openWindow = id => { void window.atmosCore?.panelWindow?.open(id); };
   setWindowedPanels(windowed, openWindow);
-  // A sandboxed extension started or stopped while Atmos runs: its panel gets a window, or loses it.
+  // A sandboxed plugin started or stopped while Atmos runs: its panel gets a window, or loses it.
   window.atmosCore?.panelWindow?.onChanged?.(ids => setWindowedPanels(ids, openWindow));
 }
 
@@ -72,8 +72,8 @@ startCanvasPan();
 // Its right-click menu's own controls (Show all windows, Show desktop, Screenshot, Lock), in the session.
 void startDesktopMenu();
 
-// After an upgrade, extensions are downloaded in the background; once they
-// are, Settings → Extensions shows them waiting for a restart.
+// After an upgrade, plugins are downloaded in the background; once they
+// are, Settings → Plugins shows them waiting for a restart.
 const _showDownloaded = () => import('./settings/settings-menu.js').then(module => module.openExtensionManager()).catch(() => {});
 window.atmosCore?.extensionManager?.onUpgradeDownloaded?.(_showDownloaded);
 // A reminder that an Atmos update is waiting, clicked: Settings → Atmos.
@@ -81,7 +81,7 @@ window.atmosCore?.extensionManager?.onShowManager?.(() => import('./settings/set
 // (The page may start after the download finished.)
 if (await window.atmosCore?.extensionManager?.upgradeDownloaded?.().catch(() => false)) _showDownloaded();
 
-// Run extension startup hooks in deterministic order.
+// Run plugin startup hooks in deterministic order.
 await runBootHooks();
 
 // Startup finished (the e2e scripts wait for it).

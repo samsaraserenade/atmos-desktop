@@ -1,4 +1,4 @@
-// Libraries end to end: a service that is only functions, imported into another extension's sandboxed frame.
+// Libraries end to end: a service that is only functions, imported into another plugin's sandboxed frame.
 // Usage: node scripts/e2e/libraries.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');

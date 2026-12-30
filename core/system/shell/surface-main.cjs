@@ -25,7 +25,7 @@ function createSurfaceMain({
   // Opened by the desktop page itself (window.open, the same renderer), which
   // draws them.
   // Allowed only by a name made up each run and given to the desktop window
-  // alone, so no extension frame can open one (Electron doesn't say which
+  // alone, so no plugin frame can open one (Electron doesn't say which
   // frame opened a window); with no role of their own, they can't ask the main
   // process for anything. Their input counts as Atmos's window's (a link
   // opened just after).

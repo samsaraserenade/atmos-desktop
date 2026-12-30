@@ -227,7 +227,7 @@ test('what\'s typed is never markup: rows carry it as text for the bar to escape
   assert.equal(suggest('rev/switch <img src=x>', { panels: PANELS }).rows[0].note, 'No panel is called “<img src=x>”.');
 });
 
-// ── Extensions' commands (SDK 1.3) ──────────────────────────────────────────
+// ── Plugins' commands (SDK 1.3) ──────────────────────────────────────────
 const MATRIX = {
   extension: 'plugin:matrix-chat', label: 'Matrix Chat', rank: 0,
   commands: [
@@ -445,7 +445,7 @@ test('the power commands: only in the Atmos session, and those that end things i
       assert.deepEqual(rows[0].enter, { run: { command: name, target: null } }, then);
     }
   }
-  // An extension's own rev/shutdown stays its own.
+  // A plugin's own rev/shutdown stays its own.
   const ext = { extension: 'plugin:x', label: 'X', rank: 4, commands: [{ name: 'shutdown', about: 'X shuts down' }] };
   assert.equal(suggest('rev/shutdown ', { sources: [ext] }).rows[0].enter.run.source, 'plugin:x');
 });

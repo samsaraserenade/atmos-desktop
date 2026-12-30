@@ -1,6 +1,6 @@
 /**
  * Tabs dragged along their strip, one way everywhere (Files, Terminal, the
- * taskbar's apps, Atmos Browser; down a list too, Files' Places; extensions import it from
+ * taskbar's apps, Atmos Browser; down a list too, Files' Places; plugins import it from
  * /__atmos/tab-drag.js). Past a few pixels a press is a drag: the item held
  * follows the pointer along the strip, the others slide aside for it; let
  * go, the new order is the caller's to take, and every item glides from

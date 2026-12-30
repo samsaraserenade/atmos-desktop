@@ -2,7 +2,7 @@
  * The terminal panel's shells (terminal-panel.js), in the main process: one
  * pseudo-terminal (node-pty) for each tab, your login shell in your home
  * folder. Atmos's own: only Atmos's page reaches it, through channels the
- * gate keeps to that page (ipc-gate.cjs); no extension, frame or web page
+ * gate keeps to that page (ipc-gate.cjs); no plugin, frame or web page
  * has a way to it, nor to anything that starts a program.
  *
  * Each shell belongs to the page that opened it (`owner.key`): only that

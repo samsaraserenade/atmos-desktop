@@ -1,4 +1,4 @@
-/** Versioned persistence for Core-owned shell state and extension namespaces. */
+/** Versioned persistence for Core-owned shell state and plugin namespaces. */
 
 // id -> { serialize, hydrate }
 const _extensionPersisters = new Map();
@@ -84,7 +84,7 @@ export function registerCoreStateNamespace(id, {
 }
 
 /**
- * Register collision-free, versioned extension state. The returned object is
+ * Register collision-free, versioned plugin state. The returned object is
  * stable for the renderer lifetime and is persisted under extensionState[id].
  * Legacy registerPersist() remains supported for existing flat storage.
  */
@@ -156,7 +156,7 @@ function _hydrateExtensions(s) {
 
 function _serializeStateNamespaces() {
   // Preserve namespaces belonging to temporarily disabled or unavailable
-  // extensions. Active registrations only overwrite their own snapshot.
+  // plugins. Active registrations only overwrite their own snapshot.
   const saved = _lastLoadedBlob?.extensionState;
   const out = saved && typeof saved === 'object' ? _clone(saved) : {};
   for (const [id, def] of _stateNamespaces) {
@@ -211,12 +211,12 @@ function _hydrateCoreStateNamespaces(blob) {
 let _stateLoaded = false;
 
 /**
- * A copy of what was last saved for an extension state namespace, whether
+ * A copy of what was last saved for a plugin state namespace, whether
  * or not anything has registered it this session (null if never saved).
- * Used to hand a namespace to an extension that moved into frames.
+ * Used to hand a namespace to a plugin that moved into frames.
  */
 /**
- * Forget saved state namespaces for good (an extension removed with its
+ * Forget saved state namespaces for good (a plugin removed with its
  * data). Only namespaces nothing has registered this session.
  */
 export function forgetStateNamespaces(ids) {
@@ -332,7 +332,7 @@ export function save() {
   _safeField(out, 'coreState',           () => _serializeCoreStateNamespaces());
   _safeField(out, 'extensionState',      () => _serializeStateNamespaces());
 
-  // Extensions already isolate per-extension failures internally (see
+  // Plugins already isolate per-extension failures internally (see
   // _serializeExtensions() above), so this one is safe to spread directly —
   // but wrap it too in case a future change to that function removes that
   // guarantee.
@@ -407,7 +407,7 @@ function _applyLoaded(raw) {
   }
 }
 
-// ── IndexedDB extension assets ───────────────────────────────────────────────
+// ── IndexedDB plugin assets ───────────────────────────────────────────────
 
 let _dbPromise = null;
 

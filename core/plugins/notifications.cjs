@@ -1,9 +1,9 @@
 'use strict';
 /**
- * Notifications extensions show through atmos.notifications (SDK 1.10), and
+ * Notifications plugins show through atmos.notifications (SDK 1.10), and
  * other apps' (app-notifications.cjs), in one queue.
  * The page's bridge checks the declaration first; this checks it again,
- * cleans what an extension wrote, keeps one extension from flooding the
+ * cleans what a plugin wrote, keeps one plugin from flooding the
  * taskbar, and shows one at a time: on the taskbar (taskbar-slots.cjs NOTICE).
  *
  *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled })
@@ -11,7 +11,7 @@
  * present(notification)        shows it, and again as it changes: `read`, once you clicked it to see what it
  *                              says; `resting`, once its time is up
  * dismiss(notification)        takes it away
- * onClick(kind, id, tag)       tells the extension's frames it was clicked
+ * onClick(kind, id, tag)       tells the plugin's frames it was clicked
  * focusPanel(kind, id)         comes to the front instead, when none listens
  * onAppClick(item)             an app's was clicked
  * onAppGone(item, reason)      an app's left: 'expired', 'dismissed' or 'closed'
@@ -22,7 +22,7 @@
  * and false while they are switched off.
  * After limits.durationMs the next one takes its place; with none waiting it
  * rests there, faint, until you click it, dismiss it, come to its app, or
- * another comes. One extension may show
+ * another comes. One plugin may show
  * limits.perWindow per limits.windowMs, with limits.maxQueued waiting
  * (limits.maxQueuedTotal overall).
  */

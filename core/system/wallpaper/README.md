@@ -25,7 +25,7 @@ installed, packaged or switched off.
   an `opacity`, deprecated, and changes nothing for them; `getState` says
   `mode: 'wallpaper'` and `opacity: 100`.
 - From a frame, use `atmos.wallpaper` in the SDK, with
-  `"invokes": ["service:wallpaper"]`. An image an extension sets is recorded
+  `"invokes": ["service:wallpaper"]`. An image a plugin sets is recorded
   as its own (`setWallpaperFor`, with `setBy`, `setByName` and `previous` in
   its state): what it replaced is kept (an own image as the
   `wallpaper:previous` asset), Settings → Appearance says whose it is with
@@ -43,8 +43,8 @@ a muted, looping `<video>` inside `.wallpaper-image` (the same
 colour and blur), its thumbnail (`getThumbnail`) a frame of it, and it's
 paused while nobody can see it (the main process says why:
 `wallpaper:visibility`; Atmos's window hidden too). `videoName()` and
-`videoPlaying()` say which and whether. An extension's wallpaper replacing
-a video keeps it as `previous: 'video'`; extensions themselves still set
+`videoPlaying()` say which and whether. A plugin's wallpaper replacing
+a video keeps it as `previous: 'video'`; plugins themselves still set
 images only. Moved or deleted, the video falls back to the image before it,
 or the default.
 
