@@ -18,6 +18,9 @@ project, on a custom Wayland compositor based on Hyprland.
 
 ## Install
 
+**Installing Arch erases the drive you pick.** Back up your files first, or use a
+spare drive.
+
 **Step 1:** Boot the latest [Arch ISO](https://archlinux.org/download/), run
 archinstall and set:
 
