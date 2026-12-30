@@ -448,6 +448,7 @@ html[data-square] .files-history, html[data-square] .files-history i::before { b
 .files-history-caption .is-minus { color:var(--color-negative, #f87171); }
 .files-preview-titles .files-history-caption { margin-top:2px; }
 .files-preview-titles.is-telling .files-preview-sub { display:none; }
+.files-preview-sub:empty { display:none; }
 /* What a commit changed: its old lines in red, over the new ones in green. */
 .files-code-line:is(.is-new, .is-old) { --tint:var(--files-accent); margin-left:-62px; padding-left:62px; background:color-mix(in srgb, var(--tint) 13%, transparent); }
 .files-code-line.is-old { --tint:var(--color-negative, #f87171); }
