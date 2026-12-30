@@ -6,8 +6,9 @@ Atmos is one person's project, so small and clear goes furthest.
   (the foot of Settings) and your graphics card.
   `~/.local/state/atmos/session.log` often says why; read it before you post it.
 - **A small fix:** open a pull request. Run `npm run test:all` first.
-- **Something new, or a big change:** open an issue before you write it. Much
-  is left out on purpose.
+- **An idea, or a big change:** open an issue before you write it. Much is left
+  out on purpose. If it fits, I might just build it, and you'll be in the notes
+  either way.
 - **Your own app or widget:** make an [extension](../ATMOS_CORE_INTEGRATION.md).
   It needs nothing from this repository.
 
