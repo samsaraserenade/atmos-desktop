@@ -183,6 +183,15 @@ compositor_gone() {
   [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && read -r pid 2>/dev/null <"$lock" && ! kill -0 "$pid" 2>/dev/null
 }
 
+# The power button opens the Ctrl+Alt+Delete screen (hyprland.lua XF86PowerOff) where the system would shut down at
+# once, whatever was unsaved. Asked of the system only while this runs: Atmos gone, the button shuts down again.
+# (ATMOS_INHIBIT: atmos-run.test.cjs's.)
+inhibit=${ATMOS_INHIBIT:-${HYPRLAND_INSTANCE_SIGNATURE:+/usr/bin/systemd-inhibit}}
+if [ -n "$inhibit" ] && [ -x "$inhibit" ]; then
+  "$inhibit" --what=handle-power-key --who=Atmos --why="The power button asks first" --mode=block \
+    tail --pid=$$ -s 1 -f /dev/null </dev/null >/dev/null 2>&1 &
+fi
+
 crashes=()
 while :; do
   [ -f "$log" ] && mv -f "$log" "$log.1" 2>/dev/null

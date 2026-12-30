@@ -2516,6 +2516,9 @@ function atmosLeave.set(open)
     if not atmosLeave.open then atmosLeave.asked = nil end
 end
 hl.bind("CTRL + ALT + Delete", atmosLeave.press)
+-- The power button opens it too (atmos-run asks the system to leave the button to Atmos). Again does nothing: only
+-- the keys log out of a stuck Atmos. Not on the lock screen. Held for seconds, the computer cuts the power itself.
+hl.bind("XF86PowerOff", function() if not atmosLeave.open then atmosTell("leave") end end)
 -- Super+L locks the screen (atmos-lock: hyprlock), as Atmos's rev/lock does.
 hl.bind("SUPER + L", hl.dsp.exec_cmd("/usr/bin/atmos-lock"))
 -- Super+V: clipboard history, as Windows' (Atmos's: clipboard-history.cjs),

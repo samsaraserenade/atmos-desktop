@@ -102,7 +102,7 @@ exit "\${CODES%% *}"
 }
 function runSession(where, app, extra = {}) {
   const state = path.join(where, 'state');
-  const env = { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: state, ATMOS_APP: app, RUNLOG: path.join(where, 'runs'), ...extra };
+  const env = { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: state, ATMOS_APP: app, ATMOS_INHIBIT: '/nonexistent', RUNLOG: path.join(where, 'runs'), ...extra };
   const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env, timeout: 30000 });
   return { result, runs: fs.readFileSync(path.join(where, 'runs'), 'utf8').trim().split('\n'), log: fs.readFileSync(path.join(state, 'atmos', 'session.log'), 'utf8') };
 }
@@ -223,4 +223,16 @@ test('Atmos ended by its compositor crashing isn\'t started again: the next comp
   assert.equal(gone.result.status, 1);
   assert.equal(gone.runs.length, 1);
   assert.equal(session(process.pid).runs.length, 2, 'still there: Atmos crashed, and starts again');
+});
+
+test('the power button is Atmos\'s while atmos-run is there, asked for once, and the system\'s again when it ends', () => {
+  const where = fs.mkdtempSync(path.join(root, 'power-'));
+  const app = fakeAtmos(where, '75 0');
+  const inhibit = path.join(where, 'inhibit'), said = path.join(where, 'said');
+  // Stands in for systemd-inhibit: what it's asked, then what it's to run, and when that ended.
+  fs.writeFileSync(inhibit, `#!/bin/bash\nwhile [[ $1 = --* ]]; do echo "$1" >> "${said}"; shift; done\n"$@"\necho ended >> "${said}"\n`, { mode: 0o755 });
+  assert.equal(runSession(where, app, { ATMOS_INHIBIT: inhibit }).runs.length, 2);
+  for (let i = 0; i < 60 && !/ended/.test(fs.existsSync(said) ? fs.readFileSync(said, 'utf8') : ''); i++) spawnSync('sleep', ['0.1']);
+  assert.deepEqual(fs.readFileSync(said, 'utf8').trim().split('\n'),
+    ['--what=handle-power-key', '--who=Atmos', '--why=The power button asks first', '--mode=block', 'ended']);
 });

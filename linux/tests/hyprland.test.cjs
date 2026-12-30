@@ -2286,6 +2286,26 @@ assert(told[1] == 'leave')`;
     ['asked 1 0', 'bounce 1 0', 'open 1 1', 'closed 2 1', 'stuck 2 2', 'much-later 4 2']);
 });
 
+test('the power button opens the same screen, and never logs out however often it is pressed; not on the lock screen', options, () => {
+  const steps = `
+local told, exits = {}, 0
+atmosTell = function(word) table.insert(told, word) end
+hl.dispatch = function(what) if type(what) == 'table' and what.dispatcher == 'exit' then exits = exits + 1 end end
+local bind
+for _, b in ipairs(recorded.binds) do if b.keys == 'XF86PowerOff' then bind = b end end
+assert(bind and not (bind.options and bind.options.locked))
+bind.action(); bind.action()
+assert(#told == 2 and told[1] == 'leave' and atmosLeave.asked == nil)
+atmosLeave.set(true); bind.action(); bind.action()
+assert(#told == 2 and exits == 0)
+print('held')`;
+  const file = path.join(path.dirname(harness), 'power-button.lua');
+  fs.writeFileSync(file, `${HARNESS.slice(0, HARNESS.indexOf('local summary = {}'))}\n${steps}`);
+  const result = spawnSync('lua', [file, CONFIG, ''], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /held/);
+});
+
 test('one canvas over several screens: the bare desktop pressed on another moves the windows on all of them; one that ends up on another is that one\'s', options, () => {
   const steps = `
 local function screen(name, x, workspace) return { name = name, x = x, y = 0, width = 1920, height = 1080, scale = 1, active_workspace = { id = workspace }, set_workspace = function() end } end
