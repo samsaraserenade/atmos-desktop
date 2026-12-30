@@ -19,7 +19,7 @@
  * hypr.cjs's Lua, by address.
  */
 const { createKeyboardOwner } = require('../../js/core/keyboard-owner.cjs');
-const { lua } = require('../../js/core/hypr.cjs');
+const { lua, GAMES_WORKSPACE } = require('../../js/core/hypr.cjs');
 const { SHELL_TITLES, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapLayoutsPlace, snipPlace, shotPlace, taskbarClick } = require('./shell-windows.cjs');
 
 const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
@@ -31,7 +31,7 @@ const MONITOR_SETTLE_MS = 1500;
 function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onBarJoin = () => {} }) {
   const windows = new Map();   // surface -> BrowserWindow
   const asked = new Map();     // `${address} ${kind}` -> { what, at }: the last of each kind asked of a window (place, float, pin…)
-  const minimisedFrom = new Map(); // address -> workspace id it was minimised from
+  const shownOn = new Map(); // address -> the workspace a window was last on, where it comes back to from minimised
   const state = { autohide: false, revealed: false, fullscreen: false, grow: 0, fill: false };
   let taskbarUnblurred = false; // told Hyprland not to blur its window (the shutdown animation: all of it's clear)
   const bar = { shown: false, height: BAR_SIZE.height, standing: 0, tall: 0 }; // the command bar's window; how tall its page draws
@@ -198,7 +198,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (fullscreen !== state.fullscreen) state.fullscreen = fullscreen;
     if (active && !(ours(active) && surfaceOf(active))) lastApp = active.address;
     tellJoin();
+    for (const address of shownOn.keys()) if (!list.some(window => window.address === address)) shownOn.delete(address);
     for (const window of list) {
+      if (window.workspace?.id > 0) shownOn.set(window.address, window.workspace.id);
       if (!ours(window)) continue;
       if (window.title === DESKTOP_TITLE) {
         // The whole screen, beneath the taskbar, as Windows' desktop: its
@@ -248,6 +250,12 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   // An app's window, as the taskbar and Alt+Tab treat it: another program's, or a panel's (step 5).
   const isApp = window => window.kind === 'native' || window.kind === 'panel';
   const surfaceWindow = surface => model.list().find(window => ours(window) && surfaceOf(window) === surface) || null;
+  /** The workspace a minimised window comes back to, however it was minimised: the games', another screen's, else the canvas. */
+  function comesBackTo(address) {
+    const was = shownOn.get(address);
+    if (was === GAMES_WORKSPACE || (was && was <= 99 && screen?.others?.length)) return was;
+    return Math.max(1, Math.min(99, desktopWindow()?.workspace?.id || 1));
+  }
   const desktopWindow = () => model.list().find(window => ours(window) && window.title === DESKTOP_TITLE) || null;
 
   /** Pressing the picture's window took the keyboard: the app it goes back to as the window goes. */
@@ -439,12 +447,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       if (!window || !isApp(window)) return null;
       const action = taskbarClick(window, { active: model.active() });
       if (action === 'minimise') {
-        if (Number.isInteger(window.workspace?.id) && window.workspace.id > 0) minimisedFrom.set(address, window.workspace.id);
         tell(lua.toWorkspace(address, 'minimised'), `minimising ${address}`);
       } else if (action === 'restore') {
-        const back = minimisedFrom.get(address) || list.find(item => ours(item) && item.title === DESKTOP_TITLE)?.workspace?.id || 1;
-        minimisedFrom.delete(address);
-        tell(`${lua.toWorkspace(address, Math.max(1, Math.min(99, back)), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `putting ${address} back`);
+        tell(`${lua.toWorkspace(address, comesBackTo(address), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `putting ${address} back`);
       } else if (action === 'focus') {
         tell(`${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `focusing ${address}`);
       }
@@ -543,7 +548,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     minimise(address) {
       const window = model.list().find(item => item.address === address);
       if (!window || window.kind !== 'panel' || window.workspace?.name === MINIMISED) return false;
-      if (Number.isInteger(window.workspace?.id) && window.workspace.id > 0) minimisedFrom.set(address, window.workspace.id);
       tell(lua.toWorkspace(address, 'minimised'), `minimising ${address}`);
       return true;
     },
@@ -553,9 +557,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const window = list.find(item => item.address === address);
       if (!window || !isApp(window)) return false;
       if (window.workspace?.name === MINIMISED) {
-        const back = minimisedFrom.get(address) || desktopWindow()?.workspace?.id || 1;
-        minimisedFrom.delete(address);
-        tell(`${lua.toWorkspace(address, Math.max(1, Math.min(99, back)), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `putting ${address} back`);
+        tell(`${lua.toWorkspace(address, comesBackTo(address), { follow: true })}; ${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `putting ${address} back`);
       } else {
         tell(`${lua.focusWindow(address)}; ${lua.raiseWindow(address)}`, `focusing ${address}`);
       }

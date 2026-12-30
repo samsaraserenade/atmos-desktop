@@ -441,7 +441,7 @@ function windowGrid(points) {
 }
 
 module.exports = {
-  ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
+  ADDRESS, SPECIAL_WORKSPACES, GAMES_WORKSPACE, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
   lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };

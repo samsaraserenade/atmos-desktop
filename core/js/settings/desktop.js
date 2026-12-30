@@ -80,7 +80,7 @@ export async function renderScreen(host) {
   const screens = scale.monitor.others?.length ? [scale.monitor, ...scale.monitor.others].sort((a, b) => a.name.localeCompare(b.name)) : [];
   if (screens.length) {
     rows.unshift(`<div class="sa-row"><span class="sa-label">Main screen</span><span class="sa-control">
-      <select class="sa-select sm-main-screen" aria-label="Main screen">${screens.map(({ name, description }) => `<option value="${escapeHtml(name)}"${name === scale.monitor.name ? ' selected' : ''}>${escapeHtml(`${description || name} (${name})`)}</option>`).join('')}</select></span></div>`);
+      <select class="sa-select sm-main-screen" aria-label="Main screen">${screens.map(({ name, description }) => `<option value="${escapeHtml(name)}"${name === scale.monitor.name ? ' selected' : ''}>${escapeHtml(description ? `${description} (${name})` : name)}</option>`).join('')}</select></span></div>`);
   }
   host.innerHTML = `<section class="sa-section" data-section="screen" data-keywords="display scale">
     <div class="sa-heading">Screen</div><div class="sa-card">${rows.join('')}</div>

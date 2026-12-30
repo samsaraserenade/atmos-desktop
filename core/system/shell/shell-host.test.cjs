@@ -179,3 +179,22 @@ test('a screenshot\'s picture: in the corner above your windows, off the screen 
   host.hideShot();
   assert.ok(last().y > 1728 && focuses(last().text, '0xe'), 'closed: Notes has the keyboard');
 });
+
+test('a minimised window comes back where it was, however it was minimised: on another screen, or a game to workspace 3', async () => {
+  for (const [others, was, expected] of [[[{ id: 1 }], 2, 2], [[], 2, 1], [[], 3, 3], [[{ id: 1 }], 1, 1]]) {
+    const window = { address: '0xb1', kind: 'native', class: 'foot', title: 'x', monitor: 0, at: [0, 0], size: [10, 10], workspace: { id: was, name: String(was) } };
+    const evals = [];
+    let changed = () => {};
+    const host = createShellHost({
+      BrowserWindow: class {}, roles: { assign() {} }, ROLE: { shell: 'shell' }, preload: '/dev/null', hyprEval: async text => { evals.push(text); },
+      readScreen: async () => ({ id: 0, width: 1920, height: 1080, others }),
+      model: { list: () => [window], active: () => null, onChange: fn => { changed = fn; }, resync: async () => {} }, selfPid: 7, warn() {}, log() {},
+    });
+    await host.relayout();
+    changed([window]);
+    window.workspace = { id: -98, name: 'special:atmos-minimised' }; // by its title bar or Super+Down: the shell isn't told
+    changed([window]);
+    assert.equal(host.taskbarClick('0xb1'), 'restore');
+    assert.ok(evals.at(-1).startsWith(lua.toWorkspace('0xb1', expected, { follow: true })), `${was} with ${others.length} other: ${evals.at(-1)}`);
+  }
+});
