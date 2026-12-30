@@ -1,0 +1,6 @@
+# Krita opens and saves with the desktop's file window (Atmos Files), not
+# Qt's plain one: its own switch for that is off outside KDE. A default only:
+# what someone chooses in Krita's settings comes first.
+# /usr/lib/atmos/xdg, on XDG_CONFIG_DIRS by atmos-session.
+[File Dialogs]
+DontUseNativeFileDialog=false
