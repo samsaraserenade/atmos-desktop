@@ -16,6 +16,7 @@ const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
+const { verdict, none } = require('./verdict.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'community-sources'));
@@ -160,5 +161,14 @@ const r = { home };
 })().catch(error => { r.error = error.stack || String(error); }).finally(() => {
   fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(r, null, 2));
   console.log(JSON.stringify(r, null, 2));
-  process.exit(r.error ? 1 : 0);
+  verdict({
+    'it ran to the end': !r.error,
+    'a repository is a source': /someone\/weather GitHub/.test(r['1-source']),
+    'what is there says who signed it and what it asks for': /Signed by someone/.test(r['2-available']) && /api\.open-meteo\.com/.test(r['2-available']),
+    'it installs at a restart, off until approved': /when Atmos restarts/.test(r['2-pending']) && r['3-before'] === 'sandboxed/pending/off 1.0.0 signed someone/weather',
+    'approved, it is on': r['3-approved'] === 'sandboxed/approved/active 1.0.0 signed someone/weather',
+    'an update signed by another key is off, and says so': r['4-after'] === 'sandboxed/changed/off 1.1.0 signed someone/weather key-changed' && /different key/.test(r['4-review']),
+    'no errors': none(r['1-errors']) && none(r['3-errors']) && none(r['4-errors']),
+  });
+  process.exit(r.error ? 1 : process.exitCode ?? 0);
 });

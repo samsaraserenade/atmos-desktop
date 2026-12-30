@@ -8,6 +8,7 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
+const { verdict, none } = require('./verdict.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'system-services'));
@@ -163,4 +164,11 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
   r.errors = errors;
   await app.close();
   console.log(JSON.stringify(r, null, 2));
+  verdict({
+    'an extension sets the wallpaper, Settings says whose, and it can be put back': r.wallpaperSet?.canRestore === true && r.wallpaperRow?.status === 'Set by Sky Probe' && r.wallpaperRow.restoreShown && r.afterRestore?.kind === 'none' && r.canRestoreAfter === false,
+    'its settings page has the shared look': r.uiCss?.rowDisplay === 'grid' && r.uiCss.switchAppearance === 'none' && r.uiCss.bodyHeight === true,
+    'the page is as tall as what it says, and follows it': r.settingsTall > r.settingsStart && r.settingsShrunk <= r.settingsStart,
+    'one that is 0 px tall says so': r.ghostFrame && /measures 0 px tall/.test(r.ghostWarning),
+    'no errors': none(r.errors),
+  });
 })().catch(error => { console.error(error); process.exit(1); });
