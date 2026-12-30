@@ -70,7 +70,7 @@ pack('1.0.0'); pack('1.1.0', { titleBar: true }); pack('2.0.0', { manifest: { pu
     await look.locator('button', { hasText: 'Update' }).click();
     check('updated live, its window open again with its own title bar', await until(async () => { const f = await frameOf(); return f?.version === '1.1.0' && f.bar === 'true'; }), [await frameOf().catch(e => e.message), await text()]);
     await show('tally-1.0.0'); check('the one before it: Go back', await look.locator('button', { hasText: 'Go back to 1.0.0' }).count() === 1, await text());
-    await show('tally-1.1.0'); check('the one that runs: Installed', /Installed/.test(await text()) && await look.locator('button.primary').count() === 0, await text());
+    await show('tally-1.1.0'); check('the one that runs: Installed, with nothing about installing it', /Installed/.test(await text()) && !/Install it only/.test(await text()) && await look.locator('button.primary').count() === 0, await text());
     await show('bad-2.0.0'); check('one that can’t be installed says why, with no button', /signed with one of Atmos/.test(await text()) && await look.locator('button').count() === 0, await text());
     await files.screenshot({ path: path.join(out, 'bad.png') });
     const control = fs.readdirSync(runtime, { recursive: true }).map(name => path.join(runtime, String(name))).find(name => { try { return fs.statSync(name).isFIFO(); } catch { return false; } });

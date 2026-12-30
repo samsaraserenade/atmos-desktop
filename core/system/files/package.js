@@ -47,9 +47,10 @@ export function openPackage({ api, path }) {
     if (pkg.about) out.push(el('p', 'files-package-about', pkg.about));
     out.push(actions);
     if (pkg.added?.length) out.push(list('New: it also asks to', pkg.added));
-    if (pkg.asks?.length) out.push(list(!pkg.here ? 'It asks to' : pkg.here.same ? 'What it may do' : pkg.added?.length ? 'What you already allow' : 'It asks for nothing new', pkg.asks, !!pkg.here));
+    if (pkg.asks?.join() === 'No special permissions') out.push(el('p', 'files-package-quiet', 'It asks for nothing'));
+    else if (pkg.asks?.length) out.push(list(!pkg.here ? 'It asks to' : pkg.here.same ? 'What it may do' : pkg.added?.length ? 'What you already allow' : 'It asks for nothing new', pkg.asks, !!pkg.here));
     out.push(el('p', 'files-package-quiet', pkg.keyChanged ? 'Not signed with the same key as the one before it. If you didn’t expect that, don’t install it.'
-      : pkg.signed ? 'Signed by its author' : 'Not signed. Install it only if you know where it came from.'));
+      : pkg.signed ? 'Signed by its author' : pkg.here?.same ? 'Not signed' : 'Not signed. Install it only if you know where it came from.'));
     look.replaceChildren(...out);
   }
   void read();
