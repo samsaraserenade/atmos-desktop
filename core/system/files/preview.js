@@ -16,6 +16,9 @@
  *   anything  its details (what Properties says)
  *   several   how many, and their size together
  *
+ * The list says what a file is called, how big and how old it is, so what shows for itself has no header saying
+ * it again (30 Dec); a folder, a drive and a file that's only its details keep their name.
+ *
  * Under a picture, a video or a song (or several of one kind): what it can become (convert.js).
  *
  * Every name is put in as text, never as markup. What it asked for and no
@@ -45,13 +48,12 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     <div class="files-preview-edge" title="Drag to resize"></div>
     <div class="files-preview-head">
       <span class="files-preview-icon"></span>
-      <div class="files-preview-titles"><div class="files-preview-name"></div><div class="files-preview-sub"></div></div>
+      <div class="files-preview-name"></div>
       <div class="files-preview-tools"></div>
     </div>
     <div class="files-preview-body"></div>`;
   host.append(panel);
   const nameEl = panel.querySelector('.files-preview-name');
-  const subEl = panel.querySelector('.files-preview-sub');
   const iconEl = panel.querySelector('.files-preview-icon');
   const body = panel.querySelector('.files-preview-body');
   const tools = panel.querySelector('.files-preview-tools'); // a text file's own: its history, Outline, Save
@@ -101,8 +103,6 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     text = null;
     body.replaceChildren();
     tools.replaceChildren();
-    panel.querySelector('.files-history-caption')?.remove();
-    panel.querySelector('.files-preview-titles').classList.remove('is-telling');
     body.className = 'files-preview-body';
   }
   const note = (words, extra = '') => {
@@ -126,7 +126,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
   function head(subject) {
     nameEl.textContent = subject.title ?? (subject.name ? M.displayOf(subject.name) : '');
     nameEl.title = nameEl.textContent;
-    subEl.textContent = subject.sub || '';
+    panel.dataset.shows = subject.kind;
     iconEl.innerHTML = subject.icon || '';
     // Its thumbnail where it has one (Files' own token URL), as an element: never markup from outside.
     if (subject.thumb) {
@@ -140,7 +140,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
 
   /**
    * What to show: { key, kind: 'none' | 'drive' | 'many' | 'text' | 'image' | 'video' | 'audio' | 'folder' | 'info',
-   * name, path, sub, icon, rows (its details), count, size, folderInfo }. The same key again does nothing.
+   * name, path, icon, rows (its details), count, size, folderInfo }. The same key again does nothing.
    */
   async function show(subject) {
     if (!open) return;
@@ -197,7 +197,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
         if (!still()) return;
         body.classList.add('files-preview-media');
         const element = document.createElement(media.kind === 'video' ? 'video' : 'img');
-        const sized = (width, height) => { if (width && height) subEl.textContent = [subject.sub, `${width} × ${height}`].filter(Boolean).join(' · '); convert?.setOwn({ width, height }); };
+        const sized = (width, height) => { convert?.setOwn({ width, height }); };
         element.className = 'files-preview-picture';
         element.src = media.url;
         if (media.kind === 'video') {

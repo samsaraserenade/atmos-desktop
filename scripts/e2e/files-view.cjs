@@ -572,6 +572,8 @@ function plantHome(home) {
     await files.keyboard.press('Control+End');
     await files.keyboard.type('added');
     const edited = await lookState();
+    const plainHead = await files.evaluate(() => { const top = part => document.querySelector(part).getBoundingClientRect(); const save = top('.files-preview .files-text-save'), panel = top('.files-preview'); return { name: !!document.querySelector('.files-preview-name').offsetParent, text: Math.round(top('.files-preview .files-text').top - panel.top), save: save.width > 0 && save.top >= panel.top && save.right <= panel.right }; });
+    check('a plain text file has no header: the text from the top, Save over it, nothing moved by typing', !plainHead.name && plainHead.text === 0 && plainHead.save, plainHead);
     if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'text-look.png') });
     check('…typing in it changes it ("Edited")', edited?.state === 'Edited', edited);
     await files.keyboard.press('Control+s');
@@ -619,6 +621,10 @@ function plantHome(home) {
     });
     const bars = await waitFor(timeline, value => value?.bars === 3, 40, 100);
     check('a code file in a git repository: a block for each commit and one for what\'s changed since', bars?.bars === 3 && bars.lit.length === 0 && bars.readOnly === false, bars);
+    // The header (30 Dec 2026): a text file's is its history and outline, never its name again; with neither, there's none.
+    const header = () => files.evaluate(() => { const head = document.querySelector('.files-preview-head'); const box = head.getBoundingClientRect(); return { inFlow: getComputedStyle(head).position !== 'absolute', height: Math.round(box.height), name: !!document.querySelector('.files-preview-name').offsetParent, textTop: Math.round(document.querySelector('.files-preview .files-text')?.getBoundingClientRect().top - document.querySelector('.files-preview').getBoundingClientRect().top) }; });
+    const codeHead = await header();
+    check('a code file\'s header: its history, one row, without its name', codeHead.inFlow && codeHead.height === 46 && !codeHead.name, codeHead);
     await files.locator('.files-history i').nth(1).click();
     const then = await waitFor(timeline, value => value?.readOnly, 30, 100);
     if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'history.png') });

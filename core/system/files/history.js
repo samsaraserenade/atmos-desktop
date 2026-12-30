@@ -40,19 +40,20 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
   const strip = document.createElement('div');
   strip.className = 'files-history';
   strip.tabIndex = 0;
-  strip.hidden = true;
   strip.setAttribute('role', 'slider');
   strip.setAttribute('aria-label', 'History');
-  bar.querySelector('.files-text-state').after(strip);
   const caption = document.createElement('span');
   caption.className = 'files-history-caption';
   const words = document.createElement('span');
   const facts = document.createElement('small');
   const [when, plus, minus] = ['', 'is-plus', 'is-minus'].map(name => { const piece = document.createElement('span'); piece.className = name; facts.append(piece); return piece; });
   caption.append(words, facts);
-  // Said where the file's own details are: the panel's line under its name, or beside the name.
-  const titles = bar.closest('.files-preview-head')?.querySelector('.files-preview-titles');
-  if (titles) titles.append(caption); else bar.querySelector('.files-text-name').after(caption);
+  // Said under the blocks, which move up for it: nothing else does.
+  const box = document.createElement('div');
+  box.className = 'files-history-box';
+  box.hidden = true;
+  box.append(strip, caption);
+  bar.prepend(box);
 
   let stops = [];       // the commits, oldest first, then NOW if anything's changed since
   let bars = [];
@@ -68,7 +69,7 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
   const find = id => stops.find(stop => stop.id === id);
 
   function draw() {
-    strip.hidden = stops.length < 2;
+    box.hidden = stops.length < 2;
     const atEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 8;
     bars = stops.map(stop => {
       const element = document.createElement('i');
@@ -90,7 +91,7 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
     minus.textContent = stop?.removed ? `−${stop.removed.toLocaleString()}` : '';
     caption.title = words.textContent;
     caption.hidden = !stop;
-    titles?.classList.toggle('is-telling', !!stop);
+    box.classList.toggle('is-telling', !!stop);
     strip.classList.toggle('is-looking', chosen !== null);
     const at = stops.findIndex(item => item.id === chosen);
     bars.forEach((element, i) => { element.classList.toggle('is-chosen', i === at); element.classList.toggle('is-hovered', stops[i].id === hovered); });

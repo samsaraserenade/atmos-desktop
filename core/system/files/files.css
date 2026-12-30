@@ -350,11 +350,10 @@ html[data-square] .files-viewer.files-viewer-quick { border-radius:0; }
 
 /* The text look (text.js) in the preview panel; its bar's controls go in the panel's header. */
 .files-text { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
-.files-text-bar { flex:none; display:flex; align-items:center; gap:12px; height:40px; padding:0 6px 0 16px; border-bottom:1px solid rgba(var(--ink-rgb),.07); }
-.files-text-name { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:500; unicode-bidi:isolate; }
-.files-text-state { flex:1; color:rgba(var(--ink-rgb),.45); font-size:.7rem; white-space:nowrap; }
+.files-text-bar { display:contents; }
+.files-text-state { flex:none; color:rgba(var(--ink-rgb),.45); font-size:.7rem; white-space:nowrap; }
 .files-text-save { height:26px; padding:0 12px; border:0; border-radius:6px; background:var(--files-accent); color:#fff !important; font-weight:500; cursor:default; }
-.files-text-save[hidden] { display:none; }
+.files-text-save[hidden], .files-text-state:empty { display:none; }
 .files-text-area { flex:1; min-height:0; width:100%; padding:14px 18px 24px; border:0; outline:none; resize:none; background:none; color:rgb(var(--ink-rgb));
   font:400 .8rem/1.5 'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace; tab-size:4; white-space:pre-wrap; overflow-wrap:anywhere; }
 .files-text-area::selection { background:color-mix(in srgb, var(--files-accent) 40%, transparent); }
@@ -430,26 +429,25 @@ html[data-square] .files-text-save { border-radius:0; }
 .files-md.is-writing hr { margin:2em 0; border:0; text-align:center; line-height:1; }
 .files-md.is-writing hr::before { content:'· · ·'; color:rgba(var(--ink-rgb),.7); letter-spacing:.35em; }
 /* The history (history.js): a block a commit, green for what it added over red for what it took out. The page scrolls it. */
+.files-history-box { position:relative; flex:1 1 0; min-width:0; display:flex; }
 .files-history { flex:0 1 auto; min-width:0; display:flex; align-items:center; height:36px; overflow-x:auto; overflow-y:hidden; border-radius:6px; outline:none; touch-action:none; scrollbar-width:none; }
 .files-history::-webkit-scrollbar { display:none; }
-.files-history[hidden], .files-history-caption[hidden] { display:none; }
+.files-history-box[hidden], .files-history-caption[hidden] { display:none; }
 .files-history i { flex:none; display:grid; place-items:center; width:11px; height:36px; opacity:var(--strength); transition:opacity .12s; }
-.files-history i::before { content:''; width:8px; height:18px; border-radius:2.5px; background:linear-gradient(var(--files-accent) var(--share), var(--color-negative, #f87171) var(--share)); }
+.files-history i::before { content:''; width:8px; height:18px; border-radius:2.5px; transition:transform .12s; background:linear-gradient(var(--files-accent) var(--share), var(--color-negative, #f87171) var(--share)); }
 .files-history i.is-now { margin-left:5px; }
 .files-history.is-looking i { opacity:calc(var(--strength) * .5); }
 .files-history i:is(.is-chosen, .is-hovered) { opacity:1; }
-.files-history i.is-chosen::before { height:26px; outline:1px solid rgba(var(--ink-rgb),.75); outline-offset:1px; }
+.files-history-box.is-telling i::before { transform:translateY(-7px); }
+.files-history i.is-chosen::before { outline:1px solid rgba(var(--ink-rgb),.75); outline-offset:1px; }
 .files-history:focus-visible { box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.2); }
 html[data-square] .files-history, html[data-square] .files-history i::before { border-radius:0; }
-.files-history-caption { flex:1; min-width:0; display:flex; align-items:baseline; gap:10px; font-size:.7rem; }
+.files-history-caption { position:absolute; left:2px; right:0; bottom:-3px; display:flex; align-items:baseline; gap:10px; font-size:.66rem; line-height:14px; pointer-events:none; }
 .files-history-caption > span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; unicode-bidi:isolate; }
 .files-history-caption small { flex:none; display:flex; gap:8px; font-size:inherit; color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; }
 .files-history-caption small span:empty { display:none; }
 .files-history-caption .is-plus { color:var(--files-accent); }
 .files-history-caption .is-minus { color:var(--color-negative, #f87171); }
-.files-preview-titles .files-history-caption { margin-top:2px; }
-.files-preview-titles.is-telling .files-preview-sub { display:none; }
-.files-preview-sub:empty { display:none; }
 /* What a commit changed: its old lines in red, over the new ones in green. */
 .files-code-line:is(.is-new, .is-old) { --tint:var(--files-accent); margin-left:-62px; padding-left:62px; background:color-mix(in srgb, var(--tint) 13%, transparent); }
 .files-code-line.is-old { --tint:var(--color-negative, #f87171); }
@@ -509,9 +507,7 @@ html[data-square] :is(.files-code-toggle, .files-code-entry, .files-md pre, .fil
 .files-preview-icon { flex:none; width:36px; height:36px; display:grid; place-items:center; }
 .files-preview-icon svg { width:34px; height:34px; }
 .files-preview-icon img { width:36px; height:36px; object-fit:cover; border-radius:5px; }
-.files-preview-titles { flex:1; min-width:0; }
-.files-preview-name { font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; unicode-bidi:isolate; }
-.files-preview-sub { margin-top:2px; color:rgba(var(--ink-rgb),.5); font-size:.7rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.files-preview-name { flex:1 1 auto; min-width:0; font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; unicode-bidi:isolate; }
 .files-preview-body { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
 .files-preview-text { overflow:hidden; }
 .files-preview-media { gap:4px; padding:12px 12px 0; }
@@ -633,24 +629,17 @@ video.files-preview-picture { width:100%; background:#000; }
 .files-preview-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 14px; margin:0; padding:12px 16px 18px; font-size:.72rem; }
 .files-preview-facts dt { color:rgba(var(--ink-rgb),.48); white-space:nowrap; }
 .files-preview-facts dd { margin:0; overflow-wrap:anywhere; unicode-bidi:isolate; }
-/* A text file's own controls in the panel's header, one row with its name; the history under it in a narrow panel. */
-.files-preview-tools, .files-preview-tools .files-text-bar { display:contents; }
-.files-preview-tools .files-text-name { display:none; }
-.files-preview-tools .files-text-state { flex:none; }
-.files-preview-tools .files-text-state:empty { display:none; }
-.files-preview-titles { flex:2 1 0; }
-/* Nothing chosen: what the panel's for, where those would be; the folder's name first, and alone in a narrow one. */
+/* A picture, a video, a song, a package and several files show for themselves: no header. A text file's is its
+   history and outline; with neither, what's left (Edited, Save) floats over it, so the text never moves as you type. */
+.files-preview:is([data-shows="image"], [data-shows="video"], [data-shows="audio"], [data-shows="package"], [data-shows="many"]) .files-preview-head,
+.files-preview[data-shows="text"] :is(.files-preview-icon, .files-preview-name) { display:none; }
+.files-preview[data-shows="text"] .files-preview-head { justify-content:flex-end; }
+.files-preview[data-shows="text"] .files-preview-head:not(:has(.files-history-box:not([hidden]), .files-code-toggle:not([hidden]))) { position:absolute; top:8px; right:14px; z-index:2; min-height:0; padding:0; border:0; border-radius:6px; background:rgb(var(--surface-rgb, 0,0,0)); }
+.files-preview-tools { display:contents; }
+.files-preview[data-shows="text"] .files-text-state { padding-left:10px; }
+/* Nothing chosen: what the panel's for; the folder's name first, and alone in a narrow one. */
 .files-preview-tools > .files-preview-note { flex:0 9999 auto; padding:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.files-preview-titles:has(+ .files-preview-tools > .files-preview-note) { flex:1 1 auto; }
 @container files-preview (max-width: 340px) { .files-preview-tools > .files-preview-note { display:none; } }
-.files-preview-tools .files-history { flex:0 1 auto; max-width:42%; }
-@container files-preview (max-width: 620px) {
-  .files-preview-head:has(.files-history:not([hidden])) { flex-wrap:wrap; row-gap:2px; padding-bottom:4px; }
-  .files-preview-tools .files-history { order:9; flex:1 0 100%; max-width:none; height:26px; }
-  .files-preview-tools .files-history i { height:26px; }
-  .files-preview-tools .files-history i::before { height:14px; }
-  .files-preview-tools .files-history i.is-chosen::before { height:18px; }
-}
 
 html[data-square] :is(.files-clean-row, .files-clean-folder, .files-clean-bar), html[data-square] .files-song-cover, html[data-square] .files-preview-picture, html[data-square] .files-preview-icon img { border-radius:0; }
 

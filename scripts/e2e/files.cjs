@@ -490,7 +490,7 @@ function removeTree(root) {
     check('a script is never run: a dialog says it\'s a script', /is a script/.test(script || '') && !fs.existsSync(path.join(home, 'RAN-SCRIPT')), script);
     await selectByName('readme.txt');
     await files.keyboard.press('Enter');
-    const noApp = await waitFor(() => files.evaluate(() => ({ shown: document.querySelector('.files-text-name')?.textContent || null, dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => !!(value.shown || value.dialog), 60);
+    const noApp = await waitFor(() => files.evaluate(() => ({ shown: document.querySelector('.files-text')?.getAttribute('aria-label') || null, dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => !!(value.shown || value.dialog), 60);
     check('a text file with no app for its type: Files shows it itself', /readme\.txt/.test(noApp.shown || '') && !noApp.dialog, noApp);
     await files.keyboard.press('Escape');
 

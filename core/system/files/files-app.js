@@ -441,7 +441,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     if (items.length > 1) {
       const sizes = selectionSizes(items);
-      return { key: sizes, kind: 'many', title: `${M.countLabel(items.length)}`, sub: '', icon: UI.copy, count: items.length, size: sizes.size, convert: convertOf(tab, items) };
+      return { key: sizes, kind: 'many', title: `${M.countLabel(items.length)}`, icon: UI.copy, count: items.length, size: sizes.size, convert: convertOf(tab, items) };
     }
     const item = items[0];
     const kind = M.isFolder(item) ? 'folder' : M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' ? (M.kindOf(item) === 'video' ? 'video' : 'image')
@@ -449,7 +449,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const thumb = tab.thumbs.get(M.itemKey(item));
     return {
       key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
-      sub: [M.typeLabel(item), M.isFolder(item) ? null : M.formatSize(item.size), M.formatDate(item.mtime)].filter(Boolean).join(' \u00b7 '),
       icon: kindIcon(M.kindOf(item)), thumb: thumb || null,
       folderInfo: kind === 'folder' ? selectionSizes(items).info(item) : null,
       convert: convertOf(tab, items),

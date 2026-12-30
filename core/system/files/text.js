@@ -20,7 +20,8 @@
  *
  * In the preview panel (preview.js), not over the window: Esc gives the keys
  * back to the list (onEscape), it doesn't take the focus as it opens, and
- * what its bar says goes in the panel's header (`head`): one row, not two.
+ * what its bar has goes in the panel's header (`head`): a row for the history
+ * and the outline where there are any; else Save floats over the text.
  */
 import { displayOf, errorText } from './model.js';
 import { openCode } from './code-view.js';
@@ -55,7 +56,6 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
   look.setAttribute('aria-label', displayOf(name));
   look.innerHTML = `
     <div class="files-text-bar">
-      <span class="files-text-name"></span>
       <span class="files-text-state"></span>
       <button type="button" class="files-text-save" title="Save (Ctrl+S)" hidden>Save</button>
     </div>
@@ -64,7 +64,6 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
   const area = look.querySelector('.files-text-area');
   const stateEl = look.querySelector('.files-text-state');
   const saveButton = look.querySelector('.files-text-save');
-  look.querySelector('.files-text-name').textContent = displayOf(name);
 
   let ending, original; // the file's own; its text as the textarea holds it (every line ending \n)
   const fill = text => { ending = lineEnding(text); area.value = text; original = area.value; };
