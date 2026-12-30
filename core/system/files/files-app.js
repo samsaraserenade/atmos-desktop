@@ -435,21 +435,20 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const items = tab ? selectedEntries(tab) : [];
     if (!items.length || !itemsHere(tab)) {
       const drive = driveHere(tab);
-      if (drive) return { key: `drive:${M.keyOf(drive.location.path)}`, kind: 'drive', title: drive.label, path: drive.location.path, icon: drive.icon };
+      if (drive) return { key: `drive:${M.keyOf(drive.location.path)}`, kind: 'drive', name: drive.label, path: drive.location.path };
       const title = tab ? locationLabel(tab.location) : '';
-      return { key: `none:${tab?.id}:${title}`, kind: 'none', title, icon: tab ? tabIcon(tab.location) : '' };
+      return { key: `none:${tab?.id}:${title}`, kind: 'none' };
     }
     if (items.length > 1) {
       const sizes = selectionSizes(items);
-      return { key: sizes, kind: 'many', title: `${M.countLabel(items.length)}`, icon: UI.copy, count: items.length, size: sizes.size, convert: convertOf(tab, items) };
+      return { key: sizes, kind: 'many', count: items.length, size: sizes.size, convert: convertOf(tab, items) };
     }
     const item = items[0];
     const kind = M.isFolder(item) ? 'folder' : M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' ? (M.kindOf(item) === 'video' ? 'video' : 'image')
       : M.openRoute(item) === 'audio' ? 'audio' : isPackage(item) ? 'package' : lookable(item) ? 'text' : 'info';
-    const thumb = tab.thumbs.get(M.itemKey(item));
     return {
       key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
-      icon: kindIcon(M.kindOf(item)), thumb: thumb || null,
+      icon: kindIcon(M.kindOf(item)),
       folderInfo: kind === 'folder' ? selectionSizes(items).info(item) : null,
       convert: convertOf(tab, items),
       program: !!item.exec, // a script is shown as text; one that isn't text, its details

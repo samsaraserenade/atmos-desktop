@@ -338,7 +338,7 @@ function plantHome(home) {
         const options = name => [...box.querySelectorAll(`input[name="files-convert-${name}"]`)].map(el => el.parentElement.textContent);
         const picked = name => box.querySelector(`input[name="files-convert-${name}"]:checked`)?.parentElement.textContent ?? null;
         const [name, end] = box.querySelectorAll('.files-convert-to span'), make = box.querySelector('.files-convert-make');
-        return { of: document.querySelector('.files-preview-name').textContent, format: picked('format'), size: picked('size'), sizes: options('size'), to: make.hidden ? null : name.textContent + end.textContent, end: end?.textContent, cut: name ? name.scrollWidth > name.clientWidth : null, whole: end ? end.getBoundingClientRect().right <= make.querySelector('button').getBoundingClientRect().left : null, focused: box.contains(document.activeElement) };
+        return { of: document.querySelector('.files-preview').getAttribute('aria-label').replace(/^Preview(: )?/, ''), format: picked('format'), size: picked('size'), sizes: options('size'), to: make.hidden ? null : name.textContent + end.textContent, end: end?.textContent, cut: name ? name.scrollWidth > name.clientWidth : null, whole: end ? end.getBoundingClientRect().right <= make.querySelector('button').getBoundingClientRect().left : null, focused: box.contains(document.activeElement) };
       });
       const pickIn = text => files.locator('.files-convert .files-choice label', { hasText: text }).first().click();
       const openConvert = async (name, sized) => {
@@ -572,8 +572,8 @@ function plantHome(home) {
     await files.keyboard.press('Control+End');
     await files.keyboard.type('added');
     const edited = await lookState();
-    const plainHead = await files.evaluate(() => { const top = part => document.querySelector(part).getBoundingClientRect(); const save = top('.files-preview .files-text-save'), panel = top('.files-preview'); return { name: !!document.querySelector('.files-preview-name').offsetParent, text: Math.round(top('.files-preview .files-text').top - panel.top), save: save.width > 0 && save.top >= panel.top && save.right <= panel.right }; });
-    check('a plain text file has no header: the text from the top, Save over it, nothing moved by typing', !plainHead.name && plainHead.text === 0 && plainHead.save, plainHead);
+    const plainHead = await files.evaluate(() => { const top = part => document.querySelector(part).getBoundingClientRect(); const save = top('.files-preview .files-text-save'), panel = top('.files-preview'); return { text: Math.round(top('.files-preview .files-text').top - panel.top), save: save.width > 0 && save.top >= panel.top && save.right <= panel.right }; });
+    check('a plain text file has no header: the text from the top, Save over it, nothing moved by typing', plainHead.text === 0 && plainHead.save, plainHead);
     if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'text-look.png') });
     check('…typing in it changes it ("Edited")', edited?.state === 'Edited', edited);
     await files.keyboard.press('Control+s');
@@ -598,7 +598,7 @@ function plantHome(home) {
     check('…changed on the disk meanwhile: asked before saving over it; Read it again shows what\'s there', /changed on the disk/.test(conflict || '') && reread?.value === 'someone else wrote this' && fs.readFileSync(notes, 'utf8') === 'someone else wrote this', { conflict, reread });
     await files.keyboard.press('Escape');
     await pick('blob.dat');
-    const blobPanel = await waitFor(() => files.evaluate(() => ({ text: !!document.querySelector('.files-preview .files-text'), name: document.querySelector('.files-preview-name')?.textContent || null })), value => value?.name === 'blob.dat', 30, 100);
+    const blobPanel = await waitFor(() => files.evaluate(() => ({ text: !!document.querySelector('.files-preview .files-text'), name: document.querySelector('.files-preview').getAttribute('aria-label').replace(/^Preview(: )?/, '') })), value => value?.name === 'blob.dat', 30, 100);
     check('the panel follows what\'s chosen: a file that isn\'t text shows its details there', blobPanel?.name === 'blob.dat' && !blobPanel.text, blobPanel);
     await files.keyboard.press(' ');
     const blob = await waitFor(() => files.evaluate(() => ({ dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => value?.dialog, 30, 100);
@@ -622,9 +622,9 @@ function plantHome(home) {
     const bars = await waitFor(timeline, value => value?.bars === 3, 40, 100);
     check('a code file in a git repository: a block for each commit and one for what\'s changed since', bars?.bars === 3 && bars.lit.length === 0 && bars.readOnly === false, bars);
     // The header (30 Dec 2026): a text file's is its history and outline, never its name again; with neither, there's none.
-    const header = () => files.evaluate(() => { const head = document.querySelector('.files-preview-head'); const box = head.getBoundingClientRect(); return { inFlow: getComputedStyle(head).position !== 'absolute', height: Math.round(box.height), name: !!document.querySelector('.files-preview-name').offsetParent, textTop: Math.round(document.querySelector('.files-preview .files-text')?.getBoundingClientRect().top - document.querySelector('.files-preview').getBoundingClientRect().top) }; });
+    const header = () => files.evaluate(() => { const head = document.querySelector('.files-preview-head'); const box = head.getBoundingClientRect(); return { inFlow: getComputedStyle(head).position !== 'absolute', height: Math.round(box.height), textTop: Math.round(document.querySelector('.files-preview .files-text')?.getBoundingClientRect().top - document.querySelector('.files-preview').getBoundingClientRect().top) }; });
     const codeHead = await header();
-    check('a code file\'s header: its history, one row, without its name', codeHead.inFlow && codeHead.height === 46 && !codeHead.name, codeHead);
+    check('a code file\'s header: its history, one row, without its name', codeHead.inFlow && codeHead.height === 46, codeHead);
     await files.locator('.files-history i').nth(1).click();
     const then = await waitFor(timeline, value => value?.readOnly, 30, 100);
     if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'history.png') });
@@ -653,7 +653,7 @@ function plantHome(home) {
     await drive.click();
     const cleanRows = () => files.evaluate(() => [...document.querySelectorAll('.files-clean-row')].map(row => `${row.querySelector('b').textContent}: ${row.querySelector('.files-clean-size').textContent}`));
     const offeredRows = (await waitFor(cleanRows, rows => rows?.some(row => /^Trash/.test(row)) && rows.some(row => /^Download/.test(row)), 60, 100)) || [];
-    const title = await files.evaluate(() => ({ name: document.querySelector('.files-preview-name').textContent, folders: [...document.querySelectorAll('.files-clean-folder .files-clean-name')].map(el => el.textContent), close: !!document.querySelector('.files-preview-close') }));
+    const title = await files.evaluate(() => ({ name: document.querySelector('.files-preview').getAttribute('aria-label').replace(/^Preview(: )?/, ''), folders: [...document.querySelectorAll('.files-clean-folder .files-clean-name')].map(el => el.textContent), close: !!document.querySelector('.files-preview-close') }));
     await files.screenshot({ path: path.join(out, '13-drive.png') });
     check('A drive opened with the panel closed: the panel with its clean-up, and the biggest folders', offeredRows.includes('Trash: 80 MB') && offeredRows.includes('Download caches: 60 MB') && title.name === 'Local Disk (C:)' && title.folders.includes('Videos') && !title.close, { offeredRows, title, videosBig });
     const middle = async name => { const box = await files.locator('.files-clean-row', { hasText: name }).boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };

@@ -50,7 +50,7 @@ pack('1.0.0'); pack('1.1.0', { titleBar: true }); pack('2.0.0', { manifest: { pu
     const files = await until(async () => { const w = windowOf('files'); return w && await w.locator('.files-view').count() ? w : null; }, 20000);
     await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) if (w.getTitle() === 'Files') w.setSize(1240, 760); });
     const row = name => files.getByText(name, { exact: false }).first(), look = files.locator('.files-package');
-    const show = async name => { await row(name).dblclick(); await until(async () => (await files.textContent('.files-preview-name')).includes(name) && await look.locator('h3, .files-package-problem').count()); await sleep(150); };
+    const show = async name => { await row(name).dblclick(); await until(async () => (await files.getAttribute('.files-preview', 'aria-label')).includes(name) && await look.locator('h3, .files-package-problem').count()); await sleep(150); };
     await until(() => row('tally-1.0.0').count());
     await show('tally-1.0.0');
     const text = () => look.innerText(), installed = () => page.evaluate(async () => (await window.atmosCore.listPlugins()).find(p => p.id === 'tally')?.version ?? null);
@@ -74,7 +74,7 @@ pack('1.0.0'); pack('1.1.0', { titleBar: true }); pack('2.0.0', { manifest: { pu
     await show('bad-2.0.0'); check('one that can’t be installed says why, with no button', /signed with one of Atmos/.test(await text()) && await look.locator('button').count() === 0, await text());
     await files.screenshot({ path: path.join(out, 'bad.png') });
     const control = fs.readdirSync(runtime, { recursive: true }).map(name => path.join(runtime, String(name))).find(name => { try { return fs.statSync(name).isFIFO(); } catch { return false; } });
-    if (control) { fs.writeFileSync(control, `install ${path.join(DIR, 'tally-1.0.0.atmos')}\n`); check('from another app: Files shows it', await until(async () => (await files.textContent('.files-preview-name')).includes('tally-1.0.0') && /Go back/.test(await text())), await files.textContent('.files-preview-name')); }
+    if (control) { fs.writeFileSync(control, `install ${path.join(DIR, 'tally-1.0.0.atmos')}\n`); check('from another app: Files shows it', await until(async () => (await files.getAttribute('.files-preview', 'aria-label')).includes('tally-1.0.0') && /Go back/.test(await text())), await files.getAttribute('.files-preview', 'aria-label')); }
     else check('from another app: Files shows it', false, 'no control channel');
     check('no dialog, ever', await app.evaluate(() => globalThis.__asked) === 0);
   } catch (error) { check('ran to the end', false, error.message.slice(0, 900)); }

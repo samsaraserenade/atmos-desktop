@@ -16,8 +16,7 @@
  *   anything  its details (what Properties says)
  *   several   how many, and their size together
  *
- * The list says what a file is called, how big and how old it is, so what shows for itself has no header saying
- * it again (30 Dec); a folder, a drive and a file that's only its details keep their name.
+ * The list says what a file is called, how big and how old it is: no header here says it again (30 Dec).
  *
  * Under a picture, a video or a song (or several of one kind): what it can become (convert.js).
  *
@@ -46,17 +45,11 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
   panel.hidden = true;
   panel.innerHTML = `
     <div class="files-preview-edge" title="Drag to resize"></div>
-    <div class="files-preview-head">
-      <span class="files-preview-icon"></span>
-      <div class="files-preview-name"></div>
-      <div class="files-preview-tools"></div>
-    </div>
+    <div class="files-preview-head"></div>
     <div class="files-preview-body"></div>`;
   host.append(panel);
-  const nameEl = panel.querySelector('.files-preview-name');
-  const iconEl = panel.querySelector('.files-preview-icon');
   const body = panel.querySelector('.files-preview-body');
-  const tools = panel.querySelector('.files-preview-tools'); // a text file's own: its history, Outline, Save
+  const tools = panel.querySelector('.files-preview-head'); // a text file's own: its history, Outline, Save
 
   let open = false;
   let shownKey = null;   // what's shown now (a subject's key)
@@ -123,21 +116,6 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     }
     return list;
   }
-  function head(subject) {
-    nameEl.textContent = subject.title ?? (subject.name ? M.displayOf(subject.name) : '');
-    nameEl.title = nameEl.textContent;
-    panel.dataset.shows = subject.kind;
-    iconEl.innerHTML = subject.icon || '';
-    // Its thumbnail where it has one (Files' own token URL), as an element: never markup from outside.
-    if (subject.thumb) {
-      const at = turn;
-      const image = document.createElement('img');
-      image.alt = '';
-      image.src = subject.thumb;
-      image.addEventListener('load', () => { if (at === turn) iconEl.replaceChildren(image); }, { once: true });
-    }
-  }
-
   /**
    * What to show: { key, kind: 'none' | 'drive' | 'many' | 'text' | 'image' | 'video' | 'audio' | 'folder' | 'info',
    * name, path, icon, rows (its details), count, size, folderInfo }. The same key again does nothing.
@@ -154,12 +132,12 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     shownBase = subject.base || null;
     // From one song to another: the one shown stays until the next is ready.
     if (!(subject.kind === 'audio' && sung)) clear();
-    head(subject);
+    panel.setAttribute('aria-label', subject.name ? `Preview: ${M.displayOf(subject.name)}` : 'Preview');
     const still = () => mine === turn && open;
     const conversion = () => (subject.convert ? [(convert = createConvert({ ...subject.convert, onEscape })).element] : []);
     switch (subject.kind) {
       case 'none':
-        tools.append(note('Choose a file to see it here'));
+        body.append(note('Choose a file to see it here', 'files-preview-empty'));
         return;
       case 'drive':
         cleanup = createCleanup({ api, path: subject.path, ...drive });
