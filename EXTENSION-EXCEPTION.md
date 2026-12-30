@@ -16,7 +16,8 @@ licensed under the GPLv3, which is all of Atmos except the folders listed in
   and the plugins and services distributed with it.
 - **"Extension Interface"** means the ways Atmos provides for an extension
   to work with it, as documented in `ATMOS_CORE_INTEGRATION.md`: the Atmos
-  SDK (`core/sdk/`); the `extension.json` manifest; the messages
+  SDK (`core/sdk/`); the `plugin.json` manifest (`extension.json` before
+  2.0.30); the messages
   exchanged between an extension's frames and Atmos Core; and the
   capabilities of Atmos's own plugins and services that an extension
   reaches through the SDK (its `invoke`, `call`, `library` and event
