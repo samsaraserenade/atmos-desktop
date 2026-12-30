@@ -127,6 +127,7 @@ export async function renderDesktopSession(host) {
   const here = () => host.isConnected;
   const display = window.atmosCore?.display;
   const state = display ? await display.get() : { ok: false };
+  const keepers = await window.atmosCore?.appWindows?.keepers?.().catch(() => []) ?? [];
   if (!here() || !state.ok) return;
   host.innerHTML = `
     <section class="sa-section">
@@ -134,6 +135,8 @@ export async function renderDesktopSession(host) {
       <div class="sa-card">
       <div class="sa-row sm-display-autohide"><span class="sa-label">Hide automatically</span>
         <span class="sa-control">${toggleHtml(state.autohide === true, 'Hide the taskbar automatically')}</span></div>
+      ${keepers.map(app => `<div class="sa-row sm-display-keeps" data-id="${escapeHtml(app.id)}"><span class="sa-label">Keep ${escapeHtml(app.label)} running when closed</span>
+        <span class="sa-control">${toggleHtml(app.stays, `Keep ${app.label} running when closed`)}</span></div>`).join('')}
       <div class="sa-row sm-display-shell-restart" hidden><span class="sa-label">Needs a restart</span>
         <span class="sa-control"><button type="button" class="sa-btn">Restart Atmos</button></span></div>
       </div>
@@ -178,6 +181,9 @@ export async function renderDesktopSession(host) {
         <span class="sa-control"><button type="button" class="sa-btn">Clear</button></span></div>
       </div>
     </section>`;
+  for (const row of host.querySelectorAll('.sm-display-keeps')) {
+    row.querySelector('input').addEventListener('change', event => { void window.atmosCore.appWindows.setCloses(row.dataset.id, event.target.checked ? 'hide' : 'quit'); });
+  }
   const autohide = host.querySelector('.sm-display-autohide input');
   autohide?.addEventListener('change', async () => {
     autohide.disabled = true;

@@ -255,11 +255,12 @@ contextBridge.exposeInMainWorld('atmosCore', {
     state: () => ipcRenderer.invoke('clipboard:state'),
   },
   // The apps with windows of their own (panel-window-host.cjs; step 6), from
-  // the taskbar: one running in the background shown again, quit, or what
-  // closing its window does ('hide' | 'quit').
+  // the taskbar: one running in the background shown again, or quit; and for
+  // Settings, what closing its window does ('hide' | 'quit').
   appWindows: {
     show: id => ipcRenderer.invoke('app-window:show', String(id)),
     quit: id => ipcRenderer.invoke('app-window:quit', String(id)),
+    keepers: () => ipcRenderer.invoke('app-window:keepers'),
     setCloses: (id, value) => ipcRenderer.invoke('app-window:closes', String(id), value === 'hide' ? 'hide' : 'quit'),
   },
   // The desktop as a canvas (js/core/canvas-pan.js): a press on the bare desktop, still held, moves the apps' windows

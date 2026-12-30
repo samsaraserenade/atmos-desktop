@@ -38,7 +38,7 @@ function createFlyoutsMain({
     flyout.from = event.sender; // the taskbar it's above
     if (flyout.kind === 'slot') { _clipboardHidden(); if (_openSlotPopup(flyout)) return true; _toShell('flyout', { type: 'hide' }); return null; }
     // An app's menu: what it says is the main process's own. An Atmos app's
-    // window: what closing it does, Quit. Nothing to say: no menu.
+    // window: Quit. Nothing to say: no menu.
     if (flyout.kind === 'app') {
       const key = flyout.data.key;
       const panel = _taskbarPanel(key);
@@ -48,8 +48,7 @@ function createFlyoutsMain({
       const windows = found ? 0 : _taskbarNativeWindows(key).length;
       if (!found && !windows) return null;
       flyout.data = {
-        key, id: found?.id ?? null, label: String(label).slice(0, 120), hidden: found?.hidden === true, closes: found ? found.closes : null,
-        community: found ? found.community === true : panel?.spec.community === true, windows,
+        key, id: found?.id ?? null, label: String(label).slice(0, 120), windows,
       };
     }
     _clipboardHidden();

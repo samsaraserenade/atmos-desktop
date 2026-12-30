@@ -64,26 +64,11 @@ function windows(data) {
 function appMenu(data) {
   root.classList.add('taskbar-app-menu');
   root.setAttribute('aria-label', data.label);
-  const choice = (value, label) => `
-    <button type="button" class="taskbar-menu-item" role="menuitemradio" aria-checked="${data.closes === value}" data-closes="${value}">
-      <span class="taskbar-menu-tick" aria-hidden="true">${data.closes === value ? '✓' : ''}</span>${label}
-    </button>`;
-  const item = (attribute, label) => `<button type="button" class="taskbar-menu-item" role="menuitem" ${attribute}><span class="taskbar-menu-tick" aria-hidden="true"></span>${label}</button>`;
-  // An Atmos app's window: what closing it does, and Quit; another program's: Close window.
-  const groups = [
-    data.closes === null ? '' : `<div class="taskbar-menu-label">Closing the window</div>${choice('hide', 'Keeps it running in the background')}${choice('quit', 'Quits it')}`,
-    data.id ? item('data-quit', `Quit ${escapeHtml(data.label)}`)
-      : data.windows > 0 ? item('data-close-windows', data.windows > 1 ? 'Close all windows' : 'Close window') : '',
-  ].filter(Boolean);
-  root.innerHTML = `
-    <div class="taskbar-popover-title"><span class="taskbar-popover-name">${escapeHtml(data.label)}${data.hidden ? ' · running in the background' : ''}</span></div>
-    ${groups.join('<div class="taskbar-menu-separator" role="separator"></div>')}`;
+  // An Atmos app's window: Quit; another program's: Close window. (Keeping one running when closed: Settings → Desktop.)
+  root.innerHTML = `<button type="button" class="taskbar-menu-item" role="menuitem" ${data.id ? 'data-quit' : 'data-close-windows'}>${data.id ? `Quit ${escapeHtml(data.label)}` : data.windows > 1 ? 'Close all windows' : 'Close window'}</button>`;
   root.querySelector('[data-quit]')?.addEventListener('click', () => { void core?.flyout?.close('back').then(() => core?.appWindows?.quit(data.id)); });
   root.querySelector('[data-close-windows]')?.addEventListener('click', () => { void core?.flyout?.close('back').then(() => core?.taskbar?.closeWindows(data.key)); });
-  for (const button of root.querySelectorAll('[data-closes]')) {
-    button.addEventListener('click', () => { void core?.appWindows?.setCloses(data.id, button.dataset.closes).then(() => close('back')); });
-  }
-  (root.querySelector('[data-quit]') || root.querySelector('[data-close-windows]') || root.querySelector('[data-closes]'))?.focus();
+  root.querySelector('button').focus();
 }
 
 // Clipboard history: the main process's list (previews of texts, thumbnails of pictures), drawn as sent.

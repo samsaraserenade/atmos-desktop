@@ -120,13 +120,9 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 .taskbar-panels.is-arranging .taskbar-entry[data-key] { transition:transform .16s ease; }
 .taskbar-panels.is-arranging .taskbar-entry.is-dragging { transition:none; z-index:1; background:rgba(var(--ink-rgb),.08); }
 /* An app's menu (right-click on its entry): Close window; an Atmos app's, Quit and what closing its window does. */
-.taskbar-app-menu { padding:6px; min-width:260px; max-width:360px; }
-.taskbar-app-menu .taskbar-popover-title { margin:4px 8px 6px; }
-.taskbar-menu-label { margin:6px 10px 2px; font-size:.68rem; color:rgba(var(--ink-rgb),.5); }
+.taskbar-app-menu { padding:6px; min-width:150px; max-width:360px; }
 .taskbar-menu-item { display:flex; align-items:center; gap:8px; width:100%; box-sizing:border-box; padding:7px 8px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.88); font:inherit; font-size:.76rem; text-align:left; cursor:default; }
 .taskbar-menu-item:hover, .taskbar-menu-item:focus-visible { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); outline:none; }
-.taskbar-menu-tick { width:14px; flex:0 0 14px; color:var(--color-positive, #34d399); text-align:center; }
-.taskbar-menu-separator { height:1px; margin:5px 6px; background:rgba(var(--ink-rgb),.1); }
 /* An app with several windows: its dash and its underline longer, two windows' worth. */
 .taskbar-entry.is-group::after { width:8px; margin-left:-4px; }
 .taskbar-entry.is-group.active::after { width:22px; margin-left:-11px; }
@@ -176,7 +172,6 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 }
 .taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
 /* An app's menu of a community extension's window: its name gives way to the mark. */
-.taskbar-popover-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 /* ── The command bar's window (js/shell/bar.js) ────────────────────────────
    Its field along the bottom, the list rising above it; the rest of the

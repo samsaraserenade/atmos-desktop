@@ -1086,10 +1086,11 @@ _page.handle('shell:state', [ROLE.shell, ROLE.panel], event => (_roles.of(event)
   : Object.fromEntries(_shellCache)));
 // The taskbar, for an app's window (panel-window-host.cjs; step 6): one
 // running in the background shown again; quit (its window ends, whatever
-// closing does); what closing its window does, hide or quit.
+// closing does). Settings: the apps that can keep running when closed, and which do.
 _page.handle('app-window:show', [ROLE.shell], (_event, id) => (typeof id === 'string' && _panelWindows?.isOpen(id) ? _panelWindows.open(id) : false));
 _page.handle('app-window:quit', [ROLE.shell], (_event, id) => (typeof id === 'string' && _panelWindows ? _panelWindows.quit(id) : false));
-_page.handle('app-window:closes', [ROLE.shell], (_event, id, value) => (typeof id === 'string' && _panelWindows ? _panelWindows.setCloseChoice(id, value === 'hide' ? 'hide' : 'quit') : false));
+_page.handle('app-window:keepers', [ROLE.desktop], () => _panelWindows?.keepers() ?? []);
+_page.handle('app-window:closes', [ROLE.desktop], (_event, id, value) => (typeof id === 'string' && _panelWindows ? _panelWindows.setCloseChoice(id, value === 'hide' ? 'hide' : 'quit') : false));
 // The taskbar's order, as you left it after a drag (keys only: taskbar-apps.cjs keeps the ones that are keys).
 _page.handle('taskbar:arrange', [ROLE.shell], (_event, order) => {
   if (!_shellMode || !_taskbarApps().arrange(order)) return false;

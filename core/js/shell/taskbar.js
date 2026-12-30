@@ -132,7 +132,7 @@ function render() {
     entries.push({ key, html: `
     <button type="button" class="taskbar-entry is-background" role="tab" aria-selected="false"
       data-kind="background-app" data-id="${escapeHtml(app.id)}" data-key="${escapeHtml(key)}" title="${escapeHtml(`${app.label} · running in the background`)}" aria-label="${escapeHtml(app.label)}, running in the background"
-      aria-description="Right-click to quit">
+      aria-description="Middle-click to quit">
       <span class="taskbar-entry-icon" aria-hidden="true">${imageIcon(app.icon, { mono: true, fallback: taskbarIcon('window') })}</span>
     </button>` });
   }
@@ -168,13 +168,15 @@ entriesHost.addEventListener('click', event => {
   };
   toggleFlyout(entry, { kind: 'windows', data, align: 'left', key: group.key });
 });
-// A middle click closes: an app's windows (each asked to close, as its own close button does: an app
-// may ask to save first; Atmos's own hide or quit as you chose); an app kept running in the background, quit.
+// A middle click ends it: an app's windows (each asked to close, as its own close button does: an app
+// may ask to save first); one of Atmos's apps quits, kept running when closed or not (unsaved text asks first).
 entriesHost.addEventListener('auxclick', event => {
   const entry = event.target.closest('.taskbar-entry');
   if (event.button !== 1 || !entry) return;
   event.preventDefault();
   if (entry.dataset.kind === 'background-app') { void core?.appWindows?.quit(entry.dataset.id); return; }
+  const app = apps.find(item => item.closes && `panel:${item.id}` === entry.dataset.key);
+  if (app) { void core?.appWindows?.quit(app.id); return; }
   const group = groups.find(item => item.key === entry.dataset.id);
   if (!group) return;
   for (const window of group.windows) void core?.windows?.close(window.address);
@@ -183,7 +185,7 @@ entriesHost.addEventListener('mousedown', event => { if (event.button === 1) eve
 document.addEventListener('contextmenu', event => {
   event.preventDefault();
   const entry = event.target.closest?.('.taskbar-entry');
-  // An app's menu: Close window; an Atmos app's, Quit and what closing it does. The main
+  // An app's menu: Close window; an Atmos app's, Quit. The main
   // process says what's in it (nothing: no menu; a window with no class is no app it knows).
   const key = entry?.dataset.key;
   if (key && !key.startsWith('window:')) toggleFlyout(entry, { kind: 'app', data: { key }, align: 'left', key: `menu:${key}` });

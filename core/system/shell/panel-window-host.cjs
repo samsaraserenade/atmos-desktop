@@ -473,6 +473,11 @@ function createPanelWindowHost({
     /** What closing its window does: 'hide' (it keeps running) or 'quit'. */
     closeChoice: id => closeChoice(id),
     setCloseChoice(id, value) { const spec = specs().get(id); if (!spec) return false; const done = closes.set(keptAs(id, spec), value); onApps(); return done; },
+    /** The apps that can keep running when closed, open or not, and whether each does (Settings → Desktop → Taskbar): [{ id, label, stays }]. */
+    keepers() {
+      return [...specs()].filter(([id, spec]) => spec.resident || spec.keepsRunning || closeChoice(id, spec) === 'hide')
+        .map(([id, spec]) => ({ id, label: spec.label || id, stays: closeChoice(id, spec) === 'hide' }));
+    },
     /**
      * The apps with windows now, for the taskbar: [{ id, label, icon, hidden,
      * closes ('hide' | 'quit', or null: it always quits), app }].
