@@ -41,12 +41,13 @@ export function openPackage({ api, path }) {
     }
     actions.append(said);
 
-    const list = (title, lines) => { const part = el('section'), items = el('ul'); items.append(...lines.map(line => el('li', '', line))); part.append(el('h4', '', title), items); return part; };
+    // `folded`: only its title until it's clicked.
+    const list = (title, lines, folded = false) => { const part = el(folded ? 'details' : 'section'), items = el('ul'); items.append(...lines.map(line => el('li', '', line))); part.append(el(folded ? 'summary' : 'h4', '', title), items); return part; };
     const out = [head];
     if (pkg.about) out.push(el('p', 'files-package-about', pkg.about));
     out.push(actions);
     if (pkg.added?.length) out.push(list('New: it also asks to', pkg.added));
-    if (pkg.asks?.length) out.push(list(pkg.here && !pkg.added?.length ? 'It asks for nothing new' : 'It asks to', pkg.asks));
+    if (pkg.asks?.length) out.push(list(!pkg.here ? 'It asks to' : pkg.here.same ? 'What it may do' : pkg.added?.length ? 'What you already allow' : 'It asks for nothing new', pkg.asks, !!pkg.here));
     out.push(el('p', 'files-package-quiet', pkg.keyChanged ? 'Not signed with the same key as the one before it. If you didn’t expect that, don’t install it.'
       : pkg.signed ? 'Signed by its author' : 'Not signed. Install it only if you know where it came from.'));
     look.replaceChildren(...out);

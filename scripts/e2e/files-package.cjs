@@ -64,6 +64,8 @@ pack('1.0.0'); pack('1.1.0', { titleBar: true }); pack('2.0.0', { manifest: { pu
     check('Open opens its window', await until(async () => (await frameOf())?.version === '1.0.0'), app.windows().map(w => [w.url(), w.frames().map(f => f.url())]));
     await show('tally-1.1.0');
     check('a newer one: Update', await look.locator('button', { hasText: 'Update' }).count() === 1 && /You have 1\.0\.0/.test(await text()) && /nothing new/.test(await text()), await text());
+    check('what it already may do is folded away, there when asked for', !/folder/i.test(await text()) && await look.locator('summary').click().then(text).then(said => /folder/i.test(said)), await text());
+    await look.locator('summary').click();
     await files.screenshot({ path: path.join(out, 'update.png') });
     await look.locator('button', { hasText: 'Update' }).click();
     check('updated live, its window open again with its own title bar', await until(async () => { const f = await frameOf(); return f?.version === '1.1.0' && f.bar === 'true'; }), [await frameOf().catch(e => e.message), await text()]);

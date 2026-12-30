@@ -553,7 +553,9 @@ video.files-preview-picture { width:100%; background:#000; }
 .files-package-actions button.primary { background:color-mix(in srgb, var(--files-accent) 85%, transparent); border-color:transparent; color:#fff; }
 .files-package-actions button.primary:hover { background:var(--files-accent); }
 .files-package-actions button:disabled { opacity:.5; }
-.files-package h4 { margin-bottom:5px; color:rgba(var(--ink-rgb),.5); font-size:.72rem; font-weight:400; }
+.files-package :is(h4, summary) { margin-bottom:5px; color:rgba(var(--ink-rgb),.5); font-size:.72rem; font-weight:400; }
+.files-package summary { width:max-content; max-width:100%; cursor:default; }
+.files-package summary:hover { color:rgba(var(--ink-rgb),.8); }
 .files-package ul { display:grid; gap:4px; padding:0; list-style:none; }
 .files-package li { padding-left:13px; position:relative; overflow-wrap:anywhere; }
 .files-package li::before { content:''; position:absolute; left:2px; top:.68em; width:3px; height:3px; border-radius:50%; background:rgba(var(--ink-rgb),.5); }
