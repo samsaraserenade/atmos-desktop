@@ -316,6 +316,17 @@ function plantHome(home) {
       await files.locator('[data-act="preview"]').click();
       await files.evaluate(() => { const list = document.querySelector('.files-scroller'); list.scrollTop = list.scrollHeight; });
       await sleep(200);
+      // A narrow window: no panel, then no sidebar; the list has all that's left (30 Dec 2026: it stayed in the sidebar's 212 px).
+      const narrow = {};
+      for (const width of [740, 600, 480]) {
+        narrow[width] = await files.evaluate(width => {
+          const app = document.querySelector('.files-app'); app.style.right = 'auto'; app.style.width = `${width}px`;
+          const seen = part => { const box = document.querySelector(part).getBoundingClientRect(), from = app.getBoundingClientRect().left; return box.width ? [Math.round(box.left - from), Math.round(box.right - from)] : null; };
+          const found = { sidebar: seen('.files-sidebar'), list: seen('.files-view'), bar: seen('.files-toolbar'), columns: [...document.querySelectorAll('.files-column')].filter(cell => cell.offsetWidth).length };
+          app.style.right = app.style.width = ''; return found;
+        }, width);
+      }
+      check('a narrow window: the list and the bar fill what the sidebar leaves, all of it once it goes', Object.entries(narrow).every(([width, now]) => now.list[1] === +width && now.bar[1] === +width && now.list[0] === (now.sidebar ? now.sidebar[1] : 0)) && !!narrow[740].sidebar && !narrow[600].sidebar, narrow);
       const end = await box('.files-scroller');
       await files.mouse.click(end.left + 200, end.bottom - 10, { button: 'right' });
       await files.locator('.files-menu').getByText('New folder', { exact: true }).click();

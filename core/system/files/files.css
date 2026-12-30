@@ -278,9 +278,10 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 @container files-list (max-width: 490px) { .files-view[data-folders] .files-col-size { display:none !important; } }
 @container files-list (max-width: 405px) { .files-view[data-folders] .files-col-modified { display:none !important; } }
 
-/* A narrow window: the sidebar goes. */
+/* A narrow window: the sidebar goes, and the list has its place too (.files-app is what's measured here, so
+   its own columns can't be changed by it). */
 @container (max-width: 620px) {
-  .files-app { grid-template-columns:minmax(0,1fr); }
+  .files-main { grid-column:1 / -1; }
   .files-sidebar { display:none; }
 }
 
