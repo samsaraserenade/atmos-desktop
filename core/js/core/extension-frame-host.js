@@ -800,13 +800,9 @@ const _deps = {
   libraryBase: id => _libraryBases.get(id) || null,
   closeMenus: () => closeOpenMenu(),
   // atmos.fetch(): made by the main process for the frame (the bridge has
-  // checked the host; the main process checks everything again). While a
-  // request is pending its frame stays awake.
-  fetch: (caller, requestId, request) => {
-    const reason = `fetch:${requestId}`;
-    controller?.setBusy(reason, true);
-    return Promise.resolve(window.atmosCore.extensionFetch(caller, requestId, request)).finally(() => controller?.setBusy(reason, false));
-  },
+  // checked the host; the main process checks everything again). _mountFrame
+  // keeps the frame awake while one is pending.
+  fetch: (caller, requestId, request) => window.atmosCore.extensionFetch(caller, requestId, request),
   fetchAbort: (caller, requestId) => window.atmosCore.abortExtensionFetch?.(caller, requestId),
   // atmos.location: what the Location service (services/location) last
   // published; the bridge checks who may read it, and that only the
@@ -1265,6 +1261,12 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
       return wrapped;
     })(),
     frameBusy: (reason, busy) => controller?.setBusy(reason, busy),
+    // While a request is pending its frame stays awake.
+    fetch: (caller, requestId, request) => {
+      const reason = `fetch:${requestId}`;
+      controller?.setBusy(reason, true);
+      return Promise.resolve(_deps.fetch(caller, requestId, request)).finally(() => controller?.setBusy(reason, false));
+    },
   };
 
   let glassLayer = null;
