@@ -2285,3 +2285,57 @@ assert(told[1] == 'leave')`;
   assert.deepEqual(result.stdout.trim().split('\n').filter(line => /^[a-z-]+ \d+ \d+$/.test(line)),
     ['asked 1 0', 'bounce 1 0', 'open 1 1', 'closed 2 1', 'stuck 2 2', 'much-later 4 2']);
 });
+
+test('several screens: the main one at 0,0 with the taskbar\'s space and the scale; your own places counted from it; chosen, gone and back', options, () => {
+  const steps = `
+local screens, rules = {}, {}
+local function screen(name, x, workspace)
+  local monitor = { name = name, x = x, y = 0, width = 1920, height = 1080, scale = 1, active_workspace = { id = workspace } }
+  function monitor:set_workspace(id)
+    for _, other in ipairs(screens) do if other ~= self and other.active_workspace.id == id then other.active_workspace = { id = 7 } end end
+    self.active_workspace = { id = id }
+  end
+  return monitor
+end
+hl.get_monitors = function() return screens end
+hl.get_windows = function() return {} end
+hl.get_active_workspace = function() return { id = 1 } end
+hl.workspace_rule = function() end
+hl.monitor = function(rule) rules[rule.output] = rule end
+local function say(what)
+  local said = {}
+  for _, s in ipairs(screens) do
+    local rule = rules[s.name] or {}
+    said[#said + 1] = s.name .. ' ' .. tostring(rule.position) .. ' ' .. tostring(rule.scale) .. ' ' .. tostring(rule.reserved_area and rule.reserved_area.bottom) .. ' ws' .. s.active_workspace.id
+  end
+  print('SCREENS ' .. what .. ': main ' .. tostring(atmosScreens.main) .. ' | ' .. table.concat(said, ' | '))
+end
+local a, b = screen('DP-1', 0, 1), screen('DP-2', 1920, 2)
+screens = { a }; atmosScreens.settle(); say('one')
+screens = { a, b }; atmosScreens.settle(); say('two')
+rules = {}; atmosScreens.settle(); print('SCREENS again: ' .. tostring(next(rules)))
+atmosScreens.set({ main = 'DP-2' }); say('chosen')
+screens = { a }; atmosScreens.settle(); say('gone')
+screens = { b, a }; b.active_workspace = { id = 2 }; atmosScreens.settle(); say('back')
+-- Your own: the main one is the one put at 0x0, though another came first; another chosen, they keep their places to each other.
+atmosScreens.chosen, atmosScreens.first, atmosScreens.told = nil, nil, {}
+atmosScreens.own = { ['DP-1'] = { position = '-1440x0', scale = 1.25 }, ['DP-2'] = { position = '0x0' } }
+atmosScreens.settle(); say('own')
+atmosScreens.set({ main = 'DP-1' }); say('own-chosen')
+screens = {}; atmosScreens.settle(); print('SCREENS none: main ' .. atmosScreens.main)`;
+  const file = path.join(path.dirname(harness), 'screens.lua');
+  fs.writeFileSync(file, `${HARNESS.slice(0, HARNESS.indexOf('local summary = {}'))}\n${steps}`);
+  const result = spawnSync('lua', [file, CONFIG, ''], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n').filter(line => line.startsWith('SCREENS ')).map(line => line.slice(8)), [
+    'one: main DP-1 | DP-1 0x0 1 54 ws1',
+    'two: main DP-1 | DP-1 0x0 1 54 ws1 | DP-2 auto auto 0 ws2',
+    'again: nil',
+    'chosen: main DP-2 | DP-1 auto auto 0 ws2 | DP-2 0x0 1 54 ws1',
+    'gone: main DP-1 | DP-1 0x0 1 54 ws1',
+    'back: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 auto auto 0 ws2',
+    'own: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 -1440x0 1.25 0 ws2',
+    'own-chosen: main DP-1 | DP-2 1440x0 auto 0 ws2 | DP-1 0x0 1.25 54 ws1',
+    'none: main DP-1',
+  ]);
+});

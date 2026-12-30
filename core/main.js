@@ -888,7 +888,13 @@ function _startWindowModel() {
         return;
       }
       // A monitor back (turned on again at its button): the shell's windows left on no monitor are made again on it.
-      if (event.type === 'monitor') { if (event.change === 'added') void _shell?.monitorBack?.().catch(error => console.warn(`[shell] monitor back: ${error.message}`)); void _windows.resync(); return; }
+      // Added or gone, everything is laid out again: another may be the main one now.
+      if (event.type === 'monitor') {
+        void Promise.resolve(event.change === 'added' ? _shell?.monitorBack() : _shell?.monitorGone()).then(() => _windowLook.tellWorkArea())
+          .catch(error => console.warn(`[shell] monitor ${event.change}: ${error.message}`));
+        void _windows.resync();
+        return;
+      }
       _windows.onEvent(event);
     },
     onConnect: () => void _windows.resync(),

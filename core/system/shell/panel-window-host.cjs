@@ -257,7 +257,7 @@ function createPanelWindowHost({
 
   /** Whether a window fills the work area (maximised, Atmos's way), from the window model; null if unknown. */
   function fillsArea(window) {
-    const a = area?.();
+    const a = area?.(window);
     if (!a || !Array.isArray(window.at) || !Array.isArray(window.size)) return null;
     const near = (x, y) => Math.abs(x - y) <= 2;
     return near(a.x, window.at[0]) && near(a.y, window.at[1]) && near(a.width, window.size[0]) && near(a.height, window.size[1]);

@@ -1,8 +1,7 @@
 /**
  * The display scale (Settings → Appearance → Scale), in the Atmos session on
- * Hyprland: the whole screen's, not Atmos's own zoom. Applied at once with
- * `hyprctl eval 'hl.monitor({ output = "", scale = N/120 })'` (Hyprland
- * 0.56's Lua config has no `keyword`), and saved for the next login in
+ * Hyprland: the main screen's, not Atmos's own zoom. Applied at once through
+ * hyprland.lua (atmosScreens.set), and saved for the next login in
  * Atmos's folder as display.conf ("scale 1.25"), which linux/hyprland.lua
  * reads as text.
  *
@@ -28,6 +27,8 @@ const KEYBOARD_VARIANT_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 // any other between CURSOR_MIN and CURSOR_MAX (19 Oct: a size of your own; hyprland.lua takes the same).
 const CURSOR_SIZES = Object.freeze([24, 32, 40, 48]);
 const CURSOR_MIN = 16, CURSOR_MAX = 128;
+// The main screen's connector as display.conf keeps it (hyprland.lua the same): DP-1, HDMI-A-1, eDP-1.
+const SCREEN_NAME = /^[A-Za-z0-9-]{1,32}$/;
 const cursorSizeOk = size => Number.isInteger(size) && size >= CURSOR_MIN && size <= CURSOR_MAX;
 // A scale of your own, in whole percents, as far as hyprland.lua takes one at login (1 to 3).
 const SCALE_MIN = 100, SCALE_MAX = 300;
@@ -64,16 +65,25 @@ function scaleChoices(width, height, percents = SCALE_OPTIONS) {
   }).filter(Boolean);
 }
 
-/** The screen from `hyprctl monitors -j`: the focused one (or the first). */
+/**
+ * The main screen from `hyprctl monitors -j`: the one at 0,0 (hyprland.lua atmosScreens keeps it there), never the one with
+ * the pointer. `others`: the rest, each where its windows may go, in points.
+ */
 function readMonitor(json) {
-  const monitors = JSON.parse(json);
-  const monitor = monitors.find(item => item.focused) || monitors[0];
+  const monitors = JSON.parse(json).filter(item => item.name !== 'FALLBACK' && !(item.mirrorOf && item.mirrorOf !== 'none'));
+  const monitor = monitors.find(item => item.x === 0 && item.y === 0) || monitors[0];
   if (!monitor) throw new Error('No screen');
   return {
+    id: monitor.id, others: monitors.filter(item => item !== monitor).map(otherScreen),
     name: String(monitor.name), description: String(monitor.description || ''),
     width: monitor.width, height: monitor.height, refreshRate: monitor.refreshRate,
     scale: monitor.scale, physicalWidth: monitor.physicalWidth, physicalHeight: monitor.physicalHeight,
   };
+}
+
+function otherScreen({ id, name, description, x, y, width, height, scale, reserved = [] }) {
+  const [left = 0, top = 0, right = 0, bottom = 0] = reserved;
+  return { id, name: String(name), description: String(description || ''), x: x + left, y: y + top, width: Math.round(width / scale) - left - right, height: Math.round(height / scale) - top - bottom };
 }
 
 // The Lua is hypr.cjs's (the one place Atmos builds Lua for Hyprland): only
@@ -99,7 +109,7 @@ const WINDOW_GRID_DEFAULT = 64;
  * passes over lines it doesn't know).
  */
 function readDisplayConf(text) {
-  const saved = { scale: null, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: DEFAULT_EDGE_LIGHT_PRESET, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null,
+  const saved = { scale: null, mainScreen: null, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: DEFAULT_EDGE_LIGHT_PRESET, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null,
     mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: WINDOW_GRID_DEFAULT };
   let gridSaid = false;
   for (const line of String(text || '').split('\n')) {
@@ -127,6 +137,8 @@ function readDisplayConf(text) {
     const scale = /^\s*scale\s+(\d+\.?\d*)\s*$/.exec(line);
     if (scale && Number(scale[1]) >= 1 && Number(scale[1]) <= 3) saved.scale = Number(scale[1]);
     if (/^\s*taskbar-autohide\s+1\s*$/.test(line)) saved.autohide = true;
+    const main = /^\s*main-screen\s+(\S+)\s*$/.exec(line);
+    if (main && SCREEN_NAME.test(main[1])) saved.mainScreen = main[1];
     const grid = /^\s*window-grid\s+(\d+)\s*$/.exec(line);
     if (grid && WINDOW_GRIDS.includes(Number(grid[1]))) { saved.windowGrid = Number(grid[1]); gridSaid = true; }
     // Off: the size it had, for the desktop menu's Snap to grid to turn on again.
@@ -143,7 +155,7 @@ function readDisplayConf(text) {
 }
 
 /** display.conf's text for what's saved: "scale 1.25" and "taskbar-autohide 1" when on. */
-function displayConfText({ scale, autohide, shellWindows = true, edgeLight = true, edgeLightStyle = DEFAULT_EDGE_LIGHT_PRESET, cursorTheme = null, cursorSize = null, keyboardLayout = null, keyboardVariant = null,
+function displayConfText({ scale, mainScreen = null, autohide, shellWindows = true, edgeLight = true, edgeLightStyle = DEFAULT_EDGE_LIGHT_PRESET, cursorTheme = null, cursorSize = null, keyboardLayout = null, keyboardVariant = null,
   mouseSpeed = 100, mouseAccel = false, mouseNatural = false, mouseScroll = 100, mouseLeftHanded = false, touchpadNatural = false, touchpadTap = true, windowGrid = WINDOW_GRID_DEFAULT, windowGridLast = 0 }) {
   const cursor = `${cursorTheme && CURSOR_THEME_NAME.test(cursorTheme) ? `cursor-theme ${cursorTheme}\n` : ''}${cursorSizeOk(cursorSize) ? `cursor-size ${cursorSize}\n` : ''}`;
   // A variant only with its layout: alone it would belong to the system's.
@@ -159,7 +171,7 @@ function displayConfText({ scale, autohide, shellWindows = true, edgeLight = tru
     touchpadNatural === true ? 'touchpad-natural 1' : '',
     touchpadTap === false ? 'touchpad-tap 0' : '',
   ].filter(Boolean).map(line => `${line}\n`).join('');
-  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${windowGrid === 0 ? `window-grid-last ${windowGridLast && WINDOW_GRIDS.includes(windowGridLast) ? windowGridLast : WINDOW_GRID_DEFAULT}\n` : windowGrid !== WINDOW_GRID_DEFAULT && WINDOW_GRIDS.includes(windowGrid) ? `window-grid ${windowGrid}\n` : ''}${cursor}${keyboard}${mouse}`;
+  return `${scale ? `scale ${+scale.toFixed(6)}\n` : ''}${mainScreen && SCREEN_NAME.test(mainScreen) ? `main-screen ${mainScreen}\n` : ''}${autohide ? 'taskbar-autohide 1\n' : ''}${shellWindows === false ? 'shell-windows 0\n' : ''}${edgeLight === false ? 'edge-light 0\n' : ''}${isPresetId(edgeLightStyle) && edgeLightStyle !== DEFAULT_EDGE_LIGHT_PRESET ? `edge-light-style ${edgeLightStyle}\n` : ''}${windowGrid === 0 ? `window-grid-last ${windowGridLast && WINDOW_GRIDS.includes(windowGridLast) ? windowGridLast : WINDOW_GRID_DEFAULT}\n` : windowGrid !== WINDOW_GRID_DEFAULT && WINDOW_GRIDS.includes(windowGrid) ? `window-grid ${windowGrid}\n` : ''}${cursor}${keyboard}${mouse}`;
 }
 
 /** Change what's saved in `file`, keeping the rest: written whole, then put in place. */
@@ -196,6 +208,22 @@ function createDisplayScale({ run, file, hyprctl = HYPRCTL }) {
       return { monitor: screen, choices, current, custom: { min: SCALE_MIN, max: SCALE_MAX }, autohide: savedAutohide(), shellWindows: saved().shellWindows, edgeLight: saved().edgeLight, windowGrid: saved().windowGrid,
         // Edge light's styles to choose from (their names and what each is), and the one chosen.
         edgeLightStyle: saved().edgeLightStyle, edgeLightStyles: EDGE_LIGHT_PRESETS.map(({ id, label, about }) => ({ id, label, about })) };
+    },
+    /** The main screen, one of those there: the compositor told, saved, and done once it's at 0,0 (2 s at most). */
+    async setMain(name) {
+      const now = await monitor();
+      if (now.name === name) return { main: name };
+      if (!now.others.some(other => other.name === name)) throw new Error('That screen isn’t there');
+      const applied = await run(hyprctl, ['eval', hyprLua.mainScreen(name)]);
+      if (applied.code !== 0 || !/^ok\b/.test(String(applied.stdout).trim())) {
+        throw new Error(`Hyprland refused it: ${String(applied.stdout || applied.stderr).trim().slice(0, 160)}`);
+      }
+      updateDisplayConf(file, { mainScreen: name });
+      for (const until = Date.now() + 2000; Date.now() < until;) {
+        if ((await monitor()).name === name) break;
+        await new Promise(resolve => setTimeout(resolve, 15));
+      }
+      return { main: name };
     },
     /** Whether the taskbar hides itself, as saved. */
     autohide: () => savedAutohide(),

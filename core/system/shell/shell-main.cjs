@@ -51,7 +51,7 @@ function createShellMain({
       hyprEval: _hyprEvalOk,
       readScreen: async () => {
         const monitor = readMonitor((await _hyprMonitors()).stdout);
-        return { width: Math.round(monitor.width / monitor.scale), height: Math.round(monitor.height / monitor.scale) };
+        return { id: monitor.id, others: monitor.others, width: Math.round(monitor.width / monitor.scale), height: Math.round(monitor.height / monitor.scale) };
       },
     });
     _opened(_shell);

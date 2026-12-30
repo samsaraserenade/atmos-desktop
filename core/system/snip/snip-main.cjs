@@ -14,7 +14,7 @@
 const fs = require('fs');
 const { createSnip, parsePpm } = require('../../js/core/snip.cjs');
 const { cropRgb, encodePngOnWorkers } = require('../../js/core/png-encode.cjs');
-const { lua: hyprLua } = require('../../js/core/hypr.cjs');
+const { HYPRCTL, lua: hyprLua } = require('../../js/core/hypr.cjs');
 
 function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram: _runProgram, hyprEval: _hyprEval }) {
   const { app, BrowserWindow, nativeImage } = electron;
@@ -36,7 +36,7 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
     available: () => !!_shell()?.openSnip,
     // Its window made with the first snip of a login, while the screen is being taken, and kept.
     open: () => void _shell()?.openSnip(),
-    pick: async ({ frame, rects, mode, scale }) => {
+    pick: async ({ frame, rects, mode, scale, screen }) => {
       const contents = await _snipPageReady();
       if (!contents) return null;
       return new Promise(resolve => {
@@ -44,7 +44,7 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
         const token = ++_snipToken;
         // Not drawn within 4 s (its page gone): given up, nothing chosen.
         const timer = setTimeout(() => { if (_snipPick?.token === token) _snipDone(token, null); }, 4000);
-        _snipPick = { token, resolve, timer, drawn: false };
+        _snipPick = { token, resolve, timer, drawn: false, screen };
         contents.send('snip:frame', { token, mode, scale, width: frame.width, height: frame.height, rgb: frame.rgb, rects });
       });
     },
@@ -102,16 +102,21 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
     if (!_snipPick || _snipPick.token !== token || _snipPick.drawn) return false;
     _snipPick.drawn = true;
     clearTimeout(_snipPick.timer);
-    _shell()?.showSnip();
+    _shell()?.showSnip(_snipPick.screen);
     return true;
   });
   _page.handle('snip:pick', [ROLE.shell], (_event, token, rect) => _snipDone(token, rect));
-  /** grim's capture of the whole screen as raw pixels (PPM): { width, height, rgb }, or null. */
-  function _grabScreen() {
+  /** With several screens, the one you're on (hyprctl's), else null: grim would take them all as one picture. */
+  async function _screenHere() {
+    if (!_shell()?.state().screen?.others?.length) return null;
+    try { return JSON.parse((await _runProgram(HYPRCTL, ['monitors', '-j'])).stdout).find(monitor => monitor.focused) || null; } catch { return null; }
+  }
+  /** grim's capture of a screen (`name`; none: the only one) as raw pixels (PPM): { width, height, rgb }, or null. */
+  function _grabScreen(name = null) {
     return new Promise(resolve => {
       const { spawn } = require('child_process');
       let child;
-      try { child = spawn('/usr/bin/grim', ['-t', 'ppm', '-'], { stdio: ['ignore', 'pipe', 'ignore'] }); }
+      try { child = spawn('/usr/bin/grim', [...(name ? ['-o', name] : []), '-t', 'ppm', '-'], { stdio: ['ignore', 'pipe', 'ignore'] }); }
       catch { resolve(null); return; }
       const parts = [];
       let size = 0;
@@ -131,6 +136,7 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
     const { spawn } = require('child_process');
     _snip = createSnip({
       // The session's own overlay: one capture, raw, chosen from on Atmos's window.
+      here: _screenHere,
       grab: _grabScreen, // a notification on screen is in the picture, and stays: the overlay shows the same
       overlay: _snipOverlay,
       encodeCrop: _encodeCrop,

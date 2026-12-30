@@ -365,6 +365,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
   display: {
     get: ()      => ipcRenderer.invoke('display:get'),
     set: percent => ipcRenderer.invoke('display:set', Number(percent)),
+    // The main screen, by its connector's name, with several.
+    setMain: name => ipcRenderer.invoke('display:set-main', String(name)),
     // The taskbar hiding itself (display.conf; Hyprland's kept space).
     setAutohide: on  => ipcRenderer.invoke('display:set-autohide', on === true),
     taskbar:     ()  => ipcRenderer.invoke('display:taskbar'),

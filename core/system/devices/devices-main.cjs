@@ -43,6 +43,10 @@ function createDevicesMain({ electron, page: _page, ROLE, runProgram: _runProgra
     try { const done = { ok: true, ...(await _display().set(Number(percent))) }; _onScale(); return done; } catch (error) { return { ok: false, error: error.message }; }
   });
 
+  _page.handle('display:set-main', [ROLE.desktop], async (_event, name) => {
+    try { const done = { ok: true, ...(await _display().setMain(String(name))) }; _onScale(); return done; } catch (error) { return { ok: false, error: error.message }; }
+  });
+
   // Settings → Appearance → Cursor (cursor-theme.cjs): the pointer's theme and
   // size for every window, applied at once and kept for the next login
   // (display.conf, which linux/hyprland.lua reads).

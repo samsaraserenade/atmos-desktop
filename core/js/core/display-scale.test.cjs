@@ -29,18 +29,21 @@ test('Hyprland\'s rule: whole pixels, in 120ths, the nearest', () => {
   assert.equal(snapSteps(1920, 1080, 1.75), 200);
 });
 
-test('the screen from hyprctl, the focused one', () => {
+test('the screen from hyprctl: the main one, at 0,0, whichever has the pointer; the others where their windows may go', () => {
   const screen = readMonitor(JSON.stringify([
-    { name: 'DP-1', focused: false, width: 1920, height: 1080, scale: 1 },
-    { name: 'HDMI-A-1', description: 'GIGA-BYTE M28U', focused: true, width: 3840, height: 2160, refreshRate: 144, scale: 1.25, physicalWidth: 630, physicalHeight: 360 },
+    { name: 'FALLBACK', x: 0, y: 0, width: 1920, height: 1080, scale: 1 },
+    { id: 1, name: 'DP-1', x: -1440, y: 0, focused: true, width: 1920, height: 1080, scale: 1.3333334, reserved: [0, 0, 0, 30] },
+    { id: 0, name: 'HDMI-A-1', x: 0, y: 0, description: 'GIGA-BYTE M28U', focused: false, width: 3840, height: 2160, refreshRate: 144, scale: 1.25, physicalWidth: 630, physicalHeight: 360 },
   ]));
   assert.equal(screen.name, 'HDMI-A-1');
   assert.equal(screen.scale, 1.25);
+  assert.equal(screen.id, 0);
+  assert.deepEqual(screen.others, [{ id: 1, name: 'DP-1', description: '', x: -1440, y: 0, width: 1440, height: 780 }]);
   assert.throws(() => readMonitor('[]'), /No screen/);
 });
 
 test('only an integer goes into Hyprland\'s Lua', () => {
-  assert.equal(scaleLua(200), 'hl.monitor({ output = "", scale = 200/120 })');
+  assert.equal(scaleLua(200), 'if atmosScreens then atmosScreens.set({ scale = 200/120 }) end');
   for (const bad of [1.5, '150', 'os.exit()', 100, 400, NaN]) assert.throws(() => scaleLua(bad), /Not a scale/, String(bad));
   assert.equal(pointerLua(150), 'hl.config({ input = { sensitivity = 120/150 - 1 } })');
   for (const bad of [1.5, '150', 'os.exit()', 100, 400, NaN]) assert.throws(() => pointerLua(bad), /Not a scale/, String(bad));
@@ -80,7 +83,7 @@ test('get: the choices and which is in use', async () => {
 test('set: applied through hyprctl eval, then saved for the next login', async () => {
   const { display, file, calls, dir, screen } = harness();
   assert.deepEqual(await display.set(175), { percent: 175, scale: 200 / 120, width: 2304, height: 1296, exact: false });
-  assert.deepEqual(calls.at(-1), ['eval', 'hl.monitor({ output = "", scale = 200/120 }); hl.config({ input = { sensitivity = 120/200 - 1 } })']);
+  assert.deepEqual(calls.at(-1), ['eval', 'if atmosScreens then atmosScreens.set({ scale = 200/120 }) end; hl.config({ input = { sensitivity = 120/200 - 1 } })']);
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\n');
   assert.equal(screen.scale, 200 / 120, 'done only once the screen has it: the shell is laid out from it next');
   // One of your own: snapped as Hyprland would (130% of 3840×2160: 160/120, whole pixels), its own range only.
@@ -96,6 +99,24 @@ test('set: refused by Hyprland, nothing saved', async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('the main screen chosen: one of those there, told and saved', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-display-main-'));
+  const file = path.join(dir, 'display.conf');
+  const evals = [];
+  let main = 'DP-3';
+  const display = createDisplayScale({ file, run: async (_bin, args) => {
+    if (args[0] === 'eval') { evals.push(args[1]); main = 'DP-2'; return { code: 0, stdout: 'ok' }; }
+    return { code: 0, stdout: JSON.stringify(['DP-2', 'DP-3'].map((name, id) => ({ id, name, x: name === main ? 0 : 1920, y: 0, width: 1920, height: 1080, scale: 1 }))) };
+  } });
+  await assert.rejects(display.setMain('DP-9'), /isn’t there/);
+  assert.deepEqual(evals, []);
+  assert.deepEqual(await display.setMain('DP-2'), { main: 'DP-2' });
+  assert.deepEqual(evals, ['if atmosScreens then atmosScreens.set({ main = "DP-2" }) end']);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'main-screen DP-2\n');
+  assert.equal(readDisplayConf('main-screen DP-2").os.exit()\n').mainScreen, null);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('display.conf: one setting changed, the other kept', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-display-conf-'));
   const file = path.join(dir, 'atmos', 'display.conf');
@@ -107,7 +128,7 @@ test('display.conf: one setting changed, the other kept', () => {
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\ntaskbar-autohide 1\n');
   updateDisplayConf(file, { autohide: false });
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.666667\n');
-  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, autohide: true, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 64 });
+  assert.deepEqual(readDisplayConf('junk\nscale 9\ntaskbar-autohide 1'), { scale: null, mainScreen: null, autohide: true, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 64 });
   // The shell's windows are on unless turned off; the line written only when off.
   assert.equal(readDisplayConf('shell-windows 0\n').shellWindows, false);
   assert.equal(readDisplayConf('shell-windows 1\n').shellWindows, true);
@@ -115,13 +136,13 @@ test('display.conf: one setting changed, the other kept', () => {
 });
 
 test('the taskbar hiding itself: Hyprland keeps no space for it, saved with the scale', async () => {
-  assert.equal(reservedLua(false), 'hl.monitor({ output = "", reserved_area = { bottom = 54 } })');
-  assert.equal(reservedLua(true), 'hl.monitor({ output = "", reserved_area = { bottom = 0 } })');
+  assert.equal(reservedLua(false), 'if atmosScreens then atmosScreens.set({ autohide = false }) end');
+  assert.equal(reservedLua(true), 'if atmosScreens then atmosScreens.set({ autohide = true }) end');
   const { display, file, calls, dir } = harness();
   await display.set(150);
   assert.equal(display.autohide(), false);
   assert.deepEqual(await display.setAutohide(true), { autohide: true });
-  assert.deepEqual(calls.at(-1), ['eval', 'hl.monitor({ output = "", reserved_area = { bottom = 0 } })']);
+  assert.deepEqual(calls.at(-1), ['eval', 'if atmosScreens then atmosScreens.set({ autohide = true }) end']);
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.5\ntaskbar-autohide 1\n');
   assert.equal((await display.get()).autohide, true);
   await display.setAutohide(false);
@@ -168,7 +189,7 @@ test('the mouse: each scale sent with sensitivity 1/scale - 1, one count a real 
 
 test('display.conf: the cursor\'s theme and size, kept with the rest; a name with a path or quotes, or a size out of range, never', () => {
   const { readDisplayConf, displayConfText } = require('./display-scale.cjs');
-  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 64 });
+  assert.deepEqual(readDisplayConf('scale 1.25\ncursor-theme BreezeX-Dark\ncursor-size 24\n'), { scale: 1.25, mainScreen: null, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: 'ambient', cursorTheme: 'BreezeX-Dark', cursorSize: 24, keyboardLayout: null, keyboardVariant: null, mouseSpeed: 100, mouseAccel: false, mouseNatural: false, mouseScroll: 100, mouseLeftHanded: false, touchpadNatural: false, touchpadTap: true, windowGrid: 64 });
   assert.equal(readDisplayConf('cursor-theme Bibata Modern Ice').cursorTheme, 'Bibata Modern Ice');
   for (const bad of ['../../etc', 'a/b', 'x"); os.exit(', '.hidden', '']) assert.equal(readDisplayConf(`cursor-theme ${bad}`).cursorTheme, null, bad);
   for (const bad of ['15', '0', '200']) assert.equal(readDisplayConf(`cursor-size ${bad}`).cursorSize, null, bad);

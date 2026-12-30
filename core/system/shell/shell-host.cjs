@@ -189,9 +189,12 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     onBarJoin(join, onTaskbar);
   }
 
+  // On another screen than the main one, where the shell is.
+  const elsewhere = window => !!screen?.others?.some(other => other.id === window.monitor);
+
   function arrange(list = model.list()) {
     const active = list.find(window => window.active) || null;
-    const fullscreen = !!active && active.fullscreen === 2 && !(ours(active) && surfaceOf(active));
+    const fullscreen = !!active && active.fullscreen === 2 && !elsewhere(active) && !(ours(active) && surfaceOf(active));
     if (fullscreen !== state.fullscreen) state.fullscreen = fullscreen;
     if (active && !(ours(active) && surfaceOf(active))) lastApp = active.address;
     tellJoin();
@@ -321,12 +324,13 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     return {
       /** Made (below the screen) the first time it's wanted: most logins never need it. */
       open() { if (!windows.has(surface)) create(surface); },
-      /** On the screen (drawn already), with the keyboard (Esc). */
-      show() {
+      /** On the screen (drawn already), with the keyboard (Esc): the main one, or `on` (hyprctl's monitor). */
+      show(on = null) {
         const window = surfaceWindow(surface);
         if (!window || !screen) return false;
         keyboard.take(surface);
         state.shown = true;
+        state.on = on;
         placeNow(window, targetFor(surface), join(lua.focusWindow(window.address), lua.raiseWindow(window.address), also(true)));
         return true;
       },
@@ -389,6 +393,13 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       }
       await relayout();
       return lost;
+    },
+    /** A screen gone (main.js): the shell laid out for those left, once the compositor has moved everything; with none left, once one's back. */
+    async monitorGone() {
+      await new Promise(resolve => setTimer(resolve, MONITOR_SETTLE_MS));
+      if (quitting) return;
+      try { await readScreen(); } catch { return; }
+      await relayout();
     },
     /**
      * rev/restack: the shell's windows put right. The command bar, Alt+Tab
@@ -648,7 +659,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       return { address, zone };
     },
     openSnip: () => cover('snip').open(),
-    showSnip: () => cover('snip').show(),
+    showSnip: screen => cover('snip').show(screen),
     hideSnip: () => cover('snip').hide(),
     snipReady: () => cover('snip').ready(),
     /**

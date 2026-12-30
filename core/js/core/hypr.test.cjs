@@ -144,10 +144,12 @@ test('a shell window\'s place kept by hyprland.lua: only checked numbers, nothin
 });
 
 test('the kept space: the taskbar\'s; nothing else goes in', () => {
-  assert.equal(lua.reserved(false), 'hl.monitor({ output = "", reserved_area = { bottom = 54 } })');
-  assert.equal(lua.reserved(true), 'hl.monitor({ output = "", reserved_area = { bottom = 0 } })');
+  assert.equal(lua.reserved(false), 'if atmosScreens then atmosScreens.set({ autohide = false }) end');
+  assert.equal(lua.reserved(true), 'if atmosScreens then atmosScreens.set({ autohide = true }) end');
   assert.equal(lua.reserved('yes'), lua.reserved(false), 'only true hides it');
   wellFormed(lua.reserved(false));
+  assert.equal(lua.mainScreen('HDMI-A-1'), 'if atmosScreens then atmosScreens.set({ main = "HDMI-A-1" }) end');
+  for (const bad of ['', 'DP-1"', 'a b', null]) assert.throws(() => lua.mainScreen(bad), /Not a screen/, String(bad));
 });
 
 test('maximised Atmos\'s way, the work area, and a raise that sets a covering window again: only addresses and integers go in', () => {

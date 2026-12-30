@@ -112,7 +112,9 @@ function shotPlace(screen, { width, height, taskbarShown = true }) {
  * screen while you choose (the frozen frame it draws), well below it
  * otherwise, at the same size (never drawn again at another).
  */
-function snipPlace(screen, { shown = false } = {}) {
+function snipPlace(screen, { shown = false, on = null } = {}) {
+  // On another screen than the main one: over all of that.
+  if (shown && on) return { x: on.x, y: on.y, width: Math.max(1, Math.round(on.width / on.scale)), height: Math.max(1, Math.round(on.height / on.scale)) };
   const width = Math.max(1, Math.round(screen.width)), height = Math.max(1, Math.round(screen.height));
   return { x: 0, y: shown ? 0 : height + OFF_SCREEN, width, height };
 }

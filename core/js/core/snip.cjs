@@ -90,8 +90,9 @@ function parsePpm(bytes) {
 /**
  * The capture, with the programs given (for tests):
  *   run(file, args) → Promise<{ stdout }>
- *   grab() → Promise<{ width, height, rgb } | null>   (the screen, raw)
- *   overlay { available(), open(), pick({ frame, rects, mode, scale }) → Promise<rect | null> }
+ *   here() → Promise<monitor | null>   (with several screens, the one you're on as hyprctl has it; null: the only one)
+ *   grab(name) → Promise<{ width, height, rgb } | null>   (that screen, or the only one, raw)
+ *   overlay { available(), open(), pick({ frame, rects, mode, scale, screen }) → Promise<rect | null> }
  *   encodeCrop(frame, pixels) → Promise<bytes>, write(file, bytes) → Promise
  *   copy(file) → Promise              (the picture to the clipboard)
  *   exists(file), mkdir(dir), sleep(ms), now() → Date
@@ -99,14 +100,20 @@ function parsePpm(bytes) {
  * Resolves { file, name } once saved and copied, { cancelled: true } when
  * Esc was pressed, or rejects with a message to show.
  */
-function createSnip({ run, copy, exists, mkdir, sleep, now = () => new Date(), home, cursor = async () => {}, grab, overlay, encodeCrop, write }) {
+function createSnip({ run, copy, exists, mkdir, sleep, now = () => new Date(), home, cursor = async () => {}, here = async () => null, grab, overlay, encodeCrop, write }) {
   let busy = false;
 
   /** The windows to choose from, and the screen's scale (its pixels per point), for the overlay. */
-  async function layout() {
+  async function layout(screen) {
     try {
       const [clients, monitors] = await Promise.all([run(HYPRCTL, ['clients', '-j']), run(HYPRCTL, ['monitors', '-j'])]);
       const monitorList = JSON.parse(monitors.stdout);
+      if (screen) {
+        // Its windows alone, from its own corner.
+        const on = JSON.parse(clients.stdout).filter(client => client?.monitor === screen.id && Array.isArray(client.at))
+          .map(client => ({ ...client, at: [client.at[0] - screen.x, client.at[1] - screen.y] }));
+        return { rects: windowRects(on, [screen]), scale: Number(screen.scale) || 1 };
+      }
       const scale = Number(monitorList.find(monitor => monitor.focused)?.scale ?? monitorList[0]?.scale) || 1;
       return { rects: windowRects(JSON.parse(clients.stdout), monitorList), scale };
     } catch {
@@ -118,15 +125,16 @@ function createSnip({ run, copy, exists, mkdir, sleep, now = () => new Date(), h
     const choose = mode !== 'screen' && overlay.available();
     if (choose) overlay.open();
     let frame, where;
+    const screen = await here();
     try {
       if (!cursorHidden) { await cursor(false); await sleep(CURSOR_SETTLE_MS); }
-      [frame, where] = await Promise.all([grab(), choose ? layout() : null]);
+      [frame, where] = await Promise.all([grab(screen?.name), choose ? layout(screen) : null]);
     } finally { await cursor(true); }
     if (!frame) throw new Error('grim couldn’t take the screen');
     let pixels = { x: 0, y: 0, width: frame.width, height: frame.height };
     if (choose) {
       if (mode === 'window' && !where.rects.length) throw new Error('No window to pick');
-      pixels = toPixels(await overlay.pick({ frame, rects: where.rects, mode, scale: where.scale }), frame, where.scale);
+      pixels = toPixels(await overlay.pick({ frame, rects: where.rects, mode, scale: where.scale, screen }), frame, where.scale);
       if (!pixels) return { cancelled: true };
     }
     const dir = path.join(home, 'Pictures', 'Screenshots');

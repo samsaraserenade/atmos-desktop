@@ -30,9 +30,11 @@ function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAuto
     if (hides === null) { try { hides = readAutohide(); } catch { hides = false; } } // not the session: never hides
     return hides;
   }
-  /** The screen above the taskbar (all of it while it hides itself): panel windows open in it, maximised ones fill it. */
-  function workArea() {
+  /** The main screen above the taskbar (all of it while it hides itself): panel windows open in it, maximised ones fill it. A `window` on another screen: that one. */
+  function workArea(window = null) {
     const now = screen();
+    const other = window && now?.others?.find(item => item.id === window.monitor);
+    if (other) return { x: other.x, y: other.y, width: other.width, height: other.height };
     return now
       ? { x: 0, y: 0, width: now.width, height: Math.max(240, now.height - (autohide() ? 0 : TASKBAR_HEIGHT)) }
       : { x: 0, y: 0, width: 1600, height: 900 };
@@ -100,12 +102,12 @@ function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAuto
   function tellSquare() {
     const model = windows(), host = panels();
     if (!model || !host) return;
-    const area = workArea();
-    const parts = SNAP_ZONES.map(zone => snapRect(zone, area)).filter(Boolean);
     const present = new Set();
     for (const window of model.list()) {
       if (window.kind !== 'panel' || !window.panel || !Array.isArray(window.at) || !Array.isArray(window.size)) continue;
       present.add(window.address);
+      const area = workArea(window);
+      const parts = SNAP_ZONES.map(zone => snapRect(zone, area)).filter(Boolean);
       const fills = part => near(part.x, window.at[0]) && near(part.y, window.at[1]) && near(part.width, window.size[0]) && near(part.height, window.size[1]);
       const maximised = fills(area);
       // Fullscreen, left another way (a key): its title bar back.

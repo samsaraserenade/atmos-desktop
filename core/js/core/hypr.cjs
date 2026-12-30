@@ -64,10 +64,16 @@ const withWindow = (addr, body) =>
 
 // ── The display (display-scale.cjs) ─────────────────────────────────────────
 
-/** A scale of `steps`/120: only an integer goes in. */
+/** The main screen's scale, of `steps`/120: only an integer goes in. */
 function scale(steps) {
   if (!Number.isInteger(steps) || steps < 120 || steps > 360) throw new HyprArgumentError('Not a scale');
-  return `hl.monitor({ output = "", scale = ${steps}/120 })`;
+  return `if atmosScreens then atmosScreens.set({ scale = ${steps}/120 }) end`;
+}
+/** The main screen, by its connector's name (DP-1): hyprland.lua atmosScreens puts it at 0,0, the taskbar's space on it. */
+const SCREEN_NAME = /^[A-Za-z0-9-]{1,32}$/;
+function mainScreen(name) {
+  if (typeof name !== 'string' || !SCREEN_NAME.test(name)) throw new HyprArgumentError('Not a screen');
+  return `if atmosScreens then atmosScreens.set({ main = "${name}" }) end`;
 }
 
 /**
@@ -123,12 +129,12 @@ function keyboard(layout, variant = '') {
 }
 
 /**
- * The screen's kept space: the taskbar's along the bottom (all of it, or none
+ * The main screen's kept space: the taskbar's along the bottom (all of it, or none
  * while it hides itself), so maximised and snapped windows stop above it. A
  * fullscreen window covers it. The sides are kept clear (0).
  */
 function reserved(autohide) {
-  return `hl.monitor({ output = "", reserved_area = { bottom = ${autohide === true ? 0 : TASKBAR_HEIGHT} } })`;
+  return `if atmosScreens then atmosScreens.set({ autohide = ${autohide === true} }) end`;
 }
 
 /** A window's corners square, whatever its rule says (the launcher's: it stands on the taskbar). */
@@ -384,7 +390,7 @@ function placeOnOpen(places, pid) {
     + 'atmosShell.opened = function() if opened then opened() end; for _, c in ipairs(hl.get_windows()) do '
     + 'local p = c.address and c.class == "atmos" and c.pid == atmosOpening.pid and not atmosOpening.done[c.address] and atmosOpening.wanted[c.title]; '
     + 'if c.address then atmosOpening.done[c.address] = true end; '
-    + 'if p then atmosOpening.placed[c.address] = true; hl.dispatch(hl.dsp.window.resize({ x = p.width, y = p.height, window = c })); hl.dispatch(hl.dsp.window.move({ x = p.x, y = p.y, window = c })); '
+    + 'if p then atmosOpening.placed[c.address] = true; if atmosScreens then atmosScreens.bring(c) end; hl.dispatch(hl.dsp.window.resize({ x = p.width, y = p.height, window = c })); hl.dispatch(hl.dsp.window.move({ x = p.x, y = p.y, window = c })); '
     + 'if p.max and atmosMax and atmosMax.maximise then atmosMax.last[c.address] = { x = p.x, y = p.y, width = p.width, height = p.height }; atmosMax.maximise(c) end end '
     + 'end end end; '
     + `if atmosOpening then atmosOpening.wanted = { ${wanted.join(', ')} }; atmosOpening.pid = ${self} end`;
@@ -401,7 +407,7 @@ const squareSignal = () => 'if atmosMax and atmosMax.squareCorners and not atmos
   + 'if changed or next(before) ~= nil then hl.exec_cmd("/usr/bin/atmos-control square") end end end';
 /** A window placed as Atmos found it mapped, unless the open hook (placeOnOpen) placed it already. */
 function placeUnlessOpened(addr, { x, y, width, height }, maximised) {
-  const place = `hl.dispatch(hl.dsp.window.resize({ x = ${integer(width, 1, 65535, 'a width')}, y = ${integer(height, 1, 65535, 'a height')}, window = w })); hl.dispatch(hl.dsp.window.move({ x = ${integer(x, -65535, 65535, 'a position')}, y = ${integer(y, -65535, 65535, 'a position')}, window = w }))`;
+  const place = `if atmosScreens then atmosScreens.bring(w) end; hl.dispatch(hl.dsp.window.resize({ x = ${integer(width, 1, 65535, 'a width')}, y = ${integer(height, 1, 65535, 'a height')}, window = w })); hl.dispatch(hl.dsp.window.move({ x = ${integer(x, -65535, 65535, 'a position')}, y = ${integer(y, -65535, 65535, 'a position')}, window = w }))`;
   const max = maximised ? '; if atmosMax and atmosMax.max and atmosMax.maximise and not atmosMax.max[w.address] then atmosMax.maximise(w) end' : '';
   return withWindow(addr, `if not (atmosOpening and atmosOpening.placed and atmosOpening.placed[w.address]) then ${place}${max} end`);
 }
@@ -437,5 +443,5 @@ function windowGrid(points) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
+  lua: { squareWindow, noBlurWindow, blurWindow, snapWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };

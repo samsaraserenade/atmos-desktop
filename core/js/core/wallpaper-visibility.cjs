@@ -23,7 +23,9 @@ function wallpaperHidden({ list = [], active = null, desktopTitle = 'ATMOS', sel
   const windows = Array.isArray(list) ? list : [];
   const ours = window => window?.kind === 'atmos' && (selfPid === null || window.pid === selfPid);
   const desktop = windows.find(window => ours(window) && window.title === desktopTitle) || null;
-  const focused = windows.find(window => window.address === active) || null;
+  // The one with the keyboard on another screen covers nothing here.
+  const chosen = windows.find(window => window.address === active) || null;
+  const focused = chosen && desktop && Number.isInteger(chosen.monitor) && Number.isInteger(desktop.monitor) && chosen.monitor !== desktop.monitor ? null : chosen;
   if (focused && focused.fullscreen === 2 && !ours(focused)) return `a fullscreen window has the keyboard (${String(focused.class || '?').slice(0, 40)})`;
   // The workspace on screen is the focused window's; with none, the desktop's own.
   const shown = focused?.workspace?.id ?? desktop?.workspace?.id ?? null;

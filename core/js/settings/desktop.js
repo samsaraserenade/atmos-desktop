@@ -76,11 +76,24 @@ export async function renderScreen(host) {
       <input type="number" class="sa-input sm-display-custom-value" min="${scale.custom?.min ?? 100}" max="${scale.custom?.max ?? 300}" step="1" inputmode="numeric"
         value="${real(monitor.scale)}" aria-label="Scale of your own, in percent"></span></div>`);
   }
+  // Several: which is the main one (the taskbar, the launcher and games on it). The scale is that one's.
+  const screens = scale.monitor.others?.length ? [scale.monitor, ...scale.monitor.others].sort((a, b) => a.name.localeCompare(b.name)) : [];
+  if (screens.length) {
+    rows.unshift(`<div class="sa-row"><span class="sa-label">Main screen</span><span class="sa-control">
+      <select class="sa-select sm-main-screen" aria-label="Main screen">${screens.map(({ name, description }) => `<option value="${escapeHtml(name)}"${name === scale.monitor.name ? ' selected' : ''}>${escapeHtml(`${description || name} (${name})`)}</option>`).join('')}</select></span></div>`);
+  }
   host.innerHTML = `<section class="sa-section" data-section="screen" data-keywords="display scale">
     <div class="sa-heading">Screen</div><div class="sa-card">${rows.join('')}</div>
     <div class="sm-display-note" role="status" hidden></div></section>`;
   const note = host.querySelector('.sm-display-note');
   const say = (message, error = true) => { note.textContent = message || ''; note.hidden = !message; note.classList.toggle('is-error', !!message && error); };
+  host.querySelector('.sm-main-screen')?.addEventListener('change', async event => {
+    const result = await display.setMain(event.target.value);
+    if (!here()) return;
+    if (result.ok) { void renderScreen(host); return; }
+    event.target.value = scale.monitor.name;
+    say(result.error);
+  });
   if (scale.ok) {
     // One of the scales, or your own (any whole percent Hyprland takes at login: display-scale.cjs).
     const choose = async percent => {

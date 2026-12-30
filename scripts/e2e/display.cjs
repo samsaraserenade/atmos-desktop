@@ -117,13 +117,13 @@ const server = net.createServer(socket => socket.once('data', data => {
       return page.evaluate(() => document.querySelector('#sm-pages [data-section="screen"] .sm-display-note')?.textContent);
     };
     await pick(150);
-    check('150%: Hyprland told scale = 180/120, and the mouse 120/180 - 1 (a count a real pixel)', hypr.evals.at(-1) === 'hl.monitor({ output = "", scale = 180/120 }); hl.config({ input = { sensitivity = 120/180 - 1 } })', hypr.evals);
+    check('150%: Hyprland told scale = 180/120, and the mouse 120/180 - 1 (a count a real pixel)', hypr.evals.at(-1) === 'if atmosScreens then atmosScreens.set({ scale = 180/120 }) end; hl.config({ input = { sensitivity = 120/180 - 1 } })', hypr.evals);
     check('…saved for the next login as "scale 1.5"', fs.existsSync(conf) && fs.readFileSync(conf, 'utf8') === 'scale 1.5\nshell-windows 0\n');
     check('…and chosen', (await scaleNow()).pills.find(pill => pill.active)?.text === '150%');
 
     current = 'choosing 175%';
     await pick(175);
-    check('175%: Hyprland told 200/120, the nearest it takes, and the mouse 120/200 - 1', hypr.evals.at(-1) === 'hl.monitor({ output = "", scale = 200/120 }); hl.config({ input = { sensitivity = 120/200 - 1 } })', hypr.evals);
+    check('175%: Hyprland told 200/120, the nearest it takes, and the mouse 120/200 - 1', hypr.evals.at(-1) === 'if atmosScreens then atmosScreens.set({ scale = 200/120 }) end; hl.config({ input = { sensitivity = 120/200 - 1 } })', hypr.evals);
     check('…saved as "scale 1.666667", chosen as 167%', fs.readFileSync(conf, 'utf8') === 'scale 1.666667\nshell-windows 0\n' && (await scaleNow()).pills.find(pill => pill.active)?.text === '167%');
     await page.screenshot({ path: path.join(out, '2-chosen.png') });
 
@@ -161,7 +161,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.mouse.move(400, 300);
     await sleep(1200);
     const hidden = await layout();
-    check('auto-hide on: Hyprland keeps no space (reserved_area 0), saved', hypr.evals.at(-1) === 'hl.monitor({ output = "", reserved_area = { bottom = 0 } })' && /taskbar-autohide 1/.test(fs.readFileSync(conf, 'utf8')), hypr.evals.at(-1));
+    check('auto-hide on: Hyprland keeps no space (reserved_area 0), saved', hypr.evals.at(-1) === 'if atmosScreens then atmosScreens.set({ autohide = true }) end' && /taskbar-autohide 1/.test(fs.readFileSync(conf, 'utf8')), hypr.evals.at(-1));
     check('…the bar slid away, panels take the whole height', hidden.autohide && hidden.barTop >= hidden.height && hidden.panelsBottom === hidden.height, hidden);
     await page.mouse.move(400, hidden.height - 1);
     await sleep(500);
@@ -180,7 +180,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
     await sleep(500);
     const back = await layout();
-    check('off again: Hyprland keeps 54, the bar back, panels above it', hypr.evals.at(-1) === 'hl.monitor({ output = "", reserved_area = { bottom = 54 } })' && !/taskbar-autohide/.test(fs.readFileSync(conf, 'utf8')) && back.barTop === back.height - 54 && back.panelsBottom === back.height - 54, { back, last: hypr.evals.at(-1) });
+    check('off again: Hyprland keeps 54, the bar back, panels above it', hypr.evals.at(-1) === 'if atmosScreens then atmosScreens.set({ autohide = false }) end' && !/taskbar-autohide/.test(fs.readFileSync(conf, 'utf8')) && back.barTop === back.height - 54 && back.panelsBottom === back.height - 54, { back, last: hypr.evals.at(-1) });
 
     current = 'Settings → Keyboard & mouse → Mouse: the cursor';
     await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
