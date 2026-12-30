@@ -13,7 +13,7 @@
  *   → { start, specs, panelFor, runs, surfaceOf, panelOf, panelIconOf, iconData, freshIcons, refresh }
  */
 const path = require('path');
-const { ownWindowTitle, ownWindowName, ownWindowId, createPanelWindowHost } = require('./panel-window-host.cjs');
+const { ownWindowName, ownWindowId, createPanelWindowHost } = require('./panel-window-host.cjs');
 const { createPanelGeometry } = require('./panel-geometry.cjs');
 const { refOf } = require('../../plugins/plugin-dependencies.cjs');
 const { resolveContainedPath } = require('../chromium/path-security.cjs');
@@ -154,7 +154,8 @@ function createPanelWindowsMain({
       if (id.length > 'settings:'.length + 64) continue;
       const community = entry.access === 'sandboxed';
       const name = `${String(entry.manifest?.displayName || settings.label || entry.id).slice(0, 48)} settings`;
-      const label = community ? ownWindowTitle(name, titles) : name;
+      // Always a window of its own: never shown inside Settings instead, where another page's frames are.
+      const label = community ? ownWindowName(name, entry.id, titles) : name;
       if (!label) continue;
       titles.push(label);
       specs.set(id, { label, ref, icon: null, resident: false, keepsRunning: false, web: false, titleBar: false, community, settingsOnly: true });

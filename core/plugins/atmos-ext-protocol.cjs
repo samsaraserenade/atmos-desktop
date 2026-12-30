@@ -166,13 +166,20 @@ function createAtmosExtHandler({
     return new Response(buf, { headers: { ...headers, 'Content-Type': type } });
   }
 
+  /** Any answer without a policy of its own (a 404, an error, an SDK file) gets one that reaches nothing. */
+  function limited(response) {
+    if (!response.headers.has('Content-Security-Policy')) response.headers.set('Content-Security-Policy', "default-src 'none'");
+    if (!response.headers.has('Connection-Allowlist')) response.headers.set('Connection-Allowlist', '(response-origin); redirects=allow; webrtc=block');
+    return response;
+  }
+
   return {
     async handle(request) {
       try {
-        return await serve(request);
+        return limited(await serve(request));
       } catch (e) {
         error('[main] atmos-ext protocol error:', e.message);
-        return new Response('Error', { status: 500 });
+        return limited(new Response('Error', { status: 500 }));
       }
     },
   };

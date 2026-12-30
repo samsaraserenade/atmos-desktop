@@ -311,3 +311,18 @@ test('frame access: libraries, as main.js decides them', () => {
   assert.equal(rules.originMayUseLibrary('atmos-ext://plugin-nobody', charting), false);
   assert.equal(access({ entries: [finance, matrix] }).originMayUseLibrary(W, charting), false); // not running
 });
+
+test('no answer comes without limits of its own: one that’s missing, refused or an error reaches nothing', async () => {
+  const boom = await get(`${W}/plugins/weather/panel.js`, { entries: 'boom' });
+  assert.equal(boom.status, 500);
+  const missing = await get(`${W}/plugins/weather/nothing-here.html`);
+  assert.equal(missing.status, 404);
+  for (const answer of [boom, missing, await get(`${W}/plugins/finance/panel.js`), await get('atmos-ext://plugin-nobody/'), await get(`${W}/__atmos/none.js`)]) {
+    assert.equal(answer.headers.get('content-security-policy'), "default-src 'none'");
+    assert.match(answer.headers.get('connection-allowlist'), /^\(response-origin\).*webrtc=block$/);
+  }
+  for (const url of [`${W}/__atmos/sdk.js`, `${W}/plugins/weather/panel.js`, `${W}/plugins/weather/blob.bin`]) {
+    const { headers } = await get(url);
+    assert.ok(headers.get('content-security-policy') && headers.get('connection-allowlist'), url);
+  }
+});
