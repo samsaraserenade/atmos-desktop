@@ -54,6 +54,11 @@ fi
 # with ATMOS_X11=1 (see /usr/share/atmos/README).
 export ELECTRON_OZONE_PLATFORM_HINT=wayland
 
+# Qt apps ask the desktop (its portal) for their Open and Save windows, so
+# they get Atmos Files as other apps do, and hear whether it's light or dark.
+# Left alone they show Qt's own plain window. Yours, if you've set one, stays.
+export QT_QPA_PLATFORMTHEME=${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}
+
 # The keyboard layout, for Hyprland (hyprland.lua reads these three)
 # and every app (XKB_DEFAULT_* are xkbcommon's own defaults): the one
 # Settings → Keyboard & Mouse chose (display.conf: "keyboard-layout de",
