@@ -5,10 +5,11 @@
  * just taken above your windows. The steps of one are core/system/snip/snip.cjs;
  * the overlay's page is core/pages/snip.js, the picture's shot.js.
  *
- *   createSnipMain({ electron, page, ROLE, shell, runProgram, hyprEval })
+ *   createSnipMain({ electron, page, ROLE, shell, runProgram, hyprEval, capture })
  *     page, ROLE             the gate every channel is registered through
  *     shell()                the shell's windows, as they are now, or null
  *     runProgram, hyprEval   main.js's own
+ *     capture                { begin(), end() }: what a taskbar box keeps out of pictures, off it before the screen is taken (taskbar-main.cjs)
  *   → { takeScreenshot }     for the compositor's keys (atmos-control snip…)
  */
 const fs = require('fs');
@@ -16,7 +17,7 @@ const { createSnip, parsePpm } = require('./snip.cjs');
 const { cropRgb, encodePngOnWorkers } = require('./png-encode.cjs');
 const { HYPRCTL, lua: hyprLua } = require('../windows/hypr.cjs');
 
-function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram: _runProgram, hyprEval: _hyprEval }) {
+function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram: _runProgram, hyprEval: _hyprEval, capture: _capture }) {
   const { app, BrowserWindow, nativeImage } = electron;
 
   // The snipping tool (snip.cjs), in the Atmos session on Linux: the
@@ -137,7 +138,8 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
     _snip = createSnip({
       // The session's own overlay: one capture, raw, chosen from on Atmos's window.
       here: _screenHere,
-      grab: _grabScreen, // a notification on screen is in the picture, and stays: the overlay shows the same
+      // A notification on screen is in the picture, and stays: the overlay shows the same.
+      grab: async name => { await _capture.begin(); try { return await _grabScreen(name); } finally { _capture.end(); } },
       overlay: _snipOverlay,
       encodeCrop: _encodeCrop,
       write: (file, bytes) => fs.promises.writeFile(file, bytes),

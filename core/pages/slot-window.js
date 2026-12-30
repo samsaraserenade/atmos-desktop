@@ -5,12 +5,13 @@
  */
 import { followLook } from './look.js';
 
+const asked = new URLSearchParams(location.search);
 followLook();
 const [{ mountSlotPopup }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
   import('../plugins/plugin-frame-host.js'), import('../plugins/plugin-list.js'),
 ]);
 mountSlotPopup({
   plugins: await listInstalledPlugins(), services: await listInstalledServices(),
-  ref: new URLSearchParams(location.search).get('ext'), container: document.body,
+  ref: asked.get('ext'), captured: asked.get('captured') === '1', container: document.body,
   onSize: height => { void window.atmosCore?.slotPopup?.size(height); },
 });

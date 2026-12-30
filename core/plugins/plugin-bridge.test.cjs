@@ -847,10 +847,16 @@ test('the taskbar slot: only a plugin that declares one, words only, null for no
   assert.equal((await request('taskbar.set', { text: '4°', html: '<b>' })).error, undefined);
   assert.equal((await request('taskbar.set', null)).error, undefined);
   assert.equal((await request('taskbar.set', 'x')).error.name, 'TypeError');
-  assert.deepEqual(said, [{ text: '4°', sub: undefined, title: undefined, image: undefined, dim: false }, null]);
+  assert.deepEqual(said, [{ text: '4°', sub: undefined, title: undefined, image: undefined, dim: false, tone: undefined }, null]);
+  // In a picture of the screen: something else, or nothing; words only again, and never one inside another.
+  assert.equal((await request('taskbar.set', { text: '$5', tone: 'up', whenCaptured: { text: '+2%', html: '<b>', whenCaptured: { text: '$5' } } })).error, undefined);
+  assert.deepEqual(said[2].whenCaptured, { text: '+2%', sub: undefined, title: undefined, image: undefined, dim: false, tone: undefined });
+  await request('taskbar.set', { text: '$5', whenCaptured: null });
+  assert.equal(said[3].whenCaptured, null);
+  assert.equal((await request('taskbar.set', { text: '$5', whenCaptured: 'x' })).error.name, 'TypeError');
   const without = harness(createPluginBridge, { extension: { frame: { slot: null } }, deps });
   assert.match((await without.request('taskbar.set', { text: 'hi' })).error.message, /has no slot on the taskbar/);
-  assert.equal(said.length, 2);
+  assert.equal(said.length, 4);
 });
 
 test('what\'s playing: only with "nowPlaying", a player\'s id and the four controls', async t => {

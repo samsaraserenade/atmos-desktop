@@ -43,7 +43,7 @@ setInterval(tick, 100);
 });
 extension('sky', { displayName: 'Sky', contributes: { panel: { label: 'Sky' }, boot: true, taskbar: { label: 'Sky now', icon: 'icon.svg' } } }, {
   'icon.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="5"/></svg>',
-  'boot.js': "import atmos from 'atmos-sdk';\natmos.taskbar.set({ text: '4°', sub: 'Rain' });\n",
+  'boot.js': "import atmos from 'atmos-sdk';\nlet sub = 'Rain';\nconst say = () => atmos.taskbar.set({ text: '4°', sub, tone: 'up', whenCaptured: { text: 'Weather' } });\nsay();\natmos.taskbar.onRightClick(() => { sub = sub === 'Rain' ? 'Wet' : 'Rain'; say(); });\n",
   'panel.js': "document.body.textContent = 'Sky';\n",
 });
 extension('no-slot', { displayName: 'No Slot', contributes: { boot: true } }, {
@@ -162,6 +162,24 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     const sky = (await slots(bar))[0];
     check('Sky\'s: its icon and what it said before it was on', sky?.text === '4°' && sky.sub === 'Rain' && sky.icon, await slots(bar));
     await bar.screenshot({ path: path.join(out, 'three.png') });
+    current = 'a picture of the screen';
+    const skySays = async () => { const item = (await slots(bar)).find(each => each.key === 'plugin:sky'); return `${item?.text}/${item?.sub}`; };
+    check('its smaller line in the gain colour', await bar.evaluate(() => { const slot = document.querySelector('[data-tray="plugin:sky"]'); return getComputedStyle(slot.querySelector('.taskbar-slot-sub')).color !== getComputedStyle(document.querySelector('[data-tray="plugin:clock"] .taskbar-slot-sub')).color; }));
+    await bar.click('[data-tray="plugin:sky"]', { button: 'right' });
+    check('a right click is its own, and opens nothing', await until(async () => await skySays() === '4°/Wet') && !(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(win => win.getTitle() === 'Sky'))), await skySays());
+    await bar.click('[data-tray="plugin:sky"]', { button: 'right' });
+    await until(async () => await skySays() === '4°/Rain');
+    const recorder = path.join(runtime, 'atmos-record');
+    fs.writeFileSync(path.join(recorder, 'starting'), String(process.pid));
+    const started = Date.now();
+    check('a recording about to start: what it shows instead, before the label is gone', await until(async () => await skySays() === 'Weather/', 3000) && Date.now() - started < 350, [await skySays(), Date.now() - started]);
+    fs.rmSync(path.join(recorder, 'starting'));
+    check('…over: as it was', await until(async () => await skySays() === '4°/Rain', 5000), await skySays());
+    if (fs.existsSync('/usr/bin/grim')) {
+      await bar.evaluate(() => { window.__sky = []; const text = document.querySelector('[data-tray="plugin:sky"] .taskbar-slot-text'); new MutationObserver(() => window.__sky.push(text.textContent)).observe(text, { childList: true, characterData: true, subtree: true }); });
+      const taken = await page.evaluate(() => window.atmosCore.snip.run('screen')).catch(error => String(error));
+      check('a screenshot: the same while it\'s taken, then back', await until(async () => await skySays() === '4°/Rain') && (await bar.evaluate(() => window.__sky.includes('Weather'))), [taken, await bar.evaluate(() => window.__sky)]);
+    }
     await bar.click('[data-tray="plugin:sky"]');
     const opened = await until(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(win => win.getTitle() === 'Sky')));
     check('a click on it opens its panel', opened);

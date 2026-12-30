@@ -72,6 +72,8 @@ function drawSlot(element, { key, label, icon, opens, shows }) {
   element.title = shows.title || label;
   element.classList.toggle('opens', opens);
   element.classList.toggle('is-dim', shows.dim === true);
+  element.classList.toggle('is-up', shows.tone === 'up');
+  element.classList.toggle('is-down', shows.tone === 'down');
   element.classList.toggle('is-read', shows.read === true);
   if (opens) { element.setAttribute('role', 'button'); element.tabIndex = 0; element.setAttribute('aria-label', `${label}: ${[shows.text, shows.sub].filter(Boolean).join(', ')}`); }
 }
@@ -157,13 +159,19 @@ function setupSlots() {
   const mine = item => !asFlyouts || item.key === 'apps' || (item.screen ?? null) === thisScreen;
   const take = list => { every = Array.isArray(list) ? list : []; slots = every.filter(mine); drawSlots(); };
   let told = false;
-  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } else if (topic === 'notification-sound' && !otherScreen) playNotificationSound(); });
+  // Said once it's drawn: a screenshot waits for what a box keeps out of it (taskbar-main.cjs). Its next frame, then past it.
+  const drawnSay = serial => requestAnimationFrame(() => setTimeout(() => api?.slotsDrawn?.(serial, slots.map(item => item.key)), 0));
+  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); drawnSay(payload?.serial); } else if (topic === 'notification-sound' && !otherScreen) playNotificationSound(); });
   void Promise.resolve(api?.slots?.()).then(list => { if (!told) take(list); }, () => {});
   const keyOf = event => event.target.closest?.('.taskbar-slot')?.dataset.tray;
   bar.addEventListener('click', event => { const key = keyOf(event); if (key) openSlot(key); });
   // A notification: away without opening it.
   const away = event => { if (keyOf(event) === 'notice') { event.preventDefault(); void api?.dismissNotice?.(); } };
-  bar.addEventListener('contextmenu', away);
+  bar.addEventListener('contextmenu', event => {
+    away(event);
+    const item = slots.find(each => each.key === keyOf(event));
+    if (item?.icon !== undefined && item.key !== 'notice') { event.preventDefault(); void api?.clickSlot?.(item.key, true); } // a plugin's: its own
+  });
   bar.addEventListener('auxclick', event => { if (event.button === 1) away(event); });
   bar.addEventListener('keydown', event => {
     const key = keyOf(event);

@@ -82,6 +82,8 @@ export interface Surface {
   trackGlass(): () => void;
   /** @firstParty A panel with "titleBar": true, its window's title bar: the room Atmos's window buttons take at its top right. Null for any other. */
   readonly windowControls?: { readonly width: number; readonly height: number } | null;
+  /** SDK 1.30: a taskbar slot's popup opened while the screen is recorded: leave out what you'd keep out of it. */
+  readonly captured?: boolean;
   /** @firstParty The same panel: where its top row is empty, in frame pixels. Dragging there moves the window, a double-click maximises it. [] clears it. */
   setDragRegions(regions: { x: number; y: number; width: number; height: number }[]): Promise<void>;
   /** SDK 1.28: a panel in a window of its own closes it, as its close button does. Refused where the panel has none. */
@@ -224,12 +226,21 @@ export interface TaskbarSlot {
   image?: string | null;
   /** SDK 1.27: drawn fainter: there, but resting (a paused song). */
   dim?: boolean;
+  /** SDK 1.30: `sub` in the theme's colour for a gain or a loss. */
+  tone?: 'up' | 'down' | null;
+  /**
+   * SDK 1.30: what it shows instead in screenshots and while the screen is recorded, by Atmos's own tools (null:
+   * nothing). Your popup is closed for them; opened while recording, `atmos.surface.captured` is true in it.
+   */
+  whenCaptured?: Omit<TaskbarSlot, 'whenCaptured'> | null;
 }
 export interface TaskbarApi {
   /** What your slot shows ("contributes.taskbar"), or null for nothing. The taskbar takes it at most four times a second. */
   set(shows: TaskbarSlot | null): Promise<void>;
   /** SDK 1.27: a click on it, with "click": true in "contributes.taskbar" (it then opens nothing). Listen in boot.js. */
   onClick(fn: () => void): Unsubscribe;
+  /** SDK 1.30: a right click on it, always yours. Listen in boot.js. */
+  onRightClick(fn: () => void): Unsubscribe;
 }
 /** SDK 1.26 */
 export declare const taskbar: TaskbarApi;

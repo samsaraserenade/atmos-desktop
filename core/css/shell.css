@@ -148,6 +148,8 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 /* A line on its own has the room of both. */
 .taskbar-slot-text:has(+ .taskbar-slot-sub:empty) { font-size:1.12rem; }
 .taskbar-slot-sub { font-size:.64rem; color:rgba(var(--ink-rgb),.6); }
+.taskbar-slot.is-up .taskbar-slot-sub { color:var(--color-positive, #34d399); }
+.taskbar-slot.is-down .taskbar-slot-sub { color:var(--color-negative, #f87171); }
 .taskbar-slot.is-dim > * { opacity:.5; }
 /* A notification (taskbar-tray.js): it opens out of its picture, which stays put; faint once its time is up. */
 #sidebar-footer.is-taskbar .taskbar-slot[data-tray="notice"] { overflow:clip; justify-content:flex-end; }

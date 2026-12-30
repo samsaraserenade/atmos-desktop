@@ -10,7 +10,7 @@
  *     page, roles, ROLE   the gate every channel is registered through
  *     shell(), windows(), panelWindows(), shellMode(), extensionPreferences(),
  *     fontDefaults()      main.js's own, as they are now
- *   → { apps, panelFor, programName, nativeWindows, tellApps, slots, slotsChanged, openSlotPopup, closeSlotPopup }
+ *   → { apps, panelFor, programName, nativeWindows, tellApps, slots, slotsChanged, openSlotPopup, closeSlotPopup, capture }
  */
 const fs = require('fs');
 const path = require('path');
@@ -68,6 +68,7 @@ function createTaskbarMain({
   // Each a plugin's (Clock and Now Playing come with Atmos). The shell's taskbar window draws
   // them, or the desktop window where it has the taskbar itself.
   let _slotsStore = null;
+  let _slotsSerial = 0; // the list last told, numbered
   let _slotsKnown = null; // the slots there are, till a plugin starts, stops or changes
   function _knownSlots() {
     return (_slotsKnown ??= _framedEntries().flatMap(entry => {
@@ -80,7 +81,7 @@ function createTaskbarMain({
     known: _knownSlots,
     screens: () => _shell()?.screens() ?? [],
     centred: () => { try { return /^taskbar-centre 1$/m.test(fs.readFileSync(path.join(app.getPath('userData'), 'display.conf'), 'utf8')); } catch { return false; } },
-    tell: list => { for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'slots', { list }); },
+    tell: list => { _slotsSerial += 1; for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'slots', { list, serial: _slotsSerial }); },
   }));
   function _slotsChanged() {
     _slotsKnown = null;
@@ -97,10 +98,11 @@ function createTaskbarMain({
     return !!over && _taskbarSlots().moveTo(key, over.screen, over.side) && !over.own;
   });
   // A click on one that takes it itself ("click" in contributes.taskbar): to its frames (plugin-frame-host.js).
-  _page.handle('taskbar:slot-click', [ROLE.shell, ROLE.desktop], (_event, key) => {
-    if (!_taskbarSlots().drawn().some(slot => slot.key === key && slot.click && slot.shows)) return false;
-    if (key === NOTICE) return _notifications().click();
-    for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.background])) contents.send('taskbar:slot-clicked', key);
+  // A right click is always its own (atmos.taskbar.onRightClick).
+  _page.handle('taskbar:slot-click', [ROLE.shell, ROLE.desktop], (_event, key, right) => {
+    if (!_taskbarSlots().drawn().some(slot => slot.key === key && (slot.click || right === true) && slot.shows)) return false;
+    if (key === NOTICE) return right !== true && _notifications().click();
+    for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.background])) contents.send('taskbar:slot-clicked', key, right === true);
     return true;
   });
   _page.handle('taskbar:dismiss-notice', [ROLE.shell, ROLE.desktop], () => _notifications().dismissCurrent());
@@ -111,6 +113,38 @@ function createTaskbarMain({
     const entry = _askingPlugin(event, kind, id);
     return entry ? _taskbarSlots().say(refOf(entry), value) : false;
   });
+
+  // ── A picture of the screen ─────────────────────────────────────────────────
+  // What a slot keeps out of screenshots and recordings (`whenCaptured`) is off the taskbar before one is taken, and
+  // its small panel closed. The recorder's label is up for a third of a second first (atmos-record): time enough.
+  let _taking = 0, _recorded = false;
+  const _drawnBy = new Set(); // waiting for the taskbars: (serial, keys) => void
+  _page.on('taskbar:slots-drawn', [ROLE.shell, ROLE.desktop], (_event, serial, keys) => { for (const note of [..._drawnBy]) note(serial, Array.isArray(keys) ? keys : []); });
+  /** Swapped and drawn (or 400 ms gone: a taskbar that's off the screen draws nothing). */
+  function _hideFromPicture() {
+    if (!_slotsStore) return Promise.resolve();
+    const popup = _slotPopup && _slotsStore.hides(_slotPopup.key) ? _slotPopup : null;
+    if (popup) _endSlotPopup(popup, 'none');
+    const was = _slotsStore.captured();
+    const missing = new Set(_slotsStore.capture(true));
+    if (!popup && (was || !missing.size)) return Promise.resolve();
+    const serial = _slotsSerial;
+    return new Promise(resolve => {
+      const done = () => { clearTimeout(late); _drawnBy.delete(note); setTimeout(resolve, 50); }; // a frame or two, on the screen
+      const note = (drawn, keys) => { if (drawn < serial) return; for (const key of keys) missing.delete(key); if (!missing.size) done(); };
+      const late = setTimeout(done, 400);
+      _drawnBy.add(note);
+      if (was || !missing.size) done();
+    });
+  }
+  const _pictureOver = () => { if (!_taking && !_recorded) _slotsStore?.capture(false); };
+  const capture = {
+    /** Before a screenshot; `end()` once the screen is taken. */
+    begin() { _taking += 1; return _hideFromPicture(); },
+    end() { _taking = Math.max(0, _taking - 1); _pictureOver(); },
+    /** A recording starting or running, or over. */
+    recording(running) { if (_recorded === running) return; _recorded = running; if (running) void _hideFromPicture(); else _pictureOver(); },
+  };
 
   // ── A slot's small panel (SDK 1.27, "popup" in contributes.taskbar) ──────────
   // The plugin's own page over the shell's flyout window, which draws the
@@ -161,7 +195,7 @@ function createTaskbarMain({
     // Laid out at its width from the start, over the window but showing nothing yet.
     view.setBounds({ x: 1, y: 1, width: popup.width, height: 1 });
     win.contentView.addChildView(view);
-    void view.webContents.loadURL(`atmos-app://local/slot.html?ext=${encodeURIComponent(data.key)}`).catch(() => {});
+    void view.webContents.loadURL(`atmos-app://local/slot.html?ext=${encodeURIComponent(data.key)}${_taskbarSlots().captured() ? '&captured=1' : ''}`).catch(() => {});
     return true;
   }
   _page.handle('slot-popup:size', [ROLE.panel], (event, height) => {
@@ -183,7 +217,7 @@ function createTaskbarMain({
 
   return {
     apps: _taskbarApps, panelFor: _taskbarPanel, programName: _taskbarProgramName, nativeWindows: _taskbarNativeWindows, tellApps: _tellTaskbarApps,
-    slots: _taskbarSlots, slotsChanged: _slotsChanged, openSlotPopup: _openSlotPopup, closeSlotPopup: _closeSlotPopup,
+    slots: _taskbarSlots, slotsChanged: _slotsChanged, openSlotPopup: _openSlotPopup, closeSlotPopup: _closeSlotPopup, capture,
   };
 }
 

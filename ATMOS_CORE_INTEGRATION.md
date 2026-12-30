@@ -442,7 +442,14 @@ atmos.taskbar.set({ text: '4°', sub: 'Rain', title: 'Rain until six' });
 - A click opens its popup, else your panel. With neither, it does nothing. To
   take the click yourself (SDK 1.27), declare `"click": true` and say what it does
   in boot.js: `atmos.taskbar.onClick(() => { … })`. The click is all yours then: a
-  popup declared beside it never opens.
+  popup declared beside it never opens. A right click is always yours:
+  `atmos.taskbar.onRightClick(fn)` (SDK 1.30).
+- `tone: 'up'` or `'down'` (SDK 1.30) colours `sub` as a gain or a loss.
+- `whenCaptured` (SDK 1.30) is what it shows instead in Atmos's screenshots and
+  recordings, or `null` for nothing: `{ text: '$1,240', whenCaptured: { text: '+2%' } }`.
+  Atmos swaps it itself. Your popup closes for them too; one opened while recording
+  has `atmos.surface.captured` true. Another program's recording or screen share
+  isn't covered.
 - The clock is a plugin like yours (`plugins/clock`), so one of your own can
   replace it:
 
@@ -784,7 +791,7 @@ use something new, ask for the Atmos that has it:
 
 | Atmos | SDK | New in it |
 |---|---|---|
-| 2.0.30 | 1.30 | `plugin.json` (`extension.json` still works), `atmos.plugin` (`atmos.extension` still works), `plugin:<id>` for every plugin |
+| 2.0.30 | 1.30 | Taskbar slots: `tone`, `whenCaptured`, `onRightClick`; `plugin.json` (`extension.json` still works), `atmos.plugin` (`atmos.extension` still works), `plugin:<id>` for every plugin |
 | 2.0.28 | 1.29 | Idle panels sleep; `atmos.surface.setBusy`, `"sleeps"` for `boot.js` |
 | 2.0.20 | 1.27 | Taskbar slots with popups, pictures and clicks; `atmos.nowPlaying` |
 | 2.0.15 | 1.24 | |

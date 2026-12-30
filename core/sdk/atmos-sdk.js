@@ -694,13 +694,19 @@ export const panel = Object.freeze({
  * With "click": true there, a click is yours: onClick(fn), in boot.js, says what
  * it does (SDK 1.27). Else it opens your popup (SDK 1.27:
  * "popup": "popup.js" there, a small panel above the slot, as tall as what it
- * draws), else your panel.
+ * draws), else your panel. A right click is always yours: onRightClick(fn).
+ * `tone` 'up' or 'down' colours `sub` as a gain or a loss. `whenCaptured`: what
+ * it shows instead, or null for nothing, in screenshots and recordings (SDK 1.30).
  */
 export const taskbar = Object.freeze({
   set: shows => ask('taskbar.set', shows ?? null),
   onClick(fn) {
     if (typeof fn !== 'function') throw new TypeError('atmos.taskbar.onClick(fn): fn must be a function');
     return subscribe('taskbar.click', () => fn());
+  },
+  onRightClick(fn) {
+    if (typeof fn !== 'function') throw new TypeError('atmos.taskbar.onRightClick(fn): fn must be a function');
+    return subscribe('taskbar.rightClick', () => fn());
   },
 });
 

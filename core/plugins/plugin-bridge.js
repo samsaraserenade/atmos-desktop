@@ -861,7 +861,9 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     'taskbar.set': async value => {
       if (!extension.frame?.slot) throw new BridgeError(`${self} has no slot on the taskbar ("contributes.taskbar" in its plugin.json)`, 'TypeError');
       const said = value === null ? null : plainObject(value, 'what the slot shows');
-      await deps.saySlot?.(said && { text: said.text, sub: said.sub, title: said.title, image: said.image, dim: said.dim === true });
+      const shows = value => ({ text: value.text, sub: value.sub, title: value.title, image: value.image, dim: value.dim === true, tone: value.tone });
+      const other = said?.whenCaptured; // SDK 1.30: in a picture of the screen
+      await deps.saySlot?.(said && { ...shows(said), ...(other !== undefined && { whenCaptured: other === null ? null : shows(plainObject(other, '"whenCaptured"')) }) });
     },
 
     // Notifications (no reply expected).

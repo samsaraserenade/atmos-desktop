@@ -82,5 +82,9 @@ test('what is being recorded, from atmos-record\'s run folder: its start, file a
   fs.writeFileSync(path.join(dir, 'started'), '1765100000\n');
   assert.deepEqual(readRecordingState(dir, { alive: pid => pid === 4242 }), { recording: true, started: 1765100000000, file: video, bytes: 4096 });
   assert.deepEqual(readRecordingState(dir, { alive: () => false }), { recording: false }, 'a pid left behind by a recorder gone: idle');
+  // Its label still up: about to.
+  fs.writeFileSync(path.join(dir, 'starting'), '77\n');
+  assert.deepEqual(readRecordingState(dir, { alive: pid => pid === 77 }), { recording: false, starting: true });
+  assert.deepEqual(readRecordingState(dir, { alive: () => false }), { recording: false }, 'one that never started');
   fs.rmSync(dir, { recursive: true, force: true });
 });

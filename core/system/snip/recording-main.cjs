@@ -4,14 +4,15 @@
  * as it was): its settings, starting and stopping it, and one running told to
  * the pages. What it reads and runs is core/system/snip/recording.cjs.
  *
- *   createRecordingMain({ electron, page, roles, ROLE, runProgram })
+ *   createRecordingMain({ electron, page, roles, ROLE, runProgram, onRunning })
  *     page, roles, ROLE   the gate every channel is registered through
  *     runProgram          main.js's own
+ *     onRunning(running)  one about to start or running, or over (taskbar-main.cjs capture)
  */
 const path = require('path');
 const { createRecording, watchRecording } = require('./recording.cjs');
 
-function createRecordingMain({ electron, page: _page, roles: _roles, ROLE, runProgram: _runProgram }) {
+function createRecordingMain({ electron, page: _page, roles: _roles, ROLE, runProgram: _runProgram, onRunning = () => {} }) {
   const { app } = electron;
 
   // The screen recorder (recording.cjs; linux/programs/atmos-record does the recording): Settings → Desktop → Recording's
@@ -36,6 +37,7 @@ function createRecordingMain({ electron, page: _page, roles: _roles, ROLE, runPr
   let _recordingWatch = null;
   function _recordingState() {
     _recordingWatch ??= watchRecording(path.join(process.env.XDG_RUNTIME_DIR || '/tmp', 'atmos-record'), state => {
+      onRunning(state.recording || state.starting === true);
       const shown = { recording: state.recording, started: state.started ?? null, bytes: state.bytes ?? null };
       for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('recording:changed', shown);
     });

@@ -307,15 +307,20 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // order and places after a drag; all there are, and one turned on or off (Settings); what a plugin's shows.
     slots: () => ipcRenderer.invoke('taskbar:slots'),
     dismissNotice: () => ipcRenderer.invoke('taskbar:dismiss-notice'),
-    clickSlot: key => ipcRenderer.invoke('taskbar:slot-click', String(key)),
-    onSlotClick: fn => { ipcRenderer.on('taskbar:slot-clicked', (_event, key) => fn(key)); },
+    clickSlot: (key, right = false) => ipcRenderer.invoke('taskbar:slot-click', String(key), right === true),
+    onSlotClick: fn => { ipcRenderer.on('taskbar:slot-clicked', (_event, key, right) => fn(key, right === true)); },
     arrangeSlots: (keys, places) => ipcRenderer.invoke('taskbar:arrange-slots', Array.isArray(keys) ? keys.map(String) : [],
       places && typeof places === 'object' ? Object.fromEntries(Object.entries(places).map(([key, side]) => [key, String(side)])) : {}),
     // One dragged past the bar's end, to `x` of it: resolves to whether it's on another screen's taskbar now.
     slotOver: (key, x) => ipcRenderer.invoke('taskbar:slot-over', String(key), Number(x)),
     turnSlot: (key, on) => ipcRenderer.invoke('taskbar:slot-turn', String(key), on === true),
-    saySlot: (kind, id, value) => ipcRenderer.invoke('taskbar:slot-say', String(kind), String(id),
-      value && typeof value === 'object' ? { text: value.text, sub: value.sub, title: value.title, image: typeof value.image === 'string' ? value.image : null, dim: value.dim === true } : null),
+    saySlot: (kind, id, value) => {
+      const shows = said => (said && typeof said === 'object' ? { text: said.text, sub: said.sub, title: said.title, image: typeof said.image === 'string' ? said.image : null, dim: said.dim === true, tone: typeof said.tone === 'string' ? said.tone : null } : null);
+      const slot = shows(value);
+      return ipcRenderer.invoke('taskbar:slot-say', String(kind), String(id), slot && value.whenCaptured !== undefined ? { ...slot, whenCaptured: shows(value.whenCaptured) } : slot);
+    },
+    // Drawn, the list the main process numbered `serial`: the slots on this taskbar.
+    slotsDrawn: (serial, keys) => ipcRenderer.send('taskbar:slots-drawn', Number(serial), Array.isArray(keys) ? keys.map(String) : []),
     // The shutdown animation (pages/intro.js): its preview over, or its shutdown reached the splash; how it ran.
     introDone: stats => ipcRenderer.invoke('taskbar:intro-done', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),
     introAtSplash: stats => ipcRenderer.invoke('taskbar:intro-at-splash', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),

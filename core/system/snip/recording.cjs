@@ -87,14 +87,15 @@ function createRecording({ file, run, program = PROGRAM, fsImpl = fs }) {
 
 /**
  * What's being recorded now, from atmos-record's run folder ($XDG_RUNTIME_DIR/atmos-record: pid, file, started):
- * { recording: true, started (ms), file, bytes } while its recorder runs, else { recording: false }. Said on the taskbar, so a recording can't run
+ * { recording: true, started (ms), file, bytes } while its recorder runs, else { recording: false } (`starting: true` with its label up, before it). Said on the taskbar, so a recording can't run
  * unnoticed -- the
  * taskbar shows this (taskbar-tray.js). `alive(pid)`: whether that process runs.
  */
 function readRecordingState(dir, { fsImpl = fs, alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } } } = {}) {
   const read = name => { try { return fsImpl.readFileSync(path.join(dir, name), 'utf8').trim(); } catch { return ''; } };
+  const runs = pid => Number.isInteger(pid) && pid > 1 && alive(pid);
   const pid = Number(read('pid'));
-  if (!(Number.isInteger(pid) && pid > 1) || !alive(pid)) return { recording: false };
+  if (!runs(pid)) return runs(Number(read('starting'))) ? { recording: false, starting: true } : { recording: false };
   const file = read('file'), started = Number(read('started'));
   let bytes = null;
   try { bytes = fsImpl.statSync(file).size; } catch { /* not written yet */ }
@@ -110,7 +111,7 @@ function watchRecording(dir, onChange, { fsImpl = fs, everyMs = 2000, alive } = 
   let last = { recording: false }, timer = null, watcher = null;
   const look = () => {
     const now = readRecordingState(dir, { fsImpl, ...(alive ? { alive } : {}) });
-    if (now.recording || last.recording) { last = now; onChange(now); }
+    if (now.recording || last.recording || now.starting || last.starting) { last = now; onChange(now); }
   };
   try { fsImpl.mkdirSync(dir, { recursive: true }); watcher = fsImpl.watch(dir, () => look()); } catch { /* the timer still looks */ }
   timer = setInterval(look, everyMs);

@@ -184,3 +184,31 @@ test('a notification: at the right, first there, until you move it; drawn only w
   fs.writeFileSync(w.file, JSON.stringify({ format: 2, on: ['plugin:clock', 'record', 'apps'], sides: { apps: 'right', 'plugin:clock': 'left' } }));
   assert.deepEqual(made({ file: w.file }).all().filter(item => item.side === 'right').map(item => item.key), ['notice', 'record', 'apps']);
 });
+
+test('a picture of the screen: what a slot shows instead, told at once, and back after; one that says nothing of it stays', () => {
+  const w = made();
+  w.slots.turn('plugin:weather', true);
+  w.slots.say('plugin:weather', { text: '$1,240', sub: '+2%', tone: 'up', whenCaptured: { text: '+2%', tone: 'up' } });
+  w.slots.say('plugin:clock', { text: '13:37' });
+  w.pass();
+  const shown = () => w.told.at(-1).map(item => item.shows?.text ?? null);
+  assert.deepEqual(shown(), ['$1,240', '13:37']);
+  assert.doesNotMatch(JSON.stringify(w.told.at(-1)), /whenCaptured/);
+  assert.deepEqual(w.slots.capture(true), ['plugin:weather']);
+  assert.deepEqual(shown(), ['+2%', '13:37']);
+  assert.equal(w.slots.captured() && w.slots.hides('plugin:weather') && !w.slots.hides('plugin:clock'), true);
+  // Said meanwhile: still kept out of it.
+  w.slots.say('plugin:weather', { text: '$1,300', whenCaptured: null });
+  w.pass();
+  assert.deepEqual(shown(), [null, '13:37']);
+  assert.doesNotMatch(JSON.stringify(w.told.slice(-2)), /1,[23]\d0/);
+  w.slots.capture(false);
+  assert.deepEqual(shown(), ['$1,300', '13:37']);
+  w.slots.say('plugin:weather', { text: '$1,300' });
+  assert.deepEqual(w.slots.capture(true), [], 'no longer asked for');
+});
+
+test('a tone is up or down, nothing else', () => {
+  assert.equal(cleanSlot({ text: 'a', tone: 'up' }).tone, 'up');
+  assert.equal('tone' in cleanSlot({ text: 'a', tone: 'red; x' }), false);
+});

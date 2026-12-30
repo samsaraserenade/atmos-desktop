@@ -1320,6 +1320,7 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
           // Atmos's window header over the top of the panel: there's none any more (25 Dec), kept for the SDK's contract.
           titlebar: false,
           // The panel is the window's title bar (Atmos Browser's window): Core's buttons over its top right.
+          ...(surface.type === 'popup' ? { captured: surface.captured === true } : {}),
           ...(surface.type === 'panel' && _windowControls ? { windowControls: { ..._windowControls } } : {}),
         },
         entry: `${base}${surface.entry}`,
@@ -1695,8 +1696,8 @@ export function mountPanelWindow({ plugins = [], services = [], panel, container
   return null;
 }
 
-/** A taskbar slot's small panel (slot.html): `ref`'s popup in `container`; `onSize(height)` as what it draws changes. */
-export function mountSlotPopup({ plugins = [], services = [], ref, container, onSize }) {
+/** A taskbar slot's small panel (slot.html): `ref`'s popup in `container` (`captured`: opened while the screen is recorded); `onSize(height)` as what it draws changes. */
+export function mountSlotPopup({ plugins = [], services = [], ref, container, captured = false, onSize }) {
   _libraryBases = new Map();
   for (const service of services) {
     if (service.libraryBase && service.active !== false && service.enabled !== false) _libraryBases.set(service.id, service.libraryBase);
@@ -1707,13 +1708,13 @@ export function mountSlotPopup({ plugins = [], services = [], ref, container, on
     if (!checkPluginCompatibility(extension.manifest || {}, `${extension.kind} '${extension.id}'`).compatible) continue;
     _framed.set(key(extension), extension);
     _registered();
-    return _createFrame(extension, { type: 'popup', id: extension.id, entry: popup.entry, label: extension.frame.slot.label, onSize }, container);
+    return _createFrame(extension, { type: 'popup', id: extension.id, entry: popup.entry, label: extension.frame.slot.label, captured, onSize }, container);
   }
   return null;
 }
 
 // A click on a slot that takes it itself, to its plugin's frames here.
-window.atmosCore?.taskbar?.onSlotClick?.(ref => { if (_framed.has(ref)) _broadcast(ref, 'taskbar.click', null); });
+window.atmosCore?.taskbar?.onSlotClick?.((ref, right) => { if (_framed.has(ref)) _broadcast(ref, right ? 'taskbar.rightClick' : 'taskbar.click', null); });
 // What's playing (now-playing.cjs), to the frames here that may know.
 window.atmosCore?.nowPlaying?.onChange?.(players => {
   for (const [ref, extension] of _framed) if (extension.permissions?.nowPlaying === true) _broadcast(ref, 'nowPlaying', players);

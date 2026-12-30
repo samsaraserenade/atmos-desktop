@@ -129,6 +129,7 @@ print(re.sub(r"[^\w .-]+","",n).strip()[:40])')
 
   # A press right after stopping starts at once: the "Saved" label from before goes, so it isn't in the video.
   pkill -f "^[^ ]+ $LABEL( |\$)" 2>/dev/null   # the label program itself (interpreter + its path), nothing else
+  echo "$$" >"$RUN/starting"   # Atmos takes off its taskbar what stays out of pictures (recording.cjs), while the label is up
   label "Recording" 0.35   # waits until it's gone, so it isn't in the video
 
   rm -f "$RUN/limited"

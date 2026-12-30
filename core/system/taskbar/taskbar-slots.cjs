@@ -15,8 +15,13 @@
  *
  * What a slot says is data, never markup: `text`, a smaller `sub` under it,
  * `title` for its tooltip, `image` a small picture after them (a song's
- * cover), `dim` for what's there but resting. The taskbar is told at once, but
+ * cover), `dim` for what's there but resting, `tone` ('up' or 'down') the smaller
+ * line in the theme's gain or loss colour. The taskbar is told at once, but
  * at most every TELL_MS however often it's said.
+ *
+ * `whenCaptured`: what it shows instead (null: nothing) in a screenshot and
+ * while the screen is recorded (capture(true)): a balance stays out of them.
+ * Swapped here, so it never waits for a plugin.
  */
 const fs = require('fs');
 const path = require('path');
@@ -48,11 +53,11 @@ function line(value, max) {
   return letters.length > max ? `${letters.slice(0, max - 1).join('').trimEnd()}…` : plain;
 }
 
-/** What a slot shows, cleaned: { text, sub, title, image, dim }, or null for nothing (its slot is then not drawn). */
+/** What a slot shows, cleaned: { text, sub, title, image, dim } and `tone` where it has one, or null for nothing (its slot is then not drawn). */
 function cleanSlot(value) {
   if (!value || typeof value !== 'object') return null;
   const text = line(value.text, LIMITS.text), sub = line(value.sub, LIMITS.sub);
-  return text || sub ? { text, sub, title: line(value.title, LIMITS.title), image: imageOf(value.image), dim: value.dim === true } : null;
+  return text || sub ? { text, sub, title: line(value.title, LIMITS.title), image: imageOf(value.image), dim: value.dim === true, ...((value.tone === 'up' || value.tone === 'down') && { tone: value.tone }) } : null;
 }
 
 function keysOf(list) {
@@ -82,6 +87,8 @@ function createTaskbarSlots({ file, known, tell, screens = () => [], centred = (
     }
   } catch { /* none kept: Atmos's own */ }
   const said = new Map(); // key -> what it shows
+  const instead = new Map(); // key -> what it shows in a picture of the screen (null: nothing), where it says so
+  let captured = false;
   let notice = null; // the notification there is: { icon, shows }
   let timer = null, last = null, toldAt = -Infinity;
 
@@ -119,7 +126,8 @@ function createTaskbarSlots({ file, known, tell, screens = () => [], centred = (
     for (const key of OWN) slots.set(key, { key });
     if (notice) slots.set(NOTICE, { key: NOTICE, label: 'Notification', icon: notice.icon, opens: true, popup: false, click: true });
     const there = screens();
-    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), side: sides.get(key) ?? 'right', ...(there.includes(elsewhere.get(key)) && { screen: elsewhere.get(key) }), shows: (key === NOTICE ? notice?.shows : said.get(key)) ?? null }));
+    const showing = key => (key === NOTICE ? notice?.shows : captured && instead.has(key) ? instead.get(key) : said.get(key)) ?? null;
+    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), side: sides.get(key) ?? 'right', ...(there.includes(elsewhere.get(key)) && { screen: elsewhere.get(key) }), shows: showing(key) }));
   }
 
   /** The taskbar told now, if what it draws changed. */
@@ -127,7 +135,7 @@ function createTaskbarSlots({ file, known, tell, screens = () => [], centred = (
     timers.clearTimeout(timer);
     timer = null;
     const running = new Set(known().map(slot => slot.key));
-    for (const key of [...said.keys()]) if (!running.has(key)) said.delete(key);
+    for (const key of [...said.keys()]) if (!running.has(key)) { said.delete(key); instead.delete(key); }
     const list = drawn(), json = JSON.stringify(list);
     if (json === last) return;
     last = json;
@@ -145,9 +153,20 @@ function createTaskbarSlots({ file, known, tell, screens = () => [], centred = (
       if (!known().some(slot => slot.key === key)) return false;
       const shows = cleanSlot(value);
       if (shows) said.set(key, shows); else said.delete(key);
+      if (shows && value.whenCaptured !== undefined) instead.set(key, cleanSlot(value.whenCaptured)); else instead.delete(key);
       if (on.includes(key) && timer === null) timer = timers.setTimeout(refresh, Math.max(0, Math.min(TELL_MS, TELL_MS - (now() - toldAt))));
       return true;
     },
+    /** The screen is being taken or recorded, or no longer: the slots drawn that show something else meanwhile, by key (told at once). */
+    capture(wanted) {
+      const changed = captured !== wanted;
+      captured = wanted;
+      if (changed) refresh();
+      return drawn().map(slot => slot.key).filter(key => instead.has(key));
+    },
+    /** Whether it shows something else in a picture of the screen, and whether one is being taken now. */
+    hides: key => instead.has(key),
+    captured: () => captured,
     /** The notification there is now, or null: { text, sub, title, image, icon, dim, read } (`read`: `sub` is what it says, and longer; `image` a picture, else `icon`, a plugin's own in one colour). */
     notify(value) {
       notice = value && {

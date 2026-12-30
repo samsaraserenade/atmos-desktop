@@ -132,6 +132,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   const controller = new AbortController();
   const playingListeners = new Set();
   const slotClicks = new Set(); // atmos.taskbar.onClick
+  const slotRightClicks = new Set(); // atmos.taskbar.onRightClick
   const slotDef = options.taskbar && typeof options.taskbar === 'object' ? options.taskbar : null;
   const slotClick = slotDef?.click === true;
   const slotPopup = (() => {
@@ -387,6 +388,8 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       if (slotPopup) { fake.openSlotPopup(); return; }
       for (const fn of [...slotClicks]) fn();
     },
+    /** SDK 1.30: a right click on the slot (atmos.taskbar.onRightClick). */
+    rightClickSlot() { for (const fn of [...slotRightClicks]) fn(); },
     /** SDK 1.27: the slot opens its popup, as a click does: false when it has none. */
     openSlotPopup() {
       if (!slotPopup) return false;
@@ -547,6 +550,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
         fake.taskbarSlot = shows && { ...shows };
       },
       onClick(fn) { slotClicks.add(fn); return () => slotClicks.delete(fn); },
+      onRightClick(fn) { slotRightClicks.add(fn); return () => slotRightClicks.delete(fn); },
     },
     commands: {
       handle(name, run, { suggest } = {}) {

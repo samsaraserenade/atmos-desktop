@@ -988,7 +988,7 @@ const { start: _startShell } = createShellMain({
 // Its order, its slots, a slot's small panel and what's playing.
 const {
   apps: _taskbarApps, panelFor: _taskbarPanel, programName: _taskbarProgramName, nativeWindows: _taskbarNativeWindows, tellApps: _tellTaskbarApps,
-  slots: _taskbarSlots, slotsChanged: _slotsChanged, openSlotPopup: _openSlotPopup, closeSlotPopup: _closeSlotPopup,
+  slots: _taskbarSlots, slotsChanged: _slotsChanged, openSlotPopup: _openSlotPopup, closeSlotPopup: _closeSlotPopup, capture: _capture,
 } = createTaskbarMain({
   electron: { app, BrowserWindow, WebContentsView, nativeImage, webContents },
   page: _page, roles: _roles, ROLE, isAppUrl: _isAppUrl, frames, pickWindow: _PICK_WINDOW,
@@ -1148,7 +1148,7 @@ function _runProgram(file, args, { input = null } = {}) {
 // ── The snipping tool (system/snip/snip-main.cjs) ────────────────────────────
 // A screenshot, its overlay and the picture just taken.
 const { takeScreenshot: _takeScreenshot } = createSnipMain({
-  electron: { app, BrowserWindow, nativeImage }, page: _page, ROLE, shell: () => _shell, runProgram: _runProgram, hyprEval: _hyprEval,
+  electron: { app, BrowserWindow, nativeImage }, page: _page, ROLE, shell: () => _shell, runProgram: _runProgram, hyprEval: _hyprEval, capture: _capture,
 });
 
 // ── Notifications (system/shell/notifications-main.cjs) ──────────────────────
@@ -1161,7 +1161,7 @@ const { present: _presentNotification, dismiss: _dismissNotification, appNotific
 
 // ── The screen recorder (system/snip/recording-main.cjs) ─────────────────────
 // Its settings, starting and stopping it, and one running told to the taskbar.
-createRecordingMain({ electron: { app }, page: _page, roles: _roles, ROLE, runProgram: _runProgram });
+createRecordingMain({ electron: { app }, page: _page, roles: _roles, ROLE, runProgram: _runProgram, onRunning: running => _capture.recording(running) });
 
 // ── Devices (system/devices/devices-main.cjs) ───────────────────────────────
 // The screen's scale, the pointer, the keyboard, sound, Wi-Fi, Bluetooth, power and brightness.
