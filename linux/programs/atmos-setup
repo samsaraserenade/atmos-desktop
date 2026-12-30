@@ -151,13 +151,13 @@ fi
 [ -x /usr/bin/atmos-session ] || die "The atmos-desktop package isn't installed: curl -fsSL https://atmos.you/install | bash (or linux/install.sh from Atmos's source)."
 [ "$DRY" = 1 ] && say "Dry run: nothing will change"
 
-# An update to one who kept their own login screen: it stays, and nothing's set up. install.sh sees to that itself, but
+# An update (or the same version again, as dev-install.sh's) to one who kept their own login screen: it stays, and nothing's set up. install.sh sees to that itself, but
 # 2.0.27's, which its Update button runs, starts this whatever's there. A new install, one cut short (setup-due), or a
 # screen asked for goes on.
 KEPT=
 if [ -n "${ATMOS_FROM_INSTALL:-}" ] && [ -z "$BOOT" ] && [ ! -e "$HOME/.local/state/atmos/setup-due" ] \
   && ! systemctl is-enabled greetd.service >/dev/null 2>&1 \
-  && grep -aE '\[ALPM\] (installed|upgraded|reinstalled) atmos-desktop \(' /var/log/pacman.log 2>/dev/null | tail -n 1 | grep -q '\] upgraded '; then
+  && grep -aE '\[ALPM\] (installed|upgraded|reinstalled) atmos-desktop \(' /var/log/pacman.log 2>/dev/null | tail -n 1 | grep -qE '\] (upgraded|reinstalled) '; then
   KEPT=$(login_screens | head -n 1)
 fi
 if [ -n "$KEPT" ]; then

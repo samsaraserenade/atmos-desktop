@@ -96,6 +96,7 @@ test('an update started by 2.0.27\'s installer leaves your own login screen; a n
       return result.stdout !== 'goes on\n';
     };
     assert.strictEqual(stays({}), true, 'GDM kept, Atmos updated (issue #10)');
+    assert.strictEqual(stays({ last: ['upgraded', 'reinstalled'] }), true, 'the same version built from source (dev-install.sh)');
     assert.strictEqual(stays({ last: ['installed'] }), false, 'a new install beside GDM');
     assert.strictEqual(stays({ last: [] }), false, 'nothing in pacman\'s log');
     assert.strictEqual(stays({ due: true }), false, 'an install cut short');
