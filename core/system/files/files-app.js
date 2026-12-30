@@ -423,6 +423,24 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     previewLent = true;
   }
   const selectionSizes = M.selectionSizes(item => api.folderInfo(pathOf(active, item)));
+  /** What's in the folder at `path`, for the panel: { items, more }. Stopped at INSIDE_MOST, or once it isn't `wanted`. */
+  const INSIDE_MOST = 5000;
+  async function insideOf(path, tab, wanted) {
+    const request = ++requestCount;
+    const found = [];
+    let more = false;
+    requests.set(request, { peek: chunk => {
+      found.push(...chunk);
+      if (more || (found.length < INSIDE_MOST && wanted())) return;
+      more = true;
+      api.cancelList(request).catch(() => {});
+    } });
+    try {
+      await api.list(request, path);
+      await listedEnd(request);
+    } finally { requests.delete(request); }
+    return { items: M.visibleEntries(found, { hidden: prefs.hidden, sort: prefs.sort }), more };
+  }
   /** What the panel shows for what's chosen in `tab` (preview.js show). */
   function subjectOf(tab) {
     const items = tab ? selectedEntries(tab) : [];
@@ -442,10 +460,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     return {
       key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
       icon: kindIcon(M.kindOf(item)),
-      folderInfo: kind === 'folder' ? selectionSizes(items).info(item) : null,
+      // A folder: what's in it, in this tab's order; one pressed, there with it chosen.
+      inside: kind === 'folder' ? wanted => insideOf(pathOf(tab, item), tab, wanted) : null,
+      openInside: child => { go(tab, { kind: 'folder', path: pathOf(tab, item) }, { then: { select: M.itemKey(child) } }); view.focus(); },
       convert: convertOf(tab, items),
-      program: !!item.exec, // a script is shown as text; one that isn't text, its details
-      rows: kind === 'image' || kind === 'video' ? [] : propertyRows(tab, item).filter(([label]) => label !== 'Name'),
     };
   }
   // Asked as the choice changes, a moment after (arrowing down a list shows the one you stop on).
@@ -862,6 +880,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // 0.8 s once). The view draws on a frame anyway (view.js).
   api.onChunk((request, entries) => {
     const tab = requests.get(request);
+    if (tab?.peek) { tab.peek(entries); return; } // the panel's (insideOf)
     if (!tab || tab.request !== request || !tab.incoming) return;
     tab.incoming.push(...entries);
     if (tab.keep) return;

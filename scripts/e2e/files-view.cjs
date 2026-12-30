@@ -614,11 +614,26 @@ function plantHome(home) {
     await files.keyboard.press('Escape');
     await pick('blob.dat');
     const blobPanel = await waitFor(() => files.evaluate(() => ({ text: !!document.querySelector('.files-preview .files-text'), name: document.querySelector('.files-preview').getAttribute('aria-label').replace(/^Preview(: )?/, '') })), value => value?.name === 'blob.dat', 30, 100);
-    check('the panel follows what\'s chosen: a file that isn\'t text shows its details there', blobPanel?.name === 'blob.dat' && !blobPanel.text, blobPanel);
+    check('the panel follows what\'s chosen: a file that isn\'t text says there\'s no preview', blobPanel?.name === 'blob.dat' && !blobPanel.text && await files.locator('.files-preview-body').textContent() === 'No preview for this kind of file', blobPanel);
     await files.keyboard.press(' ');
     const blob = await waitFor(() => files.evaluate(() => ({ dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => value?.dialog, 30, 100);
     check('Space on a file that isn\'t text: its properties, as before', blob?.dialog === 'blob.dat', blob);
     await files.keyboard.press('Escape');
+    // A folder: what's in it, and one pressed goes there with it chosen (30 Dec 2026).
+    fs.mkdirSync(path.join(docs, 'Box', 'Deep'), { recursive: true }); fs.mkdirSync(path.join(docs, 'Empty'), { recursive: true });
+    fs.writeFileSync(path.join(docs, 'Box', 'b.txt'), 'bee'); fs.writeFileSync(path.join(docs, 'Box', 'a.txt'), 'ay'); fs.writeFileSync(path.join(docs, 'Box', '.quiet'), '');
+    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].filter(el => /Box|Empty/.test(el.textContent)).length), n => n === 2, 40, 100);
+    await pick('Empty');
+    const bare = await waitFor(() => files.locator('.files-preview-body').textContent(), text => text === 'Nothing in it', 40, 100);
+    await pick('Box');
+    const inside = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-inside-row')].map(row => row.textContent)), rows => rows?.length === 3, 40, 100);
+    if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'inside.png') });
+    check('a folder chosen: what\'s in it, folders first, hidden ones left out; an empty one says so', bare === 'Nothing in it' && [...(inside || [])].sort().join() === 'Deep,a.txt2 B,b.txt3 B' && inside[0] === 'Deep', { bare, inside });
+    await files.locator('.files-inside-row', { hasText: 'b.txt' }).click();
+    const landed = await waitFor(() => files.evaluate(() => ({ at: document.querySelector('.files-crumbs').textContent, chosen: [...document.querySelectorAll('.files-item.selected .files-name')].map(el => el.textContent).join() })), now => now?.chosen === 'b.txt', 40, 100);
+    check('…one of them pressed: that folder, with it chosen', /Box$/.test(landed?.at || '') && landed.chosen === 'b.txt', landed);
+    await files.keyboard.press('Alt+ArrowUp');
+    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /notes\.txt/.test(el.textContent))), Boolean, 40, 100);
     // Markdown: formatted, with two buttons over it (icons, named for a screen reader).
     fs.writeFileSync(path.join(docs, 'page.md'), '# A page\n\nWords.\n\n## One\n\nMore.\n\n## Two\n\nThe last.\n');
     await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /page\.md/.test(el.textContent))), Boolean, 40, 100);
